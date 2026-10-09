@@ -277,6 +277,7 @@ select.input{appearance:none;cursor:pointer}
 .avatars{display:flex;flex:none}
 .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:2px solid var(--surface);margin-left:-10px}
 .av:first-child{margin-left:0}
+.av svg{width:58%;height:58%}
 .av0{background:var(--tone-sem-bg);color:var(--tone-sem-fg)}
 .av1{background:var(--tone-gpa-bg);color:var(--tone-gpa-fg)}
 .av2{background:var(--tone-lang-bg);color:var(--tone-lang-fg)}
@@ -380,23 +381,21 @@ button.set-row:hover{background:var(--fill)}
 .area:focus{outline:2px solid var(--accent);outline-offset:0}
 .area::placeholder,.input::placeholder{color:var(--muted);font-weight:400}
 .menu-ic{position:relative;display:grid;place-items:center}
-.menu-dot{position:absolute;top:-1px;right:-5px;width:8px;height:8px;border-radius:50%;background:var(--brand-yellow);border:2px solid var(--surface);box-sizing:content-box}
 .menu-badge{position:absolute;top:-4px;right:-10px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--urgent);color:#fff;font-size:10px;font-weight:800;font-style:normal;line-height:16px;text-align:center;border:2px solid var(--surface);box-sizing:content-box}
-.sn-row small.last{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
-.sn-row small.last.dim{color:var(--muted)}
 /* 채팅 목록: 프로필 오른쪽 아래에 프로그램 카테고리 그림을 작게 겹친다 */
-.av-wrap{position:relative;flex:none;display:flex}
-.av-wrap .av{width:40px;height:40px;font-size:15px;margin-left:0}
-.cat-ic.xs{position:absolute;right:-6px;bottom:-4px;width:18px;height:18px;border-radius:6px;font-size:10px;border:2px solid var(--surface);box-sizing:content-box}
-.ch-main b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ch-main b small{margin-left:6px;font-weight:500}
-.req-card{background:var(--accent-weak);display:flex;flex-direction:column;gap:12px;margin:4px 0 8px}
-.req-card .cat-ic.xs{border-color:var(--accent-weak)}
-.req-who{display:flex;align-items:center;gap:12px}
-.req-ask{margin:0;font-size:15px;line-height:1.6}
+/* 채팅 목록의 한 줄. 메신저 앱처럼 줄 사이에 선을 두지 않고 프로필·이름·마지막 글·시간만 둔다 */
+.ch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:4px}
+.ch-main b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-main small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4}
+.ch-main b{font-size:16px;font-weight:700}
+.ch-main small{font-size:14px;color:var(--muted)}
+.ch-main small.unread{color:var(--text);font-weight:600}
+/* 대화방 머리: 어느 프로그램에 대한 질문인지를 크게 둔다. 누르면 그 프로그램으로 간다. 상대 이름은 말풍선 위에 있다 */
+.qa-head{flex:1;min-width:0;text-align:left;padding-left:4px;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qa-wait{margin:0;padding:10px 0;text-align:center;font-size:14px;color:var(--muted)}
+.qa-wait .text-btn{color:var(--accent);font-weight:700;padding:0 0 0 6px}
 .req-btns{display:flex;gap:8px}
 .cta.sm{height:44px;font-size:15px;border-radius:12px}
-.req-card .cta.weak{background:var(--surface)}
 /* 선배 Q&A */
 .sn-row{display:flex;align-items:center;gap:12px;width:100%;padding:14px 0;border-bottom:1px solid var(--line)}
 .sn-row:last-child{border-bottom:0}
@@ -406,15 +405,55 @@ button.set-row:hover{background:var(--fill)}
 .st-tag.pending{color:var(--sub)}
 .st-tag.accepted{color:var(--accent);background:var(--accent-weak)}
 .qa{display:flex;flex-direction:column;gap:10px;padding-block:8px 20px}
-/* 어느 프로그램 얘기인지 잊지 않도록 프로그램 띠는 대화를 스크롤해도 위에 고정된다 */
-.qa-strip{display:flex;align-items:center;gap:10px;width:100%;padding:4px 0 12px;font-size:14px;font-weight:700}
-.qa-strip span:not(.cat-ic){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .suggest{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -20px 8px;padding-inline:20px}
 .suggest::-webkit-scrollbar{display:none}
 .suggest button{flex:none;white-space:nowrap;padding:8px 14px;border-radius:999px;background:var(--fill);font-size:14px;color:var(--sub)}
 .suggest button:hover{background:var(--line)}
-.qa-msg{max-width:82%;padding:11px 15px;border-radius:6px 18px 18px 18px;background:var(--fill);font-size:15px;line-height:1.6;align-self:flex-start;white-space:pre-line}
-.qa-msg.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-radius:18px 6px 18px 18px}
+/* 대화 한 줄(카카오톡과 같은 배치): 상대는 둥근 네모 프로필 옆에 이름, 그 아래 말풍선과 시간. 나는 오른쪽에 시간·말풍선.
+   이어 보낸 글(.first가 아닌 줄)은 간격을 좁혀 묶는다. 대화 바탕은 옅은 회색, 상대 말풍선은 흰색 */
+.qa-room{background:color-mix(in srgb, var(--accent) 12%, var(--surface))}
+.qa-line{display:flex;align-items:flex-start;gap:8px;margin-top:4px}
+.qa-line.me{justify-content:flex-end}
+.qa-line .av{flex:none;width:38px;height:38px;border:0;border-radius:38%;margin-left:0;font-size:15px}
+.qa-gap{flex:none;width:38px}
+.qa-body{min-width:0;max-width:78%;display:flex;flex-direction:column;gap:4px}
+.qa-name{font-size:13px;color:var(--sub)}
+.qa-bub{display:flex;align-items:flex-end;gap:6px}
+.qa-line.me .qa-bub{flex-direction:row-reverse}
+.qa-bub time{flex:none;font-size:11px;color:var(--muted);padding-bottom:1px}
+.qa-msg{min-width:0;padding:9px 12px;border-radius:14px;background:var(--surface);font-size:15px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.qa-line.first .qa-msg{border-top-left-radius:4px}
+.qa-line.me .qa-msg{background:var(--accent);color:var(--on-accent)}
+.qa-line.me.first .qa-msg{border-top-left-radius:14px;border-top-right-radius:4px}
+.qa-day{width:fit-content;margin:16px auto 4px;padding:4px 12px;border-radius:999px;background:color-mix(in srgb, var(--text) 10%, transparent);font-size:12px;color:var(--sub)}
+.qa-thanks{align-self:center;margin-top:16px;padding:9px 16px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:700;color:var(--accent)}
+/* 채팅 목록 위쪽 탭(전체·안읽음·요청) */
+.ch-tabs{flex:none;display:flex;gap:8px;padding-block:2px 10px}
+.ch-tabs button{padding:8px 14px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;color:var(--text)}
+.ch-tabs button[aria-selected="true"]{background:var(--text);border-color:var(--text);color:var(--surface)}
+/* 채팅 목록의 한 줄: 줄 사이에 선 없이 넉넉한 높이, 둥근 네모 프로필, 이름·마지막 글(두 줄까지)·시간. 누른 줄은 화면 끝까지 회색 */
+.ch-row{display:flex;align-items:flex-start;gap:14px;width:calc(100% + 40px);margin-inline:-20px;padding:12px 20px;text-align:left}
+.ch-row:hover,.ch-row[aria-current="true"]{background:var(--fill)}
+.ch-row .av{flex:none;width:52px;height:52px;border:0;border-radius:38%;margin-left:0;font-size:18px}
+.rq-h{margin:14px 0 2px;font-size:13px;font-weight:600;color:var(--muted)}
+.qa-line.first{margin-top:12px}
+.qa-typing{display:flex;gap:4px;padding:15px 14px}
+.qa-typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:typing 1.2s infinite}
+.qa-typing i:nth-child(2){animation-delay:.2s}
+.qa-typing i:nth-child(3){animation-delay:.4s}
+@keyframes typing{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.qa-typing i{animation:none}}
+.qa-thanks:hover{background:var(--fill)}
+/* 채팅 목록 줄의 오른쪽: 마지막 글 시간과 안 읽은 개수 */
+.ch-meta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:6px}
+.ch-meta time{font-size:12px;color:var(--muted)}
+.ch-unread{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--urgent);color:#fff;font-size:11px;font-weight:800;font-style:normal;line-height:18px;text-align:center}
+.sheet-item{display:block;width:100%;text-align:left;padding:14px 0;font-size:16px;border-bottom:1px solid var(--line)}
+.sheet-item:last-child{border-bottom:0}
+.sheet-item.danger{color:var(--urgent)}
+/* 채팅 화면 틀: 폰에서는 목록(.sp-side)과 대화(.sp-main) 중 하나만, PC에서는 둘을 나란히 보여준다 */
+.split .sp-side,.split .sp-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.sp-empty{margin:auto}
 .composer{flex:none;padding-block:8px max(12px, env(safe-area-inset-bottom));background:var(--surface)}
 .ask{display:flex;gap:8px;background:var(--fill);border-radius:16px;padding:4px 4px 4px 16px;align-items:center}
 .ask input{flex:1;border:0;background:transparent;font-size:16px;padding:10px 0;min-width:0}
@@ -543,9 +582,8 @@ button.set-row:hover{background:var(--fill)}
 .row.off .cat-word{opacity:.6}
 /* ── 카테고리 색 점(현재 쓰지 않음) ── */
 .cat-dot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:hsl(var(--h) 72% 52%);margin-right:7px;vertical-align:2px}
-.dt-head>.cat-dot,.qa-strip>.cat-dot{margin-right:0}
+.dt-head>.cat-dot{margin-right:0}
 .cat-dot.xs{position:absolute;right:-2px;bottom:-1px;width:10px;height:10px;margin:0;border:2px solid var(--surface);box-sizing:content-box}
-.req-card .cat-dot.xs{border-color:var(--accent-weak)}
 .row.off .cat-dot{opacity:.4}
 .row .row-chips{margin-left:0}
 .chip .cat-dot{margin-right:6px;vertical-align:1px}
@@ -648,8 +686,14 @@ button.set-row:hover{background:var(--fill)}
   .sheet{bottom:auto;top:50%;transform:translateY(-50%);border-radius:24px;animation:none}
   .toast{bottom:100px}
 }
+@media (max-width:1023px){
+  .split[data-pane="list"] .sp-main,.split[data-pane="talk"] .sp-side{display:none}
+}
 /* PC: 하단 탭 대신 사이드 메뉴 */
 @media (min-width:1024px){
+  .split{flex-direction:row}
+  .split .sp-side{flex:none;width:340px;border-right:1px solid var(--line)}
+  .split[data-pane="talk"] .sp-main .back{visibility:hidden}
   .app[data-nav="true"]{grid-template-columns:240px 1fr}
   .app[data-nav="true"] .side{display:flex;flex-direction:column;gap:28px;padding:24px 16px;background:var(--surface);border-right:1px solid var(--line)}
   .app[data-nav="true"] .tabwrap{display:none}
@@ -689,7 +733,7 @@ const view = $('#view');
 /* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작한다 */
 const SKIP_INTRO = true;
 const state = {
-  screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, enter: true,
+  screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true,
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
   status: '재학', gradYear: '2027', gradTerm: '2월',
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
@@ -960,7 +1004,7 @@ const okOpps = () => sorted(opps.filter(o => judge(o).ok));
 const savedCount = o => (o.savedBase || 0) + (o.added ? 1 : 0);
 /* 참여 경험 요약(샘플): 프로그램별 리뷰 수·평균 만족도·연결 가능한 선배 수. 리뷰·선배가 없는 프로그램도 일부러 섞어 빈 상태를 보여준다 */
 /* 아래 리뷰·선배·연결 요청은 모두 화면 확인용 가상 데이터다(실제 인물·후기 아님). 이름은 성만 남기고 가렸다 */
-const ME = { name: '이준호', initial: '이', info: '경영정보학부 25학번' };
+const ME = { name: '이준호', info: '경영정보학부 25학번' };
 let seq = 100;
 const reviews = [
   { id: 'r1', opp: A.ex, who: '김○○', info: '경영정보학부 22학번', term: '2026-1학기 파견', score: 5, rec: 9,
@@ -1004,26 +1048,37 @@ const reviews = [
     tip: '선수 지식은 필요 없어요. 다만 매일 과제가 있어서 2주 동안 다른 일정은 비워 두세요.' }
 ].filter(x => x.opp && byId(x.opp));
 const seniors = [
-  { id: 's1', opp: A.ex, name: '김○○', initial: '김', info: '경영정보학부 22학번', term: '2026-1학기 파견' },
-  { id: 's2', opp: A.ex, name: '이○○', initial: '이', info: '경영학부 21학번', term: '2025-2학기 파견' },
-  { id: 's3', opp: A.ws, name: '최○○', initial: '최', info: '경영학부 23학번', term: '2025-2학기 근무' },
-  { id: 's4', opp: A.tu, name: '정○○', initial: '정', info: '소프트웨어학부 22학번', term: '2025-2학기 활동' },
-  { id: 's5', opp: A.hk, name: '한○○', initial: '한', info: '경영정보학부 23학번', term: '2025년 참가' },
-  { id: 's6', opp: A.hk, name: '오○○', initial: '오', info: '소프트웨어학부 24학번', term: '2025년 참가' },
-  { id: 's7', opp: A.hk, name: '서○○', initial: '서', info: '경영정보학부 22학번', term: '2024년 참가' },
-  { id: 's8', opp: A.in, name: '윤○○', initial: '윤', info: '소프트웨어학부 21학번', term: '2025 동계 실습' },
-  { id: 's9', opp: A.in, name: '강○○', initial: '강', info: '인공지능학부 21학번', term: '2025 동계 실습' },
-  { id: 's10', opp: A.da, name: '임○○', initial: '임', info: '경영정보학부 24학번', term: '2026년 1월 참가' }
+  { id: 's1', opp: A.ex, name: '김○○', info: '경영정보학부 22학번', term: '2026-1학기 파견', thanks: 7 },
+  { id: 's2', opp: A.ex, name: '이○○', info: '경영학부 21학번', term: '2025-2학기 파견', thanks: 3 },
+  { id: 's3', opp: A.ws, name: '최○○', info: '경영학부 23학번', term: '2025-2학기 근무' },
+  { id: 's4', opp: A.tu, name: '정○○', info: '소프트웨어학부 22학번', term: '2025-2학기 활동' },
+  { id: 's5', opp: A.hk, name: '한○○', info: '경영정보학부 23학번', term: '2025년 참가', thanks: 12 },
+  { id: 's6', opp: A.hk, name: '오○○', info: '소프트웨어학부 24학번', term: '2025년 참가' },
+  { id: 's7', opp: A.hk, name: '서○○', info: '경영정보학부 22학번', term: '2024년 참가' },
+  { id: 's8', opp: A.in, name: '윤○○', info: '소프트웨어학부 21학번', term: '2025 동계 실습' },
+  { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 동계 실습' },
+  { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2026년 1월 참가' }
 ].filter(x => x.opp && byId(x.opp));
 /* 연결 요청: dir 'out'은 내가 선배에게 보낸 요청, 'in'은 후배가 나에게 보낸 요청. status는 pending(대기)·accepted(수락)·declined(미수락).
-   anon이면 질문자의 실명을 상대에게 공개하지 않는다. msgs의 me는 내가 쓴 글인지 여부 */
+   anon이면 질문자의 실명을 상대에게 공개하지 않는다. msgs의 me는 내가 쓴 글인지 여부. 요청과 함께 보낸 질문이 msgs의 첫 글이다 */
+/* 대화 시각. 시안의 '오늘'(TODAY)을 기준으로 며칠 전·몇 시인지로 만든다. 새로 보내는 글은 오늘 날짜에 실제 시계의 시·분을 쓴다 */
+const at = (dayOffset, h, m) => new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() + dayOffset, h, m);
+const nowAt = () => { const n = new Date(); return at(0, n.getHours(), n.getMinutes()); };
+const clock = d => `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const dayLabel = d => `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`;
+const listTime = d => dayKey(d) === dayKey(TODAY) ? clock(d) : dayKey(d) === dayKey(at(-1, 0, 0)) ? '어제' : `${d.getMonth() + 1}월 ${d.getDate()}일`;
+/* unread는 아직 읽지 않은 상대 글의 수, thanked는 후배가 '도움이 됐어요'를 눌렀는지 여부 */
 const requests = [
-  { id: 'q1', opp: A.hk, senior: 's5', dir: 'out', status: 'accepted', anon: false,
-    msgs: [{ me: true, text: '개발을 못 해도 참가할 수 있을까요?' }, { me: false, text: '네, 저도 기획으로 참가했어요. 팀에서 자료 조사와 발표를 맡으면 충분히 기여할 수 있어요.' }] },
-  { id: 'q2', opp: A.ex, senior: 's2', dir: 'out', status: 'pending', anon: true, msgs: [] },
-  { id: 'q3', opp: A.in, senior: 's8', dir: 'out', status: 'declined', anon: false, msgs: [] },
-  { id: 'q4', opp: A.ws, dir: 'in', status: 'pending', anon: true, from: { name: '익명 후배', initial: '익', info: '후배의 요청으로 이름을 가렸어요', term: '교내 근로장학생' },
-    ask: '근무할 부서는 제가 고를 수 있나요? 시험 기간에는 쉴 수 있는지도 궁금해요.', msgs: [] }
+  { id: 'q1', opp: A.hk, senior: 's5', dir: 'out', status: 'accepted', anon: false, unread: 1,
+    msgs: [{ me: true, text: '개발을 못 해도 참가할 수 있을까요?', at: at(-1, 21, 14) }, { me: false, text: '네, 저도 기획으로 참가했어요.', at: at(-1, 21, 40) }, { me: false, text: '팀에서 자료 조사와 발표를 맡으면 충분히 기여할 수 있어요.', at: at(-1, 21, 40) },
+      { me: false, text: '참, 팀은 현장에서도 구할 수 있으니 혼자 신청해도 괜찮아요.', at: at(0, 9, 12) }] },
+  { id: 'q5', opp: A.tu, dir: 'in', status: 'accepted', anon: false, thanked: true, from: { name: '박○○', info: '경영정보학부 25학번', term: '이번 학기 신청 예정' },
+    msgs: [{ me: false, text: '튜터는 어떻게 배정되나요?', at: at(-3, 14, 3) }, { me: true, text: '신청할 때 희망 과목을 적으면 그에 맞춰 배정돼요.', at: at(-3, 15, 20) }, { me: false, text: '감사합니다!', at: at(-3, 15, 22) }] },
+  { id: 'q2', opp: A.ex, senior: 's2', dir: 'out', status: 'pending', anon: true, msgs: [{ me: true, text: '파견 학교는 어떤 기준으로 고르셨나요?', at: at(0, 10, 30) }] },
+  { id: 'q3', opp: A.in, senior: 's8', dir: 'out', status: 'declined', anon: false, msgs: [{ me: true, text: '실습 중에 수업을 같이 들을 수 있나요?', at: at(-5, 16, 2) }] },
+  { id: 'q4', opp: A.ws, dir: 'in', status: 'pending', anon: true, from: { name: '익명 후배', info: '후배의 요청으로 이름을 가렸어요', term: '교내 근로장학생' },
+    msgs: [{ me: false, text: '근무할 부서는 제가 고를 수 있나요? 시험 기간에는 쉴 수 있는지도 궁금해요.', at: at(0, 8, 47) }] }
 ].filter(x => x.opp && byId(x.opp));
 const reviewsOf = id => reviews.filter(r => r.opp === id);
 const seniorsOf = id => seniors.filter(s => s.opp === id);
@@ -1031,7 +1086,7 @@ const mean = (list, key) => list.length ? list.reduce((a, r) => a + r[key], 0) /
 const peer = r => r.dir === 'in' ? r.from : seniors.find(s => s.id === r.senior);
 const STATUS_LABEL = { pending: '수락 대기 중', accepted: '연결됨', declined: '미수락' };
 /* 프로그램 상세의 참여 경험 요약: 리뷰 수·평균 만족도·첫 리뷰의 준비 팁 한 줄·연결 가능한 선배 */
-const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), quote: f ? f.tip : '', by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id).map(s => s.initial) }; };
+const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), quote: f ? f.tip : '', by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
 /* 맞춤 추천에 쓰는 참여 목적과, 목적별로 어울리는 카테고리 */
 const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화'];
 const PURPOSE_CATS = { '진로 탐색': ['취업·인턴', '교내활동'], '프로젝트 경험': ['교내활동'], '취업 준비': ['취업·인턴'], '해외 경험': ['국제교류'], '장학·생활비': ['장학'], '전공 심화': ['학사·전공'] };
@@ -1115,6 +1170,7 @@ const monthGrid = monthDate => {
 
 /* ── 아이콘 ── */
 const I = {
+  more: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   back: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
   search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -1164,6 +1220,7 @@ function go(screen, opts = {}) {
   if (opts.id) state.openId = opts.id;
   if (opts.reviewId) state.reviewId = opts.reviewId;
   if (opts.qaId) state.qaId = opts.qaId;
+  if (screen === 'qa') { const r = requests.find(x => x.id === state.qaId); if (r) r.unread = 0; }
   if (screen === 'plan') { state.weekOffset = 0; state.calView = 'week'; state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); }
   /* 온보딩 완료 후 홈 최초 진입 시에만 관심분야를 초기 필터로 반영. 그 뒤로는 사용자가 자유롭게 바꿀 수 있어야 하므로 재설정하지 않는다 */
   if (screen === 'home' && !state.filtersApplied && (state.screen === 'ob2' || state.screen === 'ob-i2')) {
@@ -1172,6 +1229,7 @@ function go(screen, opts = {}) {
   }
   state.screen = screen; state.enter = true; state.layer = null; state.openChip = null;
   render();
+  if (screen === 'qa') qaBottom();
 }
 function back() {
   saveInputs();
@@ -1189,11 +1247,11 @@ function switchNationality(isIntl) {
 /* 로고 표시: 밝은 화면에서는 가로형 로고를 그대로 쓰고, 어두운 화면에서는 로고의 회색 글자가 묻히므로 앱 아이콘과 글자로 대신한다 */
 const wordmark = (cls = '') => `<div class="home-wordmark ${cls}"><img class="wm-light" src="${LOGO_WORDMARK_SRC}" alt="Konnect"><span class="wm-dark"><img src="${LOGO_ICON_SRC}" alt=""><span>Konnect</span></span></div>`;
 const MENU = [['home', I.home, '프로그램'], ['chat', I.chat, '채팅'], ['plan', I.plan, '달력']];
-/* 채팅 메뉴에는 아직 응답하지 않은 받은 연결 요청이 있으면 점을 찍는다 */
-/* 메뉴 아이콘의 알림 표시. 채팅: 아직 응답하지 않은 받은 연결 요청이 있으면 점.
+/* 메뉴 아이콘의 알림 표시. 채팅: 안 읽은 글과 아직 응답하지 않은 받은 요청을 합한 개수.
    달력: 오늘·내일까지인 준비할 일이 남아 있으면 그 개수(홈에 있던 '오늘 할 일' 카드를 없애고 달력으로 보낸 대신 여기서 알린다) */
 const menuDot = id => {
-  if (id === 'chat' && requests.some(r => r.dir === 'in' && r.status === 'pending')) return '<i class="menu-dot" aria-label="새 요청"></i>';
+  if (id === 'chat') { const c = requests.reduce((s, r) => s + (r.status === 'accepted' ? r.unread || 0 : r.dir === 'in' && r.status === 'pending' ? 1 : 0), 0);
+    return c ? `<i class="menu-badge" aria-label="새 글·요청 ${c}개">${c}</i>` : ''; }
   const n = id === 'plan' ? planned().flatMap(o => o.tasks).filter(t => !t.done && diff(t.due) >= 0 && diff(t.due) <= 1).length : 0;
   return n ? `<i class="menu-badge" aria-label="오늘·내일 할 일 ${n}개">${n}</i>` : '';
 };
@@ -1518,7 +1576,7 @@ const SCREENS = {
     return `<div class="screen">
     ${topbar()}
     <div class="scroll"><div class="col detail">
-      <div class="pf-head"><span class="av av0 pf-av">${ME.initial}</span><div><b>${ME.name}</b><small>${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}</small></div></div>
+      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${ME.name}</b><small>${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}</small></div></div>
       <div class="pf-tiles">
         <button class="pf-tile" data-saved-view><b>${planned().length}</b><span>관심 프로그램</span></button>
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
@@ -1602,54 +1660,73 @@ const SCREENS = {
     ${topbar('선배에게 질문하기')}
     <div class="scroll"><div class="col detail">
       <div class="detail-top"><p class="label">${o.dept}</p><h2 class="title">${o.title}</h2>
-        <p class="lede" style="margin:0;font-size:15px">이 프로그램을 경험한 선배에게 연결을 요청하세요. 선배가 수락하면 질문을 주고받을 수 있어요.</p></div>
+        <p class="lede" style="margin:0;font-size:15px">이 프로그램을 경험한 선배에게 궁금한 점을 적어 연결을 요청하세요. 선배가 질문을 보고 수락하면 대화가 시작돼요.</p></div>
       ${l.length ? `<div>${l.map((s, i) => { const rv = reviews.find(r => r.opp === s.opp && r.who === s.name);
-        return `<div class="sn-row"><span class="av av${i % 3}">${s.initial}</span><span class="exp-s-main"><b>${s.name}</b><small>${s.term} · ${s.info}</small>${rv ? `<button class="sn-rv" data-review="${rv.id}">${I.star}${rv.score}.0 · 이 선배의 리뷰 보기</button>` : ''}</span>${right(s)}</div>`; }).join('')}</div>
+        return `<div class="sn-row"><span class="av av${i % 3}">${I.user}</span><span class="exp-s-main"><b>${s.name}</b><small>${s.term} · ${s.info}</small>${s.thanks ? `<small>후배 ${s.thanks}명에게 도움이 됐어요</small>` : ''}${rv ? `<button class="sn-rv" data-review="${rv.id}">${I.star}${rv.score}.0 · 이 선배의 리뷰 보기</button>` : ''}</span>${right(s)}</div>`; }).join('')}</div>
       <p class="rv-note">미수락은 선배가 요청을 받지 않았다는 뜻이에요. 공지와 리뷰는 선배 연결과 관계없이 볼 수 있어요.</p>`
       : `<div class="empty">아직 연결할 수 있는 선배가 없어요<br>공지와 리뷰는 그대로 확인할 수 있어요</div>`}
     </div></div></div>`;
   },
 
+  /* 대화방. PC 폭에서는 왼쪽에 대화 목록을 함께 보여준다(.split) */
   qa: () => {
-    const r = requests.find(x => x.id === state.qaId), o = byId(r.opp), p = peer(r), asker = r.dir === 'out';
-    /* 무엇을 물을지 막막하지 않도록 아직 묻지 않은 추천 질문을 입력창 위에 둔다. 누르면 입력창에 채워져 고쳐서 보낼 수 있다 */
-    const tips = asker ? QA_TIPS.filter(q => !r.msgs.some(m => m.me && m.text === q)) : [];
-    const note = r.anon ? (asker ? '익명으로 질문하고 있어요. 선배에게 내 이름이 보이지 않아요' : '익명으로 온 질문이에요') : `${p.term} · ${p.info}`;
-    return `<div class="screen">
-    ${topbar(p.name)}
-    <div class="col" style="flex:none"><button class="qa-strip" data-open="${o.id}">${catIcon(o.cat, 'sm')}<span>${o.title}</span>${I.chev}</button><div class="band"></div></div>
+    const r = requests.find(x => x.id === state.qaId), o = byId(r.opp), p = peer(r), asker = r.dir === 'out', open = r.status === 'accepted';
+    const note = r.anon ? (asker ? '익명으로 질문하고 있어요' : '익명으로 온 질문이에요') : '';
+    const av = `<span class="av av0">${I.user}</span>`;
+    /* 날짜가 바뀌면 구분선을 넣고, 같은 사람이 같은 분에 이어 보낸 글은 묶어서 시간과 프로필을 한 번만 보여준다 */
+    const lines = r.msgs.map((m, i) => { const prev = r.msgs[i - 1], next = r.msgs[i + 1];
+      const newDay = !prev || dayKey(prev.at) !== dayKey(m.at), first = newDay || prev.me !== m.me;
+      const last = !next || next.me !== m.me || dayKey(next.at) !== dayKey(m.at) || clock(next.at) !== clock(m.at);
+      return `${newDay ? `<p class="qa-day">${dayLabel(m.at)}</p>` : ''}<div class="qa-line ${m.me ? 'me' : ''} ${first ? 'first' : ''}">${m.me ? '' : first ? av : '<span class="qa-gap"></span>'}<div class="qa-body">${!m.me && first ? `<small class="qa-name">${p.name}</small>` : ''}<div class="qa-bub"><div class="qa-msg">${esc(m.text)}</div>${last ? `<time>${clock(m.at)}</time>` : ''}</div></div></div>`; }).join('');
+    const typing = r.typing ? `<div class="qa-line first">${av}<div class="qa-body"><small class="qa-name">${p.name}</small><div class="qa-bub"><div class="qa-msg qa-typing" aria-label="입력 중"><i></i><i></i><i></i></div></div></div></div>` : '';
+    /* 답을 받은 뒤 한 번 누르는 감사 인사. 선배 목록에 '후배 N명에게 도움이 됐어요'로 쌓인다 */
+    const answered = open && !r.msgs[r.msgs.length - 1].me && !r.typing;
+    const thanks = r.thanked ? `<p class="qa-day">${asker ? '도움이 됐다고 인사를 전했어요' : '후배가 도움이 됐다고 인사를 전했어요'}</p>`
+      : asker && answered ? `<button class="qa-thanks" data-thanks>도움이 됐어요</button>` : '';
+    /* 아래쪽: 대화 중이면 입력창, 받은 요청이면 수락·거절, 보낸 요청이면 기다리는 중이라는 안내 */
+    const foot = open ? `<form class="ask" id="qaForm"><input id="qaInput" placeholder="메시지 입력" autocomplete="off"><button class="send" aria-label="보내기">${I.send}</button></form>`
+      : !asker ? `<div class="req-btns"><button class="cta sm weak" data-decline="${r.id}">거절</button><button class="cta sm" data-accept="${r.id}">수락</button></div>`
+      : r.status === 'pending' ? `<p class="qa-wait">선배가 수락하면 대화가 시작돼요</p>`
+      : `<p class="qa-wait">선배가 요청을 받지 않았어요 <button class="text-btn" data-seniors-of="${r.opp}">다른 선배 보기</button></p>`;
+    return `<div class="screen split" data-pane="talk">
+    <aside class="sp-side">${chatListHtml()}</aside>
+    <div class="sp-main qa-room">
+    <div class="col bar-top"><button class="icon-btn back" data-back aria-label="뒤로">${I.back}</button><button class="qa-head" data-open="${o.id}">${o.title}</button>${open ? `<button class="icon-btn" style="margin-right:-10px" data-qa-menu aria-label="더 보기">${I.more}</button>` : ''}</div>
     <div class="scroll" id="qaScroll"><div class="col qa">
-      <p class="rv-note" style="text-align:center">${note}</p>
-      ${r.msgs.length ? r.msgs.map(m => `<div class="qa-msg ${m.me ? 'me' : ''}">${esc(m.text)}</div>`).join('') : `<p class="empty" style="padding:32px 0">${asker ? '궁금한 점을 물어보세요' : '아직 질문이 없어요'}</p>`}
+      ${note ? `<p class="qa-day">${note}</p>` : ''}
+      ${lines}${typing}${thanks}
     </div></div>
-    <div class="col composer">${tips.length ? `<div class="suggest" aria-label="추천 질문">${tips.map(q => `<button type="button" data-suggest="${q}">${q}</button>`).join('')}</div>` : ''}<form class="ask" id="qaForm"><input id="qaInput" placeholder="${asker ? '질문을 입력하세요' : '답변을 입력하세요'}" autocomplete="off"><button class="send" aria-label="보내기">${I.send}</button></form></div></div>`;
+    <div class="composer"><div class="col">${foot}</div></div>
+    </div></div>`;
   },
 
-  /* 채팅: 선배·후배와의 질문·답변과 연결 요청을 프로그램을 거치지 않고 바로 여는 상위 메뉴 */
-  chat: () => {
-    /* 구역으로 나누지 않고 대화 목록 하나로 보여준다. 내가 응답해야 하는 받은 요청만 맨 위에 카드로 따로 둔다.
-       목록은 연결된 대화 → 수락 대기 → 미수락 순서이고, 프로필 옆 작은 그림으로 어느 프로그램 얘기인지 알려준다 */
-    const inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending');
-    const order = { accepted: 0, pending: 1, declined: 2 };
-    const list = requests.filter(r => !(r.dir === 'in' && r.status !== 'accepted')).sort((a, b) => order[a.status] - order[b.status]);
-    const face = (r, i) => `<span class="av-wrap"><span class="av av${i % 3}">${peer(r).initial}</span>${catIcon(byId(r.opp).cat, 'xs')}</span>`;
-    const names = r => `<b>${peer(r).name}<small>${byId(r.opp).title}</small></b>`;
-    const item = (r, i) => { const open = r.status === 'accepted', last = r.msgs[r.msgs.length - 1];
-      const line = open ? (last ? `${last.me ? '나: ' : ''}${esc(last.text)}` : '궁금한 점을 물어보세요') : `${STATUS_LABEL[r.status]}${r.anon ? ' · 익명 요청' : ''}`;
-      return `<button class="sn-row" ${open ? `data-qa="${r.id}"` : `data-seniors-of="${r.opp}"`}>${face(r, i)}<span class="exp-s-main ch-main">${names(r)}<small class="last ${open ? '' : 'dim'}">${line}</small></span>${r.dir === 'in' ? '<span class="st-tag accepted">내가 답변</span>' : ''}</button>`; };
-    return `<div class="screen">
-    <div class="col bar-top"><h2 style="margin:0;font-size:20px;font-weight:800">채팅</h2><button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button></div>
-    <div class="scroll"><div class="col detail">
-      ${inbox.map((r, i) => `<section class="card req-card">
-        <h3 class="sec-title">받은 연결 요청</h3>
-        <div class="req-who">${face(r, i + 1)}<span class="exp-s-main ch-main">${names(r)}</span></div>
-        <p class="req-ask">“${esc(r.ask)}”</p>
-        <div class="req-btns"><button class="cta sm weak" data-decline="${r.id}">거절</button><button class="cta sm" data-accept="${r.id}">수락</button></div>
-      </section>`).join('')}
-      ${list.length ? `<div>${list.map(item).join('')}</div>` : inbox.length ? '' : `<div class="empty">아직 연결 요청이나 질문이 없어요<br>프로그램 상세에서 선배에게 연결을 요청해 보세요</div>`}
-    </div></div>${tabbar()}</div>`;
-  }
+  /* 채팅: 선배·후배와의 질문·답변을 프로그램을 거치지 않고 바로 여는 상위 메뉴 */
+  chat: () => `<div class="screen split" data-pane="list">
+    <aside class="sp-side">${chatListHtml()}${tabbar()}</aside>
+    <div class="sp-main"><div class="empty sp-empty">대화를 선택하세요</div></div></div>`
+
 };
+/* 채팅 목록의 한 줄: 프로필, 이름, 마지막 글 한 줄, 오른쪽에 시간과 안 읽은 개수. 메신저 앱과 같은 모양으로 둔다 */
+const chatRow = (r, i, meta) => { const last = r.msgs[r.msgs.length - 1];
+  const line = r.typing ? '입력 중…' : `${last.me ? '나: ' : ''}${esc(last.text)}`;
+  return `<button class="ch-row" data-qa="${r.id}" aria-current="${state.screen === 'qa' && state.qaId === r.id}"><span class="av av${i % 3}">${I.user}</span><span class="ch-main"><b>${peer(r).name}</b><small class="${r.unread ? 'unread' : ''}">${line}</small></span><span class="ch-meta">${meta}</span></button>`; };
+/* 채팅 목록. 위쪽 탭으로 전체·안읽음·요청을 고른다. 요청 탭에는 아직 대화가 되지 않은 것(받은 요청, 보낸 요청)이 모인다 */
+function chatListHtml() {
+  const at0 = r => r.msgs[r.msgs.length - 1].at, byNew = (x, y) => at0(y) - at0(x);
+  const open = requests.filter(r => r.status === 'accepted').sort(byNew);
+  const inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').sort(byNew);
+  const sent = requests.filter(r => r.dir === 'out' && r.status !== 'accepted').sort(byNew);
+  const tab = state.chatTab, nReq = inbox.length + sent.length;
+  const tabs = [['all', '전체'], ['unread', '안읽음'], ['req', `요청${nReq ? ` ${nReq}` : ''}`]];
+  const conv = (r, i) => chatRow(r, i, `<time>${listTime(at0(r))}</time>${r.unread ? `<i class="ch-unread" aria-label="안 읽은 글 ${r.unread}개">${r.unread}</i>` : ''}`);
+  const list = tab === 'unread' ? open.filter(r => r.unread) : open;
+  const body = tab === 'req'
+    ? (nReq ? `${inbox.length ? `<h3 class="rq-h">받은 요청</h3>${inbox.map((r, i) => chatRow(r, i, `<time>${listTime(at0(r))}</time>`)).join('')}` : ''}${sent.length ? `<h3 class="rq-h">보낸 요청</h3>${sent.map((r, i) => chatRow(r, i, `<time>${r.status === 'pending' ? '대기 중' : '미수락'}</time>`)).join('')}` : ''}` : `<div class="empty">기다리는 요청이 없어요</div>`)
+    : list.length ? list.map(conv).join('') : `<div class="empty">${tab === 'unread' ? '안 읽은 글이 없어요' : '아직 대화가 없어요<br>프로그램 상세에서 선배에게 질문을 보내 보세요'}</div>`;
+  return `<div class="col bar-top"><h2 style="margin:0;font-size:20px;font-weight:800">채팅</h2><button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button></div>
+    <div class="col ch-tabs" role="tablist">${tabs.map(([id, l]) => `<button role="tab" aria-selected="${tab === id}" data-chat-tab="${id}">${l}</button>`).join('')}</div>
+    <div class="scroll"><div class="col detail">${body}</div></div>`;
+}
 const draftOk = () => { const d = state.draft; return !!(d && d.term.trim() && d.score && d.rec && d.body.trim()); };
 const stars = n => `<span class="stars" aria-label="만족도 ${n}점">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= Math.round(n) ? 'on' : ''}">${I.star}</span>`).join('')}</span>`;
 const rvSum = cells => `<div class="rv-sum">${cells.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>`;
@@ -1668,11 +1745,15 @@ const layerHtml = () => {
   /* 내 정보의 항목 하나만 묻는 창. 프로그램 상세의 '입력하기'에서도 같은 창이 그 자리에서 열린다 */
   if (state.layer === 'pf' && PF[state.pfField]) { const f = PF[state.pfField];
     return `<div class="scrim" data-close></div><div class="sheet pf-sheet" role="dialog" aria-label="${f.title}"><span class="grip"></span><h2>${f.title}</h2>${f.note ? `<p class="label">${f.note}</p>` : ''}${f.body()}<button class="cta" data-close>완료</button></div>`; }
-  /* 연결 요청 확인: 익명 여부는 요청을 보내기 직전에 여기서 고른다(목록 위 스위치는 못 보고 지나치기 쉬움) */
+  /* 연결 요청: 첫 질문을 함께 보낸다. 선배는 질문을 보고 수락할지 정하고, 수락하면 이 질문이 대화의 첫 글이 된다.
+     익명 여부도 요청을 보내기 직전에 여기서 고른다(목록 위 스위치는 못 보고 지나치기 쉬움) */
   if (state.layer === 'req') { const s = seniors.find(x => x.id === state.reqSenior);
-    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="연결 요청"><span class="grip"></span><h2>${s.name} 선배에게 연결을 요청할까요?</h2><p class="label">선배가 수락하면 질문을 주고받을 수 있어요</p>
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="연결 요청"><span class="grip"></span><h2>${s.name} 선배에게 무엇을 물어볼까요?</h2><p class="label">선배가 질문을 보고 수락하면 대화가 시작돼요</p>
+      <textarea class="area" id="reqAsk" rows="3" aria-label="첫 질문" placeholder="궁금한 점을 적어 주세요">${esc(state.reqAsk)}</textarea>
+      <div class="suggest" style="margin-bottom:0" aria-label="추천 질문">${QA_TIPS.map(q => `<button type="button" data-suggest="${q}">${q}</button>`).join('')}</div>
       <div class="ask-row"><span>익명으로 요청하기<br><small style="color:var(--muted)">선배에게 내 이름이 보이지 않아요</small></span><button class="switch" role="switch" aria-checked="${state.anonReq}" aria-label="익명으로 요청하기" data-anon></button></div>
       <div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta" data-req-ok>요청 보내기</button></div></div>`; }
+  if (state.layer === 'qaMenu') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="대화 메뉴"><span class="grip"></span><div><button class="sheet-item" data-qa-act="report">신고하기</button><button class="sheet-item" data-qa-act="block">차단하기</button><button class="sheet-item danger" data-qa-act="leave">대화방 나가기</button></div><button class="cta weak" data-close>닫기</button></div>`;
   if (state.layer === 'delReview') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 삭제"><span class="grip"></span><h2>리뷰를 삭제할까요?</h2><p class="label">삭제한 리뷰는 되돌릴 수 없어요</p><div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta" style="background:var(--urgent)" data-review-del-ok>삭제</button></div></div>`;
   return '';
 };
@@ -1798,25 +1879,36 @@ const QA_TIPS = ['준비 기간은 얼마나 걸렸나요?', '선발에서 가�
 const SENIOR_REPLIES = ['좋은 질문이에요. 저는 지원 전에 공지에 붙은 파일부터 꼼꼼히 읽었어요.', '제 경우에는 마감 일주일 전에 서류를 다 준비해 뒀어요. 다른 일정과 겹치지 않는지 먼저 확인해 보세요.', '더 궁금한 점이 있으면 편하게 물어보세요.'];
 const rerenderIf = (...screens) => { if (screens.includes(state.screen)) render(); };
 const qaBottom = () => { const s = $('#qaScroll'); if (s) s.scrollTop = s.scrollHeight; };
+/* 대화방을 다시 그려도 쓰던 글이 지워지지 않게 한다 */
+const refreshQa = () => { const v = $('#qaInput')?.value; render(); qaBottom(); const inp = $('#qaInput'); if (inp && v) inp.value = v; };
 function requestSenior(sid) {
   const s = seniors.find(x => x.id === sid), o = byId(s.opp);
-  const r = { id: `q${++seq}`, opp: s.opp, senior: sid, dir: 'out', status: 'pending', anon: state.anonReq, msgs: [] };
-  requests.unshift(r); render(); toast(r.anon ? '익명으로 연결을 요청했어요' : '연결을 요청했어요');
+  const r = { id: `q${++seq}`, opp: s.opp, senior: sid, dir: 'out', status: 'pending', anon: state.anonReq, msgs: [{ me: true, text: state.reqAsk.trim(), at: nowAt() }] };
+  requests.unshift(r); render(); toast(r.anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요');
   /* 프로토타입에서는 잠시 뒤 선배가 수락한 것으로 처리해 다음 흐름을 확인할 수 있게 한다 */
   setTimeout(() => {
-    r.status = 'accepted'; rerenderIf('seniors', 'chat', 'profile');
-    showPush(`${s.name} 선배가 연결 요청을 수락했어요`, `${o.title} · 이제 질문할 수 있어요`, () => go('qa', { qaId: r.id }));
+    if (!requests.includes(r)) return;
+    r.status = 'accepted'; seniorReply(r);
+    if (state.screen === 'qa') refreshQa(); else rerenderIf('seniors', 'chat', 'profile');
+    showPush(`${s.name} 선배가 연결 요청을 수락했어요`, `${o.title} · 곧 답변이 올 거예요`, () => go('qa', { qaId: r.id }));
   }, 3500);
 }
 function sendQa(text) {
   const r = requests.find(x => x.id === state.qaId); if (!r) return;
-  r.msgs.push({ me: true, text }); render(); qaBottom(); $('#qaInput')?.focus();
-  if (r.dir !== 'out') return;
+  r.msgs.push({ me: true, text, at: nowAt() }); if (r.dir === 'out') seniorReply(r);
+  render(); qaBottom(); $('#qaInput')?.focus();
+}
+/* 선배의 답(프로토타입용 정해진 답). 기다리는 동안 '입력 중' 표시를 띄우고, 보고 있지 않은 대화면 안 읽음으로 쌓는다 */
+function seniorReply(r) {
   const reply = SENIOR_REPLIES[r.msgs.filter(m => !m.me).length % SENIOR_REPLIES.length];
+  r.typing = true;
   setTimeout(() => {
-    r.msgs.push({ me: false, text: reply });
-    if (state.screen === 'qa' && state.qaId === r.id) { const v = $('#qaInput')?.value; render(); qaBottom(); const inp = $('#qaInput'); if (inp && v) { inp.value = v; } inp?.focus(); }
-    else showPush(`${peer(r).name} 선배가 답변했어요`, reply, () => go('qa', { qaId: r.id }));
+    r.typing = false; if (!requests.includes(r)) return;
+    r.msgs.push({ me: false, text: reply, at: nowAt() });
+    const here = state.screen === 'qa' && state.qaId === r.id;
+    if (!here) r.unread = (r.unread || 0) + 1;
+    if (state.screen === 'qa') { refreshQa(); if (here) $('#qaInput')?.focus(); } else rerenderIf('chat');
+    if (!here) showPush(`${peer(r).name} 선배가 답변했어요`, reply, () => go('qa', { qaId: r.id }));
   }, 2500);
 }
 
@@ -1830,6 +1922,7 @@ function saveInputs() {
   if ($('#gradTerm')) state.gradTerm = $('#gradTerm').value;
   if ($('#credits')) state.credits = $('#credits').value;
   if ($('#income')) state.income = $('#income').value;
+  if ($('#reqAsk')) state.reqAsk = $('#reqAsk').value;
   if (state.draft && $('#rvTerm')) { state.draft.term = $('#rvTerm').value; state.draft.body = $('#rvBody').value; state.draft.tip = $('#rvTip').value; }
 }
 document.addEventListener('click', e => {
@@ -1847,14 +1940,21 @@ document.addEventListener('click', e => {
   if ('reviewSave' in ds) return saveReview();
   if (ds.reviewDel) { state.layer = 'delReview'; return render(); }
   if ('reviewDelOk' in ds) return deleteReview(state.reviewId);
-  if ('anon' in ds) { state.anonReq = !state.anonReq; return render(); }
-  if (ds.req) { state.reqSenior = ds.req; state.layer = 'req'; return render(); }
-  if ('reqOk' in ds) { state.layer = null; return requestSenior(state.reqSenior); }
-  if (ds.qa) return go('qa', { qaId: ds.qa });
-  if (ds.suggest) { const inp = $('#qaInput'); if (inp) { inp.value = ds.suggest; inp.focus(); } return; }
+  if ('anon' in ds) { saveInputs(); state.anonReq = !state.anonReq; return render(); }
+  if (ds.req) { state.reqSenior = ds.req; state.reqAsk = ''; state.layer = 'req'; return render(); }
+  if ('reqOk' in ds) { saveInputs(); if (!state.reqAsk.trim()) { $('#reqAsk')?.focus(); return toast('질문을 입력해 주세요'); } state.layer = null; return requestSenior(state.reqSenior); }
+  if (ds.qa) return go('qa', { qaId: ds.qa, replace: state.screen === 'qa' });
+  if ('thanks' in ds) { const r = requests.find(x => x.id === state.qaId), s = peer(r); r.thanked = true; s.thanks = (s.thanks || 0) + 1; refreshQa(); return toast('선배에게 고마움을 전했어요'); }
+  if (ds.chatTab) { state.chatTab = ds.chatTab; return render(); }
+  if ('qaMenu' in ds) { state.layer = 'qaMenu'; return render(); }
+  if (ds.qaAct) { state.layer = null;
+    if (ds.qaAct === 'report') { refreshQa(); return toast('신고를 접수했어요'); }
+    requests.splice(requests.findIndex(x => x.id === state.qaId), 1); go('chat');
+    return toast(ds.qaAct === 'block' ? '차단했어요' : '대화방에서 나갔어요'); }
+  if (ds.suggest) { const inp = $('#reqAsk') || $('#qaInput'); if (inp) { inp.value = ds.suggest; inp.focus(); } return; }
   if (ds.seniorsOf) return go('seniors', { id: ds.seniorsOf });
-  if (ds.accept) { const r = requests.find(x => x.id === ds.accept); r.status = 'accepted'; r.msgs.push({ me: false, text: r.ask }); toast('연결 요청을 수락했어요'); return go('qa', { qaId: r.id }); }
-  if (ds.decline) { requests.find(x => x.id === ds.decline).status = 'declined'; render(); return toast('연결 요청을 거절했어요'); }
+  if (ds.accept) { const r = requests.find(x => x.id === ds.accept); r.status = 'accepted'; render(); return toast('요청을 수락했어요'); }
+  if (ds.decline) { requests.find(x => x.id === ds.decline).status = 'declined'; back(); return toast('요청을 거절했어요'); }
   if ('savedView' in ds) { state.onlySaved = true; state.onlyOk = false; state.query = ''; state.filters = []; return go('home'); }
   if (ds.chipToggle) { e.stopPropagation(); state.openChip = state.openChip === ds.chipToggle ? null : ds.chipToggle; return render(); }
   if (ds.open) return go('detail', { id: ds.open });

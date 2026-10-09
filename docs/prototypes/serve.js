@@ -22,6 +22,7 @@ http.createServer((req, res) => {
     req.on('close', () => clients.delete(res));
     return;
   }
+  if (url === '/__reload-now') { reloadAll(); res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(`새로고침: ${clients.size}개 탭`); }
   const file = path.join(ROOT, url === '/' ? INDEX : url);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
@@ -34,10 +35,16 @@ http.createServer((req, res) => {
   });
 }).listen(PORT, '127.0.0.1', () => console.log(`미리보기: http://localhost:${PORT}`));
 
-/* 편집기가 저장할 때 변경 이벤트가 여러 번 연달아 오므로 한 번으로 묶는다 */
-let timer;
-fs.watch(ROOT, (event, name) => {
-  if (!name || name === path.basename(__filename)) return;
-  clearTimeout(timer);
-  timer = setTimeout(() => clients.forEach(res => res.write('data: reload\n\n')), 150);
-});
+function reloadAll() { clients.forEach(res => res.write('data: reload\n\n')); }
+
+/* --manual로 실행하면 파일이 바뀌어도 새로고침하지 않고, http://localhost:5500/__reload-now 를 열 때만 새로고침한다
+   (여러 번 나눠 고치는 동안 화면이 계속 바뀌지 않게 할 때 쓴다) */
+if (!process.argv.includes('--manual')) {
+  /* 편집기가 저장할 때 변경 이벤트가 여러 번 연달아 오므로 한 번으로 묶는다 */
+  let timer;
+  fs.watch(ROOT, (event, name) => {
+    if (!name || name === path.basename(__filename)) return;
+    clearTimeout(timer);
+    timer = setTimeout(reloadAll, 150);
+  });
+}
