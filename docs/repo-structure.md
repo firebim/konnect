@@ -21,6 +21,7 @@ konnect/
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
+├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, lock 파일 누락, 비밀값 커밋 (Linux)
 ├─ docker-compose.yml        ← 개발용 PostgreSQL만
 ├─ .env.example              ← 백엔드 설정 항목 견본 (실제 비밀번호는 커밋 금지)
 ├─ .gitattributes            ← 줄바꿈 규칙 (Windows와 노트북이 섞여 있으므로)
@@ -172,7 +173,6 @@ docs/
 | nginx | IIS와 같은 역할이다. 443 포트를 IIS가 쓰고 있고, Windows용 nginx는 운영용으로 권장되지 않는다 |
 | Next.js | 서버에서 Node.js를 따로 돌려야 한다. Vite로 만든 정적 파일이면 IIS가 그대로 내보낸다 |
 | API와 크롤러 저장소 분리 | 2명이 저장소 여러 개를 관리하면 부담만 커진다 |
-| CI | 처음에는 뺀다. 필요해지면 GitHub Actions로 PR마다 테스트만 돌린다 |
 
 ## 다음 단계
 

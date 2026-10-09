@@ -32,6 +32,7 @@
 | 개발용 DB 켜기 / 끄기 | `docker compose up -d` / `docker compose down` |
 | 백엔드 라이브러리 추가 | `backend` 폴더에서 `uv add <이름>`. `pyproject.toml`과 `uv.lock`을 함께 커밋한다 |
 | 팀원이 바꾼 라이브러리 받기 | `git pull` 후 `setup.ps1`을 다시 실행한다 |
+| 백엔드 테스트 | 개발용 DB를 켜고 `backend` 폴더에서 `uv run --env-file ../.env pytest`. PR을 올리면 GitHub도 같은 테스트를 돌린다 |
 
 개발용 DB는 각자 PC에서만 돈다(`127.0.0.1:5432`). 다른 사람의 DB 데이터는 보이지 않는다.
 

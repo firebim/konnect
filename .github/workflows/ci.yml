@@ -1,0 +1,51 @@
+# PR과 main에 올라온 코드를 GitHub가 자동으로 검사한다.
+# 왜 Linux에서 돌리나: docs/decisions/2026-10-09-ci-linux-runner.md
+name: ci
+
+# 경로 필터(paths)를 넣지 않는다. 필수 검사로 등록한 뒤 경로 필터가 있으면,
+# 그 경로를 건드리지 않은 PR은 검사가 돌지 않아 머지가 막힌다.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    # 개발용 DB와 같은 PostgreSQL 17을 띄운다 (docker-compose.yml과 같은 값).
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: konnect
+          POSTGRES_PASSWORD: konnect-dev
+          POSTGRES_DB: konnect
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U konnect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://konnect:konnect-dev@127.0.0.1:5432/konnect
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      # --locked: pyproject.toml만 바꾸고 uv.lock을 함께 커밋하지 않았으면 실패한다.
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # 커밋에 API 키, 비밀번호 같은 비밀값이 들어갔는지 찾는다. 개인 계정 저장소라 라이선스가 필요 없다.
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
