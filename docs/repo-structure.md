@@ -149,7 +149,7 @@ docs/
 │  └─ (나중에) 모듈 지도와 모듈별 스펙
 ├─ intent.md                ← 확정한 의도 정리
 ├─ recon/                   ← 정찰 결과 (REPORT.md, notice-map.md, boards.csv)
-├─ decisions/               ← 결정과 그 이유 기록 (예: Linux 대신 Windows)
+├─ decisions/               ← 결정과 그 이유 기록 (예: Linux 대신 Windows). _template.md 양식, 파일 이름은 날짜-영어제목.md
 └─ repo-structure.md        ← 이 문서
 ```
 
