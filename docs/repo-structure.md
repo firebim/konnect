@@ -24,6 +24,7 @@ konnect/
 ├─ docker-compose.yml        ← 개발용 PostgreSQL만
 ├─ .env.example              ← 백엔드 설정 항목 견본 (실제 비밀번호는 커밋 금지)
 ├─ .gitattributes            ← 줄바꿈 규칙 (Windows와 노트북이 섞여 있으므로)
+├─ setup.ps1                 ← 개발 환경 준비: uv, Python, Node, 라이브러리, .env, 개발 DB
 └─ README.md                 ← 처음 받은 사람이 실행까지 가는 순서
 ```
 
@@ -34,6 +35,7 @@ konnect/
 ```
 frontend/
 ├─ README.md                ← 실행·빌드·서버 연결 방법
+├─ .nvmrc                   ← Node 메이저 버전 (26)
 ├─ package.json             ← 필요한 도구 목록. "gen:api" 스크립트로 types.ts 재생성
 ├─ vite.config.ts           ← 빌드 설정 (하위 경로 base)
 ├─ tsconfig.json            ← TypeScript 설정
@@ -94,6 +96,7 @@ frontend/
 
 ```
 backend/
+├─ .python-version          ← Python 버전 (3.14). uv가 없으면 직접 받는다
 ├─ pyproject.toml           ← uv로 관리. Python 버전과 패키지 버전 고정
 ├─ uv.lock
 ├─ konnect/
