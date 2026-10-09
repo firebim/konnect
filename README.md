@@ -11,7 +11,7 @@
    cd konnect
    ```
 3. Docker Desktop을 켠다.
-4. 설치 스크립트를 실행한다. 설치는 처음 1번만 실행.
+4. 설치 스크립트를 실행한다. 처음 1번 실행하고, 라이브러리가 바뀌면 다시 실행한다.
    ```
    powershell -ExecutionPolicy Bypass -File .\setup.ps1
    ```
