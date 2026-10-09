@@ -1,0 +1,16 @@
+# 개발용 PostgreSQL만 띄운다. 운영 서버(교수님 컴퓨터)에서는 쓰지 않는다.
+# 운영 서버에 설치할 PostgreSQL과 같은 메이저 버전(17)을 유지한다.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: konnect
+      POSTGRES_PASSWORD: konnect-dev
+      POSTGRES_DB: konnect
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:

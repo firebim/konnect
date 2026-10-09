@@ -1,0 +1,178 @@
+# konnect 개발 저장소 구조 제안
+
+- 작성일: 2026-10-09 (같은 날 팀원 프론트 구조안 반영)
+- 상태: 제안(확정 전). 폴더 이름은 모듈 지도를 확정할 때 모듈 이름에 맞춰 바꿀 수 있다.
+
+## 전제
+
+| 항목 | 내용 |
+|---|---|
+| 프론트 | React + TypeScript (Vite로 빌드) |
+| 백엔드 | FastAPI (Python, uv로 관리) |
+| DB | PostgreSQL. 운영은 교수님 컴퓨터에 직접 설치, 개발은 Docker로 실행 |
+| 서버 | 교수님 컴퓨터 (Windows Server 2022, IIS 10) |
+| 크롤러 | 백엔드와 같은 Python 프로젝트. Windows 작업 스케줄러로 정기 실행 |
+
+## 전체 구조
+
+```
+konnect/
+├─ frontend/                 ← React + TypeScript (Vite)
+├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
+├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
+├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
+├─ docker-compose.yml        ← 개발용 PostgreSQL만
+├─ .env.example              ← 백엔드 설정 항목 견본 (실제 비밀번호는 커밋 금지)
+├─ .gitattributes            ← 줄바꿈 규칙 (Windows와 노트북이 섞여 있으므로)
+└─ README.md                 ← 처음 받은 사람이 실행까지 가는 순서
+```
+
+## frontend/ (프론트)
+
+팀원이 제안한 구조를 기준으로 하고, 필요한 항목을 추가했다. "(추가)" 표시가 추가한 항목이다.
+
+```
+frontend/
+├─ README.md                ← 실행·빌드·서버 연결 방법
+├─ package.json             ← 필요한 도구 목록. "gen:api" 스크립트로 types.ts 재생성
+├─ vite.config.ts           ← 빌드 설정 (하위 경로 base)
+├─ tsconfig.json            ← TypeScript 설정
+├─ index.html               ← 화면 틀
+├─ .env.example             ← 환경 설정 예시 (가짜 응답 사용 여부 등)
+├─ public/
+│  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+└─ src/
+   ├─ main.tsx              ← 시작점
+   ├─ App.tsx               ← 주소별 화면 연결 (basename = 하위 경로)
+   ├─ api/
+   │  ├─ types.ts           ← 주고받는 데이터의 형태. 백엔드가 생기면 자동 생성으로 전환
+   │  └─ client.ts          ← 서버 호출 모음
+   ├─ mocks/                ← 가짜 응답 데이터
+   │  ├─ meta.json, profile.json, notices.json, plans.json
+   │  └─ reviews.json, alumni.json        ← (추가)
+   ├─ pages/                ← 화면
+   │  ├─ Onboarding, Profile, Home, Detail, Plan, Chat
+   │  └─ AlumniJoin, AlumniSearch          ← (추가)
+   ├─ components/           ← 공통 부품 (NoticeCard, Toast, Loading 등)
+   └─ styles/               ← 시안에서 옮긴 CSS
+```
+
+### 화면과 기능 대응
+
+| 확정한 기능 | 화면 |
+|---|---|
+| 자격 필터 공지 | Home(리스트), Detail(상세) |
+| 이전 참여자 연결 | Detail 안의 "해본 사람 후기" 영역, Chat(커피챗 대화) |
+| 동문 DB | AlumniJoin(동문 가입, 홈커밍 QR 입구), AlumniSearch(동문 찾기) |
+| 공통 | Onboarding(첫 가입), Profile(내 정보), Plan(내 지원 계획) |
+
+- Plan은 "내 지원 계획", Chat은 "커피챗 대화"로 가정했다. AI 챗봇은 아니다(2026-10-09 확인).
+- AlumniJoin은 11/6 홈커밍 현장에서 동문이 QR로 들어오는 입구다. 11/6 전에 반드시 있어야 한다.
+
+### 하위 경로 배포 주의
+
+`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 세 곳의 경로를 모두 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다.
+
+1. `vite.config.ts`의 `base`
+2. 라우터의 `basename` (`App.tsx`)
+3. `public/web.config`의 rewrite 경로
+
+나중에 서브도메인(예: `konnect.kookmin.ac.kr`)이 나오면 세 곳을 함께 `/`로 바꾼다.
+
+### 데이터 형태(types.ts) 관리
+
+- 백엔드가 생기기 전: `docs/planning/API_명세.md`를 기준으로 `types.ts`를 손으로 쓴다.
+- 백엔드가 생긴 뒤: FastAPI 모델을 기준으로 삼고 `types.ts`를 자동 생성한다. 손으로 고치지 않는다.
+  - 명령: `npx openapi-typescript http://localhost:8000/openapi.json -o src/api/types.ts`
+- 데이터 모양을 적는 곳이 여러 군데(명세 문서, types.ts, FastAPI 모델)면 서로 어긋난다. 백엔드가 생긴 뒤에는 FastAPI 모델 하나만 기준이다.
+
+### 나중에 바꿀 시점
+
+화면이 10개를 넘거나 두 사람이 `pages/`를 자주 동시에 고치게 되면 기능별 폴더(`features/notices`, `features/alumni` 등)로 옮긴다. 지금은 필요 없다.
+
+## backend/ (API + 크롤러)
+
+```
+backend/
+├─ pyproject.toml           ← uv로 관리. Python 버전과 패키지 버전 고정
+├─ uv.lock
+├─ konnect/
+│  ├─ core/                 ← 공통: 설정, DB 연결, 테이블 모델
+│  ├─ api/                  ← FastAPI
+│  │  ├─ main.py
+│  │  └─ routers/           ← notices.py, reviews.py, alumni.py, auth.py
+│  ├─ crawler/
+│  │  ├─ engines/           ← 정찰에서 나온 엔진 3종
+│  │  │  ├─ syworks.py      ← 본교
+│  │  │  ├─ boardv2.py      ← board-v2 (RSS)
+│  │  │  └─ kmucms.py       ← cms.kookmin.ac.kr 계열
+│  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
+│  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
+│  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
+├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
+└─ tests/
+```
+
+- API와 크롤러는 Python 프로젝트 하나에 둔다. 둘 다 같은 공지 테이블을 쓰므로 모델을 `core/`에 한 번만 정의한다. 실행할 때만 나뉜다.
+  - API: `uvicorn konnect.api.main:app`
+  - 크롤러: `python -m konnect.crawler.run`
+- 파서는 사이트별이 아니라 엔진별로 3개다. 정찰 결과 게시판의 96%가 이 셋으로 처리된다.
+- 게시판 목록은 `boards.yaml`로 뺀다. 게시판을 추가하거나 끌 때 코드를 고치지 않고 이 파일만 바꾼다. 허가가 나서 경력개발지원단을 추가할 때도 여기에 한 줄을 넣는다.
+- `migrations/`는 테이블 구조 변경 기록이다. 노트북 DB와 서버 DB를 똑같이 맞추는 데 쓴다.
+- Windows 서버에서는 한글 깨짐을 막기 위해 환경변수 `PYTHONUTF8=1`을 설정한다.
+
+## deploy/ (교수님 서버용)
+
+```
+deploy/
+├─ iis/
+│  └─ web.config            ← /api 요청을 FastAPI로 넘기는 규칙 (URL Rewrite + ARR)
+├─ deploy.ps1               ← 코드 받기 → 빌드 → 재시작을 한 번에
+├─ install-services.ps1     ← FastAPI를 Windows 서비스로 등록 (최초 1회)
+├─ crawler-task.xml         ← 작업 스케줄러 등록 설정 (하루 N회)
+└─ backup-db.ps1            ← 매일 DB 백업 (작업 스케줄러로 실행)
+```
+
+- Windows 전용 파일은 전부 이 폴더에만 둔다. 나중에 Linux로 옮길 때 이 폴더만 바꾸면 된다.
+- 크롤러는 IIS 안에서 돌리지 않는다. IIS는 접속이 없으면 앱을 멈추고 주기적으로 재시작하기 때문이다.
+
+## docs/
+
+```
+docs/
+├─ planning/
+│  ├─ PRD.md                ← 기능별 요구사항, 판정 규칙 예시
+│  ├─ API_명세.md            ← 요청 목록과 주고받는 값 (백엔드가 생기기 전 합의용)
+│  └─ (나중에) 모듈 지도와 모듈별 스펙
+├─ intent.md                ← 확정한 의도 정리
+├─ recon/                   ← 정찰 결과 (REPORT.md, notice-map.md, boards.csv)
+├─ decisions/               ← 결정과 그 이유 기록 (예: Linux 대신 Windows)
+└─ repo-structure.md        ← 이 문서
+```
+
+- 정찰 결과를 저장소에 넣어두면 팀원과 AI가 같은 근거를 본다. 원본 페이지 캐시는 정찰 세션에서 이미 지워서 개인정보는 들어 있지 않다.
+- `API_명세.md`는 백엔드가 생긴 뒤에는 FastAPI의 `/docs` 화면으로 대체한다.
+
+## 저장소 밖에 둘 것
+
+- 크롤러가 받은 원본 HTML·RSS(데이터레이크)와 첨부파일: 서버의 별도 폴더(예: `D:\konnect-data\`)에 두고, 경로는 `.env`에서 지정한다.
+- `.env`(실제 비밀번호, API 키): 커밋하지 않는다. `.env.example`에는 항목 이름만 둔다.
+- DB 백업 파일: 서버 밖 다른 장소에 암호화해서 보관한다.
+
+## 일부러 뺀 것
+
+| 항목 | 이유 |
+|---|---|
+| Docker로 앱 실행 | Windows Server에서 설정이 까다롭고, 서버가 한 대라 얻는 게 적다. 개발용 DB만 Docker로 띄운다 |
+| Kubernetes | 서버 여러 대를 관리하는 도구라 이 환경에는 과하다 |
+| Cloudflare | `kookmin.ac.kr` 도메인은 학교가 관리해서 붙일 수 없다 |
+| nginx | IIS와 같은 역할이다. 443 포트를 IIS가 쓰고 있고, Windows용 nginx는 운영용으로 권장되지 않는다 |
+| Next.js | 서버에서 Node.js를 따로 돌려야 한다. Vite로 만든 정적 파일이면 IIS가 그대로 내보낸다 |
+| API와 크롤러 저장소 분리 | 2명이 저장소 여러 개를 관리하면 부담만 커진다 |
+| CI | 처음에는 뺀다. 필요해지면 GitHub Actions로 PR마다 테스트만 돌린다 |
+
+## 다음 단계
+
+1. 이 구조대로 빈 뼈대를 만든다: React 화면 1개, FastAPI `/api/health`, DB 값 하나 읽기.
+2. 빈 뼈대를 교수님 서버에 배포하고, 휴대폰 LTE로 접속되는지 확인한다.
+3. 그 뒤로 기능을 만들 때마다 서버에 올린다.

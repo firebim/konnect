@@ -1,0 +1,84 @@
+﻿host,게시판 이름,목록 URL,페이지네이션 방식,렌더링 방식(SSR/JS/API),API 엔드포인트,최신 글 날짜,갱신 빈도,피드 유무,확인 수준
+www.kookmin.ac.kr,공지사항(전체),https://www.kookmin.ac.kr/user/kmuNews/notice/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",2026-10-08,"하루 수 건 (총 4,621건, 보존기한 3년)",없음(RSS 버튼 주석 처리),확인(목록)
+www.kookmin.ac.kr,장학공지,https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함); 분류 notcLwprtCatgrCd",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",2026-10-06,주 2~5건 (775건/39쪽),없음,확인(목록 2쪽+글 1개)
+www.kookmin.ac.kr,학사공지,https://www.kookmin.ac.kr/user/kmuNews/notice/4/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,행정공지,https://www.kookmin.ac.kr/user/kmuNews/notice/5/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,특강공지,https://www.kookmin.ac.kr/user/kmuNews/notice/6/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",2026-10-07(전체목록 기준),미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,사회봉사,https://www.kookmin.ac.kr/user/kmuNews/notice/8/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,공모·행사(행사·활동·이벤트),https://www.kookmin.ac.kr/user/kmuNews/notice/9/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",2026-10-08(전체목록 기준),하루 1~3건(전체목록 기준),없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,교내채용,https://www.kookmin.ac.kr/user/kmuNews/notice/10/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",2026-10-07(전체목록 기준),미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,교외채용,https://www.kookmin.ac.kr/user/kmuNews/notice/11/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,대학원입학공지,https://www.kookmin.ac.kr/user/kmuNews/notice/3/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,도서관 공지(미러 추정),https://www.kookmin.ac.kr/user/kmuNews/notice/lbNoti/index.do,미확인,SSR(추정),,미확인,미확인,미확인,루트 링크만 확인(미요청)
+www.kookmin.ac.kr,시스템공지,https://www.kookmin.ac.kr/user/kmuNews/notice/16/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,교원채용,https://www.kookmin.ac.kr/user/kmuNews/notice/17/index.do,"GET ?currentPageNo=N (1부터, 20건/쪽, 1쪽은 고정공지 포함)",SSR,"첨부 목록만 JS: https://portal.kookmin.ac.kr/por/restapi/file/{uuid} (JSON, 미요청)",미확인,미확인,없음(추정),SYWORKS 동일 템플릿 추정
+www.kookmin.ac.kr,특강 및 행사(목요특강),https://www.kookmin.ac.kr/user/kmuNews/specBbs/thursdayLecture/index.do,미확인,SSR(추정),,미확인,미확인,미확인,루트 링크만 확인(미요청)
+www.kookmin.ac.kr,교내행사,https://www.kookmin.ac.kr/user/kmuNews/specBbs/schoolEvents/index.do,미확인,SSR(추정),,미확인,미확인,미확인,루트 링크만 확인(미요청)
+admission.kookmin.ac.kr,대학입학공지,https://admission.kookmin.ac.kr/helper/notice.php,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,교육프로그램(비교과) 공지,https://career.kookmin.ac.kr/ko/education/notice,-,SSR(루트 기준 추정),,-,-,-,robots.txt Disallow → 미요청; 루트(허용)에 최신 글 위젯 노출
+career.kookmin.ac.kr,교육프로그램(비교과) 목록,https://career.kookmin.ac.kr/ko/education/education,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,대학일자리플러스센터 공지,https://career.kookmin.ac.kr/ko/job/notice,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,일반채용,https://career.kookmin.ac.kr/ko/recruitment/normal,-,-,,2026-10-08(루트 위젯),하루 수 건(루트 위젯 기준 추정),-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,인턴,https://career.kookmin.ac.kr/ko/recruitment/intern,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,추천채용,https://career.kookmin.ac.kr/ko/recruitment/recommendation,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,교내채용,https://career.kookmin.ac.kr/ko/recruitment/school,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,각종활동(대외활동),https://career.kookmin.ac.kr/ko/recruitment/activity,-,-,,-,-,-,robots.txt Disallow → 미요청
+career.kookmin.ac.kr,채용설명회/상담,https://career.kookmin.ac.kr/ko/recruitment/explanation,-,-,,-,-,-,robots.txt Disallow → 미요청
+ctl.kookmin.ac.kr,교수학습개발센터 공지,https://ctl.kookmin.ac.kr/ko/elearning/notice,-,-,,-,-,-,robots.txt Disallow → 미요청
+k-startrack.kookmin.ac.kr,온라인 현장실습,https://k-startrack.kookmin.ac.kr/,-,-,,-,-,-,robots.txt Disallow → 미요청
+iie.kookmin.ac.kr,국제교육원(전체),https://iie.kookmin.ac.kr/,-,-,,-,-,-,robots.txt Disallow → 미요청
+iat.kookmin.ac.kr,국제교류 공지사항,https://iat.kookmin.ac.kr/international/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (77쪽)",SSR,,2026-10-06,주 1건 내외 (RSS 100건=19개월),"RSS: …/notice/rss (100건, link 상대경로)",확인(목록+RSS+글 1개)
+iat.kookmin.ac.kr,외국인입학 공지,https://iat.kookmin.ac.kr/admission/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,sitemap.xml에서 확인(미요청)
+iat.kookmin.ac.kr,KMU공지(본교 공지 미러),https://iat.kookmin.ac.kr/international/community/kookmin/academic/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,본교 공지와 중복,RSS 추정,sitemap.xml에서 확인(미요청)
+biz.kookmin.ac.kr,경영대 공지(경영학부 포함; 분류 학사296·취업297·국제교류298·행사299·장학300),https://biz.kookmin.ac.kr/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (449쪽)",SSR,,2026-10-07,"주 20건 이상 (RSS 100건=1개월, 취업 공지 다수)",RSS: …/notice/rss (100건),확인(목록+RSS+글 1개)
+biz.kookmin.ac.kr,국민대공지(본교 공지 미러: 학사·장학·채용 등),https://biz.kookmin.ac.kr/community/kookmin/academic/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,본교 공지와 중복,RSS 추정,루트 링크만 확인(미요청)
+cs.kookmin.ac.kr,SW 학사공지(알림마당),https://cs.kookmin.ac.kr/news/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (277쪽)",SSR,,2026-10-01,주 2~3건 (RSS),RSS: …/notice/rss (100건),확인(목록 2쪽+RSS)
+cs.kookmin.ac.kr,SW 장학공지,https://cs.kookmin.ac.kr/news/scholarship/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+cs.kookmin.ac.kr,SW 취업공지,https://cs.kookmin.ac.kr/news/jobs/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+cs.kookmin.ac.kr,SW 특강 및 행사,https://cs.kookmin.ac.kr/news/event/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+kyungsang.kookmin.ac.kr,경상대 대학공지,https://kyungsang.kookmin.ac.kr/community/board/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (107쪽)",SSR,,2026-09-28,주 2건 (RSS),RSS: …/notice/rss (100건),확인(목록+RSS)
+kyungsang.kookmin.ac.kr,취업공지/진로공지,https://kyungsang.kookmin.ac.kr/jobs/?sc=308,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+ee.kookmin.ac.kr,전자공학부 학부공지,https://ee.kookmin.ac.kr/community/board/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (252쪽)",SSR,,2026-10-02,주 4~5건 (RSS),RSS: …/notice/rss (100건),확인(목록+RSS)
+ee.kookmin.ac.kr,전자공학부 취업정보,https://ee.kookmin.ac.kr/community/board/ee_recruit/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+ee.kookmin.ac.kr,교내외경진대회,https://ee.kookmin.ac.kr/community/board/contest/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+auto.kookmin.ac.kr,자동차모빌리티대학 알림마당(학사공지),https://auto.kookmin.ac.kr/board/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (193쪽, 총 1,926건)",SSR,,2026-10-07,주 3~4건 (RSS),RSS: …/notice/rss (100건),"확인(목록+RSS+글 1개, 상세 템플릿 .board-info)"
+auto.kookmin.ac.kr,취업,https://auto.kookmin.ac.kr/board/jobs/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+dormitory.kookmin.ac.kr,생활관 공지사항,https://dormitory.kookmin.ac.kr/notice/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (45쪽)",SSR,,2026-10-07,주 1건 내외 (RSS),RSS: …/notice/rss (100건),확인(목록+RSS)
+research.kookmin.ac.kr,산학협력단 공지사항,https://research.kookmin.ac.kr/information/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (46쪽)",SSR,,2026-10-02,주 1건 미만 (RSS 100건=33개월),RSS: …/notice/rss (100건),확인(목록+RSS)
+research.kookmin.ac.kr,기타신규사업공지 / 기타일반홍보공지,https://research.kookmin.ac.kr/information/application/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+gds.kookmin.ac.kr,일반대학원 학과게시판,https://gds.kookmin.ac.kr/information/epartmentnotice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (총 426건)",SSR,,2026-10-01,미확인(주 1건 내외 추정),RSS 링크 있음(미요청),확인(목록)
+gds.kookmin.ac.kr,일반대학원 공지사항,https://gds.kookmin.ac.kr/information/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+cieek.kookmin.ac.kr,공학교육혁신센터 공지사항,https://cieek.kookmin.ac.kr/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (27쪽)",SSR,,2026-08-03,월 1~3건 (추정),RSS 링크 있음(미요청),확인(목록)
+startup.kookmin.ac.kr,창업교육센터 공지사항,https://startup.kookmin.ac.kr/board/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드 (17쪽)",SSR,,2022-08-29,갱신 중단 추정,RSS 링크 있음(미요청),확인(목록)
+startup.kookmin.ac.kr,행사 및 특강,https://startup.kookmin.ac.kr/board/event/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+innovation.kookmin.ac.kr,대학혁신추진단 공지사항,https://innovation.kookmin.ac.kr/board/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인(루트 최신 2023-05),갱신 저조 추정,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+art.kookmin.ac.kr,예술대학 공지,https://art.kookmin.ac.kr/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+cst.kookmin.ac.kr,과학기술대학 공지,https://cst.kookmin.ac.kr/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+culture.kookmin.ac.kr,교양대학 공지,https://culture.kookmin.ac.kr/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+design.kookmin.ac.kr,조형대학 공지,https://design.kookmin.ac.kr/community/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+archi.kookmin.ac.kr,건축대학 공지,https://archi.kookmin.ac.kr/life/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+teaching.kookmin.ac.kr,교직과정부 공지,https://teaching.kookmin.ac.kr/introduce/notice/,"GET ?pn=N (0부터), 고정공지 매 쪽 반복; 분류 ?sc=코드",SSR,,미확인,미확인,RSS 추정,board-v2 동일 엔진 추정(RSS = 목록URL+rss 추정)
+engineering.kookmin.ac.kr,공과대학 공지사항,https://engineering.kookmin.ac.kr/engineering/etc-board/eng-notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…) (총 332건)",SSR,"글: ?mode=view&articleNo=N, 첨부: ?mode=download&articleNo=N&attachNo=M",2026-10-02,주 1~2건 (추정),미확인(목록에 피드 링크 없음),확인(목록 2쪽+글 1개)
+engineering.kookmin.ac.kr,공대 학사공지 / 채용공지 / 세미나·특강,https://engineering.kookmin.ac.kr/engineering/etc-board/board07.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,"cms CMS 동일 엔진 추정 (board08=채용, board06=세미나·특강)"
+engineering.kookmin.ac.kr,공대 장학공지 / 공대 외 장학공지,https://engineering.kookmin.ac.kr/engineering/etc-board/notification_other_scholarship.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+social.kookmin.ac.kr,사회과학대학 단과대학 공지,https://social.kookmin.ac.kr/social/menu/social_notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,2026-08-28,거의 미사용(총 2건),미확인,확인(목록)
+social.kookmin.ac.kr,취업안내(교내·교외채용) / 특강공지 / 장학공지,https://social.kookmin.ac.kr/social/promo/job001.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,본교 공지 미러 추정,미확인,cms CMS 동일 엔진 추정
+humanities.kookmin.ac.kr,영어영문학부 공지(학과 게시판 예시),https://humanities.kookmin.ac.kr/humanities/notice/notice_english.do,"GET ?mode=list&article.offset=N&articleLimit=15 (N=0,10,20…)",SSR,,2026-07-01,"일반글 0건, 고정공지만",미확인,확인(목록)
+humanities.kookmin.ac.kr,한국어문·중어중문·한국역사 학과 공지 / 단과대 공지,https://humanities.kookmin.ac.kr/humanities/notice/notice_college.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+humanities.kookmin.ac.kr,학사공지·장학공지·공모행사(본교 공지 미러),https://humanities.kookmin.ac.kr/humanities/notice/kmu_notice.do,미확인,SSR,,미확인,본교 공지와 중복(pid=본교 글번호),미확인,루트 링크만 확인(미요청)
+software.kookmin.ac.kr,SW중심대학사업단 공지,https://software.kookmin.ac.kr/software/bulletin/notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…) (총 189건)",SSR,,2026-10-01,월 수 건 (추정),미확인,확인(목록)
+kmcounsel.kookmin.ac.kr,학생생활상담센터 공지,https://kmcounsel.kookmin.ac.kr/kmcounsel/board/notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…) (총 92건)",SSR,,2026-08-20,월 1~2건 (추정),미확인,확인(목록)
+coss.kookmin.ac.kr,미래자동차사업단 공지(비교과 Skill-up 등),https://coss.kookmin.ac.kr/fvedu/community/notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…) (총 226건)",SSR,,2026-10-07,주 1~2건 (추정),미확인,확인(목록)
+law.kookmin.ac.kr,법과대학 공지,https://law.kookmin.ac.kr/law/etc-board/notice01.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+kmu-cts.kookmin.ac.kr,미래융합대학 공지,https://kmu-cts.kookmin.ac.kr/kmu-cts/index-cal.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정 (게시판 경로 미확인)
+polisci.kookmin.ac.kr,정치외교학과 공지,https://polisci.kookmin.ac.kr/polisci/community/notice001.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+paap.kookmin.ac.kr,행정학과 소식,https://paap.kookmin.ac.kr/paap/news/news01.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+kmusoc.kookmin.ac.kr,사회학과 게시판,https://kmusoc.kookmin.ac.kr/kmusoc/etc-board/board04.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+kist.kookmin.ac.kr,정보통신처 일반공지,https://kist.kookmin.ac.kr/kist_new/board/notice01.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인(루트 최신 2026-09-23),미확인,미확인,cms CMS 동일 엔진 추정
+linc.kookmin.ac.kr,LINC 3.0 공지사항,https://linc.kookmin.ac.kr/main/menu?gc=605XOAS,GET &page=N; 글 &do=view&bwrite_id=N,SSR,,2025-07-07,갱신 중단 추정 (총 35건),없음,확인(목록)
+linc.kookmin.ac.kr,프로그램 신청,https://linc.kookmin.ac.kr/main/menu?gc=482JLTD,-,SSR,,-,-,-,"확인(목록 없음, 로그인 메뉴만 노출)"
+rise.kookmin.ac.kr,RISE사업단 NEWS,https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO,GET &page=N (linc와 동일 엔진 추정),SSR(추정),,미확인,미확인,미확인,루트 링크만 확인(미요청)
+lib.kookmin.ac.kr,성곡도서관 공지,https://lib.kookmin.ac.kr/,미확인,JS(Angular SSG) + JSON API,"pyxis-api (확인: /pyxis-api/homepages/1, /pyxis-api/1/branches; 게시판 엔드포인트는 지연 로딩 청크에 있어 미확인)",미확인,미확인,없음(추정),확인(루트+main JS)
+intern.kookmin.ac.kr,현장실습/인턴 시스템(추정),https://intern.kookmin.ac.kr/,-,JS(Vue+axios),미확인,-,-,-,로그인 필요(루트가 /login/default로 이동)
+mba.kookmin.ac.kr,경영대학원 공지,https://mba.kookmin.ac.kr/mba/main/notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정
+swgs.kookmin.ac.kr,소프트웨어융합대학원 공지/세미나,https://swgs.kookmin.ac.kr/swgs/notice/notice.do,"GET ?mode=list&article.offset=N&articleLimit=10 (N=0,10,20…)",SSR,,미확인,미확인,미확인,cms CMS 동일 엔진 추정

@@ -1,0 +1,25 @@
+# 비밀 설정
+.env
+.env.*
+!.env.example
+
+# Node / 프론트 빌드 결과
+node_modules/
+dist/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 크롤러 원본 데이터, 첨부, 백업은 저장소 밖에 둔다
+data/
+*.dump
+*.backup
+
+# 로그, 편집기
+*.log
+.DS_Store
+.vscode/
+.idea/
