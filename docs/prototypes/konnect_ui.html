@@ -1440,7 +1440,7 @@ const SCREENS = {
         </div></div>
       ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label>` : ''}
       <div class="home-body">
-        ${state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="interests">관심 분야 수정</button></div>
+        ${state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="interests">수정</button></div>
           <div class="rec-strip">${recs.map(recCard).join('')}</div>
           ${recs.length > 1 ? `<div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div>` : ''}
         </section>` : '') : `<button class="card rec-hint" data-pf="interests"><span>관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요</span>${I.chev}</button>`}
