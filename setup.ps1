@@ -25,8 +25,9 @@ function Update-Path {
 
 # nodejs.org에서 해당 메이저 버전의 최신 설치 파일을 받아 체크섬을 확인하고 설치한다
 function Install-Node($major) {
-    $release = Invoke-RestMethod 'https://nodejs.org/dist/index.json' |
-        Where-Object { $_.version -like "v$major.*" } | Select-Object -First 1
+    # 변수에 먼저 담는다. Windows PowerShell 5.1은 JSON 배열을 파이프에 통째로 하나로 넘긴다
+    $releases = Invoke-RestMethod 'https://nodejs.org/dist/index.json'
+    $release = $releases | Where-Object { $_.version -like "v$major.*" } | Select-Object -First 1
     if (-not $release) { throw "nodejs.org에서 Node $major 버전을 찾지 못했다" }
 
     $ver = $release.version
