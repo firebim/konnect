@@ -1,8 +1,15 @@
 # 백엔드(API + 크롤러 + AI 추출) Python 프로젝트. uv로 관리한다.
-# 라이브러리는 아직 없다. 빈 뼈대를 만들 때 dependencies에 추가한다.
+# 라이브러리 추가: `uv add <이름>`(실행에 필요), `uv add --dev <이름>`(테스트 등 개발에만 필요)
 # 설치: backend 폴더에서 `uv sync` (Python 3.14가 없으면 uv가 직접 받는다)
 [project]
 name = "konnect"
 version = "0.1.0"
 requires-python = "==3.14.*"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.3.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

@@ -24,7 +24,7 @@
 |---|---|
 | "작업 시작" | 1. 커밋 안 된 변경이 있으면 먼저 알리고 저장할지 묻는다.<br>2. `git fetch --prune` → `git branch -vv`로 `main` 말고 남은 로컬 브랜치를 본다.<br>- 연결된 원격 브랜치가 `gone`이면 이미 머지돼서 GitHub에서 지워진 브랜치다. 사용자에게 알리고 `main`으로 옮긴 뒤 `git branch -D`로 지운다.<br>- 그 밖의 브랜치가 남아 있으면 "`<브랜치>` 이어서 할까요, 새 작업인가요?"라고 묻는다.<br>3. 이어서 하면 `git switch <브랜치>` 후 `git log --oneline main..HEAD`와 PR 상태를 보고 어디까지 했는지 요약한다.<br>4. 새 작업이면 `git switch main` → `git pull --ff-only` → `git switch -c <종류>/<짧은-설명>`으로 새 브랜치를 만든다. |
 | "저장해줘" | 1. `git status`와 `git diff`로 바뀐 파일을 확인한다.<br>2. 커밋한다.<br>3. 바로 push한다. 브랜치의 첫 push는 `git push -u origin <브랜치>`. |
-| "다 됐어, 올려줘" | 1. 저장되지 않은 변경을 저장한다.<br>2. `git fetch origin` → `git merge origin/main`으로 최신 `main`을 합친다. 충돌이 나면 멈춘다.<br>3. push 후 PR을 만든다.<br>4. 사용자에게 머지할지 묻고, 그렇다고 하면 squash로 머지한다.<br>5. 머지가 끝나면 `git switch main` → `git pull --ff-only` → 작업 브랜치를 로컬에서 지운다(`git branch -D <브랜치>`). |
+| "다 됐어, 올려줘" | 1. 저장되지 않은 변경을 저장한다.<br>2. `git fetch origin` → `git merge origin/main`으로 최신 `main`을 합친다. 충돌이 나면 멈춘다.<br>3. push 후 PR을 만든다.<br>4. 자동 검사(CI)가 끝나길 기다린다(30초쯤, `gh pr checks <번호> --watch`). 실패하면 `gh run view <실행 번호> --log-failed`로 원인을 보고 고친 뒤 다시 push한다.<br>5. 사용자에게 머지할지 묻고, 그렇다고 하면 squash로 머지한다.<br>6. 머지가 끝나면 `git switch main` → `git pull --ff-only` → 작업 브랜치를 로컬에서 지운다(`git branch -D <브랜치>`). |
 | "결정 기록 남겨줘" | 아래 "결정 기록" 절대로 `docs/decisions/`에 기록을 쓰고 저장한다. |
 
 - PR은 `gh pr create`, 머지는 `gh pr merge <번호> --squash`로 한다. `gh`가 없거나 로그인돼 있지 않으면 push 출력에 나온 PR 링크를 사용자에게 주고, GitHub 화면에서 "Create pull request"와 "Squash and merge"를 누르라고 안내한다.
@@ -94,6 +94,7 @@
 아래 경우에는 혼자 해결하지 말고 "이 부분은 개발자 확인이 필요해요"라고 알린 뒤 멈춘다. 사용자가 개발자라서 진행하라고 하면 진행한다.
 
 - 충돌(conflict)이 났거나, push가 거절됐거나, git이 예상 밖의 오류나 질문을 낼 때
+- 자동 검사(CI)가 내 변경과 관계없는 이유로 실패할 때(GitHub 장애, gitleaks가 비밀값이 아닌 것을 잡음 등), 또는 고쳐도 계속 실패할 때
 - 비밀값이 커밋됐을 때. 이미 push됐다면 그 키를 새로 발급해야 한다.
 - `deploy/`(서버 배포), `backend/migrations/`(DB 구조)를 바꿔야 할 때
 - 크롤링 대상이나 수집 방식을 바꿔야 할 때
