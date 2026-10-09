@@ -65,10 +65,12 @@ Claude Code를 저장소 폴더에서 열고 아래처럼 말한다. git 명령�
 | "작업 시작" | 최신 `main`을 받고 새 브랜치를 만든다 |
 | "저장해줘" | 커밋하고 push한다 |
 | "다 됐어, 올려줘" | PR을 만들고, 확인 후 머지한다 |
+| "결정 기록 남겨줘" | 방금 정한 것과 그 이유를 `docs/decisions/`에 남긴다 |
 
-AI가 "개발자 확인이 필요해요"라고 하면 멈추고 개발자에게 알린다. AI가 따르는 규칙 전체는 [AGENTS.md](AGENTS.md)에 있다.
+AI가 "개발자 확인이 필요해요"라고 하면 멈추고 개발자에게 알린다. AI가 "결정 기록으로 남길까요?"라고 물으면 대부분 "응"이면 된다. AI가 따르는 규칙 전체는 [AGENTS.md](AGENTS.md)에 있다.
 
 ## 문서
 
 - [docs/repo-structure.md](docs/repo-structure.md): 폴더 구조와 이유
+- [docs/decisions/](docs/decisions/): 팀이 내린 결정과 이유
 - [docs/recon/](docs/recon/): 공지 사이트 정찰 결과
