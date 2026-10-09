@@ -1,7 +1,7 @@
 # Docker는 개발용 PostgreSQL에만 쓴다
 
 - 날짜: 2026-10-09
-- 상태: 확정
+- 상태: 대체됨 → 2026-10-09-airflow-local-practice.md
 - 정한 사람: firebim(개발 담당)
 
 ## 배경
