@@ -106,6 +106,7 @@
 ## 경영학부 학생 기준 최소 출처 세트
 
 1. 본교 공지 전체 목록: `www.kookmin.ac.kr/user/kmuNews/notice/index.do` (모든 분류를 한 목록으로 받고, 분류 라벨로 나눔)
+   - **정정(3차 확인, `data-check.md` 1-2절)**: 전체 목록 앞쪽은 하위 게시판의 고정글뿐이고 일반글이 나오지 않는다. 본교는 하위 게시판 11개를 각각 수집해야 한다.
 2. 경영대학 공지: `biz.kookmin.ac.kr/community/notice/rss` (RSS 하나로 경영대 학사·취업·국제교류·행사·장학을 받음. 분류는 상세 페이지나 `?sc=` 목록으로 매김)
 3. 국제교류팀: `iat.kookmin.ac.kr/international/community/notice/rss`
 4. 경력개발지원단(채용·인턴·비교과): **허가가 필요함.** robots 때문에 지금은 수집 불가

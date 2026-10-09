@@ -115,6 +115,7 @@ backend/
 │  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
 └─ tests/
+   └─ fixtures/             ← 파서 테스트용 학교 페이지 샘플(개인정보를 가짜로 바꾼 것). README.md에 출처
 ```
 
 - API와 크롤러는 Python 프로젝트 하나에 둔다. 둘 다 같은 공지 테이블을 쓰므로 모델을 `core/`에 한 번만 정의한다. 실행할 때만 나뉜다.
@@ -149,7 +150,7 @@ docs/
 │  ├─ API_명세.md            ← 요청 목록과 주고받는 값 (백엔드가 생기기 전 합의용)
 │  └─ (나중에) 모듈 지도와 모듈별 스펙
 ├─ intent.md                ← 확정한 의도 정리
-├─ recon/                   ← 정찰 결과 (REPORT.md, notice-map.md, boards.csv)
+├─ recon/                   ← 정찰 결과 (REPORT.md, notice-map.md, boards.csv, 3차 data-check.md 등)
 ├─ decisions/               ← 결정과 그 이유 기록 (예: Linux 대신 Windows). _template.md 양식, 파일 이름은 날짜-영어제목.md
 └─ repo-structure.md        ← 이 문서
 ```
