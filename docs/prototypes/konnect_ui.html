@@ -578,7 +578,6 @@ button.set-row:hover{background:var(--fill)}
 .cal-month .cal-row{position:relative}
 .cal-month .cal-row .week-days{position:absolute;inset:0}
 .cal-month .lane-strip{margin-top:34px;pointer-events:none}
-.cal-month .cal-bar,.cal-month .cal-more{pointer-events:auto}
 .cal-month .wd{position:relative;padding-top:4px}
 .cal-month .wd b{width:28px;height:28px;font-size:16px;font-weight:500}
 .cal-month .wd.sun b{color:var(--urgent)}
@@ -607,7 +606,9 @@ button.set-row:hover{background:var(--fill)}
 .cal-pop-track{flex:1;min-width:0;display:flex;gap:10px;transform:translateX(calc(-100% - 10px));transition:transform .22s ease-out;touch-action:pan-y}
 .cal-pop-track .cal-pop-card{flex:0 0 100%;animation:none}
 @media (prefers-reduced-motion: reduce){.cal-pop-track{transition:none}}
-.cal-pop-foot{align-self:center;margin-top:16px;display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700}
+/* '오늘로 돌아가기': 카드를 밀어내지 않고 카드 아래쪽 위에 띄운다. 날짜 카드는 마지막 줄이 버튼에 가리지 않게 아래 여백을 더 둔다 */
+.cal-pop-track .cal-pop-card{padding-bottom:84px}
+.cal-pop-foot{position:absolute;left:50%;bottom:calc(max(28px, env(safe-area-inset-bottom)) + 18px);transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700}
 .cal-pop-foot svg{width:20px;height:20px}
 .pop-sub{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--muted)}
 .pop-date{margin:18px 0 2px;font-size:15px;font-weight:800}
@@ -1210,8 +1211,8 @@ const barsForRow = (days, spans, max) => {
     const segEnd = it.end > re ? re : it.end;
     return {
       startCol: Math.round((segStart - rs) / 86400000), endCol: Math.round((segEnd - rs) / 86400000),
-      lane: -1, key: catKey(it.o.cat), id: it.o.id, title: it.t ? it.t.t : it.o.title,
-      task: !!it.t, done: !!it.t?.done, day: it.start.getTime(),
+      lane: -1, key: catKey(it.o.cat), title: it.t ? it.t.t : it.o.title,
+      task: !!it.t, done: !!it.t?.done,
       clippedLeft: it.start < rs, clippedRight: it.end > re
     };
   }).sort((a, b) => a.startCol - b.startCol || (b.endCol - b.startCol) - (a.endCol - a.startCol));
@@ -1230,12 +1231,12 @@ const barsForRow = (days, spans, max) => {
   }
   return drawnSegs;
 };
-/* 준비할 일 막대를 누르면 그날 일정 창이 열리고, 모집 기간 막대를 누르면 프로그램 상세로 간다 */
+/* 막대는 누르는 대상이 아니다. 막대 위를 눌러도 그 밑의 날짜 칸이 눌려 그날 일정 창이 열린다(프로그램 상세는 일정 창에서 들어간다) */
 const barHtml = seg => {
   if (seg.overflow) return `<span class="cal-more" style="left:${(seg.col / 7 * 100).toFixed(4)}%;top:${seg.top}px">+${seg.count}</span>`;
   const left = (seg.startCol / 7 * 100).toFixed(4), width = ((seg.endCol - seg.startCol + 1) / 7 * 100).toFixed(4);
   const cls = seg.task ? `task ${seg.done ? 'done' : ''}` : `${seg.clippedLeft ? 'cl' : ''} ${seg.clippedRight ? 'cr' : ''}`;
-  return `<button type="button" class="cal-bar ${cls}" ${seg.task ? `data-day="${seg.day}"` : `data-open="${seg.id}"`} style="--f:var(--f-${seg.key});left:calc(${left}% + 2px);width:calc(${width}% - 4px);top:${seg.lane * LANE_H}px">${seg.task ? '<i></i>' : ''}${seg.title}</button>`;
+  return `<span class="cal-bar ${cls}" style="--f:var(--f-${seg.key});left:calc(${left}% + 2px);width:calc(${width}% - 4px);top:${seg.lane * LANE_H}px">${seg.task ? '<i></i>' : ''}${seg.title}</span>`;
 };
 const calRowHtml = (days, spans, inMonthFlags) => {
   const cells = days.map((x, i) => {
@@ -1920,7 +1921,7 @@ const calPopHtml = () => {
     title = `${md(d)} ${WD[d.getDay()]}<small>${relDay(n)}</small>`;
     /* 전날·그날·다음 날 카드를 나란히 두고 가운데를 보여준다. 옆으로 밀면 이웃 카드가 들어오고 그날로 바뀐다(calSwipe) */
     body = [-1, 0, 1].map(k => `<div class="cal-pop-card" ${k ? 'aria-hidden="true"' : ''}>${dayBody(addDays(d, k))}</div>`).join('');
-    if (n !== 0) foot = `<button class="cal-pop-foot" data-cal-today>${I.back}오늘</button>`;
+    if (n !== 0) foot = `<button class="cal-pop-foot" data-cal-today>${I.back}오늘로 돌아가기</button>`;
   } else {
     const m = state.calMonth || new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
     const monthEnd = new Date(m.getFullYear(), m.getMonth() + 1, 0);
