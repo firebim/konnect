@@ -89,6 +89,8 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .title em{font-style:normal;color:var(--accent)}
 .lede{margin:8px 0 0;color:var(--sub);font-size:16px}
 .label{font-size:14px;color:var(--muted);font-weight:500;margin:0}
+/* 필수 항목 표시: 이름 뒤의 작은 빨간 별 */
+.req{margin-left:2px;font-size:.85em;font-style:normal;font-weight:700;color:var(--urgent)}
 .d-urgent{color:var(--urgent);font-weight:700}
 .cta{width:100%;height:56px;border-radius:16px;background:var(--accent);color:var(--on-accent);font-size:17px;font-weight:700;text-align:center;transition:background .15s}
 .cta:hover{background:var(--accent-press)}
@@ -98,8 +100,6 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .text-btn:hover{color:var(--sub)}
 .foot{flex:none;padding-block:12px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
 .card{background:var(--surface);border-radius:20px;padding:20px}
-.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .7s linear infinite;flex:none}
-@keyframes spin{to{transform:rotate(360deg)}}
 
 /* 스플래시 */
 .splash-screen{align-items:center;justify-content:center;background:#F4F7FB;position:relative}
@@ -109,29 +109,44 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .splash-screen{overflow:hidden}
 .splash-frame{position:relative;flex:none;height:100%;aspect-ratio:9/16;box-shadow:0 0 48px rgba(25,31,40,.08)}
 .splash-img{width:100%;height:100%;object-fit:cover;display:block}
-/* 로딩바: 이미지 아래 점 세 개(가로 가운데, 세로 91.9%) 자리를 덮고, 로그인으로 넘어가는 1.5초 동안 차오른다 */
+/* 로딩바: 이미지 아래 점 세 개(가로 가운데, 세로 91.9%) 자리를 덮고, 로그인 버튼이 나오기까지 1초 동안 차오른다 */
 .splash-load{position:absolute;left:50%;top:91.9%;transform:translate(-50%,-50%);width:14%;height:6px;border-radius:3px;background:#DCE5F2;overflow:hidden}
-.splash-load div{width:0;height:100%;border-radius:3px;background:#004F9F;animation:splashLoad 1.5s linear forwards}
+.splash-load div{width:0;height:100%;border-radius:3px;background:#004F9F;animation:splashLoad 1s linear forwards}
 @keyframes splashLoad{to{width:100%}}
 .splash-brand{display:flex;align-items:center;gap:12px}
 .splash-brand img{width:48px;height:48px;border-radius:14px;display:block}
 .splash-brand span{font-size:34px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 
-/* 로그인 */
-.login-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:0 32px}
-.home-wordmark.login-mark .wm-light{height:52px}
-.home-wordmark.login-mark .wm-dark img{width:44px;height:44px;border-radius:12px}
-.home-wordmark.login-mark .wm-dark span{font-size:32px;font-weight:800}
-.login-desc{margin:0;text-align:center;color:var(--sub);font-size:16px;line-height:1.6;word-break:keep-all}
-.cta.kakao{display:flex;align-items:center;justify-content:center;gap:8px;background:#FEE500;color:rgba(0,0,0,.85)}
-.login-note{text-align:center;margin:12px 0 0;word-break:keep-all}
-.verify-resend{flex:none;white-space:nowrap}
+/* 로그인: 화면을 따로 두지 않고 스플래시 이미지 아래쪽에 카카오 버튼이 떠오른다. 스플래시 바탕은 테마와 관계없이 밝으므로 글자색도 고정한다 */
+.splash-login{position:absolute;left:50%;bottom:max(28px, env(safe-area-inset-bottom));width:min(100% - 40px, 400px);transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;animation:splashLogin .35s ease-out both}
+.splash-login p{margin:0;text-align:center;font-size:13px;color:#4E5968;word-break:keep-all}
+@keyframes splashLogin{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.cta.kakao{display:flex;align-items:center;justify-content:center;gap:8px;background:#FEE500;color:rgba(0,0,0,.85);box-shadow:0 6px 18px rgba(25,31,40,.12)}
+/* 메일·인증번호 칸: 버튼과 같은 높이의 상자에 넣고 글자 크기를 버튼과 맞춘다(아이디와 @kookmin.ac.kr이 한 줄의 같은 크기로 읽히게) */
+.mail-box{display:flex;align-items:center;gap:6px;height:56px;padding:0 16px;border-radius:16px;background:var(--fill);border:1.5px solid transparent}
+.mail-box:focus-within{border-color:var(--accent);background:var(--surface)}
+.mail-box .input{border:0;padding:0;font-size:17px;font-weight:600}
+.mail-box .input::placeholder{font-weight:400;color:var(--muted)}
+.mail-box .unit{font-size:17px;font-weight:500}
+/* 인증번호 받기: 메일 칸 바로 아래에 둔다. 보내기 전에는 이 화면에서 가장 진한 버튼이고, 보낸 뒤에는 연한 '다시 받기'로 물러나 맨 아래 '확인'이 진해진다 */
+.mail-send,.mail-send:hover{background:var(--accent-weak);color:var(--accent)}
 
-.role-list{display:flex;flex-direction:column;gap:12px}
-.role-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;width:100%;padding:20px;border-radius:18px;background:var(--fill);text-align:left}
-.role-card b{font-size:19px;font-weight:800}
-.role-card span{grid-column:1;font-size:14px;color:var(--sub);word-break:keep-all}
-.role-card svg{grid-row:1/3;grid-column:2;color:var(--muted)}
+/* 재학생·졸업생 고르기: 두 칸짜리 선택. 고르면 같은 화면 아래에 확인 방법이 바뀐다 */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--fill)}
+.seg-btn{height:44px;border-radius:10px;font-size:16px;font-weight:600;color:var(--sub);text-align:center}
+.seg-btn[aria-checked="true"]{background:var(--surface);color:var(--accent);font-weight:800;box-shadow:0 1px 4px rgba(25,31,40,.12)}
+/* 참여했던 활동 고르기: 검색 칸, 카테고리 칩(옆으로 넘김), 체크 줄 목록. 고른 활동은 맨 위에 칩으로 모아 보여준다 */
+.past-pick{display:flex;flex-direction:column;gap:12px}
+.past-pick .search{background:var(--fill)}
+.past-cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.past-cats::-webkit-scrollbar{display:none}
+.past-cats .chip{flex:none;white-space:nowrap}
+.past-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 0;border-bottom:1px solid var(--line);text-align:left}
+.past-row b{display:block;font-size:16px;font-weight:600;word-break:keep-all}
+.past-row small{display:block;margin-top:2px;font-size:13px;color:var(--muted)}
+.past-row .box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
+.past-row .box svg{width:14px;height:14px}
+.past-row[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .verify-opts{display:flex;flex-direction:column;gap:8px}
 .verify-opt{display:flex;align-items:flex-start;gap:12px;width:100%;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);text-align:left}
 .verify-opt[aria-checked="true"]{border-color:var(--accent);background:var(--accent-weak)}
@@ -144,7 +159,11 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .cert-drop small{font-size:13px;color:var(--muted)}
 
 /* 온보딩 */
-.ob-body{display:flex;flex-direction:column;gap:32px;padding-block:12px 24px}
+.ob-body{display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
+/* 한 화면에 묶음이 둘 이상일 때의 묶음 제목(선택 항목 화면의 성적·관심) */
+.ob-sec{margin:6px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
+.ob-sec small{display:block;margin-top:4px;font-size:14px;font-weight:400;color:var(--sub);word-break:keep-all}
+.ob-skip{flex:none;margin-left:12px;white-space:nowrap}
 .ob-body .lede{word-break:keep-all}
 .progress{flex:1;height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-left:8px}
 .progress div{height:100%;background:var(--accent)}
@@ -170,7 +189,6 @@ select.input{appearance:none;cursor:pointer}
 .bar-actions{display:flex;align-items:center;margin-right:-8px}
 .bar-actions .icon-btn[aria-pressed="true"]{color:var(--accent)}
 .bar-actions .icon-btn:disabled{cursor:default}
-.bar-actions [data-crawl] svg{width:19px;height:19px}
 .home-title{font-size:22px;font-weight:800;line-height:1.4;letter-spacing:-.02em;margin:0;padding:2px 0 14px}
 .home-title em{font-style:normal;color:var(--accent)}
 .sec-title{font-size:16px;font-weight:800;color:var(--text);margin:0}
@@ -348,10 +366,10 @@ select.input{appearance:none;cursor:pointer}
 .pf-count{margin:20px 0 0;font-size:14px;color:var(--sub)}
 .pf-count b{color:var(--accent);font-weight:700}
 .set-group:first-of-type{padding-top:14px}
-/* 내 정보의 설정 묶음: 묶음 제목 아래에 줄이 이어지고, 줄마다 왼쪽에 이름·오른쪽에 지금 값이 나온다(가로선 규칙에 따라 선은 화면 끝까지) */
+/* 내 정보의 설정 묶음: 큰 묶음 제목 아래에 줄이 한 칸 들여 이어지고, 줄마다 왼쪽에 이름·오른쪽에 지금 값이 나온다(가로선 규칙에 따라 선은 화면 끝까지) */
 .set-group{margin-inline:-20px;padding:20px 20px 0}
-.set-group h3{margin:0 0 4px;font-size:13px;font-weight:700;color:var(--muted)}
-.set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}
+.set-group h3{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px 15px 34px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}
 .set-group .set-row:last-child{border-bottom:0}
 button.set-row:hover{background:var(--fill)}
 .set-row>span:first-child{flex:none;font-weight:500}
@@ -576,7 +594,6 @@ button.set-row:hover{background:var(--fill)}
 .cal-month .cal-row{position:relative}
 .cal-month .cal-row .week-days{position:absolute;inset:0}
 .cal-month .lane-strip{margin-top:34px;pointer-events:none}
-.cal-month .cal-bar,.cal-month .cal-more{pointer-events:auto}
 .cal-month .wd{position:relative;padding-top:4px}
 .cal-month .wd b{width:28px;height:28px;font-size:16px;font-weight:500}
 .cal-month .wd.sun b{color:var(--urgent)}
@@ -596,17 +613,23 @@ button.set-row:hover{background:var(--fill)}
 .cal-pop.enter .cal-pop-card,.cal-pop.enter .cal-pop-view{animation:up .25s ease-out}
 /* 날짜 창은 옆으로 밀어 전날·다음 날로 넘긴다. 세로 스크롤은 카드 안에서 그대로 되도록 가로 몸짓만 가져온다 */
 /* 양옆 카드는 창 여백(24px) 안에서만 살짝 보이게 자른다. 화면이 넓어도 이웃 날 일정이 먼저 눈에 들어오지 않는다 */
-.cal-pop-view{flex:1;min-height:0;display:flex;margin-inline:-24px;padding-inline:24px;overflow:hidden}
-.cal-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 16px 8px}
-.cal-pop-head .cal-pop-title{margin:0}
-.pop-nav{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.18)}
-.pop-navs{display:flex;gap:8px}
+.cal-pop-view{position:relative;flex:1;min-height:0;display:flex;margin-inline:-24px;padding-inline:24px;overflow:hidden}
+/* 전날·다음 날 버튼: 카드 양옆 가장자리에 세로 가운데로 띄운다. 흰 카드와 어두운 배경에 반씩 걸치므로 양쪽에서 다 보이는 연한 반투명 회색에 화살표에만 옅은 그림자를 준다 */
+.pop-nav{position:absolute;top:50%;left:0;z-index:1;width:48px;height:48px;margin-top:-24px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(139,149,161,.32);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pop-nav svg{filter:drop-shadow(0 0 2px rgba(25,31,40,.5))}
+.pop-nav.next{left:auto;right:0}
 .pop-nav.next svg{transform:rotate(180deg)}
 .cal-pop-track{flex:1;min-width:0;display:flex;gap:10px;transform:translateX(calc(-100% - 10px));transition:transform .22s ease-out;touch-action:pan-y}
 .cal-pop-track .cal-pop-card{flex:0 0 100%;animation:none}
 @media (prefers-reduced-motion: reduce){.cal-pop-track{transition:none}}
-.cal-pop-foot{align-self:center;margin-top:16px;display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700}
+/* '오늘로 돌아가기': 카드를 밀어내지 않고 카드 아래쪽 위에 띄운다. 날짜 카드는 마지막 줄이 버튼에 가리지 않게 아래 여백을 더 둔다 */
+.cal-pop-track .cal-pop-card{padding-bottom:84px}
+.cal-pop-foot{position:absolute;left:50%;bottom:calc(max(28px, env(safe-area-inset-bottom)) + 18px);transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 10px 26px rgba(0,79,159,.38),0 2px 6px rgba(25,31,40,.22);display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700}
 .cal-pop-foot svg{width:20px;height:20px}
+/* 버튼이 새로 나올 때만 아래에서 살짝 떠오르며 나타난다(날짜를 넘길 때마다 되풀이하지 않는다) */
+@keyframes footIn{from{opacity:0;transform:translate(-50%,10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.cal-pop-foot.enter{animation:footIn .32s ease-out .12s both}
+@media (prefers-reduced-motion: reduce){.cal-pop-foot.enter{animation:none}}
 .pop-sub{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--muted)}
 .pop-date{margin:18px 0 2px;font-size:15px;font-weight:800}
 .pop-date small{margin-left:6px;font-size:13px;font-weight:700;color:var(--urgent)}
@@ -754,7 +777,7 @@ button.set-row:hover{background:var(--fill)}
 .push p{margin:2px 0 0;font-size:14px;color:var(--sub);line-height:1.45}
 .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--surface);padding:12px 18px;border-radius:14px;font-size:14px;white-space:nowrap;z-index:10}
 
-@media (prefers-reduced-motion: reduce){.screen.enter,.sheet,.push{animation:none}.spin{animation-duration:2s}.splash-load div{animation:none;width:100%}}
+@media (prefers-reduced-motion: reduce){.screen.enter,.sheet,.push,.splash-login{animation:none}.splash-load div{animation:none;width:100%}}
 
 @media (min-width:768px){
   .bar-top{height:72px}
@@ -813,15 +836,15 @@ const view = $('#view');
 /* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작한다 */
 const SKIP_INTRO = false;
 const state = {
-  screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', role: 'student', alumVerify: 'mail', alumName: '', alumNo: '', alumGradYear: '', alumGradTerm: '2월', certFile: '', pastOpps: [],
+  screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', role: 'student', alumVerify: 'mail', alumName: '', alumNo: '', alumGradYear: '', alumGradTerm: '2월', certFile: '', pastOpps: [], pastQuery: '', pastCat: '',
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
   status: '재학', gradYear: '2027', gradTerm: '2월',
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null, crawling: 0, crawled: false, checkedAt: '오늘 06:00',
-  layer: null
+  query: '', searchOpen: false, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  splashReady: false, layer: null
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
 const P = () => ({ grade: gradeFromSem(+state.semesters), sem: +state.semesters, major: state.major, gpaRaw: state.gpa, gpa: parseFloat(state.gpa) || 0, langs: state.langs, status: state.status, isIntl: state.isIntl, topik: state.topik, admYear: +state.admYear || 0, credits: parseFloat(state.credits) || 0, creditsRaw: state.credits, income: +state.income || 0 });
@@ -851,9 +874,9 @@ function majorListHtml(q) {
   if (!groups.length) return `<div class="combo-empty">검색 결과가 없어요</div>`;
   return groups.map(([college, majors]) => `<div class="combo-group"><span class="combo-group-label">${college}</span>${majors.map(m => `<button type="button" class="combo-item" data-major-pick="${m}">${m}</button>`).join('')}</div>`).join('');
 }
-/* ob1/ob-i1 화면에서만 학과 값에 따라 CTA를 즉시 갱신(전체 렌더 없이) — 포커스·콤보 목록 열림 상태를 유지하기 위함 */
+/* ob1 화면에서만 학과 값에 따라 CTA를 즉시 갱신(전체 렌더 없이) — 포커스·콤보 목록 열림 상태를 유지하기 위함 */
 function updateObDeptCta(v) {
-  if (state.screen !== 'ob1' && state.screen !== 'ob-i1') return;
+  if (state.screen !== 'ob1') return;
   const ok = ALL_MAJORS.includes(v);
   const cta = $('#obDeptCta'); if (cta) cta.disabled = !ok;
   const hint = $('#obDeptHint'); if (hint) hint.hidden = ok;
@@ -1208,8 +1231,8 @@ const barsForRow = (days, spans, max) => {
     const segEnd = it.end > re ? re : it.end;
     return {
       startCol: Math.round((segStart - rs) / 86400000), endCol: Math.round((segEnd - rs) / 86400000),
-      lane: -1, key: catKey(it.o.cat), id: it.o.id, title: it.t ? it.t.t : it.o.title,
-      task: !!it.t, done: !!it.t?.done, day: it.start.getTime(),
+      lane: -1, key: catKey(it.o.cat), title: it.t ? it.t.t : it.o.title,
+      task: !!it.t, done: !!it.t?.done,
       clippedLeft: it.start < rs, clippedRight: it.end > re
     };
   }).sort((a, b) => a.startCol - b.startCol || (b.endCol - b.startCol) - (a.endCol - a.startCol));
@@ -1228,12 +1251,12 @@ const barsForRow = (days, spans, max) => {
   }
   return drawnSegs;
 };
-/* 준비할 일 막대를 누르면 그날 일정 창이 열리고, 모집 기간 막대를 누르면 프로그램 상세로 간다 */
+/* 막대는 누르는 대상이 아니다. 막대 위를 눌러도 그 밑의 날짜 칸이 눌려 그날 일정 창이 열린다(프로그램 상세는 일정 창에서 들어간다) */
 const barHtml = seg => {
   if (seg.overflow) return `<span class="cal-more" style="left:${(seg.col / 7 * 100).toFixed(4)}%;top:${seg.top}px">+${seg.count}</span>`;
   const left = (seg.startCol / 7 * 100).toFixed(4), width = ((seg.endCol - seg.startCol + 1) / 7 * 100).toFixed(4);
   const cls = seg.task ? `task ${seg.done ? 'done' : ''}` : `${seg.clippedLeft ? 'cl' : ''} ${seg.clippedRight ? 'cr' : ''}`;
-  return `<button type="button" class="cal-bar ${cls}" ${seg.task ? `data-day="${seg.day}"` : `data-open="${seg.id}"`} style="--f:var(--f-${seg.key});left:calc(${left}% + 2px);width:calc(${width}% - 4px);top:${seg.lane * LANE_H}px">${seg.task ? '<i></i>' : ''}${seg.title}</button>`;
+  return `<span class="cal-bar ${cls}" style="--f:var(--f-${seg.key});left:calc(${left}% + 2px);width:calc(${width}% - 4px);top:${seg.lane * LANE_H}px">${seg.task ? '<i></i>' : ''}${seg.title}</span>`;
 };
 const calRowHtml = (days, spans, inMonthFlags) => {
   const cells = days.map((x, i) => {
@@ -1273,7 +1296,6 @@ const I = {
   star: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
   x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   chev: '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>',
-  refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 11-2.3-5.7M20 4v5h-5"/></svg>',
   user: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.5"/><path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.3 2.6a1 1 0 011.4 0l8.5 8a1 1 0 01.3.7V20a2 2 0 01-2 2h-4.5a1 1 0 01-1-1v-5h-4v5a1 1 0 01-1 1H4.5a2 2 0 01-2-2v-8.7a1 1 0 01.3-.7l8.5-8z"/></svg>',
   senior: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7.5" r="3.5"/><path d="M2 19c0-3.6 3.1-6 7-6s7 2.4 7 6a1 1 0 01-1 1H3a1 1 0 01-1-1z"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 13c3 0 5 1.9 5 4.8a1 1 0 01-1 1h-3.3c.2-.6.3-1.2.3-1.8 0-1.6-.6-3-1.6-4z"/></svg>',
@@ -1284,7 +1306,7 @@ const I = {
 let splashTimer = null;
 function render() {
   const sc = $('.scroll'); const top = sc?.scrollTop;
-  const enteringSplash = state.screen === 'splash' && state.enter;
+  const enteringSplash = state.screen === 'splash' && state.enter && !state.splashReady;
   view.innerHTML = SCREENS[state.screen]();
   if (state.enter) { view.firstElementChild.classList.add('enter'); state.enter = false; } else if ($('.scroll') && top != null) $('.scroll').scrollTop = top;
   $('#layer').innerHTML = layerHtml();
@@ -1293,19 +1315,19 @@ function render() {
   $('#app').dataset.nav = nav; $('#side').innerHTML = nav ? sideHtml() : '';
   if (enteringSplash) {
     clearTimeout(splashTimer);
-    splashTimer = setTimeout(leaveSplash, 1500);
+    splashTimer = setTimeout(leaveSplash, 1000);
   }
 }
-/* 자동 타이머·탭 어느 경로로 오든 한 번만 전환되도록 clearTimeout 후 화면이 이미 splash가 아니면 무시 */
+/* 로딩이 끝나면 화면을 옮기지 않고 같은 스플래시 위에 로그인 버튼을 띄운다 */
 function leaveSplash() {
   if (state.screen !== 'splash') return;
-  clearTimeout(splashTimer);
-  go(SKIP_INTRO ? 'home' : 'login');
+  if (SKIP_INTRO) return go('home');
+  state.splashReady = true; render();
 }
 /* 화면 이동: 상위 메뉴(프로그램·달력)로 가면 쌓인 경로를 비우고, 그 밖의 화면은 지나온 화면을 쌓아 두었다가 뒤로 가기에서 되돌아간다 */
 /* 상위 메뉴(탭) 화면: 아래 메뉴와 같다. 경험 나누기는 졸업생에게만 탭이고, 재학생에게는 내 정보에서 들어가는 화면이라 뒤로 가기가 된다 */
 const roots = () => menu().map(([id]) => id);
-const isIntro = s => ['splash', 'login', 'role', 'verify', 'verify-a'].includes(s) || s.startsWith('ob');
+const isIntro = s => ['splash', 'join'].includes(s) || s.startsWith('ob');
 function go(screen, opts = {}) {
   saveInputs();
   if (roots().includes(screen) || isIntro(screen)) { state.stack = []; if (roots().includes(screen)) state.root = screen; }
@@ -1316,7 +1338,7 @@ function go(screen, opts = {}) {
   if (screen === 'qa') { const r = requests.find(x => x.id === state.qaId); if (r) r.unread = 0; }
   if (screen === 'plan') { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); }
   /* 온보딩 완료 후 홈 최초 진입 시에만 관심분야를 초기 필터로 반영. 그 뒤로는 사용자가 자유롭게 바꿀 수 있어야 하므로 재설정하지 않는다 */
-  if (screen === 'home' && !state.filtersApplied && state.screen === 'ob3') {
+  if (screen === 'home' && !state.filtersApplied && state.screen === 'ob2') {
     state.filters = state.interests.filter(x => CATS.includes(x));
     state.filtersApplied = true;
   }
@@ -1363,21 +1385,22 @@ const langScoreRow = t => {
   if (t === 'IELTS') return `<div class="field"><span class="label">${t}</span><div class="input-row"><select class="input" data-lang-score="${t}">${IELTS_BANDS.map(g => `<option ${state.langs[t] === g ? 'selected' : ''}>${g}</option>`).join('')}</select><span class="unit">밴드</span></div></div>`;
   return `<div class="field"><span class="label">${t}</span><div class="input-row"><input class="input" inputmode="numeric" data-lang-score="${t}" value="${state.langs[t] || ''}"><span class="unit">점</span></div></div>`;
 };
+const REQ = '<i class="req" title="필수">*</i>';
 const F = {
-  status: () => `<div class="field"><span class="label">학사상태</span>${chips(['재학', '휴학', '졸업예정'], state.status, false, 'status')}
+  status: () => `<div class="field"><span class="label">학사상태${REQ}</span>${chips(['재학', '휴학', '졸업예정'], state.status, false, 'status')}
     ${state.status === '졸업예정' ? `<div class="field"><span class="label">졸업 예정 시점</span><div class="input-row">
       <select class="input" id="gradYear">${[2026, 2027, 2028, 2029].map(y => `<option ${state.gradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <select class="input" id="gradTerm">${['2월', '8월'].map(t => `<option ${state.gradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div></div>` : ''}</div>`,
-  sem: () => `<div class="field"><label for="semesters">마친 학기</label><div class="input-row"><select class="input" id="semesters">${[0,1,2,3,4,5,6,7,8].map(n => `<option ${state.semesters == n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">학기</span></div></div>`,
-  major: () => `<div class="field combo"><label for="major">학과</label><input class="input" id="major" autocomplete="off" placeholder="학과를 검색하세요" value="${state.major}"><div class="combo-list" id="majorList" hidden></div></div>`,
-  gpa: () => `<div class="field"><label for="gpa">평균 학점</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
-  lang: () => `<div class="field"><span class="label">어학 성적</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
+  sem: () => `<div class="field"><label for="semesters">마친 학기${REQ}</label><div class="input-row"><select class="input" id="semesters">${[0,1,2,3,4,5,6,7,8].map(n => `<option ${state.semesters == n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">학기</span></div></div>`,
+  major: () => `<div class="field combo"><label for="major">학과${REQ}</label><input class="input" id="major" autocomplete="off" placeholder="학과를 검색하세요" value="${state.major}"><div class="combo-list" id="majorList" hidden></div></div>`,
+  gpa: () => `<div class="field"><label for="gpa">평균 학점 (선택)</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
+  lang: () => `<div class="field"><span class="label">어학 성적 (선택)</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
     ${LANG_TYPES.filter(t => t in state.langs).map(langScoreRow).join('')}</div>`,
-  topik: () => `<div class="field"><span class="label">한국어능력(TOPIK)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
+  topik: () => `<div class="field"><span class="label">한국어능력(TOPIK) (선택)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
   interests: (list = LOCAL_INTERESTS) => `<div class="field"><span class="label">관심 분야</span>${chips(list, state.interests, true, 'interests', list.map(c => (CAT_META[c] ? catEmo(c) : '') + c))}</div>`,
   purposes: () => `<div class="field"><span class="label">참여 목적</span>${chips(PURPOSES, state.purposes, true, 'purposes')}</div>`,
-  admYear: () => `<div class="field"><span class="label">입학년도</span>${chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear')}</div>`,
+  admYear: () => `<div class="field"><span class="label">입학년도${REQ}</span>${chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear')}</div>`,
   credits: () => `<div class="field"><label for="credits">직전 학기 이수학점 (선택)</label><div class="input-row"><input class="input" id="credits" inputmode="numeric" placeholder="예: 18" value="${esc(state.credits)}"><span class="unit">학점</span></div></div>`,
   income: () => `<div class="field"><label for="income">소득분위 (선택)</label><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div><p class="label">소득 기준이 있는 장학금을 가릴 때만 써요</p></div>`
 };
@@ -1460,15 +1483,15 @@ const listCardHtml = () => {
 };
 
 /* ── 내 정보의 항목 정의 ──
-   title: 줄 이름과 입력 창 제목, value: 줄 오른쪽에 보여줄 지금 값(없으면 ''), body: 입력 창의 내용, note: 입력 창 안내 문구, only: 보일 조건 */
+   title: 줄 이름과 입력 창 제목, req: 필수 항목(이름 뒤에 빨간 별), value: 줄 오른쪽에 보여줄 지금 값(없으면 ''), body: 입력 창의 내용, note: 입력 창 안내 문구, only: 보일 조건 */
 const firstAnd = list => list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : list[0] || '';
 const PF = {
-  nationality: { title: '신분', value: () => state.isIntl ? '유학생' : '내국인', body: () => chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality') },
-  major: { title: '학과', value: () => state.major, body: () => F.major() },
-  status: { title: '학사 상태', value: () => state.status, body: () => F.status() },
-  semesters: { title: '이수 학기', value: p => `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
+  nationality: { title: '신분', req: true, value: () => state.isIntl ? '유학생' : '내국인', body: () => chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality') },
+  major: { title: '학과', req: true, value: () => state.major, body: () => F.major() },
+  status: { title: '학사 상태', req: true, value: () => state.status, body: () => F.status() },
+  semesters: { title: '이수 학기', req: true, value: p => `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
     body: () => `<div class="stepper"><button type="button" data-step="-1" aria-label="한 학기 줄이기" ${+state.semesters <= 0 ? 'disabled' : ''}>−</button><b>${state.semesters}<small>학기</small></b><button type="button" data-step="1" aria-label="한 학기 늘리기" ${+state.semesters >= 8 ? 'disabled' : ''}>+</button></div>` },
-  admYear: { title: '입학년도', value: () => state.admYear ? `${state.admYear}학년도` : '', note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
+  admYear: { title: '입학년도', req: true, value: () => state.admYear ? `${state.admYear}학년도` : '', note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
     body: () => chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear') },
   gpa: { title: '평균 학점', value: p => state.gpa.trim() ? `${p.gpa.toFixed(2)} / 4.5` : '', body: () => F.gpa() },
   credits: { title: '직전 학기 이수학점', value: () => state.credits.trim() ? `${state.credits}학점` : '', note: '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
@@ -1485,75 +1508,78 @@ const PF_GROUPS = [['학적', ['nationality', 'major', 'status', 'semesters', 'a
 const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c => c.field === key && c.missing && c.missing(p, o))).length; };
 
 /* 학교 메일 아이디·인증번호 칸(재학생 인증과 졸업생의 메일 확인이 같이 쓴다) */
-const mailFields = () => `<div class="field"><label for="mailId">학교 메일</label><div class="input-row"><input class="input" id="mailId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="메일 아이디" value="${esc(state.mailId)}"><span class="unit">@kookmin.ac.kr</span></div></div>
-      ${state.mailSent ? `<div class="field"><label for="mailCode">인증번호</label><div class="input-row"><input class="input" id="mailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자" value="${esc(state.mailCode)}"><button type="button" class="text-btn verify-resend" data-mail-send>다시 받기</button></div>
+const mailFields = () => `<div class="field"><label for="mailId">학교 메일</label><div class="mail-box"><input class="input" id="mailId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="메일 아이디" value="${esc(state.mailId)}"><span class="unit">@kookmin.ac.kr</span></div>
+      <button type="button" class="cta ${state.mailSent ? 'sm mail-send' : ''}" data-mail-send>${state.mailSent ? '인증번호 다시 받기' : '인증번호 받기'}</button></div>
+      ${state.mailSent ? `<div class="field"><label for="mailCode">인증번호</label><div class="mail-box"><input class="input" id="mailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자" value="${esc(state.mailCode)}"></div>
         <p class="label">${esc(state.mailId)}@kookmin.ac.kr로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요</p></div>` : ''}`;
 /* 올해부터 from년까지 내림차순(졸업생의 입학·졸업 연도 고르기) */
 const yearsDesc = from => { const ys = []; for (let y = TODAY.getFullYear(); y >= from; y--) ys.push(y); return ys; };
 
+/* 참여했던 활동 고르기(졸업생 온보딩과 경험 나누기의 '활동 추가' 창이 같이 쓴다). 카테고리로 좁히거나 이름·부서로 검색한다.
+   검색어를 칠 때는 목록(#pastList)만 다시 그려 입력 칸의 포커스를 지킨다 */
+const pastListHtml = () => {
+  const q = state.pastQuery.trim().toLowerCase();
+  const list = opps.filter(o => (!state.pastCat || o.cat === state.pastCat) && (!q || [o.title, o.dept].some(t => t.toLowerCase().includes(q))));
+  return list.length ? list.map(o => `<button type="button" class="past-row" data-chip="pastOpps" data-val="${o.id}" aria-pressed="${state.pastOpps.includes(o.id)}"><span class="box">${I.check}</span><span><b>${o.title}</b><small>${o.cat} · ${o.dept}</small></span></button>`).join('')
+    : '<p class="empty" style="padding:24px 0">찾는 활동이 없어요<br>다른 이름이나 카테고리로 찾아보세요</p>';
+};
+const pastPicker = () => {
+  const cats = CATS.filter(c => opps.some(o => o.cat === c));
+  const cat = (v, t) => `<button type="button" class="chip" data-past-cat="${v}" aria-pressed="${state.pastCat === v}">${t}</button>`;
+  return `<div class="past-pick">
+    ${state.pastOpps.length ? `<div class="field"><span class="label">고른 활동 ${state.pastOpps.length}개 · 누르면 빠져요</span>${chips(state.pastOpps, state.pastOpps, true, 'pastOpps', state.pastOpps.map(id => byId(id).title))}</div>` : ''}
+    <label class="search">${I.search}<input id="pastSearch" type="search" placeholder="활동 이름, 부서로 검색" autocomplete="off" value="${esc(state.pastQuery)}"></label>
+    <div class="past-cats">${cat('', '전체')}${cats.map(c => cat(c, c)).join('')}</div>
+    <div id="pastList">${pastListHtml()}</div>
+  </div>`;
+};
+
 const SCREENS = {
-  /* 스플래시: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1.5초 뒤 또는 누르면 로그인으로 간다 */
-  splash: () => `<button type="button" class="screen splash-screen" data-splash-tap aria-label="바로 시작하기">
-    <div class="splash-frame"><img class="splash-img" src="${SPLASH_SRC}" alt="Konnect"><div class="splash-load"><div></div></div></div>
-  </button>`,
+  /* 처음 절차는 4장이다: 스플래시(로그인) → 확인(join) → 필수 학적(ob1) → 선택 항목(ob2). 졸업생은 확인 → 학적(oba1) → 참여 활동(oba2).
+     진행 막대는 확인 화면부터 끝까지 이어진다 */
+  /* 스플래시 겸 로그인: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1초 뒤 로딩바 자리에 카카오 버튼이 떠오른다(학교 SSO 로그인은 쓰지 않음) */
+  splash: () => `<div class="screen splash-screen">
+    <div class="splash-frame"><img class="splash-img" src="${SPLASH_SRC}" alt="Konnect">${state.splashReady ? '' : '<div class="splash-load"><div></div></div>'}</div>
+    ${state.splashReady ? `<div class="splash-login"><button class="cta kakao" data-login>${I.kakao}카카오로 시작하기</button><p>국민대학교 재학생과 졸업생이 쓸 수 있어요</p></div>` : ''}
+  </div>`,
 
-  /* 로그인: 카카오로 들어오고, 처음 한 번은 학교 메일 인증으로 국민대 학생인지 확인한다(학교 SSO 로그인은 쓰지 않음) */
-  login: () => `<div class="screen login-screen">
-    <div class="login-mid">${wordmark('login-mark')}<p class="login-desc">흩어진 공지와 참여 경험을 연결해<br>나에게 맞는 프로그램을 찾아요</p></div>
-    <div class="col foot"><button class="cta kakao" data-login>${I.kakao}카카오로 시작하기</button><p class="label login-note">국민대학교 재학생과 졸업생이 쓸 수 있어요. 처음 한 번 국민대 동문인지 확인해요</p></div></div>`,
-
-  /* 재학생·졸업생 고르기. 재학생은 학교 메일로, 졸업생은 메일·학번·졸업증명서 가운데 편한 방법으로 확인한다 */
-  role: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="login" aria-label="이전">${I.back}</button></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">어떤 분이세요?</h2><p class="lede">확인 방법과 처음에 묻는 내용이 달라요</p></div>
-      <div class="role-list">
-        <button class="role-card" data-role="student"><b>재학생</b><span>휴학생·졸업예정자도 여기예요. 나에게 맞는 활동을 찾고 준비해요</span>${I.chev}</button>
-        <button class="role-card" data-role="alumni"><b>졸업생</b><span>참여했던 활동의 리뷰를 남기고 후배 질문에 답해요</span>${I.chev}</button>
-      </div></div></div></div>`,
-
-  /* 학교 메일 인증. 시안에서는 메일을 실제로 보내지 않고, 숫자 6자리면 통과시킨다 */
-  verify: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="role" aria-label="이전">${I.back}</button></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">국민대 학생인지\n확인할게요</h2><p class="lede">학교 메일로 인증번호를 보내 드려요</p></div>
-      ${mailFields()}</div></div>
-    <div class="col foot">${state.mailSent ? '<button class="cta" data-mail-ok>확인</button>' : '<button class="cta" data-mail-send>인증번호 받기</button>'}</div></div>`,
-
-  /* 졸업생 확인: 메일이 없던 때 입학·졸업한 동문도 들어올 수 있게 세 가지 중 고른다.
-     메일은 바로 끝나고, 학번(학부 졸업생 명단과 대조)·졸업증명서는 운영진 확인을 기다리는 동안에도 앱을 쓸 수 있다 */
-  'verify-a': () => {
-    const m = state.alumVerify;
+  /* 확인: 재학생·졸업생을 고르고 같은 화면에서 바로 확인한다. 재학생은 학교 메일로, 졸업생은 메일·학번·졸업증명서 가운데 편한 방법으로.
+     시안에서는 메일을 실제로 보내지 않고 숫자 6자리면 통과시킨다. 학번(학부 졸업생 명단과 대조)·졸업증명서는 운영진 확인을 기다리는 동안에도 앱을 쓸 수 있다 */
+  join: () => {
+    const alum = state.role === 'alumni', m = state.alumVerify, byMail = !alum || m === 'mail';
+    const seg = (k, t) => `<button type="button" class="seg-btn" role="radio" aria-checked="${state.role === k}" data-role="${k}">${t}</button>`;
     const opt = (k, t, d) => `<button type="button" class="verify-opt" role="radio" aria-checked="${m === k}" data-alum-verify="${k}"><span class="radio"></span><span><b>${t}</b><small>${d}</small></span></button>`;
-    const body = m === 'mail' ? mailFields()
+    const body = byMail ? mailFields()
       : m === 'roster' ? `<div class="field"><label for="alumName">이름</label><input class="input" id="alumName" autocomplete="off" placeholder="이름" value="${esc(state.alumName)}"></div>
         <div class="field"><label for="alumNo">학번</label><input class="input" id="alumNo" inputmode="numeric" autocomplete="off" placeholder="기억나지 않으면 입학년도" value="${esc(state.alumNo)}"></div>
         <div class="field"><label for="alumGradYear">졸업연도</label><div class="input-row"><select class="input" id="alumGradYear"><option value="">선택</option>${yearsDesc(1980).map(y => `<option ${state.alumGradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="unit">년</span></div></div>`
       : `<div class="field"><span class="label">졸업증명서</span><button type="button" class="cert-drop" data-cert>${state.certFile ? `<b>${esc(state.certFile)}</b><small>다시 고르기</small>` : '<b>사진 올리기</b><small>휴대폰으로 찍은 사진도 괜찮아요</small>'}</button>
         <p class="label">주민등록번호 뒷자리는 가리고 올려 주세요. 확인이 끝나면 바로 지워요</p></div>`;
-    const cta = m === 'mail' ? (state.mailSent ? '<button class="cta" data-mail-ok>확인</button>' : '<button class="cta" data-mail-send>인증번호 받기</button>') : '<button class="cta" data-alum-req>확인 요청하기</button>';
+    const cta = byMail ? `<button class="cta" data-mail-ok ${state.mailSent ? '' : 'disabled'}>확인</button>` : '<button class="cta" data-alum-req>확인 요청하기</button>';
     return `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="role" aria-label="이전">${I.back}</button></div>
+    <div class="col bar-top"><button class="icon-btn back" data-go="splash" aria-label="이전">${I.back}</button><div class="progress"><div style="width:33.3%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">국민대 동문인지\n확인할게요</h2><p class="lede">편한 방법 하나를 골라 주세요</p></div>
-      <div class="verify-opts" role="radiogroup" aria-label="확인 방법">
+      <div><h2 class="title">국민대 ${alum ? '동문' : '학생'}이라면\n누구나 쓸 수 있어요</h2><p class="lede">${alum ? '편한 방법 하나로 한 번만 확인해 주세요' : '학교 메일로 한 번만 인증해 주세요'}</p></div>
+      <div class="field"><div class="seg" role="radiogroup" aria-label="재학생·졸업생">${seg('student', '재학생')}${seg('alumni', '졸업생')}</div>
+        <p class="label">${alum ? '참여했던 활동의 리뷰를 남기고 후배 질문에 답해요' : '휴학생·졸업예정자도 재학생이에요'}</p></div>
+      ${alum ? `<div class="verify-opts" role="radiogroup" aria-label="확인 방법">
         ${opt('mail', '학교 메일로 확인', '메일을 아직 쓸 수 있다면 바로 끝나요')}
         ${opt('roster', '학번으로 확인', '서류 없이 학부 졸업생 명단과 대조해요 · 1~2일')}
         ${opt('cert', '졸업증명서로 확인', '사진 한 장을 올려요 · 1~2일')}
-      </div>
+      </div>` : ''}
       ${body}</div></div>
     <div class="col foot">${cta}</div></div>`;
   },
 
-  /* 졸업생 온보딩 2단계: 학적·졸업 시기 → 참여했던 활동. 학점·어학처럼 지원 자격용 항목은 묻지 않는다. 마치면 경험 나누기로 간다.
+  /* 졸업생 온보딩: 학적·졸업 시기 → 참여했던 활동. 학점·어학처럼 지원 자격용 항목은 묻지 않는다. 마치면 경험 나누기로 간다.
      여기서 고른 활동의 선배 목록에 '학과 학번 · 졸업' 정보로 보인다 */
   oba1: () => `<div class="screen">
-    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:50%"></div></div></div>
+    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:66.6%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
       <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">후배에게 '경영정보학부 22학번'처럼 보여요</p></div>
       ${F.major()}
-      <div class="field"><label for="alumAdm">입학년도</label><div class="input-row"><select class="input" id="alumAdm">${yearsDesc(1980).map(y => `<option ${state.admYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="unit">년</span></div></div>
-      <div class="field"><span class="label">졸업 시기</span><div class="input-row"><select class="input" id="alumGradYear">${yearsDesc(1980).map(y => `<option ${state.alumGradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <div class="field"><label for="alumAdm">입학년도${REQ}</label><div class="input-row"><select class="input" id="alumAdm">${yearsDesc(1980).map(y => `<option ${state.admYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="unit">년</span></div></div>
+      <div class="field"><span class="label">졸업 시기${REQ}</span><div class="input-row"><select class="input" id="alumGradYear">${yearsDesc(1980).map(y => `<option ${state.alumGradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
         <select class="input" id="alumGradTerm">${['2월', '8월'].map(t => `<option ${state.alumGradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div></div></div>
     <div class="col foot"><button class="cta" id="obDeptCta" data-go="oba2" ${ALL_MAJORS.includes(state.major) ? '' : 'disabled'}>다음</button><p class="label" id="obDeptHint" style="text-align:center;margin:8px 0 0" ${ALL_MAJORS.includes(state.major) ? 'hidden' : ''}>학과를 선택해 주세요</p></div></div>`,
 
@@ -1561,47 +1587,28 @@ const SCREENS = {
     <div class="col bar-top"><button class="icon-btn back" data-go="oba1" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
       <div><h2 class="title">참여했던 활동을\n골라 주세요</h2><p class="lede">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 나중에 골라도 돼요</p></div>
-      <div class="field"><span class="label">참여했던 활동</span>${chips(opps.map(o => o.id), state.pastOpps, true, 'pastOpps', opps.map(o => o.title))}</div></div></div>
+      ${pastPicker()}</div></div>
     <div class="col foot"><button class="cta" data-go="senior">${state.pastOpps.length ? `${state.pastOpps.length}개 활동으로 시작하기` : '나중에 고를게요'}</button></div></div>`,
 
-  /* 온보딩 3단계: 학적 → 성적 → 관심. 내 정보(프로필)의 항목을 모두 묻고, 성적·관심은 비워 두고 넘어가도 된다.
-     유학생은 1·2단계가 ob-i1·ob-i2(어학 대신 TOPIK)이고 3단계는 같다 */
+  /* 재학생 온보딩: 필수 학적(ob1) → 선택 항목(ob2). 신분(내국인·유학생)은 다른 필수 항목과 같이 첫 항목으로 묻는다.
+     성적과 관심은 한 장에 모으고 통째로 건너뛸 수 있다(비운 항목은 홈과 내 정보에서 다시 안내한다). 유학생은 어학 대신 TOPIK을 묻는다 */
   ob1: () => `<div class="screen">
-    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:33.3%"></div></div></div>
-    <div class="col" style="display:flex;justify-content:flex-end;padding-top:4px"><button class="text-btn" data-intl-start>혹시 유학생이신가요?</button></div>
-    <div class="scroll"><div class="col ob-body" style="padding-top:8px">
-      <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">공지마다 다른 지원 자격을 대신 따져 드려요</p></div>
+    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:66.6%"></div></div></div>
+    <div class="scroll"><div class="col ob-body">
+      <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">${state.isIntl ? '유학생 지원 자격에 맞춰 안내해 드려요' : '공지마다 다른 지원 자격을 대신 따져 드려요'}</p></div>
+      <div class="field"><span class="label">신분${REQ}</span>${chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality')}</div>
       ${F.status()}${F.sem()}${F.major()}${F.admYear()}</div></div>
     <div class="col foot"><button class="cta" id="obDeptCta" data-go="ob2" ${ALL_MAJORS.includes(state.major) ? '' : 'disabled'}>다음</button><p class="label" id="obDeptHint" style="text-align:center;margin:8px 0 0" ${ALL_MAJORS.includes(state.major) ? 'hidden' : ''}>학과를 선택해 주세요</p></div></div>`,
 
   ob2: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="ob1" aria-label="이전">${I.back}</button><div class="progress"><div style="width:66.6%"></div></div></div>
+    <div class="col bar-top"><button class="icon-btn back" data-go="ob1" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div><button class="text-btn ob-skip" data-go="home">나중에 할게요</button></div>
     <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">성적을\n알려주세요</h2><p class="lede">지원 자격을 따질 때만 쓰고, 다른 사람에게 보이지 않아요</p></div>
-      ${F.gpa()}${F.credits()}${F.lang()}${F.income()}</div></div>
-    <div class="col foot"><button class="cta" data-go="ob3">다음</button></div></div>`,
-
-  ob3: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="${state.isIntl ? 'ob-i2' : 'ob2'}" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">관심 분야와 참여 목적을\n알려주세요</h2><p class="lede">맞춤 추천에만 쓰고, 언제든 바꿀 수 있어요</p></div>
+      <div><h2 class="title">더 알려 주면\n더 정확해져요</h2><p class="lede">모두 선택이에요. 비워 두어도 내 정보에서 언제든 채울 수 있어요</p></div>
+      <h3 class="ob-sec">성적<small>지원 자격을 따질 때만 쓰고, 다른 사람에게 보이지 않아요</small></h3>
+      ${F.gpa()}${F.credits()}${state.isIntl ? F.topik() : F.lang()}${F.income()}
+      <h3 class="ob-sec">관심<small>맞춤 추천에만 쓰고, 언제든 바꿀 수 있어요</small></h3>
       ${F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS)}${F.purposes()}</div></div>
     <div class="col foot"><button class="cta" data-go="home">내 프로그램 찾기</button></div></div>`,
-
-  'ob-i1': () => `<div class="screen">
-    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:33.3%"></div></div></div>
-    <div class="col" style="display:flex;justify-content:flex-end;padding-top:4px"><button class="text-btn" data-intl-back>유학생이 아니에요</button></div>
-    <div class="scroll"><div class="col ob-body" style="padding-top:8px">
-      <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">유학생 지원 자격에 맞춰 안내해 드려요</p></div>
-      ${F.status()}${F.sem()}${F.major()}${F.admYear()}</div></div>
-    <div class="col foot"><button class="cta" id="obDeptCta" data-go="ob-i2" ${ALL_MAJORS.includes(state.major) ? '' : 'disabled'}>다음</button><p class="label" id="obDeptHint" style="text-align:center;margin:8px 0 0" ${ALL_MAJORS.includes(state.major) ? 'hidden' : ''}>학과를 선택해 주세요</p></div></div>`,
-
-  'ob-i2': () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="ob-i1" aria-label="이전">${I.back}</button><div class="progress"><div style="width:66.6%"></div></div></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">성적을\n알려주세요</h2><p class="lede">지원 자격을 따질 때만 쓰고, 다른 사람에게 보이지 않아요</p></div>
-      ${F.gpa()}${F.credits()}${F.topik()}${F.income()}</div></div>
-    <div class="col foot"><button class="cta" data-go="ob3">다음</button></div></div>`,
 
   home: () => {
     const ok = catFilter(okOpps()), todo = homeTasks(), recs = recommended();
@@ -1612,7 +1619,6 @@ const SCREENS = {
       <div class="bar-top">${wordmark()}
         <div class="bar-actions">
           <button class="icon-btn" data-search-toggle aria-label="검색" aria-pressed="${searching}">${I.search}</button>
-          <button class="icon-btn" data-crawl aria-label="공지 새로고침" title="공지 새로고침 · ${state.checkedAt} 확인" ${state.crawling ? 'disabled' : ''}>${state.crawling ? '<span class="spin"></span>' : I.refresh}</button>
           <button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button>
         </div></div>
       ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label>` : ''}
@@ -1714,7 +1720,7 @@ const SCREENS = {
         <button class="pf-tile" data-go="chat"><b>${requests.length}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>채팅·연결 요청</span></button>
       </div>
       ${state.role === 'alumni' ? '' : seniorEntry()}      ${groups.map(([name, keys]) => `<div class="set-group"><h3>${name}</h3>${keys.map(k => { const f = PF[k], v = f.value(p), gain = v ? 0 : pfGain(k);
-        return `<button class="set-row" data-pf="${k}"><span>${f.title}</span><span class="set-val ${v ? '' : 'none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
+        return `<button class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val ${v ? '' : 'none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
       <div class="set-group"><h3>알림</h3>
         <div class="set-row"><span>마감 알림<small>담은 프로그램의 마감 7일 전과 1일 전</small></span><button class="switch" role="switch" aria-checked="${state.notifyAll}" aria-label="마감 알림" data-notify-all></button></div></div>
       <div class="set-group"><h3>개발 확인용</h3>
@@ -1917,7 +1923,8 @@ const calPopHtml = () => {
     title = `${md(d)} ${WD[d.getDay()]}<small>${relDay(n)}</small>`;
     /* 전날·그날·다음 날 카드를 나란히 두고 가운데를 보여준다. 옆으로 밀면 이웃 카드가 들어오고 그날로 바뀐다(calSwipe) */
     body = [-1, 0, 1].map(k => `<div class="cal-pop-card" ${k ? 'aria-hidden="true"' : ''}>${dayBody(addDays(d, k))}</div>`).join('');
-    if (n !== 0) foot = `<button class="cal-pop-foot" data-cal-today>${I.back}오늘</button>`;
+    const footEnter = n !== 0 && (state.popEnter || !state.footShown); state.footShown = n !== 0;
+    if (n !== 0) foot = `<button class="cal-pop-foot ${footEnter ? 'enter' : ''}" data-cal-today>${I.back}오늘로 돌아가기</button>`;
   } else {
     const m = state.calMonth || new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
     const monthEnd = new Date(m.getFullYear(), m.getMonth() + 1, 0);
@@ -1932,13 +1939,13 @@ const calPopHtml = () => {
   }
   const enter = state.popEnter ? 'enter' : ''; state.popEnter = false;
   const day = state.layer === 'calDay';
-  const main = day ? `<div class="cal-pop-view"><div class="cal-pop-track">${body}</div></div>` : `<div class="cal-pop-card">${body}</div>`;
-  /* 날짜 창은 제목 오른쪽 화살표로도 전날·다음 날로 넘긴다(마우스로는 밀기 어려우므로) */
-  const head = day ? `<div class="cal-pop-head"><h2 class="cal-pop-title">${title}</h2><div class="pop-navs"><button class="pop-nav" data-cal-shift="-1" aria-label="전날">${I.back}</button><button class="pop-nav next" data-cal-shift="1" aria-label="다음 날">${I.back}</button></div></div>` : `<h2 class="cal-pop-title">${title}</h2>`;
+  const main = day ? `<div class="cal-pop-view"><div class="cal-pop-track">${body}</div><button class="pop-nav" data-cal-shift="-1" aria-label="전날">${I.back}</button><button class="pop-nav next" data-cal-shift="1" aria-label="다음 날">${I.back}</button></div>` : `<div class="cal-pop-card">${body}</div>`;
+  /* 날짜 창은 카드 양옆 화살표로도 전날·다음 날로 넘긴다(마우스로는 밀기 어려우므로) */
+  const head = `<h2 class="cal-pop-title">${title}</h2>`;
   return `<div class="scrim blur" data-close></div><div class="cal-pop ${enter}" role="dialog" aria-label="일정">${head}${main}${foot}</div>`;
 };
 const layerHtml = () => {
-  if (state.layer === 'addPast') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여한 활동 추가"><span class="grip"></span><h2>참여했던 활동</h2><p class="label">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 리뷰를 쓰거나 질문을 받은 활동은 저절로 들어가요</p>${chips(opps.map(o => o.id), state.pastOpps, true, 'pastOpps', opps.map(o => o.title))}<button class="cta" data-close>완료</button></div>`;
+  if (state.layer === 'addPast') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여한 활동 추가"><span class="grip"></span><h2>참여했던 활동</h2><p class="label">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 리뷰를 쓰거나 질문을 받은 활동은 저절로 들어가요</p>${pastPicker()}<button class="cta" data-close>완료</button></div>`;
   if (state.layer === 'calDay' || state.layer === 'calAll') return calPopHtml();
   if (state.layer === 'raw') { const o = byId(state.openId); return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="공지 원문"><span class="grip"></span><h2>공지 원문</h2><p class="label">${o.dept} 게시판 · ${fmt(o.open)} 게시</p><pre class="raw">${o.raw}</pre><a class="text-btn" href="${o.url}" target="_blank" rel="noopener">국민대 공지사항 게시판에서 보기</a><button class="cta weak" data-close>닫기</button></div>`; }
   /* 프로그램 상세에서 담은 직후: 마감 알림을 받을지 한 번 묻는다. 바깥을 눌러 닫으면 내 정보의 알림 설정을 따른다 */
@@ -2005,28 +2012,6 @@ document.addEventListener('scroll', e => {
   recLast = Date.now();
   recDots();
 }, true);
-
-/* ── 새 공지 확인 ── */
-function crawl() {
-  if (state.crawling) return;
-  if (state.screen !== 'home') go('home');
-  state.crawling = 1; render();
-  const t = setInterval(() => {
-    state.crawling++;
-    if (state.crawling <= 12) return;
-    clearInterval(t);
-    state.crawling = 0; state.checkedAt = '방금';
-    if (!state.crawled && NEW_OPP) {
-      state.crawled = true; opps.push(NEW_OPP); render();
-      const j = judge(NEW_OPP), hasFail = j.res.some(r => r.status === 'fail');
-      const title = j.ok ? '새 프로그램을 찾았어요' : '새 프로그램이 올라왔어요';
-      const body = j.ok ? `${NEW_OPP.title} · 내 조건으로 지원할 수 있어요`
-        : hasFail ? `${NEW_OPP.title} · 지금 조건으로는 지원할 수 없어요`
-        : `${NEW_OPP.title} · 정보를 더 입력하면 확인할 수 있어요`;
-      showPush(title, body, NEW_OPP.id);
-    } else { render(); toast('새로 올라온 공지가 없어요'); }
-  }, 180);
-}
 
 /* ── 알림·토스트 ── */
 let tt;
@@ -2137,10 +2122,9 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { saveInputs(); state.layer = null; render(); return; }
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const ds = b.dataset;
-  if ('splashTap' in ds) return leaveSplash();
-  /* 시안: 카카오 로그인은 바로 성공한 것으로 보고 학교 메일 인증으로 넘어간다 */
-  if ('login' in ds) return go('role');
-  if (ds.role) { state.role = ds.role; state.mailSent = false; state.mailCode = ''; return go(ds.role === 'alumni' ? 'verify-a' : 'verify'); }
+  /* 시안: 카카오 로그인은 바로 성공한 것으로 보고 확인 화면으로 넘어간다 */
+  if ('login' in ds) return go('join');
+  if (ds.role) { saveInputs(); state.role = ds.role; state.mailSent = false; state.mailCode = ''; return render(); }
   if (ds.alumVerify) { saveInputs(); state.alumVerify = ds.alumVerify; return render(); }
   /* 시안: 파일 고르기 창 대신 고른 것으로 친다 */
   if ('cert' in ds) { state.certFile = '졸업증명서.jpg'; return render(); }
@@ -2149,7 +2133,7 @@ document.addEventListener('click', e => {
     if (state.alumVerify === 'cert' && !state.certFile) return toast('졸업증명서 사진을 올려 주세요');
     go('oba1'); return toast('확인 요청을 보냈어요. 확인되면 알려 드릴게요'); }
   if ('mailSend' in ds) { saveInputs(); if (!/^[a-z0-9._-]+$/i.test(state.mailId)) { $('#mailId')?.focus(); return toast('학교 메일 아이디를 입력해 주세요'); } state.mailSent = true; state.mailCode = ''; render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
-  if ('mailOk' in ds) { saveInputs(); if (!/^\d{6}$/.test(state.mailCode)) { $('#mailCode')?.focus(); return toast('인증번호 6자리를 입력해 주세요'); } return go(state.role === 'alumni' ? 'oba1' : state.isIntl ? 'ob-i1' : 'ob1'); }
+  if ('mailOk' in ds) { saveInputs(); if (!/^\d{6}$/.test(state.mailCode)) { $('#mailCode')?.focus(); return toast('인증번호 6자리를 입력해 주세요'); } return go(state.role === 'alumni' ? 'oba1' : 'ob1'); }
   if ('back' in ds) return back();
   if (ds.pf) { saveInputs(); state.pfField = ds.pf; state.layer = 'pf'; return render(); }
   if (ds.step) { state.semesters = String(Math.max(0, Math.min(8, +state.semesters + +ds.step))); return render(); }
@@ -2181,11 +2165,9 @@ document.addEventListener('click', e => {
   if (ds.chipToggle) { e.stopPropagation(); state.openChip = state.openChip === ds.chipToggle ? null : ds.chipToggle; return render(); }
   if (ds.open) return go('detail', { id: ds.open });
   if (ds.go) return go(ds.go);
-  if ('intlStart' in ds) { switchNationality(true); return go('ob-i1'); }
-  if ('intlBack' in ds) { switchNationality(false); return go('ob1'); }
   if ('filterClear' in ds || 'filterReset' in ds) { state.filters = []; if ('filterReset' in ds) { state.onlyOk = false; state.onlySaved = false; } return render(); }
   if ('push' in ds) return previewDueAlert();
-  if ('crawl' in ds) return crawl();
+  if ('pastCat' in ds) { state.pastCat = ds.pastCat; return render(); }
   if (ds.chip) {
     saveInputs();
     if (ds.chip === 'status') state.status = ds.val;
@@ -2193,7 +2175,7 @@ document.addEventListener('click', e => {
     else if (ds.chip === 'topik') state.topik = ds.val;
     else if (ds.chip === 'nationality') switchNationality(ds.val === '유학생');
     else if (ds.chip === 'interests') state.interests = state.interests.includes(ds.val) ? state.interests.filter(x => x !== ds.val) : [...state.interests, ds.val];
-    else if (ds.chip === 'admYear') state.admYear = state.admYear === ds.val ? '' : ds.val;
+    else if (ds.chip === 'admYear') state.admYear = ds.val;
     else if (ds.chip === 'pastOpps') state.pastOpps = state.pastOpps.includes(ds.val) ? state.pastOpps.filter(x => x !== ds.val) : [...state.pastOpps, ds.val];
     else if (ds.chip === 'purposes') state.purposes = state.purposes.includes(ds.val) ? state.purposes.filter(x => x !== ds.val) : [...state.purposes, ds.val];
     else if (ds.chip === 'rvScore') state.draft.score = +ds.val;
@@ -2233,6 +2215,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { if (e.target.id !== 'sortSel') return; state.sort = e.target.value; $('#listCard').innerHTML = listCardHtml(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
 document.addEventListener('input', e => {
+  if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
   if (e.target.id === 'search') { state.query = e.target.value; $('#listCard').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').hidden = !state.query; return; }
   if (state.screen === 'reviewEdit') { saveInputs(); const b = $('#rvSubmit'); if (b) b.disabled = !draftOk(); return; }
   if (e.target.id === 'major') { const list = $('#majorList'); if (list) { list.innerHTML = majorListHtml(e.target.value); list.hidden = false; } updateObDeptCta(e.target.value); }
