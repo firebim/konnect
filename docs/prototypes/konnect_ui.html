@@ -842,7 +842,8 @@ button.set-row:hover{background:var(--fill)}
    글이 넘치면 상자가 세로로만 늘고, 같은 줄의 두 상자는 높이를 맞춘다. 더 보기·빈 안내는 두 칸을 다 쓴다 */
 #listCard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
 #listCard>.list-more,#listCard>.empty,#listCard>div.empty{grid-column:1/-1}
-#listCard .pcard{aspect-ratio:5/4;display:flex;flex-direction:column;padding:14px;margin:0}
+/* width:100%: 비율(aspect-ratio)이 있는 칸은 격자 폭에 맞춰 늘어나지 않고 내용 높이에서 폭을 정해, 폰 폭에서 두 칸이 겹치고 잘렸다 */
+#listCard .pcard{aspect-ratio:5/4;width:100%;min-width:0;display:flex;flex-direction:column;padding:14px;margin:0}
 #listCard .pcard .row-hit{flex:1}
 #listCard .pc-cat{margin-bottom:8px}
 #listCard .pc-star{top:2px;right:2px}
