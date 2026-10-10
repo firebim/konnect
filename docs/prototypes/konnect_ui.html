@@ -277,6 +277,18 @@ button.al-row:hover{background:var(--fill)}
 .only-toggle{font-size:13px;font-weight:500;color:var(--sub);padding:7px 12px;background:var(--fill);border-radius:999px;white-space:nowrap;flex:none;transition:background .15s,color .15s}
 .only-toggle[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
 .row-why{font-size:13px;color:var(--accent);font-weight:500;margin-top:4px;display:block}
+/* 최근 검색어 창: 돋보기를 눌러 검색칸이 비어 있을 때만 검색칸 아래에 뜬다 */
+.recent{margin-bottom:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.recent-list{list-style:none;margin:0;padding:6px 0}
+.recent-list li{display:flex;align-items:center}
+.recent-pick{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 4px 10px 16px;font-size:15px;color:var(--text);text-align:left}
+.recent-pick svg{flex:none;width:16px;height:16px;color:var(--muted)}
+.recent-pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-pick:hover{background:var(--fill)}
+.recent-list .icon-btn{width:36px;height:36px;margin-right:6px;color:var(--muted)}
+.recent-empty{margin:0;padding:32px 16px;text-align:center;font-size:14px;color:var(--muted)}
+.recent-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:6px 14px}
+.recent-foot .text-btn{font-size:13px;color:var(--sub)}
 .search{display:flex;align-items:center;gap:10px;height:48px;padding:0 6px 0 16px;background:var(--surface);border-radius:16px;color:var(--muted);cursor:text}
 .search svg{flex:none}
 .search input{flex:1;min-width:0;border:0;background:transparent;font-size:16px;color:var(--text);appearance:none}
@@ -867,7 +879,7 @@ const state = {
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsFresh: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1490,6 +1502,16 @@ const alertRow = (a, isNew) => `<button class="al-row ${isNew ? 'new' : ''}" dat
 /* 프로그램 목록 카드. 기본은 전체 프로그램이고 검색어·카테고리·보기 필터를 차례로 적용한다.
    '지원 가능한 프로그램만'은 충족이 확인된 프로그램만 남기며, 정보 입력·확인이 필요한 프로그램은 포함하지 않는다.
    검색 입력 중에는 한글 조합이 끊기지 않도록 화면 전체가 아니라 이 카드만 다시 그린다 */
+/* 최근 검색어: 검색칸에서 Enter를 누르거나 검색 결과의 프로그램을 열 때 저장한다(자동저장을 켜 둔 경우만). 최근 것이 맨 위, 최대 10개 */
+const saveRecent = q => { q = q.trim(); if (!q || !state.recentAuto) return; state.recentQ = [q, ...state.recentQ.filter(x => x !== q)].slice(0, 10); };
+const recentHtml = () => {
+  if (!state.recentOpen || state.query) return '';
+  const body = !state.recentAuto ? '<p class="recent-empty">검색어 자동저장 기능이 꺼져 있습니다.</p>'
+    : state.recentQ.length ? `<ul class="recent-list">${state.recentQ.map((q, i) => `<li><button class="recent-pick" data-recent-pick="${i}">${I.search}<span>${esc(q)}</span></button><button class="icon-btn" data-recent-del="${i}" aria-label="${esc(q)} 삭제">${I.x}</button></li>`).join('')}</ul>`
+    : '<p class="recent-empty">최근 검색어 내역이 없습니다.</p>';
+  return `<div class="recent" role="region" aria-label="최근 검색어">${body}
+    <div class="recent-foot"><button class="text-btn" data-recent-auto>${state.recentAuto ? '자동저장 끄기' : '자동저장 켜기'}</button><button class="text-btn" data-recent-close>닫기</button></div></div>`;
+};
 const hitQuery = o => { const q = state.query.trim().toLowerCase(); return !q || [o.title, o.sub, o.dept, o.cat].some(s => s.toLowerCase().includes(q)); };
 /* 정렬: 거르기(필터)와는 별개의 기능이라 필터 줄 아래에 따로 둔다 */
 const SORTS = [['due', '마감순'], ['new', '최신순'], ['popular', '인기순']];
@@ -1665,7 +1687,7 @@ const SCREENS = {
           <button class="icon-btn al-btn" data-go="alerts" aria-label="알림${newAlerts() ? ' (새 알림 있음)' : ''}">${I.bell}${newAlerts() ? '<i class="al-dot" aria-hidden="true"></i>' : ''}</button>
           <button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button>
         </div></div>
-      ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label>` : ''}
+      ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label><div id="recentWrap">${recentHtml()}</div>` : ''}
       <div class="home-body">
         ${state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="interests">수정</button></div>
           <div class="rec-strip">${recs.map(recCard).join('')}</div>
@@ -2218,7 +2240,7 @@ document.addEventListener('click', e => {
   if (ds.decline) { requests.find(x => x.id === ds.decline).status = 'declined'; if (state.screen === 'qa') back(); else render(); return toast('요청을 거절했어요'); }
   if ('savedView' in ds) { state.onlySaved = true; state.onlyOk = false; state.query = ''; state.filters = []; return go('home'); }
   if (ds.chipToggle) { e.stopPropagation(); state.openChip = state.openChip === ds.chipToggle ? null : ds.chipToggle; return render(); }
-  if (ds.open) return go('detail', { id: ds.open });
+  if (ds.open) { if (state.screen === 'home') saveRecent(state.query); return go('detail', { id: ds.open }); }
   if (ds.go) return go(ds.go);
   if ('filterClear' in ds || 'filterReset' in ds) { state.filters = []; if ('filterReset' in ds) { state.onlyOk = false; state.onlySaved = false; } return render(); }
   if ('push' in ds) return previewDueAlert();
@@ -2251,8 +2273,12 @@ document.addEventListener('click', e => {
 
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
-  if ('searchToggle' in ds) { const open = !(state.searchOpen || state.query); state.searchOpen = open; if (!open) state.query = ''; render(); if (open) $('#search')?.focus(); return; }
-  if ('searchClear' in ds) { state.query = ''; state.searchOpen = true; render(); $('#search')?.focus(); return; }
+  if ('searchToggle' in ds) { const open = !(state.searchOpen || state.query); state.searchOpen = open; state.recentOpen = open; if (!open) state.query = ''; render(); if (open) $('#search')?.focus(); return; }
+  if ('searchClear' in ds) { state.query = ''; state.searchOpen = true; state.recentOpen = true; render(); $('#search')?.focus(); return; }
+  if (ds.recentPick) { state.query = state.recentQ[+ds.recentPick]; saveRecent(state.query); state.recentOpen = false; return render(); }
+  if (ds.recentDel) { state.recentQ.splice(+ds.recentDel, 1); $('#recentWrap').innerHTML = recentHtml(); return; }
+  if ('recentClose' in ds) { state.recentOpen = false; $('#recentWrap').innerHTML = ''; return; }
+  if ('recentAuto' in ds) { state.recentAuto = !state.recentAuto; $('#recentWrap').innerHTML = recentHtml(); return toast(state.recentAuto ? '검색어 자동저장을 켰어요' : '검색어 자동저장을 껐어요'); }
   if (ds.notify) { const o = byId(ds.notify); o.notify = o.notify === false; render(); return toast(o.notify ? '마감 알림을 켰어요' : '마감 알림을 껐어요'); }
   if (ds.soon) return toast(ds.soon);
   if (ds.notifySet) { const o = byId(state.openId); o.notify = ds.notifySet === 'on'; state.layer = null; render(); return toast(o.notify ? '마감 알림을 켰어요' : '알림 없이 담았어요'); }
@@ -2271,16 +2297,20 @@ document.addEventListener('change', e => { if (e.target.id !== 'sortSel') return
 document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
 document.addEventListener('input', e => {
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
-  if (e.target.id === 'search') { state.query = e.target.value; $('#listCard').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').hidden = !state.query; return; }
+  if (e.target.id === 'search') { state.query = e.target.value; $('#listCard').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').hidden = !state.query; if (!state.query) state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); return; }
   if (state.screen === 'reviewEdit') { saveInputs(); const b = $('#rvSubmit'); if (b) b.disabled = !draftOk(); return; }
   if (e.target.id === 'major') { const list = $('#majorList'); if (list) { list.innerHTML = majorListHtml(e.target.value); list.hidden = false; } updateObDeptCta(e.target.value); }
   if (state.screen === 'profileEdit' && $('#liveCount')) { saveInputs(); $('#liveCount').textContent = `${okOpps().length}개`; }
 });
+/* 검색칸을 다시 누르면 닫았던 최근 검색어 창을 다시 연다 */
+document.addEventListener('focusin', e => { if (e.target.id === 'search' && !state.recentOpen && !state.query) { state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); } });
 document.addEventListener('focusin', e => { if (e.target.id === 'major') { const list = $('#majorList'); if (list) { list.innerHTML = majorListHtml(e.target.value); list.hidden = false; } } });
 document.addEventListener('focusout', e => { if (e.target.id === 'major') { setTimeout(() => { const list = $('#majorList'); if (list) list.hidden = true; }, 150); } });
 document.addEventListener('change', e => { if (state.screen === 'profileEdit' && $('#liveCount')) { saveInputs(); $('#liveCount').textContent = `${okOpps().length}개`; } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && state.layer) { state.layer = null; render(); }
+  /* 한글 조합 중의 Enter는 글자 확정이므로 저장하지 않는다 */
+  if (e.target.id === 'search' && e.key === 'Enter' && !e.isComposing) { saveRecent(state.query); e.target.blur(); }
   if (state.layer === 'calDay' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) calSlide(e.key === 'ArrowRight' ? 1 : -1);
 });
 /* 날짜 창 넘기기: 가로로 8px 넘게 움직이면 끌기로 보고 카드 줄을 손가락을 따라 옮긴다. 카드 폭의 20%를 넘기고 놓으면
