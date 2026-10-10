@@ -807,6 +807,25 @@ button.set-row:hover{background:var(--fill)}
 .pd1{--pd:#F5C84C}.pd1 .pd-block{height:96px}
 .pd2{--pd:#C9D1DA}.pd2 .pd-block{height:72px}
 .pd3{--pd:#E0A878}.pd3 .pd-block{height:56px}
+.pd:hover .pd-av{transform:scale(1.05)}
+/* 랭킹 프로필 창 */
+.rp-head{display:flex;align-items:center;gap:12px}
+.rp-head .pd-av{--pd:var(--line)}
+.rp-head b{display:block;font-size:18px}
+.rp-head small{font-size:13px;color:var(--muted)}
+.rp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:12px 0;border-radius:12px;background:var(--fill);text-align:center}
+.rp-stats span{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.rp-stats b{font-size:17px;color:var(--text)}
+.rp-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+.rp-sec p{margin:0;font-size:15px}
+.rp-act{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;font-size:14px}
+.rp-act>span:not(:first-child){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-act .chev{width:16px;height:16px;color:var(--muted)}
+.rp-rv{padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.rp-rv+.rp-rv{margin-top:8px}
+.rp-rv small{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--muted)}
+.rp-rv small svg{width:13px;height:13px;color:var(--brand-yellow)}
+.rp-rv p{margin:4px 0 0;font-size:14px;line-height:1.5}
 .rank-rule{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center}
 .pcard.off .row-title{color:var(--muted)}
 .pcard.off .row-dday{opacity:.6}
@@ -1314,19 +1333,31 @@ const seniors = [
   { id: 's7', opp: A.hk, name: '서○○', info: '경영정보학부 22학번', term: '2024년 참가' },
   { id: 's8', opp: A.in, name: '윤○○', info: '소프트웨어학부 21학번', term: '2025 동계 실습' },
   { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 동계 실습' },
-  { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2026년 1월 참가' }
+  { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2026년 1월 참가' },
+  /* 랭킹에 오른 졸업생(가상). 랭킹 프로필에서 대화 요청을 보낼 수 있도록 선배로 둔다 */
+  { id: 's11', opp: A.in, name: '문○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴' },
+  { id: 's12', opp: A.ex, name: '배○○', info: '경영정보학부 13학번 졸업', term: '2016년 연수' },
+  { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가' },
+  { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021년 1월 참가' }
 ].filter(x => x.opp && byId(x.opp));
-/* 랭킹(가상 데이터): 경험을 많이 나눈 재학생·졸업생. 점수 = 리뷰 1개 10점 + '도움이 됐어요' 1개 5점 + 후배 질문 답변 1개 3점 */
+/* 랭킹(가상 데이터): 경험을 많이 나눈 재학생·졸업생. 점수 = 리뷰 1개 10점 + '도움이 됐어요' 1개 5점 + 후배 질문 답변 1개 3점.
+   senior는 대화 요청을 보낼 선배 id. job·acts·recent는 본인이 공개로 설정한 정보이고, 공개하지 않은 항목은 비워 둔다 */
 const RANK_PTS = { reviews: 10, thanks: 5, answers: 3 };
 const rankers = [
-  { role: 'student', name: '한○○', info: '경영정보학부 23학번', reviews: 4, thanks: 12, answers: 6 },
-  { role: 'student', name: '김○○', info: '경영정보학부 22학번', reviews: 3, thanks: 7, answers: 5 },
-  { role: 'student', name: '임○○', info: '경영정보학부 24학번', reviews: 3, thanks: 4, answers: 2 },
-  { role: 'student', name: '서○○', info: '경영정보학부 22학번', reviews: 2, thanks: 3, answers: 4 },
-  { role: 'alumni', name: '문○○', info: '경영정보학부 15학번 졸업', reviews: 5, thanks: 18, answers: 9 },
-  { role: 'alumni', name: '배○○', info: '경영정보학부 13학번 졸업', reviews: 4, thanks: 11, answers: 12 },
-  { role: 'alumni', name: '신○○', info: '경영정보학부 17학번 졸업', reviews: 3, thanks: 9, answers: 6 },
-  { role: 'alumni', name: '유○○', info: '경영정보학부 18학번 졸업', reviews: 2, thanks: 5, answers: 3 }
+  { role: 'student', senior: 's5', name: '한○○', info: '경영정보학부 23학번', reviews: 4, thanks: 12, answers: 6, job: '서비스 기획 희망', acts: [A.hk, A.da],
+    recent: [{ opp: A.hk, score: 5, text: '팀을 꾸려 서울시 과제를 풀었어요. 기획을 맡아 발표 자료를 만들었는데 현장 피드백이 큰 도움이 됐어요.' }] },
+  { role: 'student', senior: 's1', name: '김○○', info: '경영정보학부 22학번', reviews: 3, thanks: 7, answers: 5, acts: [A.ex, A.tu],
+    recent: [{ opp: A.ex, score: 5, text: '미국에서 연수와 인턴을 함께 했어요. 영어 면접이 있으니 준비를 일찍 시작하세요.' }] },
+  { role: 'student', senior: 's10', name: '임○○', info: '경영정보학부 24학번', reviews: 3, thanks: 4, answers: 2, job: '데이터 분석 희망', acts: [A.da],
+    recent: [{ opp: A.da, score: 5, text: '파이썬을 처음 써 봤는데 2주 뒤에는 공공 데이터로 간단한 분석 발표까지 했어요.' }] },
+  { role: 'student', senior: 's7', name: '서○○', info: '경영정보학부 22학번', reviews: 2, thanks: 3, answers: 4, acts: [A.hk], recent: [] },
+  { role: 'alumni', senior: 's11', name: '문○○', info: '경영정보학부 15학번 졸업', reviews: 5, thanks: 18, answers: 9, job: 'IT 기업 데이터 분석가', acts: [A.in, A.da],
+    recent: [{ opp: A.in, score: 5, text: '인턴 때 실제 데이터로 보고서를 써 본 경험이 지금 일에 가장 도움이 됐어요. 면접에서는 프로젝트에서 맡은 역할을 많이 물어봐요.' }] },
+  { role: 'alumni', senior: 's12', name: '배○○', info: '경영정보학부 13학번 졸업', reviews: 4, thanks: 11, answers: 12, job: '외국계 기업 마케팅', acts: [A.ex],
+    recent: [{ opp: A.ex, score: 4, text: '연수 때 영어로 발표한 경험이 첫 직장 면접에서 큰 이야깃거리가 됐어요.' }] },
+  { role: 'alumni', senior: 's13', name: '신○○', info: '경영정보학부 17학번 졸업', reviews: 3, thanks: 9, answers: 6, job: '스타트업 프로덕트 매니저', acts: [A.hk, A.in],
+    recent: [{ opp: A.hk, score: 5, text: '챌린지에서 만난 팀원과 지금도 함께 일해요. 기획자도 역할이 분명히 있어요.' }] },
+  { role: 'alumni', senior: 's14', name: '유○○', info: '경영정보학부 18학번 졸업', reviews: 2, thanks: 5, answers: 3, acts: [A.da], recent: [] }
 ];
 const rankScore = p => Object.keys(RANK_PTS).reduce((s, k) => s + p[k] * RANK_PTS[k], 0);
 /* 연결 요청: dir 'out'은 내가 선배에게 보낸 요청, 'in'은 후배가 나에게 보낸 요청. status는 pending(대기)·accepted(수락)·declined(미수락).
@@ -1959,8 +1990,8 @@ const SCREENS = {
   hot: () => {
     const l = [...opps].sort((a, b) => viewCount(b) - viewCount(a)).slice(0, state.hotAll ? 10 : 5);
     const top = rankers.filter(p => p.role === state.rankRole).sort((a, b) => rankScore(b) - rankScore(a)).slice(0, 3);
-    const pd = i => { const p = top[i]; return p ? `<div class="pd pd${i + 1}"><span class="pd-av">${p.name[0]}</span><b>${p.name}</b><small>${p.info}</small>
-      <div class="pd-block"><strong>${i + 1}등</strong><span>${rankScore(p)}점</span></div></div>` : ''; };
+    const pd = i => { const p = top[i]; return p ? `<button class="pd pd${i + 1}" data-rank-pick="${rankers.indexOf(p)}" aria-label="${i + 1}등 ${p.name} 프로필 보기"><span class="pd-av">${p.name[0]}</span><b>${p.name}</b><small>${p.info}</small>
+      <span class="pd-block"><strong>${i + 1}등</strong><span>${rankScore(p)}점</span></span></button>` : ''; };
     return `<div class="screen grey">
     <div class="scroll"><div class="col">
       <div class="bar-top"><h2 class="hot-title">${menuIc('hot', true)}HOT</h2></div>
@@ -2219,6 +2250,20 @@ const layerHtml = () => {
       <div class="suggest" style="margin-bottom:0" aria-label="추천 질문">${QA_TIPS.map(q => `<button type="button" data-suggest="${q}">${q}</button>`).join('')}</div>
       <div class="ask-row"><span>익명으로 요청하기<br><small style="color:var(--muted)">선배에게 내 이름이 보이지 않아요</small></span><button class="switch" role="switch" aria-checked="${state.anonReq}" aria-label="익명으로 요청하기" data-anon></button></div>
       <div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta" data-req-ok>요청 보내기</button></div></div>`; }
+  /* 랭킹 프로필: 시상대의 사람을 누르면 본인이 공개한 정보(직무, 참여한 활동, 최근 리뷰)와 대화 요청 버튼을 보여준다.
+     대화 요청은 프로그램의 '선배에게 질문하기'와 같은 연결 요청 창으로 이어진다 */
+  if (state.layer === 'rankProfile') { const p = rankers[state.rankPick], r = requests.find(x => x.dir === 'out' && x.senior === p.senior);
+    const acts = p.acts.map(byId).filter(Boolean);
+    const cta = !r ? `<button class="cta" data-req="${p.senior}">대화 요청</button>` : r.status === 'accepted' ? `<button class="cta" data-qa="${r.id}">대화하기</button>`
+      : `<button class="cta" disabled>${STATUS_LABEL[r.status]}</button>`;
+    return `<div class="scrim" data-close></div><div class="sheet rp" role="dialog" aria-label="${p.name} 프로필"><span class="grip"></span>
+      <div class="rp-head"><span class="pd-av">${p.name[0]}</span><div><b>${p.name}</b><small>${p.info} · ${p.role === 'alumni' ? '졸업생' : '재학생'}</small></div></div>
+      <div class="rp-stats"><span><b>${p.reviews}</b>리뷰</span><span><b>${p.thanks}</b>도움이 됐어요</span><span><b>${p.answers}</b>답변</span><span><b>${rankScore(p)}</b>점수</span></div>
+      ${p.job ? `<div class="rp-sec"><h3>직무</h3><p>${p.job}</p></div>` : ''}
+      ${acts.length ? `<div class="rp-sec"><h3>참여한 활동</h3>${acts.map(o => `<button class="rp-act" data-open="${o.id}">${catWord(o.cat)}<span>${o.title}</span>${I.chev}</button>`).join('')}</div>` : ''}
+      ${p.recent.length ? `<div class="rp-sec"><h3>최근 리뷰</h3>${p.recent.map(v => `<div class="rp-rv"><small>${I.star}${v.score}.0 · ${byId(v.opp)?.title || ''}</small><p>${v.text}</p></div>`).join('')}</div>` : ''}
+      <p class="rv-note" style="margin:0">본인이 공개로 설정한 정보만 보여요</p>
+      <div style="display:flex;gap:8px"><button class="cta weak" data-close>닫기</button>${cta}</div></div>`; }
   if (state.layer === 'qaMenu') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="대화 메뉴"><span class="grip"></span><div><button class="sheet-item" data-qa-act="report">신고하기</button><button class="sheet-item" data-qa-act="block">차단하기</button><button class="sheet-item danger" data-qa-act="leave">대화방 나가기</button></div><button class="cta weak" data-close>닫기</button></div>`;
   if (state.layer === 'delReview') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 삭제"><span class="grip"></span><h2>리뷰를 삭제할까요?</h2><p class="label">삭제한 리뷰는 되돌릴 수 없어요</p><div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta" style="background:var(--urgent)" data-review-del-ok>삭제</button></div></div>`;
   return '';
@@ -2466,6 +2511,7 @@ document.addEventListener('click', e => {
   if ('listMore' in ds) { state.listAll = true; return render(); }
   if ('hotMore' in ds) { state.hotAll = !state.hotAll; return render(); }
   if (ds.rankRole) { state.rankRole = ds.rankRole; return render(); }
+  if (ds.rankPick) { state.rankPick = +ds.rankPick; state.layer = 'rankProfile'; return render(); }
 
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
