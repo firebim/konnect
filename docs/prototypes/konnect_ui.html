@@ -957,7 +957,7 @@ const state = {
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsFresh: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1922,13 +1922,14 @@ const SCREENS = {
     </div></div>${tabbar()}</div>`;
   },
 
-  /* HOT: 학생들이 많이 본 프로그램을 조회 수 순으로 10개. 한 줄에 부서, 제목, 오른쪽 조회 수 */
+  /* HOT: 학생들이 많이 본 프로그램을 조회 수 순으로 처음엔 5개, '더 보기'를 누르면 10개. 한 줄에 부서, 제목, 오른쪽 조회 수 */
   hot: () => {
-    const l = [...opps].sort((a, b) => viewCount(b) - viewCount(a)).slice(0, 10);
+    const l = [...opps].sort((a, b) => viewCount(b) - viewCount(a)).slice(0, state.hotAll ? 10 : 5);
     return `<div class="screen grey">
     <div class="scroll"><div class="col">
       <div class="bar-top"><h2 class="hot-title">${menuIc('hot', true)}HOT</h2><span class="label" style="margin:0">조회 수 순</span></div>
       <section class="hot-list">${l.map(o => `<button class="hot-row" data-open="${o.id}"><span class="hot-main"><small>${o.dept}</small><b>${o.title}</b></span><span class="hot-n" aria-label="조회 ${viewCount(o)}명">${EYE_IC}${viewCount(o)}</span></button>`).join('')}</section>
+      ${state.hotAll ? '' : `<div style="text-align:center;margin-top:12px"><button class="list-more" data-hot-more>더 보기${I.chev}</button></div>`}
     </div></div>${tabbar()}</div>`;
   },
 
@@ -2420,6 +2421,7 @@ document.addEventListener('click', e => {
   }
   if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; return render(); }
   if ('listMore' in ds) { state.listAll = true; return render(); }
+  if ('hotMore' in ds) { state.hotAll = true; return render(); }
 
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
