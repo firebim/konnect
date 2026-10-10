@@ -89,6 +89,8 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .title em{font-style:normal;color:var(--accent)}
 .lede{margin:8px 0 0;color:var(--sub);font-size:16px}
 .label{font-size:14px;color:var(--muted);font-weight:500;margin:0}
+/* 필수 항목 표시: 이름 뒤의 작은 빨간 별 */
+.req{margin-left:2px;font-size:.85em;font-style:normal;font-weight:700;color:var(--urgent)}
 .d-urgent{color:var(--urgent);font-weight:700}
 .cta{width:100%;height:56px;border-radius:16px;background:var(--accent);color:var(--on-accent);font-size:17px;font-weight:700;text-align:center;transition:background .15s}
 .cta:hover{background:var(--accent-press)}
@@ -596,11 +598,10 @@ button.set-row:hover{background:var(--fill)}
 .cal-pop.enter .cal-pop-card,.cal-pop.enter .cal-pop-view{animation:up .25s ease-out}
 /* 날짜 창은 옆으로 밀어 전날·다음 날로 넘긴다. 세로 스크롤은 카드 안에서 그대로 되도록 가로 몸짓만 가져온다 */
 /* 양옆 카드는 창 여백(24px) 안에서만 살짝 보이게 자른다. 화면이 넓어도 이웃 날 일정이 먼저 눈에 들어오지 않는다 */
-.cal-pop-view{flex:1;min-height:0;display:flex;margin-inline:-24px;padding-inline:24px;overflow:hidden}
-.cal-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 16px 8px}
-.cal-pop-head .cal-pop-title{margin:0}
-.pop-nav{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.18)}
-.pop-navs{display:flex;gap:8px}
+.cal-pop-view{position:relative;flex:1;min-height:0;display:flex;margin-inline:-24px;padding-inline:24px;overflow:hidden}
+/* 전날·다음 날 버튼: 카드 양옆 가장자리에 세로 가운데로 띄운다. 흰 카드와 어두운 배경에 반씩 걸치므로 양쪽에서 다 보이는 반투명 회색 */
+.pop-nav{position:absolute;top:50%;left:2px;z-index:1;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(139,149,161,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pop-nav.next{left:auto;right:2px}
 .pop-nav.next svg{transform:rotate(180deg)}
 .cal-pop-track{flex:1;min-width:0;display:flex;gap:10px;transform:translateX(calc(-100% - 10px));transition:transform .22s ease-out;touch-action:pan-y}
 .cal-pop-track .cal-pop-card{flex:0 0 100%;animation:none}
@@ -811,7 +812,7 @@ const view = $('#view');
 
 /* ── 상태 ── */
 /* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작한다 */
-const SKIP_INTRO = false;
+const SKIP_INTRO = true;
 const state = {
   screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', role: 'student', alumVerify: 'mail', alumName: '', alumNo: '', alumGradYear: '', alumGradTerm: '2월', certFile: '', pastOpps: [],
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
@@ -1363,21 +1364,22 @@ const langScoreRow = t => {
   if (t === 'IELTS') return `<div class="field"><span class="label">${t}</span><div class="input-row"><select class="input" data-lang-score="${t}">${IELTS_BANDS.map(g => `<option ${state.langs[t] === g ? 'selected' : ''}>${g}</option>`).join('')}</select><span class="unit">밴드</span></div></div>`;
   return `<div class="field"><span class="label">${t}</span><div class="input-row"><input class="input" inputmode="numeric" data-lang-score="${t}" value="${state.langs[t] || ''}"><span class="unit">점</span></div></div>`;
 };
+const REQ = '<i class="req" title="필수">*</i>';
 const F = {
-  status: () => `<div class="field"><span class="label">학사상태</span>${chips(['재학', '휴학', '졸업예정'], state.status, false, 'status')}
+  status: () => `<div class="field"><span class="label">학사상태${REQ}</span>${chips(['재학', '휴학', '졸업예정'], state.status, false, 'status')}
     ${state.status === '졸업예정' ? `<div class="field"><span class="label">졸업 예정 시점</span><div class="input-row">
       <select class="input" id="gradYear">${[2026, 2027, 2028, 2029].map(y => `<option ${state.gradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <select class="input" id="gradTerm">${['2월', '8월'].map(t => `<option ${state.gradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div></div>` : ''}</div>`,
-  sem: () => `<div class="field"><label for="semesters">마친 학기</label><div class="input-row"><select class="input" id="semesters">${[0,1,2,3,4,5,6,7,8].map(n => `<option ${state.semesters == n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">학기</span></div></div>`,
-  major: () => `<div class="field combo"><label for="major">학과</label><input class="input" id="major" autocomplete="off" placeholder="학과를 검색하세요" value="${state.major}"><div class="combo-list" id="majorList" hidden></div></div>`,
-  gpa: () => `<div class="field"><label for="gpa">평균 학점</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
-  lang: () => `<div class="field"><span class="label">어학 성적</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
+  sem: () => `<div class="field"><label for="semesters">마친 학기${REQ}</label><div class="input-row"><select class="input" id="semesters">${[0,1,2,3,4,5,6,7,8].map(n => `<option ${state.semesters == n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">학기</span></div></div>`,
+  major: () => `<div class="field combo"><label for="major">학과${REQ}</label><input class="input" id="major" autocomplete="off" placeholder="학과를 검색하세요" value="${state.major}"><div class="combo-list" id="majorList" hidden></div></div>`,
+  gpa: () => `<div class="field"><label for="gpa">평균 학점 (선택)</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
+  lang: () => `<div class="field"><span class="label">어학 성적 (선택)</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
     ${LANG_TYPES.filter(t => t in state.langs).map(langScoreRow).join('')}</div>`,
-  topik: () => `<div class="field"><span class="label">한국어능력(TOPIK)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
+  topik: () => `<div class="field"><span class="label">한국어능력(TOPIK) (선택)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
   interests: (list = LOCAL_INTERESTS) => `<div class="field"><span class="label">관심 분야</span>${chips(list, state.interests, true, 'interests', list.map(c => (CAT_META[c] ? catEmo(c) : '') + c))}</div>`,
   purposes: () => `<div class="field"><span class="label">참여 목적</span>${chips(PURPOSES, state.purposes, true, 'purposes')}</div>`,
-  admYear: () => `<div class="field"><span class="label">입학년도</span>${chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear')}</div>`,
+  admYear: () => `<div class="field"><span class="label">입학년도${REQ}</span>${chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear')}</div>`,
   credits: () => `<div class="field"><label for="credits">직전 학기 이수학점 (선택)</label><div class="input-row"><input class="input" id="credits" inputmode="numeric" placeholder="예: 18" value="${esc(state.credits)}"><span class="unit">학점</span></div></div>`,
   income: () => `<div class="field"><label for="income">소득분위 (선택)</label><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div><p class="label">소득 기준이 있는 장학금을 가릴 때만 써요</p></div>`
 };
@@ -1460,15 +1462,15 @@ const listCardHtml = () => {
 };
 
 /* ── 내 정보의 항목 정의 ──
-   title: 줄 이름과 입력 창 제목, value: 줄 오른쪽에 보여줄 지금 값(없으면 ''), body: 입력 창의 내용, note: 입력 창 안내 문구, only: 보일 조건 */
+   title: 줄 이름과 입력 창 제목, req: 필수 항목(이름 뒤에 빨간 별), value: 줄 오른쪽에 보여줄 지금 값(없으면 ''), body: 입력 창의 내용, note: 입력 창 안내 문구, only: 보일 조건 */
 const firstAnd = list => list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : list[0] || '';
 const PF = {
-  nationality: { title: '신분', value: () => state.isIntl ? '유학생' : '내국인', body: () => chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality') },
-  major: { title: '학과', value: () => state.major, body: () => F.major() },
-  status: { title: '학사 상태', value: () => state.status, body: () => F.status() },
-  semesters: { title: '이수 학기', value: p => `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
+  nationality: { title: '신분', req: true, value: () => state.isIntl ? '유학생' : '내국인', body: () => chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality') },
+  major: { title: '학과', req: true, value: () => state.major, body: () => F.major() },
+  status: { title: '학사 상태', req: true, value: () => state.status, body: () => F.status() },
+  semesters: { title: '이수 학기', req: true, value: p => `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
     body: () => `<div class="stepper"><button type="button" data-step="-1" aria-label="한 학기 줄이기" ${+state.semesters <= 0 ? 'disabled' : ''}>−</button><b>${state.semesters}<small>학기</small></b><button type="button" data-step="1" aria-label="한 학기 늘리기" ${+state.semesters >= 8 ? 'disabled' : ''}>+</button></div>` },
-  admYear: { title: '입학년도', value: () => state.admYear ? `${state.admYear}학년도` : '', note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
+  admYear: { title: '입학년도', req: true, value: () => state.admYear ? `${state.admYear}학년도` : '', note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
     body: () => chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear') },
   gpa: { title: '평균 학점', value: p => state.gpa.trim() ? `${p.gpa.toFixed(2)} / 4.5` : '', body: () => F.gpa() },
   credits: { title: '직전 학기 이수학점', value: () => state.credits.trim() ? `${state.credits}학점` : '', note: '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
@@ -1552,8 +1554,8 @@ const SCREENS = {
     <div class="scroll"><div class="col ob-body">
       <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">후배에게 '경영정보학부 22학번'처럼 보여요</p></div>
       ${F.major()}
-      <div class="field"><label for="alumAdm">입학년도</label><div class="input-row"><select class="input" id="alumAdm">${yearsDesc(1980).map(y => `<option ${state.admYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="unit">년</span></div></div>
-      <div class="field"><span class="label">졸업 시기</span><div class="input-row"><select class="input" id="alumGradYear">${yearsDesc(1980).map(y => `<option ${state.alumGradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <div class="field"><label for="alumAdm">입학년도${REQ}</label><div class="input-row"><select class="input" id="alumAdm">${yearsDesc(1980).map(y => `<option ${state.admYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="unit">년</span></div></div>
+      <div class="field"><span class="label">졸업 시기${REQ}</span><div class="input-row"><select class="input" id="alumGradYear">${yearsDesc(1980).map(y => `<option ${state.alumGradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
         <select class="input" id="alumGradTerm">${['2월', '8월'].map(t => `<option ${state.alumGradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div></div></div>
     <div class="col foot"><button class="cta" id="obDeptCta" data-go="oba2" ${ALL_MAJORS.includes(state.major) ? '' : 'disabled'}>다음</button><p class="label" id="obDeptHint" style="text-align:center;margin:8px 0 0" ${ALL_MAJORS.includes(state.major) ? 'hidden' : ''}>학과를 선택해 주세요</p></div></div>`,
 
@@ -1714,7 +1716,7 @@ const SCREENS = {
         <button class="pf-tile" data-go="chat"><b>${requests.length}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>채팅·연결 요청</span></button>
       </div>
       ${state.role === 'alumni' ? '' : seniorEntry()}      ${groups.map(([name, keys]) => `<div class="set-group"><h3>${name}</h3>${keys.map(k => { const f = PF[k], v = f.value(p), gain = v ? 0 : pfGain(k);
-        return `<button class="set-row" data-pf="${k}"><span>${f.title}</span><span class="set-val ${v ? '' : 'none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
+        return `<button class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val ${v ? '' : 'none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
       <div class="set-group"><h3>알림</h3>
         <div class="set-row"><span>마감 알림<small>담은 프로그램의 마감 7일 전과 1일 전</small></span><button class="switch" role="switch" aria-checked="${state.notifyAll}" aria-label="마감 알림" data-notify-all></button></div></div>
       <div class="set-group"><h3>개발 확인용</h3>
@@ -1932,9 +1934,9 @@ const calPopHtml = () => {
   }
   const enter = state.popEnter ? 'enter' : ''; state.popEnter = false;
   const day = state.layer === 'calDay';
-  const main = day ? `<div class="cal-pop-view"><div class="cal-pop-track">${body}</div></div>` : `<div class="cal-pop-card">${body}</div>`;
-  /* 날짜 창은 제목 오른쪽 화살표로도 전날·다음 날로 넘긴다(마우스로는 밀기 어려우므로) */
-  const head = day ? `<div class="cal-pop-head"><h2 class="cal-pop-title">${title}</h2><div class="pop-navs"><button class="pop-nav" data-cal-shift="-1" aria-label="전날">${I.back}</button><button class="pop-nav next" data-cal-shift="1" aria-label="다음 날">${I.back}</button></div></div>` : `<h2 class="cal-pop-title">${title}</h2>`;
+  const main = day ? `<div class="cal-pop-view"><div class="cal-pop-track">${body}</div><button class="pop-nav" data-cal-shift="-1" aria-label="전날">${I.back}</button><button class="pop-nav next" data-cal-shift="1" aria-label="다음 날">${I.back}</button></div>` : `<div class="cal-pop-card">${body}</div>`;
+  /* 날짜 창은 카드 양옆 화살표로도 전날·다음 날로 넘긴다(마우스로는 밀기 어려우므로) */
+  const head = `<h2 class="cal-pop-title">${title}</h2>`;
   return `<div class="scrim blur" data-close></div><div class="cal-pop ${enter}" role="dialog" aria-label="일정">${head}${main}${foot}</div>`;
 };
 const layerHtml = () => {
@@ -2193,7 +2195,7 @@ document.addEventListener('click', e => {
     else if (ds.chip === 'topik') state.topik = ds.val;
     else if (ds.chip === 'nationality') switchNationality(ds.val === '유학생');
     else if (ds.chip === 'interests') state.interests = state.interests.includes(ds.val) ? state.interests.filter(x => x !== ds.val) : [...state.interests, ds.val];
-    else if (ds.chip === 'admYear') state.admYear = state.admYear === ds.val ? '' : ds.val;
+    else if (ds.chip === 'admYear') state.admYear = ds.val;
     else if (ds.chip === 'pastOpps') state.pastOpps = state.pastOpps.includes(ds.val) ? state.pastOpps.filter(x => x !== ds.val) : [...state.pastOpps, ds.val];
     else if (ds.chip === 'purposes') state.purposes = state.purposes.includes(ds.val) ? state.purposes.filter(x => x !== ds.val) : [...state.purposes, ds.val];
     else if (ds.chip === 'rvScore') state.draft.score = +ds.val;
