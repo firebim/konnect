@@ -238,8 +238,10 @@ button.al-row:hover{background:var(--fill)}
 .chip .emo{margin-right:5px;font-size:15px}
 .rec-card .row-title{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-card .row-sub{margin-top:0}
-.list-more{width:100%;text-align:center;padding:14px 0 0;margin-top:2px;font-size:14px;font-weight:700;color:var(--sub);border-top:1px solid var(--line)}
-.list-more:hover{color:var(--text)}
+/* 더보기: 얇은 회색 테두리의 알약 버튼을 가운데에 */
+.list-more{justify-self:center;align-self:center;display:inline-flex;align-items:center;gap:2px;margin:6px auto 0;padding:9px 14px 9px 20px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;font-weight:500;color:var(--sub)}
+.list-more:hover{color:var(--text);background:var(--fill)}
+.list-more .chev{width:16px;height:16px;color:currentColor}
 .rec-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:14px 16px 14px 20px;font-size:14px;color:var(--sub)}
 .cat-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px}
 .cat-chips::-webkit-scrollbar{display:none}
@@ -786,6 +788,23 @@ button.set-row:hover{background:var(--fill)}
 .pc-star svg{width:24px;height:24px}
 .pcard .rec-hash{margin-top:10px}
 .screen.grey .card.list{border-top:0;padding-top:4px}
+/* 홈 목록: 가로가 조금 긴 상자(5:4)를 한 줄에 두 개씩. 위에서부터 카테고리·별, 제목(세 줄까지), 한 줄 요약, 맨 아래 D-day와 걸리는 조건 하나.
+   글이 넘치면 상자가 세로로만 늘고, 같은 줄의 두 상자는 높이를 맞춘다. 더 보기·빈 안내는 두 칸을 다 쓴다 */
+#listCard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+#listCard>.list-more,#listCard>.empty,#listCard>div.empty{grid-column:1/-1}
+#listCard .pcard{aspect-ratio:5/4;display:flex;flex-direction:column;padding:14px;margin:0}
+#listCard .pcard .row-hit{flex:1}
+#listCard .pc-cat{margin-bottom:8px}
+#listCard .pc-star{top:2px;right:2px}
+#listCard .pc-body{flex:1;flex-direction:column;align-items:stretch;gap:0}
+#listCard .row-title{font-size:15px;line-height:1.4;-webkit-line-clamp:3}
+#listCard .row-sub{font-size:13px;margin-top:4px}
+#listCard .row-dday{margin-top:auto;padding-top:8px;min-width:0;text-align:left;font-size:15px}
+#listCard .pcard .row-chips{margin:6px 0 0;flex-wrap:nowrap}
+#listCard .row-chips>:nth-child(n+2){display:none}
+/* 오른쪽 칸 상자의 조건 설명 말풍선은 화면 밖으로 나가지 않게 칩 오른쪽 끝에 맞춰 안쪽으로 펼친다 */
+#listCard>.pcard:nth-child(even) .match-chip .mc-tip{left:auto;right:0;--tip-x:0}
+#listCard>.pcard:nth-child(even) .match-chip .mc-tip::after{left:auto;right:14px;transform:none}
 .rec-card{display:block;border:0;border-radius:0;padding:0;background:none}
 /* 맞춤 추천 포스터 카드: 파스텔 카테고리 색 바탕 위에 아래쪽이 검게 짙어지는 그라데이션.
    중간에서 시작하면 단색과 만나는 자리가 밝은 줄처럼 보이므로, 카드 맨 위에서 0으로 시작해 아래로 갈수록 곡선으로 짙어지게 한다
@@ -839,7 +858,7 @@ button.set-row:hover{background:var(--fill)}
    · 테두리가 있는 카드·상자 안의 항목: 안쪽 여백을 넘겨 테두리까지
    두꺼운 회색 띠나 중간에서 끊기는 선은 쓰지 않는다 */
 .band{height:1px;background:var(--line);margin-inline:-20px}
-.card.list>.row,.card.list>.list-more{margin-inline:-20px;padding-inline:20px;width:auto}
+.card.list>.row{margin-inline:-20px;padding-inline:20px;width:auto}
 .refs>.row{margin-inline:-16px;padding-inline:16px;width:auto}
 .sn-row,.rv-card{margin-inline:-20px;padding-inline:20px;width:calc(100% + 40px)}
 .goal{margin-inline:-20px;padding-inline:20px}
@@ -1634,7 +1653,7 @@ const listCardHtml = () => {
     : `<p class="empty" style="padding:24px 0">${state.onlyOk ? '지금 조건으로 지원 가능한 프로그램이 없어요' : state.onlySaved ? '조건에 맞는 담은 프로그램이 없어요' : '등록된 프로그램이 없어요'}</p>`;
   return `
   ${list.length ? shown.map(o => row(o)).join('') : empty}
-  ${rest > 0 ? `<button class="list-more" data-list-more>프로그램 ${rest}개 더 보기</button>` : ''}`;
+  ${rest > 0 ? `<button class="list-more" data-list-more>프로그램 더보기${I.chev}</button>` : ''}`;
 };
 
 /* ── 내 정보의 항목 정의 ──
