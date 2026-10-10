@@ -813,8 +813,9 @@ button.set-row:hover{background:var(--fill)}
 .fpill{flex:none;display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500;color:var(--sub);white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
 .fpill small{font-size:12px;font-weight:700;color:var(--muted)}
 .fpill svg{width:14px;height:14px;color:var(--brand-yellow)}
-.fpill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
-.fpill[aria-pressed="true"] small{color:inherit;opacity:.8}
+/* 켜진 필터: 연회색 바탕에 검정 글자(굵기는 꺼진 것과 같게 두어 폭이 바뀌지 않음), 개수는 로고 파랑(#004F9F) */
+.fpill[aria-pressed="true"]{background:#F2F4F6;border-color:#F2F4F6;color:#191F28}
+.fpill[aria-pressed="true"] small{color:#004F9F}
 .fpill.reset{border-style:dashed;color:var(--muted)}
 .fsep{flex:none;width:1px;height:18px;background:var(--line);margin:0 4px}
 .sort{display:inline-flex;align-items:center;margin-left:auto;color:var(--sub)}
