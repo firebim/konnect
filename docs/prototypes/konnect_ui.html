@@ -466,7 +466,8 @@ button.set-row:hover{background:var(--fill)}
 .area:focus{outline:2px solid var(--accent);outline-offset:0}
 .area::placeholder,.input::placeholder{color:var(--muted);font-weight:400}
 .menu-ic{position:relative;display:grid;place-items:center}
-.menu-badge{position:absolute;top:-4px;right:-10px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--urgent);color:#fff;font-size:10px;font-weight:800;font-style:normal;line-height:16px;text-align:center;border:2px solid var(--surface);box-sizing:content-box}
+/* 메뉴 아이콘의 새 소식 표시: 개수 대신 아이콘 오른쪽 위 모서리에 작은 빨간 점(아이콘을 가리지 않음) */
+.menu-badge{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
 /* 채팅 목록: 프로필 오른쪽 아래에 프로그램 카테고리 그림을 작게 겹친다 */
 /* 채팅 목록의 한 줄. 메신저 앱처럼 줄 사이에 선을 두지 않고 프로필·이름·마지막 글·시간만 둔다 */
 .ch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:4px}
@@ -697,10 +698,10 @@ button.set-row:hover{background:var(--fill)}
 /* 탭바 */
 .tabwrap{flex:none;padding:6px 16px max(12px, env(safe-area-inset-bottom))}
 .tabbar{display:flex;gap:4px;max-width:400px;margin-inline:auto;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 24px rgba(25,31,40,.08)}
-.tab{flex:1;padding:8px 0 6px;border-radius:18px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:var(--muted);transition:background .15s,color .15s}
+.tab{flex:1;min-width:0;white-space:nowrap;letter-spacing:-.03em;padding:8px 0 6px;border-radius:18px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:var(--muted);transition:background .15s,color .15s}
 .tab:hover{color:var(--sub)}
 .tab[aria-current="true"]{color:var(--text);font-weight:700;background:var(--fill)}
-.tab svg{width:22px;height:22px}
+.tab svg{width:22px;height:22px;color:var(--text)}
 
 /* 사이드바 (웹) */
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;padding:0 8px}
@@ -708,7 +709,7 @@ button.set-row:hover{background:var(--fill)}
 .mark img{width:100%;height:100%;object-fit:cover;display:block}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;font-size:16px;font-weight:500;color:var(--sub)}
-.nav-item svg{width:22px;height:22px;color:var(--muted)}
+.nav-item svg{width:22px;height:22px;color:var(--text)}
 .nav-item:hover{background:var(--fill)}
 .nav-item[aria-current="true"]{background:var(--fill);color:var(--text);font-weight:700}
 .nav-item[aria-current="true"] svg{color:var(--text)}
@@ -1436,21 +1437,33 @@ function switchNationality(isIntl) {
 }
 /* 로고 표시: 밝은 화면에서는 가로형 로고를 그대로 쓰고, 어두운 화면에서는 로고의 회색 글자가 묻히므로 앱 아이콘과 글자로 대신한다 */
 const wordmark = (cls = '') => `<div class="home-wordmark ${cls}"><img class="wm-light" src="${LOGO_WORDMARK_SRC}" alt="Konnect"><span class="wm-dark"><img src="${LOGO_ICON_SRC}" alt=""><span>Konnect</span></span></div>`;
-/* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 '프로그램' 자리에 '경험 나누기'를 둔다 */
-const menu = () => [state.role === 'alumni' ? ['senior', I.senior, '경험 나누기'] : ['home', I.home, '프로그램'], ['chat', I.chat, '채팅'], ['plan', I.plan, '달력']];
+/* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 '홈' 자리에 '경험 나누기'를 둔다 */
+/* 관심목록은 지원할 프로그램을 담는 재학생에게만 둔다 */
+const menu = () => [state.role === 'alumni' ? ['senior', '경험 나누기'] : ['home', '홈'], ['chat', '채팅'], ['plan', '달력'],
+  ...(state.role === 'alumni' ? [] : [['saved', '관심목록']]), ['profile', '마이페이지']];
+/* 메뉴 아이콘: 같은 모양을 꺼져 있을 때는 선으로만, 지금 화면일 때는 안을 채워 그린다(선 굵기가 같아 크기가 변하지 않음) */
+const MENU_IC = {
+  home: () => '<path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z"/>',
+  chat: () => '<path d="M12 3.2c-5.3 0-9.5 3.4-9.5 7.7 0 2.3 1.2 4.3 3.2 5.7l-.8 3.9 4.2-2.2c.9.2 1.9.3 2.9.3 5.3 0 9.5-3.4 9.5-7.7S17.3 3.2 12 3.2z"/>',
+  plan: on => `<rect x="3.2" y="5" width="17.6" height="16" rx="2.6"/><path d="M3.2 10h17.6" stroke="${on ? 'var(--surface)' : 'currentColor'}"/><path d="M8 3v4M16 3v4" fill="none"/>`,
+  saved: () => '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z"/>',
+  profile: () => '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/>',
+  senior: () => '<circle cx="9" cy="7.5" r="3.3"/><path d="M2.6 19.5c0-3.6 2.9-6 6.4-6s6.4 2.4 6.4 6z"/><circle cx="17.2" cy="8.5" r="2.5"/><path d="M17 13.4c2.7.1 4.4 2 4.4 4.7v1.4h-3.4"/>'
+};
+const menuIc = (id, on) => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU_IC[id](on)}</svg>`;
 /* 메뉴 아이콘의 알림 표시. 채팅: 안 읽은 글과 아직 응답하지 않은 받은 요청을 합한 개수.
    달력: (재학생) 오늘·내일까지인 준비할 일이 남아 있으면 그 개수(홈에 있던 '오늘 할 일' 카드를 없애고 달력으로 보낸 대신 여기서 알린다) */
 const menuDot = id => {
   if (id === 'chat') { const c = requests.reduce((s, r) => s + (r.status === 'accepted' ? r.unread || 0 : r.dir === 'in' && r.status === 'pending' ? 1 : 0), 0);
-    return c ? `<i class="menu-badge" aria-label="새 글·요청 ${c}개">${c}</i>` : ''; }
+    return c ? `<i class="menu-badge" role="img" aria-label="새 글·요청 ${c}개"></i>` : ''; }
   const n = id === 'plan' && state.role !== 'alumni' ? planned().flatMap(o => o.tasks).filter(t => !t.done && diff(t.due) >= 0 && diff(t.due) <= 1).length : 0;
-  return n ? `<i class="menu-badge" aria-label="오늘·내일 할 일 ${n}개">${n}</i>` : '';
+  return n ? `<i class="menu-badge" role="img" aria-label="오늘·내일 할 일 ${n}개"></i>` : '';
 };
-const tabbar = () => { const tab = state.screen; return `<div class="tabwrap"><nav class="tabbar" aria-label="메뉴">${menu().map(([id, ic, l]) => `<button class="tab" data-go="${id}" aria-current="${tab === id}"><span class="menu-ic">${ic}${menuDot(id)}</span>${l}</button>`).join('')}</nav></div>`; };
+const tabbar = () => { const tab = state.screen; return `<div class="tabwrap"><nav class="tabbar" aria-label="메뉴">${menu().map(([id, l]) => `<button class="tab" data-go="${id}" aria-current="${tab === id}"><span class="menu-ic">${menuIc(id, tab === id)}${menuDot(id)}</span>${l}</button>`).join('')}</nav></div>`; };
 /* PC 폭(1024px 이상) 사이드 메뉴. 상세·내 정보처럼 탭이 없는 화면에서는 들어오기 전 메뉴를 현재 위치로 표시 */
-const NAV_SCREENS = ['home', 'chat', 'plan', 'detail', 'alerts', 'profile', 'profileEdit', 'reviews', 'review', 'reviewEdit', 'seniors', 'qa', 'myReviews', 'senior'];
+const NAV_SCREENS = ['home', 'chat', 'plan', 'saved', 'detail', 'alerts', 'profile', 'profileEdit', 'reviews', 'review', 'reviewEdit', 'seniors', 'qa', 'myReviews', 'senior'];
 const sideHtml = () => { const cur = menu().some(([id]) => id === state.screen) ? state.screen : state.root; return `${wordmark('brand')}
-  <nav class="nav" aria-label="메뉴">${menu().map(([id, ic, l]) => `<button class="nav-item" data-go="${id}" aria-current="${cur === id}"><span class="menu-ic">${ic}${menuDot(id)}</span>${l}</button>`).join('')}</nav>`; };
+  <nav class="nav" aria-label="메뉴">${menu().map(([id, l]) => `<button class="nav-item" data-go="${id}" aria-current="${cur === id}"><span class="menu-ic">${menuIc(id, cur === id)}${menuDot(id)}</span>${l}</button>`).join('')}</nav>`; };
 const guideHtml = () => `<button class="guide-btn" data-go="ob1">처음부터 보기</button>
   <button class="guide-btn" data-push>마감 알림 미리 보기</button>`;
 
@@ -1829,11 +1842,11 @@ const SCREENS = {
     const link = (attr, title, sub, badge = '') => `<div class="row"><button class="row-hit" ${attr}><span class="row-main"><span class="row-title">${title}${badge}</span><span class="row-sub">${sub}</span></span>${I.chev}</button></div>`;
     const groups = PF_GROUPS.map(([name, keys]) => [name, keys.filter(k => !PF[k].only || PF[k].only())]).filter(([, keys]) => keys.length);
     return `<div class="screen">
-    ${topbar()}
+    <div class="col bar-top"><h2 style="margin:0;font-size:24px;font-weight:800">마이페이지</h2></div>
     <div class="scroll"><div class="col detail">
       <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${ME.name}</b><small>${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}</small></div></div>
       <div class="pf-tiles">
-        <button class="pf-tile" data-saved-view><b>${planned().length}</b><span>관심 프로그램</span></button>
+        <button class="pf-tile" ${state.role === 'alumni' ? 'data-saved-view' : 'data-go="saved"'}><b>${planned().length}</b><span>관심 프로그램</span></button>
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
         <button class="pf-tile" data-go="chat"><b>${requests.length}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>채팅·연결 요청</span></button>
       </div>
@@ -1844,7 +1857,18 @@ const SCREENS = {
       <div class="set-group"><h3>개발 확인용</h3>
         <button class="set-row" data-go="ob1"><span>온보딩 처음부터 보기</span>${I.chev}</button>
         <button class="set-row" data-push><span>마감 알림 미리 보기</span>${I.chev}</button></div>
-    </div></div></div>`;
+    </div></div>${tabbar()}</div>`;
+  },
+
+  /* 관심목록: 별을 눌러 담은 프로그램을 마감순으로 모아 본다. 별을 다시 누르면 바로 목록에서 빠진다 */
+  saved: () => {
+    const l = planned();
+    return `<div class="screen grey">
+    <div class="scroll"><div class="col">
+      <div class="bar-top"><h2 style="margin:0;font-size:24px;font-weight:800">관심목록</h2>${l.length ? `<span class="label" style="margin:0">${l.length}개</span>` : ''}</div>
+      ${l.length ? `<section class="card list">${l.map(o => row(o)).join('')}</section>`
+        : '<div class="empty">담은 프로그램이 없어요<br>프로그램에서 별을 눌러 관심 프로그램을 담아 보세요</div>'}
+    </div></div>${tabbar()}</div>`;
   },
 
   /* 알림함: 들어올 때 새로 생긴 알림만 옅은 색으로 칠하고, 들어온 순간 모두 읽은 것으로 친다(go에서 처리) */
