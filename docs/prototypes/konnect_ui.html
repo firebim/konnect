@@ -789,6 +789,25 @@ button.set-row:hover{background:var(--fill)}
 .hot-main b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hot-n{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:var(--urgent);font-variant-numeric:tabular-nums;white-space:nowrap}
 .hot-n svg{width:16px;height:16px}
+[data-hot-more][aria-expanded="true"] .chev{transform:rotate(-90deg)}
+/* 랭킹 시상대: 가운데 1등을 가장 높게, 왼쪽 2등, 오른쪽 3등. 받침 색은 금·은·동 */
+.rank{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px 16px 12px}
+.rank-roles{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--fill)}
+.rank-roles button{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted)}
+.rank-roles button[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:8px;margin-top:16px}
+.pd{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.pd-av{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:18px;font-weight:800;border:3px solid var(--pd)}
+.pd1 .pd-av{width:60px;height:60px;font-size:22px}
+.pd b{margin-top:6px;font-size:14px}
+.pd small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pd-block{display:flex;flex-direction:column;justify-content:center;gap:2px;width:100%;margin-top:8px;border-radius:10px 10px 4px 4px;background:var(--pd);color:#191F28}
+.pd-block strong{font-size:18px;font-weight:800}
+.pd-block span{font-size:12px;font-weight:600}
+.pd1{--pd:#F5C84C}.pd1 .pd-block{height:96px}
+.pd2{--pd:#C9D1DA}.pd2 .pd-block{height:72px}
+.pd3{--pd:#E0A878}.pd3 .pd-block{height:56px}
+.rank-rule{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center}
 .pcard.off .row-title{color:var(--muted)}
 .pcard.off .row-dday{opacity:.6}
 .pcard.off .cat-word{opacity:.6}
@@ -957,7 +976,7 @@ const state = {
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, rankRole: 'student', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsFresh: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1297,6 +1316,19 @@ const seniors = [
   { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 동계 실습' },
   { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2026년 1월 참가' }
 ].filter(x => x.opp && byId(x.opp));
+/* 랭킹(가상 데이터): 경험을 많이 나눈 재학생·졸업생. 점수 = 리뷰 1개 10점 + '도움이 됐어요' 1개 5점 + 후배 질문 답변 1개 3점 */
+const RANK_PTS = { reviews: 10, thanks: 5, answers: 3 };
+const rankers = [
+  { role: 'student', name: '한○○', info: '경영정보학부 23학번', reviews: 4, thanks: 12, answers: 6 },
+  { role: 'student', name: '김○○', info: '경영정보학부 22학번', reviews: 3, thanks: 7, answers: 5 },
+  { role: 'student', name: '임○○', info: '경영정보학부 24학번', reviews: 3, thanks: 4, answers: 2 },
+  { role: 'student', name: '서○○', info: '경영정보학부 22학번', reviews: 2, thanks: 3, answers: 4 },
+  { role: 'alumni', name: '문○○', info: '경영정보학부 15학번 졸업', reviews: 5, thanks: 18, answers: 9 },
+  { role: 'alumni', name: '배○○', info: '경영정보학부 13학번 졸업', reviews: 4, thanks: 11, answers: 12 },
+  { role: 'alumni', name: '신○○', info: '경영정보학부 17학번 졸업', reviews: 3, thanks: 9, answers: 6 },
+  { role: 'alumni', name: '유○○', info: '경영정보학부 18학번 졸업', reviews: 2, thanks: 5, answers: 3 }
+];
+const rankScore = p => Object.keys(RANK_PTS).reduce((s, k) => s + p[k] * RANK_PTS[k], 0);
 /* 연결 요청: dir 'out'은 내가 선배에게 보낸 요청, 'in'은 후배가 나에게 보낸 요청. status는 pending(대기)·accepted(수락)·declined(미수락).
    anon이면 질문자의 실명을 상대에게 공개하지 않는다. msgs의 me는 내가 쓴 글인지 여부. 요청과 함께 보낸 질문이 msgs의 첫 글이다 */
 /* 대화 시각. 시안의 '오늘'(TODAY)을 기준으로 며칠 전·몇 시인지로 만든다. 새로 보내는 글은 오늘 날짜에 실제 시계의 시·분을 쓴다 */
@@ -1499,9 +1531,9 @@ function switchNationality(isIntl) {
 /* 로고 표시: 밝은 화면에서는 가로형 로고를 그대로 쓰고, 어두운 화면에서는 로고의 회색 글자가 묻히므로 앱 아이콘과 글자로 대신한다 */
 const wordmark = (cls = '') => `<div class="home-wordmark ${cls}"><img class="wm-light" src="${LOGO_WORDMARK_SRC}" alt="Konnect"><span class="wm-dark"><img src="${LOGO_ICON_SRC}" alt=""><span>Konnect</span></span></div>`;
 /* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 '홈' 자리에 '경험 나누기'를 둔다 */
-/* HOT(많이 본 프로그램)은 지원할 프로그램을 찾는 재학생에게만 둔다. 담은 프로그램은 홈의 '관심' 탭에서 본다 */
+/* HOT(랭킹과 많이 본 프로그램)은 재학생·졸업생 모두에게 둔다. 담은 프로그램은 홈의 '관심' 탭에서 본다 */
 const menu = () => [state.role === 'alumni' ? ['senior', '경험 나누기'] : ['home', '홈'], ['chat', '채팅'], ['plan', '달력'],
-  ...(state.role === 'alumni' ? [] : [['hot', 'HOT']]), ['profile', '마이페이지']];
+  ['hot', 'HOT'], ['profile', '마이페이지']];
 /* 메뉴 아이콘: 같은 모양을 꺼져 있을 때는 선으로만, 지금 화면일 때는 안을 채워 그린다(선 굵기가 같아 크기가 변하지 않음) */
 const MENU_IC = {
   home: () => '<path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z"/>',
@@ -1922,14 +1954,25 @@ const SCREENS = {
     </div></div>${tabbar()}</div>`;
   },
 
-  /* HOT: 학생들이 많이 본 프로그램을 조회 수 순으로 처음엔 5개, '더 보기'를 누르면 10개. 한 줄에 부서, 제목, 오른쪽 조회 수 */
+  /* HOT: 위에는 경험을 많이 나눈 사람 랭킹(재학생·졸업생 각각 1~3등 시상대), 아래에는 많이 본 프로그램.
+     프로그램은 조회 수 순으로 처음엔 5개, '더 보기'를 누르면 10개, '접기'로 다시 5개. 한 줄에 부서, 제목, 오른쪽 조회 수 */
   hot: () => {
     const l = [...opps].sort((a, b) => viewCount(b) - viewCount(a)).slice(0, state.hotAll ? 10 : 5);
+    const top = rankers.filter(p => p.role === state.rankRole).sort((a, b) => rankScore(b) - rankScore(a)).slice(0, 3);
+    const pd = i => { const p = top[i]; return p ? `<div class="pd pd${i + 1}"><span class="pd-av">${p.name[0]}</span><b>${p.name}</b><small>${p.info}</small>
+      <div class="pd-block"><strong>${i + 1}등</strong><span>${rankScore(p)}점</span></div></div>` : ''; };
     return `<div class="screen grey">
     <div class="scroll"><div class="col">
-      <div class="bar-top"><h2 class="hot-title">${menuIc('hot', true)}HOT</h2><span class="label" style="margin:0">조회 수 순</span></div>
+      <div class="bar-top"><h2 class="hot-title">${menuIc('hot', true)}HOT</h2></div>
+      <section class="rank">
+        <div class="list-head"><h2 class="sec-title">경험 나눔 랭킹</h2>
+          <div class="rank-roles" role="tablist">${[['student', '재학생'], ['alumni', '졸업생']].map(([id, t]) => `<button role="tab" data-rank-role="${id}" aria-selected="${state.rankRole === id}">${t}</button>`).join('')}</div></div>
+        <div class="podium">${pd(1)}${pd(0)}${pd(2)}</div>
+        <p class="rank-rule">리뷰 ${RANK_PTS.reviews}점 · 도움이 됐어요 ${RANK_PTS.thanks}점 · 후배 질문 답변 ${RANK_PTS.answers}점</p>
+      </section>
+      <div class="list-head" style="margin-top:20px"><h2 class="sec-title">많이 본 프로그램</h2><span class="label" style="margin:0">조회 수 순</span></div>
       <section class="hot-list">${l.map(o => `<button class="hot-row" data-open="${o.id}"><span class="hot-main"><small>${o.dept}</small><b>${o.title}</b></span><span class="hot-n" aria-label="조회 ${viewCount(o)}명">${EYE_IC}${viewCount(o)}</span></button>`).join('')}</section>
-      ${state.hotAll ? '' : `<div style="text-align:center;margin-top:12px"><button class="list-more" data-hot-more>더 보기${I.chev}</button></div>`}
+      <div style="text-align:center;margin-top:12px"><button class="list-more" data-hot-more aria-expanded="${state.hotAll}">${state.hotAll ? '접기' : '더 보기'}${I.chev}</button></div>
     </div></div>${tabbar()}</div>`;
   },
 
@@ -2421,7 +2464,8 @@ document.addEventListener('click', e => {
   }
   if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; return render(); }
   if ('listMore' in ds) { state.listAll = true; return render(); }
-  if ('hotMore' in ds) { state.hotAll = true; return render(); }
+  if ('hotMore' in ds) { state.hotAll = !state.hotAll; return render(); }
+  if (ds.rankRole) { state.rankRole = ds.rankRole; return render(); }
 
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
