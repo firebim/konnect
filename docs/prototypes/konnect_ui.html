@@ -11,9 +11,11 @@
 :root{
   --ground:#F2F4F6; --surface:#FFFFFF; --fill:#F2F4F6; --text:#191F28; --sub:#4E5968; --muted:#8B95A1;
   --line:#E5E8EB; --accent:#004F9F; --accent-press:#003B78; --accent-weak:#E9F0F8; --brand-yellow:#FFCE44; --brand-grey:#575756;
-  --c-sch:#8F6A00; --c-job:#B5460F; --c-intl:#2E7D32; --c-club:#004F9F; --c-acad:#6A3FB5; --c-kor:#C2185B; --on-accent:#FFFFFF;
-  /* 달력 막대 바탕색: 밝은 화면·어두운 화면 모두 진한 글자를 얹는 꽉 찬 색이라 테마와 관계없이 하나만 둔다 */
-  --f-sch:#FFCE44; --f-job:#FFAB7A; --f-intl:#81C784; --f-club:#6FA8E8; --f-acad:#B39DDB; --f-kor:#F48FB1;
+  --on-accent:#FFFFFF;
+  /* 카테고리 대표색(파스텔): 이름표·맞춤 추천 카드·달력 막대의 바탕. 언제나 진한 글자를 얹으므로 테마와 관계없이 하나만 둔다 */
+  --f-sch:#FFE08A; --f-job:#FFC9A8; --f-intl:#B4DEB6; --f-club:#B3D3F7; --f-acad:#D5C8F2; --f-kor:#F9C3D7;
+  /* 파스텔 바탕 위에 얹는 같은 계열의 진한 글자색(이름표 글자) */
+  --d-sch:#6E5200; --d-job:#8F3A0C; --d-intl:#1F5E23; --d-club:#003C7A; --d-acad:#4E2C8C; --d-kor:#9A1248;
   --urgent:#F04452; --ok:#15B886; --shadow:0 12px 40px rgba(25,31,40,.14);
   --inverse-bg:#191F28; --inverse-fg:#FFFFFF; --inverse-sub:#B0B8C1; --inverse-line:rgba(255,255,255,.3); --inverse-accent:#6BA9FF; --cat-s:85%; --cat-l:93%; --bar-s:60%; --bar-l:30%;
   --tone-sem-bg:hsl(255 40% 95%); --tone-sem-fg:hsl(255 40% 37%);
@@ -26,7 +28,7 @@
   :root:not([data-theme="light"]){
     --ground:#0B0C10; --surface:#17171C; --fill:#24242B; --text:#F2F4F6; --sub:#B0B8C1; --muted:#7E8792;
     --line:#2C2C35; --accent:#5C9FE6; --accent-press:#4486D0; --accent-weak:#14263D; --brand-yellow:#FFCE44; --brand-grey:#B0B8C1;
-  --c-sch:#FFCE44; --c-job:#FFAB7A; --c-intl:#81C784; --c-club:#6FA8E8; --c-acad:#B39DDB; --c-kor:#F48FB1; --on-accent:#FFFFFF;
+  --on-accent:#FFFFFF;
     --urgent:#FF5C69; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
     --inverse-bg:#F2F4F6; --inverse-fg:#191F28; --inverse-sub:#4E5968; --inverse-line:rgba(25,31,40,.25); --inverse-accent:#1B64DA; --cat-s:32%; --cat-l:22%; --bar-s:55%; --bar-l:82%;
     --tone-sem-bg:hsl(255 28% 20%); --tone-sem-fg:hsl(255 45% 78%);
@@ -39,7 +41,7 @@
 :root[data-theme="dark"]{
   --ground:#0B0C10; --surface:#17171C; --fill:#24242B; --text:#F2F4F6; --sub:#B0B8C1; --muted:#7E8792;
   --line:#2C2C35; --accent:#5C9FE6; --accent-press:#4486D0; --accent-weak:#14263D; --brand-yellow:#FFCE44; --brand-grey:#B0B8C1;
-  --c-sch:#FFCE44; --c-job:#FFAB7A; --c-intl:#81C784; --c-club:#6FA8E8; --c-acad:#B39DDB; --c-kor:#F48FB1; --on-accent:#FFFFFF;
+  --on-accent:#FFFFFF;
   --urgent:#FF5C69; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
   --inverse-bg:#F2F4F6; --inverse-fg:#191F28; --inverse-sub:#4E5968; --inverse-line:rgba(25,31,40,.25); --inverse-accent:#1B64DA; --cat-s:32%; --cat-l:22%; --bar-s:55%; --bar-l:82%;
   --tone-sem-bg:hsl(255 28% 20%); --tone-sem-fg:hsl(255 45% 78%);
@@ -713,7 +715,8 @@ button.set-row:hover{background:var(--fill)}
 .guide-btn:hover{color:var(--accent)}
 
 /* ── 카테고리 색 글자: 달력 막대 글자와 같은 채도·밝기 토큰을 써서 밝은 화면·어두운 화면 모두에서 읽히게 한다 ── */
-.cat-word{font-weight:700;color:var(--c)}
+/* 카테고리 이름표: 파스텔 바탕에 같은 계열의 진한 글자 */
+.cat-word{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;vertical-align:1px;background:var(--f);color:var(--d)}
 .row.off .cat-word{opacity:.6}
 /* ── 카테고리 색 점(현재 쓰지 않음) ── */
 .cat-dot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:hsl(var(--h) 72% 52%);margin-right:7px;vertical-align:2px}
@@ -725,11 +728,23 @@ button.set-row:hover{background:var(--fill)}
 .rec-cat{color:var(--sub)}
 /* ── 홈: 테두리 카드 대신 화면 끝까지 가는 선으로 구역을 나눈다. 색이 깔린 면은 오늘 할 일 하나만 남긴다 ── */
 .screen.grey .card.list{border:0;border-top:1px solid var(--line);border-radius:0;background:none;margin-inline:-20px;padding:14px 20px 0}
-/* 맞춤 추천은 상자를 만들지 않고, 구역 전체에 로고의 노랑을 아주 연하게 깐 띠를 화면 끝에서 끝까지 둔다(둥근 모서리·테두리 없음).
+/* 맞춤 추천은 회색 면을 깐 모서리가 둥근 상자에 담는다(테두리 없음).
    카드 사이 간격을 좌우 여백보다 넓혀 옆 카드가 가장자리에 걸쳐 보이지 않게 한다 */
-.screen.grey .rec{margin-inline:-20px;padding:16px 20px 14px;background:var(--fill)}
+.screen.grey .rec{margin-inline:0;padding:16px 16px 12px;background:var(--fill);border-radius:20px}
 .screen.grey .rec .list-head{padding-inline:0}
-.rec-strip{gap:48px}
+.rec-strip{gap:48px;margin-inline:0;padding-inline:0;scroll-padding-inline:0}
+/* 손으로 넘기는 화살표: 카드 양쪽 테두리에 반쯤 걸쳐 세로 가운데에 둔다(카드 안쪽 여백보다 좁아 글자를 가리지 않음) */
+.rec-stage{position:relative}
+.rec-nav{position:absolute;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--sub);border:1px solid var(--line);box-shadow:0 2px 6px rgba(25,31,40,.10);z-index:1}
+.rec-nav:hover{color:var(--text)}
+.rec-nav svg{width:16px;height:16px}
+.rec-nav.prev{left:-14px}
+.rec-nav.next{right:-14px}
+.rec-nav.next svg{transform:rotate(180deg)}
+/* 아래 줄: 점은 가운데, 몇 번째 장인지는 오른쪽 끝에 작게 */
+.rec-foot{position:relative;display:flex;justify-content:center;align-items:center;min-height:16px}
+.rec-count{position:absolute;right:2px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rec-count b{color:var(--sub);font-weight:700}
 .rec-card.row-hit{border:0;border-radius:0;padding:0;background:none;flex-direction:row;align-items:center;gap:12px}
 .rec-card .row-title{font-size:17px;white-space:normal}
 .rec-card .row-sub{margin-top:2px}
@@ -760,6 +775,25 @@ button.set-row:hover{background:var(--fill)}
 .pcard .rec-hash{margin-top:10px}
 .screen.grey .card.list{border-top:0;padding-top:4px}
 .rec-card{display:block;border:0;border-radius:0;padding:0;background:none}
+/* 맞춤 추천 포스터 카드: 파스텔 카테고리 색 바탕 위에 아래쪽이 검게 짙어지는 그라데이션.
+   중간에서 시작하면 단색과 만나는 자리가 밝은 줄처럼 보이므로, 카드 맨 위에서 0으로 시작해 아래로 갈수록 곡선으로 짙어지게 한다
+   (투명도 = 0.92 × (1 − 아래에서의 높이)^1.3, 10%마다 멈춤점). 바탕이 밝아 위쪽 글자는 진한 색, 검게 깔린 아래쪽 글자는 흰색 */
+.rec-card.rc{position:relative;border-radius:16px;overflow:hidden;color:#191F28;
+  background:linear-gradient(to top, rgba(0,0,0,.92) 0%, rgba(0,0,0,.802) 10%, rgba(0,0,0,.688) 20%, rgba(0,0,0,.579) 30%, rgba(0,0,0,.474) 40%,
+    rgba(0,0,0,.374) 50%, rgba(0,0,0,.28) 60%, rgba(0,0,0,.192) 70%, rgba(0,0,0,.113) 80%, rgba(0,0,0,.046) 90%, rgba(0,0,0,0) 100%), var(--bg)}
+.rc-hit{display:flex;flex-direction:column;width:100%;min-height:208px;padding:16px 18px;text-align:left;color:inherit}
+.rc-top{display:flex;align-items:center;gap:8px;padding-right:40px}
+.rc-cat{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.65);color:var(--d)}
+.rc-dday{font-size:13px;font-weight:800}
+.rc-title{margin-top:10px;font-size:19px;font-weight:800;line-height:1.35;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rc-title .new{display:inline-block;vertical-align:2px;font-size:11px;font-weight:800;line-height:1;color:#fff;background:#191F28;padding:3px 6px;border-radius:6px;margin-right:6px}
+.rc-desc{margin-top:auto;padding-top:14px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:rgba(255,255,255,.92)}
+.rc-desc b{font-weight:600}
+.rc-desc span{font-size:13px;color:rgba(255,255,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-hash{margin-top:8px;font-size:12px;font-weight:600;color:rgba(255,255,255,.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-card.rc .pc-star{color:rgba(25,31,40,.35)}
+.rec-card.rc .pc-star:hover{color:rgba(25,31,40,.6)}
+.rec-card.rc .pc-star.on{color:var(--d)}
 
 /* ── 필터 줄: 한 줄, 같은 모양의 알약. 꺼진 것은 흰 바탕에 얇은 테두리(프로그램 상자와 같은 선), 켜진 것은 로고 파랑으로 채운다.
       목록을 내려도 화면 위에 붙어 있다 ── */
@@ -1070,14 +1104,14 @@ const reqSummaryText = o => {
 /* 필터 카테고리 고정. '한국어·문화'는 유학생 전용 카테고리라 홈 화면에서 유학생일 때만 노출 */
 const CATS = ['장학', '취업·인턴', '국제교류', '교내활동', '학사·전공', '한국어·문화'];
 /* 카테고리별 그림(토스페이스 이모지)과 색상(hue). 목록·달력·채팅·리뷰가 같은 표시를 써서 어느 종류의 프로그램인지 읽지 않고도 알 수 있게 한다 */
-/* 세 번째 값이 카테고리 색 토큰 이름(--c-이름). 색은 뜻이 연상되면서 서로 멀리 떨어지고 흰 바탕에서 읽히는 진하기로 골랐다:
-   장학=노랑(글자로 읽히도록 진한 겨자색), 교내활동=국민대 파랑, 국제교류=지구의 초록, 학사·전공=보라(학위복), 취업·인턴=주황빛 갈색(서류 가방), 한국어·문화=진분홍 */
+/* 세 번째 값이 카테고리 색 토큰 이름(파스텔 바탕 --f-이름, 그 위 진한 글자 --d-이름). 색은 뜻이 연상되면서 서로 멀리 떨어지게 골랐다:
+   장학=노랑, 교내활동=국민대 파랑, 국제교류=지구의 초록, 학사·전공=보라(학위복), 취업·인턴=주황(서류 가방), 한국어·문화=분홍 */
 const CAT_META = { '장학': ['💰', 45, 'sch'], '취업·인턴': ['💼', 215, 'job'], '국제교류': ['✈️', 172, 'intl'], '교내활동': ['🙌', 340, 'club'], '학사·전공': ['📚', 265, 'acad'], '한국어·문화': ['💬', 25, 'kor'] };
-/* 카테고리는 그림이나 점을 따로 붙이지 않고, 카테고리 이름 글자에 그 카테고리의 색을 입혀 표시한다(catWord).
+/* 카테고리는 그림이나 점을 따로 붙이지 않고, 카테고리 이름을 그 카테고리의 파스텔 이름표로 표시한다(catWord).
    글자 옆에 붙던 그림·점 자리(catEmo, catIcon)는 비워 둔다 */
 const catHue = cat => (CAT_META[cat] || ['', 215])[1];
 const catKey = cat => (CAT_META[cat] || [])[2] || 'job';
-const catWord = cat => `<b class="cat-word" style="--c:var(--c-${catKey(cat)})">${cat}</b>`;
+const catWord = cat => `<b class="cat-word" style="--f:var(--f-${catKey(cat)});--d:var(--d-${catKey(cat)})">${cat}</b>`;
 const catEmo = () => '';
 const catIcon = () => '';
 const visibleCats = () => CATS.filter(c => c !== '한국어·문화' || state.isIntl);
@@ -1474,12 +1508,22 @@ const recommended = () => okOpps().filter(o => !o.added).map(o => {
   /* 여러 목적에 걸치면 범위가 더 좁은(더 구체적인) 목적을 이유로 든다 */
   const purpose = state.purposes.filter(p => PURPOSE_CATS[p].includes(o.cat)).sort((a, b) => PURPOSE_CATS[a].length - PURPOSE_CATS[b].length)[0];
   if (!interest && !purpose) return null;
-  /* 관심 분야와 참여 목적이 둘 다 맞는 프로그램을 앞에 둔다 */
+  /* 순위: 관심 분야와 참여 목적이 둘 다 맞는 것 > 관심 분야만 맞는 것 > 참여 목적만 맞는 것, 같으면 마감순.
+     관심 분야를 앞에 두어야 관심 분야를 바꿨을 때 추천이 바로 따라 바뀐다(목적만 맞는 프로그램이 자리를 차지하지 않음) */
   /* 추천 이유는 긴 문장 대신 짧은 꼬리표로 보여준다 */
-  return { o, both: interest && !!purpose, tags: [purpose, interest ? '관심 분야' : null, '지원 가능', n <= 7 ? (n === 0 ? '오늘 마감' : `마감 ${n}일 전`) : null].filter(Boolean) };
-}).filter(Boolean).sort((a, b) => b.both - a.both || a.o.due - b.o.due).slice(0, 3);
-/* 추천 카드는 목록과 같은 프로그램 상자이고, 추천 이유만 # 꼬리표 한 줄로 덧붙인다 */
-const recCard = ({ o, tags }) => `<div class="rec-card">${row(o, `<span class="rec-hash">${tags.map(t => `#${t.replace(/\s/g, '')}`).join(' ')}</span>`)}</div>`;
+  return { o, rank: (interest ? 2 : 0) + (purpose ? 1 : 0), tags: [purpose, interest ? '관심 분야' : null, '지원 가능', n <= 7 ? (n === 0 ? '오늘 마감' : `마감 ${n}일 전`) : null].filter(Boolean) };
+}).filter(Boolean).sort((a, b) => b.rank - a.rank || a.o.due - b.o.due).slice(0, 3);
+/* 추천 카드: 눈에 띄도록 카테고리 색 바탕에, 아래쪽 절반은 검정으로 짙어지는 포스터 모양.
+   위에는 카테고리·D-day·제목, 검게 깔린 아래쪽에는 활동 설명(한 줄 요약과 인원·혜택 등)과 추천 이유 # 꼬리표 */
+const recCard = ({ o, tags }) => { const n = diff(o.due);
+  return `<div class="rec-card rc" style="--bg:var(--f-${catKey(o.cat)});--d:var(--d-${catKey(o.cat)})">
+  <button class="pc-star ${o.added ? 'on' : ''}" data-add="${o.id}" aria-pressed="${!!o.added}" aria-label="${o.title} ${o.added ? '담기 해제' : '관심 프로그램에 담기'}">${o.added ? I.star : I.starLine}</button>
+  <button class="rc-hit" data-open="${o.id}">
+    <span class="rc-top"><span class="rc-cat">${o.cat}</span><span class="rc-dday">${n === 0 ? 'D-DAY' : 'D-' + n}</span></span>
+    <span class="rc-title">${o.isNew ? '<span class="new">NEW</span>' : ''}${o.title}</span>
+    <span class="rc-desc"><b>${o.sub}</b>${o.info ? `<span>${o.info}</span>` : ''}</span>
+    <span class="rc-hash">${tags.map(t => `#${t.replace(/\s/g, '')}`).join(' ')}</span>
+  </button></div>`; };
 
 /* 알림함: 홈 상단 종 버튼으로 연다. 따로 쌓아 두지 않고 지금 상태에서 만든다.
    마감 알림(알림을 켠 관심 프로그램의 마감 7일 이내), 오늘·내일까지인 준비할 일, 새로 올라온 지원 가능 프로그램 순.
@@ -1566,7 +1610,10 @@ const PF = {
   income: { title: '소득분위', value: () => state.income ? `${state.income}분위` : '', note: '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요',
     body: () => `<div class="field"><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div></div>` },
   interests: { title: '관심 분야', value: () => firstAnd(state.interests), note: '맞춤 추천에 써요', body: () => F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS) },
-  purposes: { title: '참여 목적', value: () => firstAnd(state.purposes), note: '맞춤 추천에 써요', body: () => F.purposes() }
+  purposes: { title: '참여 목적', value: () => firstAnd(state.purposes), note: '맞춤 추천에 써요', body: () => F.purposes() },
+  /* 홈 맞춤 추천의 '수정': 추천을 고르는 두 기준을 한 창에서 고친다(내 정보 목록에는 나오지 않음). 고르는 즉시 뒤의 추천이 바뀐다 */
+  recPrefs: { title: '맞춤 추천 기준', value: () => '', note: '관심 분야에 맞는 프로그램을 먼저, 참여 목적만 맞는 프로그램을 그다음에 추천해요',
+    body: () => `<div style="display:flex;flex-direction:column;gap:16px">${F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS)}${F.purposes()}</div>` }
 };
 const PF_GROUPS = [['학적', ['nationality', 'major', 'status', 'semesters', 'admYear']], ['성적', ['gpa', 'credits', 'langs', 'topik']], ['장학', ['income']], ['관심', ['interests', 'purposes']]];
 /* 이 항목을 입력하면 판정이 가능해지는 프로그램 수(지금은 이 항목이 비어 '정보 입력 필요'인 프로그램) */
@@ -1689,10 +1736,11 @@ const SCREENS = {
         </div></div>
       ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label><div id="recentWrap">${recentHtml()}</div>` : ''}
       <div class="home-body">
-        ${state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="interests">수정</button></div>
-          <div class="rec-strip">${recs.map(recCard).join('')}</div>
-          ${recs.length > 1 ? `<div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div>` : ''}
-        </section>` : '') : `<button class="card rec-hint" data-pf="interests"><span>관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요</span>${I.chev}</button>`}
+        ${state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="recPrefs">수정</button></div>
+          <div class="rec-stage"><div class="rec-strip">${recs.map(recCard).join('')}</div>
+          ${recs.length > 1 ? `<button class="rec-nav prev" data-rec-nav="-1" aria-label="이전 추천">${I.back}</button><button class="rec-nav next" data-rec-nav="1" aria-label="다음 추천">${I.back}</button>` : ''}</div>
+          ${recs.length > 1 ? `<div class="rec-foot"><div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div><span class="rec-count" aria-live="polite"><b>${state.recIdx + 1}</b> / ${recs.length}</span></div>` : ''}
+        </section>` : '') : `<button class="card rec-hint" data-pf="recPrefs"><span>관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요</span>${I.chev}</button>`}
         <div class="fbar" id="fbar">${fbarHtml()}</div>
         <section class="card list" id="listCard">${listCardHtml()}</section>
       </div>
@@ -2049,12 +2097,22 @@ const layerHtml = () => {
 /* 자동 넘김은 정신없지 않게: 10초 동안 가만히 둔 뒤에만, 옆으로 밀지 않고 천천히 흐려졌다 나타나게 바꾼다
    (마지막 장에서 첫 장으로 되돌아갈 때 반대 방향으로 휙 지나가는 움직임이 없다). 손으로 넘길 때는 그대로 밀린다 */
 const REC_REST = 10000, REC_FADE_OUT = 450, REC_FADE_IN = 700;
-let recLast = Date.now(), recFading = false;
+/* recTarget: 화살표로 미끄러지는 중의 도착 위치. 그동안은 스크롤 위치로 장 번호를 다시 계산하지 않아 숫자·점이 되돌아가며 깜빡이지 않게 한다 */
+let recLast = Date.now(), recFading = false, recTarget = null;
 const recCards = () => { const s = $('.rec-strip'); return s ? [s, [...s.children]] : [null, []]; };
-const recDots = () => document.querySelectorAll('.rec-dots span').forEach((d, i) => d.classList.toggle('on', i === state.recIdx));
+const recDots = () => { document.querySelectorAll('.rec-dots span').forEach((d, i) => d.classList.toggle('on', i === state.recIdx)); const c = $('.rec-count b'); if (c) c.textContent = state.recIdx + 1; };
+/* 화살표로 넘기기: 이웃 장은 옆으로 밀고, 끝에서 처음(처음에서 끝)으로 돌아갈 때는 자동 넘김처럼 흐려졌다 나타난다 */
+function recStep(n) {
+  const [s, cards] = recCards(); if (!s || cards.length < 2) return;
+  const i = state.recIdx + n;
+  recLast = Date.now();
+  if (i < 0 || i >= cards.length) return recFadeTo((i + cards.length) % cards.length);
+  state.recIdx = i; recDots(); recTarget = cards[i].offsetLeft - cards[0].offsetLeft;
+  s.scrollTo({ left: cards[i].offsetLeft - cards[0].offsetLeft, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 function recGo(i) {
   const [s, cards] = recCards(); if (!s || !cards.length) return;
-  state.recIdx = i < cards.length ? i : 0;
+  state.recIdx = i < cards.length ? i : 0; recTarget = null;
   s.scrollTo({ left: cards[state.recIdx].offsetLeft - cards[0].offsetLeft, behavior: 'auto' });
   recDots();
 }
@@ -2079,11 +2137,12 @@ setInterval(() => {
   if (Date.now() - recLast >= REC_REST) recFadeTo((state.recIdx + 1) % cards.length);
 }, 500);
 /* 만지거나 손으로 넘기면 그때부터 다시 10초를 센다 */
-['pointerdown', 'touchstart', 'wheel'].forEach(type => document.addEventListener(type, e => { if (e.target.closest?.('.rec-strip')) recLast = Date.now(); }, { capture: true, passive: true }));
+['pointerdown', 'touchstart', 'wheel'].forEach(type => document.addEventListener(type, e => { if (e.target.closest?.('.rec-strip')) { recLast = Date.now(); recTarget = null; } }, { capture: true, passive: true }));
 /* 손으로 넘겼을 때 점 표시를 따라가게 한다(scroll은 버블링하지 않아 캡처로 받는다) */
 document.addEventListener('scroll', e => {
   if (!e.target.classList?.contains('rec-strip')) return;
   const [s, cards] = recCards(); if (!cards.length) return;
+  if (recTarget != null) { if (Math.abs(s.scrollLeft - recTarget) < 2) recTarget = null; return; }
   const x = s.scrollLeft + cards[0].offsetLeft;
   state.recIdx = cards.reduce((best, c, i) => Math.abs(c.offsetLeft - x) < Math.abs(cards[best].offsetLeft - x) ? i : best, 0);
   recLast = Date.now();
@@ -2257,7 +2316,9 @@ document.addEventListener('click', e => {
     else if (ds.chip === 'purposes') state.purposes = state.purposes.includes(ds.val) ? state.purposes.filter(x => x !== ds.val) : [...state.purposes, ds.val];
     else if (ds.chip === 'rvScore') state.draft.score = +ds.val;
     else if (ds.chip === 'rvRec') state.draft.rec = +ds.val;
-    else if (ds.chip === 'cat') state.filters = state.filters.includes(ds.val) ? state.filters.filter(x => x !== ds.val) : [...state.filters, ds.val];
+    /* 추천 기준이 바뀌면 바뀐 추천의 첫 장부터 보여준다 */
+    if (ds.chip === 'interests' || ds.chip === 'purposes') state.recIdx = 0;
+    if (ds.chip === 'cat') state.filters = state.filters.includes(ds.val) ? state.filters.filter(x => x !== ds.val) : [...state.filters, ds.val];
     return render();
   }
   if (ds.majorPick) {
@@ -2275,6 +2336,7 @@ document.addEventListener('click', e => {
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
   if ('searchToggle' in ds) { const open = !(state.searchOpen || state.query); state.searchOpen = open; state.recentOpen = open; if (!open) state.query = ''; render(); if (open) $('#search')?.focus(); return; }
   if ('searchClear' in ds) { state.query = ''; state.searchOpen = true; state.recentOpen = true; render(); $('#search')?.focus(); return; }
+  if (ds.recNav) return recStep(+ds.recNav);
   if (ds.recentPick) { state.query = state.recentQ[+ds.recentPick]; saveRecent(state.query); state.recentOpen = false; return render(); }
   if (ds.recentDel) { state.recentQ.splice(+ds.recentDel, 1); $('#recentWrap').innerHTML = recentHtml(); return; }
   if ('recentClose' in ds) { state.recentOpen = false; $('#recentWrap').innerHTML = ''; return; }
