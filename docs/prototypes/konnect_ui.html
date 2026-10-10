@@ -599,9 +599,10 @@ button.set-row:hover{background:var(--fill)}
 /* 날짜 창은 옆으로 밀어 전날·다음 날로 넘긴다. 세로 스크롤은 카드 안에서 그대로 되도록 가로 몸짓만 가져온다 */
 /* 양옆 카드는 창 여백(24px) 안에서만 살짝 보이게 자른다. 화면이 넓어도 이웃 날 일정이 먼저 눈에 들어오지 않는다 */
 .cal-pop-view{position:relative;flex:1;min-height:0;display:flex;margin-inline:-24px;padding-inline:24px;overflow:hidden}
-/* 전날·다음 날 버튼: 카드 양옆 가장자리에 세로 가운데로 띄운다. 흰 카드와 어두운 배경에 반씩 걸치므로 양쪽에서 다 보이는 반투명 회색 */
-.pop-nav{position:absolute;top:50%;left:2px;z-index:1;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(139,149,161,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.pop-nav.next{left:auto;right:2px}
+/* 전날·다음 날 버튼: 카드 양옆 가장자리에 세로 가운데로 띄운다. 흰 카드와 어두운 배경에 반씩 걸치므로 양쪽에서 다 보이는 연한 반투명 회색에 화살표에만 옅은 그림자를 준다 */
+.pop-nav{position:absolute;top:50%;left:0;z-index:1;width:48px;height:48px;margin-top:-24px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(139,149,161,.32);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pop-nav svg{filter:drop-shadow(0 0 2px rgba(25,31,40,.5))}
+.pop-nav.next{left:auto;right:0}
 .pop-nav.next svg{transform:rotate(180deg)}
 .cal-pop-track{flex:1;min-width:0;display:flex;gap:10px;transform:translateX(calc(-100% - 10px));transition:transform .22s ease-out;touch-action:pan-y}
 .cal-pop-track .cal-pop-card{flex:0 0 100%;animation:none}
