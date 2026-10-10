@@ -15,6 +15,8 @@
   /* 카테고리 대표색(파스텔): 이름표·맞춤 추천 카드·달력 막대의 바탕. 언제나 진한 글자를 얹으므로 테마와 관계없이 하나만 둔다 */
   --f-sch:#FFE08A; --f-job:#FFC9A8; --f-intl:#B4DEB6; --f-club:#B3D3F7; --f-acad:#D5C8F2; --f-kor:#F9C3D7;
   /* 파스텔 바탕 위에 얹는 같은 계열의 진한 글자색(이름표 글자) */
+  /* D-day 글자색: 바탕 없이 빨강 글자만(흰 바탕·파스텔 카드 위에서 모두 읽히는 진하기, 테마와 관계없이 하나) */
+  --dday-fg:#E02D3C;
   --d-sch:#6E5200; --d-job:#8F3A0C; --d-intl:#1F5E23; --d-club:#003C7A; --d-acad:#4E2C8C; --d-kor:#9A1248;
   --urgent:#F04452; --ok:#15B886; --shadow:0 12px 40px rgba(25,31,40,.14);
   --inverse-bg:#191F28; --inverse-fg:#FFFFFF; --inverse-sub:#B0B8C1; --inverse-line:rgba(255,255,255,.3); --inverse-accent:#6BA9FF; --cat-s:85%; --cat-l:93%; --bar-s:60%; --bar-l:30%;
@@ -308,9 +310,9 @@ button.al-row:hover{background:var(--fill)}
 .row.off .row-title{color:var(--muted)}
 .row.off .cat-ic{opacity:.55}
 .row .row-chips{margin:8px 0 0 52px}
-.row-dday{flex:none;min-width:46px;text-align:right;font-size:16px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--text)}
-.row-dday.urgent{color:var(--urgent)}
-.row.off .row-dday{color:var(--muted)}
+/* D-day: 모든 화면에서 바탕 없이 빨강 글자 */
+.row-dday{flex:none;min-width:46px;text-align:right;font-size:16px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--dday-fg)}
+.row.off .row-dday{opacity:.6}
 /* 담은 프로그램 표시는 한 줄 요약의 자리를 먹지 않도록 D-day 아래에 둔다 */
 .row-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .row-right .saved{font-size:12px;font-weight:700;color:var(--accent)}
@@ -764,7 +766,8 @@ button.set-row:hover{background:var(--fill)}
 .pcard .row-hit{flex-direction:column;align-items:stretch;gap:0}
 .pc-cat{display:block;font-size:13px;margin-bottom:6px;padding-right:40px}
 .pc-body{display:flex;align-items:center;gap:12px}
-.pcard.off .row-title,.pcard.off .row-dday{color:var(--muted)}
+.pcard.off .row-title{color:var(--muted)}
+.pcard.off .row-dday{opacity:.6}
 .pcard.off .cat-word{opacity:.6}
 .pcard .row-chips{margin:10px 0 0}
 .match-chip--free{background:var(--fill);color:var(--sub)}
@@ -784,7 +787,7 @@ button.set-row:hover{background:var(--fill)}
 .rc-hit{display:flex;flex-direction:column;width:100%;min-height:208px;padding:16px 18px;text-align:left;color:inherit}
 .rc-top{display:flex;align-items:center;gap:8px;padding-right:40px}
 .rc-cat{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.65);color:var(--d)}
-.rc-dday{font-size:13px;font-weight:800}
+.rc-dday{font-size:13px;font-weight:800;color:var(--dday-fg)}
 .rc-title{margin-top:10px;font-size:19px;font-weight:800;line-height:1.35;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rc-title .new{display:inline-block;vertical-align:2px;font-size:11px;font-weight:800;line-height:1;color:#fff;background:#191F28;padding:3px 6px;border-radius:6px;margin-right:6px}
 .rc-desc{margin-top:auto;padding-top:14px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:rgba(255,255,255,.92)}
@@ -1494,7 +1497,7 @@ const row = (o, extra = '') => {
     <span class="pc-body">
       <span class="row-main"><span class="row-title">${o.isNew ? '<span class="new">NEW</span>' : ''}${o.title}</span>
       <span class="row-sub one">${o.sub}</span></span>
-      <span class="row-dday ${n <= 3 ? 'urgent' : ''}">${n === 0 ? 'D-DAY' : 'D-' + n}</span>
+      <span class="row-dday">${n === 0 ? 'D-DAY' : 'D-' + n}</span>
     </span>
   </button>
   ${chipsHtml}
@@ -1760,7 +1763,7 @@ const SCREENS = {
     ${topbar()}
     <div class="scroll"><div class="col detail">
       <div class="detail-top">
-        <div class="dt-head"><span class="dt-meta">${catWord(o.cat)} · ${o.dept}</span><span class="row-dday big ${dn <= 3 ? 'urgent' : ''}">${dn === 0 ? 'D-DAY' : 'D-' + dn}</span></div>
+        <div class="dt-head"><span class="dt-meta">${catWord(o.cat)} · ${o.dept}</span><span class="row-dday big">${dn === 0 ? 'D-DAY' : 'D-' + dn}</span></div>
         <h2 class="title">${o.title}</h2>
         <p class="label">${o.open.getMonth() + 1}/${o.open.getDate()} ~ ${fmt(o.due)} · ${savedCount(o)}명이 담음</p>
         <div class="row-chips" style="margin-top:8px"><span class="verdict-pill ${verdictCls}">${verdictIcon}${verdictText}</span>${j.res.map(r => chipBtn(o.id, r)).join('')}</div>
