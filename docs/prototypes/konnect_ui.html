@@ -100,8 +100,6 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .text-btn:hover{color:var(--sub)}
 .foot{flex:none;padding-block:12px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
 .card{background:var(--surface);border-radius:20px;padding:20px}
-.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .7s linear infinite;flex:none}
-@keyframes spin{to{transform:rotate(360deg)}}
 
 /* 스플래시 */
 .splash-screen{align-items:center;justify-content:center;background:#F4F7FB;position:relative}
@@ -172,7 +170,6 @@ select.input{appearance:none;cursor:pointer}
 .bar-actions{display:flex;align-items:center;margin-right:-8px}
 .bar-actions .icon-btn[aria-pressed="true"]{color:var(--accent)}
 .bar-actions .icon-btn:disabled{cursor:default}
-.bar-actions [data-crawl] svg{width:19px;height:19px}
 .home-title{font-size:22px;font-weight:800;line-height:1.4;letter-spacing:-.02em;margin:0;padding:2px 0 14px}
 .home-title em{font-style:normal;color:var(--accent)}
 .sec-title{font-size:16px;font-weight:800;color:var(--text);margin:0}
@@ -608,8 +605,12 @@ button.set-row:hover{background:var(--fill)}
 @media (prefers-reduced-motion: reduce){.cal-pop-track{transition:none}}
 /* '오늘로 돌아가기': 카드를 밀어내지 않고 카드 아래쪽 위에 띄운다. 날짜 카드는 마지막 줄이 버튼에 가리지 않게 아래 여백을 더 둔다 */
 .cal-pop-track .cal-pop-card{padding-bottom:84px}
-.cal-pop-foot{position:absolute;left:50%;bottom:calc(max(28px, env(safe-area-inset-bottom)) + 18px);transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700}
+.cal-pop-foot{position:absolute;left:50%;bottom:calc(max(28px, env(safe-area-inset-bottom)) + 18px);transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 10px 26px rgba(0,79,159,.38),0 2px 6px rgba(25,31,40,.22);display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700}
 .cal-pop-foot svg{width:20px;height:20px}
+/* 버튼이 새로 나올 때만 아래에서 살짝 떠오르며 나타난다(날짜를 넘길 때마다 되풀이하지 않는다) */
+@keyframes footIn{from{opacity:0;transform:translate(-50%,10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.cal-pop-foot.enter{animation:footIn .32s ease-out .12s both}
+@media (prefers-reduced-motion: reduce){.cal-pop-foot.enter{animation:none}}
 .pop-sub{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--muted)}
 .pop-date{margin:18px 0 2px;font-size:15px;font-weight:800}
 .pop-date small{margin-left:6px;font-size:13px;font-weight:700;color:var(--urgent)}
@@ -757,7 +758,7 @@ button.set-row:hover{background:var(--fill)}
 .push p{margin:2px 0 0;font-size:14px;color:var(--sub);line-height:1.45}
 .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--surface);padding:12px 18px;border-radius:14px;font-size:14px;white-space:nowrap;z-index:10}
 
-@media (prefers-reduced-motion: reduce){.screen.enter,.sheet,.push{animation:none}.spin{animation-duration:2s}.splash-load div{animation:none;width:100%}}
+@media (prefers-reduced-motion: reduce){.screen.enter,.sheet,.push{animation:none}.splash-load div{animation:none;width:100%}}
 
 @media (min-width:768px){
   .bar-top{height:72px}
@@ -823,7 +824,7 @@ const state = {
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null, crawling: 0, crawled: false, checkedAt: '오늘 06:00',
+  query: '', searchOpen: false, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   layer: null
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1276,7 +1277,6 @@ const I = {
   star: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
   x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   chev: '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>',
-  refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 11-2.3-5.7M20 4v5h-5"/></svg>',
   user: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.5"/><path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.3 2.6a1 1 0 011.4 0l8.5 8a1 1 0 01.3.7V20a2 2 0 01-2 2h-4.5a1 1 0 01-1-1v-5h-4v5a1 1 0 01-1 1H4.5a2 2 0 01-2-2v-8.7a1 1 0 01.3-.7l8.5-8z"/></svg>',
   senior: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7.5" r="3.5"/><path d="M2 19c0-3.6 3.1-6 7-6s7 2.4 7 6a1 1 0 01-1 1H3a1 1 0 01-1-1z"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 13c3 0 5 1.9 5 4.8a1 1 0 01-1 1h-3.3c.2-.6.3-1.2.3-1.8 0-1.6-.6-3-1.6-4z"/></svg>',
@@ -1616,7 +1616,6 @@ const SCREENS = {
       <div class="bar-top">${wordmark()}
         <div class="bar-actions">
           <button class="icon-btn" data-search-toggle aria-label="검색" aria-pressed="${searching}">${I.search}</button>
-          <button class="icon-btn" data-crawl aria-label="공지 새로고침" title="공지 새로고침 · ${state.checkedAt} 확인" ${state.crawling ? 'disabled' : ''}>${state.crawling ? '<span class="spin"></span>' : I.refresh}</button>
           <button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button>
         </div></div>
       ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label>` : ''}
@@ -1921,7 +1920,8 @@ const calPopHtml = () => {
     title = `${md(d)} ${WD[d.getDay()]}<small>${relDay(n)}</small>`;
     /* 전날·그날·다음 날 카드를 나란히 두고 가운데를 보여준다. 옆으로 밀면 이웃 카드가 들어오고 그날로 바뀐다(calSwipe) */
     body = [-1, 0, 1].map(k => `<div class="cal-pop-card" ${k ? 'aria-hidden="true"' : ''}>${dayBody(addDays(d, k))}</div>`).join('');
-    if (n !== 0) foot = `<button class="cal-pop-foot" data-cal-today>${I.back}오늘로 돌아가기</button>`;
+    const footEnter = n !== 0 && (state.popEnter || !state.footShown); state.footShown = n !== 0;
+    if (n !== 0) foot = `<button class="cal-pop-foot ${footEnter ? 'enter' : ''}" data-cal-today>${I.back}오늘로 돌아가기</button>`;
   } else {
     const m = state.calMonth || new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
     const monthEnd = new Date(m.getFullYear(), m.getMonth() + 1, 0);
@@ -2009,28 +2009,6 @@ document.addEventListener('scroll', e => {
   recLast = Date.now();
   recDots();
 }, true);
-
-/* ── 새 공지 확인 ── */
-function crawl() {
-  if (state.crawling) return;
-  if (state.screen !== 'home') go('home');
-  state.crawling = 1; render();
-  const t = setInterval(() => {
-    state.crawling++;
-    if (state.crawling <= 12) return;
-    clearInterval(t);
-    state.crawling = 0; state.checkedAt = '방금';
-    if (!state.crawled && NEW_OPP) {
-      state.crawled = true; opps.push(NEW_OPP); render();
-      const j = judge(NEW_OPP), hasFail = j.res.some(r => r.status === 'fail');
-      const title = j.ok ? '새 프로그램을 찾았어요' : '새 프로그램이 올라왔어요';
-      const body = j.ok ? `${NEW_OPP.title} · 내 조건으로 지원할 수 있어요`
-        : hasFail ? `${NEW_OPP.title} · 지금 조건으로는 지원할 수 없어요`
-        : `${NEW_OPP.title} · 정보를 더 입력하면 확인할 수 있어요`;
-      showPush(title, body, NEW_OPP.id);
-    } else { render(); toast('새로 올라온 공지가 없어요'); }
-  }, 180);
-}
 
 /* ── 알림·토스트 ── */
 let tt;
@@ -2189,7 +2167,6 @@ document.addEventListener('click', e => {
   if ('intlBack' in ds) { switchNationality(false); return go('ob1'); }
   if ('filterClear' in ds || 'filterReset' in ds) { state.filters = []; if ('filterReset' in ds) { state.onlyOk = false; state.onlySaved = false; } return render(); }
   if ('push' in ds) return previewDueAlert();
-  if ('crawl' in ds) return crawl();
   if (ds.chip) {
     saveInputs();
     if (ds.chip === 'status') state.status = ds.val;
