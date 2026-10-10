@@ -768,7 +768,8 @@ button.set-row:hover{background:var(--fill)}
 .pcard+.pcard{margin-top:10px}
 .pcard .row-hit{flex-direction:column;align-items:stretch;gap:0}
 .pc-cat{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px;padding-right:40px}
-/* 관심목록의 조회·관심 인원: 카테고리 이름표 오른쪽에 작게. 숫자가 바뀌면 잠깐 파랗게 깜빡인다 */
+/* 홈 목록의 조회 수·담은 인원: 상자 맨 아래 줄에 작게. 숫자가 바뀌면 잠깐 파랗게 깜빡인다 */
+.pc-foot{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .pc-stats{display:inline-flex;gap:8px;font-size:12px;color:var(--muted);white-space:nowrap}
 .pc-stats>span{display:inline-flex;align-items:center;gap:3px}
 .pc-stats svg{width:14px;height:14px}
@@ -777,6 +778,36 @@ button.set-row:hover{background:var(--fill)}
 @keyframes statBump{0%{color:var(--accent)}100%{color:var(--sub)}}
 @media (prefers-reduced-motion: reduce){.pc-stats b.bump{animation:none}}
 .pc-body{display:flex;align-items:center;gap:12px}
+/* HOT 화면: 테두리 상자 하나에 줄을 쌓고, 줄 사이는 얇은 선. 조회 수는 빨간 글자 */
+.hot-title{display:flex;align-items:center;gap:6px;margin:0;font-size:24px;font-weight:800}
+.hot-title svg{width:26px;height:26px;color:var(--urgent)}
+.hot-list{border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
+.hot-row{display:flex;align-items:center;gap:12px;width:100%;padding:14px 18px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.hot-row+.hot-row{border-top:1px solid var(--line)}
+.hot-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.hot-main small{font-size:12px;color:var(--muted)}
+.hot-main b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hot-n{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:var(--urgent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hot-n svg{width:16px;height:16px}
+[data-hot-more][aria-expanded="true"] .chev{transform:rotate(-90deg)}
+/* 랭킹 시상대: 가운데 1등을 가장 높게, 왼쪽 2등, 오른쪽 3등. 받침 색은 금·은·동 */
+.rank{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px 16px 12px}
+.rank-roles{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--fill)}
+.rank-roles button{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted)}
+.rank-roles button[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:8px;margin-top:16px}
+.pd{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.pd-av{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:18px;font-weight:800;border:3px solid var(--pd)}
+.pd1 .pd-av{width:60px;height:60px;font-size:22px}
+.pd b{margin-top:6px;font-size:14px}
+.pd small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pd-block{display:flex;flex-direction:column;justify-content:center;gap:2px;width:100%;margin-top:8px;border-radius:10px 10px 4px 4px;background:var(--pd);color:#191F28}
+.pd-block strong{font-size:18px;font-weight:800}
+.pd-block span{font-size:12px;font-weight:600}
+.pd1{--pd:#F5C84C}.pd1 .pd-block{height:96px}
+.pd2{--pd:#C9D1DA}.pd2 .pd-block{height:72px}
+.pd3{--pd:#E0A878}.pd3 .pd-block{height:56px}
+.rank-rule{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center}
 .pcard.off .row-title{color:var(--muted)}
 .pcard.off .row-dday{opacity:.6}
 .pcard.off .cat-word{opacity:.6}
@@ -945,7 +976,7 @@ const state = {
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, rankRole: 'student', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsFresh: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1213,11 +1244,12 @@ const viewCount = o => {
   return o.viewBase + (o.liveViews || 0) + (o.viewedByMe ? 1 : 0);
 };
 const EYE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const statsHtml = o => `<span class="pc-stats" data-stats="${o.id}" aria-label="조회 ${viewCount(o)}명, 담은 인원 ${savedCount(o)}명"><span>${EYE_IC}<b>${viewCount(o)}</b></span><span>담은 인원 <b>${savedCount(o)}</b></span></span>`;
-/* 실시간 흉내: 서버가 없는 시안이라, 관심목록을 보는 동안 몇 초마다 담은 프로그램 하나의 조회 수(가끔 관심 수도)를 올리고
+/* withSaved: 홈 '관심' 탭은 조회 수와 담은 인원을, '전체' 탭은 조회 수만 보여준다 */
+const statsHtml = (o, withSaved = true) => `<span class="pc-stats" data-stats="${o.id}" aria-label="조회 ${viewCount(o)}명${withSaved ? `, 담은 인원 ${savedCount(o)}명` : ''}"><span>${EYE_IC}<b>${viewCount(o)}</b></span>${withSaved ? `<span>담은 인원 <b>${savedCount(o)}</b></span>` : ''}</span>`;
+/* 실시간 흉내: 서버가 없는 시안이라, 홈 '관심' 탭을 보는 동안 몇 초마다 담은 프로그램 하나의 조회 수(가끔 관심 수도)를 올리고
    그 숫자만 바꿔 그린다(화면 전체를 다시 그리지 않아 스크롤·누르던 곳이 흔들리지 않음) */
 setInterval(() => {
-  if (state.screen !== 'saved' || document.hidden) return;
+  if (state.screen !== 'home' || !state.onlySaved || document.hidden) return;
   const l = planned(); if (!l.length || Math.random() < .35) return;
   const o = l[Math.floor(Math.random() * l.length)], el = document.querySelector(`[data-stats="${o.id}"]`);
   o.liveViews = (o.liveViews || 0) + 1 + Math.floor(Math.random() * 2);
@@ -1284,6 +1316,19 @@ const seniors = [
   { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 동계 실습' },
   { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2026년 1월 참가' }
 ].filter(x => x.opp && byId(x.opp));
+/* 랭킹(가상 데이터): 경험을 많이 나눈 재학생·졸업생. 점수 = 리뷰 1개 10점 + '도움이 됐어요' 1개 5점 + 후배 질문 답변 1개 3점 */
+const RANK_PTS = { reviews: 10, thanks: 5, answers: 3 };
+const rankers = [
+  { role: 'student', name: '한○○', info: '경영정보학부 23학번', reviews: 4, thanks: 12, answers: 6 },
+  { role: 'student', name: '김○○', info: '경영정보학부 22학번', reviews: 3, thanks: 7, answers: 5 },
+  { role: 'student', name: '임○○', info: '경영정보학부 24학번', reviews: 3, thanks: 4, answers: 2 },
+  { role: 'student', name: '서○○', info: '경영정보학부 22학번', reviews: 2, thanks: 3, answers: 4 },
+  { role: 'alumni', name: '문○○', info: '경영정보학부 15학번 졸업', reviews: 5, thanks: 18, answers: 9 },
+  { role: 'alumni', name: '배○○', info: '경영정보학부 13학번 졸업', reviews: 4, thanks: 11, answers: 12 },
+  { role: 'alumni', name: '신○○', info: '경영정보학부 17학번 졸업', reviews: 3, thanks: 9, answers: 6 },
+  { role: 'alumni', name: '유○○', info: '경영정보학부 18학번 졸업', reviews: 2, thanks: 5, answers: 3 }
+];
+const rankScore = p => Object.keys(RANK_PTS).reduce((s, k) => s + p[k] * RANK_PTS[k], 0);
 /* 연결 요청: dir 'out'은 내가 선배에게 보낸 요청, 'in'은 후배가 나에게 보낸 요청. status는 pending(대기)·accepted(수락)·declined(미수락).
    anon이면 질문자의 실명을 상대에게 공개하지 않는다. msgs의 me는 내가 쓴 글인지 여부. 요청과 함께 보낸 질문이 msgs의 첫 글이다 */
 /* 대화 시각. 시안의 '오늘'(TODAY)을 기준으로 며칠 전·몇 시인지로 만든다. 새로 보내는 글은 오늘 날짜에 실제 시계의 시·분을 쓴다 */
@@ -1486,15 +1531,15 @@ function switchNationality(isIntl) {
 /* 로고 표시: 밝은 화면에서는 가로형 로고를 그대로 쓰고, 어두운 화면에서는 로고의 회색 글자가 묻히므로 앱 아이콘과 글자로 대신한다 */
 const wordmark = (cls = '') => `<div class="home-wordmark ${cls}"><img class="wm-light" src="${LOGO_WORDMARK_SRC}" alt="Konnect"><span class="wm-dark"><img src="${LOGO_ICON_SRC}" alt=""><span>Konnect</span></span></div>`;
 /* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 '홈' 자리에 '경험 나누기'를 둔다 */
-/* 관심목록은 지원할 프로그램을 담는 재학생에게만 둔다 */
+/* HOT(랭킹과 많이 본 프로그램)은 재학생·졸업생 모두에게 둔다. 담은 프로그램은 홈의 '관심' 탭에서 본다 */
 const menu = () => [state.role === 'alumni' ? ['senior', '경험 나누기'] : ['home', '홈'], ['chat', '채팅'], ['plan', '달력'],
-  ...(state.role === 'alumni' ? [] : [['saved', '관심목록']]), ['profile', '마이페이지']];
+  ['hot', 'HOT'], ['profile', '마이페이지']];
 /* 메뉴 아이콘: 같은 모양을 꺼져 있을 때는 선으로만, 지금 화면일 때는 안을 채워 그린다(선 굵기가 같아 크기가 변하지 않음) */
 const MENU_IC = {
   home: () => '<path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z"/>',
   chat: () => '<path d="M12 3.2c-5.3 0-9.5 3.4-9.5 7.7 0 2.3 1.2 4.3 3.2 5.7l-.8 3.9 4.2-2.2c.9.2 1.9.3 2.9.3 5.3 0 9.5-3.4 9.5-7.7S17.3 3.2 12 3.2z"/>',
   plan: on => `<rect x="3.2" y="5" width="17.6" height="16" rx="2.6"/><path d="M3.2 10h17.6" stroke="${on ? 'var(--surface)' : 'currentColor'}"/><path d="M8 3v4M16 3v4" fill="none"/>`,
-  saved: () => '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z"/>',
+  hot: () => '<path d="M12 21.2c-3.9 0-6.8-2.7-6.8-6.4 0-3.3 2.3-5.4 3.6-7.6.4 1.6 1.2 2.7 2.3 3.3.2-3 1.6-5.8 4.2-7.7-.3 3.2 1 5 2.2 6.8 1 1.5 1.4 2.9 1.4 4.9 0 3.9-3 6.7-6.9 6.7z"/>',
   profile: () => '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/>',
   senior: () => '<circle cx="9" cy="7.5" r="3.3"/><path d="M2.6 19.5c0-3.6 2.9-6 6.4-6s6.4 2.4 6.4 6z"/><circle cx="17.2" cy="8.5" r="2.5"/><path d="M17 13.4c2.7.1 4.4 2 4.4 4.7v1.4h-3.4"/>'
 };
@@ -1509,7 +1554,7 @@ const menuDot = id => {
 };
 const tabbar = () => { const tab = state.screen; return `<div class="tabwrap"><nav class="tabbar" aria-label="메뉴">${menu().map(([id, l]) => `<button class="tab" data-go="${id}" aria-current="${tab === id}"><span class="menu-ic">${menuIc(id, tab === id)}${menuDot(id)}</span>${l}</button>`).join('')}</nav></div>`; };
 /* PC 폭(1024px 이상) 사이드 메뉴. 상세·내 정보처럼 탭이 없는 화면에서는 들어오기 전 메뉴를 현재 위치로 표시 */
-const NAV_SCREENS = ['home', 'chat', 'plan', 'saved', 'detail', 'alerts', 'profile', 'profileEdit', 'reviews', 'review', 'reviewEdit', 'seniors', 'qa', 'myReviews', 'senior'];
+const NAV_SCREENS = ['home', 'chat', 'plan', 'hot', 'detail', 'alerts', 'profile', 'profileEdit', 'reviews', 'review', 'reviewEdit', 'seniors', 'qa', 'myReviews', 'senior'];
 const sideHtml = () => { const cur = menu().some(([id]) => id === state.screen) ? state.screen : state.root; return `${wordmark('brand')}
   <nav class="nav" aria-label="메뉴">${menu().map(([id, l]) => `<button class="nav-item" data-go="${id}" aria-current="${cur === id}"><span class="menu-ic">${menuIc(id, cur === id)}${menuDot(id)}</span>${l}</button>`).join('')}</nav>`; };
 const guideHtml = () => `<button class="guide-btn" data-go="ob1">처음부터 보기</button>
@@ -1545,7 +1590,7 @@ const chipCls = r => r.status === 'pass' ? `match-chip--${r.tone}` : `match-chip
 const chipBtn = (oId, r) => `<button type="button" class="match-chip ${chipCls(r)}" data-chip-toggle="${oId}-${r.id}" aria-expanded="${state.openChip === `${oId}-${r.id}` ? 'true' : 'false'}">${r.label}<span class="mc-tip">${r.tip}</span></button>`;
 /* 프로그램 한 건. 내용은 이전 목록 행 그대로(제목, 한 줄 요약, 오른쪽 D-day, 걸리는 조건 칩)이고,
    잡코리아 공고 상자에서 세 가지만 가져왔다: 얇은 테두리 상자, 오른쪽 위 별(관심 프로그램 담기), 맨 위 카테고리.
-   extra는 상자 맨 아래에 덧붙일 내용(맞춤 추천의 # 꼬리표), stats는 카테고리 오른쪽에 조회·관심 인원을 붙일지(관심목록) */
+   extra는 상자 맨 아래에 덧붙일 내용(맞춤 추천의 # 꼬리표), stats는 상자 맨 아래 줄에 붙일 숫자('views': 조회 수만, 'all': 조회 수와 담은 인원) */
 const row = (o, extra = '', stats = false) => {
   const j = judge(o), n = diff(o.due);
   const shown = j.res.filter(r => r.status !== 'pass').slice(0, 3);
@@ -1555,7 +1600,7 @@ const row = (o, extra = '', stats = false) => {
   return `<div class="pcard ${j.ok ? '' : 'off'}">
   <button class="pc-star ${o.added ? 'on' : ''}" data-add="${o.id}" aria-pressed="${!!o.added}" aria-label="${o.title} ${o.added ? '담기 해제' : '관심 프로그램에 담기'}">${o.added ? I.star : I.starLine}</button>
   <button class="row-hit" data-open="${o.id}">
-    <span class="pc-cat">${catWord(o.cat)}${stats ? statsHtml(o) : ''}</span>
+    <span class="pc-cat">${catWord(o.cat)}</span>
     <span class="pc-body">
       <span class="row-main"><span class="row-title">${o.isNew ? '<span class="new">NEW</span>' : ''}${o.title}</span>
       <span class="row-sub one">${o.sub}</span></span>
@@ -1563,6 +1608,7 @@ const row = (o, extra = '', stats = false) => {
     </span>
   </button>
   ${chipsHtml}
+  ${stats ? `<div class="pc-foot">${statsHtml(o, stats === 'all')}</div>` : ''}
   ${extra}
 </div>`;
 };
@@ -1652,7 +1698,7 @@ const listCardHtml = () => {
     : state.filters.length ? `<div class="empty" style="padding:24px 0"><p style="margin:0 0 8px">선택한 분야에 맞는 프로그램이 없어요</p><button class="text-btn" data-filter-clear>전체 보기</button></div>`
     : `<p class="empty" style="padding:24px 0">${state.onlyOk ? '지금 조건으로 지원 가능한 프로그램이 없어요' : state.onlySaved ? '조건에 맞는 담은 프로그램이 없어요' : '등록된 프로그램이 없어요'}</p>`;
   return `
-  ${list.length ? shown.map(o => row(o)).join('') : empty}
+  ${list.length ? shown.map(o => row(o, '', state.onlySaved ? 'all' : state.onlyOk ? false : 'views')).join('') : empty}
   ${rest > 0 ? `<button class="list-more" data-list-more>프로그램 더보기${I.chev}</button>` : ''}`;
 };
 
@@ -1894,7 +1940,7 @@ const SCREENS = {
     <div class="scroll"><div class="col detail">
       <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${ME.name}</b><small>${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}</small></div></div>
       <div class="pf-tiles">
-        <button class="pf-tile" ${state.role === 'alumni' ? 'data-saved-view' : 'data-go="saved"'}><b>${planned().length}</b><span>관심 프로그램</span></button>
+        <button class="pf-tile" data-saved-view><b>${planned().length}</b><span>관심 프로그램</span></button>
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
         <button class="pf-tile" data-go="chat"><b>${requests.length}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>채팅·연결 요청</span></button>
       </div>
@@ -1908,14 +1954,25 @@ const SCREENS = {
     </div></div>${tabbar()}</div>`;
   },
 
-  /* 관심목록: 별을 눌러 담은 프로그램을 마감순으로 모아 본다. 별을 다시 누르면 바로 목록에서 빠진다 */
-  saved: () => {
-    const l = planned();
+  /* HOT: 위에는 경험을 많이 나눈 사람 랭킹(재학생·졸업생 각각 1~3등 시상대), 아래에는 많이 본 프로그램.
+     프로그램은 조회 수 순으로 처음엔 5개, '더 보기'를 누르면 10개, '접기'로 다시 5개. 한 줄에 부서, 제목, 오른쪽 조회 수 */
+  hot: () => {
+    const l = [...opps].sort((a, b) => viewCount(b) - viewCount(a)).slice(0, state.hotAll ? 10 : 5);
+    const top = rankers.filter(p => p.role === state.rankRole).sort((a, b) => rankScore(b) - rankScore(a)).slice(0, 3);
+    const pd = i => { const p = top[i]; return p ? `<div class="pd pd${i + 1}"><span class="pd-av">${p.name[0]}</span><b>${p.name}</b><small>${p.info}</small>
+      <div class="pd-block"><strong>${i + 1}등</strong><span>${rankScore(p)}점</span></div></div>` : ''; };
     return `<div class="screen grey">
     <div class="scroll"><div class="col">
-      <div class="bar-top"><h2 style="margin:0;font-size:24px;font-weight:800">관심목록</h2>${l.length ? `<span class="label" style="margin:0">${l.length}개</span>` : ''}</div>
-      ${l.length ? `<section class="card list">${l.map(o => row(o, '', true)).join('')}</section>`
-        : '<div class="empty">담은 프로그램이 없어요<br>프로그램에서 별을 눌러 관심 프로그램을 담아 보세요</div>'}
+      <div class="bar-top"><h2 class="hot-title">${menuIc('hot', true)}HOT</h2></div>
+      <section class="rank">
+        <div class="list-head"><h2 class="sec-title">경험 나눔 랭킹</h2>
+          <div class="rank-roles" role="tablist">${[['student', '재학생'], ['alumni', '졸업생']].map(([id, t]) => `<button role="tab" data-rank-role="${id}" aria-selected="${state.rankRole === id}">${t}</button>`).join('')}</div></div>
+        <div class="podium">${pd(1)}${pd(0)}${pd(2)}</div>
+        <p class="rank-rule">리뷰 ${RANK_PTS.reviews}점 · 도움이 됐어요 ${RANK_PTS.thanks}점 · 후배 질문 답변 ${RANK_PTS.answers}점</p>
+      </section>
+      <div class="list-head" style="margin-top:20px"><h2 class="sec-title">많이 본 프로그램</h2><span class="label" style="margin:0">조회 수 순</span></div>
+      <section class="hot-list">${l.map(o => `<button class="hot-row" data-open="${o.id}"><span class="hot-main"><small>${o.dept}</small><b>${o.title}</b></span><span class="hot-n" aria-label="조회 ${viewCount(o)}명">${EYE_IC}${viewCount(o)}</span></button>`).join('')}</section>
+      <div style="text-align:center;margin-top:12px"><button class="list-more" data-hot-more aria-expanded="${state.hotAll}">${state.hotAll ? '접기' : '더 보기'}${I.chev}</button></div>
     </div></div>${tabbar()}</div>`;
   },
 
@@ -2407,6 +2464,8 @@ document.addEventListener('click', e => {
   }
   if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; return render(); }
   if ('listMore' in ds) { state.listAll = true; return render(); }
+  if ('hotMore' in ds) { state.hotAll = !state.hotAll; return render(); }
+  if (ds.rankRole) { state.rankRole = ds.rankRole; return render(); }
 
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
