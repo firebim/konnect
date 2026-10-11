@@ -149,6 +149,7 @@ docs/
 │  ├─ PRD.md                ← 기능별 요구사항, 판정 규칙 예시
 │  ├─ API_명세.md            ← 요청 목록과 주고받는 값 (백엔드가 생기기 전 합의용)
 │  ├─ 서비스기획서.md         ← 서비스 개요, 문제 정의, 핵심 기능, 화면 구성. 근거 자료: problem_definition_evidence.md, kmunews.md
+│  ├─ 기획서-시안-대조표.md    ← 기획서와 시안(prototypes/konnect_ui.html)을 한 줄씩 맞춘 표. 기능 명세로 넘길 항목도 표시
 │  └─ (나중에) 모듈 지도와 모듈별 스펙
 ├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
