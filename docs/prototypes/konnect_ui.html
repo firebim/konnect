@@ -1251,6 +1251,8 @@ const iso = s => { const [y, m, dd] = s.split('-').map(Number); return new Date(
    소득분위·수혜 이력처럼 프로필에 없는 조건은 '확인 필요'로 둔다(미확인을 지원 가능으로 보이지 않기 위함) */
 const condFrom = c => {
   const p = c.params || {};
+  /* 직전 학기 평점(scope 'last')은 내 정보에 칸이 없어 평균 학점으로 가리면 안 된다. '확인 필요'로 두고, 칩에는 어떤 평점인지 함께 적는다 */
+  if (c.type === 'gpa' && p.min && p.scope === 'last') return C.check(c.label, `${c.label} ${c.need}`);
   if (c.type === 'gpa' && p.min) return C.gpa(p.min);
   if (c.type === 'semesters' && p.min) return C.sem(p.min);
   if (c.type === 'grade' && (p.min || p.max)) return C.gradeRange(p.min || 1, p.max || 4, c.need);
