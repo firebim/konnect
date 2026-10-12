@@ -53,10 +53,11 @@ frontend/
    ├─ mocks/                ← 가짜 응답 데이터
    │  ├─ meta.json, profile.json, notices.json, plans.json
    │  └─ reviews.json, alumni.json        ← (추가)
-   ├─ pages/                ← 화면
-   │  ├─ 기획서 6.3의 화면마다 하나 (파일 이름은 기능 명세에서 정한다)
-   │  └─ 예: 홈, 프로그램 상세, 달력, 채팅·대화방, 경험 나누기, 마이페이지
-   ├─ components/           ← 공통 부품 (NoticeCard, Toast, Loading 등)
+   ├─ features/             ← 화면. 기능 명세의 모듈마다 폴더 하나 (2026-10-12 고침)
+   │  └─ account/, programs/, community/, notify/, shell/
+   ├─ components/           ← 여러 모듈이 같이 쓰는 부품 (창, Toast, Loading 등)
+   ├─ lib/
+   │  └─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
    └─ styles/               ← 시안에서 옮긴 CSS
 ```
 
@@ -89,9 +90,9 @@ frontend/
   - 명령: `npx openapi-typescript http://localhost:8000/openapi.json -o src/api/types.ts`
 - 데이터 모양을 적는 곳이 여러 군데(명세 문서, types.ts, FastAPI 모델)면 서로 어긋난다. 백엔드가 생긴 뒤에는 FastAPI 모델 하나만 기준이다.
 
-### 나중에 바꿀 시점
+### 화면 폴더
 
-화면이 10개를 넘거나 두 사람이 `pages/`를 자주 동시에 고치게 되면 기능별 폴더(`features/notices`, `features/alumni` 등)로 옮긴다. 지금은 필요 없다.
+시안의 화면이 이미 10개를 넘어서 `pages/` 대신 처음부터 모듈별 폴더(`features/<모듈>/`)에 둔다. 모듈은 `docs/planning/spec/모듈-지도.md`와 같다(결정 기록 `2026-10-12-frontend-feature-folders.md`).
 
 ## backend/ (API + 크롤러)
 
@@ -134,6 +135,7 @@ deploy/
 │  └─ web.config            ← /api 요청을 FastAPI로 넘기는 규칙 (URL Rewrite + ARR)
 ├─ deploy.ps1               ← 코드 받기 → 빌드 → 재시작을 한 번에
 ├─ install-services.ps1     ← FastAPI를 Windows 서비스로 등록 (최초 1회)
+├─ konnect-api.xml          ← WinSW 서비스 설정 (2026-10-12 추가)
 ├─ crawler-task.xml         ← 작업 스케줄러 등록 설정 (하루 N회)
 └─ backup-db.ps1            ← 매일 DB 백업 (작업 스케줄러로 실행)
 ```
