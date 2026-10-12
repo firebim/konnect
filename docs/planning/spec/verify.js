@@ -57,7 +57,7 @@ const input = [
 
 if (out === '--print') { console.log(input); process.exit(0); }
 // Windows의 codex는 .cmd라서 셸로 실행한다. 입력은 표준 입력(-)으로 넘긴다
-const r = spawnSync(`codex exec -m gpt-6.1-sol -c model_reasoning_effort=xhigh -s read-only --ephemeral -o "${out}" -`,
+const r = spawnSync(`codex exec -m gpt-6.1-sol -c model_reasoning_effort=high -s read-only --ephemeral -o "${out}" -`,
   { input, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const limit = /usage limit[^\n]*/.exec(r.stderr + r.stdout);
 if (limit) { console.error('Codex 사용 한도: ' + limit[0]); process.exit(3); }
