@@ -51,21 +51,79 @@ def test_detail_11_12453():
     assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
 
 
-PAGE = """<div class="view_top"><p class="view_tit">제목</p></div>
-<div class="view_cont"><div class="view_inner"><p>첫 줄</p><p><img src="/img/a.png"></p>
-<p><img src="https://kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=1"></p></div></div>"""
+def _page(body, title="제목", etc=""):
+    return (
+        f'<div class="view_top"><p class="view_tit">{title}</p><div class="board_etc">{etc}</div></div>'
+        f'<div class="view_cont"><div class="view_inner">{body}</div></div>'
+    )
 
 
-def test_detail_images_are_absolute():
-    post = parse_detail(PAGE, VIEW.format("4/1"))
+def test_detail_small_page():
+    imgs = (
+        '<img src=" /img/a.png "><img src="/img/a.png"><img src="data:image/png;base64,AAAA">'
+        '<img src="//kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=1">'
+    )
+    post = parse_detail(_page(imgs, title="2026 <b>A</b>\n B", etc="<span>작성일 2026.02.30</span>"), VIEW.format("4/1"))
+    assert post["title"] == "2026 A B"  # 태그 옆 공백을 지키고 소스 줄바꿈은 공백으로 접는다.
+    # 앞뒤 공백을 떼고 절대 주소로 바꾼다. 같은 이미지는 한 번, data: 주소는 뺀다.
     assert post["images"] == [
         "https://www.kookmin.ac.kr/img/a.png",
         "https://kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=1",
     ]
-    assert post["posted"] is None and post["dept"] is None  # 칸이 없으면 모름으로 둔다.
+    assert post["posted"] is None and post["dept"] is None  # 없는 날짜, 빠진 칸은 모름으로 둔다.
+
+
+@pytest.mark.parametrize(
+    "body, lines",
+    [
+        ("<table><tr><th>접수</th><td>10월 1일</td></tr><tr><td>발표</td><td>10월 9일</td></tr></table>",
+         "접수 10월 1일\n발표 10월 9일"),
+        ("신청기간<ul><li>10월 1일</li></ul>", "신청기간\n10월 1일"),
+        ("<dl><dt>기간</dt><dd>10월</dd></dl>", "기간\n10월"),
+        ("<section>가<article>나</article></section>", "가\n나"),
+        ("<p>첫 문장이\n  이어진다</p>", "첫 문장이 이어진다"),  # HTML 소스 줄바꿈은 공백이다.
+        ("<p>문의: <strong>user</strong><strong>@example.co</strong><strong>m</strong></p>", "문의: user@example.com"),
+        ("가<br>나&nbsp;&nbsp;다\u200b\ufeff<!-- 주석 --><script>x=1</script>", "가\n나 다"),
+    ],
+)
+def test_detail_body_lines(body, lines):
+    assert parse_detail(_page(body), VIEW.format("4/1"))["body"] == lines
 
 
 def test_detail_without_title_raises():
     # 처음 보는 템플릿 처리(작업 9번) 전까지는 오류를 낸다.
     with pytest.raises(ValueError, match="제목"):
-        parse_detail(PAGE.replace("view_tit", "x"), VIEW.format("4/1"))
+        parse_detail(_page("본문").replace("view_tit", "x"), VIEW.format("4/1"))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/user/kmuNews/notice/7/1/view.do",  # 다른 호스트
+        "http://www.kookmin.ac.kr/user/kmuNews/notice/7/1/view.do",
+        "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do",
+    ],
+)
+def test_detail_rejects_other_urls(url):
+    with pytest.raises(ValueError, match="본교 글 주소가 아니다"):
+        parse_detail(_page("본문"), url)
+
+
+LIST_URL = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do"
+ROW = '<li><a href="/user/kmuNews/notice/7/1/view.do"><p class="title">글</p></a></li>'
+
+
+@pytest.mark.parametrize(
+    "rows, reason",
+    [
+        ("<ul></ul>", "글 행"),
+        (f"<ol>{ROW}</ol>", "글 행"),  # 목록 모양이 바뀜
+        (f"<ul>{ROW}<li>게시물이 없습니다</li></ul>", "링크 없는 행"),
+        (f"<ul>{ROW.replace('/user', 'https://evil.example/user')}</ul>", "글 주소"),
+        (f"<ul>{ROW.replace('/user/kmuNews/notice/7/1/view.do', 'javascript:go(1)')}</ul>", "글 주소"),
+    ],
+)
+def test_list_raises_when_rows_are_wrong(rows, reason):
+    # 행을 건너뛰면 그 글이 조용히 빠지므로 오류를 낸다.
+    with pytest.raises(ValueError, match=reason):
+        parse_list(f'<div class="board_list">{rows}</div>', LIST_URL)
