@@ -15,7 +15,8 @@ VIEW_PATH = re.compile(r"/user/kmuNews/notice/\d+/(\d+)/view\.do")
 # 줄을 나누는 태그. 나머지(span, strong, a 등)는 글자를 이어 붙인다(태그로 쪼개진 이메일도 한 덩어리가 된다).
 BLOCK_TAGS = [
     "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
-    "table", "caption", "tr", "section", "article", "blockquote", "pre",
+    "table", "caption", "tr", "section", "article", "blockquote", "pre", "center", "figure", "figcaption",
+    "address",
 ]
 CELL_TAGS = ["td", "th"]  # 표 칸은 공백으로 나눈다.
 # 블록 태그 자리 표시. HTML 소스의 줄바꿈은 줄 나눔이 아니라 공백이라서 다른 글자를 쓴다.
@@ -118,5 +119,8 @@ def _lines(tag):
         block.insert_after(LINE_MARK)
     for cell in tag.find_all(CELL_TAGS):
         cell.insert_after(" ")
+    for pre in tag.find_all("pre"):  # pre 안의 줄바꿈은 진짜 줄 나눔이다.
+        for s in list(pre.strings):  # .strings는 주석을 빼고 준다.
+            s.replace_with(s.replace("\n", LINE_MARK))
     lines = (" ".join(line.split()) for line in tag.get_text().translate(INVISIBLE).split(LINE_MARK))
     return "\n".join(line for line in lines if line)

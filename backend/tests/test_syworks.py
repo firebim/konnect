@@ -82,6 +82,8 @@ def test_detail_small_page():
         ("<dl><dt>기간</dt><dd>10월</dd></dl>", "기간\n10월"),
         ("<section>가<article>나</article></section>", "가\n나"),
         ("<p>첫 문장이\n  이어진다</p>", "첫 문장이 이어진다"),  # HTML 소스 줄바꿈은 공백이다.
+        ("<pre>일시 10월 1일\n장소 본관<!-- 주석 --></pre>", "일시 10월 1일\n장소 본관"),  # pre 안은 줄을 지킨다.
+        ("<center>가</center>나<figure>그림<figcaption>설명</figcaption></figure>끝", "가\n나\n그림\n설명\n끝"),
         ("<p>문의: <strong>user</strong><strong>@example.co</strong><strong>m</strong></p>", "문의: user@example.com"),
         ("가<br>나&nbsp;&nbsp;다\u200b\ufeff<!-- 주석 --><script>x=1</script>", "가\n나 다"),
     ],
