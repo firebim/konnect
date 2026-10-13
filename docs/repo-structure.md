@@ -53,10 +53,11 @@ frontend/
    ├─ mocks/                ← 가짜 응답 데이터
    │  ├─ meta.json, profile.json, notices.json, plans.json
    │  └─ reviews.json, alumni.json        ← (추가)
-   ├─ pages/                ← 화면
-   │  ├─ Onboarding, Profile, Home, Detail, Plan, Chat
-   │  └─ AlumniJoin, AlumniSearch          ← (추가)
-   ├─ components/           ← 공통 부품 (NoticeCard, Toast, Loading 등)
+   ├─ features/             ← 화면. 기능 명세의 모듈마다 폴더 하나 (2026-10-12 고침)
+   │  └─ account/, programs/, community/, notify/, shell/
+   ├─ components/           ← 여러 모듈이 같이 쓰는 부품 (창, Toast, Loading 등)
+   ├─ lib/
+   │  └─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
    └─ styles/               ← 시안에서 옮긴 CSS
 ```
 
@@ -64,13 +65,13 @@ frontend/
 
 | 확정한 기능 | 화면 |
 |---|---|
-| 자격 필터 공지 | Home(리스트), Detail(상세) |
-| 이전 참여자 연결 | Detail 안의 "해본 사람 후기" 영역, Chat(커피챗 대화) |
-| 동문 DB | AlumniJoin(동문 가입, 홈커밍 QR 입구), AlumniSearch(동문 찾기) |
-| 공통 | Onboarding(첫 가입), Profile(내 정보), Plan(내 지원 계획) |
+| 프로그램 탐색·맞춤 추천 | 홈(목록·맞춤 추천·검색), 프로그램 상세, HOT의 많이 본 프로그램 |
+| 관심 프로그램·지원 일정 관리 | 홈 관심 탭, 프로그램 상세의 담기·준비할 것, 달력, 알림 |
+| 참여 리뷰·선배와 대화·경험 나누기 | 참여 리뷰·리뷰, 선배에게 질문하기, 채팅·대화방, 경험 나누기, HOT의 랭킹 |
+| 공통 절차 | 스플래시 겸 로그인, 확인(재학생·졸업생), 온보딩, 마이페이지 |
 
-- Plan은 "내 지원 계획", Chat은 "커피챗 대화"로 가정했다. AI 챗봇은 아니다(2026-10-09 확인).
-- AlumniJoin은 11/6 홈커밍 현장에서 동문이 QR로 들어오는 입구다. 11/6 전에 반드시 있어야 한다.
+- 기능과 화면은 기획서(`docs/planning/서비스기획서.md`) 5·6장을 따른다(2026-10-12 고침). 채팅은 선배·후배 대화이고 AI 챗봇이 아니다.
+- 동문 가입은 기획서의 졸업생 확인·온보딩으로 하고, 따로 동문 가입·동문 찾기 화면을 두지 않는다. 11/6 홈커밍 현장에서 동문이 QR로 들어오는 방법은 기능 명세에서 정한다.
 
 ### 하위 경로 배포 주의
 
@@ -89,9 +90,9 @@ frontend/
   - 명령: `npx openapi-typescript http://localhost:8000/openapi.json -o src/api/types.ts`
 - 데이터 모양을 적는 곳이 여러 군데(명세 문서, types.ts, FastAPI 모델)면 서로 어긋난다. 백엔드가 생긴 뒤에는 FastAPI 모델 하나만 기준이다.
 
-### 나중에 바꿀 시점
+### 화면 폴더
 
-화면이 10개를 넘거나 두 사람이 `pages/`를 자주 동시에 고치게 되면 기능별 폴더(`features/notices`, `features/alumni` 등)로 옮긴다. 지금은 필요 없다.
+시안의 화면이 이미 10개를 넘어서 `pages/` 대신 처음부터 모듈별 폴더(`features/<모듈>/`)에 둔다. 모듈은 `docs/planning/spec/모듈-지도.md`와 같다(결정 기록 `2026-10-12-frontend-feature-folders.md`).
 
 ## backend/ (API + 크롤러)
 
@@ -134,6 +135,7 @@ deploy/
 │  └─ web.config            ← /api 요청을 FastAPI로 넘기는 규칙 (URL Rewrite + ARR)
 ├─ deploy.ps1               ← 코드 받기 → 빌드 → 재시작을 한 번에
 ├─ install-services.ps1     ← FastAPI를 Windows 서비스로 등록 (최초 1회)
+├─ konnect-api.xml          ← WinSW 서비스 설정 (2026-10-12 추가)
 ├─ crawler-task.xml         ← 작업 스케줄러 등록 설정 (하루 N회)
 └─ backup-db.ps1            ← 매일 DB 백업 (작업 스케줄러로 실행)
 ```
@@ -150,7 +152,8 @@ docs/
 │  ├─ API_명세.md            ← 요청 목록과 주고받는 값 (백엔드가 생기기 전 합의용)
 │  ├─ 서비스기획서.md         ← 서비스 개요, 문제 정의, 핵심 기능, 화면 구성. 근거 자료: problem_definition_evidence.md, kmunews.md
 │  ├─ 기획서-시안-대조표.md    ← 기획서와 시안(prototypes/konnect_ui.html)을 한 줄씩 맞춘 표. 기능 명세로 넘길 항목도 표시
-│  └─ (나중에) 모듈 지도와 모듈별 스펙
+│  ├─ 팀-확인-결정.md         ← 혼자 정했거나 기획서·시안과 다르게 정한 결정 모음. 새로 정하면 한 줄씩 더한다
+│  └─ spec/                 ← 기능 명세. 모듈 지도, 모듈별 명세(<모듈>.md), 원문 목록, 빠짐 검사(check.js)·틀림 검사(verify.js)와 검증 지시문
 ├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
@@ -165,7 +168,7 @@ docs/
 ## 저장소 밖에 둘 것
 
 - 크롤러가 받은 원본 HTML·RSS(데이터레이크)와 첨부파일: 서버의 별도 폴더(예: `D:\konnect-data\`)에 두고, 경로는 `.env`에서 지정한다.
-- `.env`(실제 비밀번호, API 키): 커밋하지 않는다. `.env.example`에는 항목 이름만 둔다.
+- `.env`(실제 비밀번호, API 키): 커밋하지 않는다. `.env.example`에는 항목 이름과 가짜 값만 둔다(AGENTS.md).
 - DB 백업 파일: 서버 밖 다른 장소에 암호화해서 보관한다.
 
 ## 일부러 뺀 것
