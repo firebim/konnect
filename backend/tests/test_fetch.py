@@ -368,3 +368,126 @@ def test_tls_failure_skips_host_for_this_run_only():
     assert f.get("https://b.example/notice") is not None
     assert sent.count("a.example") == 1  # 같은 실행에서는 다시 요청하지 않는다
     assert not Path("state").exists()  # 다음 실행은 다시 시도한다
+
+
+def test_redirect_is_followed_with_same_checks_per_hop():
+    # httpx가 리다이렉트를 자동으로 따라가면 b.example의 robots.txt를 보지 않고 /private/x를 요청한다.
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.host + request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /private\n")
+        if request.url.host == "a.example":
+            return httpx.Response(301, headers={"Location": "https://b.example" + request.url.path.replace("/old", "")})
+        return httpx.Response(200, text="ok")
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/old/private/x") is None  # 이동한 주소가 robots.txt로 막힘
+    assert f.get("https://a.example/old/notice").text == "ok"
+    assert sent == [
+        "a.example/robots.txt",
+        "a.example/old/private/x",
+        "b.example/robots.txt",
+        "a.example/old/notice",
+        "b.example/notice",
+    ]
+
+
+def test_robots_redirect_is_followed():
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(301, headers={"Location": "/robots-new.txt"})
+        if request.url.path == "/robots-new.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /private\n")
+        return httpx.Response(200, text="ok")
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/private/1") is None
+    assert f.get("https://a.example/notice").text == "ok"  # 전에는 3xx면 호스트 전체가 막혔다
+    assert sent == ["/robots.txt", "/robots-new.txt", "/notice"]
+
+
+def test_redirect_loop_stops_after_5_hops():
+    sent = []
+
+    def loop(request):
+        sent.append(request.url.path)
+        if request.url.path == "/robots.txt" and request.url.host == "a.example":
+            return httpx.Response(200, text="")
+        return httpx.Response(302, headers={"Location": request.url.path})
+
+    f = make_fetcher(loop)
+    with pytest.raises(httpx.TooManyRedirects):
+        f.get("https://a.example/notice")
+    assert sent.count("/notice") == 6  # 처음 1번과 이동 5번
+
+    # robots.txt가 계속 이동하면 그 호스트는 막힌 것으로 본다.
+    assert f.get("https://b.example/notice") is None
+    assert sent[7:] == ["/robots.txt"] * 6
+
+
+@pytest.mark.parametrize("first", [503, httpx.ReadError, httpx.RemoteProtocolError, httpx.ReadTimeout])
+def test_5xx_and_dropped_connection_are_retried_once_with_gap(first):
+    clock = FakeClock()
+    sent = []
+
+    def handler(request):
+        sent.append((clock.now(), request.url.path))
+        if request.url.path == "/notice" and len(sent) == 2:
+            if first == 503:
+                return httpx.Response(503)
+            raise first("끊김")
+        return httpx.Response(200, text="ok")
+
+    assert make_fetcher(handler, clock).get("https://a.example/notice").text == "ok"
+    assert sent == [(1000, "/robots.txt"), (1003, "/notice"), (1006, "/notice")]
+
+
+def test_retry_is_only_once():
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        if request.url.path == "/down":
+            raise httpx.ConnectError("연결 거부")
+        return httpx.Response(500)
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/error").status_code == 500
+    with pytest.raises(httpx.ConnectError):
+        f.get("https://a.example/down")
+    assert sent == ["/robots.txt", "/error", "/error", "/down", "/down"]
+
+
+@pytest.mark.parametrize(
+    ("respond", "error"),
+    [
+        (lambda: httpx.Response(429), StopCrawl),
+        (lambda: httpx.Response(403), SkipHost),
+        (lambda: httpx.Response(302, headers={"Location": "https://kist.example/security/warning.do"}), StopCrawl),
+        (lambda: raise_connect_error(ssl.SSLCertVerificationError()), SkipHost),
+    ],
+    ids=["429", "403", "warning", "tls"],
+)
+def test_stops_are_not_retried(respond, error):
+    # 2번 테스트는 robots.txt 요청에서 냈다. 여기서는 robots.txt를 받은 뒤 본문 요청에서 낸다.
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.host + request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return respond()
+
+    with pytest.raises(error):
+        make_fetcher(handler).get("https://a.example/notice")
+    assert sent == ["a.example/robots.txt", "a.example/notice"]
