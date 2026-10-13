@@ -153,7 +153,7 @@ docs/
 │  ├─ 서비스기획서.md         ← 서비스 개요, 문제 정의, 핵심 기능, 화면 구성. 근거 자료: problem_definition_evidence.md, kmunews.md
 │  ├─ 기획서-시안-대조표.md    ← 기획서와 시안(prototypes/konnect_ui.html)을 한 줄씩 맞춘 표. 기능 명세로 넘길 항목도 표시
 │  ├─ 팀-확인-결정.md         ← 혼자 정했거나 기획서·시안과 다르게 정한 결정 모음. 새로 정하면 한 줄씩 더한다
-│  └─ (나중에) 모듈 지도와 모듈별 스펙
+│  └─ spec/                 ← 기능 명세. 모듈 지도, 모듈별 명세(<모듈>.md), 원문 목록, 빠짐 검사(check.js)·틀림 검사(verify.js)와 검증 지시문
 ├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
@@ -168,7 +168,7 @@ docs/
 ## 저장소 밖에 둘 것
 
 - 크롤러가 받은 원본 HTML·RSS(데이터레이크)와 첨부파일: 서버의 별도 폴더(예: `D:\konnect-data\`)에 두고, 경로는 `.env`에서 지정한다.
-- `.env`(실제 비밀번호, API 키): 커밋하지 않는다. `.env.example`에는 항목 이름만 둔다.
+- `.env`(실제 비밀번호, API 키): 커밋하지 않는다. `.env.example`에는 항목 이름과 가짜 값만 둔다(AGENTS.md).
 - DB 백업 파일: 서버 밖 다른 장소에 암호화해서 보관한다.
 
 ## 일부러 뺀 것
