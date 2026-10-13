@@ -113,7 +113,7 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .splash-screen{overflow:hidden}
 .splash-frame{position:relative;flex:none;height:100%;aspect-ratio:9/16;box-shadow:0 0 48px rgba(25,31,40,.08)}
 .splash-img{width:100%;height:100%;object-fit:cover;display:block}
-/* 한 줄 문구는 이미지에 굽지 않고 글자로 얹는다. 크기는 아래 카카오 버튼 글자(17px)와 같다 */
+/* 한 줄 문구는 이미지에 굽지 않고 글자로 얹는다. 크기는 아래 시작 버튼 글자(17px)와 같다 */
 .splash-tag{position:absolute;left:0;right:0;top:53%;margin:0;text-align:center;white-space:nowrap;font-size:17px;font-weight:700;letter-spacing:-.02em;color:#1A2232}
 /* 로딩바: 이미지 아래 점 세 개(가로 가운데, 세로 91.9%) 자리를 덮고, 로그인 버튼이 나오기까지 1초 동안 차오른다 */
 .splash-load{position:absolute;left:50%;top:91.9%;transform:translate(-50%,-50%);width:14%;height:6px;border-radius:3px;background:#DCE5F2;overflow:hidden}
@@ -123,14 +123,13 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .splash-brand img{width:48px;height:48px;border-radius:14px;display:block}
 .splash-brand span{font-size:34px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 
-/* 로그인: 화면을 따로 두지 않고 스플래시 이미지 아래쪽에 카카오 버튼이 떠오른다. 스플래시 바탕은 테마와 관계없이 밝으므로 글자색도 고정한다 */
+/* 시작 버튼: 스플래시 이미지 아래쪽에 '이메일로 시작하기'가 떠오른다. 스플래시 바탕은 테마와 관계없이 밝으므로 글자색도 고정한다 */
 .splash-login{position:absolute;left:50%;bottom:max(28px, env(safe-area-inset-bottom));width:min(100% - 40px, 400px);transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;animation:splashLogin .35s ease-out both}
 .splash-login p{margin:0;text-align:center;font-size:13px;color:#4E5968;word-break:keep-all}
 .splash-login .splash-with{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:500}
 .splash-with img{width:22px;height:22px;display:block}
 @keyframes splashLogin{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-.cta.kakao{display:flex;align-items:center;justify-content:center;gap:8px;background:#FEE500;color:rgba(0,0,0,.85);box-shadow:0 6px 18px rgba(25,31,40,.12)}
-/* 메일·인증번호 칸: 버튼과 같은 높이의 상자에 넣고 글자 크기를 버튼과 맞춘다(아이디와 @kookmin.ac.kr이 한 줄의 같은 크기로 읽히게) */
+/* 메일·인증번호 칸: 버튼과 같은 높이의 상자에 넣고 글자 크기를 버튼과 맞춘다 */
 .mail-box{display:flex;align-items:center;gap:6px;height:56px;padding:0 16px;border-radius:16px;background:var(--fill);border:1.5px solid transparent}
 .mail-box:focus-within{border-color:var(--accent);background:var(--surface)}
 .mail-box .input{border:0;padding:0;font-size:17px;font-weight:600}
@@ -139,10 +138,21 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 /* 인증번호 받기: 메일 칸 바로 아래에 둔다. 보내기 전에는 이 화면에서 가장 진한 버튼이고, 보낸 뒤에는 연한 '다시 받기'로 물러나 맨 아래 '확인'이 진해진다 */
 .mail-send,.mail-send:hover{background:var(--accent-weak);color:var(--accent)}
 
-/* 재학생·졸업생 고르기: 두 칸짜리 선택. 고르면 같은 화면 아래에 확인 방법이 바뀐다 */
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--fill)}
-.seg-btn{height:44px;border-radius:10px;font-size:16px;font-weight:600;color:var(--sub);text-align:center}
-.seg-btn[aria-checked="true"]{background:var(--surface);color:var(--accent);font-weight:800;box-shadow:0 1px 4px rgba(25,31,40,.12)}
+/* 인증번호 확인: 칸 오른쪽 끝의 '확인' 글자 버튼. 결과는 칸 바로 아래에 작은 글씨로(맞으면 초록, 틀리면 빨강) */
+.mail-box .code-ok{flex:none;padding:0 2px;font-size:15px;font-weight:700;color:var(--accent)}
+.mail-box .code-ok:disabled{color:var(--muted);font-weight:500}
+.code-msg{margin:6px 0 0;font-size:13px;font-weight:500}
+.code-msg.ok{color:var(--ok)}
+.code-msg.no{color:var(--urgent)}
+/* 재학생·졸업생 고르기: 인증이 끝나면 그 바로 아래에 체크 상자 두 줄. 둘 중 하나만 고른다 */
+.role-checks{display:flex;flex-direction:column;gap:8px}
+.role-check{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);text-align:left}
+.role-check[aria-checked="true"]{border-color:var(--accent);background:var(--accent-weak)}
+.role-check .box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;color:transparent}
+.role-check .box svg{width:14px;height:14px}
+.role-check[aria-checked="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.role-check b{display:block;font-size:16px;font-weight:700}
+.role-check small{display:block;margin-top:2px;font-size:13px;color:var(--sub);word-break:keep-all}
 /* 참여했던 활동 고르기: 검색 칸, 카테고리 칩(옆으로 넘김), 체크 줄 목록. 고른 활동은 맨 위에 칩으로 모아 보여준다 */
 .past-pick{display:flex;flex-direction:column;gap:12px}
 .past-pick .search{background:var(--fill)}
@@ -155,16 +165,6 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .past-row .box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
 .past-row .box svg{width:14px;height:14px}
 .past-row[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.verify-opts{display:flex;flex-direction:column;gap:8px}
-.verify-opt{display:flex;align-items:flex-start;gap:12px;width:100%;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);text-align:left}
-.verify-opt[aria-checked="true"]{border-color:var(--accent);background:var(--accent-weak)}
-.verify-opt .radio{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;border:2px solid var(--line)}
-.verify-opt[aria-checked="true"] .radio{border:6px solid var(--accent)}
-.verify-opt b{display:block;font-size:16px;font-weight:700}
-.verify-opt small{display:block;margin-top:2px;font-size:13px;color:var(--sub);word-break:keep-all}
-.cert-drop{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;padding:24px 16px;border-radius:14px;border:1.5px dashed var(--line);background:var(--fill)}
-.cert-drop b{font-size:16px;font-weight:700;color:var(--accent)}
-.cert-drop small{font-size:13px;color:var(--muted)}
 
 /* 온보딩 */
 .ob-body{display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
@@ -244,6 +244,12 @@ button.al-row:hover{background:var(--fill)}
 .list-more{justify-self:center;align-self:center;display:inline-flex;align-items:center;gap:2px;margin:6px auto 0;padding:9px 14px 9px 20px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;font-weight:500;color:var(--sub)}
 .list-more:hover{color:var(--text);background:var(--fill)}
 .list-more .chev{width:16px;height:16px;color:currentColor}
+/* 본인정보 입력 전 맞춤 추천 자리: 회색 빗금 바탕 위에 깜빡이는 안내. 누르면 마이페이지로 간다 */
+.rec-lock{display:grid;place-items:center;width:100%;min-height:180px;padding:24px 20px;border-radius:20px;
+  background:repeating-linear-gradient(135deg, var(--fill) 0 12px, var(--line) 12px 24px);font-size:15px;font-weight:700;color:var(--sub);text-align:center;word-break:keep-all}
+.rec-lock span{animation:recBlink 1.2s ease-in-out infinite}
+@keyframes recBlink{0%,100%{opacity:1}50%{opacity:.2}}
+@media (prefers-reduced-motion: reduce){.rec-lock span{animation:none}}
 .rec-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:14px 16px 14px 20px;font-size:14px;color:var(--sub)}
 .cat-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px}
 .cat-chips::-webkit-scrollbar{display:none}
@@ -535,11 +541,6 @@ button.set-row:hover{background:var(--fill)}
 .st-tag{flex:none;font-size:13px;font-weight:700;color:var(--muted);background:var(--fill);padding:6px 10px;border-radius:8px;white-space:nowrap}
 .st-tag.pending{color:var(--sub)}
 .st-tag.declined{color:var(--urgent);background:color-mix(in srgb, var(--urgent) 12%, transparent)}
-.pf-head .st-tag{margin-left:6px;padding:3px 8px;font-size:12px;vertical-align:2px}
-.alum-note{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--fill);font-size:14px;color:var(--sub)}
-.alum-note p{margin:0;word-break:keep-all}
-.alum-note.declined{background:color-mix(in srgb, var(--urgent) 10%, transparent);color:var(--text)}
-.alum-note .text-btn{margin-top:6px;padding:0}
 .st-tag.accepted{color:var(--accent);background:var(--accent-weak)}
 .qa{display:flex;flex-direction:column;gap:10px;padding-block:8px 20px}
 .suggest{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -20px 8px;padding-inline:20px}
@@ -874,7 +875,7 @@ button.set-row:hover{background:var(--fill)}
 /* 홈 목록: 가로가 조금 긴 상자(5:4)를 한 줄에 두 개씩. 위에서부터 카테고리·별, 제목(세 줄까지), 한 줄 요약, 맨 아래 D-day와 걸리는 조건 하나.
    글이 넘치면 상자가 세로로만 늘고, 같은 줄의 두 상자는 높이를 맞춘다. 더 보기·빈 안내는 두 칸을 다 쓴다 */
 #listCard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
-#listCard>.list-more,#listCard>.empty,#listCard>div.empty{grid-column:1/-1}
+#listCard>.list-more,#listCard>.empty,#listCard>div.empty,#listCard>.rec-lock{grid-column:1/-1}
 /* width:100%: 비율(aspect-ratio)이 있는 칸은 격자 폭에 맞춰 늘어나지 않고 내용 높이에서 폭을 정해, 폰 폭에서 두 칸이 겹치고 잘렸다 */
 #listCard .pcard{aspect-ratio:5/4;width:100%;min-width:0;display:flex;flex-direction:column;padding:14px;margin:0}
 #listCard .pcard .row-hit{flex:1}
@@ -1030,7 +1031,7 @@ const view = $('#view');
 /* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작한다 */
 const SKIP_INTRO = false;
 const state = {
-  screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', role: 'student', alumVerify: 'mail', alumName: '', alumNo: '', alumGradYear: '', alumGradTerm: '2월', certFile: '', pastOpps: [], pastQuery: '', pastCat: '',
+  screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, role: 'student', alumGradYear: '', alumGradTerm: '2월', pastOpps: [], pastQuery: '', pastCat: '',
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
   status: '재학', gradYear: '2027', gradTerm: '2월',
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
@@ -1038,7 +1039,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
   query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, rankRole: 'student', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
-  splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: [], alumStatus: 'done'
+  splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
 const P = () => ({ grade: gradeFromSem(+state.semesters), sem: +state.semesters, major: state.major, gpaRaw: state.gpa, gpa: parseFloat(state.gpa) || 0, langs: state.langs, status: state.status, isIntl: state.isIntl, topik: state.topik, admYear: +state.admYear || 0, credits: parseFloat(state.credits) || 0, creditsRaw: state.credits, income: +state.income || 0 });
@@ -1323,16 +1324,14 @@ setInterval(() => {
 /* 참여 경험 요약(샘플): 프로그램별 리뷰 수·평균 만족도·연결 가능한 선배 수. 리뷰·선배가 없는 프로그램도 일부러 섞어 빈 상태를 보여준다 */
 /* 아래 리뷰·선배·연결 요청은 모두 화면 확인용 가상 데이터다(실제 인물·후기 아님). 이름은 성만 남기고 가렸다 */
 const ME = { name: '이준호', info: '경영정보학부 25학번' };
-/* 졸업생 이름: 학번으로 확인할 때 적은 이름, 없으면(메일·졸업증명서로 확인) 가상 이름. 학번·졸업 시기는 졸업생 온보딩에서 고른 값을 쓴다 */
+/* 졸업생 이름: 가상 이름. 학번·졸업 시기는 졸업생 온보딩에서 고른 값을 쓴다 */
 const ALUM_ME = { name: '최지훈' };
-const alumName = () => state.alumName.trim() || ALUM_ME.name;
-const alumInfo = () => `${state.major || '학과 미입력'} ${String(state.admYear).slice(2)}학번`;
-/* 졸업생 확인 상태. 메일로 확인하면 바로 완료, 학번·졸업증명서는 운영진 확인(1~2일) 동안 '처리 중'이고 반려될 수 있다.
-   확인이 끝나기 전에는 리뷰 쓰기와 대화(수락·거절·답장·연결 요청)를 막는다 */
-const VERIFY_LABEL = { mail: '학교 메일', roster: '학번', cert: '졸업증명서' };
-const ALUM_STATUS = { pending: ['처리 중', 'pending'], done: ['확인 완료', 'accepted'], rejected: ['반려', 'declined'] };
-const alumLocked = () => state.role === 'alumni' && state.alumStatus !== 'done';
-const lockMsg = () => state.alumStatus === 'rejected' ? '졸업생 확인이 반려됐어요. 마이페이지에서 다시 요청해 주세요' : '졸업생 확인이 끝나면 쓸 수 있어요';
+const alumName = () => ALUM_ME.name;
+/* 본인정보 입력 여부: 필수 학적(학과·이수 학기·입학년도)을 채워야 홈에 맞춤 추천을 보여준다 */
+const profileReady = () => !!state.major && state.semesters !== '' && !!state.admYear;
+/* 본인정보 입력 전 안내(맞춤 추천 자리와 '지원 가능' 목록에 같이 쓴다). 누르면 마이페이지로 간다 */
+const recLockHtml = () => '<button class="rec-lock" data-go="profile"><span>본인정보를 입력하면 추천 정보를 받을 수 있어요!</span></button>';
+const alumInfo = () => `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`;
 let seq = 100;
 const reviews = [
   { id: 'r1', opp: A.ex, who: '김○○', info: '경영정보학부 22학번', term: '2025 하반기 참가', score: 5, rec: 9,
@@ -1573,7 +1572,6 @@ const monthGrid = monthDate => {
 const I = {
   more: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   back: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
-  kakao: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#000" d="M12 3.5c-5.25 0-9.5 3.33-9.5 7.44 0 2.66 1.78 5 4.46 6.31l-.92 3.37c-.08.3.26.54.52.37l4.03-2.66c.46.05.93.08 1.41.08 5.25 0 9.5-3.33 9.5-7.47S17.25 3.5 12 3.5z"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
   search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.4 1.3 4.5 3.4 6L4.6 21l4.3-2.3c1 .2 2 .3 3.1.3 5.5 0 10-3.6 10-8s-4.5-8-10-8z"/></svg>',
@@ -1621,7 +1619,7 @@ function leaveSplash() {
 /* 화면 이동: 상위 메뉴(프로그램·달력)로 가면 쌓인 경로를 비우고, 그 밖의 화면은 지나온 화면을 쌓아 두었다가 뒤로 가기에서 되돌아간다 */
 /* 상위 메뉴(탭) 화면: 아래 메뉴와 같다. 경험 나누기는 졸업생에게만 탭이고, 재학생에게는 내 정보에서 들어가는 화면이라 뒤로 가기가 된다 */
 const roots = () => menu().map(([id]) => id);
-const isIntro = s => ['splash', 'join'].includes(s) || s.startsWith('ob');
+const isIntro = s => ['splash', 'login'].includes(s) || s.startsWith('ob');
 function go(screen, opts = {}) {
   saveInputs();
   if (roots().includes(screen) || isIntro(screen)) { state.stack = []; if (roots().includes(screen)) state.root = screen; }
@@ -1811,14 +1809,18 @@ const scopeOf = () => state.onlyOk ? 'ok' : state.onlySaved ? 'saved' : 'all';
 const inScope = (o, s = scopeOf()) => s === 'ok' ? judge(o).ok : s === 'saved' ? !!o.added : true;
 const fbarHtml = () => {
   const base = opps.filter(hitQuery), byCat = catFilter(base), byScope = base.filter(o => inScope(o)), cur = scopeOf();
-  const tab = (id, label) => `<button class="ftab" role="tab" data-scope="${id}" aria-selected="${cur === id}">${label}<small>${byCat.filter(o => inScope(o, id)).length}</small></button>`;
-  const pill = c => `<button class="fpill" data-chip="cat" data-val="${c}" aria-pressed="${state.filters.includes(c)}">${c}<small>${byScope.filter(o => o.cat === c).length}</small></button>`;
+  /* 본인정보 입력 전에는 지원 가능 여부를 알 수 없으므로 '지원 가능' 탭의 개수를 숨긴다 */
+  const tab = (id, label) => `<button class="ftab" role="tab" data-scope="${id}" aria-selected="${cur === id}">${label}${id === 'ok' && !profileReady() ? '' : `<small>${byCat.filter(o => inScope(o, id)).length}</small>`}</button>`;
+  const locked = cur === 'ok' && !profileReady();
+  const pill = c => `<button class="fpill" data-chip="cat" data-val="${c}" aria-pressed="${state.filters.includes(c)}">${c}${locked ? '' : `<small>${byScope.filter(o => o.cat === c).length}</small>`}</button>`;
   return `<div class="fscope" role="tablist">${tab('all', '전체')}${tab('ok', '지원 가능')}${tab('saved', `${I.star}관심`)}
       <label class="sort"><select id="sortSel" aria-label="정렬">${SORTS.map(([v, t]) => `<option value="${v}" ${state.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>${I.chev}</label></div>
     <div class="fcats">${state.filters.length ? `<button class="fpill reset" data-filter-clear>초기화</button>` : ''}${visibleCats().map(pill).join('')}</div>`;
 };
 const LIST_FIRST = 8;
 const listCardHtml = () => {
+  /* '지원 가능' 탭도 본인정보를 입력해야 쓸 수 있다. 입력 전에는 목록 대신 맞춤 추천 자리와 같은 빗금 안내를 둔다 */
+  if (state.onlyOk && !profileReady()) return recLockHtml();
   const q = state.query.trim().toLowerCase();
   const hit = hitQuery;
   const list = sortBy(catFilter(opps)).filter(hit).filter(o => !state.onlySaved || o.added).filter(o => !state.onlyOk || judge(o).ok);
@@ -1840,7 +1842,7 @@ const PF = {
   nationality: { title: '신분', req: true, value: () => state.isIntl ? '유학생' : '내국인', body: () => chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality') },
   major: { title: '학과', req: true, value: () => state.major, body: () => F.major() },
   status: { title: '학사 상태', req: true, value: () => state.status, body: () => F.status() },
-  semesters: { title: '이수 학기', req: true, value: p => `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
+  semesters: { title: '이수 학기', req: true, value: p => state.semesters === '' ? '' : `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
     body: () => `<div class="stepper"><button type="button" data-step="-1" aria-label="한 학기 줄이기" ${+state.semesters <= 0 ? 'disabled' : ''}>−</button><b>${state.semesters}<small>학기</small></b><button type="button" data-step="1" aria-label="한 학기 늘리기" ${+state.semesters >= 8 ? 'disabled' : ''}>+</button></div>` },
   admYear: { title: '입학년도', req: true, value: () => state.admYear ? `${state.admYear}학년도` : '', note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
     body: () => chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear') },
@@ -1867,36 +1869,39 @@ const PF_GROUPS = [['학적', ['nationality', 'major', 'status', 'semesters', 'a
 /* 이 항목을 입력하면 판정이 가능해지는 프로그램 수(지금은 이 항목이 비어 '정보 입력 필요'인 프로그램) */
 const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c => c.field === key && c.missing && c.missing(p, o))).length; };
 
-/* 졸업생 마이페이지: 지원 자격용 항목(성적·장학·관심, 마감 알림)은 두지 않고, 확인 상태와 학적(학과·입학년도·졸업 시기)만 둔다.
-   맨 위 이름 옆에 확인 상태를 붙이고, 처리 중·반려일 때는 그 아래에 안내를 한 줄 둔다 */
+/* 졸업생 마이페이지: 지원 자격용 항목(성적·장학·관심, 마감 알림)은 두지 않고, 학적(학과·입학년도·졸업 시기)만 둔다 */
 function alumProfileHtml() {
-  const [label, cls] = ALUM_STATUS[state.alumStatus], mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length;
-  const note = state.alumStatus === 'pending' ? `${VERIFY_LABEL[state.alumVerify]}으로 졸업생인지 확인하고 있어요(1~2일). 확인이 끝나면 리뷰를 쓰고 후배와 대화할 수 있어요`
-    : state.alumStatus === 'rejected' ? '제출한 정보가 학부 졸업생 명단과 맞지 않아 반려됐어요. 정보를 확인하고 다시 요청해 주세요' : '';
+  const mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length;
   const row = k => { const f = PF[k], v = f.value(P()); return `<button class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val ${v ? '' : 'none'}">${v || '입력 안 함'}</span>${I.chev}</button>`; };
   return `<div class="screen">
     <div class="col bar-top"><h2 style="margin:0;font-size:24px;font-weight:800">마이페이지</h2></div>
     <div class="scroll"><div class="col detail">
-      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${alumName()} <span class="st-tag ${cls}">${label}</span></b><small>${alumInfo()}${state.alumGradYear ? ` · ${state.alumGradYear}년 ${state.alumGradTerm} 졸업` : ''}</small></div></div>
-      ${note ? `<div class="alum-note ${cls}"><p>${note}</p>${state.alumStatus === 'rejected' ? '<button class="text-btn" data-reverify>다시 확인 요청하기</button>' : ''}</div>` : ''}
+      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${alumName()}</b><small>${alumInfo()}${state.alumGradYear ? ` · ${state.alumGradYear}년 ${state.alumGradTerm} 졸업` : ''}</small></div></div>
       <div class="pf-tiles">
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
         <button class="pf-tile" data-go="senior"><b>${myOpps().length}</b><span>참여한 활동</span></button>
         <button class="pf-tile" data-chat-req><b>${chatReqCount()}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>대화 요청</span></button>
       </div>
       <div class="set-group"><h3>학적</h3>${['major', 'alumAdm', 'grad'].map(row).join('')}</div>
-      <div class="set-group"><h3>졸업생 확인</h3><div class="set-row"><span>확인 방법</span><span class="set-val">${VERIFY_LABEL[state.alumVerify]}</span></div></div>
       <div class="set-group"><h3>개발 확인용</h3>
-        <button class="set-row" data-alum-status-next><span>확인 상태 바꾸기</span><span class="set-val">${label}</span>${I.chev}</button>
-        <button class="set-row" data-go="join"><span>졸업생 확인 처음부터 보기</span>${I.chev}</button></div>
+        <button class="set-row" data-go="login"><span>로그인 처음부터 보기</span>${I.chev}</button></div>
     </div></div>${tabbar()}</div>`;
 }
 
-/* 학교 메일 아이디·인증번호 칸(재학생 인증과 졸업생의 메일 확인이 같이 쓴다) */
-const mailFields = () => `<div class="field"><label for="mailId">학교 메일</label><div class="mail-box"><input class="input" id="mailId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="메일 아이디" value="${esc(state.mailId)}"><span class="unit">@kookmin.ac.kr</span></div>
+/* 로그인 이메일·인증번호 칸. 학교 메일이 아니어도 되는 자주 쓰는 이메일 주소 전체를 받는다.
+   인증번호 칸의 '확인'을 누르면 맞으면 '인증되었습니다.'(초록), 틀리면 '인증번호를 확인해주세요.'(빨강)를 칸 바로 아래에 쓰고,
+   인증되면 그 아래에 재학생·졸업생 체크 상자를 보여준다. 시안에서는 메일을 실제로 보내지 않고 DEMO_CODE만 맞는 번호로 친다 */
+const DEMO_CODE = '123456';
+const mailFields = () => {
+  const ok = state.mailVerified === true;
+  const box = (k, t, d) => `<button type="button" class="role-check" role="radio" aria-checked="${state.roleChosen && state.role === k}" data-role="${k}"><span class="box">${I.check}</span><span><b>${t}</b><small>${d}</small></span></button>`;
+  return `<div class="field"><label for="mailId">이메일</label><div class="mail-box"><input class="input" id="mailId" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="example@gmail.com" value="${esc(state.mailId)}"></div>
       <button type="button" class="cta ${state.mailSent ? 'sm mail-send' : ''}" data-mail-send>${state.mailSent ? '인증번호 다시 받기' : '인증번호 받기'}</button></div>
-      ${state.mailSent ? `<div class="field"><label for="mailCode">인증번호</label><div class="mail-box"><input class="input" id="mailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자" value="${esc(state.mailCode)}"></div>
-        <p class="label">${esc(state.mailId)}@kookmin.ac.kr로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요</p></div>` : ''}`;
+      ${state.mailSent ? `<div class="field"><label for="mailCode">인증번호</label><div class="mail-box"><input class="input" id="mailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자" value="${esc(state.mailCode)}" ${ok ? 'readonly' : ''}><button type="button" class="text-btn code-ok" data-mail-ok ${ok ? 'disabled' : ''}>확인</button></div>
+        ${ok ? '<p class="code-msg ok">인증되었습니다.</p>' : state.mailVerified === false ? '<p class="code-msg no">인증번호를 확인해주세요.</p>'
+          : `<p class="label">${esc(state.mailId)}(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요 (시안 인증번호: ${DEMO_CODE})</p>`}</div>` : ''}
+      ${ok ? `<div class="role-checks" role="radiogroup" aria-label="재학생·졸업생">${box('student', '재학생', '휴학생·졸업예정자도 재학생이에요')}${box('alumni', '졸업생', '참여했던 활동의 리뷰를 남기고 후배 질문에 답해요')}</div>` : ''}`;
+};
 /* 올해부터 from년까지 내림차순(졸업생의 입학·졸업 연도 고르기) */
 const yearsDesc = from => { const ys = []; for (let y = TODAY.getFullYear(); y >= from; y--) ys.push(y); return ys; };
 /* 졸업생 입학년도·졸업 연도 고르기: 입학년도는 졸업 연도보다 앞, 졸업 연도는 입학년도보다 뒤인 해만 보여준다(거꾸로 고를 수 없게).
@@ -1925,43 +1930,22 @@ const pastPicker = () => {
 };
 
 const SCREENS = {
-  /* 처음 절차는 4장이다: 스플래시(로그인) → 확인(join) → 필수 학적(ob1) → 선택 항목(ob2). 졸업생은 확인 → 학적(oba1) → 참여 활동(oba2).
-     진행 막대는 확인 화면부터 끝까지 이어진다 */
-  /* 스플래시 겸 로그인: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1초 뒤 로딩바 자리에 카카오 버튼이 떠오른다(학교 SSO 로그인은 쓰지 않음) */
+  /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 필수 학적(ob1) → 선택 항목(ob2). 졸업생은 로그인 → 학적(oba1) → 참여 활동(oba2).
+     진행 막대는 로그인 화면부터 끝까지 이어진다 */
+  /* 스플래시: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1초 뒤 로딩바 자리에 '이메일로 시작하기'가 떠오른다(카카오·학교 메일·학교 SSO 로그인은 쓰지 않음) */
   splash: () => `<div class="screen splash-screen">
     <div class="splash-frame"><img class="splash-img" src="${SPLASH_SRC}" alt="Konnect"><p class="splash-tag">흩어진 공지와 경험을 하나로 잇다</p>${state.splashReady ? '' : '<div class="splash-load"><div></div></div>'}</div>
-    ${state.splashReady ? `<div class="splash-login"><button class="cta kakao" data-login>${I.kakao}카카오로 시작하기</button><p class="splash-with"><img src="${KMU_EMBLEM_SRC}" alt="국민대학교 엠블럼">with Kookmin University MIS</p></div>` : ''}
+    ${state.splashReady ? `<div class="splash-login"><button class="cta" data-login>이메일로 시작하기</button><p class="splash-with"><img src="${KMU_EMBLEM_SRC}" alt="국민대학교 엠블럼">with Kookmin University MIS</p></div>` : ''}
   </div>`,
 
-  /* 확인: 재학생·졸업생을 고르고 같은 화면에서 바로 확인한다. 재학생은 학교 메일로, 졸업생은 메일·학번·졸업증명서 가운데 편한 방법으로.
-     시안에서는 메일을 실제로 보내지 않고 숫자 6자리면 통과시킨다. 학번(학부 졸업생 명단과 대조)·졸업증명서는 운영진 확인을 기다리는 동안에도 앱을 쓸 수 있다 */
-  join: () => {
-    const alum = state.role === 'alumni', m = state.alumVerify, byMail = !alum || m === 'mail';
-    const seg = (k, t) => `<button type="button" class="seg-btn" role="radio" aria-checked="${state.role === k}" data-role="${k}">${t}</button>`;
-    const opt = (k, t, d) => `<button type="button" class="verify-opt" role="radio" aria-checked="${m === k}" data-alum-verify="${k}"><span class="radio"></span><span><b>${t}</b><small>${d}</small></span></button>`;
-    const body = byMail ? mailFields()
-      : m === 'roster' ? `<div class="field"><label for="alumName">이름</label><input class="input" id="alumName" autocomplete="off" placeholder="이름" value="${esc(state.alumName)}"></div>
-        <div class="field"><label for="alumNo">학번</label><input class="input" id="alumNo" inputmode="numeric" autocomplete="off" placeholder="기억나지 않으면 입학년도" value="${esc(state.alumNo)}"></div>
-        <div class="field"><label for="alumGradYear">졸업연도</label><div class="input-row">${gradSelect()}<span class="unit">년</span></div></div>`
-      : `<div class="field"><span class="label">졸업증명서</span><button type="button" class="cert-drop" data-cert>${state.certFile ? `<b>${esc(state.certFile)}</b><small>다시 고르기</small>` : '<b>사진 올리기</b><small>휴대폰으로 찍은 사진도 괜찮아요</small>'}</button>
-        <p class="label">주민등록번호 뒷자리는 가리고 올려 주세요. 확인이 끝나면 바로 지워요</p></div>`;
-    const cta = byMail ? `<button class="cta" data-mail-ok ${state.mailSent ? '' : 'disabled'}>확인</button>` : '<button class="cta" data-alum-req>확인 요청하기</button>';
-    return `<div class="screen">
-    ${state.reverify ? `<div class="col bar-top"><button class="icon-btn back" data-reverify-cancel aria-label="마이페이지로">${I.back}</button></div>`
-      : `<div class="col bar-top"><button class="icon-btn back" data-go="splash" aria-label="이전">${I.back}</button><div class="progress"><div style="width:33.3%"></div></div></div>`}
+  /* 이메일 로그인: 자주 쓰는 이메일(학교 메일이 아니어도 됨)로 받은 인증번호를 넣으면 로그인된다. 비밀번호는 없다.
+     인증되면 같은 화면에서 재학생·졸업생을 고른다. 재학생·졸업생 모두 따로 확인받지 않고 바로 온보딩으로 간다 */
+  login: () => `<div class="screen">
+    <div class="col bar-top"><button class="icon-btn back" data-go="splash" aria-label="이전">${I.back}</button><div class="progress"><div style="width:33.3%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
-      ${state.reverify ? `<div><h2 class="title">졸업생 확인을\n다시 요청해 주세요</h2><p class="lede">전에 입력한 정보를 넣어 두었어요. 고칠 곳을 고친 뒤 다시 확인해 주세요</p></div>`
-      : `<div><h2 class="title">국민대 ${alum ? '동문' : '학생'}이라면\n누구나 쓸 수 있어요</h2><p class="lede">${alum ? '편한 방법 하나로 한 번만 확인해 주세요' : '학교 메일로 한 번만 인증해 주세요'}</p></div>
-      <div class="field"><div class="seg" role="radiogroup" aria-label="재학생·졸업생">${seg('student', '재학생')}${seg('alumni', '졸업생')}</div>
-        <p class="label">${alum ? '참여했던 활동의 리뷰를 남기고 후배 질문에 답해요' : '휴학생·졸업예정자도 재학생이에요'}</p></div>`}
-      ${alum ? `<div class="verify-opts" role="radiogroup" aria-label="확인 방법">
-        ${opt('mail', '학교 메일로 확인', '메일을 아직 쓸 수 있다면 바로 끝나요')}
-        ${opt('roster', '학번으로 확인', '서류 없이 학부 졸업생 명단과 대조해요 · 1~2일')}
-        ${opt('cert', '졸업증명서로 확인', '사진 한 장을 올려요 · 1~2일')}
-      </div>` : ''}
-      ${body}</div></div>
-    <div class="col foot">${cta}</div></div>`;
-  },
+      <div><h2 class="title">자주 쓰는 이메일로\n시작해요</h2><p class="lede">메일로 받은 인증번호를 넣으면 로그인돼요. 비밀번호는 없어요</p></div>
+      ${mailFields()}</div></div>
+    <div class="col foot"><button class="cta" data-start ${state.mailVerified === true && state.roleChosen ? '' : 'disabled'}>다음</button></div></div>`,
 
   /* 졸업생 온보딩: 학적·졸업 시기 → 참여했던 활동. 학점·어학처럼 지원 자격용 항목은 묻지 않는다. 마치면 경험 나누기로 간다.
      여기서 고른 활동의 선배 목록에 '학과 학번 · 졸업' 정보로 보인다 */
@@ -2016,7 +2000,8 @@ const SCREENS = {
         </div></div>
       ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label><div id="recentWrap">${recentHtml()}</div>` : ''}
       <div class="home-body">
-        ${''/* 검색어가 있으면 맞춤 추천을 숨기고 검색 결과만 보여준다(입력 중에는 한글 조합이 끊기지 않게 숨김만 바꾼다) */}<div id="recWrap" ${state.query.trim() ? 'hidden' : ''}>${state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="recPrefs">수정</button></div>
+        ${''/* 검색어가 있으면 맞춤 추천을 숨기고 검색 결과만 보여준다(입력 중에는 한글 조합이 끊기지 않게 숨김만 바꾼다) */}<div id="recWrap" ${state.query.trim() ? 'hidden' : ''}>${!profileReady() ? recLockHtml()
+          : state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="recPrefs">수정</button></div>
           <div class="rec-stage"><div class="rec-strip">${recs.map(recCard).join('')}</div>
           ${recs.length > 1 ? `<button class="rec-nav prev" data-rec-nav="-1" aria-label="이전 추천">${I.back}</button><button class="rec-nav next" data-rec-nav="1" aria-label="다음 추천">${I.back}</button>` : ''}</div>
           ${recs.length > 1 ? `<div class="rec-foot"><div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div><span class="rec-count" aria-live="polite"><b>${state.recIdx + 1}</b> / ${recs.length}</span></div>` : ''}
@@ -2172,7 +2157,7 @@ const SCREENS = {
       <div>${l.map(r => rvCard(r)).join('')}</div>`
       : `<div class="empty">아직 리뷰가 없어요<br>이 프로그램에 참여했다면 첫 리뷰를 남겨 보세요</div>`}
     </div></div>
-    <div class="col foot"><button class="cta ${mine ? 'weak' : ''}" data-review-edit="${mine ? mine.id : ''}" ${alumLocked() ? 'disabled' : ''}>${mine ? '내 리뷰 수정하기' : '리뷰 쓰기'}</button></div></div>`;
+    <div class="col foot"><button class="cta ${mine ? 'weak' : ''}" data-review-edit="${mine ? mine.id : ''}">${mine ? '내 리뷰 수정하기' : '리뷰 쓰기'}</button></div></div>`;
   },
 
   review: () => {
@@ -2190,7 +2175,7 @@ const SCREENS = {
         ${r.tip ? `<div class="tip-box"><b>지원서·면접 준비 팁</b><p>${esc(r.tip)}</p></div>` : ''}
         <p class="rv-note" style="padding:0">${r.term} 기준 개인의 경험이에요. 올해 요건과 일정은 공지 원문에서 확인하세요.</p></div>
     </div></div>
-    ${r.mine ? `<div class="col foot" style="display:flex;gap:8px"><button class="cta weak" data-review-del="${r.id}" ${alumLocked() ? 'disabled' : ''}>삭제</button><button class="cta" data-review-edit="${r.id}" ${alumLocked() ? 'disabled' : ''}>수정</button></div>` : ''}</div>`;
+    ${r.mine ? `<div class="col foot" style="display:flex;gap:8px"><button class="cta weak" data-review-del="${r.id}">삭제</button><button class="cta" data-review-edit="${r.id}">수정</button></div>` : ''}</div>`;
   },
 
   reviewEdit: () => {
@@ -2218,20 +2203,17 @@ const SCREENS = {
     const root = state.role === 'alumni';
     const inReqs = requests.filter(r => r.dir === 'in'), waiting = seniorWaiting(), acts = myOpps();
     const answered = inReqs.filter(r => r.msgs.some(m => m.me)).length, thanks = inReqs.filter(r => r.thanked).length, written = reviews.filter(r => r.mine).length;
-    /* 졸업생 확인 전에는 수락·거절·답장·리뷰 쓰기를 흐리게 두고 누를 수 없게 한다 */
-    const lk = alumLocked() ? 'disabled' : '';
     const waitCard = r => { const o = byId(r.opp), q = [...r.msgs].reverse().find(m => !m.me);
       return `<div class="sn-wait"><button class="sn-wait-hit" data-qa="${r.id}"><span class="sn-wait-top"><b>${r.from.name}</b><small>${r.from.info}</small></span><span class="sn-wait-opp">${o.title}</span><span class="sn-wait-q">${q ? q.text : ''}</span></button>
-        ${r.status === 'pending' ? `<div class="req-btns"><button class="cta sm weak" data-decline="${r.id}" ${lk}>거절</button><button class="cta sm" data-accept="${r.id}" ${lk}>수락</button></div>` : `<button class="cta sm" data-qa="${r.id}" ${lk}>답장하기</button>`}</div>`; };
+        ${r.status === 'pending' ? `<div class="req-btns"><button class="cta sm weak" data-decline="${r.id}">거절</button><button class="cta sm" data-accept="${r.id}">수락</button></div>` : `<button class="cta sm" data-qa="${r.id}">답장하기</button>`}</div>`; };
     const actRow = o => { const mine = reviews.find(r => r.mine && r.opp === o.id);
       return `<div class="sn-act"><div class="sn-act-main"><b>${o.title}</b><small>${savedCount(o)}명이 담음 · 리뷰 ${reviewsOf(o.id).length}개</small></div>
-        ${mine ? `<button class="text-btn sn-act-btn" data-review="${mine.id}">내 리뷰 보기</button>` : `<button class="cta sm sn-act-btn" data-review-new="${o.id}" ${lk}>리뷰 쓰기</button>`}</div>`; };
+        ${mine ? `<button class="text-btn sn-act-btn" data-review="${mine.id}">내 리뷰 보기</button>` : `<button class="cta sm sn-act-btn" data-review-new="${o.id}">리뷰 쓰기</button>`}</div>`; };
     return `<div class="screen">
     ${root ? `<div class="col bar-top"><h2 style="margin:0;font-size:24px;font-weight:800">경험 나누기</h2><div class="bar-actions">
       <button class="icon-btn al-btn" data-go="alerts" aria-label="알림${newAlerts() ? ' (새 알림 있음)' : ''}">${I.bell}${newAlerts() ? '<i class="al-dot" aria-hidden="true"></i>' : ''}</button>
       <button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button></div></div>` : topbar('경험 나누기')}
     <div class="scroll"><div class="col detail">
-      ${alumLocked() ? `<div class="alum-note ${ALUM_STATUS[state.alumStatus][1]}"><p>${state.alumStatus === 'rejected' ? '졸업생 확인이 반려됐어요. 마이페이지에서 다시 요청하면 리뷰를 쓰고 후배와 대화할 수 있어요' : '졸업생 확인을 처리하고 있어요. 확인이 끝나면 리뷰를 쓰고 후배 질문에 답할 수 있어요'}</p></div>` : ''}
       <div class="sn-stats"><div><b>${written}</b><span>쓴 리뷰</span></div><div><b>${answered}</b><span>답한 질문</span></div><div><b>${thanks}</b><span>받은 '도움이 됐어요'</span></div></div>
       <div class="sn-rank">${myRankHtml(`<button class="mr-link" data-go="hot">경험 나눔 랭킹 보기${I.chev}</button>`)}</div>
       <h3 class="sn-h">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
@@ -2285,8 +2267,7 @@ const SCREENS = {
     const thanks = r.thanked ? `<p class="qa-day">${asker ? '도움이 됐다고 인사를 전했어요' : '후배가 도움이 됐다고 인사를 전했어요'}</p>`
       : asker && answered ? `<button class="qa-thanks" data-thanks>도움이 됐어요</button>` : '';
     /* 아래쪽: 대화 중이면 입력창, 받은 요청이면 수락·거절, 보낸 요청이면 기다리는 중이라는 안내 */
-    const foot = alumLocked() ? `<p class="qa-wait">${lockMsg()}</p>`
-      : open ? `<form class="ask" id="qaForm"><input id="qaInput" placeholder="메시지 입력" autocomplete="off"><button class="send" aria-label="보내기">${I.send}</button></form>`
+    const foot = open ? `<form class="ask" id="qaForm"><input id="qaInput" placeholder="메시지 입력" autocomplete="off"><button class="send" aria-label="보내기">${I.send}</button></form>`
       : !asker ? `<div class="req-btns"><button class="cta sm weak" data-decline="${r.id}">거절</button><button class="cta sm" data-accept="${r.id}">수락</button></div>`
       : r.status === 'pending' ? `<p class="qa-wait">선배가 수락하면 대화가 시작돼요</p>`
       : `<p class="qa-wait">선배가 요청을 받지 않았어요 ${o ? `<button class="text-btn" data-seniors-of="${r.opp}">다른 선배 보기</button>` : ''}</p>`;
@@ -2411,7 +2392,7 @@ const layerHtml = () => {
   if (state.layer === 'person') { const p = personOf(state.personId), r = requests.find(x => x.dir === 'out' && x.senior === p.senior);
     const acts = p.acts.map(byId).filter(Boolean);
     /* 졸업생은 먼저 대화를 요청하지 않으므로 이미 연결된 사람에게만 '대화하기'를 두고, 처리 중·반려면 그것도 잠근다 */
-    const cta = r && r.status === 'accepted' ? `<button class="cta" data-qa="${r.id}" ${alumLocked() ? 'disabled' : ''}>대화하기</button>`
+    const cta = r && r.status === 'accepted' ? `<button class="cta" data-qa="${r.id}">대화하기</button>`
       : state.role === 'alumni' ? '' : !r ? `<button class="cta" data-req="${p.senior}">대화 요청</button>` : `<button class="cta" disabled>${STATUS_LABEL[r.status]}</button>`;
     return `<div class="scrim" data-close></div><div class="sheet rp" role="dialog" aria-label="${p.name} 프로필"><span class="grip"></span>
       <div class="rp-head"><span class="pd-av">${p.name[0]}</span><div><b>${p.name}</b><small>${p.info} · ${p.role === 'alumni' ? '졸업생' : '재학생'}</small></div></div>
@@ -2581,10 +2562,8 @@ function saveInputs() {
   if ($('#credits')) state.credits = $('#credits').value;
   if ($('#income')) state.income = $('#income').value;
   if ($('#reqAsk')) state.reqAsk = $('#reqAsk').value;
-  if ($('#mailId')) state.mailId = $('#mailId').value.trim().replace(/@.*$/, '');
+  if ($('#mailId')) state.mailId = $('#mailId').value.trim();
   if ($('#mailCode')) state.mailCode = $('#mailCode').value.trim();
-  if ($('#alumName')) state.alumName = $('#alumName').value;
-  if ($('#alumNo')) state.alumNo = $('#alumNo').value;
   if ($('#alumGradYear')) state.alumGradYear = $('#alumGradYear').value;
   if ($('#alumGradTerm')) state.alumGradTerm = $('#alumGradTerm').value;
   if ($('#alumAdm')) state.admYear = $('#alumAdm').value;
@@ -2596,30 +2575,17 @@ document.addEventListener('click', e => {
   const ds = b.dataset;
   /* 알림함의 알림을 누르면 읽은 것으로 친다(이동은 아래 data-open·data-qa가 맡는다) */
   if (ds.alertKey && !state.alertsRead.includes(ds.alertKey)) state.alertsRead.push(ds.alertKey);
-  /* 시안: 카카오 로그인은 바로 성공한 것으로 보고 확인 화면으로 넘어간다 */
-  if ('login' in ds) return go('join');
+  if ('login' in ds) return go('login');
   /* 신분을 바꾸면 랭킹 탭도 그 신분으로 맞춘다. 졸업생은 재학생 기본값(입학년도)을 지우고 직접 고르게 한다 */
-  if (ds.role) { saveInputs(); state.role = ds.role; state.rankRole = ds.role; state.mailSent = false; state.mailCode = ''; if (ds.role === 'alumni' && !state.alumGradYear) state.admYear = ''; return render(); }
-  if (ds.alumVerify) { saveInputs(); state.alumVerify = ds.alumVerify; return render(); }
-  /* 시안: 파일 고르기 창 대신 고른 것으로 친다 */
-  if ('cert' in ds) { state.certFile = '졸업증명서.jpg'; return render(); }
-  if ('alumReq' in ds) { saveInputs();
-    if (state.alumVerify === 'roster' && (!state.alumName.trim() || !state.alumNo.trim() || !state.alumGradYear)) return toast('이름·학번·졸업연도를 모두 입력해 주세요');
-    if (state.alumVerify === 'cert' && !state.certFile) return toast('졸업증명서 사진을 올려 주세요');
-    state.alumStatus = 'pending'; if (state.reverify) { state.reverify = false; go('profile'); return toast('다시 확인을 요청했어요. 확인되면 알려 드릴게요'); }
-    go('oba1'); return toast('확인 요청을 보냈어요. 확인되면 알려 드릴게요'); }
-  if ('mailSend' in ds) { saveInputs(); if (!/^[a-z0-9._-]+$/i.test(state.mailId)) { $('#mailId')?.focus(); return toast('학교 메일 아이디를 입력해 주세요'); } state.mailSent = true; state.mailCode = ''; render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
-  if ('mailOk' in ds) { saveInputs(); if (!/^\d{6}$/.test(state.mailCode)) { $('#mailCode')?.focus(); return toast('인증번호 6자리를 입력해 주세요'); } if (state.role === 'alumni') state.alumStatus = 'done';
-    if (state.reverify) { state.reverify = false; go('profile'); return toast('졸업생 확인이 끝났어요'); }
-    return go(state.role === 'alumni' ? 'oba1' : 'ob1'); }
+  if (ds.role) { saveInputs(); state.role = ds.role; state.rankRole = ds.role; state.roleChosen = true; if (ds.role === 'alumni' && !state.alumGradYear) state.admYear = ''; return render(); }
+  /* 인증번호를 다시 받으면 이전 인증 결과는 지운다 */
+  if ('mailSend' in ds) { saveInputs(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.mailId)) { $('#mailId')?.focus(); return toast('이메일 주소를 확인해 주세요'); } Object.assign(state, { mailSent: true, mailCode: '', mailVerified: null }); render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
+  /* 로그인을 마치면 새 사용자로 보고 온보딩 없이 바로 메인(재학생은 홈, 졸업생은 경험 나누기)으로 간다.
+     학적·성적·관심은 비워 두고 마이페이지에서 채운다 */
+  if ('start' in ds) { Object.assign(state, { major: '', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', interests: [], purposes: [], filters: [] });
+    return go(state.role === 'alumni' ? 'senior' : 'home'); }
+  if ('mailOk' in ds) { saveInputs(); state.mailVerified = state.mailCode === DEMO_CODE; render(); if (!state.mailVerified) $('#mailCode')?.focus(); return; }
   if ('back' in ds) return back();
-  /* 반려 뒤 다시 요청: 메일 아이디·이름·학번·졸업연도는 그대로 두고, 메일 인증번호와 졸업증명서 사진은 새로 받는다 */
-  if ('reverify' in ds) { Object.assign(state, { reverify: true, mailSent: false, mailCode: '', certFile: '' }); return go('join'); }
-  if ('reverifyCancel' in ds) { state.reverify = false; return go('profile'); }
-  if ('alumStatusNext' in ds) { const order = ['pending', 'done', 'rejected']; state.alumStatus = order[(order.indexOf(state.alumStatus) + 1) % 3]; render();
-    if (state.alumStatus === 'done') return showPush('졸업생 확인이 끝났어요', '이제 리뷰를 쓰고 후배와 대화할 수 있어요', () => go('senior'));
-    return toast(state.alumStatus === 'rejected' ? '확인이 반려된 상태로 바꿨어요' : '처리 중인 상태로 바꿨어요'); }
-  if (alumLocked() && ['reviewEdit', 'reviewNew', 'accept', 'decline', 'req'].some(k => k in ds)) return toast(lockMsg());
   if (ds.pf) { saveInputs(); state.pfField = ds.pf; state.layer = 'pf'; return render(); }
   if (ds.step) { state.semesters = String(Math.max(0, Math.min(8, +state.semesters + +ds.step))); return render(); }
   if ('notifyAll' in ds) { state.notifyAll = !state.notifyAll; render(); return toast(state.notifyAll ? '마감 알림을 켰어요' : '마감 알림을 껐어요'); }
@@ -2710,7 +2676,7 @@ document.addEventListener('click', e => {
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'alumAdm' || e.target.id === 'alumGradYear') { saveInputs(); render(); return; } if (e.target.id !== 'sortSel') return; state.sort = e.target.value; $('#listCard').innerHTML = listCardHtml(); });
-document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); if (alumLocked()) return toast(lockMsg()); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
+document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
 document.addEventListener('input', e => {
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
   if (e.target.id === 'search') { state.query = e.target.value; $('#recWrap').hidden = !!state.query.trim(); $('#listCard').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').hidden = !state.query; if (!state.query) state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); return; }
