@@ -21,6 +21,7 @@ SKIPPED = {
 
 
 def test_48_boards_by_engine():
+    # 게시판을 더하거나 빼면 결정 기록을 쓰고(DEC-060) 이 숫자도 같이 고친다.
     boards = load_boards()
     assert len(boards) == 48
     assert Counter(b["engine"] for b in boards) == {"syworks": 10, "boardv2": 24, "kmucms": 12, "lincrise": 2}
@@ -32,17 +33,27 @@ def test_keys_unique_and_skipped_boards_absent():
     assert not SKIPPED & {b["list_url"] for b in boards}
 
 
-GOOD = "{key: a-1, name: 가, site: a.example, engine: boardv2, template: A, list_url: 'https://a.example/', enabled: true}"
+GOOD = (
+    "{key: a-1, name: 가, site: a.kookmin.ac.kr, engine: boardv2, template: A,"
+    " list_url: 'https://a.kookmin.ac.kr/', enabled: true}"
+)
 
 
 @pytest.mark.parametrize(
     "line",
     [
         GOOD.replace("template: A, ", ""),  # 칸이 빠짐
+        GOOD.replace("enabled: true", "enabled: true, enable: false"),  # 모르는 칸(오타)
         GOOD.replace("boardv2", "wordpress"),  # 모르는 엔진
+        GOOD.replace("template: A", "template: b"),  # 그 엔진에 없는 템플릿
+        GOOD.replace("template: A", "template: off"),  # YAML이 false로 읽음
         GOOD.replace("enabled: true", "enabled: 끔"),  # true/false가 아님
         GOOD.replace("key: a-1", "key: A 1"),  # 폴더 이름으로 못 씀
-        GOOD + "\n  - " + GOOD,  # key가 겹침
+        GOOD.replace("https://a.kookmin", "http://a.kookmin"),  # https가 아님
+        GOOD.replace("site: a.kookmin", "site: b.kookmin"),  # site와 주소 호스트가 다름
+        GOOD.replace("a.kookmin.ac.kr", "a.example"),  # 학교 밖 호스트
+        GOOD + "\n  - " + GOOD.replace("https://a.kookmin.ac.kr/", "https://a.kookmin.ac.kr/2"),  # key가 겹침
+        GOOD + "\n  - " + GOOD.replace("key: a-1", "key: a-2"),  # 주소가 겹침
     ],
 )
 def test_bad_board_raises(tmp_path, line):
