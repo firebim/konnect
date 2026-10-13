@@ -169,9 +169,9 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 /* 온보딩 */
 .ob-body{display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
 /* 한 화면에 묶음이 둘 이상일 때의 묶음 제목(선택 항목 화면의 성적·관심) */
-.ob-sec{margin:6px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
-.ob-sec small{display:block;margin-top:4px;font-size:14px;font-weight:400;color:var(--sub);word-break:keep-all}
-.ob-skip{flex:none;margin-left:12px;white-space:nowrap}
+/* 온보딩 건너뛰기: 진행 막대 오른쪽의 눈에 띄는 파란 알약 버튼 */
+.skip-btn{flex:none;margin-left:12px;padding:7px 16px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:14px;font-weight:800;letter-spacing:.06em;box-shadow:0 2px 8px rgba(0,79,159,.25)}
+.skip-btn:hover{background:var(--accent-press)}
 .ob-body .lede{word-break:keep-all}
 .progress{flex:1;height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-left:8px}
 .progress div{height:100%;background:var(--accent)}
@@ -185,6 +185,10 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .input{border:0;border-bottom:2px solid var(--line);padding:8px 0;font-size:22px;font-weight:700;background:transparent;width:100%;border-radius:0}
 .input:focus{outline:none;border-color:var(--accent)}
 .input-row{display:flex;align-items:baseline;gap:8px}
+/* 슬래시로 나눈 두 칸 한 줄(몇 학기 차 / 입학년도, 평균 학점 / 직전 학기 이수학점). 학기 칸만 좁게 */
+.sem-adm #semNow{flex:0 0 56px;min-width:0;text-align:center}
+.sem-adm #admYear,.pair-row .input{flex:1;min-width:0}
+.sem-adm .slash,.pair-row .slash{font-size:22px;color:var(--line);margin:0 4px}
 .unit{font-size:20px;color:var(--muted);font-weight:700;white-space:nowrap}
 select.input{appearance:none;cursor:pointer}
 .field.combo{position:relative}
@@ -197,7 +201,6 @@ select.input{appearance:none;cursor:pointer}
 
 /* 홈 */
 .bar-actions{display:flex;align-items:center;margin-right:-8px}
-.bar-actions .icon-btn[aria-pressed="true"]{color:var(--accent)}
 .bar-actions .icon-btn:disabled{cursor:default}
 /* 홈 상단 알림 버튼과 알림함 */
 .al-btn{position:relative}
@@ -292,7 +295,7 @@ button.al-row:hover{background:var(--fill)}
 .only-toggle[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
 .row-why{font-size:13px;color:var(--accent);font-weight:500;margin-top:4px;display:block}
 /* 최근 검색어 창: 돋보기를 눌러 검색칸이 비어 있을 때만 검색칸 아래에 뜬다 */
-.recent{margin-bottom:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.recent{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .recent-list{list-style:none;margin:0;padding:6px 0}
 .recent-list li{display:flex;align-items:center}
 .recent-pick{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 4px 10px 16px;font-size:15px;color:var(--text);text-align:left}
@@ -957,6 +960,13 @@ button.set-row:hover{background:var(--fill)}
 .sheet.still{animation:none}
 .grip{width:40px;height:4px;border-radius:2px;background:var(--line);align-self:center}
 .sheet h2{margin:0;font-size:20px;font-weight:800}
+/* 가입을 마치고 메인에 처음 들어올 때의 환영 팝업(가운데 카드)과 양옆에서 터지는 폭죽 */
+.welcome{position:fixed;left:50%;top:50%;z-index:9;width:min(100% - 48px, 340px);transform:translate(-50%,-50%);background:var(--surface);border-radius:24px;padding:28px 22px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;box-shadow:var(--shadow);animation:welcomePop .4s cubic-bezier(.2,.9,.3,1.2)}
+.welcome img{width:56px;height:56px;border-radius:16px}
+.welcome h2{margin:0;font-size:20px;font-weight:800;line-height:1.45;letter-spacing:-.02em;word-break:keep-all}
+@keyframes welcomePop{from{opacity:0;transform:translate(-50%,-50%) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:11}
+@media (prefers-reduced-motion: reduce){.welcome{animation:none}}
 .raw{background:var(--fill);border-radius:14px;padding:14px;font-size:13px;line-height:1.75;color:var(--sub);white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;margin:0}
 .push{position:fixed;top:max(10px, env(safe-area-inset-top));left:10px;right:10px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:14px 16px;box-shadow:var(--shadow);display:flex;gap:12px;z-index:10;animation:drop .35s cubic-bezier(.2,.9,.3,1.2)}
 @keyframes drop{from{transform:translateY(-130%)}to{transform:none}}
@@ -1037,8 +1047,8 @@ const state = {
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
-  filters: [], filtersApplied: false, selDay: null, calMonth: null, calAnimDir: null,
-  query: '', searchOpen: false, recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, rankRole: 'student', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  filters: [], scholars: [], selDay: null, calMonth: null, calAnimDir: null,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, hotAll: false, rankRole: 'student', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1068,13 +1078,6 @@ function majorListHtml(q) {
   const groups = DEPTS.map(([college, majors]) => [college, majors.filter(m => !query || m.includes(query) || college.includes(query))]).filter(([, majors]) => majors.length);
   if (!groups.length) return `<div class="combo-empty">검색 결과가 없어요</div>`;
   return groups.map(([college, majors]) => `<div class="combo-group"><span class="combo-group-label">${college}</span>${majors.map(m => `<button type="button" class="combo-item" data-major-pick="${m}">${m}</button>`).join('')}</div>`).join('');
-}
-/* ob1 화면에서만 학과 값에 따라 CTA를 즉시 갱신(전체 렌더 없이) — 포커스·콤보 목록 열림 상태를 유지하기 위함 */
-function updateObDeptCta(v) {
-  if (state.screen !== 'ob1' && state.screen !== 'oba1') return;
-  const major = ALL_MAJORS.includes(v), ok = major && (state.screen === 'ob1' || alumYearsOk());
-  const cta = $('#obDeptCta'); if (cta) cta.disabled = !ok;
-  const hint = $('#obDeptHint'); if (hint) { hint.hidden = ok; hint.textContent = major ? '입학년도와 졸업 시기를 골라 주세요' : '학과를 선택해 주세요'; }
 }
 
 const LANG_TYPES = ['TOEIC', 'TOEFL iBT', 'IELTS', 'TOEIC Speaking', 'OPIc'];
@@ -1328,7 +1331,11 @@ const ME = { name: '이준호', info: '경영정보학부 25학번' };
 const ALUM_ME = { name: '최지훈' };
 const alumName = () => ALUM_ME.name;
 /* 본인정보 입력 여부: 필수 학적(학과·이수 학기·입학년도)을 채워야 홈에 맞춤 추천을 보여준다 */
-const profileReady = () => !!state.major && state.semesters !== '' && !!state.admYear;
+const profileReady = () => !!state.major && state.semesters !== '' && admOk(state.admYear);
+/* 입학년도는 직접 입력한다: 네 자리이고 1990년부터 올해 사이여야 한다 */
+const admOk = v => /^\d{4}$/.test(v) && +v >= 1990 && +v <= TODAY.getFullYear();
+/* 재학생 온보딩의 '시작하기': 몇 학기 차와 입학년도가 있어야 누를 수 있다 */
+const obReady = () => state.semesters !== '' && admOk(state.admYear);
 /* 본인정보 입력 전 안내(맞춤 추천 자리와 '지원 가능' 목록에 같이 쓴다). 누르면 마이페이지로 간다 */
 const recLockHtml = () => '<button class="rec-lock" data-go="profile"><span>본인정보를 입력하면 추천 정보를 받을 수 있어요!</span></button>';
 const alumInfo = () => `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`;
@@ -1631,11 +1638,6 @@ function go(screen, opts = {}) {
   if (screen === 'qa') { const r = requests.find(x => x.id === state.qaId); if (r) r.unread = 0; }
   if (screen === 'alerts') { const keys = alerts().map(a => a.key); state.alertsSeen = [...new Set([...state.alertsSeen, ...keys])]; }
   if (screen === 'plan') { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); }
-  /* 온보딩 완료 후 홈 최초 진입 시에만 관심분야를 초기 필터로 반영. 그 뒤로는 사용자가 자유롭게 바꿀 수 있어야 하므로 재설정하지 않는다 */
-  if (screen === 'home' && !state.filtersApplied && state.screen === 'ob2') {
-    state.filters = state.interests.filter(x => CATS.includes(x));
-    state.filtersApplied = true;
-  }
   state.screen = screen; state.enter = true; state.layer = null; state.openChip = null;
   render();
   if (screen === 'qa') qaBottom();
@@ -1698,7 +1700,6 @@ const F = {
       <select class="input" id="gradYear">${[2026, 2027, 2028, 2029].map(y => `<option ${state.gradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <select class="input" id="gradTerm">${['2월', '8월'].map(t => `<option ${state.gradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div></div>` : ''}</div>`,
-  sem: () => `<div class="field"><label for="semesters">마친 학기${REQ}</label><div class="input-row"><select class="input" id="semesters">${[0,1,2,3,4,5,6,7,8].map(n => `<option ${state.semesters == n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">학기</span></div></div>`,
   major: () => `<div class="field combo"><label for="major">학과${REQ}</label><input class="input" id="major" autocomplete="off" placeholder="학과를 검색하세요" value="${state.major}"><div class="combo-list" id="majorList" hidden></div></div>`,
   gpa: () => `<div class="field"><label for="gpa">평균 학점 (선택)</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
   lang: () => `<div class="field"><span class="label">어학 성적 (선택)</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
@@ -1706,10 +1707,23 @@ const F = {
   topik: () => `<div class="field"><span class="label">한국어능력(TOPIK) (선택)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
   interests: (list = LOCAL_INTERESTS) => `<div class="field"><span class="label">관심 분야</span>${chips(list, state.interests, true, 'interests', list.map(c => (CAT_META[c] ? catEmo(c) : '') + c))}</div>`,
   purposes: () => `<div class="field"><span class="label">참여 목적</span>${chips(PURPOSES, state.purposes, true, 'purposes')}</div>`,
-  admYear: () => `<div class="field"><span class="label">입학년도${REQ}</span>${chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear')}</div>`,
-  credits: () => `<div class="field"><label for="credits">직전 학기 이수학점 (선택)</label><div class="input-row"><input class="input" id="credits" inputmode="numeric" placeholder="예: 18" value="${esc(state.credits)}"><span class="unit">학점</span></div></div>`,
-  income: () => `<div class="field"><label for="income">소득분위 (선택)</label><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div><p class="label">소득 기준이 있는 장학금을 가릴 때만 써요</p></div>`
+  admYear: () => `<div class="field"><label for="admYear">입학년도${REQ}</label><div class="input-row"><input class="input" id="admYear" inputmode="numeric" maxlength="4" placeholder="예: 2023" value="${esc(state.admYear)}"><span class="unit">년</span></div></div>`,
+  income: () => `<div class="field"><label for="income">소득분위 (선택)</label><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div><p class="label">소득 기준이 있는 장학금을 가릴 때만 써요</p></div>`,
+  /* 온보딩의 '몇 학기 차 / 입학년도'를 한 줄에 직접 입력한다. 학기는 1~8, 저장은 지금까지와 같이 마친 학기 수(semesters = 적은 학기 − 1)로 한다 */
+  semAdm: () => `<div class="field"><span class="label">몇 학기 차 / 입학년도${REQ}</span><div class="input-row sem-adm">
+      <input class="input" id="semNow" inputmode="numeric" maxlength="1" placeholder="예: 5" aria-label="몇 학기 차" value="${state.semesters === '' ? '' : +state.semesters + 1}"><span class="unit">학기</span>
+      <span class="slash" aria-hidden="true">/</span>
+      <input class="input" id="admYear" inputmode="numeric" maxlength="4" placeholder="예: 2023" aria-label="입학년도" value="${esc(state.admYear)}"><span class="unit">년</span></div>
+    <p class="label">휴학 중이면 돌아가서 다닐 학기를 적어 주세요</p></div>`,
+  /* 온보딩의 '평균 학점 / 직전 학기 이수학점'을 한 줄에. 사이 슬래시와 헷갈리지 않게 학점 단위는 '/ 4.5' 대신 '점'으로 쓰고 만점은 이름에 적는다 */
+  gpaCredits: () => `<div class="field"><span class="label">평균 학점(4.5 만점) / 직전 학기 이수학점 (선택)</span><div class="input-row pair-row">
+      <input class="input" id="gpa" inputmode="decimal" maxlength="4" placeholder="예: 3.8" aria-label="평균 학점" value="${esc(state.gpa)}"><span class="unit">점</span>
+      <span class="slash" aria-hidden="true">/</span>
+      <input class="input" id="credits" inputmode="numeric" maxlength="2" placeholder="예: 18" aria-label="직전 학기 이수학점" value="${esc(state.credits)}"><span class="unit">학점</span></div></div>`,
+  scholars: () => `<div class="field"><span class="label">기존 수혜 장학금 (선택)</span>${chips(SCHOLARS, state.scholars, true, 'scholars')}
+    <p class="label">받았거나 받고 있는 장학금을 모두 골라 주세요. 같이 받을 수 없는 장학금을 가릴 때 써요</p></div>`
 };
+const SCHOLARS = ['국가장학금', '교내 성적장학금', '교내 근로장학금', '외부 장학금'];
 
 const chipCls = r => r.status === 'pass' ? `match-chip--${r.tone}` : `match-chip--${r.status}`;
 const chipBtn = (oId, r) => `<button type="button" class="match-chip ${chipCls(r)}" data-chip-toggle="${oId}-${r.id}" aria-expanded="${state.openChip === `${oId}-${r.id}` ? 'true' : 'false'}">${r.label}<span class="mc-tip">${r.tip}</span></button>`;
@@ -1845,7 +1859,7 @@ const PF = {
   semesters: { title: '이수 학기', req: true, value: p => state.semesters === '' ? '' : `${p.sem}학기 · ${p.grade}학년`, note: '마친 학기 수예요. 학년은 여기서 계산돼요',
     body: () => `<div class="stepper"><button type="button" data-step="-1" aria-label="한 학기 줄이기" ${+state.semesters <= 0 ? 'disabled' : ''}>−</button><b>${state.semesters}<small>학기</small></b><button type="button" data-step="1" aria-label="한 학기 늘리기" ${+state.semesters >= 8 ? 'disabled' : ''}>+</button></div>` },
   admYear: { title: '입학년도', req: true, value: () => state.admYear ? `${state.admYear}학년도` : '', note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
-    body: () => chips(['2021', '2022', '2023', '2024', '2025', '2026'], state.admYear, false, 'admYear') },
+    body: () => F.admYear() },
   gpa: { title: '평균 학점', value: p => state.gpa.trim() ? `${p.gpa.toFixed(2)} / 4.5` : '', body: () => F.gpa() },
   credits: { title: '직전 학기 이수학점', value: () => state.credits.trim() ? `${state.credits}학점` : '', note: '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
     body: () => `<div class="field"><div class="input-row"><input class="input" id="credits" inputmode="numeric" placeholder="예: 18" value="${esc(state.credits)}"><span class="unit">학점</span></div></div>` },
@@ -1865,7 +1879,8 @@ PF.alumAdm = { title: '입학년도', req: true, value: () => state.admYear ? `$
 PF.grad = { title: '졸업 시기', req: true, value: () => state.alumGradYear ? `${state.alumGradYear}년 ${state.alumGradTerm}` : '',
   body: () => `<div class="field"><div class="input-row">${gradSelect()}
     <select class="input" id="alumGradTerm">${['2월', '8월'].map(t => `<option ${state.alumGradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>` };
-const PF_GROUPS = [['학적', ['nationality', 'major', 'status', 'semesters', 'admYear']], ['성적', ['gpa', 'credits', 'langs', 'topik']], ['장학', ['income']], ['관심', ['interests', 'purposes']]];
+PF.scholars = { title: '기존 수혜 장학금', value: () => state.scholars.join(', '), note: '같이 받을 수 없는 장학금을 가릴 때 써요. 다른 사람에게 보이지 않아요', body: () => F.scholars() };
+const PF_GROUPS = [['학적', ['nationality', 'major', 'status', 'semesters', 'admYear']], ['성적', ['gpa', 'credits', 'langs', 'topik']], ['장학', ['income', 'scholars']], ['관심', ['interests', 'purposes']]];
 /* 이 항목을 입력하면 판정이 가능해지는 프로그램 수(지금은 이 항목이 비어 '정보 입력 필요'인 프로그램) */
 const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c => c.field === key && c.missing && c.missing(p, o))).length; };
 
@@ -1930,7 +1945,7 @@ const pastPicker = () => {
 };
 
 const SCREENS = {
-  /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 필수 학적(ob1) → 선택 항목(ob2). 졸업생은 로그인 → 학적(oba1) → 참여 활동(oba2).
+  /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 온보딩 한 장(재학생 ob1, 졸업생 oba1) → 메인과 환영 인사.
      진행 막대는 로그인 화면부터 끝까지 이어진다 */
   /* 스플래시: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1초 뒤 로딩바 자리에 '이메일로 시작하기'가 떠오른다(카카오·학교 메일·학교 SSO 로그인은 쓰지 않음) */
   splash: () => `<div class="screen splash-screen">
@@ -1941,64 +1956,41 @@ const SCREENS = {
   /* 이메일 로그인: 자주 쓰는 이메일(학교 메일이 아니어도 됨)로 받은 인증번호를 넣으면 로그인된다. 비밀번호는 없다.
      인증되면 같은 화면에서 재학생·졸업생을 고른다. 재학생·졸업생 모두 따로 확인받지 않고 바로 온보딩으로 간다 */
   login: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="splash" aria-label="이전">${I.back}</button><div class="progress"><div style="width:33.3%"></div></div></div>
+    <div class="col bar-top"><button class="icon-btn back" data-go="splash" aria-label="이전">${I.back}</button><div class="progress"><div style="width:50%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
       <div><h2 class="title">자주 쓰는 이메일로\n시작해요</h2><p class="lede">메일로 받은 인증번호를 넣으면 로그인돼요. 비밀번호는 없어요</p></div>
       ${mailFields()}</div></div>
     <div class="col foot"><button class="cta" data-start ${state.mailVerified === true && state.roleChosen ? '' : 'disabled'}>다음</button></div></div>`,
 
-  /* 졸업생 온보딩: 학적·졸업 시기 → 참여했던 활동. 학점·어학처럼 지원 자격용 항목은 묻지 않는다. 마치면 경험 나누기로 간다.
-     여기서 고른 활동의 선배 목록에 '학과 학번 · 졸업' 정보로 보인다 */
+  /* 졸업생 온보딩: 입학년도와 졸업년도만 묻는다. 마치면 경험 나누기로 가서 환영 인사를 띄운다 */
   oba1: () => `<div class="screen">
-    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:66.6%"></div></div></div>
+    <div class="col bar-top"><button class="icon-btn back" data-go="login" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
       <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">후배에게 '경영정보학부 22학번'처럼 보여요</p></div>
-      ${F.major()}
       <div class="field"><label for="alumAdm">입학년도${REQ}</label><div class="input-row">${admSelect()}<span class="unit">년</span></div></div>
-      <div class="field"><span class="label">졸업 시기${REQ}</span><div class="input-row">${gradSelect()}
-        <select class="input" id="alumGradTerm">${['2월', '8월'].map(t => `<option ${state.alumGradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div></div></div>
-    <div class="col foot"><button class="cta" id="obDeptCta" data-go="oba2" ${ALL_MAJORS.includes(state.major) && alumYearsOk() ? '' : 'disabled'}>다음</button><p class="label" id="obDeptHint" style="text-align:center;margin:8px 0 0" ${ALL_MAJORS.includes(state.major) && alumYearsOk() ? 'hidden' : ''}>${ALL_MAJORS.includes(state.major) ? '입학년도와 졸업 시기를 골라 주세요' : '학과를 선택해 주세요'}</p></div></div>`,
+      <div class="field"><label for="alumGradYear">졸업년도${REQ}</label><div class="input-row">${gradSelect()}<span class="unit">년</span></div></div></div></div>
+    <div class="col foot"><button class="cta" data-ob-done ${alumYearsOk() ? '' : 'disabled'}>시작하기</button></div></div>`,
 
-  oba2: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="oba1" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">참여했던 활동을\n골라 주세요</h2><p class="lede">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 나중에 골라도 돼요</p></div>
-      ${pastPicker()}</div></div>
-    <div class="col foot"><button class="cta" data-go="senior">${state.pastOpps.length ? `${state.pastOpps.length}개 활동으로 시작하기` : '나중에 고를게요'}</button></div></div>`,
-
-  /* 재학생 온보딩: 필수 학적(ob1) → 선택 항목(ob2). 신분(내국인·유학생)은 다른 필수 항목과 같이 첫 항목으로 묻는다.
-     성적과 관심은 한 장에 모으고 통째로 건너뛸 수 있다(비운 항목은 홈과 내 정보에서 다시 안내한다). 유학생은 어학 대신 TOPIK을 묻는다 */
+  /* 재학생 온보딩: 한 장에 학적(몇 학기 차·학사 상태·입학년도)과 지원 자격용 항목(학점·직전 학기 이수학점·어학·소득분위·기존 수혜 장학금)을 묻는다.
+     필수는 몇 학기 차와 입학년도(학사 상태는 '재학'이 기본). 나중에 할게요로 건너뛰면 홈에서 본인정보 입력 안내가 뜬다 */
   ob1: () => `<div class="screen">
-    <div class="col bar-top"><span style="width:40px"></span><div class="progress"><div style="width:66.6%"></div></div></div>
+    <div class="col bar-top"><button class="icon-btn back" data-go="login" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div><button class="skip-btn" data-ob-done>SKIP</button></div>
     <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">${state.isIntl ? '유학생 지원 자격에 맞춰 안내해 드려요' : '공지마다 다른 지원 자격을 대신 따져 드려요'}</p></div>
-      <div class="field"><span class="label">신분${REQ}</span>${chips(['내국인', '유학생'], state.isIntl ? '유학생' : '내국인', false, 'nationality')}</div>
-      ${F.status()}${F.sem()}${F.major()}${F.admYear()}</div></div>
-    <div class="col foot"><button class="cta" id="obDeptCta" data-go="ob2" ${ALL_MAJORS.includes(state.major) ? '' : 'disabled'}>다음</button><p class="label" id="obDeptHint" style="text-align:center;margin:8px 0 0" ${ALL_MAJORS.includes(state.major) ? 'hidden' : ''}>학과를 선택해 주세요</p></div></div>`,
-
-  ob2: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="ob1" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div><button class="text-btn ob-skip" data-go="home">나중에 할게요</button></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">더 알려 주면\n더 정확해져요</h2><p class="lede">모두 선택이에요. 비워 두어도 내 정보에서 언제든 채울 수 있어요</p></div>
-      <h3 class="ob-sec">성적<small>지원 자격을 따질 때만 쓰고, 다른 사람에게 보이지 않아요</small></h3>
-      ${F.gpa()}${F.credits()}${state.isIntl ? F.topik() : F.lang()}${F.income()}
-      <h3 class="ob-sec">관심<small>맞춤 추천에만 쓰고, 언제든 바꿀 수 있어요</small></h3>
-      ${F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS)}${F.purposes()}</div></div>
-    <div class="col foot"><button class="cta" data-go="home">내 프로그램 찾기</button></div></div>`,
+      <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">공지마다 다른 지원 자격을 대신 따져 드려요. 성적·장학 정보는 다른 사람에게 보이지 않아요</p></div>
+      ${F.status()}${F.semAdm()}${F.gpaCredits()}${F.lang()}${F.income()}${F.scholars()}</div></div>
+    <div class="col foot"><button class="cta" id="obDone" data-ob-done ${obReady() ? '' : 'disabled'}>시작하기</button></div></div>`,
 
   home: () => {
     const ok = catFilter(okOpps()), todo = homeTasks(), recs = recommended();
-    const searching = state.searchOpen || !!state.query, left = todo.filter(x => !x.t.done).length;
+    const left = todo.filter(x => !x.t.done).length;
     /* 폰 한 화면에 들어오도록: 검색·새로고침은 상단 아이콘으로, 오늘 할 일은 한 줄씩, 맞춤 추천은 옆으로 넘기는 카드로 둔다 */
     return `<div class="screen grey">
     <div class="scroll"><div class="col">
       <div class="bar-top">${wordmark()}
         <div class="bar-actions">
-          <button class="icon-btn" data-search-toggle aria-label="검색" aria-pressed="${searching}">${I.search}</button>
           <button class="icon-btn al-btn" data-go="alerts" aria-label="알림${newAlerts() ? ' (새 알림 있음)' : ''}">${I.bell}${newAlerts() ? '<i class="al-dot" aria-hidden="true"></i>' : ''}</button>
           <button class="icon-btn" data-go="profile" aria-label="내 정보">${I.user}</button>
         </div></div>
-      ${searching ? `<label class="search" style="margin-bottom:12px">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label><div id="recentWrap">${recentHtml()}</div>` : ''}
       <div class="home-body">
         ${''/* 검색어가 있으면 맞춤 추천을 숨기고 검색 결과만 보여준다(입력 중에는 한글 조합이 끊기지 않게 숨김만 바꾼다) */}<div id="recWrap" ${state.query.trim() ? 'hidden' : ''}>${!profileReady() ? recLockHtml()
           : state.interests.length || state.purposes.length ? (recs.length ? `<section class="rec"><div class="list-head"><h2 class="sec-title">맞춤 추천</h2><button class="text-btn" style="padding:0" data-pf="recPrefs">수정</button></div>
@@ -2006,6 +1998,7 @@ const SCREENS = {
           ${recs.length > 1 ? `<button class="rec-nav prev" data-rec-nav="-1" aria-label="이전 추천">${I.back}</button><button class="rec-nav next" data-rec-nav="1" aria-label="다음 추천">${I.back}</button>` : ''}</div>
           ${recs.length > 1 ? `<div class="rec-foot"><div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div><span class="rec-count" aria-live="polite"><b>${state.recIdx + 1}</b> / ${recs.length}</span></div>` : ''}
         </section>` : '') : `<button class="card rec-hint" data-pf="recPrefs"><span>관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요</span>${I.chev}</button>`}</div>
+        ${''/* 검색창은 맞춤 추천과 목록 탭·카테고리 사이에 늘 둔다. 누르면 아래에 최근 검색어 창이 열린다 */}<div><label class="search">${I.search}<input id="search" type="search" placeholder="프로그램 이름, 부서로 검색" autocomplete="off" value="${esc(state.query)}"><button type="button" class="icon-btn" id="searchClear" data-search-clear aria-label="검색어 지우기" ${state.query ? '' : 'hidden'}>${I.x}</button></label><div id="recentWrap">${recentHtml()}</div></div>
         <div class="fbar" id="fbar">${fbarHtml()}</div>
         <section class="card list" id="listCard">${listCardHtml()}</section>
       </div>
@@ -2367,6 +2360,8 @@ const calPopHtml = () => {
   return `<div class="scrim blur" data-close></div><div class="cal-pop ${enter}" role="dialog" aria-label="일정">${head}${main}${foot}</div>`;
 };
 const layerHtml = () => {
+  /* 가입 직후 환영 인사: 재학생은 '학우님', 졸업생은 '선배님' */
+  if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="welcome" role="dialog" aria-label="환영 인사"><img src="${LOGO_ICON_SRC}" alt=""><h2>국민대학교 경영정보학부<br>${state.role === 'alumni' ? '선배님' : '학우님'} 환영합니다!</h2><button class="cta" data-close>시작하기</button></div>`;
   if (state.layer === 'addPast') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여한 활동 추가"><span class="grip"></span><h2>참여했던 활동</h2><p class="label">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 리뷰를 쓰거나 질문을 받은 활동은 저절로 들어가요</p>${pastPicker()}<button class="cta" data-close>완료</button></div>`;
   if (state.layer === 'calDay' || state.layer === 'calAll') return calPopHtml();
   /* 프로그램 상세에서 담은 직후: 마감 알림을 받을지 한 번 묻는다. 바깥을 눌러 닫으면 내 정보의 알림 설정을 따른다 */
@@ -2463,6 +2458,30 @@ document.addEventListener('scroll', e => {
   recDots();
 }, true);
 
+/* 폭죽: 화면 왼쪽·오른쪽 아래에서 가운데 위쪽으로 색종이를 쏘아 올리고, 중력으로 떨어지며 약 3초 뒤 사라진다.
+   움직임 줄이기 설정에서는 터뜨리지 않는다 */
+function fireConfetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas'); cv.className = 'confetti'; document.body.appendChild(cv);
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight, ctx = cv.getContext('2d');
+  cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
+  const colors = ['#004F9F', '#FFCE44', '#F9C3D7', '#B3D3F7', '#B4DEB6', '#FFC9A8', '#D5C8F2'];
+  const parts = [];
+  [[0, 1], [W, -1]].forEach(([x0, dir]) => { for (let i = 0; i < 70; i++) {
+    const a = (50 + Math.random() * 30) * Math.PI / 180, v = 9 + Math.random() * 9;
+    parts.push({ x: x0, y: H * .75, vx: dir * Math.cos(a) * v, vy: -Math.sin(a) * v, r: Math.random() * 6, vr: (Math.random() - .5) * .3,
+      w: 6 + Math.random() * 6, h: 4 + Math.random() * 4, c: colors[i % colors.length] });
+  } });
+  const start = performance.now();
+  (function frame(now) {
+    const t = now - start; ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - 2200) / 800);
+    parts.forEach(p => { p.vy += .25; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); });
+    if (t < 3000) requestAnimationFrame(frame); else cv.remove();
+  })(start);
+}
+
 /* ── 알림·토스트 ── */
 let tt;
 function toast(msg) { $('.toast')?.remove(); const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg; document.body.appendChild(el); clearTimeout(tt); tt = setTimeout(() => el.remove(), 1800); }
@@ -2553,11 +2572,12 @@ function seniorReply(r) {
 
 /* ── 이벤트 ── */
 function saveInputs() {
-  if ($('#semesters')) state.semesters = $('#semesters').value;
   if ($('#major')) { const v = $('#major').value; if (ALL_MAJORS.includes(v)) state.major = v; }
   if ($('#gpa')) state.gpa = $('#gpa').value;
   document.querySelectorAll('[data-lang-score]').forEach(el => { state.langs[el.dataset.langScore] = el.value; });
   if ($('#gradYear')) state.gradYear = $('#gradYear').value;
+  if ($('#admYear')) state.admYear = $('#admYear').value.trim();
+  if ($('#semNow')) { const n = $('#semNow').value.trim(); state.semesters = /^[1-8]$/.test(n) ? String(n - 1) : ''; }
   if ($('#gradTerm')) state.gradTerm = $('#gradTerm').value;
   if ($('#credits')) state.credits = $('#credits').value;
   if ($('#income')) state.income = $('#income').value;
@@ -2580,10 +2600,12 @@ document.addEventListener('click', e => {
   if (ds.role) { saveInputs(); state.role = ds.role; state.rankRole = ds.role; state.roleChosen = true; if (ds.role === 'alumni' && !state.alumGradYear) state.admYear = ''; return render(); }
   /* 인증번호를 다시 받으면 이전 인증 결과는 지운다 */
   if ('mailSend' in ds) { saveInputs(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.mailId)) { $('#mailId')?.focus(); return toast('이메일 주소를 확인해 주세요'); } Object.assign(state, { mailSent: true, mailCode: '', mailVerified: null }); render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
-  /* 로그인을 마치면 새 사용자로 보고 온보딩 없이 바로 메인(재학생은 홈, 졸업생은 경험 나누기)으로 간다.
-     학적·성적·관심은 비워 두고 마이페이지에서 채운다 */
-  if ('start' in ds) { Object.assign(state, { major: '', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', interests: [], purposes: [], filters: [] });
-    return go(state.role === 'alumni' ? 'senior' : 'home'); }
+  /* 로그인을 마치면 새 사용자로 보고 학적·성적·관심을 비운 뒤 온보딩(재학생 ob1, 졸업생 oba1)으로 간다.
+     경영정보학부 학생만 쓰는 서비스라 학과는 미리 채운다 */
+  if ('start' in ds) { Object.assign(state, { major: '경영정보학부', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', scholars: [], interests: [], purposes: [], filters: [] });
+    return go(state.role === 'alumni' ? 'oba1' : 'ob1'); }
+  /* 온보딩을 마치거나 건너뛰면 메인(재학생은 홈, 졸업생은 경험 나누기)으로 가서 환영 인사와 폭죽을 띄운다 */
+  if ('obDone' in ds) { saveInputs(); go(state.role === 'alumni' ? 'senior' : 'home'); state.layer = 'welcome'; render(); return fireConfetti(); }
   if ('mailOk' in ds) { saveInputs(); state.mailVerified = state.mailCode === DEMO_CODE; render(); if (!state.mailVerified) $('#mailCode')?.focus(); return; }
   if ('back' in ds) return back();
   if (ds.pf) { saveInputs(); state.pfField = ds.pf; state.layer = 'pf'; return render(); }
@@ -2630,7 +2652,7 @@ document.addEventListener('click', e => {
     else if (ds.chip === 'topik') state.topik = ds.val;
     else if (ds.chip === 'nationality') switchNationality(ds.val === '유학생');
     else if (ds.chip === 'interests') state.interests = state.interests.includes(ds.val) ? state.interests.filter(x => x !== ds.val) : [...state.interests, ds.val];
-    else if (ds.chip === 'admYear') state.admYear = ds.val;
+    else if (ds.chip === 'scholars') state.scholars = state.scholars.includes(ds.val) ? state.scholars.filter(x => x !== ds.val) : [...state.scholars, ds.val];
     else if (ds.chip === 'pastOpps') state.pastOpps = state.pastOpps.includes(ds.val) ? state.pastOpps.filter(x => x !== ds.val) : [...state.pastOpps, ds.val];
     else if (ds.chip === 'purposes') state.purposes = state.purposes.includes(ds.val) ? state.purposes.filter(x => x !== ds.val) : [...state.purposes, ds.val];
     else if (ds.chip === 'rvScore') state.draft.score = +ds.val;
@@ -2644,7 +2666,6 @@ document.addEventListener('click', e => {
     const inp = $('#major'); if (inp) inp.value = ds.majorPick;
     state.major = ds.majorPick;
     const list = $('#majorList'); if (list) list.hidden = true;
-    updateObDeptCta(ds.majorPick);
     return;
   }
   if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; return render(); }
@@ -2655,8 +2676,7 @@ document.addEventListener('click', e => {
 
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
-  if ('searchToggle' in ds) { const open = !(state.searchOpen || state.query); state.searchOpen = open; state.recentOpen = open; if (!open) state.query = ''; render(); if (open) $('#search')?.focus(); return; }
-  if ('searchClear' in ds) { state.query = ''; state.searchOpen = true; state.recentOpen = true; render(); $('#search')?.focus(); return; }
+  if ('searchClear' in ds) { state.query = ''; state.recentOpen = true; render(); $('#search')?.focus(); return; }
   if (ds.recNav) return recStep(+ds.recNav);
   if (ds.recentPick) { state.query = state.recentQ[+ds.recentPick]; saveRecent(state.query); state.recentOpen = false; return render(); }
   if (ds.recentDel) { state.recentQ.splice(+ds.recentDel, 1); $('#recentWrap').innerHTML = recentHtml(); return; }
@@ -2679,9 +2699,11 @@ document.addEventListener('change', e => { if (e.target.id === 'alumAdm' || e.ta
 document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
 document.addEventListener('input', e => {
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
+  /* 온보딩의 몇 학기 차·입학년도: 입력하는 대로 '시작하기'를 켜고 끈다(화면을 다시 그리지 않아 입력이 끊기지 않음) */
+  if (e.target.id === 'semNow' || e.target.id === 'admYear') { saveInputs(); const b = $('#obDone'); if (b) b.disabled = !obReady(); return; }
   if (e.target.id === 'search') { state.query = e.target.value; $('#recWrap').hidden = !!state.query.trim(); $('#listCard').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').hidden = !state.query; if (!state.query) state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); return; }
   if (state.screen === 'reviewEdit') { saveInputs(); const b = $('#rvSubmit'); if (b) b.disabled = !draftOk(); return; }
-  if (e.target.id === 'major') { const list = $('#majorList'); if (list) { list.innerHTML = majorListHtml(e.target.value); list.hidden = false; } updateObDeptCta(e.target.value); }
+  if (e.target.id === 'major') { const list = $('#majorList'); if (list) { list.innerHTML = majorListHtml(e.target.value); list.hidden = false; } }
 });
 /* 검색칸을 다시 누르면 닫았던 최근 검색어 창을 다시 연다 */
 document.addEventListener('focusin', e => { if (e.target.id === 'search' && !state.recentOpen && !state.query) { state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); } });
@@ -2691,6 +2713,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && state.layer) { state.layer = null; render(); }
   /* 한글 조합 중의 Enter는 글자 확정이므로 저장하지 않는다 */
   if (e.target.id === 'search' && e.key === 'Enter' && !e.isComposing) { saveRecent(state.query); e.target.blur(); }
+  /* 로그인: 이메일 칸에서 Enter는 '인증번호 받기', 인증번호 칸에서 Enter는 '확인'을 누른 것과 같다 */
+  if (e.key === 'Enter' && !e.isComposing && (e.target.id === 'mailId' || e.target.id === 'mailCode')) {
+    e.preventDefault(); $(e.target.id === 'mailId' ? '[data-mail-send]' : '[data-mail-ok]')?.click(); }
   if (state.layer === 'calDay' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) calSlide(e.key === 'ArrowRight' ? 1 : -1);
 });
 /* 날짜 창 넘기기: 가로로 8px 넘게 움직이면 끌기로 보고 카드 줄을 손가락을 따라 옮긴다. 카드 폭의 20%를 넘기고 놓으면
