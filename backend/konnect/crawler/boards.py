@@ -7,7 +7,8 @@ from urllib.parse import urlsplit
 import yaml
 
 BOARDS_YAML = Path(__file__).with_name("boards.yaml")
-FIELDS = ("key", "name", "site", "engine", "template", "list_url", "enabled")
+TEXT_FIELDS = ("key", "name", "site", "engine", "template", "list_url")
+FIELDS = (*TEXT_FIELDS, "enabled")
 # 엔진마다 쓸 수 있는 템플릿 값(boards.yaml 머리말)
 TEMPLATES = {
     "syworks": {"syworks", "specbbs"},
@@ -25,11 +26,15 @@ def load_boards(path=BOARDS_YAML):
         name = b.get("key", b)
         # 사람이 고치는 파일이라 오타를 조용히 넘기지 않는다(예: `enable: false`는 끈 것이 아니다).
         if set(b) != set(FIELDS):
-            raise ValueError(f"boards.yaml {name}: 빠진 칸 {set(FIELDS) - set(b)}, 모르는 칸 {set(b) - set(FIELDS)}")
-        # YAML은 `off`·`no`를 false로 읽으므로 글자 칸은 글자인지 본다. enabled는 true/false만 받는다.
-        if not all(isinstance(b[f], str) and b[f].strip() for f in FIELDS[:-1]) or not isinstance(b["enabled"], bool):
-            raise ValueError(f"boards.yaml {name}: 빈 칸이 있거나 enabled가 true/false가 아니다")
-        if not re.fullmatch(r"[a-z0-9-]+", b["key"]):
+            raise ValueError(
+                f"boards.yaml {name}: 빠진 칸 {sorted(set(FIELDS) - set(b))}, 모르는 칸 {sorted(set(b) - set(FIELDS))}"
+            )
+        # YAML은 `off`·`no`를 false로 읽으므로 글자 칸은 글자인지 본다. 앞뒤 공백도 받지 않는다.
+        if not all(isinstance(b[f], str) and b[f] and b[f] == b[f].strip() for f in TEXT_FIELDS):
+            raise ValueError(f"boards.yaml {name}: 빈 칸이나 앞뒤 공백이 있다")
+        if not isinstance(b["enabled"], bool):
+            raise ValueError(f"boards.yaml {name}: enabled는 true나 false여야 한다")
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", b["key"]):
             raise ValueError(f"boards.yaml {name}: key는 영어 소문자·숫자·하이픈만 쓴다(폴더 이름이 된다)")
         if b["template"] not in TEMPLATES.get(b["engine"], ()):
             raise ValueError(f"boards.yaml {name}: 모르는 엔진이나 템플릿 {b['engine']}/{b['template']}")

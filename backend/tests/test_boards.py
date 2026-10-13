@@ -40,26 +40,28 @@ GOOD = (
 
 
 @pytest.mark.parametrize(
-    "line",
+    "line, reason",
     [
-        GOOD.replace("template: A, ", ""),  # 칸이 빠짐
-        GOOD.replace("enabled: true", "enabled: true, enable: false"),  # 모르는 칸(오타)
-        GOOD.replace("boardv2", "wordpress"),  # 모르는 엔진
-        GOOD.replace("template: A", "template: b"),  # 그 엔진에 없는 템플릿
-        GOOD.replace("template: A", "template: off"),  # YAML이 false로 읽음
-        GOOD.replace("enabled: true", "enabled: 끔"),  # true/false가 아님
-        GOOD.replace("key: a-1", "key: A 1"),  # 폴더 이름으로 못 씀
-        GOOD.replace("https://a.kookmin", "http://a.kookmin"),  # https가 아님
-        GOOD.replace("site: a.kookmin", "site: b.kookmin"),  # site와 주소 호스트가 다름
-        GOOD.replace("a.kookmin.ac.kr", "a.example"),  # 학교 밖 호스트
-        GOOD + "\n  - " + GOOD.replace("https://a.kookmin.ac.kr/", "https://a.kookmin.ac.kr/2"),  # key가 겹침
-        GOOD + "\n  - " + GOOD.replace("key: a-1", "key: a-2"),  # 주소가 겹침
+        (GOOD.replace("template: A, ", ""), "빠진 칸 \\['template'\\]"),
+        (GOOD.replace("enabled: true", "enabled: true, enable: false"), "모르는 칸 \\['enable'\\]"),  # 오타
+        (GOOD.replace("boardv2", "wordpress"), "모르는 엔진"),
+        (GOOD.replace("template: A", "template: b"), "템플릿"),  # 그 엔진에 없는 템플릿
+        (GOOD.replace("template: A", "template: off"), "빈 칸"),  # YAML이 false로 읽음
+        (GOOD.replace("name: 가", "name: ' 가'"), "앞뒤 공백"),
+        (GOOD.replace("enabled: true", "enabled: 끔"), "true나 false"),
+        (GOOD.replace("key: a-1", "key: A 1"), "key는"),  # 폴더 이름으로 못 씀
+        (GOOD.replace("key: a-1", "key: '-'"), "key는"),
+        (GOOD.replace("https://a.kookmin", "http://a.kookmin"), "https"),
+        (GOOD.replace("site: a.kookmin", "site: b.kookmin"), "https"),  # site와 주소 호스트가 다름
+        (GOOD.replace("a.kookmin.ac.kr", "a.example"), "https"),  # 학교 밖 호스트
+        (GOOD + "\n  - " + GOOD.replace("https://a.kookmin.ac.kr/", "https://a.kookmin.ac.kr/2"), "겹친다"),  # key
+        (GOOD + "\n  - " + GOOD.replace("key: a-1", "key: a-2"), "겹친다"),  # 주소
     ],
 )
-def test_bad_board_raises(tmp_path, line):
+def test_bad_board_raises(tmp_path, line, reason):
     path = tmp_path / "boards.yaml"
     path.write_text(f"boards:\n  - {line}\n", encoding="utf-8")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=reason):
         load_boards(path)
 
 
