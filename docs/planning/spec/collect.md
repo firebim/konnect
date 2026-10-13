@@ -56,7 +56,7 @@
   - `name`(한국어 이름), `site`, `engine`, `template`(상세 템플릿), `list_url`, `enabled`
   - `category_codes`: 게시판 분류 코드 → 카테고리 표(6-5절)
   - 엔진마다 `files`(포스터·첨부 받기 켜짐 여부). 고지에 반대가 오면 이 칸으로 끈다(11절).
-  - 처음 값은 `docs/recon/board-volume.csv`에서 상태가 "원본"인 게시판에서 위 10개를 빼서 만든다.
+  - 처음 값은 `docs/recon/board-volume.csv`에서 상태가 "원본"(48개)이거나 "갱신 중단"(10개)인 58개에서 위 10개를 빼서 만든다. "원본"만 고르면 갱신 중단 게시판(본교 시스템, linc/rise 등)이 빠져 38개가 된다.
 
 ## 4. 수집(E)
 
