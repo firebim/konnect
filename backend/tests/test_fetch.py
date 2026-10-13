@@ -209,15 +209,60 @@ def test_429_stops_all_for_the_day_and_clears_next_day():
         sent.append(request.url.host + request.url.path)
         return httpx.Response(429 if request.url.host == "a.example" else 200, text="")
 
-    day = lambda: date(2026, 10, 14)
+    day = [date(2026, 10, 14)]
+    f = make_fetcher(handler, today=lambda: day[0])
     with pytest.raises(StopCrawl):
-        make_fetcher(handler, today=day).get("https://a.example/notice")  # robots.txt 요청이 429
+        f.get("https://a.example/notice")  # robots.txt 요청이 429
     with pytest.raises(StopCrawl):
-        make_fetcher(handler, today=day).get("https://b.example/notice")  # 같은 날 다음 실행, 다른 호스트
+        make_fetcher(handler, today=lambda: day[0]).get("https://b.example/notice")  # 같은 날 다음 실행
     assert sent == ["a.example/robots.txt"]
 
-    make_fetcher(handler, today=lambda: date(2026, 10, 15)).get("https://b.example/notice")
+    day[0] = date(2026, 10, 15)
+    with pytest.raises(StopCrawl):
+        f.get("https://b.example/notice")  # 멈춘 실행은 자정이 지나도 다시 요청하지 않는다
+    make_fetcher(handler, today=lambda: day[0]).get("https://b.example/notice")  # 다음 날 실행은 풀린다
     assert sent[1:] == ["b.example/robots.txt", "b.example/notice"]
+
+
+def test_stops_even_if_state_file_cannot_be_written():
+    Path("state").write_text("")  # state가 폴더가 아니라 파일이라 상태 파일을 쓸 수 없다.
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.host)
+        return httpx.Response(429 if request.url.host == "a.example" else 200, text="")
+
+    f = make_fetcher(handler)
+    with pytest.raises(StopCrawl):
+        f.get("https://a.example/notice")
+    with pytest.raises(StopCrawl):
+        f.get("https://b.example/notice")
+    assert sent == ["a.example"]
+
+
+def test_three_403_hosts_stop_all_until_state_file_is_removed():
+    # 정찰 규칙: 403 호스트가 여럿이면 학교가 IP를 막았을 수 있어 전체를 멈춘다(docs/recon/REPORT.md 90줄).
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.host)
+        return httpx.Response(403)
+
+    f = make_fetcher(handler)
+    for host in ("a", "b"):
+        with pytest.raises(SkipHost):
+            f.get(f"https://{host}.example/notice")
+    for host in ("c", "d"):
+        with pytest.raises(StopCrawl):
+            f.get(f"https://{host}.example/notice")
+    with pytest.raises(StopCrawl):
+        make_fetcher(handler).get("https://e.example/notice")  # 다음 실행도 멈춘다
+    assert sent == ["a.example", "b.example", "c.example"]
+
+    Path("state/stop-many-403.txt").unlink()
+    with pytest.raises(SkipHost):
+        make_fetcher(handler).get("https://e.example/notice")
+    assert sent[-1] == "e.example"
 
 
 def test_403_stops_only_that_host_until_state_file_is_removed():
@@ -252,10 +297,30 @@ def test_warning_url_stops_all_until_state_file_is_removed():
         make_fetcher(handler).get("https://kist.example/kist_new/security/warning.do")
     with pytest.raises(StopCrawl):
         make_fetcher(handler).get("https://b.example/notice")  # 다음 실행, 다른 호스트도 멈춘다
-    assert sent == ["kist.example/robots.txt"]
+    assert sent == []  # 차단 안내 호스트의 robots.txt도 요청하지 않는다
 
     Path("state/stop-warning.txt").unlink()
     assert make_fetcher(handler).get("https://b.example/notice") is not None
+
+
+@pytest.mark.parametrize("redirected", ["/robots.txt", "/notice"])
+def test_redirect_to_warning_stops_all(redirected):
+    # 정찰에서 본 실제 차단은 302로 다른 호스트의 차단 안내로 보내는 모양이다(docs/recon/categories.md 10줄).
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        if request.url.path == redirected:
+            return httpx.Response(302, headers={"Location": "https://kist.example/kist_new/security/warning.do"})
+        return httpx.Response(200, text="")
+
+    f = make_fetcher(handler)
+    with pytest.raises(StopCrawl):
+        f.get("https://a.example/notice")
+    with pytest.raises(StopCrawl):
+        f.get("https://b.example/notice")
+    assert sent[-1] == redirected  # 차단 안내로 간 뒤에는 아무것도 요청하지 않는다
+    assert Path("state/stop-warning.txt").exists()
 
 
 def test_notice_titled_with_block_word_does_not_stop():
@@ -266,23 +331,40 @@ def test_notice_titled_with_block_word_does_not_stop():
     assert not Path("state").exists()
 
 
+def raise_connect_error(cause):
+    """httpx가 실제로 던지는 모양: 진짜 원인을 httpcore가 `from None`으로, 그것을 httpx가 `from`으로 감싼다.
+    실제로 던져야 except 블록 안에서 처리 중이던 오류가 __context__에 붙는 것까지 같아진다."""
+    try:
+        try:
+            raise cause
+        except OSError:
+            raise httpx.ConnectError(str(cause)) from None  # httpcore.ConnectError 자리
+    except httpx.ConnectError as inner:
+        raise httpx.ConnectError(str(cause)) from inner
+
+
 def test_tls_failure_skips_host_for_this_run_only():
     sent = []
 
     def handler(request):
         sent.append(request.url.host)
         if request.url.host == "a.example":
-            raise httpx.ConnectError("certificate verify failed") from ssl.SSLCertVerificationError()
+            raise_connect_error(ssl.SSLCertVerificationError())
         if request.url.host == "c.example":
-            raise httpx.ConnectError("connection refused")  # 인증서 오류가 아닌 연결 오류
+            raise_connect_error(ConnectionRefusedError())  # 인증서 오류가 아닌 연결 오류
         return httpx.Response(200, text="")
 
     f = make_fetcher(handler)
-    for _ in range(2):
-        with pytest.raises(SkipHost):
-            f.get("https://a.example/notice")
+    try:
+        f.get("https://a.example/notice")
+    except SkipHost:
+        # a의 TLS 실패를 처리하는 중에 난 c의 연결 거부를 TLS 실패로 착각하지 않는다.
+        with pytest.raises(httpx.ConnectError):
+            f.get("https://c.example/notice")
+    else:
+        pytest.fail("TLS 실패면 SkipHost가 나야 한다")
+    with pytest.raises(SkipHost):
+        f.get("https://a.example/notice")
     assert f.get("https://b.example/notice") is not None
-    with pytest.raises(httpx.ConnectError):
-        f.get("https://c.example/notice")
     assert sent.count("a.example") == 1  # 같은 실행에서는 다시 요청하지 않는다
     assert not Path("state").exists()  # 다음 실행은 다시 시도한다
