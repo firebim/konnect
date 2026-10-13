@@ -84,7 +84,7 @@ RSS에서 글번호·제목·게시일을 읽는다. RSS에는 고정 여부와 
   - 날짜 칸이 없는 L1형 목록(테스트 안에서 만든 짧은 페이지)은 날짜를 비워 두고 오류를 내지 않는다.
 - 파일: `backend/konnect/crawler/engines/boardv2.py`, `backend/tests/test_boardv2.py`, `pyproject.toml`·`uv.lock`(HTML 라이브러리, 추천 `beautifulsoup4`)
 
-### [ ] 6. 본교(SYWORKS) 목록과 상세 읽기 (4-1, 6-1)
+### [x] 6. 본교(SYWORKS) 목록과 상세 읽기 (4-1, 6-1)
 
 하위 게시판 목록 1쪽에서 글번호·제목·목록 날짜·고정 여부를 읽고, 상세에서 6-1절의 칸을 읽는다. 고정글은 목록에 날짜가 없어 상세에서 읽는다. 본교 첨부 목록은 읽지 않는다(4-3절).
 

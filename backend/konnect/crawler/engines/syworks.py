@@ -1,0 +1,99 @@
+"""본교(SYWORKS) 하위 게시판의 목록과 상세를 읽는다(collect 명세 4-1, 6-1절).
+
+칸 위치는 docs/recon/detail-structure.md 2-1절을 따른다. 담당자 이름·전화 칸은 읽지 않는다(6-2절).
+"""
+
+import re
+from datetime import date
+from urllib.parse import urljoin, urlsplit
+
+from bs4 import BeautifulSoup
+
+# 글 주소: /user/kmuNews/notice/<게시판코드>/<글번호>/view.do. 글번호는 모든 하위 게시판이 같이 쓴다(ETL-030).
+VIEW_PATH = re.compile(r"/user/kmuNews/notice/\d+/(\d+)/view\.do")
+# 줄을 나누는 태그. 나머지(span, strong, a 등)는 글자를 이어 붙인다(태그로 쪼개진 이메일도 한 덩어리가 된다).
+BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "table", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6"]
+
+
+def parse_list(html, list_url):
+    """목록 한 쪽에서 글마다 {no, url, title, pinned, label, list_date}를 돌려준다.
+
+    고정글(li.notice)은 목록에 날짜·분류가 없어 None이다. 목록 칸이 없으면 ValueError.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    if soup.select_one("div.board_list") is None:
+        raise ValueError(f"본교 목록 칸(div.board_list)이 없다: {list_url}")
+    posts = []
+    for li in soup.select("div.board_list > ul > li"):
+        a = li.select_one("a[href]")
+        no, url = _post_url(urljoin(list_url, a["href"] if a else ""))
+        posts.append({
+            "no": no,
+            "url": url,
+            "title": _text_of(li, "p.title"),
+            "pinned": "notice" in li.get("class", []),
+            "label": _text_of(li, "span.ctg_name"),
+            "list_date": _date(_text_of(li, "div.board_etc > span")),  # 첫 칸이 날짜, 셋째 칸은 담당자 이름
+        })
+    return posts
+
+
+def parse_detail(html, url):
+    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, url}을 돌려준다.
+
+    게시일·작성 부서·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 ValueError.
+    """
+    no, url = _post_url(url)
+    soup = BeautifulSoup(html, "html.parser")
+    title = _text_of(soup, "div.view_top p.view_tit")
+    body = soup.select_one("div.view_cont div.view_inner")
+    # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
+    if title is None or body is None:
+        raise ValueError(f"본교 상세에서 제목이나 본문을 찾지 못했다: {url}")
+    posted = dept = None
+    for span in soup.select("div.view_top div.board_etc > span"):
+        text = span.get_text(strip=True)
+        if text.startswith("작성일"):
+            posted = _date(text)
+        elif text.startswith("담당부서"):
+            dept = text.removeprefix("담당부서").strip() or None
+    return {
+        "no": no,
+        "title": title,
+        "posted": posted,
+        "dept": dept,
+        "label": _text_of(soup, "div.view_top span.ctg_name"),  # 표본 15개 모두 비어 있었다.
+        "body": _lines(body),
+        "images": [urljoin(url, img["src"]) for img in body.select("img[src]")],
+        "files": [],  # 본교 첨부 목록은 portal API에서만 나와 읽지 않는다(4-3절).
+        "url": url,
+    }
+
+
+def _post_url(url):
+    """글 주소에서 (글번호, 쿼리를 뺀 원문 주소)를 돌려준다. 본교 글 주소가 아니면 ValueError."""
+    parts = urlsplit(url)
+    m = VIEW_PATH.fullmatch(parts.path)
+    if m is None:
+        raise ValueError(f"본교 글 주소가 아니다: {url}")
+    return m[1], f"{parts.scheme}://{parts.netloc}{parts.path}"
+
+
+def _text_of(tag, css):
+    """css로 찾은 첫 태그의 글자. 없거나 비었으면 None."""
+    found = tag.select_one(css)
+    return (found.get_text(strip=True) or None) if found else None
+
+
+def _date(text):
+    """'2026.09.28'이나 '작성일 2026.10.02'에서 날짜를 읽는다. 없으면 None."""
+    m = re.search(r"(\d{4})\.(\d{2})\.(\d{2})", text or "")
+    return date(int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def _lines(tag):
+    """태그 안 글자를 줄 단위로 돌려준다. 블록 태그마다 줄을 나누고 빈 줄은 뺀다."""
+    for block in tag.find_all(BLOCK_TAGS):
+        block.insert_after("\n")
+    text = tag.get_text().replace("\xa0", " ").replace("​", "")
+    return "\n".join(line.strip() for line in text.splitlines() if line.strip())
