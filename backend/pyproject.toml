@@ -6,10 +6,16 @@ name = "konnect"
 version = "0.1.0"
 requires-python = "==3.14.*"
 dependencies = [
+    "httpx>=0.28.1",
     "psycopg[binary]>=3.3.6",
+    "pyyaml>=6.0.3",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
 ]
+
+[tool.pytest.ini_options]
+# 테스트에서 `import konnect`를 할 수 있게 backend 폴더를 경로에 넣는다(base 명세 1단계).
+pythonpath = ["."]
