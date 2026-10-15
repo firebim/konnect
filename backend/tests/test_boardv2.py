@@ -50,6 +50,7 @@ def test_rss_pubdate_to_kst():
         (_rss(pub=""), "pubDate"),
         (_rss(pub="Mon, 15 May 2023 14:24:07 -0000"), "pubDate"),  # 시간대를 모른다.
         (_rss(pub="Mon, 32 May 2023 14:24:07 +0900"), "pubDate"),
+        (_rss(pub="Fri, 31 Dec 9999 23:59:59 -1200"), "pubDate"),  # 한국 시간으로 바꾸면 9999년을 넘는다.
     ],
 )
 def test_rss_raises_when_items_are_wrong(xml, reason):
@@ -89,11 +90,24 @@ def _l1(rows):
 ROW = '<ul><li class="number"><strong>7</strong></li><li class="subject"><a href="./7">{}</a></li>{}</ul>'
 
 
-def test_list_without_date_column():
-    # 교양대는 날짜 칸이 주석 처리돼 있다. 날짜를 비워 두고 게시일은 RSS로 본다.
-    page = _l1(ROW.format("<b>[학사]</b>글", '<!-- <li class="date">2026-10-06</li> -->'))
-    post = parse_list(page, LIST_URL + "?&pn=1")[0]  # 2쪽 주소여도 글 주소는 같다.
+@pytest.mark.parametrize(
+    "date_cell",
+    [
+        '<!-- <li class="date">2026-10-06</li> -->',  # 교양대는 날짜 칸이 주석 처리돼 있다. 게시일은 RSS로 본다.
+        '<li class="date"> </li>',
+    ],
+)
+def test_list_without_date(date_cell):
+    page = _l1(ROW.format("<b>[학사]</b>글", date_cell))
+    post = parse_list(page, LIST_URL)[0]
     assert post == {"no": "7", "url": LIST_URL + "7", "title": "글", "pinned": False, "label": "학사", "list_date": None}
+
+
+def test_list_page_2_link_and_label_spaces():
+    # 2쪽 이상 링크에 쿼리가 붙어도 같은 글 주소가 된다. 라벨 괄호 안 공백은 뗀다.
+    page = _l1(ROW.format("<b>[ 학사 ]</b> 글", "").replace("./7", "./7?&pn=1#top"))
+    post = parse_list(page, LIST_URL + "?&pn=1")[0]
+    assert (post["url"], post["title"], post["label"]) == (LIST_URL + "7", "글", "학사")
 
 
 @pytest.mark.parametrize(
@@ -103,7 +117,9 @@ def test_list_without_date_column():
         ('<ul><li class="subject">게시물이 없습니다</li></ul>', "링크 없는 행"),
         (ROW.format("글", "").replace("./7", "https://evil.example/community/notice/7"), "글 주소"),
         (ROW.format("글", "").replace("./7", "javascript:go(7)"), "글 주소"),
-        (ROW.format("글", "").replace("./7", "./7?pn=0"), "글 주소"),
+        (ROW.format("글", "").replace("./7", "./?pn=7"), "글 주소"),
+        (ROW.format("글", '<li class="date">2026.10.06</li>'), "날짜"),  # 날짜 모양이 바뀌면 조용히 비우지 않는다.
+        (ROW.format("글", '<li class="date">2026-02-30</li>'), "날짜"),
         (ROW.format("글", "").replace("./7", "./\N{FULLWIDTH DIGIT SEVEN}"), "글 주소"),  # 글번호는 폴더 이름이 된다.
     ],
 )
