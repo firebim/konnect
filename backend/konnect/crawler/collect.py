@@ -22,6 +22,8 @@ PAGE = {
     "kmucms": "?mode=list&articleLimit=10&article.offset={offset}",  # 한 쪽 10건
     "lincrise": "&do=list&page={n}",  # list_url에 이미 ?gc=가 있다
 }
+# 목록 한 쪽을 못 읽은 일: 모양이 바뀜·200이 아님(ValueError), 이동한 다른 호스트의 403·TLS 실패, 연결 오류
+LIST_ERRORS = (ValueError, SkipHost, httpx.HTTPError)
 # 글번호는 폴더 이름이 된다. 엔진마다 읽는 규칙이 달라서(본교는 길이 상한이 없다) 저장 전에 한 번 더 본다.
 POST_NO = re.compile(r"[1-9][0-9]{0,8}")
 REPO = Path(__file__).resolve().parents[3]
@@ -33,20 +35,26 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST)):
     start는 첫 수집 범위의 시작일이다. 원본 폴더에 없는 글 가운데 고정글과 이날 이후에 게시된 일반글이 새 글이다(4-1절).
     (게시판별 결과 목록, 멈춘 이유 또는 None)을 돌려준다. 결과는 {key, new(저장한 글 수), notes(실행 기록에 남길 일),
     error(그 게시판이 실패한 이유 또는 None)}다. 한 게시판의 실패(목록 모양이 바뀜, 403·TLS로 호스트를 건너뜀,
-    연결 오류)는 그 게시판만 실패로 두고 다음 게시판으로 간다. 전체 멈춤(StopCrawl)이면 거기서 끝낸다.
+    연결 오류)는 그 게시판만 실패로 두고 다음 게시판으로 간다. 전체 멈춤(StopCrawl)이나 원본 폴더 쓰기 오류면
+    거기서 끝낸다. 받은 것을 저장하지 못하면 다음 실행에서 같은 글을 또 요청하기 때문이다.
     """
     results = []
     try:
         _check_data_dir(data_dir)
         for board in boards:
+            if not board["enabled"]:
+                continue  # run이 거르지만 다른 곳(Airflow 실습)에서 불러도 끈 게시판에는 요청하지 않는다(3절).
             result = {"key": board["key"], "new": 0, "notes": [], "error": None}
             results.append(result)
             try:
                 _collect_board(board, fetcher, Path(data_dir), start, now, result)
-            except (ValueError, SkipHost, httpx.HTTPError) as e:
+            except LIST_ERRORS as e:
                 result["error"] = str(e)
-    except StopCrawl as e:
-        return results, str(e)
+    except (StopCrawl, OSError) as e:
+        reason = str(e) if isinstance(e, StopCrawl) else f"원본 폴더에 쓰지 못했다: {e}"
+        if results:
+            results[-1]["error"] = reason
+        return results, reason
     return results, None
 
 
@@ -77,20 +85,17 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         d = rss[no]["posted"].date() if no in rss else rows[no]["list_date"]
         return d if d and date(2000, 1, 1) <= d <= date(now().year + 1, 12, 31) else None
 
-    def is_new(no, pinned):
-        # 날짜를 모르는 일반글도 받는다. 대신 쪽 넘기기는 멈춘다(아래, 10/15 정함).
-        return _folder(no) not in known and (pinned or day(no) is None or day(no) >= start)
-
     n = 1
     while True:
         url = board["list_url"] + ("" if n == 1 else PAGE[engine].format(n=n, n0=n - 1, offset=10 * (n - 1)))
         try:
             found = ENGINES[engine].parse_list(_save_list(fetcher, url, lists, now, f"p{n}.html"), url)
-        except ValueError as e:
+        except LIST_ERRORS as e:
             if n == 1 and engine != "boardv2":
                 raise
             # 2쪽부터는 목록 끝일 수 있다(글 행이 없는 쪽, 404). board-v2는 목록을 못 읽어도 RSS로 새 글을 고른다.
-            notes.append(f"{n}쪽 목록을 읽지 못해 " + ("RSS로만 새 글을 골랐다" if n == 1 else "목록 끝으로 봤다") + f": {e}")
+            then = "RSS로만 새 글을 골랐다" if n == 1 else "목록 끝으로 봤다"
+            notes.append(f"{n}쪽 목록을 읽지 못해 {then}: {e}")
             break
         fresh = [p["no"] for p in found if not p["pinned"] and p["no"] not in rows]  # 이 쪽에 처음 나온 일반글
         for p in found:
@@ -103,43 +108,68 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
             if n > 1:
                 notes.append(f"{n}쪽에 처음 나온 일반글이 없어 목록 끝으로 봤다")
             break
-        # 일반글이 모두 날짜를 아는 새 글일 때만 다음 쪽을 본다(4-1절).
-        if not all(is_new(no, False) and day(no) is not None for no in fresh):
+        # 일반글이 모두 날짜를 아는 새 글일 때만 다음 쪽을 본다(4-1절). 날짜를 모르는 글은 받되 쪽은 넘기지 않는다(10/15 정함).
+        if any(day(no) is None for no in fresh):
+            notes.append(f"{n}쪽에 날짜를 모르는 일반글이 있어 다음 쪽을 보지 않았다")
+            break
+        if not all(_folder(no) not in known and day(no) >= start for no in fresh):
             break
         n += 1
 
     rule = lincrise.POST_ID if engine == "lincrise" else POST_NO
     for no in dict.fromkeys([*rss, *rows]):  # RSS 글을 먼저, 같은 글은 한 번만
         row = rows.get(no, {})
-        if not is_new(no, row.get("pinned", False)):
+        if _folder(no) in known or not (row.get("pinned") or day(no) is None or day(no) >= start):
             continue
         if not rule.fullmatch(no):
             notes.append("글번호 모양이 달라 건너뛴 글이 있다")
             continue
-        url = rss[no]["url"] if no in rss else row["url"]  # 원문 주소는 목록이 준 것을 쓴다(리다이렉트 끝 주소가 아니라).
-        content = None
-        if url is not None:  # cms 미러 글은 상세를 받지 않고 본교 글번호만 남긴다(6-4절).
-            try:
-                content = _get(fetcher, url)
-            except ValueError as e:
-                notes.append(f"{no}번 상세를 받지 못했다: {e}")
-                continue
-        folder = raw / _folder(no)
-        folder.mkdir(parents=True, exist_ok=True)
-        if content is not None:
-            (folder / "detail.html").write_bytes(content)
-        meta = {
-            "no": no,
-            "url": url,
-            "fetched_at": now().isoformat(timespec="seconds"),
-            "pinned": row.get("pinned", False),
-            "label": row.get("label"),
-            "list_date": row["list_date"].isoformat() if row.get("list_date") else None,
-        }
-        if row.get("mirror_of"):
-            meta["mirror_of"] = row["mirror_of"]
-        (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-        result["new"] += 1
+        _save_post(fetcher, raw / _folder(no), no, row, rss.get(no), now, result)
+
+
+def _save_post(fetcher, folder, no, row, rss_post, now, result):
+    """글 하나의 상세를 받아 folder에 detail.html과 meta.json을 쓴다. 다음 실행에서 다시 볼 실패는 메모만 남긴다."""
+    url = rss_post["url"] if rss_post else row["url"]  # 원문 주소는 목록이 준 것을 쓴다(리다이렉트 끝 주소가 아니라).
+    meta = {
+        "no": no,
+        "url": url,
+        "fetched_at": now().isoformat(timespec="seconds"),
+        "pinned": row.get("pinned", False),
+        "label": row.get("label"),
+        "list_date": row["list_date"].isoformat() if row.get("list_date") else None,
+    }
+    if rss_post:
+        meta["rss_posted"] = rss_post["posted"].isoformat()  # board-v2 게시일(ETL-035)
+    if row.get("mirror_of"):
+        meta["mirror_of"] = row["mirror_of"]
+    content = None
+    if url is not None:  # cms 미러 글은 상세를 받지 않고 본교 글번호만 남긴다(6-4절).
+        try:
+            r = fetcher.get(url)
+        except (SkipHost, httpx.HTTPError) as e:  # 이동한 다른 호스트의 403·TLS 실패, 연결 오류. 이 글만 건너뛴다.
+            result["notes"].append(f"{no}번 상세를 받지 못했다: {e}")
+            return
+        if r is None:
+            # robots.txt 금지, 학교 밖·로그인 호스트로 이동. 다시 해도 같으므로 받은 글로 두고 다시 요청하지 않는다.
+            meta["skipped"] = "요청하지 않는 주소(robots.txt나 학교 밖·로그인 호스트)"
+            result["notes"].append(f"{no}번 상세는 요청하지 않는 주소라 meta.json만 남겼다")
+        elif r.status_code != 200:
+            result["notes"].append(f"{no}번 상세를 받지 못했다: 응답 {r.status_code}")
+            return
+        else:
+            content = r.content
+            if r.url != httpx.URL(url):
+                # 로그인·오류 쪽으로 이동했을 수 있다. 다시 받지 않으므로 가공 단계가 보도록 끝 주소를 남긴다.
+                meta["final_url"] = str(r.url)
+                result["notes"].append(f"{no}번 상세가 다른 주소로 이동했다")
+    folder.mkdir(parents=True, exist_ok=True)
+    if content is not None:
+        (folder / "detail.html").write_bytes(content)
+    # 다 쓴 뒤 바꿔 넣는다. 쓰다 끊긴 meta.json이 "받은 글"로 남으면 그 글을 다시 받지 못한다.
+    tmp = folder / "meta.json.tmp"
+    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(folder / "meta.json")
+    result["new"] += 1
 
 
 def _folder(no):
@@ -155,18 +185,13 @@ def _save_list(fetcher, url, folder, now, suffix):
 
     읽기 전에 저장한다. 그래야 모양이 바뀌어 못 읽었을 때 원본을 보고 고칠 수 있다.
     한 실행에서 여러 쪽을 받으므로 이름 끝에 쪽 번호(p1, p2)나 rss를 붙인다.
+    요청하지 않았거나(robots.txt, 학교 밖·로그인 호스트로 이동 등) 200이 아니면 ValueError.
     """
-    content = _get(fetcher, url)
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{now():%Y%m%d-%H%M%S}-{suffix}").write_bytes(content)
-    return content
-
-
-def _get(fetcher, url):
-    """url의 응답 본문(bytes). 요청하지 않았거나(robots.txt, 학교 밖·로그인 호스트로 이동 등) 200이 아니면 ValueError."""
     r = fetcher.get(url)
     if r is None:
         raise ValueError(f"요청하지 않은 주소(robots.txt나 학교 밖·로그인 호스트): {url}")
     if r.status_code != 200:
         raise ValueError(f"응답 {r.status_code}: {url}")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{now():%Y%m%d-%H%M%S}-{suffix}").write_bytes(r.content)
     return r.content

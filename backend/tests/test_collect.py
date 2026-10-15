@@ -17,17 +17,18 @@ START = date(2026, 9, 10)
 DETAIL = re.compile(r"/[0-9]+/view\.do$|/notice/[0-9]+$|mode=view&articleNo=[0-9]+$|do=view&bwrite_id=\w+$")
 
 SY_LIST = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do"
-SY = {"key": "www-notice-7", "engine": "syworks", "template": "syworks", "list_url": SY_LIST}
+SY = {"key": "www-notice-7", "engine": "syworks", "template": "syworks", "list_url": SY_LIST, "enabled": True}
 BV_LIST = "https://biz.kookmin.ac.kr/community/notice/"
-BV = {"key": "biz-notice", "engine": "boardv2", "template": "A", "list_url": BV_LIST}
+BV = {"key": "biz-notice", "engine": "boardv2", "template": "A", "list_url": BV_LIST, "enabled": True}
 CMS_LIST = "https://software.kookmin.ac.kr/software/bulletin/notice.do"
-CMS = {"key": "software-notice", "engine": "kmucms", "template": "kmucms", "list_url": CMS_LIST}
+CMS = {"key": "software-notice", "engine": "kmucms", "template": "kmucms", "list_url": CMS_LIST, "enabled": True}
 RISE_LIST = "https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO"
-RISE = {"key": "rise-news", "engine": "lincrise", "template": "lincrise", "list_url": RISE_LIST}
+RISE = {"key": "rise-news", "engine": "lincrise", "template": "lincrise", "list_url": RISE_LIST, "enabled": True}
 
 
 class Site:
-    """가짜 학교 사이트. pages: 주소 → 본문(글자·bytes) 또는 상태 코드. 그 밖의 상세 주소는 200, 나머지는 404다."""
+    """가짜 학교 사이트. pages: 주소 → 본문(글자·bytes), 상태 코드, httpx.Response, 낼 예외.
+    그 밖의 상세 주소는 200, 나머지는 404다."""
 
     def __init__(self, pages):
         self.pages, self.sent = pages, []
@@ -36,6 +37,10 @@ class Site:
         url = str(request.url)
         self.sent.append(url)
         page = self.pages.get(url, b"<html>detail</html>" if DETAIL.search(url) else 404)
+        if isinstance(page, Exception):
+            raise page
+        if isinstance(page, httpx.Response):
+            return page
         return httpx.Response(page, text="") if isinstance(page, int) else httpx.Response(200, content=page)
 
     def got(self):
@@ -89,6 +94,7 @@ def test_syworks_saves_pinned_and_posts_since_start(tmp_path):
         "list_date": "2026-09-28",
     }
     assert (tmp_path / "lists/www-notice-7/20261015-220000-p1.html").read_bytes() == fixture
+    assert not list(tmp_path.rglob("*.tmp"))  # meta.json은 임시 파일에 쓴 뒤 바꿔 넣는다
 
 
 def test_saved_posts_are_not_requested_again(tmp_path):
@@ -103,7 +109,9 @@ def test_next_page_when_all_general_posts_are_new(tmp_path):
     pages = {
         # 같은 글이 고정 목록과 일반 목록에 함께 나온다(자동차대·조형대 목록).
         SY_LIST: sy_list((100, None, True), (100, "2026.10.03", False), (102, "2026.10.02", False)),
-        SY_LIST + "?currentPageNo=2": sy_list((100, None, True), (99, "2026.09.20", False), (98, "2026.09.01", False)),
+        SY_LIST + "?currentPageNo=2": sy_list(
+            (100, None, True), (99, "2026.09.20", False), (98, "2026.09.01", False)
+        ),
     }
     site, results, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST, SY_LIST + "?currentPageNo=2", sy(100), sy(102), sy(99)]
@@ -111,7 +119,9 @@ def test_next_page_when_all_general_posts_are_new(tmp_path):
     assert json.loads((tmp_path / "raw/www-notice-7/100/meta.json").read_text(encoding="utf-8"))["pinned"] is True
 
 
-@pytest.mark.parametrize("page2", [404, "<html>빈 쪽</html>", sy_list((100, None, True))], ids=["404", "no-rows", "pinned-only"])
+@pytest.mark.parametrize(
+    "page2", [404, "<html>빈 쪽</html>", sy_list((100, None, True))], ids=["404", "no-rows", "pinned-only"]
+)
 def test_empty_or_unreadable_next_page_is_end_of_list(tmp_path, page2):
     pages = {SY_LIST: sy_list((100, None, True), (101, "2026.10.01", False)), SY_LIST + "?currentPageNo=2": page2}
     site, results, _ = run(tmp_path, [SY], pages)
@@ -123,8 +133,9 @@ def test_empty_or_unreadable_next_page_is_end_of_list(tmp_path, page2):
 def test_general_post_without_usable_date_is_fetched_but_stops_paging(tmp_path):
     # 날짜 칸이 비었거나 0001-01-01·내후년 같은 날짜는 모름으로 본다(10/15 정함: 받되 다음 쪽은 보지 않는다).
     pages = {SY_LIST: sy_list((103, None, False), (102, "0001.01.01", False), (101, "2028.01.01", False))}
-    site, _, _ = run(tmp_path, [SY], pages)
+    site, results, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST, sy(103), sy(102), sy(101)]
+    assert results[0]["notes"] == ["1쪽에 날짜를 모르는 일반글이 있어 다음 쪽을 보지 않았다"]
 
 
 def test_bad_post_number_is_not_saved(tmp_path):
@@ -135,12 +146,53 @@ def test_bad_post_number_is_not_saved(tmp_path):
     assert not (tmp_path / "raw").exists() and results[0]["notes"] == ["글번호 모양이 달라 건너뛴 글이 있다"] * 2
 
 
-def test_detail_error_is_noted_and_not_saved(tmp_path):
+LAB = "https://lab.kookmin.ac.kr/x"
+
+
+@pytest.mark.parametrize(
+    "detail, extra",
+    [
+        (404, {}),
+        (httpx.Response(302, headers={"Location": LAB}), {LAB: 403}),  # 다른 학교 호스트로 이동했는데 403
+        (httpx.ConnectError("연결 끊김"), {}),  # 다시 보내도 끊김
+    ],
+    ids=["404", "other-host-403", "connect-error"],
+)
+def test_one_failed_detail_does_not_stop_the_board(tmp_path, detail, extra):
     rows = (101, "2026.10.01", False), (100, "2026.10.01", False), (99, "2026.09.01", False)
-    pages = {SY_LIST: sy_list(*rows), sy(101): 404}
+    pages = {SY_LIST: sy_list(*rows), sy(101): detail, **extra}
+    _, results, stop = run(tmp_path, [SY], pages)
+    assert stop is None and results[0]["error"] is None
+    assert results[0]["new"] == 1 and results[0]["notes"][0].startswith("101번 상세를 받지 못했다")
+    assert not (tmp_path / "raw/www-notice-7/101").exists()  # 저장하지 않아 다음 실행에서 다시 본다
+    assert (tmp_path / "raw/www-notice-7/100/meta.json").exists()
+
+
+def test_detail_not_to_request_keeps_meta_and_is_not_retried(tmp_path):
+    pages = {
+        SY_LIST: sy_list((101, "2026.10.01", False), (99, "2026.09.01", False)),
+        sy(101): httpx.Response(302, headers={"Location": "https://portal.kookmin.ac.kr/login"}),  # 로그인 호스트
+    }
     _, results, _ = run(tmp_path, [SY], pages)
-    assert results[0]["new"] == 1 and "101번 상세를 받지 못했다" in results[0]["notes"][0]
-    assert not (tmp_path / "raw/www-notice-7/101").exists()
+    post = tmp_path / "raw/www-notice-7/101"
+    assert not (post / "detail.html").exists()
+    assert "skipped" in json.loads((post / "meta.json").read_text(encoding="utf-8"))
+    assert "meta.json만 남겼다" in results[0]["notes"][0]
+    site, _, _ = run(tmp_path, [SY], pages)
+    assert site.got() == [SY_LIST]
+
+
+def test_detail_redirect_records_final_url(tmp_path):
+    login = "https://www.kookmin.ac.kr/member/login.do"
+    pages = {
+        SY_LIST: sy_list((101, "2026.10.01", False), (99, "2026.09.01", False)),
+        sy(101): httpx.Response(302, headers={"Location": login}),
+        login: b"<html>LOGIN</html>",
+    }
+    _, results, _ = run(tmp_path, [SY], pages)
+    meta = json.loads((tmp_path / "raw/www-notice-7/101/meta.json").read_text(encoding="utf-8"))
+    assert meta["url"] == sy(101) and meta["final_url"] == login
+    assert results[0]["notes"] == ["101번 상세가 다른 주소로 이동했다"]
 
 
 def rss(*items):
@@ -166,9 +218,31 @@ def test_boardv2_uses_rss_and_list_page(tmp_path):
     assert BV_LIST + "5790" not in got and BV_LIST + "5700" not in got
     meta = json.loads((tmp_path / "raw/biz-notice/5801/meta.json").read_text(encoding="utf-8"))
     assert meta["list_date"] == "2026-10-07" and meta["pinned"] is False  # RSS 글도 목록에서 읽은 칸을 남긴다
+    assert meta["rss_posted"] == "2026-10-07T10:00:00+09:00"
     assert sorted(p.name for p in (tmp_path / "lists/biz-notice").iterdir()) == [
         "20261015-220000-p1.html",
         "20261015-220000-rss.xml",
+    ]
+
+
+def bv_list(*rows):
+    """board-v2 목록 L1형 한 쪽. rows: (글번호, 목록 날짜 '2026-10-01')"""
+    ul = "".join(
+        f'<ul><li class="number">1</li><li class="subject"><a href="./{no}">글</a></li><li class="date">{d}</li></ul>'
+        for no, d in rows
+    )
+    return f'<div class="list-tbody">{ul}</div>'
+
+
+def test_boardv2_next_page(tmp_path):
+    pages = {
+        BV_LIST + "rss": rss((5801, "Wed, 07 Oct 2026 10:00:00 +0900")),
+        BV_LIST: bv_list((5801, "2026-10-07"), (5800, "2026-10-06")),
+        BV_LIST + "?pn=1": bv_list((5799, "2026-10-05"), (5700, "2026-09-01")),  # 0부터 세므로 2쪽은 pn=1
+    }
+    site, _, _ = run(tmp_path, [BV], pages)
+    assert site.got() == [
+        BV_LIST + "rss", BV_LIST, BV_LIST + "?pn=1", BV_LIST + "5801", BV_LIST + "5800", BV_LIST + "5799"
     ]
 
 
@@ -212,7 +286,8 @@ def test_cms_mirror_post_and_pinned_repeated_on_page2(tmp_path):
     }
     site, results, _ = run(tmp_path, [CMS], pages)
     view = CMS_LIST + "?mode=view&articleNo="
-    assert site.got() == [CMS_LIST, CMS_LIST + "?mode=list&articleLimit=10&article.offset=10", view + "10", view + "13"]
+    page2 = CMS_LIST + "?mode=list&articleLimit=10&article.offset=10"
+    assert site.got() == [CMS_LIST, page2, view + "10", view + "13"]
     mirror = tmp_path / "raw/software-notice/12"
     assert not (mirror / "detail.html").exists()
     meta = json.loads((mirror / "meta.json").read_text(encoding="utf-8"))
@@ -255,4 +330,23 @@ def test_403_skips_only_that_board_and_429_stops_all(tmp_path):
     pages = {SY_LIST: 429, CMS_LIST: pages[CMS_LIST]}
     site, results, stop = run(tmp_path / "next", [SY, CMS], pages)
     assert stop is not None and "429" in stop and len(results) == 1
+    assert "429" in results[0]["error"]  # 실행 기록에서 어느 게시판에서 멈췄는지 보인다
     assert not any(u.startswith(CMS_LIST) for u in site.got())
+
+
+def test_disabled_board_is_not_requested(tmp_path):
+    site, results, _ = run(tmp_path, [{**SY, "enabled": False}], {SY_LIST: sy_list((101, "2026.10.01", False))})
+    assert site.sent == [] and results == []
+
+
+def test_write_error_stops_and_keeps_earlier_results(tmp_path):
+    (tmp_path / "lists").mkdir()
+    (tmp_path / "lists/software-notice").write_text("폴더 자리에 파일", encoding="utf-8")  # 목록을 저장할 수 없다
+    pages = {
+        SY_LIST: sy_list((101, "2026.10.01", False), (99, "2026.09.01", False)),
+        CMS_LIST: cms_list(("mode=view&amp;articleNo=13", "2026-10-03", False)),
+    }
+    site, results, stop = run(tmp_path, [SY, CMS, RISE], pages)
+    assert stop is not None and stop.startswith("원본 폴더에 쓰지 못했다")
+    assert results[0]["new"] == 1 and results[1]["error"] == stop and len(results) == 2
+    assert not any(u.startswith(RISE_LIST) for u in site.got())
