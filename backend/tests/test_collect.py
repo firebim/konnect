@@ -330,7 +330,8 @@ def test_boardv2_next_page(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("page1", [404, (FIXTURES / "board-v2/list-L2-cst.html").read_bytes()], ids=["404", "L2"])
+# 목록 모양을 모르는 쪽(글 행 없음). L2 fixture로 시험했는데 11번이 L2를 읽게 돼서 바꿨다.
+@pytest.mark.parametrize("page1", [404, bv_list().replace("list-tbody", "list-body")], ids=["404", "unknown"])
 def test_boardv2_list_error_still_uses_rss(tmp_path, page1):
     pages = {BV_LIST + "rss": rss((5801, "Wed, 07 Oct 2026 10:00:00 +0900")), BV_LIST: page1}
     site, results, _ = run(tmp_path, [BV], pages)
