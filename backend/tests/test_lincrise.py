@@ -113,6 +113,10 @@ def test_detail_without_title_raises():
         LINC + "&do=view&bwrite_id=\N{FULLWIDTH DIGIT ONE}",  # 글번호는 폴더 이름이 된다.
         LINC + "&do=view&bwrite_id=../1",
         LINC + "&do=view&bwrite_id=ULDCm36L0Js9a",  # 13글자
+        LINC + "&do=view&bwrite_id=ULDCm36L0Js",  # 11글자
+        LINC + "&do=view&bwrite_id=0340",  # 앞자리 0은 같은 글을 두 폴더로 가른다.
+        LINC + "&do=view&bwrite_id=NUL",  # Windows 예약 이름
+        LINC + "&do=view&bwrite_id=1234567890",  # 10자리
         "https://linc.kookmin.ac.kr/main/menu?do=view&bwrite_id=1",  # gc 없음
         "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS&gc=1167FYHO&do=view&bwrite_id=1",
         "https://evil.example/main/menu?gc=605XOAS&do=view&bwrite_id=1",
@@ -146,6 +150,27 @@ def test_list_unclosed_rows_raises_fast():
     with pytest.raises(ValueError, match="닫히지 않은 행"):
         parse_list(_list(row * 1000), LINC)
     assert time.perf_counter() - start < 2
+
+
+def test_list_date_is_not_read_from_title():
+    row = LI.format(VIEW.format("1")).replace(">글<", ">2020-01-01<")
+    assert parse_list(_list(row), LINC)[0]["list_date"] == date(2026, 10, 1)
+
+
+TR = '<tr><td>{}</td><td class="article_title"><a href="{}"><p>글</p></a></td><td>관리자</td><td>2026-10-01</td></tr>'
+
+
+def _rise(number):
+    return f'<table class="board_list"><tbody>{TR.format(number, RISE + "&amp;do=view&amp;bwrite_id=ULDCm36L0Js9")}</tbody></table>'
+
+
+def test_list_rise_pinned_marker():
+    # rise 표본에는 고정글이 없다. linc와 같은 '공지' 표시면 고정글로 읽는다.
+    assert parse_list(_rise('<span class="icon_notice">공지</span>'), RISE)[0]["pinned"] is True
+    # 처음 보는 표시면 일반글로 보지 않고 오류를 낸다. 일반글로 보면 오래된 고정글이 새 글 판단에서 빠진다.
+    for number in ["공지", '<img alt="공지">']:
+        with pytest.raises(ValueError, match="번호도"):
+            parse_list(_rise(number), RISE)
 
 
 @pytest.mark.parametrize(
