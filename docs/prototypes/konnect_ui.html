@@ -18,7 +18,7 @@
   /* D-day 글자색: 바탕 없이 빨강 글자만(흰 바탕·파스텔 카드 위에서 모두 읽히는 진하기, 테마와 관계없이 하나) */
   --dday-fg:#E02D3C;
   --d-sch:#6E5200; --d-job:#8F3A0C; --d-intl:#1F5E23; --d-club:#003C7A; --d-acad:#4E2C8C; --d-kor:#9A1248;
-  --urgent:#F04452; --ok:#15B886; --shadow:0 12px 40px rgba(25,31,40,.14);
+  --urgent:#F04452; --deep-brown:#4A2E16; --ok:#15B886; --shadow:0 12px 40px rgba(25,31,40,.14);
   --inverse-bg:#191F28; --inverse-fg:#FFFFFF; --inverse-sub:#B0B8C1; --inverse-line:rgba(255,255,255,.3); --inverse-accent:#6BA9FF; --cat-s:85%; --cat-l:93%; --bar-s:60%; --bar-l:30%;
   --tone-sem-bg:hsl(255 40% 95%); --tone-sem-fg:hsl(255 40% 37%);
   --tone-gpa-bg:hsl(150 40% 94%); --tone-gpa-fg:hsl(150 42% 32%);
@@ -31,7 +31,7 @@
     --ground:#0B0C10; --surface:#17171C; --fill:#24242B; --text:#F2F4F6; --sub:#B0B8C1; --muted:#8E97A3; --faint:#5F6670;
     --line:#2C2C35; --accent:#5C9FE6; --accent-press:#4486D0; --accent-weak:#14263D; --brand-yellow:#FFCE44; --brand-grey:#B0B8C1;
   --on-accent:#FFFFFF;
-    --urgent:#FF5C69; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
+    --urgent:#FF5C69; --deep-brown:#B98A5E; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
     --inverse-bg:#F2F4F6; --inverse-fg:#191F28; --inverse-sub:#4E5968; --inverse-line:rgba(25,31,40,.25); --inverse-accent:#1B64DA; --cat-s:32%; --cat-l:22%; --bar-s:55%; --bar-l:82%;
     --tone-sem-bg:hsl(255 28% 20%); --tone-sem-fg:hsl(255 45% 78%);
     --tone-gpa-bg:hsl(150 26% 18%); --tone-gpa-fg:hsl(150 40% 75%);
@@ -44,7 +44,7 @@
   --ground:#0B0C10; --surface:#17171C; --fill:#24242B; --text:#F2F4F6; --sub:#B0B8C1; --muted:#8E97A3; --faint:#5F6670;
   --line:#2C2C35; --accent:#5C9FE6; --accent-press:#4486D0; --accent-weak:#14263D; --brand-yellow:#FFCE44; --brand-grey:#B0B8C1;
   --on-accent:#FFFFFF;
-  --urgent:#FF5C69; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
+  --urgent:#FF5C69; --deep-brown:#B98A5E; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
   --inverse-bg:#F2F4F6; --inverse-fg:#191F28; --inverse-sub:#4E5968; --inverse-line:rgba(25,31,40,.25); --inverse-accent:#1B64DA; --cat-s:32%; --cat-l:22%; --bar-s:55%; --bar-l:82%;
   --tone-sem-bg:hsl(255 28% 20%); --tone-sem-fg:hsl(255 45% 78%);
   --tone-gpa-bg:hsl(150 26% 18%); --tone-gpa-fg:hsl(150 40% 75%);
@@ -954,8 +954,8 @@ button.set-row:hover{background:var(--fill)}
 .rk-bar{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
 .rk-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#E9A92C,#FFE3A0)}
 .rk-bar.light{background:var(--fill)}
-/* 내 순위 막대 색: 1등 금, 2등 은, 3등 동, 그 밖은 검정(어두운 화면에서는 글자색) */
-.rk-bar.light i{background:var(--text)}
+/* 내 순위 막대 색: 1등 금, 2등 은, 3등 동, 그 밖은 진갈색 */
+.rk-bar.light i{background:var(--deep-brown)}
 .rk-bar.light.tier1 i{background:linear-gradient(90deg,#C9901F,#F4C752 60%,#FFE3A0)}
 .rk-bar.light.tier2 i{background:linear-gradient(90deg,#76756F,#A3A29B 60%,#C4C3BC)}
 .rk-bar.light.tier3 i{background:linear-gradient(90deg,#86492A,#C07D50 60%,#E0A378)}
@@ -1008,7 +1008,7 @@ button.set-row:hover{background:var(--fill)}
 .rk-same{color:var(--muted)}
 /* 내 순위: 스크롤해도 화면 아래(아래 메뉴 위)에 붙어 있다 */
 .rk-me{position:sticky;bottom:0;padding:8px 0 10px;background:linear-gradient(to bottom,transparent,var(--surface) 30%)}
-.rk-me-card{padding:14px 16px;border:1.5px solid var(--accent);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(0,79,159,.12)}
+.rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
 .rk-me-top{display:flex;align-items:center;gap:10px}
 .rk-me-av{width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
 .rk-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -1020,8 +1020,8 @@ button.set-row:hover{background:var(--fill)}
 .rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rk-me-btns .cta{height:46px;font-size:14px}
 .cta.rk-write,.cta.rk-write:hover{background:#FFF1C7;color:#191F28}
-/* 답 기다리는 후배 버튼: 하늘색 바탕에 진한 파랑 글자 */
-.cta.rk-wait,.cta.rk-wait:hover{background:#CDEBFF;color:#00539C}
+/* 답 기다리는 후배 버튼: 진갈색 바탕에 흰 글자(어두운 화면에서도 같은 색) */
+.cta.rk-wait,.cta.rk-wait:hover{background:#4A2E16;color:#fff}
 /* 점수 기준 창 */
 .rk-rules{margin:0 0 12px;padding:0;list-style:none}
 .rk-rules li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
