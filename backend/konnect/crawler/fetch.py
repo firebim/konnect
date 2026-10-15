@@ -94,7 +94,12 @@ class Fetcher:
             url = httpx.URL(url).copy_with(fragment=None)
             if WARNING_PATH in str(url):  # robots.txt보다 먼저 본다. 차단한 호스트에는 아무것도 요청하지 않는다.
                 raise self._stop_all("stop-warning.txt", f"차단 안내 주소: {url}")
-            if url.host in LOGIN_HOSTS or not self.school_host.fullmatch(url.host):
+            if (
+                url.scheme not in ("http", "https")
+                or url.port is not None  # httpx는 80·443을 None으로 둔다. 다른 포트는 서버의 다른 서비스다.
+                or url.host in LOGIN_HOSTS
+                or not self.school_host.fullmatch(url.host)
+            ):
                 return None  # 학교 서버가 보낸 이동이나 목록의 링크가 학교 밖·서버 내부·로그인 화면을 가리킬 수 있다.
             if url.userinfo:
                 return None  # 주소에 계정 정보가 있으면 httpx가 로그인 헤더를 보낸다.

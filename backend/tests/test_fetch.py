@@ -513,6 +513,8 @@ def test_stops_are_not_retried(respond, error):
         "https://outside.example.org/x",  # 학교 밖
         "http://127.0.0.1:8080/admin",  # IP 주소(서버 자신이나 내부망)
         "https://portal.kookmin.ac.kr/login",  # 로그인 시스템
+        "https://kitri.kookmin.ac.kr:10040/",  # 기본이 아닌 포트(서버의 다른 서비스)
+        "ftp://www.kookmin.ac.kr/x",  # http·https가 아님
         r"https://a\stop-warning.kookmin.ac.kr/x",  # 호스트에 역슬래시: Windows에서 상태 파일 이름이 바뀐다
     ],
 )
