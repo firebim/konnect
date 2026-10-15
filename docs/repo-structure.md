@@ -107,10 +107,11 @@ backend/
 │  │  ├─ main.py
 │  │  └─ routers/           ← notices.py, reviews.py, alumni.py, auth.py
 │  ├─ crawler/
-│  │  ├─ engines/           ← 정찰에서 나온 엔진 3종
+│  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
 │  │  │  ├─ boardv2.py      ← board-v2 (RSS)
-│  │  │  └─ kmucms.py       ← cms.kookmin.ac.kr 계열
+│  │  │  ├─ kmucms.py       ← cms.kookmin.ac.kr 계열
+│  │  │  └─ lincrise.py     ← linc/rise 사업단
 │  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
 │  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
