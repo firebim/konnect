@@ -16,20 +16,24 @@ from konnect.crawler.engines.common import clean, text_of
 from konnect.crawler.fetch import KST
 
 # 글번호는 폴더 이름이 되므로 0-9만 받는다. 앞자리 0도 받지 않는다(같은 글이 폴더 둘이 된다).
-POST_NO = re.compile(r"[1-9][0-9]*")
+# 실제 번호는 4자리다. 길이를 막아 두지 않으면 긴 번호가 경로 길이 제한이나 DB 정수 칸을 넘는다.
+POST_NO = re.compile(r"[1-9][0-9]{0,8}")
 LABEL = re.compile(r"\[(.+)\]")  # 목록 제목 앞의 <b>[취업]</b>
+# XML 1.0이 받지 않는 제어 글자(탭·줄바꿈 빼고). 한글 문서에서 붙여 넣은 글에 섞이면 RSS 전체를 못 읽는다.
+XML_BAD_BYTES = bytes([*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20)])
 
 
 def parse_rss(xml, rss_url):
-    """RSS에서 글마다 {no, url, title, posted}를 돌려준다. posted는 pubDate를 한국 시간으로 바꾼 datetime이다.
+    """RSS(받은 그대로의 bytes)에서 글마다 {no, url, title, posted}를 돌려준다.
 
-    제목은 RSS에서도 잘려 '...'로 끝나기도 한다. lastBuildDate는 9시간 어긋나서 쓰지 않는다(ETL-035).
-    글이 없거나, 글 주소나 pubDate를 못 읽는 글이 있으면 ValueError.
+    posted는 pubDate를 한국 시간으로 바꾼 datetime이다. 제목은 RSS에서도 잘려 '...'로 끝나기도 한다.
+    lastBuildDate는 9시간 어긋나서 쓰지 않는다(ETL-035). 글이 없거나, 글 주소나 pubDate를 못 읽는 글이 있으면 ValueError.
     """
     try:
         # expat 2.4.1부터 엔티티 폭탄을 막고, ElementTree는 외부 엔티티를 불러오지 않는다.
-        items = ET.fromstring(xml).findall("channel/item")
-    except ET.ParseError as e:  # SyntaxError의 하위라서 ValueError로 바꾼다.
+        # UTF-8에서 제어 글자 바이트는 다른 글자 안에 나오지 않아 바이트로 지워도 된다.
+        items = ET.fromstring(xml.translate(None, XML_BAD_BYTES)).findall("channel/item")
+    except (ET.ParseError, LookupError) as e:  # SyntaxError의 하위, 모르는 인코딩 이름이라서 ValueError로 바꾼다.
         raise ValueError(f"board-v2 RSS를 XML로 읽지 못했다: {rss_url}") from e
     if not items:
         raise ValueError(f"board-v2 RSS에 글이 없다: {rss_url}")
@@ -53,6 +57,9 @@ def parse_list(html, list_url):
     글 행이 없거나, 글 주소가 아닌 행이나 날짜를 못 읽는 행이 있으면 ValueError. 건너뛰면 그 글이 조용히 빠지고,
     날짜를 None으로 두면 RSS 밖 옛 글(경영대 목록 18쪽, 4-4절)의 게시일을 모르게 된다.
     """
+    # 글 주소는 목록 주소의 폴더 바로 밑이다. '/'로 끝나지 않으면 한 단계 위 폴더의 숫자 주소까지 글로 받는다.
+    if not urlsplit(list_url).path.endswith("/"):
+        raise ValueError(f"board-v2 목록 주소는 '/'로 끝나야 한다: {list_url}")
     soup = BeautifulSoup(html, "html.parser")
     rows = soup.select("div.list-tbody > ul")
     if not rows:
@@ -102,7 +109,7 @@ def _posted(text, rss_url):
             return posted.astimezone(KST)
     except (ValueError, OverflowError):  # 9999년 끝 같은 값은 바꾸다 OverflowError가 난다.
         pass
-    raise ValueError(f"board-v2 RSS pubDate를 읽지 못했다: {text!r} ({rss_url})")
+    raise ValueError(f"board-v2 RSS pubDate를 읽지 못했다: {rss_url}")
 
 
 def _date(text, list_url):
@@ -114,4 +121,5 @@ def _date(text, list_url):
             return date.fromisoformat(text)
         except ValueError:  # 2026-02-30 같은 날짜
             pass
-    raise ValueError(f"board-v2 목록 날짜를 읽지 못했다: {text!r} ({list_url})")
+    # 칸 글자는 메시지에 넣지 않는다. 칸이 밀리면 담당자 실명이 실행 기록에 남는다(6-2절).
+    raise ValueError(f"board-v2 목록 날짜를 읽지 못했다: {list_url}")

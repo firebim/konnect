@@ -27,9 +27,15 @@ def test_rss_innovation():
     assert "홍길동" not in str(posts)  # <author>는 읽지 않는다(6-2절).
 
 
-def _rss(link="7", pub="Mon, 15 May 2023 05:24:07 +0000"):
-    item = f"<item><title>글</title><link>{link}</link><author>홍길동</author><pubDate>{pub}</pubDate></item>"
-    return f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>{item}</channel></rss>'
+def _item(link="7", pub="Mon, 15 May 2023 05:24:07 +0000", desc=""):
+    return (
+        f"<item><title>글</title><link>{link}</link><description>{desc}</description>"
+        f"<author>홍길동</author><pubDate>{pub}</pubDate></item>"
+    )
+
+
+def _rss(items=None, head='<?xml version="1.0" encoding="UTF-8"?>', doctype="", **item):
+    return f'{head}{doctype}<rss version="2.0"><channel>{items or _item(**item)}</channel></rss>'.encode()
 
 
 def test_rss_pubdate_to_kst():
@@ -38,14 +44,31 @@ def test_rss_pubdate_to_kst():
     assert posted.utcoffset() == KST.utcoffset(None)  # 같은 순간이 아니라 한국 시각으로 바꿨는지 본다.
 
 
+def test_rss_with_control_char_reads_all_items():
+    # 한글 문서에서 붙여 넣은 제어 글자(XML 1.0이 받지 않음)가 글 하나에 있어도 RSS 전체를 읽는다.
+    posts = parse_rss(_rss(_item(link="8", desc="붙여 넣은" + chr(0x0B) + "글") + _item(link="7")), RSS_URL)
+    assert [p["no"] for p in posts] == ["8", "7"]
+
+
+# 엔티티 폭탄(billion laughs): 10단계로 펼치면 10의 10제곱 글자가 된다.
+BOMB = "".join(['<!ENTITY e0 "0123456789">', *(f'<!ENTITY e{i} "{f"&e{i - 1};" * 10}">' for i in range(1, 10))])
+
+
 @pytest.mark.parametrize(
     "xml, reason",
     [
-        ("<rss><channel>", "XML"),
-        ('<rss version="2.0"><channel></channel></rss>', "글이 없다"),
+        (b"<rss><channel>", "XML"),
+        (_rss(head='<?xml version="1.0" encoding="x-bogus"?>'), "XML"),  # 모르는 인코딩 이름
+        (_rss(doctype=f"<!DOCTYPE rss [{BOMB}]>", link="&e9;"), "XML"),
+        (_rss(doctype='<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///C:/Windows/win.ini">]>', link="&x;"), "XML"),
+        (b'<rss version="2.0"><channel></channel></rss>', "글이 없다"),
         (_rss(link="https://evil.example/board/notice/7"), "글 주소"),
+        (_rss(link="https://innovation.kookmin.ac.kr@evil.example/board/notice/7"), "글 주소"),
+        (_rss(link="https://innovation.kookmin.ac.kr:443/board/notice/7"), "글 주소"),
+        (_rss(link="http://innovation.kookmin.ac.kr/board/notice/7"), "글 주소"),
         (_rss(link="../other/7"), "글 주소"),  # 다른 게시판
         (_rss(link="07"), "글 주소"),  # 같은 글이 폴더 둘이 된다.
+        (_rss(link="1000000000"), "글 주소"),  # 10자리. 폴더 이름과 DB 정수 칸이 된다.
         (_rss(link=""), "글 주소"),
         (_rss(pub=""), "pubDate"),
         (_rss(pub="Mon, 15 May 2023 14:24:07 -0000"), "pubDate"),  # 시간대를 모른다.
@@ -54,7 +77,7 @@ def test_rss_pubdate_to_kst():
     ],
 )
 def test_rss_raises_when_items_are_wrong(xml, reason):
-    # 글을 건너뛰면 그 글이 조용히 빠지므로 오류를 낸다.
+    # 글을 건너뛰면 그 글이 조용히 빠지므로 오류를 낸다. 엔티티는 펼치거나 파일을 읽지 않고 오류를 낸다.
     with pytest.raises(ValueError, match=reason):
         parse_rss(xml, RSS_URL)
 
@@ -126,3 +149,16 @@ def test_list_page_2_link_and_label_spaces():
 def test_list_raises_when_rows_are_wrong(rows, reason):
     with pytest.raises(ValueError, match=reason):
         parse_list(_l1(rows), LIST_URL)
+
+
+def test_list_url_must_end_with_slash():
+    # '/'가 없으면 기준 폴더가 한 단계 위로 올라가 다른 게시판의 숫자 주소까지 글로 받는다.
+    with pytest.raises(ValueError, match="'/'로 끝나야"):
+        parse_list(_l1(ROW.format("글", "")), LIST_URL.rstrip("/"))
+
+
+def test_list_date_error_hides_cell_text():
+    # 칸이 밀려 날짜 자리에 담당자 이름이 와도 오류 메시지(실행 기록에 남는다)에는 넣지 않는다(6-2절).
+    with pytest.raises(ValueError, match="날짜") as e:
+        parse_list(_l1(ROW.format("글", '<li class="date">홍길동</li>')), LIST_URL)
+    assert "홍길동" not in str(e.value)
