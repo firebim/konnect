@@ -493,7 +493,7 @@ def test_resume_mark_tried_too_often_is_dropped_and_reported(tmp_path):
     pages = {SY_LIST: sy_list((102, "2026.10.02", False)), page2: sy_list((101, "2026.10.01", False))}
     site, results, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST] and not resume.exists()  # 이어 보지 않으므로 이미 받은 102번에서 멈춘다
-    assert "12번" in results[0]["error"]
+    assert "12번" in results[0]["error"] and "12번" in results[0]["notes"][0]  # 뒤 오류에 덮여도 메모에 남는다
 
 
 def test_resume_mark_counts_runs_not_days(tmp_path):
