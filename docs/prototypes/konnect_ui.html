@@ -623,20 +623,14 @@ button.set-row:hover{background:var(--fill)}
 .sn-rv-stats svg{width:14px;height:14px}
 .sn-rv-stats .heart{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .sn-asked b{color:var(--text)}
+.sn-h.first{margin-top:12px}
 .sn-why{font-size:13px;font-weight:800;color:var(--accent)}
 /* 내가 리뷰 쓴 활동: 줄 전체를 누르면 내 리뷰 */
 .sn-act-link{width:100%;text-align:left}
 .sn-act-link .chev{flex:none;width:18px;height:18px;color:var(--muted)}
 .sn-act-main small em{font-style:normal;font-weight:700;color:var(--accent)}
-/* 맨 위 한 줄 요약: 내 순위·점수와 내가 도운 숫자. 누르면 랭킹 */
-.sn-sum{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:14px 16px;border-radius:14px;background:var(--accent-weak);text-align:left}
-.sn-sum-main{flex:none;display:flex;flex-direction:column}
-.sn-sum-main small{font-size:12px;color:var(--sub)}
-.sn-sum-main b{font-size:18px;font-weight:800}
-.sn-sum-main em{font-style:normal;font-size:14px;font-weight:700;color:var(--accent)}
-.sn-sum-stats{flex:1;min-width:0;font-size:13px;color:var(--sub);word-break:keep-all}
-.sn-sum-go{flex:none;display:inline-flex;align-items:center;font-size:13px;font-weight:700;color:var(--accent)}
-.sn-sum-go .chev{width:16px;height:16px}
+/* 경험 나누기 맨 아래 내 순위 카드 */
+.sn-myrank{margin-top:28px}
 .cta.sm.sn-act-btn{width:auto;height:36px;padding:0 14px;font-size:14px}
 .cta.sm{height:44px;font-size:15px;border-radius:12px}
 /* 선배 Q&A */
@@ -1731,15 +1725,17 @@ const rankPageHtml = () => {
       <div class="rk-podium">${pd(1)}${pd(0)}${pd(2)}</div></div></section>
     <div class="col rk-list">${list.length > 3 ? `<div class="rk-list-head"><h3>4위부터</h3><small>어제보다</small></div>${list.slice(3, 10).map(row).join('')}` : ''}</div>`;
 };
-/* 아래에 붙은 내 순위: 다음 목표(10등 밖이면 10등, 안이면 바로 위 등수)까지 남은 점수와 할 일 두 개 */
-const myRankBar = () => { const m = myRank(), sorted = [...m.pool].sort((a, b) => b - a), goal = m.rank > 10 ? 10 : m.rank - 1;
+/* 내 순위 카드: 다음 목표(10등 밖이면 10등, 안이면 바로 위 등수)까지 남은 점수. btns면 아래에 할 일 두 개(리뷰 쓰기·답 기다리는 후배) */
+const myRankCard = btns => { const m = myRank(), sorted = [...m.pool].sort((a, b) => b - a), goal = m.rank > 10 ? 10 : m.rank - 1;
   const need = goal >= 1 ? sorted[goal - 1] - m.score : 0, w = seniorWaiting().length;
-  return `<div class="rk-me"><div class="col"><div class="rk-me-card">
+  return `<div class="rk-me-card">
     <div class="rk-me-top">${myAv('rk-me-av', '나')}<div class="rk-me-main"><small>내 순위 · ${m.role === 'alumni' ? '졸업생' : '재학생'} ${m.total}명 중</small><b>${m.rank}등 <span>${m.score}점</span></b></div>
       <span class="rk-goal">${goal >= 1 ? `${goal}등까지 ${need}점` : '지금 1등이에요'}</span></div>
     <div class="rk-bar light tier${m.rank <= 3 ? m.rank : 0}"><i style="width:${goal >= 1 ? Math.min(100, Math.round(m.score / sorted[goal - 1] * 100)) : 100}%"></i></div>
-    <div class="rk-me-btns"><button class="cta rk-write" data-nav="senior">리뷰 쓰기 +${RANK_PTS.reviews}점</button><button class="cta rk-wait" data-nav="senior">${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>
-  </div></div></div>`; };
+    ${btns ? `<div class="rk-me-btns"><button class="cta rk-write" data-nav="senior">리뷰 쓰기 +${RANK_PTS.reviews}점</button><button class="cta rk-wait" data-nav="senior">${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>` : ''}
+  </div>`; };
+/* 랭킹 탭: 화면 아래에 붙은 내 순위 */
+const myRankBar = () => `<div class="rk-me"><div class="col">${myRankCard(true)}</div></div>`;
 /* 한 사람의 정보: 선배 목록에서 이름+학번이 같은 줄을 모두 모으고, 리뷰 목록에서 그 사람이 쓴 리뷰를 센다.
    랭킹 시상대, 사람 프로필, 선배 목록이 모두 이 함수 하나를 거친다 */
 const personOf = sid => {
@@ -2740,13 +2736,12 @@ const SCREENS = {
   },
 
   /* 경험 나누기: 선배로서 할 일을 할 일 순서로 모은다(기획서 5.3 경험 공유·선배 Q&A).
-     맨 위 한 줄 요약(내 순위·점수와 내가 도운 숫자, 누르면 랭킹) → 답을 기다리는 후배(바로 수락·거절·답장) →
-     리뷰를 기다리는 활동(리뷰 쓰기 +10점, 활동 추가) → 내가 리뷰 쓴 활동(누르면 내 리뷰).
+     답을 기다리는 후배(바로 수락·거절·답장) → 리뷰를 기다리는 활동(리뷰 쓰기 +10점, 활동 추가) →
+     내가 리뷰 쓴 활동(누르면 내 리뷰) → 맨 아래 내 순위 카드(랭킹 탭과 같은 모양, 버튼 없음).
      졸업생에게는 아래 메뉴의 첫 탭이고, 재학생은 내 정보에서 들어온다 */
   senior: () => {
     const root = state.role === 'alumni';
-    const inReqs = requests.filter(r => r.dir === 'in'), waiting = seniorWaiting(), acts = myOpps(), m = myRank();
-    const answered = inReqs.filter(r => r.msgs.some(x => x.me)).length, thanks = inReqs.filter(r => r.thanked).length, written = reviews.filter(r => r.mine).length;
+    const inReqs = requests.filter(r => r.dir === 'in'), waiting = seniorWaiting(), acts = myOpps();
     const mineOf = o => reviews.find(r => r.mine && r.opp === o.id), todo = acts.filter(o => !mineOf(o)), done = acts.filter(mineOf);
     /* 후배 카드: 문의한 활동과 받은 시각을 작게, 질문을 크게, 보낸 사람을 그 아래에 */
     const waitCard = r => { const q = [...r.msgs].reverse().find(x => !x.me);
@@ -2767,14 +2762,13 @@ const SCREENS = {
     return `<div class="screen">
     ${root ? tabHead('경험 나누기') : topbar('경험 나누기')}
     <div class="scroll"><div class="col detail">
-      <button class="sn-sum" data-go="rank" aria-label="경험 나눔 랭킹 보기"><span class="sn-sum-main"><small>내 순위</small><b>${m.rank}등 <em>${m.score}점</em></b></span>
-        <span class="sn-sum-stats">리뷰 ${written} · 답한 질문 ${answered} · 응답 만족 ${thanks}</span><span class="sn-sum-go">랭킹${I.chev}</span></button>
-      <h3 class="sn-h">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
+      <h3 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
       ${waiting.length ? waiting.map(waitCard).join('') : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
       <h3 class="sn-h">리뷰를 기다려요${todo.length ? `<em>${todo.length}</em>` : ''}</h3>
       ${todo.length ? todo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
       <button class="sn-add" data-add-past><span class="sn-add-ic" aria-hidden="true">+</span>참여했던 활동 추가하기</button>
       ${done.length ? `<h3 class="sn-h">내가 리뷰 쓴 활동</h3>${done.map(doneRow).join('')}` : ''}
+      <div class="sn-myrank">${myRankCard(false)}</div>
     </div></div>${root ? tabbar() : ''}</div>`;
   },
 
