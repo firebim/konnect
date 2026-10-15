@@ -1,4 +1,5 @@
 # cms 목록·상세 읽기(collect 명세 4-1, 6-1, 6-4절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+import time
 from datetime import date
 from pathlib import Path
 
@@ -71,10 +72,30 @@ def test_detail_reads_only_head_before_body():
     pasted = '<p class="b-title-box"><span class="b-title">다른 글</span></p><li class="b-date-box"><span>2020-01-01</span></li>'
     post = parse_detail(_page(pasted), VIEW.format("1"))
     assert (post["title"], post["posted"]) == ("제목", date(2026, 10, 2))
+    # 머리에 수정일 칸이 뒤에 붙어도 첫 날짜 칸이 게시일이다.
+    edited = _page("본문").replace("</ul>", '<li class="b-date-box"><span>2026-10-09</span></li></ul>')
+    assert parse_detail(edited, VIEW.format("1"))["posted"] == date(2026, 10, 2)
     # 머리에 날짜가 없으면 본문 속 날짜를 쓰지 않고 모름으로 둔다. 없는 날짜도 모름이다.
     assert parse_detail(_page(pasted).replace("2026-10-02", ""), VIEW.format("1"))["posted"] is None
     assert parse_detail(_page("본문", date_text="2026-02-30"), VIEW.format("1"))["posted"] is None
     assert parse_detail(_page("본문"), VIEW.format("1"))["files"] == []
+
+
+def test_detail_files_keep_only_download_links():
+    links = [
+        "?mode=download&amp;articleNo=1&amp;attachNo=7",
+        " ?mode=download&amp;articleNo=1&amp;attachNo=7 ",  # 같은 첨부
+        "#a",
+        "javascript:down(7)",
+        "https://[::1",  # 깨진 주소
+        "//evil.example/software/bulletin/notice.do?mode=download&amp;articleNo=1&amp;attachNo=8",
+        "/software/other.do?mode=download&amp;articleNo=1&amp;attachNo=9",  # 다른 게시판
+        "?mode=download&amp;articleNo=1&amp;attachNo=010",
+    ]
+    items = "".join(f'<li><a href="{href}">a{i}.pdf</a></li>' for i, href in enumerate(links))
+    box = f'<div class="b-file-box"><div class="b-popup-file-box"><ul>{items}</ul></div></div>'
+    post = parse_detail(_page("본문").replace('<div class="b-content-box">', box + '<div class="b-content-box">'), VIEW.format("1"))
+    assert post["files"] == [{"name": "a0.pdf", "url": LIST_URL + "?mode=download&articleNo=1&attachNo=7"}]
 
 
 def test_detail_without_title_raises():
@@ -93,6 +114,10 @@ def test_detail_without_title_raises():
         LIST_URL + "?mode=view",
         LIST_URL + "?mode=view&articleNo=1&articleNo=2",
         LIST_URL + "?mode=view&articleNo=\N{FULLWIDTH DIGIT ONE}",  # 글번호는 폴더 이름이 된다.
+        LIST_URL + "?mode=view&articleNo=01",  # 앞자리 0은 같은 글을 두 폴더로 가른다.
+        "https://evil.example/software/bulletin/notice.do?mode=view&articleNo=1",
+        "https://u:p@software.kookmin.ac.kr/software/bulletin/notice.do?mode=view&articleNo=1",
+        "https://software.kookmin.ac.kr:8080/software/bulletin/notice.do?mode=view&articleNo=1",
     ],
 )
 def test_detail_rejects_other_urls(url):
@@ -107,9 +132,17 @@ def _list(rows):
     return f'<table class="board-table"><tbody>{rows}</tbody></table>'
 
 
+def test_list_unclosed_rows_is_fast():
+    # 닫히지 않은 행이 1000개인 깨진 응답도 빨리 끝난다. 자손 결합자로 고르면 8초쯤 걸렸다.
+    row = ROW.format("?mode=view&amp;articleNo=1").replace("</td></tr>", "")
+    start = time.perf_counter()
+    parse_list(_list(row * 1000), LIST_URL)
+    assert time.perf_counter() - start < 2
+
+
 def test_list_mirror_post_keeps_only_main_number():
     # 링크에 pid가 있는 미러 글은 상세를 받지 않으므로 주소를 비우고 본교 글번호만 남긴다(6-4절).
-    posts = parse_list(_list(ROW.format("?mode=view&amp;articleNo=5&amp;pid=12482")), LIST_URL)
+    posts = parse_list(_list(ROW.format(" ?mode=view&amp;articleNo=5&amp;pid=12482 ")), LIST_URL)
     assert posts == [{
         "no": "5", "url": None, "title": "글", "pinned": False, "label": None,
         "list_date": date(2026, 10, 1), "mirror_of": "12482",
@@ -125,6 +158,7 @@ def test_list_mirror_post_keeps_only_main_number():
         (ROW.format("/software/bulletin/other.do?mode=view&amp;articleNo=1"), "글 주소"),  # 다른 게시판
         (ROW.format("javascript:go(1)"), "글 주소"),
         (ROW.format("?mode=view&amp;articleNo=1&amp;pid=1x"), "글 주소"),
+        (ROW.format("?mode=view&amp;articleNo=1&amp;pid="), "글 주소"),  # 빈 pid를 일반 글로 보면 미러 상세를 받는다.
     ],
 )
 def test_list_raises_when_rows_are_wrong(rows, reason):

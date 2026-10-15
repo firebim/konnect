@@ -13,8 +13,11 @@ from bs4 import BeautifulSoup
 from konnect.crawler.engines.syworks import _clean, _images, _lines, _text_of
 
 # 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
-NUMBER = re.compile(r"[0-9]+")
+# 앞자리 0은 같은 글을 두 폴더로 가르고, 아주 긴 번호는 Windows 경로 길이를 넘는다.
+NUMBER = re.compile(r"[1-9][0-9]{0,11}")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+# 학교 도메인 호스트. 포트나 계정 정보가 붙은 주소는 맞지 않는다.
+SCHOOL_HOST = re.compile(r"([a-z0-9-]+\.)*kookmin\.ac\.kr")
 
 
 def parse_list(html, list_url):
@@ -24,15 +27,16 @@ def parse_list(html, list_url):
     글 행이 없거나 글 주소가 아닌 행이 있으면 ValueError. 건너뛰면 그 글이 조용히 빠진다.
     """
     soup = BeautifulSoup(html, "html.parser")
-    rows = soup.select("table.board-table tbody tr")
+    # 자식 결합자(>)로 고른다. 자손 결합자는 닫히지 않은 행이 수백 개인 깨진 응답에서 시간이 행 수의 제곱으로 는다.
+    rows = soup.select("table.board-table > tbody > tr")
     if not rows:
-        raise ValueError(f"cms 목록에서 글 행(table.board-table tbody tr)을 찾지 못했다: {list_url}")
+        raise ValueError(f"cms 목록에서 글 행(table.board-table > tbody > tr)을 찾지 못했다: {list_url}")
     posts = []
     for tr in rows:
         a = tr.select_one(".b-title-box a[href]")
         if a is None:
             raise ValueError(f"cms 목록에 링크 없는 행이 있다: {list_url}")
-        no, url, pid = _post_url(urljoin(list_url, a["href"]), list_url)
+        no, url, pid = _post_url(urljoin(list_url, a["href"].strip()), list_url)
         # 칸 순서가 게시판마다 달라서(분류 칸이 없는 곳이 있다) 날짜 모양인 칸을 찾는다. 작성자 칸은 읽지 않는다.
         cells = (_clean(td.get_text()) for td in tr.find_all("td", recursive=False))
         posts.append({
@@ -62,7 +66,8 @@ def parse_detail(html, url):
     # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
     if title is None:
         raise ValueError(f"cms 상세에서 제목이나 본문을 찾지 못했다: {url}")
-    date_box = body.find_previous("li", class_="b-date-box")
+    etc = body.find_previous(class_="b-etc-box")
+    date_box = etc.select_one("li.b-date-box") if etc else None  # 첫 날짜 칸. 뒤에 수정일 칸이 붙어도 게시일을 읽는다.
     file_box = body.find_previous(class_="b-file-box")
     label = _text_of(title_box, "span.b-cate")  # '[기타]'처럼 괄호가 붙어 있다. 목록 라벨과 맞춰 뗀다.
     return {
@@ -81,36 +86,49 @@ def parse_detail(html, url):
 def _post_url(url, base):
     """cms 글 주소에서 (글번호, 쿼리를 줄인 원문 주소, 미러 글이면 본교 글번호 아니면 None)을 돌려준다.
 
-    https가 아니거나, base와 호스트·경로가 다르거나, 글 주소가 아니면 ValueError.
-    목록과 다른 곳의 주소를 돌려주면 수집 대상이 정하지 않은 곳으로 넓어진다.
+    https가 아니거나, 학교 도메인이 아니거나, base와 호스트·경로가 다르거나, 글 주소가 아니면 ValueError.
+    목록과 다른 곳의 주소를 돌려주면 수집 대상이 정하지 않은 곳으로 넓어진다. 상세는 base에 자기 주소를 넘긴다.
     """
     parts, home = urlsplit(url), urlsplit(base)
-    query = parse_qs(parts.query)
+    host = parts.netloc.lower()
+    query = parse_qs(parts.query, keep_blank_values=True)  # 값이 빈 'pid='도 미러 표시로 보고 오류를 낸다.
     nos, pids = query.get("articleNo", []), query.get("pid", [])
     if (
         parts.scheme != "https"
-        or (parts.netloc, parts.path) != (home.netloc, home.path)
+        or not SCHOOL_HOST.fullmatch(host)
+        or (host, parts.path) != (home.netloc.lower(), home.path)
         or query.get("mode") != ["view"]
         or len(nos) != 1 or not NUMBER.fullmatch(nos[0])
         or len(pids) > 1 or (pids and not NUMBER.fullmatch(pids[0]))
     ):
         raise ValueError(f"cms 글 주소가 아니다: {url!r}")
-    return nos[0], f"https://{parts.netloc}{parts.path}?mode=view&articleNo={nos[0]}", next(iter(pids), None)
+    return nos[0], f"https://{host}{parts.path}?mode=view&articleNo={nos[0]}", next(iter(pids), None)
 
 
 def _files(box, url):
-    """첨부 목록 [{name, url}]. 링크 글자가 파일명이다. http(s)가 아니거나 깨진 주소는 뺀다.
+    """첨부 목록 [{name, url}]. 링크 글자가 파일명이고 표시에만 쓴다.
 
-    받을지는 첨부 받기에서 거른다(4-3절).
+    같은 게시판의 내려받기 주소(?mode=download&articleNo=…&attachNo=…, 4-3절)만 남기고 주소를 다시 만든다.
+    같은 첨부는 한 번만 둔다.
     """
+    page = urlsplit(url)
     files = []
     for a in box.select(".b-popup-file-box ul li a[href]"):
         try:
-            href = urljoin(url, a["href"].strip())
-            ok = urlsplit(href).scheme in ("http", "https")
+            parts = urlsplit(urljoin(url, a["href"].strip()))
         except ValueError:  # 깨진 주소 하나 때문에 글을 못 읽으면 안 된다.
             continue
-        if ok:
+        query = parse_qs(parts.query)
+        art, att = query.get("articleNo", []), query.get("attachNo", [])
+        if (
+            (parts.netloc.lower(), parts.path) != (page.netloc, page.path)
+            or query.get("mode") != ["download"]
+            or len(art) != 1 or not NUMBER.fullmatch(art[0])
+            or len(att) != 1 or not NUMBER.fullmatch(att[0])
+        ):
+            continue
+        href = f"https://{page.netloc}{page.path}?mode=download&articleNo={art[0]}&attachNo={att[0]}"
+        if all(f["url"] != href for f in files):
             files.append({"name": _clean(a.get_text()), "url": href})
     return files
 
