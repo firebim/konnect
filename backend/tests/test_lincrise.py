@@ -93,6 +93,8 @@ def test_detail_rise_post_id():
     post = parse_detail(_page('<img src="/r/abc">'), url)
     assert (post["no"], post["url"]) == ("ULDCm36L0Js9", url)
     assert post["images"] == ["https://rise.kookmin.ac.kr/r/abc"]
+    # linc 숫자 글번호는 9자리까지 받는다.
+    assert parse_detail(_page("본문"), VIEW.format("123456789"))["no"] == "123456789"
 
 
 def test_detail_without_title_raises():
@@ -152,16 +154,18 @@ def test_list_unclosed_rows_raises_fast():
     assert time.perf_counter() - start < 2
 
 
-def test_list_date_is_not_read_from_title():
-    row = LI.format(VIEW.format("1")).replace(">글<", ">2020-01-01<")
-    assert parse_list(_list(row), LINC)[0]["list_date"] == date(2026, 10, 1)
-
-
 TR = '<tr><td>{}</td><td class="article_title"><a href="{}"><p>글</p></a></td><td>관리자</td><td>2026-10-01</td></tr>'
 
 
 def _rise(number):
     return f'<table class="board_list"><tbody>{TR.format(number, RISE + "&amp;do=view&amp;bwrite_id=ULDCm36L0Js9")}</tbody></table>'
+
+
+def test_list_date_is_not_read_from_title():
+    row = LI.format(VIEW.format("1")).replace(">글<", ">2020-01-01<")
+    assert parse_list(_list(row), LINC)[0]["list_date"] == date(2026, 10, 1)
+    rise = _rise("1").replace("<p>글</p>", "<p>2020-01-01</p>")
+    assert parse_list(rise, RISE)[0]["list_date"] == date(2026, 10, 1)
 
 
 def test_list_rise_pinned_marker():
