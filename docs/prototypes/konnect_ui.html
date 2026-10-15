@@ -594,15 +594,14 @@ button.set-row:hover{background:var(--fill)}
 .sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
 .sn-count{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--urgent);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
 .sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
-/* 섹션 제목 옆 개수: 파란 배지 */
-.sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--accent);color:#fff;font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
+/* 섹션 제목 옆 개수: 회색 배지(답을 기다리는 후배·리뷰를 기다리는 활동·내가 쓴 리뷰 모두 같은 모양) */
+.sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
 .sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
 /* 졸업생 Home(경험 나누기): 회색 바탕에 흰 카드 */
 .screen.sn-page{background:var(--fill)}
 .sn-card{display:block;width:100%;padding:18px 18px 16px;border-radius:20px;background:var(--surface);text-align:left;box-shadow:0 1px 2px rgba(25,31,40,.04)}
 .sn-card+.sn-card{margin-top:12px}
 .sn-h.first{margin-top:12px}
-.sn-h em.grey{background:var(--line);color:var(--sub)}
 /* 후배 카드: 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
 .sn-wait{display:flex;flex-direction:column;gap:12px}
 .sn-wait-hit{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left}
@@ -2793,10 +2792,10 @@ const SCREENS = {
     <div class="scroll"><div class="col detail">
       <h3 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
       ${waiting.length ? waiting.map(waitCard).join('') : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
-      <h3 class="sn-h">리뷰를 기다리는 활동${todo.length ? `<em class="grey">${todo.length}</em>` : ''}</h3>
+      <h3 class="sn-h">리뷰를 기다리는 활동${todo.length ? `<em>${todo.length}</em>` : ''}</h3>
       <div class="sn-card sn-todos">${todo.length ? todo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
         <button class="sn-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button></div>
-      ${done.length ? `<h3 class="sn-h">내가 쓴 리뷰</h3>${done.map(doneCard).join('')}` : ''}
+      ${done.length ? `<h3 class="sn-h">내가 쓴 리뷰<em>${done.length}</em></h3>${done.map(doneCard).join('')}` : ''}
       <button class="sn-card sn-rank" data-go="rank" aria-label="랭킹 보기"><span class="sn-rank-top"><span>내 순위</span><b>${g.m.rank}등</b><small>${g.m.score}점</small><span class="rk-goal">${g.text}</span>${I.chev}</span>
         <span class="rk-bar light tier${g.m.rank <= 3 ? g.m.rank : 0}"><i style="width:${g.pct}%"></i></span></button>
     </div></div>${root ? tabbar() : ''}</div>`;
