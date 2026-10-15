@@ -594,8 +594,6 @@ button.set-row:hover{background:var(--fill)}
 .sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
 .sn-count{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--urgent);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
 .sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
-.sn-h-row{display:flex;align-items:center;justify-content:space-between}
-.sn-h-row .text-btn{margin-top:18px;color:var(--accent);font-weight:700}
 /* 섹션 제목 옆 개수: 파란 배지 */
 .sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--accent);color:#fff;font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
 .sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
@@ -616,6 +614,9 @@ button.set-row:hover{background:var(--fill)}
 .sn-act-main b{font-size:15px;font-weight:700;line-height:1.4}
 .sn-act-main small{font-size:13px;color:var(--muted)}
 .sn-act-btn{flex:none}
+/* 리뷰를 기다려요 목록 맨 아래 '참여했던 활동 추가하기' 줄 */
+.sn-add{display:flex;align-items:center;gap:10px;width:100%;padding:14px 0;font-size:15px;font-weight:700;color:var(--accent);text-align:left}
+.sn-add-ic{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent-weak);font-size:18px;font-weight:700;line-height:1}
 .sn-why{font-size:13px;font-weight:800;color:var(--accent)}
 /* 내가 리뷰 쓴 활동: 줄 전체를 누르면 내 리뷰 */
 .sn-act-link{width:100%;text-align:left}
@@ -2764,8 +2765,9 @@ const SCREENS = {
         <span class="sn-sum-stats">리뷰 ${written} · 답한 질문 ${answered} · 응답 만족 ${thanks}</span><span class="sn-sum-go">랭킹${I.chev}</span></button>
       <h3 class="sn-h">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
       ${waiting.length ? waiting.map(waitCard).join('') : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
-      <div class="sn-h-row"><h3 class="sn-h">리뷰를 기다려요${todo.length ? `<em>${todo.length}</em>` : ''}</h3><button class="text-btn" data-add-past>+ 활동 추가</button></div>
-      ${todo.length ? todo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. + 활동 추가를 눌러 참여했던 프로그램을 골라 주세요'}</p>`}
+      <h3 class="sn-h">리뷰를 기다려요${todo.length ? `<em>${todo.length}</em>` : ''}</h3>
+      ${todo.length ? todo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
+      <button class="sn-add" data-add-past><span class="sn-add-ic" aria-hidden="true">+</span>참여했던 활동 추가하기</button>
       ${done.length ? `<h3 class="sn-h">내가 리뷰 쓴 활동</h3>${done.map(doneRow).join('')}` : ''}
     </div></div>${root ? tabbar() : ''}</div>`;
   },
