@@ -454,7 +454,6 @@ button.al-row:hover{background:var(--fill)}
 .pf-head div{display:flex;flex-direction:column;gap:2px}
 .pf-head b{font-size:22px;font-weight:800;letter-spacing:-.02em}
 .pf-head small{font-size:14px;color:var(--sub)}
-.pf-head .pf-id{font-size:13px;color:var(--muted)}
 .pf-kv{font-size:15px;grid-template-columns:76px 1fr}
 .pf-kv .emo{margin-right:3px}
 /* 프로그램 상세의 표(공지 요약·준비할 것·참여 경험 공통) 안에서 쓰는 보조 모양 */
@@ -1422,12 +1421,8 @@ const ME = { name: '이준호', info: '경영정보학부 25학번' };
 /* 졸업생 이름: 가상 이름. 학번·졸업 시기는 졸업생 온보딩에서 고른 값을 쓴다 */
 const ALUM_ME = { name: '최지훈' };
 const alumName = () => state.myName || ALUM_ME.name;
-/* 앱 아이디: '입학년도_이름'(예: 2015_홍길동). 둘 중 하나라도 없으면 아직 만들어지지 않는다 */
-const appId = () => state.myName && admOk(state.admYear) ? `${state.admYear}_${state.myName}` : '';
-/* 온보딩 맨 위 이름 칸(재학생·졸업생 공통, 필수). 아래에 만들어질 아이디를 미리 보여 준다 */
-const nameField = () => `<div class="field"><label for="myName">이름${REQ}</label><input class="input" id="myName" autocomplete="name" maxlength="20" placeholder="예: 홍길동" value="${esc(state.myName)}">
-    <p class="label" id="idPreview">${idPreviewText()}</p></div>`;
-const idPreviewText = () => appId() ? `아이디는 ${esc(appId())}(으)로 만들어져요` : "아이디는 '입학년도_이름'으로 만들어져요";
+/* 온보딩 맨 위 이름 칸(재학생·졸업생 공통, 필수). 리뷰·대화에 보일 이름이다(docs/decisions/2026-10-12-name-field-privacy-consent.md) */
+const nameField = () => `<div class="field"><label for="myName">이름${REQ}</label><input class="input" id="myName" autocomplete="name" maxlength="20" placeholder="예: 홍길동" value="${esc(state.myName)}"></div>`;
 /* 졸업생 온보딩 맨 아래 추천인(선택): 이 앱을 알려 준 사람의 입학년도와 이름 */
 const referrerField = () => `<h3 class="ob-sub">추천인 (선택)</h3><div class="field"><span class="label">추천인의 입학년도 / 이름</span><div class="input-row pair-row">
       <input class="input" id="refAdm" inputmode="numeric" maxlength="4" placeholder="예: 2012" aria-label="추천인 입학년도" value="${esc(state.refAdm)}"><span class="unit">년</span>
@@ -2190,8 +2185,8 @@ PF.grad = { title: '졸업 시기', req: true, value: () => state.alumGradYear ?
 /* 졸업생 경력: 한 줄을 누르면 온보딩과 같은 입력 창이 열린다(창 안 칸 이름이 보이도록 한 겹 감싼다) */
 PF.career = { title: '경력', value: () => careerSummary(), note: '이직하거나 상태가 바뀌면 여기서 바로 고쳐 주세요', body: () => `<div class="pf-career">${careerForm()}</div>` };
 PF.scholars = { title: '기존 수혜 장학금', value: () => state.scholars.join(', '), note: '같이 받을 수 없는 장학금을 가릴 때 써요. 다른 사람에게 보이지 않아요', body: () => F.scholars() };
-/* 이름: 아이디('입학년도_이름')에 쓰인다. 고치면 아이디도 바뀐다 */
-PF.myName = { title: '이름', req: true, value: () => state.myName, note: "아이디는 '입학년도_이름'으로 만들어져요. 이름을 고치면 아이디도 바뀌어요",
+/* 이름: 리뷰·대화에 보이는 이름 */
+PF.myName = { title: '이름', req: true, value: () => state.myName, note: '리뷰와 대화에 보이는 이름이에요',
   body: () => `<div class="field"><input class="input" id="myName" autocomplete="name" maxlength="20" placeholder="예: 홍길동" value="${esc(state.myName)}"></div>` };
 const PF_GROUPS = [['학적', ['myName', 'nationality', 'major', 'status', 'semesters', 'admYear']], ['성적', ['gpa', 'credits', 'langs', 'topik']], ['장학', ['income', 'scholars']], ['관심', ['interests', 'purposes']]];
 /* 이 항목을 입력하면 판정이 가능해지는 프로그램 수(지금은 이 항목이 비어 '정보 입력 필요'인 프로그램) */
@@ -2217,7 +2212,7 @@ function alumProfileHtml() {
   return `<div class="screen">
     ${tabHead('MY PAGE')}
     <div class="scroll"><div class="col detail">
-      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${esc(alumName())}</b><small>${alumInfo()}${state.alumGradYear ? ` · ${state.alumGradYear}년 ${state.alumGradTerm} 졸업` : ''}</small>${appId() ? `<small class="pf-id">아이디 ${esc(appId())}</small>` : ''}</div></div>
+      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${esc(alumName())}</b><small>${alumInfo()}${state.alumGradYear ? ` · ${state.alumGradYear}년 ${state.alumGradTerm} 졸업` : ''}</small></div></div>
       ${rankHtml()}
       <div class="pf-tiles">
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
@@ -2461,7 +2456,7 @@ const SCREENS = {
     return `<div class="screen">
     ${tabHead('MY PAGE')}
     <div class="scroll"><div class="col detail">
-      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${esc(state.myName) || ME.name}</b><small>${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}</small>${appId() ? `<small class="pf-id">아이디 ${esc(appId())}</small>` : ''}</div></div>
+      <div class="pf-head"><span class="av av0 pf-av">${I.user}</span><div><b>${esc(state.myName) || ME.name}</b><small>${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}</small></div></div>
       ${rankHtml()}
       <div class="pf-tiles">
         <button class="pf-tile" data-saved-view><b>${planned().length}</b><span>관심 프로그램</span></button>
@@ -3114,8 +3109,7 @@ document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return;
 document.addEventListener('input', e => {
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
   /* 온보딩의 몇 학기 차·입학년도: 입력하는 대로 '시작하기'를 켜고 끈다(화면을 다시 그리지 않아 입력이 끊기지 않음) */
-  if (['semNow', 'admYear', 'myName'].includes(e.target.id)) { saveInputs(); const b = $('#obDone'); if (b) b.disabled = state.screen === 'oba1' ? !obAlumReady() : !obReady();
-    const pv = $('#idPreview'); if (pv) pv.innerHTML = idPreviewText(); return; }
+  if (['semNow', 'admYear', 'myName'].includes(e.target.id)) { saveInputs(); const b = $('#obDone'); if (b) b.disabled = state.screen === 'oba1' ? !obAlumReady() : !obReady(); return; }
   if (e.target.id === 'search') { state.query = e.target.value; $('#recWrap').hidden = !!state.query.trim(); $('#listCard').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').hidden = !state.query; if (!state.query) state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); return; }
   if (state.screen === 'reviewEdit') { saveInputs(); const b = $('#rvSubmit'); if (b) b.disabled = !draftOk(); return; }
   if (e.target.id === 'major') { const list = $('#majorList'); if (list) { list.innerHTML = majorListHtml(e.target.value); list.hidden = false; } }
