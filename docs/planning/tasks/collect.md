@@ -177,7 +177,7 @@ RSS에서 글번호·제목·게시일을 읽는다. RSS에는 고정 여부와 
 
 - `run --first`: 최근 60일과 고정공지 전부, 경영대는 목록 18쪽(4-4). 시작일을 `state/`에 적는다
 - `run --test-data`: 2025-09-01~2025-10-31 공지를 `test-raw/`에(4-4)
-- 포스터·첨부 받기: 본교 포스터, cms 이미지·첨부, rise 이미지. 명단 글 첨부·압축 파일·20MB 넘는 파일은 건너뜀(4-3). 엔진마다 받기를 끄는 `files` 칸을 `boards.yaml`에 이때 더한다(3절, 11절). `boards.py`는 모르는 칸을 오류로 보므로 `FIELDS`도 같이 고친다. (6번 리뷰) 본교 상세의 `images`에는 학교 밖·사설망 주소도 그대로 들어 있다(이미지만 있는 글 판단에 쓰려고 남김). 본교는 `https`, 호스트 `kep.kookmin.ac.kr`, 경로 `/com/cmsv/FileCtr/findUploadImg.do`인 주소만 받는 검사를 받기 코드에 두고 시험한다(4-3). `Fetcher`는 robots.txt만 보고 호스트를 거르지 않는다
+- 포스터·첨부 받기: 본교 포스터, cms 이미지·첨부, rise 이미지. 명단 글 첨부·압축 파일·20MB 넘는 파일은 건너뜀(4-3). 엔진마다 받기를 끄는 `files` 칸을 `boards.yaml`에 이때 더한다(3절, 11절). `boards.py`는 모르는 칸을 오류로 보므로 `FIELDS`도 같이 고친다. (6번 리뷰) 본교 상세의 `images`에는 학교 밖·사설망 주소도 그대로 들어 있다(이미지만 있는 글 판단에 쓰려고 남김). 본교는 `https`, 호스트 `kep.kookmin.ac.kr`, 경로 `/com/cmsv/FileCtr/findUploadImg.do`인 주소만 받는 검사를 받기 코드에 두고 시험한다(4-3). `Fetcher`는 학교 도메인만 요청하지만(`docs/decisions/2026-10-15-crawler-school-hosts-only.md`) 본교 포스터 호스트까지 좁히지는 않는다
 - 목요특강·교내행사는 목록에서 읽은 칸만 저장(4-1)
 - 첫 수집 뒤: `boards.yaml`에서 템플릿이 `unknown`인 board-v2 6개(cieek, startup, innovation, culture, design 2개)를 저장된 상세 원본으로 정해 고친다. 그대로 두면 새 글이 올 때마다 "템플릿 모름"이 된다(6-1)
 
