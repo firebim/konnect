@@ -571,7 +571,8 @@ button.set-row:hover{background:var(--fill)}
 /* 채팅 목록: 이름 옆에 어떤 활동에 대한 대화인지 작은 이름표로 */
 .ch-who{display:flex;align-items:center;gap:6px;min-width:0}
 .ch-who b{flex:none;max-width:45%}
-.ch-topic{min-width:0;padding:2px 7px;border-radius:6px;background:var(--fill);font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 대화 주제 이름표: 활동이면 그 활동의 카테고리 색(파스텔 바탕·진한 글자), 기타 질문이면 회색 */
+.ch-topic{min-width:0;padding:2px 7px;border-radius:6px;background:var(--f, var(--fill));font-size:12px;font-weight:600;color:var(--d, var(--sub));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch-main small.unread{color:var(--text);font-weight:600}
 /* 대화방 머리: 어느 프로그램에 대한 질문인지를 크게 둔다. 누르면 그 프로그램으로 간다. 상대 이름은 말풍선 위에 있다 */
 .qa-topic{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--fill);text-align:left}
@@ -2881,7 +2882,7 @@ const SCREENS = {
 /* 채팅 목록의 한 줄: 프로필, 이름, 마지막 글 한 줄, 오른쪽에 시간과 안 읽은 개수. 메신저 앱과 같은 모양으로 둔다 */
 const chatRow = (r, i, meta) => { const last = r.msgs[r.msgs.length - 1];
   const line = r.typing ? '입력 중…' : `${last.me ? '나: ' : ''}${esc(last.text)}`;
-  return `<button class="ch-row" data-qa="${r.id}" aria-current="${state.screen === 'qa' && state.qaId === r.id}"><span class="av av${i % 3}">${I.user}</span><span class="ch-main"><span class="ch-who"><b>${peer(r).name}</b><span class="ch-topic">${topicOf(r)}</span></span><small class="${r.unread ? 'unread' : ''}">${line}</small></span><span class="ch-meta">${meta}</span></button>`; };
+  return `<button class="ch-row" data-qa="${r.id}" aria-current="${state.screen === 'qa' && state.qaId === r.id}"><span class="av av${i % 3}">${I.user}</span><span class="ch-main"><span class="ch-who"><b>${peer(r).name}</b><span class="ch-topic" ${byId(r.opp) ? `style="--f:var(--f-${catKey(byId(r.opp).cat)});--d:var(--d-${catKey(byId(r.opp).cat)})"` : ''}>${topicOf(r)}</span></span><small class="${r.unread ? 'unread' : ''}">${line}</small></span><span class="ch-meta">${meta}</span></button>`; };
 /* 채팅 목록. 위쪽 탭으로 전체·안읽음·요청을 고른다. 요청 탭에는 아직 대화가 되지 않은 것(받은 요청, 보낸 요청)이 모인다 */
 function chatListHtml() {
   const at0 = r => r.msgs[r.msgs.length - 1].at, byNew = (x, y) => at0(y) - at0(x);
