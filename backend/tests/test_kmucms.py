@@ -115,6 +115,7 @@ def test_detail_without_title_raises():
         LIST_URL + "?mode=view&articleNo=1&articleNo=2",
         LIST_URL + "?mode=view&articleNo=\N{FULLWIDTH DIGIT ONE}",  # 글번호는 폴더 이름이 된다.
         LIST_URL + "?mode=view&articleNo=01",  # 앞자리 0은 같은 글을 두 폴더로 가른다.
+        LIST_URL + "?mode=view&articleNo=1234567890",  # 10자리
         "https://evil.example/software/bulletin/notice.do?mode=view&articleNo=1",
         "https://u:p@software.kookmin.ac.kr/software/bulletin/notice.do?mode=view&articleNo=1",
         "https://software.kookmin.ac.kr:8080/software/bulletin/notice.do?mode=view&articleNo=1",
@@ -125,6 +126,11 @@ def test_detail_rejects_other_urls(url):
         parse_detail(_page("본문"), url)
 
 
+def test_detail_rejects_mirror_post():
+    with pytest.raises(ValueError, match="미러"):
+        parse_detail(_page("본문"), VIEW.format("5") + "&pid=12482")
+
+
 ROW = '<tr><td>1</td><td class="b-td-left"><div class="b-title-box"><a href="{}">글</a></div></td><td>2026-10-01</td></tr>'
 
 
@@ -132,11 +138,15 @@ def _list(rows):
     return f'<table class="board-table"><tbody>{rows}</tbody></table>'
 
 
-def test_list_unclosed_rows_is_fast():
-    # 닫히지 않은 행이 1000개인 깨진 응답도 빨리 끝난다. 자손 결합자로 고르면 8초쯤 걸렸다.
+def test_list_unclosed_rows_raises_fast():
+    # 닫히지 않은 행은 앞 행 안에 들어가므로 첫 행만 읽고 나머지를 조용히 빠뜨리지 않게 오류를 낸다.
     row = ROW.format("?mode=view&amp;articleNo=1").replace("</td></tr>", "")
+    with pytest.raises(ValueError, match="닫히지 않은 행"):
+        parse_list(_list(row * 3), LIST_URL)
+    # 1000개여도 빨리 끝난다. 자손 결합자로 고르면 8초쯤 걸렸다.
     start = time.perf_counter()
-    parse_list(_list(row * 1000), LIST_URL)
+    with pytest.raises(ValueError, match="닫히지 않은 행"):
+        parse_list(_list(row * 1000), LIST_URL)
     assert time.perf_counter() - start < 2
 
 

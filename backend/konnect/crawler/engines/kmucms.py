@@ -9,12 +9,14 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-# 본교 코드의 글자 처리를 같이 쓴다. 엔진 공통 파일로 옮기는 일은 작업 9번에서 한다.
-from konnect.crawler.engines.syworks import _clean, _images, _lines, _text_of
+from konnect.crawler.engines.common import clean, text_of
+
+# 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번에서 한다.
+from konnect.crawler.engines.syworks import _images, _lines
 
 # 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
-# 앞자리 0은 같은 글을 두 폴더로 가르고, 아주 긴 번호는 Windows 경로 길이를 넘는다.
-NUMBER = re.compile(r"[1-9][0-9]{0,11}")
+# 앞자리 0은 같은 글을 두 폴더로 가른다. 길이는 board-v2와 같은 9자리까지다(지금 cms는 7자리).
+NUMBER = re.compile(r"[1-9][0-9]{0,8}")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # 학교 도메인 호스트. 포트나 계정 정보가 붙은 주소는 맞지 않는다.
 SCHOOL_HOST = re.compile(r"([a-z0-9-]+\.)*kookmin\.ac\.kr")
@@ -24,7 +26,7 @@ def parse_list(html, list_url):
     """목록 한 쪽에서 글마다 {no, url, title, pinned, label, list_date, mirror_of}를 돌려준다.
 
     mirror_of는 링크에 pid가 있는 미러 글의 본교 글번호다. 미러 글은 상세를 받지 않으므로 url이 None이다(6-4절).
-    글 행이 없거나 글 주소가 아닌 행이 있으면 ValueError. 건너뛰면 그 글이 조용히 빠진다.
+    글 행이 없거나, 닫히지 않은 행이 있거나, 글 주소가 아닌 행이 있으면 ValueError. 건너뛰면 그 글이 조용히 빠진다.
     """
     soup = BeautifulSoup(html, "html.parser")
     # 자식 결합자(>)로 고른다. 자손 결합자는 닫히지 않은 행이 수백 개인 깨진 응답에서 시간이 행 수의 제곱으로 는다.
@@ -33,18 +35,21 @@ def parse_list(html, list_url):
         raise ValueError(f"cms 목록에서 글 행(table.board-table > tbody > tr)을 찾지 못했다: {list_url}")
     posts = []
     for tr in rows:
+        # 닫히지 않은 행은 앞 행 안에 들어가 위 선택에서 빠진다.
+        if tr.find("tr") is not None:
+            raise ValueError(f"cms 목록에 닫히지 않은 행이 있다: {list_url}")
         a = tr.select_one(".b-title-box a[href]")
         if a is None:
             raise ValueError(f"cms 목록에 링크 없는 행이 있다: {list_url}")
         no, url, pid = _post_url(urljoin(list_url, a["href"].strip()), list_url)
         # 칸 순서가 게시판마다 달라서(분류 칸이 없는 곳이 있다) 날짜 모양인 칸을 찾는다. 작성자 칸은 읽지 않는다.
-        cells = (_clean(td.get_text()) for td in tr.find_all("td", recursive=False))
+        cells = (clean(td.get_text()) for td in tr.find_all("td", recursive=False))
         posts.append({
             "no": no,
             "url": None if pid else url,
-            "title": _clean(a.get_text()) or None,
+            "title": clean(a.get_text()) or None,
             "pinned": "b-top-box" in tr.get("class", []),
-            "label": _text_of(tr, "span.b-cate"),
+            "label": text_of(tr, "span.b-cate"),
             "list_date": next((_date(c) for c in cells if DATE.fullmatch(c)), None),
             "mirror_of": pid,
         })
@@ -55,21 +60,23 @@ def parse_detail(html, url):
     """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, url}을 돌려준다.
 
     cms에는 작성 부서 칸이 없어 dept는 늘 None이다(작성자 칸에는 실명·"관리자"·부서명이 섞여 있다).
-    게시일·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 ValueError.
+    게시일·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾거나 미러 글 주소면 ValueError.
     """
-    no, url, _ = _post_url(url, url)
+    no, url, pid = _post_url(url, url)
+    if pid:  # 미러 글은 상세를 받지 않는다(6-4절).
+        raise ValueError(f"cms 미러 글은 상세를 읽지 않는다: {url}")
     soup = BeautifulSoup(html, "html.parser")
     body = soup.select_one("div.b-content-box")
     # 머리 칸은 본문 앞에서만 찾는다. 본문에 붙여 넣은 다른 글의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
     title_box = body.find_previous(class_="b-title-box") if body else None
-    title = _text_of(title_box, "span.b-title") if title_box else None
+    title = text_of(title_box, "span.b-title") if title_box else None
     # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
     if title is None:
         raise ValueError(f"cms 상세에서 제목이나 본문을 찾지 못했다: {url}")
     etc = body.find_previous(class_="b-etc-box")
     date_box = etc.select_one("li.b-date-box") if etc else None  # 첫 날짜 칸. 뒤에 수정일 칸이 붙어도 게시일을 읽는다.
     file_box = body.find_previous(class_="b-file-box")
-    label = _text_of(title_box, "span.b-cate")  # '[기타]'처럼 괄호가 붙어 있다. 목록 라벨과 맞춰 뗀다.
+    label = text_of(title_box, "span.b-cate")  # '[기타]'처럼 괄호가 붙어 있다. 목록 라벨과 맞춰 뗀다.
     return {
         "no": no,
         "title": title,
@@ -129,7 +136,7 @@ def _files(box, url):
             continue
         href = f"https://{page.netloc}{page.path}?mode=download&articleNo={art[0]}&attachNo={att[0]}"
         if all(f["url"] != href for f in files):
-            files.append({"name": _clean(a.get_text()), "url": href})
+            files.append({"name": clean(a.get_text()), "url": href})
     return files
 
 
