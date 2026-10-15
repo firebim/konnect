@@ -1,0 +1,112 @@
+# board-v2 RSS·목록 L1형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from konnect.crawler.engines.boardv2 import parse_list, parse_rss
+from konnect.crawler.fetch import KST
+
+FIXTURES = Path(__file__).parent / "fixtures" / "board-v2"
+RSS_URL = "https://innovation.kookmin.ac.kr/board/notice/rss"
+LIST_URL = "https://biz.kookmin.ac.kr/community/notice/"
+
+
+def test_rss_innovation():
+    posts = parse_rss((FIXTURES / "rss-innovation.xml").read_bytes(), RSS_URL)
+    assert len(posts) == 18
+    assert posts[0] == {
+        "no": "18",
+        "url": "https://innovation.kookmin.ac.kr/board/notice/18",
+        "title": "2022 국민대학교 대학혁신지원사업 성과 페스타 동영상 게재 안내",
+        "posted": datetime(2023, 5, 15, 14, 24, 7, tzinfo=KST),
+    }
+    assert posts[-1]["no"] == "1"
+    assert posts[-1]["title"] == "2020 대학혁신지원사업 총괄협의회 서포터즈 모집 공고"
+    assert posts[-1]["posted"] == datetime(2020, 6, 30, 17, 31, 37, tzinfo=KST)
+    assert "홍길동" not in str(posts)  # <author>는 읽지 않는다(6-2절).
+
+
+def _rss(link="7", pub="Mon, 15 May 2023 05:24:07 +0000"):
+    item = f"<item><title>글</title><link>{link}</link><author>홍길동</author><pubDate>{pub}</pubDate></item>"
+    return f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>{item}</channel></rss>'
+
+
+def test_rss_pubdate_to_kst():
+    posted = parse_rss(_rss(), RSS_URL)[0]["posted"]
+    assert posted == datetime(2023, 5, 15, 14, 24, 7, tzinfo=KST)
+    assert posted.utcoffset() == KST.utcoffset(None)  # 같은 순간이 아니라 한국 시각으로 바꿨는지 본다.
+
+
+@pytest.mark.parametrize(
+    "xml, reason",
+    [
+        ("<rss><channel>", "XML"),
+        ('<rss version="2.0"><channel></channel></rss>', "글이 없다"),
+        (_rss(link="https://evil.example/board/notice/7"), "글 주소"),
+        (_rss(link="../other/7"), "글 주소"),  # 다른 게시판
+        (_rss(link="07"), "글 주소"),  # 같은 글이 폴더 둘이 된다.
+        (_rss(link=""), "글 주소"),
+        (_rss(pub=""), "pubDate"),
+        (_rss(pub="Mon, 15 May 2023 14:24:07 -0000"), "pubDate"),  # 시간대를 모른다.
+        (_rss(pub="Mon, 32 May 2023 14:24:07 +0900"), "pubDate"),
+    ],
+)
+def test_rss_raises_when_items_are_wrong(xml, reason):
+    # 글을 건너뛰면 그 글이 조용히 빠지므로 오류를 낸다.
+    with pytest.raises(ValueError, match=reason):
+        parse_rss(xml, RSS_URL)
+
+
+def test_list_l1_biz():
+    posts = parse_list((FIXTURES / "list-L1-biz.html").read_text(encoding="utf-8"), LIST_URL)
+    assert len(posts) == 39
+    assert sum(p["pinned"] for p in posts) == 29
+    assert posts[0] == {
+        "no": "5792",
+        "url": LIST_URL + "5792",
+        "title": "2026학년도 2학기 구학적 유지 신청 안내(재무금융전공/회계학전공/경영정…",  # 목록 제목은 잘려 있다.
+        "pinned": True,
+        "label": None,
+        "list_date": date(2026, 10, 6),
+    }
+    # 첫 일반글. 라벨은 제목에서 빼서 따로 둔다.
+    assert posts[29] == {
+        "no": "5801",
+        "url": LIST_URL + "5801",
+        "title": "한국디자인진흥원 직원(기능직, 공무직, 기간제) 공개·제한 채용(10/16)",
+        "pinned": False,
+        "label": "취업",
+        "list_date": date(2026, 10, 7),
+    }
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
+
+
+def _l1(rows):
+    return f'<div class="list-tbody">{rows}</div>'
+
+
+ROW = '<ul><li class="number"><strong>7</strong></li><li class="subject"><a href="./7">{}</a></li>{}</ul>'
+
+
+def test_list_without_date_column():
+    # 교양대는 날짜 칸이 주석 처리돼 있다. 날짜를 비워 두고 게시일은 RSS로 본다.
+    page = _l1(ROW.format("<b>[학사]</b>글", '<!-- <li class="date">2026-10-06</li> -->'))
+    post = parse_list(page, LIST_URL + "?&pn=1")[0]  # 2쪽 주소여도 글 주소는 같다.
+    assert post == {"no": "7", "url": LIST_URL + "7", "title": "글", "pinned": False, "label": "학사", "list_date": None}
+
+
+@pytest.mark.parametrize(
+    "rows, reason",
+    [
+        ("", "글 행"),
+        ('<ul><li class="subject">게시물이 없습니다</li></ul>', "링크 없는 행"),
+        (ROW.format("글", "").replace("./7", "https://evil.example/community/notice/7"), "글 주소"),
+        (ROW.format("글", "").replace("./7", "javascript:go(7)"), "글 주소"),
+        (ROW.format("글", "").replace("./7", "./7?pn=0"), "글 주소"),
+        (ROW.format("글", "").replace("./7", "./\N{FULLWIDTH DIGIT SEVEN}"), "글 주소"),  # 글번호는 폴더 이름이 된다.
+    ],
+)
+def test_list_raises_when_rows_are_wrong(rows, reason):
+    with pytest.raises(ValueError, match=reason):
+        parse_list(_l1(rows), LIST_URL)

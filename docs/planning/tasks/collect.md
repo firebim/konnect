@@ -76,7 +76,7 @@
 - 파일: `backend/konnect/crawler/boards.yaml`, `backend/konnect/crawler/boards.py`, `backend/tests/test_boards.py`, `pyproject.toml`·`uv.lock`(`pyyaml`)
 - 주의: `key`는 원본 폴더 경로와 DB가 쓰므로 한 번 정하면 바꾸지 않는다. PR에서 사람이 key 목록을 한 번 본다.
 
-### [ ] 5. board-v2 RSS와 목록 L1형 읽기 (4-1)
+### [x] 5. board-v2 RSS와 목록 L1형 읽기 (4-1)
 
 RSS에서 글번호·제목·게시일을 읽는다. RSS에는 고정 여부와 분류 라벨이 없으므로 목록 1쪽(L1형)에서 글번호·고정 여부·분류 라벨·목록 날짜를 읽는다. 교양대(L1형)는 목록 날짜 칸이 주석 처리돼 있어 날짜를 비워 두고, 게시일은 RSS로 본다(fixtures README). 담당자 이름은 읽지 않는다(6-2절).
 
