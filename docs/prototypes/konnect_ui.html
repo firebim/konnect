@@ -123,7 +123,10 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .splash-brand img{width:48px;height:48px;border-radius:14px;display:block}
 .splash-brand span{font-size:34px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 
-/* 시작 버튼: 스플래시 이미지 아래쪽에 '이메일로 시작하기'가 떠오른다. 스플래시 바탕은 테마와 관계없이 밝으므로 글자색도 고정한다 */
+/* 시작 버튼: 스플래시 이미지 아래쪽에 '구글 이메일로 시작하기'가 떠오른다. 스플래시 바탕은 테마와 관계없이 밝으므로 글자색도 고정한다 */
+.google-btn,.google-btn:hover{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1F1F1F;border:1px solid #DADCE0;box-shadow:0 6px 18px rgba(25,31,40,.10)}
+.google-btn:hover{background:#F8F9FA}
+.g-logo{width:20px;height:20px;flex:none}
 .splash-login{position:absolute;left:50%;bottom:max(28px, env(safe-area-inset-bottom));width:min(100% - 40px, 400px);transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;animation:splashLogin .35s ease-out both}
 .splash-login p{margin:0;text-align:center;font-size:13px;color:#4E5968;word-break:keep-all}
 .splash-login .splash-with{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:500}
@@ -2144,14 +2147,16 @@ function alumProfileHtml() {
     </div></div>${tabbar()}</div>`;
 }
 
-/* 로그인 이메일·인증번호 칸. 학교 메일이 아니어도 되는 자주 쓰는 이메일 주소 전체를 받는다.
+/* 구글 이메일(Gmail) 로고 'G'(구글 로그인 버튼에 쓰는 네 색 로고). 시작 버튼 글씨 왼쪽에 둔다 */
+const GOOGLE_G = '<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+/* 로그인 이메일·인증번호 칸. 국민대학교 메일이 아닌 구글 이메일(@gmail.com) 주소 전체를 받는다.
    인증번호 칸의 '확인'을 누르면 맞으면 '인증되었습니다.'(초록), 틀리면 '인증번호를 확인해주세요.'(빨강)를 칸 바로 아래에 쓰고,
    인증되면 그 아래에 재학생·졸업생 체크 상자를 보여준다. 시안에서는 메일을 실제로 보내지 않고 DEMO_CODE만 맞는 번호로 친다 */
 const DEMO_CODE = '123456';
 const mailFields = () => {
   const ok = state.mailVerified === true;
   const box = (k, t, d) => `<button type="button" class="role-check" role="radio" aria-checked="${state.roleChosen && state.role === k}" data-role="${k}"><span class="box">${I.check}</span><span><b>${t}</b><small>${d}</small></span></button>`;
-  return `<div class="field"><label for="mailId">이메일</label><div class="mail-box"><input class="input" id="mailId" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="example@gmail.com" value="${esc(state.mailId)}"></div>
+  return `<div class="field"><label for="mailId">구글 이메일</label><div class="mail-box"><input class="input" id="mailId" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="example@gmail.com" value="${esc(state.mailId)}"></div>
       <button type="button" class="cta ${state.mailSent ? 'sm mail-send' : ''}" data-mail-send>${state.mailSent ? '인증번호 다시 받기' : '인증번호 받기'}</button></div>
       ${state.mailSent ? `<div class="field"><label for="mailCode">인증번호</label><div class="mail-box"><input class="input" id="mailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자" value="${esc(state.mailCode)}" ${ok ? 'readonly' : ''}><button type="button" class="text-btn code-ok" data-mail-ok ${ok ? 'disabled' : ''}>확인</button></div>
         ${ok ? '<p class="code-msg ok">인증되었습니다.</p>' : state.mailVerified === false ? '<p class="code-msg no">인증번호를 확인해주세요.</p>'
@@ -2188,18 +2193,18 @@ const pastPicker = () => {
 const SCREENS = {
   /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 온보딩 한 장(재학생 ob1, 졸업생 oba1) → 메인과 환영 인사.
      진행 막대는 로그인 화면부터 끝까지 이어진다 */
-  /* 스플래시: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1초 뒤 로딩바 자리에 '이메일로 시작하기'가 떠오른다(카카오·학교 메일·학교 SSO 로그인은 쓰지 않음) */
+  /* 스플래시: 브랜드 이미지(docs/assets/konnect-splash-light.jpg) 한 장. 1초 뒤 로딩바 자리에 '구글 이메일로 시작하기'가 떠오른다(카카오·학교 메일·학교 SSO 로그인은 쓰지 않음) */
   splash: () => `<div class="screen splash-screen">
     <div class="splash-frame"><img class="splash-img" src="${SPLASH_SRC}" alt="Konnect"><p class="splash-tag">흩어진 공지와 경험을 하나로 잇다</p>${state.splashReady ? '' : '<div class="splash-load"><div></div></div>'}</div>
-    ${state.splashReady ? `<div class="splash-login"><button class="cta" data-login>이메일로 시작하기</button><p class="splash-with"><img src="${KMU_EMBLEM_SRC}" alt="국민대학교 엠블럼">with Kookmin University MIS</p></div>` : ''}
+    ${state.splashReady ? `<div class="splash-login"><button class="cta google-btn" data-login>${GOOGLE_G}구글 이메일로 시작하기</button><p class="splash-with"><img src="${KMU_EMBLEM_SRC}" alt="국민대학교 엠블럼">with Kookmin University MIS</p></div>` : ''}
   </div>`,
 
-  /* 이메일 로그인: 자주 쓰는 이메일(학교 메일이 아니어도 됨)로 받은 인증번호를 넣으면 로그인된다. 비밀번호는 없다.
+  /* 이메일 로그인: 구글 이메일(@gmail.com, 국민대학교 메일 아님)로 받은 인증번호를 넣으면 로그인된다. 비밀번호는 없다.
      인증되면 같은 화면에서 재학생·졸업생을 고른다. 재학생·졸업생 모두 따로 확인받지 않고 바로 온보딩으로 간다 */
   login: () => `<div class="screen">
     <div class="col bar-top"><button class="icon-btn back" data-go="splash" aria-label="이전">${I.back}</button><div class="progress"><div style="width:33.3%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">자주 쓰는 이메일로\n시작해요</h2><p class="lede">메일로 받은 인증번호를 넣으면 로그인돼요. 비밀번호는 없어요</p></div>
+      <div><h2 class="title">구글 이메일로\n시작해요</h2><p class="lede">국민대학교 메일이 아닌 구글 이메일(@gmail.com)을 적어 주세요. 메일로 받은 인증번호를 넣으면 로그인돼요</p></div>
       ${mailFields()}</div></div>
     <div class="col foot"><button class="cta" data-start ${state.mailVerified === true && state.roleChosen ? '' : 'disabled'}>다음</button></div></div>`,
 
@@ -2857,7 +2862,10 @@ document.addEventListener('click', e => {
   /* 신분을 바꾸면 랭킹 탭도 그 신분으로 맞춘다. 졸업생은 재학생 기본값(입학년도)을 지우고 직접 고르게 한다 */
   if (ds.role) { saveInputs(); state.role = ds.role; state.rankRole = ds.role; state.roleChosen = true; if (ds.role === 'alumni' && !state.alumGradYear) state.admYear = ''; return render(); }
   /* 인증번호를 다시 받으면 이전 인증 결과는 지운다 */
-  if ('mailSend' in ds) { saveInputs(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.mailId)) { $('#mailId')?.focus(); return toast('이메일 주소를 확인해 주세요'); } Object.assign(state, { mailSent: true, mailCode: '', mailVerified: null }); render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
+  /* 구글 이메일(@gmail.com)만 받는다. 국민대학교 메일을 넣으면 구글 이메일로 바꿔 달라고 안내한다 */
+  if ('mailSend' in ds) { saveInputs();
+    if (/@kookmin\.ac\.kr$/i.test(state.mailId)) { $('#mailId')?.focus(); return toast('국민대학교 메일 대신 구글 이메일(@gmail.com)을 적어 주세요'); }
+    if (!/^[^\s@]+@gmail\.com$/i.test(state.mailId)) { $('#mailId')?.focus(); return toast('구글 이메일(@gmail.com) 주소를 확인해 주세요'); } Object.assign(state, { mailSent: true, mailCode: '', mailVerified: null }); render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
   /* 로그인을 마치면 새 사용자로 보고 학적·성적·관심을 비운 뒤 약관 동의로 간다(개인정보를 받기 전에 동의를 받는다).
      경영정보학부 학생만 쓰는 서비스라 학과는 미리 채운다 */
   if ('start' in ds) { Object.assign(state, { major: '경영정보학부', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', scholars: [], interests: [], purposes: [], filters: [], termsStep: 'svc', privAgree: {},
