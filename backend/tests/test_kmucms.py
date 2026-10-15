@@ -1,0 +1,133 @@
+# cms 목록·상세 읽기(collect 명세 4-1, 6-1, 6-4절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from konnect.crawler.engines.kmucms import parse_detail, parse_list
+
+FIXTURES = Path(__file__).parent / "fixtures" / "cms"
+LIST_URL = "https://software.kookmin.ac.kr/software/bulletin/notice.do"
+VIEW = LIST_URL + "?mode=view&articleNo={}"
+
+
+def test_list_software():
+    posts = parse_list((FIXTURES / "list-software.html").read_text(encoding="utf-8"), LIST_URL)
+    assert len(posts) == 11
+    assert sum(p["pinned"] for p in posts) == 1
+    # 쿼리의 쪽 번호(article.offset 등)는 뗀다.
+    assert posts[0] == {
+        "no": "5923854",
+        "url": VIEW.format("5923854"),
+        "title": "SW중심대학지원사업 장학금 지급 내규(2025.03.02 시행)",
+        "pinned": True,
+        "label": "학생지원",
+        "list_date": date(2025, 1, 15),
+        "mirror_of": None,
+    }
+    assert posts[5] == {
+        "no": "5940038",
+        "url": VIEW.format("5940038"),
+        "title": "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 (~9/16)",
+        "pinned": False,
+        "label": "기타",
+        "list_date": date(2026, 9, 7),
+        "mirror_of": None,
+    }
+    assert "홍길동" not in str(posts)  # 목록의 작성자 칸은 읽지 않는다(6-2절).
+
+
+def test_detail_software_5940038():
+    html = (FIXTURES / "detail-software-5940038.html").read_text(encoding="utf-8")
+    post = parse_detail(html, VIEW.format("5940038") + "&article.offset=0")
+    assert post["no"] == "5940038"
+    assert post["title"] == "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 (~9/16)"
+    assert post["posted"] == date(2026, 9, 7)
+    assert post["dept"] is None  # cms에는 작성 부서 칸이 없다.
+    assert post["label"] == "기타"  # 상세에는 '[기타]'로 나온다.
+    assert post["body"].splitlines()[0] == "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 드립니다."
+    assert post["images"] == [
+        "https://software.kookmin.ac.kr/_attach/kookmin/editor-image/2026/09/wsJyUiGNsZiYLVytbHbVqwlBBu.jpg"
+    ]
+    assert post["files"] == [
+        {"name": "ICPC 참가 신청서.xls", "url": LIST_URL + "?mode=download&articleNo=5940038&attachNo=50960"},
+        {"name": "ICPC 신청 가이드_2026.pptx", "url": LIST_URL + "?mode=download&articleNo=5940038&attachNo=51157"},
+    ]
+    assert post["url"] == VIEW.format("5940038")
+    assert "홍길동" not in str(post)  # 머리의 작성자 칸은 읽지 않는다(6-2절).
+
+
+def _page(body, title="제목", date_text="2026-10-02"):
+    return (
+        f'<div class="b-top-box"><p class="b-title-box"><span class="b-title">{title}</span></p></div>'
+        f'<div class="b-info-box"><div class="b-etc-box"><ul><li class="b-writer-box"><span>홍길동</span></li>'
+        f'<li class="b-date-box"><span>{date_text}</span></li></ul></div></div>'
+        f'<div class="b-content-box">{body}</div>'
+    )
+
+
+def test_detail_reads_only_head_before_body():
+    # 본문에 다른 글의 머리를 붙여 넣어도 게시일·제목은 본문 앞의 진짜 머리에서 읽는다.
+    pasted = '<p class="b-title-box"><span class="b-title">다른 글</span></p><li class="b-date-box"><span>2020-01-01</span></li>'
+    post = parse_detail(_page(pasted), VIEW.format("1"))
+    assert (post["title"], post["posted"]) == ("제목", date(2026, 10, 2))
+    # 머리에 날짜가 없으면 본문 속 날짜를 쓰지 않고 모름으로 둔다. 없는 날짜도 모름이다.
+    assert parse_detail(_page(pasted).replace("2026-10-02", ""), VIEW.format("1"))["posted"] is None
+    assert parse_detail(_page("본문", date_text="2026-02-30"), VIEW.format("1"))["posted"] is None
+    assert parse_detail(_page("본문"), VIEW.format("1"))["files"] == []
+
+
+def test_detail_without_title_raises():
+    # 처음 보는 템플릿 처리(작업 9번) 전까지는 오류를 낸다.
+    with pytest.raises(ValueError, match="제목"):
+        parse_detail(_page("본문").replace("b-title", "x"), VIEW.format("1"))
+    with pytest.raises(ValueError, match="본문"):
+        parse_detail(_page("본문").replace("b-content-box", "x"), VIEW.format("1"))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://software.kookmin.ac.kr/software/bulletin/notice.do?mode=view&articleNo=1",
+        LIST_URL + "?mode=list&articleNo=1",
+        LIST_URL + "?mode=view",
+        LIST_URL + "?mode=view&articleNo=1&articleNo=2",
+        LIST_URL + "?mode=view&articleNo=\N{FULLWIDTH DIGIT ONE}",  # 글번호는 폴더 이름이 된다.
+    ],
+)
+def test_detail_rejects_other_urls(url):
+    with pytest.raises(ValueError, match="cms 글 주소가 아니다"):
+        parse_detail(_page("본문"), url)
+
+
+ROW = '<tr><td>1</td><td class="b-td-left"><div class="b-title-box"><a href="{}">글</a></div></td><td>2026-10-01</td></tr>'
+
+
+def _list(rows):
+    return f'<table class="board-table"><tbody>{rows}</tbody></table>'
+
+
+def test_list_mirror_post_keeps_only_main_number():
+    # 링크에 pid가 있는 미러 글은 상세를 받지 않으므로 주소를 비우고 본교 글번호만 남긴다(6-4절).
+    posts = parse_list(_list(ROW.format("?mode=view&amp;articleNo=5&amp;pid=12482")), LIST_URL)
+    assert posts == [{
+        "no": "5", "url": None, "title": "글", "pinned": False, "label": None,
+        "list_date": date(2026, 10, 1), "mirror_of": "12482",
+    }]
+
+
+@pytest.mark.parametrize(
+    "rows, reason",
+    [
+        ("", "글 행"),
+        (ROW.format("?mode=view&amp;articleNo=1") + "<tr><td>게시물이 없습니다</td></tr>", "링크 없는 행"),
+        (ROW.format("https://evil.example/software/bulletin/notice.do?mode=view&amp;articleNo=1"), "글 주소"),
+        (ROW.format("/software/bulletin/other.do?mode=view&amp;articleNo=1"), "글 주소"),  # 다른 게시판
+        (ROW.format("javascript:go(1)"), "글 주소"),
+        (ROW.format("?mode=view&amp;articleNo=1&amp;pid=1x"), "글 주소"),
+    ],
+)
+def test_list_raises_when_rows_are_wrong(rows, reason):
+    # 행을 건너뛰면 그 글이 조용히 빠지므로 오류를 낸다.
+    with pytest.raises(ValueError, match=reason):
+        parse_list(_list(rows), LIST_URL)
