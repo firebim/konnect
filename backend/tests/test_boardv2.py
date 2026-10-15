@@ -159,30 +159,30 @@ def test_list_l2_to_l6(name, list_url, total, pinned, first, first_normal):
     posts = parse_list((FIXTURES / name).read_text(encoding="utf-8"), list_url)
     assert len(posts) == total
     assert sum(p["pinned"] for p in posts) == pinned
-    assert (_brief(posts[0]), _brief(posts[pinned])) == (first, first_normal)  # 고정글이 앞에 모여 있다.
+    assert all(p["pinned"] for p in posts[:pinned])  # 고정글이 앞에 모여 있다.
+    assert (_brief(posts[0]), _brief(posts[pinned])) == (first, first_normal)
     assert all(p["url"] == list_url + p["no"] and p["label"] is None for p in posts)
 
 
-@pytest.mark.parametrize(
-    "page",
-    [
-        (  # L5
-            '<div class="aside-list-type01 list-r"><ul><li class="aside-list">'
-            '<a href="7"><span>2026.10.01</span><strong>고정</strong></a></li></ul></div>'
-            '<div class="list-type01 list-l"><ul>'
-            '<li><a href="7"><span class="list01-date">2026.10.01</span><strong class="list01-tit">고정</strong></a></li>'
-            '<li><a href="8"><span class="list01-date">2026.10.02</span><strong class="list01-tit">일반</strong></a></li>'
-            "</ul></div>"
-        ),
-        (  # L6
-            '<aside><div class="swiper-slide"><a href="./7"><p>고정</p><span class="date">2026-10-01</span></a></div></aside>'
-            '<ul class="article-list">'
-            '<li><a href="./7"><strong class="title">고정</strong><div class="info"><span>No. 7</span><span>2026-10-01</span></div></a></li>'
-            '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
-            "</ul>"
-        ),
-    ],
+# 고정 상자의 7번 글이 본문 목록에도 있는 L5·L6 페이지
+L5_PAGE = (
+    '<div class="aside-list-type01 list-r"><ul><li class="aside-list">'
+    '<a href="7"><span>2026.10.01</span><strong>고정</strong></a></li></ul></div>'
+    '<div class="list-type01 list-l"><ul>'
+    '<li><a href="7"><span class="list01-date">2026.10.01</span><strong class="list01-tit">고정</strong></a></li>'
+    '<li><a href="8"><span class="list01-date">2026.10.02</span><strong class="list01-tit">일반</strong></a></li>'
+    "</ul></div>"
 )
+L6_PAGE = (
+    '<aside><div class="swiper-slide"><a href="./7"><p>고정</p><span class="date">2026-10-01</span></a></div></aside>'
+    '<ul class="article-list">'
+    '<li><a href="./7"><strong class="title">고정</strong><div class="info"><span>No. 7</span><span>2026-10-01</span></div></a></li>'
+    '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
+    "</ul>"
+)
+
+
+@pytest.mark.parametrize("page", [L5_PAGE, L6_PAGE])
 def test_list_pinned_box_and_body_same_post_once(page):
     # L5·L6은 고정 상자와 본문 목록이 따로라 같은 글이 두 번 나올 수 있다. 고정글로 한 번만 센다.
     posts = parse_list(page, LIST_URL)
@@ -190,6 +190,52 @@ def test_list_pinned_box_and_body_same_post_once(page):
         ("7", True, date(2026, 10, 1)),
         ("8", False, date(2026, 10, 2)),
     ]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [L5_PAGE.replace("list-type01 list-l", "list-type02 list-l"), L6_PAGE.replace("article-list", "article-list2")],
+)
+def test_list_pinned_box_without_body_raises(page):
+    # 고정 상자만 맞고 본문 목록이 없으면 본문 칸이 바뀐 것이다. 고정글만 돌려주면 일반글이 조용히 빠진다.
+    with pytest.raises(ValueError, match="글 행"):
+        parse_list(page, LIST_URL)
+
+
+# L2 표 한 줄. 칸은 번호, 제목, 그 뒤 칸들(cst는 글쓴이, 작성일, 조회수)이다.
+L2 = '<table><tbody><tr{}><td>7</td><td class="subject">{}</td>{}</tr></tbody></table>'
+
+
+def test_list_l2_row():
+    # ee 등 다른 L2 게시판은 고정 행을 tr.notice로 표시한다. 글쓴이 칸에는 실명이 있어 읽지 않는다(6-2절).
+    # 제목은 링크 <a>에서 읽는다. 앞에 다른 <a>가 있어도 섞이지 않는다.
+    cells = '<td>홍길동</td><td>26.10.06</td><td>12</td>'
+    page = L2.format(' class="notice"', '<a name="top">아이콘</a><a href="./7"><b>[취업]</b> 글</a>', cells)
+    page += '<table><tbody><tr><td>달력</td></tr></tbody></table>'  # 제목 칸이 없는 다른 표는 글 행이 아니다.
+    assert parse_list(page, LIST_URL) == [
+        {"no": "7", "url": LIST_URL + "7", "title": "글", "pinned": True, "label": "취업", "list_date": date(2026, 10, 6)}
+    ]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td>"),  # 번호·제목·작성일 3칸뿐인 표
+        L5_PAGE.replace("<span>2026.10.01</span>", ""),  # 고정 상자 행에 날짜가 없다.
+        L6_PAGE.replace("<span>No. 8</span>", ""),  # 날짜 자리(둘째 span)가 없다.
+    ],
+)
+def test_list_without_date_cell_raises_except_l1(page):
+    # 날짜를 비워도 되는 것은 날짜 칸이 주석 처리된 교양대(L1)뿐이다. 칸 위치가 바뀐 것을 조용히 넘기지 않는다.
+    with pytest.raises(ValueError, match="날짜"):
+        parse_list(page, LIST_URL)
+
+
+def test_list_l2_empty_page_has_no_rows():
+    # 끝 쪽 다음 쪽의 '게시물이 없습니다' 행은 글 행이 아니다(7번의 '글 행 없는 쪽은 목록 끝').
+    page = '<table><tbody><tr><td colspan="5">등록된 게시물이 없습니다</td></tr></tbody></table>'
+    with pytest.raises(ValueError, match="글 행을 찾지 못했다"):
+        parse_list(page, LIST_URL)
 
 
 def _l1(rows):
@@ -244,8 +290,15 @@ def test_list_url_must_end_with_slash():
         parse_list(_l1(ROW.format("글", "")), LIST_URL.rstrip("/"))
 
 
-def test_list_date_error_hides_cell_text():
+@pytest.mark.parametrize(
+    "page",
+    [
+        _l1(ROW.format("글", '<li class="date">홍길동</li>')),
+        L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td><td>홍길동</td>"),  # 글쓴이 칸이 넷째로 밀림
+    ],
+)
+def test_list_date_error_hides_cell_text(page):
     # 칸이 밀려 날짜 자리에 담당자 이름이 와도 오류 메시지(실행 기록에 남는다)에는 넣지 않는다(6-2절).
     with pytest.raises(ValueError, match="날짜") as e:
-        parse_list(_l1(ROW.format("글", '<li class="date">홍길동</li>')), LIST_URL)
+        parse_list(page, LIST_URL)
     assert "홍길동" not in str(e.value)

@@ -8,6 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import date
 from email.utils import parsedate_to_datetime
+from typing import NamedTuple
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
@@ -23,25 +24,44 @@ LABEL = re.compile(r"\[(.+)\]")  # 목록 제목 앞의 <b>[취업]</b>
 # 지우지 않고 공백으로 바꾼다. 지우면 '1<제어 글자>2'가 다른 글번호 12가 된다.
 XML_BAD_BYTES = bytes([*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20)])
 XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
-# 목록 모양별 상자: (글 행, 글 링크, 제목, 날짜, 고정 표시). 링크가 None이면 행이 곧 링크다.
-# 고정 표시가 True면 상자의 글이 모두 고정글이고, 선택자면 행 자신이나 행 안에서 찾는다.
-# L5·L6은 고정글을 본문 목록 밖 상자에 따로 두므로 고정 상자를 먼저 둔다.
-LAYOUTS = (
-    [("div.list-tbody > ul", "li.subject a[href]", "li.subject a", "li.date", "li.notice")],  # L1
-    [("ul.board-list-type1 > li", "a[href]", "strong.subject", "ul.ect > li", "li.notice")],  # L3
-    [("ul.board-list-type01 > li", "a[href]", "p.borad-list-tit", "p.board-list-date", "li.notice")],  # L4
+
+
+class Box(NamedTuple):
+    """목록 한 상자의 칸 위치(docs/recon/detail-structure.md 2-2절). link 말고는 모두 행 안의 선택자다."""
+
+    rows: str  # 글 행
+    link: str | None  # None이면 행이 곧 링크다.
+    title: str  # 링크가 곧 제목이면 link와 같은 선택자를 써서 같은 <a>를 읽는다.
+    date: str
+    pinned: bool | str  # 참·거짓이면 상자의 글 전부가 그렇고, 선택자면 행 자신이나 행 안에서 찾는다.
+    date_optional: bool = False  # 날짜 칸이 없거나 비어도 되는지. 교양대(L1)는 날짜 칸이 주석 처리돼 있다.
+
+
+# 목록 모양별 상자. L5·L6은 고정글을 본문 목록 밖 상자에 따로 두므로 고정 상자를 먼저, 본문 목록을 마지막에 둔다.
+LAYOUTS = [
+    [  # L1
+        Box("div.list-tbody > ul", "li.subject a[href]", "li.subject a[href]", "li.date", "li.notice", date_optional=True)
+    ],
+    [Box("ul.board-list-type1 > li", "a[href]", "strong.subject", "ul.ect > li", "li.notice")],  # L3
+    [Box("ul.board-list-type01 > li", "a[href]", "p.borad-list-tit", "p.board-list-date", "li.notice")],  # L4
     [  # L5
-        (".aside-list-type01 li.aside-list", "a[href]", "strong", "span", True),
-        (".list-type01.list-l > ul > li", "a[href]", "strong.list01-tit", "span.list01-date", False),
+        Box(".aside-list-type01 li.aside-list", "a[href]", "strong", "span", True),
+        Box(".list-type01.list-l > ul > li", "a[href]", "strong.list01-tit", "span.list01-date", False),
     ],
     [  # L6
-        ("aside .swiper-slide > a[href]", None, "p", "span.date", True),
-        ("ul.article-list > li", "a[href]", "strong.title", "div.info > span:nth-of-type(2)", False),
+        Box("aside .swiper-slide > a[href]", None, "p", "span.date", True),
+        Box("ul.article-list > li", "a[href]", "strong.title", "div.info > span:nth-of-type(2)", False),
     ],
-    # L2. 표는 다른 모양의 페이지에도 있을 수 있어 마지막에 본다. 날짜는 cst 기준 넷째 칸(작성일)이고,
-    # 칸이 밀리면 날짜 모양 검사에서 오류가 난다.
-    [("table tbody tr", "td.subject a[href]", "td.subject a", "td:nth-of-type(4)", "tr.notice, td.notice-line")],
-)
+    [  # L2. 날짜는 cst 기준 넷째 칸(작성일)이고, 칸이 밀리거나 모자라면 날짜 오류가 난다.
+        Box(
+            "table tbody tr:has(td.subject)",  # 달력 같은 다른 표와 '게시물이 없습니다' 행은 글 행이 아니다.
+            "td.subject a[href]",
+            "td.subject a[href]",
+            "td:nth-of-type(4)",
+            "tr.notice, td.notice-line",
+        )
+    ],
+]
 
 
 def parse_rss(xml, rss_url):
@@ -76,8 +96,8 @@ def parse_list(html, list_url):
     """목록(L1~L6형) 한 쪽에서 글마다 {no, url, title, pinned, label, list_date}를 돌려준다.
 
     제목은 목록에서 잘려 '…'로 끝나기도 한다. 분류 라벨은 제목 앞 '<b>[취업]</b>'의 괄호 안이고, 없으면 None이다.
-    날짜 칸이 없거나(교양대는 주석 처리) 비었으면 list_date가 None이다.
-    같은 글이 고정 상자와 본문 목록에 다 있으면(L5·L6) 앞의 고정글 하나만 돌려준다.
+    날짜 칸이 없거나 비었으면 L1(교양대는 날짜 칸이 주석 처리)에서는 list_date가 None이고, 다른 모양에서는 ValueError다.
+    같은 글번호가 두 번 나오면(L5·L6의 고정 상자와 본문 목록 등) 앞의 것 하나만 돌려준다.
     글 행이 없거나, 글 주소가 아닌 행이나 날짜를 못 읽는 행이 있으면 ValueError. 건너뛰면 그 글이 조용히 빠지고,
     날짜를 None으로 두면 RSS 밖 옛 글(경영대 목록 18쪽, 4-4절)의 게시일을 모르게 된다.
     """
@@ -86,32 +106,35 @@ def parse_list(html, list_url):
         raise ValueError(f"board-v2 목록 주소는 '/'로 끝나야 한다: {list_url}")
     soup = BeautifulSoup(html, "html.parser")
     for layout in LAYOUTS:
-        boxes = [(soup.select(rows), *rest) for rows, *rest in layout]
-        if any(rows for rows, *_ in boxes):
+        # 본문 목록(마지막 상자)으로 모양을 알아본다. 고정 상자만 보고 넘어가면 본문 칸이 바뀐 것을 놓친다.
+        if soup.select_one(layout[-1].rows) is not None:
             break
     else:
         raise ValueError(f"board-v2 목록에서 글 행을 찾지 못했다: {list_url}")
     posts = {}
-    for rows, link_css, title_css, date_css, pinned in boxes:
-        for row in rows:
-            a = row if link_css is None else row.select_one(link_css)
+    for box in layout:
+        for row in soup.select(box.rows):
+            a = row if box.link is None else row.select_one(box.link)
             if a is None:
                 raise ValueError(f"board-v2 목록에 링크 없는 행이 있다: {list_url}")
             no, url = _post_url(list_url, a["href"])
             label = None
-            b = row.select_one(f"{title_css} b")
+            b = row.select_one(f"{box.title} b")
             if b is not None and (m := LABEL.fullmatch(clean(b.get_text()))):
                 label = m[1].strip() or None
                 b.extract()  # 제목에서 뺀다. RSS 제목에도 라벨이 없다.
+            date_text = text_of(row, box.date)
+            if date_text is None and not box.date_optional:
+                raise ValueError(f"board-v2 목록에 날짜 칸이 없는 행이 있다: {list_url}")
             posts.setdefault(no, {
                 "no": no,
                 "url": url,
-                "title": text_of(row, title_css),
-                "pinned": pinned if isinstance(pinned, bool) else (
-                    row.css.match(pinned) or row.select_one(pinned) is not None
+                "title": text_of(row, box.title),
+                "pinned": box.pinned if isinstance(box.pinned, bool) else (
+                    row.css.match(box.pinned) or row.select_one(box.pinned) is not None
                 ),
                 "label": label,
-                "list_date": _date(text_of(row, date_css), list_url),
+                "list_date": _date(date_text, list_url),
             })
     return list(posts.values())
 
