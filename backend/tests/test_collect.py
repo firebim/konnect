@@ -202,7 +202,7 @@ def test_next_page_trouble_is_resumed_next_run(tmp_path, trouble):
     _, results, _ = run(tmp_path, [SY], pages)
     assert results[0]["new"] == 2 and "이어 본다" in results[0]["error"]
     resume = tmp_path / "state/resume-www-notice-7.txt"
-    assert resume.read_text(encoding="utf-8") == "2026-10-15 *\n"  # 어디까지 빠졌는지 몰라 시작일까지 넘긴다
+    assert resume.read_text(encoding="utf-8") == "2026-10-15 * 0\n"  # 어디까지 빠졌는지 몰라 시작일까지 넘긴다
 
     pages[page2] = sy_list((100, "2026.09.30", False), (99, "2026.09.01", False))
     site, results, _ = run(tmp_path, [SY], pages)
@@ -229,7 +229,7 @@ def test_stopped_details_are_resumed_next_run(tmp_path):
     _, results, _ = run(tmp_path, [SY], pages)
     assert results[0]["new"] == 1 and results[0]["error"] is not None
     resume = tmp_path / "state/resume-www-notice-7.txt"
-    assert resume.read_text(encoding="utf-8") == "2026-10-15 2\n"  # 이번에 넘긴 2쪽까지만 다시 본다
+    assert resume.read_text(encoding="utf-8") == "2026-10-15 2 0\n"  # 받을 글이 있던 2쪽까지만 다시 본다
 
     del pages[sy(104)], pages[sy(103)]
     site, results, _ = run(tmp_path, [SY], pages)
@@ -446,7 +446,7 @@ def test_stopped_details_on_page1_are_resumed_after_new_posts_push_them(tmp_path
         sy(103): 503,
     }
     run(tmp_path, [SY], first)
-    assert (tmp_path / "state/resume-www-notice-7.txt").read_text(encoding="utf-8") == "2026-10-15 1\n"
+    assert (tmp_path / "state/resume-www-notice-7.txt").read_text(encoding="utf-8") == "2026-10-15 1 0\n"
     later = {
         SY_LIST: sy_list((108, "2026.10.08", False), (107, "2026.10.07", False), (106, "2026.10.06", False),
                          (105, "2026.10.05", False)),
@@ -466,7 +466,7 @@ def test_one_skipped_deep_post_is_tried_once_more(tmp_path):
     }
     _, results, _ = run(tmp_path, [SY], pages)
     resume = tmp_path / "state/resume-www-notice-7.txt"
-    assert results[0]["new"] == 3 and resume.read_text(encoding="utf-8") == "2026-10-15 2\n"
+    assert results[0]["new"] == 3 and resume.read_text(encoding="utf-8") == "2026-10-15 2 0\n"
     del pages[sy(103)]
     site, _, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST, page2, sy(103)] and not resume.exists()
@@ -475,22 +475,77 @@ def test_one_skipped_deep_post_is_tried_once_more(tmp_path):
 def test_resume_stopped_by_unknown_date_keeps_the_mark(tmp_path):
     (tmp_path / "state").mkdir()
     resume = tmp_path / "state/resume-www-notice-7.txt"
-    resume.write_text("2026-10-15 3\n", encoding="utf-8")
+    resume.write_text("2026-10-15 3 0\n", encoding="utf-8")
     pages = {SY_LIST: sy_list((105, None, False), (104, "2026.10.04", False))}  # 1쪽에 날짜를 모르는 새 글
     site, _, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST, sy(105), sy(104)]
-    assert resume.read_text(encoding="utf-8") == "2026-10-15 3\n"  # 3쪽까지 못 갔으니 다음에 또 본다
+    assert resume.read_text(encoding="utf-8") == "2026-10-15 3 1\n"  # 3쪽까지 못 갔으니 다음에 또 본다
 
 
-def test_old_resume_mark_is_dropped_and_reported(tmp_path):
-    # 계속 실패하는 글이 있으면 표시가 남아 실행마다 쪽을 넘긴다. 3일이 넘으면 지우고 알린다.
+def test_resume_mark_tried_too_often_is_dropped_and_reported(tmp_path):
+    # 계속 실패하는 글이 있으면 표시가 남아 실행마다 쪽을 넘긴다. 12번 이어 봐도 안 끝나면 지우고 알린다.
     (tmp_path / "state").mkdir()
     resume = tmp_path / "state/resume-www-notice-7.txt"
-    resume.write_text("2026-10-11 *\n", encoding="utf-8")
+    resume.write_text("2026-10-11 * 12\n", encoding="utf-8")
     (tmp_path / "raw/www-notice-7/102").mkdir(parents=True)
     (tmp_path / "raw/www-notice-7/102/meta.json").write_text("{}", encoding="utf-8")
     page2 = SY_LIST + "?currentPageNo=2"
     pages = {SY_LIST: sy_list((102, "2026.10.02", False)), page2: sy_list((101, "2026.10.01", False))}
     site, results, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST] and not resume.exists()  # 이어 보지 않으므로 이미 받은 102번에서 멈춘다
-    assert "3일" in results[0]["error"]
+    assert "12번" in results[0]["error"]
+
+
+def test_resume_mark_counts_runs_not_days(tmp_path):
+    # 첫 수집 뒤 며칠 동안 실행이 없었어도 표시는 남아 있다가 다음 실행이 이어 본다.
+    (tmp_path / "state").mkdir()
+    resume = tmp_path / "state/resume-www-notice-7.txt"
+    resume.write_text("2026-10-01 2 0\n", encoding="utf-8")
+    (tmp_path / "raw/www-notice-7/102").mkdir(parents=True)
+    (tmp_path / "raw/www-notice-7/102/meta.json").write_text("{}", encoding="utf-8")
+    page2 = SY_LIST + "?currentPageNo=2"
+    pages = {
+        SY_LIST: sy_list((102, "2026.10.02", False)),
+        page2: sy_list((101, "2026.10.01", False), (99, "2026.09.01", False)),
+    }
+    site, results, _ = run(tmp_path, [SY], pages)
+    assert site.got() == [SY_LIST, page2, sy(101)] and results[0]["error"] is None and not resume.exists()
+
+
+def test_resume_passes_saved_posts_without_dates(tmp_path):
+    # 이어 보는 범위에서는 날짜를 모르는 이미 받은 글이 있어도 멈추지 않는다.
+    (tmp_path / "state").mkdir()
+    resume = tmp_path / "state/resume-www-notice-7.txt"
+    resume.write_text("2026-10-15 2 0\n", encoding="utf-8")
+    (tmp_path / "raw/www-notice-7/105").mkdir(parents=True)
+    (tmp_path / "raw/www-notice-7/105/meta.json").write_text("{}", encoding="utf-8")
+    page2 = SY_LIST + "?currentPageNo=2"
+    pages = {
+        SY_LIST: sy_list((105, None, False)),
+        page2: sy_list((103, "2026.10.03", False), (99, "2026.09.01", False)),
+    }
+    site, _, _ = run(tmp_path, [SY], pages)
+    assert site.got() == [SY_LIST, page2, sy(103)] and not resume.exists()
+
+
+def test_page_limit_stops_paging(tmp_path):
+    site = Site({
+        SY_LIST: sy_list((102, "2026.10.02", False)),
+        SY_LIST + "?currentPageNo=2": sy_list((101, "2026.10.01", False)),
+    })
+    t = [0.0]
+    fetcher = Fetcher(
+        "team@example.com", tmp_path / "state", transport=httpx.MockTransport(site),
+        clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s),
+    )
+    results, _ = collect([SY], fetcher, tmp_path, START, now=lambda: NOW, max_pages=2)
+    assert site.got() == [SY_LIST, SY_LIST + "?currentPageNo=2", sy(102), sy(101)]  # 3쪽은 요청하지 않는다
+    assert "상한 2쪽" in results[0]["error"]
+
+
+def test_failed_post_on_page1_leaves_no_mark(tmp_path):
+    # 1쪽은 실행마다 보므로, 1쪽 글 하나가 실패해도 이어 보기 표시는 필요 없다.
+    pages = {SY_LIST: sy_list((102, "2026.10.02", False), (101, "2026.10.01", False), (99, "2026.09.01", False)),
+             sy(102): 503}
+    _, results, _ = run(tmp_path, [SY], pages)
+    assert results[0]["new"] == 1 and not (tmp_path / "state/resume-www-notice-7.txt").exists()
