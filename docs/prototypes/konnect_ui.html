@@ -178,6 +178,15 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .terms-text th,.terms-text td{padding:8px;border:1px solid var(--line);text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
 .terms-text th{background:var(--fill);font-weight:700;color:var(--text)}
 /* 졸업생 경력: 온보딩의 '경력' 구역 제목(위에 선), 이전 경력 추가 글자 버튼, 마이페이지 입력 창 안 묶음, 1년 확인 창의 지금 정보 */
+.ob-sub.first{border-top:0;padding-top:4px}
+.ob-sub small{margin-left:4px;font-size:14px;font-weight:600;color:var(--muted)}
+.ob-sub:has(small){justify-content:flex-start}
+.ob-note{margin:-6px 0 0}
+/* 접어 둔 지원 조건 정보: 누르면 칸이 펼쳐진다 */
+.ob-more{display:flex;align-items:center;gap:8px;width:100%;padding:14px 16px;border-radius:14px;background:var(--accent-weak);color:var(--accent);text-align:left}
+.ob-more span{flex:1;display:flex;flex-direction:column;gap:2px}
+.ob-more b{font-size:15px}
+.ob-more small{font-size:13px;color:var(--sub);word-break:keep-all}
 .ob-sub{display:flex;align-items:center;justify-content:space-between;margin:8px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
 .ob-sub .text-btn{padding:0;font-size:14px}
 .add-prev{align-self:flex-start;padding:0}
@@ -208,8 +217,6 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .ob-body{display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
 /* 한 화면에 묶음이 둘 이상일 때의 묶음 제목(선택 항목 화면의 성적·관심) */
 /* 온보딩 건너뛰기: 3단계 진행 막대 오른쪽의 회색 글자 */
-.skip-text{flex:none;margin-left:12px;padding:6px 2px;font-size:15px;font-weight:600;color:var(--muted)}
-.skip-text:hover{color:var(--sub)}
 /* 온보딩 3단계 맨 위: 입력하면 얻는 것 */
 .gain-note{padding:14px 16px;border-radius:14px;background:var(--accent-weak);color:var(--accent);font-size:15px;line-height:1.5;word-break:keep-all}
 .gain-note small{display:block;margin-top:2px;font-size:13px;color:var(--sub)}
@@ -1222,7 +1229,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], scholars: [], termsView: 'svc', privAgree: {},
   carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '', selDay: null, calMonth: null, calAnimDir: null,
-  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, rankRole: 'student', photo: '', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, rankRole: 'student', photo: '', obInfoOpen: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1979,14 +1986,14 @@ const F = {
       <select class="input" id="gradTerm">${['2월', '8월'].map(t => `<option ${state.gradTerm === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div></div>` : ''}</div>`,
   major: () => `<div class="field combo"><label for="major">학과${REQ}</label><input class="input" id="major" autocomplete="off" placeholder="학과를 검색하세요" value="${state.major}"><div class="combo-list" id="majorList" hidden></div></div>`,
-  gpa: () => `<div class="field"><label for="gpa">평균 학점 (선택)</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
-  lang: () => `<div class="field"><span class="label">어학 성적 (선택)</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
+  gpa: () => `<div class="field"><label for="gpa">평균 학점</label><div class="input-row"><input class="input" id="gpa" inputmode="decimal" value="${state.gpa}"><span class="unit">/ 4.5</span></div></div>`,
+  lang: () => `<div class="field"><span class="label">어학 성적</span>${chips(LANG_TYPES, Object.keys(state.langs), true, 'langType')}
     ${LANG_TYPES.filter(t => t in state.langs).map(langScoreRow).join('')}</div>`,
-  topik: () => `<div class="field"><span class="label">한국어능력(TOPIK) (선택)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
+  topik: () => `<div class="field"><span class="label">한국어능력(TOPIK)</span>${chips(TOPIK_LEVELS, state.topik, false, 'topik')}</div>`,
   interests: (list = LOCAL_INTERESTS) => `<div class="field"><span class="label">관심 분야</span>${chips(list, state.interests, true, 'interests', list.map(c => (CAT_META[c] ? catEmo(c) : '') + c))}</div>`,
   purposes: () => `<div class="field"><span class="label">참여 목적</span>${chips(PURPOSES, state.purposes, true, 'purposes')}</div>`,
   admYear: () => `<div class="field"><label for="admYear">입학년도${REQ}</label><div class="input-row"><input class="input" id="admYear" inputmode="numeric" maxlength="4" placeholder="예: 2023" value="${esc(state.admYear)}"><span class="unit">년</span></div></div>`,
-  income: () => `<div class="field"><label for="income">소득분위 (선택)</label><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div><p class="label">소득 기준이 있는 장학금을 가릴 때만 써요</p></div>`,
+  income: () => `<div class="field"><label for="income">소득분위</label><div class="input-row"><select class="input" id="income"><option value="">입력 안 함</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${+state.income === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="unit">분위</span></div><p class="label">소득 기준이 있는 장학금을 가릴 때만 써요</p></div>`,
   /* 온보딩의 '몇 학기 차 / 입학년도'를 한 줄에 직접 입력한다. 학기는 1~8, 저장은 지금까지와 같이 마친 학기 수(semesters = 적은 학기 − 1)로 한다 */
   semAdm: () => `<div class="field"><span class="label">몇 학기 차 / 입학년도${REQ}</span><div class="input-row sem-adm">
       <input class="input" id="semNow" inputmode="numeric" maxlength="1" placeholder="예: 5" aria-label="몇 학기 차" value="${state.semesters === '' ? '' : +state.semesters + 1}"><span class="unit">학기</span>
@@ -1994,11 +2001,11 @@ const F = {
       <input class="input" id="admYear" inputmode="numeric" maxlength="4" placeholder="예: 2023" aria-label="입학년도" value="${esc(state.admYear)}"><span class="unit">년</span></div>
     <p class="label">휴학 중이면 돌아가서 다닐 학기를 적어 주세요</p></div>`,
   /* 온보딩의 '평균 학점 / 직전 학기 이수학점'을 한 줄에. 사이 슬래시와 헷갈리지 않게 학점 단위는 '/ 4.5' 대신 '점'으로 쓰고 만점은 이름에 적는다 */
-  gpaCredits: () => `<div class="field"><span class="label">평균 학점(4.5 만점) / 직전 학기 이수학점 (선택)</span><div class="input-row pair-row">
+  gpaCredits: () => `<div class="field"><span class="label">평균 학점(4.5 만점) / 직전 학기 이수학점</span><div class="input-row pair-row">
       <input class="input" id="gpa" inputmode="decimal" maxlength="4" placeholder="예: 3.8" aria-label="평균 학점" value="${esc(state.gpa)}"><span class="unit">점</span>
       <span class="slash" aria-hidden="true">/</span>
       <input class="input" id="credits" inputmode="numeric" maxlength="2" placeholder="예: 18" aria-label="직전 학기 이수학점" value="${esc(state.credits)}"><span class="unit">학점</span></div></div>`,
-  scholars: () => `<div class="field"><span class="label">기존 수혜 장학금 (선택)</span>${chips(SCHOLARS, state.scholars, true, 'scholars')}
+  scholars: () => `<div class="field"><span class="label">기존 수혜 장학금</span>${chips(SCHOLARS, state.scholars, true, 'scholars')}
     <p class="label">받았거나 받고 있는 장학금을 모두 골라 주세요. 같이 받을 수 없는 장학금을 가릴 때 써요</p></div>`
 };
 /* 카카오톡 말풍선 아이콘(카카오 공유 버튼에 쓰는 검은 말풍선) */
@@ -2481,33 +2488,24 @@ const SCREENS = {
       ${referrerField()}</div></div>
     <div class="col foot"><button class="cta" id="obDone" data-ob-done ${obAlumReady() ? '' : 'disabled'}>시작하기</button></div></div>`,
 
-  /* 재학생 온보딩: 짧은 3단계. 진행 막대를 1/3·2/3·3/3으로 채운다. SKIP은 마지막 단계에만 회색 글자로 둔다.
-     1/3 학적(필수): 이름, 학사상태, 몇 학기 차 / 입학년도  2/3 관심 분야·참여 목적(필수)  3/3 지원 조건 정보(선택)
-     3단계에서 시작하거나 건너뛰면 홈으로 가서 환영 인사를 띄운다(건너뛰면 홈에서 본인정보 입력 안내가 뜬다) */
-  ob1: () => `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="terms" aria-label="이전">${I.back}</button><div class="progress" aria-label="1/3 단계"><div style="width:33.3%"></div></div></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">학적 정보를\n알려주세요</h2><p class="lede">공지마다 다른 지원 자격을 대신 따져 드려요</p></div>
-      ${nameField()}${F.status()}${F.semAdm()}</div></div>
-    <div class="col foot"><button class="cta" id="obDone" data-go="ob2" ${obReady() ? '' : 'disabled'}>다음</button></div></div>`,
-
-  ob2: () => { const ok = state.interests.length && state.purposes.length;
+  /* 재학생 온보딩: 한 화면. 필수(이름·학사상태·몇 학기 차/입학년도)에만 빨간 별을 붙이고, 관심과 지원 조건 정보는 선택이다.
+     지원 조건 정보는 처음에 접어 두고 '입력하기'를 누르면 펼친다. 필수를 채우면 '시작하기'로 홈에 가서 환영 인사를 띄운다 */
+  ob1: () => { const miss = opps.filter(o => judge(o).res.some(r => r.status === 'missing')).length;
     return `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="ob1" aria-label="이전">${I.back}</button><div class="progress" aria-label="2/3 단계"><div style="width:66.6%"></div></div></div>
+    <div class="col bar-top"><button class="icon-btn back" data-go="terms" aria-label="이전">${I.back}</button><div class="progress"><div style="width:100%"></div></div></div>
     <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">관심 분야와\n참여 목적을 골라 주세요</h2><p class="lede">맞춤 추천에 써요. 하나 이상씩 골라 주세요</p></div>
-      ${F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS)}${F.purposes()}</div></div>
-    <div class="col foot"><button class="cta" data-go="ob3" ${ok ? '' : 'disabled'}>다음</button></div></div>`; },
-
-  /* 3/3 지원 조건 정보(선택): 입력 칸 위에 얻는 것을 먼저 보여 준다. [선택] 동의를 하지 않았으면 칸 대신 안내를 둔다 */
-  ob3: () => { const miss = opps.filter(o => judge(o).res.some(r => r.status === 'missing')).length;
-    return `<div class="screen">
-    <div class="col bar-top"><button class="icon-btn back" data-go="ob2" aria-label="이전">${I.back}</button><div class="progress" aria-label="3/3 단계"><div style="width:100%"></div></div><button class="skip-text" data-ob-done>SKIP</button></div>
-    <div class="scroll"><div class="col ob-body">
-      <div><h2 class="title">지원 조건 정보를\n알려주세요 (선택)</h2><p class="lede">성적·장학 정보는 다른 사람에게 보이지 않아요</p></div>
-      ${state.privAgree.optInfo ? `<div class="gain-note"><b>입력하면 장학금의 지원 가능 여부를 알려드려요</b>${miss ? `<small>지금은 정보가 없어 지원 가능 여부를 모르는 프로그램이 ${miss}개예요</small>` : ''}</div>
-      ${F.gpaCredits()}${F.lang()}${F.income()}${F.scholars()}` : optOffNote('지원 조건 판단 정보')}</div></div>
-    <div class="col foot"><button class="cta" data-ob-done>시작하기</button></div></div>`; },
+      <div><h2 class="title">기본 정보를\n알려주세요</h2><p class="lede">공지마다 다른 지원 자격을 대신 따져 드려요</p></div>
+      <h3 class="ob-sub first">학적</h3>
+      ${nameField()}${F.status()}${F.semAdm()}
+      <h3 class="ob-sub">관심 <small>(선택)</small></h3>
+      <p class="label ob-note">맞춤 추천에 써요. 나중에 홈에서 고를 수도 있어요</p>
+      ${F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS)}${F.purposes()}
+      <h3 class="ob-sub">지원 조건 정보 <small>(선택)</small></h3>
+      ${!state.privAgree.optInfo ? optOffNote('지원 조건 판단 정보')
+        : state.obInfoOpen ? `<p class="label ob-note">성적·장학 정보는 다른 사람에게 보이지 않아요</p>${F.gpaCredits()}${F.lang()}${F.income()}${F.scholars()}`
+        : `<button type="button" class="ob-more" data-ob-info><span><b>학점·어학·소득분위·장학금 입력하기</b><small>입력하면 장학금의 지원 가능 여부를 알려드려요${miss ? ` · 지금 모르는 프로그램 ${miss}개` : ''}</small></span>${I.chev}</button>`}
+    </div></div>
+    <div class="col foot"><button class="cta" id="obDone" data-ob-done ${obReady() ? '' : 'disabled'}>시작하기</button></div></div>`; },
 
   home: () => {
     const ok = catFilter(okOpps()), todo = homeTasks(), recs = recommended();
@@ -3151,7 +3149,7 @@ document.addEventListener('click', e => {
     if (!/^[^@ ]+$/.test(state.mailId)) { $('#mailId')?.focus(); return toast(state.mailId ? '@ 앞의 아이디만 적어 주세요' : '구글 이메일 아이디를 적어 주세요'); } Object.assign(state, { mailSent: true, mailCode: '', mailVerified: null }); render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
   /* 로그인을 마치면 새 사용자로 보고 학적·성적·관심을 비운 뒤 약관 동의로 간다(개인정보를 받기 전에 동의를 받는다).
      경영정보학부 학생만 쓰는 서비스라 학과는 미리 채운다 */
-  if ('start' in ds) { Object.assign(state, { major: '경영정보학부', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', scholars: [], interests: [], purposes: [], filters: [], privAgree: {},
+  if ('start' in ds) { Object.assign(state, { obInfoOpen: false, major: '경영정보학부', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', scholars: [], interests: [], purposes: [], filters: [], privAgree: {},
       carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '' });
     return go('terms'); }
   /* 약관: '다음'은 서비스 이용약관 → 개인정보 처리방침 → 온보딩, 뒤로는 그 반대로 */
@@ -3163,6 +3161,7 @@ document.addEventListener('click', e => {
   if (ds.termsAgree) { state.privAgree[ds.termsAgree] = true; state.layer = null; return render(); }
   if ('termsDone' in ds) return go(state.role === 'alumni' ? 'oba1' : 'ob1');
   /* 온보딩을 마치거나 건너뛰면 메인(재학생은 홈, 졸업생은 경험 나누기)으로 가서 환영 인사와 폭죽을 띄운다 */
+  if ('obInfo' in ds) { saveInputs(); state.obInfoOpen = true; return render(); }
   if ('obDone' in ds) { saveInputs(); if (state.role === 'alumni') state.careerChecked = TODAY.getTime(); go(state.role === 'alumni' ? 'senior' : 'home'); state.layer = 'welcome'; render(); return fireConfetti(); }
   if ('back' in ds) return back();
   /* 후기: 도움이 됐어요(한 번 더 누르면 취소), 더보기 메뉴의 신고하기, 리뷰 쓰기의 참여 인증 사진(시안: 파일 고르기 대신 고른 것으로 친다) */
