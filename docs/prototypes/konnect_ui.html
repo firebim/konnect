@@ -596,7 +596,8 @@ button.set-row:hover{background:var(--fill)}
 .sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
 .sn-h-row{display:flex;align-items:center;justify-content:space-between}
 .sn-h-row .text-btn{margin-top:18px;color:var(--accent);font-weight:700}
-.sn-h em{font-style:normal;color:var(--urgent);margin-left:6px}
+/* 섹션 제목 옆 개수: 파란 배지 */
+.sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--accent);color:#fff;font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
 .sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
 .sn-wait{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px}
 .sn-wait+.sn-wait{margin-top:10px}
