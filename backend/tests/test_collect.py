@@ -200,9 +200,9 @@ def test_next_page_trouble_is_resumed_next_run(tmp_path, trouble):
     page2 = SY_LIST + "?currentPageNo=2"
     pages = {SY_LIST: sy_list((102, "2026.10.02", False), (101, "2026.10.01", False)), page2: trouble}
     _, results, _ = run(tmp_path, [SY], pages)
-    assert results[0]["new"] == 2 and "2쪽까지 이어 본다" in results[0]["error"]
+    assert results[0]["new"] == 2 and "이어 본다" in results[0]["error"]
     resume = tmp_path / "state/resume-www-notice-7.txt"
-    assert resume.read_text(encoding="utf-8") == "2"
+    assert resume.exists()
 
     pages[page2] = sy_list((100, "2026.09.30", False), (99, "2026.09.01", False))
     site, results, _ = run(tmp_path, [SY], pages)
@@ -213,8 +213,43 @@ def test_next_page_trouble_is_resumed_next_run(tmp_path, trouble):
 def test_boardv2_list_5xx_still_uses_rss_and_resumes(tmp_path):
     pages = {BV_LIST + "rss": rss((5801, "Wed, 07 Oct 2026 10:00:00 +0900")), BV_LIST: 500}
     site, results, _ = run(tmp_path, [BV], pages)
-    assert BV_LIST + "5801" in site.got() and "1쪽까지 이어 본다" in results[0]["error"]
-    assert (tmp_path / "state/resume-biz-notice.txt").read_text(encoding="utf-8") == "1"
+    assert BV_LIST + "5801" in site.got() and "이어 본다" in results[0]["error"]
+    assert (tmp_path / "state/resume-biz-notice.txt").exists()
+
+
+def test_stopped_details_are_resumed_next_run(tmp_path):
+    # 2쪽 글의 상세 두 건이 연달아 503이라 남은 상세를 멈췄다. 다음 실행은 1쪽 글이 이미 받은 글이어도 2쪽을 다시 본다.
+    page2 = SY_LIST + "?currentPageNo=2"
+    pages = {
+        SY_LIST: sy_list((105, "2026.10.05", False), (104, "2026.10.04", False)),
+        page2: sy_list((103, "2026.10.03", False), (102, "2026.10.02", False), (100, "2026.09.01", False)),
+        sy(104): 503,
+        sy(103): 503,
+    }
+    _, results, _ = run(tmp_path, [SY], pages)
+    assert results[0]["new"] == 1 and results[0]["error"] is not None
+    resume = tmp_path / "state/resume-www-notice-7.txt"
+    assert resume.exists()
+
+    del pages[sy(104)], pages[sy(103)]
+    site, results, _ = run(tmp_path, [SY], pages)
+    assert site.got() == [SY_LIST, page2, sy(104), sy(103), sy(102)]
+    assert results[0] == {"key": "www-notice-7", "new": 3, "notes": [], "error": None} and not resume.exists()
+
+
+def test_resume_mark_written_by_hand_is_only_checked_for_existence(tmp_path):
+    # 사람이 메모장으로 만든 표시(BOM, 빈 파일)도 읽지 않고 있는지만 본다.
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state/resume-www-notice-7.txt").write_bytes(b"\xef\xbb\xbf")
+    (tmp_path / "raw/www-notice-7/102").mkdir(parents=True)
+    (tmp_path / "raw/www-notice-7/102/meta.json").write_text("{}", encoding="utf-8")
+    page2 = SY_LIST + "?currentPageNo=2"
+    pages = {
+        SY_LIST: sy_list((102, "2026.10.02", False)),
+        page2: sy_list((101, "2026.10.01", False), (100, "2026.09.01", False)),
+    }
+    site, results, _ = run(tmp_path, [SY], pages)
+    assert site.got() == [SY_LIST, page2, sy(101)] and results[0]["new"] == 1
 
 
 def test_detail_not_to_request_keeps_meta_and_is_not_retried(tmp_path):

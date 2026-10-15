@@ -80,11 +80,11 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         url = board["list_url"] + "rss"  # docs/recon/REPORT.md 11줄
         rss = {p["no"]: p for p in boardv2.parse_rss(_save_list(fetcher, url, lists, now, "rss.xml"), url)}
     rows = {}  # 목록의 글. 고정·일반 목록이나 여러 쪽에 나온 같은 글은 처음 것 하나로 묶는다.
-    # 앞 실행이 n쪽을 못 받고 끝났으면, 이번에는 이미 받은 글이 나와도 n쪽까지 넘긴다. 안 그러면 1쪽 글이 이미 받은 글이라
-    # 쪽을 넘기지 않아서 n쪽부터의 글을 영영 받지 못한다.
+    # 앞 실행이 쪽 넘기기나 상세 받기를 다 끝내지 못했으면 이 파일이 있다(내용은 보지 않는다). 그러면 이번에는 이미 받은
+    # 글이 나와도 시작일·목록 끝까지 쪽을 넘긴다. 안 그러면 앞쪽 글이 이미 받은 글이라 멈춰서, 그 뒤 쪽의 글을 영영 못 받는다.
     resume_file = data_dir / "state" / f"resume-{key}.txt"
-    resume = int(resume_file.read_text(encoding="utf-8")) if resume_file.exists() else 0
-    stuck = None  # 이번 실행에서 못 받은 쪽
+    resume = resume_file.exists()
+    stuck = False  # 이번 실행에서 목록 한 쪽을 못 받았나
 
     def day(no):
         """새 글 판단에 쓰는 게시일. 없거나 2000년~내년 밖이면(0001-01-01 같은 값) None(모름)."""
@@ -106,9 +106,9 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         except (SkipHost, httpx.HTTPError) as e:
             if n == 1 and engine != "boardv2":
                 raise
-            # 연결 오류·5xx: 앞 쪽까지의 글은 받고, 다음 실행이 n쪽부터 이어 보게 표시한다.
-            stuck = n
-            result["error"] = f"{n}쪽 목록을 받지 못해 다음 실행에서 {n}쪽까지 이어 본다: {e}"
+            # 연결 오류·5xx: 앞 쪽까지의 글은 받고, 다음 실행이 이어 보게 표시한다.
+            stuck = True
+            result["error"] = f"{n}쪽 목록을 받지 못해 다음 실행에서 이어 본다: {e}"
             break
         fresh = [p["no"] for p in found if not p["pinned"] and p["no"] not in rows]  # 이 쪽에 처음 나온 일반글
         for p in found:
@@ -125,17 +125,15 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         if any(_folder(no) not in known and day(no) is None for no in fresh):
             notes.append(f"{n}쪽에 날짜를 모르는 일반글이 있어 다음 쪽을 보지 않았다")
             break
-        # 이어 보는 쪽까지는 이미 받은 글이어도 넘긴다(위 resume).
-        if not all(
-            (d := day(no)) is not None and d >= start and (n <= resume or _folder(no) not in known) for no in fresh
-        ):
+        # 이어 보는 실행(위 resume)은 이미 받은 글이어도 넘긴다.
+        if not all((d := day(no)) is not None and d >= start and (resume or _folder(no) not in known) for no in fresh):
             break
         n += 1
-    if stuck:
+    # 2쪽 이상 봤거나 한 쪽을 못 받았으면 상세를 받기 전에 표시를 남긴다. 상세 단계가 끊겨도(연달아 실패, 429, 요청 수 상한, 쓰기 오류)
+    # 다음 실행이 이어 본다. 1쪽만 봤으면 못 받은 글이 다음 실행의 1쪽(이나 RSS)에 그대로 있다.
+    if stuck or n > 1:
         resume_file.parent.mkdir(parents=True, exist_ok=True)
-        resume_file.write_text(str(stuck), encoding="utf-8")
-    else:
-        resume_file.unlink(missing_ok=True)
+        resume_file.write_text(f"{now():%Y-%m-%d %H:%M} 쪽 넘기기나 상세 받기를 다 끝내지 못함\n", encoding="utf-8")
 
     rule = lincrise.POST_ID if engine == "lincrise" else POST_NO
     failed = False  # 바로 앞 상세가 연결 오류·5xx였나
@@ -155,12 +153,17 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
                 raise
             failed = True
             notes.append(f"{no}번 상세를 받지 못했다: {e}")
+    if not stuck:
+        # 시작일이나 목록 끝까지 보고 상세도 다 받았다. 글 하나만 실패한 것으로는 표시를 남기지 않는다.
+        # 남기면 영영 깨진 글 하나 때문에 실행마다 시작일까지 모든 쪽을 다시 넘긴다.
+        resume_file.unlink(missing_ok=True)
 
 
 def _save_post(fetcher, folder, no, row, rss_post, now, result):
     """글 하나의 상세를 받아 folder에 detail.html과 meta.json을 쓴다.
 
-    그 글만의 실패(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패)는 메모만 남기고 다음 실행에서 다시 본다.
+    그 글만의 실패(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패)는 메모만 남긴다. 그 글이 1쪽이나 RSS에
+    남아 있으면 다음 실행에서 다시 본다(깊은 쪽의 글은 이어 보는 실행이 아니면 다시 보지 않는다).
     게시판 호스트가 멈췄으면(SkipHost) 연결 오류·5xx(httpx.HTTPError)와 함께 그대로 낸다. 부르는 쪽이 정한다.
     """
     url = rss_post["url"] if rss_post else row["url"]  # 원문 주소는 목록이 준 것을 쓴다(리다이렉트 끝 주소가 아니라).
