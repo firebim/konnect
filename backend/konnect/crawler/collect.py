@@ -22,8 +22,8 @@ PAGE = {
     "kmucms": "?mode=list&articleLimit=10&article.offset={offset}",  # 한 쪽 10건
     "lincrise": "&do=list&page={n}",  # list_url에 이미 ?gc=가 있다
 }
-# 목록 한 쪽을 못 읽은 일: 모양이 바뀜·200이 아님(ValueError), 이동한 다른 호스트의 403·TLS 실패, 연결 오류
-LIST_ERRORS = (ValueError, SkipHost, httpx.HTTPError)
+# 게시판 하나를 실패로 두는 일: 목록 모양이 바뀜(ValueError), 게시판 호스트의 403·TLS 실패, 연결 오류·5xx
+BOARD_ERRORS = (ValueError, SkipHost, httpx.HTTPError)
 # 글번호는 폴더 이름이 된다. 엔진마다 읽는 규칙이 달라서(본교는 길이 상한이 없다) 저장 전에 한 번 더 본다.
 POST_NO = re.compile(r"[1-9][0-9]{0,8}")
 REPO = Path(__file__).resolve().parents[3]
@@ -33,10 +33,11 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST)):
     """boards의 새 글 상세를 받아 data_dir(KONNECT_DATA_DIR)의 원본 폴더에 저장한다.
 
     start는 첫 수집 범위의 시작일이다. 원본 폴더에 없는 글 가운데 고정글과 이날 이후에 게시된 일반글이 새 글이다(4-1절).
-    (게시판별 결과 목록, 멈춘 이유 또는 None)을 돌려준다. 결과는 {key, new(저장한 글 수), notes(실행 기록에 남길 일),
-    error(그 게시판이 실패한 이유 또는 None)}다. 한 게시판의 실패(목록 모양이 바뀜, 403·TLS로 호스트를 건너뜀,
-    연결 오류)는 그 게시판만 실패로 두고 다음 게시판으로 간다. 전체 멈춤(StopCrawl)이나 원본 폴더 쓰기 오류면
-    거기서 끝낸다. 받은 것을 저장하지 못하면 다음 실행에서 같은 글을 또 요청하기 때문이다.
+    (게시판별 결과 목록, 멈춘 이유 또는 None)을 돌려준다. 결과는 {key, new(meta.json을 남긴 글 수. 상세 없이 남긴
+    미러·skipped 글도 센다), notes(실행 기록에 남길 일), error(그 게시판이 실패한 이유 또는 None)}다.
+    한 게시판의 실패(목록 모양이 바뀜, 게시판 호스트의 403·TLS 실패, 연결 오류·5xx)는 그 게시판만 실패로 두고 다음
+    게시판으로 간다. 그때까지 저장한 글은 남고, 나머지는 다음 실행에서 다시 본다. 전체 멈춤(StopCrawl)이나 원본 폴더
+    쓰기 오류면 거기서 끝낸다. 받은 것을 저장하지 못하면 다음 실행에서 같은 글을 또 요청하기 때문이다.
     """
     results = []
     try:
@@ -48,7 +49,7 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST)):
             results.append(result)
             try:
                 _collect_board(board, fetcher, Path(data_dir), start, now, result)
-            except LIST_ERRORS as e:
+            except BOARD_ERRORS as e:
                 result["error"] = str(e)
     except (StopCrawl, OSError) as e:
         reason = str(e) if isinstance(e, StopCrawl) else f"원본 폴더에 쓰지 못했다: {e}"
@@ -90,10 +91,12 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         url = board["list_url"] + ("" if n == 1 else PAGE[engine].format(n=n, n0=n - 1, offset=10 * (n - 1)))
         try:
             found = ENGINES[engine].parse_list(_save_list(fetcher, url, lists, now, f"p{n}.html"), url)
-        except LIST_ERRORS as e:
+        except ValueError as e:
             if n == 1 and engine != "boardv2":
                 raise
             # 2쪽부터는 목록 끝일 수 있다(글 행이 없는 쪽, 404). board-v2는 목록을 못 읽어도 RSS로 새 글을 고른다.
+            # 연결 오류·5xx는 여기 오지 않고 게시판 실패가 된다. 목록 끝으로 보면 다음 실행은 1쪽 글이 이미 받은 글이라
+            # 쪽을 넘기지 않아서, 그 뒤 쪽의 글을 영영 받지 못한다.
             then = "RSS로만 새 글을 골랐다" if n == 1 else "목록 끝으로 봤다"
             notes.append(f"{n}쪽 목록을 읽지 못해 {then}: {e}")
             break
@@ -109,7 +112,7 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
                 notes.append(f"{n}쪽에 처음 나온 일반글이 없어 목록 끝으로 봤다")
             break
         # 일반글이 모두 날짜를 아는 새 글일 때만 다음 쪽을 본다(4-1절). 날짜를 모르는 글은 받되 쪽은 넘기지 않는다(10/15 정함).
-        if any(day(no) is None for no in fresh):
+        if any(_folder(no) not in known and day(no) is None for no in fresh):
             notes.append(f"{n}쪽에 날짜를 모르는 일반글이 있어 다음 쪽을 보지 않았다")
             break
         if not all(_folder(no) not in known and day(no) >= start for no in fresh):
@@ -128,7 +131,11 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
 
 
 def _save_post(fetcher, folder, no, row, rss_post, now, result):
-    """글 하나의 상세를 받아 folder에 detail.html과 meta.json을 쓴다. 다음 실행에서 다시 볼 실패는 메모만 남긴다."""
+    """글 하나의 상세를 받아 folder에 detail.html과 meta.json을 쓴다.
+
+    그 글만의 실패(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패)는 메모만 남기고 다음 실행에서 다시 본다.
+    게시판 호스트가 멈췄거나 연결 오류·5xx면 그대로 내서 그 게시판의 남은 상세를 멈춘다(힘든 서버에 계속 요청하지 않게).
+    """
     url = rss_post["url"] if rss_post else row["url"]  # 원문 주소는 목록이 준 것을 쓴다(리다이렉트 끝 주소가 아니라).
     meta = {
         "no": no,
@@ -145,17 +152,14 @@ def _save_post(fetcher, folder, no, row, rss_post, now, result):
     content = None
     if url is not None:  # cms 미러 글은 상세를 받지 않고 본교 글번호만 남긴다(6-4절).
         try:
-            r = fetcher.get(url)
-        except (SkipHost, httpx.HTTPError) as e:  # 이동한 다른 호스트의 403·TLS 실패, 연결 오류. 이 글만 건너뛴다.
+            r = _get(fetcher, url)
+        except ValueError as e:
             result["notes"].append(f"{no}번 상세를 받지 못했다: {e}")
             return
         if r is None:
             # robots.txt 금지, 학교 밖·로그인 호스트로 이동. 다시 해도 같으므로 받은 글로 두고 다시 요청하지 않는다.
             meta["skipped"] = "요청하지 않는 주소(robots.txt나 학교 밖·로그인 호스트)"
             result["notes"].append(f"{no}번 상세는 요청하지 않는 주소라 meta.json만 남겼다")
-        elif r.status_code != 200:
-            result["notes"].append(f"{no}번 상세를 받지 못했다: 응답 {r.status_code}")
-            return
         else:
             content = r.content
             if r.url != httpx.URL(url):
@@ -185,13 +189,35 @@ def _save_list(fetcher, url, folder, now, suffix):
 
     읽기 전에 저장한다. 그래야 모양이 바뀌어 못 읽었을 때 원본을 보고 고칠 수 있다.
     한 실행에서 여러 쪽을 받으므로 이름 끝에 쪽 번호(p1, p2)나 rss를 붙인다.
-    요청하지 않았거나(robots.txt, 학교 밖·로그인 호스트로 이동 등) 200이 아니면 ValueError.
+    그 쪽만의 일(요청하지 않는 주소, _get의 ValueError)이면 ValueError.
     """
-    r = fetcher.get(url)
+    r = _get(fetcher, url)
     if r is None:
         raise ValueError(f"요청하지 않은 주소(robots.txt나 학교 밖·로그인 호스트): {url}")
-    if r.status_code != 200:
-        raise ValueError(f"응답 {r.status_code}: {url}")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{now():%Y%m%d-%H%M%S}-{suffix}").write_bytes(r.content)
     return r.content
+
+
+def _get(fetcher, url):
+    """url의 200 응답, 요청하지 않는 주소면(robots.txt, 학교 밖·로그인 호스트로 이동) None.
+
+    그 주소만의 일(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패)이면 ValueError다.
+    게시판 호스트 자신의 403·TLS 실패(SkipHost), 연결 오류, 다시 보내도 5xx(httpx.HTTPError)는 그대로 낸다.
+    """
+    try:
+        r = fetcher.get(url)
+    except httpx.TooManyRedirects as e:
+        raise ValueError(str(e)) from e
+    except SkipHost as e:
+        # 게시판 호스트가 앞 실행에서 멈췄으면 목록 1쪽에서 이미 실패했다. 그래서 여기서는 이번 실행에 멈춘 호스트만 본다.
+        if httpx.URL(url).host in fetcher.skipped:
+            raise
+        raise ValueError(str(e)) from e
+    if r is None:
+        return None
+    if r.status_code >= 500:
+        raise httpx.HTTPStatusError(f"응답 {r.status_code}: {url}", request=r.request, response=r)
+    if r.status_code != 200:
+        raise ValueError(f"응답 {r.status_code}: {url}")
+    return r

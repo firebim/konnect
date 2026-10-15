@@ -136,6 +136,8 @@ def test_general_post_without_usable_date_is_fetched_but_stops_paging(tmp_path):
     site, results, _ = run(tmp_path, [SY], pages)
     assert site.got() == [SY_LIST, sy(103), sy(102), sy(101)]
     assert results[0]["notes"] == ["1쪽에 날짜를 모르는 일반글이 있어 다음 쪽을 보지 않았다"]
+    _, results, _ = run(tmp_path, [SY], pages)
+    assert results[0]["notes"] == []  # 이미 받은 글이면 메모를 다시 남기지 않는다
 
 
 def test_bad_post_number_is_not_saved(tmp_path):
@@ -154,9 +156,9 @@ LAB = "https://lab.kookmin.ac.kr/x"
     [
         (404, {}),
         (httpx.Response(302, headers={"Location": LAB}), {LAB: 403}),  # 다른 학교 호스트로 이동했는데 403
-        (httpx.ConnectError("연결 끊김"), {}),  # 다시 보내도 끊김
+        (httpx.Response(302, headers={"Location": sy(101)}), {}),  # 자기 자신으로 이동하는 고리
     ],
-    ids=["404", "other-host-403", "connect-error"],
+    ids=["404", "other-host-403", "redirect-loop"],
 )
 def test_one_failed_detail_does_not_stop_the_board(tmp_path, detail, extra):
     rows = (101, "2026.10.01", False), (100, "2026.10.01", False), (99, "2026.09.01", False)
@@ -166,6 +168,28 @@ def test_one_failed_detail_does_not_stop_the_board(tmp_path, detail, extra):
     assert results[0]["new"] == 1 and results[0]["notes"][0].startswith("101번 상세를 받지 못했다")
     assert not (tmp_path / "raw/www-notice-7/101").exists()  # 저장하지 않아 다음 실행에서 다시 본다
     assert (tmp_path / "raw/www-notice-7/100/meta.json").exists()
+
+
+@pytest.mark.parametrize(
+    "detail", [403, 503, httpx.ConnectError("연결 끊김")], ids=["board-host-403", "5xx", "connect-error"]
+)
+def test_board_host_trouble_stops_remaining_details(tmp_path, detail):
+    # 게시판 호스트가 멈췄거나 힘들면 남은 상세를 요청하지 않는다. 받은 글은 남고 나머지는 다음 실행에서 본다.
+    rows = (102, "2026.10.02", False), (101, "2026.10.01", False), (100, "2026.10.01", False), (99, "2026.09.01", False)
+    pages = {SY_LIST: sy_list(*rows), sy(101): detail}
+    site, results, stop = run(tmp_path, [SY], pages)
+    assert stop is None and results[0]["error"] is not None and results[0]["new"] == 1
+    assert sy(100) not in site.got()
+    assert (tmp_path / "raw/www-notice-7/102/meta.json").exists()
+
+
+@pytest.mark.parametrize("page2", [503, httpx.ConnectError("연결 끊김")], ids=["5xx", "connect-error"])
+def test_next_page_trouble_fails_the_board_instead_of_ending_the_list(tmp_path, page2):
+    # 목록 끝으로 보고 1쪽 글을 저장하면, 다음 실행은 1쪽 글이 이미 받은 글이라 2쪽 이후를 영영 보지 않는다.
+    pages = {SY_LIST: sy_list((101, "2026.10.01", False)), SY_LIST + "?currentPageNo=2": page2}
+    site, results, _ = run(tmp_path, [SY], pages)
+    assert results[0]["error"] is not None and sy(101) not in site.got()
+    assert not (tmp_path / "raw").exists()
 
 
 def test_detail_not_to_request_keeps_meta_and_is_not_retried(tmp_path):
