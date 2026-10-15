@@ -4,6 +4,7 @@
 """
 
 import re
+import unicodedata
 from datetime import date
 from urllib.parse import urljoin, urlsplit
 
@@ -11,7 +12,8 @@ from bs4 import BeautifulSoup
 
 HOST = "www.kookmin.ac.kr"
 # 글 주소: /user/kmuNews/notice/<게시판코드>/<글번호>/view.do. 글번호는 모든 하위 게시판이 같이 쓴다(ETL-030).
-VIEW_PATH = re.compile(r"/user/kmuNews/notice/\d+/(\d+)/view\.do")
+# 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
+VIEW_PATH = re.compile(r"/user/kmuNews/notice/[0-9]+/([0-9]+)/view\.do")
 # 줄을 나누는 태그. 나머지(span, strong, a 등)는 글자를 이어 붙인다(태그로 쪼개진 이메일도 한 덩어리가 된다).
 BLOCK_TAGS = [
     "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
@@ -21,7 +23,6 @@ BLOCK_TAGS = [
 CELL_TAGS = ["td", "th"]  # 표 칸은 공백으로 나눈다.
 # 블록 태그 자리 표시. HTML 소스의 줄바꿈은 줄 나눔이 아니라 공백이라서 다른 글자를 쓴다.
 LINE_MARK = "\x00"
-INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))  # 폭 없는 글자
 
 
 def parse_list(html, list_url):
@@ -58,28 +59,28 @@ def parse_detail(html, url):
     """
     no, url = _post_url(url)
     soup = BeautifulSoup(html, "html.parser")
-    title = _text_of(soup, "div.view_top p.view_tit")
+    # 머리는 첫 view_top만 본다. 본문에 붙여 넣은 다른 페이지의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
+    head = soup.select_one("div.view_top")
+    title = _text_of(head, "p.view_tit") if head else None
     body = soup.select_one("div.view_cont div.view_inner")
     # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
     if title is None or body is None:
         raise ValueError(f"본교 상세에서 제목이나 본문을 찾지 못했다: {url}")
     posted = dept = None
-    for span in soup.select("div.view_top div.board_etc > span"):
-        text = " ".join(span.get_text().split())
+    for span in head.select("div.board_etc > span"):
+        text = _clean(span.get_text())
         if text.startswith("작성일"):
             posted = _date(text)
         elif text.startswith("담당부서"):
             dept = text.removeprefix("담당부서").strip() or None
-    srcs = (urljoin(url, img["src"].strip()) for img in body.select("img[src]"))
     return {
         "no": no,
         "title": title,
         "posted": posted,
         "dept": dept,
-        "label": _text_of(soup, "div.view_top span.ctg_name"),  # 표본 15개 모두 비어 있었다.
+        "label": _text_of(head, "span.ctg_name"),  # 표본 15개 모두 비어 있었다.
+        "images": _images(body, url),
         "body": _lines(body),
-        # data: 주소는 받을 수 없어 빼고, 같은 이미지는 한 번만 둔다.
-        "images": list(dict.fromkeys(s for s in srcs if urlsplit(s).scheme in ("http", "https"))),
         "files": [],  # 본교 첨부 목록은 portal API에서만 나와 읽지 않는다(4-3절).
         "url": url,
     }
@@ -97,10 +98,36 @@ def _post_url(url):
     return m[1], f"https://{HOST}{parts.path}"
 
 
+def _images(body, url):
+    """본문 이미지의 절대 주소. data: 같은 주소와 깨진 주소는 빼고, 같은 주소는 한 번만 둔다.
+
+    학교 밖 주소도 남긴다(이미지만 있는 글 판단, 6-7절). 받을 주소는 포스터 받기에서 거른다(4-3절).
+    """
+    images = []
+    for img in body.select("img[src]"):
+        try:
+            src = urljoin(url, img["src"].strip())
+            ok = urlsplit(src).scheme in ("http", "https")
+        except ValueError:  # 'https://[::1' 같은 주소. 이미지 하나 때문에 글을 못 읽으면 안 된다.
+            continue
+        if ok and src not in images:
+            images.append(src)
+    return images
+
+
 def _text_of(tag, css):
-    """css로 찾은 첫 태그의 글자(공백은 하나로 접는다). 없거나 비었으면 None."""
+    """css로 찾은 첫 태그의 글자(_clean을 거친 것). 없거나 비었으면 None."""
     found = tag.select_one(css)
-    return (" ".join(found.get_text().split()) or None) if found else None
+    return (_clean(found.get_text()) or None) if found else None
+
+
+def _clean(text):
+    """서식·제어 글자(폭 없는 글자, 방향 표시, 소프트 하이픈, NUL 등)를 빼고 공백을 하나로 접는다.
+
+    이런 글자는 개인정보 가리기 정규식을 비껴가고, NUL은 PostgreSQL이 받지 않는다.
+    """
+    kept = (c for c in text if c.isspace() or unicodedata.category(c) not in ("Cc", "Cf"))
+    return " ".join("".join(kept).split())
 
 
 def _date(text):
@@ -114,13 +141,14 @@ def _date(text):
 
 def _lines(tag):
     """태그 안 글자를 줄 단위로 돌려준다. 블록 태그 앞뒤에서 줄을 나누고, 줄 안 공백은 하나로 접고, 빈 줄은 뺀다."""
+    # 표시는 태그 안쪽 처음과 끝에 넣는다. 바깥(insert_before/after)에 넣으면 넣을 때마다 형제를 처음부터 훑어서
+    # 문단이 수천 개인 글에서 수십 초가 걸린다.
     for block in tag.find_all(BLOCK_TAGS):
-        block.insert_before(LINE_MARK)
-        block.insert_after(LINE_MARK)
+        block.insert(0, LINE_MARK)
+        block.append(LINE_MARK)
     for cell in tag.find_all(CELL_TAGS):
-        cell.insert_after(" ")
+        cell.append(" ")
     for pre in tag.find_all("pre"):  # pre 안의 줄바꿈은 진짜 줄 나눔이다.
         for s in list(pre.strings):  # .strings는 주석을 빼고 준다.
             s.replace_with(s.replace("\n", LINE_MARK))
-    lines = (" ".join(line.split()) for line in tag.get_text().translate(INVISIBLE).split(LINE_MARK))
-    return "\n".join(line for line in lines if line)
+    return "\n".join(line for line in map(_clean, tag.get_text().split(LINE_MARK)) if line)

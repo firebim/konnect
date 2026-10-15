@@ -1,4 +1,5 @@
 # 본교(SYWORKS) 목록·상세 읽기(collect 명세 4-1, 6-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+import time
 from datetime import date
 from pathlib import Path
 
@@ -61,16 +62,32 @@ def _page(body, title="제목", etc=""):
 def test_detail_small_page():
     imgs = (
         '<img src=" /img/a.png "><img src="/img/a.png"><img src="data:image/png;base64,AAAA">'
-        '<img src="//kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=1">'
+        '<img src="https://[::1"><img src="//kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=1">'
     )
-    post = parse_detail(_page(imgs, title="2026 <b>A</b>\n B", etc="<span>작성일 2026.02.30</span>"), VIEW.format("4/1"))
-    assert post["title"] == "2026 A B"  # 태그 옆 공백을 지키고 소스 줄바꿈은 공백으로 접는다.
-    # 앞뒤 공백을 떼고 절대 주소로 바꾼다. 같은 이미지는 한 번, data: 주소는 뺀다.
+    title = "2026 <b>A</b>\n B\x00\N{LEFT-TO-RIGHT MARK}"
+    post = parse_detail(_page(imgs, title=title, etc="<span>작성일 2026.02.30</span>"), VIEW.format("4/1"))
+    # 태그 옆 공백을 지키고, 소스 줄바꿈은 공백으로 접고, NUL·방향 표시 같은 글자는 뺀다.
+    assert post["title"] == "2026 A B"
+    # 앞뒤 공백을 떼고 절대 주소로 바꾼다. 같은 이미지는 한 번, data: 주소와 깨진 주소는 뺀다.
     assert post["images"] == [
         "https://www.kookmin.ac.kr/img/a.png",
         "https://kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=1",
     ]
     assert post["posted"] is None and post["dept"] is None  # 없는 날짜, 빠진 칸은 모름으로 둔다.
+
+
+def test_detail_reads_only_first_head():
+    # 본문에 다른 페이지의 머리를 붙여 넣어도 게시일·부서는 진짜 머리에서 읽는다.
+    pasted = '<div class="view_top"><div class="board_etc"><span>작성일 2020.01.01</span><span>담당부서 다른곳</span></div></div>'
+    post = parse_detail(_page(pasted, etc="<span>작성일 2026.10.02</span><span>담당부서 학생지원팀</span>"), VIEW.format("4/1"))
+    assert (post["posted"], post["dept"]) == (date(2026, 10, 2), "학생지원팀")
+
+
+def test_detail_many_blocks_is_fast():
+    # 블록 태그가 수천 개여도 빨리 읽는다. 블록 태그 바깥에 표시를 넣던 방식은 4초쯤 걸렸다.
+    start = time.perf_counter()
+    assert parse_detail(_page("가<br>" * 5000), VIEW.format("4/1"))["body"].count("\n") == 4999
+    assert time.perf_counter() - start < 2
 
 
 @pytest.mark.parametrize(
@@ -84,6 +101,7 @@ def test_detail_small_page():
         ("<p>첫 문장이\n  이어진다</p>", "첫 문장이 이어진다"),  # HTML 소스 줄바꿈은 공백이다.
         ("<pre>일시 10월 1일\n장소 본관<!-- 주석 --></pre>", "일시 10월 1일\n장소 본관"),  # pre 안은 줄을 지킨다.
         ("<center>가</center>나<figure>그림<figcaption>설명</figcaption></figure>끝", "가\n나\n그림\n설명\n끝"),
+        ("문의: user\N{SOFT HYPHEN}@example.com\N{LEFT-TO-RIGHT MARK}", "문의: user@example.com"),  # 가리기를 비껴가는 글자
         ("<p>문의: <strong>user</strong><strong>@example.co</strong><strong>m</strong></p>", "문의: user@example.com"),
         ("가<br>나&nbsp;&nbsp;다\u200b\ufeff<!-- 주석 --><script>x=1</script>", "가\n나 다"),
     ],
@@ -104,6 +122,7 @@ def test_detail_without_title_raises():
         "https://evil.example/user/kmuNews/notice/7/1/view.do",  # 다른 호스트
         "http://www.kookmin.ac.kr/user/kmuNews/notice/7/1/view.do",
         "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do",
+        "https://www.kookmin.ac.kr/user/kmuNews/notice/7/\N{FULLWIDTH DIGIT ONE}/view.do",  # 글번호는 폴더 이름이 된다.
     ],
 )
 def test_detail_rejects_other_urls(url):
