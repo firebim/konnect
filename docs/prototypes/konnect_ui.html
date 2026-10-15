@@ -2973,6 +2973,7 @@ const layerHtml = () => {
   /* 대화방 나가기·차단은 되돌릴 수 없어 한 번 더 묻는다 */
   if (state.layer === 'qaConfirm') { const blk = state.qaPending === 'block';
     return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${blk ? '차단' : '대화방 나가기'}"><span class="grip"></span><h2>${blk ? '이 사람을 차단할까요?' : '대화방에서 나갈까요?'}</h2><p class="label">${blk ? '차단하면 대화방이 지워지고 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요' : '나가면 대화 내용이 지워지고 되돌릴 수 없어요'}</p><div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta danger-fill" data-qa-confirm>${blk ? '차단하기' : '나가기'}</button></div></div>`; }
+  if (state.layer === 'declineConfirm') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="요청 거절"><span class="grip"></span><h2>정말 거절하시겠습니까?</h2><p class="label">거절하면 후배에게는 '미수락'으로 보여요</p><div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta danger-fill" data-decline-ok>거절하기</button></div></div>`;
   if (state.layer === 'delReview') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 삭제"><span class="grip"></span><h2>리뷰를 삭제할까요?</h2><p class="label">삭제한 리뷰는 되돌릴 수 없어요</p><div style="display:flex;gap:8px"><button class="cta weak" data-close>취소</button><button class="cta" style="background:var(--urgent)" data-review-del-ok>삭제</button></div></div>`;
   return '';
 };
@@ -3245,7 +3246,10 @@ document.addEventListener('click', e => {
   if (ds.suggest) { const inp = $('#reqAsk') || $('#qaInput'); if (inp) { inp.value = ds.suggest; inp.focus(); } return; }
   if (ds.seniorsOf) return go('seniors', { id: ds.seniorsOf });
   if (ds.accept) { const r = requests.find(x => x.id === ds.accept); r.status = 'accepted'; render(); return toast('요청을 수락했어요'); }
-  if (ds.decline) { requests.find(x => x.id === ds.decline).status = 'declined'; if (state.screen === 'qa') back(); else render(); return toast('요청을 거절했어요'); }
+  /* 거절: 한 번 더 묻고, 거절한 뒤에도 잠깐 '되돌리기'로 대기 중으로 돌릴 수 있다 */
+  if (ds.decline) { state.declineId = ds.decline; state.layer = 'declineConfirm'; return render(); }
+  if ('declineOk' in ds) { const r = requests.find(x => x.id === state.declineId); r.status = 'declined'; state.layer = null; if (state.screen === 'qa') back(); else render();
+    return toast('요청을 거절했어요', { label: '되돌리기', fn: () => { r.status = 'pending'; render(); } }); }
   if ('savedView' in ds) { state.onlySaved = true; state.onlyOk = false; state.query = ''; state.filters = []; return go('home'); }
   if (ds.chipToggle) { e.stopPropagation(); state.openChip = state.openChip === ds.chipToggle ? null : ds.chipToggle; return render(); }
   if (ds.open) { if (state.screen === 'home') saveRecent(state.query); return go('detail', { id: ds.open }); }
