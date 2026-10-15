@@ -538,9 +538,14 @@ def test_page_limit_stops_paging(tmp_path):
         "team@example.com", tmp_path / "state", transport=httpx.MockTransport(site),
         clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s),
     )
+    resume = tmp_path / "state/resume-www-notice-7.txt"
+    resume.parent.mkdir()
+    resume.write_text("2026-10-15 * 0\n", encoding="utf-8")  # 시작일까지 이어 보는 중
     results, _ = collect([SY], fetcher, tmp_path, START, now=lambda: NOW, max_pages=2)
     assert site.got() == [SY_LIST, SY_LIST + "?currentPageNo=2", sy(102), sy(101)]  # 3쪽은 요청하지 않는다
     assert "상한 2쪽" in results[0]["error"]
+    # 다음 실행도 상한까지만 보므로 표시를 남기지 않는다. 남기면 같은 쪽을 12번 헛되이 다시 넘긴다.
+    assert not resume.exists()
 
 
 def test_failed_post_on_page1_leaves_no_mark(tmp_path):

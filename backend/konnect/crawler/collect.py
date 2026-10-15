@@ -98,7 +98,8 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
                 f"이어 보기를 {RESUME_TRIES}번 해도 끝나지 않아 지웠다. 계속 실패하는 글이나 쪽이 있는지 보고, "
                 f"다시 보려면 빈 {resume_file}을 만들고 돌린다"
             )
-    stuck = early = False  # 이번 실행에서 목록 한 쪽을 못 받았나, 날짜 모름·쪽 수 상한으로 쪽 넘기기를 일찍 멈췄나
+            notes.append(result["error"])  # 같은 실행의 뒤 오류가 error를 덮어도 남게
+    stuck = early = False  # 이번 실행에서 목록 한 쪽을 못 받았나, 날짜를 모르는 새 글 때문에 쪽 넘기기를 일찍 멈췄나
 
     def day(no):
         """새 글 판단에 쓰는 게시일. 없거나 2000년~내년 밖이면(0001-01-01 같은 값) None(모름)."""
@@ -152,8 +153,8 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
         ):
             break
         if n >= max_pages:
+            # 표시를 남겨도 다음 실행 역시 1쪽부터 이 상한까지만 보므로, 이어 보기를 남기지 않고 알리기만 한다.
             result["error"] = f"한 실행에 넘기는 쪽 수 상한 {max_pages}쪽에 닿아 멈췄다"
-            early = True
             break
         n += 1
 
@@ -182,8 +183,8 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
             if (page := rows.get(no, {}).get("page", 0)) > 1:  # RSS에만 있는 글은 다음 실행의 RSS에서 다시 본다.
                 retry = max(retry, page)
             notes.append(f"{no}번 상세를 받지 못했다: {e}")
-    # 끝까지 왔다. 못 받은 쪽이 있거나, 건너뛴 글이 있거나, 이어 보는 실행이 날짜 모름·쪽 수 상한으로 cap쪽 전에
-    # 멈췄으면 표시를 남기고, 아니면 지운다(시작일 전 글이나 목록 끝을 만났다). 계속 남으면 RESUME_TRIES 뒤에 위에서 지운다.
+    # 끝까지 왔다. 못 받은 쪽이 있거나, 건너뛴 글이 있거나, 이어 보는 실행이 날짜를 모르는 새 글 때문에 cap쪽 전에
+    # 멈췄으면 표시를 남기고, 아니면 지운다(시작일 전 글, 목록 끝, 쪽 수 상한). 계속 남으면 RESUME_TRIES 뒤에 위에서 지운다.
     keep = math.inf if stuck else max(retry, cap if early and n < cap else 0)
     if keep:
         _write_resume(resume_file, since, keep, tries)
