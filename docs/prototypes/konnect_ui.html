@@ -2599,7 +2599,7 @@ const SCREENS = {
     /* 졸업생은 지원하지 않으므로 지원용 정보(판정, 담은 인원, 준비할 것, 대신 지원할 프로그램, 담기·알림)는 빼고 프로그램 내용과 참여 경험만 보여준다 */
     const alum = state.role === 'alumni', alertOn = !!o.added && o.notify !== false;
     /* 제목 아래 후기 한 줄 요약: ★ 만족도 · 후기 수 · 경험한 선배 수. 누르면 참여 리뷰로 간다 */
-    const revLine = [ex.reviews ? `<span class="rv-star">${I.star}${ex.score.toFixed(1)}</span>` : '', ex.reviews ? `후기 ${ex.reviews}개` : '아직 후기가 없어요', ex.names.length ? `경험한 ${alum ? '사람' : '선배'} ${ex.names.length}명` : ''].filter(Boolean).join(' · ');
+    const revLine = [ex.reviews ? `<span class="rv-star">${I.star}${ex.score.toFixed(1)}</span>` : '', ex.reviews ? `리뷰 ${ex.reviews}개` : '아직 리뷰가 없어요', ex.names.length ? `경험한 ${alum ? '사람' : '선배'} ${ex.names.length}명` : ''].filter(Boolean).join(' · ');
     return `<div class="screen">
     ${topbar()}
     <div class="scroll"><div class="col detail">
@@ -2755,7 +2755,7 @@ const SCREENS = {
       <div class="field"><label for="rvTip">지원서·면접 준비 팁</label><textarea class="area" id="rvTip" rows="4" placeholder="지원을 준비하는 후배에게 도움이 될 내용을 적어 주세요">${esc(d.tip)}</textarea></div>
       <div class="field"><span class="label">후배에게 추천해요</span>${chips(['yes', 'no'], d.recYes == null ? '' : d.recYes ? 'yes' : 'no', false, 'rvRecYes', ['네', '아니요'])}</div>
       <div class="field"><span class="label">참여 인증 (선택)</span><button type="button" class="proof-btn" data-rv-proof>${d.proof ? '✓ 인증 사진을 올렸어요 · 다시 고르기' : '수료증이나 합격 메일 사진 올리기'}</button>
-        <p class="label">인증하면 후기에 ‘✓ 참여 인증’ 배지가 붙어요. 사진은 확인한 뒤 바로 지워요</p></div>
+        <p class="label">인증하면 리뷰에 ‘✓ 참여 인증’ 배지가 붙어요. 사진은 확인한 뒤 바로 지워요</p></div>
     </div></div>
     <div class="col foot"><button class="cta" id="rvSubmit" data-review-save ${draftOk() ? '' : 'disabled'}>${d.id ? '수정 완료' : '리뷰 등록'}</button></div></div>`;
   },
@@ -2970,7 +2970,7 @@ const layerHtml = () => {
     <ul class="rk-rules">${Object.keys(RANK_PTS).map(k => `<li><span>${RANK_LABEL[k]}${RANK_ALUM_ONLY.includes(k) ? ' <small>졸업생만</small>' : ''}</span><b>${RANK_PTS[k]}점</b></li>`).join('')}</ul>
     <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세고, 질문을 받은 지 24시간 안에 첫 답을 보내면 2점을 더 받아요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
     <button class="cta weak" data-close>닫기</button></div>`;
-  if (state.layer === 'rvMenu') return '<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="후기 메뉴"><span class="grip"></span><button class="sheet-item danger" data-rv-report>신고하기</button><button class="cta weak" data-close>닫기</button></div>';
+  if (state.layer === 'rvMenu') return '<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 메뉴"><span class="grip"></span><button class="sheet-item danger" data-rv-report>신고하기</button><button class="cta weak" data-close>닫기</button></div>';
   if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="welcome" role="dialog" aria-label="환영 인사"><img src="${LOGO_ICON_SRC}" alt=""><h2>국민대학교 경영정보학부<br>${state.role === 'alumni' ? '선배님' : '학우님'} 환영합니다!</h2><button class="cta" data-close>시작하기</button></div>`;
   if (state.layer === 'addPast') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여한 활동 추가"><span class="grip"></span><h2>참여했던 활동</h2><p class="label">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 리뷰를 쓰거나 질문을 받은 활동은 저절로 들어가요</p>${pastPicker()}<button class="cta" data-close>완료</button></div>`;
   if (state.layer === 'calDay' || state.layer === 'calAll') return calPopHtml();
