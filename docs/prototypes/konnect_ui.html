@@ -600,6 +600,7 @@ button.set-row:hover{background:var(--fill)}
 .sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
 .sn-wait{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px}
 .sn-wait+.sn-wait{margin-top:10px}
+.sn-fast{margin:-4px 0 0;font-size:12px;color:var(--muted);text-align:center}
 .sn-wait-hit{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left}
 /* 후배 카드: 위 줄 문의 활동(회색 이름표)·받은 시각, 가운데 질문(가장 크게), 아래 보낸 사람 */
 .sn-wait-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
@@ -1627,14 +1628,14 @@ const seniors = [
   { id: 's8', opp: A.in, name: '윤○○', info: '소프트웨어학부 21학번', term: '2025 상반기 인턴' },
   { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 상반기 인턴' },
   { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2025 가을 참가', thanks: 4, answers: 2 },
-  { id: 's11', opp: A.in, name: '신의식', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', thanks: 18, answers: 9, referred: 4 },
-  { id: 's12', opp: A.ex, name: '안현철', info: '경영정보학부 13학번 졸업', term: '2016년 연수', thanks: 11, answers: 12, referred: 6 },
-  { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', thanks: 9, answers: 6, referred: 2 },
-  { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021 가을 참가', thanks: 5, answers: 3, referred: 1 },
-  { id: 's19', opp: A.in, name: '장○○', info: '경영정보학부 14학번 졸업', term: '2017 하반기 인턴', thanks: 4, answers: 5, referred: 1 },
-  { id: 's20', opp: A.ex, name: '권○○', info: '경영정보학부 16학번 졸업', term: '2019년 연수', thanks: 2, answers: 3, referred: 2 },
+  { id: 's11', opp: A.in, name: '신의식', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', thanks: 18, answers: 9, fast: 6, referred: 4 },
+  { id: 's12', opp: A.ex, name: '안현철', info: '경영정보학부 13학번 졸업', term: '2016년 연수', thanks: 11, answers: 12, fast: 4, referred: 6 },
+  { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', thanks: 9, answers: 6, fast: 5, referred: 2 },
+  { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021 가을 참가', thanks: 5, answers: 3, fast: 1, referred: 1 },
+  { id: 's19', opp: A.in, name: '장○○', info: '경영정보학부 14학번 졸업', term: '2017 하반기 인턴', thanks: 4, answers: 5, fast: 3, referred: 1 },
+  { id: 's20', opp: A.ex, name: '권○○', info: '경영정보학부 16학번 졸업', term: '2019년 연수', thanks: 2, answers: 3, fast: 1, referred: 2 },
   { id: 's21', opp: A.hk, name: '송○○', info: '경영정보학부 12학번 졸업', term: '2015년 참가', answers: 1, referred: 3 },
-  { id: 's22', opp: A.da, name: '황○○', info: '경영정보학부 19학번 졸업', term: '2022 봄 참가', thanks: 1, answers: 3 },
+  { id: 's22', opp: A.da, name: '황○○', info: '경영정보학부 19학번 졸업', term: '2022 봄 참가', thanks: 1, answers: 3, fast: 2 },
   /* 두 번째 참여 활동 */
   { id: 's15', opp: A.da, name: '한○○', info: '경영정보학부 23학번', term: '2025 봄 참가' },
   { id: 's16', opp: A.tu, name: '김○○', info: '경영정보학부 22학번', term: '1기 활동' },
@@ -1645,11 +1646,15 @@ const seniors = [
    - 리뷰 1개 10점: 참여 인증(선택)을 뺀 모든 항목(참여 시기·만족도·활동 내용·준비 팁·추천 여부)을 채운 리뷰만. 한 활동에 리뷰는 한 사람당 하나
    - 내가 쓴 리뷰가 받은 '도움이 됐어요' 1개 5점
    - 응답 1개 3점(졸업생만): 대화 요청을 수락만 한 것은 빼고, 실제로 답을 보낸 대화만
+   - 빠른 응답 1개 2점 더(졸업생만): 후배가 질문을 보낸 지 24시간 안에 첫 답을 보낸 대화
    - 응답 만족 1개 3점: 후배가 대화에서 '도움이 됐어요'를 누른 수
    - 추천인으로 입력된 횟수 1번 5점(졸업생만)
    점수는 리뷰 목록(reviews)과 선배 목록(seniors)에서 세므로, 실제 데이터를 연결하면 따로 고치지 않아도 순위가 따라 바뀐다 */
-const RANK_PTS = { reviews: 10, helpful: 5, answers: 3, satisfied: 3, referred: 5 };
-const RANK_ALUM_ONLY = ['answers', 'referred'];
+const RANK_PTS = { reviews: 10, helpful: 5, answers: 3, fast: 2, satisfied: 3, referred: 5 };
+const RANK_ALUM_ONLY = ['answers', 'fast', 'referred'];
+const FAST_MS = 24 * 3600000;
+/* 빠른 응답: 후배의 첫 질문 뒤 24시간 안에 내 첫 답이 있는 대화 */
+const fastReply = r => { const q = r.msgs.find(m => !m.me), a = r.msgs.find(m => m.me); return !!(q && a && a.at >= q.at && a.at - q.at <= FAST_MS); };
 const rankKeys = role => Object.keys(RANK_PTS).filter(k => role === 'alumni' || !RANK_ALUM_ONLY.includes(k));
 const rankScore = p => rankKeys(p.role).reduce((s, k) => s + (p[k] || 0) * RANK_PTS[k], 0);
 const reviewDone = r => !!(r.term && r.score && r.recYes != null && r.body && r.tip);
@@ -1661,7 +1666,7 @@ const RANK_HISTORY = { student: [{ term: '2025-2학기', rank: 18, total: 236, s
 const MY_REFERRED = 1;
 const myStats = () => { const mine = reviews.filter(r => r.mine), inReqs = requests.filter(r => r.dir === 'in');
   return { role: state.role === 'alumni' ? 'alumni' : 'student', reviews: mine.filter(reviewDone).length, helpful: mine.reduce((n, r) => n + (r.helpful || 0), 0),
-    answers: inReqs.filter(r => r.msgs.some(m => m.me)).length, satisfied: inReqs.filter(r => r.thanked).length, referred: MY_REFERRED }; };
+    answers: inReqs.filter(r => r.msgs.some(m => m.me)).length, fast: inReqs.filter(fastReply).length, satisfied: inReqs.filter(r => r.thanked).length, referred: MY_REFERRED }; };
 /* 내 순위: 시안에서는 랭킹에 참여한 인원을 RANK_POOL명으로 두고, 목록에 없는 사람들의 점수는 위에서 아래로 줄어드는 샘플 값으로 채운다.
    실제 서비스에서는 전체 사용자의 점수를 DB에서 세어 순위를 낸다 */
 const RANK_POOL = { student: 240, alumni: 90 };
@@ -1681,7 +1686,7 @@ const termRange = d => { const y = d.getFullYear(), m = d.getMonth();
   return m >= 2 && m <= 7 ? [new Date(y, 2, 1), new Date(y, 7, 31)] : m >= 8 ? [new Date(y, 8, 1), new Date(y + 1, 2, 0)] : [new Date(y - 1, 8, 1), new Date(y, 2, 0)]; };
 /* 칭호: 1등은 '최고의 길잡이'. 나머지는 점수를 가장 많이 받은 쪽(리뷰 쪽: 리뷰·리뷰의 도움이 됐어요 / 응답 쪽: 응답·응답 만족 / 추천인)으로 붙인다 */
 const rankTitle = (p, rank) => { if (rank === 1) return '최고의 길잡이';
-  const rv = p.reviews * RANK_PTS.reviews + p.helpful * RANK_PTS.helpful, qa = (p.role === 'alumni' ? p.answers * RANK_PTS.answers : 0) + p.satisfied * RANK_PTS.satisfied,
+  const rv = p.reviews * RANK_PTS.reviews + p.helpful * RANK_PTS.helpful, qa = (p.role === 'alumni' ? p.answers * RANK_PTS.answers + p.fast * RANK_PTS.fast : 0) + p.satisfied * RANK_PTS.satisfied,
     rf = p.role === 'alumni' ? p.referred * RANK_PTS.referred : 0;
   if (rf > rv && rf > qa) return '든든한 연결고리';
   if (qa >= rv) return p.satisfied >= 5 ? '친절한 답변왕' : p.satisfied >= 2 ? '성실한 답변러' : '첫 답변';
@@ -1733,7 +1738,7 @@ const personOf = sid => {
   const s = seniors.find(x => x.id === sid), mine = seniors.filter(x => x.name === s.name && x.info === s.info);
   const rv = reviews.filter(r => r.who === s.name && r.info === s.info), sum = k => mine.reduce((n, x) => n + (x[k] || 0), 0);
   return { senior: mine[0].id, name: s.name, info: s.info, role: s.info.includes('졸업') ? 'alumni' : 'student', reviews: rv.filter(reviewDone).length, helpful: rv.reduce((n, r) => n + (r.helpful || 0), 0),
-    answers: sum('answers'), satisfied: sum('thanks'), referred: sum('referred'),
+    answers: sum('answers'), fast: sum('fast'), satisfied: sum('thanks'), referred: sum('referred'),
     acts: [...new Set(mine.map(x => x.opp))], recent: rv.slice(0, 2).map(r => ({ opp: r.opp, score: r.score, text: r.body })) };
 };
 /* 랭킹에 오르는 사람들(재학생 또는 졸업생). 같은 사람은 한 번만 센다 */
@@ -2385,7 +2390,7 @@ const PF_GROUPS = [['학적', ['myName', 'nationality', 'major', 'status', 'seme
 const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c => c.field === key && c.missing && c.missing(p, o))).length; };
 
 /* 경험 나눔 랭킹(재학생·졸업생 탭, 1~3등 시상대, 내 순위). 마이페이지 맨 위(타일 위)에 둔다 */
-const RANK_LABEL = { reviews: '리뷰', helpful: "리뷰의 '도움이 됐어요'", answers: '응답', satisfied: '응답 만족', referred: '추천인' };
+const RANK_LABEL = { reviews: '리뷰', helpful: "리뷰의 '도움이 됐어요'", answers: '응답', fast: '24시간 안 응답', satisfied: '응답 만족', referred: '추천인' };
 /* 마이페이지 '기록' 묶음: 지난 학기 랭킹 등수와 점수 */
 const rankHistoryHtml = () => { const role = state.role === 'alumni' ? 'alumni' : 'student', l = RANK_HISTORY[role];
   return `<div class="set-group"><h3>기록</h3>${l.length ? l.map(h => `<div class="set-row"><span>${h.term} 랭킹<small>${role === 'alumni' ? '졸업생' : '재학생'} ${h.total}명 중</small></span><span class="set-val">${h.rank}등 · ${h.score}점</span></div>`).join('')
@@ -2741,7 +2746,10 @@ const SCREENS = {
         <span class="sn-wait-meta"><span class="sn-wait-opp">${topicOf(r)}</span>${q ? `<time>${relTime(q.at)}</time>` : ''}</span>
         <span class="sn-wait-q">${q ? q.text : ''}</span>
         <span class="sn-wait-from"><b>${r.from.name}</b> ${r.from.info}</span></button>
-        ${r.status === 'pending' ? `<div class="req-btns"><button class="cta sm weak" data-decline="${r.id}">거절</button><button class="cta sm" data-accept="${r.id}">수락</button></div>` : `<button class="cta sm" data-qa="${r.id}">답장하기</button>`}</div>`; };
+        ${r.status === 'pending' ? `<div class="req-btns"><button class="cta sm weak" data-decline="${r.id}">거절</button><button class="cta sm" data-accept="${r.id}">수락</button></div>` : `<button class="cta sm" data-qa="${r.id}">답장하기</button>`}${fastHint(r)}</div>`; };
+    /* 응답 기대치: 질문을 받은 지 24시간이 지나기 전이고 아직 답하지 않았으면 남은 시간을 작은 회색 글씨로 */
+    const fastHint = r => { if (!root || r.msgs.some(x => x.me)) return ''; const left = r.msgs[0].at.getTime() + FAST_MS - nowAt().getTime(); if (left <= 0) return '';
+      return `<p class="sn-fast">24시간 안에 답하면 +${RANK_PTS.fast}점 (${left >= 3600000 ? `${Math.floor(left / 3600000)}시간` : `${Math.max(1, Math.ceil(left / 60000))}분`} 남음)</p>`; };
     const todoRow = o => `<div class="sn-act"><div class="sn-act-main"><b>${o.title}</b><small>후배 ${savedCount(o)}명이 관심 있는 활동 · 리뷰 ${reviewsOf(o.id).length}개</small></div>
         <button class="cta sm sn-act-btn" data-review-new="${o.id}">리뷰 쓰기 +${RANK_PTS.reviews}점</button></div>`;
     const doneRow = o => { const r = mineOf(o);
@@ -2923,7 +2931,7 @@ const layerHtml = () => {
   /* 랭킹 점수 기준(마이페이지 '점수 기준 ⓘ') */
   if (state.layer === 'rankRule') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="점수 기준"><span class="grip"></span><h2>점수 기준</h2>
     <ul class="rk-rules">${Object.keys(RANK_PTS).map(k => `<li><span>${RANK_LABEL[k]}${RANK_ALUM_ONLY.includes(k) ? ' <small>졸업생만</small>' : ''}</span><b>${RANK_PTS[k]}점</b></li>`).join('')}</ul>
-    <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
+    <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세고, 질문을 받은 지 24시간 안에 첫 답을 보내면 2점을 더 받아요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
     <button class="cta weak" data-close>닫기</button></div>`;
   if (state.layer === 'rvMenu') return '<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="후기 메뉴"><span class="grip"></span><button class="sheet-item danger" data-rv-report>신고하기</button><button class="cta weak" data-close>닫기</button></div>';
   if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="welcome" role="dialog" aria-label="환영 인사"><img src="${LOGO_ICON_SRC}" alt=""><h2>국민대학교 경영정보학부<br>${state.role === 'alumni' ? '선배님' : '학우님'} 환영합니다!</h2><button class="cta" data-close>시작하기</button></div>`;
