@@ -4,11 +4,12 @@
 """
 
 import re
-import unicodedata
 from datetime import date
 from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup, CData, NavigableString, Tag
+
+from konnect.crawler.engines.common import clean, text_of
 
 HOST = "www.kookmin.ac.kr"
 # 글 주소: /user/kmuNews/notice/<게시판코드>/<글번호>/view.do. 글번호는 모든 하위 게시판이 같이 쓴다(ETL-030).
@@ -46,10 +47,10 @@ def parse_list(html, list_url):
         posts.append({
             "no": no,
             "url": url,
-            "title": _text_of(li, "p.title"),
+            "title": text_of(li, "p.title"),
             "pinned": "notice" in li.get("class", []),
-            "label": _text_of(li, "span.ctg_name"),
-            "list_date": _date(_text_of(li, "div.board_etc > span")),  # 첫 칸이 날짜, 셋째 칸은 담당자 이름
+            "label": text_of(li, "span.ctg_name"),
+            "list_date": _date(text_of(li, "div.board_etc > span")),  # 첫 칸이 날짜, 셋째 칸은 담당자 이름
         })
     return posts
 
@@ -63,14 +64,14 @@ def parse_detail(html, url):
     soup = BeautifulSoup(html, "html.parser")
     # 머리는 첫 view_top만 본다. 본문에 붙여 넣은 다른 페이지의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
     head = soup.select_one("div.view_top")
-    title = _text_of(head, "p.view_tit") if head else None
+    title = text_of(head, "p.view_tit") if head else None
     body = soup.select_one("div.view_cont div.view_inner")
     # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
     if title is None or body is None:
         raise ValueError(f"본교 상세에서 제목이나 본문을 찾지 못했다: {url}")
     posted = dept = None
     for span in head.select("div.board_etc > span"):
-        text = _clean(span.get_text())
+        text = clean(span.get_text())
         if text.startswith("작성일"):
             posted = _date(text)
         elif text.startswith("담당부서"):
@@ -80,7 +81,7 @@ def parse_detail(html, url):
         "title": title,
         "posted": posted,
         "dept": dept,
-        "label": _text_of(head, "span.ctg_name"),  # 표본 15개 모두 비어 있었다.
+        "label": text_of(head, "span.ctg_name"),  # 표본 15개 모두 비어 있었다.
         "images": _images(body, url),
         "body": _lines(body),
         "files": [],  # 본교 첨부 목록은 portal API에서만 나와 읽지 않는다(4-3절).
@@ -117,21 +118,6 @@ def _images(body, url):
     return images
 
 
-def _text_of(tag, css):
-    """css로 찾은 첫 태그의 글자(_clean을 거친 것). 없거나 비었으면 None."""
-    found = tag.select_one(css)
-    return (_clean(found.get_text()) or None) if found else None
-
-
-def _clean(text):
-    """서식·제어 글자(폭 없는 글자, 방향 표시, 소프트 하이픈, NUL 등)를 빼고 공백을 하나로 접는다.
-
-    이런 글자는 개인정보 가리기 정규식을 비껴가고, NUL은 PostgreSQL이 받지 않는다.
-    """
-    kept = (c for c in text if c.isspace() or unicodedata.category(c) not in ("Cc", "Cf"))
-    return " ".join("".join(kept).split())
-
-
 def _date(text):
     """'2026.09.28'이나 '작성일 2026.10.02'에서 날짜를 읽는다. 없거나 없는 날짜면 None."""
     m = re.search(r"(\d{4})\.(\d{2})\.(\d{2})", text or "")
@@ -164,4 +150,4 @@ def _lines(tag):
             in_pre += child.name == "pre"
         elif type(child) in TEXT_TYPES:
             parts.append(child.replace("\n", LINE_MARK) if in_pre else child)  # pre 안의 줄바꿈은 진짜 줄 나눔이다.
-    return "\n".join(line for line in map(_clean, "".join(parts).split(LINE_MARK)) if line)
+    return "\n".join(line for line in map(clean, "".join(parts).split(LINE_MARK)) if line)
