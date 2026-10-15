@@ -26,8 +26,11 @@ MAX_REDIRECTS = 5  # robots.txt 표준(RFC 9309 2.3.1.2)이 따라가라고 하�
 TIMEOUT = 20.0  # 응답 대기(초). 연결·읽기 단계마다 따로 잰다. httpx 기본값은 5초다.
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김
 SCHOOL_DOMAIN = "kookmin.ac.kr"
-# 정찰 때 요청하지 않은 로그인 시스템(docs/recon/REPORT.md 33·61줄). 학교 SSO 로그인은 범위 밖이다(AGENTS.md).
-LOGIN_HOSTS = {f"{name}.{SCHOOL_DOMAIN}" for name in ("portal", "ecampus", "ktis", "sugang", "sess", "intern")}
+# 요청하지 않는 학교 호스트: 정찰 때 요청하지 않은 로그인 시스템(docs/recon/REPORT.md 33·61줄, 학교 SSO 로그인은
+# 범위 밖)과 이 서비스를 돌리는 서버 kitri(크롤러가 서버 자신을 요청하지 않게).
+BLOCKED_HOSTS = {
+    f"{name}.{SCHOOL_DOMAIN}" for name in ("portal", "ecampus", "ktis", "sugang", "sess", "intern", "kitri")
+}
 
 
 class StopCrawl(Exception):
@@ -97,7 +100,7 @@ class Fetcher:
             if (
                 url.scheme not in ("http", "https")
                 or url.port is not None  # httpx는 80·443을 None으로 둔다. 다른 포트는 서버의 다른 서비스다.
-                or url.host in LOGIN_HOSTS
+                or url.host in BLOCKED_HOSTS
                 or not self.school_host.fullmatch(url.host)
             ):
                 return None  # 학교 서버가 보낸 이동이나 목록의 링크가 학교 밖·서버 내부·로그인 화면을 가리킬 수 있다.
