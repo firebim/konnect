@@ -1979,14 +1979,15 @@ const wordmark = (cls = '') => `<div class="home-wordmark ${cls}"><img class="wm
 /* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 '홈' 자리에 '경험 나누기'를 둔다 */
 /* HOT(랭킹과 많이 본 프로그램)은 재학생·졸업생 모두에게 둔다. 담은 프로그램은 홈의 '관심' 탭에서 본다 */
 /* 선배(졸업생)는 지원 일정을 관리하지 않으므로 달력 메뉴를 두지 않는다 */
-const menu = () => [state.role === 'alumni' ? ['senior', '경험 나누기'] : ['home', 'Home'], ['chat', 'Chat'], ...(state.role === 'alumni' ? [] : [['plan', 'Calendar']]), ['rank', 'Ranking']];
+const menu = () => [state.role === 'alumni' ? ['senior', 'Home'] : ['home', 'Home'], ['chat', 'Chat'], ...(state.role === 'alumni' ? [] : [['plan', 'Calendar']]), ['rank', 'Ranking']];
 /* 메뉴 아이콘: 같은 모양을 꺼져 있을 때는 선으로만, 지금 화면일 때는 안을 채워 그린다(선 굵기가 같아 크기가 변하지 않음) */
 const MENU_IC = {
   home: () => '<path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z"/>',
   chat: () => '<path d="M12 3.2c-5.3 0-9.5 3.4-9.5 7.7 0 2.3 1.2 4.3 3.2 5.7l-.8 3.9 4.2-2.2c.9.2 1.9.3 2.9.3 5.3 0 9.5-3.4 9.5-7.7S17.3 3.2 12 3.2z"/>',
   plan: on => `<rect x="3.2" y="5" width="17.6" height="16" rx="2.6"/><path d="M3.2 10h17.6" stroke="${on ? 'var(--surface)' : 'currentColor'}"/><path d="M8 3v4M16 3v4" fill="none"/>`,
   rank: () => '<path d="M8.5 21V10.5h7V21z"/><path d="M2.8 21v-6.5h5.7V21zM15.5 21v-4.5h5.7V21z"/><path d="M12 3.2l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/>',
-  senior: () => '<circle cx="9" cy="7.5" r="3.3"/><path d="M2.6 19.5c0-3.6 2.9-6 6.4-6s6.4 2.4 6.4 6z"/><circle cx="17.2" cy="8.5" r="2.5"/><path d="M17 13.4c2.7.1 4.4 2 4.4 4.7v1.4h-3.4"/>'
+  /* 졸업생 첫 탭(경험 나누기 화면)은 이름이 Home이라 집 아이콘을 쓴다 */
+  senior: on => MENU_IC.home(on),
 };
 const menuIc = (id, on) => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU_IC[id](on)}</svg>`;
 /* 메뉴 아이콘의 알림 표시. 채팅: 안 읽은 글과 아직 응답하지 않은 받은 요청을 합한 개수.
@@ -2760,7 +2761,7 @@ const SCREENS = {
     const doneRow = o => { const r = mineOf(o), asked = inReqs.filter(x => x.opp === o.id).length;
       return `<button class="sn-act sn-act-link" data-review="${r.id}"><span class="sn-act-main"><b>${o.title}</b><small class="sn-rv-stats"><span aria-label="조회 ${r.views || 0}">${EYE_IC}${r.views || 0}</span><span aria-label="도움이 됐어요 ${r.helpful || 0}">${HEART_IC}${r.helpful || 0}</span>${reviewDone(r) ? '' : `<em>팁을 채우면 +${RANK_PTS.reviews}점</em>`}</small><small class="sn-asked">${asked ? `내 리뷰를 보고 <b>${asked}명</b>의 학생이 질문했어요` : '아직 내 리뷰를 보고 질문한 학생은 없어요'}</small></span>${I.chev}</button>`; };
     return `<div class="screen">
-    ${root ? tabHead('경험 나누기') : topbar('경험 나누기')}
+    ${root ? tabHead('Home') : topbar('경험 나누기')}
     <div class="scroll"><div class="col detail">
       <h3 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
       ${waiting.length ? waiting.map(waitCard).join('') : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
