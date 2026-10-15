@@ -107,10 +107,11 @@ backend/
 │  │  ├─ main.py
 │  │  └─ routers/           ← notices.py, reviews.py, alumni.py, auth.py
 │  ├─ crawler/
-│  │  ├─ engines/           ← 정찰에서 나온 엔진 3종
+│  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
 │  │  │  ├─ boardv2.py      ← board-v2 (RSS)
-│  │  │  └─ kmucms.py       ← cms.kookmin.ac.kr 계열
+│  │  │  ├─ kmucms.py       ← cms.kookmin.ac.kr 계열
+│  │  │  └─ lincrise.py     ← linc/rise 사업단
 │  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
 │  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
@@ -122,7 +123,7 @@ backend/
 - API와 크롤러는 Python 프로젝트 하나에 둔다. 둘 다 같은 공지 테이블을 쓰므로 모델을 `core/`에 한 번만 정의한다. 실행할 때만 나뉜다.
   - API: `uvicorn konnect.api.main:app`
   - 크롤러: `python -m konnect.crawler.run`
-- 파서는 사이트별이 아니라 엔진별로 3개다. 정찰 결과 게시판의 96%가 이 셋으로 처리된다.
+- 파서는 사이트별이 아니라 엔진별이다. 정찰 결과 게시판의 96%가 엔진 3개로 처리되고, 목록·상세 모양이 다른 linc/rise는 작은 네 번째 엔진으로 읽는다.
 - 게시판 목록은 `boards.yaml`로 뺀다. 게시판을 추가하거나 끌 때 코드를 고치지 않고 이 파일만 바꾼다. 허가가 나서 경력개발지원단을 추가할 때도 여기에 한 줄을 넣는다.
 - `migrations/`는 테이블 구조 변경 기록이다. 노트북 DB와 서버 DB를 똑같이 맞추는 데 쓴다.
 - Windows 서버에서는 한글 깨짐을 막기 위해 환경변수 `PYTHONUTF8=1`을 설정한다.
