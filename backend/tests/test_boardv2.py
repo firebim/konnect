@@ -51,7 +51,11 @@ def test_rss_with_control_char_reads_all_items():
     # 지우지 않고 공백으로 바꾼다. 지우면 글번호 '1', '2'가 다른 글 12가 된다.
     with pytest.raises(ValueError, match="글 주소"):
         parse_rss(_rss(link="1" + chr(0x0B) + "2"), RSS_URL)
-    with pytest.raises(TypeError, match="bytes"):  # 글자로 풀면 XML 선언의 인코딩을 못 따른다.
+
+
+def test_rss_needs_bytes():
+    # 글자로 풀어 넘기면 XML 선언의 인코딩을 못 따른다. 부르는 코드의 실수라서 ValueError가 아니다.
+    with pytest.raises(TypeError, match="bytes"):
         parse_rss(_rss().decode(), RSS_URL)
 
 
