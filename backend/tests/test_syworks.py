@@ -84,9 +84,10 @@ def test_detail_reads_only_first_head():
 
 
 def test_detail_many_blocks_is_fast():
-    # 블록 태그가 수천 개여도 빨리 읽는다. 블록 태그 바깥에 표시를 넣던 방식은 4초쯤 걸렸다.
+    # 블록 태그가 수천 개이거나 닫히지 않은 태그가 수천 겹이어도 빨리 읽는다. 트리에 표시를 넣던 방식은 각각 4초쯤 걸렸다.
     start = time.perf_counter()
     assert parse_detail(_page("가<br>" * 5000), VIEW.format("4/1"))["body"].count("\n") == 4999
+    assert parse_detail(_page("<div>가" * 5000), VIEW.format("4/1"))["body"].count("\n") == 4999
     assert time.perf_counter() - start < 2
 
 

@@ -8,7 +8,7 @@ import unicodedata
 from datetime import date
 from urllib.parse import urljoin, urlsplit
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, CData, NavigableString, Tag
 
 HOST = "www.kookmin.ac.kr"
 # 글 주소: /user/kmuNews/notice/<게시판코드>/<글번호>/view.do. 글번호는 모든 하위 게시판이 같이 쓴다(ETL-030).
@@ -23,6 +23,8 @@ BLOCK_TAGS = [
 CELL_TAGS = ["td", "th"]  # 표 칸은 공백으로 나눈다.
 # 블록 태그 자리 표시. HTML 소스의 줄바꿈은 줄 나눔이 아니라 공백이라서 다른 글자를 쓴다.
 LINE_MARK = "\x00"
+# 본문으로 읽는 글자 종류. get_text()와 같아서 주석, script·style·template 안의 글자는 뺀다.
+TEXT_TYPES = (NavigableString, CData)
 
 
 def parse_list(html, list_url):
@@ -140,15 +142,26 @@ def _date(text):
 
 
 def _lines(tag):
-    """태그 안 글자를 줄 단위로 돌려준다. 블록 태그 앞뒤에서 줄을 나누고, 줄 안 공백은 하나로 접고, 빈 줄은 뺀다."""
-    # 표시는 태그 안쪽 처음과 끝에 넣는다. 바깥(insert_before/after)에 넣으면 넣을 때마다 형제를 처음부터 훑어서
-    # 문단이 수천 개인 글에서 수십 초가 걸린다.
-    for block in tag.find_all(BLOCK_TAGS):
-        block.insert(0, LINE_MARK)
-        block.append(LINE_MARK)
-    for cell in tag.find_all(CELL_TAGS):
-        cell.append(" ")
-    for pre in tag.find_all("pre"):  # pre 안의 줄바꿈은 진짜 줄 나눔이다.
-        for s in list(pre.strings):  # .strings는 주석을 빼고 준다.
-            s.replace_with(s.replace("\n", LINE_MARK))
-    return "\n".join(line for line in map(_clean, tag.get_text().split(LINE_MARK)) if line)
+    """태그 안 글자를 줄 단위로 돌려준다. 블록 태그 앞뒤에서 줄을 나누고, 줄 안 공백은 하나로 접고, 빈 줄은 뺀다.
+
+    트리를 고치지 않고 한 번만 훑는다. 트리에 표시를 넣으면 넣을 때마다 형제나 조상을 다시 훑어서
+    문단이 수천 개이거나 닫히지 않은 태그가 수천 겹인 글에서 수 초~수십 초가 걸린다.
+    """
+    parts, in_pre = [], 0
+    stack = [(iter(tag.contents), "", False)]  # (자식들, 태그를 나올 때 붙일 글자, pre인가)
+    while stack:
+        children, end, is_pre = stack[-1]
+        child = next(children, None)
+        if child is None:
+            stack.pop()
+            parts.append(end)
+            in_pre -= is_pre
+        elif isinstance(child, Tag):
+            block = child.name in BLOCK_TAGS
+            end = LINE_MARK if block else " " if child.name in CELL_TAGS else ""
+            parts.append(LINE_MARK if block else "")
+            stack.append((iter(child.contents), end, child.name == "pre"))
+            in_pre += child.name == "pre"
+        elif type(child) in TEXT_TYPES:
+            parts.append(child.replace("\n", LINE_MARK) if in_pre else child)  # pre 안의 줄바꿈은 진짜 줄 나눔이다.
+    return "\n".join(line for line in map(_clean, "".join(parts).split(LINE_MARK)) if line)
