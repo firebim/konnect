@@ -157,8 +157,10 @@ LAB = "https://lab.kookmin.ac.kr/x"
         (404, {}),
         (httpx.Response(302, headers={"Location": LAB}), {LAB: 403}),  # 다른 학교 호스트로 이동했는데 403
         (httpx.Response(302, headers={"Location": sy(101)}), {}),  # 자기 자신으로 이동하는 고리
+        (503, {}),  # 그 글만 깨짐(한 번)
+        (httpx.ConnectError("연결 끊김"), {}),
     ],
-    ids=["404", "other-host-403", "redirect-loop"],
+    ids=["404", "other-host-403", "redirect-loop", "5xx-once", "connect-error-once"],
 )
 def test_one_failed_detail_does_not_stop_the_board(tmp_path, detail, extra):
     rows = (101, "2026.10.01", False), (100, "2026.10.01", False), (99, "2026.09.01", False)
@@ -171,25 +173,48 @@ def test_one_failed_detail_does_not_stop_the_board(tmp_path, detail, extra):
 
 
 @pytest.mark.parametrize(
-    "detail", [403, 503, httpx.ConnectError("연결 끊김")], ids=["board-host-403", "5xx", "connect-error"]
+    "fail",
+    [
+        {sy(102): 403},  # 게시판 호스트가 멈춤
+        {sy(102): 503, sy(101): 503},  # 연달아 두 번
+        {sy(102): httpx.ConnectError("끊김"), sy(101): httpx.ConnectError("끊김")},
+    ],
+    ids=["board-host-403", "5xx-twice", "connect-error-twice"],
 )
-def test_board_host_trouble_stops_remaining_details(tmp_path, detail):
+def test_board_host_trouble_stops_remaining_details(tmp_path, fail):
     # 게시판 호스트가 멈췄거나 힘들면 남은 상세를 요청하지 않는다. 받은 글은 남고 나머지는 다음 실행에서 본다.
-    rows = (102, "2026.10.02", False), (101, "2026.10.01", False), (100, "2026.10.01", False), (99, "2026.09.01", False)
-    pages = {SY_LIST: sy_list(*rows), sy(101): detail}
+    rows = (
+        (103, "2026.10.03", False), (102, "2026.10.02", False), (101, "2026.10.01", False),
+        (100, "2026.10.01", False), (99, "2026.09.01", False),
+    )
+    pages = {SY_LIST: sy_list(*rows), **fail}
     site, results, stop = run(tmp_path, [SY], pages)
     assert stop is None and results[0]["error"] is not None and results[0]["new"] == 1
     assert sy(100) not in site.got()
-    assert (tmp_path / "raw/www-notice-7/102/meta.json").exists()
+    assert (tmp_path / "raw/www-notice-7/103/meta.json").exists()
 
 
-@pytest.mark.parametrize("page2", [503, httpx.ConnectError("연결 끊김")], ids=["5xx", "connect-error"])
-def test_next_page_trouble_fails_the_board_instead_of_ending_the_list(tmp_path, page2):
-    # 목록 끝으로 보고 1쪽 글을 저장하면, 다음 실행은 1쪽 글이 이미 받은 글이라 2쪽 이후를 영영 보지 않는다.
-    pages = {SY_LIST: sy_list((101, "2026.10.01", False)), SY_LIST + "?currentPageNo=2": page2}
+@pytest.mark.parametrize("trouble", [503, httpx.ConnectError("연결 끊김")], ids=["5xx", "connect-error"])
+def test_next_page_trouble_is_resumed_next_run(tmp_path, trouble):
+    # 표시 없이 1쪽 글만 저장하면, 다음 실행은 1쪽 글이 이미 받은 글이라 2쪽 이후를 영영 보지 않는다.
+    page2 = SY_LIST + "?currentPageNo=2"
+    pages = {SY_LIST: sy_list((102, "2026.10.02", False), (101, "2026.10.01", False)), page2: trouble}
+    _, results, _ = run(tmp_path, [SY], pages)
+    assert results[0]["new"] == 2 and "2쪽까지 이어 본다" in results[0]["error"]
+    resume = tmp_path / "state/resume-www-notice-7.txt"
+    assert resume.read_text(encoding="utf-8") == "2"
+
+    pages[page2] = sy_list((100, "2026.09.30", False), (99, "2026.09.01", False))
     site, results, _ = run(tmp_path, [SY], pages)
-    assert results[0]["error"] is not None and sy(101) not in site.got()
-    assert not (tmp_path / "raw").exists()
+    assert site.got() == [SY_LIST, page2, sy(100)]
+    assert results[0]["error"] is None and not resume.exists()
+
+
+def test_boardv2_list_5xx_still_uses_rss_and_resumes(tmp_path):
+    pages = {BV_LIST + "rss": rss((5801, "Wed, 07 Oct 2026 10:00:00 +0900")), BV_LIST: 500}
+    site, results, _ = run(tmp_path, [BV], pages)
+    assert BV_LIST + "5801" in site.got() and "1쪽까지 이어 본다" in results[0]["error"]
+    assert (tmp_path / "state/resume-biz-notice.txt").read_text(encoding="utf-8") == "1"
 
 
 def test_detail_not_to_request_keeps_meta_and_is_not_retried(tmp_path):
