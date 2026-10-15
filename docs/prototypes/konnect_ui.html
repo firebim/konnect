@@ -622,6 +622,7 @@ button.set-row:hover{background:var(--fill)}
 .sn-rv-stats span{display:inline-flex;align-items:center;gap:3px}
 .sn-rv-stats svg{width:14px;height:14px}
 .sn-rv-stats .heart{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.sn-asked b{color:var(--text)}
 .sn-why{font-size:13px;font-weight:800;color:var(--accent)}
 /* 내가 리뷰 쓴 활동: 줄 전체를 누르면 내 리뷰 */
 .sn-act-link{width:100%;text-align:left}
@@ -2760,9 +2761,9 @@ const SCREENS = {
     /* 리뷰를 기다리는 활동: 점수보다 '후배가 기다린다'는 이유가 먼저 보이게 맨 위에 굵게 둔다 */
     const todoRow = o => `<div class="sn-act"><div class="sn-act-main"><span class="sn-why">후배 ${savedCount(o)}명이 기다려요</span><b>${o.title}</b><small>지금 리뷰 ${reviewsOf(o.id).length}개</small></div>
         <button class="cta sm line sn-act-btn" data-review-new="${o.id}">리뷰 쓰기 +${RANK_PTS.reviews}점</button></div>`;
-    /* 내가 리뷰 쓴 활동: 별점 대신 내 리뷰의 조회 수(눈)와 도움이 됐어요 수(하트) */
-    const doneRow = o => { const r = mineOf(o);
-      return `<button class="sn-act sn-act-link" data-review="${r.id}"><span class="sn-act-main"><b>${o.title}</b><small class="sn-rv-stats"><span aria-label="조회 ${r.views || 0}">${EYE_IC}${r.views || 0}</span><span aria-label="도움이 됐어요 ${r.helpful || 0}">${HEART_IC}${r.helpful || 0}</span>${reviewDone(r) ? '' : `<em>팁을 채우면 +${RANK_PTS.reviews}점</em>`}</small></span>${I.chev}</button>`; };
+    /* 내가 리뷰 쓴 활동: 별점 대신 내 리뷰의 조회 수(눈)와 도움이 됐어요 수(하트), 그리고 이 활동으로 나에게 질문한 후배 수 */
+    const doneRow = o => { const r = mineOf(o), asked = inReqs.filter(x => x.opp === o.id).length;
+      return `<button class="sn-act sn-act-link" data-review="${r.id}"><span class="sn-act-main"><b>${o.title}</b><small class="sn-rv-stats"><span aria-label="조회 ${r.views || 0}">${EYE_IC}${r.views || 0}</span><span aria-label="도움이 됐어요 ${r.helpful || 0}">${HEART_IC}${r.helpful || 0}</span>${reviewDone(r) ? '' : `<em>팁을 채우면 +${RANK_PTS.reviews}점</em>`}</small><small class="sn-asked">${asked ? `내 리뷰를 보고 <b>${asked}명</b>의 학생이 질문했어요` : '아직 내 리뷰를 보고 질문한 학생은 없어요'}</small></span>${I.chev}</button>`; };
     return `<div class="screen">
     ${root ? tabHead('경험 나누기') : topbar('경험 나누기')}
     <div class="scroll"><div class="col detail">
