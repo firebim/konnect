@@ -724,6 +724,17 @@ button.set-row:hover{background:var(--fill)}
 .cal-bar.task{display:flex;justify-content:center;align-items:center;height:7px;background:none}
 .cal-bar.task i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--f)}
 .cal-bar.task.done i{opacity:.35}
+/* 활동명 보기: 모집 기간은 프로그램명이 적힌 꽉 찬 막대, 준비할 일은 바탕 없이 카테고리 색 네모 + 할 일 이름. 끝낸 일은 흐리게 긋는다 */
+.names .cal-bar{height:20px;border-radius:4px;padding:0 4px;font-size:13px;font-weight:500;line-height:20px;text-align:left;white-space:nowrap;overflow:hidden;color:#191F28}
+.names .cal-bar.task{justify-content:flex-start;gap:3px;height:20px;padding-left:2px;color:var(--text)}
+.names .cal-bar.task i{width:6px;height:6px;border-radius:2px}
+.names .cal-bar.task.done{color:var(--muted);text-decoration:line-through}
+.names .cal-bar.task.done i{opacity:1}
+/* 달력 위쪽 '활동명' 켜기 스위치 */
+.cal-names{display:inline-flex;align-items:center;gap:6px;margin:0 6px;font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
+.switch.sm{width:36px;height:22px;border-radius:11px}
+.switch.sm::after{width:16px;height:16px}
+.switch.sm[aria-checked="true"]::after{transform:translateX(14px)}
 .cal-more{position:absolute;width:calc(100%/7);font-size:11px;font-weight:700;color:var(--muted);text-align:center;line-height:12px}
 .cal-head{display:flex;align-items:center;gap:2px;min-width:0}
 .cal-title{display:flex;align-items:center;gap:6px;margin:0;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1229,7 +1240,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], scholars: [], termsView: 'svc', privAgree: {},
   carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '', selDay: null, calMonth: null, calAnimDir: null,
-  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, rankRole: 'student', photo: '', obInfoOpen: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, rankRole: 'student', photo: '', obInfoOpen: false, calNames: true, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1790,9 +1801,11 @@ const calSpans = list => [
   ...list.map(o => ({ o, start: progStart(o), end: o.due })),
   ...list.flatMap(o => o.tasks.map(t => ({ o, t, start: t.due, end: t.due })))
 ];
-/* 달력 한 줄(7일): 날짜 바로 밑에 담은 프로그램의 모집 기간은 글자 없는 얇은 카테고리 색 막대로, 준비할 일은 카테고리 색 점으로 그린다.
+/* 달력 한 줄(7일): 활동명 보기에서는 모집 기간을 프로그램명이 적힌 꽉 찬 막대로, 준비할 일을 색 네모 + 할 일 이름으로 그린다.
+   간단히 보기에서는 모집 기간을 글자 없는 얇은 카테고리 색 막대로, 준비할 일을 카테고리 색 점으로 그린다.
    막대는 카테고리 색이고 오른쪽 끝이 마감일이다. 막대 줄은 주마다 새로 채운다(먼저 시작하고 긴 기간이 위). 그래서 위에 빈 줄이 남지 않는다 */
-const LANE_H = 9;
+/* 막대 한 줄 높이: 활동명 보기(글자가 들어감) 22px, 간단히 보기(얇은 막대·점) 9px */
+const laneH = () => state.calNames ? 22 : 9;
 const barsForRow = (days, spans, max) => {
   const rs = days[0], re = days[6];
   const segs = spans.filter(it => it.end >= rs && it.start <= re).map(it => {
@@ -1816,7 +1829,7 @@ const barsForRow = (days, spans, max) => {
     const day = days[c];
     const count = spans.filter(it => it.start <= day && it.end >= day).length;
     const drawn = drawnSegs.filter(s => s.startCol <= c && s.endCol >= c).length;
-    if (count > drawn) drawnSegs.push({ overflow: true, col: c, count: count - drawn, top: max * LANE_H });
+    if (count > drawn) drawnSegs.push({ overflow: true, col: c, count: count - drawn, top: max * laneH() });
   }
   return drawnSegs;
 };
@@ -1825,7 +1838,7 @@ const barHtml = seg => {
   if (seg.overflow) return `<span class="cal-more" style="left:${(seg.col / 7 * 100).toFixed(4)}%;top:${seg.top}px">+${seg.count}</span>`;
   const left = (seg.startCol / 7 * 100).toFixed(4), width = ((seg.endCol - seg.startCol + 1) / 7 * 100).toFixed(4);
   const cls = seg.task ? `task ${seg.done ? 'done' : ''}` : `${seg.clippedLeft ? 'cl' : ''} ${seg.clippedRight ? 'cr' : ''}`;
-  return `<span class="cal-bar ${cls}" style="--f:var(--f-${seg.key});left:calc(${left}% + 2px);width:calc(${width}% - 4px);top:${seg.lane * LANE_H}px" aria-hidden="true">${seg.task ? '<i></i>' : ''}</span>`;
+  return `<span class="cal-bar ${cls}" style="--f:var(--f-${seg.key});left:calc(${left}% + 2px);width:calc(${width}% - 4px);top:${seg.lane * laneH()}px" aria-hidden="true">${seg.task ? '<i></i>' : ''}${state.calNames ? seg.title : ''}</span>`;
 };
 const calRowHtml = (days, spans, inMonthFlags) => {
   const cells = days.map((x, i) => {
@@ -1837,7 +1850,7 @@ const calRowHtml = (days, spans, inMonthFlags) => {
      넘치는 일정은 날짜 아래 '+N'으로만 알린다(날짜를 누르면 그날 일정이 모두 나온다) */
   const max = 3, segs = barsForRow(days, spans, max), over = segs.some(s => s.overflow);
   const lanes = over ? max : segs.reduce((m, s) => Math.max(m, s.lane + 1), 0);
-  return `<div class="cal-row"><div class="week-days">${cells}</div><div class="lane-strip" style="height:${lanes * LANE_H + (over ? 12 : 0)}px">${segs.map(barHtml).join('')}</div></div>`;
+  return `<div class="cal-row"><div class="week-days">${cells}</div><div class="lane-strip" style="height:${lanes * laneH() + (over ? 12 : 0)}px">${segs.map(barHtml).join('')}</div></div>`;
 };
 /* 달력에서 고를 수 있는 연도: 2025년부터 올해까지 */
 const calYears = () => { const ys = []; for (let y = 2025; y <= TODAY.getFullYear(); y++) ys.push(y); return ys; };
@@ -2593,9 +2606,9 @@ const SCREENS = {
       <div class="cal-card">
         <div class="week-range">
           <div class="cal-head"><div class="cal-title"><label class="cal-pick"><select id="calYearSel" aria-label="연도 고르기">${calYears().map(y => `<option value="${y}" ${y === monthDate.getFullYear() ? 'selected' : ''}>${y}</option>`).join('')}</select>년</label><label class="cal-pick"><select id="calMonSel" aria-label="월 고르기">${[...Array(12)].map((_, i) => `<option value="${i}" ${i === monthDate.getMonth() ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>월</label></div></div>
-          <div style="display:flex;align-items:center">${inThisMonth ? '' : '<button class="text-btn" data-cal-today>오늘</button>'}<button class="text-btn" data-cal-all>목록으로 보기</button></div>
+          <div style="display:flex;align-items:center">${inThisMonth ? '' : '<button class="text-btn" data-cal-today>오늘</button>'}<label class="cal-names">활동명<button class="switch sm" role="switch" aria-checked="${state.calNames}" aria-label="활동명 보기" data-cal-names></button></label><button class="text-btn" data-cal-all>목록으로 보기</button></div>
         </div>
-        <div class="cal-month ${dirClass}">
+        <div class="cal-month ${dirClass} ${state.calNames ? 'names' : ''}">
           <div class="week-days">${WD.map((w, i) => `<span class="wd-label ${i === 0 ? 'sun' : ''} ${inThisMonth && i === TODAY.getDay() ? 'on' : ''}">${w}</span>`).join('')}</div>
           ${rows.map((r, ri) => calRowHtml(r, spans, inMonthFlags[ri])).join('')}
         </div>
@@ -3271,6 +3284,7 @@ document.addEventListener('click', e => {
   if (ds.task) { const cut = ds.task.lastIndexOf(':'), id = ds.task.slice(0, cut), i = ds.task.slice(cut + 1); const t = byId(id).tasks[+i]; t.done = !t.done; if (state.screen === 'home' && t.done) toast(`'${t.t}' 완료`); return render(); }
   if (ds.day) { state.selDay = +ds.day; state.layer = 'calDay'; state.popEnter = true; return render(); }
   if (ds.calShift) return calSlide(+ds.calShift);
+  if ('calNames' in ds) { state.calNames = !state.calNames; return render(); }
   if ('calAll' in ds) { state.layer = 'calAll'; state.popEnter = true; return render(); }
   /* 달력 머리의 '오늘'은 이번 달로, 일정 창의 '오늘'은 오늘 일정으로 옮긴다 */
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
