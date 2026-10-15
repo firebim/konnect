@@ -5,6 +5,7 @@
 """
 
 import json
+import math
 import re
 from datetime import date, datetime
 from pathlib import Path
@@ -26,6 +27,7 @@ PAGE = {
 BOARD_ERRORS = (ValueError, SkipHost, httpx.HTTPError)
 # 글번호는 폴더 이름이 된다. 엔진마다 읽는 규칙이 달라서(본교는 길이 상한이 없다) 저장 전에 한 번 더 본다.
 POST_NO = re.compile(r"[1-9][0-9]{0,8}")
+RESUME_DAYS = 3  # 이어 보기 표시가 이보다 오래 남으면 지운다(하루 4번이면 12번 넘게 이어 본 것이다).
 REPO = Path(__file__).resolve().parents[3]
 
 
@@ -80,16 +82,26 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         url = board["list_url"] + "rss"  # docs/recon/REPORT.md 11줄
         rss = {p["no"]: p for p in boardv2.parse_rss(_save_list(fetcher, url, lists, now, "rss.xml"), url)}
     rows = {}  # 목록의 글. 고정·일반 목록이나 여러 쪽에 나온 같은 글은 처음 것 하나로 묶는다.
-    # 앞 실행이 쪽 넘기기나 상세 받기를 다 끝내지 못했으면 이 파일이 있다(내용은 보지 않는다). 그러면 이번에는 이미 받은
-    # 글이 나와도 시작일·목록 끝까지 쪽을 넘긴다. 안 그러면 앞쪽 글이 이미 받은 글이라 멈춰서, 그 뒤 쪽의 글을 영영 못 받는다.
+    # 이어 보기 표시. 앞 실행이 다 받지 못했으면 이번에는 cap쪽까지 이미 받은 글이 나와도 넘긴다. 안 그러면 앞쪽 글이
+    # 이미 받은 글이라 멈춰서, 앞 실행이 못 받은 뒤 쪽의 글을 영영 받지 못한다.
     resume_file = data_dir / "state" / f"resume-{key}.txt"
-    resume = resume_file.exists()
-    stuck = False  # 이번 실행에서 목록 한 쪽을 못 받았나
+    today = now().date()
+    since, cap = _read_resume(resume_file, today)
+    if cap and (today - since).days > RESUME_DAYS:
+        # 같은 글이나 쪽이 계속 실패하면 표시가 남아 실행마다 쪽을 넘긴다. 요청이 늘지 않게 지우고 알린다.
+        resume_file.unlink()
+        since, cap = today, 0
+        result["error"] = f"이어 보기가 {RESUME_DAYS}일 넘게 끝나지 않아 지웠다. 계속 실패하는 글이나 쪽이 있는지 본다"
+    stuck = unknown = False  # 이번 실행에서 목록 한 쪽을 못 받았나, 날짜를 모르는 글 때문에 쪽 넘기기를 멈췄나
 
     def day(no):
         """새 글 판단에 쓰는 게시일. 없거나 2000년~내년 밖이면(0001-01-01 같은 값) None(모름)."""
         d = rss[no]["posted"].date() if no in rss else rows[no]["list_date"]
         return d if d and date(2000, 1, 1) <= d <= date(now().year + 1, 12, 31) else None
+
+    def is_new(no):
+        """원본 폴더에 없고, 고정글이거나 시작일 이후 글이다. 날짜를 모르는 일반글도 받는다(10/15 정함)."""
+        return _folder(no) not in known and (rows.get(no, {}).get("pinned") or day(no) is None or day(no) >= start)
 
     n = 1
     while True:
@@ -112,7 +124,7 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
             break
         fresh = [p["no"] for p in found if not p["pinned"] and p["no"] not in rows]  # 이 쪽에 처음 나온 일반글
         for p in found:
-            old = rows.setdefault(p["no"], p)
+            old = rows.setdefault(p["no"], {**p, "page": n})  # page: 처음 나온 쪽
             old["pinned"] |= p["pinned"]
             # 본교 고정 행에는 날짜·분류가 없어 같은 글의 일반 행에서 채운다.
             old["list_date"] = old["list_date"] or p["list_date"]
@@ -124,38 +136,43 @@ def _collect_board(board, fetcher, data_dir, start, now, result):
         # 일반글이 모두 날짜를 아는 새 글일 때만 다음 쪽을 본다(4-1절). 날짜를 모르는 글은 받되 쪽은 넘기지 않는다(10/15 정함).
         if any(_folder(no) not in known and day(no) is None for no in fresh):
             notes.append(f"{n}쪽에 날짜를 모르는 일반글이 있어 다음 쪽을 보지 않았다")
+            unknown = True
             break
-        # 이어 보는 실행(위 resume)은 이미 받은 글이어도 넘긴다.
-        if not all((d := day(no)) is not None and d >= start and (resume or _folder(no) not in known) for no in fresh):
+        # 이어 보는 실행은 cap쪽까지 이미 받은 글이어도 넘긴다.
+        if not all(
+            (d := day(no)) is not None and d >= start and (n <= cap or _folder(no) not in known) for no in fresh
+        ):
             break
         n += 1
-    # 2쪽 이상 봤거나 한 쪽을 못 받았으면 상세를 받기 전에 표시를 남긴다. 상세 단계가 끊겨도(연달아 실패, 429, 요청 수 상한, 쓰기 오류)
-    # 다음 실행이 이어 본다. 1쪽만 봤으면 못 받은 글이 다음 실행의 1쪽(이나 RSS)에 그대로 있다.
-    if stuck or n > 1:
-        resume_file.parent.mkdir(parents=True, exist_ok=True)
-        resume_file.write_text(f"{now():%Y-%m-%d %H:%M} 쪽 넘기기나 상세 받기를 다 끝내지 못함\n", encoding="utf-8")
 
+    todo = [no for no in dict.fromkeys([*rss, *rows]) if is_new(no)]  # RSS 글을 먼저, 같은 글은 한 번만
+    # 상세를 받기 전에 표시를 남긴다. 상세 단계가 끊겨도(연달아 실패, 429, 요청 수 상한, 쓰기 오류) 다음 실행이 이번에
+    # 넘긴 쪽까지 이어 본다. 목록 한 쪽을 못 받았으면 어디까지 빠졌는지 모르므로 시작일까지 넘긴다.
+    if stuck or todo:
+        _write_resume(resume_file, since, math.inf if stuck else max(cap, n))
     rule = lincrise.POST_ID if engine == "lincrise" else POST_NO
     failed = False  # 바로 앞 상세가 연결 오류·5xx였나
-    for no in dict.fromkeys([*rss, *rows]):  # RSS 글을 먼저, 같은 글은 한 번만
-        row = rows.get(no, {})
-        if _folder(no) in known or not (row.get("pinned") or day(no) is None or day(no) >= start):
-            continue
+    retry = 0  # 연결 오류·5xx로 건너뛴 글이 나온 가장 깊은 쪽. 다음 실행이 거기까지 한 번 더 본다.
+    for no in todo:
         if not rule.fullmatch(no):
             notes.append("글번호 모양이 달라 건너뛴 글이 있다")
             continue
         try:
-            _save_post(fetcher, raw / _folder(no), no, row, rss.get(no), now, result)
+            _save_post(fetcher, raw / _folder(no), no, rows.get(no, {}), rss.get(no), now, result)
             failed = False
         except httpx.HTTPError as e:
             # 한 번은 그 글만 깨졌을 수 있어 건너뛴다. 연달아 두 번이면 서버가 힘든 것으로 보고 남은 상세를 멈춘다.
             if failed:
                 raise
             failed = True
+            retry = max(retry, rows.get(no, {}).get("page", 0))  # RSS에만 있는 글은 다음 실행의 RSS에서 다시 본다.
             notes.append(f"{no}번 상세를 받지 못했다: {e}")
-    if not stuck:
-        # 시작일이나 목록 끝까지 보고 상세도 다 받았다. 글 하나만 실패한 것으로는 표시를 남기지 않는다.
-        # 남기면 영영 깨진 글 하나 때문에 실행마다 시작일까지 모든 쪽을 다시 넘긴다.
+    # 끝까지 왔다. 못 받은 쪽이 있거나, 건너뛴 글이 있거나, 이어 보는 실행이 날짜를 모르는 글에서 cap쪽 전에 멈췄으면
+    # 표시를 남기고, 아니면 지운다. 계속 남으면 RESUME_DAYS 뒤에 위에서 지운다.
+    keep = math.inf if stuck else max(retry, cap if unknown and n <= cap else 0)
+    if keep:
+        _write_resume(resume_file, since, keep)
+    else:
         resume_file.unlink(missing_ok=True)
 
 
@@ -204,6 +221,26 @@ def _save_post(fetcher, folder, no, row, rss_post, now, result):
     tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(folder / "meta.json")
     result["new"] += 1
+
+
+def _read_resume(path, today):
+    """이어 보기 표시 (처음 남긴 날, 이미 받은 글이 나와도 넘길 마지막 쪽). 표시가 없으면 (today, 0).
+
+    내용은 '2026-10-15 3' 모양이고, 쪽 자리의 '*'는 시작일까지다. 사람이 만든 빈 파일이나 BOM이 붙은 파일처럼
+    읽지 못하면 (today, 시작일까지)로 본다. 게시판이 계속 실패하지 않게 오류를 내지 않는다.
+    """
+    if not path.exists():
+        return today, 0
+    try:
+        since, cap = path.read_text(encoding="utf-8-sig").split()
+        return date.fromisoformat(since), math.inf if cap == "*" else int(cap)
+    except ValueError:  # 줄 모양이 다름, 날짜·숫자가 아님, UTF-8이 아님(UnicodeDecodeError)
+        return today, math.inf
+
+
+def _write_resume(path, since, cap):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{since} {'*' if cap == math.inf else cap}\n", encoding="utf-8")
 
 
 def _folder(no):
