@@ -908,6 +908,8 @@ button.set-row:hover{background:var(--fill)}
 .rp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:12px 0;border-radius:12px;background:var(--fill);text-align:center}
 .rp-stats span{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
 .rp-stats b{font-size:17px;color:var(--text)}
+/* 졸업생은 점수 항목이 5개라 3칸씩 두 줄 */
+.rp-stats.six{grid-template-columns:repeat(3,1fr);row-gap:10px}
 .rp-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
 .rp-sec p{margin:0;font-size:15px}
 .rp-act{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;font-size:14px}
@@ -930,7 +932,9 @@ button.set-row:hover{background:var(--fill)}
 .mr-link .chev{width:16px;height:16px}
 .mr-next{margin:8px 2px 0;font-size:13px;font-weight:600;color:var(--accent);word-break:keep-all}
 .sn-rank{margin-top:4px}
-.rank-rule{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center}
+.rank-rule{margin:10px 0 0;font-size:12px;line-height:1.6;color:var(--muted);text-align:center;word-break:keep-all}
+.rank-term{margin-left:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.rv-pts{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--accent);word-break:keep-all}
 .pcard.off .row-title{color:var(--muted)}
 .pcard.off .cat-word{opacity:.6}
 /* 카드의 지원 상태 줄: 초록 지원 가능 · 주황 직접 확인 필요 · 빨강 지원 불가와 이유 한 줄 */
@@ -1495,7 +1499,8 @@ const reviews = [
     tip: '수업 뒤에 배운 코드를 내 과제에 한 번씩 써 보면 오래 남아요.' }
 ].filter(x => x.opp && byId(x.opp));
 /* 선배: 참여한 활동 하나에 한 줄. 같은 사람이 여러 활동에 참여했으면 줄이 여러 개다(이름+학번이 같으면 같은 사람).
-   thanks는 받은 '도움이 됐어요', answers는 후배 질문에 답한 수. 실제 서비스에서는 DB에서 세어 온다 */
+   thanks는 응답 만족(후배가 대화에서 '도움이 됐어요'를 누른 수), answers는 실제로 답한 대화 수, referred는 졸업생 온보딩에서 추천인으로 입력된 횟수.
+   실제 서비스에서는 이번 학기 기록만 DB에서 세어 온다 */
 const seniors = [
   { id: 's1', opp: A.ex, name: '김○○', info: '경영정보학부 22학번', term: '2025 하반기 참가', thanks: 7, answers: 5 },
   { id: 's2', opp: A.ex, name: '이○○', info: '경영학부 21학번', term: '2025 상반기 참가', thanks: 3 },
@@ -1507,28 +1512,42 @@ const seniors = [
   { id: 's8', opp: A.in, name: '윤○○', info: '소프트웨어학부 21학번', term: '2025 상반기 인턴' },
   { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 상반기 인턴' },
   { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2025 가을 참가', thanks: 4, answers: 2 },
-  { id: 's11', opp: A.in, name: '문○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', thanks: 18, answers: 9 },
-  { id: 's12', opp: A.ex, name: '배○○', info: '경영정보학부 13학번 졸업', term: '2016년 연수', thanks: 11, answers: 12 },
-  { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', thanks: 9, answers: 6 },
-  { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021 가을 참가', thanks: 5, answers: 3 },
+  { id: 's11', opp: A.in, name: '문○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', thanks: 18, answers: 9, referred: 4 },
+  { id: 's12', opp: A.ex, name: '배○○', info: '경영정보학부 13학번 졸업', term: '2016년 연수', thanks: 11, answers: 12, referred: 6 },
+  { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', thanks: 9, answers: 6, referred: 2 },
+  { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021 가을 참가', thanks: 5, answers: 3, referred: 1 },
   /* 두 번째 참여 활동 */
   { id: 's15', opp: A.da, name: '한○○', info: '경영정보학부 23학번', term: '2025 봄 참가' },
   { id: 's16', opp: A.tu, name: '김○○', info: '경영정보학부 22학번', term: '1기 활동' },
   { id: 's17', opp: A.da, name: '문○○', info: '경영정보학부 15학번 졸업', term: '2019 가을 참가' },
   { id: 's18', opp: A.in, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2021 상반기 인턴' }
 ].filter(x => x.opp && byId(x.opp));
-/* 랭킹 점수 = 리뷰 1개 10점 + '도움이 됐어요' 1개 5점 + 후배 질문 답변 1개 3점.
+/* 랭킹 점수(학기마다 0점에서 다시 시작한다)
+   - 리뷰 1개 10점: 참여 인증(선택)을 뺀 모든 항목(참여 시기·만족도·활동 내용·준비 팁·추천 여부)을 채운 리뷰만. 한 활동에 리뷰는 한 사람당 하나
+   - 내가 쓴 리뷰가 받은 '도움이 됐어요' 1개 5점
+   - 응답 1개 3점(졸업생만): 대화 요청을 수락만 한 것은 빼고, 실제로 답을 보낸 대화만
+   - 응답 만족 1개 3점: 후배가 대화에서 '도움이 됐어요'를 누른 수
+   - 추천인으로 입력된 횟수 1번 5점(졸업생만)
    점수는 리뷰 목록(reviews)과 선배 목록(seniors)에서 세므로, 실제 데이터를 연결하면 따로 고치지 않아도 순위가 따라 바뀐다 */
-const RANK_PTS = { reviews: 10, thanks: 5, answers: 3 };
-const rankScore = p => Object.keys(RANK_PTS).reduce((s, k) => s + p[k] * RANK_PTS[k], 0);
-/* 내 점수: 경험 나누기 화면의 숫자와 같은 기준(쓴 리뷰, 받은 '도움이 됐어요', 답한 질문). 활동하면 바로 바뀐다 */
-const myStats = () => ({ reviews: reviews.filter(r => r.mine).length, thanks: requests.filter(r => r.dir === 'in' && r.thanked).length,
-  answers: requests.filter(r => r.dir === 'in' && r.msgs.some(m => m.me)).length });
+const RANK_PTS = { reviews: 10, helpful: 5, answers: 3, satisfied: 3, referred: 5 };
+const RANK_ALUM_ONLY = ['answers', 'referred'];
+const rankKeys = role => Object.keys(RANK_PTS).filter(k => role === 'alumni' || !RANK_ALUM_ONLY.includes(k));
+const rankScore = p => rankKeys(p.role).reduce((s, k) => s + (p[k] || 0) * RANK_PTS[k], 0);
+const reviewDone = r => !!(r.term && r.score && r.recYes != null && r.body && r.tip);
+/* 지금 학기: 3~8월은 1학기, 9~2월은 2학기(1·2월은 전년도 2학기) */
+const termOf = d => { const m = d.getMonth(); return m >= 2 && m <= 7 ? `${d.getFullYear()}-1학기` : `${m >= 8 ? d.getFullYear() : d.getFullYear() - 1}-2학기`; };
+/* 지난 학기 랭킹 기록(마이페이지 '기록'). 학기가 바뀌어 점수가 초기화될 때 그 학기의 등수와 점수를 남긴다. 시안에서는 샘플 값 */
+const RANK_HISTORY = { student: [{ term: '2025-2학기', rank: 18, total: 236, score: 95 }, { term: '2025-1학기', rank: 41, total: 228, score: 50 }], alumni: [] };
+/* 내 점수: 경험 나누기 화면의 숫자와 같은 기준. 활동하면 바로 바뀐다. 추천인으로 입력된 횟수는 다른 졸업생이 넣는 값이라 시안에서는 샘플 1번 */
+const MY_REFERRED = 1;
+const myStats = () => { const mine = reviews.filter(r => r.mine), inReqs = requests.filter(r => r.dir === 'in');
+  return { role: state.role === 'alumni' ? 'alumni' : 'student', reviews: mine.filter(reviewDone).length, helpful: mine.reduce((n, r) => n + (r.helpful || 0), 0),
+    answers: inReqs.filter(r => r.msgs.some(m => m.me)).length, satisfied: inReqs.filter(r => r.thanked).length, referred: MY_REFERRED }; };
 /* 내 순위: 시안에서는 랭킹에 참여한 인원을 RANK_POOL명으로 두고, 목록에 없는 사람들의 점수는 위에서 아래로 줄어드는 샘플 값으로 채운다.
    실제 서비스에서는 전체 사용자의 점수를 DB에서 세어 순위를 낸다 */
 const RANK_POOL = { student: 240, alumni: 90 };
 const myRank = () => {
-  const role = state.role === 'alumni' ? 'alumni' : 'student', total = RANK_POOL[role], score = rankScore(myStats());
+  const st = myStats(), role = st.role, total = RANK_POOL[role], score = rankScore(st);
   const top = people(role).map(rankScore), n = total - top.length - 1;
   const others = Array.from({ length: n }, (_, i) => Math.round(60 * (1 - i / n) ** 2));
   const rank = 1 + [...top, ...others].filter(x => x > score).length;
@@ -1545,7 +1564,8 @@ const myRankHtml = link => { const m = myRank();
 const personOf = sid => {
   const s = seniors.find(x => x.id === sid), mine = seniors.filter(x => x.name === s.name && x.info === s.info);
   const rv = reviews.filter(r => r.who === s.name && r.info === s.info), sum = k => mine.reduce((n, x) => n + (x[k] || 0), 0);
-  return { senior: mine[0].id, name: s.name, info: s.info, role: s.info.includes('졸업') ? 'alumni' : 'student', reviews: rv.length, thanks: sum('thanks'), answers: sum('answers'),
+  return { senior: mine[0].id, name: s.name, info: s.info, role: s.info.includes('졸업') ? 'alumni' : 'student', reviews: rv.filter(reviewDone).length, helpful: rv.reduce((n, r) => n + (r.helpful || 0), 0),
+    answers: sum('answers'), satisfied: sum('thanks'), referred: sum('referred'),
     acts: [...new Set(mine.map(x => x.opp))], recent: rv.slice(0, 2).map(r => ({ opp: r.opp, score: r.score, text: r.body })) };
 };
 /* 랭킹에 오르는 사람들(재학생 또는 졸업생). 같은 사람은 한 번만 센다 */
@@ -2193,18 +2213,23 @@ const PF_GROUPS = [['학적', ['myName', 'nationality', 'major', 'status', 'seme
 const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c => c.field === key && c.missing && c.missing(p, o))).length; };
 
 /* 경험 나눔 랭킹(재학생·졸업생 탭, 1~3등 시상대, 내 순위). 마이페이지 맨 위(타일 위)에 둔다 */
+const RANK_LABEL = { reviews: '리뷰', helpful: "리뷰의 '도움이 됐어요'", answers: '응답', satisfied: '응답 만족', referred: '추천인' };
 const rankHtml = () => {
   const top = people(state.rankRole).sort((a, b) => rankScore(b) - rankScore(a)).slice(0, 3);
   const pd = i => { const p = top[i]; return p ? `<button class="pd pd${i + 1}" data-person="${p.senior}" aria-label="${i + 1}등 ${p.name} 프로필 보기"><span class="pd-av">${p.name[0]}</span><b>${p.name}</b><small>${p.info}</small>
       <span class="pd-block"><strong>${i + 1}등</strong><span>${rankScore(p)}점</span></span></button>` : ''; };
   return `<section class="rank">
-        <div class="list-head"><h2 class="sec-title">경험 나눔 랭킹</h2>
+        <div class="list-head"><h2 class="sec-title">경험 나눔 랭킹 <small class="rank-term">${termOf(TODAY)}</small></h2>
           <div class="rank-roles" role="tablist">${(state.role === 'alumni' ? [['alumni', '졸업생'], ['student', '재학생']] : [['student', '재학생'], ['alumni', '졸업생']]).map(([id, t]) => `<button role="tab" data-rank-role="${id}" aria-selected="${state.rankRole === id}">${t}</button>`).join('')}</div></div>
         <div class="podium">${pd(1)}${pd(0)}${pd(2)}</div>
-        <p class="rank-rule">리뷰 ${RANK_PTS.reviews}점 · 도움이 됐어요 ${RANK_PTS.thanks}점 · 후배 질문 답변 ${RANK_PTS.answers}점</p>
+        <p class="rank-rule">${rankKeys(state.rankRole).map(k => `${RANK_LABEL[k]} ${RANK_PTS[k]}점`).join(' · ')}<br>모든 항목을 채운 리뷰만 점수가 돼요 · 점수는 학기마다 새로 시작해요</p>
         ${myRankHtml(`<button class="mr-link" data-nav="senior">경험 나누기에서 리뷰 쓰고 질문에 답하기${I.chev}</button>`)}
       </section>`;
 };
+/* 마이페이지 '기록' 묶음: 지난 학기 랭킹 등수와 점수 */
+const rankHistoryHtml = () => { const role = state.role === 'alumni' ? 'alumni' : 'student', l = RANK_HISTORY[role];
+  return `<div class="set-group"><h3>기록</h3>${l.length ? l.map(h => `<div class="set-row"><span>${h.term} 랭킹<small>${role === 'alumni' ? '졸업생' : '재학생'} ${h.total}명 중</small></span><span class="set-val">${h.rank}등 · ${h.score}점</span></div>`).join('')
+    : '<div class="set-row"><span>지난 학기 기록이 없어요<small>학기가 끝나면 그 학기의 랭킹 등수와 점수가 여기에 남아요</small></span></div>'}</div>`; };
 /* 졸업생 마이페이지: 지원 자격용 항목(성적·장학·관심, 마감 알림)은 두지 않고, 학적(학과·입학년도·졸업 시기)만 둔다 */
 function alumProfileHtml() {
   const mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length;
@@ -2220,6 +2245,7 @@ function alumProfileHtml() {
         <button class="pf-tile" data-chat-req><b>${chatReqCount()}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>대화 요청</span></button>
       </div>
       <div class="set-group"><h3>학적</h3>${['myName', 'major', 'alumAdm', 'grad'].map(row).join('')}</div>
+      ${rankHistoryHtml()}
       <div class="set-group"><h3>경력</h3>${row('career')}</div>
       <div class="set-group"><h3>개발 확인용</h3>
         <button class="set-row" data-go="login"><span>로그인 처음부터 보기</span>${I.chev}</button>
@@ -2465,6 +2491,7 @@ const SCREENS = {
       </div>
       ${state.role === 'alumni' ? '' : seniorEntry()}      ${groups.map(([name, keys]) => `<div class="set-group"><h3>${name}</h3>${keys.map(k => { const f = PF[k], v = f.value(p), gain = v ? 0 : pfGain(k);
         return `<button class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val ${v ? '' : 'none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
+      ${rankHistoryHtml()}
       <div class="set-group"><h3>알림</h3>
         <div class="set-row"><span>마감 알림<small>담은 프로그램의 마감 7일 전과 1일 전</small></span><button class="switch" role="switch" aria-checked="${state.notifyAll}" aria-label="마감 알림" data-notify-all></button></div></div>
       <div class="set-group"><h3>개발 확인용</h3>
@@ -2514,6 +2541,7 @@ const SCREENS = {
       <div class="rv-hero"><b>${r.score}.0</b><div>${stars(r.score)}<small>${r.recYes ? '후배에게 추천해요' : '후배에게 추천하지 않아요'}</small></div></div>
       <div class="section" style="padding-top:12px"><h3>실제 활동 내용</h3><p class="rv-body">${esc(r.body)}</p>
         ${r.tip ? `<div class="tip-box"><b>지원서·면접 준비 팁</b><p>${esc(r.tip)}</p></div>` : ''}
+        ${r.mine && !reviewDone(r) ? `<p class="rv-pts">지원서·면접 준비 팁까지 채우면 랭킹 점수 ${RANK_PTS.reviews}점을 받아요</p>` : ''}
         <p class="rv-note" style="padding:0">${r.term} 기준 개인의 경험이에요. 올해 요건과 일정은 공지 원문에서 확인하세요.</p>
         ${r.mine ? '' : `<div class="rv-actions"><button class="helpful-btn" aria-pressed="${!!r.helpedByMe}" data-helpful="${r.id}">${HEART_IC}도움이 됐어요 · ${r.helpful || 0}</button><button class="icon-btn" data-rv-menu="${r.id}" aria-label="더보기">${I.more}</button></div>`}</div>
     </div></div>
@@ -2525,7 +2553,7 @@ const SCREENS = {
     return `<div class="screen">
     ${topbar(d.id ? '리뷰 수정' : '리뷰 쓰기')}
     <div class="scroll"><div class="col ob-body" style="padding-top:0">
-      <div><p class="label">${o.dept}</p><h2 class="title" style="font-size:22px">${o.title}</h2></div>
+      <div><p class="label">${o.dept}</p><h2 class="title" style="font-size:22px">${o.title}</h2><p class="rv-pts">참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 ${RANK_PTS.reviews}점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요</p></div>
       <div class="field"><label for="rvTerm">참여 시기</label><input class="input" id="rvTerm" autocomplete="off" placeholder="예: 2026-1학기" value="${esc(d.term)}"></div>
       <div class="field"><span class="label">만족도${d.score ? ` · ${d.score}점` : ''}</span>
         <div class="star-input" role="radiogroup" aria-label="만족도">${nums(5).map(n => `<button type="button" class="${+n <= d.score ? 'on' : ''}" role="radio" aria-checked="${+n === d.score}" aria-label="${n}점" data-chip="rvScore" data-val="${n}">${I.star}</button>`).join('')}</div></div>
@@ -2554,7 +2582,7 @@ const SCREENS = {
     return `<div class="screen">
     ${root ? tabHead('경험 나누기') : topbar('경험 나누기')}
     <div class="scroll"><div class="col detail">
-      <div class="sn-stats"><div><b>${written}</b><span>쓴 리뷰</span></div><div><b>${answered}</b><span>답한 질문</span></div><div><b>${thanks}</b><span>받은 '도움이 됐어요'</span></div></div>
+      <div class="sn-stats"><div><b>${written}</b><span>쓴 리뷰</span></div><div><b>${answered}</b><span>답한 질문</span></div><div><b>${thanks}</b><span>응답 만족</span></div></div>
       <div class="sn-rank">${myRankHtml(`<button class="mr-link" data-go="profile">경험 나눔 랭킹 보기${I.chev}</button>`)}</div>
       <h3 class="sn-h">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
       ${waiting.length ? waiting.map(waitCard).join('') : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
@@ -2755,7 +2783,7 @@ const layerHtml = () => {
       : state.role === 'alumni' ? '' : !r ? `<button class="cta line" data-req="${p.senior}">대화 요청</button>` : `<button class="cta" disabled>${STATUS_LABEL[r.status]}</button>`;
     return `<div class="scrim" data-close></div><div class="sheet rp" role="dialog" aria-label="${p.name} 프로필"><span class="grip"></span>
       <div class="rp-head"><span class="pd-av">${p.name[0]}</span><div><b>${p.name}${r && r.status === 'accepted' ? CONN_TAG : ''}</b><small>${p.info} · ${p.role === 'alumni' ? '졸업생' : '재학생'}</small>${p.senior ? respLine(seniors.find(s => s.id === p.senior)) : ''}</div></div>
-      <div class="rp-stats"><span><b>${p.reviews}</b>리뷰</span><span><b>${p.thanks}</b>도움이 됐어요</span><span><b>${p.answers}</b>답변</span><span><b>${rankScore(p)}</b>점수</span></div>
+      <div class="rp-stats ${p.role === 'alumni' ? 'six' : ''}">${rankKeys(p.role).map(k => `<span><b>${p[k]}</b>${k === 'helpful' ? '도움이 됐어요' : RANK_LABEL[k]}</span>`).join('')}<span><b>${rankScore(p)}</b>점수</span></div>
       ${acts.length ? `<div class="rp-sec"><h3>참여한 활동</h3>${acts.map(o => `<button class="rp-act" data-open="${o.id}">${catWord(o.cat)}<span>${o.title}</span>${I.chev}</button>`).join('')}</div>` : ''}
       ${p.recent.length ? `<div class="rp-sec"><h3>최근 리뷰</h3>${p.recent.map(v => `<div class="rp-rv"><small>${I.star}${v.score}.0 · ${byId(v.opp)?.title || ''}</small><p>${v.text}</p></div>`).join('')}</div>` : ''}
       <div style="display:flex;gap:8px"><button class="cta weak" data-close>닫기</button>${cta}</div></div>`; }
@@ -2875,16 +2903,17 @@ function previewDueAlert() {
 const TOAST_SAVED = '관심 프로그램에 담았어요', TOAST_UNSAVED = '담기를 해제했어요';
 
 /* ── 리뷰 작성·수정 ── */
+/* 한 활동에는 리뷰를 하나만 쓴다. 이미 쓴 활동에서 새로 쓰려 하면 쓴 리뷰의 수정으로 연다 */
 function startDraft(id, opp) {
-  const r = reviews.find(x => x.id === id);
+  const dup = !id && reviews.find(x => x.mine && x.opp === opp), r = reviews.find(x => x.id === (dup ? dup.id : id));
   state.draft = r ? { id: r.id, opp: r.opp, term: r.term, score: r.score, recYes: r.recYes, proof: !!r.verified, body: r.body, tip: r.tip || '' } : { id: null, opp, term: '', score: 0, recYes: null, proof: false, body: '', tip: '' };
-  go('reviewEdit');
+  go('reviewEdit'); if (dup) toast('이 활동에는 이미 리뷰를 썼어요. 쓴 리뷰를 고칠 수 있어요');
 }
 function saveReview() {
   saveInputs();
   const d = state.draft; if (!draftOk()) return;
   const fields = { term: d.term.trim(), score: d.score, recYes: d.recYes, verified: d.proof, body: d.body.trim(), tip: d.tip.trim() };
-  let r = reviews.find(x => x.id === d.id);
+  let r = reviews.find(x => x.id === d.id) || reviews.find(x => x.mine && x.opp === d.opp);
   if (r) Object.assign(r, fields); else { r = { id: `r${++seq}`, opp: d.opp, ...(state.role === 'alumni' ? { who: alumName(), info: `${alumInfo()} 졸업` } : ME), mine: true, ...fields }; reviews.unshift(r); }
   /* 리뷰 상세에서 수정하러 왔다면 그 상세가 경로에 남아 있으니 겹치지 않게 걷어낸다 */
   const top = state.stack[state.stack.length - 1];
