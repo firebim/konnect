@@ -616,6 +616,7 @@ button.set-row:hover{background:var(--fill)}
 .sn-act-main b{font-size:15px;font-weight:700;line-height:1.4}
 .sn-act-main small{font-size:13px;color:var(--muted)}
 .sn-act-btn{flex:none}
+.sn-why{font-size:13px;font-weight:800;color:var(--accent)}
 /* 내가 리뷰 쓴 활동: 줄 전체를 누르면 내 리뷰 */
 .sn-act-link{width:100%;text-align:left}
 .sn-act-link .chev{flex:none;width:18px;height:18px;color:var(--muted)}
@@ -2751,7 +2752,8 @@ const SCREENS = {
     /* 응답 기대치: 질문을 받은 지 24시간이 지나기 전이고 아직 답하지 않았으면 남은 시간을 작은 회색 글씨로 */
     const fastHint = r => { if (!root || r.msgs.some(x => x.me)) return ''; const left = r.msgs[0].at.getTime() + FAST_MS - nowAt().getTime(); if (left <= 0) return '';
       return `<p class="sn-fast">24시간 안에 답하면 +${RANK_PTS.fast}점 (${left >= 3600000 ? `${Math.floor(left / 3600000)}시간` : `${Math.max(1, Math.ceil(left / 60000))}분`} 남음)</p>`; };
-    const todoRow = o => `<div class="sn-act"><div class="sn-act-main"><b>${o.title}</b><small>후배 ${savedCount(o)}명이 관심 있는 활동 · 리뷰 ${reviewsOf(o.id).length}개</small></div>
+    /* 리뷰를 기다리는 활동: 점수보다 '후배가 기다린다'는 이유가 먼저 보이게 맨 위에 굵게 둔다 */
+    const todoRow = o => `<div class="sn-act"><div class="sn-act-main"><span class="sn-why">후배 ${savedCount(o)}명이 기다려요</span><b>${o.title}</b><small>지금 리뷰 ${reviewsOf(o.id).length}개</small></div>
         <button class="cta sm sn-act-btn" data-review-new="${o.id}">리뷰 쓰기 +${RANK_PTS.reviews}점</button></div>`;
     const doneRow = o => { const r = mineOf(o);
       return `<button class="sn-act sn-act-link" data-review="${r.id}"><span class="sn-act-main"><b>${o.title}</b><small>내 리뷰 ${I.star}${r.score}.0${reviewDone(r) ? '' : ` · <em>팁을 채우면 +${RANK_PTS.reviews}점</em>`}</small></span>${I.chev}</button>`; };
