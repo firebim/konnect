@@ -584,6 +584,9 @@ button.set-row:hover{background:var(--fill)}
 .qa-wait{margin:0;padding:10px 0;text-align:center;font-size:14px;color:var(--muted)}
 .qa-wait .text-btn{color:var(--accent);font-weight:700;padding:0 0 0 6px}
 .req-btns{display:flex;gap:8px}
+/* 받은 대화 요청: 거절은 빨강, 수락은 초록(흰 글자가 잘 읽히게 조금 진한 초록). 경험 나누기 카드와 대화방에 같이 쓴다 */
+.req-btns .cta[data-decline],.req-btns .cta[data-decline]:hover{background:var(--urgent);color:#fff}
+.req-btns .cta[data-accept],.req-btns .cta[data-accept]:hover{background:#0B8A5E;color:#fff}
 /* 경험 나누기 */
 .sn-entry{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:16px;border-radius:14px;background:var(--accent-weak);text-align:left}
 .sn-entry>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
