@@ -27,7 +27,7 @@ XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
 
 
 class Box(NamedTuple):
-    """목록 한 상자의 칸 위치(docs/recon/detail-structure.md 2-2절). link 말고는 모두 행 안의 선택자다."""
+    """목록 한 상자의 칸 위치(docs/recon/detail-structure.md 2-2절). rows는 페이지에서, 나머지는 행 안에서 찾는다."""
 
     rows: str  # 글 행
     link: str | None  # None이면 행이 곧 링크다.
@@ -40,7 +40,14 @@ class Box(NamedTuple):
 # 목록 모양별 상자. L5·L6은 고정글을 본문 목록 밖 상자에 따로 두므로 고정 상자를 먼저, 본문 목록을 마지막에 둔다.
 LAYOUTS = [
     [  # L1
-        Box("div.list-tbody > ul", "li.subject a[href]", "li.subject a[href]", "li.date", "li.notice", date_optional=True)
+        Box(
+            "div.list-tbody > ul",
+            "li.subject a[href]",
+            "li.subject a[href]",
+            "li.date",
+            "li.notice",
+            date_optional=True,
+        )
     ],
     [Box("ul.board-list-type1 > li", "a[href]", "strong.subject", "ul.ect > li", "li.notice")],  # L3
     [Box("ul.board-list-type01 > li", "a[href]", "p.borad-list-tit", "p.board-list-date", "li.notice")],  # L4
@@ -54,7 +61,9 @@ LAYOUTS = [
     ],
     [  # L2. 날짜는 cst 기준 넷째 칸(작성일)이고, 칸이 밀리거나 모자라면 날짜 오류가 난다.
         Box(
-            "table tbody tr:has(td.subject)",  # 달력 같은 다른 표와 '게시물이 없습니다' 행은 글 행이 아니다.
+            # 제목 칸이 바로 아래 있는 행만 본다. 달력 같은 다른 표, '게시물이 없습니다' 행,
+            # 목록 표를 감싼 바깥 표의 행은 글 행이 아니다.
+            "table tbody tr:has(> td.subject)",
             "td.subject a[href]",
             "td.subject a[href]",
             "td:nth-of-type(4)",

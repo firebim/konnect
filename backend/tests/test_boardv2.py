@@ -217,6 +217,14 @@ def test_list_l2_row():
     ]
 
 
+def test_list_l2_inside_outer_table():
+    # 목록 표를 바깥 표가 감싸도 바깥 행을 글 행으로 보지 않는다. 보면 안쪽 고정 행 때문에 7번이 고정글이 된다.
+    rows = L2.format("", '<a href="./7">글</a>', "<td>-</td><td>26.10.06</td>").removesuffix("</tbody></table>")
+    rows += '<tr class="notice"><td>6</td><td class="subject"><a href="./6">고정</a></td><td>-</td><td>26.10.05</td></tr>'
+    page = f"<table><tbody><tr><td>{rows}</tbody></table></td></tr></tbody></table>"
+    assert [(p["no"], p["pinned"]) for p in parse_list(page, LIST_URL)] == [("7", False), ("6", True)]
+
+
 @pytest.mark.parametrize(
     "page",
     [
