@@ -1,4 +1,4 @@
-# board-v2 RSS·목록 L1형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+# board-v2 RSS·목록 L1~L6형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
 from datetime import date, datetime
 from pathlib import Path
 
@@ -115,6 +115,83 @@ def test_list_l1_biz():
     assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
 
 
+def _brief(post):
+    return post["no"], post["title"], post["pinned"], post["list_date"]
+
+
+@pytest.mark.parametrize(
+    "name, list_url, total, pinned, first, first_normal",
+    [
+        (  # L2 표. 날짜가 두 자리 연도(26.10.06)다.
+            "list-L2-cst.html", "https://cst.kookmin.ac.kr/community/notice/", 19, 9,
+            ("602", "2026학년도 2학기 연구윤리 및 생명윤리(IRB) 교육 안내", True, date(2026, 10, 6)),
+            ("594", "서울워터 잡페어(물산업 일자리 박람회) 개최 안내", False, date(2026, 9, 11)),
+        ),
+        (  # L3. 제목 앞 '[평생교육고도화]'는 <b> 라벨이 아니라 제목 글자다.
+            "list-L3-gds.html", "https://gds.kookmin.ac.kr/information/notice/", 25, 15,
+            ("4335", "2027학년도 전기 일반대학원 신입생 모집 안내", True, date(2026, 10, 1)),
+            (
+                "4337",
+                "[평생교육고도화] 2차년도 서울 앵커 「생성형 AI 기반 직무 기초 콘텐츠 활용 과정」 강의 프로그램 홍보",
+                False,
+                date(2026, 10, 7),
+            ),
+        ),
+        (  # L4. 원문이 '<SAKU + G-SAKU 2026 Fall Semester Lecture:3>'를 이스케이프하지 않아 태그로 읽힌다(브라우저도 같다).
+            "list-L4-archi.html", "https://archi.kookmin.ac.kr/life/notice/", 20, 10,
+            ("89", "국민대 홍길동 교수 공동연구진, 美 토목학회(ASCE) 최우수 논문상 수상AI 기반 건설 프로젝트 역할 자동 분류 모델 개발",
+             True, date(2026, 10, 7)),
+            ("84", "의존학교", False, date(2026, 9, 10)),
+        ),
+        (  # L5. 고정공지는 옆 상자에만 있다.
+            "list-L5-auto.html", "https://auto.kookmin.ac.kr/board/notice/", 20, 10,
+            ("3065", "[10.12. ~ 10.16. 17:00] (재) 명문 해외연수 프로그램 참가자 모집 안내", True, date(2026, 9, 29)),
+            ("3071", "[LG사이언스파크] 디스커버리투어_저학년 특집 신청자 모집(~10/16 14시)", False, date(2026, 10, 7)),
+        ),
+        (  # L6. 고정공지는 <aside>에만 있다.
+            "list-L6-design.html", "https://design.kookmin.ac.kr/sangsang/notice/", 15, 5,
+            ("44", "상상공방 운영 시간표 안내(26.8.18-26.12.18) 및 사용 예약", True, date(2026, 8, 13)),
+            ("46", "상상공방 안전교육 일정 안내 및 예약(2026년 10월)", False, date(2026, 9, 28)),
+        ),
+    ],
+)
+def test_list_l2_to_l6(name, list_url, total, pinned, first, first_normal):
+    posts = parse_list((FIXTURES / name).read_text(encoding="utf-8"), list_url)
+    assert len(posts) == total
+    assert sum(p["pinned"] for p in posts) == pinned
+    assert (_brief(posts[0]), _brief(posts[pinned])) == (first, first_normal)  # 고정글이 앞에 모여 있다.
+    assert all(p["url"] == list_url + p["no"] and p["label"] is None for p in posts)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        (  # L5
+            '<div class="aside-list-type01 list-r"><ul><li class="aside-list">'
+            '<a href="7"><span>2026.10.01</span><strong>고정</strong></a></li></ul></div>'
+            '<div class="list-type01 list-l"><ul>'
+            '<li><a href="7"><span class="list01-date">2026.10.01</span><strong class="list01-tit">고정</strong></a></li>'
+            '<li><a href="8"><span class="list01-date">2026.10.02</span><strong class="list01-tit">일반</strong></a></li>'
+            "</ul></div>"
+        ),
+        (  # L6
+            '<aside><div class="swiper-slide"><a href="./7"><p>고정</p><span class="date">2026-10-01</span></a></div></aside>'
+            '<ul class="article-list">'
+            '<li><a href="./7"><strong class="title">고정</strong><div class="info"><span>No. 7</span><span>2026-10-01</span></div></a></li>'
+            '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
+            "</ul>"
+        ),
+    ],
+)
+def test_list_pinned_box_and_body_same_post_once(page):
+    # L5·L6은 고정 상자와 본문 목록이 따로라 같은 글이 두 번 나올 수 있다. 고정글로 한 번만 센다.
+    posts = parse_list(page, LIST_URL)
+    assert [(p["no"], p["pinned"], p["list_date"]) for p in posts] == [
+        ("7", True, date(2026, 10, 1)),
+        ("8", False, date(2026, 10, 2)),
+    ]
+
+
 def _l1(rows):
     return f'<div class="list-tbody">{rows}</div>'
 
@@ -150,7 +227,8 @@ def test_list_page_2_link_and_label_spaces():
         (ROW.format("글", "").replace("./7", "https://evil.example/community/notice/7"), "글 주소"),
         (ROW.format("글", "").replace("./7", "javascript:go(7)"), "글 주소"),
         (ROW.format("글", "").replace("./7", "./?pn=7"), "글 주소"),
-        (ROW.format("글", '<li class="date">2026.10.06</li>'), "날짜"),  # 날짜 모양이 바뀌면 조용히 비우지 않는다.
+        (ROW.format("글", '<li class="date">10.06</li>'), "날짜"),  # 날짜 모양이 바뀌면 조용히 비우지 않는다.
+        (ROW.format("글", '<li class="date">2026-10.06</li>'), "날짜"),  # 구분 글자가 섞임
         (ROW.format("글", '<li class="date">2026-02-30</li>'), "날짜"),
         (ROW.format("글", "").replace("./7", "./\N{FULLWIDTH DIGIT SEVEN}"), "글 주소"),  # 글번호는 폴더 이름이 된다.
     ],
