@@ -20,7 +20,9 @@ from konnect.crawler.fetch import KST
 POST_NO = re.compile(r"[1-9][0-9]{0,8}")
 LABEL = re.compile(r"\[(.+)\]")  # 목록 제목 앞의 <b>[취업]</b>
 # XML 1.0이 받지 않는 제어 글자(탭·줄바꿈 빼고). 한글 문서에서 붙여 넣은 글에 섞이면 RSS 전체를 못 읽는다.
+# 지우지 않고 공백으로 바꾼다. 지우면 '1<제어 글자>2'가 다른 글번호 12가 된다.
 XML_BAD_BYTES = bytes([*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20)])
+XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
 
 
 def parse_rss(xml, rss_url):
@@ -29,10 +31,12 @@ def parse_rss(xml, rss_url):
     posted는 pubDate를 한국 시간으로 바꾼 datetime이다. 제목은 RSS에서도 잘려 '...'로 끝나기도 한다.
     lastBuildDate는 9시간 어긋나서 쓰지 않는다(ETL-035). 글이 없거나, 글 주소나 pubDate를 못 읽는 글이 있으면 ValueError.
     """
+    if not isinstance(xml, bytes):  # 글자로 풀면 XML 선언의 인코딩을 못 따른다.
+        raise TypeError("RSS는 받은 그대로의 bytes(응답의 content)로 넘긴다")
     try:
         # expat 2.4.1부터 엔티티 폭탄을 막고, ElementTree는 외부 엔티티를 불러오지 않는다.
-        # UTF-8에서 제어 글자 바이트는 다른 글자 안에 나오지 않아 바이트로 지워도 된다.
-        items = ET.fromstring(xml.translate(None, XML_BAD_BYTES)).findall("channel/item")
+        # UTF-8에서 제어 글자 바이트는 다른 글자 안에 나오지 않아 바이트로 바꿔도 된다.
+        items = ET.fromstring(xml.translate(XML_BAD_TO_SPACE)).findall("channel/item")
     except (ET.ParseError, LookupError) as e:  # SyntaxError의 하위, 모르는 인코딩 이름이라서 ValueError로 바꾼다.
         raise ValueError(f"board-v2 RSS를 XML로 읽지 못했다: {rss_url}") from e
     if not items:

@@ -48,6 +48,11 @@ def test_rss_with_control_char_reads_all_items():
     # 한글 문서에서 붙여 넣은 제어 글자(XML 1.0이 받지 않음)가 글 하나에 있어도 RSS 전체를 읽는다.
     posts = parse_rss(_rss(_item(link="8", desc="붙여 넣은" + chr(0x0B) + "글") + _item(link="7")), RSS_URL)
     assert [p["no"] for p in posts] == ["8", "7"]
+    # 지우지 않고 공백으로 바꾼다. 지우면 글번호 '1', '2'가 다른 글 12가 된다.
+    with pytest.raises(ValueError, match="글 주소"):
+        parse_rss(_rss(link="1" + chr(0x0B) + "2"), RSS_URL)
+    with pytest.raises(TypeError, match="bytes"):  # 글자로 풀면 XML 선언의 인코딩을 못 따른다.
+        parse_rss(_rss().decode(), RSS_URL)
 
 
 # 엔티티 폭탄(billion laughs): 10단계로 펼치면 10의 10제곱 글자가 된다.
