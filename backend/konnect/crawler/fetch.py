@@ -7,6 +7,7 @@ GET만 보내고 쿠키·로그인·폼 제출은 하지 않는다. 호스트마
 """
 
 import math
+import re
 import ssl
 import time
 from datetime import datetime, timedelta, timezone
@@ -24,6 +25,9 @@ MAX_403_HOSTS = 3  # 한 실행에서 403 호스트가 이만큼 생기면 전�
 MAX_REDIRECTS = 5  # robots.txt 표준(RFC 9309 2.3.1.2)이 따라가라고 하는 횟수. 일반 주소도 같게 둔다.
 TIMEOUT = 20.0  # 응답 대기(초). 연결·읽기 단계마다 따로 잰다. httpx 기본값은 5초다.
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김
+SCHOOL_DOMAIN = "kookmin.ac.kr"
+# 정찰 때 요청하지 않은 로그인 시스템(docs/recon/REPORT.md 33·61줄). 학교 SSO 로그인은 범위 밖이다(AGENTS.md).
+LOGIN_HOSTS = {f"{name}.{SCHOOL_DOMAIN}" for name in ("portal", "ecampus", "ktis", "sugang", "sess", "intern")}
 
 
 class StopCrawl(Exception):
@@ -31,7 +35,8 @@ class StopCrawl(Exception):
 
 
 class SkipHost(Exception):
-    """이 호스트만 건너뛰고 다른 호스트는 계속 요청한다(403, TLS 인증서 검증 실패)."""
+    """이 호스트만 건너뛰고 다른 호스트는 계속 요청한다(403, TLS 인증서 검증 실패).
+    리다이렉트 중이면 처음 주소가 아니라 이동한 곳의 호스트 이야기다. 부르는 쪽은 그 게시판만 건너뛴다."""
 
 
 class Fetcher:
@@ -44,9 +49,10 @@ class Fetcher:
         clock=time.monotonic,
         sleep=time.sleep,
         today=lambda: datetime.now(KST).date(),
+        domain=SCHOOL_DOMAIN,
     ):
         """contact: `.env`의 CRAWLER_CONTACT. state_dir: `<KONNECT_DATA_DIR>/state`.
-        limit: 이 실행의 요청 수 상한(robots.txt 포함)."""
+        limit: 이 실행의 요청 수 상한(robots.txt 포함). domain: 요청해도 되는 도메인(시험에서만 바꾼다)."""
         if not contact:
             raise ValueError("CRAWLER_CONTACT가 비어 있다. User-Agent에 팀 연락 메일을 넣어야 한다.")
         self.state = Path(state_dir)
@@ -54,10 +60,13 @@ class Fetcher:
         self.stopped = None  # 이 실행을 멈춘 이유. 상태 파일을 못 써도 이 실행은 멈춘다.
         self.skipped = {}  # 이 실행에서 건너뛰는 호스트와 이유(403, TLS 인증서 검증 실패)
         self.hosts_403 = 0
+        # 글자를 제한해 호스트 이름을 상태 파일 이름(stop-403-<호스트>.txt)에 그대로 써도 안전하게 한다.
+        self.school_host = re.compile(rf"([a-z0-9-]+[.])*{re.escape(domain)}")
         self.client = httpx.Client(
             headers={"User-Agent": f"{UA_TOKEN} (Kookmin University student project; contact: {contact})"},
             transport=transport,
             timeout=TIMEOUT,
+            event_hooks={"response": [self._check_warning]},
         )
         self.limit = limit
         self.count = 0
@@ -68,29 +77,36 @@ class Fetcher:
 
     def get(self, url):
         """url을 받는다. 리다이렉트는 이동할 주소마다 처음부터 같은 검사를 하며 따라가고 마지막 응답을 돌려준다.
-        robots.txt로 막혔거나 계정 정보가 든 주소면 (리다이렉트 중이어도) 요청하지 않고 None을 돌려준다.
+        학교 밖·IP 주소·로그인 시스템 호스트, robots.txt로 막힌 주소, 계정 정보가 든 주소면 (리다이렉트 중이어도)
+        요청하지 않고 None을 돌려준다.
 
         전체를 멈출 일(429, 차단 안내, 403 호스트 3개, 요청 수 상한)이면 StopCrawl, 이 호스트만 멈출 일
         (403, TLS 인증서 검증 실패)이면 SkipHost를 낸다. 다시 보내도 안 된 연결 오류, 5번 넘는 리다이렉트
         (httpx.TooManyRedirects) 같은 httpx 예외는 그대로 밖으로 나간다.
         """
-        return self._follow(url, check_robots=True)
+        return self._follow(url)
 
-    def _follow(self, url, check_robots):
+    def _follow(self, url, robots_for=None):
+        """robots_for: robots.txt를 읽는 중이면 그 출처. 그때는 robots 검사 대신 이동할 곳을 제한한다."""
         # httpx는 리다이렉트를 자동으로 따라가지 않는다. 이동할 주소도 첫 주소와 같은 검사를 거친다(4-2절).
         for _ in range(MAX_REDIRECTS + 1):
             # httpx가 실제로 서버에 보낼 모양(`..` 정리, `#` 뒤 빼기)으로 robots.txt도 검사한다.
             url = httpx.URL(url).copy_with(fragment=None)
             if WARNING_PATH in str(url):  # robots.txt보다 먼저 본다. 차단한 호스트에는 아무것도 요청하지 않는다.
                 raise self._stop_all("stop-warning.txt", f"차단 안내 주소: {url}")
+            if url.host in LOGIN_HOSTS or not self.school_host.fullmatch(url.host):
+                return None  # 학교 서버가 보낸 이동이나 목록의 링크가 학교 밖·서버 내부·로그인 화면을 가리킬 수 있다.
             if url.userinfo:
                 return None  # 주소에 계정 정보가 있으면 httpx가 로그인 헤더를 보낸다.
-            if check_robots:
-                origin = f"{url.scheme}://{url.netloc.decode()}"
+            origin = f"{url.scheme}://{url.netloc.decode()}"
+            if robots_for is None:
                 if origin not in self.robots:
                     self.robots[origin] = self._read_robots(origin)
                 if not self.robots[origin].can_fetch(UA_TOKEN, str(url)):
                     return None
+            elif origin != robots_for and url.path != "/robots.txt":
+                # robots.txt는 언제나 받아도 되지만(RFC 9309 2.2.2) 다른 출처의 다른 주소는 그 출처의 검사가 필요하다.
+                return None
             r = self._send(url)
             if not r.has_redirect_location:
                 return r
@@ -98,12 +114,12 @@ class Fetcher:
         raise httpx.TooManyRedirects(f"리다이렉트가 {MAX_REDIRECTS}번을 넘음: {url}")
 
     def _read_robots(self, origin):
-        # robots.txt의 이동은 robots 검사 없이 따라간다. robots.txt는 언제나 받아도 된다(RFC 9309 2.2.2).
+        # robots.txt의 이동은 같은 출처 안이거나 다른 출처의 /robots.txt일 때만 따라간다(RFC 9309 2.3.1.2).
         try:
-            r = self._follow(origin + "/robots.txt", check_robots=False)
+            r = self._follow(origin + "/robots.txt", robots_for=origin)
         except httpx.TooManyRedirects:
             r = None
-        status = 0 if r is None else r.status_code  # 0: 계정 정보가 든 주소로 이동했거나 이동이 너무 많음
+        status = 0 if r is None else r.status_code  # 0: 따라가지 않는 곳으로 이동했거나 이동이 너무 많음
         # 상태 코드 처리는 urllib.robotparser의 read()와 같다(403·429는 _send에서 멈춘다).
         # 5xx처럼 모르는 응답은 막힌 것으로 본다.
         if status == 200:
@@ -159,8 +175,6 @@ class Fetcher:
                 self.skipped[host] = f"{host}: TLS 인증서 검증 실패"  # 검증을 끄지 않고 이 실행에서만 건너뛴다.
                 raise SkipHost(self.skipped[host]) from e
             raise
-        if WARNING_PATH in r.headers.get("location", ""):
-            raise self._stop_all("stop-warning.txt", f"차단 안내로 이동: {url} -> {r.headers['location']}")
         if r.status_code == 429:
             raise self._stop_all(f"stop-429-{self.today()}.txt", f"429: {url}")
         if r.status_code == 403:
@@ -172,6 +186,11 @@ class Fetcher:
                 )
             raise SkipHost(self.skipped[host])
         return r
+
+    def _check_warning(self, r):
+        # httpx가 Location을 풀기 전에 불린다. 풀 수 없는 Location(httpx 오류)이어도 차단 안내면 멈춘다.
+        if WARNING_PATH in r.headers.get("location", ""):
+            raise self._stop_all("stop-warning.txt", f"차단 안내로 이동: {r.request.url} -> {r.headers['location']}")
 
     def _stop_all(self, name, reason):
         self.stopped = self._save_stop(name, reason)
