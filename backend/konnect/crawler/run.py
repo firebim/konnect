@@ -88,7 +88,6 @@ def _lock(path):
     """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        # state에 쓸 수 있는지도 여기서 본다. 못 쓰면 429 같은 멈춤이 다음 실행에 남지 않는다.
         f = path.open("a")
     except OSError as e:
         return None, f"state 폴더에 쓰지 못한다: {e}"
@@ -101,6 +100,15 @@ def _lock(path):
     except OSError:
         f.close()
         return None, f"앞 실행이 아직 돌고 있다(잠금 파일 {path})"
+    try:
+        # state에 새 파일을 만들 수 있는지 본다. 못 만들면 429 같은 멈춤이 다음 실행에 남지 않는다. 잠금 파일은 이미
+        # 있을 수 있어서 그것을 연 것만으로는 모른다. 잠근 뒤에 해서 두 실행이 같은 시험 파일을 다투지 않게 한다.
+        probe = path.with_name("write-test.tmp")
+        probe.touch()
+        probe.unlink()
+    except OSError as e:
+        f.close()
+        return None, f"state 폴더에 쓰지 못한다: {e}"
     return f, None
 
 

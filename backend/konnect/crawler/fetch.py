@@ -129,9 +129,10 @@ class Fetcher:
                 return self._refuse(url, "robots.txt가 다른 출처의 다른 주소로 이동")
             try:
                 r = self._send(url)
-            except httpx.InvalidURL as e:
-                # Location이 mailto:·javascript:처럼 호스트가 없는 주소면 httpx가 다음 주소를 만들다 낸다. HTTPError가
-                # 아니라서 부르는 쪽이 잡지 못하고 실행 전체가 끝난다. 차단 안내 검사는 그 전에 _check_warning이 했다.
+            except (httpx.InvalidURL, ValueError) as e:
+                # Location이 mailto:·javascript:처럼 호스트가 없는 주소(InvalidURL)거나 잘못된 국제 도메인(xn--,
+                # idna.IDNAError는 ValueError)이면 httpx가 다음 주소를 만들다 낸다. InvalidURL은 HTTPError가 아니라서
+                # 부르는 쪽이 잡지 못하고 실행 전체가 끝난다. 차단 안내 검사는 그 전에 _check_warning이 했다.
                 return self._refuse(url, f"풀 수 없는 주소로 이동({e})")
             if not r.has_redirect_location:
                 return r
@@ -190,7 +191,9 @@ class Fetcher:
         wait = max(self.last_host.get(host, -math.inf) + HOST_GAP, self.last_any + ANY_GAP) - self.clock()
         if wait > 0:
             self.sleep(wait)
-        if self.clock() >= self.deadline:  # 간격을 기다린 뒤에 본다. 상한이 지나면 새 요청을 시작하지 않는다.
+        # 간격을 기다린 뒤에 본다. 상한이 지나면 새 요청을 시작하지 않지만, 이미 보낸 요청 하나가 늘어지는 것은 막지
+        # 못한다(대기 20초는 읽기마다 잰다). 요청 하나의 상한은 포스터·첨부 받기 작업에서 넣는다.
+        if self.clock() >= self.deadline:
             raise StopCrawl("실행 시간 상한에 닿음")
         self.last_any = self.last_host[host] = self.clock()
         self.count += 1

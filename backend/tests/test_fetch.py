@@ -197,11 +197,12 @@ def test_refused_urls_are_recorded_with_reason_but_not_credentials():
     ]
 
 
+@pytest.mark.parametrize("location", ["mailto:someone@a.example", "https://xn--/"])  # 호스트 없음, 잘못된 국제 도메인
 @pytest.mark.parametrize("path", ["/notice", "/robots.txt"])
-def test_redirect_to_hostless_url_is_refused_not_raised(path):
+def test_redirect_to_unparsable_url_is_refused_not_raised(path, location):
     def handler(request):
         if request.url.path == path:
-            return httpx.Response(302, headers={"Location": "mailto:someone@a.example"})
+            return httpx.Response(302, headers={"Location": location})
         return httpx.Response(200, text="")
 
     f = make_fetcher(handler)

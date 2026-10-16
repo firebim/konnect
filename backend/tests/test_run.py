@@ -160,6 +160,17 @@ def test_unwritable_state_returns_1_without_requests(data):
     assert log["status"] == "stopped" and "state 폴더에 쓰지 못한다" in log["reason"]
 
 
+def test_state_where_new_files_cannot_be_made_returns_1_without_requests(data):
+    # 잠금 파일은 열려도 새 파일(멈춤 상태 파일)을 못 만드는 경우. 시험 파일 자리에 지울 수 없는 폴더를 둔다.
+    (data / "state/write-test.tmp").mkdir(parents=True)
+    (data / "state/write-test.tmp/x").touch()
+
+    code, site, log = start("www-notice-7")
+
+    assert code == 1 and site.sent == []
+    assert log["status"] == "stopped" and "state 폴더에 쓰지 못한다" in log["reason"]
+
+
 def test_data_dir_in_repo_stops_before_writing_anything(monkeypatch):
     inside = Path(run.__file__).parent / "_tmp_data"
     monkeypatch.setenv("KONNECT_DATA_DIR", str(inside))
