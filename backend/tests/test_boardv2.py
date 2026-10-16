@@ -183,6 +183,28 @@ L6_PAGE = (
 )
 
 
+# 생활관 목록. L1처럼 div.list-tbody 안이지만 행이 ul 하나에 li로 감싸여 있다(고정 행은 li.list-fixed).
+DORMITORY_PAGE = (
+    '<div class="list-tbody"><ul>'
+    '<li class="list-fixed"><ul class="after-type"><li class="number">공지</li>'
+    '<li class="subject "><a href="./696"> 고정 안내 </a></li><li class="date">2026-10-07</li></ul></li>'
+    '<li class=""><ul class="after-type"><li class="number">694</li>'
+    '<li class="subject "><a href="./694"><b>[모집]</b>일반 안내</a></li><li class="date">2026-09-16</li></ul></li>'
+    '<li class=""><ul class="after-type"><li class="number">693</li>'
+    '<li class="subject "><a href="./693">다른 안내</a></li><li class="date">2026-09-14</li></ul></li>'
+    "</ul></div>"
+)
+
+
+def test_list_dormitory_reads_every_row():
+    posts = parse_list(DORMITORY_PAGE, "https://dormitory.kookmin.ac.kr/notice/notice/")
+    assert [(p["no"], p["pinned"], p["label"], p["list_date"]) for p in posts] == [
+        ("696", True, None, date(2026, 10, 7)),
+        ("694", False, "모집", date(2026, 9, 16)),
+        ("693", False, None, date(2026, 9, 14)),
+    ]
+
+
 @pytest.mark.parametrize("page", [L5_PAGE, L6_PAGE])
 def test_list_pinned_box_and_body_same_post_once(page):
     # L5·L6은 고정 상자와 본문 목록이 따로라 같은 글이 두 번 나올 수 있다. 고정글로 한 번만 센다.
