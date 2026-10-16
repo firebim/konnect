@@ -960,7 +960,7 @@ button.set-row:hover{background:var(--fill)}
 .rk-tabs button{padding:9px 0;text-align:center;border-radius:9px;font-size:14px;font-weight:600;color:var(--muted)}
 .rk-tabs button[aria-selected="true"]{background:var(--surface);color:var(--text);font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.1)}
 /* 랭킹 무대: 어두운 바탕 위로 금빛 조명이 비추고 반짝이는 점이 떠 있다. 1~3등은 금·은·동 테두리 동그라미와 원기둥 받침 */
-.rk-hero{position:relative;overflow:hidden;padding:24px 0 18px;color:#fff;
+.rk-hero{position:relative;isolation:isolate;overflow:hidden;padding:24px 0 18px;color:#fff;
   background:radial-gradient(ellipse 70% 55% at 50% 0%,rgba(255,209,128,.30),transparent 70%),
     repeating-conic-gradient(from 160deg at 50% -15%,rgba(255,214,150,.07) 0deg 5deg,transparent 5deg 12deg),
     linear-gradient(#2B1E11,#140D07 75%)}
@@ -972,7 +972,7 @@ button.set-row:hover{background:var(--fill)}
     radial-gradient(circle at 78% 58%,rgba(255,206,110,.9) 0 1.5px,transparent 2.5px),radial-gradient(circle at 20% 84%,rgba(255,206,110,.6) 0 2px,transparent 3px),
     radial-gradient(circle at 52% 26%,rgba(255,206,110,.6) 0 1px,transparent 2px),radial-gradient(circle at 36% 12%,rgba(255,206,110,.7) 0 1.5px,transparent 2.5px)}
 /* 받침 아래 바닥 빛 */
-.rk-hero::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-40px;height:110px;border-radius:50%;pointer-events:none;
+.rk-hero::after{content:"";position:absolute;z-index:-1;left:-10%;right:-10%;bottom:-40px;height:110px;border-radius:50%;pointer-events:none;
   background:radial-gradient(ellipse at center,rgba(255,196,90,.22),transparent 65%);border-top:1px solid rgba(255,214,150,.18)}
 .rk-season{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .rk-season small{font-size:13px;font-weight:600;color:#E9C46A}
@@ -988,7 +988,7 @@ button.set-row:hover{background:var(--fill)}
 .rk-bar.light.tier1 i{background:linear-gradient(90deg,#C9901F,#F4C752 60%,#FFE3A0)}
 .rk-bar.light.tier2 i{background:linear-gradient(90deg,#76756F,#A3A29B 60%,#C4C3BC)}
 .rk-bar.light.tier3 i{background:linear-gradient(90deg,#86492A,#C07D50 60%,#E0A378)}
-.rk-podium{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:end;gap:6px;margin-top:22px}
+.rk-podium{position:relative;display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:end;gap:6px;margin-top:22px}
 .rk-pd{--ring:#E9E7DF;--ink:#F3F1EA;display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;color:#fff}
 .rk-pd1{--ring:#F2BE3A;--ink:#FFD45E}
 .rk-pd3{--ring:#C98A5C;--ink:#E7A67A}
@@ -1036,7 +1036,18 @@ button.set-row:hover{background:var(--fill)}
 .rk-down{color:var(--accent)}
 .rk-same{color:var(--muted)}
 /* 내 순위: 스크롤해도 화면 아래(아래 메뉴 위)에 붙어 있다 */
-.rk-me{position:sticky;bottom:0;padding:8px 0 10px;background:linear-gradient(to bottom,transparent,var(--surface) 30%)}
+/* 내 순위: 탭바 바로 위에 떠 있다(높이 0인 자리 위에 아래를 맞춰 붙인다). 시상대와 겹치면 아래로 내려가며 사라진다 */
+.screen>.rk-dock{position:relative;z-index:2;flex:none;height:0}
+.rk-me{position:absolute;left:0;right:0;bottom:0;padding:8px 0 10px;background:linear-gradient(to bottom,transparent,var(--surface) 30%);
+  transform:translateY(0);opacity:1;pointer-events:auto;transition:transform .25s ease,opacity .2s ease}
+.rk-me.is-hidden{transform:translateY(calc(var(--rk-card-h, 200px) + 24px));opacity:0;pointer-events:none}
+.rk-me.no-anim{transition:none}
+@media (prefers-reduced-motion: reduce){.rk-me{transition:opacity .2s ease}.rk-me.is-hidden{transform:none}}
+.rk-sentinel{height:1px;margin-top:-1px}
+/* 쌓임 순서: 시상대(히어로) < 목록 < 내 순위 카드(2) < 탭바(3) < 헤더(4) */
+.rk-list{position:relative;z-index:1}
+.screen>.tabwrap{position:relative;z-index:3}
+.screen>.tab-head{position:relative;z-index:4}
 .rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
 .rk-me-top{display:flex;align-items:center;gap:10px}
 .rk-me-av{width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
@@ -1752,7 +1763,7 @@ const rankPageHtml = () => {
     <section class="rk-hero"><div class="col">
       <div class="rk-season"><div><small>${termOf(TODAY)} 시즌</small><h3>이번 학기 최고의 길잡이</h3></div><span class="rk-dday">시즌 종료 D-${left}</span></div>
       <div class="rk-prog"><div class="rk-bar"><i style="width:${pct}%"></i></div><small>학기 ${pct}% 지남</small></div>
-      <div class="rk-podium">${pd(1)}${pd(0)}${pd(2)}</div></div></section>
+      <div class="rk-podium">${pd(1)}${pd(0)}${pd(2)}</div></div></section><div class="rk-sentinel" aria-hidden="true"></div>
     <div class="col rk-list">${list.length > 3 ? `<div class="rk-list-head"><h3>4위부터</h3><small>어제보다</small></div>${list.slice(3, 10).map(row).join('')}` : ''}</div>`;
 };
 /* 다음 목표(10등 밖이면 10등, 안이면 바로 위 등수)까지 남은 점수와 진행 막대 비율 */
@@ -1768,7 +1779,27 @@ const myRankCard = () => { const { m, goal, need, pct } = rankGoal(), w = senior
     <div class="rk-me-btns"><button class="cta rk-write" data-nav="senior">리뷰 쓰기 +${RANK_PTS.reviews}점</button><button class="cta rk-wait" data-nav="senior">${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>
   </div>`; };
 /* 랭킹 탭: 화면 아래에 붙은 내 순위 */
-const myRankBar = () => `<div class="rk-me"><div class="col">${myRankCard()}</div></div>`;
+/* 랭킹 탭: 탭바 바로 위에 떠 있는 내 순위. 시상대와 겹치는 동안은 숨긴다(rankDock) */
+const myRankBar = () => `<div class="rk-dock"><div class="rk-me is-hidden no-anim"><div class="col">${myRankCard()}</div></div></div>`;
+/* 시상대와 내 순위 카드가 겹치는지: 시상대 아래 끝의 감지용 요소(.rk-sentinel)가 카드 위쪽 끝보다 아래에 있으면 겹친다.
+   IntersectionObserver의 기준(root)은 스크롤 영역(.rk-scroll)이다. 이 시안에서는 탭바가 스크롤 영역 아래에 따로 있어서 스크롤 영역의 아래 끝이 곧 탭바 위쪽 끝이다.
+   그래서 아래쪽 rootMargin을 -(카드 높이)로 잡으면 '화면 아래에서 카드·탭바 자리를 뺀 영역'이 된다(탭바 높이는 기준 영역에서 이미 빠져 있다).
+   감지용 요소가 그 영역 안에 있거나(시상대 끝이 카드 위) 위로 지나갔으면 보이고, 영역 아래에 있으면 숨긴다.
+   화면을 다시 그릴 때(재학생·졸업생 탭 전환 포함)와 창 크기가 바뀔 때마다 새로 잰다 */
+let rankObs = null;
+function rankDock() {
+  rankObs?.disconnect(); rankObs = null;
+  const me = $('.rk-me'), sen = $('.rk-sentinel'), scroll = $('.rk-scroll'); if (!me || !sen || !scroll) return;
+  const cardH = me.offsetHeight;
+  me.style.setProperty('--rk-card-h', `${cardH}px`); scroll.style.paddingBottom = `${cardH + 16}px`;
+  const setHidden = hide => me.classList.toggle('is-hidden', hide);
+  /* 처음 들어왔을 때는 바로 맞는 상태로(애니메이션 없이). 카드는 아직 내려가 있을 수 있어 위치는 자리(.rk-dock)에서 잰다. 큰 화면에서 겹치지 않으면 처음부터 보인다 */
+  setHidden(sen.getBoundingClientRect().top > me.parentNode.getBoundingClientRect().top - cardH); void me.offsetHeight; me.classList.remove('no-anim');
+  rankObs = new IntersectionObserver(([e]) => setHidden(!e.isIntersecting && e.boundingClientRect.top >= e.rootBounds.bottom - 1),
+    { root: scroll, rootMargin: `0px 0px -${cardH}px 0px`, threshold: 0 });
+  rankObs.observe(sen);
+}
+addEventListener('resize', () => { if (state.screen === 'rank') rankDock(); });
 /* 한 사람의 정보: 선배 목록에서 이름+학번이 같은 줄을 모두 모으고, 리뷰 목록에서 그 사람이 쓴 리뷰를 센다.
    랭킹 시상대, 사람 프로필, 선배 목록이 모두 이 함수 하나를 거친다 */
 const personOf = sid => {
@@ -1953,6 +1984,7 @@ function render() {
   const sheet = $('#layer .sheet'); if (sheet && keepSheet) { sheet.classList.add('still'); sheet.scrollTop = sheetTop || 0; }
   lastSheet = sheetKey();
   recGo(state.recIdx);
+  if (state.screen === 'rank') rankDock(); else { rankObs?.disconnect(); rankObs = null; }
   const nav = NAV_SCREENS.includes(state.screen);
   $('#app').dataset.nav = nav; $('#side').innerHTML = nav ? sideHtml() : '';
   if (enteringSplash) {
@@ -2674,7 +2706,7 @@ const SCREENS = {
   /* 랭킹 탭: 경험 나눔 랭킹만 길게 둔다. 내 순위는 화면 아래에 붙어 있다 */
   rank: () => `<div class="screen">
     ${tabHead('Ranking')}
-    <div class="scroll">${rankPageHtml()}${myRankBar()}</div>${tabbar()}</div>`,
+    <div class="scroll rk-scroll">${rankPageHtml()}</div>${myRankBar()}${tabbar()}</div>`,
 
   /* 마이페이지(기본정보): 위쪽 사람 아이콘으로 온다. 프로필 사진 바꾸기, 바로가기 칸, 내 조건 항목, 기록, 알림.
      줄 하나를 누르면 그 항목 하나만 묻는 창이 열린다(긴 양식 한 장으로 묻지 않는다). 비어 있는 항목에는 입력하면 판정이 가능해지는 건수를 적는다 */
