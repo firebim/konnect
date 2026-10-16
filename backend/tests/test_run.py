@@ -56,7 +56,7 @@ def test_first_fixes_start_date_and_raises_limits(data, monkeypatch):
     seen, real = [], run.collect
 
     def spy(boards, fetcher, data_dir, start, **kwargs):
-        seen.append((start, fetcher.limit, kwargs["max_pages"]))
+        seen.append((start, fetcher.limit, fetcher.deadline, kwargs["max_pages"]))  # 가짜 시계가 0초에서 시작한다
         return real(boards, fetcher, data_dir, start, **kwargs)
 
     monkeypatch.setattr(run, "collect", spy)
@@ -68,11 +68,12 @@ def test_first_fixes_start_date_and_raises_limits(data, monkeypatch):
     start("www-notice-7", flags=["--first"], now=NOW + 20 * day)  # 첫 수집을 다시 돌려도 시작일은 그대로다
 
     first = date(2026, 9, 11)
-    assert seen == [(date(2026, 9, 10), 500, 20), (first, 4000, 40), (first, 500, 20), (first, 4000, 40)]
+    normal, first_run = (500, 2 * 3600, 20), (4000, 4 * 3600, 40)
+    assert seen == [(date(2026, 9, 10), *normal), (first, *first_run), (first, *normal), (first, *first_run)]
     assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "2026-09-11\n"
 
 
-@pytest.mark.parametrize("text", ["2026-13-01", ""])
+@pytest.mark.parametrize("text", ["2026-13-01", "", "2026-11-10", "2025-10-31"])  # 오늘은 2026-11-09다
 def test_unreadable_start_date_returns_1_without_requests(data, text):
     (data / "state").mkdir()
     (data / "state/start-date.txt").write_text(text, encoding="utf-8")
@@ -87,9 +88,10 @@ def test_start_date_with_bom_is_read(data):
     (data / "state").mkdir()
     (data / "state/start-date.txt").write_text("2026-09-01\r\n", encoding="utf-8-sig")  # 메모장으로 고친 파일
 
-    code, site, log = start("www-notice-7")
+    code, _, log = start("www-notice-7")
 
     assert code == 0 and log["boards"][0]["new"] == 20  # 09-01부터 받는다(60일 전인 09-10부터면 15건)
+    assert log["start_date"] == "2026-09-01" and log["first"] is False
 
 
 def test_global_stop_returns_1_without_requests(data):

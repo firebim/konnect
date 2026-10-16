@@ -28,7 +28,7 @@ BOARD_ERRORS = (ValueError, SkipHost, httpx.HTTPError)
 # 글번호는 폴더 이름이 된다. 엔진마다 읽는 규칙이 달라서(본교는 길이 상한이 없다) 저장 전에 한 번 더 본다.
 POST_NO = re.compile(r"[1-9][0-9]{0,8}")
 RESUME_TRIES = 12  # 이어 보기를 이만큼 해도 끝나지 않으면 표시를 지우고 알린다(하루 4번 실행이면 3일).
-MAX_PAGES = 20  # 평소 실행에서 한 게시판의 목록을 넘기는 쪽 수 상한. 첫 수집(경영대 18쪽, 4-4절)도 들어간다.
+MAX_PAGES = 20  # 평소 실행에서 한 게시판의 목록을 넘기는 쪽 수 상한. 첫 수집(run --first)은 더 크게 부른다.
 REPO = Path(__file__).resolve().parents[3]
 
 
