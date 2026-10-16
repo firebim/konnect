@@ -6,7 +6,7 @@
 
 ## 프로젝트
 
-- 국민대학교 학생용 서비스. 흩어진 학교 공지를 한곳에 모아 내 조건으로 지원 가능 여부를 보여주고, 먼저 해본 선배(리뷰, 선배와 대화)와 연결한다. 국민대 학생과 동문은 누구나 가입하고, 초기 데이터와 테스트는 경영정보학부 중심이다. 기능과 화면은 `docs/planning/서비스기획서.md`가 기준이다.
+- 국민대학교 학생용 서비스. 흩어진 학교 공지를 한곳에 모아 내 조건으로 지원 가능 여부를 보여주고, 먼저 해본 선배(리뷰, 선배와 대화)와 연결한다. 국민대 학생과 동문은 누구나 가입하고, 초기 데이터와 테스트는 경영정보학부 중심이다. 기능과 화면은 시안(`docs/prototypes/konnect_ui.html`)이 기준이고, 시안과 다르게 정한 것은 `docs/planning/시안과-다른-것.md`를 따른다.
 - 스택: 프론트 React + TypeScript(Vite), 백엔드 FastAPI(Python), DB PostgreSQL. 운영 서버는 교수님 컴퓨터(Windows Server 2022, IIS).
 - 일정: 2026-10-27 파일럿 공개, 2026-11-06 시연과 홈커밍.
 - 자세한 내용: `README.md`(시작하기), `docs/repo-structure.md`(폴더 구조), `docs/decisions/`(결정 기록), `docs/recon/`(공지 사이트 정찰).
@@ -112,7 +112,7 @@
 - **크롤링**: robots.txt를 지킨다. 막힌 사이트를 우회하지 않는다(Playwright, User-Agent 위장, IP 변경 모두 금지). 새 수집 대상은 `docs/recon/`을 확인하고 개발자와 정한다.
 - **범위 밖**: LinkedIn, 에브리타임, 인스타그램 크롤링, 학교 SSO 로그인, 포상금과 현금성 보상. 요청을 받으면 만들기 전에 범위 밖이라고 알린다.
 - **파일 위치**: 새 파일이나 폴더를 어디에 둘지 모르면 `docs/repo-structure.md`를 먼저 읽는다. 폴더 구조를 바꾸면 그 문서도 같은 PR에서 고친다.
-- **기획서와 시안**: 기획서(`docs/planning/서비스기획서.md`)가 가장 중요한 문서이고 팀원이 직접 쓴다. AI는 기획서를 고치지 않는다. 시안(`docs/prototypes/konnect_ui.html`)을 고칠 때는 따로 기록하지 않아도 된다. 기획서에 반영할 것은 기준 커밋 `7bb3af5`(기획서와 시안이 맞던 마지막 시점)부터 `git diff 7bb3af5..origin/main -- docs/prototypes/konnect_ui.html`로 뽑는다. 사용자가 "시안 바뀐 곳 뽑아줘"라고 하면 조각을 하나도 빼지 않고 기획서·명세·해당 없음 세 갈래 표로 만들고(기준은 `docs/decisions/2026-10-11-plan-doc-scope.md`), 문구가 바뀐 조각 중 '누구나·동문·재학생·졸업생'이나 숫자가 들어간 것은 '범위·규칙 후보'로 따로 올린다. 팀원이 기획서에 반영한 PR에서 기준 커밋을 새 값으로 바꾼다(`docs/decisions/2026-10-14-plan-doc-written-by-team.md`).
+- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 시안(`docs/prototypes/konnect_ui.html`)은 팀이 이해하기 쉽게 만든 화면이고 2026-10-16 `32796a9`에서 끝났다. AI는 시안을 고치지 않는다. 시안과 다르게 정한 것은 시안을 고치지 않고 `docs/planning/시안과-다른-것.md`에 적는다(`docs/decisions/2026-10-16-prototype-frozen.md`). 기획서에 반영할 것은 기준 커밋 `7bb3af5`(기획서와 시안이 맞던 마지막 시점)부터 `git diff 7bb3af5..origin/main -- docs/prototypes/konnect_ui.html`로 뽑는다. 사용자가 "시안 바뀐 곳 뽑아줘"라고 하면 조각을 하나도 빼지 않고 기획서·명세·해당 없음 세 갈래 표로 만들고(기준은 `docs/decisions/2026-10-11-plan-doc-scope.md`), 문구가 바뀐 조각 중 '누구나·동문·재학생·졸업생'이나 숫자가 들어간 것은 '범위·규칙 후보'로 따로 올린다. 팀원이 기획서에 반영한 PR에서 기준 커밋을 새 값으로 바꾼다(`docs/decisions/2026-10-14-plan-doc-written-by-team.md`).
 
 ## 결정 기록
 
