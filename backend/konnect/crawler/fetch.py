@@ -129,10 +129,11 @@ class Fetcher:
                 return self._refuse(url, "robots.txt가 다른 출처의 다른 주소로 이동")
             try:
                 r = self._send(url)
-            except (httpx.InvalidURL, ValueError) as e:
+            except (httpx.InvalidURL, UnicodeError) as e:
                 # Location이 mailto:·javascript:처럼 호스트가 없는 주소(InvalidURL)거나 잘못된 국제 도메인(xn--,
-                # idna.IDNAError는 ValueError)이면 httpx가 다음 주소를 만들다 낸다. InvalidURL은 HTTPError가 아니라서
+                # idna.IDNAError는 UnicodeError)이면 httpx가 다음 주소를 만들다 낸다. InvalidURL은 HTTPError가 아니라서
                 # 부르는 쪽이 잡지 못하고 실행 전체가 끝난다. 차단 안내 검사는 그 전에 _check_warning이 했다.
+                # ValueError 전체를 잡지 않는다. 요청 중의 다른 오류가 "풀 수 없는 주소"로 바뀌면 그 글이 영구 건너뜀이 된다.
                 return self._refuse(url, f"풀 수 없는 주소로 이동({e})")
             if not r.has_redirect_location:
                 return r
