@@ -29,7 +29,7 @@
 
 ## 파일 목록
 
-받은 날짜는 모두 2026-10-09(KST)다. "바꾼 항목"의 건수는 치환 횟수다.
+받은 날짜는 2026-10-09(KST)다. 생활관 목록(`list-L7-dormitory.html`)만 10/16 첫 수집 때 받은 원본이고, 새로 요청하지 않고 수집 PC의 `lists/`에서 복사했다. "바꾼 항목"의 건수는 치환 횟수다.
 
 | 파일 | 원문 URL | 받은 날짜 | 엔진·템플릿 | 바꾼 항목 |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@
 | `board-v2/list-L4-archi.html` | https://archi.kookmin.ac.kr/life/notice/ | 2026-10-09 | board-v2 목록 L4(ul.board-list-type01 > li) | 이름 2건, 전화 2건, 내선 1건 |
 | `board-v2/list-L5-auto.html` | https://auto.kookmin.ac.kr/board/notice/ | 2026-10-09 | board-v2 목록 L5(.list-type01 + 고정공지 .list-r) | 전화 1건 |
 | `board-v2/list-L6-design.html` | https://design.kookmin.ac.kr/sangsang/notice/ | 2026-10-09 | board-v2 목록 L6(ul.article-list + 고정공지 aside) | 전화 2건 |
+| `board-v2/list-L7-dormitory.html` | https://dormitory.kookmin.ac.kr/notice/notice/ | 2026-10-16 | board-v2 목록 L7(div.list-tbody > ul > li > ul.after-type, 고정 행 li.list-fixed 2개 + 일반 10개) | 이름 12건, 전화 2건(`02-000-0000`, `02.000.0000`). 표 머리글 `작성자`는 되돌림 |
 | `board-v2/detail-A-biz-5725.html` | https://biz.kookmin.ac.kr/community/notice/5725 | 2026-10-09 | board-v2 상세 A(.view-thead + ul.view-info) | 이름 1건, 전화 3건, 이메일 2건 |
 | `board-v2/detail-B-teaching-334.html` | https://teaching.kookmin.ac.kr/introduce/notice/334 | 2026-10-09 | board-v2 상세 B(table.article-info-type) | 이름 4건, 전화 3건 |
 | `board-v2/detail-C-dormitory-690.html` | https://dormitory.kookmin.ac.kr/notice/notice/690 | 2026-10-09 | board-v2 상세 C(.view-header) | 이름 1건, 전화 2건 |

@@ -1,4 +1,4 @@
-# board-v2 RSS·목록 L1~L6형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+# board-v2 RSS·목록 L1~L7형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
 from datetime import date, datetime
 from pathlib import Path
 
@@ -181,6 +181,19 @@ L6_PAGE = (
     '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
     "</ul>"
 )
+
+
+def test_list_l7_dormitory_fixture():
+    # 실제 생활관 목록 1쪽. 고정 행 2개(696, 695)가 앞에 있고 일반 10개(694~685)가 이어진다. 날짜는 모든 행에 있다.
+    url = "https://dormitory.kookmin.ac.kr/notice/notice/"
+    posts = parse_list((FIXTURES / "list-L7-dormitory.html").read_text(encoding="utf-8"), url)
+    assert [p["no"] for p in posts] == [str(n) for n in range(696, 684, -1)]
+    assert [p["pinned"] for p in posts] == [True, True] + [False] * 10
+    assert (posts[0]["list_date"], posts[1]["list_date"], posts[-1]["list_date"]) == (
+        date(2026, 10, 7), date(2026, 10, 6), date(2026, 8, 13),
+    )
+    assert (posts[2]["title"], posts[2]["label"]) == ("2026-2학기 생활관 충원모집(3차) 안내", "모집")
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
 
 
 # 생활관 목록. L1처럼 div.list-tbody 안이지만 행이 ul 하나에 li로 감싸여 있다(고정 행은 li.list-fixed).

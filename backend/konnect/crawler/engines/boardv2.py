@@ -44,7 +44,7 @@ LAYOUTS = [
     [Box("div.list-tbody > ul > li:has(> ul.after-type)", "li.subject a[href]", "li.subject a[href]", "li.date", "li.list-fixed")],
     [  # L1
         Box(
-            "div.list-tbody > ul",
+            "div.list-tbody > ul:has(> li.subject)",  # 글 행이 아닌 ul(L7처럼 행을 감싼 ul)을 글로 읽지 않는다.
             "li.subject a[href]",
             "li.subject a[href]",
             "li.date",
