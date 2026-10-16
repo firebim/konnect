@@ -187,7 +187,8 @@ L6_PAGE = (
 DORMITORY_PAGE = (
     '<div class="list-tbody"><ul>'
     '<li class="list-fixed"><ul class="after-type"><li class="number">공지</li>'
-    '<li class="subject "><a href="./696"> 고정 안내 </a></li><li class="date">2026-10-07</li></ul></li>'
+    '<li class="subject "><a href="./696"> 고정 안내 </a></li><li class="name">홍길동</li>'
+    '<li class="date">2026-10-07</li></ul></li>'
     '<li class=""><ul class="after-type"><li class="number">694</li>'
     '<li class="subject "><a href="./694"><b>[모집]</b>일반 안내</a></li><li class="date">2026-09-16</li></ul></li>'
     '<li class=""><ul class="after-type"><li class="number">693</li>'
@@ -198,11 +199,12 @@ DORMITORY_PAGE = (
 
 def test_list_dormitory_reads_every_row():
     posts = parse_list(DORMITORY_PAGE, "https://dormitory.kookmin.ac.kr/notice/notice/")
-    assert [(p["no"], p["pinned"], p["label"], p["list_date"]) for p in posts] == [
-        ("696", True, None, date(2026, 10, 7)),
-        ("694", False, "모집", date(2026, 9, 16)),
-        ("693", False, None, date(2026, 9, 14)),
+    assert [(p["no"], p["url"][-4:], p["title"], p["pinned"], p["label"], p["list_date"]) for p in posts] == [
+        ("696", "/696", "고정 안내", True, None, date(2026, 10, 7)),
+        ("694", "/694", "일반 안내", False, "모집", date(2026, 9, 16)),
+        ("693", "/693", "다른 안내", False, None, date(2026, 9, 14)),
     ]
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
 
 
 @pytest.mark.parametrize("page", [L5_PAGE, L6_PAGE])
