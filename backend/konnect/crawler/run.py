@@ -9,7 +9,6 @@ import argparse
 import json
 import os
 import sys
-import time
 import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,12 +17,14 @@ from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
 
+if os.name == "nt":
+    import msvcrt  # 개발 PC와 서버(Windows)
+else:
+    import fcntl  # CI(Linux)
+
 FIRST_DAYS = 60  # 첫 수집 범위(4-4절)
 # 실행 시간 상한. 하루 4번(7·12·17·22시) 중 가장 짧은 간격이 5시간이다. 평소 실행은 요청 500건 상한이라 30분 안팎이다.
 MAX_SECONDS = 2 * 3600
-# 이보다 오래된 잠금 파일은 끝나지 못한 실행(강제 종료, 전원 꺼짐)이 남긴 것으로 본다. 상한을 넘겨 도는 실행은 없다.
-# ponytail: 요청 하나가 1시간 넘게 걸리면 두 실행이 겹칠 수 있다. 그런 일이 생기면 OS 파일 잠금으로 바꾼다.
-STALE_LOCK = MAX_SECONDS + 3600
 
 
 def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
@@ -48,28 +49,16 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         return 1
 
     started = now()
-    log = {"started_at": started.isoformat(timespec="seconds"), "status": None, "reason": None, "notes": []}
-    lock = data_dir / "state" / "run.lock"
-    if lock.exists() and time.time() - lock.stat().st_mtime < STALE_LOCK:
-        log.update(status="locked", reason=f"앞 실행이 아직 돌고 있다(잠금 파일 {lock})")
-    else:
-        try:
-            lock.parent.mkdir(parents=True, exist_ok=True)
-            if lock.exists():
-                lock.unlink()
-                log["notes"].append("끝나지 못한 앞 실행의 잠금 파일을 지웠다")
-            # state에 쓸 수 있는지도 여기서 본다. 못 쓰면 429 같은 멈춤이 다음 실행에 남지 않는다.
-            lock.open("x").close()
-        except OSError as e:
-            log.update(status="stopped", reason=f"state 폴더에 쓰지 못한다: {e}")
-        else:
+    # 칸 이름은 적재 때 넣을 crawl_runs 표(8절)를 따른다. status는 ok(정상)·stopped(멈춤)·failed(실패)다.
+    log = {"started_at": started.isoformat(timespec="seconds"), "status": "stopped", "reason": None}
+    lock, log["reason"] = _lock(data_dir / "state" / "run.lock")
+    if lock:
+        with lock:  # 닫으면 잠금이 풀린다.
             try:
                 _collect(log, [boards[k] for k in keys], data_dir, contact, now, fetch_options)
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
                 log.update(status="failed", reason="뜻밖의 오류\n" + traceback.format_exc())
-            finally:
-                lock.unlink(missing_ok=True)
-    log["ended_at"] = now().isoformat(timespec="seconds")
+    log["finished_at"] = now().isoformat(timespec="seconds")
 
     path = data_dir / "logs" / f"{started:%Y%m%d-%H%M%S}.json"
     try:
@@ -78,31 +67,57 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     except OSError as e:
         path = None
         print(f"실행 기록을 쓰지 못했다: {e}")
-    results = log.get("boards", [])
-    print(f"수집 {log['status']}: 새 글 {sum(b['new'] for b in results)}건, 요청 {log.get('requests', 0)}건, 기록 {path}")
-    errors = [f"{b['key']}: {b['error']}" for b in results if b["error"]]
-    for why in [log["reason"], *errors, *log.get("skipped_hosts", {}).values()]:
+    results = log.get("boards")
+    new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
+    print(
+        f"수집 {log['status']}: 새 글 {new}, 요청 {log.get('requests', 0)}건, "
+        f"요청하지 않은 주소 {len(log.get('refused', []))}건, 기록 {path}"
+    )
+    errors = [f"{b['key']}: {b['error']}" for b in results or [] if b["error"]]
+    stops = [f"멈춘 호스트: {name}" for name in log.get("stop_403", [])]
+    for why in [log["reason"], *errors, *log.get("skipped_hosts", {}).values(), *stops]:
         if why:
             print(why)
     return 0 if log["status"] == "ok" and path else 1
 
 
+def _lock(path):
+    """(잠근 파일, None) 또는 (None, 이유). 파일을 닫으면 잠금이 풀린다.
+
+    운영체제의 파일 잠금이라 강제 종료나 전원 꺼짐으로 실행이 끝나도 남지 않는다. 그래서 파일은 지우지 않는다.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # state에 쓸 수 있는지도 여기서 본다. 못 쓰면 429 같은 멈춤이 다음 실행에 남지 않는다.
+        f = path.open("a")
+    except OSError as e:
+        return None, f"state 폴더에 쓰지 못한다: {e}"
+    try:
+        if os.name == "nt":
+            f.seek(0)  # 모든 실행이 같은 첫 바이트를 잠그게 한다(파일 끝을 넘어도 잠글 수 있다).
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None, f"앞 실행이 아직 돌고 있다(잠금 파일 {path})"
+    return f, None
+
+
 def _collect(log, boards, data_dir, contact, now, fetch_options):
     # 한 실행에 Fetcher는 하나다. 간격·요청 수·403 호스트 수가 Fetcher 안에 있다.
     fetcher = Fetcher(contact, data_dir / "state", today=lambda: now().date(), max_seconds=MAX_SECONDS, **fetch_options)
-    with fetcher.client:
-        # ponytail: 시작일을 실행마다 '오늘에서 60일 전'으로 둔다. `--first`가 state에 시작일을 적으면 그것을 읽는다.
-        results, reason = collect(boards, fetcher, data_dir, (now() - timedelta(days=FIRST_DAYS)).date(), now=now)
-    # 이동한 다른 호스트의 403·TLS 실패는 게시판 error가 아니라 notes에만 남으므로 fetcher.skipped로도 실패를 본다.
-    failed = fetcher.skipped or any(r["error"] for r in results)
-    log.update(
-        status="stopped" if reason else "failed" if failed else "ok",
-        reason=reason,
-        boards=results,
-        requests=fetcher.count,
-        skipped_hosts=fetcher.skipped,
-        refused=fetcher.refused,
-    )
+    try:
+        with fetcher.client:
+            # ponytail: 시작일을 실행마다 '오늘에서 60일 전'으로 둔다. `--first`가 state에 시작일을 적으면 그것을 읽는다.
+            results, reason = collect(boards, fetcher, data_dir, (now() - timedelta(days=FIRST_DAYS)).date(), now=now)
+    finally:  # 뜻밖의 오류로 끝나도 요청 수와 건너뛴 호스트는 남긴다.
+        log.update(requests=fetcher.count, skipped_hosts=fetcher.skipped, refused=fetcher.refused)
+    # 이동한 다른 호스트의 403은 게시판 error가 아니라 notes에만 남는다. 이번 실행의 것은 fetcher.skipped로, 앞 실행이
+    # 남긴 것은 상태 파일로 실패를 알린다. 사람이 원인을 보고 파일을 지울 때까지 실행마다 알린다(4-2절).
+    stops = sorted(p.name for p in (data_dir / "state").glob("stop-403-*.txt"))
+    failed = fetcher.skipped or stops or any(r["error"] for r in results)
+    log.update(status="stopped" if reason else "failed" if failed else "ok", reason=reason, boards=results, stop_403=stops)
 
 
 if __name__ == "__main__":

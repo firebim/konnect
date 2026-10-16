@@ -1,7 +1,6 @@
 # 실행 진입점(collect 명세 2, 4-2, 9절) 시험. 학교 사이트에 요청하지 않고 가짜 응답과 임시 폴더를 쓴다.
 import json
 import os
-import time
 from datetime import datetime
 from pathlib import Path
 
@@ -44,11 +43,13 @@ def test_run_saves_raw_and_log(data):
     assert code == 0
     assert (data / "raw/www-notice-7/12427/detail.html").exists()
     assert log["status"] == "ok" and log["reason"] is None
-    assert log["started_at"] == log["ended_at"] == "2026-11-09T22:00:00+09:00"
+    assert log["started_at"] == log["finished_at"] == "2026-11-09T22:00:00+09:00"
     assert log["boards"] == [{"key": "www-notice-7", "new": 15, "notes": [], "error": None}]
     assert log["requests"] == len(site.sent) == 17  # robots.txt + 1쪽 + 상세 15
-    assert log["skipped_hosts"] == {} and log["refused"] == []
-    assert not (data / "state/run.lock").exists()
+    assert log["skipped_hosts"] == {} and log["refused"] == [] and log["stop_403"] == []
+    lock, _ = run._lock(data / "state/run.lock")  # 끝나면 잠금이 풀린다
+    assert lock
+    lock.close()
 
 
 def test_global_stop_returns_1_without_requests(data):
@@ -83,30 +84,61 @@ def test_redirected_403_fails_the_run(data):
     assert code == 1 and log["status"] == "failed"
     assert list(log["skipped_hosts"]) == ["other.kookmin.ac.kr"]
     assert log["boards"][0]["error"] is None
+    assert log["stop_403"] == ["stop-403-other.kookmin.ac.kr.txt"]
+
+    # 다음 실행에서는 그 호스트에 요청하지 않아 fetcher.skipped가 비지만, 상태 파일이 남아 있는 동안 실패로 알린다.
+    code, site, log = start("www-notice-7", {detail: moved})  # 같은 시각이라 같은 기록 파일을 덮어쓴다
+    assert code == 1 and log["status"] == "failed" and log["skipped_hosts"] == {}
+    assert log["stop_403"] == ["stop-403-other.kookmin.ac.kr.txt"]
 
 
-def test_locked_run_makes_no_requests_and_keeps_the_lock(data):
+def test_redirect_to_hostless_url_skips_only_that_post(data):
+    # 학교 서버가 상세를 mailto:로 보내도 실행 전체가 끝나지 않고 뒤 게시판도 수집한다.
+    detail = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/12427/view.do"
+    moved = httpx.Response(302, headers={"Location": "mailto:someone@kookmin.ac.kr"})
+    code, site, log = start("www-notice-7,biz-notice", {detail: moved})
+
+    www, biz = log["boards"]
+    assert www["new"] == 15 and www["error"] is None  # 12427은 meta.json만 남긴다
+    assert len(log["refused"]) == 1 and log["refused"][0].startswith("풀 수 없는 주소로 이동")
+    assert "https://biz.kookmin.ac.kr/community/notice/rss" in site.sent
+
+
+def test_unexpected_error_still_logs_requests_and_releases_lock(data, monkeypatch):
+    def broken(boards, fetcher, *args, **kwargs):
+        fetcher.get(SY_LIST)
+        raise RuntimeError("코드 실수")
+
+    monkeypatch.setattr(run, "collect", broken)
+
+    code, site, log = start("www-notice-7")
+
+    assert code == 1 and log["status"] == "failed" and "RuntimeError: 코드 실수" in log["reason"]
+    assert log["requests"] == 2 and "boards" not in log  # robots.txt + 1쪽
+    lock, _ = run._lock(data / "state/run.lock")
+    assert lock
+    lock.close()
+
+
+def test_locked_run_makes_no_requests(data):
+    held, _ = run._lock(data / "state/run.lock")  # 앞 실행이 잡고 있다
+    try:
+        code, site, log = start("www-notice-7")
+    finally:
+        held.close()
+
+    assert code == 1 and site.sent == []
+    assert log["status"] == "stopped" and "앞 실행이 아직 돌고 있다" in log["reason"]
+
+
+def test_lock_file_left_by_dead_run_does_not_block(data):
+    # 강제 종료·전원 꺼짐으로 끝난 실행의 파일이 남아 있어도 운영체제 잠금은 풀려 있다.
     (data / "state").mkdir()
     (data / "state/run.lock").touch()
 
     code, site, log = start("www-notice-7")
 
-    assert code == 1 and site.sent == []
-    assert log["status"] == "locked"
-    assert (data / "state/run.lock").exists()  # 앞 실행의 잠금은 지우지 않는다
-
-
-def test_stale_lock_is_taken_over(data):
-    (data / "state").mkdir()
-    lock = data / "state/run.lock"
-    lock.touch()
-    old = time.time() - run.STALE_LOCK - 60
-    os.utime(lock, (old, old))
-
-    code, site, log = start("www-notice-7")
-
-    assert code == 0 and log["notes"] == ["끝나지 못한 앞 실행의 잠금 파일을 지웠다"]
-    assert not lock.exists()
+    assert code == 0 and log["status"] == "ok"
 
 
 @pytest.mark.parametrize("boards", ["no-such-board", "www-notice-7,www-notice-4"])

@@ -127,7 +127,12 @@ class Fetcher:
             elif origin != robots_for and url.path != "/robots.txt":
                 # robots.txt는 언제나 받아도 되지만(RFC 9309 2.2.2) 다른 출처의 다른 주소는 그 출처의 검사가 필요하다.
                 return self._refuse(url, "robots.txt가 다른 출처의 다른 주소로 이동")
-            r = self._send(url)
+            try:
+                r = self._send(url)
+            except httpx.InvalidURL as e:
+                # Location이 mailto:·javascript:처럼 호스트가 없는 주소면 httpx가 다음 주소를 만들다 낸다. HTTPError가
+                # 아니라서 부르는 쪽이 잡지 못하고 실행 전체가 끝난다. 차단 안내 검사는 그 전에 _check_warning이 했다.
+                return self._refuse(url, f"풀 수 없는 주소로 이동({e})")
             if not r.has_redirect_location:
                 return r
             url = r.next_request.url  # httpx가 Location을 현재 주소 기준으로 풀어 둔 것

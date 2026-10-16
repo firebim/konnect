@@ -197,6 +197,19 @@ def test_refused_urls_are_recorded_with_reason_but_not_credentials():
     ]
 
 
+@pytest.mark.parametrize("path", ["/notice", "/robots.txt"])
+def test_redirect_to_hostless_url_is_refused_not_raised(path):
+    def handler(request):
+        if request.url.path == path:
+            return httpx.Response(302, headers={"Location": "mailto:someone@a.example"})
+        return httpx.Response(200, text="")
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/notice") is None  # robots.txt가 이렇게 이동하면 그 출처는 막힌 것으로 본다
+    assert f.refused[0].startswith("풀 수 없는 주소로 이동")
+
+
 def test_stops_at_run_time_limit():
     sent = []
 
