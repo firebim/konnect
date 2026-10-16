@@ -42,12 +42,12 @@ boards:
   - {key: auto-notice, name: 자동차대 알림마당, site: auto.kookmin.ac.kr, engine: boardv2, template: E, list_url: "https://auto.kookmin.ac.kr/board/notice/", enabled: true}
   - {key: auto-jobs, name: 자동차대 취업, site: auto.kookmin.ac.kr, engine: boardv2, template: E, list_url: "https://auto.kookmin.ac.kr/board/jobs/", enabled: true}  # 같은 사이트
   - {key: dormitory-notice, name: 생활관 공지, site: dormitory.kookmin.ac.kr, engine: boardv2, template: C, list_url: "https://dormitory.kookmin.ac.kr/notice/notice/", enabled: true}
-  - {key: cieek-notice, name: 공학교육혁신센터, site: cieek.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://cieek.kookmin.ac.kr/community/notice/", enabled: true}
+  - {key: cieek-notice, name: 공학교육혁신센터, site: cieek.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://cieek.kookmin.ac.kr/community/notice/", enabled: true}
   - {key: startup-notice, name: 창업교육센터, site: startup.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://startup.kookmin.ac.kr/board/notice/", enabled: true}
-  - {key: innovation-notice, name: 대학혁신추진단, site: innovation.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://innovation.kookmin.ac.kr/board/notice/", enabled: true}
+  - {key: innovation-notice, name: 대학혁신추진단, site: innovation.kookmin.ac.kr, engine: boardv2, template: A, list_url: "https://innovation.kookmin.ac.kr/board/notice/", enabled: true}
   - {key: art-notice, name: 예술대, site: art.kookmin.ac.kr, engine: boardv2, template: D, list_url: "https://art.kookmin.ac.kr/community/notice/", enabled: true}
   - {key: cst-notice, name: 과학기술대, site: cst.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://cst.kookmin.ac.kr/community/notice/", enabled: true}
-  - {key: culture-notice, name: 교양대, site: culture.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://culture.kookmin.ac.kr/community/notice/", enabled: true}
+  - {key: culture-notice, name: 교양대, site: culture.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://culture.kookmin.ac.kr/community/notice/", enabled: true}
   - {key: archi-notice, name: 건축대, site: archi.kookmin.ac.kr, engine: boardv2, template: F, list_url: "https://archi.kookmin.ac.kr/life/notice/", enabled: true}
   - {key: teaching-notice, name: 교직과정부, site: teaching.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://teaching.kookmin.ac.kr/introduce/notice/", enabled: true}
   - {key: design-sangsang-notice, name: 조형대 상상공방 공지, site: design.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://design.kookmin.ac.kr/sangsang/notice/", enabled: true}

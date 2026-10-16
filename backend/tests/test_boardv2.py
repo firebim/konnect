@@ -1,0 +1,376 @@
+# board-v2 RSS·목록 L1~L7형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from konnect.crawler.engines.boardv2 import parse_list, parse_rss
+from konnect.crawler.fetch import KST
+
+FIXTURES = Path(__file__).parent / "fixtures" / "board-v2"
+RSS_URL = "https://innovation.kookmin.ac.kr/board/notice/rss"
+LIST_URL = "https://biz.kookmin.ac.kr/community/notice/"
+
+
+def test_rss_innovation():
+    posts = parse_rss((FIXTURES / "rss-innovation.xml").read_bytes(), RSS_URL)
+    assert len(posts) == 18
+    assert posts[0] == {
+        "no": "18",
+        "url": "https://innovation.kookmin.ac.kr/board/notice/18",
+        "title": "2022 국민대학교 대학혁신지원사업 성과 페스타 동영상 게재 안내",
+        "posted": datetime(2023, 5, 15, 14, 24, 7, tzinfo=KST),
+    }
+    assert posts[-1]["no"] == "1"
+    assert posts[-1]["title"] == "2020 대학혁신지원사업 총괄협의회 서포터즈 모집 공고"
+    assert posts[-1]["posted"] == datetime(2020, 6, 30, 17, 31, 37, tzinfo=KST)
+    assert "홍길동" not in str(posts)  # <author>는 읽지 않는다(6-2절).
+
+
+def _item(link="7", pub="Mon, 15 May 2023 05:24:07 +0000", desc=""):
+    return (
+        f"<item><title>글</title><link>{link}</link><description>{desc}</description>"
+        f"<author>홍길동</author><pubDate>{pub}</pubDate></item>"
+    )
+
+
+def _rss(items=None, head='<?xml version="1.0" encoding="UTF-8"?>', doctype="", **item):
+    return f'{head}{doctype}<rss version="2.0"><channel>{items or _item(**item)}</channel></rss>'.encode()
+
+
+def test_rss_pubdate_to_kst():
+    posted = parse_rss(_rss(), RSS_URL)[0]["posted"]
+    assert posted == datetime(2023, 5, 15, 14, 24, 7, tzinfo=KST)
+    assert posted.utcoffset() == KST.utcoffset(None)  # 같은 순간이 아니라 한국 시각으로 바꿨는지 본다.
+
+
+def test_rss_with_control_char_reads_all_items():
+    # 한글 문서에서 붙여 넣은 제어 글자(XML 1.0이 받지 않음)가 글 하나에 있어도 RSS 전체를 읽는다.
+    posts = parse_rss(_rss(_item(link="8", desc="붙여 넣은" + chr(0x0B) + "글") + _item(link="7")), RSS_URL)
+    assert [p["no"] for p in posts] == ["8", "7"]
+    # 지우지 않고 공백으로 바꾼다. 지우면 글번호 '1', '2'가 다른 글 12가 된다.
+    with pytest.raises(ValueError, match="글 주소"):
+        parse_rss(_rss(link="1" + chr(0x0B) + "2"), RSS_URL)
+
+
+def test_rss_needs_bytes():
+    # 글자로 풀어 넘기면 XML 선언의 인코딩을 못 따른다. 부르는 코드의 실수라서 ValueError가 아니다.
+    with pytest.raises(TypeError, match="bytes"):
+        parse_rss(_rss().decode(), RSS_URL)
+
+
+# 엔티티 폭탄(billion laughs): 10단계로 펼치면 10의 10제곱 글자가 된다.
+BOMB = "".join(['<!ENTITY e0 "0123456789">', *(f'<!ENTITY e{i} "{f"&e{i - 1};" * 10}">' for i in range(1, 10))])
+
+
+@pytest.mark.parametrize(
+    "xml, reason",
+    [
+        (b"<rss><channel>", "XML"),
+        (_rss(head='<?xml version="1.0" encoding="x-bogus"?>'), "XML"),  # 모르는 인코딩 이름
+        (_rss(doctype=f"<!DOCTYPE rss [{BOMB}]>", link="&e9;"), "XML"),
+        (_rss(doctype='<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///C:/Windows/win.ini">]>', link="&x;"), "XML"),
+        (b'<rss version="2.0"><channel></channel></rss>', "글이 없다"),
+        (_rss(link="https://evil.example/board/notice/7"), "글 주소"),
+        (_rss(link="https://innovation.kookmin.ac.kr@evil.example/board/notice/7"), "글 주소"),
+        (_rss(link="https://innovation.kookmin.ac.kr:443/board/notice/7"), "글 주소"),
+        (_rss(link="http://innovation.kookmin.ac.kr/board/notice/7"), "글 주소"),
+        (_rss(link="../other/7"), "글 주소"),  # 다른 게시판
+        (_rss(link="07"), "글 주소"),  # 같은 글이 폴더 둘이 된다.
+        (_rss(link="1000000000"), "글 주소"),  # 10자리. 폴더 이름과 DB 정수 칸이 된다.
+        (_rss(link=""), "글 주소"),
+        (_rss(pub=""), "pubDate"),
+        (_rss(pub="Mon, 15 May 2023 14:24:07 -0000"), "pubDate"),  # 시간대를 모른다.
+        (_rss(pub="Mon, 32 May 2023 14:24:07 +0900"), "pubDate"),
+        (_rss(pub="Fri, 31 Dec 9999 23:59:59 -1200"), "pubDate"),  # 한국 시간으로 바꾸면 9999년을 넘는다.
+    ],
+)
+def test_rss_raises_when_items_are_wrong(xml, reason):
+    # 글을 건너뛰면 그 글이 조용히 빠지므로 오류를 낸다. 엔티티는 펼치거나 파일을 읽지 않고 오류를 낸다.
+    with pytest.raises(ValueError, match=reason):
+        parse_rss(xml, RSS_URL)
+
+
+def test_list_l1_biz():
+    posts = parse_list((FIXTURES / "list-L1-biz.html").read_text(encoding="utf-8"), LIST_URL)
+    assert len(posts) == 39
+    assert sum(p["pinned"] for p in posts) == 29
+    assert posts[0] == {
+        "no": "5792",
+        "url": LIST_URL + "5792",
+        "title": "2026학년도 2학기 구학적 유지 신청 안내(재무금융전공/회계학전공/경영정…",  # 목록 제목은 잘려 있다.
+        "pinned": True,
+        "label": None,
+        "list_date": date(2026, 10, 6),
+    }
+    # 첫 일반글. 라벨은 제목에서 빼서 따로 둔다.
+    assert posts[29] == {
+        "no": "5801",
+        "url": LIST_URL + "5801",
+        "title": "한국디자인진흥원 직원(기능직, 공무직, 기간제) 공개·제한 채용(10/16)",
+        "pinned": False,
+        "label": "취업",
+        "list_date": date(2026, 10, 7),
+    }
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
+
+
+def _brief(post):
+    return post["no"], post["title"], post["pinned"], post["list_date"]
+
+
+@pytest.mark.parametrize(
+    "name, list_url, total, pinned, first, first_normal",
+    [
+        (  # L2 표. 날짜가 두 자리 연도(26.10.06)다.
+            "list-L2-cst.html", "https://cst.kookmin.ac.kr/community/notice/", 19, 9,
+            ("602", "2026학년도 2학기 연구윤리 및 생명윤리(IRB) 교육 안내", True, date(2026, 10, 6)),
+            ("594", "서울워터 잡페어(물산업 일자리 박람회) 개최 안내", False, date(2026, 9, 11)),
+        ),
+        (  # L3. 제목 앞 '[평생교육고도화]'는 <b> 라벨이 아니라 제목 글자다.
+            "list-L3-gds.html", "https://gds.kookmin.ac.kr/information/notice/", 25, 15,
+            ("4335", "2027학년도 전기 일반대학원 신입생 모집 안내", True, date(2026, 10, 1)),
+            (
+                "4337",
+                "[평생교육고도화] 2차년도 서울 앵커 「생성형 AI 기반 직무 기초 콘텐츠 활용 과정」 강의 프로그램 홍보",
+                False,
+                date(2026, 10, 7),
+            ),
+        ),
+        (  # L4. 원문이 '<SAKU + G-SAKU 2026 Fall Semester Lecture:3>'를 이스케이프하지 않아 태그로 읽힌다(브라우저도 같다).
+            "list-L4-archi.html", "https://archi.kookmin.ac.kr/life/notice/", 20, 10,
+            ("89", "국민대 홍길동 교수 공동연구진, 美 토목학회(ASCE) 최우수 논문상 수상AI 기반 건설 프로젝트 역할 자동 분류 모델 개발",
+             True, date(2026, 10, 7)),
+            ("84", "의존학교", False, date(2026, 9, 10)),
+        ),
+        (  # L5. 고정공지는 옆 상자에만 있다.
+            "list-L5-auto.html", "https://auto.kookmin.ac.kr/board/notice/", 20, 10,
+            ("3065", "[10.12. ~ 10.16. 17:00] (재) 명문 해외연수 프로그램 참가자 모집 안내", True, date(2026, 9, 29)),
+            ("3071", "[LG사이언스파크] 디스커버리투어_저학년 특집 신청자 모집(~10/16 14시)", False, date(2026, 10, 7)),
+        ),
+        (  # L6. 고정공지는 <aside>에만 있다.
+            "list-L6-design.html", "https://design.kookmin.ac.kr/sangsang/notice/", 15, 5,
+            ("44", "상상공방 운영 시간표 안내(26.8.18-26.12.18) 및 사용 예약", True, date(2026, 8, 13)),
+            ("46", "상상공방 안전교육 일정 안내 및 예약(2026년 10월)", False, date(2026, 9, 28)),
+        ),
+    ],
+)
+def test_list_l2_to_l6(name, list_url, total, pinned, first, first_normal):
+    posts = parse_list((FIXTURES / name).read_text(encoding="utf-8"), list_url)
+    assert len(posts) == total
+    assert sum(p["pinned"] for p in posts) == pinned
+    assert all(p["pinned"] for p in posts[:pinned])  # 고정글이 앞에 모여 있다.
+    assert (_brief(posts[0]), _brief(posts[pinned])) == (first, first_normal)
+    assert all(p["url"] == list_url + p["no"] and p["label"] is None for p in posts)
+
+
+# 고정 상자의 7번 글이 본문 목록에도 있는 L5·L6 페이지
+L5_PAGE = (
+    '<div class="aside-list-type01 list-r"><ul><li class="aside-list">'
+    '<a href="7"><span>2026.10.01</span><strong>고정</strong></a></li></ul></div>'
+    '<div class="list-type01 list-l"><ul>'
+    '<li><a href="7"><span class="list01-date">2026.10.01</span><strong class="list01-tit">고정</strong></a></li>'
+    '<li><a href="8"><span class="list01-date">2026.10.02</span><strong class="list01-tit">일반</strong></a></li>'
+    "</ul></div>"
+)
+L6_PAGE = (
+    '<aside><div class="slider-notice"><div class="swiper-slide">'
+    '<a href="./7"><p>고정</p><span class="date">2026-10-01</span></a></div></div></aside>'
+    '<ul class="article-list">'
+    '<li><a href="./7"><strong class="title">고정</strong><div class="info"><span>No. 7</span><span>2026-10-01</span></div></a></li>'
+    '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
+    "</ul>"
+)
+
+
+def test_list_l7_dormitory_fixture():
+    # 실제 생활관 목록 1쪽. 고정 행 2개(696, 695)가 앞에 있고 일반 10개(694~685)가 이어진다. 날짜는 모든 행에 있다.
+    url = "https://dormitory.kookmin.ac.kr/notice/notice/"
+    posts = parse_list((FIXTURES / "list-L7-dormitory.html").read_text(encoding="utf-8"), url)
+    assert [p["no"] for p in posts] == [str(n) for n in range(696, 684, -1)]
+    assert [p["pinned"] for p in posts] == [True, True] + [False] * 10
+    assert (posts[0]["list_date"], posts[1]["list_date"], posts[-1]["list_date"]) == (
+        date(2026, 10, 7), date(2026, 10, 6), date(2026, 8, 13),
+    )
+    assert (posts[2]["title"], posts[2]["label"]) == ("2026-2학기 생활관 충원모집(3차) 안내", "모집")
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
+
+
+# 생활관 목록. L1처럼 div.list-tbody 안이지만 행이 ul 하나에 li로 감싸여 있다(고정 행은 li.list-fixed).
+DORMITORY_PAGE = (
+    '<div class="list-tbody"><ul>'
+    '<li class="list-fixed"><ul class="after-type"><li class="number">공지</li>'
+    '<li class="subject "><a href="./696"> 고정 안내 </a></li><li class="name">홍길동</li>'
+    '<li class="date">2026-10-07</li></ul></li>'
+    '<li class=""><ul class="after-type"><li class="number">694</li>'
+    '<li class="subject "><a href="./694"><b>[모집]</b>일반 안내</a></li><li class="date">2026-09-16</li></ul></li>'
+    '<li class=""><ul class="after-type"><li class="number">693</li>'
+    '<li class="subject "><a href="./693">다른 안내</a></li><li class="date">2026-09-14</li></ul></li>'
+    "</ul></div>"
+)
+
+
+def test_list_dormitory_reads_every_row():
+    posts = parse_list(DORMITORY_PAGE, "https://dormitory.kookmin.ac.kr/notice/notice/")
+    assert [(p["no"], p["url"][-4:], p["title"], p["pinned"], p["label"], p["list_date"]) for p in posts] == [
+        ("696", "/696", "고정 안내", True, None, date(2026, 10, 7)),
+        ("694", "/694", "일반 안내", False, "모집", date(2026, 9, 16)),
+        ("693", "/693", "다른 안내", False, None, date(2026, 9, 14)),
+    ]
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
+
+
+def test_list_l7_renamed_inner_class_raises_instead_of_reading_one_post():
+    # 안쪽 클래스가 바뀌어 L7로 알아보지 못해도, L1이 행을 감싼 ul 전체를 글 한 개로 읽지 않고 오류를 낸다.
+    page = DORMITORY_PAGE.replace("after-type", "renamed")
+    with pytest.raises(ValueError, match="글 행을 찾지 못했다"):
+        parse_list(page, "https://dormitory.kookmin.ac.kr/notice/notice/")
+
+
+def test_list_l7_row_without_date_raises():
+    page = DORMITORY_PAGE.replace('<li class="date">2026-09-16</li>', "")
+    with pytest.raises(ValueError, match="날짜 칸이 없는 행"):
+        parse_list(page, "https://dormitory.kookmin.ac.kr/notice/notice/")
+
+
+@pytest.mark.parametrize("page", [L5_PAGE, L6_PAGE])
+def test_list_pinned_box_and_body_same_post_once(page):
+    # L5·L6은 고정 상자와 본문 목록이 따로라 같은 글이 두 번 나올 수 있다. 고정글로 한 번만 센다.
+    posts = parse_list(page, LIST_URL)
+    assert [(p["no"], p["pinned"], p["list_date"]) for p in posts] == [
+        ("7", True, date(2026, 10, 1)),
+        ("8", False, date(2026, 10, 2)),
+    ]
+
+
+def test_list_l6_other_aside_is_not_pinned():
+    # L6 고정 상자는 'Notice' 슬라이더(.slider-notice)다. 다른 <aside> 슬라이드의 글을 고정글로 보면 시작일 전 글까지 받는다.
+    other = '<aside><div class="slider-latest"><div class="swiper-slide"><a href="./8"><p>일반</p></a></div></div></aside>'
+    assert [(p["no"], p["pinned"]) for p in parse_list(other + L6_PAGE, LIST_URL)] == [("7", True), ("8", False)]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [L5_PAGE.replace("list-type01 list-l", "list-type02 list-l"), L6_PAGE.replace("article-list", "article-list2")],
+)
+def test_list_pinned_box_without_body_raises(page):
+    # 고정 상자만 맞고 본문 목록이 없으면 본문 칸이 바뀐 것이다. 고정글만 돌려주면 일반글이 조용히 빠진다.
+    with pytest.raises(ValueError, match="글 행"):
+        parse_list(page, LIST_URL)
+
+
+# L2 표 한 줄. 칸은 번호, 제목, 그 뒤 칸들(cst는 글쓴이, 작성일, 조회수)이다.
+L2 = '<table><tbody><tr{}><td>7</td><td class="subject">{}</td>{}</tr></tbody></table>'
+
+
+def test_list_l2_row():
+    # ee 등 다른 L2 게시판은 고정 행을 tr.notice로 표시한다. 글쓴이 칸에는 실명이 있어 읽지 않는다(6-2절).
+    # 제목은 링크 <a>에서 읽는다. 앞에 다른 <a>가 있어도 섞이지 않는다.
+    cells = '<td>홍길동</td><td>26.10.06</td><td>12</td>'
+    page = L2.format(' class="notice"', '<a name="top">아이콘</a><a href="./7"><b>[취업]</b> 글</a>', cells)
+    page += '<table><tbody><tr><td>달력</td></tr></tbody></table>'  # 제목 칸이 없는 다른 표는 글 행이 아니다.
+    assert parse_list(page, LIST_URL) == [
+        {"no": "7", "url": LIST_URL + "7", "title": "글", "pinned": True, "label": "취업", "list_date": date(2026, 10, 6)}
+    ]
+
+
+def test_list_l2_inside_outer_table():
+    # 목록 표를 바깥 표가 감싸도 바깥 행을 글 행으로 보지 않는다. 보면 안쪽 고정 행 때문에 7번이 고정글이 된다.
+    rows = L2.format("", '<a href="./7">글</a>', "<td>-</td><td>26.10.06</td>").removesuffix("</tbody></table>")
+    rows += '<tr class="notice"><td>6</td><td class="subject"><a href="./6">고정</a></td><td>-</td><td>26.10.05</td></tr>'
+    page = f"<table><tbody><tr><td>{rows}</tbody></table></td></tr></tbody></table>"
+    assert [(p["no"], p["pinned"]) for p in parse_list(page, LIST_URL)] == [("7", False), ("6", True)]
+
+
+def test_list_l2_date_ignores_table_inside_title_cell():
+    # 날짜는 행 자신의 넷째 칸이다. 제목 칸 안 표의 넷째 칸(26.10.01)을 읽으면 날짜가 조용히 틀린다.
+    title = '<a href="./7">글</a><table><tr><td>a</td><td>b</td><td>c</td><td>26.10.01</td></tr></table>'
+    page = L2.format("", title, "<td>-</td><td>26.10.06</td>")
+    assert parse_list(page, LIST_URL)[0]["list_date"] == date(2026, 10, 6)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td>"),  # 번호·제목·작성일 3칸뿐인 표
+        L5_PAGE.replace("<span>2026.10.01</span>", ""),  # 고정 상자 행에 날짜가 없다.
+        L6_PAGE.replace("<span>No. 8</span>", ""),  # 날짜 자리(둘째 span)가 없다.
+    ],
+)
+def test_list_without_date_cell_raises_except_l1(page):
+    # 날짜를 비워도 되는 것은 날짜 칸이 주석 처리된 교양대(L1)뿐이다. 칸 위치가 바뀐 것을 조용히 넘기지 않는다.
+    with pytest.raises(ValueError, match="날짜"):
+        parse_list(page, LIST_URL)
+
+
+def test_list_l2_empty_page_has_no_rows():
+    # 끝 쪽 다음 쪽의 '게시물이 없습니다' 행은 글 행이 아니다(7번의 '글 행 없는 쪽은 목록 끝').
+    page = '<table><tbody><tr><td colspan="5">등록된 게시물이 없습니다</td></tr></tbody></table>'
+    with pytest.raises(ValueError, match="글 행을 찾지 못했다"):
+        parse_list(page, LIST_URL)
+
+
+def _l1(rows):
+    return f'<div class="list-tbody">{rows}</div>'
+
+
+ROW = '<ul><li class="number"><strong>7</strong></li><li class="subject"><a href="./7">{}</a></li>{}</ul>'
+
+
+@pytest.mark.parametrize(
+    "date_cell",
+    [
+        '<!-- <li class="date">2026-10-06</li> -->',  # 교양대는 날짜 칸이 주석 처리돼 있다. 게시일은 RSS로 본다.
+        '<li class="date"> </li>',
+    ],
+)
+def test_list_without_date(date_cell):
+    page = _l1(ROW.format("<b>[학사]</b>글", date_cell))
+    post = parse_list(page, LIST_URL)[0]
+    assert post == {"no": "7", "url": LIST_URL + "7", "title": "글", "pinned": False, "label": "학사", "list_date": None}
+
+
+def test_list_page_2_link_and_label_spaces():
+    # 2쪽 이상 링크에 쿼리가 붙어도 같은 글 주소가 된다. 라벨 괄호 안 공백은 뗀다.
+    page = _l1(ROW.format("<b>[ 학사 ]</b> 글", "").replace("./7", "./7?&pn=1#top"))
+    post = parse_list(page, LIST_URL + "?&pn=1")[0]
+    assert (post["url"], post["title"], post["label"]) == (LIST_URL + "7", "글", "학사")
+
+
+@pytest.mark.parametrize(
+    "rows, reason",
+    [
+        ("", "글 행"),
+        ('<ul><li class="subject">게시물이 없습니다</li></ul>', "링크 없는 행"),
+        (ROW.format("글", "").replace("./7", "https://evil.example/community/notice/7"), "글 주소"),
+        (ROW.format("글", "").replace("./7", "javascript:go(7)"), "글 주소"),
+        (ROW.format("글", "").replace("./7", "./?pn=7"), "글 주소"),
+        (ROW.format("글", '<li class="date">10.06</li>'), "날짜"),  # 날짜 모양이 바뀌면 조용히 비우지 않는다.
+        (ROW.format("글", '<li class="date">2026-10.06</li>'), "날짜"),  # 구분 글자가 섞임
+        (ROW.format("글", '<li class="date">2026-02-30</li>'), "날짜"),
+        (ROW.format("글", "").replace("./7", "./\N{FULLWIDTH DIGIT SEVEN}"), "글 주소"),  # 글번호는 폴더 이름이 된다.
+    ],
+)
+def test_list_raises_when_rows_are_wrong(rows, reason):
+    with pytest.raises(ValueError, match=reason):
+        parse_list(_l1(rows), LIST_URL)
+
+
+def test_list_url_must_end_with_slash():
+    # '/'가 없으면 기준 폴더가 한 단계 위로 올라가 다른 게시판의 숫자 주소까지 글로 받는다.
+    with pytest.raises(ValueError, match="'/'로 끝나야"):
+        parse_list(_l1(ROW.format("글", "")), LIST_URL.rstrip("/"))
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _l1(ROW.format("글", '<li class="date">홍길동</li>')),
+        L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td><td>홍길동</td>"),  # 글쓴이 칸이 넷째로 밀림
+    ],
+)
+def test_list_date_error_hides_cell_text(page):
+    # 칸이 밀려 날짜 자리에 담당자 이름이 와도 오류 메시지(실행 기록에 남는다)에는 넣지 않는다(6-2절).
+    with pytest.raises(ValueError, match="날짜") as e:
+        parse_list(page, LIST_URL)
+    assert "홍길동" not in str(e.value)
