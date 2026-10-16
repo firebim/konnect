@@ -174,7 +174,8 @@ L5_PAGE = (
     "</ul></div>"
 )
 L6_PAGE = (
-    '<aside><div class="swiper-slide"><a href="./7"><p>고정</p><span class="date">2026-10-01</span></a></div></aside>'
+    '<aside><div class="slider-notice"><div class="swiper-slide">'
+    '<a href="./7"><p>고정</p><span class="date">2026-10-01</span></a></div></div></aside>'
     '<ul class="article-list">'
     '<li><a href="./7"><strong class="title">고정</strong><div class="info"><span>No. 7</span><span>2026-10-01</span></div></a></li>'
     '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
@@ -190,6 +191,12 @@ def test_list_pinned_box_and_body_same_post_once(page):
         ("7", True, date(2026, 10, 1)),
         ("8", False, date(2026, 10, 2)),
     ]
+
+
+def test_list_l6_other_aside_is_not_pinned():
+    # L6 고정 상자는 'Notice' 슬라이더(.slider-notice)다. 다른 <aside> 슬라이드의 글을 고정글로 보면 시작일 전 글까지 받는다.
+    other = '<aside><div class="slider-latest"><div class="swiper-slide"><a href="./8"><p>일반</p></a></div></div></aside>'
+    assert [(p["no"], p["pinned"]) for p in parse_list(other + L6_PAGE, LIST_URL)] == [("7", True), ("8", False)]
 
 
 @pytest.mark.parametrize(
@@ -223,6 +230,13 @@ def test_list_l2_inside_outer_table():
     rows += '<tr class="notice"><td>6</td><td class="subject"><a href="./6">고정</a></td><td>-</td><td>26.10.05</td></tr>'
     page = f"<table><tbody><tr><td>{rows}</tbody></table></td></tr></tbody></table>"
     assert [(p["no"], p["pinned"]) for p in parse_list(page, LIST_URL)] == [("7", False), ("6", True)]
+
+
+def test_list_l2_date_ignores_table_inside_title_cell():
+    # 날짜는 행 자신의 넷째 칸이다. 제목 칸 안 표의 넷째 칸(26.10.01)을 읽으면 날짜가 조용히 틀린다.
+    title = '<a href="./7">글</a><table><tr><td>a</td><td>b</td><td>c</td><td>26.10.01</td></tr></table>'
+    page = L2.format("", title, "<td>-</td><td>26.10.06</td>")
+    assert parse_list(page, LIST_URL)[0]["list_date"] == date(2026, 10, 6)
 
 
 @pytest.mark.parametrize(

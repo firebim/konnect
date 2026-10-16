@@ -56,7 +56,7 @@ LAYOUTS = [
         Box(".list-type01.list-l > ul > li", "a[href]", "strong.list01-tit", "span.list01-date", False),
     ],
     [  # L6
-        Box("aside .swiper-slide > a[href]", None, "p", "span.date", True),
+        Box("aside .slider-notice .swiper-slide > a[href]", None, "p", "span.date", True),  # 다른 <aside> 슬라이드는 고정글이 아니다.
         Box("ul.article-list > li", "a[href]", "strong.title", "div.info > span:nth-of-type(2)", False),
     ],
     [  # L2. 날짜는 cst 기준 넷째 칸(작성일)이고, 칸이 밀리거나 모자라면 날짜 오류가 난다.
@@ -66,7 +66,7 @@ LAYOUTS = [
             "table tbody tr:has(> td.subject)",
             "td.subject a[href]",
             "td.subject a[href]",
-            "td:nth-of-type(4)",
+            ":scope > td:nth-of-type(4)",  # 제목 칸 안에 표가 있어도 행 자신의 칸만 본다.
             "tr.notice, td.notice-line",
         )
     ],
