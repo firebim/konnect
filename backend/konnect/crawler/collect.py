@@ -45,7 +45,7 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max
     """
     results = []
     try:
-        _check_data_dir(data_dir)
+        check_data_dir(data_dir)
         for board in boards:
             if not board["enabled"]:
                 continue  # run이 거르지만 다른 곳(Airflow 실습)에서 불러도 끈 게시판에는 요청하지 않는다(3절).
@@ -63,7 +63,7 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max
     return results, None
 
 
-def _check_data_dir(data_dir):
+def check_data_dir(data_dir):
     """원본(담당자 실명이 든 HTML)이 git이나 클라우드로 나가지 않게, 저장소 안이나 OneDrive 폴더면 멈춘다(5절)."""
     path = Path(data_dir).resolve()
     in_repo = path.is_relative_to(REPO) or any((p / ".git").exists() for p in (path, *path.parents))
