@@ -69,7 +69,7 @@ board-v2 상세 템플릿별 사이트(이번 표본 기준, **확인**):
 
 - 작성자 칸에는 교직원 **실명**이 들어가는 경우가 많다(표본 기준: biz·cs·kyungsang·ee·cst·teaching·dormitory·art는 사람 이름, iat·auto는 부서명. cs 목록에는 부서명 글도 섞여 있음). 목록(L1·L7 `li.name`, L2 작성자 `td`)과 RSS `<author>`에도 실명이 있다.
 - 본문의 연락처: 23개 중 11개 본문에 전화나 이메일이 있다(대부분 끝부분 "문의" 줄).
-- 목록 템플릿(**확인**): L1 `div.list-tbody > ul`(고정 행은 `li.notice`에 `<strong>NOTICE|Notice|공지</strong>`; biz·iat·cs·kyungsang·art·cieek·culture·teaching·innovation), L7 `div.list-tbody > ul > li`(행이 ul 하나 안의 li이고 안에 `ul.after-type`이 있다. 고정 행은 `li.list-fixed`; dormitory, 첫 수집 원본으로 확인), L2 `table tbody tr`(고정 행은 `tr.notice` 또는 `td.notice-line strong`; ee·cst·research·startup), L3 `ul.board-list-type1 > li.notice`(gds), L4 `ul.board-list-type01 > li.notice`(archi), L5 `.list-type01.list-l li` + 고정공지는 옆 상자 `.aside-list-type01.list-r`(auto), L6 `ul.article-list > li` + 고정공지는 `<aside>`(design). 교양대(L1)는 날짜 칸이 HTML 주석 처리되어 목록에서 날짜를 얻을 수 없다.
+- 목록 템플릿(**확인**): L1 `div.list-tbody > ul`(고정 행은 `li.notice`에 `<strong>NOTICE|Notice|공지</strong>`; biz·iat·cs·kyungsang·art·cieek·culture·teaching·innovation), L7 `div.list-tbody > ul > li`(행이 ul 하나 안의 li이고 안에 `ul.after-type`이 있다. 고정 행은 `li.list-fixed`; dormitory, 첫 수집 원본으로 확인), L2 `table tbody tr`(고정 행은 `tr.notice` 또는 `td.notice-line strong`; ee·cst·research. startup은 `tr.notice`·`td.title`이라 L2로 읽히지 않는다), L3 `ul.board-list-type1 > li.notice`(gds), L4 `ul.board-list-type01 > li.notice`(archi), L5 `.list-type01.list-l li` + 고정공지는 옆 상자 `.aside-list-type01.list-r`(auto), L6 `ul.article-list > li` + 고정공지는 `<aside>`(design). 교양대(L1)는 날짜 칸이 HTML 주석 처리되어 목록에서 날짜를 얻을 수 없다.
 
 ### 2-3. cms (표본 10개, 10개 사이트)
 

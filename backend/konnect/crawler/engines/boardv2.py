@@ -39,8 +39,8 @@ class Box(NamedTuple):
 
 # 목록 모양별 상자. L5·L6은 고정글을 본문 목록 밖 상자에 따로 두므로 고정 상자를 먼저, 본문 목록을 마지막에 둔다.
 LAYOUTS = [
-    # L7(생활관). L1과 같은 div.list-tbody 안이지만 행마다 ul이 아니라 ul 하나 안의 li가 행이다. L1보다 먼저 알아봐야 한다.
-    # 안 그러면 L1이 이 ul 전체를 글 한 개로 읽어 첫 글만 남는다.
+    # L7(생활관). L1과 같은 div.list-tbody 안이지만 행마다 ul이 아니라 ul 하나 안의 li가 행이다.
+    # L1은 li.subject가 있는 ul만 글 행으로 보므로 이 ul 전체를 글 한 개로 읽지 않는다. 순서와 선택자가 이중으로 막는다.
     [Box("div.list-tbody > ul > li:has(> ul.after-type)", "li.subject a[href]", "li.subject a[href]", "li.date", "li.list-fixed")],
     [  # L1
         Box(

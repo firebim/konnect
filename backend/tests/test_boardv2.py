@@ -220,6 +220,19 @@ def test_list_dormitory_reads_every_row():
     assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
 
 
+def test_list_l7_renamed_inner_class_raises_instead_of_reading_one_post():
+    # 안쪽 클래스가 바뀌어 L7로 알아보지 못해도, L1이 행을 감싼 ul 전체를 글 한 개로 읽지 않고 오류를 낸다.
+    page = DORMITORY_PAGE.replace("after-type", "renamed")
+    with pytest.raises(ValueError, match="글 행을 찾지 못했다"):
+        parse_list(page, "https://dormitory.kookmin.ac.kr/notice/notice/")
+
+
+def test_list_l7_row_without_date_raises():
+    page = DORMITORY_PAGE.replace('<li class="date">2026-09-16</li>', "")
+    with pytest.raises(ValueError, match="날짜 칸이 없는 행"):
+        parse_list(page, "https://dormitory.kookmin.ac.kr/notice/notice/")
+
+
 @pytest.mark.parametrize("page", [L5_PAGE, L6_PAGE])
 def test_list_pinned_box_and_body_same_post_once(page):
     # L5·L6은 고정 상자와 본문 목록이 따로라 같은 글이 두 번 나올 수 있다. 고정글로 한 번만 센다.
