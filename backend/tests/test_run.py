@@ -1,7 +1,7 @@
 # 실행 진입점(collect 명세 2, 4-2, 9절) 시험. 학교 사이트에 요청하지 않고 가짜 응답과 임시 폴더를 쓴다.
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -22,12 +22,12 @@ def data(tmp_path, monkeypatch):
     return tmp_path
 
 
-def start(boards, pages=None):
+def start(boards, pages=None, flags=(), now=NOW):
     """run --boards를 가짜 사이트로 돌린다. (돌려준 값, 가짜 사이트, 실행 기록)"""
     site = Site({SY_LIST: (FIXTURES / "syworks/list-notice7.html").read_bytes(), **(pages or {})})
     t = [0.0]
     code = run.main(
-        ["--boards", boards], now=lambda: NOW, transport=httpx.MockTransport(site),
+        ["--boards", boards, *flags], now=lambda: now, transport=httpx.MockTransport(site),
         clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s),
     )
     logs = list((Path(os.environ["KONNECT_DATA_DIR"]) / "logs").glob("*.json"))
@@ -50,6 +50,49 @@ def test_run_saves_raw_and_log(data):
     lock, _ = run._lock(data / "state/run.lock")  # 끝나면 잠금이 풀린다
     assert lock
     lock.close()
+
+
+def test_first_fixes_start_date_and_raises_limits(data, monkeypatch):
+    seen, real = [], run.collect
+
+    def spy(boards, fetcher, data_dir, start, **kwargs):
+        seen.append((start, fetcher.limit, fetcher.deadline, kwargs["max_pages"]))  # 가짜 시계가 0초에서 시작한다
+        return real(boards, fetcher, data_dir, start, **kwargs)
+
+    monkeypatch.setattr(run, "collect", spy)
+    day = timedelta(days=1)
+    start("www-notice-7")  # 시작일이 없으면 이번만 60일 전이고 적지 않는다
+    assert not (data / "state/start-date.txt").exists()
+    start("www-notice-7", flags=["--first"], now=NOW + day)
+    start("www-notice-7", now=NOW + 10 * day)  # 뒤 실행은 적힌 날을 읽는다
+    start("www-notice-7", flags=["--first"], now=NOW + 20 * day)  # 첫 수집을 다시 돌려도 시작일은 그대로다
+
+    first = date(2026, 9, 11)
+    normal, first_run = (500, 2 * 3600, 20), (4000, 4 * 3600, 40)
+    assert seen == [(date(2026, 9, 10), *normal), (first, *first_run), (first, *normal), (first, *first_run)]
+    assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "2026-09-11\n"
+
+
+# 오늘(2026-11-09)에서 60일 전은 2026-09-10이다. 그보다 늦거나 2025-11-01보다 이르면 멈춘다.
+@pytest.mark.parametrize("text", ["2026-13-01", "", "2026-09-11", "2025-10-31"])
+def test_unreadable_start_date_returns_1_without_requests(data, text):
+    (data / "state").mkdir()
+    (data / "state/start-date.txt").write_text(text, encoding="utf-8")
+
+    code, site, log = start("www-notice-7")
+
+    assert code == 1 and site.sent == []
+    assert log["status"] == "stopped" and "start-date.txt" in log["reason"]
+
+
+def test_start_date_with_bom_is_read(data):
+    (data / "state").mkdir()
+    (data / "state/start-date.txt").write_text("2026-09-01\r\n", encoding="utf-8-sig")  # 메모장으로 고친 파일
+
+    code, _, log = start("www-notice-7")
+
+    assert code == 0 and log["boards"][0]["new"] == 20  # 09-01부터 받는다(60일 전인 09-10부터면 15건)
+    assert log["start_date"] == "2026-09-01" and log["first"] is False
 
 
 def test_global_stop_returns_1_without_requests(data):
