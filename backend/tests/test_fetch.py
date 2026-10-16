@@ -144,7 +144,7 @@ def test_url_with_credentials_is_not_requested():
 
 @pytest.mark.parametrize(
     ("status", "allowed"),
-    [(404, True), (401, False), (500, False)],  # 403은 아래 멈춤 시험에서 본다
+    [(404, True), (401, False)],  # 403은 아래 멈춤 시험에서, 5xx는 바로 아래에서 본다
 )
 def test_robots_status_decides_access(status, allowed):
     sent = []
@@ -159,7 +159,71 @@ def test_robots_status_decides_access(status, allowed):
 
     assert (f.get("https://a.example/notice") is not None) == allowed
     assert ("/notice" in sent) == allowed
-    assert sent.count("/robots.txt") == (2 if status >= 500 else 1)  # 5xx만 한 번 다시 보낸다
+    assert sent.count("/robots.txt") == 1
+
+
+def test_robots_5xx_is_a_temporary_error_not_a_refusal():
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        return httpx.Response(503 if request.url.path == "/robots.txt" else 200)
+
+    f = make_fetcher(handler)
+
+    # None(영구 금지)이면 부르는 쪽이 그 글을 다시 받지 않는다. 5xx처럼 오류를 내서 다음 실행에서 다시 보게 한다.
+    for path in ("/1", "/2"):
+        with pytest.raises(httpx.HTTPStatusError, match="robots.txt 응답 503"):
+            f.get("https://a.example" + path)
+    assert sent == ["/robots.txt", "/robots.txt"]  # 한 번만 다시 보내고 이 실행에서는 그 출처를 더 요청하지 않는다
+    assert f.refused == []
+
+
+def test_refused_urls_are_recorded_with_reason_but_not_credentials():
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /private\n")
+        return httpx.Response(200)
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/private/1") is None
+    assert f.get("https://outside.com/x") is None
+    assert f.get("https://user:pw@a.example/x") is None
+    assert f.refused == [
+        "robots.txt로 막힘: https://a.example/private/1",
+        "학교 밖·로그인 호스트이거나 http(s) 기본 포트가 아님: https://outside.com/x",
+        "주소에 계정 정보가 있음: https://a.example/x",
+    ]
+
+
+@pytest.mark.parametrize("location", ["mailto:someone@a.example", "https://xn--/"])  # 호스트 없음, 잘못된 국제 도메인
+@pytest.mark.parametrize("path", ["/notice", "/robots.txt"])
+def test_redirect_to_unparsable_url_is_refused_not_raised(path, location):
+    def handler(request):
+        if request.url.path == path:
+            return httpx.Response(302, headers={"Location": location})
+        return httpx.Response(200, text="")
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/notice") is None  # robots.txt가 이렇게 이동하면 그 출처는 막힌 것으로 본다
+    assert f.refused[0].startswith("풀 수 없는 주소로 이동")
+
+
+def test_stops_at_run_time_limit():
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        return httpx.Response(200, text="")
+
+    f = make_fetcher(handler, max_seconds=5)  # 가짜 시계 1000초에서 시작해 1005초까지
+    f.get("https://a.example/1")  # robots.txt 1000초, /1 1003초
+
+    with pytest.raises(StopCrawl, match="실행 시간 상한"):
+        f.get("https://a.example/2")  # 3초 간격을 기다리면 1006초라 보내지 않는다
+    assert sent == ["/robots.txt", "/1"]
 
 
 def test_cookies_are_never_sent_and_user_agent_has_contact():

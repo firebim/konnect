@@ -45,7 +45,7 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max
     """
     results = []
     try:
-        _check_data_dir(data_dir)
+        check_data_dir(data_dir)
         for board in boards:
             if not board["enabled"]:
                 continue  # run이 거르지만 다른 곳(Airflow 실습)에서 불러도 끈 게시판에는 요청하지 않는다(3절).
@@ -63,7 +63,7 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max
     return results, None
 
 
-def _check_data_dir(data_dir):
+def check_data_dir(data_dir):
     """원본(담당자 실명이 든 HTML)이 git이나 클라우드로 나가지 않게, 저장소 안이나 OneDrive 폴더면 멈춘다(5절)."""
     path = Path(data_dir).resolve()
     in_repo = path.is_relative_to(REPO) or any((p / ".git").exists() for p in (path, *path.parents))
@@ -220,8 +220,9 @@ def _save_post(fetcher, folder, no, row, rss_post, now, result):
             result["notes"].append(f"{no}번 상세를 받지 못했다: {e}")
             return
         if r is None:
-            # robots.txt 금지, 학교 밖·로그인 호스트로 이동. 다시 해도 같으므로 받은 글로 두고 다시 요청하지 않는다.
-            meta["skipped"] = "요청하지 않는 주소(robots.txt나 학교 밖·로그인 호스트)"
+            # robots.txt 금지, 학교 밖·로그인 호스트나 풀 수 없는 주소로 이동. 다시 해도 같으므로 받은 글로 두고 다시
+            # 요청하지 않는다. 자세한 이유는 실행 기록의 refused에 있다.
+            meta["skipped"] = "요청하지 않거나 풀 수 없는 주소(robots.txt, 학교 밖·로그인 호스트, mailto: 같은 이동)"
             result["notes"].append(f"{no}번 상세는 요청하지 않는 주소라 meta.json만 남겼다")
         else:
             content = r.content
@@ -276,14 +277,14 @@ def _save_list(fetcher, url, folder, now, suffix):
     """
     r = _get(fetcher, url)
     if r is None:
-        raise ValueError(f"요청하지 않은 주소(robots.txt나 학교 밖·로그인 호스트): {url}")
+        raise ValueError(f"요청하지 않거나 풀 수 없는 주소(robots.txt, 학교 밖·로그인 호스트, mailto: 같은 이동): {url}")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{now():%Y%m%d-%H%M%S}-{suffix}").write_bytes(r.content)
     return r.content
 
 
 def _get(fetcher, url):
-    """url의 200 응답, 요청하지 않는 주소면(robots.txt, 학교 밖·로그인 호스트로 이동) None.
+    """url의 200 응답, 요청하지 않거나 풀 수 없는 주소면(robots.txt, 학교 밖·로그인 호스트나 mailto: 같은 곳으로 이동) None.
 
     그 주소만의 일(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패)이면 ValueError다.
     게시판 호스트 자신의 403·TLS 실패(SkipHost), 연결 오류, 다시 보내도 5xx(httpx.HTTPError)는 그대로 낸다.
