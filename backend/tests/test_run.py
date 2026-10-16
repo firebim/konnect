@@ -73,7 +73,8 @@ def test_first_fixes_start_date_and_raises_limits(data, monkeypatch):
     assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "2026-09-11\n"
 
 
-@pytest.mark.parametrize("text", ["2026-13-01", "", "2026-11-10", "2025-10-31"])  # 오늘은 2026-11-09다
+# 오늘(2026-11-09)에서 60일 전은 2026-09-10이다. 그보다 늦거나 2025-11-01보다 이르면 멈춘다.
+@pytest.mark.parametrize("text", ["2026-13-01", "", "2026-09-11", "2025-10-31"])
 def test_unreadable_start_date_returns_1_without_requests(data, text):
     (data / "state").mkdir()
     (data / "state/start-date.txt").write_text(text, encoding="utf-8")

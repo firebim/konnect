@@ -126,9 +126,10 @@ def _start_date(state, today, first):
     path = state / START_FILE
     if path.exists():
         start = date.fromisoformat(path.read_text(encoding="utf-8-sig").strip())  # 메모장이 붙이는 BOM도 읽는다
-        # 사람이 고치는 파일이다. 미래면 일반글을 하나도 받지 않고, 2025-10 이전이면 시험 데이터 기간(DEC-021)까지 받는다.
-        if not date(2025, 11, 1) <= start <= today:
-            raise ValueError(f"{start}는 2025-11-01부터 오늘 사이가 아니다")
+        # 사람이 고치는 파일이다. 첫 수집 날에서 60일 전이므로 오늘에서 60일 전보다 늦을 수 없다. 늦으면 그 사이의 못 받은
+        # 일반글을 놓치고, 2025-10 이전이면 시험 데이터 기간(DEC-021)까지 받는다.
+        if not date(2025, 11, 1) <= start <= today - timedelta(days=FIRST_DAYS):
+            raise ValueError(f"{start}는 2025-11-01부터 오늘에서 {FIRST_DAYS}일 전 사이가 아니다")
         return start
     start = today - timedelta(days=FIRST_DAYS)
     if first:
@@ -141,7 +142,8 @@ def _collect(log, boards, data_dir, contact, now, first, fetch_options):
         start = _start_date(data_dir / "state", now().date(), first)
     except (OSError, ValueError) as e:  # 날짜를 짐작하면 범위 밖 옛 글을 받거나 새 글을 놓친다. 사람이 고치게 멈춘다.
         log["reason"] = (
-            f"state/{START_FILE}을 쓸 수 없다. 2025-11-01부터 오늘 사이 날짜(예: 2026-08-17) 한 줄로 고치거나 지운다: {e}"
+            f"state/{START_FILE}을 읽거나 적지 못했거나 날짜가 범위 밖이다. "
+            f"2025-11-01부터 오늘에서 {FIRST_DAYS}일 전 사이 날짜(예: 2026-08-17) 한 줄로 고치거나 지운다: {e}"
         )
         return
     # 첫 수집 뒤 '목록 끝으로 봤다' 메모가 범위 안 날짜에서 나왔는지 사람이 볼 때 쓴다(작업 목록 다음 묶음).
