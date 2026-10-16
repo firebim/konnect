@@ -1,4 +1,4 @@
-"""board-v2의 RSS와 목록 L1~L6형을 읽는다(collect 명세 4-1절).
+"""board-v2의 RSS와 목록 L1~L7형을 읽는다(collect 명세 4-1절).
 
 RSS에는 고정 여부와 분류 라벨이 없어 목록 1쪽에서 읽는다(ETL-034). 칸 위치는 docs/recon/detail-structure.md 2-2절을
 따른다. 작성자 칸(목록 li.name, L2 글쓴이 td, RSS <author>)은 실명이 들어 있어 읽지 않는다(6-2절).
@@ -39,9 +39,12 @@ class Box(NamedTuple):
 
 # 목록 모양별 상자. L5·L6은 고정글을 본문 목록 밖 상자에 따로 두므로 고정 상자를 먼저, 본문 목록을 마지막에 둔다.
 LAYOUTS = [
+    # L7(생활관). L1과 같은 div.list-tbody 안이지만 행마다 ul이 아니라 ul 하나 안의 li가 행이다.
+    # L1은 li.subject가 있는 ul만 글 행으로 보므로 이 ul 전체를 글 한 개로 읽지 않는다. 순서와 선택자가 이중으로 막는다.
+    [Box("div.list-tbody > ul > li:has(> ul.after-type)", "li.subject a[href]", "li.subject a[href]", "li.date", "li.list-fixed")],
     [  # L1
         Box(
-            "div.list-tbody > ul",
+            "div.list-tbody > ul:has(> li.subject)",  # 글 행이 아닌 ul(L7처럼 행을 감싼 ul)을 글로 읽지 않는다.
             "li.subject a[href]",
             "li.subject a[href]",
             "li.date",
@@ -102,7 +105,7 @@ def parse_rss(xml, rss_url):
 
 
 def parse_list(html, list_url):
-    """목록(L1~L6형) 한 쪽에서 글마다 {no, url, title, pinned, label, list_date}를 돌려준다.
+    """목록(L1~L7형) 한 쪽에서 글마다 {no, url, title, pinned, label, list_date}를 돌려준다.
 
     제목은 목록에서 잘려 '…'로 끝나기도 한다. 분류 라벨은 제목 앞 '<b>[취업]</b>'의 괄호 안이고, 없으면 None이다.
     날짜 칸이 없거나 비었으면 L1(교양대는 날짜 칸이 주석 처리)에서는 list_date가 None이고, 다른 모양에서는 ValueError다.

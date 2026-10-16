@@ -1,4 +1,4 @@
-# board-v2 RSS·목록 L1~L6형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+# board-v2 RSS·목록 L1~L7형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
 from datetime import date, datetime
 from pathlib import Path
 
@@ -181,6 +181,56 @@ L6_PAGE = (
     '<li><a href="./8"><strong class="title">일반</strong><div class="info"><span>No. 8</span><span>2026-10-02</span></div></a></li>'
     "</ul>"
 )
+
+
+def test_list_l7_dormitory_fixture():
+    # 실제 생활관 목록 1쪽. 고정 행 2개(696, 695)가 앞에 있고 일반 10개(694~685)가 이어진다. 날짜는 모든 행에 있다.
+    url = "https://dormitory.kookmin.ac.kr/notice/notice/"
+    posts = parse_list((FIXTURES / "list-L7-dormitory.html").read_text(encoding="utf-8"), url)
+    assert [p["no"] for p in posts] == [str(n) for n in range(696, 684, -1)]
+    assert [p["pinned"] for p in posts] == [True, True] + [False] * 10
+    assert (posts[0]["list_date"], posts[1]["list_date"], posts[-1]["list_date"]) == (
+        date(2026, 10, 7), date(2026, 10, 6), date(2026, 8, 13),
+    )
+    assert (posts[2]["title"], posts[2]["label"]) == ("2026-2학기 생활관 충원모집(3차) 안내", "모집")
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
+
+
+# 생활관 목록. L1처럼 div.list-tbody 안이지만 행이 ul 하나에 li로 감싸여 있다(고정 행은 li.list-fixed).
+DORMITORY_PAGE = (
+    '<div class="list-tbody"><ul>'
+    '<li class="list-fixed"><ul class="after-type"><li class="number">공지</li>'
+    '<li class="subject "><a href="./696"> 고정 안내 </a></li><li class="name">홍길동</li>'
+    '<li class="date">2026-10-07</li></ul></li>'
+    '<li class=""><ul class="after-type"><li class="number">694</li>'
+    '<li class="subject "><a href="./694"><b>[모집]</b>일반 안내</a></li><li class="date">2026-09-16</li></ul></li>'
+    '<li class=""><ul class="after-type"><li class="number">693</li>'
+    '<li class="subject "><a href="./693">다른 안내</a></li><li class="date">2026-09-14</li></ul></li>'
+    "</ul></div>"
+)
+
+
+def test_list_dormitory_reads_every_row():
+    posts = parse_list(DORMITORY_PAGE, "https://dormitory.kookmin.ac.kr/notice/notice/")
+    assert [(p["no"], p["url"][-4:], p["title"], p["pinned"], p["label"], p["list_date"]) for p in posts] == [
+        ("696", "/696", "고정 안내", True, None, date(2026, 10, 7)),
+        ("694", "/694", "일반 안내", False, "모집", date(2026, 9, 16)),
+        ("693", "/693", "다른 안내", False, None, date(2026, 9, 14)),
+    ]
+    assert "홍길동" not in str(posts)  # 작성자 칸은 읽지 않는다(6-2절).
+
+
+def test_list_l7_renamed_inner_class_raises_instead_of_reading_one_post():
+    # 안쪽 클래스가 바뀌어 L7로 알아보지 못해도, L1이 행을 감싼 ul 전체를 글 한 개로 읽지 않고 오류를 낸다.
+    page = DORMITORY_PAGE.replace("after-type", "renamed")
+    with pytest.raises(ValueError, match="글 행을 찾지 못했다"):
+        parse_list(page, "https://dormitory.kookmin.ac.kr/notice/notice/")
+
+
+def test_list_l7_row_without_date_raises():
+    page = DORMITORY_PAGE.replace('<li class="date">2026-09-16</li>', "")
+    with pytest.raises(ValueError, match="날짜 칸이 없는 행"):
+        parse_list(page, "https://dormitory.kookmin.ac.kr/notice/notice/")
 
 
 @pytest.mark.parametrize("page", [L5_PAGE, L6_PAGE])
