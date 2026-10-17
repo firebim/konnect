@@ -102,8 +102,10 @@ class Fetcher:
         self.last_host = {}
         self.robots = {}
 
-    def get(self, url):
+    def get(self, url, same_origin=False):
         """url을 받는다. 리다이렉트는 이동할 주소마다 처음부터 같은 검사를 하며 따라가고 마지막 응답을 돌려준다.
+        same_origin이면 첫 주소와 출처(http(s)·호스트·포트)가 다른 곳으로는 따라가지 않는다(None). 포스터·첨부는 첫 주소만
+        출처별 모양 검사(files.py)를 거치기 때문이다. 차단 안내로 이동하면 그래도 전체를 멈춘다(차단 안내 검사가 먼저다).
         학교 밖·IP 주소·로그인 시스템 호스트, robots.txt로 막힌 주소, 계정 정보가 든 주소면 (리다이렉트 중이어도)
         요청하지 않고 None을 돌려주고, 주소와 이유를 self.refused에 남긴다.
 
@@ -114,10 +116,11 @@ class Fetcher:
         응답이 크기 상한을 넘으면 TooLarge(다시 보내지 않음), 요청 하나의 시간 상한을 넘으면 httpx.ReadTimeout이다.
         시간 초과는 연결 끊김처럼 한 번 다시 보낸다.
         """
-        return self._follow(url)
+        return self._follow(url, same_origin=same_origin)
 
-    def _follow(self, url, robots_for=None):
+    def _follow(self, url, robots_for=None, same_origin=False):
         """robots_for: robots.txt를 읽는 중이면 그 출처. 그때는 robots 검사 대신 이동할 곳을 제한한다."""
+        first = None  # 첫 주소의 출처
         # httpx는 리다이렉트를 자동으로 따라가지 않는다. 이동할 주소도 첫 주소와 같은 검사를 거친다(4-2절).
         for _ in range(MAX_REDIRECTS + 1):
             # httpx가 실제로 서버에 보낼 모양(`..` 정리, `#` 뒤 빼기)으로 robots.txt도 검사한다.
@@ -135,6 +138,9 @@ class Fetcher:
             if url.userinfo:
                 return self._refuse(url, "주소에 계정 정보가 있음")  # 있으면 httpx가 로그인 헤더를 보낸다.
             origin = f"{url.scheme}://{url.netloc.decode()}"
+            first = first or origin
+            if same_origin and origin != first:
+                return self._refuse(url, "첫 주소와 다른 출처(http·호스트·포트)로 이동")
             if robots_for is None:
                 if origin not in self.robots:
                     self.robots[origin] = self._read_robots(origin)

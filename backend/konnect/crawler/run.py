@@ -1,6 +1,7 @@
 """작업 스케줄러가 실행하는 수집 진입점(collect 명세 2, 4-2, 9절).
 
-`python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집한다. `--first`를 더하면 첫 수집(4-4절),
+`python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집하고, 새 글 상세 다음에 그 게시판들의 저장된 원본에서
+이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
 `--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽기만 한다(가공 6-1절,
 학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다. 수집과 가공은 같은 잠금 파일로 동시 실행을 막고
 (ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
@@ -18,6 +19,7 @@ from pathlib import Path
 from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
+from konnect.crawler.files import download_images
 from konnect.crawler.process import process
 
 if os.name == "nt":
@@ -123,6 +125,12 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         errors = [f"{b['key']}: {b['error']}" for b in results or [] if b["error"]]
         stops = [f"멈춘 호스트: {name}" for name in log.get("stop_403", [])]
         whys = [*errors, *log.get("skipped_hosts", {}).values(), *stops]
+        if images := log.get("images"):
+            print(
+                f"이미지 받음 {images['got']}장, 다음 실행에 남김 {images['left']}장, 건너뜀 {images['skipped']}장, "
+                f"받지 않는 위치 {images['rejected']}장, 허가 필요 {images['permission']}장"
+            )
+            whys.append(images["error"])
     for why in [log["reason"], *whys]:
         if why:
             print(why)
@@ -199,17 +207,23 @@ def _collect(log, boards, data_dir, contact, now, args, fetch_options):
     fetcher = Fetcher(
         contact, data_dir / "state", limit=limit, today=lambda: now().date(), max_seconds=seconds, **fetch_options
     )
+    images = None
     try:
         with fetcher.client:
             results, reason = collect(
                 boards, fetcher, data_dir, start, now=now, max_pages=pages, test_data=args.test_data
             )
+            # 수집 순서는 목록 → 새 글 상세 → 포스터·첨부다(ETL-019). 이미지는 그 실행에 남은 요청 수·시간 안에서만 받고,
+            # 못 받은 것은 다음 실행이 이어 받는다(10/18 사용자 정함). 시험 데이터(test-raw)의 이미지는 아직 받지 않는다.
+            if not reason and not args.test_data:
+                images, reason = download_images(boards, fetcher, data_dir)
+                log["images"] = images
     finally:  # 뜻밖의 오류로 끝나도 요청 수와 건너뛴 호스트는 남긴다.
         log.update(requests=fetcher.count, skipped_hosts=fetcher.skipped, refused=fetcher.refused)
     # 이동한 다른 호스트의 403은 게시판 error가 아니라 notes에만 남는다. 이번 실행의 것은 fetcher.skipped로, 앞 실행이
     # 남긴 것은 상태 파일로 실패를 알린다. 사람이 원인을 보고 파일을 지울 때까지 실행마다 알린다(4-2절).
     stops = sorted(p.name for p in (data_dir / "state").glob("stop-403-*.txt"))
-    failed = fetcher.skipped or stops or any(r["error"] for r in results)
+    failed = fetcher.skipped or stops or any(r["error"] for r in results) or (images and images["error"])
     log.update(status="stopped" if reason else "failed" if failed else "ok", reason=reason, boards=results, stop_403=stops)
 
 

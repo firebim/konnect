@@ -125,3 +125,23 @@ BOARD = {"category_codes": {"취업": "취업·인턴", "학사": "학사·전�
 )
 def test_rule_category_order(board, label, title, expected):
     assert rule_category(board, label, title) == expected
+
+
+def test_every_board_has_files_switch():
+    # 포스터·첨부 받기를 게시판마다 끄는 칸(3절, 11절). 학교가 멈춰 달라고 하면 이 칸으로 끈다(2026-10-16-no-crawl-notice.md).
+    assert all(b["files"] is True for b in load_boards())
+
+
+@pytest.mark.parametrize("value, expected", [("false", False), ("true", True)])
+def test_files_switch_loads(tmp_path, value, expected):
+    path = tmp_path / "boards.yaml"
+    path.write_text(f"boards:\n  - {GOOD.replace('enabled: true', f'enabled: true, files: {value}')}\n", encoding="utf-8")
+    assert load_boards(path)[0]["files"] is expected
+
+
+@pytest.mark.parametrize("value", ["끔", "'false'", "0"])
+def test_files_switch_must_be_bool(tmp_path, value):
+    path = tmp_path / "boards.yaml"
+    path.write_text(f"boards:\n  - {GOOD.replace('enabled: true', f'enabled: true, files: {value}')}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="true나 false"):
+        load_boards(path)
