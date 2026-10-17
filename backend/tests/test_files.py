@@ -3,13 +3,15 @@ import pytest
 
 from konnect.crawler.files import file_ok, image_ok
 
-WWW = {"engine": "syworks", "site": "www.kookmin.ac.kr", "list_url": "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do"}
+WWW = {"engine": "syworks", "site": "www.kookmin.ac.kr", "list_url": "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do", "enabled": True}
 KEP = "https://kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do"
+FILE_NO = "0123456789abcdef" * 2  # 첫 수집 본교 포스터 216건의 fileNo는 모두 소문자 16진수 32자였다
+POSTER = KEP + "?fileNo=" + FILE_NO
 
 
 def test_www_image_kep_poster():
-    assert image_ok(WWW, KEP + "?fileNo=a1b2c3")
-    assert image_ok(WWW, "https://KEP.kookmin.ac.kr:443/com/cmsv/FileCtr/findUploadImg.do?fileNo=1#x")  # httpx가 같게 푼다
+    assert image_ok(WWW, POSTER)
+    assert image_ok(WWW, "https://KEP.kookmin.ac.kr:443/com/cmsv/FileCtr/findUploadImg.do?fileNo=" + FILE_NO + "#x")  # httpx가 같게 푼다
 
 
 @pytest.mark.parametrize(
@@ -40,7 +42,18 @@ def test_www_image_kep_poster():
         "https://kep.kookmin.ac.kr/com/cmsv/FileCtr\\findUploadImg.do",  # 역슬래시
         "https://kep.kookmin.ac.kr/security/warning.do",  # 차단 안내
         # 경로가 맞아도 차단 안내 글자가 있으면 Fetcher가 전체 수집을 멈춘다(6번 보안 재리뷰).
-        KEP + "?fileNo=1&next=/security/warning.do",
+        POSTER + "&next=/security/warning.do",
+        # 공격 문자열 모양의 요청이 팀 User-Agent로 나가면 학교 보안 장치가 차단 안내로 답할 수 있다(15번 보안 리뷰).
+        KEP,  # 쿼리 없음
+        KEP + "?fileNo=",
+        KEP + "?fileNo=1' OR '1'='1",
+        KEP + "?fileNo=<script>alert(1)</script>",
+        KEP + "?fileNo=../../etc/passwd",
+        POSTER + "&next=%2Fsecurity%2Fwarning.do",  # 인코딩된 차단 안내는 Fetcher도 못 잡는다
+        POSTER + "&fileNo=" + FILE_NO,
+        KEP + "?fileNo=" + FILE_NO[:31],  # 길이가 다름
+        POSTER + "0",
+        KEP + "?fileNo=" + FILE_NO.upper(),
         "https://www.kookmin.ac.kr/security/warning.do",
         "data:image/png;base64,AAAA",
         "javascript:alert(1)",
@@ -52,7 +65,7 @@ def test_www_image_rejected(url):
     assert not image_ok(WWW, url)
 
 
-LAW = {"engine": "kmucms", "site": "law.kookmin.ac.kr", "list_url": "https://law.kookmin.ac.kr/law/etc-board/notice01.do"}
+LAW = {"engine": "kmucms", "site": "law.kookmin.ac.kr", "list_url": "https://law.kookmin.ac.kr/law/etc-board/notice01.do", "enabled": True}
 EDITOR = "https://law.kookmin.ac.kr/_attach/kookmin/editor-image/"
 
 
@@ -70,7 +83,7 @@ def test_cms_image_same_host_editor_image():
         "https://evil.example.com/_attach/kookmin/editor-image/2026/09/a.png",  # 학교 밖
         "https://10.0.0.1/_attach/kookmin/editor-image/2026/09/a.png",  # IP 주소
         "https://law.kookmin.ac.kr:8080/_attach/kookmin/editor-image/2026/09/a.png",
-        KEP + "?fileNo=1",  # 본교 포스터 모양이어도 cms 글에서는 받지 않는다
+        POSTER,  # 본교 포스터 모양이어도 cms 글에서는 받지 않는다
         "https://law.kookmin.ac.kr/_attach/kookmin/other/a.png",  # 다른 경로
         "https://law.kookmin.ac.kr/_attach/kookmin/editor-image",
         "https://law.kookmin.ac.kr/_attach/kookmin/editor-image/",
@@ -88,14 +101,23 @@ def test_cms_image_same_host_editor_image():
         EDITOR + "..;/..;/a.png",  # Tomcat은 ..;를 ..로 본다
         EDITOR + "2026//a.png",  # 빈 칸
         EDITOR + "2026/09/%ED%95%9C.png",  # %가 든 칸은 받지 않는다(첫 수집 cms 이미지에는 없었다)
+        EDITOR + "1'or'1'='1",  # 경로 칸은 A-Za-z0-9._~-만
+        EDITOR + "2026/09/a.png::$DATA",
+        EDITOR + "2026/09/a<b>.png",
+        EDITOR + "2026/09",  # 폴더 모양. 마지막 칸이 이미지 확장자로 끝나야 한다
+        EDITOR + "2026/09/a.do",
+        EDITOR + "2026/09/a.svg",
+        EDITOR + "2026/09/a.png.php",
+        EDITOR + "2026/09/a.png?x=1",  # 쿼리
+        EDITOR + "2026/09/a.png?next=%2Fsecurity%2Fwarning.do",
     ],
 )
 def test_cms_image_rejected(url):
     assert not image_ok(LAW, url)
 
 
-RISE = {"engine": "lincrise", "site": "rise.kookmin.ac.kr", "list_url": "https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO"}
-LINC = {"engine": "lincrise", "site": "linc.kookmin.ac.kr", "list_url": "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS"}
+RISE = {"engine": "lincrise", "site": "rise.kookmin.ac.kr", "list_url": "https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO", "enabled": True}
+LINC = {"engine": "lincrise", "site": "linc.kookmin.ac.kr", "list_url": "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS", "enabled": True}
 R = "https://rise.kookmin.ac.kr/r/"
 
 
@@ -144,9 +166,9 @@ def test_other_boards_get_no_images():
     # linc는 4-3절 표에 없고, board-v2(wfile)는 허가 전까지 받지 않는다(ETL-059).
     assert not image_ok(LINC, R + "AbCdEf123456")
     assert not image_ok(LINC, "https://linc.kookmin.ac.kr/r/AbCdEf123456")
-    v2 = {"engine": "boardv2", "site": "biz.kookmin.ac.kr", "list_url": "https://biz.kookmin.ac.kr/community/notice/"}
+    v2 = {"engine": "boardv2", "site": "biz.kookmin.ac.kr", "list_url": "https://biz.kookmin.ac.kr/community/notice/", "enabled": True}
     assert not image_ok(v2, "https://wfile.kookmin.ac.kr/files-v2/a/b.png")
-    assert not image_ok(v2, KEP + "?fileNo=1")
+    assert not image_ok(v2, POSTER)
     assert not image_ok(v2, "https://biz.kookmin.ac.kr/_attach/kookmin/editor-image/2026/09/a.png")
 
 
@@ -180,6 +202,10 @@ def test_cms_file_same_board_download():
         DOWN.format("..", 2),
         DOWN.format(1, "１"),  # 전각 숫자
         DOWN.format(1, ""),
+        DOWN.format(1, "01"),  # 읽기 코드(kmucms.NUMBER)와 같게 0으로 시작하지 않는 1~9자리
+        DOWN.format("0", 2),
+        DOWN.format(1, "1234567890"),
+        pytest.param(DOWN.format(1, "9" * 5000), id="attachNo-5000자리"),
         EDITOR + "2026/09/a.png",  # 이미지 모양은 첨부로 받지 않는다
     ],
 )
@@ -189,7 +215,15 @@ def test_cms_file_rejected(url):
 
 def test_other_boards_get_no_files():
     # 본교 첨부는 portal API에서만 나와 받지 않고(ETL-056), board-v2(wfile)는 허가 전까지 받지 않는다(ETL-059).
-    assert not file_ok(WWW, KEP + "?fileNo=1")
-    v2 = {"engine": "boardv2", "site": "biz.kookmin.ac.kr", "list_url": "https://biz.kookmin.ac.kr/community/notice/"}
+    assert not file_ok(WWW, POSTER)
+    v2 = {"engine": "boardv2", "site": "biz.kookmin.ac.kr", "list_url": "https://biz.kookmin.ac.kr/community/notice/", "enabled": True}
     assert not file_ok(v2, "https://wfile.kookmin.ac.kr/files-v2/a/b.pdf")
     assert not file_ok(RISE, R + "AbCdEf123456")
+
+
+def test_disabled_board_gets_nothing():
+    # 학교가 멈춰 달라고 하면 게시판을 끈다(명세 11절, 2026-10-16-no-crawl-notice.md). 저장된 원본에서 받아도 요청하지 않는다.
+    assert not image_ok({**WWW, "enabled": False}, POSTER)
+    assert not image_ok({**LAW, "enabled": False}, EDITOR + "2026/09/a.png")
+    assert not image_ok({**RISE, "enabled": False}, R + "AbCdEf123456")
+    assert not file_ok({**LAW, "enabled": False}, DOWN.format(1, 2))
