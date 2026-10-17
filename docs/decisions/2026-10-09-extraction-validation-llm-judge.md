@@ -1,7 +1,7 @@
 # 마감·자격 추출은 작년 9~10월 공지로 시험하고, 다른 회사 LLM이 채점한다
 
 - 날짜: 2026-10-09
-- 상태: 확정(사전 고지 부분은 대체됨 → 2026-10-16-no-crawl-notice.md, 심판을 학습에 쓰지 않는 API로만 쓰는 부분은 대체됨 → 2026-10-17-extraction-llm-and-test-data.md)
+- 상태: 확정(사전 고지 부분은 대체됨 → 2026-10-16-no-crawl-notice.md, 심판을 학습에 쓰지 않는 API로만 쓰는 부분은 대체됨 → 2026-10-17-extraction-llm-and-test-data.md, 지금도 고정된 2025-09~10 공지를 시험에만 쓰는 부분은 대체됨 → 2026-10-17-pinned-test-period-notices-shown.md)
 - 정한 사람: firebim(개발 담당)
 
 ## 배경

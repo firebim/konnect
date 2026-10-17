@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, text_of
+from konnect.crawler.engines.common import clean, links, text_of
 
 # 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번에서 한다.
 from konnect.crawler.engines.syworks import _images, _lines
@@ -57,7 +57,7 @@ def parse_list(html, list_url):
 
 
 def parse_detail(html, url):
-    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, url}을 돌려준다.
+    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
 
     cms에는 작성 부서 칸이 없어 dept는 늘 None이다(작성자 칸에는 실명·"관리자"·부서명이 섞여 있다).
     게시일·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾거나 미러 글 주소면 ValueError.
@@ -86,6 +86,7 @@ def parse_detail(html, url):
         "images": _images(body, url),
         "body": _lines(body),
         "files": _files(file_box, url) if file_box else [],
+        "links": links(body, url),
         "url": url,
     }
 
