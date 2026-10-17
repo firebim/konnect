@@ -44,6 +44,8 @@ def load_boards(path=BOARDS_YAML):
             isinstance(k, str) and k and k == k.strip() and v in CATEGORIES for k, v in codes.items()
         ):
             raise ValueError(f"boards.yaml {name}: category_codes는 {{분류 이름: 카테고리}}이고 카테고리는 {CATEGORIES} 중 하나다")
+        if "*" in codes and len(codes) > 1:  # 다른 키는 쓰이지 않으므로 고쳐도 조용히 무시된다.
+            raise ValueError(f'boards.yaml {name}: category_codes에 "*"(게시판 전체)가 있으면 다른 키를 두지 않는다')
         if b["template"] not in TEMPLATES.get(b["engine"], ()):
             raise ValueError(f"boards.yaml {name}: 모르는 엔진이나 템플릿 {b['engine']}/{b['template']}")
         url = urlsplit(b["list_url"])
@@ -60,8 +62,11 @@ def load_boards(path=BOARDS_YAML):
 def rule_category(board, label, title):
     """게시판 분류 코드 → 목록 라벨 → 제목 말머리 순서로 board의 category_codes에서 카테고리를 찾는다(6-5절).
 
-    "*"는 게시판 전체가 한 분류인 곳(본교 장학 notice/7 등)이다. 분류 코드(경영대 sc=297 등)는 글에 남지 않고
-    그 이름이 목록 라벨('취업')로 와서 이름으로 찾는다. 못 찾으면 None이고, 그 글은 P6의 AI가 정한다.
+    "*"는 게시판 전체가 한 분류인 곳(본교 장학 notice/7 등)이다. 분류 코드(경영대 sc=297 등)는 글에 남지 않는다.
+    목록에 분류 라벨이 붙는 곳(docs/recon/categories.csv '첫 페이지 분류 라벨': 본교 장학·공모·행사, board-v2 경영대·
+    경상대 2개·생활관·공학교육혁신센터·창업, cms SW중심대학사업단. 첫 수집에서 행정학과도)만 그 이름('취업')으로 찾는다.
+    그 밖(SW 학사·취업 등)은 분류 탭이 있어도 목록에 라벨이 없어 제목 말머리로만 맞는다.
+    못 찾으면 None이고, 그 글은 P6의 AI가 정한다.
     """
     codes = board["category_codes"]
     head = HEAD.match(title or "")

@@ -88,7 +88,7 @@ base: 공지 테이블(firebim, 10/23까지) ───────────�
   - 규칙은 카테고리 6개만 주고 "화면에서 뺌"은 주지 않는다. `categories.md`의 대응표는 추정이라, 본교 행정공지·시스템공지 같은 코드를 통째로 빼면 필요한 공지가 숨는다(ETL-084). 그런 코드의 글은 P6의 AI가 정하고 P7이 채점한다.
 - 파일: `boards.yaml`, `boards.py`, `process.py`, `test_boards.py`, `test_process.py`
 - 먼저 끝나야 할 것: P2
-- 10/17: 앞부분(`category_codes` 값과 `boards.py`의 `rule_category`, 테스트)은 `feat/category-rules`에서 했다. 분류 코드는 글에 남지 않고 그 이름이 목록 라벨로 와서 `category_codes`의 키는 분류 이름·말머리다. `process.py`에서 읽기 결과의 라벨·제목으로 부르는 연결이 남았다.
+- 10/17: 앞부분(`category_codes` 값과 `boards.py`의 `rule_category`, 테스트)은 `feat/category-rules`에서 했다. 분류 코드는 글에 남지 않아 `category_codes`의 키는 분류 이름·말머리다. 목록에 분류 라벨이 붙는 곳은 일부(본교 장학·공모·행사, board-v2 경영대·경상대 등, cms SW중심대학사업단·행정학과)뿐이고, 그 밖(SW 학사·취업 등)은 말머리로만 맞는다. `process.py`에서 읽기 결과의 라벨·제목으로 부르는 연결이 남았다.
 
 ### [ ] P5. AI 호출 함수 (6-6)
 

@@ -60,6 +60,8 @@ GOOD = (
         (GOOD.replace("category_codes: {}", "category_codes: {취업: 취업}"), "category_codes"),  # 6개가 아닌 이름
         (GOOD.replace("category_codes: {}", "category_codes: 장학"), "category_codes"),  # 표가 아님
         (GOOD.replace("category_codes: {}", "category_codes: {2: 장학}"), "category_codes"),  # YAML이 숫자로 읽음
+        # "*"가 있으면 다른 키는 쓰이지 않는다. 고친 줄이 조용히 무시되지 않게 막는다.
+        (GOOD.replace("category_codes: {}", 'category_codes: {"*": 장학, 취업: 취업·인턴}'), "게시판 전체"),
     ],
 )
 def test_bad_board_raises(tmp_path, line, reason):
@@ -89,7 +91,7 @@ BOARD = {"category_codes": {"취업": "취업·인턴", "학사": "학사·전�
 @pytest.mark.parametrize(
     "board, label, title, expected",
     [
-        ({"category_codes": {"*": "장학", "취업": "취업·인턴"}}, "취업", "가짜", "장학"),  # 게시판 전체가 먼저
+        ({"category_codes": {"*": "장학"}}, "취업", "[학사] 가짜", "장학"),  # 게시판 전체면 라벨·말머리를 보지 않는다
         (BOARD, "취업", "[학사] 가짜", "취업·인턴"),  # 목록 라벨이 말머리보다 먼저
         (BOARD, None, " [ 학사 ] 가짜", "학사·전공"),  # 라벨이 없으면 말머리
         (BOARD, "기타", "[공지] 가짜", None),  # 표에 없으면 모름(P6의 AI가 정한다)
