@@ -22,7 +22,7 @@ KEP_QUERY = re.compile(r"fileNo=[0-9a-f]{32}")
 SEGMENT = r"[A-Za-z0-9._~-]+"
 EDITOR_IMAGE = "/_attach/kookmin/editor-image/"  # cms 본문 이미지. 게시판과 같은 호스트만(ETL-057)
 # editor-image 뒤 경로. 폴더 모양 주소를 막으려고 마지막 칸은 표준 이미지 확장자로 끝나야 한다(대소문자 무관).
-# 스크립트를 담을 수 있는 svg와 `.png.php` 같은 이중 확장자는 받지 않는다. 첫 수집 68건은 png·jpg였다.
+# 스크립트를 담을 수 있는 svg와, `.png.php`처럼 끝이 이미지가 아닌 이름은 받지 않는다. 첫 수집 68건은 png·jpg였다.
 EDITOR_TAIL = re.compile(rf"({SEGMENT}/)*{SEGMENT}\.(?i:png|jpe?g|gif|webp)")
 RISE = "rise.kookmin.ac.kr"  # rise 본문 이미지 /r/<id>(ETL-058). linc는 4-3절 표에 없어 받지 않는다.
 # cms 첨부. kmucms 상세 읽기가 이 순서로, 같은 번호 기준(NUMBER)으로 다시 만든다.
