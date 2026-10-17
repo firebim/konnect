@@ -7,7 +7,6 @@ OpenAI 호환이 아니다. POST {LLM_BASE_URL}/chat에 messages를 보내고, �
 """
 
 import json
-import math
 import os
 import re
 import ssl
@@ -16,7 +15,9 @@ from typing import NamedTuple
 
 import httpx
 
-MODEL = "llm-x qwen3-27b"  # 응답에 모델 정보가 없을 때 쓰는 이름. 이때는 운영자가 모델을 바꿔도 알 수 없다.
+# 부르기 전에 아는 모델 이름(생각 모드면 뒤에 +thinking). 응답에 모델 정보가 없으면 이것을 돌려준다. 이때는 운영자가
+# 모델을 바꿔도 알 수 없다.
+MODEL = "llm-x qwen3-27b"
 TIMEOUT = 60.0  # 연결, 조각 하나 읽기의 대기(초)
 # 호출 하나의 전체 상한(초). 다시 보낸 것까지 처음 시각부터 잰다. 조각이 조금씩 계속 오면 TIMEOUT만으로는 끝나지 않는다.
 CALL_SECONDS = 300.0
@@ -47,15 +48,19 @@ class Reply(NamedTuple):
 
 
 class LLM:
-    def __init__(self, limit=1500, max_seconds=math.inf, transport=None, clock=time.monotonic):
+    def __init__(self, max_seconds, limit=1500, transport=None, clock=time.monotonic):
         """`.env`의 LLM_BASE_URL, LLM_API_KEY, LLM_THINKING을 읽는다. 키나 주소가 틀리면 요청 전에 ValueError를 낸다.
         limit: 이 실행의 호출 수 상한(다시 보낸 것도 센다). 기본값은 첫 수집 약 1,040건이 한 번에 들어가는 크기다.
-        max_seconds: 이 실행의 시간 상한. 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 상한 직전에 보낸
+        max_seconds: 이 실행의 시간 상한(꼭 넘긴다). 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 상한 직전에 보낸
         호출 하나는 CALL_SECONDS와 대기만큼 더 갈 수 있다. 응답 머리(헤더)를 받는 동안은 읽기마다의 TIMEOUT만 막는다."""
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         self.key = os.environ.get("LLM_API_KEY", "").strip()
         if not KEY.fullmatch(self.key):
             raise ValueError("LLM_API_KEY가 비었거나 공백·줄바꿈 같은 쓸 수 없는 글자가 있다. .env를 확인한다.")
+        # 응답이 키를 되돌려 보낼 때의 모양들. JSON은 역슬래시와 "를, 어떤 서버(PHP 등)는 /도 이스케이프한다.
+        # 긴 것부터 지운다.
+        escaped = json.dumps(self.key)[1:-1]
+        self.secrets = sorted({self.key, escaped, escaped.replace("/", "\\/")}, key=len, reverse=True)
         self.url = base + "/chat"
         try:
             host = httpx.URL(self.url).host
@@ -64,6 +69,7 @@ class LLM:
         if not base.startswith("https://") or not host:
             raise ValueError("LLM_BASE_URL이 https 주소가 아니거나 주소로 읽히지 않는다. 키가 암호화 없이 나갈 수 있다.")
         self.thinking = os.environ.get("LLM_THINKING", "0").strip() == "1"
+        self.model = MODEL + ("+thinking" if self.thinking else "")
         self.client = httpx.Client(
             # SSE는 압축할 이유가 없다. 압축된 조각은 크기 상한을 보기 전에 다 풀려 메모리를 크게 쓴다.
             headers={"Authorization": f"Bearer {self.key}", "Accept-Encoding": "identity"},
@@ -92,6 +98,10 @@ class LLM:
         return reply
 
     def _chat_twice(self, messages, prompt):
+        if not isinstance(messages, list) or not all(
+            isinstance(m, dict) and isinstance(m.get("content"), str) for m in messages
+        ):
+            raise LLMError("messages의 content는 글자만 보낸다(게이트웨이는 글자만 받는다)")
         deadline = self.clock() + CALL_SECONDS
         try:
             return self._chat_once(messages, prompt, deadline)
@@ -115,15 +125,20 @@ class LLM:
             "web_search": False,  # 가린 글이라도 검색으로 밖에 보내지 않는다.
             "thinking_enabled": self.thinking,
         }
-        parts, model = [], MODEL
+        parts, model, other = [], self.model, None
         try:
             with self.client.stream("POST", self.url, json=body) as r:
                 if not r.is_success:
-                    raise self._failed(r)
+                    raise self._failed(r, deadline)
+                if _packed(r):
+                    raise LLMError(f"압축된 응답({self._clean(r.headers['content-encoding'])})은 받지 않는다")
                 for line in self._lines(r, deadline):
                     if not line.startswith("data:"):
+                        other = other or line.strip()  # SSE가 아닌 답(JSON 오류 등)이면 이유로 남긴다.
                         continue
                     data = line[len("data:"):].strip()
+                    if not data:
+                        continue  # 연결 유지용 빈 줄
                     if data == "[DONE]":
                         text = "".join(parts)
                         if not text.strip():
@@ -147,18 +162,21 @@ class LLM:
         except RETRY_ERRORS as e:
             if _tls_failed(e):
                 raise self._stop("TLS 인증서 검증 실패") from e  # 검증을 끄지 않고 이 실행을 멈춘다.
-            raise _Again(f"연결 오류: {self._clean(repr(e))}") from e
-        except httpx.HTTPError as e:  # 깨진 압축(DecodingError), 프록시 거절 같은 그 밖의 httpx 오류
-            raise LLMError(f"요청 오류: {self._clean(repr(e))}") from e
-        raise LLMError("[DONE] 없이 끝남")
+            raise _Again(f"연결 오류: {self._clean(_why(e))}") from None
+        except httpx.HTTPError as e:  # 프록시 거절, 잘못된 응답 같은 그 밖의 httpx 오류
+            # from None: 원인 예외의 문장은 _clean을 거치지 않아, traceback을 실행 기록에 쓰면 키가 남을 수 있다.
+            raise LLMError(f"요청 오류: {self._clean(_why(e))}") from None
+        raise LLMError("[DONE] 없이 끝남" + (f": {self._clean(other)}" if other else ""))
 
-    def _failed(self, r):
-        """2xx가 아닌 응답의 오류. 종류는 상태 코드로 정하고, 본문을 읽다 끊겨도 401·403·429는 멈춘다(9절)."""
+    def _failed(self, r, deadline):
+        """2xx가 아닌 응답의 오류. 종류는 상태 코드로 정하고, 본문을 읽다 끊겨도 401·403·429는 멈춘다(9절).
+        본문은 압축되지 않았을 때만 호출 시간 상한 안에서 앞부분만 읽는다."""
         head = b""
         try:
-            for chunk in r.iter_bytes():
+            for chunk in [] if _packed(r) else r.iter_bytes():
                 head += chunk
-                if len(head) >= 4096:  # 앞 조각 하나만 보면 키가 조각 경계에서 잘려 _clean이 못 지운다.
+                # 앞 조각 하나만 보면 키가 조각 경계에서 잘려 _clean이 못 지운다.
+                if len(head) >= 4096 or self.clock() > deadline:
                     break
         except httpx.HTTPError:
             pass
@@ -170,8 +188,10 @@ class LLM:
     def _lines(self, r, deadline):
         """SSE 줄을 하나씩 낸다. 조각마다 호출 시간과 크기 상한을 본다. iter_lines()는 줄이 끝나야 내주고,
         splitlines()처럼 U+2028 같은 글자에서도 잘라 JSON 줄이 깨진다. 그래서 \\n으로만 나눈다."""
-        buf, size = b"", 0
+        buf, size, first = b"", 0, True
         for chunk in r.iter_bytes():
+            if first:
+                chunk, first = chunk.removeprefix(b"\xef\xbb\xbf"), False  # SSE는 맨 앞 BOM을 뗀다.
             size += len(chunk)
             if self.clock() > deadline:
                 raise LLMError(f"응답이 {CALL_SECONDS:g}초를 넘음")
@@ -186,11 +206,23 @@ class LLM:
     def _clean(self, text):
         """오류 문장에 넣을 응답 조각. 응답이 키를 되돌려 보내도 실행 기록에 남지 않게 지운다.
         게이트웨이가 보낸 글을 오류에 되돌려 담을 수 있어 짧게 자른다."""
-        return text.replace(self.key, "[키]")[:100]  # 먼저 자르면 잘린 키 조각이 남는다.
+        for secret in self.secrets:
+            text = text.replace(secret, "[키]")
+        return text[:100]  # 먼저 자르면 잘린 키 조각이 남는다.
 
     def _stop(self, reason):
         self.stopped = reason
         return StopLLM(reason)
+
+
+def _packed(r):
+    """압축된 응답인지. 압축하지 말라고 보내도(Accept-Encoding) 무시하는 서버가 있다."""
+    return r.headers.get("content-encoding", "identity").strip().lower() != "identity"
+
+
+def _why(e):
+    """오류 문장에 넣을 httpx 오류. repr은 역슬래시를 두 번 써서 _clean이 키를 못 찾는다."""
+    return f"{type(e).__name__}: {e}"
 
 
 def _tls_failed(e):

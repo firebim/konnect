@@ -1,6 +1,8 @@
 # AI 호출 함수(collect 명세 6-6절, 작업 P5) 시험. llm-x를 부르지 않고 가짜 응답과 가짜 시계만 쓴다.
 import json
+import math
 import ssl
+import traceback
 
 import httpx
 import pytest
@@ -49,6 +51,7 @@ def make(responses, **kw):
             raise r
         return r
 
+    kw.setdefault("max_seconds", math.inf)
     return LLM(transport=httpx.MockTransport(handler), **kw), sent
 
 
@@ -163,7 +166,9 @@ def test_key_split_across_chunks_is_removed():
 
 def test_consecutive_failures_stop_the_run(monkeypatch):
     monkeypatch.setattr(llm, "MAX_FAILURES", 3)
-    bad = lambda: httpx.Response(400)  # noqa: E731
+    def bad():
+        return httpx.Response(400)
+
     client, sent = make([bad, bad, ok("답"), bad, bad, bad])
     for _ in range(2):
         with pytest.raises(LLMError):
@@ -251,8 +256,7 @@ def test_size_cap(monkeypatch):
         (httpx.Response(200, text=sse("[" * 100_000, "[DONE]")), "읽지 못함"),
         (httpx.Response(200, text=sse({"type": "token"}, "[DONE]")), "text"),
         (httpx.Response(200, text=sse({"type": "token", "text": " \n"}, "[DONE]")), "빈 답"),
-        # bytes로 주면 만들 때 바로 풀어 버려서, 받을 때 풀리게 조각으로 준다.
-        (httpx.Response(200, headers={"content-encoding": "gzip"}, content=iter([b"not gzip"])), "요청 오류"),
+        (httpx.Response(200, headers={"content-encoding": "gzip"}, content=iter([b"not gzip"])), "압축"),
     ],
 )
 def test_bad_stream_fails_that_call_without_retry(response, why):
@@ -280,3 +284,67 @@ def test_bad_settings_fail_before_any_request(monkeypatch, name, value):
     with pytest.raises(ValueError) as e:
         make([])
     assert value.strip() == "" or value not in str(e.value)  # 오류 문장에 키를 넣지 않는다.
+
+
+def test_error_body_read_stops_at_call_time_cap():
+    clock = FakeClock()
+
+    def trickle():  # 오류 본문이 59초마다 한 글자씩 온다.
+        for _ in range(10):
+            clock.t += 59
+            yield b"x"
+
+    client, _ = make([httpx.Response(429, content=trickle())], clock=clock)
+    with pytest.raises(StopLLM, match="429"):
+        client.chat(ASK, "v1")
+    assert clock.t < 1000 + 300 + 59
+
+
+def test_model_name_is_known_before_calling_and_marks_thinking(monkeypatch):
+    monkeypatch.setenv("LLM_THINKING", "1")
+    client, _ = make([ok("답")])
+    assert client.model == "llm-x qwen3-27b+thinking"  # P6이 부르기 전에 저장된 값과 비교한다.
+    assert client.chat(ASK, "v1").model == client.model
+
+
+@pytest.mark.parametrize(
+    "messages", [[{"role": "user", "content": ["글", "이미지"]}], [{"role": "user"}], ["글"], "글"]
+)
+def test_only_text_content_is_sent(messages):
+    client, sent = make([])
+    with pytest.raises(LLMError, match="글자"):
+        client.chat(messages, "v1")
+    assert sent == []
+
+
+@pytest.mark.parametrize("key", ["Zq9/Xw+Kp==", 'Zq9\\Xw"Kp'])
+def test_escaped_key_is_removed_from_message_and_traceback(monkeypatch, key):
+    monkeypatch.setenv("LLM_API_KEY", key)
+    body = json.dumps({"detail": f"bad key {key}"}).replace("/", "\\/")  # /도 \/로 쓰는 서버(PHP 등)
+    client, _ = make([httpx.Response(401, text=body)])
+    with pytest.raises(StopLLM) as stop:
+        client.chat(ASK, "v1")
+    client, _ = make([httpx.ProxyError(f"proxy said {key}")])
+    with pytest.raises(LLMError) as fail:
+        client.chat(ASK, "v1")
+    for e in (stop.value, fail.value):
+        text = "".join(traceback.format_exception(e))  # 원인 예외까지 실행 기록에 들어가는 모양
+        assert "Zq9" not in text and "Kp" not in text, text
+
+
+def test_bom_at_start_is_removed():
+    body = chr(0xFEFF) + sse({"type": "token", "text": "앞"}, {"type": "token", "text": "뒤"}, "[DONE]")
+    client, _ = make([httpx.Response(200, text=body)])
+    assert client.chat(ASK, "v1").text == "앞뒤"
+
+
+def test_empty_data_line_is_skipped():
+    body = sse({"type": "token", "text": "답"}) + "data:\n\n" + sse("[DONE]")
+    client, _ = make([httpx.Response(200, text=body)])
+    assert client.chat(ASK, "v1").text == "답"
+
+
+def test_non_sse_answer_shows_why():
+    client, _ = make([httpx.Response(200, text='{"error":"quota exceeded"}')])
+    with pytest.raises(LLMError, match="quota"):
+        client.chat(ASK, "v1")
