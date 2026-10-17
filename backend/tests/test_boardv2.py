@@ -164,6 +164,40 @@ def test_list_l2_to_l6(name, list_url, total, pinned, first, first_normal):
     assert all(p["url"] == list_url + p["no"] and p["label"] is None for p in posts)
 
 
+def test_list_l2_startup():
+    # L2 표인데 제목 칸 클래스가 title이다(cst는 subject). 일반글 제목 앞에는 <b>[라벨]</b>이 붙고 날짜는 같은 넷째 칸이다.
+    url = "https://startup.kookmin.ac.kr/board/notice/"
+    posts = parse_list((FIXTURES / "list-L2-startup.html").read_text(encoding="utf-8"), url)
+    assert len(posts) == 17
+    assert sum(p["pinned"] for p in posts) == 7
+    assert all(p["pinned"] for p in posts[:7])
+    assert posts[0] == {
+        "no": "236",
+        "url": url + "236",
+        "title": "창업지원단 지암 이노베이터즈 - 공업디자인학과 '이음'프로젝트 2022 봄 …",
+        "pinned": True,
+        "label": None,
+        "list_date": date(2022, 6, 20),
+    }
+    assert posts[7] == {
+        "no": "241",
+        "url": url + "241",
+        "title": "2022 유니버설 디자인, 혁신 창업아이디어 경…",
+        "pinned": False,
+        "label": "창업지원단소식",
+        "list_date": date(2022, 8, 29),
+    }
+    assert posts[12]["label"] == "창업정보알림"
+    # 칸이 밀리면(조회수 칸이 날짜 자리에 오면) 날짜 오류가 나거나 아래 날짜가 달라진다.
+    assert [(p["no"], p["list_date"].isoformat()) for p in posts] == [
+        ("236", "2022-06-20"), ("235", "2022-05-31"), ("234", "2022-05-12"), ("233", "2022-05-09"),
+        ("231", "2022-04-27"), ("228", "2022-02-24"), ("227", "2022-02-16"), ("241", "2022-08-29"),
+        ("240", "2022-08-10"), ("239", "2022-07-12"), ("238", "2022-07-11"), ("237", "2022-06-21"),
+        ("232", "2022-04-28"), ("230", "2022-04-19"), ("229", "2022-04-19"), ("226", "2022-02-10"),
+        ("225", "2022-01-25"),
+    ]
+
+
 # 고정 상자의 7번 글이 본문 목록에도 있는 L5·L6 페이지
 L5_PAGE = (
     '<div class="aside-list-type01 list-r"><ul><li class="aside-list">'
@@ -261,38 +295,47 @@ def test_list_pinned_box_without_body_raises(page):
 
 # L2 표 한 줄. 칸은 번호, 제목, 그 뒤 칸들(cst는 글쓴이, 작성일, 조회수)이다.
 L2 = '<table><tbody><tr{}><td>7</td><td class="subject">{}</td>{}</tr></tbody></table>'
+TITLE_CLASSES = ["subject", "title"]  # L2 제목 칸 클래스. cst·ee는 subject, startup은 title이다.
 
 
-def test_list_l2_row():
+def _as(cls, page):
+    return page.replace('class="subject"', f'class="{cls}"')
+
+
+@pytest.mark.parametrize("cls", TITLE_CLASSES)
+def test_list_l2_row(cls):
     # ee 등 다른 L2 게시판은 고정 행을 tr.notice로 표시한다. 글쓴이 칸에는 실명이 있어 읽지 않는다(6-2절).
     # 제목은 링크 <a>에서 읽는다. 앞에 다른 <a>가 있어도 섞이지 않는다.
     cells = '<td>홍길동</td><td>26.10.06</td><td>12</td>'
     page = L2.format(' class="notice"', '<a name="top">아이콘</a><a href="./7"><b>[취업]</b> 글</a>', cells)
     page += '<table><tbody><tr><td>달력</td></tr></tbody></table>'  # 제목 칸이 없는 다른 표는 글 행이 아니다.
-    assert parse_list(page, LIST_URL) == [
+    assert parse_list(_as(cls, page), LIST_URL) == [
         {"no": "7", "url": LIST_URL + "7", "title": "글", "pinned": True, "label": "취업", "list_date": date(2026, 10, 6)}
     ]
 
 
-def test_list_l2_inside_outer_table():
+@pytest.mark.parametrize("cls", TITLE_CLASSES)
+def test_list_l2_inside_outer_table(cls):
     # 목록 표를 바깥 표가 감싸도 바깥 행을 글 행으로 보지 않는다. 보면 안쪽 고정 행 때문에 7번이 고정글이 된다.
     rows = L2.format("", '<a href="./7">글</a>', "<td>-</td><td>26.10.06</td>").removesuffix("</tbody></table>")
     rows += '<tr class="notice"><td>6</td><td class="subject"><a href="./6">고정</a></td><td>-</td><td>26.10.05</td></tr>'
     page = f"<table><tbody><tr><td>{rows}</tbody></table></td></tr></tbody></table>"
-    assert [(p["no"], p["pinned"]) for p in parse_list(page, LIST_URL)] == [("7", False), ("6", True)]
+    assert [(p["no"], p["pinned"]) for p in parse_list(_as(cls, page), LIST_URL)] == [("7", False), ("6", True)]
 
 
-def test_list_l2_date_ignores_table_inside_title_cell():
+@pytest.mark.parametrize("cls", TITLE_CLASSES)
+def test_list_l2_date_ignores_table_inside_title_cell(cls):
     # 날짜는 행 자신의 넷째 칸이다. 제목 칸 안 표의 넷째 칸(26.10.01)을 읽으면 날짜가 조용히 틀린다.
     title = '<a href="./7">글</a><table><tr><td>a</td><td>b</td><td>c</td><td>26.10.01</td></tr></table>'
     page = L2.format("", title, "<td>-</td><td>26.10.06</td>")
-    assert parse_list(page, LIST_URL)[0]["list_date"] == date(2026, 10, 6)
+    assert parse_list(_as(cls, page), LIST_URL)[0]["list_date"] == date(2026, 10, 6)
 
 
 @pytest.mark.parametrize(
     "page",
     [
         L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td>"),  # 번호·제목·작성일 3칸뿐인 표
+        _as("title", L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td>")),
         L5_PAGE.replace("<span>2026.10.01</span>", ""),  # 고정 상자 행에 날짜가 없다.
         L6_PAGE.replace("<span>No. 8</span>", ""),  # 날짜 자리(둘째 span)가 없다.
     ],
@@ -367,6 +410,7 @@ def test_list_url_must_end_with_slash():
     [
         _l1(ROW.format("글", '<li class="date">홍길동</li>')),
         L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td><td>홍길동</td>"),  # 글쓴이 칸이 넷째로 밀림
+        _as("title", L2.format("", '<a href="./7">글</a>', "<td>26.10.06</td><td>홍길동</td>")),
     ],
 )
 def test_list_date_error_hides_cell_text(page):
