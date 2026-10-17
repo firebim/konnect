@@ -181,22 +181,26 @@
 
 ## 개발 방식 (작업 종류마다)
 
-작업을 시작할 때 아래 표에서 작업 종류에 맞는 방식을 골라, 짧은 계획(코딩 원칙 4번)과 함께 사용자에게 말한다. 종류가 섞이면 해당하는 방식을 모두 쓴다. Claude Code에 agent-skills 플러그인이 있으면 괄호 안의 스킬을 불러 그 절차를 따르고, 없으면(Codex 등) 설명대로 한다. 이 파일의 다른 규칙(git 작업, 결정 기록, 코딩 원칙)과 부딪히면 이 파일을 따른다.
+할 일이 정해지면 아래 표에서 가장 맞는 줄을 골라(코드와 버그 수정이 섞이면 둘 다) 짧은 계획(코딩 원칙 4번)과 함께 사용자에게 쉬운 말로 말한다. 오타 수정처럼 아주 작은 일은 표를 건너뛴다.
 
-| 작업 종류 | 방식 |
+- **표의 설명이 규칙이다.** 괄호 안은 Claude Code agent-skills 플러그인의 스킬 이름이고 참고용이다. 플러그인이 없으면(Codex 등) 설명대로 한다. 표에 없는 스킬은 부르지 않는다.
+- 스킬이 시키는 것이 이 파일의 다른 절, `docs/decisions/`의 결정, `docs/planning/spec/`의 명세와 다르면 스킬을 따르지 않는다. 특히 아래는 늘 이 파일대로 한다.
+  - 커밋·push: 조각마다 커밋하지 않고 "언제 커밋하고 push하나"대로 묻고 한다. "git 작업" 절에 없는 git 명령(`git bisect` 등)은 쓰지 않는다.
+  - 파일 위치: 명세는 `docs/planning/spec/<모듈>.md`, 작업 목록은 `docs/planning/tasks/<모듈>.md`에 쓴다. `SPEC.md`, `tasks/plan.md`, `docs/intent/` 같은 파일을 새로 만들지 않는다. 플러그인의 `/spec`·`/plan`·`/build` 명령은 쓰지 않는다.
+  - 테스트는 fixtures와 가짜 응답만 쓴다. 학교 사이트와 AI(llm-x)에 요청하는 테스트는 쓰지 않는다. 버그는 저장된 원본과 fixtures로 재현한다.
+  - 라이브러리 추가, 새 외부 서비스, 개인정보가 새로 나가는 곳(알림·오류 수집 서비스 등)은 만들기 전에 개발자에게 넘긴다. 개인정보는 `docs/planning/약관-처리방침.md`도 본다. "멈추고 개발자에게 넘길 때"에 해당하는 일은 그 절이 먼저다.
+
+| 할 일 | 방식 |
 |---|---|
-| 코드를 쓰는 작업 전부(크롤러, 가공, API, 화면의 로직) | 시험 먼저. 실패하는 시험을 쓰고 실패를 확인한 뒤에 코드를 써서 통과시킨다. 실패를 본 것을 사용자에게 알린다. 코드를 먼저 썼다면 코드를 일부러 망가뜨려 시험이 실패하는지 본다(`test-driven-development`). 파일 여러 개를 건드리면 한 조각씩 만들고 조각마다 시험을 돌린다(`incremental-implementation`) |
-| 버그 수정 | 버그를 재현하는 시험을 먼저 쓰고 실패를 본 뒤 고친다. 원인은 재현 → 범위 좁히기 → 고치기 → 다시 안 생기게 막는 시험 순서로 찾는다(`debugging-and-error-recovery`) |
-| 틀리면 되돌리기 어려운 코드: 학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값 | 위 방식에 더해, 핵심 판단(무엇을 가리고 보낼지, 언제 멈출지)마다 맥락 없는 서브에이전트가 반박하게 한다(`doubt-driven-development`). 외부 입력과 비밀값을 따로 점검한다(`security-and-hardening`) |
-| 라이브러리·외부 서비스를 쓰는 코드(httpx, BeautifulSoup, PaddleOCR, FastAPI, Supabase, llm-x 등) | 기억으로 쓰지 않는다. 공식 문서나 설치된 버전의 소스로 확인하고 근거를 주석이나 PR에 남긴다(`source-driven-development`) |
-| 모듈 사이의 약속(화면과 백엔드 API, 여러 코드가 부르는 함수) | 입력·출력·오류를 먼저 정해 명세에 적고 만든다(`api-and-interface-design`) |
-| 화면 | 시안과 `docs/planning/시안과-다른-것.md`를 기준으로 만들고, 브라우저에서 직접 열어 확인한다(`frontend-ui-engineering`) |
-| 명세가 없거나 불분명한 새 기능 | 만들기 전에 명세부터 쓰고 사용자 확인을 받는다(`spec-driven-development`). 원하는 것이 불분명하면 한 번에 하나씩 묻는다(`interview-me`) |
-| 작업 목록 만들기 | 작업 하나가 PR 하나(100줄 안팎)가 되게 나누고, 작업마다 완료 기준을 쓴다(`planning-and-task-breakdown`) |
-| 실행 기록·실패 알림 | 그 모듈 명세의 기록 칸(collect는 9절)을 먼저 정하고 만든다(`observability-and-instrumentation`) |
+| 코드를 쓰는 일(크롤러, 가공, API, 화면의 로직) | 테스트 먼저. 실패하는 테스트를 쓰고, 실패를 확인해 사용자에게 알린 뒤 코드를 써서 통과시킨다. 코드를 먼저 썼다면 코드를 일부러 망가뜨려 테스트가 실패하는지 보고, 되돌려 다시 통과하는지 본다. 망가뜨린 채 저장하지 않는다. 파일 여러 개를 건드리면 한 조각씩 만들고 조각마다 테스트를 돌린다(`test-driven-development`, `incremental-implementation`) |
+| 버그 수정 | 버그를 재현하는 테스트를 먼저 쓰고 실패를 본 뒤 고친다(`debugging-and-error-recovery`) |
+| 틀리면 되돌리기 어려운 코드: 학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값, DB 구조 | 먼저 "멈추고 개발자에게 넘길 때"에 해당하는지 본다. 진행하면 위 방식에 더해, 핵심 판단 1~3개(무엇을 가리고 보낼지, 언제 멈출지 등)를 맥락 없는 서브에이전트 하나가 반박하게 한다. 판단 하나에 세 번까지 주고받고, 다른 회사 모델(Gemini, Codex 등)은 부르지 않는다. 서브에이전트를 쓸 수 없으면 개발자 리뷰로 넘긴다. 외부 입력과 비밀값은 따로 점검한다(`doubt-driven-development`, `security-and-hardening`) |
+| 라이브러리·외부 서비스를 쓰는 코드 | 기억으로 쓰지 않는다. 공식 문서나 설치된 버전의 소스로 확인하고 근거를 주석이나 PR에 남긴다. 결정 기록이 쓰는 법을 정한 것은 그대로 따른다(예: Supabase는 PostgreSQL로만, `docs/decisions/2026-10-15-pilot-on-vercel-supabase.md`)(`source-driven-development`) |
+| 다른 모듈이 부르는 API·함수 | 입력·출력·오류를 먼저 정해 그 모듈 명세의 '다른 모듈과의 약속' 절에 적고 만든다(`api-and-interface-design`) |
+| 화면 | 시안과 `docs/planning/시안과-다른-것.md`를 기준으로 만들고 브라우저에서 직접 열어 확인한다. 화면 테스트 도구는 아직 없다. 넣어야 하면 개발자에게 넘긴다(`frontend-ui-engineering`) |
+| 명세가 없거나 불분명한 새 기능 | 범위 밖인지(프로젝트 규칙) 먼저 본다. 시안에 없는 것은 `docs/planning/시안과-다른-것.md`나 결정 기록에 먼저 적고, 명세는 맞는 모듈의 명세 파일에 원문 번호나 `(제안)`을 달아 쓴다. 사용자 확인을 받고 만든다. 원하는 것이 불분명하면 한 번에 하나씩 묻는다(`spec-driven-development`, `interview-me`) |
+| 작업 목록 만들기 | `docs/planning/tasks/`의 기존 형식대로, 작업 하나가 PR 하나(100줄 안팎)가 되게 나누고 작업마다 완료 기준을 쓴다(`planning-and-task-breakdown`) |
 | 속도 문제 | 먼저 재고, 잰 숫자를 보고 고친다(`performance-optimization`) |
-| CI 설정 | `ci-cd-and-automation` |
-| 배포·서버 이사 | 점검 목록과 되돌리는 방법을 먼저 쓴다(`shipping-and-launch`). `deploy/`는 개발자가 확인한다 |
-| 시험이 통과한 뒤 정리 | 동작은 그대로 두고 줄인다. 정리 전후에 시험을 돌린다(`code-simplification`) |
+| 테스트가 통과한 뒤 정리 | 이번 작업에서 내가 쓴 코드만, 동작은 그대로 두고 줄인다. 정리 전후에 테스트를 돌린다(`code-simplification`) |
 
-쓰지 않는 스킬: `git-workflow-and-versioning`(이 파일의 git 작업 절을 따른다), `documentation-and-adrs`(결정 기록 절과 `docs/decisions/_template.md`를 따른다), `constraint-driven-development`(규칙은 이 파일에 둔다).
+CI 설정, 배포·서버 이사, 실행 기록·알림은 표에 넣지 않는다. 그 모듈 명세와 "멈추고 개발자에게 넘길 때"대로 한다.
