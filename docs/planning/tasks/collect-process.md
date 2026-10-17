@@ -114,7 +114,9 @@ llm-x 게이트웨이를 부르는 함수 하나를 만든다. 다른 코드는 
   - 한 줄 요약·인원·혜택·요약 표·준비할 일은 일정·대상·혜택·신청 방법 같은 사실만 쓰고 포스터 문장을 옮기지 않는다(DEC-100). 지시문에 넣는다.
   - 결과는 `processed/<key>/<글>.json`의 `facts`에 넣는다. 지시문 버전, 모델, 넣은 글(가린 본문과 OCR 글자)의 해시가 모두 같으면 다시 부르지 않는다. 그래서 P8이 나중에 포스터 글자를 더하면 그 글은 다시 추출한다(ETL-086).
   - AI 호출이 실패하거나 응답을 읽지 못한 글은 `facts`를 비워 둔다. 적재하면 조건이 "모름"이라 "확인 필요"로 보이고, 카테고리를 못 정했으면 비워 둔다("화면에서 뺌"으로 두지 않는다). 다음 실행에 다시 부르고, 실행은 끝날 때 이유를 쓰고 1을 돌려준다(9절).
-- 파일: `backend/konnect/extract/facts.py`(새 파일), `prompts/facts-v1.md`(새 폴더), `process.py`, `backend/tests/test_facts.py`, `docs/repo-structure.md`
+  - `LLM`을 만들 때 이 실행의 남은 시간을 `max_seconds`로 넘긴다. 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. `StopLLM`(401·403·429, TLS 인증서 실패, 호출 수·시간 상한)은 `LLMError`와 따로 잡아, 남은 글을 부르지 않고 이유(`stopped`)를 실행 기록에 남기고 1을 돌려준다(9절, P5 리뷰).
+  - `llm.py`가 보내기 직전에 모든 글을 P2의 전화·이메일 규칙으로 한 번 더 본다. 걸리면 보내지 않고 그 글을 실패로 두며, 찾은 값은 오류 문장에 넣지 않는다. 지시문에는 진짜 모양의 예시 번호를 넣지 않는다(6-2절, P5 리뷰).
+- 파일: `backend/konnect/extract/facts.py`(새 파일), `prompts/facts-v1.md`(새 폴더), `llm.py`, `process.py`, `backend/tests/test_facts.py`, `test_llm.py`, `docs/repo-structure.md`
 - 먼저 끝나야 할 것: P3, P4, P5
 
 ### [ ] P7. 추출 시험 채점 (7)
