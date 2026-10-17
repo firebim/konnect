@@ -159,8 +159,9 @@ LAB = "https://lab.kookmin.ac.kr/x"
         (httpx.Response(302, headers={"Location": sy(101)}), {}),  # 자기 자신으로 이동하는 고리
         (503, {}),  # 그 글만 깨짐(한 번)
         (httpx.ConnectError("연결 끊김"), {}),
+        (httpx.Response(200, headers={"Content-Length": str(2**40)}), {}),  # 크기 상한을 넘는 응답
     ],
-    ids=["404", "other-host-403", "redirect-loop", "5xx-once", "connect-error-once"],
+    ids=["404", "other-host-403", "redirect-loop", "5xx-once", "connect-error-once", "too-large"],
 )
 def test_one_failed_detail_does_not_stop_the_board(tmp_path, detail, extra):
     rows = (101, "2026.10.01", False), (100, "2026.10.01", False), (99, "2026.09.01", False)
@@ -345,6 +346,16 @@ def test_failed_board_does_not_stop_others(tmp_path):
     _, results, stop = run(tmp_path, [BV, SY], pages)
     assert stop is None and "RSS에 글이 없다" in results[0]["error"]
     assert results[1] == {"key": "www-notice-7", "new": 1, "notes": [], "error": None}
+
+
+def test_too_large_list_fails_only_that_board(tmp_path):
+    pages = {
+        SY_LIST: httpx.Response(200, headers={"Content-Length": str(2**40)}),  # 크기 상한을 넘는 목록
+        BV_LIST + "rss": rss((5801, "Wed, 07 Oct 2026 10:00:00 +0900")),
+    }
+    _, results, stop = run(tmp_path, [SY, BV], pages)
+    assert stop is None and "상한" in results[0]["error"]
+    assert results[1]["error"] is None and results[1]["new"] == 1
 
 
 def cms_list(*rows):

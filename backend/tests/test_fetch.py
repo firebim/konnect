@@ -1,4 +1,5 @@
 # 요청 규칙(collect 명세 4-2절) 시험. 학교 사이트에 요청하지 않고 가짜 응답과 가짜 시계를 쓴다.
+import gzip
 import ssl
 from datetime import date
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from konnect.crawler.fetch import Fetcher, SkipHost, StopCrawl
+from konnect.crawler.fetch import Fetcher, SkipHost, StopCrawl, TooLarge
 
 CONTACT = "team@example.com"
 
@@ -613,3 +614,97 @@ def test_warning_in_broken_location_still_stops():
         make_fetcher(handler).get("https://a.example/notice")
     assert sent == ["/robots.txt", "/notice"]  # 다시 보내지 않는다
     assert Path("state/stop-warning.txt").exists()
+
+
+def stream(read, *chunks):
+    """나눠 오는 본문. 받아 간 덩어리를 read에 남긴다."""
+    for chunk in chunks:
+        read.append(chunk)
+        yield chunk
+
+
+@pytest.mark.parametrize(
+    ("respond", "chunks_read"),
+    [
+        (lambda read: httpx.Response(200, content=stream(read, b"x" * 60, b"x" * 60, b"x" * 60)), 2),
+        # 압축 폭탄: 받은 바이트(30바이트 남짓)는 상한보다 작지만 풀면 1,000바이트다.
+        (
+            lambda read: httpx.Response(
+                200, headers={"Content-Encoding": "gzip"}, content=stream(read, gzip.compress(b"x" * 1000))
+            ),
+            1,
+        ),
+        # 머리에 적힌 크기가 넘으면 본문을 받지 않는다.
+        (lambda read: httpx.Response(200, headers={"Content-Length": "101"}, content=stream(read, b"x")), 0),
+    ],
+    ids=["chunks", "gzip", "content-length"],
+)
+def test_too_large_response_stops_reading_and_is_not_retried(monkeypatch, respond, chunks_read):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
+    sent, read = [], []
+
+    def handler(request):
+        sent.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return respond(read) if request.url.path == "/big" else httpx.Response(200, text="ok")
+
+    f = make_fetcher(handler)
+    with pytest.raises(TooLarge):  # ValueError라서 collect는 4xx처럼 그 주소만의 일로 본다
+        f.get("https://a.example/big")
+    assert len(read) == chunks_read  # 상한을 넘은 곳에서 받기를 끊는다
+    assert f.get("https://a.example/next").text == "ok"  # 다음 요청은 그대로 한다
+    assert sent == ["/robots.txt", "/big", "/next"]  # 다시 보내지 않는다
+
+
+def test_slow_response_hits_request_time_limit_and_is_retried_once():
+    clock = FakeClock()
+    sent = []
+
+    def drip():
+        for _ in range(10):
+            clock.t += 15  # 읽기 대기(20초) 안에 한 덩어리씩 흘려 TIMEOUT으로는 끊기지 않는다.
+            yield b"x"
+
+    def handler(request):
+        sent.append((clock.now(), request.url.path))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, content=drip())
+
+    with pytest.raises(httpx.ReadTimeout, match="시간 상한 60초"):
+        make_fetcher(handler, clock).get("https://a.example/slow")
+    # 1003초에 보낸 요청은 다섯째 덩어리(1078초)에서 60초를 넘어 끊고, 시간 초과라서 한 번만 다시 보낸다(9절).
+    assert sent == [(1000, "/robots.txt"), (1003, "/slow"), (1078, "/slow")]
+    assert clock.now() == 1153
+
+
+@pytest.mark.parametrize(("status", "error"), [(429, StopCrawl), (403, SkipHost)])
+def test_stop_responses_body_is_not_read(status, error):
+    # 본문을 받다 시간 상한에 걸리면 다시 보내는 오류(ReadTimeout)가 되어, 429·403에 또 요청하게 된다.
+    read = []
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(status, content=stream(read, b"x"))
+
+    with pytest.raises(error):
+        make_fetcher(handler).get("https://a.example/notice")
+    assert read == []
+
+
+def test_too_large_robots_blocks_the_origin(monkeypatch):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        return httpx.Response(200, text="x" * 101 if request.url.path == "/robots.txt" else "ok")
+
+    f = make_fetcher(handler)
+
+    # 이동이 너무 많은 robots.txt처럼 서버 설정 문제로 보고, 이 실행에서는 그 출처를 막힌 것으로 둔다.
+    assert f.get("https://a.example/1") is None
+    assert f.get("https://a.example/2") is None
+    assert sent == ["/robots.txt"]

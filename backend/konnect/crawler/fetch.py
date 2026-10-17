@@ -4,6 +4,7 @@ GET만 보내고 쿠키·로그인·폼 제출은 하지 않는다. 호스트마
 같은 호스트 3초·전체 1초 간격을 요청 시작 시각 기준으로 지키고, 요청 수 상한을 둔다.
 429·403·차단 안내에서 멈추고 그 상태를 state 폴더에 파일로 남겨 다음 실행도 지킨다.
 리다이렉트는 한 단계씩 같은 검사를 하며 따라가고, 연결 끊김과 5xx만 한 번 다시 보낸다(9절).
+응답은 나눠 받으며 크기(gzip을 푼 크기)와 요청 하나의 전체 시간에 상한을 둔다.
 """
 
 import math
@@ -24,6 +25,10 @@ WARNING_PATH = "security/warning.do"  # 학교의 "웹서비스 차단 안내" �
 MAX_403_HOSTS = 3  # 한 실행에서 403 호스트가 이만큼 생기면 전체를 멈춘다(정찰 규칙, docs/recon/REPORT.md 90줄).
 MAX_REDIRECTS = 5  # robots.txt 표준(RFC 9309 2.3.1.2)이 따라가라고 하는 횟수. 일반 주소도 같게 둔다.
 TIMEOUT = 20.0  # 응답 대기(초). 연결·읽기 단계마다 따로 잰다. httpx 기본값은 5초다.
+# 응답 하나의 크기 상한(gzip을 푼 크기). 첨부 상한 20MB(4-3절)와 같게 둔다. 첫 수집 상세 1,040건 중 가장 큰 것이 3.4MB다.
+MAX_BYTES = 20 * 1024 * 1024
+# 요청 하나의 전체 시간 상한(초). TIMEOUT은 읽기 한 번마다 재서, 조금씩 흘리는 응답은 끝나지 않을 수 있다.
+REQUEST_SECONDS = 60.0
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김
 SCHOOL_DOMAIN = "kookmin.ac.kr"
 # 요청하지 않는 학교 호스트: 정찰 때 요청하지 않은 로그인 시스템(docs/recon/REPORT.md 33·61줄, 학교 SSO 로그인은
@@ -40,6 +45,11 @@ class StopCrawl(Exception):
 class SkipHost(Exception):
     """이 호스트만 건너뛰고 다른 호스트는 계속 요청한다(403, TLS 인증서 검증 실패).
     리다이렉트 중이면 처음 주소가 아니라 이동한 곳의 호스트 이야기다. 부르는 쪽은 그 게시판만 건너뛴다."""
+
+
+class TooLarge(ValueError):
+    """응답이 크기 상한(MAX_BYTES)을 넘었다. 다시 보내도 같으므로 다시 보내지 않는다.
+    ValueError라서 collect는 4xx처럼 그 주소만의 일로 본다(상세는 그 글만, 목록 1쪽·RSS는 그 게시판만 실패)."""
 
 
 class Fetcher:
@@ -92,6 +102,8 @@ class Fetcher:
         멈출 일(403, TLS 인증서 검증 실패)이면 SkipHost를 낸다. 다시 보내도 안 된 연결 오류, 5번 넘는 리다이렉트
         (httpx.TooManyRedirects) 같은 httpx 예외는 그대로 밖으로 나간다. robots.txt가 5xx였던 출처의 주소도
         None이 아니라 httpx.HTTPStatusError다. 잠깐의 실패라서 부르는 쪽이 다음 실행에서 다시 보게 한다.
+        응답이 크기 상한을 넘으면 TooLarge(다시 보내지 않음), 요청 하나의 시간 상한을 넘으면 httpx.ReadTimeout이다.
+        시간 초과는 연결 끊김처럼 한 번 다시 보낸다.
         """
         return self._follow(url)
 
@@ -147,9 +159,9 @@ class Fetcher:
         # robots.txt의 이동은 같은 출처 안이거나 다른 출처의 /robots.txt일 때만 따라간다(RFC 9309 2.3.1.2).
         try:
             r = self._follow(origin + "/robots.txt", robots_for=origin)
-        except httpx.TooManyRedirects:
+        except (httpx.TooManyRedirects, TooLarge):
             r = None
-        status = 0 if r is None else r.status_code  # 0: 따라가지 않는 곳으로 이동했거나 이동이 너무 많음
+        status = 0 if r is None else r.status_code  # 0: 따라가지 않는 곳으로 이동했거나 이동이 너무 많거나 너무 큼
         # 상태 코드 처리는 urllib.robotparser의 read()와 같다(403·429는 _send에서 멈춘다).
         # 5xx처럼 모르는 응답은 막힌 것으로 본다.
         if status == 200:
@@ -192,15 +204,14 @@ class Fetcher:
         wait = max(self.last_host.get(host, -math.inf) + HOST_GAP, self.last_any + ANY_GAP) - self.clock()
         if wait > 0:
             self.sleep(wait)
-        # 간격을 기다린 뒤에 본다. 상한이 지나면 새 요청을 시작하지 않지만, 이미 보낸 요청 하나가 늘어지는 것은 막지
-        # 못한다(대기 20초는 읽기마다 잰다). 요청 하나의 상한은 포스터·첨부 받기 작업에서 넣는다.
+        # 간격을 기다린 뒤에 본다. 상한이 지나면 새 요청을 시작하지 않는다. 이미 보낸 요청 하나는 _read가 끊는다.
         if self.clock() >= self.deadline:
             raise StopCrawl("실행 시간 상한에 닿음")
         self.last_any = self.last_host[host] = self.clock()
         self.count += 1
         self.client.cookies.clear()  # httpx는 받은 쿠키를 저장해 다음 요청에 보내므로 매번 비운다.
         try:
-            r = self.client.get(url)
+            r = self.client.send(self.client.build_request("GET", url), stream=True)  # 본문은 아래 _read가 받는다.
         except httpx.ConnectError as e:
             # httpcore가 `raise ... from None`을 해서 ssl 오류는 __cause__가 아니라 __context__에 남는다.
             # 처음 만나는 OSError가 진짜 원인이다. 더 따라가면 앞서 처리하던 다른 호스트의 오류까지 간다.
@@ -211,17 +222,42 @@ class Fetcher:
                 self.skipped[host] = f"{host}: TLS 인증서 검증 실패"  # 검증을 끄지 않고 이 실행에서만 건너뛴다.
                 raise SkipHost(self.skipped[host]) from e
             raise
-        if r.status_code == 429:
-            raise self._stop_all(f"stop-429-{self.today()}.txt", f"429: {url}")
-        if r.status_code == 403:
-            self.skipped[host] = self._save_stop(host_stop.name, f"403: {url}")
-            self.hosts_403 += 1
-            if self.hosts_403 >= MAX_403_HOSTS:
-                raise self._stop_all(
-                    "stop-many-403.txt", f"이 실행에서 403 호스트가 {self.hosts_403}개다. 학교가 IP를 막았을 수 있다."
-                )
-            raise SkipHost(self.skipped[host])
+        try:
+            if r.status_code == 429:
+                raise self._stop_all(f"stop-429-{self.today()}.txt", f"429: {url}")
+            if r.status_code == 403:
+                self.skipped[host] = self._save_stop(host_stop.name, f"403: {url}")
+                self.hosts_403 += 1
+                if self.hosts_403 >= MAX_403_HOSTS:
+                    raise self._stop_all(
+                        "stop-many-403.txt", f"이 실행에서 403 호스트가 {self.hosts_403}개다. 학교가 IP를 막았을 수 있다."
+                    )
+                raise SkipHost(self.skipped[host])
+            # 429·403은 본문을 받지 않는다. 받다가 시간 상한에 걸리면 다시 보내는 오류가 되어 멈추지 않고 또 요청한다.
+            self._read(r, self.last_any + REQUEST_SECONDS)
+        finally:
+            r.close()  # 연결을 돌려준다. 다 받지 않고 끊었으면 그 연결은 닫힌다.
         return r
+
+    def _read(self, r, until):
+        """본문을 나눠 받아 r.content에 넣는다. 크기 상한을 넘으면 TooLarge, until(요청 시작 + REQUEST_SECONDS)이
+        지나면 httpx.ReadTimeout을 낸다. 크기는 gzip을 푼 크기로 잰다. 작은 압축 응답이 풀리며 메모리·디스크를
+        채우지 않게 한다(압축 폭탄).
+        """
+        if int(r.headers.get("content-length", 0)) > MAX_BYTES:  # 받기 전에 알 수 있으면 받지 않는다(4-3절).
+            raise TooLarge(f"응답 크기 {r.headers['content-length']}바이트가 상한 {MAX_BYTES}바이트를 넘음: {r.url}")
+        body = bytearray()
+        # 덩어리 하나(httpcore가 한 번에 읽는 최대 64KB)는 다 푼 뒤에 잰다. gzip은 최대 약 1,000배라 그 순간 60MB
+        # 남짓까지 메모리에 잡힐 수 있다. 더 줄이려면 iter_raw와 zlib의 max_length로 직접 푼다.
+        for chunk in r.iter_bytes():
+            body += chunk
+            if len(body) > MAX_BYTES:
+                raise TooLarge(f"응답이 상한 {MAX_BYTES}바이트를 넘음: {r.url}")
+            # 덩어리가 올 때만 보므로 TIMEOUT(20초)만큼 넘칠 수 있다. 응답 머리(헤더)를 받는 동안은 보지 못한다
+            # (httpcore가 머리를 100KB까지만 받는다). 그 경우는 작업 스케줄러의 실행 시간 상한이 받친다.
+            if self.clock() > until:
+                raise httpx.ReadTimeout(f"요청 하나의 시간 상한 {REQUEST_SECONDS:g}초를 넘음: {r.url}", request=r.request)
+        r._content = bytes(body)  # 나눠 받은 본문을 응답에 넣는 공개 방법이 없다. httpx의 r.read()도 이 칸에 넣는다.
 
     def _check_warning(self, r):
         # httpx가 Location을 풀기 전에 불린다. 풀 수 없는 Location(httpx 오류)이어도 차단 안내면 멈춘다.
