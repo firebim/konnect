@@ -9,7 +9,7 @@ import pytest
 
 from konnect.crawler import run
 from konnect.crawler.fetch import KST
-from test_collect import FIXTURES, Site
+from test_collect import FIXTURES, Site, sy_list
 
 NOW = datetime(2026, 11, 9, 22, 0, tzinfo=KST)  # 시작일(60일 전)이 2026-09-10이다(test_collect의 START).
 SY_LIST = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do"
@@ -71,6 +71,29 @@ def test_first_fixes_start_date_and_raises_limits(data, monkeypatch):
     normal, first_run = (500, 2 * 3600, 20), (4000, 4 * 3600, 40)
     assert seen == [(date(2026, 9, 10), *normal), (first, *first_run), (first, *normal), (first, *first_run)]
     assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "2026-09-11\n"
+
+
+def test_test_data_uses_its_limits_and_ignores_start_date(data, monkeypatch):
+    (data / "state").mkdir()
+    (data / "state/start-date.txt").write_text("깨진 날짜", encoding="utf-8")  # 시험 데이터는 시작일을 읽지 않는다
+    seen, real = [], run.collect
+
+    def spy(boards, fetcher, data_dir, start, **kwargs):
+        seen.append((start, fetcher.limit, fetcher.deadline, kwargs["max_pages"], kwargs["test_data"]))
+        return real(boards, fetcher, data_dir, start, **kwargs)
+
+    monkeypatch.setattr(run, "collect", spy)
+    code, _, log = start("www-notice-7", {SY_LIST + "?currentPageNo=2": sy_list((1, "2025.08.01", False))}, ["--test-data"])
+
+    assert code == 0 and seen == [(None, 4000, 4 * 3600, 200, True)]
+    assert log["test_data"] is True and "start_date" not in log
+    assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "깨진 날짜"
+
+
+def test_first_and_test_data_together_are_refused(data):
+    with pytest.raises(SystemExit):
+        run.main(["--boards", "www-notice-7", "--first", "--test-data"])
+    assert not (data / "logs").exists()
 
 
 # 오늘(2026-11-09)에서 60일 전은 2026-09-10이다. 그보다 늦거나 2025-11-01보다 이르면 멈춘다.
