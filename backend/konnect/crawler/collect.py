@@ -406,7 +406,7 @@ def _save_list(fetcher, url, folder, now, suffix):
 def _get(fetcher, url):
     """url의 200 응답, 요청하지 않거나 풀 수 없는 주소면(robots.txt, 학교 밖·로그인 호스트나 mailto: 같은 곳으로 이동) None.
 
-    그 주소만의 일(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패)이면 ValueError다.
+    그 주소만의 일(4xx, 리다이렉트 고리, 이동한 다른 호스트의 403·TLS 실패, 크기 상한을 넘는 응답)이면 ValueError다.
     게시판 호스트 자신의 403·TLS 실패(SkipHost), 연결 오류, 다시 보내도 5xx(httpx.HTTPError)는 그대로 낸다.
     """
     try:
