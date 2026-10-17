@@ -23,7 +23,8 @@
 #             (docs/recon/categories.csv, 행정학과는 첫 수집). 그 밖(SW 학사·취업 등)은 분류 탭이 있어도 말머리로만 맞는다.
 #             처음 값은 docs/recon/categories.md 3절(옛 8종류)을 6-5절 대응표로 옮긴 것이다. 생활·기타·학생 대상 아님인
 #             분류는 넣지 않았다. 이름만 보고 카테고리 하나로 확실할 때만 넣고, 둘 이상으로 갈리면(옛 종류 둘에 걸친 분류,
-#             다른 부서 글이 섞이는 본교 학사 같은 게시판) 비워 둔다(10/17 사용자 결정). 첫 수집에서 본 이름(행정학과 라벨,
+#             다른 부서 글이 섞이는 본교 학사 같은 게시판, 내용을 알려 주지 않는 [공지]·[홍보] 같은 흔한 말머리) 비워 둔다
+#             (10/17 사용자 결정). 첫 수집에서 본 이름(행정학과 라벨,
 #             전자공학부 [졸업] 등)도 이 기준으로 더했다. 표에 없는 글은 AI(P6)가 정한다.
 
 boards:
@@ -51,17 +52,17 @@ boards:
   - {key: ee-notice, name: 전자공학부 학부공지, site: ee.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://ee.kookmin.ac.kr/community/board/notice/", enabled: true, category_codes: {장학: 장학, 비교과수강: 교내활동, 학부중요공지: 학사·전공, 수강: 학사·전공, 전공: 학사·전공, 상담: 학사·전공, 졸업: 학사·전공, 공학인증: 학사·전공}}  # 같은 사이트
   - {key: ee-recruit, name: 전자공학부 취업정보, site: ee.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://ee.kookmin.ac.kr/community/board/ee_recruit/", enabled: true, category_codes: {"*": 취업·인턴}}
   - {key: ee-contest, name: 전자공학부 경진대회, site: ee.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://ee.kookmin.ac.kr/community/board/contest/", enabled: true, category_codes: {"*": 교내활동}}  # 같은 사이트
-  - {key: auto-notice, name: 자동차대 알림마당, site: auto.kookmin.ac.kr, engine: boardv2, template: E, list_url: "https://auto.kookmin.ac.kr/board/notice/", enabled: true, category_codes: {공지: 학사·전공}}
+  - {key: auto-notice, name: 자동차대 알림마당, site: auto.kookmin.ac.kr, engine: boardv2, template: E, list_url: "https://auto.kookmin.ac.kr/board/notice/", enabled: true, category_codes: {}}
   - {key: auto-jobs, name: 자동차대 취업, site: auto.kookmin.ac.kr, engine: boardv2, template: E, list_url: "https://auto.kookmin.ac.kr/board/jobs/", enabled: true, category_codes: {"*": 취업·인턴}}  # 같은 사이트
   - {key: dormitory-notice, name: 생활관 공지, site: dormitory.kookmin.ac.kr, engine: boardv2, template: C, list_url: "https://dormitory.kookmin.ac.kr/notice/notice/", enabled: true, category_codes: {}}
   - {key: cieek-notice, name: 공학교육혁신센터, site: cieek.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://cieek.kookmin.ac.kr/community/notice/", enabled: true, category_codes: {공학인증: 학사·전공, 교내활동: 교내활동, 교외활동: 교내활동}}
   - {key: startup-notice, name: 창업교육센터, site: startup.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://startup.kookmin.ac.kr/board/notice/", enabled: true, category_codes: {창업지원단소식: 교내활동, 창업정보알림: 교내활동}}
   - {key: innovation-notice, name: 대학혁신추진단, site: innovation.kookmin.ac.kr, engine: boardv2, template: A, list_url: "https://innovation.kookmin.ac.kr/board/notice/", enabled: true, category_codes: {}}
-  - {key: art-notice, name: 예술대, site: art.kookmin.ac.kr, engine: boardv2, template: D, list_url: "https://art.kookmin.ac.kr/community/notice/", enabled: true, category_codes: {홍보: 교내활동, 공모: 교내활동, 공모전: 교내활동, 워크숍: 교내활동, 전시: 교내활동}}
+  - {key: art-notice, name: 예술대, site: art.kookmin.ac.kr, engine: boardv2, template: D, list_url: "https://art.kookmin.ac.kr/community/notice/", enabled: true, category_codes: {공모: 교내활동, 공모전: 교내활동, 워크숍: 교내활동, 전시: 교내활동}}
   - {key: cst-notice, name: 과학기술대, site: cst.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://cst.kookmin.ac.kr/community/notice/", enabled: true, category_codes: {}}
   - {key: culture-notice, name: 교양대, site: culture.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://culture.kookmin.ac.kr/community/notice/", enabled: true, category_codes: {}}
   - {key: archi-notice, name: 건축대, site: archi.kookmin.ac.kr, engine: boardv2, template: F, list_url: "https://archi.kookmin.ac.kr/life/notice/", enabled: true, category_codes: {}}
-  - {key: teaching-notice, name: 교직과정부, site: teaching.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://teaching.kookmin.ac.kr/introduce/notice/", enabled: true, category_codes: {홍보: 교내활동, 홍보_긴급: 교내활동}}
+  - {key: teaching-notice, name: 교직과정부, site: teaching.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://teaching.kookmin.ac.kr/introduce/notice/", enabled: true, category_codes: {}}
   - {key: design-sangsang-notice, name: 조형대 상상공방 공지, site: design.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://design.kookmin.ac.kr/sangsang/notice/", enabled: true, category_codes: {}}
   - {key: design-news, name: 조형대 소식, site: design.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://design.kookmin.ac.kr/community/news/", enabled: true, category_codes: {}}
 

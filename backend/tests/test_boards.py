@@ -102,6 +102,12 @@ def test_rule_category_paap_label():
     assert rule_category(boards["paap-notice"], "행사", "가짜 행사 안내") == "교내활동"
 
 
+def test_rule_category_vague_head_left_to_ai():
+    # [공지]·[홍보]는 내용을 알려 주지 않아 장학·취업 글도 섞이므로 표에 두지 않는다(10/17 사용자 결정).
+    boards = {b["key"]: b for b in load_boards()}
+    assert rule_category(boards["auto-notice"], None, "[공지] 가짜 안내") is None
+
+
 BOARD = {"category_codes": {"취업": "취업·인턴", "학사": "학사·전공"}}
 
 
