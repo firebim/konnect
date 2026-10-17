@@ -12,7 +12,9 @@ const path = require('path');
 
 const LIST = '원문-목록.md';
 const MAP = '모듈-지도.md';
-const ID = /\b[A-Z]+-\d{3}\b/g;
+// 번호는 대문자 두 글자 이상-숫자 세 자리 이상('Xeon E-2314' 같은 제품 이름을 번호로 세지 않게). verify.js도 같게 쓴다
+const ID = /\b[A-Z]{2,}-\d{3,}\b/g;
+const ROW = /^\|\s*([A-Z]{2,}-\d{3,})\s*\|\s*([^|]+?)\s*\|\s*([\d,\s-]+?)\s*\|\s*([^|]+?)\s*\|/;
 // 표 구분줄(|---|)과 코드 울타리(```)는 내용이 없어 세지 않는다
 const NO_CONTENT = /^\s*(\|[\s|:-]*|```.*)$/;
 
@@ -25,21 +27,29 @@ const parseLines = s => s.split(',').map(p => p.trim()).filter(Boolean).map(p =>
 function readList(specDir) {
   const text = fs.readFileSync(path.join(specDir, LIST), 'utf8');
   const sources = [];
-  let inSources = false;
+  let inSources = false, inList = false;
   const rows = [];
+  const unreadable = [];
   for (const line of text.split('\n')) {
     if (line.startsWith('## ')) inSources = line.trim() === '## 원문';
+    if (line.trim() === '## 목록') inList = true; // 목록 뒤에 다른 절이 붙어도 끄지 않는다
     const src = inSources && line.match(/^- `([^`]+)`/);
     if (src) sources.push(src[1]);
-    const row = line.match(/^\|\s*([A-Z]+-\d{3})\s*\|\s*([^|]+?)\s*\|\s*([\d,\s-]+?)\s*\|\s*([^|]+?)\s*\|/);
-    if (row) rows.push({ id: row[1], file: row[2], lines: parseLines(row[3]), module: row[4] });
+    const row = line.match(ROW);
+    if (row) {
+      rows.push({ id: row[1], file: row[2], lines: parseLines(row[3]), module: row[4] });
+      // 내용 칸의 'DEC-903~909'는 verify.js가 안쪽 번호를 읽지 못한다. 물결·줄표 뒤에 숫자가 올 때만 범위로 본다
+      if (/[A-Z]{2,}-\d{3,}\s*[~–—～〜-]\s*(?:[A-Z]{2,}-)?\d/.test(line)) unreadable.push(`범위로 적은 번호: ${row[1]}`);
+    }
+    // 목록 표에서 머리 줄·구분줄이 아닌데 읽지 못한 행(줄 칸의 '~', 두 자리 번호, 굵게 등)은 버리지 않고 알린다
+    else if (inList && /^\s*\|/.test(line) && !NO_CONTENT.test(line) && !/^\|\s*번호\s*\|/.test(line)) unreadable.push(`읽을 수 없는 행: ${line.slice(0, 60)}`);
   }
-  return { sources, rows };
+  return { sources, rows, unreadable };
 }
 
 function check(root, specDir, only) {
-  const { sources, rows } = readList(specDir);
-  const problems = { uncovered: {}, badRow: [], dup: [], missing: {}, unknown: {} };
+  const { sources, rows, unreadable } = readList(specDir);
+  const problems = { uncovered: {}, badRow: [...unreadable], dup: [], missing: {}, unknown: {} };
 
   const seen = new Set();
   for (const r of rows) {
@@ -58,6 +68,8 @@ function check(root, specDir, only) {
       if (!ranges.some(([a, b]) => a <= n && n <= b)) miss.push(n);
     });
     if (miss.length) problems.uncovered[file] = miss;
+    for (const r of rows.filter(r => r.file === file))
+      if (!r.lines.length || r.lines.some(([a, b]) => !(a >= 1 && a <= b && b <= lines.length))) problems.badRow.push(`${r.id}: 줄 칸이 비었거나 원문 줄 범위 밖`);
   }
 
   const ids = new Set(rows.map(r => r.id));
@@ -109,12 +121,36 @@ function selfTest() {
     '| AA-001 | a.md | 1, 3 | 제외 | 제목·표 머리 |',
     '| AA-002 | a.md | 5 | collect | 하루 4회 |',
     '| AA-003 | a.md | 5 | 공통 | 하루 4회 |',
+    '| AA-1000 | a.md | 5 | collect | 하루 4회 |',
+    '| AA-004 | a.md | 5~5 | collect | 줄 칸을 읽을 수 없음 |',
+    '| E-123 | a.md | 5 | collect | 접두어가 한 글자 |',
+    '| AA-005 | a.md | 9-3 | 제외 | 줄 칸이 거꾸로 |',
+    '| **AA-006** | a.md | 5 | 제외 | 굵게 |',
+    '| AA-007 | a.md | 5 | 제외 | → AA-001~003 |',
+    '| AA-008 | a.md |  | 제외 | 줄 칸 빈칸 |',
+    '| AA-010 | a.md | 0 | 제외 | 0줄 |',
+    '| AA-011 | a.md | 99 | 제외 | 원문보다 긴 줄 |',
+    '| AA-012 | a.md | 5 | 제외 | → AA-001–003 |',
+    '| AA-013 | a.md | 5 | 제외 | → AA-001-003 |',
+    '| AA-014 | a.md | 5 | 제외 | → AA-001 – 같은 내용, AA-002 ~에 따른다 |',
+    '## 질문',
+    '| AA-009 | a.md | 5~6 | 제외 | 목록 뒤의 다른 절 |',
   ].join('\n'));
-  fs.writeFileSync(path.join(spec, 'collect.md'), 'AA-002를 지킨다. AA-009도.');
+  fs.writeFileSync(path.join(spec, 'collect.md'), 'AA-002를 지킨다. AA-1000도. AA-009도. Xeon E-2314.');
   const p = check(dir, spec);
   assert.deepStrictEqual(p.uncovered, { 'a.md': [6] });      // 6줄(3초 간격)이 빠짐
-  assert.deepStrictEqual(p.missing, { 공통: ['AA-003'] });    // 모듈-지도.md가 없음
-  assert.deepStrictEqual(p.unknown, { collect: ['AA-009'] }); // 목록에 없는 번호
+  assert.deepStrictEqual(p.missing, { 공통: ['AA-003'] });    // 네 자리 번호도 읽음, 모듈-지도.md가 없음
+  assert.deepStrictEqual(p.unknown, { collect: ['AA-009'] }); // 목록에 없는 번호('E-2314'는 번호가 아님)
+  assert.deepStrictEqual(p.badRow, [
+    '읽을 수 없는 행: | AA-004 | a.md | 5~5 | collect | 줄 칸을 읽을 수 없음 |',
+    '읽을 수 없는 행: | E-123 | a.md | 5 | collect | 접두어가 한 글자 |',
+    '읽을 수 없는 행: | **AA-006** | a.md | 5 | 제외 | 굵게 |',
+    '범위로 적은 번호: AA-007',
+    '범위로 적은 번호: AA-012',
+    '범위로 적은 번호: AA-013',
+    '읽을 수 없는 행: | AA-009 | a.md | 5~6 | 제외 | 목록 뒤의 다른 절 |',
+    ...['AA-005', 'AA-008', 'AA-010', 'AA-011'].map(id => `${id}: 줄 칸이 비었거나 원문 줄 범위 밖`),
+  ]);
   assert.deepStrictEqual(check(dir, spec, 'collect').missing, {});
   assert.strictEqual(toRanges([3, 4, 5, 9]), '3-5, 9');
   fs.rmSync(dir, { recursive: true });
