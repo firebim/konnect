@@ -31,12 +31,13 @@ KEY = re.compile(r"[!-~]+")  # 공백 없는 보이는 ASCII. 줄바꿈이 섞�
 ROLES = {"system", "user", "assistant"}
 # 보내기 직전에 보는 전화·이메일 모양(6-2절의 번호 모양). 가린 글에는 남지 않는다.
 # ponytail: 가리기(P2, mask.py)가 생기면 그 규칙으로 바꾸고, 이름 목록 검사는 P6에서 더한다.
+# 같은 글자를 나눠 가질 수 있는 * 두 개가 이어지면 긴 빈칸에서 제곱으로 느려진다. (0) 뒤 빈칸은 (0) 안에 묶는다.
 PHONE = re.compile(
-    r"(?:\+\s*82[-.\s]*(?:\(0\))?[-.\s]*|(?<!\d)0)\d{1,2}[-.\s)]*\d{3,4}[-.\s]*\d{4}(?!\d)"  # 국제 번호 +82도
+    r"(?:\+\s*82[-.\s]*(?:\(0\)[-.\s]*)?|(?<!\d)0)\d{1,2}[-.\s)]*\d{3,4}[-.\s]*\d{4}(?!\d)"  # 국제 번호 +82도
     r"|(?<!\d)910[-.\s]\d{4}(?!\d)"  # 교내 번호
 )
-# 앞부분은 표준상 64자까지다. 길이를 묶고 글자 묶음의 첫 글자에서만 찾기 시작해야 긴 글에서 제곱으로 느려지지 않는다.
-EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}\s*@\s*[\w-]+(\.[\w-]+)+")
+# 찾기만 하면 되므로 @ 바로 앞 한 글자만 본다. 앞부분 전체를 읽으면 긴 글자 묶음에서 느려지거나 놓친다.
+EMAIL = re.compile(r"[\w.+-]\s*@\s*[\w-]+(?:\.[\w-]+)+")
 DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212], "-")  # NFKC 뒤에도 남는 여러 하이픈 모양(U+2011 등)
 # 검사 사본에서 지우는 보이지 않는 글자: 서식 글자(유니코드 Cf, 폭 없는 공백·소프트 하이픈·BOM 등)와,
 # NFKC가 지우지 못하는 빈칸 모양 글자(한글 채움 문자, 점자 빈칸, 결합 문자, 변형 선택자)
@@ -164,15 +165,12 @@ class LLM:
                         if not text.strip():
                             raise LLMError("빈 답")
                         return Reply(text, model, prompt)
-                    try:
-                        event = json.loads(data)
-                    except (ValueError, RecursionError):  # 아주 깊게 중첩된 JSON은 RecursionError다.
-                        event = None
+                    event = _json(data)
                     # 읽지 못한 줄과 오류 이벤트의 나머지 칸은 모델 답(공지 글)일 수 있어 오류 문장에 넣지 않는다.
                     if not isinstance(event, dict):
                         raise LLMError("SSE 줄을 읽지 못함")
                     if event.get("type") == "error" or event.get("error"):  # `"error": null`은 오류가 아니다.
-                        raise LLMError(f"오류 이벤트: {self._clean(str(event.get('error') or event.get('message')))}")
+                        raise LLMError(f"오류 이벤트{self._detail(event)}")
                     if event.get("type") == "token":
                         if not isinstance(event.get("text"), str):
                             raise LLMError("token에 text가 없음")
@@ -207,7 +205,7 @@ class LLM:
         except httpx.HTTPError:
             cut = True
         # 중간에 끊긴 본문은 키 앞부분만 들고 있을 수 있어 버린다.
-        why = f"{r.status_code} {'' if cut else self._clean(head.decode('utf-8', 'replace'))}".rstrip()
+        why = f"{r.status_code}{'' if cut else self._detail(_json(head.decode('utf-8', 'replace')))}"
         if r.status_code in (401, 403, 429):
             return self._stop(why)
         return (_Again if r.status_code >= 500 else LLMError)(why)
@@ -242,14 +240,18 @@ class LLM:
         text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in text)
         return text[:100]
 
+    def _detail(self, event):
+        """오류 칸(error, message, detail) 가운데 처음 나오는 글자 값을 ': 값'으로, 없으면 빈 글자를 돌려준다.
+        나머지 칸과 객체·목록인 칸은 보낸 글이나 모델 답(공지 글)을 되돌려 담을 수 있어 오류 문장에 쓰지 않는다."""
+        if isinstance(event, dict):
+            for name in ("error", "message", "detail"):
+                if isinstance(event.get(name), str) and event[name]:
+                    return f": {self._clean(event[name])}"
+        return ""
+
     def _reason(self, line):
-        """SSE가 아닌 답 줄에서 남길 이유. JSON의 오류 칸만 남기고, 나머지는 모델 답(공지 글)일 수 있어 버린다."""
-        try:
-            event = json.loads(line)
-        except (ValueError, RecursionError):
-            event = None
-        detail = isinstance(event, dict) and (event.get("error") or event.get("message") or event.get("detail"))
-        return f"(SSE가 아닌 응답: {self._clean(str(detail))})" if detail else "(SSE가 아닌 응답)"
+        """SSE가 아닌 답 줄에서 남길 이유. JSON의 글자 오류 칸만 남긴다."""
+        return f"(SSE가 아닌 응답{self._detail(_json(line))})"
 
     def _stop(self, reason):
         self.stopped = reason
@@ -283,6 +285,14 @@ def _check(messages):
         if PHONE.search(text) or EMAIL.search(text):
             # 찾은 값은 오류 문장에 넣지 않는다.
             raise LLMError("보낼 글에 전화번호나 이메일 모양이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
+
+
+def _json(text):
+    """JSON으로 읽은 값. 읽지 못하면 None이다. 아주 깊게 중첩된 JSON은 RecursionError다."""
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return None
 
 
 def _packed(r):

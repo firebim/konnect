@@ -161,10 +161,26 @@ def test_stop_status_stops_even_if_body_read_fails():
 
 
 def test_key_split_across_chunks_is_removed():
-    client, _ = make([httpx.Response(429, content=iter([b"bad key " + KEY[:8].encode(), KEY[8:].encode() + b" end"]))])
+    chunks = [b'{"error": "bad key ' + KEY[:8].encode(), KEY[8:].encode() + b' end"}']
+    client, _ = make([httpx.Response(429, content=iter(chunks))])
     with pytest.raises(StopLLM) as e:
         client.chat(ASK, "v1")
     assert KEY[:8] not in str(e.value) and "[키] end" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "body, kept",
+    [
+        ('{"error": "rate limit"}', "rate limit"),  # 오류 칸(글자)은 남긴다.
+        ('{"detail": [{"input": "담당 김가명"}]}', None),  # 보낸 글을 되돌려 담은 칸은 버린다.
+        ("담당 김가명 안내", None),  # JSON이 아니면 상태 코드만 남긴다.
+    ],
+)
+def test_error_body_keeps_only_text_error_fields(body, kept):
+    client, _ = make([httpx.Response(400, text=body)])
+    with pytest.raises(LLMError, match="400") as e:
+        client.chat(ASK, "v1")
+    assert "김가명" not in str(e.value) and (kept is None or kept in str(e.value))
 
 
 def test_consecutive_failures_stop_the_run(monkeypatch):
@@ -365,6 +381,8 @@ def test_only_role_and_text_content_are_sent(messages):
         ("메일 user@example.com", "user@example.com"),
         ("메일 user ＠ example.com", "example.com"),  # 전각 @
         ("메일 user" + chr(0x200B) + "@example.com", "example.com"),
+        # @ 앞에 띄어쓰기 없는 글자가 길게 붙은 것(밑줄 칸, 점선, 줄 사이 구분 없이 이어진 본문)
+        *((f"메일 {pad}user@example.com", "example.com") for pad in ("_" * 70, "." * 70, "가" * 65)),
     ],
 )
 def test_phone_or_email_is_not_sent(text, value):
@@ -381,7 +399,11 @@ def test_dates_and_counts_are_not_mistaken_for_phones():
     assert len(sent) == 1
 
 
-@pytest.mark.parametrize("text", ["가" * 50_000, "-" * 50_000, "a." * 25_000], ids=["hangul", "dash", "dots"])
+@pytest.mark.parametrize(
+    "text",
+    ["가" * 50_000, "-" * 50_000, "a." * 25_000, "+82" + " " * 50_000],
+    ids=["hangul", "dash", "dots", "plus82-spaces"],
+)
 def test_long_text_is_checked_quickly(text):
     client, _ = make([ok("답")])
     start = time.perf_counter()
@@ -458,9 +480,43 @@ def test_gateway_text_is_kept_out_of_error_messages():
     assert "김가명" not in str(e.value)  # 읽지 못한 줄은 조각을 남기지 않는다.
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        sse({"type": "error", "error": {"message": "담당 김가명"}}, "[DONE]"),  # 오류 칸이 객체
+        '{"detail": [{"input": "담당 김가명"}]}',  # SSE가 아닌 답의 오류 칸이 목록(보낸 글을 되돌려 담음)
+    ],
+)
+def test_non_text_error_fields_are_not_written(body):
+    client, _ = make([httpx.Response(200, text=body)])
+    with pytest.raises(LLMError) as e:
+        client.chat(ASK, "v1")
+    assert "김가명" not in str(e.value)  # 오류 칸은 글자일 때만 남긴다.
+
+
+def test_phone_in_system_message_is_not_sent():
+    client, sent = make([])
+    with pytest.raises(LLMError, match="가린 글만"):
+        client.chat([{"role": "system", "content": "문의 02-000-0000"}, {"role": "user", "content": "q"}], "v1")
+    assert sent == []
+
+
+def test_retry_after_run_time_cap_stops_the_run():
+    clock = FakeClock()
+
+    def slow_cut():
+        clock.t += 101
+        return httpx.ConnectError("끊김")
+
+    client, sent = make([slow_cut, ok("답")], max_seconds=100, clock=clock)
+    with pytest.raises(StopLLM, match="실행 시간"):
+        client.chat(ASK, "v1")  # 다시 보내기 전에 실행 시간 상한이 지났으면 그 글에서 멈춘다.
+    assert len(sent) == 1
+
+
 def test_control_characters_are_removed():
     esc, rlo, line_sep = chr(0x1B), chr(0x202E), chr(0x2028)  # 터미널 조작, 글자 방향 바꾸기, 줄 나누기
-    client, _ = make([httpx.Response(400, text=f"bad{esc}[2J\nli{rlo}ne{line_sep}x")])
+    client, _ = make([httpx.Response(400, text=json.dumps({"error": f"bad{esc}[2J\nli{rlo}ne{line_sep}x"}))])
     with pytest.raises(LLMError) as e:
         client.chat(ASK, "v1")
     assert all(c not in str(e.value) for c in (esc, "\n", rlo, line_sep))
