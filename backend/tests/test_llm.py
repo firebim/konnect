@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from konnect.extract import llm
-from konnect.extract.llm import LLM, LLMError, Reply, StopLLM
+from konnect.extract.llm import LLM, LLMError, Reply, StopLLM, Unmasked
 
 KEY = "test-key-123"
 ASK = [{"role": "user", "content": "질문"}]
@@ -146,6 +146,16 @@ def test_401_403_429_stop_the_run_without_retry(status):
         assert "bad key" not in str(e.value)  # 인증 실패 본문은 키 조각이 돌아오기 쉬워 읽지 않는다.
     with pytest.raises(StopLLM):
         client.chat(ASK, "v1")  # 다음 호출은 요청하지 않는다.
+    assert len(sent) == 1
+
+
+def test_after_stop_unsendable_text_also_stops():
+    client, sent = make([httpx.Response(429)])
+    with pytest.raises(StopLLM):
+        client.chat(ASK, "v1")
+    for messages in ([{"role": "user", "content": "문의 02-000-0000"}], "글"):
+        with pytest.raises(StopLLM):  # 멈춘 뒤에는 보내기 전 검사보다 멈춤이 먼저다.
+            client.chat(messages, "v1")
     assert len(sent) == 1
 
 
@@ -387,7 +397,7 @@ def test_only_role_and_text_content_are_sent(messages):
 )
 def test_phone_or_email_is_not_sent(text, value):
     client, sent = make([])
-    with pytest.raises(LLMError, match="가린 글만") as e:
+    with pytest.raises(Unmasked, match="가린 글만") as e:  # 가리기가 놓친 것이라 AI 실패와 따로 잡는다.
         client.chat([{"role": "user", "content": text}], "v1")
     assert sent == [] and value not in str(e.value)  # 찾은 값은 오류 문장에 넣지 않는다.
 
@@ -496,7 +506,7 @@ def test_non_text_error_fields_are_not_written(body):
 
 def test_phone_in_system_message_is_not_sent():
     client, sent = make([])
-    with pytest.raises(LLMError, match="가린 글만"):
+    with pytest.raises(Unmasked, match="가린 글만"):
         client.chat([{"role": "system", "content": "문의 02-000-0000"}, {"role": "user", "content": "q"}], "v1")
     assert sent == []
 
@@ -530,7 +540,9 @@ def test_control_characters_are_removed():
 @pytest.mark.parametrize("key", ["Zq9/Xw+Kp==", 'Zq9\\Xw"Kp'])
 def test_escaped_key_is_removed_from_message_and_traceback(monkeypatch, key):
     monkeypatch.setenv("LLM_API_KEY", key)
-    body = json.dumps({"detail": f"bad key {key}"}).replace("/", "\\/")  # /도 \/로 쓰는 서버(PHP 등)
+    # 오류 칸 글 안에 JSON 글이 한 겹 더 들어 있으면, 칸을 풀어도 키는 이스케이프된 모양으로 남는다.
+    inner = json.dumps({"auth": key}).replace("/", "\\/")  # /도 \/로 쓰는 서버(PHP 등)
+    body = json.dumps({"detail": f"bad request {inner}"})
     client, _ = make([httpx.Response(429, text=body)])
     with pytest.raises(StopLLM) as stop:
         client.chat(ASK, "v1")

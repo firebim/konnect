@@ -24,7 +24,7 @@ MODEL = "llm-x qwen3-27b"
 TIMEOUT = 60.0  # 연결, 조각 하나 읽기의 대기(초)
 # 호출 하나의 전체 상한(초). 다시 보낸 것까지 처음 시각부터 잰다. 조각이 조금씩 계속 오면 TIMEOUT만으로는 끝나지 않는다.
 CALL_SECONDS = 300.0
-MAX_BYTES = 1_000_000  # 응답 하나의 크기 상한. 추출 답은 몇 KB다.
+MAX_BYTES = 1_000_000  # 응답 하나의 크기 상한(SSE 틀 글자 포함). 추출 답은 몇 KB다. 생각 모드는 10건 측정에서 본다.
 MAX_FAILURES = 5  # 이만큼 연달아 실패하면 멈춘다. 게이트웨이가 응답 안에서 호출 제한을 알리면 빠르게 실패하며 계속 두드린다.
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김(fetch.py와 같다)
 KEY = re.compile(r"[!-~]+")  # 공백 없는 보이는 ASCII. 줄바꿈이 섞이면 httpx 오류 문장에 키가 통째로 들어간다.
@@ -54,6 +54,10 @@ class StopLLM(Exception):
     한 번 나면 다음 호출도 요청 없이 같은 오류를 낸다."""
 
 
+class Unmasked(LLMError):
+    """보낼 글에 전화·이메일 모양이 남았다. 가리기(P2)가 놓친 것이라 다시 불러도 같다. 부르는 쪽은 따로 잡는다(P6)."""
+
+
 class _Again(LLMError):
     """연결 끊김, 5xx. chat이 한 번 다시 보내고, 또 나면 그대로 밖으로 나간다."""
 
@@ -69,7 +73,8 @@ class LLM:
         """`.env`의 LLM_BASE_URL, LLM_API_KEY, LLM_THINKING을 읽는다. 키나 주소가 틀리면 요청 전에 ValueError를 낸다.
         limit: 이 실행의 호출 수 상한(다시 보낸 것도 센다). 기본값은 첫 수집 약 1,040건이 한 번에 들어가는 크기다.
         max_seconds: 이 실행의 시간 상한(꼭 넘긴다). 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 진행 중인
-        호출도 다음 조각을 받을 때 끊으므로, 넘을 수 있는 것은 읽기 대기 한 번(TIMEOUT)과 응답 머리(헤더)를 받는 시간이다."""
+        호출도 다음 조각을 받을 때 끊는다. 넘을 수 있는 것은 첫 조각 전 단계(연결·TLS·요청 보내기·응답 머리는 단계마다
+        TIMEOUT까지, 주소 찾기(DNS)는 상한 없음)와 읽기 대기 한 번(TIMEOUT)이다. 그래서 정기 실행에도 시간 상한을 둔다(P9)."""
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         # 키는 secrets와 client 헤더에만 있다. LLM 객체나 예외 객체는 기록하지 않고 오류 문장만 기록한다.
         key = os.environ.get("LLM_API_KEY", "").strip()
@@ -108,6 +113,8 @@ class LLM:
         연결 끊김·5xx는 한 번만 다시 보낸다(9절). 401·403·429·TLS 인증서 검증 실패·상한이면 StopLLM,
         그 밖의 실패는 LLMError다. LLMError가 MAX_FAILURES번째 연달아 나면 그 호출에서 StopLLM을 낸다.
         보내기 전에 거른 글(_check)은 게이트웨이 탓이 아니므로 연달아 실패로 세지 않는다."""
+        if self.stopped:
+            raise StopLLM(self.stopped)
         _check(messages)
         try:
             reply = self._chat_twice(messages, prompt)
@@ -196,7 +203,8 @@ class LLM:
         try:
             for chunk in [] if skip else r.iter_bytes():
                 head += chunk
-                # 앞 조각 하나만 보면 키가 조각 경계에서 잘려 _clean이 못 지운다. 4096바이트 끝은 남기는 100자 밖이다.
+                # 오류 칸을 읽으려면 JSON이 끝까지 있어야 해서 조각을 이어 받는다. 4096바이트쯤에서 그만 읽고,
+                # 거기서 끊긴 본문은 JSON으로 읽히지 않아 오류 칸이 빠진다.
                 if len(head) >= 4096:
                     break
                 if self.clock() > deadline:
@@ -284,7 +292,7 @@ def _check(messages):
         text = "".join(c for c in text if ord(c) not in BLANKS and unicodedata.category(c) != "Cf")
         if PHONE.search(text) or EMAIL.search(text):
             # 찾은 값은 오류 문장에 넣지 않는다.
-            raise LLMError("보낼 글에 전화번호나 이메일 모양이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
+            raise Unmasked("보낼 글에 전화번호나 이메일 모양이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
 
 
 def _json(text):
