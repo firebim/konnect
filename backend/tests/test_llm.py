@@ -89,7 +89,7 @@ def test_thinking_only_when_env_is_1(monkeypatch, value, on):
 def test_model_from_response_when_present():
     body = sse({"type": "token", "text": "답"}, {"type": "done", "model": "qwen3-32b"}, "[DONE]")
     client, _ = make([httpx.Response(200, text=body)])
-    assert client.chat(ASK, "v1").model == "qwen3-32b"
+    assert client.chat(ASK, "v1").model == "llm-x qwen3-32b"  # 고정 이름과 같은 모양으로 맞춘다.
 
 
 def test_error_null_is_not_an_error():
@@ -141,6 +141,8 @@ def test_401_403_429_stop_the_run_without_retry(status):
     with pytest.raises(StopLLM) as e:
         client.chat(ASK, "v1")
     assert str(status) in str(e.value) and KEY not in str(e.value)  # 응답이 키를 되돌려 보내도 남기지 않는다.
+    if status in (401, 403):
+        assert "bad key" not in str(e.value)  # 인증 실패 본문은 키 조각이 돌아오기 쉬워 읽지 않는다.
     with pytest.raises(StopLLM):
         client.chat(ASK, "v1")  # 다음 호출은 요청하지 않는다.
     assert len(sent) == 1
@@ -158,7 +160,7 @@ def test_stop_status_stops_even_if_body_read_fails():
 
 
 def test_key_split_across_chunks_is_removed():
-    client, _ = make([httpx.Response(401, content=iter([b"bad key " + KEY[:8].encode(), KEY[8:].encode() + b" end"]))])
+    client, _ = make([httpx.Response(429, content=iter([b"bad key " + KEY[:8].encode(), KEY[8:].encode() + b" end"]))])
     with pytest.raises(StopLLM) as e:
         client.chat(ASK, "v1")
     assert KEY[:8] not in str(e.value) and "[키] end" in str(e.value)
@@ -175,10 +177,12 @@ def test_consecutive_failures_stop_the_run(monkeypatch):
         with pytest.raises(LLMError):
             client.chat(ASK, "v1")
     assert client.chat(ASK, "v1").text == "답"  # 성공하면 다시 0부터 센다.
-    for _ in range(3):
+    for _ in range(2):
         with pytest.raises(LLMError):
             client.chat(ASK, "v1")
     with pytest.raises(StopLLM, match="3번 연달아"):
+        client.chat(ASK, "v1")  # 세 번째 실패한 그 글에서 멈춘다.
+    with pytest.raises(StopLLM):
         client.chat(ASK, "v1")
     assert len(sent) == 6
 
@@ -311,12 +315,12 @@ def test_model_name_is_known_before_calling_and_marks_thinking(monkeypatch):
 def test_model_from_response_keeps_thinking_mark_and_is_cleaned(monkeypatch):
     monkeypatch.setenv("LLM_THINKING", "1")
     client, _ = make([httpx.Response(200, text=sse({"type": "token", "text": "답", "model": "qwen3-32b"}, "[DONE]"))])
-    assert client.chat(ASK, "v1").model == "qwen3-32b+thinking"
+    assert client.chat(ASK, "v1").model == "llm-x qwen3-32b+thinking"
 
     long = "m" * 500 + KEY
     client, _ = make([httpx.Response(200, text=sse({"type": "token", "text": "답", "model": long}, "[DONE]"))])
     model = client.chat(ASK, "v1").model
-    assert KEY not in model and len(model) <= 100 + len("+thinking")
+    assert KEY not in model and len(model) <= len("llm-x ") + 100 + len("+thinking")
 
 
 @pytest.mark.parametrize(
@@ -330,6 +334,7 @@ def test_model_from_response_keeps_thinking_mark_and_is_cleaned(monkeypatch):
         [{"role": "user", "content": "q", "images": ["포스터"]}],  # 게이트웨이가 버려도 서버에는 닿는다.
         [{"role": "user", "content": "q", "name": "홍길동"}],
         [{"role": "tool", "content": "q"}],
+        [{"role": ["user"], "content": "q"}],
         [{"role": "user", "content": "마감 " + chr(0xD800)}],  # 짝 없는 대리 글자는 UTF-8로 못 바꾼다.
     ],
 )
@@ -338,6 +343,33 @@ def test_only_role_and_text_content_are_sent(messages):
     with pytest.raises(LLMError, match="글자"):
         client.chat(messages, "v1")
     assert sent == []
+
+
+@pytest.mark.parametrize(
+    "text, value",
+    [
+        ("문의 02-000-0000", "02-000-0000"),
+        ("문의 010.1234.5678", "010.1234.5678"),
+        ("문의 02 000 0000", "02 000 0000"),
+        ("문의 0212345678 내선 12", "0212345678"),
+        ("문의 910-1234", "910-1234"),
+        ("문의 ０２－０００－００００", "０２"),  # 전각 숫자·하이픈
+        ("문의 02" + chr(0x2011) + "000" + chr(0x2011) + "0000", "000"),  # 비분리 하이픈
+        ("메일 user@example.com", "user@example.com"),
+        ("메일 user ＠ example.com", "example.com"),  # 전각 @
+    ],
+)
+def test_phone_or_email_is_not_sent(text, value):
+    client, sent = make([])
+    with pytest.raises(LLMError, match="가린 글만") as e:
+        client.chat([{"role": "user", "content": text}], "v1")
+    assert sent == [] and value not in str(e.value)  # 찾은 값은 오류 문장에 넣지 않는다.
+
+
+def test_dates_and_counts_are_not_mistaken_for_phones():
+    text = "모집 2026-10-17~2026-10-31 09:00, 1,040건, 3학년 이상, 학점 3.5, 2025.09.01"
+    client, sent = make([ok("답")])
+    assert client.chat([{"role": "user", "content": text}], "v1").text == "답"
 
 
 def test_rejected_before_sending_is_not_a_gateway_failure(monkeypatch):
@@ -354,16 +386,15 @@ def test_key_head_is_dropped_when_error_body_is_cut():
         yield b"invalid key " + KEY[:6].encode()
         raise httpx.ReadError("끊김")
 
-    client, _ = make([httpx.Response(403, content=body())])
-    with pytest.raises(StopLLM, match="403") as e:
+    client, _ = make([httpx.Response(429, content=body())])
+    with pytest.raises(StopLLM, match="429") as e:
         client.chat(ASK, "v1")
     assert KEY[:6] not in str(e.value)
 
 
-def test_client_ignores_env_proxy_and_keeps_no_key_attribute():
+def test_client_ignores_env_proxy():
     client, _ = make([])
     assert client.client.trust_env is False  # 환경 변수의 프록시·인증서 목록을 따르지 않는다.
-    assert not hasattr(client, "key")
 
 
 def test_run_time_cap_also_cuts_a_running_call():
@@ -375,14 +406,12 @@ def test_run_time_cap_also_cuts_a_running_call():
             yield b"x"
 
     client, _ = make([httpx.Response(200, content=trickle())], max_seconds=100, clock=clock)
-    with pytest.raises(LLMError):
-        client.chat(ASK, "v1")
-    assert clock.t < 1000 + 100 + 59
     with pytest.raises(StopLLM, match="실행 시간"):
-        client.chat(ASK, "v1")
+        client.chat(ASK, "v1")  # 끊긴 그 글에서 멈춘다.
+    assert clock.t < 1000 + 100 + 59
 
 
-def test_tls_stop_carries_no_cause():
+def test_wrapped_errors_carry_no_cause():
     def tls():
         try:
             raise ssl.SSLCertVerificationError("certificate verify failed")
@@ -390,16 +419,46 @@ def test_tls_stop_carries_no_cause():
             raise httpx.ConnectError("tls")
 
     client, _ = make([tls])
-    with pytest.raises(StopLLM) as e:
+    with pytest.raises(StopLLM) as stop:
         client.chat(ASK, "v1")
-    assert e.value.__cause__ is None and e.value.__suppress_context__  # 원인 예외의 요청에는 키 헤더가 있다.
+    client, _ = make([httpx.ProxyError("거절")])
+    with pytest.raises(LLMError) as fail:
+        client.chat(ASK, "v1")
+    for e in (stop.value, fail.value):  # 원인 예외의 요청에는 키 헤더가 있어 떼어 낸다.
+        assert e.__cause__ is None and e.__context__ is None
+
+
+def test_gateway_text_is_kept_out_of_error_messages():
+    leak = {"type": "token", "text": "담당 김가명", "error": "overloaded"}
+    client, _ = make([httpx.Response(200, text=sse(leak, "[DONE]"))])
+    with pytest.raises(LLMError, match="overloaded") as e:
+        client.chat(ASK, "v1")
+    assert "김가명" not in str(e.value)  # 오류 이벤트는 오류 칸만 남긴다.
+
+    client, _ = make([httpx.Response(200, text=sse('{"text": "담당 김가명"', "[DONE]"))])
+    with pytest.raises(LLMError, match="읽지 못함") as e:
+        client.chat(ASK, "v1")
+    assert "김가명" not in str(e.value)  # 읽지 못한 줄은 조각을 남기지 않는다.
+
+
+def test_control_characters_are_removed():
+    esc = chr(0x1B)
+    client, _ = make([httpx.Response(400, text=f"bad{esc}[2J\nline")])
+    with pytest.raises(LLMError) as e:
+        client.chat(ASK, "v1")
+    assert esc not in str(e.value) and "\n" not in str(e.value)
+
+    body = sse({"type": "token", "text": "답", "model": f"m{esc}[31mX\nY"}, "[DONE]")
+    client, _ = make([httpx.Response(200, text=body)])
+    model = client.chat(ASK, "v1").model
+    assert esc not in model and "\n" not in model
 
 
 @pytest.mark.parametrize("key", ["Zq9/Xw+Kp==", 'Zq9\\Xw"Kp'])
 def test_escaped_key_is_removed_from_message_and_traceback(monkeypatch, key):
     monkeypatch.setenv("LLM_API_KEY", key)
     body = json.dumps({"detail": f"bad key {key}"}).replace("/", "\\/")  # /도 \/로 쓰는 서버(PHP 등)
-    client, _ = make([httpx.Response(401, text=body)])
+    client, _ = make([httpx.Response(429, text=body)])
     with pytest.raises(StopLLM) as stop:
         client.chat(ASK, "v1")
     client, _ = make([httpx.ProxyError(f"proxy said {key}")])
@@ -423,6 +482,7 @@ def test_empty_data_line_is_skipped():
 
 
 def test_non_sse_answer_shows_why():
-    client, _ = make([httpx.Response(200, text='{"error":"quota exceeded"}')])
+    body = ': ping\n\nevent: message\n{"error":"quota exceeded"}'  # SSE 주석·이벤트 줄은 이유로 잡지 않는다.
+    client, _ = make([httpx.Response(200, text=body)])
     with pytest.raises(LLMError, match="quota"):
         client.chat(ASK, "v1")

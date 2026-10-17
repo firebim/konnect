@@ -12,6 +12,7 @@ import os
 import re
 import ssl
 import time
+import unicodedata
 from typing import NamedTuple
 
 import httpx
@@ -27,6 +28,12 @@ MAX_FAILURES = 5  # 이만큼 연달아 실패하면 멈춘다. 게이트웨이�
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김(fetch.py와 같다)
 KEY = re.compile(r"[!-~]+")  # 공백 없는 보이는 ASCII. 줄바꿈이 섞이면 httpx 오류 문장에 키가 통째로 들어간다.
 ROLES = {"system", "user", "assistant"}
+# 보내기 직전에 보는 전화·이메일 모양(6-2절의 번호 모양). 가린 글에는 남지 않는다.
+# ponytail: 가리기(P2, mask.py)가 생기면 그 규칙으로 바꾸고, 이름 목록 검사는 P6에서 더한다.
+PHONE = re.compile(r"(?<!\d)0\d{1,2}[-.\s)]*\d{3,4}[-.\s]*\d{4}(?!\d)|(?<!\d)910-\d{4}(?!\d)")
+EMAIL = re.compile(r"[\w.+-]+\s*@\s*[\w-]+(\.[\w-]+)+")
+DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212], "-")  # NFKC 뒤에도 남는 여러 하이픈 모양(U+2011 등)
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # 터미널을 조작하거나 기록 줄을 바꾸는 제어 문자
 
 
 class LLMError(Exception):
@@ -56,7 +63,8 @@ class LLM:
         max_seconds: 이 실행의 시간 상한(꼭 넘긴다). 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 상한 직전에 보낸
         호출 하나는 CALL_SECONDS와 대기만큼 더 갈 수 있다. 응답 머리(헤더)를 받는 동안은 읽기마다의 TIMEOUT만 막는다."""
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
-        key = os.environ.get("LLM_API_KEY", "").strip()  # 칸으로 두지 않는다. 객체를 통째로 기록해도 남지 않게.
+        # 키는 secrets와 client 헤더에만 있다. LLM 객체나 예외 객체는 기록하지 않고 오류 문장만 기록한다.
+        key = os.environ.get("LLM_API_KEY", "").strip()
         if not KEY.fullmatch(key):
             raise ValueError("LLM_API_KEY가 비었거나 공백·줄바꿈 같은 쓸 수 없는 글자가 있다. .env를 확인한다.")
         # 응답이 키를 되돌려 보낼 때의 모양들. JSON은 역슬래시와 "를, 어떤 서버(PHP 등)는 /도 이스케이프한다.
@@ -90,18 +98,20 @@ class LLM:
     def chat(self, messages, prompt):
         """messages를 보내고 답 글자를 Reply로 돌려준다. prompt: 지시문 버전. 결과에 그대로 같이 남긴다.
         연결 끊김·5xx는 한 번만 다시 보낸다(9절). 401·403·429·TLS 인증서 검증 실패·상한이면 StopLLM,
-        그 밖의 실패는 LLMError다. LLMError가 MAX_FAILURES번 연달아 나면 그다음 호출부터 StopLLM이다.
+        그 밖의 실패는 LLMError다. LLMError가 MAX_FAILURES번째 연달아 나면 그 호출에서 StopLLM을 낸다.
         보내기 전에 거른 글(_check)은 게이트웨이 탓이 아니므로 연달아 실패로 세지 않는다."""
         _check(messages)
         try:
             reply = self._chat_twice(messages, prompt)
         except LLMError as e:
             self.failures += 1
-            if self.failures >= MAX_FAILURES:
-                self._stop(f"AI 호출이 {self.failures}번 연달아 실패함(마지막: {e})")
-            raise
-        self.failures = 0
-        return reply
+            if self.failures < MAX_FAILURES:
+                raise
+            stop = self._stop(f"AI 호출이 {self.failures}번 연달아 실패함(마지막: {e})")
+        else:
+            self.failures = 0
+            return reply
+        raise stop  # 실패한 그 글에서 멈춘다. except 밖에서 내야 원인 예외가 붙지 않는다.
 
     def _chat_twice(self, messages, prompt):
         deadline = min(self.clock() + CALL_SECONDS, self.deadline)  # 실행 시간 상한이 먼저 오면 호출 중에도 끊는다.
@@ -127,7 +137,7 @@ class LLM:
             "web_search": False,  # 가린 글이라도 검색으로 밖에 보내지 않는다.
             "thinking_enabled": self.thinking,
         }
-        parts, model, other = [], self.model, None
+        parts, model, other, failure = [], self.model, None, None
         try:
             with self.client.stream("POST", self.url, json=body) as r:
                 if not r.is_success:
@@ -136,7 +146,8 @@ class LLM:
                     raise LLMError(f"압축된 응답({self._clean(r.headers['content-encoding'])})은 받지 않는다")
                 for line in self._lines(r, deadline):
                     if not line.startswith("data:"):
-                        other = other or line.strip()  # SSE가 아닌 답(JSON 오류 등)이면 이유로 남긴다.
+                        if not line.startswith((":", "event:", "id:", "retry:")):  # SSE의 주석·머리 줄은 뺀다.
+                            other = other or line.strip()  # SSE가 아닌 답(JSON 오류 등)이면 이유로 남긴다.
                         continue
                     data = line[len("data:"):].strip()
                     if not data:
@@ -150,34 +161,35 @@ class LLM:
                         event = json.loads(data)
                     except (ValueError, RecursionError):  # 아주 깊게 중첩된 JSON은 RecursionError다.
                         event = None
+                    # 읽지 못한 줄과 오류 이벤트의 나머지 칸은 모델 답(공지 글)일 수 있어 오류 문장에 넣지 않는다.
                     if not isinstance(event, dict):
-                        raise LLMError(f"SSE 줄을 읽지 못함: {self._clean(data)}")
+                        raise LLMError("SSE 줄을 읽지 못함")
                     if event.get("type") == "error" or event.get("error"):  # `"error": null`은 오류가 아니다.
-                        raise LLMError(f"오류 이벤트: {self._clean(data)}")
+                        raise LLMError(f"오류 이벤트: {self._clean(str(event.get('error') or event.get('message')))}")
                     if event.get("type") == "token":
                         if not isinstance(event.get("text"), str):
-                            raise LLMError(f"token에 text가 없음: {self._clean(data)}")
+                            raise LLMError("token에 text가 없음")
                         parts.append(event["text"])
                     # 응답의 칸 이름은 모른다(10/16 공식 예시에 응답 모양이 없다). model 칸이 오면 그것을 쓰되,
-                    # 생각 모드 표시는 붙이고 키를 지워 자른다(결과와 실행 기록에 남는다).
+                    # 고정 이름과 모양을 맞추고 생각 모드 표시를 붙이며, 키를 지워 자른다(결과와 실행 기록에 남는다).
                     if isinstance(event.get("model"), str) and event["model"]:
-                        model = self._clean(event["model"]) + ("+thinking" if self.thinking else "")
+                        model = f"llm-x {self._clean(event['model'])}" + ("+thinking" if self.thinking else "")
         except RETRY_ERRORS as e:
-            if _tls_failed(e):
-                # 검증을 끄지 않고 이 실행을 멈춘다. 원인 예외의 요청에는 키 헤더가 있어 붙이지 않는다.
-                raise self._stop("TLS 인증서 검증 실패") from None
-            raise _Again(f"연결 오류: {self._clean(_why(e))}") from None
+            # 검증을 끄지 않고 이 실행을 멈춘다.
+            failure = self._stop("TLS 인증서 검증 실패") if _tls_failed(e) else _Again(f"연결 오류: {self._clean(_why(e))}")
         except httpx.HTTPError as e:  # 프록시 거절, 잘못된 응답 같은 그 밖의 httpx 오류
-            # from None: 원인 예외의 문장은 _clean을 거치지 않아, traceback을 실행 기록에 쓰면 키가 남을 수 있다.
-            raise LLMError(f"요청 오류: {self._clean(_why(e))}") from None
-        raise LLMError("[DONE] 없이 끝남" + (f": {self._clean(other)}" if other else ""))
+            failure = LLMError(f"요청 오류: {self._clean(_why(e))}")
+        # except 밖에서 낸다. 안에서 내면 원인 예외가 __context__로 붙고, 그 요청에는 키 헤더가 있다.
+        raise failure or LLMError("[DONE] 없이 끝남" + (f": {self._clean(other)}" if other else ""))
 
     def _failed(self, r, deadline):
         """2xx가 아닌 응답의 오류. 종류는 상태 코드로 정하고, 본문을 읽다 끊겨도 401·403·429는 멈춘다(9절).
-        본문은 압축되지 않았을 때만 호출 시간 상한 안에서 앞부분만 읽는다."""
+        본문은 호출 시간 상한 안에서 앞부분만 읽는다. 401·403 본문은 키 조각이 돌아오기 쉽고 쓸모가 적어 읽지 않고,
+        압축된 본문도 읽지 않는다."""
         head, cut = b"", False
+        skip = r.status_code in (401, 403) or _packed(r)
         try:
-            for chunk in [] if _packed(r) else r.iter_bytes():
+            for chunk in [] if skip else r.iter_bytes():
                 head += chunk
                 # 앞 조각 하나만 보면 키가 조각 경계에서 잘려 _clean이 못 지운다. 4096바이트 끝은 남기는 100자 밖이다.
                 if len(head) >= 4096:
@@ -201,8 +213,10 @@ class LLM:
             if first:
                 chunk, first = chunk.removeprefix(b"\xef\xbb\xbf"), False  # SSE는 맨 앞 BOM을 뗀다.
             size += len(chunk)
+            if self.clock() >= self.deadline:
+                raise self._stop("실행 시간 상한에 닿음")  # 끊긴 그 글에서 멈춘다.
             if self.clock() > deadline:
-                raise LLMError(f"응답이 호출 상한 {CALL_SECONDS:g}초나 실행 시간 상한을 넘음")
+                raise LLMError(f"응답이 호출 상한 {CALL_SECONDS:g}초를 넘음")
             if size > MAX_BYTES:
                 raise LLMError(f"응답이 {MAX_BYTES:,}바이트를 넘음")
             *lines, buf = (buf + chunk).split(b"\n")
@@ -216,7 +230,8 @@ class LLM:
         게이트웨이가 보낸 글을 오류에 되돌려 담을 수 있어 짧게 자른다."""
         for secret in self.secrets:
             text = text.replace(secret, "[키]")
-        return text[:100]  # 먼저 자르면 잘린 키 조각이 남는다.
+        # 제어 문자는 화면에 찍힐 때 터미널을 조작할 수 있어 지운다. 먼저 자르면 잘린 키 조각이 남는다.
+        return CONTROL.sub(" ", text)[:100]
 
     def _stop(self, reason):
         self.stopped = reason
@@ -232,6 +247,7 @@ def _check(messages):
         and all(
             isinstance(m, dict)
             and m.keys() == {"role", "content"}
+            and isinstance(m["role"], str)
             and m["role"] in ROLES
             and isinstance(m["content"], str)
             for m in messages
@@ -243,6 +259,11 @@ def _check(messages):
             m["content"].encode("utf-8")
         except UnicodeEncodeError:
             raise LLMError("content에 UTF-8로 바꿀 수 없는 글자(짝 없는 대리 글자)가 있다") from None
+        # 전각 숫자·＠·여러 하이픈 모양도 잡게 정리한 사본에서 본다(원문은 그대로 보낸다).
+        text = unicodedata.normalize("NFKC", m["content"]).translate(DASHES)
+        if PHONE.search(text) or EMAIL.search(text):
+            # 찾은 값은 오류 문장에 넣지 않는다.
+            raise LLMError("보낼 글에 전화번호나 이메일 모양이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
 
 
 def _packed(r):
