@@ -181,24 +181,26 @@
 
 ## 개발 방식 (작업 종류마다)
 
-- **테스트 먼저**: 테스트가 있는 코드(지금은 `backend`)를 쓰거나 고칠 때는 실패하는 테스트를 먼저 쓰고, 실패를 확인해 사용자에게 알리고 이어서 코드를 써서 통과시킨다. 버그는 그 버그를 재현하는 테스트를 먼저 쓴다. 이미 있는 테스트는 고치거나 지워서 통과시키지 않는다. 바꿔야 하면 이유를 사용자에게 먼저 말한다.
-  - 원본(`KONNECT_DATA_DIR`)에서만 나는 버그도 원본 파일을 그대로 fixtures에 넣지 않고, `backend/tests/fixtures/README.md` 절차로 개인정보를 바꾼 뒤 넣는다. 재현하려고 학교 사이트에 새로 요청하지 않는다. 비개발 팀원이면 개발자에게 넘긴다.
-  - 이미 있는 코드에 테스트를 붙일 때는 코드를 일부러 망가뜨려 테스트가 실패하는지 본다. 망가뜨린 동안에는 pytest만 돌리고, 고친 줄은 손으로 되돌린다(`git restore`·`git checkout`을 쓰지 않는다). 그 파일에 커밋 안 된 다른 변경이 있으면 하지 않는다.
+- **테스트 먼저**: 테스트가 있는 코드(지금은 `backend`)를 쓰거나 고칠 때는 실패하는 테스트를 먼저 쓰고, 실패를 확인해 사용자에게 알리고 이어서 코드를 써서 통과시킨다. 버그는 그 버그를 재현하는 테스트를 먼저 쓴다. 이때 테스트는 고친 코드의 테스트 파일만 돌린다(`uv run --env-file ../.env pytest tests/test_<이름>.py`. `test_vlm.py`는 키가 있으면 진짜 llm-x를 부른다). 이미 있는 테스트는 고치거나 지워서 통과시키지 않는다. 바꿔야 하면 이유를 말하고, 개발자가 진행하라고 하기 전에는 "이 부분은 개발자 확인이 필요해요"라고 알리고 멈춘다.
+  - 재현·디버깅·테스트에서 학교 사이트와 llm-x에 새로 요청하지 않는다(`docs/planning/tasks/collect.md`·`collect-process.md` 머리말의 '테스트' 줄).
+  - 원본(`KONNECT_DATA_DIR`)에서만 나는 버그도 원본 파일을 그대로 fixtures에 넣지 않는다. `backend/tests/fixtures/README.md`의 '바꾼 항목'대로 개인정보를 바꾸고 '확인한 방법' 1~3을 한 뒤 넣고, '파일 목록'에 행을 더한다. 이 일은 개발자가 진행하라고 하기 전에는 "이 부분은 개발자 확인이 필요해요"라고 알리고 멈춘다.
+  - 이미 있는 코드에 테스트를 붙일 때는 코드를 일부러 망가뜨려 테스트가 실패하는지 본다. 그 파일에 커밋 안 된 다른 변경이 있으면 하지 않는다. 망가뜨린 줄은 손으로 되돌리고(`git restore`·`git checkout`을 쓰지 않는다), `git diff -- <그 파일>`이 비어 있는지 본다. 비어 있지 않으면 저장하지 않고 알린다.
   - 테스트가 없는 곳의 버그는 고치기 전에 재현한 순서와, 고친 뒤 같은 순서로 다시 해 본 결과를 PR 본문 '확인한 것'에 적는다.
-- **참고할 스킬**: 할 일이 정해지면 아래 표에 맞는 줄이 있는지 보고, 있으면 그 스킬 이름을 짧은 계획(코딩 원칙 4번)과 함께 쉬운 말로 말한다. 맞는 줄이 없거나 아주 작은 일이면 표를 쓰지 않는다. 스킬은 agent-skills 플러그인(Claude Code·Codex)에 있다. 표의 스킬은 할 일마다 한 번 불러 읽어도 되고 안 불러도 된다. 표에 없는 agent-skills 스킬은 스스로 부르지 않는다. 스킬이 시키는 서브에이전트 띄우기와 웹 문서 가져오기는 사용자에게 묻고 한다.
-- **스킬보다 문서가 먼저**: 스킬을 따르기 전에 고칠 파일·함수 이름으로 `docs/decisions/`, `docs/planning/spec/`, `docs/planning/tasks/`를 찾아 관련된 것을 읽는다. 스킬이 시키는 것이 저장소 안의 규칙·결정 기록·기획·시안·명세·작업 목록 문서와 다르면 문서를 따른다. 특히 아래는 스킬이 시켜도 하지 않는다.
+- **원문을 고치면**: `docs/planning/spec/원문-목록.md`의 '## 원문'에 적힌 파일(이 파일, 기획서 AI사본, `시안과-다른-것.md`, `docs/intent.md`, `docs/repo-structure.md`, 결정 기록 여럿 등)을 고치면, 같은 PR에서 원문-목록의 줄 번호와 행을 맞추고 `node docs/planning/spec/check.js`의 [1]이 0건인지 본다. `verify.js`는 Codex를 불러 비용이 들므로 개발자가 정할 때만 돌린다.
+- **참고할 스킬**: 할 일이 정해지면 아래 표에 맞는 줄이 있는지 보고, 있으면 그 스킬 이름을 짧은 계획(코딩 원칙 4번)과 함께 쉬운 말로 말한다. 맞는 줄이 없거나 아주 작은 일이면 표를 쓰지 않는다. 스킬은 agent-skills 플러그인(Claude Code·Codex)에 있다. 표의 스킬은 할 일마다 한 번 불러 읽어도 되고 안 불러도 된다. 표에 없는 agent-skills 스킬은 스스로 부르지 않고, 표의 스킬이 부르라고 해도 부르지 않는다. 스킬이 시키는 서브에이전트 띄우기와 웹 문서 가져오기는 사용자에게 묻고 한다.
+- **스킬보다 문서가 먼저**: 스킬을 따르기 전에 `docs/planning/spec/모듈-지도.md`로 그 일의 모듈을 정하고, 작업 목록(`docs/planning/tasks/`)의 해당 작업 줄과 그 모듈 명세의 해당 절을 읽는다. 결정 기록은 `docs/decisions/`에서 기능 이름(한국어)·파일 이름·설정 이름으로 찾아 관련된 것을 읽는다. `원문-목록.md`는 통째로 읽지 않고 검색만 한다. 스킬이 시키는 것이 저장소 안의 규칙·결정 기록·기획·시안·명세·작업 목록 문서와 다르면 문서를 따른다. 특히 아래는 스킬이 시켜도 하지 않는다.
   - 단계마다 커밋하기. 저장은 "언제 커밋하고 push하나"대로 묻고 한다.
-  - 스킬이 정한 산출 문서(`SPEC.md`, `tasks/plan.md`, `docs/intent/` 등) 만들기. 파일 위치는 `docs/repo-structure.md`를 따른다.
+  - 스킬이 정한 산출 문서(`SPEC.md`, `tasks/plan.md`, `docs/intent/` 폴더 등) 만들기. 이미 있는 `docs/intent.md`는 여기에 들지 않는다. 파일 위치는 `docs/repo-structure.md`를 따른다.
   - 스킬만을 이유로 도구·라이브러리 설치하기.
   - 기록·브랜치·작업 중인 파일을 바꾸는 git 명령 가운데 "git 작업" 절에 없는 것(`git bisect`, `git stash`, `git restore`, `git checkout -- <파일>`, `git cherry-pick` 등). 읽기만 하는 `git log`·`git show`·`git diff`·`git blame`은 써도 된다.
-- **플러그인 명령은 쓰지 않는다**: agent-skills 플러그인의 명령(build, spec, plan, test, review, code-simplify, constraints, ship, webperf. `/agent-skills:build`처럼 보이거나, 펼쳐진 지시에 `agent-skills`가 나온다)을 사용자가 입력하면, 따르지 않는다고 알리고 무엇을 원하는지 묻는다. Claude Code·Codex에 원래 있는 같은 이름의 명령(예: `/review`)은 여기에 들지 않는다.
+- **플러그인 명령은 쓰지 않는다**: agent-skills 플러그인의 슬래시 명령(`/build`, `/spec`, `/plan`, `/test`, `/review`, `/code-simplify`, `/constraints`, `/ship`, `/webperf`. `/agent-skills:build`처럼도 보인다)을 사용자가 입력하면, 따르지 않는다고 알리고 무엇을 원하는지 묻는다. Claude Code·Codex에도 같은 이름의 명령이 있으면(예: `/review`), 펼쳐진 지시에 `agent-skills`가 나올 때만 플러그인 명령으로 본다. 표의 스킬을 `/agent-skills:<스킬 이름>`으로 부르는 것은 여기에 들지 않는다.
 
 | 할 일 | 참고할 스킬 |
 |---|---|
 | 테스트가 있는 코드 | `test-driven-development`, 파일 여러 개를 건드리면 `incremental-implementation` |
 | 버그 수정 | `debugging-and-error-recovery` |
-| 학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값 | `security-and-hardening`. 비개발 팀원이면 "멈추고 개발자에게 넘길 때"가 먼저다 |
+| 학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값 | `security-and-hardening`. 이 줄의 일은 개발자가 진행하라고 하기 전에는 "이 부분은 개발자 확인이 필요해요"라고 알리고 멈춘다 |
 | 이 저장소에서 처음 쓰는 라이브러리·API | `source-driven-development` |
 | 화면 | `frontend-ui-engineering` |
-| 원하는 것이 불분명한 새 기능 | `interview-me`. 정한 것은 대화에 정리한다. 시안과 다르면 `docs/planning/시안과-다른-것.md`에 적고, 범위·규칙이면 결정 기록을 제안한다. 원문 문서를 고치면 `docs/planning/spec/원문-목록.md`를 다시 맞춘다 |
+| 원하는 것이 불분명한 새 기능 | `interview-me`. 정한 것은 대화에 정리한다. 시안에 없는 것을 정했으면 `docs/intent.md` '시안에 없어서 정한 것'에 더하고, 시안과 다르면 `docs/planning/시안과-다른-것.md`에 적는다. 그 뒤 "기획서와 시안"대로 AI사본을 맞춘다. 범위·규칙이면 결정 기록을 제안한다 |
 | 작업 목록 만들기 | `planning-and-task-breakdown` |
