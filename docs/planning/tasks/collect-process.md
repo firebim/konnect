@@ -89,7 +89,7 @@ base: 공지 테이블(firebim, 10/23까지) ───────────�
 - 파일: `boards.yaml`, `boards.py`, `process.py`, `test_boards.py`, `test_process.py`
 - 먼저 끝나야 할 것: P2
 
-### [ ] P5. AI 호출 함수 (6-6)
+### [x] P5. AI 호출 함수 (6-6)
 
 llm-x 게이트웨이를 부르는 함수 하나를 만든다. 다른 코드는 이 함수만 부른다. 모델을 바꿀 때 이 함수만 고친다.
 
