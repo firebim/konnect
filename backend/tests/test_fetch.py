@@ -740,6 +740,18 @@ def test_layered_compression_is_not_unpacked(encoding, layers, allowed):
             f.get("https://a.example/x")
 
 
+@pytest.mark.parametrize("encoding", ["br", "zstd", "compress"])
+def test_unknown_compression_is_not_unpacked(encoding):
+    # br·zstd는 라이브러리가 따라 들어오면 httpx가 풀기 시작한다. zstd는 1KB가 32MB 남짓으로 풀린다.
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": encoding}, content=iter([b"x" * 10]))
+
+    with pytest.raises(TooLarge, match="모르는 압축"):
+        make_fetcher(handler).get("https://a.example/x")
+
+
 def test_gzip_chunk_is_unpacked_a_little_at_a_time(monkeypatch):
     # 64KB 덩어리 하나를 한 번에 풀면 67MB가 순간 메모리에 잡힌다(zlib 버퍼까지 약 150MB).
     monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 2**20)

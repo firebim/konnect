@@ -258,6 +258,10 @@ class Fetcher:
         if len(codings) > 1:
             # 겹마다 약 1,000배로 풀려, httpx가 덩어리 하나를 푸는 동안 상한을 보기 전에 메모리가 수백 MB 찬다.
             raise TooLarge(f"압축이 여러 겹이다({', '.join(codings)}): {r.url}", r)
+        if codings and codings[0].lower() not in ("gzip", "deflate"):
+            # br·zstd는 라이브러리가 따라 들어오거나 httpx를 올리면 코드 변경 없이 풀리기 시작한다(zstd는 1KB가 32MB
+            # 남짓으로 풀린다). 1KB씩 푸는 아래 한도는 gzip·deflate(최대 약 1,030배)에 맞춘 것이다.
+            raise TooLarge(f"모르는 압축 방식이다({codings[0]}): {r.url}", r)
         decoder = r._get_content_decoder()  # httpx 내부 함수. Content-Encoding에 맞는 풀개로 iter_bytes도 이것을 쓴다.
         body, got = bytearray(), 0
 
@@ -268,12 +272,14 @@ class Fetcher:
 
         # 풀기 전 덩어리를 돈다. 풀린 것만 보면 0바이트로 풀리는 조각(빈 deflate 블록)을 계속 보낼 때 아무 검사도 돌지
         # 않는다. iter_raw가 아니라 r.stream을 도는 것은, 만들 때 본문을 미리 읽은 응답(가짜 응답)을 iter_raw가 다시
-        # 돌지 못해서다.
+        # 돌지 못해서다. 압축된 가짜 응답은 content=iter([...])로 만든다. content=<bytes>면 httpx가 만들 때 이미 풀개를
+        # 다 써서 DecodingError(inconsistent stream state)가 난다(실제 네트워크 응답과는 관계없다).
         for raw in r.stream:
             got += len(raw)
-            # 덩어리가 올 때만 보므로 TIMEOUT(20초)만큼 넘칠 수 있다. 응답 머리(헤더)와 chunked 끝부분(trailer)을 받는
-            # 동안은 보지 못한다. 받침으로 둘 작업 스케줄러의 '다음 시간 이상 실행되면 중지'(deploy/)는 아직 없고,
-            # 손으로 돌리는 --first·--test-data에는 그런 받침이 없다.
+            # 덩어리가 올 때만 보므로 TIMEOUT(20초)만큼 넘칠 수 있다. 응답 머리(헤더), chunked 응답의 덩어리 크기 줄
+            # (확장 칸 포함, 최대 100KB로 본문 한가운데에 온다), chunked 끝부분(trailer)을 받는 동안은 보지 못한다.
+            # 받침으로 둘 작업 스케줄러의 '다음 시간 이상 실행되면 중지'(deploy/)는 아직 없고, 손으로 돌리는
+            # --first·--test-data에는 그런 받침이 없다.
             if self.clock() > until:
                 raise httpx.ReadTimeout(f"요청 하나의 시간 상한 {REQUEST_SECONDS:g}초를 넘음: {r.url}", request=r.request)
             if got > MAX_BYTES:
@@ -283,7 +289,9 @@ class Fetcher:
             for i in range(0, len(raw), 1024):
                 add(decoder.decode(raw[i : i + 1024]))
         add(decoder.flush())
-        r._content = bytes(body)  # 나눠 받은 본문을 응답에 넣는 공개 방법이 없다. httpx의 r.read()도 이 칸에 넣는다.
+        # 나눠 받은 본문을 응답에 넣는 공개 방법이 없다. httpx의 r.read()도 이 칸에 넣는다. bytes로 한 번 더 복사하므로
+        # 끝 순간의 메모리는 본문의 두 배(20MB 응답이면 약 40MB)다.
+        r._content = bytes(body)
 
     def _check_warning(self, r):
         # httpx가 Location을 풀기 전에 불린다. 풀 수 없는 Location(httpx 오류)이어도 차단 안내면 멈춘다.
