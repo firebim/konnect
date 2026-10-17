@@ -166,6 +166,7 @@ def test_key_split_across_chunks_is_removed():
 
 def test_consecutive_failures_stop_the_run(monkeypatch):
     monkeypatch.setattr(llm, "MAX_FAILURES", 3)
+
     def bad():
         return httpx.Response(400)
 
@@ -307,14 +308,91 @@ def test_model_name_is_known_before_calling_and_marks_thinking(monkeypatch):
     assert client.chat(ASK, "v1").model == client.model
 
 
+def test_model_from_response_keeps_thinking_mark_and_is_cleaned(monkeypatch):
+    monkeypatch.setenv("LLM_THINKING", "1")
+    client, _ = make([httpx.Response(200, text=sse({"type": "token", "text": "답", "model": "qwen3-32b"}, "[DONE]"))])
+    assert client.chat(ASK, "v1").model == "qwen3-32b+thinking"
+
+    long = "m" * 500 + KEY
+    client, _ = make([httpx.Response(200, text=sse({"type": "token", "text": "답", "model": long}, "[DONE]"))])
+    model = client.chat(ASK, "v1").model
+    assert KEY not in model and len(model) <= 100 + len("+thinking")
+
+
 @pytest.mark.parametrize(
-    "messages", [[{"role": "user", "content": ["글", "이미지"]}], [{"role": "user"}], ["글"], "글"]
+    "messages",
+    [
+        [{"role": "user", "content": ["글", "이미지"]}],
+        [{"role": "user"}],
+        ["글"],
+        "글",
+        [],
+        [{"role": "user", "content": "q", "images": ["포스터"]}],  # 게이트웨이가 버려도 서버에는 닿는다.
+        [{"role": "user", "content": "q", "name": "홍길동"}],
+        [{"role": "tool", "content": "q"}],
+        [{"role": "user", "content": "마감 " + chr(0xD800)}],  # 짝 없는 대리 글자는 UTF-8로 못 바꾼다.
+    ],
 )
-def test_only_text_content_is_sent(messages):
+def test_only_role_and_text_content_are_sent(messages):
     client, sent = make([])
     with pytest.raises(LLMError, match="글자"):
         client.chat(messages, "v1")
     assert sent == []
+
+
+def test_rejected_before_sending_is_not_a_gateway_failure(monkeypatch):
+    monkeypatch.setattr(llm, "MAX_FAILURES", 2)
+    client, _ = make([ok("답")])
+    for _ in range(3):
+        with pytest.raises(LLMError):
+            client.chat("글", "v1")
+    assert client.chat(ASK, "v1").text == "답"  # 보내지 않은 글은 연달아 실패로 세지 않는다.
+
+
+def test_key_head_is_dropped_when_error_body_is_cut():
+    def body():
+        yield b"invalid key " + KEY[:6].encode()
+        raise httpx.ReadError("끊김")
+
+    client, _ = make([httpx.Response(403, content=body())])
+    with pytest.raises(StopLLM, match="403") as e:
+        client.chat(ASK, "v1")
+    assert KEY[:6] not in str(e.value)
+
+
+def test_client_ignores_env_proxy_and_keeps_no_key_attribute():
+    client, _ = make([])
+    assert client.client.trust_env is False  # 환경 변수의 프록시·인증서 목록을 따르지 않는다.
+    assert not hasattr(client, "key")
+
+
+def test_run_time_cap_also_cuts_a_running_call():
+    clock = FakeClock()
+
+    def trickle():
+        for _ in range(10):
+            clock.t += 59
+            yield b"x"
+
+    client, _ = make([httpx.Response(200, content=trickle())], max_seconds=100, clock=clock)
+    with pytest.raises(LLMError):
+        client.chat(ASK, "v1")
+    assert clock.t < 1000 + 100 + 59
+    with pytest.raises(StopLLM, match="실행 시간"):
+        client.chat(ASK, "v1")
+
+
+def test_tls_stop_carries_no_cause():
+    def tls():
+        try:
+            raise ssl.SSLCertVerificationError("certificate verify failed")
+        except ssl.SSLCertVerificationError:
+            raise httpx.ConnectError("tls")
+
+    client, _ = make([tls])
+    with pytest.raises(StopLLM) as e:
+        client.chat(ASK, "v1")
+    assert e.value.__cause__ is None and e.value.__suppress_context__  # 원인 예외의 요청에는 키 헤더가 있다.
 
 
 @pytest.mark.parametrize("key", ["Zq9/Xw+Kp==", 'Zq9\\Xw"Kp'])
