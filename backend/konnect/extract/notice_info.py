@@ -88,17 +88,22 @@ def tally(raw, engines):
     table, dropped = {}, Counter()
     for folder in sorted(raw.glob("*/*/")):
         key = folder.parent.name
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-        if "skipped" in meta:
+        # 받지 않은 글(skipped)과 cms 미러 글(mirror_of, 6-4절)은 상세 원본이 없다.
+        if not (folder / "detail.html").exists():
             dropped["상세 없음"] += 1
             continue
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         try:
             post = count_post((folder / "detail.html").read_text(encoding="utf-8"), engines[key], meta["url"])
         except ValueError:
             dropped["읽기 실패"] += 1
             continue
         posted = post["posted"] or (meta.get("rss_posted") or "")[:10] or meta.get("list_date")
-        if posted and TEST_PERIOD[0] <= posted <= TEST_PERIOD[1]:
+        # 게시일을 모르면 추출 시험 기간 글일 수 있어 뺀다(DEC-021).
+        if not posted:
+            dropped["날짜 모름"] += 1
+            continue
+        if TEST_PERIOD[0] <= posted <= TEST_PERIOD[1]:
             dropped["시험 기간 글"] += 1
             continue
         add(table.setdefault((key, "고정" if meta["pinned"] else "일반"), Counter()), post)
@@ -112,10 +117,12 @@ def report(table, dropped, engines):
         groups.setdefault((SOURCES[engines[key]], kind), Counter()).update(c)
     print(f"뺀 글: {dict(dropped) or '없음'}")
     for (source, kind), c in sorted(groups.items()):
-        rates = ", ".join(f"{k} {c[k] / c['글']:.0%}" for k in COUNTS[1:8] + COUNTS[14:])
-        print(f"{source} {kind} {c['글']}건: {rates}")
+        known = c["글"] - c["첨부미확인"]  # 첨부를 아는 글. 본교·linc/rise는 0이라 첨부 비율은 "모름"이다.
+        rates = [f"{k} {c[k] / c['글']:.0%}" for k in ("본문60자미만", "이미지첨부의존", "이미지있음", "마감낱말", "대상낱말")]
+        rates += [f"{k} {c[k] / known:.0%}" if known else f"{k} 모름" for k in ("사진만", "첨부만", "첨부있음")]
+        print(f"{source} {kind} {c['글']}건: {', '.join(rates)}")
     files = sum(groups.values(), Counter())
-    print("첨부 형식:", {k: files[k] for k in COUNTS[9:14]})
+    print("첨부 형식(첨부를 아는 board-v2·cms만):", {k: files[k] for k in COUNTS[9:14]})
     top = sorted(((c["이미지첨부의존"] / c["글"], key, c["글"]) for (key, kind), c in table.items()
                   if kind == "일반" and c["글"] >= 20), reverse=True)[:5]
     print("이미지·첨부 의존이 높은 게시판(일반글 20건 이상):", ", ".join(f"{k} {r:.0%}({n}건)" for r, k, n in top))

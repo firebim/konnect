@@ -38,17 +38,20 @@ def test_add_rules():
     assert (c["첨부미확인"], c["hwp"], c["마감낱말"]) == (1, 1, 1)
 
 
-def test_tally_splits_pinned_and_drops_test_period(tmp_path):
+def test_tally_splits_pinned_and_drops_posts(tmp_path):
     html = '<div id="view-detail-data">본문</div>'
     for no, meta in {
         "1": {"pinned": False, "rss_posted": "2026-09-01T10:00:00+09:00"},
         "2": {"pinned": True, "list_date": "2025-09-15"},  # 추출 시험 기간 글
         "3": {"pinned": True, "list_date": "2025-03-02"},
+        "4": {"pinned": True, "list_date": None},  # 게시일 모름
+        "5": {"pinned": False, "mirror_of": "12453"},  # cms 미러 글처럼 상세 원본이 없다
     }.items():
         folder = tmp_path / "biz-notice" / no
         folder.mkdir(parents=True)
-        (folder / "detail.html").write_text(html, encoding="utf-8")
+        if "mirror_of" not in meta:
+            (folder / "detail.html").write_text(html, encoding="utf-8")
         (folder / "meta.json").write_text(json.dumps({"url": f"https://biz.kookmin.ac.kr/n/{no}", **meta}), encoding="utf-8")
     table, dropped = tally(tmp_path, {"biz-notice": "boardv2"})
     assert {k: c["글"] for k, c in table.items()} == {("biz-notice", "일반"): 1, ("biz-notice", "고정"): 1}
-    assert dropped == {"시험 기간 글": 1}
+    assert dropped == {"시험 기간 글": 1, "날짜 모름": 1, "상세 없음": 1}
