@@ -178,3 +178,25 @@
 ```
 
 성공 기준이 분명하면 혼자서 끝까지 진행할 수 있다. "되게 해줘" 같은 약한 기준은 계속 되물어야 한다.
+
+## 개발 방식 (작업 종류마다)
+
+작업을 시작할 때 아래 표에서 작업 종류에 맞는 방식을 골라, 짧은 계획(코딩 원칙 4번)과 함께 사용자에게 말한다. 종류가 섞이면 해당하는 방식을 모두 쓴다. Claude Code에 agent-skills 플러그인이 있으면 괄호 안의 스킬을 불러 그 절차를 따르고, 없으면(Codex 등) 설명대로 한다. 이 파일의 다른 규칙(git 작업, 결정 기록, 코딩 원칙)과 부딪히면 이 파일을 따른다.
+
+| 작업 종류 | 방식 |
+|---|---|
+| 코드를 쓰는 작업 전부(크롤러, 가공, API, 화면의 로직) | 시험 먼저. 실패하는 시험을 쓰고 실패를 확인한 뒤에 코드를 써서 통과시킨다. 실패를 본 것을 사용자에게 알린다. 코드를 먼저 썼다면 코드를 일부러 망가뜨려 시험이 실패하는지 본다(`test-driven-development`). 파일 여러 개를 건드리면 한 조각씩 만들고 조각마다 시험을 돌린다(`incremental-implementation`) |
+| 버그 수정 | 버그를 재현하는 시험을 먼저 쓰고 실패를 본 뒤 고친다. 원인은 재현 → 범위 좁히기 → 고치기 → 다시 안 생기게 막는 시험 순서로 찾는다(`debugging-and-error-recovery`) |
+| 틀리면 되돌리기 어려운 코드: 학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값 | 위 방식에 더해, 핵심 판단(무엇을 가리고 보낼지, 언제 멈출지)마다 맥락 없는 서브에이전트가 반박하게 한다(`doubt-driven-development`). 외부 입력과 비밀값을 따로 점검한다(`security-and-hardening`) |
+| 라이브러리·외부 서비스를 쓰는 코드(httpx, BeautifulSoup, PaddleOCR, FastAPI, Supabase, llm-x 등) | 기억으로 쓰지 않는다. 공식 문서나 설치된 버전의 소스로 확인하고 근거를 주석이나 PR에 남긴다(`source-driven-development`) |
+| 모듈 사이의 약속(화면과 백엔드 API, 여러 코드가 부르는 함수) | 입력·출력·오류를 먼저 정해 명세에 적고 만든다(`api-and-interface-design`) |
+| 화면 | 시안과 `docs/planning/시안과-다른-것.md`를 기준으로 만들고, 브라우저에서 직접 열어 확인한다(`frontend-ui-engineering`) |
+| 명세가 없거나 불분명한 새 기능 | 만들기 전에 명세부터 쓰고 사용자 확인을 받는다(`spec-driven-development`). 원하는 것이 불분명하면 한 번에 하나씩 묻는다(`interview-me`) |
+| 작업 목록 만들기 | 작업 하나가 PR 하나(100줄 안팎)가 되게 나누고, 작업마다 완료 기준을 쓴다(`planning-and-task-breakdown`) |
+| 실행 기록·실패 알림 | 명세 9절의 기록 칸을 먼저 정하고 만든다(`observability-and-instrumentation`) |
+| 속도 문제 | 먼저 재고, 잰 숫자를 보고 고친다(`performance-optimization`) |
+| CI 설정 | `ci-cd-and-automation` |
+| 배포·서버 이사 | 점검 목록과 되돌리는 방법을 먼저 쓴다(`shipping-and-launch`). `deploy/`는 개발자가 확인한다 |
+| 시험이 통과한 뒤 정리 | 동작은 그대로 두고 줄인다. 정리 전후에 시험을 돌린다(`code-simplification`) |
+
+쓰지 않는 스킬: `git-workflow-and-versioning`(이 파일의 git 작업 절을 따른다), `documentation-and-adrs`(결정 기록 절과 `docs/decisions/_template.md`를 따른다), `constraint-driven-development`(규칙은 이 파일에 둔다).
