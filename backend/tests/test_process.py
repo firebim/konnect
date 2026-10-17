@@ -569,8 +569,10 @@ def test_unreadable_raw_files_skip_only_that_post(tmp_path):
 
     (www, cms), posts = read(tmp_path, "www-notice-11", "software-notice")
 
-    # meta.json을 읽을 때 난 오류가 먼저 쌓인다.
-    assert www["unreadable"] == ["1001(JSONDecodeError)", "1004(RecursionError)", "1003(FileNotFoundError)"]
+    # meta.json을 읽을 때 난 오류가 먼저 쌓인다. 깊은 중첩은 Windows에서 RecursionError, CI(Linux)에서는 읽힌 뒤 모양이
+    # 달라 ValueError다. 어느 쪽이든 그 글만 빠진다.
+    assert www["unreadable"][::2] == ["1001(JSONDecodeError)", "1003(FileNotFoundError)"]
+    assert www["unreadable"][1] in ("1004(RecursionError)", "1004(ValueError)")
     assert [(p["key"], p["no"]) for p in posts] == [("www-notice-11", "1002"), ("software-notice", "5940038")]
     assert cms["unreadable"] == []
 
