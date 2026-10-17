@@ -73,6 +73,29 @@ def test_first_fixes_start_date_and_raises_limits(data, monkeypatch):
     assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "2026-09-11\n"
 
 
+def test_test_data_uses_its_limits_and_ignores_start_date(data, monkeypatch):
+    (data / "state").mkdir()
+    (data / "state/start-date.txt").write_text("깨진 날짜", encoding="utf-8")  # 시험 데이터는 시작일을 읽지 않는다
+    seen, real = [], run.collect
+
+    def spy(boards, fetcher, data_dir, start, **kwargs):
+        seen.append((start, fetcher.limit, fetcher.deadline, kwargs["max_pages"], kwargs["test_data"]))
+        return real(boards, fetcher, data_dir, start, **kwargs)
+
+    monkeypatch.setattr(run, "collect", spy)
+    code, _, log = start("www-notice-7", flags=["--test-data"])
+
+    assert code == 0 and seen == [(None, 4000, 4 * 3600, 200, True)]
+    assert log["test_data"] is True and "start_date" not in log
+    assert (data / "state/start-date.txt").read_text(encoding="utf-8") == "깨진 날짜"
+
+
+def test_first_and_test_data_together_are_refused(data):
+    with pytest.raises(SystemExit):
+        run.main(["--boards", "www-notice-7", "--first", "--test-data"])
+    assert not (data / "logs").exists()
+
+
 # 오늘(2026-11-09)에서 60일 전은 2026-09-10이다. 그보다 늦거나 2025-11-01보다 이르면 멈춘다.
 @pytest.mark.parametrize("text", ["2026-13-01", "", "2026-09-11", "2025-10-31"])
 def test_unreadable_start_date_returns_1_without_requests(data, text):

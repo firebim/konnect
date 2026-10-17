@@ -48,14 +48,14 @@ class Site:
         return [u for u in self.sent if not u.endswith("/robots.txt")]
 
 
-def run(tmp_path, boards, pages, start=START):
+def run(tmp_path, boards, pages, start=START, **options):
     site = Site(pages)
     t = [0.0]  # 가짜 시계. 간격을 기다리는 동안 시각만 앞으로 간다.
     fetcher = Fetcher(
         "team@example.com", tmp_path / "state", transport=httpx.MockTransport(site),
         clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s),
     )
-    results, stop = collect(boards, fetcher, tmp_path, start, now=lambda: NOW)
+    results, stop = collect(boards, fetcher, tmp_path, start, now=lambda: NOW, **options)
     return site, results, stop
 
 
@@ -555,3 +555,61 @@ def test_failed_post_on_page1_leaves_no_mark(tmp_path):
              sy(102): 503}
     _, results, _ = run(tmp_path, [SY], pages)
     assert results[0]["new"] == 1 and not (tmp_path / "state/resume-www-notice-7.txt").exists()
+
+
+# 작년 9~10월 시험 데이터(4-4절). 기간은 2025-09-01~2025-10-31이다.
+def test_test_data_pages_back_and_saves_only_posts_in_period(tmp_path):
+    sy_p = SY_LIST + "?currentPageNo={}"
+    pages = {
+        SY_LIST: sy_list((300, None, True), (299, "2026.10.01", False), (298, "2025.11.01", False)),
+        sy_p.format(2): sy_list((300, None, True), (297, "2025.10.31", False), (296, None, False), (295, "2025.09.01", False)),
+        sy_p.format(3): sy_list((294, "2025.08.31", False), (293, "2025.08.01", False)),
+    }
+    site, results, stop = run(tmp_path, [SY], pages, start=None, test_data=True)
+    assert stop is None and results == [{"key": "www-notice-7", "new": 2, "notes": [], "error": None}]
+    # 고정글·기간 밖·날짜 모르는 글은 받지 않는다. 3쪽에 기간 앞 일반글이 있어 4쪽은 보지 않는다.
+    assert site.got() == [SY_LIST, sy_p.format(2), sy_p.format(3), sy(297), sy(295)]
+    assert sorted(p.name for p in (tmp_path / "test-raw/www-notice-7").iterdir()) == ["295", "297"]
+    assert len(list((tmp_path / "test-lists/www-notice-7").iterdir())) == 3
+    # 평소 원본과 이어 보기 표시는 건드리지 않는다.
+    assert not (tmp_path / "raw").exists() and not (tmp_path / "lists").exists()
+    assert not list((tmp_path / "state").glob("resume-*"))
+
+
+def test_test_data_does_not_request_saved_posts_again(tmp_path):
+    pages = {SY_LIST: sy_list((101, "2025.10.01", False), (100, "2025.09.30", False), (99, "2025.08.01", False))}
+    (tmp_path / "raw/www-notice-7/101").mkdir(parents=True)  # 평소 원본에 있는 글(오래 고정된 글)
+    (tmp_path / "raw/www-notice-7/101/meta.json").write_text("{}")
+    site, results, _ = run(tmp_path, [SY], pages, start=None, test_data=True)
+    assert site.got() == [SY_LIST, sy(100)]
+    assert results[0]["notes"] == ["평소 원본(raw)에 이미 있는 1건은 다시 요청하지 않았다"]
+    site, results, _ = run(tmp_path, [SY], pages, start=None, test_data=True)  # 끊긴 뒤 다시 돌리면 목록만 다시 본다
+    assert site.got() == [SY_LIST] and results[0]["new"] == 0
+
+
+def test_test_data_boardv2_pages_list_and_uses_rss_date_when_list_has_none(tmp_path):
+    pages = {
+        BV_LIST + "rss": rss((5801, "Wed, 07 Oct 2026 10:00:00 +0900"), (5500, "Wed, 01 Oct 2025 10:00:00 +0900")),
+        BV_LIST: bv_list((5801, "2026-10-07"), (5600, "2025-11-03")),
+        BV_LIST + "?pn=1": bv_list((5500, ""), (5400, "2025-09-02"), (5300, "2025-08-29")),  # 교양대처럼 날짜 칸이 빈 글
+    }
+    site, results, _ = run(tmp_path, [BV], pages, start=None, test_data=True)
+    assert site.got() == [BV_LIST + "rss", BV_LIST, BV_LIST + "?pn=1", BV_LIST + "5500", BV_LIST + "5400"]
+    assert results[0]["new"] == 2 and results[0]["error"] is None
+
+
+@pytest.mark.parametrize("page1", [503, bv_list().replace("list-tbody", "list-body")], ids=["5xx", "unknown"])
+def test_test_data_boardv2_page1_failure_fails_the_board(tmp_path, page1):
+    # 평소에는 RSS로만 새 글을 고르지만, RSS는 작년 9~10월까지 가지 않으므로 그 게시판의 실패로 알린다.
+    pages = {BV_LIST + "rss": rss((5500, "Wed, 01 Oct 2025 10:00:00 +0900")), BV_LIST: page1}
+    site, results, _ = run(tmp_path, [BV], pages, start=None, test_data=True)
+    assert results[0]["error"] and site.got()[-1] == BV_LIST and not (tmp_path / "test-raw").exists()
+
+
+@pytest.mark.parametrize("page2", [503, sy_list((100, "2025.10.01", False))], ids=["5xx", "page-limit"])
+def test_test_data_deep_page_trouble_or_limit_keeps_earlier_posts(tmp_path, page2):
+    pages = {SY_LIST: sy_list((101, "2025.10.02", False)), SY_LIST + "?currentPageNo=2": page2}
+    site, results, _ = run(tmp_path, [SY], pages, start=None, test_data=True, max_pages=2)
+    assert sy(101) in site.got() and "2쪽" in results[0]["error"]
+    assert SY_LIST + "?currentPageNo=3" not in site.got()
+    assert not list((tmp_path / "state").glob("resume-*"))  # 다시 돌리면 1쪽부터 넘긴다

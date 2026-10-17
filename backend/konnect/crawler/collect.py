@@ -29,13 +29,15 @@ BOARD_ERRORS = (ValueError, SkipHost, httpx.HTTPError)
 POST_NO = re.compile(r"[1-9][0-9]{0,8}")
 RESUME_TRIES = 12  # 이어 보기를 이만큼 해도 끝나지 않으면 표시를 지우고 알린다(하루 4번 실행이면 3일).
 MAX_PAGES = 20  # 평소 실행에서 한 게시판의 목록을 넘기는 쪽 수 상한. 첫 수집(run --first)은 더 크게 부른다.
+TEST_DATA = (date(2025, 9, 1), date(2025, 10, 31))  # 추출 시험 데이터 기간(4-4절, DEC-021)
 REPO = Path(__file__).resolve().parents[3]
 
 
-def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max_pages=MAX_PAGES):
+def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max_pages=MAX_PAGES, test_data=False):
     """boards의 새 글 상세를 받아 data_dir(KONNECT_DATA_DIR)의 원본 폴더에 저장한다.
 
     start는 첫 수집 범위의 시작일이다. 원본 폴더에 없는 글 가운데 고정글과 이날 이후에 게시된 일반글이 새 글이다(4-1절).
+    test_data면 start는 쓰지 않고 작년 9~10월 시험 데이터를 test-raw에 받는다(_collect_test_board).
     max_pages는 한 게시판의 목록을 넘기는 쪽 수 상한이다. 이어 보기나 계속 실패하는 글 때문에 요청이 늘지 않게 막는다.
     (게시판별 결과 목록, 멈춘 이유 또는 None)을 돌려준다. 결과는 {key, new(meta.json을 남긴 글 수. 상세 없이 남긴
     미러·skipped 글도 센다), notes(실행 기록에 남길 일), error(그 게시판이 실패한 이유 또는 None)}다.
@@ -52,7 +54,10 @@ def collect(boards, fetcher, data_dir, start, now=lambda: datetime.now(KST), max
             result = {"key": board["key"], "new": 0, "notes": [], "error": None}
             results.append(result)
             try:
-                _collect_board(board, fetcher, Path(data_dir), start, now, max_pages, result)
+                if test_data:
+                    _collect_test_board(board, fetcher, Path(data_dir), now, max_pages, result)
+                else:
+                    _collect_board(board, fetcher, Path(data_dir), start, now, max_pages, result)
             except BOARD_ERRORS as e:
                 result["error"] = str(e)
     except (StopCrawl, OSError) as e:
@@ -102,9 +107,7 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
     stuck = early = False  # 이번 실행에서 목록 한 쪽을 못 받았나, 날짜를 모르는 새 글 때문에 쪽 넘기기를 일찍 멈췄나
 
     def day(no):
-        """새 글 판단에 쓰는 게시일. 없거나 2000년~내년 밖이면(0001-01-01 같은 값) None(모름)."""
-        d = rss[no]["posted"].date() if no in rss else rows[no]["list_date"]
-        return d if d and date(2000, 1, 1) <= d <= date(now().year + 1, 12, 31) else None
+        return _day(no, rss, rows, now)
 
     def is_new(no):
         """원본 폴더에 없고, 고정글이거나 시작일 이후 글이다. 날짜를 모르는 일반글도 받는다(10/15 정함)."""
@@ -112,7 +115,7 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
 
     n = 1
     while True:
-        url = board["list_url"] + ("" if n == 1 else PAGE[engine].format(n=n, n0=n - 1, offset=10 * (n - 1)))
+        url = _page_url(board, n)
         try:
             found = ENGINES[engine].parse_list(_save_list(fetcher, url, lists, now, f"p{n}.html"), url)
         except ValueError as e:
@@ -165,24 +168,10 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
     mark = math.inf if stuck else max(cap, *(rows[no]["page"] for no in todo if no in rows), 0)
     if mark:
         _write_resume(resume_file, since, mark, tries)
-    rule = lincrise.POST_ID if engine == "lincrise" else POST_NO
-    failed = False  # 바로 앞 상세가 연결 오류·5xx였나
-    retry = 0  # 연결 오류·5xx로 건너뛴 2쪽 이상 글의 가장 깊은 쪽. 다음 실행이 거기까지 한 번 더 본다(1쪽은 늘 본다).
-    for no in todo:
-        if not rule.fullmatch(no):
-            notes.append("글번호 모양이 달라 건너뛴 글이 있다")
-            continue
-        try:
-            _save_post(fetcher, raw / _folder(no), no, rows.get(no, {}), rss.get(no), now, result)
-            failed = False
-        except httpx.HTTPError as e:
-            # 한 번은 그 글만 깨졌을 수 있어 건너뛴다. 연달아 두 번이면 서버가 힘든 것으로 보고 남은 상세를 멈춘다.
-            if failed:
-                raise
-            failed = True
-            if (page := rows.get(no, {}).get("page", 0)) > 1:  # RSS에만 있는 글은 다음 실행의 RSS에서 다시 본다.
-                retry = max(retry, page)
-            notes.append(f"{no}번 상세를 받지 못했다: {e}")
+    skipped = _save_posts(todo, engine, fetcher, raw, rows, rss, now, result)
+    # 연결 오류·5xx로 건너뛴 2쪽 이상 글의 가장 깊은 쪽. 다음 실행이 거기까지 한 번 더 본다(1쪽은 늘 본다).
+    # RSS에만 있는 글(page 0)은 다음 실행의 RSS에서 다시 본다.
+    retry = max((p for no in skipped if (p := rows.get(no, {}).get("page", 0)) > 1), default=0)
     # 끝까지 왔다. 못 받은 쪽이 있거나, 건너뛴 글이 있거나, 이어 보는 실행이 날짜를 모르는 새 글 때문에 cap쪽 전에
     # 멈췄으면 표시를 남기고, 아니면 지운다(시작일 전 글, 목록 끝, 쪽 수 상한). 계속 남으면 RESUME_TRIES 뒤에 위에서 지운다.
     keep = math.inf if stuck else max(retry, cap if early and n < cap else 0)
@@ -190,6 +179,94 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
         _write_resume(resume_file, since, keep, tries)
     else:
         resume_file.unlink(missing_ok=True)
+
+
+def _collect_test_board(board, fetcher, data_dir, now, max_pages, result):
+    """작년 9~10월 시험 데이터(4-4절)를 test-raw/<key>/에, 목록·RSS 원본은 test-lists/<key>/에 저장한다.
+
+    목록을 1쪽부터 넘기다 게시일이 기간 앞인 일반글이 나오면 멈추고, 게시일이 기간 안인 글의 상세만 받는다. board-v2는
+    RSS가 그 기간까지 가지 않아 목록을 넘기고, 목록에 날짜가 없는 교양대는 RSS 날짜로 고른다. 고정글도 날짜로 고른다.
+    날짜를 모르는 글은 받지 않는다. 평소 원본(raw)에 있는 글은 다시 요청하지 않고(DEC-097), 이어 보기 표시는 쓰지 않는다.
+    끊기면(429, 요청 수 상한, 연결 오류) 다시 돌린다. 목록은 1쪽부터 다시 넘기고 이미 받은 상세는 요청하지 않는다.
+    """
+    key, engine, notes = board["key"], board["engine"], result["notes"]
+    if board["template"] == "specbbs":
+        notes.append("건너뜀: 목요특강·교내행사 목록은 아직 읽지 못한다")
+        return
+    raw, lists = data_dir / "test-raw" / key, data_dir / "test-lists" / key
+    known = {p.parent.name for p in raw.glob("*/meta.json")}
+    in_raw = {p.parent.name for p in (data_dir / "raw" / key).glob("*/meta.json")}
+    first, last = TEST_DATA
+    rss = {}
+    if engine == "boardv2":
+        url = board["list_url"] + "rss"
+        rss = {p["no"]: p for p in boardv2.parse_rss(_save_list(fetcher, url, lists, now, "rss.xml"), url)}
+    rows = {}
+    n = 1
+    while True:
+        url = _page_url(board, n)
+        try:
+            found = ENGINES[engine].parse_list(_save_list(fetcher, url, lists, now, f"p{n}.html"), url)
+        except ValueError as e:
+            if n == 1:  # RSS는 기간까지 가지 않으므로 board-v2도 1쪽을 못 읽으면 실패다.
+                raise
+            notes.append(f"{n}쪽 목록을 읽지 못해 목록 끝으로 봤다: {e}")
+            break
+        except (SkipHost, httpx.HTTPError) as e:
+            if n == 1:
+                raise
+            result["error"] = f"{n}쪽 목록을 받지 못했다. 다시 돌리면 1쪽부터 다시 넘긴다: {e}"
+            break
+        fresh = [p["no"] for p in found if not p["pinned"] and p["no"] not in rows]
+        for p in found:
+            old = rows.setdefault(p["no"], dict(p))
+            old["pinned"] |= p["pinned"]
+            old["list_date"] = old["list_date"] or p["list_date"]
+            old["label"] = old["label"] or p["label"]
+        if not fresh:
+            if n > 1:
+                notes.append(f"{n}쪽에 처음 나온 일반글이 없어 목록 끝으로 봤다")
+            break
+        # 날짜를 모르는 일반글은 멈출 근거가 아니므로 넘어간다. 목록에 날짜가 없는 게시판은 목록 끝이나 쪽 수 상한까지 간다.
+        if any((d := _day(no, rss, rows, now)) is not None and d < first for no in fresh):
+            break
+        if n >= max_pages:
+            result["error"] = f"한 실행에 넘기는 쪽 수 상한 {max_pages}쪽에 닿아 멈췄다"
+            break
+        n += 1
+
+    period = [
+        no for no in dict.fromkeys([*rss, *rows])
+        if (d := _day(no, rss, rows, now)) is not None and first <= d <= last
+    ]
+    if count := sum(_folder(no) in in_raw for no in period):
+        notes.append(f"평소 원본(raw)에 이미 있는 {count}건은 다시 요청하지 않았다")
+    todo = [no for no in period if _folder(no) not in known | in_raw]
+    _save_posts(todo, engine, fetcher, raw, rows, rss, now, result)
+
+
+def _save_posts(todo, engine, fetcher, raw, rows, rss, now, result):
+    """todo의 상세를 차례로 받아 raw/<글 폴더>에 저장하고, 연결 오류·5xx로 건너뛴 글번호 목록을 돌려준다.
+
+    한 번은 그 글만 깨졌을 수 있어 건너뛴다. 연달아 두 번이면 서버가 힘든 것으로 보고 남은 상세를 멈춘다(그대로 낸다).
+    """
+    rule = lincrise.POST_ID if engine == "lincrise" else POST_NO
+    failed = False  # 바로 앞 상세가 연결 오류·5xx였나
+    skipped = []
+    for no in todo:
+        if not rule.fullmatch(no):
+            result["notes"].append("글번호 모양이 달라 건너뛴 글이 있다")
+            continue
+        try:
+            _save_post(fetcher, raw / _folder(no), no, rows.get(no, {}), rss.get(no), now, result)
+            failed = False
+        except httpx.HTTPError as e:
+            if failed:
+                raise
+            failed = True
+            skipped.append(no)
+            result["notes"].append(f"{no}번 상세를 받지 못했다: {e}")
+    return skipped
 
 
 def _save_post(fetcher, folder, no, row, rss_post, now, result):
@@ -258,6 +335,17 @@ def _read_resume(path, today):
 def _write_resume(path, since, cap, tries):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{since} {'*' if cap == math.inf else cap} {tries}\n", encoding="utf-8")
+
+
+def _day(no, rss, rows, now):
+    """새 글 판단에 쓰는 게시일. 없거나 2000년~내년 밖이면(0001-01-01 같은 값) None(모름)."""
+    d = rss[no]["posted"].date() if no in rss else rows[no]["list_date"]
+    return d if d and date(2000, 1, 1) <= d <= date(now().year + 1, 12, 31) else None
+
+
+def _page_url(board, n):
+    """목록 n쪽의 주소. 1쪽은 list_url 그대로다."""
+    return board["list_url"] + ("" if n == 1 else PAGE[board["engine"]].format(n=n, n0=n - 1, offset=10 * (n - 1)))
 
 
 def _folder(no):

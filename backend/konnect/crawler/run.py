@@ -1,7 +1,7 @@
 """작업 스케줄러가 실행하는 수집 진입점(collect 명세 2, 4-2, 9절).
 
-`python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집한다. `--first`를 더하면 첫 수집(4-4절)이다.
-가공·적재와 다른 옵션은 아직 없다.
+`python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집한다. `--first`를 더하면 첫 수집(4-4절),
+`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. 가공·적재와 다른 옵션은 아직 없다.
 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
@@ -29,6 +29,9 @@ MAX_SECONDS = 2 * 3600
 # 첫 수집은 요청 약 1,150건(4-4절)이라 상한을 4,000건(4-2절)으로 올린다. 시간은 4,000건 × 3초가 들어가게,
 # 쪽 수는 경영대(정찰 18쪽, 시험 19쪽)에 여유를 두게 키운다.
 FIRST = (4000, 4 * 3600, 40)  # 요청 수, 실행 시간(초), 쪽 수 상한
+# 시험 데이터는 1년 전까지 목록을 넘겨 요청 약 1,650건(목록 약 750쪽, 상세 약 850건)으로 어림한다. 요청 수 상한은
+# 첫 수집과 같고(4-2절), 쪽 수는 경영대(60일에 19쪽이라 2025-08-31까지 약 130쪽)에 여유를 둔다.
+TEST = (4000, 4 * 3600, 200)
 START_FILE = "start-date.txt"  # 첫 수집 범위의 시작일. --first가 처음 돌 때 적는다.
 
 
@@ -36,7 +39,9 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     """fetch_options: 시험에서 Fetcher에 넘기는 가짜 transport·clock·sleep."""
     parser = argparse.ArgumentParser(prog="python -m konnect.crawler.run", description="학교 공지 원본을 수집한다.")
     parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
-    parser.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
+    mode.add_argument("--test-data", action="store_true", help="작년 9~10월 시험 데이터를 test-raw에 받는다")
     args = parser.parse_args(argv)
     data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
     if not data_dir or not contact:
@@ -61,7 +66,7 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     if lock:
         with lock:  # 닫으면 잠금이 풀린다.
             try:
-                _collect(log, [boards[k] for k in keys], data_dir, contact, now, args.first, fetch_options)
+                _collect(log, [boards[k] for k in keys], data_dir, contact, now, args, fetch_options)
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
                 log.update(status="failed", reason="뜻밖의 오류\n" + traceback.format_exc())
     log["finished_at"] = now().isoformat(timespec="seconds")
@@ -137,25 +142,31 @@ def _start_date(state, today, first):
     return start
 
 
-def _collect(log, boards, data_dir, contact, now, first, fetch_options):
-    try:
-        start = _start_date(data_dir / "state", now().date(), first)
-    except (OSError, ValueError) as e:  # 날짜를 짐작하면 범위 밖 옛 글을 받거나 새 글을 놓친다. 사람이 고치게 멈춘다.
-        log["reason"] = (
-            f"state/{START_FILE}을 읽거나 적지 못했거나 날짜가 범위 밖이다. "
-            f"2025-11-01부터 오늘에서 {FIRST_DAYS}일 전 사이 날짜(예: 2026-08-17) 한 줄로 고치거나 지운다: {e}"
-        )
-        return
-    # 첫 수집 뒤 '목록 끝으로 봤다' 메모가 범위 안 날짜에서 나왔는지 사람이 볼 때 쓴다(작업 목록 다음 묶음).
-    log.update(start_date=str(start), first=first)
-    limit, seconds, pages = FIRST if first else (500, MAX_SECONDS, MAX_PAGES)
+def _collect(log, boards, data_dir, contact, now, args, fetch_options):
+    if args.test_data:  # 기간이 정해져 있어 시작일 파일을 읽지 않는다.
+        start, (limit, seconds, pages) = None, TEST
+        log.update(test_data=True)
+    else:
+        try:
+            start = _start_date(data_dir / "state", now().date(), args.first)
+        except (OSError, ValueError) as e:  # 날짜를 짐작하면 범위 밖 옛 글을 받거나 새 글을 놓친다. 사람이 고치게 멈춘다.
+            log["reason"] = (
+                f"state/{START_FILE}을 읽거나 적지 못했거나 날짜가 범위 밖이다. "
+                f"2025-11-01부터 오늘에서 {FIRST_DAYS}일 전 사이 날짜(예: 2026-08-17) 한 줄로 고치거나 지운다: {e}"
+            )
+            return
+        # 첫 수집 뒤 '목록 끝으로 봤다' 메모가 범위 안 날짜에서 나왔는지 사람이 볼 때 쓴다(작업 목록 다음 묶음).
+        log.update(start_date=str(start), first=args.first)
+        limit, seconds, pages = FIRST if args.first else (500, MAX_SECONDS, MAX_PAGES)
     # 한 실행에 Fetcher는 하나다. 간격·요청 수·403 호스트 수가 Fetcher 안에 있다.
     fetcher = Fetcher(
         contact, data_dir / "state", limit=limit, today=lambda: now().date(), max_seconds=seconds, **fetch_options
     )
     try:
         with fetcher.client:
-            results, reason = collect(boards, fetcher, data_dir, start, now=now, max_pages=pages)
+            results, reason = collect(
+                boards, fetcher, data_dir, start, now=now, max_pages=pages, test_data=args.test_data
+            )
     finally:  # 뜻밖의 오류로 끝나도 요청 수와 건너뛴 호스트는 남긴다.
         log.update(requests=fetcher.count, skipped_hosts=fetcher.skipped, refused=fetcher.refused)
     # 이동한 다른 호스트의 403은 게시판 error가 아니라 notes에만 남는다. 이번 실행의 것은 fetcher.skipped로, 앞 실행이
