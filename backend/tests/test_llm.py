@@ -511,6 +511,20 @@ def test_phone_in_system_message_is_not_sent():
     assert sent == []
 
 
+def test_unmasked_is_not_caught_as_ai_failure():
+    client, _ = make([])
+    with pytest.raises(Unmasked):  # AI 실패만 잡는 쪽은 이 오류를 놓치고 실행이 멈춘다(그 글을 적재하지 않는다).
+        try:
+            client.chat([{"role": "user", "content": "문의 02-000-0000"}], "v1")
+        except LLMError:
+            pass
+
+
+def test_key_in_reply_text_is_removed():
+    client, _ = make([ok("인증 실패 ", KEY[:6], KEY[6:], " 다시")])  # 키가 조각 둘에 나뉘어 와도 지운다.
+    assert client.chat(ASK, "v1").text == "인증 실패 [키] 다시"
+
+
 def test_retry_after_run_time_cap_stops_the_run():
     clock = FakeClock()
 

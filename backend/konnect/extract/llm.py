@@ -54,8 +54,9 @@ class StopLLM(Exception):
     한 번 나면 다음 호출도 요청 없이 같은 오류를 낸다."""
 
 
-class Unmasked(LLMError):
-    """보낼 글에 전화·이메일 모양이 남았다. 가리기(P2)가 놓친 것이라 다시 불러도 같다. 부르는 쪽은 따로 잡는다(P6)."""
+class Unmasked(Exception):
+    """보낼 글에 전화·이메일 모양이 남았다. 가리기(P2)가 놓친 것이라 다시 불러도 같다. 부르는 쪽은 따로 잡는다(P6).
+    LLMError가 아니라서 잡는 줄을 빠뜨리면 실행이 멈춘다. 그 글이 AI 실패처럼 결과 없이 적재되지 않는다."""
 
 
 class _Again(LLMError):
@@ -111,7 +112,8 @@ class LLM:
     def chat(self, messages, prompt):
         """messages를 보내고 답 글자를 Reply로 돌려준다. prompt: 지시문 버전. 결과에 그대로 같이 남긴다.
         연결 끊김·5xx는 한 번만 다시 보낸다(9절). 401·403·429·TLS 인증서 검증 실패·상한이면 StopLLM,
-        그 밖의 실패는 LLMError다. LLMError가 MAX_FAILURES번째 연달아 나면 그 호출에서 StopLLM을 낸다.
+        그 밖의 실패는 LLMError다. 보낼 글에 전화·이메일 모양이 있으면 Unmasked다(LLMError가 아니다).
+        LLMError가 MAX_FAILURES번째 연달아 나면 그 호출에서 StopLLM을 낸다.
         보내기 전에 거른 글(_check)은 게이트웨이 탓이 아니므로 연달아 실패로 세지 않는다."""
         if self.stopped:
             raise StopLLM(self.stopped)
@@ -168,7 +170,7 @@ class LLM:
                     if not data:
                         continue  # 연결 유지용 빈 줄
                     if data == "[DONE]":
-                        text = "".join(parts)
+                        text = self._hide("".join(parts))  # 게이트웨이가 인증 오류를 답 글자로 보내도 키가 남지 않게
                         if not text.strip():
                             raise LLMError("빈 답")
                         return Reply(text, model, prompt)
@@ -241,12 +243,16 @@ class LLM:
     def _clean(self, text):
         """오류 문장에 넣을 응답 조각. 응답이 키를 되돌려 보내도 실행 기록에 남지 않게 지운다.
         게이트웨이가 보낸 글을 오류에 되돌려 담을 수 있어 짧게 자른다."""
-        for secret in self.secrets:
-            text = text.replace(secret, "[키]")
+        text = self._hide(text)
         # 제어 문자(터미널 조작), 보이지 않는 서식 글자(글자 방향 바꾸기 등), 줄 나누기 글자는 기록과 화면을 어지럽혀 지운다.
         # 먼저 자르면 잘린 키 조각이 남는다.
         text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in text)
         return text[:100]
+
+    def _hide(self, text):
+        for secret in self.secrets:
+            text = text.replace(secret, "[키]")
+        return text
 
     def _detail(self, event):
         """오류 칸(error, message, detail) 가운데 처음 나오는 글자 값을 ': 값'으로, 없으면 빈 글자를 돌려준다.
