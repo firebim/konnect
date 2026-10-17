@@ -17,10 +17,13 @@ KEP = ("https://kep.kookmin.ac.kr", "/com/cmsv/FileCtr/findUploadImg.do")  # 본
 # 쿼리 모양은 첫 수집 본교 포스터 216건에서 정했다(모두 소문자 16진수 32자). 공격 문자열 모양의 요청이 팀 User-Agent로
 # 나가면 학교 보안 장치가 차단 안내로 답해 전체 수집이 멈출 수 있다(15번 보안 리뷰).
 KEP_QUERY = re.compile(r"fileNo=[0-9a-f]{32}")
+# 경로 한 칸에 받는 글자. httpx가 정리하지 않고 서버가 풀 수 있는 것(`%2e%2e`·`%2f`, IIS가 `/`로 보는 역슬래시,
+# Tomcat이 `..`로 보는 `..;`)과 공격 문자열 모양(따옴표, NTFS의 `::$DATA` 등)을 막는다.
+SEGMENT = r"[A-Za-z0-9._~-]+"
 EDITOR_IMAGE = "/_attach/kookmin/editor-image/"  # cms 본문 이미지. 게시판과 같은 호스트만(ETL-057)
-# editor-image 뒤 경로. 칸은 A-Za-z0-9._~-만 받고, 폴더 모양 주소를 막으려고 마지막 칸은 이미지 확장자로 끝나야 한다.
-# 확장자는 첫 수집 cms 이미지 68건에서 본 것이다.
-EDITOR_TAIL = re.compile(r"([A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\.(png|jpg)")
+# editor-image 뒤 경로. 폴더 모양 주소를 막으려고 마지막 칸은 표준 이미지 확장자로 끝나야 한다(대소문자 무관).
+# 스크립트를 담을 수 있는 svg와 `.png.php` 같은 이중 확장자는 받지 않는다. 첫 수집 68건은 png·jpg였다.
+EDITOR_TAIL = re.compile(rf"({SEGMENT}/)*{SEGMENT}\.(?i:png|jpe?g|gif|webp)")
 RISE = "rise.kookmin.ac.kr"  # rise 본문 이미지 /r/<id>(ETL-058). linc는 4-3절 표에 없어 받지 않는다.
 # cms 첨부. kmucms 상세 읽기가 이 순서로, 같은 번호 기준(NUMBER)으로 다시 만든다.
 DOWNLOAD = re.compile(rf"mode=download&articleNo={NUMBER.pattern}&attachNo={NUMBER.pattern}")
@@ -46,8 +49,10 @@ def image_ok(board, url):
             and all(map(_segment_ok, tail.split("/")))  # EDITOR_TAIL은 . 이나 .. 칸도 받는다
         )
     if board["site"] == RISE:
-        # <id>의 글자 모양은 rise 상세 표본이 없어 짐작하지 않고 경로 정리만 막는다(10/17 사용자 결정).
-        return origin == f"https://{RISE}" and path.startswith("/r/") and _segment_ok(path.removeprefix("/r/"))
+        # 쿼리 없이 /r/ 뒤 한 칸, 칸은 영문·숫자·. _ ~ -만(10/18 사용자가 좁힘). rise 상세 표본이 없어 길이는 정하지 않는다.
+        return (
+            origin == f"https://{RISE}" and path.startswith("/r/") and not query and _segment_ok(path.removeprefix("/r/"))
+        )
     return False
 
 
@@ -66,9 +71,8 @@ def file_ok(board, url):
 
 
 def _segment_ok(seg):
-    """경로 한 칸이 경로 정리를 비껴가지 않는지. httpx가 정리하지 않고 서버가 풀 수 있는 것을 막는다:
-    `%`(`%2e%2e`·`%2f`·`%5c`), 역슬래시(IIS는 `/`로 본다), `;`(Tomcat은 `..;`를 `..`로 본다), `/`(칸이 둘 이상)."""
-    return seg not in ("", ".", "..") and not any(c in seg for c in "/%\\;")
+    """경로 한 칸이 SEGMENT 글자로만 되어 있고 `.`·`..`(경로 정리)가 아닌지. `/`가 있으면 칸이 둘 이상이다."""
+    return re.fullmatch(SEGMENT, seg) is not None and seg not in (".", "..")
 
 
 def _split(url):

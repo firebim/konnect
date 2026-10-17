@@ -72,6 +72,9 @@ EDITOR = "https://law.kookmin.ac.kr/_attach/kookmin/editor-image/"
 def test_cms_image_same_host_editor_image():
     assert image_ok(LAW, EDITOR + "2026/09/a1B2c3.png")
     assert image_ok(LAW, EDITOR + "2026/09/x/../a1B2c3.png")  # httpx가 정리한 모양이 editor-image 안이다
+    # 표준 이미지 형식은 첫 수집에 없었어도 받고 대소문자를 가리지 않는다.
+    for name in ("a.jpg", "a.jpeg", "a.GIF", "a.webp", "a.PNG", "a.Jpeg"):
+        assert image_ok(LAW, EDITOR + "2026/09/" + name), name
 
 
 @pytest.mark.parametrize(
@@ -106,8 +109,11 @@ def test_cms_image_same_host_editor_image():
         EDITOR + "2026/09/a<b>.png",
         EDITOR + "2026/09",  # 폴더 모양. 마지막 칸이 이미지 확장자로 끝나야 한다
         EDITOR + "2026/09/a.do",
-        EDITOR + "2026/09/a.svg",
-        EDITOR + "2026/09/a.png.php",
+        EDITOR + "2026/09/a.svg",  # 스크립트를 담을 수 있다
+        EDITOR + "2026/09/a.SVG",
+        EDITOR + "2026/09/a.bmp",
+        EDITOR + "2026/09/a.png.php",  # 이중 확장자
+        EDITOR + "2026/09/a.jpeg.PHP",
         EDITOR + "2026/09/a.png?x=1",  # 쿼리
         EDITOR + "2026/09/a.png?next=%2Fsecurity%2Fwarning.do",
     ],
@@ -122,10 +128,9 @@ R = "https://rise.kookmin.ac.kr/r/"
 
 
 def test_rise_image_one_segment_after_r():
-    # <id>의 글자 모양은 짐작하지 않는다(10/17 사용자 결정). /r/ 뒤 한 칸이면 받는다.
+    # 쿼리 없이 /r/ 뒤 한 칸, 칸은 영문·숫자·. _ ~ -만(10/18 사용자가 좁힘).
     assert image_ok(RISE, R + "AbCdEf123456")
     assert image_ok(RISE, R + "a-b_c.d~e")
-    assert image_ok(RISE, R + "AbCdEf123456?w=300")  # 쿼리는 경로를 바꾸지 않는다
 
 
 @pytest.mark.parametrize(
@@ -156,6 +161,14 @@ def test_rise_image_one_segment_after_r():
         R + "..\\security\\warning.do",
         R + "..;",  # ;
         R + "AbCdEf123456?next=/security/warning.do",  # 차단 안내 글자
+        R + "AbCdEf123456?next=%2Fsecurity%2Fwarning.do",  # 쿼리는 비어 있어야 한다(10/18)
+        R + "AbCdEf123456?w=300",
+        R + "x?y=1",
+        R + "1'or'1'='1",  # 칸은 영문·숫자·. _ ~ -만(10/18)
+        R + "a:b",
+        R + "a<b>",
+        R + "a$b",
+        R + "a!b",
     ],
 )
 def test_rise_image_rejected(url):
