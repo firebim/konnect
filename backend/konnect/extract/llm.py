@@ -30,7 +30,7 @@ RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocol
 KEY = re.compile(r"[!-~]+")  # 공백 없는 보이는 ASCII. 줄바꿈이 섞이면 httpx 오류 문장에 키가 통째로 들어간다.
 ROLES = {"system", "user", "assistant"}
 # 보내기 직전에 보는 전화·이메일 모양(6-2절의 번호 모양). 가린 글에는 남지 않는다.
-# ponytail: 가리기(P2, mask.py)가 생기면 그 규칙으로 바꾸고, 이름 목록 검사는 P6에서 더한다.
+# 가리기(P2, mask.py)가 생기면 그 규칙으로 바꾸고, 이름 목록 검사는 P6에서 더한다.
 # 같은 글자를 나눠 가질 수 있는 * 두 개가 이어지면 긴 빈칸에서 제곱으로 느려진다. (0) 뒤 빈칸은 (0) 안에 묶는다.
 PHONE = re.compile(
     r"(?:\+\s*82[-.\s]*(?:\(0\)[-.\s]*)?|(?<!\d)0)\d{1,2}[-.\s)]*\d{3,4}[-.\s]*\d{4}(?!\d)"  # 국제 번호 +82도
