@@ -1,7 +1,7 @@
 # 로그인은 카카오 로그인 REST API로, 학교 메일 인증번호는 팀 Gmail로 보낸다
 
 - 날짜: 2026-10-12
-- 상태: 확정
+- 상태: 대체됨 → 2026-10-15-google-email-login-no-verification.md
 - 정한 사람: firebim(개발 담당)
 
 ## 배경

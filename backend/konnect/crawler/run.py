@@ -1,0 +1,169 @@
+"""작업 스케줄러가 실행하는 수집 진입점(collect 명세 2, 4-2, 9절).
+
+`python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집한다. `--first`를 더하면 첫 수집(4-4절)이다.
+가공·적재와 다른 옵션은 아직 없다.
+잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
+정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
+"""
+
+import argparse
+import json
+import os
+import sys
+import traceback
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from konnect.crawler.boards import load_boards
+from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
+from konnect.crawler.fetch import KST, Fetcher, StopCrawl
+
+if os.name == "nt":
+    import msvcrt  # 개발 PC와 서버(Windows)
+else:
+    import fcntl  # CI(Linux)
+
+FIRST_DAYS = 60  # 첫 수집 범위(4-4절)
+# 실행 시간 상한. 하루 4번(7·12·17·22시) 중 가장 짧은 간격이 5시간이다. 평소 실행은 요청 500건 상한이라 30분 안팎이다.
+MAX_SECONDS = 2 * 3600
+# 첫 수집은 요청 약 1,150건(4-4절)이라 상한을 4,000건(4-2절)으로 올린다. 시간은 4,000건 × 3초가 들어가게,
+# 쪽 수는 경영대(정찰 18쪽, 시험 19쪽)에 여유를 두게 키운다.
+FIRST = (4000, 4 * 3600, 40)  # 요청 수, 실행 시간(초), 쪽 수 상한
+START_FILE = "start-date.txt"  # 첫 수집 범위의 시작일. --first가 처음 돌 때 적는다.
+
+
+def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
+    """fetch_options: 시험에서 Fetcher에 넘기는 가짜 transport·clock·sleep."""
+    parser = argparse.ArgumentParser(prog="python -m konnect.crawler.run", description="학교 공지 원본을 수집한다.")
+    parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
+    parser.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
+    args = parser.parse_args(argv)
+    data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
+    if not data_dir or not contact:
+        print("KONNECT_DATA_DIR와 CRAWLER_CONTACT가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
+        return 1
+    boards = {b["key"]: b for b in load_boards()}
+    keys = list(dict.fromkeys(k.strip() for k in args.boards.split(",")))
+    if bad := [k for k in keys if not boards.get(k, {}).get("enabled")]:
+        print(f"boards.yaml에 없거나 끈(enabled: false) 게시판: {', '.join(bad)}")
+        return 1
+    data_dir = Path(data_dir)
+    try:
+        check_data_dir(data_dir)  # 기록도 원본 폴더에 쓰므로 잠금·기록보다 먼저 본다.
+    except StopCrawl as e:
+        print(e)
+        return 1
+
+    started = now()
+    # 칸 이름은 적재 때 넣을 crawl_runs 표(8절)를 따른다. status는 ok(정상)·stopped(멈춤)·failed(실패)다.
+    log = {"started_at": started.isoformat(timespec="seconds"), "status": "stopped", "reason": None}
+    lock, log["reason"] = _lock(data_dir / "state" / "run.lock")
+    if lock:
+        with lock:  # 닫으면 잠금이 풀린다.
+            try:
+                _collect(log, [boards[k] for k in keys], data_dir, contact, now, args.first, fetch_options)
+            except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
+                log.update(status="failed", reason="뜻밖의 오류\n" + traceback.format_exc())
+    log["finished_at"] = now().isoformat(timespec="seconds")
+
+    path = data_dir / "logs" / f"{started:%Y%m%d-%H%M%S}.json"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError as e:
+        path = None
+        print(f"실행 기록을 쓰지 못했다: {e}")
+    results = log.get("boards")
+    new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
+    print(
+        f"수집 {log['status']}: 새 글 {new}, 요청 {log.get('requests', 0)}건, "
+        f"요청하지 않은 주소 {len(log.get('refused', []))}건, 기록 {path}"
+    )
+    errors = [f"{b['key']}: {b['error']}" for b in results or [] if b["error"]]
+    stops = [f"멈춘 호스트: {name}" for name in log.get("stop_403", [])]
+    for why in [log["reason"], *errors, *log.get("skipped_hosts", {}).values(), *stops]:
+        if why:
+            print(why)
+    return 0 if log["status"] == "ok" and path else 1
+
+
+def _lock(path):
+    """(잠근 파일, None) 또는 (None, 이유). 파일을 닫으면 잠금이 풀린다.
+
+    운영체제의 파일 잠금이라 강제 종료나 전원 꺼짐으로 실행이 끝나도 남지 않는다. 그래서 파일은 지우지 않는다.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        f = path.open("a")
+    except OSError as e:
+        return None, f"state 폴더에 쓰지 못한다: {e}"
+    try:
+        if os.name == "nt":
+            f.seek(0)  # 모든 실행이 같은 첫 바이트를 잠그게 한다(파일 끝을 넘어도 잠글 수 있다).
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None, f"앞 실행이 아직 돌고 있다(잠금 파일 {path})"
+    try:
+        # state에 새 파일을 만들 수 있는지 본다. 못 만들면 429 같은 멈춤이 다음 실행에 남지 않는다. 잠금 파일은 이미
+        # 있을 수 있어서 그것을 연 것만으로는 모른다. 잠근 뒤에 해서 두 실행이 같은 시험 파일을 다투지 않게 한다.
+        probe = path.with_name("write-test.tmp")
+        probe.touch()
+        probe.unlink()
+    except OSError as e:
+        f.close()
+        return None, f"state 폴더에 쓰지 못한다: {e}"
+    return f, None
+
+
+def _start_date(state, today, first):
+    """첫 수집 범위의 시작일(4-1절, 첫 수집 날에서 60일 전). 이미 적혀 있으면 --first여도 그 날을 쓴다.
+    첫 수집이 멈춰 다시 돌려도 범위가 움직이지 않게 한다. 아직 없으면 그 실행에서만 오늘에서 60일 전을 쓰고,
+    --first일 때만 적는다(10/14 시험 실행 같은 --boards 실행이 시작일을 정하지 않게).
+    읽지 못하거나 날짜가 범위 밖이면 OSError나 ValueError를 낸다."""
+    path = state / START_FILE
+    if path.exists():
+        start = date.fromisoformat(path.read_text(encoding="utf-8-sig").strip())  # 메모장이 붙이는 BOM도 읽는다
+        # 사람이 고치는 파일이다. 첫 수집 날에서 60일 전이므로 오늘에서 60일 전보다 늦을 수 없다. 늦으면 그 사이의 못 받은
+        # 일반글을 놓치고, 2025-10 이전이면 시험 데이터 기간(DEC-021)까지 받는다.
+        if not date(2025, 11, 1) <= start <= today - timedelta(days=FIRST_DAYS):
+            raise ValueError(f"{start}는 2025-11-01부터 오늘에서 {FIRST_DAYS}일 전 사이가 아니다")
+        return start
+    start = today - timedelta(days=FIRST_DAYS)
+    if first:
+        path.write_text(f"{start}\n", encoding="utf-8")
+    return start
+
+
+def _collect(log, boards, data_dir, contact, now, first, fetch_options):
+    try:
+        start = _start_date(data_dir / "state", now().date(), first)
+    except (OSError, ValueError) as e:  # 날짜를 짐작하면 범위 밖 옛 글을 받거나 새 글을 놓친다. 사람이 고치게 멈춘다.
+        log["reason"] = (
+            f"state/{START_FILE}을 읽거나 적지 못했거나 날짜가 범위 밖이다. "
+            f"2025-11-01부터 오늘에서 {FIRST_DAYS}일 전 사이 날짜(예: 2026-08-17) 한 줄로 고치거나 지운다: {e}"
+        )
+        return
+    # 첫 수집 뒤 '목록 끝으로 봤다' 메모가 범위 안 날짜에서 나왔는지 사람이 볼 때 쓴다(작업 목록 다음 묶음).
+    log.update(start_date=str(start), first=first)
+    limit, seconds, pages = FIRST if first else (500, MAX_SECONDS, MAX_PAGES)
+    # 한 실행에 Fetcher는 하나다. 간격·요청 수·403 호스트 수가 Fetcher 안에 있다.
+    fetcher = Fetcher(
+        contact, data_dir / "state", limit=limit, today=lambda: now().date(), max_seconds=seconds, **fetch_options
+    )
+    try:
+        with fetcher.client:
+            results, reason = collect(boards, fetcher, data_dir, start, now=now, max_pages=pages)
+    finally:  # 뜻밖의 오류로 끝나도 요청 수와 건너뛴 호스트는 남긴다.
+        log.update(requests=fetcher.count, skipped_hosts=fetcher.skipped, refused=fetcher.refused)
+    # 이동한 다른 호스트의 403은 게시판 error가 아니라 notes에만 남는다. 이번 실행의 것은 fetcher.skipped로, 앞 실행이
+    # 남긴 것은 상태 파일로 실패를 알린다. 사람이 원인을 보고 파일을 지울 때까지 실행마다 알린다(4-2절).
+    stops = sorted(p.name for p in (data_dir / "state").glob("stop-403-*.txt"))
+    failed = fetcher.skipped or stops or any(r["error"] for r in results)
+    log.update(status="stopped" if reason else "failed" if failed else "ok", reason=reason, boards=results, stop_403=stops)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
