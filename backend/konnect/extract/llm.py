@@ -21,6 +21,7 @@ TIMEOUT = 60.0  # 연결, 조각 하나 읽기의 대기(초)
 # 호출 하나의 전체 상한(초). 다시 보낸 것까지 처음 시각부터 잰다. 조각이 조금씩 계속 오면 TIMEOUT만으로는 끝나지 않는다.
 CALL_SECONDS = 300.0
 MAX_BYTES = 1_000_000  # 응답 하나의 크기 상한. 추출 답은 몇 KB다.
+MAX_FAILURES = 5  # 이만큼 연달아 실패하면 멈춘다. 게이트웨이가 응답 안에서 호출 제한을 알리면 빠르게 실패하며 계속 두드린다.
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김(fetch.py와 같다)
 KEY = re.compile(r"[!-~]+")  # 공백 없는 보이는 ASCII. 줄바꿈이 섞이면 httpx 오류 문장에 키가 통째로 들어간다.
 
@@ -30,8 +31,9 @@ class LLMError(Exception):
 
 
 class StopLLM(Exception):
-    """이 실행에서 더 부르면 안 된다(401·403·429, TLS 인증서 검증 실패, 호출 수·실행 시간 상한). LLMError와 따로 잡는다.
-    부르는 쪽은 남은 글을 부르지 않고 이유를 실행 기록에 남긴다. 한 번 나면 다음 호출도 요청 없이 같은 오류를 낸다."""
+    """이 실행에서 더 부르면 안 된다(401·403·429, TLS 인증서 검증 실패, 연달아 실패, 호출 수·실행 시간 상한).
+    LLMError와 따로 잡는다. 부르는 쪽은 남은 글을 부르지 않고 이유를 실행 기록에 남긴다.
+    한 번 나면 다음 호출도 요청 없이 같은 오류를 낸다."""
 
 
 class _Again(LLMError):
@@ -46,23 +48,31 @@ class Reply(NamedTuple):
 
 class LLM:
     def __init__(self, limit=1500, max_seconds=math.inf, transport=None, clock=time.monotonic):
-        """`.env`의 LLM_BASE_URL, LLM_API_KEY, LLM_THINKING을 읽는다. 키가 없으면 요청 전에 ValueError를 낸다.
+        """`.env`의 LLM_BASE_URL, LLM_API_KEY, LLM_THINKING을 읽는다. 키나 주소가 틀리면 요청 전에 ValueError를 낸다.
         limit: 이 실행의 호출 수 상한(다시 보낸 것도 센다). 기본값은 첫 수집 약 1,040건이 한 번에 들어가는 크기다.
         max_seconds: 이 실행의 시간 상한. 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 상한 직전에 보낸
-        호출 하나는 CALL_SECONDS와 대기만큼 더 갈 수 있다."""
+        호출 하나는 CALL_SECONDS와 대기만큼 더 갈 수 있다. 응답 머리(헤더)를 받는 동안은 읽기마다의 TIMEOUT만 막는다."""
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         self.key = os.environ.get("LLM_API_KEY", "").strip()
         if not KEY.fullmatch(self.key):
             raise ValueError("LLM_API_KEY가 비었거나 공백·줄바꿈 같은 쓸 수 없는 글자가 있다. .env를 확인한다.")
-        if not base.startswith("https://"):
-            raise ValueError("LLM_BASE_URL이 https 주소가 아니다. 키가 암호화 없이 나간다.")
         self.url = base + "/chat"
+        try:
+            host = httpx.URL(self.url).host
+        except (httpx.InvalidURL, UnicodeError):  # 잘못된 포트·괄호(InvalidURL), 잘못된 국제 도메인(idna)
+            host = ""
+        if not base.startswith("https://") or not host:
+            raise ValueError("LLM_BASE_URL이 https 주소가 아니거나 주소로 읽히지 않는다. 키가 암호화 없이 나갈 수 있다.")
         self.thinking = os.environ.get("LLM_THINKING", "0").strip() == "1"
         self.client = httpx.Client(
-            headers={"Authorization": f"Bearer {self.key}"}, transport=transport, timeout=TIMEOUT
+            # SSE는 압축할 이유가 없다. 압축된 조각은 크기 상한을 보기 전에 다 풀려 메모리를 크게 쓴다.
+            headers={"Authorization": f"Bearer {self.key}", "Accept-Encoding": "identity"},
+            transport=transport,
+            timeout=TIMEOUT,
         )
         self.limit = limit
         self.count = 0
+        self.failures = 0  # 연달아 실패한 호출 수
         self.clock = clock
         self.deadline = clock() + max_seconds
         self.stopped = None  # 이 실행을 멈춘 이유
@@ -70,7 +80,18 @@ class LLM:
     def chat(self, messages, prompt):
         """messages를 보내고 답 글자를 Reply로 돌려준다. prompt: 지시문 버전. 결과에 그대로 같이 남긴다.
         연결 끊김·5xx는 한 번만 다시 보낸다(9절). 401·403·429·TLS 인증서 검증 실패·상한이면 StopLLM,
-        그 밖의 실패는 LLMError다."""
+        그 밖의 실패는 LLMError다. LLMError가 MAX_FAILURES번 연달아 나면 그다음 호출부터 StopLLM이다."""
+        try:
+            reply = self._chat_twice(messages, prompt)
+        except LLMError as e:
+            self.failures += 1
+            if self.failures >= MAX_FAILURES:
+                self._stop(f"AI 호출이 {self.failures}번 연달아 실패함(마지막: {e})")
+            raise
+        self.failures = 0
+        return reply
+
+    def _chat_twice(self, messages, prompt):
         deadline = self.clock() + CALL_SECONDS
         try:
             return self._chat_once(messages, prompt, deadline)
@@ -85,6 +106,8 @@ class LLM:
             raise self._stop(f"호출 수 상한 {self.limit}건에 닿음")
         if self.clock() >= self.deadline:
             raise self._stop("실행 시간 상한에 닿음")
+        if self.clock() > deadline:
+            raise LLMError(f"응답이 {CALL_SECONDS:g}초를 넘음")  # 다시 보내기 전에 이미 넘었으면 보내지 않는다.
         self.count += 1
         body = {
             "messages": messages,
@@ -96,11 +119,7 @@ class LLM:
         try:
             with self.client.stream("POST", self.url, json=body) as r:
                 if not r.is_success:
-                    # 본문은 앞 조각만 읽는다. 끝까지 읽으면 큰 오류 페이지가 상한 없이 메모리에 쌓인다.
-                    why = f"{r.status_code} {self._clean(next(r.iter_text(), ''))}"
-                    if r.status_code in (401, 403, 429):
-                        raise self._stop(why)
-                    raise (_Again if r.status_code >= 500 else LLMError)(why)
+                    raise self._failed(r)
                 for line in self._lines(r, deadline):
                     if not line.startswith("data:"):
                         continue
@@ -116,7 +135,7 @@ class LLM:
                         event = None
                     if not isinstance(event, dict):
                         raise LLMError(f"SSE 줄을 읽지 못함: {self._clean(data)}")
-                    if event.get("type") == "error" or "error" in event:
+                    if event.get("type") == "error" or event.get("error"):  # `"error": null`은 오류가 아니다.
                         raise LLMError(f"오류 이벤트: {self._clean(data)}")
                     if event.get("type") == "token":
                         if not isinstance(event.get("text"), str):
@@ -132,6 +151,21 @@ class LLM:
         except httpx.HTTPError as e:  # 깨진 압축(DecodingError), 프록시 거절 같은 그 밖의 httpx 오류
             raise LLMError(f"요청 오류: {self._clean(repr(e))}") from e
         raise LLMError("[DONE] 없이 끝남")
+
+    def _failed(self, r):
+        """2xx가 아닌 응답의 오류. 종류는 상태 코드로 정하고, 본문을 읽다 끊겨도 401·403·429는 멈춘다(9절)."""
+        head = b""
+        try:
+            for chunk in r.iter_bytes():
+                head += chunk
+                if len(head) >= 4096:  # 앞 조각 하나만 보면 키가 조각 경계에서 잘려 _clean이 못 지운다.
+                    break
+        except httpx.HTTPError:
+            pass
+        why = f"{r.status_code} {self._clean(head.decode('utf-8', 'replace'))}"
+        if r.status_code in (401, 403, 429):
+            return self._stop(why)
+        return (_Again if r.status_code >= 500 else LLMError)(why)
 
     def _lines(self, r, deadline):
         """SSE 줄을 하나씩 낸다. 조각마다 호출 시간과 크기 상한을 본다. iter_lines()는 줄이 끝나야 내주고,
@@ -150,8 +184,9 @@ class LLM:
             yield buf.rstrip(b"\r").decode("utf-8", "replace")  # 마지막 줄에 줄바꿈이 없어도 읽는다.
 
     def _clean(self, text):
-        """오류 문장에 넣을 응답 조각. 응답이 키를 되돌려 보내도 실행 기록에 남지 않게 지운다."""
-        return text.replace(self.key, "[키]")[:300]  # 먼저 자르면 잘린 키 조각이 남는다.
+        """오류 문장에 넣을 응답 조각. 응답이 키를 되돌려 보내도 실행 기록에 남지 않게 지운다.
+        게이트웨이가 보낸 글을 오류에 되돌려 담을 수 있어 짧게 자른다."""
+        return text.replace(self.key, "[키]")[:100]  # 먼저 자르면 잘린 키 조각이 남는다.
 
     def _stop(self, reason):
         self.stopped = reason

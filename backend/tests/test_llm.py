@@ -62,6 +62,7 @@ def test_joins_tokens_and_sends_no_model_name():
     [req] = sent
     assert req.method == "POST" and str(req.url) == "https://llm.example/api/external/chat"
     assert req.headers["Authorization"] == f"Bearer {KEY}"
+    assert req.headers["Accept-Encoding"] == "identity"
     assert json.loads(req.content) == {
         "messages": ASK, "stream": True, "web_search": False, "thinking_enabled": False
     }
@@ -86,6 +87,12 @@ def test_model_from_response_when_present():
     body = sse({"type": "token", "text": "답"}, {"type": "done", "model": "qwen3-32b"}, "[DONE]")
     client, _ = make([httpx.Response(200, text=body)])
     assert client.chat(ASK, "v1").model == "qwen3-32b"
+
+
+def test_error_null_is_not_an_error():
+    body = sse({"type": "token", "text": "답", "error": None}, "[DONE]")
+    client, _ = make([httpx.Response(200, text=body)])
+    assert client.chat(ASK, "v1").text == "답"
 
 
 @pytest.mark.parametrize(
@@ -134,6 +141,40 @@ def test_401_403_429_stop_the_run_without_retry(status):
     with pytest.raises(StopLLM):
         client.chat(ASK, "v1")  # 다음 호출은 요청하지 않는다.
     assert len(sent) == 1
+
+
+def test_stop_status_stops_even_if_body_read_fails():
+    def body():
+        raise httpx.ReadTimeout("느림")
+        yield
+
+    client, sent = make([httpx.Response(429, content=body())])
+    with pytest.raises(StopLLM, match="429"):
+        client.chat(ASK, "v1")
+    assert len(sent) == 1
+
+
+def test_key_split_across_chunks_is_removed():
+    client, _ = make([httpx.Response(401, content=iter([b"bad key " + KEY[:8].encode(), KEY[8:].encode() + b" end"]))])
+    with pytest.raises(StopLLM) as e:
+        client.chat(ASK, "v1")
+    assert KEY[:8] not in str(e.value) and "[키] end" in str(e.value)
+
+
+def test_consecutive_failures_stop_the_run(monkeypatch):
+    monkeypatch.setattr(llm, "MAX_FAILURES", 3)
+    bad = lambda: httpx.Response(400)  # noqa: E731
+    client, sent = make([bad, bad, ok("답"), bad, bad, bad])
+    for _ in range(2):
+        with pytest.raises(LLMError):
+            client.chat(ASK, "v1")
+    assert client.chat(ASK, "v1").text == "답"  # 성공하면 다시 0부터 센다.
+    for _ in range(3):
+        with pytest.raises(LLMError):
+            client.chat(ASK, "v1")
+    with pytest.raises(StopLLM, match="3번 연달아"):
+        client.chat(ASK, "v1")
+    assert len(sent) == 6
 
 
 @pytest.mark.parametrize(
@@ -189,7 +230,7 @@ def test_call_time_cap_includes_the_retry():
     client, sent = make([slow_cut, ok("답")], clock=clock)
     with pytest.raises(LLMError, match="300초"):
         client.chat(ASK, "v1")
-    assert len(sent) == 2
+    assert len(sent) == 1  # 이미 넘었으면 다시 보내지 않는다.
 
 
 def test_size_cap(monkeypatch):
@@ -223,7 +264,16 @@ def test_bad_stream_fails_that_call_without_retry(response, why):
 
 @pytest.mark.parametrize(
     "name, value",
-    [("LLM_API_KEY", " "), ("LLM_API_KEY", "a\nb"), ("LLM_API_KEY", "a b"), ("LLM_BASE_URL", "http://llm.example/api")],
+    [
+        ("LLM_API_KEY", " "),
+        ("LLM_API_KEY", "a\nb"),
+        ("LLM_API_KEY", "a b"),
+        ("LLM_BASE_URL", "http://llm.example/api"),
+        ("LLM_BASE_URL", "https://"),
+        ("LLM_BASE_URL", "https://host:abc/api"),
+        ("LLM_BASE_URL", "https://[::1/api"),
+        ("LLM_BASE_URL", "https://xn--a.com/api"),
+    ],
 )
 def test_bad_settings_fail_before_any_request(monkeypatch, name, value):
     monkeypatch.setenv(name, value)
