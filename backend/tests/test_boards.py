@@ -85,6 +85,18 @@ def test_rule_category_by_board_code():
     assert rule_category(boards["www-notice-5"], None, "가짜 행정 공지") is None  # 행정은 규칙으로 빼지 않고 AI가 정한다
 
 
+def test_rule_category_mixed_board_left_to_ai():
+    # 본교 학사공지에는 다른 부서 글([국제교류팀] 등)이 섞여 카테고리가 갈리므로 게시판 전체 값을 두지 않는다(10/17 사용자 결정).
+    boards = {b["key"]: b for b in load_boards()}
+    assert rule_category(boards["www-notice-4"], None, "[국제교류팀] 가짜 교환학생 모집") is None
+
+
+def test_rule_category_paap_label():
+    # 행정학과 목록 라벨(첫 수집에서 확인, categories.md 3절에는 없음)을 10/17 사용자 결정으로 더했다.
+    boards = {b["key"]: b for b in load_boards()}
+    assert rule_category(boards["paap-notice"], "행사", "가짜 행사 안내") == "교내활동"
+
+
 BOARD = {"category_codes": {"취업": "취업·인턴", "학사": "학사·전공"}}
 
 
