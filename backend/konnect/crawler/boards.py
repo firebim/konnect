@@ -11,7 +11,8 @@ TEXT_FIELDS = ("key", "name", "site", "engine", "template", "list_url")
 FIELDS = (*TEXT_FIELDS, "enabled", "category_codes")
 # 규칙이 줄 수 있는 카테고리. 화면 카테고리 6개(6-5절)에서 한국어·문화를 뺐다. 한국어·문화는 유학생에게만 보여(PLAN-111)
 # 게시판째 주면 대부분의 사용자에게서 숨으므로 AI만 준다. "화면에서 뺌"도 주지 않는다(ETL-084).
-CATEGORIES = ("장학", "취업·인턴", "국제교류", "교내활동", "학사·전공")
+# AI 답 검사에 쓰지 않는다(한국어·문화 답을 거부하게 된다).
+RULE_CATEGORIES = ("장학", "취업·인턴", "국제교류", "교내활동", "학사·전공")
 HEAD = re.compile(r"\s*\[([^\[\]]+)\]")  # 제목 앞 말머리 '[장학]'
 # 엔진마다 쓸 수 있는 템플릿 값(boards.yaml 머리말)
 TEMPLATES = {
@@ -27,9 +28,12 @@ class _Loader(yaml.SafeLoader):
 
     def construct_mapping(self, node, deep=False):
         mapping = super().construct_mapping(node, deep)
-        keys = [self.construct_object(k, deep=deep) for k, _ in node.value]
-        if len(keys) != len(mapping):
-            raise ValueError(f"boards.yaml에 같은 키가 두 번 나온다: {sorted({str(k) for k in keys if keys.count(k) > 1})}")
+        seen = set()
+        for k, _ in node.value:
+            key = self.construct_object(k, deep=deep)
+            if key in seen:  # 고칠 줄을 찾게 두 번째로 나온 키의 줄 번호를 낸다.
+                raise ValueError(f"boards.yaml {k.start_mark.line + 1}줄: 같은 키 {key!r}가 두 번 나온다")
+            seen.add(key)
         return mapping
 
 
@@ -53,9 +57,11 @@ def load_boards(path=BOARDS_YAML):
             raise ValueError(f"boards.yaml {name}: key는 영어 소문자·숫자·하이픈만 쓴다(폴더 이름이 된다)")
         codes = b["category_codes"]
         if not isinstance(codes, dict) or not all(
-            isinstance(k, str) and k and k == k.strip() and v in CATEGORIES for k, v in codes.items()
+            isinstance(k, str) and k and k == k.strip() and v in RULE_CATEGORIES for k, v in codes.items()
         ):
-            raise ValueError(f"boards.yaml {name}: category_codes는 {{분류 이름: 카테고리}}이고 카테고리는 {CATEGORIES} 중 하나다")
+            raise ValueError(
+                f"boards.yaml {name}: category_codes는 {{분류 이름: 카테고리}}이고 카테고리는 {RULE_CATEGORIES} 중 하나다"
+            )
         if "*" in codes and len(codes) > 1:  # 다른 키는 쓰이지 않으므로 고쳐도 조용히 무시된다.
             raise ValueError(f'boards.yaml {name}: category_codes에 "*"(게시판 전체)가 있으면 다른 키를 두지 않는다')
         if b["template"] not in TEMPLATES.get(b["engine"], ()):

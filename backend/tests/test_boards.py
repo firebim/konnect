@@ -64,9 +64,9 @@ GOOD = (
         (GOOD.replace("category_codes: {}", "category_codes: {2: 장학}"), "category_codes"),  # YAML이 숫자로 읽음
         # "*"가 있으면 다른 키는 쓰이지 않는다. 고친 줄이 조용히 무시되지 않게 막는다.
         (GOOD.replace("category_codes: {}", 'category_codes: {"*": 장학, 취업: 취업·인턴}'), "게시판 전체"),
-        # 같은 키가 두 번이면 YAML은 뒤 값만 남겨 앞 값을 고쳐도 효과가 없다.
-        (GOOD.replace("category_codes: {}", "category_codes: {학사: 학사·전공, 학사: 장학}"), "같은 키"),
-        (GOOD.replace("enabled: true", "enabled: true, enabled: false"), "같은 키"),
+        # 같은 키가 두 번이면 YAML은 뒤 값만 남겨 앞 값을 고쳐도 효과가 없다. 고칠 줄을 찾게 줄 번호를 낸다(게시판 줄은 2줄).
+        (GOOD.replace("category_codes: {}", "category_codes: {학사: 학사·전공, 학사: 장학}"), "2줄: 같은 키"),
+        (GOOD.replace("enabled: true", "enabled: true, enabled: false"), "2줄: 같은 키"),
     ],
 )
 def test_bad_board_raises(tmp_path, line, reason):
