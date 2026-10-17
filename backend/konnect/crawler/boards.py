@@ -1,4 +1,4 @@
-"""수집할 게시판 목록 `boards.yaml`을 읽는다(collect 명세 3절)."""
+"""수집할 게시판 목록 `boards.yaml`을 읽고, 그 분류 표로 글의 카테고리를 정한다(collect 명세 3절, 6-5절)."""
 
 import re
 from pathlib import Path
@@ -8,7 +8,10 @@ import yaml
 
 BOARDS_YAML = Path(__file__).with_name("boards.yaml")
 TEXT_FIELDS = ("key", "name", "site", "engine", "template", "list_url")
-FIELDS = (*TEXT_FIELDS, "enabled")
+FIELDS = (*TEXT_FIELDS, "enabled", "category_codes")
+# 화면 카테고리 6개(6-5절). 규칙은 "화면에서 뺌"을 주지 않는다(ETL-084). 필요한 공지가 숨는 것이 가장 나쁜 오류다.
+CATEGORIES = ("장학", "취업·인턴", "국제교류", "교내활동", "학사·전공", "한국어·문화")
+HEAD = re.compile(r"\s*\[([^\[\]]+)\]")  # 제목 앞 말머리 '[장학]'
 # 엔진마다 쓸 수 있는 템플릿 값(boards.yaml 머리말)
 TEMPLATES = {
     "syworks": {"syworks", "specbbs"},
@@ -36,6 +39,11 @@ def load_boards(path=BOARDS_YAML):
             raise ValueError(f"boards.yaml {name}: enabled는 true나 false여야 한다")
         if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", b["key"]):
             raise ValueError(f"boards.yaml {name}: key는 영어 소문자·숫자·하이픈만 쓴다(폴더 이름이 된다)")
+        codes = b["category_codes"]
+        if not isinstance(codes, dict) or not all(
+            isinstance(k, str) and k and k == k.strip() and v in CATEGORIES for k, v in codes.items()
+        ):
+            raise ValueError(f"boards.yaml {name}: category_codes는 {{분류 이름: 카테고리}}이고 카테고리는 {CATEGORIES} 중 하나다")
         if b["template"] not in TEMPLATES.get(b["engine"], ()):
             raise ValueError(f"boards.yaml {name}: 모르는 엔진이나 템플릿 {b['engine']}/{b['template']}")
         url = urlsplit(b["list_url"])
@@ -47,3 +55,14 @@ def load_boards(path=BOARDS_YAML):
         keys.add(b["key"])
         urls.add(b["list_url"])
     return boards
+
+
+def rule_category(board, label, title):
+    """게시판 분류 코드 → 목록 라벨 → 제목 말머리 순서로 board의 category_codes에서 카테고리를 찾는다(6-5절).
+
+    "*"는 게시판 전체가 한 분류인 곳(본교 장학 notice/7 등)이다. 분류 코드(경영대 sc=297 등)는 글에 남지 않고
+    그 이름이 목록 라벨('취업')로 와서 이름으로 찾는다. 못 찾으면 None이고, 그 글은 P6의 AI가 정한다.
+    """
+    codes = board["category_codes"]
+    head = HEAD.match(title or "")
+    return codes.get("*") or codes.get(label) or (codes.get(head[1].strip()) if head else None)

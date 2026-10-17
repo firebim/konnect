@@ -3,7 +3,7 @@ from collections import Counter
 
 import pytest
 
-from konnect.crawler.boards import load_boards
+from konnect.crawler.boards import load_boards, rule_category
 
 # 학생 대상이 아닌 게시판 10개(DEC-058). boards.yaml에 없어야 한다.
 SKIPPED = {
@@ -35,7 +35,7 @@ def test_keys_unique_and_skipped_boards_absent():
 
 GOOD = (
     "{key: a-1, name: 가, site: a.kookmin.ac.kr, engine: boardv2, template: A,"
-    " list_url: 'https://a.kookmin.ac.kr/', enabled: true}"
+    " list_url: 'https://a.kookmin.ac.kr/', enabled: true, category_codes: {}}"
 )
 
 
@@ -56,6 +56,10 @@ GOOD = (
         (GOOD.replace("a.kookmin.ac.kr", "a.example"), "https"),  # 학교 밖 호스트
         (GOOD + "\n  - " + GOOD.replace("https://a.kookmin.ac.kr/", "https://a.kookmin.ac.kr/2"), "겹친다"),  # key
         (GOOD + "\n  - " + GOOD.replace("key: a-1", "key: a-2"), "겹친다"),  # 주소
+        (GOOD.replace("category_codes: {}", "category_codes: {기타: 화면에서 뺌}"), "category_codes"),  # ETL-084
+        (GOOD.replace("category_codes: {}", "category_codes: {취업: 취업}"), "category_codes"),  # 6개가 아닌 이름
+        (GOOD.replace("category_codes: {}", "category_codes: 장학"), "category_codes"),  # 표가 아님
+        (GOOD.replace("category_codes: {}", "category_codes: {2: 장학}"), "category_codes"),  # YAML이 숫자로 읽음
     ],
 )
 def test_bad_board_raises(tmp_path, line, reason):
@@ -69,3 +73,29 @@ def test_good_board_loads(tmp_path):
     path = tmp_path / "boards.yaml"
     path.write_text(f"boards:\n  - {GOOD}\n", encoding="utf-8")
     assert load_boards(path)[0]["key"] == "a-1"
+
+
+def test_rule_category_by_board_code():
+    # 6-5절의 예: 본교 notice/7은 게시판 전체가 장학, 경영대 sc=297은 목록 라벨 '취업'으로 온다.
+    boards = {b["key"]: b for b in load_boards()}
+    assert rule_category(boards["www-notice-7"], "대출", "가짜 공지") == "장학"
+    assert rule_category(boards["biz-notice"], "취업", "[가짜회사] 신입 채용") == "취업·인턴"
+    assert rule_category(boards["www-notice-5"], None, "가짜 행정 공지") is None  # 행정은 규칙으로 빼지 않고 AI가 정한다
+
+
+BOARD = {"category_codes": {"취업": "취업·인턴", "학사": "학사·전공"}}
+
+
+@pytest.mark.parametrize(
+    "board, label, title, expected",
+    [
+        ({"category_codes": {"*": "장학", "취업": "취업·인턴"}}, "취업", "가짜", "장학"),  # 게시판 전체가 먼저
+        (BOARD, "취업", "[학사] 가짜", "취업·인턴"),  # 목록 라벨이 말머리보다 먼저
+        (BOARD, None, " [ 학사 ] 가짜", "학사·전공"),  # 라벨이 없으면 말머리
+        (BOARD, "기타", "[공지] 가짜", None),  # 표에 없으면 모름(P6의 AI가 정한다)
+        (BOARD, None, "가짜 [학사]", None),  # 제목 앞이 아니면 말머리가 아니다
+        (BOARD, None, None, None),
+    ],
+)
+def test_rule_category_order(board, label, title, expected):
+    assert rule_category(board, label, title) == expected
