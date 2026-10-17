@@ -38,7 +38,7 @@
 
 ### 둘째 PC의 원본 사본
 
-- 둘째 PC에는 첫 수집 원본 사본(`raw/`, `lists/`, `logs/`)과 시험 데이터를 `C:\konnect-data`에 두고 가공 코드를 개발한다. 옮길 때는 USB만 쓴다(메신저·클라우드 금지).
+- 둘째 PC에는 첫 수집 원본 사본(`raw/`, `lists/`, `logs/`, `state/start-date.txt`)과 시험 데이터를 `C:\konnect-data`에 두고 가공 코드를 개발한다. 옮길 때는 USB만 쓴다(메신저·클라우드 금지).
 - 10/22에 `test-raw/`, `test-lists/`, `test-processed/`, 채점 결과, `state/stop-*`(있으면)를 수집 PC로 옮기고, 수집 PC에서 열리는 것을 확인한 뒤 둘째 PC의 `C:\konnect-data`를 지운다. 늦어도 10/26까지 지운다.
 - 시험 데이터는 버리지 않는다. 지시문을 고치면 같은 시험 데이터로 다시 채점한다. 지시문은 첫 수집 글로 다듬고, 시험 데이터는 채점에만 쓴다(`2026-10-09-extraction-validation-llm-judge.md`).
 
