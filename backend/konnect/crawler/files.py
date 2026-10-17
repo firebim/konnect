@@ -1,0 +1,71 @@
+"""받을 포스터·첨부 주소가 출처마다 받기로 한 곳(collect 명세 4-3절 표)인지 본다.
+
+받기 코드는 `Fetcher.get`을 부르기 전에 이 검사를 한다. 상세 읽기의 `images`에는 학교 밖·사설망 주소도 남아 있고
+(이미지만 있는 글 판단, 6-7절), `Fetcher`는 학교 도메인이면 어느 호스트든 요청한다. 또 주소에 차단 안내
+(`security/warning.do`)가 들어 있으면 `Fetcher`가 전체 수집을 멈추므로, 본문에 그런 이미지를 넣은 글 하나로 수집이 멈춘다.
+"""
+
+import re
+from urllib.parse import urlsplit
+
+import httpx
+
+from konnect.crawler.fetch import WARNING_PATH
+
+KEP = ("https://kep.kookmin.ac.kr", "/com/cmsv/FileCtr/findUploadImg.do")  # 본교 포스터(ETL-055)
+EDITOR_IMAGE = "/_attach/kookmin/editor-image/"  # cms 본문 이미지. 게시판과 같은 호스트만(ETL-057)
+RISE = "rise.kookmin.ac.kr"  # rise 본문 이미지 /r/<id>(ETL-058). linc는 4-3절 표에 없어 받지 않는다.
+# cms 첨부. kmucms 상세 읽기가 이 순서로 다시 만든다.
+DOWNLOAD = re.compile(r"mode=download&articleNo=[0-9]+&attachNo=[0-9]+")
+
+
+def image_ok(board, url):
+    """board(boards.yaml 한 줄)의 상세에서 읽은 이미지 url을 받아도 되는지."""
+    parts = _split(url)
+    if parts is None:
+        return False
+    origin, path, _ = parts
+    if board["engine"] == "syworks":
+        return (origin, path) == KEP
+    if board["engine"] == "kmucms":
+        tail = path.removeprefix(EDITOR_IMAGE)
+        return origin == f"https://{board['site']}" and tail != path and all(map(_segment_ok, tail.split("/")))
+    if board["site"] == RISE:
+        # <id>의 글자 모양은 rise 상세 표본이 없어 짐작하지 않고 경로 정리만 막는다(10/17 사용자 결정).
+        return origin == f"https://{RISE}" and path.startswith("/r/") and _segment_ok(path.removeprefix("/r/"))
+    return False
+
+
+def file_ok(board, url):
+    """board의 상세에서 읽은 첨부 url을 받아도 되는지. cms의 같은 게시판 내려받기 주소만 받는다(ETL-057).
+    본교 첨부(portal API)와 board-v2(wfile)는 받지 않는다(ETL-056, ETL-059).
+    두 번호는 숫자만 받는다. attachNo는 첨부 받기(17번)에서 디스크 이름이 된다."""
+    parts = _split(url)
+    if parts is None or board["engine"] != "kmucms":
+        return False
+    origin, path, query = parts
+    home = (f"https://{board['site']}", urlsplit(board["list_url"]).path)
+    return (origin, path) == home and DOWNLOAD.fullmatch(query) is not None
+
+
+def _segment_ok(seg):
+    """경로 한 칸이 경로 정리를 비껴가지 않는지. httpx가 정리하지 않고 서버가 풀 수 있는 것을 막는다:
+    `%`(`%2e%2e`·`%2f`·`%5c`), 역슬래시(IIS는 `/`로 본다), `;`(Tomcat은 `..;`를 `..`로 본다), `/`(칸이 둘 이상)."""
+    return seg not in ("", ".", "..") and not any(c in seg for c in "/%\\;")
+
+
+def _split(url):
+    """url을 Fetcher와 같게 풀어 (출처, 경로, 쿼리)를 돌려준다. 경로·쿼리는 퍼센트 인코딩을 풀지 않은 그대로다.
+
+    httpx가 `..`를 정리한 뒤 보내므로 정리한 모양을 본다. `%2e%2e`·역슬래시는 httpx가 남겨 두고 서버가 풀 수 있어
+    인코딩된 그대로 본다(httpx.URL.path는 인코딩을 풀어 보여 준다). 풀 수 없거나, 계정 정보가 있거나,
+    차단 안내 주소가 들어 있으면 None.
+    """
+    try:
+        u = httpx.URL(url).copy_with(fragment=None)
+    except (httpx.InvalidURL, UnicodeError):
+        return None
+    if u.userinfo or WARNING_PATH in str(u):
+        return None
+    path, _, query = u.raw_path.decode("ascii").partition("?")
+    return f"{u.scheme}://{u.netloc.decode('ascii')}", path, query
