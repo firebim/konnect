@@ -1,9 +1,9 @@
 """작업 스케줄러가 실행하는 수집 진입점(collect 명세 2, 4-2, 9절).
 
 `python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집한다. `--first`를 더하면 첫 수집(4-4절),
-`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽기만 한다(가공 6-1절,
-학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다. 수집과 가공은 같은 잠금 파일로 동시 실행을 막고
-(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
+`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
+`processed/`에 쓴다(가공 6-1, 6-2절, 학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다.
+수집과 가공은 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
 
@@ -18,6 +18,7 @@ from pathlib import Path
 from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
+from konnect.crawler.mask import write_processed
 from konnect.crawler.process import process
 
 if os.name == "nt":
@@ -43,7 +44,7 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
     parser.add_argument(
         "--step", choices=["collect", "process"], default="collect",
-        help="한 단계만 돌린다. process는 받은 원본을 읽기만 하고 학교 사이트에 요청하지 않는다",
+        help="한 단계만 돌린다. process는 받은 원본을 읽어 가린 결과를 쓰고 학교 사이트에 요청하지 않는다",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
@@ -225,7 +226,8 @@ def _process(log, boards, data_dir, now):
             f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
         )
         return
-    results, _ = process(boards, data_dir, start)  # 읽은 글을 가려 쓰는 일은 개인정보 가리기(작업 목록 P2)가 한다.
+    results, posts = process(boards, data_dir, start)
+    write_processed(boards, data_dir, posts)  # 가린 결과만 쓴다(6-2절).
     # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절).
     failed = any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
     log.update(status="failed" if failed else "ok", start_date=str(start), boards=results)
