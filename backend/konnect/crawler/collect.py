@@ -7,6 +7,7 @@
 import json
 import math
 import re
+import shutil
 from datetime import date, datetime
 from pathlib import Path
 
@@ -84,6 +85,8 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
         return
     raw, lists = data_dir / "raw" / key, data_dir / "lists" / key
     known = {p.parent.name for p in raw.glob("*/meta.json")}  # meta.json을 마지막에 쓰므로 이것이 있으면 다 받은 글이다.
+    # 시험 데이터에 받은 글도 다시 요청하지 않는다(DEC-097). 그 기간 글은 고정글이어도 시험에만 쓴다(DEC-021).
+    known |= {p.parent.name for p in (data_dir / "test-raw" / key).glob("*/meta.json")}
     rss = {}  # board-v2 RSS의 글. 게시일은 RSS pubDate로 본다(ETL-035).
     if engine == "boardv2":
         url = board["list_url"] + "rss"  # docs/recon/REPORT.md 11줄
@@ -186,8 +189,9 @@ def _collect_test_board(board, fetcher, data_dir, now, max_pages, result):
 
     목록을 1쪽부터 넘기다 게시일이 기간 앞인 일반글이 나오면 멈추고, 게시일이 기간 안인 글의 상세만 받는다. board-v2는
     RSS가 그 기간까지 가지 않아 목록을 넘기고, 목록에 날짜가 없는 교양대는 RSS 날짜로 고른다. 고정글도 날짜로 고른다.
-    날짜를 모르는 글은 받지 않는다. 평소 원본(raw)에 있는 글은 다시 요청하지 않고(DEC-097), 이어 보기 표시는 쓰지 않는다.
-    끊기면(429, 요청 수 상한, 연결 오류) 다시 돌린다. 목록은 1쪽부터 다시 넘기고 이미 받은 상세는 요청하지 않는다.
+    날짜를 모르는 글은 받지 않는다. 평소 원본(raw)에 있는 글은 다시 요청하지 않고(DEC-097) 복사한다. 이어 보기 표시는
+    쓰지 않는다. 한 번만 돌리는 실행이라 기간 글이 빠졌을 수 있으면(목록이 기간 앞까지 가지 않음, 상세 실패) error로 알린다.
+    그러면 실행 기록에서 error가 있는 게시판만 --boards로 다시 돌린다. 목록은 1쪽부터 다시 넘기고 받은 상세는 요청하지 않는다.
     """
     key, engine, notes = board["key"], board["engine"], result["notes"]
     if board["template"] == "specbbs":
@@ -200,8 +204,12 @@ def _collect_test_board(board, fetcher, data_dir, now, max_pages, result):
     rss = {}
     if engine == "boardv2":
         url = board["list_url"] + "rss"
-        rss = {p["no"]: p for p in boardv2.parse_rss(_save_list(fetcher, url, lists, now, "rss.xml"), url)}
+        try:
+            rss = {p["no"]: p for p in boardv2.parse_rss(_save_list(fetcher, url, lists, now, "rss.xml"), url)}
+        except ValueError as e:  # RSS 날짜는 목록에 날짜가 없는 교양대만 쓴다. 다른 곳은 목록 날짜로 고른다.
+            notes.append(f"RSS를 읽지 못해 목록 날짜로만 고른다: {e}")
     rows = {}
+    crossed = False  # 기간 앞 일반글을 봤나. 못 보고 멈췄으면 기간 글이 빠졌을 수 있다.
     n = 1
     while True:
         url = _page_url(board, n)
@@ -227,22 +235,46 @@ def _collect_test_board(board, fetcher, data_dir, now, max_pages, result):
             if n > 1:
                 notes.append(f"{n}쪽에 처음 나온 일반글이 없어 목록 끝으로 봤다")
             break
-        # 날짜를 모르는 일반글은 멈출 근거가 아니므로 넘어간다. 목록에 날짜가 없는 게시판은 목록 끝이나 쪽 수 상한까지 간다.
-        if any((d := _day(no, rss, rows, now)) is not None and d < first for no in fresh):
+        days = [_day(no, rss, rows, now) for no in fresh]
+        if all(d is None for d in days):
+            # 더 넘겨도 받을 글을 고르지 못하고 요청만 쓴다(2026-10-15-collect-unknown-date-and-names.md 버린 안).
+            result["error"] = f"{n}쪽 일반글의 날짜를 하나도 몰라 다음 쪽을 보지 않았다"
+            break
+        # 날짜를 모르는 글이 섞여 있는 것은 멈출 근거가 아니다. 날짜를 아는 글로 판단한다.
+        if any(d is not None and d < first for d in days):
+            crossed = True
+            notes.append(f"{n}쪽에서 기간 앞 글이 나와 멈췄다")
             break
         if n >= max_pages:
             result["error"] = f"한 실행에 넘기는 쪽 수 상한 {max_pages}쪽에 닿아 멈췄다"
             break
         n += 1
+    if not crossed and n > 1 and not result["error"]:
+        # 깊은 쪽이 잠깐 404·점검 중이었을 수 있다. 게시판 글이 기간보다 짧으면 거짓 경보이니 목록 원본을 본다.
+        result["error"] = f"{first} 이전 글을 보기 전에 {n}쪽에서 목록이 끝났다. 기간 글이 빠졌을 수 있다"
 
     period = [
         no for no in dict.fromkeys([*rss, *rows])
-        if (d := _day(no, rss, rows, now)) is not None and first <= d <= last
+        if (d := _day(no, rss, rows, now)) is not None and first <= d <= last and _folder(no) not in known
     ]
-    if count := sum(_folder(no) in in_raw for no in period):
-        notes.append(f"평소 원본(raw)에 이미 있는 {count}건은 다시 요청하지 않았다")
-    todo = [no for no in period if _folder(no) not in known | in_raw]
-    _save_posts(todo, engine, fetcher, raw, rows, rss, now, result)
+    copied = [no for no in period if _folder(no) in in_raw]
+    for no in copied:  # 오래 고정된 글. 상세에서 읽은 게시일로 거르는 일은 가공 단계가 한다.
+        _copy_post(data_dir / "raw" / key / _folder(no), raw / _folder(no))
+        result["new"] += 1
+    if copied:
+        notes.append(f"평소 원본(raw)에서 요청 없이 복사한 글: {', '.join(copied)}")
+    todo = [no for no in period if _folder(no) not in in_raw]
+    if skipped := _save_posts(todo, engine, fetcher, raw, rows, rss, now, result):
+        result["error"] = result["error"] or f"상세 {len(skipped)}건을 받지 못했다(notes). 이 게시판을 다시 돌린다"
+
+
+def _copy_post(src, dst):
+    """평소 원본의 글 폴더(detail.html, meta.json)를 복사한다. meta.json은 _save_post처럼 다 쓴 뒤 바꿔 넣는다."""
+    dst.mkdir(parents=True, exist_ok=True)
+    if (src / "detail.html").exists():  # skipped 글은 상세 원본이 없다.
+        shutil.copyfile(src / "detail.html", dst / "detail.html")
+    shutil.copyfile(src / "meta.json", dst / "meta.json.tmp")
+    (dst / "meta.json.tmp").replace(dst / "meta.json")
 
 
 def _save_posts(todo, engine, fetcher, raw, rows, rss, now, result):

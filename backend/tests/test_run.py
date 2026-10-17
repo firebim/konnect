@@ -9,7 +9,7 @@ import pytest
 
 from konnect.crawler import run
 from konnect.crawler.fetch import KST
-from test_collect import FIXTURES, Site
+from test_collect import FIXTURES, Site, sy_list
 
 NOW = datetime(2026, 11, 9, 22, 0, tzinfo=KST)  # 시작일(60일 전)이 2026-09-10이다(test_collect의 START).
 SY_LIST = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do"
@@ -83,7 +83,7 @@ def test_test_data_uses_its_limits_and_ignores_start_date(data, monkeypatch):
         return real(boards, fetcher, data_dir, start, **kwargs)
 
     monkeypatch.setattr(run, "collect", spy)
-    code, _, log = start("www-notice-7", flags=["--test-data"])
+    code, _, log = start("www-notice-7", {SY_LIST + "?currentPageNo=2": sy_list((1, "2025.08.01", False))}, ["--test-data"])
 
     assert code == 0 and seen == [(None, 4000, 4 * 3600, 200, True)]
     assert log["test_data"] is True and "start_date" not in log
