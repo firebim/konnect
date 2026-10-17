@@ -191,7 +191,8 @@ def _collect_test_board(board, fetcher, data_dir, now, max_pages, result):
     RSS가 그 기간까지 가지 않아 목록을 넘기고, 목록에 날짜가 없는 교양대는 RSS 날짜로 고른다. 고정글도 날짜로 고른다.
     날짜를 모르는 글은 받지 않는다. 평소 원본(raw)에 있는 글은 다시 요청하지 않고(DEC-097) 복사한다. 이어 보기 표시는
     쓰지 않는다. 한 번만 돌리는 실행이라 기간 글이 빠졌을 수 있으면(목록이 기간 앞까지 가지 않음, 상세 실패) error로 알린다.
-    그러면 실행 기록에서 error가 있는 게시판만 --boards로 다시 돌린다. 목록은 1쪽부터 다시 넘기고 받은 상세는 요청하지 않는다.
+    다시 돌리면 나아지는 게시판(목록·상세를 받지 못함)만 --boards로 다시 돌린다. 목록은 1쪽부터 다시 넘기고 받은 상세는
+    요청하지 않는다. 쪽 수 상한·날짜 모름·목록 끝은 다시 돌려도 같으니 목록 원본을 먼저 본다.
     """
     key, engine, notes = board["key"], board["engine"], result["notes"]
     if board["template"] == "specbbs":
@@ -269,10 +270,8 @@ def _collect_test_board(board, fetcher, data_dir, now, max_pages, result):
 
 
 def _copy_post(src, dst):
-    """평소 원본의 글 폴더(detail.html, meta.json)를 복사한다. meta.json은 _save_post처럼 다 쓴 뒤 바꿔 넣는다."""
-    dst.mkdir(parents=True, exist_ok=True)
-    if (src / "detail.html").exists():  # skipped 글은 상세 원본이 없다.
-        shutil.copyfile(src / "detail.html", dst / "detail.html")
+    """평소 원본의 글 폴더(detail.html, files/, meta.json)를 복사한다. meta.json은 _save_post처럼 다 쓴 뒤 바꿔 넣는다."""
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("meta.json", "meta.json.tmp"), dirs_exist_ok=True)
     shutil.copyfile(src / "meta.json", dst / "meta.json.tmp")
     (dst / "meta.json.tmp").replace(dst / "meta.json")
 

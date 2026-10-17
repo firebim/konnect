@@ -582,11 +582,14 @@ def test_test_data_copies_raw_posts_and_does_not_request_saved_posts_again(tmp_p
     saved = tmp_path / "raw/www-notice-7/101"  # 평소 원본에 있는 글(오래 고정된 글)
     saved.mkdir(parents=True)
     (saved / "detail.html").write_bytes(b"<html>raw</html>")
+    (saved / "files").mkdir()
+    (saved / "files/poster.txt").write_text("뽑은 글자")
     (saved / "meta.json").write_text('{"no": "101"}')
     site, results, _ = run(tmp_path, [SY], pages, start=None, test_data=True)
     assert site.got() == [SY_LIST, sy(100)]  # 101은 요청하지 않고 복사한다
     copy = tmp_path / "test-raw/www-notice-7/101"
     assert (copy / "detail.html").read_bytes() == b"<html>raw</html>" and (copy / "meta.json").read_text() == '{"no": "101"}'
+    assert (copy / "files/poster.txt").read_text() == "뽑은 글자" and not (copy / "meta.json.tmp").exists()
     assert results[0]["new"] == 2 and "평소 원본(raw)에서 요청 없이 복사한 글: 101" in results[0]["notes"]
     site, results, _ = run(tmp_path, [SY], pages, start=None, test_data=True)  # 다시 돌리면 목록만 다시 본다
     assert site.got() == [SY_LIST] and results[0]["new"] == 0
