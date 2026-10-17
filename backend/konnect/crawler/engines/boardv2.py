@@ -62,13 +62,13 @@ LAYOUTS = [
         Box("aside .slider-notice .swiper-slide > a[href]", None, "p", "span.date", True),  # 다른 <aside> 슬라이드는 고정글이 아니다.
         Box("ul.article-list > li", "a[href]", "strong.title", "div.info > span:nth-of-type(2)", False),
     ],
-    [  # L2. 날짜는 cst 기준 넷째 칸(작성일)이고, 칸이 밀리거나 모자라면 날짜 오류가 난다.
+    [  # L2. 제목 칸 클래스는 cst가 subject, startup이 title이다. 날짜는 둘 다 넷째 칸(작성일)이고, 칸이 밀리거나 모자라면 날짜 오류가 난다.
         Box(
             # 제목 칸이 바로 아래 있는 행만 본다. 달력 같은 다른 표, '게시물이 없습니다' 행,
             # 목록 표를 감싼 바깥 표의 행은 글 행이 아니다.
-            "table tbody tr:has(> td.subject)",
-            "td.subject a[href]",
-            "td.subject a[href]",
+            "table tbody tr:has(> :is(td.subject, td.title))",
+            ":is(td.subject, td.title) a[href]",
+            ":is(td.subject, td.title) a[href]",
             ":scope > td:nth-of-type(4)",  # 제목 칸 안에 표가 있어도 행 자신의 칸만 본다.
             "tr.notice, td.notice-line",
         )
