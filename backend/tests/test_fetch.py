@@ -1,6 +1,7 @@
 # 요청 규칙(collect 명세 4-2절) 시험. 학교 사이트에 요청하지 않고 가짜 응답과 가짜 시계를 쓴다.
 import gzip
 import ssl
+import tracemalloc
 from datetime import date
 from pathlib import Path
 
@@ -657,20 +658,30 @@ def test_too_large_response_stops_reading_and_is_not_retried(monkeypatch, respon
     assert sent == ["/robots.txt", "/big", "/next"]  # 다시 보내지 않는다
 
 
-def test_slow_response_hits_request_time_limit_and_is_retried_once():
+def empty_gzip(n):
+    """풀어도 0바이트인 gzip 조각들: gzip 머리 뒤에 빈 deflate 블록(00 0000 ffff) n개."""
+    return [gzip.compress(b"")[:10], *[b"\x00\x00\x00\xff\xff"] * n]
+
+
+@pytest.mark.parametrize(
+    ("headers", "chunks"),
+    [({}, [b"x"] * 10), ({"Content-Encoding": "gzip"}, empty_gzip(9))],
+    ids=["plain", "gzip-unpacks-to-nothing"],  # 풀린 글자가 없어도 받은 덩어리마다 시간을 본다
+)
+def test_slow_response_hits_request_time_limit_and_is_retried_once(headers, chunks):
     clock = FakeClock()
     sent = []
 
     def drip():
-        for _ in range(10):
+        for chunk in chunks:
             clock.t += 15  # 읽기 대기(20초) 안에 한 덩어리씩 흘려 TIMEOUT으로는 끊기지 않는다.
-            yield b"x"
+            yield chunk
 
     def handler(request):
         sent.append((clock.now(), request.url.path))
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="")
-        return httpx.Response(200, content=drip())
+        return httpx.Response(200, headers=headers, content=drip())
 
     with pytest.raises(httpx.ReadTimeout, match="시간 상한 60초"):
         make_fetcher(handler, clock).get("https://a.example/slow")
@@ -694,7 +705,63 @@ def test_stop_responses_body_is_not_read(status, error):
     assert read == []
 
 
-def test_too_large_robots_blocks_the_origin(monkeypatch):
+def test_raw_bytes_over_limit_stop_even_if_they_unpack_to_nothing(monkeypatch):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter(empty_gzip(30)))  # 160바이트
+
+    with pytest.raises(TooLarge):
+        make_fetcher(handler).get("https://a.example/big")
+
+
+@pytest.mark.parametrize(
+    ("encoding", "layers", "allowed"),
+    [("gzip", 1, True), ("identity, gzip", 1, True), ("gzip, gzip", 2, False), ("gzip,deflate", 1, False)],
+)
+def test_layered_compression_is_not_unpacked(encoding, layers, allowed):
+    # 여러 겹이면 httpx가 덩어리 하나를 끝없이 풀어 상한을 보기 전에 메모리가 찬다(작은 응답이 수백 MB).
+    data = b"ok"
+    for _ in range(layers):
+        data = gzip.compress(data)
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": encoding}, content=iter([data]))
+
+    f = make_fetcher(handler)
+    if allowed:
+        assert f.get("https://a.example/x").content == b"ok"
+    else:
+        with pytest.raises(TooLarge, match="겹"):
+            f.get("https://a.example/x")
+
+
+def test_gzip_chunk_is_unpacked_a_little_at_a_time(monkeypatch):
+    # 64KB 덩어리 하나를 한 번에 풀면 67MB가 순간 메모리에 잡힌다(zlib 버퍼까지 약 150MB).
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 2**20)
+    bomb = gzip.compress(b"\0" * (100 * 2**20))[:65536]
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter([bomb]))
+
+    f = make_fetcher(handler)
+    tracemalloc.start()
+    try:
+        with pytest.raises(TooLarge):
+            f.get("https://a.example/bomb")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 10 * 2**20
+
+
+def test_too_large_robots_is_a_temporary_error_not_a_refusal(monkeypatch):
     monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
     sent = []
 
@@ -704,7 +771,9 @@ def test_too_large_robots_blocks_the_origin(monkeypatch):
 
     f = make_fetcher(handler)
 
-    # 이동이 너무 많은 robots.txt처럼 서버 설정 문제로 보고, 이 실행에서는 그 출처를 막힌 것으로 둔다.
-    assert f.get("https://a.example/1") is None
-    assert f.get("https://a.example/2") is None
+    # None(영구 금지)이면 collect가 그 글을 skipped로 남겨 다시 받지 않는다. robots.txt 5xx처럼 이 실행에서만 실패한다.
+    for path in ("/1", "/2"):
+        with pytest.raises(httpx.HTTPStatusError, match="robots.txt가 크기 상한을 넘음"):
+            f.get("https://a.example" + path)
     assert sent == ["/robots.txt"]
+    assert f.refused == []
