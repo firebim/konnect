@@ -2,6 +2,7 @@
 import json
 import math
 import ssl
+import time
 import traceback
 
 import httpx
@@ -349,14 +350,21 @@ def test_only_role_and_text_content_are_sent(messages):
     "text, value",
     [
         ("문의 02-000-0000", "02-000-0000"),
-        ("문의 010.1234.5678", "010.1234.5678"),
+        ("문의 010.0000.0000", "010.0000.0000"),
         ("문의 02 000 0000", "02 000 0000"),
-        ("문의 0212345678 내선 12", "0212345678"),
-        ("문의 910-1234", "910-1234"),
+        ("문의 0200000000 내선 00", "0200000000"),
+        ("문의 910-0000", "910-0000"),
+        ("문의 910.0000", "910.0000"),
+        ("문의 910 0000", "910 0000"),
+        ("문의 +82 10 0000 0000", "0000 0000"),  # 국제 번호(국제교류 공지)
+        ("문의 +82(0)2-000-0000", "000-0000"),
         ("문의 ０２－０００－００００", "０２"),  # 전각 숫자·하이픈
         ("문의 02" + chr(0x2011) + "000" + chr(0x2011) + "0000", "000"),  # 비분리 하이픈
+        # 보이지 않는 글자(폭 없는 공백, 소프트 하이픈, 단어 결합자, BOM, 한글 채움 문자)가 번호 사이에 낀 것
+        *((f"문의 02{c}000{c}0000", "0000") for c in map(chr, [0x200B, 0xAD, 0x2060, 0xFEFF, 0x3164])),
         ("메일 user@example.com", "user@example.com"),
         ("메일 user ＠ example.com", "example.com"),  # 전각 @
+        ("메일 user" + chr(0x200B) + "@example.com", "example.com"),
     ],
 )
 def test_phone_or_email_is_not_sent(text, value):
@@ -367,9 +375,18 @@ def test_phone_or_email_is_not_sent(text, value):
 
 
 def test_dates_and_counts_are_not_mistaken_for_phones():
-    text = "모집 2026-10-17~2026-10-31 09:00, 1,040건, 3학년 이상, 학점 3.5, 2025.09.01"
+    text = "모집 2026-10-17~2026-10-31 09:00, 1,040건, 3학년 이상, 학점 3.5, 2025.09.01, ㈜국민"
     client, sent = make([ok("답")])
     assert client.chat([{"role": "user", "content": text}], "v1").text == "답"
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("text", ["가" * 50_000, "-" * 50_000, "a." * 25_000], ids=["hangul", "dash", "dots"])
+def test_long_text_is_checked_quickly(text):
+    client, _ = make([ok("답")])
+    start = time.perf_counter()
+    client.chat([{"role": "user", "content": text}], "v1")
+    assert time.perf_counter() - start < 1  # 정규식이 글자 수의 제곱으로 느려지지 않는다.
 
 
 def test_rejected_before_sending_is_not_a_gateway_failure(monkeypatch):
@@ -442,11 +459,11 @@ def test_gateway_text_is_kept_out_of_error_messages():
 
 
 def test_control_characters_are_removed():
-    esc = chr(0x1B)
-    client, _ = make([httpx.Response(400, text=f"bad{esc}[2J\nline")])
+    esc, rlo, line_sep = chr(0x1B), chr(0x202E), chr(0x2028)  # 터미널 조작, 글자 방향 바꾸기, 줄 나누기
+    client, _ = make([httpx.Response(400, text=f"bad{esc}[2J\nli{rlo}ne{line_sep}x")])
     with pytest.raises(LLMError) as e:
         client.chat(ASK, "v1")
-    assert esc not in str(e.value) and "\n" not in str(e.value)
+    assert all(c not in str(e.value) for c in (esc, "\n", rlo, line_sep))
 
     body = sse({"type": "token", "text": "답", "model": f"m{esc}[31mX\nY"}, "[DONE]")
     client, _ = make([httpx.Response(200, text=body)])
@@ -486,3 +503,11 @@ def test_non_sse_answer_shows_why():
     client, _ = make([httpx.Response(200, text=body)])
     with pytest.raises(LLMError, match="quota"):
         client.chat(ASK, "v1")
+
+
+@pytest.mark.parametrize("body", ['{"answer": "담당 김가명"}', "담당 김가명 안내"])
+def test_non_sse_answer_keeps_only_error_fields(body):
+    client, _ = make([httpx.Response(200, text=body)])
+    with pytest.raises(LLMError, match="SSE가 아닌") as e:
+        client.chat(ASK, "v1")
+    assert "김가명" not in str(e.value)  # SSE가 아닌 답은 모델 답(공지 글)일 수 있어 남기지 않는다.

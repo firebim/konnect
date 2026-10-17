@@ -3,8 +3,9 @@
 
 OpenAI 호환이 아니다. POST {LLM_BASE_URL}/chat에 messages를 보내고, 응답은 `data: {json}` 줄의 SSE다.
 `type: token` 조각을 이어 붙이고 `[DONE]`에서 끝난다. 모델 이름은 보내지 않는다(운영자가 올린 모델을 쓴다).
-개인정보를 가린 글만 보낸다(6-2절). 가리기는 부르는 쪽(P2)이 하고, 보내기 직전에 이 파일이 한 번 더 보는 검사는 P6에서
-넣는다(`docs/planning/tasks/collect-process.md` P6). 그 검사가 들어가기 전에는 실제 원본 글을 넣지 않는다.
+개인정보를 가린 글만 보낸다(6-2절). 가리기는 부르는 쪽(P2)이 한다. 보내기 직전에 이 파일이 전화·이메일 모양을 한 번 더
+보고, 이름 목록 검사와 P2 규칙 맞추기는 P6에서 넣는다(`docs/planning/tasks/collect-process.md` P6). 이름 검사가 들어가기
+전에는 실제 원본 글을 넣지 않는다.
 """
 
 import json
@@ -30,10 +31,16 @@ KEY = re.compile(r"[!-~]+")  # 공백 없는 보이는 ASCII. 줄바꿈이 섞�
 ROLES = {"system", "user", "assistant"}
 # 보내기 직전에 보는 전화·이메일 모양(6-2절의 번호 모양). 가린 글에는 남지 않는다.
 # ponytail: 가리기(P2, mask.py)가 생기면 그 규칙으로 바꾸고, 이름 목록 검사는 P6에서 더한다.
-PHONE = re.compile(r"(?<!\d)0\d{1,2}[-.\s)]*\d{3,4}[-.\s]*\d{4}(?!\d)|(?<!\d)910-\d{4}(?!\d)")
-EMAIL = re.compile(r"[\w.+-]+\s*@\s*[\w-]+(\.[\w-]+)+")
+PHONE = re.compile(
+    r"(?:\+\s*82[-.\s]*(?:\(0\))?[-.\s]*|(?<!\d)0)\d{1,2}[-.\s)]*\d{3,4}[-.\s]*\d{4}(?!\d)"  # 국제 번호 +82도
+    r"|(?<!\d)910[-.\s]\d{4}(?!\d)"  # 교내 번호
+)
+# 앞부분은 표준상 64자까지다. 길이를 묶고 글자 묶음의 첫 글자에서만 찾기 시작해야 긴 글에서 제곱으로 느려지지 않는다.
+EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}\s*@\s*[\w-]+(\.[\w-]+)+")
 DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212], "-")  # NFKC 뒤에도 남는 여러 하이픈 모양(U+2011 등)
-CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # 터미널을 조작하거나 기록 줄을 바꾸는 제어 문자
+# 검사 사본에서 지우는 보이지 않는 글자: 서식 글자(유니코드 Cf, 폭 없는 공백·소프트 하이픈·BOM 등)와,
+# NFKC가 지우지 못하는 빈칸 모양 글자(한글 채움 문자, 점자 빈칸, 결합 문자, 변형 선택자)
+BLANKS = {0x115F, 0x1160, 0x3164, 0xFFA0, 0x034F, 0x2800, *range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0)}
 
 
 class LLMError(Exception):
@@ -60,8 +67,8 @@ class LLM:
     def __init__(self, max_seconds, limit=1500, transport=None, clock=time.monotonic):
         """`.env`의 LLM_BASE_URL, LLM_API_KEY, LLM_THINKING을 읽는다. 키나 주소가 틀리면 요청 전에 ValueError를 낸다.
         limit: 이 실행의 호출 수 상한(다시 보낸 것도 센다). 기본값은 첫 수집 약 1,040건이 한 번에 들어가는 크기다.
-        max_seconds: 이 실행의 시간 상한(꼭 넘긴다). 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 상한 직전에 보낸
-        호출 하나는 CALL_SECONDS와 대기만큼 더 갈 수 있다. 응답 머리(헤더)를 받는 동안은 읽기마다의 TIMEOUT만 막는다."""
+        max_seconds: 이 실행의 시간 상한(꼭 넘긴다). 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 진행 중인
+        호출도 다음 조각을 받을 때 끊으므로, 넘을 수 있는 것은 읽기 대기 한 번(TIMEOUT)과 응답 머리(헤더)를 받는 시간이다."""
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         # 키는 secrets와 client 헤더에만 있다. LLM 객체나 예외 객체는 기록하지 않고 오류 문장만 기록한다.
         key = os.environ.get("LLM_API_KEY", "").strip()
@@ -147,7 +154,7 @@ class LLM:
                 for line in self._lines(r, deadline):
                     if not line.startswith("data:"):
                         if not line.startswith((":", "event:", "id:", "retry:")):  # SSE의 주석·머리 줄은 뺀다.
-                            other = other or line.strip()  # SSE가 아닌 답(JSON 오류 등)이면 이유로 남긴다.
+                            other = other or line.strip()  # SSE가 아닌 답(JSON 오류 등)이면 이유를 찾는다.
                         continue
                     data = line[len("data:"):].strip()
                     if not data:
@@ -180,7 +187,7 @@ class LLM:
         except httpx.HTTPError as e:  # 프록시 거절, 잘못된 응답 같은 그 밖의 httpx 오류
             failure = LLMError(f"요청 오류: {self._clean(_why(e))}")
         # except 밖에서 낸다. 안에서 내면 원인 예외가 __context__로 붙고, 그 요청에는 키 헤더가 있다.
-        raise failure or LLMError("[DONE] 없이 끝남" + (f": {self._clean(other)}" if other else ""))
+        raise failure or LLMError("[DONE] 없이 끝남" + (self._reason(other) if other else ""))
 
     def _failed(self, r, deadline):
         """2xx가 아닌 응답의 오류. 종류는 상태 코드로 정하고, 본문을 읽다 끊겨도 401·403·429는 멈춘다(9절).
@@ -230,8 +237,19 @@ class LLM:
         게이트웨이가 보낸 글을 오류에 되돌려 담을 수 있어 짧게 자른다."""
         for secret in self.secrets:
             text = text.replace(secret, "[키]")
-        # 제어 문자는 화면에 찍힐 때 터미널을 조작할 수 있어 지운다. 먼저 자르면 잘린 키 조각이 남는다.
-        return CONTROL.sub(" ", text)[:100]
+        # 제어 문자(터미널 조작), 보이지 않는 서식 글자(글자 방향 바꾸기 등), 줄 나누기 글자는 기록과 화면을 어지럽혀 지운다.
+        # 먼저 자르면 잘린 키 조각이 남는다.
+        text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in text)
+        return text[:100]
+
+    def _reason(self, line):
+        """SSE가 아닌 답 줄에서 남길 이유. JSON의 오류 칸만 남기고, 나머지는 모델 답(공지 글)일 수 있어 버린다."""
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            event = None
+        detail = isinstance(event, dict) and (event.get("error") or event.get("message") or event.get("detail"))
+        return f"(SSE가 아닌 응답: {self._clean(str(detail))})" if detail else "(SSE가 아닌 응답)"
 
     def _stop(self, reason):
         self.stopped = reason
@@ -261,6 +279,7 @@ def _check(messages):
             raise LLMError("content에 UTF-8로 바꿀 수 없는 글자(짝 없는 대리 글자)가 있다") from None
         # 전각 숫자·＠·여러 하이픈 모양도 잡게 정리한 사본에서 본다(원문은 그대로 보낸다).
         text = unicodedata.normalize("NFKC", m["content"]).translate(DASHES)
+        text = "".join(c for c in text if ord(c) not in BLANKS and unicodedata.category(c) != "Cf")
         if PHONE.search(text) or EMAIL.search(text):
             # 찾은 값은 오류 문장에 넣지 않는다.
             raise LLMError("보낼 글에 전화번호나 이메일 모양이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
