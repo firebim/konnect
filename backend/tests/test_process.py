@@ -766,3 +766,38 @@ def test_run_process_refuses_collect_options(data, flag):
     with pytest.raises(SystemExit):
         start(flag)
     assert not (data / "logs").exists()
+
+
+def test_boardv2_posts_are_read(tmp_path):
+    # board-v2 상세 A~C형(collect.md 9번)도 다른 엔진처럼 6-1절의 칸을 돌려준다. 게시일은 날짜(date)다.
+    raw(tmp_path, "biz-notice", "5725", BIZ + "5725", fixture("board-v2/detail-A-biz-5725.html"))
+    raw(tmp_path, "biz-notice", "5801", BIZ + "5801", "<html></html>", list_date="2026-10-07")  # A~C형 머리가 없다
+    teaching = "https://teaching.kookmin.ac.kr/introduce/notice/"
+    dormitory = "https://dormitory.kookmin.ac.kr/notice/notice/"
+    raw(tmp_path, "teaching-notice", "334", teaching + "334", fixture("board-v2/detail-B-teaching-334.html"))
+    raw(tmp_path, "dormitory-notice", "690", dormitory + "690", fixture("board-v2/detail-C-dormitory-690.html"))
+
+    results, (a, unknown, b, c) = read(tmp_path, "biz-notice", "teaching-notice", "dormitory-notice")
+
+    assert a["title"] == "[한국능률협회] 미디어 일경험 프로그램 <D-Bridge 미디어 커리어 빌드업>(9/27)"
+    assert (a["no"], a["posted"], a["dept"], a["template_unknown"]) == ("5725", date(2026, 9, 10), None, False)
+    assert a["body"].splitlines()[0] == a["title"] and len(a["files"]) == 1 and isinstance(a["links"], list)
+    assert unknown["template_unknown"] is True and unknown["posted"] == date(2026, 10, 7)
+    assert (b["no"], b["posted"], b["dept"], b["template_unknown"]) == ("334", date(2026, 9, 1), None, False)
+    assert (c["title"], c["posted"], c["body"], len(c["images"])) == ("2026-2학기 입실 택배 안내", date(2026, 8, 24), "", 1)
+    assert [r["read"] for r in results] == [2, 1, 1] and [r["template_unknown"] for r in results] == [["5801"], [], []]
+    assert all("홍길동" not in str(p["dept"]) for p in (a, b, c))  # 머리 칸의 작성자 이름은 읽지 않는다(6-2절).
+
+
+def test_reader_marked_template_unknown_is_counted(tmp_path, monkeypatch):
+    # 처음 보는 템플릿이면 엔진은 오류 대신 본문 영역을 통째로 읽고 template_unknown을 붙여 돌려준다(collect.md 9번).
+    def whole_body(html, url):
+        return {"no": "1001", "title": None, "posted": None, "dept": None, "label": None, "body": "본문 영역",
+                "images": [], "files": [], "links": [], "url": url, "template_unknown": True}
+
+    monkeypatch.setattr(syworks, "parse_detail", whole_body)
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), "<html></html>", list_date="2026-10-01")
+
+    [result], [post] = read(tmp_path, "www-notice-11")
+
+    assert result["template_unknown"] == ["1001"] and post["template_unknown"] is True and post["body"] == "본문 영역"

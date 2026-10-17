@@ -1,7 +1,7 @@
-"""board-v2의 RSS와 목록 L1~L7형을 읽는다(collect 명세 4-1절).
+"""board-v2의 RSS, 목록 L1~L7형, 상세 A~C형을 읽는다(collect 명세 4-1, 6-1절).
 
 RSS에는 고정 여부와 분류 라벨이 없어 목록 1쪽에서 읽는다(ETL-034). 칸 위치는 docs/recon/detail-structure.md 2-2절을
-따른다. 작성자 칸(목록 li.name, L2 글쓴이 td, RSS <author>)은 실명이 들어 있어 읽지 않는다(6-2절).
+따른다. 작성자 칸(목록 li.name, L2 글쓴이 td, 상세 머리, RSS <author>)은 실명이 들어 있어 읽지 않는다(6-2절).
 """
 
 import re
@@ -13,7 +13,10 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, text_of
+from konnect.crawler.engines.common import clean, links, text_of, web_url
+
+# 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번의 다음 PR에서 한다.
+from konnect.crawler.engines.syworks import _images, _lines
 from konnect.crawler.fetch import KST
 
 # 글번호는 폴더 이름이 되므로 0-9만 받는다. 앞자리 0도 받지 않는다(같은 글이 폴더 둘이 된다).
@@ -24,6 +27,11 @@ LABEL = re.compile(r"\[(.+)\]")  # 목록 제목 앞의 <b>[취업]</b>
 # 지우지 않고 공백으로 바꾼다. 지우면 '1<제어 글자>2'가 다른 글번호 12가 된다.
 XML_BAD_BYTES = bytes([*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20)])
 XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
+# 상세 머리는 본문 칸 밖의 것만 본다. 본문에 붙여 넣은 다른 글의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
+OUTSIDE_BODY = ":not(#view-detail-data *)"
+# 상세 B형 머리 표의 행(경상대·cieek은 thead 안). 머리 표가 본문을 감싸므로 본문 안 표의 행('구분' 칸 등)은 보지 않는다.
+B_ROWS = ":is(:scope > thead > tr, :scope > tbody > tr, :scope > tr)"
+FILE_SIZE = re.compile(r"\s*\([0-9.,]+\s*[KMG]?B\)$")  # 첨부 링크 글자 끝의 '(262.5 KB)'
 
 
 class Box(NamedTuple):
@@ -149,6 +157,78 @@ def parse_list(html, list_url):
                 "list_date": _date(date_text, list_url),
             })
     return list(posts.values())
+
+
+def parse_detail(html, url):
+    """상세 A~C형 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
+
+    작성자 칸에는 실명과 부서명이 섞여 있어(2-2절) 읽지 않고, dept는 cms처럼 늘 None이다. 게시일·분류를 못 찾으면
+    None(모름)이다. A~C형 머리나 제목·본문을 못 찾으면 ValueError(D~G형은 작업 10번, 처음 보는 템플릿 처리는 9번의 다음 PR).
+    """
+    no, url = _post_url(url, url)
+    soup = BeautifulSoup(html, "html.parser")
+    title, posted, label, files, body = _head(soup)
+    if title is None or body is None:
+        raise ValueError(f"board-v2 상세에서 A~C형 머리의 제목이나 본문을 찾지 못했다: {url}")
+    try:
+        posted = _date(posted, url)
+    except ValueError:  # 다른 모양이면 모름이다. 가공이 RSS·목록 날짜를 쓴다.
+        posted = None
+    return {
+        "no": no,
+        "title": title,
+        "posted": posted,
+        "dept": None,
+        "label": label,
+        "images": _images(body, url),
+        "body": _lines(body),
+        "files": _files(files, url),
+        "links": links(body, url),
+        "url": url,
+    }
+
+
+def _head(soup):
+    """머리와 본문 칸에서 (제목, 게시일 글자, 분류 라벨, 첨부 링크 태그 목록, 본문 칸)을 읽는다. 못 찾은 칸은 None(첨부는 [])이다.
+
+    B형을 A형보다 먼저 판별한다. B형(cs·경상대) 페이지에는 B형 표 앞에 A형 머리와 본문 칸의 사본이 있고, 사본 머리에는
+    작성일이 없다(ETL-066). 본문 칸은 B형은 머리 표 안, A·C형은 머리 뒤의 첫 칸이다.
+    """
+    if (head := soup.select_one(f"table.article-info-type{OUTSIDE_BODY}")) is not None:  # B
+        files = head.select(f"{B_ROWS} > :is(td.attach-file, td.file-list) a[href]")
+        title = text_of(head, f"{B_ROWS} > td.view-title")
+        return title, _cell(head, "작성일"), _cell(head, "구분"), files, head.select_one("#view-detail-data")
+    if (head := soup.select_one(f".view-thead{OUTSIDE_BODY}")) is not None:  # A
+        items = head.select("ul.view-info > li")  # 작성자·작성일·조회수 칸. 칸 이름(strong) 옆 span이 값이다.
+        posted = next((text_of(li, "span") for li in items if text_of(li, "strong") == "작성일"), None)
+        files = soup.select(f".file-area{OUTSIDE_BODY} .inner-file-area ul li a[href]")
+        return text_of(head, ":scope > p"), posted, None, files, head.find_next(id="view-detail-data")
+    if (head := soup.select_one(f".view-header{OUTSIDE_BODY}")) is not None:  # C
+        spans = head.select(".view-info > span")  # 작성자, 게시일, 조회수 순서
+        posted = clean(spans[1].get_text()) if len(spans) > 1 else None
+        title, label = text_of(head, ".view-title > strong"), text_of(head, ".view-title > span")
+        # 표본에 첨부가 없어 첨부 칸 위치를 모른다(미확인).
+        return title, posted, label, [], head.find_next(id="view-detail-data")
+    return None, None, None, [], None
+
+
+def _cell(table, name):
+    """B형 머리 표에서 칸 이름(th)이 name인 칸 다음 td의 글자. 없거나 비었으면 None."""
+    th = next((th for th in table.select(f"{B_ROWS} > th") if clean(th.get_text()) == name), None)
+    td = th.find_next_sibling("td") if th else None
+    return (clean(td.get_text()) or None) if td else None
+
+
+def _files(anchors, url):
+    """첨부 목록 [{name, url}]. 링크 글자 끝의 크기는 뗀다. 주소는 본문 링크와 같은 검사를 거치고 같은 첨부는 한 번만 둔다.
+
+    첨부는 wfile에 있어 받지 않지만(robots.txt 금지, 4-3절) 정보 위치 "첨부만"(6-7절) 판정에 쓴다.
+    """
+    files = {}  # 주소 → 이름. 넣은 차례를 지킨다.
+    for a in anchors:
+        if (href := web_url(a["href"], url)) and href not in files:
+            files[href] = FILE_SIZE.sub("", clean(a.get_text()))
+    return [{"name": name, "url": href} for href, name in files.items()]
 
 
 def _post_url(page_url, href):
