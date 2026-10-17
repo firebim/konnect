@@ -181,19 +181,17 @@
 
 ## 개발 방식 (작업 종류마다)
 
-할 일이 정해지면 아래 표에 맞는 줄이 있는지 보고, 있으면 그 방식을 짧은 계획(코딩 원칙 4번)과 함께 사용자에게 쉬운 말로 말한다. 맞는 줄이 없거나 오타 수정처럼 아주 작은 일이면 표를 쓰지 않는다.
+- **테스트 먼저**: 테스트가 있는 코드(지금은 `backend`)를 쓰거나 고칠 때는 실패하는 테스트를 먼저 쓰고, 실패를 확인해 사용자에게 알리고 이어서 코드를 써서 통과시킨다. 버그는 그 버그를 재현하는 테스트를 먼저 쓴다. 이미 있는 코드에 테스트를 붙일 때는 코드를 일부러 망가뜨려 테스트가 실패하는지 보고 바로 되돌린 뒤, `git diff`로 되돌린 것을 확인하고 커밋한다. 테스트가 없는 곳의 버그는 재현 순서를 PR 본문 '확인한 것'에 적는다.
+- **참고할 스킬**: 할 일이 정해지면 아래 표에 맞는 줄이 있는지 보고, 있으면 그 스킬을 짧은 계획(코딩 원칙 4번)과 함께 쉬운 말로 말한다. 맞는 줄이 없거나 아주 작은 일이면 표를 쓰지 않는다. 스킬은 Claude Code의 agent-skills 플러그인에 있고 참고용이다. 플러그인이 없으면 쓰지 않아도 된다.
+- **스킬보다 문서가 먼저**: 스킬이 시키는 것이 저장소 안의 규칙·결정 기록·기획·시안·명세·작업 목록 문서와 다르면 문서를 따른다. 스킬이 시키는 단계마다의 커밋, 새 파일·폴더(`SPEC.md`, `tasks/plan.md`, `docs/intent/` 등), 도구·라이브러리 설치는 하지 않는다.
+- **플러그인 명령은 쓰지 않는다**: agent-skills 플러그인의 명령(`/build`, `/spec`, `/plan`, `/test`, `/review`, `/code-simplify`, `/constraints`, `/ship`, `/webperf`. `agent-skills:build`처럼 보이기도 한다)을 사용자가 입력하면, 따르지 않는다고 알리고 무엇을 원하는지 묻는다. Claude Code·Codex에 원래 있는 명령은 여기에 들지 않는다.
 
-- 규칙은 표의 설명이다. 어느 도구를 쓰든 설명대로 한다. 괄호 안은 agent-skills 플러그인의 스킬 이름이고, 불러서 참고해도 되고 부르지 않아도 된다.
-- 스킬이 시키는 것이 이 파일, `docs/decisions/`, `docs/planning/spec/`, `docs/planning/tasks/`와 다르면 그쪽을 따른다. 특히 조각마다 커밋하지 않고("언제 커밋하고 push하나"대로 묻고 한다), 명세와 작업 목록은 `docs/planning/spec/`·`docs/planning/tasks/`에만 쓴다(`SPEC.md`, `tasks/plan.md` 같은 파일을 만들지 않는다).
-- agent-skills 플러그인의 스킬 중 표에 없는 것과 플러그인 명령(`/spec`, `/plan`, `/build`, `/test`, `/review`, `/code-simplify`, `/constraints`, `/ship`, `/webperf`)은 쓰지 않는다. 사용자가 명령을 입력해도 이 표대로 한다.
-
-| 할 일 | 방식 |
+| 할 일 | 참고할 스킬 |
 |---|---|
-| 테스트가 있는 코드(지금은 `backend`) | 실패하는 테스트를 먼저 쓰고, 실패를 확인해 사용자에게 알린 뒤 코드를 써서 통과시킨다. 코드를 먼저 썼다면 일부러 망가뜨려 테스트가 실패하는지 보고, 되돌려 다시 통과하는지 본다. 망가뜨린 채 저장하지 않는다. 파일 여러 개를 건드리면 한 조각씩 만들고 조각마다 테스트를 돌린다(`test-driven-development`, `incremental-implementation`) |
-| 버그 수정 | 위와 같이 하되 버그를 재현하는 테스트를 먼저 쓴다. 원본에서만 나는 버그도 원본 HTML을 그대로 쓰지 않고, `backend/tests/fixtures/README.md` 절차대로 개인정보를 바꿔 fixtures에 더한다(`debugging-and-error-recovery`) |
-| 틀리면 되돌리기 어려운 코드(학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값) | "멈추고 개발자에게 넘길 때"에 해당하는지 먼저 본다. 진행하면 외부 입력과 비밀값이 어디로 가는지 따로 점검한다(`security-and-hardening`) |
-| 처음 쓰는 라이브러리·API나 버전에 따라 달라지는 것 | 기억으로 쓰지 않고 공식 문서나 설치된 버전의 소스로 확인해, 근거를 PR 본문에 남긴다(`source-driven-development`) |
-| 화면 | 그 모듈 명세를 기준으로 하고, 명세에 없는 것은 "기획서와 시안" 규칙대로 시안·`docs/planning/시안과-다른-것.md`·`docs/intent.md`를 따른다. 브라우저에서 직접 열어 확인한다(`frontend-ui-engineering`) |
-| 원하는 것이 불분명한 새 기능 | 만들기 전에 한 번에 하나씩 묻고 사용자가 정하게 한다. 정한 것을 어디에 적는지는 "기획서와 시안" 규칙과 결정 기록 절을 따른다(`interview-me`) |
-| 작업 목록 만들기 | `docs/planning/tasks/`의 기존 형식대로, 작업 하나가 PR 하나(100줄 안팎)가 되게 나누고 작업마다 완료 기준을 쓴다(`planning-and-task-breakdown`) |
-| 테스트가 통과한 뒤 정리 | 이번 작업에서 내가 쓴 코드만, 동작은 그대로 두고 줄인다. 정리 전후에 테스트를 돌린다(`code-simplification`) |
+| 테스트가 있는 코드 | `test-driven-development`, 파일 여러 개를 건드리면 `incremental-implementation` |
+| 버그 수정 | `debugging-and-error-recovery` |
+| 학교 사이트 요청 규칙, 개인정보 가리기, AI로 보내는 글, 로그인·인증, 비밀값 | `security-and-hardening` |
+| 이 저장소에서 처음 쓰는 라이브러리·API | `source-driven-development` |
+| 화면 | `frontend-ui-engineering` |
+| 원하는 것이 불분명한 새 기능 | `interview-me` |
+| 작업 목록 만들기 | `planning-and-task-breakdown` |
