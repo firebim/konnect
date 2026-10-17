@@ -5,11 +5,11 @@
 
 import re
 from datetime import date
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, CData, NavigableString, Tag
 
-from konnect.crawler.engines.common import clean, text_of
+from konnect.crawler.engines.common import clean, links, text_of, web_url
 
 HOST = "www.kookmin.ac.kr"
 # 글 주소: /user/kmuNews/notice/<게시판코드>/<글번호>/view.do. 글번호는 모든 하위 게시판이 같이 쓴다(ETL-030).
@@ -56,7 +56,7 @@ def parse_list(html, list_url):
 
 
 def parse_detail(html, url):
-    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, url}을 돌려준다.
+    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
 
     게시일·작성 부서·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 ValueError.
     """
@@ -85,6 +85,7 @@ def parse_detail(html, url):
         "images": _images(body, url),
         "body": _lines(body),
         "files": [],  # 본교 첨부 목록은 portal API에서만 나와 읽지 않는다(4-3절).
+        "links": links(body, url),
         "url": url,
     }
 
@@ -106,16 +107,13 @@ def _images(body, url):
 
     학교 밖 주소도 남긴다(이미지만 있는 글 판단, 6-7절). 받을 주소는 포스터 받기에서 거른다(4-3절).
     """
-    images = []
+    images = {}  # 넣은 차례를 지키는 집합. 가공은 실행마다 모든 원본을 다시 읽으므로 이미지 수에 비례하게 한다.
     for img in body.select("img[src]"):
-        try:
-            src = urljoin(url, img["src"].strip())
-            ok = urlsplit(src).scheme in ("http", "https")
-        except ValueError:  # 'https://[::1' 같은 주소. 이미지 하나 때문에 글을 못 읽으면 안 된다.
-            continue
-        if ok and src not in images:
-            images.append(src)
-    return images
+        # 링크와 같은 검사를 거친다. 메일이 든 주소는 빼고, 따옴표·방향 바꿈 글자는 %xx로 바꾼다(common.web_url).
+        # 빈 src나 '#'은 글 주소 자신이 된다. 이미지 수가 부풀고 포스터 받기가 같은 글을 다시 요청하게 되므로 뺀다.
+        if (src := web_url(img["src"], url)) and urldefrag(src).url != url:
+            images[src] = None
+    return list(images)
 
 
 def _date(text):

@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, text_of
+from konnect.crawler.engines.common import clean, links, text_of
 
 # cms·본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번에서 한다.
 from konnect.crawler.engines.kmucms import DATE, SCHOOL_HOST, _date
@@ -65,7 +65,7 @@ def parse_list(html, list_url):
 
 
 def parse_detail(html, url):
-    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, url}을 돌려준다.
+    """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
 
     작성 부서·분류 칸이 없어 dept·label은 늘 None이다(작성자 칸은 늘 "관리자"라 부서가 아니다).
     첨부 칸 모양은 표본에 없어 모르므로(미확인) files는 늘 빈 목록이다.
@@ -91,6 +91,7 @@ def parse_detail(html, url):
         "images": _images(body, url),
         "body": _lines(body),
         "files": [],
+        "links": links(body, url),
         "url": url,
     }
 
