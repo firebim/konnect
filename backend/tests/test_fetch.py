@@ -740,6 +740,20 @@ def test_layered_compression_is_not_unpacked(encoding, layers, allowed):
             f.get("https://a.example/x")
 
 
+def test_accept_encoding_is_fixed_to_gzip_and_deflate(monkeypatch):
+    # httpx는 import할 때 설치된 라이브러리로 Accept-Encoding을 정한다(httpx._client.ACCEPT_ENCODING). brotli가 따라
+    # 들어오면 br도 받겠다고 알리고, br로 답한 응답은 아래 '모르는 압축' 검사에 모두 막힌다.
+    monkeypatch.setattr("httpx._client.ACCEPT_ENCODING", "gzip, deflate, br, zstd")
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["accept-encoding"])
+        return httpx.Response(200, text="")
+
+    make_fetcher(handler).get("https://a.example/1")
+    assert seen == ["gzip, deflate", "gzip, deflate"]  # robots.txt와 본문
+
+
 @pytest.mark.parametrize("encoding", ["br", "zstd", "compress"])
 def test_unknown_compression_is_not_unpacked(encoding):
     # br·zstd는 라이브러리가 따라 들어오면 httpx가 풀기 시작한다. zstd는 1KB가 32MB 남짓으로 풀린다.

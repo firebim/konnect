@@ -84,7 +84,12 @@ class Fetcher:
         # 글자를 제한해 호스트 이름을 상태 파일 이름(stop-403-<호스트>.txt)에 그대로 써도 안전하게 한다.
         self.school_host = re.compile(rf"([a-z0-9-]+[.])*{re.escape(domain)}")
         self.client = httpx.Client(
-            headers={"User-Agent": f"{UA_TOKEN} (Kookmin University student project; contact: {contact})"},
+            headers={
+                "User-Agent": f"{UA_TOKEN} (Kookmin University student project; contact: {contact})",
+                # httpx는 설치된 라이브러리로 정한다. brotli 등이 따라 들어와 br·zstd를 받겠다고 알리면, 그렇게 답한
+                # 응답이 _read의 '모르는 압축' 검사에 모두 막혀 수집이 실패한다.
+                "Accept-Encoding": "gzip, deflate",
+            },
             transport=transport,
             timeout=TIMEOUT,
             event_hooks={"response": [self._check_warning]},
