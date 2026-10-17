@@ -14,8 +14,9 @@ const SPEC = 'docs/planning/spec';
 const numbered = (text, from = 1, to = Infinity) => text.split('\n')
   .map((l, i) => [i + 1, l]).filter(([n]) => n >= from && n <= to)
   .map(([n, l]) => `${String(n).padStart(4)}\t${l}`).join('\n');
+// 번호 모양은 check.js의 ID·ROW와 같게 둔다
 const rowsOf = test => read(`${SPEC}/원문-목록.md`).split('\n')
-  .filter(l => /^\|\s*[A-Z]+-\d{3}\s*\|/.test(l) && test(l.split('|').map(s => s.trim())));
+  .filter(l => /^\|\s*[A-Z]{2,}-\d{3,}\s*\|/.test(l) && test(l.split('|').map(s => s.trim())));
 
 function listInput(file, range) {
   const [from, to] = range ? range.split('-').map(Number) : [1, Infinity];
@@ -24,7 +25,7 @@ function listInput(file, range) {
   const rows = rowsOf(c => c[2] === file && touches(c[3]));
   // "같음 → PLAN-090"처럼 다른 번호를 가리키는 줄이 있으면, 그 번호의 내용도 함께 넘겨 확인할 수 있게 한다
   const own = new Set(rows.map(r => r.split('|')[1].trim()));
-  const refs = new Set(rows.flatMap(r => r.split('|')[5].match(/\b[A-Z]+-\d{3}\b/g) || []).filter(id => !own.has(id)));
+  const refs = new Set(rows.flatMap(r => r.split('|')[5].match(/\b[A-Z]{2,}-\d{3,}\b/g) || []).filter(id => !own.has(id)));
   return [
     '검사: 1절 (원문 목록 검증)',
     `## 원문: ${file}${range ? ` (${range}줄)` : ''}`, numbered(read(file), from, to),

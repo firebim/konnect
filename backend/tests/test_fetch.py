@@ -1,12 +1,14 @@
 # 요청 규칙(collect 명세 4-2절) 시험. 학교 사이트에 요청하지 않고 가짜 응답과 가짜 시계를 쓴다.
+import gzip
 import ssl
+import tracemalloc
 from datetime import date
 from pathlib import Path
 
 import httpx
 import pytest
 
-from konnect.crawler.fetch import Fetcher, SkipHost, StopCrawl
+from konnect.crawler.fetch import Fetcher, SkipHost, StopCrawl, TooLarge
 
 CONTACT = "team@example.com"
 
@@ -613,3 +615,191 @@ def test_warning_in_broken_location_still_stops():
         make_fetcher(handler).get("https://a.example/notice")
     assert sent == ["/robots.txt", "/notice"]  # 다시 보내지 않는다
     assert Path("state/stop-warning.txt").exists()
+
+
+def stream(read, *chunks):
+    """나눠 오는 본문. 받아 간 덩어리를 read에 남긴다."""
+    for chunk in chunks:
+        read.append(chunk)
+        yield chunk
+
+
+@pytest.mark.parametrize(
+    ("respond", "chunks_read"),
+    [
+        (lambda read: httpx.Response(200, content=stream(read, b"x" * 60, b"x" * 60, b"x" * 60)), 2),
+        # 압축 폭탄: 받은 바이트(30바이트 남짓)는 상한보다 작지만 풀면 1,000바이트다.
+        (
+            lambda read: httpx.Response(
+                200, headers={"Content-Encoding": "gzip"}, content=stream(read, gzip.compress(b"x" * 1000))
+            ),
+            1,
+        ),
+        # 머리에 적힌 크기가 넘으면 본문을 받지 않는다.
+        (lambda read: httpx.Response(200, headers={"Content-Length": "101"}, content=stream(read, b"x")), 0),
+    ],
+    ids=["chunks", "gzip", "content-length"],
+)
+def test_too_large_response_stops_reading_and_is_not_retried(monkeypatch, respond, chunks_read):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
+    sent, read = [], []
+
+    def handler(request):
+        sent.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return respond(read) if request.url.path == "/big" else httpx.Response(200, text="ok")
+
+    f = make_fetcher(handler)
+    with pytest.raises(TooLarge):  # ValueError라서 collect는 4xx처럼 그 주소만의 일로 본다
+        f.get("https://a.example/big")
+    assert len(read) == chunks_read  # 상한을 넘은 곳에서 받기를 끊는다
+    assert f.get("https://a.example/next").text == "ok"  # 다음 요청은 그대로 한다
+    assert sent == ["/robots.txt", "/big", "/next"]  # 다시 보내지 않는다
+
+
+def empty_gzip(n):
+    """풀어도 0바이트인 gzip 조각들: gzip 머리 뒤에 빈 deflate 블록(00 0000 ffff) n개."""
+    return [gzip.compress(b"")[:10], *[b"\x00\x00\x00\xff\xff"] * n]
+
+
+@pytest.mark.parametrize(
+    ("headers", "chunks"),
+    [({}, [b"x"] * 10), ({"Content-Encoding": "gzip"}, empty_gzip(9))],
+    ids=["plain", "gzip-unpacks-to-nothing"],  # 풀린 글자가 없어도 받은 덩어리마다 시간을 본다
+)
+def test_slow_response_hits_request_time_limit_and_is_retried_once(headers, chunks):
+    clock = FakeClock()
+    sent = []
+
+    def drip():
+        for chunk in chunks:
+            clock.t += 15  # 읽기 대기(20초) 안에 한 덩어리씩 흘려 TIMEOUT으로는 끊기지 않는다.
+            yield chunk
+
+    def handler(request):
+        sent.append((clock.now(), request.url.path))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers=headers, content=drip())
+
+    with pytest.raises(httpx.ReadTimeout, match="시간 상한 60초"):
+        make_fetcher(handler, clock).get("https://a.example/slow")
+    # 1003초에 보낸 요청은 다섯째 덩어리(1078초)에서 60초를 넘어 끊고, 시간 초과라서 한 번만 다시 보낸다(9절).
+    assert sent == [(1000, "/robots.txt"), (1003, "/slow"), (1078, "/slow")]
+    assert clock.now() == 1153
+
+
+@pytest.mark.parametrize(("status", "error"), [(429, StopCrawl), (403, SkipHost)])
+def test_stop_responses_body_is_not_read(status, error):
+    # 본문을 받다 시간 상한에 걸리면 다시 보내는 오류(ReadTimeout)가 되어, 429·403에 또 요청하게 된다.
+    read = []
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(status, content=stream(read, b"x"))
+
+    with pytest.raises(error):
+        make_fetcher(handler).get("https://a.example/notice")
+    assert read == []
+
+
+def test_raw_bytes_over_limit_stop_even_if_they_unpack_to_nothing(monkeypatch):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter(empty_gzip(30)))  # 160바이트
+
+    with pytest.raises(TooLarge):
+        make_fetcher(handler).get("https://a.example/big")
+
+
+@pytest.mark.parametrize(
+    ("encoding", "layers", "allowed"),
+    [("gzip", 1, True), ("identity, gzip", 1, True), ("gzip, gzip", 2, False), ("gzip,deflate", 1, False)],
+)
+def test_layered_compression_is_not_unpacked(encoding, layers, allowed):
+    # 여러 겹이면 httpx가 덩어리 하나를 끝없이 풀어 상한을 보기 전에 메모리가 찬다(작은 응답이 수백 MB).
+    data = b"ok"
+    for _ in range(layers):
+        data = gzip.compress(data)
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": encoding}, content=iter([data]))
+
+    f = make_fetcher(handler)
+    if allowed:
+        assert f.get("https://a.example/x").content == b"ok"
+    else:
+        with pytest.raises(TooLarge, match="겹"):
+            f.get("https://a.example/x")
+
+
+def test_accept_encoding_is_fixed_to_gzip_and_deflate(monkeypatch):
+    # httpx는 import할 때 설치된 라이브러리로 Accept-Encoding을 정한다(httpx._client.ACCEPT_ENCODING). brotli가 따라
+    # 들어오면 br도 받겠다고 알리고, br로 답한 응답은 아래 '모르는 압축' 검사에 모두 막힌다.
+    monkeypatch.setattr("httpx._client.ACCEPT_ENCODING", "gzip, deflate, br, zstd")
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["accept-encoding"])
+        return httpx.Response(200, text="")
+
+    make_fetcher(handler).get("https://a.example/1")
+    assert seen == ["gzip, deflate", "gzip, deflate"]  # robots.txt와 본문
+
+
+@pytest.mark.parametrize("encoding", ["br", "zstd", "compress"])
+def test_unknown_compression_is_not_unpacked(encoding):
+    # br·zstd는 라이브러리가 따라 들어오면 httpx가 풀기 시작한다. zstd는 1KB가 32MB 남짓으로 풀린다.
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": encoding}, content=iter([b"x" * 10]))
+
+    with pytest.raises(TooLarge, match="모르는 압축"):
+        make_fetcher(handler).get("https://a.example/x")
+
+
+def test_gzip_chunk_is_unpacked_a_little_at_a_time(monkeypatch):
+    # 64KB 덩어리 하나를 한 번에 풀면 67MB가 순간 메모리에 잡힌다(zlib 버퍼까지 약 150MB).
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 2**20)
+    bomb = gzip.compress(b"\0" * (100 * 2**20))[:65536]
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter([bomb]))
+
+    f = make_fetcher(handler)
+    tracemalloc.start()
+    try:
+        with pytest.raises(TooLarge):
+            f.get("https://a.example/bomb")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 10 * 2**20
+
+
+def test_too_large_robots_is_a_temporary_error_not_a_refusal(monkeypatch):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 100)
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        return httpx.Response(200, text="x" * 101 if request.url.path == "/robots.txt" else "ok")
+
+    f = make_fetcher(handler)
+
+    # None(영구 금지)이면 collect가 그 글을 skipped로 남겨 다시 받지 않는다. robots.txt 5xx처럼 이 실행에서만 실패한다.
+    for path in ("/1", "/2"):
+        with pytest.raises(httpx.HTTPStatusError, match="robots.txt가 크기 상한을 넘음"):
+            f.get("https://a.example" + path)
+    assert sent == ["/robots.txt"]
+    assert f.refused == []
