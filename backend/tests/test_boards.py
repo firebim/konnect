@@ -57,11 +57,16 @@ GOOD = (
         (GOOD + "\n  - " + GOOD.replace("https://a.kookmin.ac.kr/", "https://a.kookmin.ac.kr/2"), "겹친다"),  # key
         (GOOD + "\n  - " + GOOD.replace("key: a-1", "key: a-2"), "겹친다"),  # 주소
         (GOOD.replace("category_codes: {}", "category_codes: {기타: 화면에서 뺌}"), "category_codes"),  # ETL-084
-        (GOOD.replace("category_codes: {}", "category_codes: {취업: 취업}"), "category_codes"),  # 6개가 아닌 이름
+        (GOOD.replace("category_codes: {}", "category_codes: {취업: 취업}"), "category_codes"),  # 카테고리가 아닌 이름
+        # 한국어·문화는 유학생에게만 보여(PLAN-111) 규칙으로 주면 대부분의 사용자에게서 숨는다. AI만 준다.
+        (GOOD.replace("category_codes: {}", 'category_codes: {"*": 한국어·문화}'), "category_codes"),
         (GOOD.replace("category_codes: {}", "category_codes: 장학"), "category_codes"),  # 표가 아님
         (GOOD.replace("category_codes: {}", "category_codes: {2: 장학}"), "category_codes"),  # YAML이 숫자로 읽음
         # "*"가 있으면 다른 키는 쓰이지 않는다. 고친 줄이 조용히 무시되지 않게 막는다.
         (GOOD.replace("category_codes: {}", 'category_codes: {"*": 장학, 취업: 취업·인턴}'), "게시판 전체"),
+        # 같은 키가 두 번이면 YAML은 뒤 값만 남겨 앞 값을 고쳐도 효과가 없다.
+        (GOOD.replace("category_codes: {}", "category_codes: {학사: 학사·전공, 학사: 장학}"), "같은 키"),
+        (GOOD.replace("enabled: true", "enabled: true, enabled: false"), "같은 키"),
     ],
 )
 def test_bad_board_raises(tmp_path, line, reason):

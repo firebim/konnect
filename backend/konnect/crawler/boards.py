@@ -9,8 +9,9 @@ import yaml
 BOARDS_YAML = Path(__file__).with_name("boards.yaml")
 TEXT_FIELDS = ("key", "name", "site", "engine", "template", "list_url")
 FIELDS = (*TEXT_FIELDS, "enabled", "category_codes")
-# 화면 카테고리 6개(6-5절). 규칙은 "화면에서 뺌"을 주지 않는다(ETL-084). 필요한 공지가 숨는 것이 가장 나쁜 오류다.
-CATEGORIES = ("장학", "취업·인턴", "국제교류", "교내활동", "학사·전공", "한국어·문화")
+# 규칙이 줄 수 있는 카테고리. 화면 카테고리 6개(6-5절)에서 한국어·문화를 뺐다. 한국어·문화는 유학생에게만 보여(PLAN-111)
+# 게시판째 주면 대부분의 사용자에게서 숨으므로 AI만 준다. "화면에서 뺌"도 주지 않는다(ETL-084).
+CATEGORIES = ("장학", "취업·인턴", "국제교류", "교내활동", "학사·전공")
 HEAD = re.compile(r"\s*\[([^\[\]]+)\]")  # 제목 앞 말머리 '[장학]'
 # 엔진마다 쓸 수 있는 템플릿 값(boards.yaml 머리말)
 TEMPLATES = {
@@ -21,9 +22,20 @@ TEMPLATES = {
 }
 
 
+class _Loader(yaml.SafeLoader):
+    """같은 키가 두 번 나오면 ValueError. 기본 로더는 뒤 값만 남겨 앞 값을 고쳐도 효과가 없다."""
+
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep)
+        keys = [self.construct_object(k, deep=deep) for k, _ in node.value]
+        if len(keys) != len(mapping):
+            raise ValueError(f"boards.yaml에 같은 키가 두 번 나온다: {sorted({str(k) for k in keys if keys.count(k) > 1})}")
+        return mapping
+
+
 def load_boards(path=BOARDS_YAML):
     """끈 게시판까지 모두 dict 목록으로 돌려준다. 칸이 빠졌거나 값이 잘못됐거나 key·주소가 겹치면 ValueError."""
-    boards = yaml.safe_load(Path(path).read_text(encoding="utf-8"))["boards"]
+    boards = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_Loader)["boards"]
     keys, urls = set(), set()
     for b in boards:
         name = b.get("key", b)
