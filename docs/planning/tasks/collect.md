@@ -169,6 +169,7 @@ RSS에서 글번호·제목·게시일을 읽는다. RSS에는 고정 여부와 
   - (12번) cms 상세(`kmucms.py`)에도 같은 처리를 붙인다. cms 머리 칸은 `.b-title-box`·`.b-etc-box`이고 작성자 칸(`li.b-writer-box`)에 실명이 있다. 작성자 칸에 가짜 이름을 넣은 cms 페이지로도 시험한다. 그 전까지는 제목·본문 칸이 없는 cms 글 하나로 그 게시판이 실패한다. `kmucms.py`가 `syworks.py`에서 가져다 쓰는 글자 처리(`_lines`, `_images` 등)도 같이 쓰는 파일로 옮긴다.
   - (13번) linc/rise 상세(`lincrise.py`)에도 같은 처리를 붙인다. 머리 칸은 `.tit_wrap`이고 작성자 칸은 "관리자"뿐이다. `lincrise.py`가 `kmucms.py`·`syworks.py`에서 가져다 쓰는 처리(`DATE`, `SCHOOL_HOST`, `_date`, `_images`, `_lines`)도 같이 쓰는 파일로 옮긴다.
   - (6번 보안 리뷰) `<body>`에서 `header`·`nav`·`footer`만 빼면 머리 칸의 담당자 이름·전화가 본문에 들어간다(본교 머리 `div.view_top`은 `header` 밖에 있다). 6-2절은 머리 칸 이름·전화를 버리라고 하므로, 엔진이 아는 머리 칸(본교 `div.board_etc`, board-v2 작성자 칸 등)도 빼고, 머리 칸에 가짜 이름·전화를 넣은 페이지로 시험한다.
+  - (P1) 가공(`process.py`)은 상세 읽기가 `ValueError`를 내면 "템플릿 모름"으로 두고, 돌려준 칸에 `template_unknown: true`가 있어도 그렇게 센다. board-v2 상세 읽기도 다른 엔진처럼 본문 링크 칸 `links`(`common.links`)를 돌려주고, 게시일 `posted`는 다른 엔진처럼 `date`로 돌려준다(가공은 `datetime`이 오면 날짜만 쓴다). (P1 리뷰) 상세·RSS·목록 어디서도 날짜를 모르는 글은 템플릿을 알든 모르든 시험 기간 거르기(DEC-021)를 지나간다. 가공은 이런 글을 남기고 `date_unknown`으로 세며, P7이 지시문 다듬기 묶음에서 뺀다. 본문 영역을 통째로 넣게 되면 "템플릿 모름" 글도 날짜를 모르는 일이 많아지므로(오래 고정된 2025-09~10 글일 수 있다) 이 수를 같이 본다.
 - 파일: `boardv2.py`, `syworks.py`, `kmucms.py`, `lincrise.py`, `test_boardv2.py`, `test_kmucms.py`, `test_lincrise.py`, 같이 쓰는 처리를 둘 파일(예: `backend/konnect/crawler/engines/common.py`)
 
 ### [ ] 10. board-v2 상세 D~G형 (6-1)

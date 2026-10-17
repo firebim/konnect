@@ -85,7 +85,8 @@ def _collect_board(board, fetcher, data_dir, start, now, max_pages, result):
         return
     raw, lists = data_dir / "raw" / key, data_dir / "lists" / key
     known = {p.parent.name for p in raw.glob("*/meta.json")}  # meta.json을 마지막에 쓰므로 이것이 있으면 다 받은 글이다.
-    # 시험 데이터에 받은 글도 다시 요청하지 않는다(DEC-097). 그 기간 글은 고정글이어도 시험에만 쓴다(DEC-021).
+    # 시험 데이터에 받은 글도 다시 요청하지 않는다(DEC-097). 지금도 고정된 그 기간 글은 가공이 raw/의 글로 화면에 남긴다
+    # (2026-10-17-pinned-test-period-notices-shown.md).
     known |= {p.parent.name for p in (data_dir / "test-raw" / key).glob("*/meta.json")}
     rss = {}  # board-v2 RSS의 글. 게시일은 RSS pubDate로 본다(ETL-035).
     if engine == "boardv2":
