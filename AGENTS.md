@@ -193,7 +193,7 @@
 | 화면 | 시안과 `docs/planning/시안과-다른-것.md`를 기준으로 만들고, 브라우저에서 직접 열어 확인한다(`frontend-ui-engineering`) |
 | 명세가 없거나 불분명한 새 기능 | 만들기 전에 명세부터 쓰고 사용자 확인을 받는다(`spec-driven-development`). 원하는 것이 불분명하면 한 번에 하나씩 묻는다(`interview-me`) |
 | 작업 목록 만들기 | 작업 하나가 PR 하나(100줄 안팎)가 되게 나누고, 작업마다 완료 기준을 쓴다(`planning-and-task-breakdown`) |
-| 실행 기록·실패 알림 | 명세 9절의 기록 칸을 먼저 정하고 만든다(`observability-and-instrumentation`) |
+| 실행 기록·실패 알림 | 그 모듈 명세의 기록 칸(collect는 9절)을 먼저 정하고 만든다(`observability-and-instrumentation`) |
 | 속도 문제 | 먼저 재고, 잰 숫자를 보고 고친다(`performance-optimization`) |
 | CI 설정 | `ci-cd-and-automation` |
 | 배포·서버 이사 | 점검 목록과 되돌리는 방법을 먼저 쓴다(`shipping-and-launch`). `deploy/`는 개발자가 확인한다 |
