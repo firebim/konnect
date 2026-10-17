@@ -51,8 +51,12 @@ def web_url(href, base):
         return None  # 'https:/upload/a.png'처럼 메일 모양이 아니면 브라우저처럼 같은 사이트 주소로 둔다.
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
         return None
-    # 호스트에 %xx나 %xx로 바꿀 글자(폭 없는 글자 등)가 있으면 브라우저(풀거나 지우고 연다)와 Python이 보는 호스트가 갈린다.
-    if any(c == "%" or _escape(c) != c for c in parts.netloc):
+    # 호스트에 %xx, 바꿀 글자(폭 없는 글자 등), 브라우저가 지우거나 바꿔 읽는 글자(결합 글자, 전각 영문, 。)가 있으면
+    # 브라우저와 Python이 보는 호스트가 갈린다.
+    host = parts.hostname
+    if any(c == "%" or _escape(c) != c for c in parts.netloc) or unicodedata.normalize("NFKC", host) != host:
+        return None
+    if not all(c.isalnum() or c in "-.:" for c in host):
         return None
     return "".join(map(_escape, parts.geturl()))
 

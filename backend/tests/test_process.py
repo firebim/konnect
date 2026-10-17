@@ -153,6 +153,11 @@ def test_links_drop_hosts_with_escaped_characters():
     assert body_links("https://user%40example.com/a", "https://user%EF%BC%A0example.com/a") == []
     # 호스트의 폭 없는 글자는 %xx로 바뀌어, 브라우저(글자를 지우고 연다)와 Python이 보는 호스트가 갈린다.
     assert body_links(f"https://www.kookmin.ac.kr{chr(0xAD)}/apply", f"https://{chr(0x200B)}forms.gle/abc") == []
+    # 브라우저가 지우거나 바꿔 읽는 글자(결합 글자 U+034F, 전각 영문, 마침표 。)도 같다. 글 자신이 링크로 남기도 한다.
+    assert body_links(
+        f"https://{chr(0x34F)}forms.gle/abc", "https://ｅｖｉｌ.example/a", "https://evil。example/a",
+        RISE.format("ULDCm36L0Js9").replace("rise.kookmin.ac.kr", f"rise.kookmin.ac.kr{chr(0x34F)}"),
+    ) == []
 
 
 def test_images_get_the_same_checks_as_links():
@@ -162,6 +167,7 @@ def test_images_get_the_same_checks_as_links():
             "http://user@example.com/a.png", "http:user@example.com", "/img/a.png",
             'https://x.example/a" onerror="x.png', f"https://x.example/{chr(0x202E)}gnp.exe",
             "https:/upload/b.png",  # 브라우저는 같은 사이트 주소로 연다. 메일 모양이 아니면 남긴다.
+            "", "#",  # 글 주소 자신이 된다. 이미지 수가 부풀고, 포스터 받기가 같은 글을 다시 요청하게 된다.
         ]
     )
     assert syworks._images(BeautifulSoup(html, "html.parser"), SY.format(1001)) == [
@@ -366,8 +372,9 @@ def test_post_also_in_test_data_is_kept_only_while_pinned(tmp_path, pinned):
     assert (result["test_period"], result["test_data"]) == ((0, 1) if pinned else (1, 0))
 
 
-def test_general_post_also_in_test_data_is_counted_before_its_dates_are_read(tmp_path):
-    # 날짜 칸이 깨진 시험 데이터 글번호가 '읽지 못한 원본'으로 화면에 나오지 않게 한다(DEC-021).
+def test_broken_test_data_post_fails_without_its_number(tmp_path):
+    # 날짜 칸이 깨진 시험 데이터 글번호가 '읽지 못한 원본'으로 화면에 나오지 않게 한다(DEC-021). 목록 날짜가 깨지면
+    # 끌어올린 글(지금 목록에 걸린 공지)인지 알 수 없어 조용히 빼지 않는다.
     raw(tmp_path, "www-notice-11", "2001", SY.format(2001), sy_page(posted=None), list_date="2025.09.20")
     raw(tmp_path, "www-notice-11", "2002", SY.format(2002), sy_page())
     (tmp_path / "raw/www-notice-11/2002/meta.json").write_text('{"no": "2002", ', encoding="utf-8")  # 쓰다 만 파일
@@ -380,7 +387,7 @@ def test_general_post_also_in_test_data_is_counted_before_its_dates_are_read(tmp
 
     # meta.json이 깨진 글은 고정인지 알 수 없다. 화면에 남겨야 할 글일 수 있어 실패로 알리되, 글번호는 내지 않는다.
     assert posts == [] and result["unreadable"] == []
-    assert (result["test_period"], result["test_data_failed"]) == (1, 1)
+    assert (result["test_period"], result["test_data_failed"]) == (0, 2)
 
 
 def test_test_data_post_that_cannot_be_read_is_counted_without_its_number(tmp_path):
@@ -398,13 +405,76 @@ def test_test_data_post_that_cannot_be_read_is_counted_without_its_number(tmp_pa
     assert result["notes"][1:] == []  # 목록 1쪽 원본이 없다는 메모만 남는다.
 
 
-def test_general_post_with_broken_list_date_in_test_period_is_only_counted(tmp_path):
-    # 상세 작성일이 시험 기간인 일반글. 손으로 잘못 고친 목록 날짜 때문에 글번호가 화면에 나오지 않게 한다(DEC-021).
+def test_test_period_post_with_broken_list_date_fails_without_its_number(tmp_path):
+    # 상세 작성일이 시험 기간인 일반글. 손으로 잘못 고친 목록 날짜 때문에 끌어올린 글(지금 목록에 걸린 공지)인지 알 수
+    # 없다. 조용히 빼지 않고 실패로 알리되, 글번호는 화면에 내지 않는다(DEC-021).
     raw(tmp_path, "www-notice-11", "2001", SY.format(2001), sy_page(posted="2025.09.15"), list_date="2026.10.01")
 
     [result], posts = read(tmp_path, "www-notice-11")
 
-    assert posts == [] and result["unreadable"] == [] and result["test_period"] == 1
+    assert posts == [] and result["unreadable"] == []
+    assert (result["test_period"], result["test_data_failed"]) == (0, 1)
+
+
+def test_bumped_general_post_with_broken_list_date_is_unreadable(tmp_path):
+    # 시험과 관계없는 글은 글번호를 내도 된다. 조용히 '시작일 전'으로 빼지 않고 읽지 못한 원본으로 알린다.
+    raw(tmp_path, "www-notice-11", "5001", SY.format(5001), sy_page(posted="2026.08.01"), list_date="2026.09.01")
+
+    [result], posts = read(tmp_path, "www-notice-11")
+
+    assert posts == [] and result["before_start"] == 0 and result["unreadable"] == ["5001(ValueError)"]
+
+
+@pytest.mark.parametrize(
+    "detail, meta",
+    [
+        (sy_page(posted=None), {}),  # 상세에 날짜 칸이 없다
+        (sy_page(posted="2026.10.01"), {}),  # 상세 날짜가 시작일 뒤다
+        (sy_page(posted=None), {"rss_posted": "2026-10-01T09:00:00+09:00"}),  # board-v2 모양
+    ],
+    ids=["no-detail-date", "detail-after-start", "rss-date"],
+)
+def test_bumped_post_also_in_test_data_is_kept_whatever_its_detail_date(tmp_path, detail, meta):
+    raw(tmp_path, "www-notice-11", "5002", SY.format(5002), detail, list_date="2026-10-01", **meta)
+    folder = tmp_path / "test-raw/www-notice-11/5002"
+    folder.mkdir(parents=True)
+    (folder / "meta.json").write_text(json.dumps({**GOOD, "no": "5002", "list_date": "2025-09-15"}), encoding="utf-8")
+
+    [result], posts = read(tmp_path, "www-notice-11")
+
+    assert [(p["no"], p["test_data"]) for p in posts] == [("5002", True)] and result["test_period"] == 0
+
+
+def test_bumped_post_also_in_test_data_with_unknown_template_fails_without_its_number(tmp_path):
+    raw(tmp_path, "www-notice-11", "5003", SY.format(5003), "<html></html>", list_date="2026-10-01")
+    folder = tmp_path / "test-raw/www-notice-11/5003"
+    folder.mkdir(parents=True)
+    (folder / "meta.json").write_text(json.dumps({**GOOD, "no": "5003", "list_date": "2025-09-15"}), encoding="utf-8")
+
+    [result], posts = read(tmp_path, "www-notice-11")
+
+    assert [p["test_data"] for p in posts] == [True] and result["template_unknown"] == []
+    assert (result["test_period"], result["test_data_failed"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "pinned, meta",
+    [
+        (False, {"fetched_at": None}),  # 받은 시각 칸을 지웠다
+        (True, {"list_date": "2025.09.15"}),  # 상세에 날짜가 없고 목록 날짜를 점으로 고쳤다
+        (True, {"fetched_at": "2026-10-15T25:00:00+09:00"}),  # 앞 10자는 날짜라 맞아 보인다
+    ],
+    ids=["no-fetched-at", "dotted-list-date", "bad-hour"],
+)
+def test_test_data_post_with_broken_meta_fields_fails_without_its_number(tmp_path, pinned, meta):
+    raw(tmp_path, "www-notice-11", "2001", SY.format(2001), sy_page(posted=None), pinned=pinned, **meta)
+    folder = tmp_path / "test-raw/www-notice-11/2001"
+    folder.mkdir(parents=True)
+    (folder / "meta.json").write_text(json.dumps({**GOOD, "no": "2001", "list_date": "2025-09-15"}), encoding="utf-8")
+
+    [result], posts = read(tmp_path, "www-notice-11")
+
+    assert posts == [] and result["unreadable"] == [] and result["test_data_failed"] == 1
 
 
 def test_bumped_post_also_in_test_data_is_kept_with_mark(tmp_path):
@@ -676,6 +746,7 @@ def test_run_process_returns_1_for_test_data_post_without_its_number(data, capsy
     out = capsys.readouterr().out
     assert code == 1 and log["status"] == "failed" and log["boards"][0]["test_data_failed"] == 1
     assert "www-notice-11: 시험 데이터 글 1건을 읽지 못했다" in out and "2001" not in out
+    assert "2001" not in json.dumps(log, ensure_ascii=False)  # 실행 기록(나중에 crawl_runs)에도 남지 않는다.
 
 
 def test_run_process_returns_1_for_unreadable_raw(data, capsys):

@@ -5,7 +5,7 @@
 
 import re
 from datetime import date
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, CData, NavigableString, Tag
 
@@ -110,7 +110,8 @@ def _images(body, url):
     images = {}  # 넣은 차례를 지키는 집합. 가공은 실행마다 모든 원본을 다시 읽으므로 이미지 수에 비례하게 한다.
     for img in body.select("img[src]"):
         # 링크와 같은 검사를 거친다. 메일이 든 주소는 빼고, 따옴표·방향 바꿈 글자는 %xx로 바꾼다(common.web_url).
-        if src := web_url(img["src"], url):
+        # 빈 src나 '#'은 글 주소 자신이 된다. 이미지 수가 부풀고 포스터 받기가 같은 글을 다시 요청하게 되므로 뺀다.
+        if (src := web_url(img["src"], url)) and urldefrag(src).url != url:
             images[src] = None
     return list(images)
 

@@ -74,7 +74,10 @@ def _read_board(board, data_dir, start, result):
             kind, post = _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test)
             stamp = _stamp(meta) if kind == "read" and not post["title"] else None
         except (OSError, KeyError, TypeError, ValueError) as e:  # detail.html을 못 열었거나 meta.json의 칸이 틀렸다.
-            result["unreadable"].append(f"{folder.name}({type(e).__name__})")
+            if in_test:  # 시험 데이터 글번호는 화면·기록에 내지 않고 수만 세어 실패로 알린다(DEC-021).
+                result["test_data_failed"] += 1
+            else:
+                result["unreadable"].append(f"{folder.name}({type(e).__name__})")
             continue
         result[kind] += 1
         if post is None:
@@ -118,6 +121,10 @@ def _meta_ok(meta, folder, site):
         return False
     if _folder(meta["no"]) != folder or not isinstance(meta.get("label"), str | None):
         return False
+    try:  # 받은 시각은 게시일 상한과 제목 찾기에 쓴다. 앞 10자만 맞고 시각이 틀린 값도 여기서 거른다.
+        datetime.fromisoformat(meta.get("fetched_at"))
+    except (TypeError, ValueError):
+        return False
     url, mirror = meta.get("url"), meta.get("mirror_of")
     if mirror is not None:
         return url is None and isinstance(mirror, str) and POST_NO.fullmatch(mirror) is not None
@@ -137,8 +144,8 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
     if "skipped" in meta:  # 요청하지 않는 주소라 상세가 없다.
         return "skipped", None
     pinned = meta["pinned"] if pinned_nos is None else no in pinned_nos
-    # 시험 데이터에도 있는 일반글은 날짜 칸을 읽기 전에 센다. 날짜 칸이 깨져 있어도 글번호가 화면에 나오지 않는다(DEC-021).
-    # 시험 데이터를 받은 뒤 끌어올려져 평소 수집이 받은 글은 지금 목록에 걸린 공지라 남긴다.
+    # 시험 데이터에도 있는 일반글은 상세를 읽기 전에 센다. 시험 데이터를 받은 뒤 끌어올려져 평소 수집이 받은 글은 지금 목록에
+    # 걸린 공지라 남긴다. 날짜 칸이 깨져 끌어올린 글인지 모르면 부르는 쪽이 글번호 없이 실패로 센다(DEC-021).
     if in_test and not pinned and not _listed_since(meta, start):
         return "test_period", None
     if meta.get("mirror_of"):
@@ -152,11 +159,15 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
         return "mirrors", {"key": key, "folder": folder.name, "no": no, "mirror_of": meta["mirror_of"]}
     try:
         html = (folder / "detail.html").read_bytes()
-    except OSError:
+    except OSError as error:
         # 읽지 못한 원본으로 알리면 글번호가 화면에 나온다. 시험 기간 글이면 수만 센다(DEC-021). 남길 글이었으면 실패로 센다.
-        if in_test or _in_test_period(_posted(None, meta)):
+        # 날짜 칸까지 깨져 시험 기간 글인지 모르면 글번호를 내지 않는 쪽으로 실패로 센다.
+        try:
+            if not (in_test or _in_test_period(_posted(None, meta))):
+                raise error
             return ("test_data_failed" if pinned or _listed_since(meta, start) else "test_period"), None
-        raise
+        except (KeyError, TypeError, ValueError):
+            return "test_data_failed", None
     try:
         post = parse(html, meta["url"])
         post.setdefault("template_unknown", False)
@@ -169,15 +180,21 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
         }
     posted = _posted(post["posted"], meta)
     test = in_test or _in_test_period(posted)
-    # 수집이 목록·RSS 날짜(시작일 뒤)를 보고 받은 글은 상세에 처음 작성일이 보여도 섞인 옛 글이 아니다. 지금 목록에 걸린
-    # 공지라 고정글처럼 남긴다(ETL-084). 시험 기간 글이면 test_data 표시를 붙인다.
-    kept = pinned or (posted is not None and posted < start and _listed_since(meta, start))
+    # 수집이 목록·RSS 날짜(시작일 뒤)를 보고 받은 글(끌어올린 글)은 상세에 처음 작성일이 보여도 섞인 옛 글이 아니다. 지금
+    # 목록에 걸린 공지라 고정글처럼 남긴다(ETL-084). 시험 기간 글이면 test_data 표시를 붙인다. 목록 날짜는 빼는지 정할 때만
+    # 읽는다. 손으로 잘못 고친 칸이면 시험 글은 글번호 없이 실패로 세고, 다른 글은 읽지 못한 원본으로 알린다.
+    try:
+        kept = pinned or ((test or (posted is not None and posted < start)) and _listed_since(meta, start))
+    except (KeyError, TypeError, ValueError):
+        if test:
+            return "test_data_failed", None
+        raise
     # 뺀 글은 처음 보는 템플릿이어도 알리지 않는다. 시험 기간 글번호를 보고 사람이 그 글을 열지 않게 한다(DEC-021).
     if test and not kept:
         return "test_period", None
     if posted and posted < start and not kept:
         return "before_start", None
-    label = labels.get(no) or meta["label"] or post["label"]
+    label = labels.get(no) or meta.get("label") or post["label"]
     post.update(key=key, folder=folder.name, no=no, posted=posted, pinned=pinned, test_data=test, label=label)
     return "read", post
 
@@ -272,14 +289,11 @@ def _dates(detail, meta):
 
 
 def _listed_since(meta, start):
-    """수집이 목록·RSS 날짜로 시작일 뒤 글이라 보고 받은 글인가.
+    """수집이 목록·RSS 날짜로 시작일 뒤 글이라 보고 받은 글(끌어올린 글)인가. 날짜 칸이 깨졌으면 ValueError 등을 낸다.
 
-    날짜 칸이 깨졌으면 아니라고 본다. 오류를 내면 시험 기간 글번호가 '읽지 못한 원본'으로 화면에 나온다(DEC-021).
+    모른다고 보고 빼면 지금 목록에 걸린 공지가 조용히 숨으므로, 부르는 쪽이 실패로 알린다.
     """
-    try:
-        listed = _posted(None, meta)
-    except (TypeError, ValueError):
-        return False
+    listed = _posted(None, meta)
     return listed is not None and listed >= start
 
 
