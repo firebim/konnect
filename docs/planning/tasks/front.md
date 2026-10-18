@@ -97,8 +97,12 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - (F4 리뷰) 옮기는 일은 shell이 맡긴다: `toastApiError`는 토스트 없이 `onUnauthorized`로 맡긴 함수를 부른다(base 새 판 6-1).
   - (F2 리뷰) 422 `detail`에는 보낸 값(`input`)이 들어 있어 console이나 수집 도구로 찍지 않는다.
   - (F3 리뷰) 창이 열린 동안 `#root`는 inert이므로 토스트는 `#root` 밖(body)에 그리고, 창 층(z-index 8+깊이)보다 위에 둔다. 시험: 창이 열린 채 띄운 토스트를 `role="status"`로 찾고 그 버튼을 누를 수 있다.
+  - (F4 재리뷰) 창은 `aria-modal`을 달지 않는다. 뒤 화면은 inert로 막고, 달면 창 밖(body)의 토스트를 화면 읽기(Chrome·Safari)가 숨긴다.
 - 파일: `src/components/Toast.tsx`, `src/api/errors.ts`, 시험
 - 먼저 끝나야 할 것: F2, F45
+- 남은 것:
+  - 토스트 z-index가 10으로 고정이라 창이 셋 겹치면(깊이 2) 창 층과 같아져 토스트가 창 뒤로 간다. 지금 명세에서 가장 깊은 경로는 깊이 1(account 3-11)이다(F4 재리뷰 낮음).
+  - 토스트를 띄운 자리(`returnTo`)가 그사이 닫힌 창 안이나 inert가 된 `#root` 안이면 돌려줄 수 없어, 토스트 버튼을 누르거나 토스트가 닫힐 때 초점이 body로 떨어진다. base 7-6에 초점 규칙은 없다(F4 재리뷰 낮음).
 
 ### [x] F5. 날짜 함수 (base 7절 '날짜', programs 3-5, 4-2)
 

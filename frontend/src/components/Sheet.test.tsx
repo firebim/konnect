@@ -42,7 +42,8 @@ test('열면 같은 주소에 기록을 하나 더하고, 제목을 이름으로
   await user.click(screen.getByRole('button', { name: '열기' }))
 
   const dialog = screen.getByRole('dialog', { name: '데모 창' })
-  expect(dialog.getAttribute('aria-modal')).toBe('true')
+  // 뒤 화면은 inert로 막는다. aria-modal을 달면 창 밖(body)의 토스트를 화면 읽기가 숨긴다(F4 재리뷰).
+  expect(dialog.hasAttribute('aria-modal')).toBe(false)
   expect(screen.getByRole('heading', { name: '데모 창' })).toBeTruthy()
   expect(screen.getByText('넘긴 값')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/b')
