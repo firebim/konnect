@@ -182,7 +182,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - 마감순 동순위의 '게시일 모르면 뒤'·'식별자 큰 것 먼저'와 최신순 동순위의 마감순은 명세(DIFF-282, programs 3-3)에 없이 정했는데 주석이 DIFF-282처럼 적었다(F9 리뷰 낮음).
   - `category`·`Filter.cats`가 `string`이라 base 7-2 키 여섯 밖의 값을 자료형이 막지 못하고, `homeList` 반환형이 없어 `catCounts`가 `{[k: string]: number}`다(F9 리뷰 낮음).
 
-### [ ] F10. 프로그램 카드 (programs 3-4)
+### [x] F10. 프로그램 카드 (programs 3-4)
 
 - 완료 기준(시험):
   - `verdict` 넷이 '✓ 지원 가능'(초록), '? 담당자 문의 필요'(주황, `need_info`·`check` 둘 다), '✕ 지원 불가'(빨강)와 그 아래 `reason` 한 줄이다. 지원 불가 카드만 흐리다.
