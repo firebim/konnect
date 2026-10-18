@@ -242,7 +242,7 @@ def _head(soup):
         info = head.find_next_sibling(class_="board-info")
         cells = info.select(":scope > ul > li") if info else []
         posted = _posted_in(cells, ":scope > p.board-info-name", ":scope > p.board-info-txt")
-        boxes = info.select(".board-file") if info else []
+        boxes = info.select(":scope > .board-file") if info else []  # 자손으로 고르면 겹친 칸의 링크를 칸마다 다시 훑는다.
         return clean(head.get_text()) or None, posted, boxes, head.find_next(class_="board-content-inner")
     if (head := _first_head(soup, ".board-tit.board-other")) is not None:  # F. 게시일은 ul.board-element의 첫 칸이다.
         dates = head.find_next_sibling("ul", class_="board-element")

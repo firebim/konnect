@@ -952,12 +952,17 @@ def test_detail_d_to_g_deep_unclosed_tags_are_fast(make, title):
         _e(body='</div><div class="view-head"><ul><li class="view-title">가짜</li>' + "<li><ul>" * 4000),  # D형 머리
         _f(body='</div><strong class="board-tit">가짜</strong><div class="board-info"><ul>' + "<li>" * 2000),  # E형 머리
         _d(body='</div><div class="view-thead"><p>가짜</p>' + '<ul class="view-info"><li>' * 2000),  # A형 머리
+        _f(  # E형 머리의 첨부 칸이 겹침
+            body='</div><strong class="board-tit">x</strong><div class="board-info">'
+            + f'<div class="board-file"><a href="//wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}">a</a>' * 1000
+            + '<div class="board-content-inner">b</div>'
+        ),
     ],
-    ids=["E-page-D-head", "F-page-E-head", "D-page-A-head"],
+    ids=["E-page-D-head", "F-page-E-head", "D-page-A-head", "F-page-E-nested-files"],
 )
 def test_detail_head_escaped_from_body_with_deep_cells_is_fast(page):
-    # 본문 칸을 '</div>'로 빠져나온 붙여 넣은 머리의 칸이 수천 겹이어도 게시일 칸을 빨리 찾는다. 칸마다 자손을 훑어 칸 이름을
-    # 찾으면 칸 수의 제곱으로 늘었다(E형 페이지에서 십수 초). 칸은 머리에서 정해진 깊이의 자식으로만 고른다.
+    # 본문 칸을 '</div>'로 빠져나온 붙여 넣은 머리의 칸이 수천 겹이어도 게시일·첨부 칸을 빨리 찾는다. 칸마다 자손을 훑어 칸
+    # 이름이나 첨부 링크를 찾으면 칸 수의 제곱으로 늘었다(E형 페이지에서 십수 초). 칸은 머리에서 정해진 깊이의 자식으로만 고른다.
     start = time.perf_counter()
     parse_detail(page, DETAIL_URL)
     assert time.perf_counter() - start < 2
