@@ -8,8 +8,11 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of
+from konnect.crawler.engines.common import (
+    DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of, unknown_template,
+)
 
+BODY = ".board_view > .content_wrap"  # 본문 칸
 # 글번호는 폴더 이름이 되므로 linc 숫자(앞자리 0 없이 9자리까지)와 rise 무작위 영숫자 12글자만 받는다.
 # 그 밖의 모양(NUL·CON 같은 Windows 예약 이름, 같은 글을 두 폴더로 가르는 앞자리 0)은 받지 않는다.
 POST_ID = re.compile(r"[1-9][0-9]{0,8}|[0-9A-Za-z]{12}")
@@ -65,18 +68,18 @@ def parse_detail(html, url):
 
     작성 부서·분류 칸이 없어 dept·label은 늘 None이다(작성자 칸은 늘 "관리자"라 부서가 아니다).
     첨부 칸 모양은 표본에 없어 모르므로(미확인) files는 늘 빈 목록이다.
-    게시일을 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 ValueError.
+    게시일을 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 처음 보는 템플릿으로 보고
+    common.unknown_template의 칸(template_unknown: True)을 돌려준다. linc/rise 글 주소가 아니면 ValueError.
     url이 base도 되므로 학교 도메인인지와 글 주소 모양만 본다. 목록이 돌려준 url을 넘긴다.
     """
     no, url = _post_url(url, url)
     soup = BeautifulSoup(html, "html.parser")
-    body = soup.select_one(".board_view > .content_wrap")
+    body = soup.select_one(BODY)
     # 머리 칸은 본문 앞 형제에서만 찾는다. 본문에 붙여 넣은 다른 글의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
     head = body.find_previous_sibling(class_="tit_wrap") if body else None
     title = text_of(head, ".tit") if head else None
-    # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
-    if title is None:
-        raise ValueError(f"linc/rise 상세에서 제목이나 본문을 찾지 못했다: {url}")
+    if title is None:  # 처음 보는 템플릿. 머리 칸 .tit_wrap에 작성자 칸이 있다.
+        return unknown_template(soup, no, url, BODY, ".tit_wrap")
     spans = (clean(s.get_text()) for s in head.select(".name > span"))  # 작성자, 게시일, 조회 순서
     return {
         "no": no,

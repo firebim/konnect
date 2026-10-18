@@ -600,7 +600,7 @@ def test_detail_deep_unclosed_tags_are_fast():
 
 
 def _read_or_unknown(page):
-    """처음 보는 템플릿은 지금 ValueError이고, 다음 PR부터 template_unknown 표시로 돌려준다(collect.md 9번)."""
+    """처음 보는 템플릿은 template_unknown 표시로 돌려준다(collect.md 9번). ValueError가 나도 같은 표시로 본다."""
     try:
         return parse_detail(page, DETAIL_URL)
     except ValueError:
@@ -629,6 +629,35 @@ def test_detail_head_pasted_in_e_f_g_body_is_not_read(box, pasted):
 def test_detail_unreadable_date_is_unknown(make):
     # 게시일을 못 읽어도 글은 읽는다. 가공이 RSS·목록 날짜를 쓴다.
     assert parse_detail(make(posted="어제"), DETAIL_URL)["posted"] is None
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        '<div id="view-detail-data">{}</div>',
+        '<div class="board-content-inner">{}</div>',
+        '<div class="board-contents">{}</div>',
+        '<div class="view-content">{}</div>',
+    ],
+    ids=["A~D", "E", "F", "G"],
+)
+def test_detail_unknown_template_reads_common_body_cell(cell):
+    # 처음 보는 템플릿(6-1절, collect.md 9번): A~C형 머리를 못 찾아도 멈추지 않고 공통 본문 칸(A~G형의 본문 칸)을 본문으로 둔다.
+    post = parse_detail('<div class="x">바깥</div>' + cell.format("본문 영역"), DETAIL_URL)
+    assert set(post) == {"no", "title", "posted", "dept", "label", "body", "images", "files", "links", "url", "template_unknown"}
+    assert (post["template_unknown"], post["title"], post["posted"], post["body"]) == (True, None, None, "본문 영역")
+
+
+@pytest.mark.parametrize("make, title", [(_a, "A 제목"), (_b, "B 제목"), (_c, "C 제목")])
+def test_detail_unknown_template_without_body_cell_drops_writer_name_and_phone(make, title):
+    # 공통 본문 칸도 없으면 <body>에서 header·nav·footer와 머리 칸(A형 ul.view-info, B형 작성자 행, C형 .view-info)을 뺀
+    # 부분이 본문이다. 작성자 칸의 이름·전화는 버린다(6-2절).
+    page = f'<html><body><header>학교 머리</header><nav>메뉴</nav>{make().replace('id="view-detail-data"', "")}<footer>바닥</footer></body></html>'
+    post = parse_detail(page, DETAIL_URL)
+    lines = post["body"].splitlines()
+    assert (post["template_unknown"], post["title"]) == (True, title)
+    assert "본문" in lines and not {"학교 머리", "메뉴", "바닥"} & set(lines)
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
 
 
 def test_detail_url_must_be_a_post():

@@ -8,11 +8,14 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of
+from konnect.crawler.engines.common import (
+    DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of, unknown_template,
+)
 
 # 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
 # 앞자리 0은 같은 글을 두 폴더로 가른다. 길이는 board-v2와 같은 9자리까지다(지금 cms는 7자리).
 NUMBER = re.compile(r"[1-9][0-9]{0,8}")
+BODY = "div.b-content-box"  # 본문 칸
 
 
 def parse_list(html, list_url):
@@ -53,19 +56,19 @@ def parse_detail(html, url):
     """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
 
     cms에는 작성 부서 칸이 없어 dept는 늘 None이다(작성자 칸에는 실명·"관리자"·부서명이 섞여 있다).
-    게시일·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾거나 미러 글 주소면 ValueError.
+    게시일·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 처음 보는 템플릿으로 보고
+    common.unknown_template의 칸(template_unknown: True)을 돌려준다. cms 글 주소가 아니거나 미러 글 주소면 ValueError.
     """
     no, url, pid = _post_url(url, url)
     if pid:  # 미러 글은 상세를 받지 않는다(6-4절).
         raise ValueError(f"cms 미러 글은 상세를 읽지 않는다: {url}")
     soup = BeautifulSoup(html, "html.parser")
-    body = soup.select_one("div.b-content-box")
+    body = soup.select_one(BODY)
     # 머리 칸은 본문 앞에서만 찾는다. 본문에 붙여 넣은 다른 글의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
     title_box = body.find_previous(class_="b-title-box") if body else None
     title = text_of(title_box, "span.b-title") if title_box else None
-    # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
-    if title is None:
-        raise ValueError(f"cms 상세에서 제목이나 본문을 찾지 못했다: {url}")
+    if title is None:  # 처음 보는 템플릿. 머리 칸의 작성자 칸(li.b-writer-box)에 실명이 있다.
+        return unknown_template(soup, no, url, BODY, ".b-title-box, .b-etc-box")
     etc = body.find_previous(class_="b-etc-box")
     date_box = etc.select_one("li.b-date-box") if etc else None  # 첫 날짜 칸. 뒤에 수정일 칸이 붙어도 게시일을 읽는다.
     file_box = body.find_previous(class_="b-file-box")

@@ -9,9 +9,10 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import _images, _lines, clean, links, text_of
+from konnect.crawler.engines.common import _images, _lines, clean, links, text_of, unknown_template
 
 HOST = "www.kookmin.ac.kr"
+BODY = "div.view_cont div.view_inner"  # 본문 칸
 # 글 주소: /user/kmuNews/notice/<게시판코드>/<글번호>/view.do. 글번호는 모든 하위 게시판이 같이 쓴다(ETL-030).
 # 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
 VIEW_PATH = re.compile(r"/user/kmuNews/notice/[0-9]+/([0-9]+)/view\.do")
@@ -47,17 +48,17 @@ def parse_list(html, list_url):
 def parse_detail(html, url):
     """상세 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
 
-    게시일·작성 부서·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 ValueError.
+    게시일·작성 부서·분류를 못 찾으면 None(모름)이다. 제목이나 본문을 못 찾으면 처음 보는 템플릿으로 보고
+    common.unknown_template의 칸(template_unknown: True)을 돌려준다. 본교 글 주소가 아니면 ValueError.
     """
     no, url = _post_url(url)
     soup = BeautifulSoup(html, "html.parser")
     # 머리는 첫 view_top만 본다. 본문에 붙여 넣은 다른 페이지의 머리가 게시일을 덮어쓰면 글이 옛 글로 보인다.
     head = soup.select_one("div.view_top")
     title = text_of(head, "p.view_tit") if head else None
-    body = soup.select_one("div.view_cont div.view_inner")
-    # 처음 보는 템플릿 처리(6-1절)는 작업 9번에서 붙인다.
-    if title is None or body is None:
-        raise ValueError(f"본교 상세에서 제목이나 본문을 찾지 못했다: {url}")
+    body = soup.select_one(BODY)
+    if title is None or body is None:  # 처음 보는 템플릿. 머리 칸 div.board_etc에 담당자 이름·전화가 있다.
+        return unknown_template(soup, no, url, BODY, "div.board_etc", title)
     posted = dept = None
     for span in head.select("div.board_etc > span"):
         text = clean(span.get_text())

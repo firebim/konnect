@@ -23,6 +23,33 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 SCHOOL_HOST = re.compile(r"([a-z0-9-]+\.)*kookmin\.ac\.kr")
 
 
+def unknown_template(soup, no, url, bodies, heads, title=None):
+    """처음 보는 템플릿의 글(6-1절). 엔진이 그 템플릿으로 제목이나 본문을 찾지 못하면 오류 대신 이것을 돌려준다.
+
+    본문은 엔진의 공통 본문 칸(bodies)의 첫 칸이고, 그 칸도 없으면 <body>에서 header·nav·footer와 엔진이 아는 머리
+    칸(heads)을 뺀 부분이다. 머리 칸의 담당자·작성자 이름과 전화는 본문에 넣지 않는다(6-2절). 게시일·작성 부서·분류·
+    첨부는 모름이고 가공이 RSS·목록에서 채운다(제목도 None이면). soup을 고친다.
+    """
+    body = soup.select_one(bodies)
+    if body is None:
+        body = soup.body if soup.body is not None else soup  # <body>가 없는 조각이면 페이지 전체(<head>는 뺀다)
+        for tag in body.select(f"head, header, nav, footer, {heads}"):
+            tag.decompose()
+    return {
+        "no": no,
+        "title": title,
+        "posted": None,
+        "dept": None,
+        "label": None,
+        "images": _images(body, url),
+        "body": _lines(body),
+        "files": [],
+        "links": links(body, url),
+        "url": url,
+        "template_unknown": True,
+    }
+
+
 def text_of(tag, css):
     """css로 찾은 첫 태그의 글자(clean을 거친 것). 없거나 비었으면 None."""
     found = tag.select_one(css)
