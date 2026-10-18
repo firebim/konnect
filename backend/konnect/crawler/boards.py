@@ -8,7 +8,7 @@ import yaml
 
 BOARDS_YAML = Path(__file__).with_name("boards.yaml")
 TEXT_FIELDS = ("key", "name", "site", "engine", "template", "list_url")
-FIELDS = (*TEXT_FIELDS, "enabled", "category_codes")
+FIELDS = (*TEXT_FIELDS, "enabled", "files", "category_codes")  # files: 포스터·첨부 받기 켜짐(3절, 11절)
 # 규칙이 줄 수 있는 카테고리. 화면 카테고리 6개(6-5절)에서 한국어·문화를 뺐다. 한국어·문화는 유학생에게만 보여(PLAN-111)
 # 게시판째 주면 대부분의 사용자에게서 숨으므로 AI만 준다. "화면에서 뺌"도 주지 않는다(ETL-084).
 # AI 답 검사에 쓰지 않는다(한국어·문화 답을 거부하게 된다).
@@ -51,8 +51,8 @@ def load_boards(path=BOARDS_YAML):
         # YAML은 `off`·`no`를 false로 읽으므로 글자 칸은 글자인지 본다. 앞뒤 공백도 받지 않는다.
         if not all(isinstance(b[f], str) and b[f] and b[f] == b[f].strip() for f in TEXT_FIELDS):
             raise ValueError(f"boards.yaml {name}: 빈 칸이나 앞뒤 공백이 있다")
-        if not isinstance(b["enabled"], bool):
-            raise ValueError(f"boards.yaml {name}: enabled는 true나 false여야 한다")
+        if not (isinstance(b["enabled"], bool) and isinstance(b["files"], bool)):
+            raise ValueError(f"boards.yaml {name}: enabled·files는 true나 false여야 한다")
         if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", b["key"]):
             raise ValueError(f"boards.yaml {name}: key는 영어 소문자·숫자·하이픈만 쓴다(폴더 이름이 된다)")
         codes = b["category_codes"]
