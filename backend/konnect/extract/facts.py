@@ -1,19 +1,28 @@
-"""AI 추출의 보낼 글과 답 읽기(collect 명세 6-6, 6-7절, 작업 목록 collect-process.md P6). AI를 부르지 않는다.
+"""AI 추출(collect 명세 6-6, 6-7절, 작업 목록 collect-process.md P6). 가공(`run --step process`)이 extract를 부른다.
 
 보낼 글은 가린 글(processed/)로 만든다. 답의 JSON은 칸마다 검사해, 모양이 틀리거나 빠진 칸은 "모름"이나 빈 값으로 두고
 메모(칸 이름만)를 남긴다. 추측으로 "대상 아님"을 만들지 않게(ETL-084) 읽지 못한 조건은 버리지 않고 '해석 못 함'으로 둔다.
+결과는 processed/<key>/<글 폴더>.json의 KEPT 칸에 쓴다. facts(6-7절의 키), extract(지시문 버전, 요청한 모델, 응답이 알려 준
+모델, 보낸 글의 해시, 추출한 시각, 모집 시작·마감, 메모), extract_failures(실패 횟수), unmasked(가리기가 놓친 글)다.
 """
 
+import hashlib
 import json
+import os
 import re
+import time
 from datetime import date, datetime
 from pathlib import Path
 
 from konnect.crawler.boards import RULE_CATEGORIES
 from konnect.crawler.files import _roster
-from konnect.crawler.mask import NOT_NAMES, PARTICLES, PLACEHOLDERS, SPOTS, TITLE_AFTER
+from konnect.crawler.mask import (
+    NAMES_FILE, NOT_NAMES, PARTICLES, PLACEHOLDERS, SPOTS, TITLE_AFTER, _swap_in, clean_names, mask_text, text_ok,
+)
+from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
 PROMPT = "facts-v1"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")
 CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
@@ -37,6 +46,153 @@ EMPTY_PARENS = re.compile(r"\(\W*\)")  # 자리 표시를 뺀 뒤 남은 '()', '
 
 def system():
     return (Path(__file__).parent / "prompts" / f"{PROMPT}.md").read_text(encoding="utf-8")
+
+
+def extract(data_dir, boards, posts, deadline, now):
+    """이번 실행의 글(posts, process가 읽은 것)을 가린 글(processed/)로 AI에 보내 결과를 쓰고, 실행 기록에 남길 dict를 돌려준다.
+
+    processed/를 폴더째 읽지 않는다(빠진 옛 글을 지우지 않는다). 지시문 버전, 요청한 모델(LLM.model), 보낸 글의 해시가 같은
+    글은 다시 부르지 않는다. 다만 이번 실행에서 응답이 알려 준 모델이 저장된 값과 다르면 다시 부른다(model_changed). 실패한
+    글은 횟수를 남겨 다음 실행에서 맨 뒤로 보내고, 옛 결과가 있으면 남긴다(10/18 사용자 정함). 미러 글, 제목·본문이 없는 글,
+    명단 글(2026-10-18-roster-body-not-to-ai.md), 로그인·오류 화면 원본(final_url이 있고 템플릿 모름)은 보내지 않는다(skipped).
+    deadline(time.monotonic 값)까지 새 호출을 마칠 여유(TIMEOUT)가 없으면 남은 글은 다음 실행에 넘긴다(left, 실패 아님).
+    돌려주는 dict의 failed·unmasked에는 "게시판 key 글번호"와 오류 문장만 쓰고, 시험 데이터 글(DEC-021)은 test_data_failed로
+    수만 센다. stopped는 AI 추출을 멈춘 이유(StopLLM, 설정·지시문 문제)다. LLM_API_KEY·LLM_BASE_URL이 둘 다 없으면 부르지
+    않고 note만 남긴다(10/18 사용자 정함).
+    """
+    log = {"called": 0, "reused": 0, "model_changed": 0, "skipped": 0, "left": 0, "failed": [], "unmasked": [],
+           "test_data_failed": 0, "stopped": None, "note": None}
+    if not (os.environ.get("LLM_API_KEY", "").strip() or os.environ.get("LLM_BASE_URL", "").strip()):
+        log["note"] = "LLM_API_KEY·LLM_BASE_URL이 없어 AI 추출을 건너뛰었다"
+        return log
+    data_dir = Path(data_dir)
+    names = clean_names((data_dir / "state" / NAMES_FILE).read_text(encoding="utf-8").splitlines())  # 가리기가 방금 썼다
+    prompt = system()
+    # 이름 목록에 잘못 든 낱말이 지시문에 있으면 모든 글이 Unmasked로 숨는다. 글을 보기 전에 멈춘다.
+    if not text_ok(prompt, names):
+        log["stopped"] = f"지시문에 state/{NAMES_FILE}의 낱말이나 개인정보 모양이 있다. 이름 목록에서 잘못 든 낱말을 지운다"
+        return log
+    try:
+        llm = LLM(deadline - time.monotonic(), names)
+    except ValueError as e:  # 키·주소가 틀렸거나 이름 목록에 빈칸이 든 줄이 있다. 오류 문장에 값은 없다.
+        log["stopped"] = str(e)
+        return log
+    board_names = {b["key"]: b["name"] for b in boards}
+    todo = []
+    for post in posts:
+        if "mirror_of" in post:
+            continue
+        path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        meta = data_dir / "raw" / post["key"] / post["folder"] / "meta.json"  # process가 방금 읽은 파일이다
+        if not (saved["title"] or saved["body"]) or _roster(saved["title"]) or (
+            saved["template_unknown"] and json.loads(meta.read_text(encoding="utf-8-sig")).get("final_url")
+        ):
+            if KEPT & saved.keys():
+                _write(path, _without(saved))
+            log["skipped"] += 1
+            continue
+        board, ask = board_names[post["key"]], saved["category"] is None  # 규칙이 못 정한 글만 카테고리를 묻는다
+        text, cut = user_text(saved, board, ask)
+        digest = hashlib.sha256(text.encode()).hexdigest()  # 카테고리를 묻는지도 보낸 글에 있다
+        old = saved.get("extract")
+        fresh = "facts" in saved and isinstance(old, dict) and (
+            [old.get("prompt"), old.get("model"), old.get("hash")] == [PROMPT, llm.model, digest]
+        )
+        todo.append((fresh, saved.get("extract_failures", 0), path, saved, post, board, ask, text, cut, digest))
+    todo.sort(key=lambda t: t[:2])  # 부를 글을 먼저, 그 안에서 실패한 글을 뒤로. 같으면 읽은 순서다.
+    seen = None  # 이번 실행에서 응답이 알려 준 모델
+    with llm.client:
+        for i, (fresh, failures, path, saved, post, board, ask, text, cut, digest) in enumerate(todo):
+            where = None if post["test_data"] else f"{post['key']} {post['no']}"
+            if fresh:
+                if seen is None or saved["extract"].get("reply_model") == seen:
+                    log["reused"] += 1
+                    continue
+                log["model_changed"] += 1
+            if time.monotonic() > deadline - TIMEOUT:
+                log["left"] = len(todo) - i
+                break
+            messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
+            try:
+                reply = llm.chat(messages, PROMPT)
+                got, _ = read_reply(reply.text, ask, saved, board)  # 남은 이름(AI 이름 그물)은 ③에서 쓴다
+            except Unmasked:  # 가리기가 놓친 것이라 다시 불러도 같다. 적재(P9)가 건너뛰게 표시한다.
+                _write(path, {**_without(saved), "unmasked": True})
+                _count(log, "unmasked", where, where)
+                continue
+            except StopLLM as e:  # 이 실행에서는 더 부르지 않는다. 오류 문장만 남긴다(예외 객체에 요청과 키가 있다).
+                _write(path, {**saved, "extract_failures": failures + 1})
+                log.update(stopped=str(e), left=len(todo) - i - 1)
+                break
+            except (LLMError, ValueError) as e:  # 이 글만 실패했다. ValueError는 답을 읽지 못한 것이다.
+                _write(path, {**saved, "extract_failures": failures + 1})
+                _count(log, "failed", where, f"{where}: {e}")
+                continue
+            seen = reply.model
+            log["called"] += 1
+            _write(path, {
+                **_without(saved),
+                "facts": mask_facts(got["facts"], names | clean_names(post["ocr_names"])),
+                "extract": {
+                    "prompt": PROMPT, "model": llm.model, "reply_model": reply.model, "hash": digest,
+                    "extracted_at": now().isoformat(timespec="seconds"), "apply_start": got["apply_start"],
+                    "apply_end": got["apply_end"], "notes": got["notes"] + ([f"앞 {LIMIT:,}자만 보냄"] if cut else []),
+                },
+            })
+    return log
+
+
+def _count(log, kind, where, entry):
+    if where is None:
+        log["test_data_failed"] += 1
+    else:
+        log[kind].append(entry)
+
+
+def _without(saved):
+    return {k: v for k, v in saved.items() if k not in KEPT}
+
+
+def _write(path, saved):
+    _swap_in(path, json.dumps(saved, ensure_ascii=False, indent=2))
+
+
+def carry(path, names):
+    """옛 processed/ 파일(path)의 KEPT 칸. facts의 글자 칸은 names(이름 목록이 늘었을 수 있다)로 다시 가린다. 파일이 없거나
+    모양이 틀리면 빈 dict라 다음 추출이 다시 부른다. 가리기(write_processed)가 원본에서 새로 쓸 때 부른다."""
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+        kept = {k: old[k] for k in KEPT if k in old}
+        if "facts" in kept:
+            kept["facts"] = mask_facts(kept["facts"], names)
+        return kept
+    except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):  # 반쯤 쓴 파일, 손으로 고친 파일
+        return {}
+
+
+def mask_facts(facts, names):
+    """facts의 글자 칸을 전화·이메일·주민등록번호·학번과 names(그 글의 이름 목록)로 가린 새 dict. AI가 숫자를 다시 써서 만든
+    번호 모양도 가린다. 요약·인원·요약 표·준비할 일·프로그램명은 read_reply처럼 자리 표시를 빼고, 빈 요약 표 줄과 준비할
+    일은 뺀다(6-7절). 조건 문구와 학과 이름은 원문 문구라 가리기만 한다."""
+    def line(text):
+        return _line(mask_text(text, names)) if text else text
+
+    def masked(text):
+        return mask_text(text, names) if text else text
+
+    tasks = [{**t, "text": line(t["text"])} for t in facts["tasks"]]
+    conds = [{**c, "text": masked(c["text"])} for c in facts["conds"]]
+    for c in conds:
+        if isinstance(c["value"], dict) and "majors" in c["value"]:
+            c["value"] = {"majors": [masked(m) for m in c["value"]["majors"]]}
+    return {
+        **facts,
+        **{k: line(facts[k]) for k in ("summary", "info", "program_name")},
+        "fields": [cells for cells in ([line(c) for c in row] for row in facts["fields"]) if all(cells)],
+        "tasks": [{**t, "ord": n} for n, t in enumerate((t for t in tasks if t["text"]), 1)],
+        "conds": conds,
+    }
 
 
 def user_text(post, board, ask_category):

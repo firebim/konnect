@@ -201,12 +201,15 @@ WRITERS = {
 
 
 def write_processed(data_dir, posts):
-    """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓰고, 실행 기록에 남길 수를 돌려준다.
+    """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓰고, 실행 기록에 남길 수를 돌려준다. 옛 파일에 AI
+    추출(P6)이 쓴 칸이 있으면 이어 쓴다(facts.carry).
 
     돌려주는 값은 {"names_added": 이름 목록에 새로 더한 이름 수, "posts_with_many_names": 찾은 이름이 MAX_FOUND개를 넘어
     찾은 자리만 가린 글 수}다. 실행 기록에는 이름을 쓰지 않는다. 원본 폴더가 저장소 안이거나 OneDrive면 받기와 같은
     검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록을 UTF-8로 읽지 못해도 StopCrawl이다.
     """
+    from konnect.extract.facts import carry  # facts가 이 파일을 가져오므로 위에서 가져오지 못한다
+
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
     names, added = _names(data_dir)
@@ -214,8 +217,11 @@ def write_processed(data_dir, posts):
     for post in posts:
         masked, too_many = _mask_post(post, names)
         many += too_many
+        path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
+        if "mirror_of" not in post:  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
+            masked |= carry(path, names | clean_names(post.get("ocr_names") or ()))
         text = json.dumps(masked, ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
-        _swap_in(data_dir / "processed" / post["key"] / f"{post['folder']}.json", text)
+        _swap_in(path, text)
     return {"names_added": added, "posts_with_many_names": many}
 
 

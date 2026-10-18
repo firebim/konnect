@@ -1,10 +1,18 @@
-# AI 추출(collect 명세 6-6, 6-7절, 작업 P6) 시험. llm-x를 부르지 않고 가짜 답 글자만 쓴다.
+# AI 추출(collect 명세 6-6, 6-7절, 작업 P6) 시험. llm-x를 부르지 않고 가짜 답 글자와 가짜 응답만 쓴다.
+import hashlib
 import json
+import os
+import time
+from functools import partial
 
+import httpx
 import pytest
 
+from konnect.crawler import run
 from konnect.crawler.mask import text_ok
 from konnect.extract import facts
+from konnect.extract.llm import LLM
+from test_process import NOW, SY, raw, sy_page
 
 POST = {
     "title": "[장학] 2026 가명장학금 모집", "posted": "2026-10-20", "dept": "학생지원팀", "label": "장학",
@@ -158,3 +166,277 @@ def test_non_finite_numbers_are_empty_and_task_date_must_be_a_calendar_day():
     f = read(reply)[0]["facts"]
     assert [c["value"] for c in f["conds"]] == ["모름", "모름"]
     assert f["tasks"] == [{"ord": 1, "date": None, "text": "제출"}]
+
+
+# 가공에 잇기(②). run --step process를 돌리고 가짜 llm-x(httpx.MockTransport)만 부른다.
+REPLY = {
+    "apply_start": None, "apply_end": "2026-10-28", "summary": "가짜 장학금 신청 안내", "info": None, "fields": [],
+    "tasks": [], "conds": [], "nationality": "any", "notice_type": "모집", "program_name": None,
+    "not_for_students": False, "category": "장학", "names": [],
+}
+OCR_NONE = {"read": 0, "empty": 0, "failed": 0, "given_up": 0, "left": 0, "notes": [], "error": None}
+
+
+class Gateway:
+    """가짜 llm-x. replies(답 dict·글자, 또는 httpx.Response)를 차례로 돌려주고, 다 쓰면 REPLY다. sent: 받은 user 글."""
+
+    def __init__(self):
+        self.replies, self.model, self.sent = [], None, []
+
+    def __call__(self, request):
+        self.sent.append(json.loads(request.content)["messages"][1]["content"])
+        r = self.replies.pop(0) if self.replies else REPLY
+        if isinstance(r, httpx.Response):
+            return r
+        event = {"type": "token", "text": r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)}
+        if self.model:
+            event["model"] = self.model
+        return httpx.Response(200, text=f"data: {json.dumps(event, ensure_ascii=False)}\n\ndata: [DONE]\n\n")
+
+
+@pytest.fixture
+def data(tmp_path, monkeypatch):
+    monkeypatch.setenv("KONNECT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.example/api")
+    monkeypatch.setenv("LLM_API_KEY", "test-key-123")
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state/start-date.txt").write_text("2026-08-17\n", encoding="utf-8")
+    return tmp_path
+
+
+@pytest.fixture
+def gateway(monkeypatch):
+    gw = Gateway()
+    monkeypatch.setattr(facts, "LLM", partial(LLM, transport=httpx.MockTransport(gw)))
+    return gw
+
+
+def notice(data, no, body="신청 기간 10. 28.까지", title="가짜 장학금 모집", posted="2026.10.02", **meta):
+    raw(data, "www-notice-11", no, SY.format(no), sy_page(title=title, body=body, posted=posted), **meta)
+
+
+def edit(data, no, body):
+    (data / f"raw/www-notice-11/{no}/detail.html").write_text(sy_page(body=body), encoding="utf-8")
+
+
+def saved(data, no):
+    return json.loads((data / f"processed/www-notice-11/{no}.json").read_text(encoding="utf-8"))
+
+
+def start(data):
+    """run --step process를 돌린다. (돌려준 값, 실행 기록)"""
+    code = run.main(["--step", "process", "--boards", "www-notice-11"], now=lambda: NOW)
+    [log] = (data / "logs").glob("*.json")  # 시작 시각이 같아 실행마다 같은 파일에 쓴다
+    return code, json.loads(log.read_text(encoding="utf-8"))
+
+
+def test_local_llm_keys_are_not_used_by_tests():
+    # conftest가 지운다. --env-file로 돌려도 가공 시험이 진짜 llm-x를 부르지 않는다(test_vlm.py만 뺀다).
+    assert not {"LLM_BASE_URL", "LLM_API_KEY", "LLM_THINKING"} & set(os.environ)
+
+
+def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
+    notice(data, "1001", body="신청 10. 28.까지<br>문의 02-000-0000")
+
+    code, log = start(data)
+
+    [sent] = gateway.sent
+    assert code == 0 and "[전화]" in sent and "02-000-0000" not in sent  # processed/의 가린 글을 보낸다
+    assert "카테고리 정하기: 예" in sent  # 규칙이 카테고리를 못 정한 글
+    got = saved(data, "1001")
+    assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and got["facts"]["category"] == "장학"
+    assert got["extract"] == {
+        "prompt": "facts-v1", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
+        "apply_start": None, "apply_end": "2026-10-28", "notes": [],
+    }
+    assert log["facts"]["called"] == 1 and "names" not in got["facts"]
+
+
+def test_same_text_is_not_sent_again_and_facts_stay(data, gateway):
+    notice(data, "1001")
+    start(data)
+
+    code, log = start(data)
+
+    assert code == 0 and len(gateway.sent) == 1 and log["facts"]["reused"] == 1
+    assert saved(data, "1001")["facts"]["summary"] == "가짜 장학금 신청 안내"  # 원본에서 새로 쓸 때 이어 쓴다
+
+
+@pytest.mark.parametrize("change", ["body", "thinking"])
+def test_changed_text_or_model_is_sent_again(data, gateway, monkeypatch, change):
+    notice(data, "1001")
+    start(data)
+    if change == "body":
+        edit(data, "1001", "마감 연장")
+    else:
+        monkeypatch.setenv("LLM_THINKING", "1")  # 요청하는 모델이 바뀐다(+thinking)
+
+    start(data)
+
+    assert len(gateway.sent) == 2
+
+
+def test_posts_from_an_older_reply_model_are_sent_again(data, gateway):
+    notice(data, "1001")
+    notice(data, "1002")
+    gateway.model = "qwen3-27b"
+    start(data)
+    edit(data, "1002", "바뀐 본문")
+    gateway.model = "qwen3-32b"  # 운영자가 모델을 바꿨다
+
+    _, log = start(data)
+
+    assert len(gateway.sent) == 4 and log["facts"]["model_changed"] == 1
+    assert saved(data, "1001")["extract"]["reply_model"] == "llm-x qwen3-32b"
+
+
+def test_failed_post_keeps_old_facts_and_goes_last(data, gateway):
+    notice(data, "1001")
+    notice(data, "1002")
+    start(data)
+    edit(data, "1001", "1001 바뀐 본문")
+    edit(data, "1002", "1002 바뀐 본문")
+    gateway.replies = [httpx.Response(400)]
+
+    code, log = start(data)
+
+    got = saved(data, "1001")
+    assert code == 1 and log["status"] == "failed" and log["facts"]["failed"] == ["www-notice-11 1001: 400"]
+    assert got["extract_failures"] == 1 and got["facts"]["summary"] == "가짜 장학금 신청 안내"  # 10/18 사용자 정함
+    edit(data, "1002", "1002 또 바뀐 본문")
+    start(data)
+    assert "1002 또 바뀐 본문" in gateway.sent[-2] and "1001 바뀐 본문" in gateway.sent[-1]  # 실패한 글은 맨 뒤로
+    assert "extract_failures" not in saved(data, "1001")
+
+
+def test_reply_without_json_is_a_failure_and_leaves_facts_empty(data, gateway):
+    notice(data, "1001")
+    gateway.replies = ["모르겠다"]
+
+    code, log = start(data)
+
+    assert code == 1 and "facts" not in saved(data, "1001")
+    assert log["facts"]["failed"] == ["www-notice-11 1001: 답에서 JSON 객체를 읽지 못함"]
+
+
+def test_gateway_stop_leaves_the_rest_for_the_next_run(data, gateway):
+    notice(data, "1001")
+    notice(data, "1002")
+    gateway.replies = [httpx.Response(429)]
+
+    code, log = start(data)
+
+    assert code == 1 and log["status"] == "stopped" and "429" in log["reason"]
+    assert len(gateway.sent) == 1 and log["facts"]["left"] == 1 and saved(data, "1001")["extract_failures"] == 1
+
+
+def test_posts_left_for_time_are_not_a_failure(data, gateway, monkeypatch):
+    monkeypatch.setattr(run, "PROCESS_SECONDS", 30)  # 새 호출을 시작할 여유가 없다
+    notice(data, "1001")
+
+    code, log = start(data)
+
+    assert code == 0 and gateway.sent == [] and log["facts"]["left"] == 1  # 10/18 사용자 정함
+
+
+def test_poster_reading_gets_at_most_30_minutes(data, gateway, monkeypatch):
+    seconds = []
+
+    def read_posters(data_dir, posts, deadline):
+        seconds.append(deadline - time.monotonic())
+        return OCR_NONE, []
+
+    monkeypatch.setattr(run, "read_posters", read_posters)
+    notice(data, "1001")
+
+    start(data)
+
+    assert seconds[0] <= 30 * 60 and len(gateway.sent) == 1  # 남은 시간은 AI 추출이 쓴다(10/18 사용자 정함)
+
+
+def test_text_p2_missed_is_not_sent_and_is_marked(data, gateway):
+    notice(data, "1001", body="문의 02<br>000<br>0000")  # 줄로 나뉜 번호는 P2가 놓치고 보내기 직전 검사가 막는다
+
+    code, log = start(data)
+
+    got = saved(data, "1001")
+    assert code == 1 and gateway.sent == [] and got["unmasked"] is True and "facts" not in got
+    assert log["facts"]["unmasked"] == ["www-notice-11 1001"]
+
+
+def test_roster_empty_and_login_pages_are_not_sent(data, gateway):
+    notice(data, "1001", title="가짜 장학 합격자 발표")  # 명단 글
+    raw(data, "www-notice-11", "1002", SY.format(1002), "<html></html>")  # 제목·본문이 없는 글
+    raw(data, "www-notice-11", "1003", SY.format(1003), "<html><form>로그인</form></html>", final_url="https://x/login")
+
+    _, log = start(data)
+
+    assert gateway.sent == [] and log["facts"]["skipped"] == 3 and log["facts"]["failed"] == []
+    assert all("facts" not in saved(data, no) for no in ("1001", "1002", "1003"))
+
+
+def test_facts_text_is_masked_when_saved_and_again_when_names_grow(data, gateway):
+    notice(data, "1001")
+    gateway.replies = [{**REPLY, "summary": "가짜 특강 이가명 안내", "info": "문의 02-000-0000",
+                        "fields": [["연락처", "user@example.com"], ["대상", "재학생"]]}]
+    start(data)
+    got = saved(data, "1001")["facts"]
+    # AI가 다시 쓴 연락처도 가리고 자리 표시는 뺀다. 연락처만 남은 줄은 뺀다.
+    assert got["info"] == "문의" and got["fields"] == [["대상", "재학생"]] and got["summary"] == "가짜 특강 이가명 안내"
+    (data / "state/names.txt").write_text("이가명\n", encoding="utf-8")  # 다음 실행 전에 이름 목록이 늘었다
+
+    start(data)
+
+    assert len(gateway.sent) == 1 and saved(data, "1001")["facts"]["summary"] == "가짜 특강 안내"
+
+
+def test_without_llm_settings_extraction_is_skipped_and_facts_stay(data, gateway, monkeypatch):
+    notice(data, "1001")
+    start(data)
+    monkeypatch.delenv("LLM_BASE_URL")
+    monkeypatch.delenv("LLM_API_KEY")
+
+    code, log = start(data)
+
+    assert code == 0 and log["facts"]["note"] and saved(data, "1001")["facts"]  # 10/18 사용자 정함
+
+
+def test_half_set_llm_settings_stop_extraction(data, gateway, monkeypatch):
+    monkeypatch.delenv("LLM_BASE_URL")
+    notice(data, "1001")
+
+    code, log = start(data)
+
+    assert code == 1 and log["status"] == "stopped" and "LLM_BASE_URL" in log["reason"] and gateway.sent == []
+
+
+def test_prompt_word_in_the_name_list_stops_before_any_post(data, gateway):
+    notice(data, "1001")
+    (data / "state/names.txt").write_text("서비스\n", encoding="utf-8")  # 이름 목록에 잘못 든 낱말이 지시문에 있다
+
+    code, log = start(data)
+
+    assert code == 1 and log["status"] == "stopped" and "지시문" in log["reason"] and gateway.sent == []
+
+
+def test_test_data_post_failure_is_counted_without_its_number(data, gateway):
+    notice(data, "1001", posted="2025.09.15", pinned=True)  # 지금도 고정인 시험 기간 글(화면에 남는다)
+    gateway.replies = [httpx.Response(400)]
+
+    code, log = start(data)
+
+    assert code == 1 and log["facts"]["failed"] == [] and log["facts"]["test_data_failed"] == 1
+    assert "1001" not in json.dumps(log["facts"])  # 시험 글번호는 기록에 내지 않는다(DEC-021)
+
+
+@pytest.mark.parametrize("old", ["{", '{"facts": "x", "extract": {}}'])
+def test_broken_old_processed_file_is_written_again(data, gateway, old):
+    notice(data, "1001")
+    path = data / "processed/www-notice-11/1001.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(old, encoding="utf-8")
+
+    code, _ = start(data)
+
+    assert code == 0 and saved(data, "1001")["facts"]["summary"] == "가짜 장학금 신청 안내"
