@@ -15,7 +15,7 @@ from konnect.crawler.collect import _folder
 from konnect.crawler.engines import boardv2, kmucms, syworks
 from konnect.crawler.engines.common import links
 from konnect.crawler.fetch import KST
-from konnect.crawler.process import process
+from konnect.crawler.process import _info_location, process
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BOARDS = {b["key"]: b for b in load_boards()}
@@ -770,6 +770,18 @@ def test_run_process_reads_without_requests(data, capsys):
     lock, _ = run._lock(data / "state/run.lock")  # 수집과 같은 잠금을 쓰고, 끝나면 풀린다.
     assert lock
     lock.close()
+
+
+def test_run_process_keeps_info_location_from_the_body_before_masking(data):
+    # 정보 위치는 processed/까지 남고, 가리기 전 본문으로 정한다(1단계 분석과 같은 기준). 가리면 전화 11자가 [전화] 4자가
+    # 되어 공백을 뺀 본문이 63자에서 56자로 SHORT 아래가 된다.
+    raw(data, "www-notice-11", "1001", SY.format(1001), sy_page(body="가" * 50 + " 문의 02-000-0000<img src='/a.png'>"))
+
+    code, _ = start()
+
+    saved = json.loads((data / "processed/www-notice-11/1001.json").read_text(encoding="utf-8"))
+    assert code == 0 and "[전화]" in saved["body"] and saved["info_location"] == "본문"
+    assert _info_location(saved, "syworks") == "이미지만"  # 가린 본문으로 정했다면 달라진다.
 
 
 def test_run_process_needs_no_contact(data, monkeypatch):
