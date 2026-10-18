@@ -121,7 +121,9 @@ def download_images(boards, fetcher, data_dir):
                     meta = json.loads(path.read_text(encoding="utf-8-sig"))
                     post = parse((path.parent / "detail.html").read_bytes(), meta["url"])
                 except (OSError, ValueError, KeyError, TypeError, RecursionError):  # RecursionError: 깊게 겹친 JSON
-                    continue  # 상세가 없는 글(skipped, cms 미러)이나 처음 보는 템플릿. 알리는 일은 가공(P1)이 한다.
+                    continue  # 상세가 없는 글(skipped, cms 미러)이나 글 주소가 아닌 원본.
+                if post.get("template_unknown"):
+                    continue  # 처음 보는 템플릿은 본문 영역이 페이지 전체일 수 있어 이미지를 받지 않는다. 알리는 일은 가공(P1)이 한다.
                 entries = _files_list(meta)
                 if entries is None:  # 사람이 고친 meta.json 하나 때문에 실행 전체가 멈추지 않게 그 글만 건너뛴다.
                     result["notes"].append(

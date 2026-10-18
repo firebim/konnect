@@ -13,10 +13,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, links, text_of, web_url
-
-# 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번의 다음 PR에서 한다.
-from konnect.crawler.engines.syworks import _images, _lines
+from konnect.crawler.engines.common import _images, _lines, clean, links, text_of, unknown_template, web_url
 from konnect.crawler.fetch import KST
 
 # 글번호는 폴더 이름이 되므로 0-9만 받는다. 앞자리 0도 받지 않는다(같은 글이 폴더 둘이 된다).
@@ -31,6 +28,16 @@ XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
 # 다른 글의 머리는 진짜 머리로 보지 않는다. 게시일을 덮어쓰면 글이 옛 글로 보인다. G는 '.view-body .view-content'지만 조상을
 # 두 겹 거슬러 보지 않으려고 '.view-content'만 본다(10/18 원본 A~C형 머리 655건 중 이 칸들 안에 있는 것은 0건).
 BODIES = "#view-detail-data, .board-content-inner, .board-contents, .view-content"
+# 처음 보는 템플릿의 본문에서 뺄 머리 칸(2-2절). 작성자 칸에 실명이 있다: A형 ul.view-info, C형 .view-info와 라벨 칸
+# .view-title > span(이름과 가를 수 없다), D·G형 .view-head, E형 .board-info, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 다른 표의 '작성자' 행(칸 이름이 th 안 한 겹에 있으면
+# 바로 뒤 값 칸). 첨부 칸(A .file-area, E .board-file, G .view-file)도 뺀다. 칸 이름은 th 자신이나 그 안 한 겹의 글자만 보고
+# (-own) B형 행은 자식 결합자로 고른다. th 안 글자 전체를 보거나 조상을 거슬러 보면 닫히지 않은 칸이 수천 겹인 글에서 시간이
+# 제곱으로 는다. soupsieve는 :has() 안에 결합자 둘(> th > …)을 받지 않아 th 안 한 겹은 값 칸(+ td)으로 고른다.
+HEADS = (
+    ".view-info, .view-title > span, .view-head, .board-info, .file-area, .board-file, .view-file, "
+    "table.article-info-type > :is(thead, tbody) > tr:has(> th), table.article-info-type > tr:has(> th), "
+    'tr:has(> th:-soup-contains-own("작성자")), th:has(> :-soup-contains-own("작성자")) + td'
+)
 # 상세 B형 머리 표의 행(경상대·cieek은 thead 안). 머리 표가 본문을 감싸므로 본문 안 표의 행은 보지 않는다.
 B_ROWS = ":is(:scope > thead > tr, :scope > tbody > tr, :scope > tr)"
 FILE_SIZE = re.compile(r"\s*\([0-9.,]+\s*[KMG]?B\)$")  # 첨부 링크 글자 끝의 '(262.5 KB)'
@@ -168,14 +175,15 @@ def parse_detail(html, url):
     작성자 칸에는 실명과 부서명이 섞여 있어(2-2절) 읽지 않고, dept는 cms처럼 늘 None이다(적재가 게시판 이름으로 채운다,
     collect-process.md P9). 분류 라벨 칸(B형 '구분', C형 .view-title > span)도 값이 한글 2~4자라 이름과 가를 수 없어
     읽지 않고 label은 늘 None이다(10/18 원본에서 모양을 셈, fixture B형에서는 가명 처리로 이름이 됐다). 분류 라벨은 가공이
-    목록 1쪽 → meta.json에서 채운다. 게시일을 못 찾으면 None(모름)이다. A~C형 머리나 제목·본문을 못 찾으면 ValueError다
-    (D~G형은 작업 10번, 처음 보는 템플릿 처리는 9번의 다음 PR).
+    목록 1쪽 → meta.json에서 채운다. 게시일을 못 찾으면 None(모름)이다. A~C형 머리나 제목·본문을 못 찾으면 처음 보는
+    템플릿으로 보고 common.unknown_template의 칸(template_unknown: True)을 돌려준다(D~G형도 작업 10번 전까지 그렇다).
+    글 주소가 아니면 ValueError다.
     """
     no, url = _post_url(url, url)
     soup = BeautifulSoup(html, "html.parser")
     title, posted, files, body = _head(soup)
     if title is None or body is None:
-        raise ValueError(f"board-v2 상세에서 A~C형 머리의 제목이나 본문을 찾지 못했다: {url}")
+        return unknown_template(soup, no, url, BODIES, HEADS, title)
     try:
         posted = _date(posted, url)
     except ValueError:  # 다른 모양이면 모름이다. 가공이 RSS·목록 날짜를 쓴다.
