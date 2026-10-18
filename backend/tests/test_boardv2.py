@@ -1,11 +1,14 @@
 # board-v2 RSS·목록 L1~L7형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+import gc
 import time
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.boardv2 import parse_detail, parse_list, parse_rss
+from konnect.crawler.engines.boardv2 import BODIES, HEADS, parse_detail, parse_list, parse_rss
+from konnect.crawler.engines.common import unknown_template
 from konnect.crawler.fetch import KST
 
 FIXTURES = Path(__file__).parent / "fixtures" / "board-v2"
@@ -719,20 +722,48 @@ def test_detail_unknown_template_nested_heads():
     assert (post["template_unknown"], post["body"]) == (True, "본문") and "홍길동" not in str(post)
 
 
-def test_detail_unknown_template_alternating_heads_are_fast():
-    # 지울 칸과 남길 칸이 번갈아 수만 개 놓여도 빨리 읽는다. 칸을 통째로 떼어 내면(decompose) 칸마다 부모의 자식 목록을
-    # 처음부터 훑어 시간이 칸 수의 제곱으로 늘었다(20000쌍에 한 쪽 6초쯤). 본문 칸 갈래와 <body> 갈래를 다 본다.
-    n = 20000
-    pages = [
-        "<html><body><table><tr>" + f"<th><span>작성자</span></th><td>{WRITER}</td>" * n + "</tr></table></body></html>",
-        "<html><body><div id='view-detail-data'>" + f"<div class='view-info'>{WRITER}</div><p>본문</p>" * n + "</div></body></html>",
-        "<html><body>" + "<nav>메뉴</nav><p>본문</p>" * n + "</body></html>",
-    ]
-    start = time.perf_counter()
-    for page in pages:
-        post = parse_detail(page, DETAIL_URL)
-        assert post["template_unknown"] is True and "홍길동" not in post["body"] and "메뉴" not in post["body"]
-    assert time.perf_counter() - start < 8
+def test_detail_unknown_template_drops_head_tag_attributes():
+    # 머리 칸이 a·img 자신이면 속을 비워도 주소(이름이 든 파일 이름)가 links·images에 남는다. 속성도 지운다.
+    page = (
+        "<html><body><a class='view-file' href='https://example.com/files/홍길동.pdf'>첨부</a>"
+        "<img class='view-info' src='https://example.com/img/홍길동.png'><p>본문</p></body></html>"
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["body"], post["links"], post["images"]) == ("본문", [], []) and "홍길동" not in str(post)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda n: "<html><body><table><tr>" + f"<th><span>작성자</span></th><td>{WRITER}</td>" * n + "</tr></table></body></html>",
+        lambda n: "<html><body><div id='view-detail-data'>" + f"<div class='view-info'>{WRITER}</div><p>본문</p>" * n + "</div></body></html>",
+        lambda n: "<html><body>" + "<nav>메뉴</nav><p>본문</p>" * n + "</body></html>",
+        lambda n: "<html><body>" + f"<div class='view-info'>{WRITER}" * n + "</body></html>",  # 닫지 않아 겹친 칸
+        lambda n: "<html><body>" + f"<header>{WRITER}" * n + "</body></html>",
+        lambda n: "<html><body>" + f"<nav><a href='/x'>{WRITER}</a>" * n + "</body></html>",
+    ],
+    ids=["th-td-pairs", "body-cell-alternating", "nav-alternating", "view-info-nested", "header-nested", "nav-a-nested"],
+)
+def test_unknown_template_empties_heads_in_linear_time(make):
+    # 지울 칸과 남길 칸이 번갈아 수만 개이거나 머리 칸이 수만 겹이어도 비우는 시간이 칸 수에 비례한다. 칸을 떼어 내거나
+    # (decompose) 바깥 칸부터 비우면 칸 수의 제곱으로 늘었다(4만에 수십 초). 기계 속도와 관계없게, 미리 읽어 둔 soup으로
+    # unknown_template만 재고 n과 4n의 시간 비율을 본다(선형이면 4쯤, 제곱이면 10~16). 잴 때는 쓰레기 수거를 멈춘다(큰 soup을
+    # 훑는 수거가 짧은 잼에 끼면 비율이 흔들린다).
+    def took(n):
+        soup = BeautifulSoup(make(n), "html.parser")
+        gc.collect()
+        gc.disable()
+        try:
+            start = time.perf_counter()
+            post = unknown_template(soup, "7", DETAIL_URL, BODIES, HEADS)
+            spent = time.perf_counter() - start
+        finally:
+            gc.enable()
+        assert "홍길동" not in post["body"] and "메뉴" not in post["body"] and post["links"] == []
+        return spent
+
+    took(100)  # 선택자 준비 시간을 빼고 잰다.
+    assert took(10000) < 8 * took(2500)
 
 
 def test_detail_url_must_be_a_post():

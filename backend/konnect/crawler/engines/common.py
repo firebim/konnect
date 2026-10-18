@@ -35,11 +35,13 @@ def unknown_template(soup, no, url, bodies, heads, title=None):
     if body is None:
         body = soup.body if soup.body is not None else soup  # <body>가 없는 조각이면 페이지 전체(<head>는 뺀다)
         drop = f"head, header, nav, footer, {heads}"
-    for tag in body.select(drop):
-        # 칸은 남기고 속만 끝에서부터 뗀다. 칸을 떼어 내면(decompose) 부모의 자식 목록을 처음부터 훑어 지울 칸과 남길 칸이
-        # 번갈아 수만 개 놓인 글에서, 속을 앞에서부터 떼면(clear) 자식이 수만 개인 칸에서 시간이 제곱으로 는다.
+    # 칸은 남기고 속만 끝에서부터 떼며, 겹친 칸은 안쪽부터 비운다. 칸을 떼어 내면(decompose) 지울 칸과 남길 칸이 번갈아 수만
+    # 개인 글에서, 속을 앞에서부터 떼면(clear) 자식이 수만 개인 칸에서, 바깥 칸부터 비우면 수만 겹인 칸에서 시간이 제곱으로 는다.
+    for tag in reversed(body.select(drop)):
         while tag.contents:
+            # _self_index는 bs4 내부 인자다(4.15.0 docstring에 성능용으로 적혀 있다). bs4를 올리면 이 줄과 속도 시험을 확인한다.
             tag.contents[-1].extract(_self_index=len(tag.contents) - 1)
+        tag.attrs.clear()  # 칸이 a·img 자신이면 주소(이름이 든 파일 이름)가 남는다.
     return {
         "no": no,
         "title": title,
