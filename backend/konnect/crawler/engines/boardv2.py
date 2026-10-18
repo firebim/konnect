@@ -26,7 +26,8 @@ XML_BAD_BYTES = bytes([*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20)])
 XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
 # 상세 본문 칸(A~D #view-detail-data, E .board-content-inner, F .board-contents, G .view-content, 2-2절). 이 안에 붙여 넣은
 # 다른 글의 머리는 진짜 머리로 보지 않는다. 게시일을 덮어쓰면 글이 옛 글로 보인다. G는 '.view-body .view-content'지만 조상을
-# 두 겹 거슬러 보지 않으려고 '.view-content'만 본다(10/18 원본 A~C형 머리 655건 중 이 칸들 안에 있는 것은 0건).
+# 두 겹 거슬러 보지 않으려고 '.view-content'만 본다(10/18 원본 A~C형 머리 655건, D~F형 81건의 머리 81개 중 이 칸들 안에
+# 있는 것은 0건).
 BODIES = "#view-detail-data, .board-content-inner, .board-contents, .view-content"
 # 처음 보는 템플릿의 본문에서 뺄 머리 칸(2-2절). 작성자 칸에 실명이 있다: A형 ul.view-info, C형 .view-info와 라벨 칸
 # .view-title > span(이름과 가를 수 없다), D·G형 .view-head, E형 .board-info, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 다른 표의 '작성자' 행(칸 이름이 th 안 한 겹에 있으면
@@ -216,7 +217,7 @@ def _head(soup):
         title = text_of(head, f"{B_ROWS} > td.view-title")
         return title, _cell(head, "작성일"), boxes, head.select_one("#view-detail-data")
     if (head := _first_head(soup, ".view-thead")) is not None:  # A
-        posted = _posted_in(head.select("ul.view-info > li"), "strong", "span")
+        posted = _posted_in(head.select(":scope > ul.view-info > li"), ":scope > strong", ":scope > span")
         body = head.find_next(id="view-detail-data")
         boxes = [box] if body and (box := body.find_next_sibling(class_="file-area")) else []
         return text_of(head, ":scope > p"), posted, boxes, body
@@ -227,7 +228,7 @@ def _head(soup):
         return text_of(head, ".view-title > strong"), posted, [], head.find_next(id="view-detail-data")
     if (head := _first_head(soup, ".view-head")) is not None:
         if (title := text_of(head, "li.view-title")) is not None:  # D
-            posted = _posted_in(head.select("li > ul > li"), "strong", "span")
+            posted = _posted_in(head.select(":scope > ul > li > ul > li"), ":scope > strong", ":scope > span")
             body = head.find_next(id="view-detail-data")
             boxes = [box] if body and (box := body.find_next_sibling(class_="file-area-all")) else []
             return title, posted, boxes, body
@@ -236,7 +237,8 @@ def _head(soup):
             return title, text_of(head, "ul.ect > li"), boxes, head.find_next(class_="view-content")
     if (head := _first_head(soup, "strong.board-tit")) is not None:  # E. 머리 .board-info는 제목 뒤의 형제다.
         info = head.find_next_sibling(class_="board-info")
-        posted = _posted_in(info.select("li"), "p.board-info-name", "p.board-info-txt") if info else None
+        cells = info.select(":scope > ul > li") if info else []
+        posted = _posted_in(cells, ":scope > p.board-info-name", ":scope > p.board-info-txt")
         boxes = info.select(".board-file") if info else []
         return clean(head.get_text()) or None, posted, boxes, head.find_next(class_="board-content-inner")
     if (head := _first_head(soup, ".board-tit.board-other")) is not None:  # F. 게시일은 ul.board-element의 첫 칸이다.
@@ -248,7 +250,11 @@ def _head(soup):
 
 
 def _posted_in(items, name, value):
-    """머리 칸들(items) 중 칸 이름(name)이 '작성일'인 칸의 값(value) 글자. 없으면 None."""
+    """머리 칸들(items) 중 칸 이름(name)이 '작성일'인 칸의 값(value) 글자. 없으면 None.
+
+    칸·칸 이름·값은 정해진 깊이의 자식(:scope >)으로 고른다. 자손으로 고르면 본문을 빠져나온 붙여 넣은 머리의 칸이 수천 겹인
+    글에서 칸마다 자손을 훑어 시간이 제곱으로 는다.
+    """
     return next((text_of(li, value) for li in items if text_of(li, name) == "작성일"), None)
 
 

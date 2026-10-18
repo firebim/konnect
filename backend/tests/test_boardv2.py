@@ -925,15 +925,32 @@ def test_detail_d_to_g_head_pasted_in_body_is_not_read(make, title):
     assert "template_unknown" not in post
 
 
-def test_detail_d_to_g_deep_unclosed_tags_are_fast():
+@pytest.mark.parametrize("make, title", D_TO_G)
+def test_detail_d_to_g_deep_unclosed_tags_are_fast(make, title):
     # test_detail_deep_unclosed_tags_are_fast와 같은 방식. 본문에 붙여 넣은 D·G형 머리(.view-head)가 수천 겹이어도 빨리 읽는다.
     deep = '<a href="https://example.com/p">가' * 3000
     nested = '<div class="view-head"><ul><li class="view-title">' * 2000
     start = time.perf_counter()
-    for make, title in D_TO_G:
-        assert parse_detail(make(body=deep), DETAIL_URL)["links"] == ["https://example.com/p"]
-        assert parse_detail(make(files=deep), DETAIL_URL)["files"] == []
-        assert parse_detail(make(body=nested), DETAIL_URL)["title"] == title
+    assert parse_detail(make(body=deep), DETAIL_URL)["links"] == ["https://example.com/p"]
+    assert parse_detail(make(files=deep), DETAIL_URL)["files"] == []
+    assert parse_detail(make(body=nested), DETAIL_URL)["title"] == title
+    assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _e(body='</div><div class="view-head"><ul><li class="view-title">가짜</li>' + "<li><ul>" * 4000),  # D형 머리
+        _f(body='</div><strong class="board-tit">가짜</strong><div class="board-info"><ul>' + "<li>" * 2000),  # E형 머리
+        _d(body='</div><div class="view-thead"><p>가짜</p>' + '<ul class="view-info"><li>' * 2000),  # A형 머리
+    ],
+    ids=["E-page-D-head", "F-page-E-head", "D-page-A-head"],
+)
+def test_detail_head_escaped_from_body_with_deep_cells_is_fast(page):
+    # 본문 칸을 '</div>'로 빠져나온 붙여 넣은 머리의 칸이 수천 겹이어도 게시일 칸을 빨리 찾는다. 칸마다 자손을 훑어 칸 이름을
+    # 찾으면 칸 수의 제곱으로 늘었다(E형 페이지에서 십수 초). 칸은 머리에서 정해진 깊이의 자식으로만 고른다.
+    start = time.perf_counter()
+    parse_detail(page, DETAIL_URL)
     assert time.perf_counter() - start < 2
 
 
