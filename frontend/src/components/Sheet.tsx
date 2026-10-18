@@ -179,6 +179,7 @@ export function Sheet({ name, title, variant, locked, onClose, children }: Sheet
   if (!open) return null
   // 창마다 층 하나. 쌓인 순서대로 겹치고, 창 안의 클릭은 창을 그린 화면(React 부모)으로 올라가지 않는다.
   // 맨 위가 아닌 창은 inert라 Tab이 가려진 아래 창으로 가지 않는다.
+  // aria-modal은 달지 않는다. 뒤는 inert로 막고, 달면 창 밖(body)의 토스트를 화면 읽기가 숨긴다.
   return createPortal(
     <div className="sheet-layer" inert={!top} style={{ zIndex: 8 + depth }} onClick={(e) => e.stopPropagation()}>
       <div
@@ -190,7 +191,6 @@ export function Sheet({ name, title, variant, locked, onClose, children }: Sheet
       <div
         ref={dialog}
         role="dialog"
-        aria-modal="true"
         aria-label={title}
         tabIndex={-1}
         className={CLASS[variant ?? 'default']}

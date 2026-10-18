@@ -53,7 +53,8 @@ frontend/
    ├─ App.test.tsx          ← 시험은 시험할 파일 옆에 <이름>.test.ts(x)로 둔다 (Vitest, Testing Library)
    ├─ api/
    │  ├─ types.ts           ← 주고받는 데이터의 형태. 백엔드가 생기면 자동 생성으로 전환
-   │  └─ client.ts          ← 서버 호출 모음
+   │  ├─ client.ts          ← 서버 호출 모음
+   │  └─ errors.ts          ← API 오류의 공통 토스트(toastApiError, SAVE_FAILED)와 401 때 부를 함수(onUnauthorized)
    ├─ mocks/                ← 가짜 응답 데이터. 파일 이름과 내용은 그 API를 주는 모듈 명세의 6-1절
    │  ├─ index.ts           ← VITE_USE_MOCKS=true일 때 client.ts가 부른다
    │  ├─ profile.json, profile-alumni.json, signup.json, departments.json            ← account
