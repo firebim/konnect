@@ -76,6 +76,14 @@ def test_detail_small_page():
     assert post["posted"] is None and post["dept"] is None  # 없는 날짜, 빠진 칸은 모름으로 둔다.
 
 
+def test_detail_counts_pasted_data_images_apart_from_images():
+    # 본문에 붙여 넣은 data: 이미지(base64 포스터)는 주소로 남기지 않고 수만 센다(정보 위치 '이미지만', 6-7절).
+    imgs = '<img src="data:image/png;base64,iVBORw0KGgo="><img src=" DATA:image/gif;base64,R0lG">'
+    post = parse_detail(_page(imgs), VIEW.format("4/1"))
+    assert post["images"] == [] and post["inline_images"] == 2
+    assert "inline_images" not in parse_detail(_page("본문"), VIEW.format("4/1"))  # 없으면 칸도 없다.
+
+
 def test_detail_reads_only_first_head():
     # 본문에 다른 페이지의 머리를 붙여 넣어도 게시일·부서는 진짜 머리에서 읽는다.
     pasted = '<div class="view_top"><div class="board_etc"><span>작성일 2020.01.01</span><span>담당부서 다른곳</span></div></div>'

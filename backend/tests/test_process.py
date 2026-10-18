@@ -341,38 +341,42 @@ def test_rule_category_comes_from_label_and_title(tmp_path):
 
 IMG, LINK = ["https://x.example/a.png"], ["https://forms.gle/a"]
 FILE = [{"name": "a.hwp", "url": "https://x.example/a.hwp"}]
+WFILE = ["https://wfile.kookmin.ac.kr/files-v2/a.hwp?id=0a15959e9b687adb1e86a2295a17b5a5"]  # board-v2 첨부 주소
 
 
 @pytest.mark.parametrize(
     "engine, body, found, unknown, place",
     [
         # 공백을 뺀 본문이 60자(notice_info.SHORT) 이상이면 이미지·첨부가 있어도 본문이다.
-        (kmucms, "가" * 60, (IMG, FILE, LINK), False, "본문"),
-        (kmucms, " 가\n" * 59, (IMG, [], []), False, "이미지만"),
-        (kmucms, "포스터 참고", ([], FILE, []), False, "첨부만"),
-        (kmucms, "포스터 참고", (IMG, FILE, LINK), False, "이미지만"),
-        (kmucms, "아래 링크 참고", ([], [], LINK), False, "링크만"),
-        (kmucms, "짧은 안내", ([], [], []), False, "본문"),  # 다른 곳이 없으면 짧아도 본문에 있다.
-        # 본교·linc/rise는 첨부를 읽지 못한다(notice_info.FILES_UNKNOWN). 이미지 없는 짧은 글은 첨부에 기댈 수 있다.
-        (syworks, "아래 링크 참고", ([], [], LINK), False, "첨부만"),
-        (syworks, "포스터 참고", (IMG, [], []), False, "이미지만"),
-        # 템플릿 모름이면 첨부를 몰라(files는 늘 빈 목록) 이미지 없는 짧은 본문은 원문 확인 필요다(collect.md 9번).
-        # 이미지가 있으면 포스터를 받지 않으니 이미지만이다(programs가 원문 확인 필요 칩을 단다, 10/18 사용자 정함).
-        (kmucms, "본문 영역", ([], [], LINK), True, "원문 확인 필요"),
-        (kmucms, "본문 영역", (IMG, [], LINK), True, "이미지만"),
-        (kmucms, "가" * 60, ([], [], []), True, "본문"),
+        (kmucms, "가" * 60, {"images": IMG, "files": FILE, "links": LINK}, False, "본문"),
+        (kmucms, " 가\n" * 59, {"images": IMG}, False, "이미지만"),
+        (kmucms, "", {"inline_images": 2}, False, "이미지만"),  # 본문에 붙여 넣은 data: 이미지(base64 포스터)
+        (kmucms, "포스터 참고", {"files": FILE}, False, "첨부만"),
+        (kmucms, "포스터 참고", {"images": IMG, "files": FILE, "links": LINK}, False, "이미지만"),
+        (kmucms, "아래 링크 참고", {"links": LINK}, False, "링크만"),
+        (kmucms, "아래 링크 참고", {"links": LINK + WFILE}, False, "첨부만"),  # 본문 링크의 wfile 첨부도 첨부다.
+        (kmucms, "짧은 안내", {}, False, "본문"),  # 다른 곳이 없으면 짧아도 본문에 있다.
+        # 본교·linc/rise는 첨부를 읽지 못한다(notice_info.FILES_UNKNOWN). 이미지·링크 없는 짧은 글은 첨부에 기댈 수 있다.
+        (syworks, "아래 링크 참고", {"links": LINK}, False, "링크만"),
+        (syworks, "포스터 참고", {}, False, "첨부만"),
+        (syworks, "포스터 참고", {"images": IMG}, False, "이미지만"),
+        # 템플릿 모름이면 첨부를 못 읽어 본교처럼 다룬다(10/18 사용자 정함).
+        (kmucms, "본문 영역", {}, True, "첨부만"),
+        (kmucms, "본문 영역", {"links": LINK}, True, "링크만"),
+        (kmucms, "본문 영역", {"images": IMG, "links": LINK}, True, "이미지만"),
+        (kmucms, "가" * 60, {}, True, "본문"),
+        (kmucms, None, {}, True, "원문 확인 필요"),  # 본문을 아예 못 읽은 글만 원문 확인 필요다.
     ],
-    ids=["long", "short-image", "short-file", "short-both", "short-link", "short-only", "sy-link", "sy-image",
-         "unknown-short", "unknown-short-image", "unknown-long"],
+    ids=["long", "short-image", "short-inline-image", "short-file", "short-both", "short-link", "short-wfile-link",
+         "short-only", "sy-link", "sy-nothing", "sy-image", "unknown-short", "unknown-short-link",
+         "unknown-short-image", "unknown-long", "unknown-no-body"],
 )
 def test_info_location_comes_from_body_length_and_what_else_is_there(tmp_path, monkeypatch, engine, body, found,
                                                                       unknown, place):
     # 정보 위치(P3, 6-7절). programs는 '이미지만'·'첨부만'인 글에 "원문 확인 필요"를 단다(DEC-053).
-    images, files, hrefs = found
-
     def parse(html, url):
         return {"no": "1001", "title": "제목", "posted": date(2026, 10, 2), "dept": None, "label": None, "body": body,
-                "images": images, "files": files, "links": hrefs, "url": url, "template_unknown": unknown}
+                "images": [], "files": [], "links": [], "url": url, "template_unknown": unknown, **found}
 
     monkeypatch.setattr(engine, "parse_detail", parse)
     key, url = {kmucms: ("software-notice", CMS), syworks: ("www-notice-11", SY)}[engine]
@@ -380,7 +384,10 @@ def test_info_location_comes_from_body_length_and_what_else_is_there(tmp_path, m
 
     _, [post] = read(tmp_path, key)
 
-    assert post["info_location"] == place
+    assert post["info_location"] == place and "inline_images" not in post  # data: 이미지 수는 가공 결과에 남기지 않는다.
+
+
+DATA_IMG = "data:image/png;base64,iVBORw0KGgo="
 
 
 def test_info_location_of_pages_with_files_not_fetched_or_unknown_template(tmp_path):
@@ -397,16 +404,19 @@ def test_info_location_of_pages_with_files_not_fetched_or_unknown_template(tmp_p
         bv2("포스터 참고", f'<a href="//wfile.kookmin.ac.kr/files-v2/a.hwp?id={file_id}">a.hwp</a>'))
     raw(tmp_path, "biz-notice", "5802", BIZ + "5802",
         bv2(f'<img src="https://wfile.kookmin.ac.kr/files-v2/a.jpg?type=image&id={file_id}">'))
+    raw(tmp_path, "biz-notice", "5803", BIZ + "5803", bv2(f'<p><img src="{DATA_IMG}"></p>'))  # 붙여 넣은 포스터
     # 템플릿 모름: 엔진이 본문 영역을 읽은 글(이미지가 있음)과 엔진이 읽지 못한 원본(글 주소가 아니라 본문이 None)
     raw(tmp_path, "www-notice-11", "1001", SY.format(1001), '<html><body><img src="/a.png">포스터</body></html>')
     raw(tmp_path, "www-notice-11", "1002", "https://www.kookmin.ac.kr/x", "<html></html>")
+    raw(tmp_path, "www-notice-11", "1003", SY.format(1003), f'<html><body><img src="{DATA_IMG}"></body></html>')
 
     _, posts = read(tmp_path, "biz-notice", "www-notice-11")
 
     assert [(p["no"], p["template_unknown"], p["info_location"]) for p in posts] == [
-        ("5801", False, "첨부만"), ("5802", False, "이미지만"),
-        ("1001", True, "이미지만"), ("1002", True, "원문 확인 필요"),
+        ("5801", False, "첨부만"), ("5802", False, "이미지만"), ("5803", False, "이미지만"),
+        ("1001", True, "이미지만"), ("1002", True, "원문 확인 필요"), ("1003", True, "이미지만"),
     ]
+    assert all("base64" not in str(p) for p in posts)  # data: 주소는 이미지 목록에도 가공 결과에도 넣지 않는다.
 
 
 def test_skipped_and_mirror_posts_are_not_read(tmp_path):

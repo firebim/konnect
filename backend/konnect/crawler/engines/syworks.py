@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import _images, _lines, clean, links, text_of, unknown_template
+from konnect.crawler.engines.common import _images, _lines, clean, inline_images, links, text_of, unknown_template
 
 HOST = "www.kookmin.ac.kr"
 BODY = "div.view_cont div.view_inner"  # 본문 칸
@@ -77,6 +77,7 @@ def parse_detail(html, url):
         "files": [],  # 본교 첨부 목록은 portal API에서만 나와 읽지 않는다(4-3절).
         "links": links(body, url),
         "url": url,
+        **inline_images(body),
     }
 
 

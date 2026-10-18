@@ -651,6 +651,15 @@ def test_detail_unknown_template_reads_common_body_cell(cell):
     assert (post["template_unknown"], post["title"], post["posted"], post["body"]) == (True, None, None, "본문 영역")
 
 
+def test_detail_counts_pasted_data_images_apart_from_images():
+    # 본문에 붙여 넣은 data: 이미지(base64 포스터)는 주소로 남기지 않고 수만 센다(정보 위치 '이미지만', 6-7절).
+    # 처음 보는 템플릿의 본문 영역(common.unknown_template)도 같다.
+    img = '<img src="data:image/png;base64,iVBORw0KGgo=">'
+    for page in (_a(body=img), f'<div id="view-detail-data">{img}</div>'):
+        post = parse_detail(page, DETAIL_URL)
+        assert post["images"] == [] and post["inline_images"] == 1
+
+
 @pytest.mark.parametrize("make, title", [(_a, "A 제목"), (_b, "B 제목"), (_c, "C 제목")])
 def test_detail_unknown_template_without_body_cell_drops_writer_name_and_phone(make, title):
     # 공통 본문 칸도 없으면 <body>에서 header·nav·footer와 머리 칸(A형 ul.view-info, B형 작성자 행, C형 .view-info)을 뺀
