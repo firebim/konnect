@@ -209,6 +209,15 @@ describe('normDates', () => {
     expect(normDates('2026. 3. 9.(월 14:00)', JAN1)).toBe('2026. 3. 9.(월 14:00)')
   })
 
+  test('괄호 안 요일 뒤에 쉼표·가운뎃점·NBSP 같은 글이 와도 바꾸지 않는다', () => {
+    expect(normDates('3월 9일(월, 14:00)', JAN1)).toBe('3월 9일(월, 14:00)')
+    expect(normDates('3월 9일(화, 14:00)', JAN1)).toBe('3월 9일(화, 14:00)')
+    expect(normDates('3월 9일(월·화)', JAN1)).toBe('3월 9일(월·화)')
+    expect(normDates('3월 9일(월\u00a014:00)', JAN1)).toBe('3월 9일(월\u00a014:00)')
+    expect(normDates('3월 9일(월요일오후)', JAN1)).toBe('3월 9일(월요일오후)')
+    expect(normDates('3월 9일(월', JAN1)).toBe('3월 9일(월')
+  })
+
   test('요일 글자로 시작할 뿐 요일이 아닌 괄호 앞의 날짜는 바꾼다', () => {
     expect(normDates('3월 9일(수정)', JAN1)).toBe('3월 9일(월)(수정)')
     expect(normDates('2026.3.9(일부 변경)', JAN1)).toBe('3월 9일(월)(일부 변경)')
