@@ -1,0 +1,19 @@
+{
+  "id": 2048,
+  "role": "alumni",
+  "name": "김선배",
+  "department": "경영정보학부",
+  "photo_url": null,
+  "onboarded": true,
+  "consents": {"opt_career": true, "alumni_share": false},
+  "notify_deadline": null,
+  "alumni_share_reask": false,
+  "features": {"photo": false, "delete_reviews": false},
+  "student": null,
+  "alumni": {
+    "adm_year": 2015,
+    "grad_year": 2021,
+    "grad_term": 2,
+    "career": {"status": "재직 중", "industry": "IT·플랫폼", "industry_etc": null, "jobs": ["기획", "데이터"], "job_etc": null, "years": null, "prev": null}
+  }
+}

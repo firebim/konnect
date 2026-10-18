@@ -1,4 +1,16 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import departments from '../mocks/departments.json'
+import gain from '../mocks/gain.json'
+import judge from '../mocks/judge.json'
+import noticesLocked from '../mocks/notices-locked.json'
+import notices from '../mocks/notices.json'
+import pick from '../mocks/pick.json'
+import plans from '../mocks/plans.json'
+import profileAlumni from '../mocks/profile-alumni.json'
+import profile from '../mocks/profile.json'
+import programAlumni from '../mocks/program-alumni.json'
+import program from '../mocks/program.json'
+import signup from '../mocks/signup.json'
 import { api, ApiError } from './client.ts'
 
 // 서버 대신 fetch가 돌려줄 응답(또는 닿지 못함)을 정한다.
@@ -140,4 +152,211 @@ test('서버에 닿지 못하면 status가 0이다', async () => {
   const err = await api('GET', '/me').catch((e) => e)
   expect(err).toBeInstanceOf(ApiError)
   expect(err).toMatchObject({ status: 0, code: '', detail: null })
+})
+
+// ② 가짜 응답. 시험마다 새로 연 탭처럼 모듈과 sessionStorage를 비우고 주소를 정한다.
+// keep이면 sessionStorage를 남겨 같은 탭에서 새로 고친 것처럼 한다.
+async function mocked(search = '', { keep = false, env = 'true', dev = true } = {}) {
+  vi.resetModules()
+  vi.stubEnv('VITE_USE_MOCKS', env)
+  vi.stubEnv('DEV', dev)
+  stubFetch(new Error('가짜 응답을 켜면 서버를 부르지 않는다'))
+  if (!keep) sessionStorage.clear()
+  history.replaceState(null, '', `/${search}`)
+  return (await import('./client.ts')).api
+}
+
+const verify = { body: { email_id: 'konnect.sample01', code: '482913' } }
+
+test('VITE_USE_MOCKS가 true가 아니면 서버를 부른다', async () => {
+  const api = await mocked('', { env: 'false' })
+  const fetch = stubFetch(json(200, { from: 'server' }))
+  expect(await api('GET', '/me')).toEqual({ from: 'server' })
+  expect(fetch).toHaveBeenCalled()
+})
+
+test('개발 서버가 아니면(빌드한 것) VITE_USE_MOCKS가 true여도 서버를 부른다', async () => {
+  const api = await mocked('', { dev: false })
+  const fetch = stubFetch(json(200, { from: 'server' }))
+  expect(await api('GET', '/me')).toEqual({ from: 'server' })
+  expect(fetch).toHaveBeenCalled()
+})
+
+test.each([
+  ['GET', '/me', profile],
+  ['GET', '/departments', departments],
+  ['GET', '/programs', notices],
+  ['GET', '/programs/41230', program],
+  ['POST', '/programs/41230/judge', judge],
+  ['GET', '/programs/gain', gain],
+  ['GET', '/me/plans', plans],
+  ['GET', '/programs/pick', pick],
+] as const)('가짜 응답: %s %s는 그 파일을 돌려주고 서버를 부르지 않는다', async (method, path, file) => {
+  const api = await mocked()
+  const fetch = stubFetch(json(200, {}))
+  expect(await api(method, path)).toEqual(file)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('가짜 응답: notices는 마감 전 9줄 이상이고 맞춤 추천 후보는 세 줄이다', () => {
+  expect(notices.items.filter((i) => !i.closed).length).toBeGreaterThanOrEqual(9)
+  const picks = notices.items.filter(
+    (i) => i.verdict === 'ok' && !i.saved && !i.closed && profile.student.interests.includes(i.category ?? ''),
+  )
+  expect(picks.map((i) => i.id)).toEqual([41520, 41533, 41547])
+  expect(noticesLocked).toEqual({ ...notices, profile_ready: false })
+})
+
+test('가짜 응답: PATCH /me는 보낸 칸을 얹고 기억한다', async () => {
+  const api = await mocked()
+  const body = { interests: ['job', 'intl'], purposes: ['해외 경험'], notify_deadline: false }
+  const want = { ...profile, notify_deadline: false, student: { ...profile.student, interests: body.interests, purposes: body.purposes } }
+  expect(await api('PATCH', '/me', { body })).toEqual(want)
+  expect(await api('GET', '/me')).toEqual(want)
+})
+
+test('가짜 응답: PUT /me/consents/{kind}는 동의 값을 얹고 기억한다', async () => {
+  const api = await mocked()
+  expect(await api('PUT', '/me/consents/opt_info', { body: { agreed: false } })).toMatchObject({ consents: { opt_info: false } })
+  expect(await api('GET', '/me')).toMatchObject({ consents: { opt_info: false } })
+})
+
+test('가짜 응답: 가입 중에 PUT /signup은 고른 신분을, POST /signup은 그 신분의 내 정보와 보낸 동의를 기억한다', async () => {
+  const api = await mocked('?mock=new')
+  await api('POST', '/auth/verify', verify)
+  expect(await api('PUT', '/signup', { body: { role: 'student' } })).toEqual({ ...signup, role: 'student' })
+  expect(await api('GET', '/signup')).toEqual({ ...signup, role: 'student' })
+  await api('PUT', '/signup', { body: { role: 'alumni' } })
+  const agreements = { age14: true, service: true, opt_career: false, alumni_share: true }
+  const want = { ...profileAlumni, onboarded: false, consents: { opt_career: false, alumni_share: true } }
+  expect(await api('POST', '/signup', { body: { agreements } })).toEqual(want)
+  expect(await api('GET', '/me')).toEqual(want)
+  // 계정을 만들었으므로 가입 중이 끝났다.
+  expect(await api('GET', '/signup').catch((e) => e)).toMatchObject({ status: 401, code: 'no_signup' })
+})
+
+test.each([
+  ['GET', '/signup'],
+  ['PUT', '/signup'],
+  ['POST', '/signup'],
+] as const)('가짜 응답: 가입 중이 아니면 %s %s는 401 no_signup이다', async (method, path) => {
+  const api = await mocked()
+  expect(await api(method, path, { body: {} }).catch((e) => e)).toMatchObject({ status: 401, code: 'no_signup' })
+})
+
+test.each(['/auth/logout', '/me/withdraw', '/me/restart'] as const)('가짜 응답: POST %s 뒤에는 로그인 안 됨이다', async (path) => {
+  const api = await mocked()
+  expect(await api('POST', path, { body: {} })).toBeNull()
+  expect(await api('GET', '/me').catch((e) => e)).toMatchObject({ status: 401, code: 'not_logged_in' })
+})
+
+test('가짜 응답: PUT …/save는 보낸 notify를 돌려준다', async () => {
+  const api = await mocked()
+  expect(await api('PUT', '/programs/41230/save', { body: { notify: false } })).toEqual({ saved: true, notify: false, saved_count: 15 })
+})
+
+test('가짜 응답: POST /me/onboarding은 보낸 칸을 얹고 onboarded를 참으로 기억한다', async () => {
+  const api = await mocked('?mock=onboarding')
+  const body = { name: '고길동', academic_status: '재학', semester_now: 3, interests: ['sch'] }
+  const want = {
+    ...profile,
+    name: '고길동',
+    onboarded: true,
+    student: { ...profile.student, academic_status: '재학', semesters_done: 2, interests: ['sch'] },
+  }
+  expect(await api('POST', '/me/onboarding', { body })).toEqual(want)
+  expect(await api('GET', '/me')).toEqual(want)
+})
+
+test('가짜 응답: GET /programs/{id}는 주소의 식별자를 id로 돌려준다', async () => {
+  let api = await mocked()
+  expect(await api('GET', '/programs/41520')).toEqual({ ...program, id: 41520 })
+  api = await mocked('?mock=alumni')
+  expect(await api('GET', '/programs/41520')).toEqual({ ...programAlumni, id: 41520 })
+})
+
+test('상황: 저장된 것과 같은 ?mock=으로 새로 고치면 이어 가고, 빈 ?mock=은 처음 상태로 돌린다', async () => {
+  let api = await mocked('?mock=alumni')
+  await api('PATCH', '/me', { body: { name: '고길동' } })
+  api = await mocked('?mock=alumni', { keep: true })
+  expect(await api('GET', '/me')).toMatchObject({ role: 'alumni', name: '고길동' })
+  api = await mocked('?mock=', { keep: true })
+  expect(await api('GET', '/me')).toEqual(profile)
+})
+
+test('가짜 응답: 그 밖의 바꾸는 요청은 명세 예시의 성공 응답이다', async () => {
+  const api = await mocked()
+  expect(await api('PUT', '/programs/41520/save', { body: { notify: true } })).toEqual({ saved: true, notify: true, saved_count: 15 })
+  expect(await api('DELETE', '/programs/41230/save')).toEqual({ saved: false, notify: null, saved_count: 14 })
+  expect(await api('PUT', '/programs/41230/tasks/2', { body: { done: true } })).toEqual({ done: true })
+  expect(await api('POST', '/auth/code', { body: { email_id: 'konnect.sample01' } })).toEqual({
+    sent_to: 'konnect.sample01@gmail.com',
+    expires_at: '2026-10-26T14:30:00+09:00',
+    resend_at: '2026-10-26T14:21:00+09:00',
+  })
+  expect(await api('POST', '/auth/logout', { body: {} })).toBeNull()
+})
+
+test('가짜 응답: 바꾼 값은 같은 탭에서 새로 고쳐도 남는다', async () => {
+  let api = await mocked()
+  await api('PATCH', '/me', { body: { name: '고길동' } })
+  api = await mocked('', { keep: true })
+  expect(await api('GET', '/me')).toMatchObject({ name: '고길동' })
+})
+
+test('가짜 응답: sessionStorage가 막혀도 돌고 이 페이지 동안은 기억한다', async () => {
+  const blocked = () => {
+    throw new Error('막힘')
+  }
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
+  const api = await mocked('?mock=alumni')
+  await api('PATCH', '/me', { body: { name: '고길동' } })
+  expect(await api('GET', '/me')).toMatchObject({ role: 'alumni', name: '고길동' })
+})
+
+test('상황: ?mock=alumni는 졸업생이고 그 탭에서 기억한다', async () => {
+  let api = await mocked('?mock=alumni')
+  expect(await api('GET', '/me')).toEqual(profileAlumni)
+  api = await mocked('', { keep: true })
+  expect(await api('GET', '/programs/41230')).toEqual(programAlumni)
+})
+
+test('상황: ?mock=locked는 본인정보 입력 전 목록이다', async () => {
+  const api = await mocked('?mock=locked')
+  expect(await api('GET', '/programs')).toEqual(noticesLocked)
+})
+
+test('상황: ?mock=out은 로그인 안 됨이고 인증하면 member다', async () => {
+  const api = await mocked('?mock=out')
+  expect(await api('GET', '/me').catch((e) => e)).toMatchObject({ status: 401, code: 'not_logged_in' })
+  expect(await api('POST', '/auth/verify', verify)).toEqual({ result: 'member', role: 'student', onboarded: true })
+  expect(await api('GET', '/me')).toEqual(profile)
+})
+
+test('상황: ?mock=new는 로그인 안 됨이고 인증하면 new다', async () => {
+  const api = await mocked('?mock=new')
+  expect(await api('GET', '/programs').catch((e) => e)).toMatchObject({ status: 401, code: 'not_logged_in' })
+  expect(await api('GET', '/signup').catch((e) => e)).toMatchObject({ status: 401, code: 'no_signup' })
+  expect(await api('POST', '/auth/verify', verify)).toEqual({ result: 'new' })
+  // 가입 중이 되고 신분은 아직 고르지 않았다.
+  expect(await api('GET', '/signup')).toEqual({ ...signup, role: null })
+  expect(await api('GET', '/me').catch((e) => e)).toMatchObject({ status: 401 })
+})
+
+test('상황: 쉼표로 여럿을 고른다(?mock=alumni,onboarding,noconsent)', async () => {
+  const api = await mocked('?mock=alumni,onboarding,noconsent')
+  expect(await api('GET', '/me')).toEqual({ ...profileAlumni, onboarded: false, consents: { opt_career: false, alumni_share: false } })
+})
+
+test('상황: ?mock=onboarding은 온보딩 전이고 온보딩을 마치면 기억한다', async () => {
+  const api = await mocked('?mock=onboarding')
+  expect(await api('GET', '/me')).toMatchObject({ onboarded: false })
+  expect(await api('POST', '/me/onboarding', { body: { name: '홍길동' } })).toMatchObject({ onboarded: true })
+  expect(await api('GET', '/me')).toMatchObject({ onboarded: true })
+})
+
+test('상황: ?mock=noconsent는 [선택]에 동의하지 않은 재학생이다', async () => {
+  const api = await mocked('?mock=noconsent')
+  expect(await api('GET', '/me')).toMatchObject({ role: 'student', consents: { opt_info: false } })
 })
