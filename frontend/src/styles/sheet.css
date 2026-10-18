@@ -1,0 +1,25 @@
+/* 창과 확인 창(base 명세 7-4·7-5·7-10절, 시안 konnect_ui.html:810-811, 1184-1190, 1204-1207, 1228).
+   색은 tokens.css(F6)의 변수 이름으로만 쓴다. 버튼(cta)과 회색 안내(label)는 base.css(F6)다. */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:8}
+.scrim.blur{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* 기본: 아래에서 올라오는 창. 768px 이상은 가운데 창 */
+.sheet{position:fixed;left:0;right:0;bottom:0;margin-inline:auto;max-width:600px;z-index:9;background:var(--surface);border-radius:24px 24px 0 0;padding:12px 20px max(20px, env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;max-height:80dvh;overflow-y:auto;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.grip{width:40px;height:4px;border-radius:2px;background:var(--line);align-self:center}
+.sheet h2{margin:0;font-size:20px;font-weight:800}
+
+/* blur: 흐린 뒤 위의 틀. 틀 안의 제목·카드·넘기기 버튼은 programs가 그리고, 빈 곳을 누르면 뒤(scrim)가 받는다 */
+.sheet-blur{position:fixed;inset:0;margin-inline:auto;max-width:600px;z-index:9;display:flex;flex-direction:column;padding:max(64px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom));pointer-events:none}
+.sheet-blur>*{pointer-events:auto}
+
+/* pop: 가운데 작은 창(환영 인사) */
+.sheet-pop{position:fixed;left:50%;top:50%;z-index:9;width:min(100% - 48px, 340px);transform:translate(-50%,-50%);background:var(--surface);border-radius:24px;padding:28px 22px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;box-shadow:var(--shadow);animation:pop .4s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{from{opacity:0;transform:translate(-50%,-50%) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+
+/* 확인 창: 취소와 실행 버튼을 나란히 */
+.confirm-actions{display:flex;gap:8px}
+
+@media (min-width: 768px) {
+  .sheet {bottom:auto;top:50%;transform:translateY(-50%);border-radius:24px;animation:none}
+}

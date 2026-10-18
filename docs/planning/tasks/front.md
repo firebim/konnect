@@ -79,7 +79,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/api/client.ts`, `src/api/types.ts`, `src/mocks/*.json`, `src/mocks/index.ts`, `src/api/client.test.ts`
 - 먼저 끝나야 할 것: F1
 
-### [ ] F3. 창과 확인 창 (base 7절 '창', shell 6절, 결정 기록 `2026-10-13-router-back-and-scroll.md`)
+### [ ] F3. 창과 확인 창 (base 7절 '창', shell 6절, 결정 기록 `2026-10-13-router-back-and-scroll.md`) (① 끝남)
 
 - 완료 기준(시험):
   - ① 창: 폭 768px 미만은 아래에서 올라오는 창, 이상은 가운데 창이다. 달력 일정 창에 쓰는 '뒤를 흐리게 한 가운데 카드'도 고를 수 있다. 바깥·Esc로 닫힌다. `role="dialog"`, 제목을 이름으로 읽는다. 열면 초점이 창 안으로 가고 닫으면 연 버튼으로 돌아간다.
