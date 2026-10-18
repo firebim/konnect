@@ -4,10 +4,12 @@ import math
 import ssl
 import time
 import traceback
+import unicodedata
 
 import httpx
 import pytest
 
+from konnect.crawler.mask import mask_text
 from konnect.extract import llm
 from konnect.extract.llm import LLM, LLMError, Reply, StopLLM, Unmasked
 
@@ -53,6 +55,7 @@ def make(responses, **kw):
         return r
 
     kw.setdefault("max_seconds", math.inf)
+    kw.setdefault("names", ())
     return LLM(transport=httpx.MockTransport(handler), **kw), sent
 
 
@@ -593,3 +596,198 @@ def test_non_sse_answer_keeps_only_error_fields(body):
     with pytest.raises(LLMError, match="SSE가 아닌") as e:
         client.chat(ASK, "v1")
     assert "김가명" not in str(e.value)  # SSE가 아닌 답은 모델 답(공지 글)일 수 있어 남기지 않는다.
+
+
+def test_names_must_be_given():
+    with pytest.raises(TypeError, match="names"):
+        LLM(max_seconds=math.inf)  # 이름 목록을 빠뜨리면 이름 검사 없이 보내지 않게 바로 막는다.
+    with pytest.raises(TypeError):
+        LLM(max_seconds=math.inf, names="김가명\n이가명")  # 파일 글을 통째로 넘기면 한 글자씩 나뉜다.
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "문의 내선 0000",
+        "☎ 0000",
+        "문의 0000(교학팀)",  # 괄호 라벨 내선
+        "문의 02-000-00001",  # 끝 묶음 5자리
+        "문의 02/000/0000",
+        "Tel. +1-212-000-0000",
+        "전화 +1 212 000 0000",
+        "메일 user(at)example.com",
+        "메일 user@example . com",
+    ],
+)
+def test_what_p2_masks_is_not_sent(text):
+    masked = mask_text(text, set())
+    assert "[전화]" in masked or "[이메일]" in masked  # P2가 가리는 모양이다
+    client, sent = make([])
+    with pytest.raises(Unmasked, match="가린 글만"):
+        client.chat([{"role": "user", "content": text}], "v1")
+    assert sent == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "인스타그램 @kmu.sw 팔로우", "로고 logo@2x.png", "icon@1.5x.png", "계좌 012-3456-7890", "2026. 10. 18.", "2026-10-18",
+        # 새 메일 검사는 끝이 메일 최상위 도메인일 때만 막는다(10/18 사용자 정함).
+        "Follow us on Instagram\n@kookmin.univ", "인스타@kmu.sw 팔로우", "파일 보고서@최종.hwp 제출", "홍보물@2026.pdf",
+    ],
+)
+def test_what_p2_leaves_is_sent(text):
+    assert mask_text(text, set()) == text  # P2가 이메일로 보지 않는다.
+    client, sent = make([ok("답")])
+    assert client.chat([{"role": "user", "content": text}], "v1").text == "답"
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "안내 김가명 확인",
+        "안내 김" + chr(0x200B) + "가명 확인",  # 폭 없는 공백
+        "안내 김" + chr(0x3164) + "가명 확인",  # 빈칸 모양 글자(한글 채움 문자)
+        unicodedata.normalize("NFD", "안내 김가명 확인"),  # 자모를 풀어 쓴 것
+    ],
+)
+def test_listed_name_is_not_sent(text):
+    client, sent = make([], names={"김가명"})
+    with pytest.raises(Unmasked, match="가린 글만") as e:
+        client.chat([{"role": "system", "content": "q"}, {"role": "user", "content": text}], "v1")
+    assert sent == [] and "가명" not in str(e.value)  # 찾은 이름은 오류 문장에 넣지 않는다.
+
+
+def test_name_rejected_is_not_a_gateway_failure(monkeypatch):
+    monkeypatch.setattr(llm, "MAX_FAILURES", 2)
+    client, _ = make([ok("답")], names={"김가명"})
+    for _ in range(3):
+        with pytest.raises(Unmasked):
+            client.chat([{"role": "user", "content": "안내 김가명"}], "v1")
+    assert client.chat(ASK, "v1").text == "답"  # 보내지 않은 글은 연달아 실패로 세지 않는다.
+
+
+@pytest.mark.parametrize(
+    "error, value, label",
+    [("busy 02-000-0000 retry", "02-000-0000", "[전화]"), ("busy 김가명 retry", "김가명", "[이름]")],
+)
+def test_gateway_error_text_is_masked(error, value, label):
+    client, _ = make([httpx.Response(400, text=json.dumps({"error": error}))], names={"김가명"})
+    with pytest.raises(LLMError, match="400") as e:
+        client.chat(ASK, "v1")
+    assert value not in str(e.value) and label in str(e.value)  # 응답 조각도 P2 가리기(이름 목록 포함)를 거친다.
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "문의 02\n000\n0000",  # 줄로 나뉜 번호
+        "문의 02-\n000-0000",
+        "문의 02    000    0000",  # 빈칸 여러 개
+        "문의 02 -  000 - 0000",
+        "메일 user\n@example.com",  # @ 앞뒤에 줄바꿈·빈칸 여러 개
+        "메일 user@\nexample.com",
+        "메일 user  @  example.com",
+        "메일 김가명@example.com",  # 한글이 든 메일
+        "메일 user@국민대.kr",
+        "메일 user@my" + chr(0x2010) + "site.com",  # 유니코드 하이픈 도메인
+    ],
+)
+def test_what_p2_misses_is_not_sent(text):
+    # 10/18 사용자 정함: P2는 고치지 않고 보내기 직전 검사가 이 모양만 겨눈 정규식으로 막는다.
+    client, sent = make([])
+    with pytest.raises(Unmasked, match="가린 글만"):
+        client.chat([{"role": "user", "content": text}], "v1")
+    assert sent == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "장학생 000000-1000000 확인", "학번: 20260001", "학번 [학번] 20260002",  # 셋째는 P2가 덜 가린 두 번째 학번
+        # 줄·빈칸 여러 개로 나뉜 것(10/18 사용자 정함. '학번\n20261018까지'도 막히는 것은 받아들인다)
+        "주민등록번호\n000000-\n1000000", "주민 000000  -  1000000", "학번 | 성명\n20260001 | 홍가명\n20260002 | 홍나명",
+    ],
+)
+def test_resident_and_student_numbers_are_not_sent(text):
+    client, sent = make([])
+    with pytest.raises(Unmasked, match="가린 글만"):
+        client.chat([{"role": "user", "content": text}], "v1")
+    assert sent == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "장학생 000000-1000000 확인",
+        "학번: 20260001, 학번(20260002)",
+        "선착순 1500(재학생), 신청 apply@example.com",  # 자리 표시의 '메일'을 연락처 낱말로 보지 않는다.
+        "경영정보 | 3학년 | 1500(학부생) | apply@example.com",
+        "담당: 김가명 선생님",
+    ],
+)
+def test_masked_text_is_sent(text):
+    names = {"김가명", "이름"}  # 이름 목록에 '이름'이 잘못 들어도 [이름] 자리는 걸리지 않는다.
+    client, sent = make([ok("답")], names=names)
+    assert client.chat([{"role": "user", "content": mask_text(text, names)}], "v1").text == "답"
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["김가명\n", " 김가명 ", unicodedata.normalize("NFD", "김가명"), "김" + chr(0x200B) + "가명", chr(0xFEFF) + "김가명"],
+)
+def test_names_are_cleaned_like_p2(name):
+    client, sent = make([], names=[name, "김"])  # 한 글자는 버린다(모든 글을 막는다).
+    with pytest.raises(Unmasked):
+        client.chat([{"role": "user", "content": "안내 김가명 확인"}], "v1")
+    assert sent == []
+    assert make([ok("답")], names=["김"])[0].chat(ASK, "v1").text == "답"
+
+
+@pytest.mark.parametrize("name", ["김가명\n이가명", "김 가명"])
+def test_name_with_blank_inside_is_rejected(name):
+    with pytest.raises(ValueError, match="state/names.txt") as e:
+        make([], names=[name])  # 파일 글을 줄로 나누지 않고 넘긴 것 같은 목록
+    assert "가명" not in str(e.value)
+
+
+def test_same_model_value_is_cleaned_once(monkeypatch):
+    calls = []
+    clean = LLM._clean
+    monkeypatch.setattr(LLM, "_clean", lambda self, text: calls.append(text) or clean(self, text))
+    events = [{"type": "token", "text": "가", "model": "qwen3-27b"}] * 50
+    client, _ = make([httpx.Response(200, text=sse(*events, "[DONE]"))])
+    assert client.chat(ASK, "v1").model == "llm-x qwen3-27b"
+    assert calls == ["qwen3-27b"]  # 이벤트마다 같은 값이면 다시 다듬지 않는다.
+
+
+@pytest.mark.parametrize(
+    "error, gone, label",
+    [
+        ("busy 02\n000\n0000 retry", "000", "[전화]"),
+        ("busy 김\n가명 retry", "가명", "[이름]"),
+        ("busy 김" + chr(0x2028) + "가명 retry", "가명", "[이름]"),
+    ],
+)
+def test_gateway_error_split_by_controls_is_masked(error, gone, label):
+    client, _ = make([httpx.Response(400, text=json.dumps({"error": error}))], names={"김가명"})
+    with pytest.raises(LLMError, match="400") as e:
+        client.chat(ASK, "v1")
+    assert gone not in str(e.value) and label in str(e.value)  # 제어 글자를 지운 뒤 한 번 더 가린다.
+
+
+def test_lone_surrogate_is_removed_from_error():
+    client, _ = make([httpx.Response(400, text=r'{"error": "bad \ud800 end"}')])  # JSON이 풀면 짝 없는 대리 글자가 된다.
+    with pytest.raises(LLMError) as e:
+        client.chat(ASK, "v1")
+    str(e.value).encode("utf-8")  # 실행 기록에 UTF-8로 쓸 수 있다.
+
+
+def test_long_digit_run_is_hidden_in_error():
+    # 줄바꿈을 지우면 나뉘어 있던 주민등록번호가 숫자 13자리로 이어진다. 자르기 전에 7자리 넘는 숫자를 가린다.
+    client, _ = make([httpx.Response(400, text=json.dumps({"error": "a 000000\n1000000 b"}))])
+    with pytest.raises(LLMError) as e:
+        client.chat(ASK, "v1")
+    assert "[숫자]" in str(e.value) and "1000000" not in str(e.value)
