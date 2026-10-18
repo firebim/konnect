@@ -2,7 +2,7 @@
 
 collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈의 맞춤 추천·검색·목록, 지원 판정, 프로그램 상세의 공식 정보, 담기와 프로그램별 마감 알림, 준비할 일과 완료 체크, 조회·담기 집계, 달력과 일정 창, 활동 고르기용 프로그램 조회, 마이페이지·온보딩의 '입력하면 판정되는 건수'를 정한다. 맡는 일과 경계는 `모듈-지도.md`를 따른다.
 
-- **상태**: 다시 쓴 초안(2026-10-18). Opus 1·2차 검토를 고치고, 12절 질문 넷과 시안과 달라지는 화면을 사용자가 정한 판(10/18). 옛 명세(10/12. 원본 기획서·대조표 기준, HOT의 많이 본 프로그램, 상세의 '관심 프로그램에 담기'와 마감 알림 받기 창, 목록 카드의 조건 칩)를 새 원문(AI사본, `시안과-다른-것.md`, `docs/intent.md`, 결정 기록)으로 바꿨다.
+- **상태**: 다시 쓴 초안(2026-10-18). Opus 1·2차 검토를 고치고, 12절 질문 넷과 시안과 달라지는 화면을 사용자가 정한 판(10/18). 같은 날 다시 쓴 base·collect·community·notify·shell 명세에 맞춰 5절(collect에서 받는 칸)과 8절(다른 모듈과의 약속)을 고쳤다. 옛 명세(10/12. 원본 기획서·대조표 기준, HOT의 많이 본 프로그램, 상세의 '관심 프로그램에 담기'와 마감 알림 받기 창, 목록 카드의 조건 칩)를 새 원문(AI사본, `시안과-다른-것.md`, `docs/intent.md`, 결정 기록)으로 바꿨다.
 - **읽는 법**: 줄 끝 괄호는 `원문-목록.md`의 번호다. 다른 모듈의 번호도 함께 인용한다. `(제안)`은 원문에 없어 이 명세가 정한 것이다. 원문끼리 다르면 `docs/decisions/2026-10-17-spec-source-precedence.md`의 순서로 고르고 '○○보다 나중인 ○○을 따름'으로 적는다. 사용자가 정한 질문과 답은 12절 '정한 질문'에 있고, 그렇게 정한 화면 변화는 `시안과-다른-것.md` 32~38번과 42~44번, 뜻이 바뀌지 않는 작은 동작을 AI가 정한 것은 39~41번('AI가 정함')이다(DIFF- 번호). 화면 문구는 따옴표 안을 그대로 쓴다. 따로 적지 않은 문구·색·크기는 시안을 따른다(DEC-090).
 - **참고 문서**(원문 아님): 시안 `docs/prototypes/konnect_ui.html`(근거는 `시안 konnect_ui.html:줄`), 시안 데이터 모양 `docs/prototypes/build_data.js`, collect 가공 작업 목록 `docs/planning/tasks/collect-process.md`, 이미 머지된 `backend/konnect/crawler/boards.py`·`boards.yaml`, 처리방침 본문 `docs/planning/약관-처리방침.md`.
 - **다른 모듈이 맡는 것**:
@@ -38,7 +38,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | 10/24 | (제안) 6절 API를 Vercel에 올리기, QA(account 2절과 같은 날) | 10절 시험이 모두 통과한다. 시험 명단 재학생 계정으로 아래가 차례로 보인다. ① 홈에 목록과 탭 건수 ② 카드를 누르면 상세의 판정 알약·칩·공지 요약 ③ '마감 알림'을 누르면 토스트와 관심 탭 건수 1 증가 ④ 달력에 그 프로그램의 막대 ⑤ 날짜별 일정 창에서 할 일을 체크하면 상세의 'n개 중 m개 완료'가 바뀜 ⑥ 마이페이지의 빈 칸에 '입력하면 n건 판정'이 보이고, 그 칸을 채우면 채운 값이 보이며 남은 빈 칸의 n이 다시 받은 `gain`(6-7절)의 값과 같다 |
 | 10/26 0시 | 실제 가입 열기(PLAN-899) | 적재된 실제 공지(collect-process P9)로 홈 목록이 보인다. 11절 '첫 적재 데이터 보기'를 마치고 숫자를 적어 두었다 |
 | 11/4 | 프로그램 묶기 뒤 활동 고르기 묶음마다 하나(DEC-520, DEC-521) | 서버에서 `pick`으로 2025년 11월 공지가 찾아지고, 같은 `series_key`의 공지는 가장 최근 것 하나만 나온다(6-9절) |
-| 11/6 | 별로 담을 때 휴대폰 알림 허락 묻기(notify, DIFF-069) | 2026-11-06부터 별로 담으면 notify의 허락 묻기가 불린다(8절) |
+| 11/6 | 별로 담을 때 휴대폰 알림 허락 묻기(notify, DIFF-069) | 별을 누르면 늘 notify의 `askPush('save')`가 불리고, 2026-11-06부터 그 기기에서 처음 한 번 허락 창이 뜬다(날짜는 notify가 센다, 8절) |
 
 ### 2-1. 처음 실제 가입(10/26)과 10/27 시연 전에 갖출 것
 
@@ -93,7 +93,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
   - ×로 지우면 토스트 "검색어를 지웠어요"와 '되돌리기'(4초). 되돌리기는 같은 자리에 되살린다(시안 konnect_ui.html:3379-3380, PLAN-877).
   - 자동저장을 켜고 끄면 토스트 "검색어 자동저장을 켰어요"·"검색어 자동저장을 껐어요"(시안 konnect_ui.html:3382).
   - '닫기'는 창만 닫는다. 검색칸을 다시 누르면 다시 열린다.
-- 최근 검색어와 자동저장 설정은 그 기기의 브라우저에만 두고 서버로 보내지 않는다(DIFF-267, 처리방침 본문 제2조 '이용자 기기에만 저장'). (제안) `localStorage`의 `konnect:recent:<사람 번호>`에 `{"auto": true, "items": ["근로장학", "인턴"]}`로 둔다. 자동저장은 처음에 켜져 있다(처리방침 본문 제2조가 '자동저장을 끄지 않은 경우'라고 쓴다). 졸업생으로 바꿀 때 최근 검색어를 지운다(DIFF-182, DIFF-268): 화면은 `GET /api/me`의 `role`이 `"alumni"`이면 앱을 열 때 이 칸을 지운다. 탈퇴하면 그 기기에서 이 칸을 지운다(DIFF-268). 다른 기기의 최근 검색어는 그 기기에서 졸업생 계정으로 앱을 열 때 지워지고, 탈퇴했으면 탈퇴한 기기 밖의 다른 기기에는 남을 수 있다(DIFF-278).
+- 최근 검색어와 자동저장 설정은 그 기기의 브라우저에만 두고 서버로 보내지 않는다(DIFF-267, 처리방침 본문 제2조 '이용자 기기에만 저장'). (제안) `localStorage`의 `konnect:recent:<사람 번호>`에 `{"auto": true, "items": ["근로장학", "인턴"]}`로 둔다. 자동저장은 처음에 켜져 있다(처리방침 본문 제2조가 '자동저장을 끄지 않은 경우'라고 쓴다). 졸업생으로 바꿀 때 최근 검색어를 지운다(DIFF-182, DIFF-268): 화면은 `GET /api/me`의 `role`이 `"alumni"`이면 앱을 열 때 이 칸을 지운다. 탈퇴하면 그 기기에서 이 칸을 지운다(DIFF-268). (제안) 지우는 함수는 programs 화면의 `clearRecentSearches()` 하나다(그 기기의 `konnect:recent:`로 시작하는 칸을 모두 지운다). account가 탈퇴에 성공한 뒤 부른다(8절, account 3-14절). 다른 기기의 최근 검색어는 그 기기에서 졸업생 계정으로 앱을 열 때 지워지고, 탈퇴했으면 탈퇴한 기기 밖의 다른 기기에는 남을 수 있다(DIFF-278).
 
 ### 3-3. 홈: 탭·정렬·카테고리
 
@@ -188,11 +188,11 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
   - 오른쪽 위 44px 누름 자리, 24px 별. 담았으면 노란 채운 별. `aria-pressed`와 이름 '{제목} 관심 프로그램에 담기' 또는 '{제목} 담기 해제'.
   - 담지 않았을 때 누르면 담는다(알림 켜짐, `PUT …/save {"notify": true}`). 토스트 "관심 프로그램에 담았어요". 마이페이지 마감 알림(`GET /api/me`의 `notify_deadline`)이 꺼져 있으면 토스트를 "관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요"와 '켜기'로 띄운다(DIFF-114, 시안 konnect_ui.html:3387의 문구).
   - 담았을 때 누르면 해제한다(`DELETE …/save`). 토스트 "담기를 해제했어요"와 '되돌리기'(PLAN-877). 되돌리기는 해제 전의 알림 값으로 다시 담는다(`PUT …/save {"notify": 전 값}`, 시안 konnect_ui.html:3391).
-  - 2026-11-06부터 별로 담을 때 휴대폰 알림 허락을 묻는 것은 notify다(DIFF-069, DIFF-070). programs는 담은 뒤 notify의 함수를 부른다(8절).
+  - 2026-11-06부터 별로 담을 때 휴대폰 알림 허락을 묻는 것은 notify다(DIFF-069, DIFF-070). (제안) programs는 별·상세의 '마감 알림'·'켜기'를 누른 처리 안에서 `PUT …/save`·`PATCH /api/me` 요청을 보내기 전에 notify의 `askPush(…)`를 부른다. 아이폰은 사용자가 누른 그때만 허락 창을 띄울 수 있기 때문이다(notify 3-7절). 까닭은 상세 '마감 알림'을 켤 때와 '켜기'가 `'deadline'`, 별로 담을 때가 `'save'`다. `'save'`는 2026-11-06 전에는 아무것도 하지 않고, 날짜는 notify가 센다(8절).
 - 상세의 '마감 알림'(시안 konnect_ui.html:3383-3387):
   - 담았고 알림이 켜져 있으면 끈다(`PUT …/save {"notify": false}`, 담기는 그대로). 토스트 "마감 알림을 껐어요".
   - 그 밖에는 켠다(`PUT …/save {"notify": true}`, 담지 않았으면 담기도). 토스트 "마감 7일 전과 1일 전에 알려드려요", 담지 않았던 것이면 뒤에 " · 관심 프로그램에도 담았어요". 마이페이지 마감 알림이 꺼져 있으면 뒤에 " · 마이페이지에서 마감 알림을 켜야 받아요"와 '켜기'를 붙인다(DIFF-114). 켤 때 휴대폰 알림 허락을 묻는 것은 notify다(PLAN-834, DIFF-067).
-- '켜기'(DIFF-114, DIFF-115): 마이페이지 스위치를 켠다. account의 `PATCH /api/me {"notify_deadline": true}`와 notify의 휴대폰 알림 허락 묻기를 부른다. 성공하면 토스트 "마감 알림을 켰어요"(account 3-8절 문구), 실패하면 "저장하지 못했어요. 다시 시도해 주세요".
+- '켜기'(DIFF-114, DIFF-115): 마이페이지 스위치를 켠다. notify의 휴대폰 알림 허락 묻기(`askPush('deadline')`)를 먼저 부르고 account의 `PATCH /api/me {"notify_deadline": true}`를 보낸다. 성공하면 토스트 "마감 알림을 켰어요"(account 3-8절 문구), 실패하면 "저장하지 못했어요. 다시 시도해 주세요".
 - 토스트에 '켜기'나 '되돌리기'가 붙으면 '{문구} · {버튼}' 모양이고 4초 뒤 사라진다. 버튼이 없으면 1.8초다(시안 konnect_ui.html:3143-3146, base 7절).
 - 누르면 화면(별, 담은 인원, 관심 탭 건수, 버튼 모양)을 먼저 바꾸고 서버에 저장한다. 실패하면 되돌리고 토스트 "저장하지 못했어요. 다시 시도해 주세요"(DIFF-287. 문구는 DIFF-247의 공통 문구). 준비할 일 체크도 같다.
 - (제안) 해제한 뒤 다시 담으면 준비할 일 완료 표시는 그대로 보인다(시안과 같다, 4-8절).
@@ -279,7 +279,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 
 #### 조건 종류
 
-(제안) 조건은 collect가 주는 지원 조건 목록(5절)이고, 한 조건은 collect 6-7절의 세 칸(종류, 원문 문구, 값 또는 "모름")을 옮긴 `{"type", "text", "value"}`다. `value`가 `"모름"`이거나 아래 모양이 아니면 그 조건은 확인 필요다. 내 정보는 account `GET /api/me`의 칸(account 4-6절)이다.
+(제안) 조건은 collect가 주는 지원 조건 목록(5절)이고, 한 조건은 collect 6-7절의 `{"type", "text", "value"}`다. 종류는 알지만 값을 확실히 읽지 못하면 `value`가 `"모름"`이고, 값을 쓰지 않는 종류(`course`, `history`, `unresolved`, `none`)는 `null`이다(collect 6-7절). 값을 쓰는 종류의 `value`가 `"모름"`이거나 아래 모양이 아니면 그 조건은 확인 필요다. 내 정보는 account `GET /api/me`의 칸(account 4-6절)이다.
 
 | `type` | `value` | 쓰는 내 정보 | 충족 | 칩 글자 | `tone` |
 |---|---|---|---|---|---|
@@ -287,16 +287,16 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | `semesters` | `{"min": 1, "max": 6}`(마친 학기 수, 없는 쪽은 끝 없음) | `student.semesters_done` | `min` ≤ 마친 학기 ≤ `max` | `text` | `sem` |
 | `grade` | `{"min": 1, "max": 3}` | `student.grade` | `min` ≤ 학년 ≤ `max` | `text` | `sem` |
 | `status` | `{"allowed": ["재학", "휴학"]}`(`"재학"`, `"휴학"`, `"졸업예정"` 가운데) | `student.academic_status` | `allowed`에 있다. 졸업예정은 `allowed`에 재학이 있어도 충족(PLAN-304) | `text` | `any` |
-| `course` | 쓰지 않는다 | 없음(내 정보에 과정 칸이 없다) | 늘 확인 필요(PLAN-303, PLAN-820) | `text` | `any` |
+| `course` | `null` | 없음(내 정보에 과정 칸이 없다) | 늘 확인 필요(PLAN-303, PLAN-820) | `text` | `any` |
 | `major` | `{"majors": ["경영정보학부"]}`(학과 목록의 이름) | `department` | `majors`에 있다 | `text` | `major` |
 | `income` | `{"max": 8}` | `student.income` | 소득분위 ≤ `max` | `text` | `any` |
 | `credits` | `{"min": 15}` | `student.credits` | 직전 학기 이수학점 ≥ `min` | `text` | `gpa` |
 | `admission_year` | `{"min": 2026, "max": 2026}`(없는 쪽은 끝 없음) | `student.adm_year` | 범위 안 | `text` | `sem` |
 | `lang` | `{"tests": {"TOEIC": 700, "IELTS": 6.5, "OPIc": "IM2"}}` | `student.langs` | 요구한 시험 가운데 가진 것 하나라도 기준 이상. 가진 요구 시험이 하나도 없으면 확인 필요 | 충족이면 충족한 시험과 기준, 아니면 첫 시험과 기준(예: 'TOEIC 700 이상', 시안 konnect_ui.html:1376) | `lang` |
 | `topik` | `{"min": 3}` | `student.topik` | 급 ≥ `min` | 'TOPIK {min}급 이상'(시안 konnect_ui.html:1457) | `lang` |
-| `history` | 쓰지 않는다 | 없음 | 늘 확인 필요(PLAN-303) | `text` | `any` |
-| `unresolved` | 쓰지 않는다 | 없음 | 늘 확인 필요(collect의 '해석 못 함') | `text` | `any` |
-| `none` | 쓰지 않는다 | 없음 | 늘 충족(누구나) | `text` | `any` |
+| `history` | `null` | 없음 | 늘 확인 필요(PLAN-303) | `text` | `any` |
+| `unresolved` | `null` | 없음 | 늘 확인 필요(collect의 '해석 못 함') | `text` | `any` |
+| `none` | `null` | 없음 | 늘 충족(누구나) | `text` | `any` |
 | (자동) 유학생 여부 | 공지의 `nationality`(5절) | `student.is_intl` | 유학생만인데 내국인이거나 내국인만인데 유학생이면 미충족 | 미충족: 내국인에게 '외국인 유학생 대상', 유학생에게 '내국인 재학생 대상'. 유학생이 유학생만 공지를 충족하면 '유학생 지원 가능'. 그 밖의 충족은 칩을 보이지 않는다(시안 konnect_ui.html:1399-1405) | `any` |
 
 - 표 보충(제안):
@@ -313,7 +313,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 
 #### 원문 확인 필요
 
-- 포스터·첨부를 받지 못하는 글은 "원문 확인 필요"로 표시한다(DEC-053). 대상은 포스터·첨부에만 정보가 있어 읽지 못한 공지다(DIFF-252). (제안) 공지의 정보 위치(5절)가 '이미지만'·'첨부만'이고, 그 공지의 `notice_files`에 처리 상태가 '받음'이고 뽑은 글자가 있는 파일이 하나도 없을 때 원문 확인 필요다(`needs_original`). 정보 위치가 '링크만'이거나 '원문 확인 필요'(템플릿을 모르고 본문이 없음)인 공지는 포스터·첨부 문제가 아니므로 이 안내와 칩을 달지 않는다. 그런 공지가 조건을 하나도 못 뽑으면 '지원 자격 확인 필요'(DIFF-253)가 붙어 지원 가능으로 보이지 않는다.
+- 포스터·첨부를 받지 못하는 글은 "원문 확인 필요"로 표시한다(DEC-053). 대상은 포스터·첨부에만 정보가 있어 읽지 못한 공지다(DIFF-252). (제안) 공지의 정보 위치(`notices.info_location`, 5절)가 '이미지만'·'첨부만'이고, 그 공지의 `notice_files`에 `status`가 '받음'이고 `has_text`가 참인 파일이 하나도 없을 때 원문 확인 필요다(`needs_original`). 정보 위치가 '링크만'이거나 '원문 확인 필요'(본문을 아예 못 읽은 글, 곧 엔진이 읽지 못해 본문이 빈 값인 글, collect 6-7절)인 공지는 포스터·첨부 문제가 아니므로 이 안내와 칩을 달지 않는다. 그런 공지가 조건을 하나도 못 뽑으면 '지원 자격 확인 필요'(DIFF-253)가 붙어 지원 가능으로 보이지 않는다.
 - 원문 확인 필요이면 조건 목록에 `unresolved`가 있어도 늘 확인 필요 조건을 하나 더한다(DIFF-252). 칩 '원문 확인 필요', 설명 "포스터나 첨부에만 있어 읽지 못했어요. 공지 원문에서 확인해 주세요". 조건을 하나도 못 읽은 공지가 지원 가능으로 보이지 않게 한다(DEC-710). 조건 목록이 비었으면 '지원 자격 확인 필요'(DIFF-253)도 함께 붙는다.
 
 #### 칩 설명과 질문 문장
@@ -367,7 +367,8 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - 조회 수는 상세를 열어 본 사람 수, 담은 인원은 담은 사람 수다(PLAN-291). 한 사람이 여러 번 열어도 한 번이고 재학생·졸업생 모두 센다(DIFF-295). (제안) 기록은 상세(`GET /api/programs/{id}`)를 처음 열 때 남긴다. 처리방침 본문 제2조의 '프로그램 상세를 처음 연 기록(어느 프로그램을 언제)'이다.
 - (제안) 담기는 재학생만 한다. 담을 때 프로그램별 알림 값(`notify`)은 별이면 늘 참(DIFF-112), 상세 '마감 알림'이면 누른 값이다. 마이페이지 스위치(`notify_deadline`)를 바꿔도 프로그램별 값은 그대로이고, 스위치가 꺼져 있으면 프로그램별 값과 관계없이 마감 알림이 오지 않는다(account PLAN-321). 실제로 보내는 것은 notify다.
 - (제안) 해제하면 `saved_programs` 줄을 지운다. 준비할 일 완료 표시(`task_checks`)는 지우지 않아 다시 담으면 그대로 보인다(시안과 같다).
-- (제안) 준비할 일은 collect가 뽑은 순서·날짜·할 일이다(5절). 완료 체크는 담은 프로그램만 할 수 있다(PLAN-669). 완료 표시는 (사람, 프로그램, 할 일 순서)로 두고 그때의 할 일 글자도 함께 둔다. collect가 다시 추출해 그 순서의 글자가 바뀌었으면 끝내지 않은 것으로 보인다(틀린 완료 표시를 보이지 않으려는 것이다).
+- (제안) 준비할 일은 collect가 뽑은 순서·날짜·할 일이다(5절). 완료 체크는 담은 프로그램만 할 수 있다(PLAN-669). 완료 표시는 (사람, 프로그램, 할 일 순서)로 두고 그때의 할 일 글자도 함께 둔다.
+- collect가 다시 추출해 그 순서의 글자가 바뀌었으면 끝내지 않은 것으로 보인다. 틀린 완료 표시를 보이지 않으려는 것이다(10/18 사용자 결정, 12절).
 - (제안) 할 일 날짜가 그 프로그램의 마감일과 같으면 '모집 마감' 표시(`is_deadline`)를 붙인다(시안 konnect_ui.html:2962).
 - (제안) 막대 시작은 모집 시작일, 없으면 마감 3일 전이다(PLAN-314). 마감을 모르면 막대가 없다.
 - 실제 운영에서는 프로그램 조회·담기 기록을 보조 지표로 확인한다(모듈-지도 공통 PLAN-262). (제안) `program_views.viewed_at`과 `saved_programs.saved_at`이 그 기록이다. 담기 해제는 줄을 지우므로 해제 기록은 남지 않는다.
@@ -379,7 +380,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 
 ## 5. collect에서 받는 것
 
-(제안) 공지 테이블(`notices`, `notice_files`, `notice_facts`)은 base의 마이그레이션이다. 참고 문서인 collect-process P9는 개발자(firebim)가 늦어도 10/23까지 만들고, 적재의 칸은 programs·base 명세 뒤에 정한다고 한다. 아래는 programs가 프로그램으로 내놓으려고 collect의 대표 공지에서 받아야 하는 칸이다. 테이블 칸 이름은 collect 8절을 따른다. collect 8절은 `facts`(JSON) 안의 키를 정하지 않았으므로 아래 `facts.*` 키 이름은 모두 (제안)이고, collect 명세를 다시 쓸 때 맞춘다.
+(제안) 공지 테이블(`notices`, `notice_files`, `notice_facts`)은 base의 마이그레이션이다. 참고 문서인 collect-process P9는 개발자(firebim)가 늦어도 10/23까지 만들고, 적재의 칸은 programs·base 명세 뒤에 정한다고 한다. 아래는 programs가 프로그램으로 내놓으려고 collect의 대표 공지에서 받아야 하는 칸이다. 테이블 칸 이름과 자료형은 collect 8-2절을, `notice_facts.facts`(JSON) 안의 키와 모양은 collect 6-7절을 따른다. `facts`에는 `summary`, `info`, `fields`, `tasks`, `conds`, `nationality`, `notice_type`, `program_name`, `not_for_students` 아홉 개가 늘 있고, 빈 값은 `null`이다(규칙으로 카테고리를 못 정한 글에만 `category`가 더 있다, collect 6-7절).
 
 | 프로그램 칸 | 받는 곳 | 모양 | 쓰는 곳 |
 |---|---|---|---|
@@ -387,25 +388,27 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | 대표 | `notices.rep_id` | 정수 | 4-1절 |
 | 묶음 | `notices.series_key` | 문자열 또는 빈 값(11/4부터) | 활동 고르기(6-9절) |
 | 제목 | `notices.title` | 글 | 카드·상세·검색 |
-| 부서 | `notices.dept` | 글. 비었으면 collect가 게시판 이름으로 채운다(collect-process P9) | 카드 검색, 상세 첫 줄 |
+| 부서 | `notices.dept` | 글. 비었으면 collect가 게시판 이름으로 채운다(collect 8-2절) | 카드 검색, 상세 첫 줄 |
 | 게시일 | `notices.posted_at` | 날짜 또는 빈 값(게시일을 모르는 글도 화면에 둔다) | 정렬, 마감 모름 기간 |
 | 처음 받은 날 | `notices.fetched_at` | 시각 | 게시일을 모를 때의 마감 모름 기간(4-2절) |
 | 고정 | `notices.is_pinned` | 참거짓 | 마감 모름 기간(4-2절) |
 | 원문 주소 | `notices.url` | 주소 | '공지 원문 ↗', '공지 보고 지원하기' |
-| 카테고리 | `notices.category` | collect가 낸 한국어 이름 '장학'·'취업·인턴'·'국제교류'·'교내활동'·'학사·전공'·'한국어·문화', "화면에서 뺌", 아직 못 정함은 빈 값(collect 6-5절, `boards.py`의 `RULE_CATEGORIES`) | 4-1절, 카드·필터 |
-| 모집 시작 | `notice_facts.apply_start` | `YYYY-MM-DD`(시각이 있으면 `HH:MM`까지) 또는 빈 값(collect 6-7절). programs는 시각이 있어도 날짜만 쓴다 | 기간, 최신순, 막대 시작 |
+| 카테고리 | `notices.category` | collect가 낸 한국어 이름 '장학'·'취업·인턴'·'국제교류'·'교내활동'·'학사·전공'·'한국어·문화', "화면에서 뺌", 아직 못 정함은 빈 값(collect 6-5절, 6-7절, `boards.py`의 `RULE_CATEGORIES`) | 4-1절, 카드·필터 |
+| 모집 시작 | `notice_facts.apply_start` | 글자 `YYYY-MM-DD`, 시각이 있으면 `YYYY-MM-DDTHH:MM`(구분자는 `T`뿐, 한국 시간, 시간대 표시 없음), 모르면 빈 값(collect 6-7절, 8-2절). programs는 시각이 있어도 날짜만 쓴다 | 기간, 최신순, 막대 시작 |
 | 마감 | `notice_facts.apply_end` | 같은 모양. 시각이 있으면 시각까지 쓴다 | D-day, 마감 지남, 마감순, 막대 끝 |
-| 한 줄 요약 | `facts.summary` | 글 한 줄 | 카드, 추천 카드, 검색 |
-| 인원·혜택 | `facts.info` | 글 한 줄(예 '30명 · 시간당 10,320원') | 추천 카드(PLAN-550) |
-| 공지 요약 표 | `facts.fields` | `[["항목", "내용"], …]`. 연락처를 넣지 않는다 | 상세 공지 요약(PLAN-667) |
-| 준비할 일 | `facts.tasks` | `[{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, …]`. `date`는 모르면 빈 값 | 준비할 것, 달력 |
-| 지원 조건 | `facts.conds` | `[{"type", "text", "value"}, …]`(collect 6-7절의 종류·원문 문구·값 또는 "모름". 종류와 값 모양은 4-3절과 아래 표) | 판정 |
-| 유학생 지원 가능 여부 | `facts.nationality` | `"any"`·`"intl_only"`·`"local_only"`·`"모름"`(collect 6-6절의 국적) | 판정의 자동 조건(PLAN-408) |
-| 정보 위치 | `facts.info_location` | '본문'·'이미지만'·'첨부만'·'링크만'·'원문 확인 필요'(collect-process P3) | 원문 확인 필요(DEC-053) |
-| 파일 처리 상태 | `notice_files.status`, `text` | '받음'·'건너뜀'·'허가 필요', 뽑은 글자 | 원문 확인 필요 |
+| 한 줄 요약 | `facts.summary` | 글 한 줄 또는 `null` | 카드, 추천 카드, 검색 |
+| 인원·혜택 | `facts.info` | 글 한 줄(예 '30명 · 시간당 10,320원') 또는 `null` | 추천 카드(PLAN-550) |
+| 공지 요약 표 | `facts.fields` | `[["항목", "내용"], …]`. 연락처를 넣지 않는다. 없으면 `[]` | 상세 공지 요약(PLAN-667) |
+| 준비할 일 | `facts.tasks` | `[{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, …]`. `ord`는 1부터, `date`는 모르면 `null`. 없으면 `[]` | 준비할 것, 달력 |
+| 지원 조건 | `facts.conds` | `[{"type", "text", "value"}, …]`(collect 6-7절의 종류·원문 문구·값. 종류와 값 모양은 4-3절과 아래 표). 못 뽑으면 `[]` | 판정 |
+| 유학생 지원 가능 여부 | `facts.nationality` | `"any"`·`"intl_only"`·`"local_only"`·`"모름"`(collect 6-7절) | 판정의 자동 조건(PLAN-408) |
+| 정보 위치 | `notices.info_location` | '본문'·'이미지만'·'첨부만'·'링크만'·'원문 확인 필요'(collect 6-7절). AI가 아니라 규칙으로 정해 AI 추출이 실패해 `facts`가 없어도 있다 | 원문 확인 필요(DEC-053) |
+| 파일 처리 상태 | `notice_files.status`, `has_text` | `status`는 '받음'·'건너뜀'·'허가 필요'·'받지 않는 위치'·'실패'(collect 4-3절), `has_text`는 뽑은 글자(가린 것)가 있는지 참거짓(collect 8-2절. 글자 자체는 DB에 없다) | 원문 확인 필요 |
 
 - (제안) 카테고리: 이미 머지된 collect 코드(`boards.yaml`의 `category_codes`, `boards.py`의 `RULE_CATEGORIES`)는 한국어 이름을 쓰므로 collect는 그대로 한국어 이름을 `notices.category`에 넣는다. API 키(`sch`·`job`·`intl`·`club`·`acad`·`kor`)로 바꾸는 것은 programs 서버의 표 하나(`backend/konnect/programs/query.py`의 `CATEGORY_KEYS`)이고, "화면에서 뺌"인 공지는 프로그램에서 빼며(4-1절), 표에 없는 이름은 빈 값처럼 다룬다. 이 표는 base 7절의 키 표와 같아야 한다.
-- (제안) 마감 일시: collect는 `apply_end` 한 칸에 날짜(`YYYY-MM-DD`)와, 시각이 있으면 `HH:MM`까지 둔다(collect 6-7절. 날짜와 시각 사이의 글자는 collect 명세가 정하지 않았다). programs 서버는 날짜 뒤에 빈칸이나 'T'로 붙은 `HH:MM`이 있으면 시각이 있는 것으로 읽고, API로는 6-1절 모양으로 바꿔 준다. programs는 시각이 있는지로 '마감 지남'을 가른다(4-2절). 그래서 base가 칸 자료형을 정할 때 시각이 없는 마감과 있는 마감을 가를 수 있어야 한다(예: 글자로 두거나, 시각이 없으면 23:59로 바꾸지 않는다).
+- 대표 공지는 `title`·`dept`·`url`·`info_location`이 빈 값이 아니다(미러 글만 비어 있고 미러 글은 대표가 아니다, collect 8-1절).
+- (제안) 마감 일시: collect는 `apply_start`·`apply_end`를 글자 칸에 `YYYY-MM-DD` 또는 `YYYY-MM-DDTHH:MM`(구분자는 `T`뿐, 한국 시간, 시간대 표시 없음)으로만 넣는다(collect 6-7절. 칸이 이 모양만 받게 막는다, 8-2절). 시각이 없는 마감(그날 끝까지)과 있는 마감을 가르려고 날짜·시각 자료형으로 두지 않는다(collect 8-2절). 이 모양이 6-1절 API 모양과 같아 programs 서버는 `apply_end`를 그대로 보내고 `apply_start`는 앞의 날짜만 보낸다. programs는 시각이 있는지로 '마감 지남'을 가른다(4-2절).
+- `facts.notice_type`·`facts.program_name`(collect의 프로그램 묶기에 쓴다)과 `facts.not_for_students`는 programs가 쓰지 않는다. `not_for_students`(학생 대상 아님)는 10/27까지 collect가 기록만 하고, programs는 그 값으로 공지를 화면에서 빼지 않는다(collect 6-5절, 12절 질문 8 = C). 첫 적재 데이터 보기(11절)로 건수를 본 뒤 collect가 정한다.
 - (제안) collect 6-6절의 추출 항목과 4-3절 `type`의 대응:
 
 | collect 추출 항목 | `type` | 비고 |
@@ -420,12 +423,13 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | 국적 | `facts.nationality` | `conds`에 넣지 않는다(시안 데이터는 `history`에 '국적'을 넣었다). 공지에 국적 제한 말이 없으면 `"any"` |
 | 수혜 이력·기타 자격 | `history` | |
 | 해석 못 함 | `unresolved` | 읽었지만 칸에 맞지 않는 조건. 원문 문구를 `text`에 둔다 |
-| (지금 없음) 입학년도 | `admission_year` | 새로 뽑아 달라는 항목 |
-| (지금 없음) 직전 학기 이수학점 | `credits` | 새로 뽑아 달라는 항목 |
-| (지금 없음) 조건 없음 | `none` | 공지가 누구나 지원할 수 있다고 분명히 쓸 때만. 새로 뽑아 달라는 항목 |
+| 입학년도 | `admission_year` | ETL-080에 없어 collect가 더해 뽑는다(collect 6-6절, PLAN-481) |
+| 직전 학기 이수학점 | `credits` | 같다 |
+| 조건 없음 | `none` | 공지가 누구나 지원할 수 있다고 분명히 쓸 때만(DIFF-277). collect가 더해 뽑는다(DIFF-258) |
 
-- (제안) collect가 아직 뽑지 않는 조건(입학년도, 직전 학기 이수학점, TOPIK 급수가 어학에 섞인 것 등)은 '해석 못 함'(`unresolved`)으로 원문 문구와 함께 오게 하고, 그러면 확인 필요로 떨어진다. 조건을 아예 버리면 신입생 대상 공지가 다른 학년에게 지원 가능으로 보일 수 있다. 조건 목록이 비면 4-3절대로 확인 필요다. `none`이 오지 않으면 '누구나' 공지도 확인 필요로 보이므로, collect가 `none`을 뽑아야 지원 가능 탭에 들어온다(DIFF-258). '누구나'는 공지가 그렇게 분명히 쓸 때만 준다(DIFF-277).
-- (제안) AI 추출이 실패해 `facts`가 비면 모든 칸이 빈 값이고 판정은 확인 필요다(4-3절의 빈 조건 목록). 다음 적재에서 채워진다(collect-process P6).
+- (제안) collect는 뽑지 못한 조건을 버리지 않고 '해석 못 함'(`unresolved`)으로 원문 문구와 함께 남긴다(collect 6-6절). 그러면 확인 필요로 떨어진다. 조건을 아예 버리면 신입생 대상 공지가 다른 학년에게 지원 가능으로 보일 수 있다. 조건 목록이 비면 4-3절대로 확인 필요다. `none`이 오지 않으면 '누구나' 공지도 확인 필요로 보이므로, collect가 `none`을 뽑아야 지원 가능 탭에 들어온다(DIFF-258). '누구나'는 공지가 그렇게 분명히 쓸 때만 준다(DIFF-277).
+- (제안) AI 추출이 실패했거나 아직 없으면 `notice_facts` 줄이 없다(collect 8-1·8-2절). programs는 이것을 facts 없는 공지로 다룬다: 모집 시작·마감과 `facts`의 칸이 모두 빈 값이고, 조건 목록은 빈 것으로 보아 판정은 확인 필요다(4-3절의 빈 조건 목록). 실패한 글은 collect가 다음 실행에서 다시 추출한다(collect 6-6절).
+- 명단 글(제목에 결과발표·합격자·명단)은 본문을 AI로 보내지 않아 `notice_facts` 줄이 없다(collect 12절 질문 9 = A, 8-3절). (제안) programs는 그 글도 facts 없는 공지로 다룬다(요약 없음, 판정은 확인 필요).
 - (제안) 시험 데이터 표시(`test_data`)가 붙은 글도 평소처럼 보인다(collect-process P1). 가리기가 놓친 글(`Unmasked`)은 collect가 적재하지 않는다.
 
 ## 6. API 약속
@@ -433,7 +437,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 ### 6-1. 공통
 
 - (제안) 주소·요청·응답·오류 모양은 account 6-1절과 같다: `{앞부분}/api/...`(Vercel `/`, 교수님 서버 `/konnect`), JSON(UTF-8), 날짜 `2026-10-26`, 오류는 상태 코드와 `{"detail": {"code": "<영문 코드>", ...}}`, 값 형식 오류는 FastAPI 기본 422(화면은 토스트 "입력한 값을 확인해 주세요", 예: `pick`의 없는 `category`), 로그인이 필요한 API는 401 `not_logged_in`(화면은 `/login`). 모두 로그인이 필요하다.
-- (제안) 모집 시작 `apply_start`는 늘 날짜만(`"2026-10-20"`)이다. collect가 시각까지 줘도 날짜만 보낸다. 마감 `apply_end`는 시각이 없으면 `"2026-10-30"`, 있으면 `"2026-10-30T18:00"`(한국 시간, 시간대 표시 없음)이다. collect가 저장한 값(5절)에서 programs 서버가 이 모양으로 바꾼다.
+- (제안) 모집 시작 `apply_start`는 늘 날짜만(`"2026-10-20"`)이다. collect가 시각까지 줘도 날짜만 보낸다. 마감 `apply_end`는 시각이 없으면 `"2026-10-30"`, 있으면 `"2026-10-30T18:00"`(한국 시간, 시간대 표시 없음)이다. collect가 저장한 값(5절)과 모양이 같아 `apply_end`는 그대로, `apply_start`는 날짜만 보낸다.
 - 6-2~6-9절의 요청·응답 모양과 오류 코드는 번호가 붙지 않았으면 모두 (제안)이다.
 - (제안) 이 명세의 공통 오류:
 
@@ -700,34 +704,37 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
   - programs는 판정·추천에 `GET /api/me`(account 6-5절)의 `department`, `student`(`is_intl`, `academic_status`, `semesters_done`, `grade`, `adm_year`, `gpa`, `credits`, `langs`, `topik`, `income`, `interests`, `purposes`), `consents.opt_info`를 쓴다. `opt_info`가 거짓이면 그 칸들을 빈 값으로 보고, 그 칸을 쓰는 조건이 있는 프로그램의 판정은 정보 입력 필요다(4-3절, DIFF-111, DIFF-259). 서버 코드는 같은 값을 DB에서 읽는다.
   - 판정 물어보기는 `account.profile.validate_patch`를 쓴다(DEC-512, 4-4절).
   - account의 내 정보 항목 창은 programs가 넘기는 `onPreview(바뀐 칸)`와 `onSaved()`를 받는다(account 3-10절·8절). 상세에서 연 창은 고를 때마다 `onPreview`를 부르고(글자 칸은 0.3초 멈춘 뒤, DEC-513), programs는 그때 판정을 묻는다(DEC-510). 홈의 맞춤 추천 기준 창('수정'과 고르라는 안내 카드에서 연다, 3-1절)도 `onPreview`로 programs가 추천을 다시 계산한다(PLAN-759). 저장(창을 닫을 때, DEC-511)에 성공하거나, 창보다 먼저 뜬 [선택] 동의 창에서 '동의'(`PUT /api/me/consents/{kind}`)가 성공하면 값을 바꾸지 않았어도 `onSaved`를 부르고, programs는 상세나 홈 목록을 다시 받는다. 동의만 바뀌어도 판정이 바뀌기 때문이다(4-3절). 마이페이지에서 연 창은 `onPreview` 없이 저장 뒤 `gain`을 다시 받는다.
-  - `notify_deadline`은 전체를 한꺼번에 막는 값이다(account PLAN-321). 프로그램별 알림 값은 이 값으로 정하지 않는다(DIFF-112). 스위치가 꺼져 있을 때의 '켜기'는 account의 `PATCH /api/me {"notify_deadline": true}`를 부른다(3-7절).
+  - `notify_deadline`은 전체를 한꺼번에 막는 값이다(account PLAN-321). 프로그램별 알림 값은 이 값으로 정하지 않는다(DIFF-112). 스위치가 꺼져 있을 때의 '켜기'는 notify의 `askPush('deadline')` 뒤에 account의 `PATCH /api/me {"notify_deadline": true}`를 부른다(3-7절).
   - 마이페이지의 n은 `GET /api/programs/gain`의 `by_field[칸]`, 온보딩의 N은 `unknown_total`(6-7절). 칸 이름은 `GET /api/me` 칸 이름이다.
   - programs는 `forget_user(conn, user_id)`(탈퇴·해지)와 `forget_student_plans(conn, user_id)`(졸업생으로 바꿀 때)를 준다(4-9절). account가 `delete_user`와 졸업생으로 바꾸기(account 3-16절) 안에서 부른다.
+  - programs는 화면 함수 `clearRecentSearches()`를 준다. 그 기기의 최근 검색어와 자동저장 설정(`konnect:recent:`로 시작하는 칸)을 모두 지운다(3-2절). account가 탈퇴(`POST /api/me/withdraw`)에 성공한 뒤 첫 화면으로 가기 전에 부른다(DIFF-268, account 3-14절).
   - 신분을 바꿔 저장하면 programs가 홈 카테고리 필터를 비운다(3-3절).
 - (제안) collect: 5절의 칸을 준다. 적재가 끝나면 programs는 따로 할 일이 없다(다음 요청부터 새 공지가 보인다). 카테고리 이름을 키로 바꾸는 것은 programs다(5절).
-- (제안) base: 주소 `/`, `/programs/<프로그램 식별자>`, `/calendar`(base 4절). 공통 부품(창, 가운데 카드 창, 토스트와 그 버튼, 카테고리 이름표, D-day, 날짜 함수 `date.ts`, 빗금 잠금 안내 PLAN-875, 점)을 쓴다. 공지 카드 `NoticeCard`는 programs가 만든다. 마이그레이션은 7절과 5절의 칸이다.
+- (제안) base: 주소 `/`, `/programs/<프로그램 식별자>`, `/calendar`(base 4절). 공통 부품(창, 가운데 카드 창, 토스트와 그 버튼, 카테고리 이름표, D-day, 날짜 함수 `date.ts`, 빗금 잠금 안내 PLAN-875, 점)을 쓴다. 공지 카드 `NoticeCard`는 programs가 만든다. D-day 부품 `DDay`에는 API의 `apply_end`와 `closed`(6-2, 6-3절)를 넘기고, 화면에서 마감 지남을 다시 세지 않는다(base 7-3절). 마이그레이션은 7절과 5절의 칸이다.
 - (제안) community:
-  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids)`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587).
-  - 보는 사람에게 보이는지는 `visible_ids(conn, user, ids)`로 거른다(4-1, 4-2절의 화면에서 뺀 공지·한국어·문화).
+  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다.
+  - 보는 사람에게 보이는지는 `visible_ids(conn, user, ids) -> list[int]`로 거른다(4-1, 4-2절의 화면에서 뺀 공지·한국어·문화). `user`는 사람 번호(`users.id`, 정수)이고, programs가 그 번호로 신분·학적 등(8절 account)을 DB에서 읽는다. 아래 `verdicts`도 같다.
   - 대표와 묶음은 `notices.rep_id`·`series_key`를 그대로 읽는다(4-1절).
   - 참여했던 활동 고르기는 `GET /api/programs/pick`(6-9절).
   - 상세의 리뷰 한 줄과 참여 경험은 community가 자기 API로 그리고, 자리는 shell이 정한다.
 - (제안) notify:
-  - 마감 알림: `saved_programs.notify`가 참이고 `users.notify_deadline`이 참인 사람에게, 그 프로그램의 마감(`apply_end`, 시각이 있으면 시각까지)으로 보낸다. 그날 담았는지는 `saved_at`이다. '다음 준비할 일'은 `task_checks`에 없는 가장 빠른 할 일이다.
-  - 새로 올라온 지원 가능 프로그램(PLAN-325): '새로'는 notify가 `posted_at`으로 정한다. 판정은 Python 함수 `verdicts(conn, user, ids)`(4-3절)를, 보이는지는 `visible_ids`를 쓴다.
-  - programs 화면은 상세 '마감 알림'을 켤 때, '켜기'를 누를 때, 2026-11-06부터 별로 담을 때 notify의 휴대폰 알림 허락 묻기 함수를 부른다(PLAN-834, DIFF-067, DIFF-069, DIFF-115). 날짜를 세는 것은 notify다.
-- (제안) shell:
-  - 홈: 맞춤 추천(3-1절), 검색과 최근 검색어(3-2절), 탭·카테고리 줄(3-3절), 목록(3-4절) 부품을 준다. 홈 주소 `/?tab=saved`로 관심 탭을 연다(3-3절).
-  - 상세: 위(첫 줄·제목·모집 기간과 담은 인원), 판정 줄과 비어 있는 내 정보 줄, 공지 요약, 대신 지원, 준비할 것, 아래 버튼 줄 부품을 준다(3-5, 3-6절). community의 리뷰 한 줄은 제목과 모집 기간 사이, 참여 경험은 준비할 것 아래다(시안 konnect_ui.html:2650, 2667).
-  - 달력 화면 안의 카드와 두 창(3-8, 3-9절)을 준다. 달력 메뉴 점 값은 `calendarDot(plans)`(3-8절)다. 담기·해제·체크 뒤 다시 계산한다.
+  - `saved_plans(conn, user_id) -> list[dict]`: 그 사람이 담은 프로그램 전부(마감이 지난 것 포함, 지금의 대표 식별자). 줄 모양 `{"id", "title", "apply_end", "closed", "notify", "saved_at", "tasks": [{"no", "date", "text", "done"}]}`. `apply_end`는 6-1절 모양(모르면 `None`), `closed`는 4-2절, `notify`는 프로그램별 알림 값, `saved_at`은 담은 시각, `tasks`는 6-3절 준비할 것의 `no`·`date`·`text`·`done`이다. 대표 찾기(4-1절)·마감 지남(4-2절)·다시 추출한 할 일 글자 맞추기(4-8절)를 programs가 이 함수에서 한 번만 하고, notify는 `saved_programs`·`task_checks`를 직접 읽지 않는다.
+  - 마감 알림: `saved_plans`의 줄 가운데 `notify`가 참이고 `users.notify_deadline`이 참인 사람에게, 그 프로그램의 마감(`apply_end`, 시각이 있으면 시각까지)으로 보낸다. 그날 담았는지는 `saved_at`이다. '다음 준비할 일'은 `tasks`에서 끝내지 않은(`done`이 거짓) 가장 빠른 할 일이다.
+  - 새로 올라온 지원 가능 프로그램(PLAN-325): '새로'는 notify가 `posted_at`으로 정한다. 판정은 Python 함수 `verdicts(conn, user, ids) -> dict[int, str]`(4-3절)를, 보이는지는 `visible_ids`를, 이름과 마감 표시는 `brief`를 쓴다. `verdicts`는 식별자마다 6-2절 `verdict`와 같은 값(`"ok"` 지원 가능, `"no"` 지원 불가, `"need_info"` 정보 입력 필요, `"check"` 확인 필요)을 준다. `user`는 `visible_ids`와 같은 사람 번호다.
+  - programs 화면은 notify의 `askPush(reason)`를 누른 처리 안에서 요청을 보내기 전에 부른다(3-7절, notify 3-7절): 상세 '마감 알림'을 켤 때와 '켜기'를 누를 때 `askPush('deadline')`, 별로 담을 때 `askPush('save')`(PLAN-834, DIFF-067, DIFF-069, DIFF-115). `'save'`는 2026-11-06 전에는 아무것도 하지 않는다. 날짜를 세는 것은 notify다.
+- (제안) shell(이름은 shell 8절과 같다):
+  - 홈: 맞춤 추천 `HomeRecommend`(3-1절), 검색과 최근 검색어 `HomeSearch`(3-2절), 탭·카테고리 줄 `HomeFilterBar`(3-3절), 목록 `HomeList`(3-4절) 부품을 준다. 넷 모두 `data`, `me`, `onCountsChanged`, `onReload`를 받는다. 홈 주소 `/?tab=saved`로 관심 탭을 연다(3-3절).
+  - 상세: `ProgramHead`(첫 줄·제목), `ProgramPeriod`(모집 기간과 담은 인원. 졸업생에게는 담은 인원 없이), `ProgramVerdict`(판정 줄과 비어 있는 내 정보 줄), `ProgramSummary`(공지 요약), `ProgramAlternative`(대신 지원), `ProgramTasks`(준비할 것), `ProgramActions`(아래 버튼 줄) 부품을 준다(3-5, 3-6절). 모두 `data`, `me`, `onCountsChanged`, `onReload`를 받는다. community의 리뷰 한 줄이 제목과 모집 기간 사이에 들어가도록 '위'를 `ProgramHead`와 `ProgramPeriod` 둘로 나눈다. 참여 경험은 준비할 것 아래다(시안 konnect_ui.html:2650, 2667).
+  - 달력 화면 안의 카드와 두 창(3-8, 3-9절)을 `CalendarCard`(`data`, `onCountsChanged`)로 준다. 달력 메뉴 점 값은 `calendarDot(plans): boolean`(3-8절)이다.
+  - 받기 함수: `loadHome()` = `GET /api/programs`, `loadProgram(id)` = `GET /api/programs/{id}`(404면 그대로 던져 shell이 찾을 수 없는 화면을 보인다), `loadPlans()` = `GET /api/me/plans`, `loadGain()` = `GET /api/programs/gain`. shell이 각 주소의 `loader`에서 이 함수로 처음 데이터를 받는다(공통 DEC-562). 처음 불러오기 실패 안내는 "프로그램을 불러오지 못했어요"(DIFF-269).
+  - 담기·해제·준비할 일 체크 뒤 `onCountsChanged()`를 부른다(shell이 달력 메뉴 점과 마이페이지 칸 수를 다시 묻는다). 내 정보 항목 창의 `onSaved` 뒤 다시 받을 때는 `onReload()`를 부른다.
   - 마이페이지 관심 프로그램 칸의 수는 `GET /api/me/plans`의 `programs` 개수다(관심 탭과 같은 수, 마감이 지난 것 포함).
-  - 각 주소의 처음 데이터는 programs가 내놓는 `loader`로 받는다(공통 DEC-562).
 
 ## 9. 코드 위치와 설정
 
-- (제안) 백엔드: 규칙은 새 폴더 `backend/konnect/programs/`에 둔다. `judge.py`(조건 상태·판정·칩 글·질문 문장·대신 지원·건수, 어학 점수 읽기. DB를 읽지 않는 함수), `query.py`(카테고리 이름 → 키 표 `CATEGORY_KEYS`, 보이는 프로그램 거르기, 목록·상세·plans·pick 읽기, 담기·체크·조회 쓰기, `brief`, `visible_ids`, `verdicts`, `forget_user`, `forget_student_plans`). API는 `backend/konnect/api/routers/programs.py`(`/api/me/plans`도 여기). 저장소 구조 문서의 `routers/`에 `notices.py`가 있지만 화면이 보는 것은 프로그램이므로 이름을 `programs.py`로 한다. 폴더가 늘므로 `docs/repo-structure.md`도 같은 PR에서 고친다(AGT-019).
+- (제안) 백엔드: 규칙은 새 폴더 `backend/konnect/programs/`에 둔다. `judge.py`(조건 상태·판정·칩 글·질문 문장·대신 지원·건수, 어학 점수 읽기. DB를 읽지 않는 함수), `query.py`(카테고리 이름 → 키 표 `CATEGORY_KEYS`, 보이는 프로그램 거르기, 목록·상세·plans·pick 읽기, 담기·체크·조회 쓰기, `brief`, `visible_ids`, `verdicts`, `saved_plans`, `forget_user`, `forget_student_plans`). API는 `backend/konnect/api/routers/programs.py`(`/api/me/plans`도 여기). 저장소 구조 문서의 `routers/`에 `notices.py`가 있지만 화면이 보는 것은 프로그램이므로 이름을 `programs.py`로 한다. 폴더가 늘므로 `docs/repo-structure.md`도 같은 PR에서 고친다(AGT-019).
 - (제안) 라우터: `/api/programs/gain`과 `/api/programs/pick`을 `/api/programs/{id}`보다 먼저 등록하고, `{id}`는 정수(`int`)로 받는다. 그래야 `gain`·`pick`이 식별자로 읽혀 422가 나지 않는다.
-- (제안) 프론트: `frontend/src/features/programs/`(홈의 맞춤 추천·검색·탭·목록, `NoticeCard`, 상세의 programs 부분, 달력과 두 창, 추천 계산, 최근 검색어 저장, `calendarDot`). 판정 규칙은 화면에 두지 않는다. 가짜 응답은 6-1절.
+- (제안) 프론트: `frontend/src/features/programs/`(홈의 맞춤 추천·검색·탭·목록, `NoticeCard`, 상세의 programs 부분, 달력과 두 창, 추천 계산, 최근 검색어 저장과 `clearRecentSearches`, `calendarDot`, 8절의 부품과 받기 함수). 판정 규칙은 화면에 두지 않는다. 가짜 응답은 6-1절.
 - (제안) 라이브러리를 더 넣지 않는다. `.env` 항목도 더하지 않는다.
 
 ## 10. 시험
@@ -741,7 +748,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
   - 졸업예정은 `allowed`에 재학만 있어도 충족, 휴학은 미충족.
   - `major`에 학과 목록 밖 이름이 있으면 확인 필요.
   - 동의: `opt_info`가 거짓이면 평균 학점 값이 남아 있어도 정보 없음이고, 그 조건이 있는 프로그램은 다른 조건이 미충족이어도 판정은 정보 입력 필요다(DIFF-259). `history`나 `gpa`(`scope: last`)만 있는 프로그램은 이 규칙에 들지 않아 동의와 관계없이 확인 필요다. 동의했지만 칸이 빈 사람은 다른 조건이 미충족이면 지원 불가다.
-  - 원문 확인 필요: 정보 위치가 '이미지만'이고 받은 파일이 없으면 `needs_original`이 참이고 확인 필요 칩 '원문 확인 필요'가 더해져 지원 가능이 아니다(`unresolved`가 있어도 더한다). 받은 파일에 뽑은 글자가 있으면 거짓. '링크만'·'원문 확인 필요'(정보 위치)는 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
+  - 원문 확인 필요: 정보 위치가 '이미지만'이고 받은 파일이 없으면 `needs_original`이 참이고 확인 필요 칩 '원문 확인 필요'가 더해져 지원 가능이 아니다(`unresolved`가 있어도 더한다). 받은 파일(`status` '받음')에 `has_text`가 참이면 거짓. '링크만'·'원문 확인 필요'(정보 위치)는 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
   - 카테고리: collect의 '장학'이 `sch`로 나오고, "화면에서 뺌"은 목록·상세에 없고, 빈 값은 `null`로 있다.
   - 거르기: 마감이 어제인 것, 오늘 마감 시각이 지난 것, "화면에서 뺌", 대표가 아닌 공지는 목록에 없다. 담은 것은 마감이 지나도 `closed: true`로 있다. 내국인에게 한국어·문화가 없고 상세도 404다. 마감 모름은 게시일(없으면 `fetched_at`)부터 60일 안에만 있다.
   - 대신 지원: 같은 카테고리의 지원 가능이 있으면 그중 마감이 가장 빠른 것, 없으면 `status`나 `none` 하나뿐인 지원 가능, 둘 다 없으면 `null`. 마감이 지난 것과 `course` 하나뿐인 것은 고르지 않는다.
@@ -752,6 +759,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
   - plans: 시작일이 없으면 막대 시작이 마감 3일 전, 마감을 모르면 막대가 없다. 할 일 날짜가 마감일과 같으면 `is_deadline`.
   - pick: 마감이 지난 것도 나오고, 같은 `series_key`는 가장 늦게 게시된 하나만 나온다. 키가 아닌 `category`는 422.
   - 경로: `GET /api/programs/gain`과 `/pick`이 `{id}`로 잡히지 않는다.
+  - 다른 모듈 함수: `saved_plans`가 마감이 지난 담은 것도 주고 대표가 바뀐 기록을 지금의 대표로 주며, 다시 추출로 글자가 바뀐 할 일은 `done`이 거짓이다. `verdicts`의 값이 같은 사람의 `GET /api/programs` `verdict`와 같다. `brief`에 `apply_end`가 6-1절 모양으로 있다.
   - 지우기: `forget_user` 뒤 그 사람의 세 테이블 줄이 없고 조회 수가 준다. `forget_student_plans` 뒤 담기·체크는 없고 조회는 남는다.
   - 졸업생: 상세에 판정·담기·준비할 일 칸이 없고, 목록·담기·체크·판정·건수·plans는 403.
 
@@ -761,7 +769,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - 카드의 '담당자 문의 필요'는 정보를 입력하면 풀리는 경우(정보 입력 필요)에도 보인다(PLAN-860). 상세를 열어야 '입력하기'가 보인다.
 - [선택] 동의를 하지 않은 재학생은 그 동의로 받는 칸을 쓰는 조건이 있으면, 다른 조건으로 지원할 수 없는 프로그램도 카드에 '담당자 문의 필요'로 보인다(DIFF-259, 4-3절). 상세의 칩에는 미충족이 보인다.
 - 대상 과정(`course`)은 내 정보에 칸이 없어 '학부생만'인 공지도 확인 필요다(DIFF-257). (제안) 많으면 account 학적에 과정 칸을 더하는 것을 다시 본다.
-- (제안) collect가 `none`과 새 조건 항목(5절)을 뽑기 전에는 '누구나' 공지와 입학년도·이수학점 조건 공지가 확인 필요로 보인다.
+- (제안) collect의 지시문이 `none`과 입학년도·직전 학기 이수학점 조건(5절, collect 6-6절)을 잘 뽑지 못하면 '누구나' 공지와 그 조건 공지가 확인 필요로 보인다. 첫 적재 데이터 보기에서 함께 본다.
 - 졸업생은 신분을 받지 않아 유학생 졸업생도 한국어·문화 활동을 고를 수 없다(DIFF-291). (제안) 파일럿 뒤 필요하면 졸업생 학적에 신분을 더한다.
 - 최근 검색어는 기기마다 따로 있다(DIFF-267, DIFF-268). 다른 기기의 것은 그 기기에서 졸업생 계정으로 앱을 열 때 지워지지만, 탈퇴했으면 탈퇴한 기기 밖의 다른 기기에는 남을 수 있다(DIFF-278. 그 기기는 로그인이 풀려 누구의 것인지 알 수 없다).
 - 탈퇴·해지하면 그 사람의 조회 기록을 지우므로 조회 수가 줄 수 있다(DIFF-295, 4-9절).
@@ -787,3 +795,4 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - 학기가 위 한도를 넘을 때 칩 설명은 '{내 값} · {원문 문구} 대상'이다(4-3절, DIFF-294).
 - 조회 수는 한 사람을 한 번 세고, 탈퇴·해지하면 그 사람 기록을 지워 줄어든다(4-8, 4-9절, DIFF-295).
 - 동의 거둠 규칙(DIFF-259)은 동의 칸 값을 실제로 쓰는 조건(평균 학점, 직전 학기 이수학점, 어학, TOPIK, 소득분위)에만 쓴다. 수혜 이력과 직전 학기 평점 조건은 동의와 관계없이 누구에게나 확인 필요다. 그래서 '입력하기' 없는 정보 입력 필요가 생기지 않는다(4-3절, `시안과-다른-것.md` 33번).
+- collect가 다시 추출해 준비할 일 글자가 바뀌면 그 할 일은 끝내지 않은 것으로 보인다. 명세의 제안을 그대로 두기로 했다(4-8절).
