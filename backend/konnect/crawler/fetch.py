@@ -30,6 +30,7 @@ MAX_BYTES = 20 * 1024 * 1024
 # 요청 하나의 전체 시간 상한(초). TIMEOUT은 읽기 한 번마다 재서, 조금씩 흘리는 응답은 끝나지 않을 수 있다.
 REQUEST_SECONDS = 60.0
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김
+ROBOTS_BLOCKED = "robots.txt로 막힘"  # refused에 남기는 이유. 이미지 받기는 잠깐일 수 있어 meta.json에 굳히지 않는다.
 SCHOOL_DOMAIN = "kookmin.ac.kr"
 # 요청하지 않는 학교 호스트: 정찰 때 요청하지 않은 로그인 시스템(docs/recon/REPORT.md 33·61줄, 학교 SSO 로그인은
 # 범위 밖)과 이 서비스를 돌리는 서버 kitri(크롤러가 서버 자신을 요청하지 않게).
@@ -102,8 +103,10 @@ class Fetcher:
         self.last_host = {}
         self.robots = {}
 
-    def get(self, url):
+    def get(self, url, same_origin=False):
         """url을 받는다. 리다이렉트는 이동할 주소마다 처음부터 같은 검사를 하며 따라가고 마지막 응답을 돌려준다.
+        same_origin이면 첫 주소와 출처(http(s)·호스트·포트)가 다른 곳으로는 따라가지 않는다(None). 포스터·첨부는 첫 주소만
+        출처별 모양 검사(files.py)를 거치기 때문이다. 차단 안내로 이동하면 그래도 전체를 멈춘다(차단 안내 검사가 먼저다).
         학교 밖·IP 주소·로그인 시스템 호스트, robots.txt로 막힌 주소, 계정 정보가 든 주소면 (리다이렉트 중이어도)
         요청하지 않고 None을 돌려주고, 주소와 이유를 self.refused에 남긴다.
 
@@ -114,10 +117,11 @@ class Fetcher:
         응답이 크기 상한을 넘으면 TooLarge(다시 보내지 않음), 요청 하나의 시간 상한을 넘으면 httpx.ReadTimeout이다.
         시간 초과는 연결 끊김처럼 한 번 다시 보낸다.
         """
-        return self._follow(url)
+        return self._follow(url, same_origin=same_origin)
 
-    def _follow(self, url, robots_for=None):
+    def _follow(self, url, robots_for=None, same_origin=False):
         """robots_for: robots.txt를 읽는 중이면 그 출처. 그때는 robots 검사 대신 이동할 곳을 제한한다."""
+        first = None  # 첫 주소의 출처
         # httpx는 리다이렉트를 자동으로 따라가지 않는다. 이동할 주소도 첫 주소와 같은 검사를 거친다(4-2절).
         for _ in range(MAX_REDIRECTS + 1):
             # httpx가 실제로 서버에 보낼 모양(`..` 정리, `#` 뒤 빼기)으로 robots.txt도 검사한다.
@@ -135,6 +139,9 @@ class Fetcher:
             if url.userinfo:
                 return self._refuse(url, "주소에 계정 정보가 있음")  # 있으면 httpx가 로그인 헤더를 보낸다.
             origin = f"{url.scheme}://{url.netloc.decode()}"
+            first = first or origin
+            if same_origin and origin != first:
+                return self._refuse(url, "첫 주소와 다른 출처(http·호스트·포트)로 이동")
             if robots_for is None:
                 if origin not in self.robots:
                     self.robots[origin] = self._read_robots(origin)
@@ -143,7 +150,7 @@ class Fetcher:
                         # None이면 부르는 쪽이 영구 금지로 보고 그 글을 다시 받지 않는다. 5xx처럼 다음 실행에서 다시 본다.
                         why, resp = down
                         raise httpx.HTTPStatusError(f"{why}: {origin}", request=resp.request, response=resp)
-                    return self._refuse(url, "robots.txt로 막힘")
+                    return self._refuse(url, ROBOTS_BLOCKED)
             elif origin != robots_for and url.path != "/robots.txt":
                 # robots.txt는 언제나 받아도 되지만(RFC 9309 2.2.2) 다른 출처의 다른 주소는 그 출처의 검사가 필요하다.
                 return self._refuse(url, "robots.txt가 다른 출처의 다른 주소로 이동")

@@ -803,3 +803,63 @@ def test_too_large_robots_is_a_temporary_error_not_a_refusal(monkeypatch):
             f.get("https://a.example" + path)
     assert sent == ["/robots.txt"]
     assert f.refused == []
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://b.example/img/1.png",  # 다른 호스트(학교 도메인이어도)
+        "http://a.example/img/1.png",  # http
+        "https://a.example:8443/img/1.png",  # 다른 포트
+    ],
+)
+def test_same_origin_get_does_not_follow_to_other_origin(location):
+    # 포스터·첨부는 첫 주소만 출처별 모양 검사(files.py)를 거친다. 옮겨 간 주소는 첫 주소와 같은 출처일 때만 따라간다(16번).
+    sent = []
+
+    def handler(request):
+        sent.append(str(request.url))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        if request.url.path == "/poster":
+            return httpx.Response(302, headers={"Location": location})
+        return httpx.Response(200, content=b"img")
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/poster", same_origin=True) is None
+    assert sent == ["https://a.example/robots.txt", "https://a.example/poster"]
+    assert len(f.refused) == 1 and f.refused[0].endswith(location)  # 실행 기록에서 출처별 이동 위치를 본다
+
+
+def test_same_origin_get_follows_within_origin_and_plain_get_still_follows_other_hosts():
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        if request.url.path == "/poster":
+            return httpx.Response(302, headers={"Location": "/files/1.png"})
+        if request.url.host == "a.example" and request.url.path == "/notice":
+            return httpx.Response(302, headers={"Location": "https://b.example/notice"})
+        return httpx.Response(200, content=b"img")
+
+    f = make_fetcher(handler)
+
+    assert f.get("https://a.example/poster", same_origin=True).url == "https://a.example/files/1.png"
+    assert f.get("https://a.example/notice").url == "https://b.example/notice"  # 목록·상세는 지금처럼 따라간다
+    assert f.refused == []
+
+
+def test_same_origin_redirect_to_warning_still_stops_all():
+    # 차단 안내로 옮겨 가면 다른 출처여도 따라가지 않는 것으로 끝내지 않고 전체를 멈춘다(4-2절, 15번 보안 재확인).
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(302, headers={"Location": "https://www.kookmin.ac.kr/security/warning.do"})
+
+    with pytest.raises(StopCrawl):
+        make_fetcher(handler).get("https://a.example/poster", same_origin=True)
+    assert sent == ["/robots.txt", "/poster"]
+    assert Path("state/stop-warning.txt").exists()

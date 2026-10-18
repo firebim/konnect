@@ -53,15 +53,6 @@
 
 형식은 `<종류>: <한국어 설명>`이다. 종류는 영어로 쓴다.
 
-| 종류 | 쓰는 경우 | 예 |
-|---|---|---|
-| `feat` | 새 기능, 새 화면 | `feat: 공지 목록 화면 추가` |
-| `fix` | 버그 수정 | `fix: 마감일이 하루 밀려 보이는 문제 수정` |
-| `docs` | 문서만 바꿈 | `docs: README에 DB 끄는 방법 추가` |
-| `refactor` | 동작은 같고 코드 구조만 바꿈 | `refactor: 공지 카드 컴포넌트 분리` |
-| `test` | 테스트만 추가하거나 고침 | `test: 자격 필터 테스트 추가` |
-| `chore` | 설정, 라이브러리, 기타 | `chore: FastAPI 라이브러리 추가` |
-
 - 설명은 무엇을 바꿨는지 한 줄로 쓴다. 필요하면 빈 줄 다음에 왜 바꿨는지 본문을 쓴다.
 - PR 제목도 같은 형식이다. squash 머지 후 `main`의 커밋 제목이 된다.
 
@@ -111,7 +102,7 @@
 - **크롤링**: robots.txt를 지킨다. 막힌 사이트를 우회하지 않는다(Playwright, User-Agent 위장, IP 변경 모두 금지). 새 수집 대상은 `docs/recon/`을 확인하고 개발자와 정한다.
 - **범위 밖**: LinkedIn, 에브리타임, 인스타그램 크롤링, 학교 SSO 로그인, 포상금과 현금성 보상. 요청을 받으면 만들기 전에 범위 밖이라고 알린다.
 - **파일 위치**: 새 파일이나 폴더를 어디에 둘지 모르면 `docs/repo-structure.md`를 먼저 읽는다. 폴더 구조를 바꾸면 그 문서도 같은 PR에서 고친다.
-- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 명세의 근거로 쓰는 기획서 사본(`docs/planning/서비스기획서-AI사본.md`)은 AI가 시안·`시안과-다른-것.md`·`docs/intent.md`에 맞춰 고친다. 시안(`docs/prototypes/konnect_ui.html`)은 팀이 이해하기 쉽게 만든 화면이고 2026-10-16 `32796a9`에서 끝났다. AI는 시안을 고치지 않는다. 시안과 다르게 정한 것은 시안을 고치지 않고 `docs/planning/시안과-다른-것.md`에 적는다(`docs/decisions/2026-10-16-prototype-frozen.md`). 기획서에 반영할 것은 기준 커밋 `7bb3af5`(기획서와 시안이 맞던 마지막 시점)부터 `git diff 7bb3af5..origin/main -- docs/prototypes/konnect_ui.html`로 뽑는다. 사용자가 "시안 바뀐 곳 뽑아줘"라고 하면 조각을 하나도 빼지 않고 기획서·명세·해당 없음 세 갈래 표로 만들고(기준은 `docs/decisions/2026-10-11-plan-doc-scope.md`), 문구가 바뀐 조각 중 '누구나·동문·재학생·졸업생'이나 숫자가 들어간 것은 '범위·규칙 후보'로 따로 올린다. 팀원이 기획서에 반영한 PR에서 기준 커밋을 새 값으로 바꾼다(`docs/decisions/2026-10-14-plan-doc-written-by-team.md`).
+- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 명세의 근거로 쓰는 기획서 사본(`docs/planning/서비스기획서-AI사본.md`)은 AI가 시안·`시안과-다른-것.md`·`docs/intent.md`에 맞춰 고친다. 시안(`docs/prototypes/konnect_ui.html`)은 팀이 이해하기 쉽게 만든 화면이고 2026-10-16 `32796a9`에서 끝났다. AI는 시안을 고치지 않는다. 시안과 다르게 정한 것은 시안을 고치지 않고 `docs/planning/시안과-다른-것.md`에 적는다(`docs/decisions/2026-10-16-prototype-frozen.md`).
 
 ## 결정 기록
 
