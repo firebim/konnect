@@ -132,7 +132,8 @@ def test_rule_category_order(board, label, title, expected):
     [
         (BOARD, None, "[학사][취업] 가짜", None),  # 말머리끼리 갈리면 AI가 정한다
         (BOARD, None, "[학사] [학사] 가짜", "학사·전공"),  # 모두 같으면 그 값
-        (BOARD, None, "[공지][취업] 가짜", "취업·인턴"),  # 표에 있는 말머리만 본다
+        (BOARD, None, "[공지][취업] 가짜", None),  # 첫 말머리가 표에 없으면 AI가 정한다
+        (BOARD, None, "[학사][공지] 가짜", "학사·전공"),  # 뒤 말머리는 표에 있는 것만 맞춰 본다
         (BOARD, "학사", "[학사] 가짜", "학사·전공"),
         ({"category_codes": {"*": "장학"}}, "취업", "[학사][취업] 가짜", "장학"),  # 게시판 전체는 늘 그 값
     ],
@@ -141,6 +142,12 @@ def test_rule_category_left_to_ai_when_signs_disagree(board, label, title, expec
     # 근거가 서로 다른 카테고리를 가리키면 확실하지 않으므로 규칙으로 정하지 않는다
     # (2026-10-17-category-rule-only-when-certain.md, P4 리뷰).
     assert rule_category(board, label, title) == expected
+
+
+def test_rule_category_department_head_first_left_to_ai():
+    # 첫 말머리가 부서 이름이면 다른 부서 글이 섞인 표시라, 뒤 말머리가 표에 있어도 정하지 않는다(P4 재리뷰).
+    boards = {b["key"]: b for b in load_boards()}
+    assert rule_category(boards["biz-notice"], None, "[국제교류팀][행사] 가짜") is None
 
 
 def test_files_switch_is_required(tmp_path):
