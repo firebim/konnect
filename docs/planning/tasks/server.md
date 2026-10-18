@@ -110,6 +110,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 비밀값(환경변수). `vercel.json`은 맞는 리뷰어가 없어 직접 본다.
 - 먼저 끝나야 할 것: S1, S2
 - 다시 쓰는 base 명세가 Vercel 설정을 정한다. 머지되면 맞춘다.
+- DB에 닿지 못하면 psycopg 기본 연결 대기 130초를 health가 기다린다(S1 확인). `connect_timeout`을 넣을지 여기서 Vercel에 올려 보고 정한다.
 
 ### [ ] S4. 공지 테이블 (collect 8절, programs 5절)
 
@@ -138,6 +139,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `login_codes`는 `email_key`가 기본 키이고 이메일 칸이 없다(4-1절).
   - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
   - 시각 칸은 DB `now()` 기본값이 아니라 `clock.now()`로 넣는다(가짜 시계, S1).
+  - `users.email`에는 정리한 주소 모양 CHECK(`email ~ '^[a-z0-9]+@gmail\.com$'`)를 건다. 이의 기록 표의 이메일 칸도 그 표를 만드는 작업에서 같게(S6 보안 리뷰).
 - 파일: `konnect/core/tables/account.py`, `migrations/versions/…`, `tests/test_tables_account.py`
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보를 담는 테이블
@@ -474,7 +476,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 - 완료 기준(시험, 10절):
   - `GET /api/me`와 `/api/auth/*` 요청 때 `ops_queue` 줄을 처리하고 그 줄을 지운다. 실패하면 줄을 남기고 `error`를 적고 팀 Gmail로 알린다(S8 ①의 알림 함수).
-  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게, S1).
+  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게, S1). `ops_queue.email`은 사람이 SQL 편집기로 넣으므로 처리 전에 `normalize_email`로 다시 정리한다(S6 보안 리뷰).
   - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
   - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업이 이 시험에 더한다.
 - 10/25 할 일(개발 담당, 2-2절): SQL 편집기에서 줄을 넣고 처리됐는지 본다. `SIGNUP_TEST_EMAILS`를 비운다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.
