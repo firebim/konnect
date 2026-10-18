@@ -155,7 +155,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 
 ## programs 줄
 
-### [ ] F9. 홈 목록 계산 (programs 3-2 '찾는 법', 3-3, 6-2)
+### [x] F9. 홈 목록 계산 (programs 3-2 '찾는 법', 3-3, 6-2)
 
 `GET /api/programs`의 `items`로 탭·카테고리·검색·정렬·건수를 화면에서 계산한다.
 
