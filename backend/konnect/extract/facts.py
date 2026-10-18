@@ -10,7 +10,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from konnect.crawler.boards import RULE_CATEGORIES
-from konnect.crawler.mask import NOT_NAMES, PLACEHOLDERS, SPOTS
+from konnect.crawler.files import _roster
+from konnect.crawler.mask import NOT_NAMES, PARTICLES, PLACEHOLDERS, SPOTS, TITLE_AFTER
 
 PROMPT = "facts-v1"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
@@ -19,9 +20,11 @@ CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
 NATIONALITY = ("any", "intl_only", "local_only", "모름")
 NOTICE_TYPES = ("모집", "안내", "결과", "모름")
 STATUSES = ("재학", "휴학", "졸업예정")
-LANG_TESTS = ("TOEIC", "TOEFL iBT", "IELTS", "TOEIC Speaking", "OPIc")
+# 시험 → 점수 상한. 글자 등급(OPIc 'IM2', TOEIC Speaking 'Lv.6')은 None인 시험만 받는다.
+LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200, "OPIc": None}
 NO_VALUE = {"course", "history", "unresolved", "none"}  # 값을 쓰지 않는 종류
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat은 주 날짜(2026-W44-2)도 받는다
 NAME = re.compile("[가-힣]{2,4}")
 THINK = re.compile(r"<think>.*?</think>", re.S)
 EMPTY_PARENS = re.compile(r"\(\W*\)")  # 자리 표시를 뺀 뒤 남은 '()', '(, )'
@@ -33,7 +36,10 @@ def system():
 
 def user_text(post, board, ask_category):
     """가린 글(post) 하나로 (보낼 글, 잘랐는지)를 만든다. board는 게시판 이름이다(경영대 기본값, ETL-088).
-    게시일은 연도 없는 날짜를 읽는 데 쓴다."""
+    게시일은 연도 없는 날짜를 읽는 데 쓴다. 틀 줄은 '본문:' 앞에만 둔다(지시문이 그 뒤를 모두 공지 글로 본다).
+    명단 글은 본문의 학생 이름·학번 표를 가리지 못해 보내지 않으므로 ValueError다(2026-10-18-roster-body-not-to-ai.md)."""
+    if _roster(post["title"]):
+        raise ValueError("명단 글은 AI로 보내지 않는다")
     lines = [
         f"게시판: {board}", f"제목: {post['title'] or ''}", f"게시일: {post['posted'] or '모름'}",
         f"부서: {post['dept'] or ''}", f"분류: {post['label'] or ''}",
@@ -47,15 +53,16 @@ def user_text(post, board, ask_category):
     return text[:LIMIT], len(text) > LIMIT
 
 
-def read_reply(text, ask_category, sent):
+def read_reply(text, ask_category, post):
     """답 글자를 ({apply_start, apply_end, facts, notes}, 남은 이름 집합)으로 읽는다. JSON 객체가 없으면 ValueError다.
 
-    facts에는 KEYS가 늘 있고, 카테고리를 물은 글(ask_category)에만 category가 더 있다(6-7절). 이름은 보낸 글(sent)에
-    그대로 있는 한글 2~4자 낱말 가운데 이름이 아닌 낱말을 뺀 것만 받는다(그 글에만 쓴다, 10/18 사용자 정함).
+    facts에는 KEYS가 늘 있고, 카테고리를 물은 글(ask_category)에만 category가 더 있다(6-7절). 글자 칸은 자리 표시만 뺐고
+    이름으로 가리지 않았다(쓰는 쪽이 그 글의 이름으로 가린다). 이름은 보낸 글(post)의 가린 본문·OCR 글자에 끊긴
+    낱말로 있는 한글 2~4자(뒤에 직함·조사는 된다) 가운데 이름이 아닌 낱말을 뺀 것만 받는다(그 글에만 쓴다, 10/18 사용자 정함).
     """
     text = THINK.sub("", text)
-    try:
-        got = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    try:  # NaN·Infinity는 표준 JSON이 아니라 jsonb에 못 넣는다. 빈 값으로 읽어 칸 검사가 거른다.
+        got = json.loads(text[text.index("{"):text.rindex("}") + 1], parse_constant=lambda _: None)
     except (ValueError, RecursionError):  # 괄호가 없으면 index도 ValueError다
         got = None
     if not isinstance(got, dict):
@@ -87,9 +94,12 @@ def read_reply(text, ask_category, sent):
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
     names = take("names", lambda v: v if isinstance(v, list) else _BAD, [])
     result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None)}
+    words = "\n".join([post["body"] or "", *post["ocr"]])
     names = {
         n for n in names
-        if isinstance(n, str) and NAME.fullmatch(n) and n not in NOT_NAMES and n not in PLACEHOLDERS and n in sent
+        if isinstance(n, str) and NAME.fullmatch(n) and n not in NOT_NAMES and n not in PLACEHOLDERS
+        # 앞뒤가 끊긴 낱말만. 조각(학생지원팀의 '생지원', 가명장학금의 '가명장')을 받으면 다시 가릴 때 다른 낱말이 깨진다.
+        and re.search(rf"(?<![가-힣]){n}(?:{TITLE_AFTER}|(?:{PARTICLES})*(?![가-힣]))", words)
     }
     return {**result, "facts": facts, "notes": notes}, names
 
@@ -150,7 +160,7 @@ def _tasks(value, notes):
 
 def _day(value):
     try:
-        return date.fromisoformat(value) if isinstance(value, str) and len(value) == 10 else None
+        return date.fromisoformat(value) if isinstance(value, str) and DAY.fullmatch(value) else None
     except ValueError:
         return None
 
@@ -163,6 +173,7 @@ def _conds(value, notes):
     conds = []
     for i, cond in enumerate(value):
         kind = cond.get("type") if isinstance(cond, dict) else None
+        kind = kind if isinstance(kind, str) else None  # 목록·dict는 표에서 찾을 때 TypeError다
         text = cond.get("text") if isinstance(cond, dict) else cond
         text = text if isinstance(text, str) else None
         if kind not in CHECKS and kind not in NO_VALUE:
@@ -218,8 +229,12 @@ def _gpa(v):
 
 def _lang(v):
     tests = v.get("tests") if isinstance(v, dict) else None
+    # 범위 밖 점수(IELTS 65)를 받으면 모든 학생이 미충족이 된다(ETL-084).
     ok = isinstance(tests, dict) and tests and all(
-        name in LANG_TESTS and (type(score) in (int, float) and score > 0 or isinstance(score, str) and score.strip())
+        name in LANG_TESTS and (
+            isinstance(score, str) and score.strip() if LANG_TESTS[name] is None
+            else type(score) in (int, float) and 0 < score <= LANG_TESTS[name]
+        )
         for name, score in tests.items()
     )
     return {"tests": tests} if ok else None

@@ -22,10 +22,8 @@ FULL = {
 }
 
 
-def read(reply, ask=True, sent=None):
-    text, _ = facts.user_text(POST, "본교 장학", ask)
-    return facts.read_reply(reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False), ask,
-                            sent or text)
+def read(reply, ask=True, post=POST):
+    return facts.read_reply(reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False), ask, post)
 
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
@@ -116,6 +114,7 @@ def test_bad_condition_is_kept_as_unresolved_and_bad_value_is_unknown():
         ("credits", {"min": 15}, True), ("income", {"max": 8}, True), ("income", {"max": True}, False),
         ("admission_year", {"min": 2026, "max": 2026}, True), ("admission_year", {"min": None, "max": None}, False),
         ("lang", {"tests": {"TOEIC": 700, "OPIc": "IM2"}}, True), ("lang", {"tests": {"TEPS": 300}}, False),
+        ("lang", {"tests": {"IELTS": 65}}, False), ("lang", {"tests": {"TOEIC": "700"}}, False),
         ("topik", {"min": 3}, True), ("topik", {"min": 9}, False),
     ],
 )
@@ -124,7 +123,31 @@ def test_condition_value_shapes(kind, value, ok):
     assert cond["value"] == (value if ok else "모름")
 
 
-def test_names_are_filtered_to_words_in_the_sent_text():
-    sent = facts.user_text(POST, "본교 장학", True)[0] + " 박다명"
-    reply = {**FULL, "names": ["김나명", "박다명", "이없명", "김 나명", "Kim", "학생", "이메일", "김나명조교님", 3]}
-    assert read(reply, sent=sent)[1] == {"김나명", "박다명"}  # 그 글에 그대로 있는 한글 2~4자, 이름 아닌 낱말 뺌
+def test_names_are_filtered_to_words_in_the_body_and_poster_text():
+    post = {**POST, "body": POST["body"] + "\n박다명님께 제출, 최라명에게 문의, 가명장학금"}
+    reply = {**FULL, "names": ["김나명", "박다명", "최라명", "이없명", "김 나명", "Kim", "학생", "이메일", "김나명조교님", 3,
+                               "가명장", "생지원", "정하기", "본교", "나명"]}
+    # 본문·OCR 글자에 앞뒤가 끊긴 낱말로 있는 한글 2~4자만(뒤에 직함·조사는 된다). 머리 줄·제목·부서 낱말과 낱말 조각은 뺀다.
+    assert read(reply, post=post)[1] == {"김나명", "박다명", "최라명"}
+
+
+def test_roster_post_is_not_made_into_text():
+    with pytest.raises(ValueError):
+        facts.user_text({**POST, "title": "2026 장학생 선발 결과 발표"}, "본교 장학", False)  # 명단 글(결정 기록)
+
+
+@pytest.mark.parametrize("kind", [["grade"], {"a": 1}, 3])
+def test_condition_type_that_is_not_text_is_unresolved(kind):
+    [cond] = read({**FULL, "conds": [{"type": kind, "text": "1학년", "value": None}]})[0]["facts"]["conds"]
+    assert cond == {"type": "unresolved", "text": "1학년", "value": None}
+
+
+def test_non_finite_numbers_are_empty_and_task_date_must_be_a_calendar_day():
+    reply = (
+        '{"conds": [{"type": "lang", "text": "x", "value": {"tests": {"TOEIC": Infinity}}}, '
+        '{"type": "gpa", "text": "y", "value": {"min": NaN, "scope": "last"}}], '
+        '"tasks": [{"text": "제출", "date": "2026-W44-2"}]}'
+    )
+    f = read(reply)[0]["facts"]
+    assert [c["value"] for c in f["conds"]] == ["모름", "모름"]
+    assert f["tasks"] == [{"ord": 1, "date": None, "text": "제출"}]
