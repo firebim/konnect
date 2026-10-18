@@ -13,7 +13,9 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import _images, _lines, clean, links, text_of, unknown_template, web_url
+from konnect.crawler.engines.common import (
+    _images, _lines, clean, inline_images, links, text_of, unknown_template, web_url,
+)
 from konnect.crawler.fetch import KST
 
 # 글번호는 폴더 이름이 되므로 0-9만 받는다. 앞자리 0도 받지 않는다(같은 글이 폴더 둘이 된다).
@@ -201,6 +203,7 @@ def parse_detail(html, url):
         "files": _files(files, url),
         "links": links(body, url),
         "url": url,
+        **inline_images(body),
     }
 
 

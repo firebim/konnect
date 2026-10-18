@@ -54,6 +54,7 @@ def unknown_template(soup, no, url, bodies, heads, title=None):
         "links": links(body, url),
         "url": url,
         "template_unknown": True,
+        **inline_images(body),
     }
 
 
@@ -134,6 +135,17 @@ def _images(body, url):
         if (src := web_url(img["src"], url)) and urldefrag(src).url != url:
             images[src] = None
     return list(images)
+
+
+def inline_images(body):
+    """본문에 붙여 넣은 data: 이미지(base64 포스터 등) 수를 {"inline_images": 수}로, 없으면 빈 dict로 돌려준다.
+
+    data: 주소는 images에 넣지 않는다(_images). 받을 주소가 아니고, 넣으면 가리기의 주소 검사와 가공 결과에 base64가
+    들어간다. 수는 정보 위치 '이미지만'(6-7절)에만 쓴다. 없을 때 칸을 두지 않아 읽기 결과의 칸 이름은 그대로다.
+    ponytail: 빈 자리 채우기용 1px data: 이미지도 센다. 짧은 글이 '이미지만'이 되어 원문 안내가 붙는 쪽으로 틀린다.
+    """
+    count = sum(img["src"].strip().lower().startswith("data:") for img in body.select("img[src]"))
+    return {"inline_images": count} if count else {}
 
 
 def _date(text):

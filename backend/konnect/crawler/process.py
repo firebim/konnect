@@ -6,6 +6,7 @@
 """
 
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -13,6 +14,7 @@ from urllib.parse import urlsplit
 from konnect.crawler.boards import rule_category
 from konnect.crawler.collect import ENGINES, POST_NO, TEST_DATA, _folder
 from konnect.crawler.engines import boardv2
+from konnect.extract.notice_info import FILES_UNKNOWN, SHORT, WFILE
 
 
 def process(boards, data_dir, start):
@@ -29,8 +31,9 @@ def process(boards, data_dir, start):
     보는 템플릿이라 상세를 읽지 못한 글번호 목록), date_unknown, test_data, unreadable(meta.json이나 detail.html을 열거나
     풀지 못했거나 meta.json의 칸이 틀린 글 폴더와 오류 종류), skipped(상세를 받지 않은 글 수), mirrors(cms 미러 글 수),
     test_period·before_start(뺀 글 수), notes}다. 읽은 글은 6-1절의 칸에 key, folder(raw/의 글 폴더 이름), pinned, links,
-    template_unknown, test_data, category를 더한 dict다. category는 분류 라벨·제목으로 규칙이 정한 카테고리이고, 못 정하면
-    None이라 P6의 AI가 정한다(6-5절). cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
+    template_unknown, test_data, category, info_location을 더한 dict다. category는 분류 라벨·제목으로 규칙이 정한
+    카테고리이고, 못 정하면 None이라 P6의 AI가 정한다(6-5절). info_location은 정보 위치('본문'·'이미지만'·'첨부만'·
+    '링크만'·'원문 확인 필요', _info_location)다. cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
     넘긴다. 본교 글과 묶는 일은 적재가 한다(6-4절).
     """
     results, posts = [], []
@@ -107,7 +110,32 @@ def _read_board(board, data_dir, start, result):
     for p in posts:  # 목록·RSS에서 찾은 제목까지 정해진 뒤에 정한다.
         if "mirror_of" not in p:  # 미러 글은 제목·라벨이 없고 본교 글이 대표다(6-4절).
             p["category"] = rule_category(board, p["label"], p["title"])
+            p["info_location"] = _info_location(p, board["engine"])
+            p.pop("inline_images", None)  # 정보 위치에만 쓰고 가공 결과(processed/)에는 남기지 않는다.
     return posts
+
+
+def _info_location(post, engine):
+    """정보가 어디 있는지(6-7절). programs는 '이미지만'·'첨부만'인 글에 "원문 확인 필요"를 단다(DEC-053).
+
+    본문을 아예 못 읽은 글(가공의 ValueError 갈래라 본문이 None)은 '원문 확인 필요'다. 공백을 뺀 본문이 SHORT 이상이면
+    '본문'이고, 짧으면 이미지(본문에 붙여 넣은 data: 이미지 포함) → 첨부(본문 링크의 board-v2 wfile 첨부 포함) → 링크 순으로
+    처음 있는 곳이다. 받지 못하는 board-v2 wfile 이미지·첨부와 템플릿 모름 글의 이미지(포스터 받기가 받지 않는다)도 센다.
+    이미지·첨부·링크가 없는 짧은 글은 첨부를 읽지 못하는 엔진(FILES_UNKNOWN)이나 템플릿 모름 글이면 첨부에 기댈 수 있어
+    '첨부만'이고(10/18 사용자 정함), 아니면 정보가 그 짧은 본문에 있어 '본문'이다.
+    """
+    if post["body"] is None:
+        return "원문 확인 필요"
+    if len(re.sub(r"\s", "", post["body"])) >= SHORT:
+        return "본문"
+    if post["images"] or post.get("inline_images"):
+        return "이미지만"
+    # 가리기(P2)가 지운 주소 자리(None)도 센다. None은 wfile 첨부가 아니다.
+    if post["files"] or any(u and u.split("://", 1)[-1].startswith(WFILE) for u in post["links"]):
+        return "첨부만"
+    if post["links"]:
+        return "링크만"
+    return "첨부만" if engine in FILES_UNKNOWN or post["template_unknown"] else "본문"
 
 
 def _meta_ok(meta, folder, site):
