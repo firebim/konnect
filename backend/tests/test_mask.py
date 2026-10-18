@@ -16,7 +16,8 @@ from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import ENGINES, _folder
 from konnect.crawler.engines.syworks import _lines
 from konnect.crawler.fetch import KST, StopCrawl
-from konnect.crawler.mask import WRITERS, mask_post, mask_text, url_ok, write_processed
+from konnect.crawler import mask as M
+from konnect.crawler.mask import WRITERS, mask_post, mask_text, text_ok, url_ok, write_processed
 from konnect.crawler.process import process
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -27,6 +28,27 @@ CMS = "https://software.kookmin.ac.kr/software/bulletin/notice.do?mode=view&arti
 LINC = "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS&do=view&bwrite_id={}"
 FAKES = ("02-000-0000", "02.000.0000", "user@example.com", "홍길동", "김가명")
 DIGITS = re.compile("[0-9０-９]")
+
+
+@pytest.fixture(autouse=True)
+def masked_text_passes_llm_check(monkeypatch):
+    """모든 시험에서 가린 칸은 AI로 보내기 직전 검사(text_ok)를 그 칸을 가린 이름 목록으로 다시 봐도 통과한다(P6).
+    가린 글이 다시 걸리면 그 글은 AI로 가지 못한다. 시간을 재는 시험이 있어 끝난 뒤에 본다."""
+    done, last = [], [set()]  # (가린 칸, 그 칸의 이름 정규식을 만든 이름들)
+    name_re, mask = M._name_re, M._mask
+
+    def recorded_name_re(names):
+        last[0] = set(names)
+        return name_re(names)
+
+    def recorded_mask(text, rx, found=()):
+        done.append((mask(text, rx, found), last[0]))
+        return done[-1][0]
+
+    monkeypatch.setattr(M, "_name_re", recorded_name_re)
+    monkeypatch.setattr(M, "_mask", recorded_mask)
+    yield
+    assert [out for out, names in done if out and not text_ok(out, names)] == []
 
 
 def raw(data, key, no, url, html, **meta):
@@ -70,6 +92,55 @@ def mask_all(data, *keys):
     _, posts = process([BOARDS[k] for k in keys], data, START)
     write_processed(data, posts)
     return posts
+
+
+@pytest.fixture(autouse=True)
+def masking_twice_changes_nothing(request, monkeypatch):
+    # 이 파일의 mask_text 입력마다 가린 글을 한 번 더 가려도 같은지 본다. 포스터 글자는 가린 .txt를 실행마다 다시
+    # 가린다(P8, 10/18 사용자 정함). 길이 시험은 시간을 재므로 두 번 가리지 않는다.
+    if request.node.name.startswith("test_huge_contact_lines_take_linear_time"):
+        return
+    real = mask_text
+
+    def twice(text, names):
+        once = real(text, names)
+        assert real(once, names) == once, f"두 번 가리면 달라진다: {once!r}"
+        return once
+
+    monkeypatch.setitem(globals(), "mask_text", twice)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("문의 02-000-0000김가명", "문의 [전화][이름]"),
+    ("☎02-000-0000김가명조교", "☎[전화][이름]조교"),
+    ("apply@example.com김가명", "[이메일][이름]"),
+    ("신청마감2026년10월31일까지", "신청마감2026년10월31일까지"),  # 날짜에 붙은 말은 그대로
+    ("문의 02-000-0000번으로", "문의 [전화]번으로"),  # 흔한 성씨로 시작하지 않는다
+    # 두 글자는 뒤에 직함·에게·께가 붙을 때만 이름이다(P2 (가)와 같다, 10/18 사용자 정함)
+    ("문의 02-000-0000김산", "문의 [전화]김산"), ("문의 02-000-0000김산조교", "문의 [전화][이름]조교"),
+    ("문의 02-000-0000김산 선생님께", "문의 [전화][이름] 선생님께"), ("전화 02-000-0000이나 메일로", "전화 [전화]이나 메일로"),
+    ("문의 02-000-0000정도", "문의 [전화]정도"),
+    # '이'+어미는 이름이 아니다. 끝에 붙은 '입니다'·'드림'은 떼고 앞부분을 본다(10/18 리뷰).
+    ("연락처는 02-910-0000이며,", "연락처는 [전화]이며,"), ("02-000-0000이므로", "[전화]이므로"),
+    ("02-000-0000이라고", "[전화]이라고"), ("02-000-0000이었습니다", "[전화]이었습니다"),
+    ("02-000-0000이니까", "[전화]이니까"), ("02-000-0000이에요", "[전화]이에요"),
+    ("문의 02-000-0000김가명입니다", "문의 [전화][이름]입니다"), ("02-000-0000김가명드림", "[전화][이름]드림"),
+])
+def test_names_glued_after_phones_and_mails_are_masked(text, expected):
+    # OCR은 빈칸을 자주 뺀다(P8 손 실행: '02-0000-0000김가명'). 전화·메일 바로 뒤에 붙은, 흔한 성씨로 시작하는 2~4자
+    # 낱말(붙은 직함·조사는 뗀다)은 이름으로 보고 그 자리만 가린다(10/18 사용자 정함). 숫자에 붙은 다른 낱말은 그대로다.
+    assert mask_text(text, set()) == expected
+
+
+@pytest.mark.parametrize("text", [  # 진짜 OCR 모양(P8 손 실행, 리뷰 재현)
+    "가짜 장학금 신청\n신청마감2026년10월31일\n대상:경영정보학부 재학생\n문의 02-0000-0000김가명",
+    "문의:교학팀 김가명 02-000-0000", "담당: 김가명 교수", "문의: 김가명 조교 02-000-0000", "문의:교학팀\n김가명\n02-000-0000",
+    "TEL.02-000-0000(김가명)", "☎02-000-0000김가명조교", "담당자 김가명 선생님께 user@example.com로 제출",
+    "학번: 20260001 / 주민 900101-1234567", "문의: [이름] 조교 [전화]",
+])
+def test_masking_poster_text_twice_changes_nothing(text):
+    once = mask_text(text, set())
+    assert mask_text(once, set()) == once
 
 
 @pytest.mark.filterwarnings("ignore::bs4.XMLParsedAsHTMLWarning")  # RSS도 글자만 본다
@@ -475,6 +546,7 @@ def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
         ],
         "images": ["https://x.example/a.png", "https://x.example/김가명.png"],
         "links": ["https://forms.gle/abc", "https://x.example/?to=user%40example.com"],
+        "ocr": [],
     }
 
     masked = mask_post(post, {"김가명"})
@@ -496,7 +568,35 @@ def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
 def post_of(title="제목", body="본문", files=(), images=()):
     return {"key": "software-notice", "folder": "1001", "no": "1001", "posted": date(2026, 10, 2), "dept": None,
             "label": None, "title": title, "body": body, "url": CMS.format(1001),
-            "files": [{"name": n, "url": "https://x.example/a.hwp"} for n in files], "images": list(images), "links": []}
+            "files": [{"name": n, "url": "https://x.example/a.hwp"} for n in files], "images": list(images), "links": [],
+            "ocr": []}
+
+
+def test_poster_texts_are_masked_like_the_other_fields():
+    # 포스터 글자 읽기(P8)는 한 글의 새 포스터 글자(가리기 전)를 이미 읽어 가린 글자(.txt)와 그 글의 다른 칸과 함께
+    # mask_post 한 번으로 가린다. 이름 목록과 그 글에서 찾은 이름으로 가리고, 새 포스터에서 강한 근거로 찾은 이름(담당:
+    # 이가명 교수)은 앞 실행에서 읽은 글자와 제목에서도 가린다. 이미 가린 자리는 그대로다.
+    post = {**post_of(title="이가명 특강 안내", body="담당: 김가명 (02-000-0000)"),
+            "ocr": ["강연 이가명\n문의: [이름] 조교 [전화]", "문의 user@example.com 김가명",
+                    "담당: 이가명 교수\n홍길동 조교 02-000-0000"]}
+
+    masked = mask_post(post, {"홍길동"})
+
+    assert masked["ocr"] == [
+        "강연 [이름]\n문의: [이름] 조교 [전화]", "문의 [이메일] [이름]", "담당: [이름] 교수\n[이름] 조교 [전화]",
+    ]
+    assert masked["title"] == "[이름] 특강 안내" and post["ocr"][1] == "문의 user@example.com 김가명"
+
+
+def test_poster_names_kept_for_a_post_mask_only_that_post():
+    # 앞 실행의 포스터에서 강한 근거로 찾은 이름(ocr_names, raw meta.json에 글별로 둔다)은 그 글에만 더해 가린다.
+    # 가린 결과(processed/)에는 이름 칸을 남기지 않는다(10/18 사용자 정함).
+    post = {**post_of(title="김가명 특강 안내", body="연사 김가명"), "ocr_names": ["김가명"]}
+
+    masked = mask_post(post, set())
+
+    assert (masked["title"], masked["body"]) == ("[이름] 특강 안내", "연사 [이름]") and "ocr_names" not in masked
+    assert mask_post(post_of(title="김가명 특강 안내"), set())["title"] == "김가명 특강 안내"  # 다른 글에는 쓰지 않는다
 
 
 def test_names_found_on_contact_lines_are_masked_in_every_field():
@@ -796,3 +896,15 @@ def test_run_process_stops_when_the_name_list_is_not_utf8(tmp_path, monkeypatch,
     log = json.loads(next((tmp_path / "logs").glob("*.json")).read_text(encoding="utf-8"))
     assert code == 1 and log["status"] == "stopped" and "UTF-8로 다시 저장" in log["reason"]
     assert not (tmp_path / "processed").exists()
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("회의 +44 20 0000 0000 / 02-000-0000", "회의 [전화] / [전화]"),
+        ("행사 +1 212 000 0000 참가, 담당 user@example.com", "행사 [전화] 참가, 담당 [이메일]"),
+    ],
+)
+def test_spaced_intl_on_a_phone_or_mail_line(text, expected):
+    # 빈칸 국제 번호는 같은 줄에 전화·메일이 있어도 연락처 줄로 본다(10/18 사용자 정함). 가린 뒤에는 자리 표시만 남는다.
+    assert mask_text(text, set()) == expected
