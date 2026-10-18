@@ -8,9 +8,9 @@ import { useSheet } from './Sheet.tsx'
 
 // 처리가 끝나는 때를 시험이 정한다.
 function setup(danger = false) {
-  let finish!: { resolve: () => void; reject: (e: Error) => void }
+  let finish!: { resolve: (to?: string) => void; reject: (e: Error) => void }
   const onConfirm = vi.fn(
-    () => new Promise<void>((resolve, reject) => (finish = { resolve, reject })),
+    () => new Promise<void | string>((resolve, reject) => (finish = { resolve, reject })),
   )
   function Screen() {
     const sheet = useSheet('leave')
@@ -33,6 +33,7 @@ function setup(danger = false) {
     [
       { path: '/a', element: <p>앞 화면</p> },
       { path: '/', element: <Screen /> },
+      { path: '/chat', element: <p>채팅 목록</p> },
     ],
     { initialEntries: ['/a', '/'], initialIndex: 1 },
   )
@@ -115,4 +116,18 @@ test('처리하는 동안 뒤로 눌러 닫혔으면, 성공한 뒤 앞 화면�
 
   await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toBeUndefined())
   expect(router.state.location.pathname).toBe('/')
+})
+
+test('onConfirm이 주소를 돌려주면 닫는 대신 그 화면으로 가고, 뒤로 오면 창은 닫혀 있다', async () => {
+  const { router, open, user, ok, finish } = setup()
+  await open()
+  await user.click(ok())
+
+  finish().resolve('/chat')
+
+  await screen.findByText('채팅 목록')
+  expect(router.state.historyAction).toBe('REPLACE')
+  await router.navigate(-1)
+  await screen.findByRole('button', { name: '나가기 묻기' })
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

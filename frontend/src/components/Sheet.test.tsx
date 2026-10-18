@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, ScrollRestoration, type InitialEntry } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { expect, test, vi } from 'vitest'
 import { Sheet, useSheet, type SheetProps } from './Sheet.tsx'
@@ -46,7 +46,10 @@ test('열면 같은 주소에 기록을 하나 더하고, 제목을 이름으로
   expect(screen.getByText('넘긴 값')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/b')
   expect(router.state.historyAction).toBe('PUSH')
-  expect(router.state.location.state).toEqual({ sheets: [{ name: 'demo', args: '넘긴 값' }] })
+  expect(router.state.location.state).toEqual({
+    sheets: [{ name: 'demo', args: '넘긴 값' }],
+    load: expect.any(String),
+  })
 })
 
 test.each([
@@ -136,4 +139,134 @@ test.each([
   expect(scrim().className).toBe(scrimClass)
   expect(screen.queryByRole('heading')).toBeNull()
   expect(dialog.querySelector('.grip')).toBeNull()
+})
+
+// 약관 및 정책 창 위에 본문 창을 여는 화면(account 3-11절 모양). 앞 화면 '/a'에서 '/b?tab=1'로 왔다.
+function setupNested(entries: InitialEntry[] = ['/a', '/b?tab=1']) {
+  const onClose = { terms: vi.fn(), body: vi.fn() }
+  function Screen() {
+    const terms = useSheet('terms')
+    const body = useSheet('body')
+    return (
+      <main>
+        <button onClick={() => terms.show()}>약관 및 정책</button>
+        <Sheet name="terms" title="약관 및 정책" onClose={onClose.terms}>
+          <button onClick={() => body.show()}>본문 보기</button>
+          <button onClick={() => terms.swap('body')}>바꿔 열기</button>
+          <button onClick={() => terms.goTo('/c')}>다른 화면</button>
+        </Sheet>
+        <Sheet name="body" title="약관 본문" onClose={onClose.body} />
+      </main>
+    )
+  }
+  const router = createMemoryRouter(
+    [
+      { path: '/a', element: <p>앞 화면</p> },
+      {
+        path: '/b',
+        element: (
+          <>
+            <Screen />
+            <ScrollRestoration />
+          </>
+        ),
+      },
+      { path: '/c', element: <p>다른 화면</p> },
+    ],
+    { initialEntries: entries, initialIndex: entries.length - 1 },
+  )
+  render(<RouterProvider router={router} />)
+  const user = userEvent.setup()
+  return {
+    router,
+    onClose,
+    user,
+    openTerms: () => user.click(screen.getByRole('button', { name: '약관 및 정책' })),
+  }
+}
+
+const openDialogs = () => screen.queryAllByRole('dialog').map((d) => d.getAttribute('aria-label'))
+const topScrim = () => [...document.querySelectorAll<HTMLElement>('.scrim')].at(-1)!
+
+test('열고 닫아도 주소와 스크롤 위치가 그대로다', async () => {
+  vi.spyOn(window, 'scrollY', 'get').mockReturnValue(300)
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const { router, user, openTerms } = setupNested()
+  scrollTo.mockClear()
+
+  await openTerms()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(openDialogs()).toEqual([]))
+
+  const { pathname, search } = router.state.location
+  expect(pathname + search).toBe('/b?tab=1')
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 0)
+  vi.restoreAllMocks()
+})
+
+test('창 위에 창을 열면 뒤로·Esc·바깥은 맨 위 창만 닫는다', async () => {
+  const { router, onClose, user, openTerms } = setupNested()
+  await openTerms()
+  const openBody = () => user.click(screen.getByRole('button', { name: '본문 보기' }))
+
+  await openBody()
+  expect(openDialogs()).toEqual(['약관 및 정책', '약관 본문'])
+  await router.navigate(-1)
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 및 정책']))
+
+  await openBody()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 및 정책']))
+
+  await openBody()
+  await user.click(topScrim())
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 및 정책']))
+
+  expect(onClose.body.mock.calls).toEqual([['back'], ['esc'], ['scrim']])
+  expect(onClose.terms).not.toHaveBeenCalled()
+  expect(router.state.location.pathname).toBe('/b')
+})
+
+test('swap은 기록을 더하지 않고 맨 위 창을 바꾼다', async () => {
+  const { router, onClose, user, openTerms } = setupNested()
+  await openTerms()
+
+  await user.click(screen.getByRole('button', { name: '바꿔 열기' }))
+
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 본문']))
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(onClose.terms).toHaveBeenCalledWith('swap')
+
+  await router.navigate(-1)
+  await waitFor(() => expect(openDialogs()).toEqual([]))
+  expect(router.state.location.pathname).toBe('/b')
+  expect(onClose.body).toHaveBeenCalledWith('back')
+})
+
+test('goTo로 다른 화면에 갔다가 뒤로 오면 창은 닫혀 있다', async () => {
+  const { router, onClose, user, openTerms } = setupNested()
+  await openTerms()
+
+  await user.click(screen.getByRole('button', { name: '다른 화면' }))
+
+  await screen.findByText('다른 화면')
+  expect(onClose.terms).toHaveBeenCalledWith('goTo')
+
+  await router.navigate(-1)
+  await screen.findByRole('button', { name: '약관 및 정책' })
+  expect(openDialogs()).toEqual([])
+})
+
+test('새로고침 전에 연 창의 기록(load가 다름)에서는 창을 열지 않는다', async () => {
+  const before = { sheets: [{ name: 'terms' }], load: '새로고침 전' }
+  const { router, user, openTerms } = setupNested(['/a', '/b', { pathname: '/b', state: before }])
+  await screen.findByRole('button', { name: '약관 및 정책' })
+  expect(openDialogs()).toEqual([])
+
+  await openTerms()
+  expect(router.state.location.state.sheets).toEqual([{ name: 'terms' }])
+
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(openDialogs()).toEqual([]))
+  expect(router.state.location.pathname).toBe('/b')
 })
