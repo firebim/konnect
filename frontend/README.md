@@ -8,7 +8,7 @@ React + TypeScript 화면. Vite로 빌드한다. 라이브러리는 저장소 �
 
 | 할 일 | 명령 |
 |---|---|
-| 개발 서버 | `npm run dev` → http://localhost:5173 |
+| 개발 서버 | `npm run dev` → http://127.0.0.1:5173 |
 | 빌드 | `npm run build`. 자료형을 검사한 뒤 `dist/`에 만든다 |
 | 시험 파일 하나 | `npx vitest run <시험 파일>`. 고친 파일의 시험만 돌린다 |
 | 시험 전체 | `npm test`. PR을 올리면 GitHub도 빌드와 시험 전체를 돌린다 |
@@ -21,10 +21,10 @@ React + TypeScript 화면. Vite로 빌드한다. 라이브러리는 저장소 �
 
 ## 주소 앞부분
 
-화면 주소의 앞부분은 빌드할 때 환경변수 `VITE_BASE`로 고른다. 비우면 `/`(Vercel)이고, 교수님 서버는 `/konnect/`로 빌드한다. 라우터의 `basename`과 개발 서버의 `api/` 넘기기도 이 값을 따른다.
+화면 주소의 앞부분은 빌드할 때 환경변수 `VITE_BASE`로 고른다. 비우면 `/`(Vercel)이고, 교수님 서버는 `/konnect/`로 빌드한다. 라우터의 `basename`과 개발 서버의 `api/` 넘기기도 이 값을 따른다. `.env` 파일에 적은 `VITE_BASE`는 읽지 않는다. `/`로 시작하고 `/`로 끝나지 않는 값이면 빌드가 멈춘다.
 
 ```powershell
-$env:VITE_BASE = '/konnect/'; npm run build
+$env:VITE_BASE = '/konnect/'; npm run build; Remove-Item Env:VITE_BASE
 ```
 
-Git Bash에서는 `/konnect/`가 Windows 경로로 바뀌므로 PowerShell에서 실행한다.
+Git Bash에서는 `/konnect/`가 Windows 경로로 바뀌지 않게 `MSYS_NO_PATHCONV=1 VITE_BASE=/konnect/ npm run build`로 한다.

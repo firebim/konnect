@@ -79,13 +79,12 @@ frontend/
 
 ### 하위 경로 배포 주의
 
-`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 세 곳의 경로를 모두 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다.
+`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 두 곳의 경로를 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다. 라우터의 `basename`(`App.tsx`)은 Vite가 주는 `import.meta.env.BASE_URL`이라 1번을 따라간다.
 
-1. `vite.config.ts`의 `base`
-2. 라우터의 `basename` (`App.tsx`)
-3. `public/web.config`의 rewrite 경로
+1. 빌드할 때의 환경변수 `VITE_BASE`(`vite.config.ts`의 `base`. 비우면 `/`)
+2. `public/web.config`의 rewrite 경로
 
-나중에 서브도메인(예: `konnect.kookmin.ac.kr`)이 나오면 세 곳을 함께 `/`로 바꾼다.
+나중에 서브도메인(예: `konnect.kookmin.ac.kr`)이 나오면 두 곳을 함께 `/`로 바꾼다.
 
 ### 데이터 형태(types.ts) 관리
 
