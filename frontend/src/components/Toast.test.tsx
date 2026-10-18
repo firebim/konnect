@@ -54,3 +54,46 @@ test('버튼을 누르면 토스트를 닫고 그 일을 한다', () => {
   expect(undo).toHaveBeenCalledOnce()
   expect(status().textContent).toBe('')
 })
+
+test('같은 글이 다시 와도 새 토스트로 그린다(화면 읽기가 다시 읽는다)', () => {
+  act(() => toast('저장했어요'))
+  const first = status().firstElementChild
+  act(() => toast('저장했어요'))
+  expect(status().textContent).toBe('저장했어요')
+  expect(status().firstElementChild).not.toBe(first)
+})
+
+// 토스트를 띄운 버튼(담기)과 토스트 밖의 다른 버튼을 그린다.
+function buttons() {
+  render(
+    <>
+      <button type="button">담기</button>
+      <button type="button">다른 버튼</button>
+    </>,
+  )
+  const opener = screen.getByRole('button', { name: '담기' })
+  opener.focus()
+  act(() => toast('관심 프로그램에서 뺐어요', { label: '되돌리기', onClick: () => {} }))
+  return { opener, undo: screen.getByRole('button', { name: '되돌리기' }), other: screen.getByRole('button', { name: '다른 버튼' }) }
+}
+
+test('토스트 안의 버튼을 눌러 닫으면 초점을 띄우기 전 자리로 돌려준다', () => {
+  const { opener, undo } = buttons()
+  undo.focus()
+  fireEvent.click(undo)
+  expect(document.activeElement).toBe(opener)
+})
+
+test('초점이 토스트 안에 있을 때 시간이 끝나 닫혀도 초점을 돌려준다', () => {
+  const { opener, undo } = buttons()
+  undo.focus()
+  wait(4000)
+  expect(document.activeElement).toBe(opener)
+})
+
+test('초점이 토스트 밖에 있었으면 닫혀도 그대로 둔다', () => {
+  const { other } = buttons()
+  other.focus()
+  wait(4000)
+  expect(document.activeElement).toBe(other)
+})

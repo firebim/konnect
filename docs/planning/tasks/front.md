@@ -94,6 +94,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 완료 기준(시험):
   - 한 번에 하나이고 새 것이 앞 것을 바로 바꾼다. 버튼이 없으면 1.8초, '켜기'·'되돌리기' 같은 버튼이 붙으면 '{문구} · {버튼}' 모양으로 4초다. `role="status"`.
   - API 오류를 받는 함수 하나: 서버에 닿지 못함·500대 → "연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요", 422 → "입력한 값을 확인해 주세요", 401 `not_logged_in` → `/login`으로 옮긴다(토스트 없음). `detail.code`가 있으면 500대라도(예: 502 `mail_failed`) 부른 화면이 명세의 표대로 먼저 고르고, 화면이 고르지 않은 것만 위의 공통 안내를 쓴다.
+  - (F4 리뷰) 옮기는 일은 shell이 맡긴다: `toastApiError`는 토스트 없이 `onUnauthorized`로 맡긴 함수를 부른다(base 새 판 6-1).
   - (F2 리뷰) 422 `detail`에는 보낸 값(`input`)이 들어 있어 console이나 수집 도구로 찍지 않는다.
 - 파일: `src/components/Toast.tsx`, `src/api/errors.ts`, 시험
 - 먼저 끝나야 할 것: F2, F45
@@ -138,7 +139,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - ① 받은 내 정보를 앱 전체가 읽는다. 내 정보를 바꾸는 응답(인증 `member`, `POST /api/signup`, `POST /api/me/onboarding`, `PATCH /api/me`, 동의, 처음부터, 로그아웃, 탈퇴) 뒤에는 앱의 내 정보를 그 응답이나 다시 받은 값으로 바꾼다. 표에 없는 주소는 "찾을 수 없는 화면이에요"와 '홈으로'(첫 탭)다(DIFF-059, `시안과-다른-것.md` 8번).
   - ② 창을 열 때(같은 주소로 기록 더하기)는 `loader`를 다시 부르지 않고, '다시 시도'나 저장 뒤 다시 받기(`revalidate()`)로는 부른다. React Router는 `revalidate()` 때도 `shouldRevalidate`를 묻는데 그때도 주소가 같으므로, '주소가 같으면 부르지 않는다'만으로 짜면 다시 받기가 막힌다.
   - ② `loader`를 기다리는 동안 그 자리에 '불러오는 중', 실패하면 그 자리에 '다시 시도'(F6)를 보이는 방법을 정해 F11·F15·F20이 같이 쓴다.
-  - (F2 리뷰) 401은 `api()`가 늘 `ApiError`만 던진다. `loader` 안은 shell의 `guard(loader)`가 `/login`으로, 화면에서 누른 일은 `toastApiError`가 `onUnauthorized`로 맡긴 함수를 부른다(base 새 판 5-3, shell 4-2).
+  - (F2 리뷰) 401은 `api()`가 늘 `ApiError`만 던진다. `loader` 안은 shell의 `guard(loader)`가 `/login`으로, 화면에서 누른 일은 `toastApiError`가 `onUnauthorized`로 맡긴 함수를 부른다(base 새 판 5-3, shell 4-2). shell이 앱 맨 위(모든 주소, `/join` 포함)에서 `onUnauthorized`로 `/login` 바꿔 쓰기를 맡기고(맡긴 함수는 notify `clearAlertSeen()`도 부름, shell 4-2), 모든 `loader`를 `guard(loader)`로 감싼다.
 - 파일: `src/App.tsx`, `src/features/shell/`, 시험
 - 시험은 시작 주소를 골라야 한다. F1의 `App.tsx`는 라우터를 파일을 불러올 때 한 번 만들므로, 주소 표(`routes`)를 따로 내보내고 시험마다 `createMemoryRouter(routes, { initialEntries: [...] })`로 새로 만든다(F1 리뷰).
 - 먼저 끝나야 할 것: F2, F4, F6
@@ -151,6 +152,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - 위쪽 줄: 홈과 모든 탭 화면(Calendar, 빈 자리 Chat·Ranking·졸업생 첫 탭)의 오른쪽에 마이페이지 아이콘(`/me`)을 둔다(시안 konnect_ui.html:2003, 2028). 홈 왼쪽은 로고, 그 밖의 탭 화면은 제목이다. 메뉴가 아닌 화면은 뒤로 버튼과 제목이다. 종(notify)과 검색 아이콘은 그 명세를 다시 쓴 뒤 넣는다.
   - `/me`는 아래 메뉴에는 없지만 메뉴 화면처럼 다루는 상위 화면이다(시안 konnect_ui.html:2003). 메뉴나 마이페이지 아이콘을 누르면 지나온 기록을 비운다. 메뉴가 아닌 화면의 뒤로는 기록 하나 전으로 가고, 기록의 첫 자리면 돌아갈 메뉴로 바꿔 쓴다(shell 5절).
   - 시험: 홈 → 상세 → 뒤로면 홈이다. 홈 → 상세 → 달력 메뉴 → 브라우저 뒤로면 상세로 가지 않는다. 상세 주소로 바로 열고 뒤로면 홈이다. 졸업생으로 열기 → 위쪽 마이페이지 아이콘 → `/me`가 열린다.
+  - (F4 리뷰) 사이드 메뉴가 있는 1024px 이상에서 토스트는 아래 32px. 토스트가 라우터 밖에 있어 시안의 형제 선택자는 못 쓴다(`body:has(...)`나 앱 틀이 붙이는 class).
 - 파일: `src/features/shell/`, 시험
 - 먼저 끝나야 할 것: F6, F7 ①
 

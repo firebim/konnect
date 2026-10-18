@@ -13,6 +13,8 @@
   background: var(--text);
   color: var(--surface);
   font-size: 14px;
+  /* 한글은 낱말 가운데에서 끊지 않는다. */
+  word-break: keep-all;
 }
 
 .toast-act {
