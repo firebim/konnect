@@ -227,6 +227,16 @@ def mask_text(text, names):
     return _mask(text, _post_re(names, [found])[0], found)
 
 
+def text_ok(text, names):
+    """글에 _mask가 `[전화]`·`[이메일]`로 가리는 모양과 names의 이름이 없으면 True. AI로 보내기 직전 검사(llm._check)가
+    쓴다. 줄 규칙으로 찾는 이름·주민등록번호·학번은 보지 않는다. 찾기는 _mask와 같은 가리기용 사본에서 한다."""
+    plain, rx = _plain(text)[0], _name_re(names)
+    return not (
+        PHONE.search(plain) or _extensions(plain) or _spaced_intl(plain) or EMAIL.search(plain)
+        or (rx and rx.search(plain))
+    )
+
+
 def _post_re(names, found):
     """(이름 정규식, 강한 근거 이름이 MAX_FOUND개를 넘는지). found는 칸마다 _contact_names가 돌려준 목록이다.
 
