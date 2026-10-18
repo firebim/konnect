@@ -61,10 +61,7 @@ def _read_board(board, data_dir, start, result):
                 result["unreadable"].append(f"{path.parent.name}({type(e).__name__})")
     if not metas:
         return []
-    parse = getattr(ENGINES[board["engine"]], "parse_detail", None)
-    if parse is None:  # board-v2 상세 읽기는 collect.md 9·10번에서 만든다.
-        notes.append(f"상세 읽기가 아직 없어 {len(metas)}건을 읽지 않았다")
-        return []
+    parse = ENGINES[board["engine"]].parse_detail
     pinned_nos, labels = _page1(board, lists, metas.values(), notes)
     posts, untitled = [], {}
     for folder, meta in metas.items():

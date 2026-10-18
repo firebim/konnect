@@ -1,7 +1,7 @@
-"""board-v2의 RSS와 목록 L1~L7형을 읽는다(collect 명세 4-1절).
+"""board-v2의 RSS, 목록 L1~L7형, 상세 A~C형을 읽는다(collect 명세 4-1, 6-1절).
 
 RSS에는 고정 여부와 분류 라벨이 없어 목록 1쪽에서 읽는다(ETL-034). 칸 위치는 docs/recon/detail-structure.md 2-2절을
-따른다. 작성자 칸(목록 li.name, L2 글쓴이 td, RSS <author>)은 실명이 들어 있어 읽지 않는다(6-2절).
+따른다. 작성자 칸(목록 li.name, L2 글쓴이 td, 상세 머리, RSS <author>)은 실명이 들어 있어 읽지 않는다(6-2절).
 """
 
 import re
@@ -9,11 +9,14 @@ import xml.etree.ElementTree as ET
 from datetime import date
 from email.utils import parsedate_to_datetime
 from typing import NamedTuple
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, text_of
+from konnect.crawler.engines.common import clean, links, text_of, web_url
+
+# 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번의 다음 PR에서 한다.
+from konnect.crawler.engines.syworks import _images, _lines
 from konnect.crawler.fetch import KST
 
 # 글번호는 폴더 이름이 되므로 0-9만 받는다. 앞자리 0도 받지 않는다(같은 글이 폴더 둘이 된다).
@@ -24,6 +27,14 @@ LABEL = re.compile(r"\[(.+)\]")  # 목록 제목 앞의 <b>[취업]</b>
 # 지우지 않고 공백으로 바꾼다. 지우면 '1<제어 글자>2'가 다른 글번호 12가 된다.
 XML_BAD_BYTES = bytes([*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20)])
 XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
+# 상세 본문 칸(A~D #view-detail-data, E .board-content-inner, F .board-contents, G .view-content, 2-2절). 이 안에 붙여 넣은
+# 다른 글의 머리는 진짜 머리로 보지 않는다. 게시일을 덮어쓰면 글이 옛 글로 보인다. G는 '.view-body .view-content'지만 조상을
+# 두 겹 거슬러 보지 않으려고 '.view-content'만 본다(10/18 원본 A~C형 머리 655건 중 이 칸들 안에 있는 것은 0건).
+BODIES = "#view-detail-data, .board-content-inner, .board-contents, .view-content"
+# 상세 B형 머리 표의 행(경상대·cieek은 thead 안). 머리 표가 본문을 감싸므로 본문 안 표의 행은 보지 않는다.
+B_ROWS = ":is(:scope > thead > tr, :scope > tbody > tr, :scope > tr)"
+FILE_SIZE = re.compile(r"\s*\([0-9.,]+\s*[KMG]?B\)$")  # 첨부 링크 글자 끝의 '(262.5 KB)'
+FILE_ID = re.compile(r"[0-9a-f]{32}")  # wfile 첨부 주소의 id
 
 
 class Box(NamedTuple):
@@ -149,6 +160,98 @@ def parse_list(html, list_url):
                 "list_date": _date(date_text, list_url),
             })
     return list(posts.values())
+
+
+def parse_detail(html, url):
+    """상세 A~C형 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
+
+    작성자 칸에는 실명과 부서명이 섞여 있어(2-2절) 읽지 않고, dept는 cms처럼 늘 None이다(적재가 게시판 이름으로 채운다,
+    collect-process.md P9). 분류 라벨 칸(B형 '구분', C형 .view-title > span)도 값이 한글 2~4자라 이름과 가를 수 없어
+    읽지 않고 label은 늘 None이다(10/18 원본에서 모양을 셈, fixture B형에서는 가명 처리로 이름이 됐다). 분류 라벨은 가공이
+    목록 1쪽 → meta.json에서 채운다. 게시일을 못 찾으면 None(모름)이다. A~C형 머리나 제목·본문을 못 찾으면 ValueError다
+    (D~G형은 작업 10번, 처음 보는 템플릿 처리는 9번의 다음 PR).
+    """
+    no, url = _post_url(url, url)
+    soup = BeautifulSoup(html, "html.parser")
+    title, posted, files, body = _head(soup)
+    if title is None or body is None:
+        raise ValueError(f"board-v2 상세에서 A~C형 머리의 제목이나 본문을 찾지 못했다: {url}")
+    try:
+        posted = _date(posted, url)
+    except ValueError:  # 다른 모양이면 모름이다. 가공이 RSS·목록 날짜를 쓴다.
+        posted = None
+    return {
+        "no": no,
+        "title": title,
+        "posted": posted,
+        "dept": None,
+        "label": None,
+        "images": _images(body, url),
+        "body": _lines(body),
+        "files": _files(files, url),
+        "links": links(body, url),
+        "url": url,
+    }
+
+
+def _head(soup):
+    """머리와 본문 칸에서 (제목, 게시일 글자, 첨부 칸 목록, 본문 칸)을 읽는다. 못 찾은 칸은 None(첨부 칸은 [])이다.
+
+    B형을 A형보다 먼저 판별한다. B형(cs·경상대) 페이지에는 B형 표 앞에 A형 머리와 본문 칸의 사본이 있고, 사본 머리에는
+    작성일이 없다(ETL-066). 본문 칸은 B형은 머리 표 안, A·C형은 머리 뒤의 첫 칸이다. A형 첨부 칸은 본문 칸 뒤의 형제다
+    (10/18 원본 27건 모두).
+    """
+    if (head := _first_head(soup, "table.article-info-type")) is not None:  # B
+        boxes = head.select(f"{B_ROWS} > :is(td.attach-file, td.file-list)")
+        title = text_of(head, f"{B_ROWS} > td.view-title")
+        return title, _cell(head, "작성일"), boxes, head.select_one("#view-detail-data")
+    if (head := _first_head(soup, ".view-thead")) is not None:  # A
+        items = head.select("ul.view-info > li")  # 작성자·작성일·조회수 칸. 칸 이름(strong) 옆 span이 값이다.
+        posted = next((text_of(li, "span") for li in items if text_of(li, "strong") == "작성일"), None)
+        body = head.find_next(id="view-detail-data")
+        boxes = [box] if body and (box := body.find_next_sibling(class_="file-area")) else []
+        return text_of(head, ":scope > p"), posted, boxes, body
+    if (head := _first_head(soup, ".view-header")) is not None:  # C
+        spans = head.select(".view-info > span")  # 작성자, 게시일, 조회수 순서
+        posted = clean(spans[1].get_text()) if len(spans) > 1 else None
+        # 10/18 원본 C형 9건에 첨부 칸이 없어 위치를 모른다.
+        return text_of(head, ".view-title > strong"), posted, [], head.find_next(id="view-detail-data")
+    return None, None, [], None
+
+
+def _first_head(soup, css):
+    """css로 찾은 앞 5개 후보 중 본문 칸(BODIES) 밖에 있는 첫 태그. 없으면 None이다.
+
+    진짜 머리는 진짜 본문 칸 앞(A·C)이나 본문을 감싼 곳(B)에 있어, 그 본문에 붙여 넣은 머리보다 먼저 나온다. 다만 B형(cs·
+    경상대)은 B형 표 앞의 A형 사본 본문에도 같은 글이 들어 있어, 본문에 붙여 넣은 B형 표가 사본 안에서 진짜 표보다 먼저 나온다.
+    그래서 첫 후보 하나가 아니라 앞 5개를 본다(붙여 넣은 표 4개까지). 모든 후보마다 조상을 거슬러 보면 붙여 넣은 머리가 수천
+    겹인 글에서 수 초가 걸린다. ponytail: 붙여 넣은 표가 5개 넘는 글이 나오면 A형 사본으로 읽혀 게시일을 모르므로 그때 늘린다.
+    """
+    return next((t for t in soup.select(css, limit=5) if not any(p.css.match(BODIES) for p in t.parents)), None)
+
+
+def _cell(table, name):
+    """B형 머리 표에서 칸 이름(th)이 name인 칸 바로 다음 td의 글자. 바로 다음이 td가 아니거나 비었으면 None."""
+    th = next((th for th in table.select(f"{B_ROWS} > th") if clean(th.get_text()) == name), None)
+    td = th.find_next_sibling() if th else None
+    return (clean(td.get_text()) or None) if td is not None and td.name == "td" else None
+
+
+def _files(boxes, url):
+    """첨부 칸들의 첨부 목록 [{name, url}]. wfile 첨부 주소(files-v2, ?id=32자리 hex)만 남기고 주소를 다시 만든다(2-2절).
+
+    조건 칸에 덧붙은 다른 값(메일 등)은 버린다. 글 자신('#')이나 다른 곳 주소는 첨부가 아니다. 링크 글자 끝의 크기는 떼고,
+    같은 첨부는 한 번만 둔다. 첨부는 받지 않지만(robots.txt 금지, 4-3절) 정보 위치 "첨부만"(6-7절) 판정에 쓴다.
+    """
+    files = {}  # 주소 → 이름. 넣은 차례를 지킨다.
+    for a in (a for box in boxes for a in box.find_all("a", href=True)):
+        parts = urlsplit(web_url(a["href"], url) or "")
+        ids = parse_qs(parts.query).get("id", [])
+        wfile = parts.netloc == "wfile.kookmin.ac.kr" and parts.path.startswith("/files-v2/")
+        if wfile and len(ids) == 1 and FILE_ID.fullmatch(ids[0]):
+            href = f"https://wfile.kookmin.ac.kr{parts.path}?id={ids[0]}"
+            files.setdefault(href, FILE_SIZE.sub("", clean(a.get_text())))
+    return [{"name": name, "url": href} for href, name in files.items()]
 
 
 def _post_url(page_url, href):
