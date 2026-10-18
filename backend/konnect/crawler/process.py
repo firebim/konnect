@@ -10,6 +10,7 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from konnect.crawler.boards import rule_category
 from konnect.crawler.collect import ENGINES, POST_NO, TEST_DATA, _folder
 from konnect.crawler.engines import boardv2
 
@@ -28,7 +29,8 @@ def process(boards, data_dir, start):
     보는 템플릿이라 상세를 읽지 못한 글번호 목록), date_unknown, test_data, unreadable(meta.json이나 detail.html을 열거나
     풀지 못했거나 meta.json의 칸이 틀린 글 폴더와 오류 종류), skipped(상세를 받지 않은 글 수), mirrors(cms 미러 글 수),
     test_period·before_start(뺀 글 수), notes}다. 읽은 글은 6-1절의 칸에 key, folder(raw/의 글 폴더 이름), pinned, links,
-    template_unknown, test_data를 더한 dict다. cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
+    template_unknown, test_data, category를 더한 dict다. category는 분류 라벨·제목으로 규칙이 정한 카테고리이고, 못 정하면
+    None이라 P6의 AI가 정한다(6-5절). cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
     넘긴다. 본교 글과 묶는 일은 적재가 한다(6-4절).
     """
     results, posts = [], []
@@ -102,6 +104,9 @@ def _read_board(board, data_dir, start, result):
         for p in posts:
             if p["no"] in untitled:
                 p["title"] = titles.get(p["no"])
+    for p in posts:  # 목록·RSS에서 찾은 제목까지 정해진 뒤에 정한다.
+        if "mirror_of" not in p:  # 미러 글은 제목·라벨이 없고 본교 글이 대표다(6-4절).
+            p["category"] = rule_category(board, p["label"], p["title"])
     return posts
 
 
@@ -169,8 +174,8 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
         post = parse(html, meta["url"])
         post.setdefault("template_unknown", False)
     except ValueError:
-        # 제목이나 본문을 찾지 못했다. final_url이 있는 글(로그인·오류 쪽일 수 있다)도 여기로 온다. 멈추지 않고 이어 간다
-        # (6-1절). 본문 영역을 통째로 읽는 처리는 collect.md 9번에서 엔진에 붙는다.
+        # 엔진이 읽지 못한 원본이다(글 주소가 아니거나 cms 미러 글). 처음 보는 템플릿은 엔진이 본문 영역을 통째로 읽어
+        # template_unknown을 붙여 돌려준다(collect.md 9번). 어느 쪽이든 멈추지 않고 이어 간다(6-1절).
         post = {
             "title": None, "posted": None, "dept": None, "label": None, "body": None,
             "images": [], "files": [], "links": [], "url": meta["url"], "template_unknown": True,

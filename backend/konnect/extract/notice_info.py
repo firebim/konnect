@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 
 from konnect.crawler.boards import load_boards
 from konnect.crawler.engines import kmucms, lincrise, syworks
+from konnect.crawler.engines.common import _images
 
 SOURCES = {"syworks": "본교", "boardv2": "board-v2", "kmucms": "cms", "lincrise": "linc/rise"}
 PARSERS = {"syworks": syworks.parse_detail, "kmucms": kmucms.parse_detail, "lincrise": lincrise.parse_detail}
@@ -43,6 +44,8 @@ def count_post(html, engine, url):
     """상세 한 쪽에서 {title, posted, body, images, files}를 돌려준다. files는 첨부 형식 목록이고 모르면 None이다."""
     if engine in PARSERS:
         d = PARSERS[engine](html, url)
+        if d.get("template_unknown"):  # 처음 보는 템플릿(collect.md 9번)은 전처럼 읽기 실패로 센다.
+            raise ValueError(f"처음 보는 템플릿이다: {url}")
         files = None if engine in FILES_UNKNOWN else [_kind(f["name"]) for f in d["files"]]
         posted = d["posted"].isoformat() if d["posted"] else None
         return {"title": d["title"], "posted": posted, "body": d["body"], "images": len(d["images"]), "files": files}
@@ -57,7 +60,7 @@ def count_post(html, engine, url):
         "title": title.get("content", "") if title else "",
         "posted": None,
         "body": body.get_text(),
-        "images": len(syworks._images(body, url)),
+        "images": len(_images(body, url)),
         "files": [_kind(unquote(urlsplit(h).path)) for h in links],
     }
 
