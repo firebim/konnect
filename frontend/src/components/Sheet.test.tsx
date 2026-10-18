@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { StrictMode, useState } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, ScrollRestoration, type InitialEntry } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -144,18 +145,21 @@ test.each([
 // 약관 및 정책 창 위에 본문 창을 여는 화면(account 3-11절 모양). 앞 화면 '/a'에서 '/b?tab=1'로 왔다.
 function setupNested(entries: InitialEntry[] = ['/a', '/b?tab=1']) {
   const onClose = { terms: vi.fn(), body: vi.fn() }
+  const parentClick = vi.fn()
   function Screen() {
     const terms = useSheet('terms')
     const body = useSheet('body')
     return (
-      <main>
+      <main onClick={parentClick}>
         <button onClick={() => terms.show()}>약관 및 정책</button>
         <Sheet name="terms" title="약관 및 정책" onClose={onClose.terms}>
           <button onClick={() => body.show()}>본문 보기</button>
           <button onClick={() => terms.swap('body')}>바꿔 열기</button>
           <button onClick={() => terms.goTo('/c')}>다른 화면</button>
         </Sheet>
-        <Sheet name="body" title="약관 본문" onClose={onClose.body} />
+        <Sheet name="body" title="약관 본문" onClose={onClose.body}>
+          <input aria-label="찾을 낱말" autoFocus />
+        </Sheet>
       </main>
     )
   }
@@ -175,13 +179,18 @@ function setupNested(entries: InitialEntry[] = ['/a', '/b?tab=1']) {
     ],
     { initialEntries: entries, initialIndex: entries.length - 1 },
   )
-  render(<RouterProvider router={router} />)
+  // 앱처럼 #root 안에 그린다(창은 그 밖 body에 그린다).
+  const root = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'root' }))
+  render(<RouterProvider router={router} />, { container: root })
   const user = userEvent.setup()
   return {
     router,
     onClose,
+    parentClick,
+    root,
     user,
     openTerms: () => user.click(screen.getByRole('button', { name: '약관 및 정책' })),
+    openBody: () => user.click(screen.getByRole('button', { name: '본문 보기' })),
   }
 }
 
@@ -270,3 +279,188 @@ test('새로고침 전에 연 창의 기록(load가 다름)에서는 창을 열�
   await waitFor(() => expect(openDialogs()).toEqual([]))
   expect(router.state.location.pathname).toBe('/b')
 })
+
+// ── F3 ① 리뷰에서 나온 것 ──
+
+test('같은 창이 기록에 두 번 들어가도 Esc를 누를 때마다 하나씩 닫힌다', async () => {
+  function Twice() {
+    const sheet = useSheet('demo')
+    return (
+      <>
+        <button
+          onClick={() => {
+            sheet.show()
+            sheet.show()
+          }}
+        >
+          두 번 열기
+        </button>
+        <Sheet name="demo" title="데모 창" />
+      </>
+    )
+  }
+  const router = createMemoryRouter([{ path: '/b', element: <Twice /> }], { initialEntries: ['/b'] })
+  render(<RouterProvider router={router} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: '두 번 열기' }))
+
+  await user.keyboard('{Escape}')
+  await user.keyboard('{Escape}')
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('이미 열린 창을 또 열면 무시한다(두 번 빨리 누름)', async () => {
+  const { router, user } = setup()
+  await user.dblClick(screen.getByRole('button', { name: '열기' }))
+
+  expect(router.state.location.state.sheets).toHaveLength(1)
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('열린 채 화면이 사라지면(뒤로 두 칸) onClose(back)를 한 번 부른다', async () => {
+  const { router, onClose, user } = setup()
+  await user.click(screen.getByRole('button', { name: '열기' }))
+
+  await router.navigate(-2)
+
+  await screen.findByText('앞 화면')
+  await waitFor(() => expect(onClose.mock.calls).toEqual([['back']]))
+  expect(document.documentElement.style.overflow).toBe('')
+})
+
+test('StrictMode에서 열린 창을 늦게 그려도 onClose는 닫힐 때 한 번만 불린다', async () => {
+  const onClose = vi.fn()
+  function Late() {
+    const sheet = useSheet('late')
+    const [drawn, setDrawn] = useState(false)
+    return (
+      <>
+        <button onClick={() => sheet.show()}>열기</button>
+        <button onClick={() => setDrawn(true)}>그리기</button>
+        {drawn && <Sheet name="late" title="늦게 그린 창" onClose={onClose} />}
+      </>
+    )
+  }
+  const router = createMemoryRouter([{ path: '/', element: <Late /> }])
+  render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: '열기' }))
+  await user.click(screen.getByRole('button', { name: '그리기' }))
+  await screen.findByRole('dialog')
+  await act(() => Promise.resolve())
+  expect(onClose).not.toHaveBeenCalled()
+
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onClose.mock.calls).toEqual([['esc']])
+  expect(document.documentElement.style.overflow).toBe('')
+})
+
+test('창 위의 창에서 아래 창의 바깥을 눌러도 아무것도 닫지 않는다', async () => {
+  const { onClose, user, openTerms, openBody } = setupNested()
+  await openTerms()
+  await openBody()
+
+  await user.click(document.querySelectorAll<HTMLElement>('.scrim')[0])
+
+  expect(openDialogs()).toEqual(['약관 및 정책', '약관 본문'])
+  expect(onClose.terms).not.toHaveBeenCalled()
+  expect(onClose.body).not.toHaveBeenCalled()
+})
+
+test('창 위의 창은 쌓인 순서대로 겹치고, 둘이 함께 닫혀도 뒤 화면 스크롤 잠금이 풀린다', async () => {
+  const { router, openTerms, openBody } = setupNested()
+  await openTerms()
+  await openBody()
+
+  const layers = [...document.querySelectorAll<HTMLElement>('.sheet-layer')]
+  const z = (label: string) =>
+    Number(layers.find((l) => l.querySelector(`[aria-label="${label}"]`))!.style.zIndex)
+  expect(z('약관 본문')).toBeGreaterThan(z('약관 및 정책'))
+
+  await router.navigate(-2)
+  await waitFor(() => expect(openDialogs()).toEqual([]))
+  expect(document.documentElement.style.overflow).toBe('')
+})
+
+test('창이 열린 동안 뒤 화면(#root)은 inert이고, 모두 닫히면 풀린다', async () => {
+  const { router, root, user, openTerms, openBody } = setupNested()
+  await openTerms()
+  expect(root.hasAttribute('inert')).toBe(true)
+  await openBody()
+
+  await router.navigate(-1)
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 및 정책']))
+  expect(root.hasAttribute('inert')).toBe(true)
+
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(openDialogs()).toEqual([]))
+  expect(root.hasAttribute('inert')).toBe(false)
+})
+
+test('글자를 조합하는 중이거나 이미 처리한 Esc로는 닫지 않는다', async () => {
+  const { user } = setup()
+  await user.click(screen.getByRole('button', { name: '열기' }))
+
+  fireEvent.keyDown(document, { key: 'Escape', isComposing: true })
+  const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+  handled.preventDefault()
+  document.dispatchEvent(handled)
+
+  await act(() => Promise.resolve())
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+test('창 안의 클릭은 창을 그린 부모로 올라가지 않는다', async () => {
+  const { parentClick, user, openTerms } = setupNested()
+  await openTerms()
+  parentClick.mockClear()
+
+  await user.click(screen.getByRole('button', { name: '본문 보기' }))
+
+  expect(parentClick).not.toHaveBeenCalled()
+})
+
+test('창 안 입력칸이 스스로 초점을 받으면 그대로 두고, 닫으면 연 버튼으로 돌아간다', async () => {
+  const { user, openTerms, openBody } = setupNested()
+  await openTerms()
+  const opener = screen.getByRole('button', { name: '본문 보기' })
+  await openBody()
+
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '찾을 낱말' }))
+
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 및 정책']))
+  expect(document.activeElement).toBe(opener)
+})
+
+test('show는 그사이 바뀐 주소에 기록을 더한다', async () => {
+  let firstShow: (() => unknown) | undefined
+  function Keep() {
+    const sheet = useSheet('demo')
+    firstShow ??= sheet.show
+    return <Sheet name="demo" title="데모 창" />
+  }
+  const router = createMemoryRouter([{ path: '/b', element: <Keep /> }], { initialEntries: ['/b'] })
+  render(<RouterProvider router={router} />)
+  await act(() => router.navigate('/b?tab=2'))
+
+  await act(async () => {
+    firstShow!()
+  })
+
+  expect(router.state.location.search).toBe('?tab=2')
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+// args는 기록에 복제되므로 JSON 값만 받는다. 자료형 검사(npm run build)가 이 줄을 본다.
+type Show = ReturnType<typeof useSheet>['show']
+// @ts-expect-error 함수는 기록에 넣을 수 없다
+const fnArgs: Parameters<Show> = [() => {}]
+void fnArgs

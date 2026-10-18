@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
@@ -7,7 +8,7 @@ import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { useSheet } from './Sheet.tsx'
 
 // 처리가 끝나는 때를 시험이 정한다.
-function setup(danger = false) {
+function setup(danger = false, message: ReactNode = '나가면 대화 내용이 지워지고 되돌릴 수 없어요') {
   let finish!: { resolve: (to?: string) => void; reject: (e: Error) => void }
   const onConfirm = vi.fn(
     () => new Promise<void | string>((resolve, reject) => (finish = { resolve, reject })),
@@ -20,7 +21,7 @@ function setup(danger = false) {
         <ConfirmDialog
           name="leave"
           title="대화방에서 나갈까요?"
-          message="나가면 대화 내용이 지워지고 되돌릴 수 없어요"
+          message={message}
           confirmLabel="나가기"
           danger={danger}
           onConfirm={onConfirm}
@@ -130,4 +131,45 @@ test('onConfirm이 주소를 돌려주면 닫는 대신 그 화면으로 가고,
   await router.navigate(-1)
   await screen.findByRole('button', { name: '나가기 묻기' })
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, 성공한 뒤 뒤로 가지 않는다', async () => {
+  const { router, open, user, ok, onConfirm, finish } = setup()
+  await open()
+  await user.click(ok())
+
+  await router.navigate('/chat')
+  await screen.findByText('채팅 목록')
+  finish().resolve()
+
+  await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toBeUndefined())
+  expect(router.state.location.pathname).toBe('/chat')
+})
+
+test('실패하면 오류를 콘솔에 남긴다', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { open, user, ok, finish } = setup()
+  await open()
+  await user.click(ok())
+
+  const e = new Error('실패')
+  finish().reject(e)
+
+  await waitFor(() => expect(error).toHaveBeenCalledWith(e))
+  error.mockRestore()
+})
+
+test('안내에 문단 여럿을 넣을 수 있다', async () => {
+  const { open } = setup(
+    true,
+    <>
+      <p>탈퇴하면 리뷰와 대화가 모두 지워져요</p>
+      <p>되돌릴 수 없어요</p>
+    </>,
+  )
+  await open()
+
+  const first = screen.getByText('탈퇴하면 리뷰와 대화가 모두 지워져요')
+  expect(first.parentElement!.tagName).not.toBe('P')
+  expect(screen.getByText('되돌릴 수 없어요')).toBeTruthy()
 })

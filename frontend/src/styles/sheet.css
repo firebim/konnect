@@ -1,7 +1,9 @@
 /* 창과 확인 창(base 명세 7-4·7-5·7-10절, 시안 konnect_ui.html:810-811, 1184-1190, 1204-1207, 1228).
-   색은 tokens.css(F6)의 변수 이름으로만 쓴다. 버튼(cta)과 회색 안내(label)는 base.css(F6)다. */
-/* 창 하나가 층 하나다. 나중에 연 층이 앞 층 위에 온다(창 위의 창) */
-.sheet-layer{position:relative;z-index:8}
+   색은 tokens.css(F6)의 변수 이름으로만 쓴다. 버튼(cta)은 buttons.css, 회색 안내(label)는 base.css(F6)다. */
+/* 창이 열려 뒤 화면 스크롤을 막아도 PC에서 스크롤 막대 자리만큼 옆으로 밀리지 않게 한다 */
+html{scrollbar-gutter:stable}
+/* 창 하나가 층 하나다. 겹치는 순서(z-index)는 Sheet가 쌓인 순서대로 준다(창 위의 창) */
+.sheet-layer{position:relative}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:8}
 .scrim.blur{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 
