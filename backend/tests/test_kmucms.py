@@ -81,6 +81,12 @@ def test_detail_reads_only_head_before_body():
     assert parse_detail(_page("본문"), VIEW.format("1"))["files"] == []
 
 
+def test_detail_counts_pasted_data_images_apart_from_images():
+    # 본문에 붙여 넣은 data: 이미지(base64 포스터)는 주소로 남기지 않고 수만 센다(정보 위치 '이미지만', 6-7절).
+    post = parse_detail(_page('<img src="data:image/png;base64,iVBORw0KGgo=">'), VIEW.format("1"))
+    assert post["images"] == [] and post["inline_images"] == 1
+
+
 def test_detail_files_keep_only_download_links():
     links = [
         "?mode=download&amp;articleNo=1&amp;attachNo=7",

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from konnect.crawler.engines.common import (
-    DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of, unknown_template,
+    DATE, SCHOOL_HOST, _date, _images, _lines, clean, inline_images, links, text_of, unknown_template,
 )
 
 BODY = ".board_view > .content_wrap"  # 본문 칸
@@ -92,6 +92,7 @@ def parse_detail(html, url):
         "files": [],
         "links": links(body, url),
         "url": url,
+        **inline_images(body),
     }
 
 

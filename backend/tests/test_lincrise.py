@@ -97,6 +97,12 @@ def test_detail_rise_post_id():
     assert parse_detail(_page("본문"), VIEW.format("123456789"))["no"] == "123456789"
 
 
+def test_detail_counts_pasted_data_images_apart_from_images():
+    # 본문에 붙여 넣은 data: 이미지(base64 포스터)는 주소로 남기지 않고 수만 센다(정보 위치 '이미지만', 6-7절).
+    post = parse_detail(_page('<img src="data:image/png;base64,iVBORw0KGgo=">'), VIEW.format("1"))
+    assert post["images"] == [] and post["inline_images"] == 1
+
+
 def test_detail_unknown_template_reads_common_body_cell():
     # 처음 보는 템플릿(6-1절, collect.md 9번): 템플릿으로 제목을 못 찾아도 멈추지 않고 공통 본문 칸을 본문으로 둔다.
     post = parse_detail('<div class="x">바깥</div>' + _page("본문 영역").replace('class="tit"', 'class="x"'), VIEW.format("1"))
