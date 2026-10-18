@@ -144,6 +144,7 @@ llm-x 게이트웨이를 부르는 함수 하나를 만든다. 다른 코드는 
   - OCR은 별도 Python 3.13 환경에서 돌리고, 읽은 글자만 크롤러에 넘긴다(`docs/decisions/2026-10-16-local-ocr-paddleocr.md`). 환경을 둘 폴더와 부르는 방식을 정하고, 폴더 구조가 바뀌면 `docs/repo-structure.md`를 같은 PR에서 고친다.
   - 설정은 위치 찾기 `PP-OCRv5_mobile_det`, 읽기 `korean_PP-OCRv5_mobile_rec`를 둘 다 적고, Windows CPU에서는 `enable_mkldnn=False`다.
   - 읽은 글자는 P2로 가린 뒤 `raw/<key>/<글>/files/<파일>.txt`에 저장하고, 이미지는 지운다(4-3절).
+  - 가공이 뺀 글(시작일 전 일반글)과 `test_data` 글의 이미지는 읽지 않는다(DEC-021, 받기는 `collect.md` 16번이 하지만 읽기에서 거른다).
   - CI 테스트는 OCR을 부르지 않고 가짜 OCR 결과로 넘기는 경계만 시험한다.
   - 첫 수집 원본의 이미지만 있는 글 표본으로 채점해 기준(핵심 칸 80% 미만이거나 날짜·마감 하나라도 틀림)에 걸리면 이 작업을 멈추고 API로 바꾸는 결정을 따로 한다.
 - 파일: OCR 환경 폴더(정할 것), `process.py`, 테스트

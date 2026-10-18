@@ -261,7 +261,7 @@ KEP_ROBOTS = "https://kep.kookmin.ac.kr/robots.txt"
 
 
 class Images:
-    """가짜 학교 사이트. pages: 주소 → 상태 코드나 httpx.Response. robots.txt는 404(제한 없음), 나머지는 200 그림."""
+    """가짜 학교 사이트. pages: 주소 → 상태 코드, httpx.Response, 낼 예외. robots.txt는 404(제한 없음), 나머지는 200 그림."""
 
     def __init__(self, pages=None):
         self.pages, self.sent = pages or {}, []
@@ -270,6 +270,8 @@ class Images:
         url = str(request.url)
         self.sent.append(url)
         page = self.pages.get(url, 404 if url.endswith("/robots.txt") else None)
+        if isinstance(page, Exception):
+            raise page
         if isinstance(page, httpx.Response):
             return page
         if page:
@@ -568,7 +570,13 @@ def test_redirect_loop_image_is_skipped_at_once(tmp_path):
     assert entry["status"] == "건너뜀" and "리다이렉트" in entry["reason"]
 
 
-@pytest.mark.parametrize("title", ["2026 가짜 장학생 합격자 안내", "가짜 공모전 결과발표", "가짜 근로장학생 명단"])
+@pytest.mark.parametrize(
+    "title",
+    [
+        "2026 가짜 장학생 합격자 안내", "가짜 공모전 결과발표", "가짜 근로장학생 명단",
+        "가짜 장학생 선발 결과 발표",  # 빈칸을 지우고 찾는다
+    ],
+)
 def test_roster_post_images_are_not_requested(tmp_path, title):
     # 10/18 사용자 정함: 명단 글(ETL-060)의 본문 이미지도 첨부처럼 받지 않는다. 개인정보를 쌓지 않으려는 것이라
     # (2026-10-09-poster-attachment-scope.md) 이미지도 같다.
@@ -597,7 +605,13 @@ def test_redownload_after_lines_removed_does_not_overwrite_other_files(tmp_path)
     assert (post / "files/image-2.txt").read_text(encoding="utf-8") == "뽑은 글자"
 
 
-@pytest.mark.parametrize("files_value", ["글자", {"url": POSTER}, [{"status": "받음"}], [{"url": 1}], ["x"], [None]])
+@pytest.mark.parametrize(
+    "files_value",
+    [
+        "글자", {"url": POSTER}, [{"status": "받음"}], [{"url": 1}], ["x"], [None],
+        [{"url": "https://www.kookmin.ac.kr/x.png", "status": "받음", "file": ["x"]}],  # file이 글자가 아님
+    ],
+)
 def test_hand_edited_files_skips_only_that_post(tmp_path, files_value):
     # 사람이 고친 meta.json 하나 때문에 실행 전체가 '뜻밖의 오류'가 되지 않게 한다(process의 _meta_ok처럼).
     bad = www_post(tmp_path, 100, POSTER)
@@ -625,15 +639,36 @@ def test_robots_blocked_image_is_counted_but_not_recorded(tmp_path):
     assert POSTER in site.sent
 
 
-def test_robots_server_error_does_not_count_toward_image_tries(tmp_path):
-    # robots.txt가 5xx면 이미지의 잘못이 아니므로 실패 횟수를 남기지 않는다(늘 실패하는 이미지로 굳지 않게).
+def test_robots_server_error_on_one_host_does_not_block_other_hosts(tmp_path):
+    # robots.txt가 5xx인 출처는 그 실행 동안 '내려감'으로 보고 남은 이미지를 요청 없이 left로 센다. 이미지의 잘못이 아니라
+    # 실패 횟수를 올리지 않고, '연달아 실패해 그만 받기'에도 넣지 않아 같은 실행에서 cms 이미지는 받는다.
     post = www_post(tmp_path, 100, POSTER, P2, P3)
+    cms = law_post(tmp_path, 200, EDITOR + "2026/09/a.png")
     site = Images({KEP_ROBOTS: 503})
+
+    result, stop = download_images([WWW_BOARD, LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result["error"] is None
+    assert result["failed"] == 1 and result["left"] == 2 and result["got"] == 1
+    assert POSTER not in site.sent and (cms / "files/image-1").exists()
+    [entry] = meta_of(post)["files"]
+    assert entry["status"] == "실패" and entry["tries"] == 0
+
+
+def test_host_down_runs_do_not_settle_images(tmp_path):
+    # 호스트 전체가 연결 오류인 실행이 이어져도 그 이미지는 굳지 않고, 호스트가 살아나면 받는다.
+    post = www_post(tmp_path, 100, POSTER)
+    for _ in range(3):
+        site = Images({KEP_ROBOTS: httpx.ConnectError("연결 안 됨")})
+        result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+        assert stop is None and result["error"] is None
+        [entry] = meta_of(post)["files"]
+        assert entry["status"] == "실패" and entry["tries"] == 0
+    site = Images()
 
     result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
 
-    assert stop is None and result["failed"] == 2 and result["left"] == 1
-    assert POSTER not in site.sent and "files" not in meta_of(post)
+    assert POSTER in site.sent and meta_of(post)["files"][0]["status"] == "받음"
 
 
 @pytest.mark.parametrize(
@@ -642,18 +677,34 @@ def test_robots_server_error_does_not_count_toward_image_tries(tmp_path):
         httpx.Response(200, headers={"Content-Type": "text/html; charset=UTF-8"}, content="<html>오류 쪽</html>".encode()),
         httpx.Response(200, headers={"Content-Type": "TEXT/plain"}, content=b"x"),
         httpx.Response(200, headers={"Content-Type": "image/png"}, content=b""),  # 0바이트
+        # 형식이 octet-stream이거나 없이 온 HTML. 앞 공백을 뗀 첫 바이트가 <다.
+        httpx.Response(200, headers={"Content-Type": "application/octet-stream"}, content=b" \r\n<html>maintenance</html>"),
+        httpx.Response(200, content=b"<!DOCTYPE html><html></html>"),
     ],
 )
-def test_non_image_response_is_not_saved(tmp_path, response):
-    # 오류 쪽 HTML(담당자 이름이 있을 수 있다)을 이미지로 저장하지 않는다. image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
+def test_non_image_response_is_a_failure_not_saved(tmp_path, response):
+    # 오류·점검 쪽 HTML(담당자 이름이 있을 수 있다)을 이미지로 저장하지 않는다. 점검이 끝나면 받을 수 있으므로 굳히지 않고
+    # 실패로 센다(3번째 실행에서도 그러면 건너뜀). image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
     post = www_post(tmp_path, 100, POSTER)
 
     result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, Images({POSTER: response})), tmp_path)
 
-    assert stop is None and result["skipped"] == 1 and result["got"] == 0
+    assert stop is None and result["failed"] == 1 and result["got"] == result["skipped"] == 0
     [entry] = meta_of(post)["files"]
-    assert entry["status"] == "건너뜀" and "이미지가 아닌 응답" in entry["reason"]
+    assert entry["status"] == "실패" and entry["tries"] == 1 and "이미지가 아닌 응답" in entry["reason"]
     assert not (post / "files").exists()
+    download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)  # 점검이 끝났다
+    assert meta_of(post)["files"][0]["status"] == "받음"
+
+
+def test_non_image_responses_count_toward_failures_in_a_row(tmp_path):
+    www_post(tmp_path, 100, POSTER, P2, P3)
+    page = httpx.Response(200, headers={"Content-Type": "text/html"}, content=b"<html></html>")
+    site = Images({POSTER: page, P2: page})
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert result["error"] and result["left"] == 1 and P3 not in site.sent
 
 
 @pytest.mark.parametrize("url", [OUTSIDE, "https://10.0.0.1/a.png", "https://kookmin.ac.kr.evil.example.com/a.png"])
