@@ -245,8 +245,8 @@ def ocr_texts(folder, meta):
 
 def _text(folder, name):
     try:
-        return (folder / name).read_text(encoding="utf-8") if Path(name).name == name else ""
-    except (OSError, ValueError):  # ValueError: UTF-8이 아닌 글자 파일
+        return (folder / name).read_text(encoding="utf-8", errors="replace") if Path(name).name == name else ""
+    except OSError:  # UTF-8이 아닌 글자는 깨진 글자로 읽는다(비우면 다시 쓸 때 원래 글자를 잃는다)
         return ""
 
 

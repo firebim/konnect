@@ -108,8 +108,8 @@ def read_posters(data_dir, posts, deadline):
         # 다시 쓰지 못한 앞 실행 글자는 메모만 남긴다(가공 결과는 다시 가린다).
         for entry, text in zip(order, mask_post({**post, "ocr": texts}, names)["ocr"]):
             name = _txt(entry)
-            if id(entry) not in new and entry["text"] != name:
-                continue
+            if id(entry) not in new and (entry["text"] != name or not _readable(path.parent / "files" / name)):
+                continue  # 읽지 못한 앞 실행 글자는 다시 쓰지 않는다(빈 글자로 덮지 않는다)
             try:
                 (path.parent / "files" / name).write_text(text, encoding="utf-8")
             except OSError as e:
@@ -129,6 +129,16 @@ def read_posters(data_dir, posts, deadline):
 def _unread(entry):
     """크롤러가 받은 이미지(NAMES의 이름)인데 글자를 아직 읽지 않았고 FAIL_TRIES번 실패하지 않은 줄."""
     return _txt(entry) is not None and entry.get("status") == "받음" and "text" not in entry and _tries(entry) < FAIL_TRIES
+
+
+def _readable(path):
+    try:
+        path.read_text(encoding="utf-8")
+    except ValueError:  # UTF-8이 아니다. 읽기 오류(OSError)는 쓰기에서 메모로 남는다.
+        return False
+    except OSError:
+        pass
+    return True
 
 
 def _txt(entry):

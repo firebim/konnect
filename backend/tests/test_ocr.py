@@ -363,3 +363,15 @@ def test_missing_ocr_environment_skips_with_a_note(data, fake, monkeypatch, caps
     assert fake.calls == [] and not (folder / "image-1.txt").exists() and code == 0 and log["status"] == "ok"
     assert counts(log) == zero(left=1) and "ocr/.venv" in log["ocr"]["notes"][0]
     assert "ocr/.venv" in capsys.readouterr().out
+
+
+def test_old_text_that_cannot_be_read_is_not_overwritten(data, fake):
+    # UTF-8이 아닌 앞 실행 글자 파일은 다시 쓰지 않는다(빈 글자로 덮지 않는다). 가공 결과의 글자도 비지 않는다.
+    folder = post(data, "1001", image(1), image(2, text="image-2.txt"))
+    old = "앞 실행 글자 문의".encode("cp949")
+    (folder / "image-2.txt").write_bytes(old)
+
+    code, _ = start()
+
+    assert code == 0 and (folder / "image-2.txt").read_bytes() == old
+    assert processed(data, "1001")["ocr"][1] != "" and processed(data, "1001")["ocr"][0] != ""
