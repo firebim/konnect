@@ -781,3 +781,203 @@ def test_unknown_template_empties_heads_in_linear_time(make):
 def test_detail_url_must_be_a_post():
     with pytest.raises(ValueError, match="글 주소"):
         parse_detail(_a(), LIST_URL)
+
+
+# 상세 D~G형 읽기(collect 명세 6-1절, 작업 목록 collect.md 10번). 기대값은 fixtures를 열어 확인한 값이다.
+def _d(title="D 제목", posted="26.10.06", body="본문", files=""):
+    return (
+        f'<div class="view-head"><ul><li class="view-title">{title}</li><li><ul>'
+        f"<li><strong>작성자</strong><span>{WRITER}</span></li><li><strong>작성일</strong><span>{posted}</span></li>"
+        "</ul></li></ul></div>"
+        f'<div class="board-view-content"><div id="view-detail-data">{body}</div>'
+        f'<div class="file-area-all"><strong>첨부파일</strong><ul><li>{files}</li></ul></div></div>'
+    )
+
+
+def _e(title="E 제목", posted="2026-10-06", body="본문", files=""):
+    return (
+        f'<strong class="board-tit">{title}</strong><div class="board-info"><ul>'
+        f'<li><p class="board-info-name">작성자</p><p class="board-info-txt">{WRITER}</p></li>'
+        f'<li><p class="board-info-name">작성일</p><p class="board-info-txt">{posted}</p></li></ul>'
+        f'<div class="board-file"><ul><li>{files}</li></ul></div></div>'
+        f'<div class="board-content"><div class="board-content-inner">{body}</div></div>'
+    )
+
+
+def _f(title="F 제목", posted="2026-10-06", body="본문", files=""):
+    return (
+        f'<div class="board-tit board-other"><p>{title}</p></div>'
+        f'<ul class="board-element"><li>{posted}</li><li>조회수<span class="check-views">8</span></li></ul>'
+        f'<div class="board-file-area"><span class="download-tit">첨부파일</span><ul><li>{files}</li></ul></div>'
+        f'<div class="board-contents">{body}</div>'
+    )
+
+
+def _g(title="G 제목", posted="2026.10.06", body="본문", files=""):
+    return (
+        f'<div class="board-view-area"><div class="view-head"><strong class="subject">{title}</strong>'
+        f'<ul class="ect"><li>{posted}</li><li>조회수 8</li></ul></div>'
+        f'<div class="view-file"><ul><li>{files}</li></ul></div>'
+        f'<div class="view-body"><div class="view-content">{body}</div></div></div>'
+    )
+
+
+D_TO_G = [(_d, "D 제목"), (_e, "E 제목"), (_f, "F 제목"), (_g, "G 제목")]
+
+
+@pytest.mark.parametrize(
+    "name, url, title, posted, first",
+    [
+        (
+            "detail-D-art-55.html",
+            "https://art.kookmin.ac.kr/community/notice/55",
+            "[홍보] 서울시립 사진미술관 대학(원)·기관 대상 프로그램 <미술관 현장학습> 홍보",
+            date(2026, 8, 21),
+            "- 개 요 -",
+        ),
+        (
+            "detail-E-auto-3053.html",
+            "https://auto.kookmin.ac.kr/board/notice/3053",
+            "[공지] 2027학년도 1학기 신설 '자기설계연계·융합전공' 신청 안내",
+            date(2026, 9, 7),
+            "2027학년도 1학기 신설 '자기설계연계·융합전공' 신청 안내",
+        ),
+        (
+            "detail-F-archi-85.html",
+            "https://archi.kookmin.ac.kr/life/notice/85",
+            "제2회 KACSA(한국건축학교육협의회) 포럼 - 건축설계교육의 재구성",
+            date(2026, 9, 30),
+            "한국건축학교육협의회(KACSA)에서 지난 5월에 이어 두 번째 포럼을 개최합니다. 학년통합 스튜디오와 새로운 인증기준의"
+            " 공통가치 운영사례를 공유하고, 건축설계 교육의 새로운 방향과 가능성을 함께 이야기합니다. 건축교육의 주체인 학생들의"
+            " 많은 관심과 참여를 바랍니다.",
+        ),
+        (
+            "detail-G-gds-4317.html",
+            "https://gds.kookmin.ac.kr/information/notice/4317",
+            "[세명대학교 저널리즘대학원] 저널리즘 특강 안내",
+            date(2026, 9, 2),
+            None,  # 본문이 포스터 두 장이다.
+        ),
+    ],
+    ids=["D", "E", "F", "G"],
+)
+def test_detail_d_to_g_fixtures(name, url, title, posted, first):
+    post = parse_detail((FIXTURES / name).read_bytes(), url)
+    assert set(post) == {"no", "title", "posted", "dept", "label", "body", "images", "files", "links", "url"}
+    assert (post["no"], post["url"], post["title"], post["posted"]) == (url.rsplit("/", 1)[1], url, title, posted)
+    # 작성자 칸(D·E형)에는 실명과 부서명이 섞여 있어 읽지 않는다(9번과 같다). F·G형에는 작성자 칸이 없다.
+    assert post["dept"] is None and post["label"] is None
+    assert (post["body"].splitlines() or [None])[0] == first
+
+
+def test_detail_d_fixture_drops_writer_name():
+    post = parse_detail((FIXTURES / "detail-D-art-55.html").read_bytes(), "https://art.kookmin.ac.kr/community/notice/55")
+    assert post["files"] == [] and "홍길동" not in str(post)
+
+
+def test_detail_e_fixture_files():
+    post = parse_detail((FIXTURES / "detail-E-auto-3053.html").read_bytes(), "https://auto.kookmin.ac.kr/board/notice/3053")
+    assert [f["name"] for f in post["files"]] == [
+        "붙임1. 2027-1학기 신설 '자기설계연계융합전공' 신청 안내문.pdf",
+        "붙임2. 2027-1학기 신설 '자기설계연계융합전공' 신청서식.hwpx",
+    ]
+    assert post["files"][0]["url"].startswith("https://wfile.kookmin.ac.kr/files-v2/%EB%B6%99%EC%9E%841.")
+    assert post["files"][0]["url"].endswith(".pdf?id=21988e54357e69422434191618025f70")
+
+
+def test_detail_g_fixture_files_and_images():
+    post = parse_detail((FIXTURES / "detail-G-gds-4317.html").read_bytes(), "https://gds.kookmin.ac.kr/information/notice/4317")
+    # 크기 '(353.4 KB)'는 뗀다. 첨부와 같은 파일이 본문 이미지로도 들어 있다(detail-structure.md 2-2절).
+    assert [f["name"] for f in post["files"]] == ["저널리즘 특강 1 홍길동.png", "저널리즘 특강 전체 강사진.png"]
+    assert [f["url"].rsplit("?", 1)[1] for f in post["files"]] == [
+        "id=6d856be2fb03d5d9cd60b320b29751b2",
+        "id=762894f249ffa3e5372c28e2b9fc93e5",
+    ]
+    assert len(post["images"]) == 2 and all(i.startswith("https://wfile.kookmin.ac.kr/files-v2/") for i in post["images"])
+
+
+@pytest.mark.parametrize("make, title", D_TO_G)
+def test_detail_d_to_g_head_writer_name_and_phone_are_not_returned(make, title):
+    post = parse_detail(make(), DETAIL_URL)
+    assert "template_unknown" not in post
+    assert (post["title"], post["posted"], post["dept"], post["label"], post["body"]) == (
+        title, date(2026, 10, 6), None, None, "본문"
+    )
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+@pytest.mark.parametrize("make", [_d, _e, _f, _g])
+def test_detail_d_to_g_files_are_only_wfile_attachments(make):
+    # A·B형과 같다. D형 첨부 칸은 본문 칸 뒤 .file-area-all, E형은 머리 .board-info 안 .board-file, F형은 본문 칸 앞
+    # .board-file-area(10/18 원본에서 위치를 봄), G형은 머리 뒤 .view-file이다.
+    files = (
+        f'<a href="//wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}&to=user@example.com">a.pdf (1 KB)</a>'
+        '<a href="#">b.pdf</a><a href="https://example.com/files-v2/c.pdf">c.pdf</a>'
+        '<a href="//wfile.kookmin.ac.kr/files-v2/d.pdf">d.pdf</a>'
+    )
+    post = parse_detail(make(files=files, body='<a href="#">위로</a><img src="#">'), DETAIL_URL)
+    assert post["files"] == [{"name": "a.pdf", "url": f"https://wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}"}]
+    assert post["links"] == [] and post["images"] == [] and "user@example.com" not in str(post)
+
+
+@pytest.mark.parametrize("make", [_d, _e, _f, _g])
+def test_detail_d_to_g_unreadable_date_is_unknown(make):
+    assert parse_detail(make(posted="어제"), DETAIL_URL)["posted"] is None
+
+
+@pytest.mark.parametrize("make, title", D_TO_G)
+def test_detail_d_to_g_head_pasted_in_body_is_not_read(make, title):
+    # 본문에 붙여 넣은 다른 글의 머리(A~G형)가 제목·게시일을 덮어쓰면 글이 옛 글로 보인다.
+    pasted = "".join(m(title="붙인 제목", posted="20.01.01", body="붙인 본문") for m in (_b, _a, _c, _d, _e, _f, _g))
+    post = parse_detail(make(body=pasted), DETAIL_URL)
+    assert (post["title"], post["posted"]) == (title, date(2026, 10, 6))
+    assert "template_unknown" not in post
+
+
+@pytest.mark.parametrize("make, title", D_TO_G)
+def test_detail_d_to_g_deep_unclosed_tags_are_fast(make, title):
+    # test_detail_deep_unclosed_tags_are_fast와 같은 방식. 본문에 붙여 넣은 D·G형 머리(.view-head)가 수천 겹이어도 빨리 읽는다.
+    deep = '<a href="https://example.com/p">가' * 3000
+    nested = '<div class="view-head"><ul><li class="view-title">' * 2000
+    start = time.perf_counter()
+    assert parse_detail(make(body=deep), DETAIL_URL)["links"] == ["https://example.com/p"]
+    assert parse_detail(make(files=deep), DETAIL_URL)["files"] == []
+    assert parse_detail(make(body=nested), DETAIL_URL)["title"] == title
+    assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _e(body='</div><div class="view-head"><ul><li class="view-title">가짜</li>' + "<li><ul>" * 4000),  # D형 머리
+        _f(body='</div><strong class="board-tit">가짜</strong><div class="board-info"><ul>' + "<li>" * 2000),  # E형 머리
+        _d(body='</div><div class="view-thead"><p>가짜</p>' + '<ul class="view-info"><li>' * 2000),  # A형 머리
+        _f(  # E형 머리의 첨부 칸이 겹침
+            body='</div><strong class="board-tit">x</strong><div class="board-info">'
+            + f'<div class="board-file"><a href="//wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}">a</a>' * 1000
+            + '<div class="board-content-inner">b</div>'
+        ),
+    ],
+    ids=["E-page-D-head", "F-page-E-head", "D-page-A-head", "F-page-E-nested-files"],
+)
+def test_detail_head_escaped_from_body_with_deep_cells_is_fast(page):
+    # 본문 칸을 '</div>'로 빠져나온 붙여 넣은 머리의 칸이 수천 겹이어도 게시일·첨부 칸을 빨리 찾는다. 칸마다 자손을 훑어 칸
+    # 이름이나 첨부 링크를 찾으면 칸 수의 제곱으로 늘었다(E형 페이지에서 십수 초). 칸은 머리에서 정해진 깊이의 자식으로만 고른다.
+    start = time.perf_counter()
+    parse_detail(page, DETAIL_URL)
+    assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "box",
+    [
+        f'<div class="file-area-all"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # D형 첨부 칸
+        f'<div class="board-file-area"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # F형 첨부 칸
+    ],
+    ids=["file-area-all", "board-file-area"],
+)
+def test_detail_unknown_template_drops_d_f_file_boxes(box):
+    # 처음 보는 템플릿의 <body>에서 D·F형 첨부 칸도 뺀다. 첨부 파일 이름에 실명이 있을 수 있다(9번 A·E·G형 첨부 칸과 같다).
+    post = parse_detail(f"<html><body>{box}<div>본문</div></body></html>", DETAIL_URL)
+    assert (post["template_unknown"], post["body"]) == (True, "본문")
+    assert "홍길동" not in str(post) and post["links"] == []

@@ -910,3 +910,26 @@ def test_reader_marked_template_unknown_is_counted(tmp_path, monkeypatch):
     [result], [post] = read(tmp_path, "www-notice-11")
 
     assert result["template_unknown"] == ["1001"] and post["template_unknown"] is True and post["body"] == "본문 영역"
+
+
+def test_run_process_reads_and_masks_boardv2_d_to_g(data):
+    # board-v2 상세 D~G형(collect.md 10번)도 run --step process로 읽어 가린 결과를 processed/에 쓴다(collect-process.md P1·P2).
+    # G형 게시판(gds)은 boards.yaml에 없어 같은 엔진의 다른 게시판 폴더에 둔다. 형은 페이지 모양으로 가린다(collect.md 10번).
+    pages = {
+        "art-notice": ("55", "https://art.kookmin.ac.kr/community/notice/55", "detail-D-art-55.html", "2026-08-21"),
+        "auto-notice": ("3053", "https://auto.kookmin.ac.kr/board/notice/3053", "detail-E-auto-3053.html", "2026-09-07"),
+        "archi-notice": ("85", "https://archi.kookmin.ac.kr/life/notice/85", "detail-F-archi-85.html", "2026-09-30"),
+        "design-news": ("4317", "https://design.kookmin.ac.kr/community/news/4317", "detail-G-gds-4317.html", "2026-09-02"),
+    }
+    for key, (no, url, name, _) in pages.items():
+        raw(data, key, no, url, fixture(f"board-v2/{name}"))
+
+    code = run.main(["--step", "process", "--boards", ",".join(pages)], now=lambda: NOW)
+
+    assert code == 0
+    for key, (no, _, _, posted) in pages.items():
+        text = (data / "processed" / key / f"{no}.json").read_text(encoding="utf-8")
+        post = json.loads(text)
+        assert (post["posted"], post["template_unknown"], post["dept"]) == (posted, False, None)
+        # fixtures의 가짜 이름·전화·이메일(fixtures README)이 가린 결과에 남지 않는다.
+        assert [fake for fake in ("홍길동", "김가명", "02-000-0000", "user@example.com") if fake in text] == []
