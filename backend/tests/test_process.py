@@ -356,6 +356,10 @@ WFILE = ["https://wfile.kookmin.ac.kr/files-v2/a.hwp?id=0a15959e9b687adb1e86a229
         (kmucms, "아래 링크 참고", {"links": LINK}, False, "링크만"),
         (kmucms, "아래 링크 참고", {"links": LINK + WFILE}, False, "첨부만"),  # 본문 링크의 wfile 첨부도 첨부다.
         (kmucms, "짧은 안내", {}, False, "본문"),  # 다른 곳이 없으면 짧아도 본문에 있다.
+        # 가리기(P2)가 개인정보 든 주소를 지운 자리(None)도 이미지·첨부·링크로 센다. None은 wfile 첨부가 아니다.
+        (kmucms, "짧은 안내", {"links": [None]}, False, "링크만"),
+        (kmucms, "짧은 안내", {"images": [None], "links": [None]}, False, "이미지만"),
+        (kmucms, "짧은 안내", {"files": [{"name": "a.hwp", "url": None}], "links": [None]}, False, "첨부만"),
         # 본교·linc/rise는 첨부를 읽지 못한다(notice_info.FILES_UNKNOWN). 이미지·링크 없는 짧은 글은 첨부에 기댈 수 있다.
         (syworks, "아래 링크 참고", {"links": LINK}, False, "링크만"),
         (syworks, "포스터 참고", {}, False, "첨부만"),
@@ -368,7 +372,7 @@ WFILE = ["https://wfile.kookmin.ac.kr/files-v2/a.hwp?id=0a15959e9b687adb1e86a229
         (kmucms, None, {}, True, "원문 확인 필요"),  # 본문을 아예 못 읽은 글만 원문 확인 필요다.
     ],
     ids=["long", "short-image", "short-inline-image", "short-file", "short-both", "short-link", "short-wfile-link",
-         "short-only", "sy-link", "sy-nothing", "sy-image", "unknown-short", "unknown-short-link",
+         "short-only", "masked-link", "masked-image", "masked-file", "sy-link", "sy-nothing", "sy-image", "unknown-short", "unknown-short-link",
          "unknown-short-image", "unknown-long", "unknown-no-body"],
 )
 def test_info_location_comes_from_body_length_and_what_else_is_there(tmp_path, monkeypatch, engine, body, found,

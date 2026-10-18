@@ -130,7 +130,8 @@ def _info_location(post, engine):
         return "본문"
     if post["images"] or post.get("inline_images"):
         return "이미지만"
-    if post["files"] or any(u.split("://", 1)[-1].startswith(WFILE) for u in post["links"]):
+    # 가리기(P2)가 지운 주소 자리(None)도 센다. None은 wfile 첨부가 아니다.
+    if post["files"] or any(u and u.split("://", 1)[-1].startswith(WFILE) for u in post["links"]):
         return "첨부만"
     if post["links"]:
         return "링크만"
