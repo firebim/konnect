@@ -145,7 +145,7 @@ class Fetcher:
             if robots_for is None:
                 if origin not in self.robots:
                     self.robots[origin] = self._read_robots(origin)
-                if not self.robots[origin].can_fetch(UA_TOKEN, str(url)):
+                if not _allowed(self.robots[origin], url):
                     if down := self.robots_down.get(origin):
                         # None이면 부르는 쪽이 영구 금지로 보고 그 글을 다시 받지 않는다. 5xx처럼 다음 실행에서 다시 본다.
                         why, resp = down
@@ -322,3 +322,11 @@ class Fetcher:
         except OSError as e:
             return f"{reason} (상태 파일 {self.state / name}을 쓰지 못함: {e})"
         return f"{reason} (상태 파일 {self.state / name})"
+
+
+def _allowed(robots, url):
+    """robots.txt가 url(httpx.URL)을 허용하는가. Python 3.14 robotparser는 '?'가 없는 규칙(`/*attachNo=`)의 '='를
+    %3D로 바꿔 쿼리와 맞추지 못한다. 그래서 쿼리가 있으면 '?'를 %3F로 바꾼 주소로 한 번 더 묻고 둘 중 하나라도 막으면
+    막는다. 더 막기만 하고 허용을 넓히지 않는다(17번 리뷰, 10/18 사용자 정함)."""
+    s = str(url)
+    return robots.can_fetch(UA_TOKEN, s) and (not url.query or robots.can_fetch(UA_TOKEN, s.replace("?", "%3F", 1)))
