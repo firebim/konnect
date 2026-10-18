@@ -171,13 +171,13 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증
 - 먼저 끝나야 할 것: S5, S6
 
-### [ ] S8. 인증번호 메일과 사본 지우기 (4-2)
+### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
 
 `account/mail.py`. Gmail SMTP·IMAP의 동작(STARTTLS, 특수 용도 표시 `\Sent`·`\Trash`, 휴지통에서 지우기)은 공식 문서로 확인한다(`source-driven-development`).
 
 - 완료 기준(시험, 가짜 SMTP·IMAP):
   - ① 보내기: 팀 Gmail SMTP(`smtplib`, STARTTLS, 587)로 적은 주소에 보낸다. 제목과 본문은 4-2절 문구 그대로다. 보내지 못하면 오류를 내고 S11이 502 `mail_failed`로 바꾼다.
-  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). `COOKIE_SECURE`가 켜진 곳(서버. Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게). `COOKIE_SECURE`는 S9의 설정이고, 이 작업이 먼저면 여기서 `.env.example`에 더한다.
+  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 개발 PC, 비면 서버(S6과 같다). 서버(Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게).
   - ① 팀 알림 메일 함수: 제목과 본문을 받아 팀 Gmail이 `TEAM_GMAIL`로 한 통 보낸다. 사본 지우기 실패(②), 운영 일 실패(S30), 파기 요청(S33)이 쓴다.
   - ① `.env.example`에 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`.
   - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
@@ -186,6 +186,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/mail.py`, `tests/test_account_mail.py`, `.env.example`, ②는 요청마다 부르는 곳(`api/main.py`)
 - 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
 - 먼저 끝나야 할 것: ① 없음, ② S1, S5
+- 서버 `.env`는 `COOKIE_SECURE=1`로 둔다(`.env.example`은 0이라 `setup.ps1`이 복사하면 꺼진다, S6 보안 리뷰).
 
 ### [ ] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
 
