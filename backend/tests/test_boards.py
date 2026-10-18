@@ -35,7 +35,7 @@ def test_keys_unique_and_skipped_boards_absent():
 
 GOOD = (
     "{key: a-1, name: 가, site: a.kookmin.ac.kr, engine: boardv2, template: A,"
-    " list_url: 'https://a.kookmin.ac.kr/', enabled: true, category_codes: {}}"
+    " list_url: 'https://a.kookmin.ac.kr/', enabled: true, files: true, category_codes: {}}"
 )
 
 
@@ -127,21 +127,25 @@ def test_rule_category_order(board, label, title, expected):
     assert rule_category(board, label, title) == expected
 
 
-def test_every_board_has_files_switch():
+def test_files_switch_is_required(tmp_path):
     # 포스터·첨부 받기를 게시판마다 끄는 칸(3절, 11절). 학교가 멈춰 달라고 하면 이 칸으로 끈다(2026-10-16-no-crawl-notice.md).
-    assert all(b["files"] is True for b in load_boards())
+    # 빠뜨린 줄을 조용히 받기로 보지 않는다(10/18 사용자 정함).
+    path = tmp_path / "boards.yaml"
+    path.write_text(f"boards:\n  - {GOOD.replace('files: true, ', '')}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="빠진 칸 \\['files'\\]"):
+        load_boards(path)
 
 
 @pytest.mark.parametrize("value, expected", [("false", False), ("true", True)])
 def test_files_switch_loads(tmp_path, value, expected):
     path = tmp_path / "boards.yaml"
-    path.write_text(f"boards:\n  - {GOOD.replace('enabled: true', f'enabled: true, files: {value}')}\n", encoding="utf-8")
+    path.write_text(f"boards:\n  - {GOOD.replace('files: true', f'files: {value}')}\n", encoding="utf-8")
     assert load_boards(path)[0]["files"] is expected
 
 
 @pytest.mark.parametrize("value", ["끔", "'false'", "0"])
 def test_files_switch_must_be_bool(tmp_path, value):
     path = tmp_path / "boards.yaml"
-    path.write_text(f"boards:\n  - {GOOD.replace('enabled: true', f'enabled: true, files: {value}')}\n", encoding="utf-8")
+    path.write_text(f"boards:\n  - {GOOD.replace('files: true', f'files: {value}')}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="true나 false"):
         load_boards(path)

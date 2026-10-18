@@ -15,7 +15,7 @@ import httpx
 from konnect.crawler.collect import ENGINES
 from konnect.crawler.engines.kmucms import NUMBER
 from konnect.crawler.fetch import (
-    HOST_GAP, MAX_REDIRECTS, REQUEST_SECONDS, TIMEOUT, WARNING_PATH, SkipHost, StopCrawl, TooLarge,
+    HOST_GAP, MAX_REDIRECTS, REQUEST_SECONDS, ROBOTS_BLOCKED, TIMEOUT, WARNING_PATH, SkipHost, StopCrawl, TooLarge,
 )
 
 KEP = ("https://kep.kookmin.ac.kr", "/com/cmsv/FileCtr/findUploadImg.do")  # 본교 포스터(ETL-055)
@@ -38,7 +38,11 @@ WFILE = "wfile.kookmin.ac.kr"  # board-v2 파일 서버. robots.txt가 막아 �
 RESERVE = 2 * 2 * (MAX_REDIRECTS + 1)
 # 같은 이유로 남은 실행 시간이 그 요청들이 모두 시간 상한까지 걸릴 때보다 짧으면 넘긴다(24건 × 83초, 약 33분).
 TIME_RESERVE = RESERVE * (REQUEST_SECONDS + TIMEOUT + HOST_GAP)
-COUNTS = {"받음": "got", "건너뜀": "skipped", "허가 필요": "permission", "받지 않는 위치": "rejected"}
+# 명단 글(제목에 이 말이 든 글, ETL-060)은 첨부(4-3절)처럼 본문 이미지도 받지 않는다. 개인정보를 쌓지 않으려는 것이라
+# 이미지도 같다(2026-10-09-poster-attachment-scope.md, 10/18 사용자 정함). 17번 첨부도 이것을 쓴다.
+ROSTER = ("결과발표", "합격자", "명단")
+FAIL_TRIES = 3  # 연결 오류·5xx·시간 초과가 이만큼의 실행에서 이어지면 건너뜀으로 굳힌다(collect의 RESUME_TRIES처럼).
+COUNTS = {"받음": "got", "건너뜀": "skipped", "허가 필요": "permission", "받지 않는 위치": "rejected", "실패": "failed"}
 
 
 def image_ok(board, url):
@@ -87,13 +91,18 @@ def download_images(boards, fetcher, data_dir):
 
     상세를 다시 요청하지 않는다(2026-10-16-no-crawl-notice.md). image_ok를 통과한 주소만 받아 그 글의 files/image-<n>에
     쓰고(디스크 이름은 주소로 만들지 않는다), 주소마다 결과를 그 글 meta.json의 "files"에 {url, kind, status, ...}로 남긴다.
-    status는 받음(file·size·type, 옮겨 갔으면 final_url), 건너뜀(reason: 크기 상한·4xx), 허가 필요(wfile), 받지 않는 위치
-    (image_ok 거부, robots.txt 금지나 다른 출처로 이동)다. 남긴 주소는 다시 요청하지 않는다. 연결 오류·5xx와 403으로 멈춘
-    호스트는 남기지 않아 다음 실행이 다시 받는다. 남은 요청 수·실행 시간이 RESERVE·TIME_RESERVE보다 적으면 받지 않고
-    left로 센다(실패가 아니다). (결과 {got, skipped, permission, rejected, left, notes, error}, 멈춘 이유 또는 None)을
-    돌려준다. 수는 이번 실행에 처음 남긴 것만 센다. 전체 멈춤(StopCrawl)이나 원본 폴더 쓰기 오류면 거기서 끝낸다.
+    status는 받음(file·size·type, 옮겨 갔으면 final_url), 건너뜀(reason: 명단 글, 크기 상한, 4xx, 리다이렉트 고리, 이미지가
+    아닌 응답, FAIL_TRIES번째 실행에서도 실패), 허가 필요(wfile), 받지 않는 위치(학교 주소인데 image_ok가 거부, 다른 출처로
+    이동), 실패(tries·reason. 연결 오류·5xx·시간 초과라 다음 실행이 다시 받는다)다. 실패 말고는 다시 요청하지 않는다.
+    학교 밖 주소(outside)와 robots.txt 금지(robots)는 남기지 않고 실행마다 센다. 403으로 멈춘 호스트의 이미지와 남은 요청
+    수·실행 시간이 RESERVE·TIME_RESERVE보다 적을 때는 받지 않고 left로 센다(실패가 아니다).
+    (결과 {got, skipped, permission, rejected, outside, robots, failed, left, notes, error}, 멈춘 이유 또는 None)을
+    돌려준다. 남기는 것의 수는 이번 실행에 처음 남긴 것만 센다. 전체 멈춤(StopCrawl)이나 원본 폴더 쓰기 오류면 거기서 끝낸다.
     """
-    result = {"got": 0, "skipped": 0, "permission": 0, "rejected": 0, "left": 0, "notes": [], "error": None}
+    result = {
+        "got": 0, "skipped": 0, "permission": 0, "rejected": 0, "outside": 0, "robots": 0, "failed": 0, "left": 0,
+        "notes": [], "error": None,
+    }
     failed = halted = False  # 바로 앞 이미지가 연결 오류·5xx였나, 연달아 실패해 이번 실행은 그만 받나
     try:
         for board in boards:
@@ -104,30 +113,27 @@ def download_images(boards, fetcher, data_dir):
             for path in sorted((Path(data_dir) / "raw" / board["key"]).glob("*/meta.json")):
                 try:
                     meta = json.loads(path.read_text(encoding="utf-8-sig"))
-                    urls = parse((path.parent / "detail.html").read_bytes(), meta["url"])["images"]
+                    post = parse((path.parent / "detail.html").read_bytes(), meta["url"])
                 except (OSError, ValueError, KeyError, TypeError, RecursionError):  # RecursionError: 깊게 겹친 JSON
                     continue  # 상세가 없는 글(skipped, cms 미러)이나 처음 보는 템플릿. 알리는 일은 가공(P1)이 한다.
-                entries = meta.setdefault("files", [])
-                for url in urls:
-                    if any(e["url"] == url for e in entries):
-                        continue  # 글자를 뽑고 이미지를 지운 뒤에도(4-3절, P8) 다시 받지 않는다.
-                    if urlsplit(url).hostname == WFILE:
-                        entry = {"status": "허가 필요"}  # 4-3절. 거부 수에 넣지 않는다.
-                    elif not image_ok(board, url):
-                        entry = {"status": "받지 않는 위치"}
-                    elif halted or fetcher.limit - fetcher.count < RESERVE or (
-                        fetcher.deadline - fetcher.clock() < TIME_RESERVE
-                    ):
-                        result["left"] += 1  # 다음 실행이 이어 받는다.
-                        continue
-                    else:
+                entries = _files_list(meta)
+                if entries is None:  # 사람이 고친 meta.json 하나 때문에 실행 전체가 멈추지 않게 그 글만 건너뛴다.
+                    result["notes"].append(
+                        f"{board['key']} {path.parent.name}번 글: meta.json의 files 모양이 달라 이미지를 보지 않았다"
+                    )
+                    continue
+                roster = any(word in (post["title"] or "") for word in ROSTER)
+                for url in post["images"]:
+                    old = next((e for e in entries if e["url"] == url), None)
+                    if old and old.get("status") != "실패":
+                        continue  # 정한 주소는 다시 요청하지 않는다. 받은 이미지는 글자를 뽑고 지운 뒤에도(4-3절, P8) 그렇다.
+                    entry = _judge(board, url, roster, fetcher, halted)
+                    if entry is None:
                         try:
-                            n = 1 + sum("file" in e for e in entries)
-                            entry = _fetch_image(fetcher, url, path.parent / "files", f"image-{n}")
+                            entry = _fetch_image(fetcher, url, path.parent / "files", entries)
                             failed = False
                         except SkipHost:  # 403으로 멈춘 호스트. 실행 기록의 skipped_hosts·stop_403으로 알린다.
-                            result["left"] += 1
-                            continue
+                            entry = "left"
                         except httpx.HTTPError as e:
                             result["notes"].append(f"{board['key']} {path.parent.name}번 글 이미지를 받지 못했다: {e}")
                             # 연달아 두 번이면 서버가 힘든 것으로 보고 이번 실행은 그만 받는다(collect의 상세와 같다).
@@ -135,9 +141,17 @@ def download_images(boards, fetcher, data_dir):
                                 halted = True
                                 result["error"] = "이미지를 연달아 받지 못해 이번 실행은 그만 받았다(notes)"
                             failed = True
-                            continue
-                    entries.append({"url": url, "kind": "image", **entry})
+                            # robots.txt를 받지 못한 출처면 이미지의 잘못이 아니라 횟수를 세지 않는다.
+                            entry = "failed" if _origin(url) in fetcher.robots_down else _failure(e, old)
+                    if isinstance(entry, str):  # 남기지 않고 센다
+                        result[entry] += 1
+                        continue
                     result[COUNTS[entry["status"]]] += 1
+                    entry = {"url": url, "kind": "image", **entry}
+                    if old:
+                        entries[entries.index(old)] = entry
+                    else:
+                        entries.append(entry)
                     tmp = path.with_name("meta.json.tmp")  # 다 쓴 뒤 바꿔 넣는다(collect._save_post와 같다).
                     tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
                     tmp.replace(path)
@@ -146,25 +160,85 @@ def download_images(boards, fetcher, data_dir):
     return result, None
 
 
-def _fetch_image(fetcher, url, folder, name):
-    """url을 받아 folder/name에 쓰고 meta.json에 남길 칸을 돌려준다. 연결 오류·5xx는 httpx.HTTPError로 낸다."""
+def _files_list(meta):
+    """meta.json의 "files" 목록(없으면 만든다). 목록이 아니거나 글자 url이 없는 줄이 있으면 None(process의 _meta_ok처럼)."""
+    entries = meta.setdefault("files", [])
+    ok = isinstance(entries, list) and all(isinstance(e, dict) and isinstance(e.get("url"), str) for e in entries)
+    return entries if ok else None
+
+
+def _judge(board, url, roster, fetcher, halted):
+    """받기 전에 주소 하나를 정한다. None이면 받는다. dict는 meta.json에 남길 칸, 글자는 남기지 않고 셀 결과 칸이다."""
+    host = urlsplit(url).hostname
+    if host != WFILE and not image_ok(board, url):
+        # 학교 밖 주소는 남기지 않고 센다. notice_files는 서버 밖 DB(10/27 Supabase)에도 들어간다(P9).
+        return {"status": "받지 않는 위치"} if _school(fetcher, url) else "outside"
+    if roster:
+        return {"status": "건너뜀", "reason": "명단 글"}
+    if host == WFILE:
+        return {"status": "허가 필요"}  # 4-3절. 거부 수에 넣지 않는다.
+    if halted or fetcher.limit - fetcher.count < RESERVE or fetcher.deadline - fetcher.clock() < TIME_RESERVE:
+        return "left"  # 다음 실행이 이어 받는다.
+    return None
+
+
+def _fetch_image(fetcher, url, folder, entries):
+    """url을 받아 folder에 새 이름으로 쓰고 meta.json에 남길 칸을 돌려준다. robots.txt로 막혔으면 "robots"(세기만 한다).
+    연결 오류·5xx·시간 초과는 httpx.HTTPError로 낸다."""
     try:
         r = fetcher.get(url, same_origin=True)
-    except TooLarge as e:
-        return {"status": "건너뜀", "reason": str(e)}  # 20MB 넘음(4-3절)
-    if r is None:  # robots.txt 금지, 다른 출처로 이동 등. 이유는 실행 기록의 refused에 있다.
-        return {"status": "받지 않는 위치"}
+    except (TooLarge, httpx.TooManyRedirects) as e:  # 20MB 넘음(4-3절), 리다이렉트 고리. 다시 해도 같다.
+        return {"status": "건너뜀", "reason": str(e)}
+    if r is None:
+        # robots.txt 금지는 잠깐일 수 있어 굳히지 않는다. 다른 출처로 옮겨 간 것 등은 남긴다. 이유는 실행 기록의 refused에 있다.
+        return "robots" if fetcher.refused[-1].startswith(ROBOTS_BLOCKED) else {"status": "받지 않는 위치"}
     if r.status_code >= 500:
         raise httpx.HTTPStatusError(f"응답 {r.status_code}: {url}", request=r.request, response=r)
     if r.status_code != 200:  # 지운 이미지 등. 다시 해도 같아 실행마다 요청하지 않게 남긴다.
         return {"status": "건너뜀", "reason": f"응답 {r.status_code}"}
+    kind = r.headers.get("content-type")  # notice_files의 형식(8절)과 OCR(P8)에 쓴다. 본교 포스터 주소에는 확장자가 없다.
+    if not r.content or (kind or "").lower().startswith("text/"):
+        # 오류 쪽 HTML(담당자 이름이 있을 수 있다)을 저장하지 않는다. image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
+        return {"status": "건너뜀", "reason": f"이미지가 아닌 응답({kind}, {len(r.content)}바이트)"}
+    name = _new_name(folder, entries)
     folder.mkdir(exist_ok=True)
     (folder / name).write_bytes(r.content)
-    # type은 notice_files의 형식(8절)과 OCR(P8)에 쓴다. 본교 포스터 주소에는 확장자가 없다.
-    entry = {"status": "받음", "file": name, "size": len(r.content), "type": r.headers.get("content-type")}
+    entry = {"status": "받음", "file": name, "size": len(r.content), "type": kind}
     if r.url != httpx.URL(url):
         entry["final_url"] = str(r.url)
     return entry
+
+
+def _new_name(folder, entries):
+    """files/ 안의 새 디스크 이름. 목록의 file, 디스크의 image-<n>·image-<n>.txt 어느 것과도 겹치지 않는다.
+    사람이 meta.json 줄을 지워 다시 받게 해도 다른 이미지나 뽑은 글자를 덮어쓰지 않는다."""
+    used = {e.get("file") for e in entries}
+    n = 1
+    while f"image-{n}" in used or (folder / f"image-{n}").exists() or (folder / f"image-{n}.txt").exists():
+        n += 1
+    return f"image-{n}"
+
+
+def _failure(e, old):
+    """연결 오류·5xx·시간 초과로 못 받은 이미지의 줄. FAIL_TRIES번째 실행에서도 실패하면 건너뜀으로 굳힌다."""
+    tries = 1 + (old["tries"] if old and isinstance(old.get("tries"), int) else 0)
+    if tries < FAIL_TRIES:
+        return {"status": "실패", "tries": tries, "reason": str(e)}
+    return {"status": "건너뜀", "reason": f"{tries}번 실행에서 받지 못함: {e}"}
+
+
+def _school(fetcher, url):
+    """Fetcher가 요청하는 학교 도메인의 주소인가(2026-10-15-crawler-school-hosts-only.md)."""
+    try:
+        return fetcher.school_host.fullmatch(httpx.URL(url).host) is not None
+    except (httpx.InvalidURL, UnicodeError):
+        return False
+
+
+def _origin(url):
+    """Fetcher가 robots.txt를 묶는 출처 모양(https://호스트)."""
+    u = httpx.URL(url)
+    return f"{u.scheme}://{u.netloc.decode()}"
 
 
 def _segment_ok(seg):

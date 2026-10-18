@@ -299,17 +299,32 @@ def save_post(data, key, no, html, url):
     return folder
 
 
-def sy_detail(*images):
+def sy_detail(*images, title="가짜 공지"):
     """본교 상세 한 쪽(가짜). 본문에 images를 넣는다."""
     imgs = "".join(f'<img src="{u}">' for u in images)
     return (
-        '<div class="view_top"><p class="view_tit">가짜 공지</p></div>'
+        f'<div class="view_top"><p class="view_tit">{title}</p></div>'
         f'<div class="view_cont"><div class="view_inner"><p>본문</p>{imgs}</div></div>'
     )
 
 
-def www_post(data, no, *images, key="www-notice-7"):
-    return save_post(data, key, no, sy_detail(*images), f"https://www.kookmin.ac.kr/user/kmuNews/notice/7/{no}/view.do")
+def www_post(data, no, *images, key="www-notice-7", title="가짜 공지"):
+    url = f"https://www.kookmin.ac.kr/user/kmuNews/notice/7/{no}/view.do"
+    return save_post(data, key, no, sy_detail(*images, title=title), url)
+
+
+# 이미지 받기 결과에서 아무것도 없을 때
+ZERO = {
+    "got": 0, "skipped": 0, "permission": 0, "rejected": 0, "outside": 0, "robots": 0, "failed": 0, "left": 0,
+    "notes": [], "error": None,
+}
+
+
+def set_files(folder, files_value):
+    """사람이 meta.json의 files를 고친 것처럼 쓴다."""
+    meta = meta_of(folder)
+    meta["files"] = files_value
+    (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
 
 
 def law_post(data, no, *images):
@@ -329,7 +344,7 @@ def test_images_are_saved_and_recorded_in_meta(tmp_path):
     result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
 
     assert stop is None
-    assert result == {"got": 2, "skipped": 0, "permission": 1, "rejected": 2, "left": 0, "notes": [], "error": None}
+    assert result == {**ZERO, "got": 2, "permission": 1, "rejected": 1, "outside": 1}
     assert site.sent == [KEP_ROBOTS, POSTER, P2]
     # 디스크 이름은 주소나 링크 글자로 만들지 않는다(Windows 파일 이름 문제, 15번).
     assert (post / "files/image-1").read_bytes() == b"img:" + POSTER.encode()
@@ -339,8 +354,7 @@ def test_images_are_saved_and_recorded_in_meta(tmp_path):
     size = len(b"img:" + POSTER.encode())
     assert meta["files"] == [
         {"url": POSTER, "kind": "image", "status": "받음", "file": "image-1", "size": size, "type": "image/png"},
-        {"url": OUTSIDE, "kind": "image", "status": "받지 않는 위치"},
-        {"url": OTHER, "kind": "image", "status": "받지 않는 위치"},
+        {"url": OTHER, "kind": "image", "status": "받지 않는 위치"},  # 학교 밖 OUTSIDE는 남기지 않는다
         {"url": WFILE, "kind": "image", "status": "허가 필요"},  # 거부 수에 넣지 않는다
         {"url": P2, "kind": "image", "status": "받음", "file": "image-2", "size": size, "type": "image/png"},
     ]
@@ -348,7 +362,7 @@ def test_images_are_saved_and_recorded_in_meta(tmp_path):
 
 
 def test_images_already_recorded_are_not_requested_again(tmp_path):
-    post = www_post(tmp_path, 100, POSTER, OUTSIDE)
+    post = www_post(tmp_path, 100, POSTER, OTHER)
     download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)
     # 글자를 뽑고 이미지를 지운 뒤(4-3절, P8)에도 받은 것으로 본다.
     (post / "files/image-1").unlink()
@@ -401,7 +415,7 @@ def test_posts_without_readable_detail_are_passed_over(tmp_path):
     result, stop = download_images([WWW_BOARD, v2], make_fetcher(tmp_path, site), tmp_path)
 
     assert stop is None and site.sent == []
-    assert result == {"got": 0, "skipped": 0, "permission": 0, "rejected": 0, "left": 0, "notes": [], "error": None}
+    assert result == ZERO
 
 
 @pytest.mark.parametrize(
@@ -517,12 +531,137 @@ def test_images_are_left_when_run_time_is_nearly_up(tmp_path):
 
 
 def test_two_image_failures_in_a_row_stop_images_for_this_run(tmp_path):
-    # 서버가 힘든 것으로 보고 그만 받는다(collect의 상세와 같다). 받지 못한 이미지는 남기지 않아 다음 실행이 다시 받는다.
+    # 서버가 힘든 것으로 보고 그만 받는다(collect의 상세와 같다). 받지 못한 이미지는 실패 횟수만 남겨 다음 실행이 다시 받는다.
     post = www_post(tmp_path, 100, POSTER, P2, P3)
     site = Images({POSTER: 500, P2: 500})
 
     result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
 
-    assert stop is None and result["error"] and result["left"] == 1
+    assert stop is None and result["error"] and result["left"] == 1 and result["failed"] == 2
     assert P3 not in site.sent and len(result["notes"]) == 2
-    assert "files" not in meta_of(post)
+    assert [(f["status"], f["tries"]) for f in meta_of(post)["files"]] == [("실패", 1), ("실패", 1)]
+
+
+def test_always_failing_images_are_settled_and_do_not_block_later_images(tmp_path):
+    # 늘 5xx인 이미지 두 장이 앞에 있어도 뒤 이미지를 영영 못 받는 일이 없게, 3번째 실행에서도 실패하면 건너뜀으로 굳힌다.
+    post = www_post(tmp_path, 100, POSTER, P2, P3)
+    for n in range(1, 5):  # 3번째 실행에서 굳고 4번째 실행이 뒤 이미지를 받는다
+        site = Images({POSTER: 500, P2: 500})
+        download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+        entries = {f["url"]: f for f in meta_of(post)["files"]}
+        if n < 3:
+            assert entries[POSTER]["status"] == "실패" and entries[POSTER]["tries"] == n
+    assert entries[POSTER]["status"] == entries[P2]["status"] == "건너뜀"
+    assert "3번" in entries[POSTER]["reason"] and "500" in entries[POSTER]["reason"]
+    assert entries[P3]["status"] == "받음" and POSTER not in site.sent
+
+
+def test_redirect_loop_image_is_skipped_at_once(tmp_path):
+    # 리다이렉트 고리는 다시 해도 같아 바로 건너뜀이다.
+    post = www_post(tmp_path, 100, POSTER)
+    site = Images({POSTER: httpx.Response(302, headers={"Location": POSTER})})
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result["skipped"] == 1 and result["error"] is None
+    [entry] = meta_of(post)["files"]
+    assert entry["status"] == "건너뜀" and "리다이렉트" in entry["reason"]
+
+
+@pytest.mark.parametrize("title", ["2026 가짜 장학생 합격자 안내", "가짜 공모전 결과발표", "가짜 근로장학생 명단"])
+def test_roster_post_images_are_not_requested(tmp_path, title):
+    # 10/18 사용자 정함: 명단 글(ETL-060)의 본문 이미지도 첨부처럼 받지 않는다. 개인정보를 쌓지 않으려는 것이라
+    # (2026-10-09-poster-attachment-scope.md) 이미지도 같다.
+    post = www_post(tmp_path, 100, POSTER, title=title)
+    site = Images()
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [] and result == {**ZERO, "skipped": 1}
+    assert meta_of(post)["files"] == [{"url": POSTER, "kind": "image", "status": "건너뜀", "reason": "명단 글"}]
+
+
+def test_redownload_after_lines_removed_does_not_overwrite_other_files(tmp_path):
+    post = www_post(tmp_path, 100, POSTER, P2, P3)
+    download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)  # image-1, image-2, image-3
+    (post / "files/image-2").unlink()  # P8이 글자를 뽑고 이미지를 지웠다
+    (post / "files/image-2.txt").write_text("뽑은 글자", encoding="utf-8")
+    set_files(post, [f for f in meta_of(post)["files"] if f["url"] == P3])  # 사람이 다시 받으려고 두 줄을 지웠다
+
+    download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)
+
+    names = [f["file"] for f in meta_of(post)["files"]]
+    assert len(names) == 3 and names[0] == "image-3"
+    assert not {"image-1", "image-2", "image-3"} & set(names[1:])  # 디스크의 image-1, 글자 파일 image-2.txt와도 겹치지 않는다
+    assert (post / "files/image-3").read_bytes() == b"img:" + P3.encode()
+    assert (post / "files/image-2.txt").read_text(encoding="utf-8") == "뽑은 글자"
+
+
+@pytest.mark.parametrize("files_value", ["글자", {"url": POSTER}, [{"status": "받음"}], [{"url": 1}], ["x"], [None]])
+def test_hand_edited_files_skips_only_that_post(tmp_path, files_value):
+    # 사람이 고친 meta.json 하나 때문에 실행 전체가 '뜻밖의 오류'가 되지 않게 한다(process의 _meta_ok처럼).
+    bad = www_post(tmp_path, 100, POSTER)
+    set_files(bad, files_value)
+    good = www_post(tmp_path, 101, P2)
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)
+
+    assert stop is None and result["got"] == 1 and (good / "files/image-1").exists()
+    assert len(result["notes"]) == 1 and "100" in result["notes"][0]
+    assert meta_of(bad)["files"] == files_value  # 고치지 않는다
+
+
+def test_robots_blocked_image_is_counted_but_not_recorded(tmp_path):
+    # robots.txt가 잠깐 이상해도 이미지 216장이 '받지 않는 위치'로 굳지 않게 그 실행에서 세기만 한다.
+    post = www_post(tmp_path, 100, POSTER)
+    blocked = Images({KEP_ROBOTS: httpx.Response(200, text="User-agent: *\nDisallow: /com/\n")})
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, blocked), tmp_path)
+
+    assert stop is None and result == {**ZERO, "robots": 1}
+    assert blocked.sent == [KEP_ROBOTS] and "files" not in meta_of(post)
+    site = Images()
+    download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+    assert POSTER in site.sent
+
+
+def test_robots_server_error_does_not_count_toward_image_tries(tmp_path):
+    # robots.txt가 5xx면 이미지의 잘못이 아니므로 실패 횟수를 남기지 않는다(늘 실패하는 이미지로 굳지 않게).
+    post = www_post(tmp_path, 100, POSTER, P2, P3)
+    site = Images({KEP_ROBOTS: 503})
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result["failed"] == 2 and result["left"] == 1
+    assert POSTER not in site.sent and "files" not in meta_of(post)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, headers={"Content-Type": "text/html; charset=UTF-8"}, content="<html>오류 쪽</html>".encode()),
+        httpx.Response(200, headers={"Content-Type": "TEXT/plain"}, content=b"x"),
+        httpx.Response(200, headers={"Content-Type": "image/png"}, content=b""),  # 0바이트
+    ],
+)
+def test_non_image_response_is_not_saved(tmp_path, response):
+    # 오류 쪽 HTML(담당자 이름이 있을 수 있다)을 이미지로 저장하지 않는다. image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
+    post = www_post(tmp_path, 100, POSTER)
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, Images({POSTER: response})), tmp_path)
+
+    assert stop is None and result["skipped"] == 1 and result["got"] == 0
+    [entry] = meta_of(post)["files"]
+    assert entry["status"] == "건너뜀" and "이미지가 아닌 응답" in entry["reason"]
+    assert not (post / "files").exists()
+
+
+@pytest.mark.parametrize("url", [OUTSIDE, "https://10.0.0.1/a.png", "https://kookmin.ac.kr.evil.example.com/a.png"])
+def test_outside_school_images_are_counted_not_recorded(tmp_path, url):
+    # notice_files는 서버 밖 DB(10/27 Supabase)에도 들어가므로 학교 밖 주소는 남기지 않고 개수만 센다(P9).
+    post = www_post(tmp_path, 100, url, OTHER)
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)
+
+    assert stop is None and result["outside"] == 1 and result["rejected"] == 1
+    assert [f["url"] for f in meta_of(post)["files"]] == [OTHER]

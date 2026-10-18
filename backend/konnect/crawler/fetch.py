@@ -30,6 +30,7 @@ MAX_BYTES = 20 * 1024 * 1024
 # 요청 하나의 전체 시간 상한(초). TIMEOUT은 읽기 한 번마다 재서, 조금씩 흘리는 응답은 끝나지 않을 수 있다.
 REQUEST_SECONDS = 60.0
 RETRY_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)  # 연결 끊김
+ROBOTS_BLOCKED = "robots.txt로 막힘"  # refused에 남기는 이유. 이미지 받기는 잠깐일 수 있어 meta.json에 굳히지 않는다.
 SCHOOL_DOMAIN = "kookmin.ac.kr"
 # 요청하지 않는 학교 호스트: 정찰 때 요청하지 않은 로그인 시스템(docs/recon/REPORT.md 33·61줄, 학교 SSO 로그인은
 # 범위 밖)과 이 서비스를 돌리는 서버 kitri(크롤러가 서버 자신을 요청하지 않게).
@@ -149,7 +150,7 @@ class Fetcher:
                         # None이면 부르는 쪽이 영구 금지로 보고 그 글을 다시 받지 않는다. 5xx처럼 다음 실행에서 다시 본다.
                         why, resp = down
                         raise httpx.HTTPStatusError(f"{why}: {origin}", request=resp.request, response=resp)
-                    return self._refuse(url, "robots.txt로 막힘")
+                    return self._refuse(url, ROBOTS_BLOCKED)
             elif origin != robots_for and url.path != "/robots.txt":
                 # robots.txt는 언제나 받아도 되지만(RFC 9309 2.2.2) 다른 출처의 다른 주소는 그 출처의 검사가 필요하다.
                 return self._refuse(url, "robots.txt가 다른 출처의 다른 주소로 이동")

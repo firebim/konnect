@@ -128,7 +128,8 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         if images := log.get("images"):
             print(
                 f"이미지 받음 {images['got']}장, 다음 실행에 남김 {images['left']}장, 건너뜀 {images['skipped']}장, "
-                f"받지 않는 위치 {images['rejected']}장, 허가 필요 {images['permission']}장"
+                f"받지 않는 위치 {images['rejected']}장, 허가 필요 {images['permission']}장, 실패 {images['failed']}장, "
+                f"robots.txt 금지 {images['robots']}장, 학교 밖 {images['outside']}장"
             )
             whys.append(images["error"])
     for why in [log["reason"], *whys]:
@@ -213,6 +214,7 @@ def _collect(log, boards, data_dir, contact, now, args, fetch_options):
             results, reason = collect(
                 boards, fetcher, data_dir, start, now=now, max_pages=pages, test_data=args.test_data
             )
+            log["boards"] = results  # 이미지 받기에서 뜻밖의 오류가 나도 받은 글은 기록에 남긴다.
             # 수집 순서는 목록 → 새 글 상세 → 포스터·첨부다(ETL-019). 이미지는 그 실행에 남은 요청 수·시간 안에서만 받고,
             # 못 받은 것은 다음 실행이 이어 받는다(10/18 사용자 정함). 시험 데이터(test-raw)의 이미지는 아직 받지 않는다.
             if not reason and not args.test_data:

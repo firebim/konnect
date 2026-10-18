@@ -263,6 +263,18 @@ def test_images_left_for_next_run_are_not_a_failure(data, monkeypatch):
     assert POSTER not in site.sent and log["images"]["left"] == 1
 
 
+def test_board_results_are_logged_even_if_image_step_breaks(data, monkeypatch):
+    def broken(boards, fetcher, data_dir):
+        raise RuntimeError("코드 실수")
+
+    monkeypatch.setattr(run, "download_images", broken)
+
+    code, site, log = start("www-notice-7")
+
+    assert code == 1 and log["status"] == "failed" and "RuntimeError: 코드 실수" in log["reason"]
+    assert log["boards"][0]["new"] == 15  # 받은 글 수는 남는다
+
+
 def test_test_data_run_does_not_fetch_images(data):
     pages = {SY_LIST + "?currentPageNo=2": sy_list((1, "2025.08.01", False))}
     www_post(data, 100, POSTER)  # 평소 원본에 받을 포스터가 있어도 시험 데이터 실행은 받지 않는다
