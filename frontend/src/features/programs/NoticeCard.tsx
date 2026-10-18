@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { ProgramItem } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
@@ -14,6 +15,7 @@ const EYE = <svg {...svg} fill="none" stroke="currentColor" strokeWidth="2" stro
 // 홈 목록의 프로그램 카드 하나(programs 3-4절). 별을 누르는 동작은 F17, 카드를 눌러 상세로 가는 것은 F11이 단다.
 // showSaved: 관심 탭이면 조회 수 옆에 담은 인원도 보인다(PLAN-313).
 export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSaved: boolean }) {
+  const statusId = useId()
   return (
     <div className={p.verdict === 'no' ? 'pcard off' : 'pcard'}>
       <button
@@ -24,7 +26,8 @@ export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSave
       >
         {p.saved ? STAR : STAR_LINE}
       </button>
-      <button type="button" className="row-hit">
+      {/* 지원 상태 줄은 누름 자리 밖이라, 화면 읽기가 카드를 지날 때 판정도 읽도록 설명으로 잇는다. */}
+      <button type="button" className="row-hit" aria-describedby={statusId}>
         <span className="pc-cat">
           <CategoryTag category={p.category} />
           <DDay end={p.apply_end} closed={p.closed} place="card" />
@@ -33,7 +36,7 @@ export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSave
         <span className="row-sub">{p.summary}</span>
       </button>
       {/* 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). */}
-      <div className="pc-status">
+      <div className="pc-status" id={statusId}>
         {p.verdict === 'ok' ? (
           <span className="st-badge ok">{CHECK}지원 가능</span>
         ) : p.verdict === 'no' ? (

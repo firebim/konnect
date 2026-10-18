@@ -57,6 +57,11 @@ test('지원 불가는 배지 아래 reason 한 줄', () => {
   expect(container.querySelector('.st-why')!.textContent).toBe('나의 학년 4학년 · 1~3학년 대상')
 })
 
+test('카드 누름 자리의 화면 읽기 설명은 지원 상태 줄이다', () => {
+  render(<NoticeCard item={item({ verdict: 'no', reason: '1~3학년 대상' })} showSaved={false} />)
+  expect(screen.getByRole('button', { name: /교내 근로장학생 추가 모집/, description: /지원 불가.*1~3학년 대상/ })).toBeTruthy()
+})
+
 test('카테고리·D-day·제목·요약', () => {
   const { container } = render(<NoticeCard item={item()} showSaved={false} />)
   expect(screen.getByText('장학').className).toBe('cat-word cat-sch')
