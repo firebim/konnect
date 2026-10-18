@@ -4,5 +4,7 @@
 .cta:hover{background:var(--accent-press)}
 .cta.weak{background:var(--fill);color:var(--sub)}
 .cta:disabled{background:var(--fill);color:var(--muted);cursor:default}
-/* 위험한 일의 실행 버튼. 시안의 .cta.danger-fill 값을 명세 이름으로 쓴다 */
-.cta.danger,.cta.danger:hover{background:var(--urgent);color:#fff}
+/* 위험한 일의 실행 버튼. 시안의 .cta.danger-fill 값을 명세 이름으로 쓴다. 잠기면 위의 :disabled 모양이다.
+   연한 위험 버튼(cta weak danger, 시안의 리뷰 '삭제')은 시안대로 빨간 글자만 */
+.cta.danger:not(:disabled){background:var(--urgent);color:#fff}
+.cta.weak.danger:not(:disabled){background:var(--fill);color:var(--urgent)}

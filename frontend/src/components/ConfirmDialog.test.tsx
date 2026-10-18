@@ -8,7 +8,11 @@ import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { useSheet } from './Sheet.tsx'
 
 // 처리가 끝나는 때를 시험이 정한다.
-function setup(danger = false, message: ReactNode = '나가면 대화 내용이 지워지고 되돌릴 수 없어요') {
+function setup(
+  danger = false,
+  message: ReactNode = '나가면 대화 내용이 지워지고 되돌릴 수 없어요',
+  chatLoader?: () => Promise<null>,
+) {
   let finish!: { resolve: (to?: string) => void; reject: (e: Error) => void }
   const onConfirm = vi.fn(
     () => new Promise<void | string>((resolve, reject) => (finish = { resolve, reject })),
@@ -34,7 +38,7 @@ function setup(danger = false, message: ReactNode = '나가면 대화 내용이 
     [
       { path: '/a', element: <p>앞 화면</p> },
       { path: '/', element: <Screen /> },
-      { path: '/chat', element: <p>채팅 목록</p> },
+      { path: '/chat', element: <p>채팅 목록</p>, loader: chatLoader },
     ],
     { initialEntries: ['/a', '/'], initialIndex: 1 },
   )
@@ -131,6 +135,40 @@ test('onConfirm이 주소를 돌려주면 닫는 대신 그 화면으로 가고,
   await router.navigate(-1)
   await screen.findByRole('button', { name: '나가기 묻기' })
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('성공한 뒤 가는 화면을 불러오는 동안에도 버튼이 잠겨 있어 두 번 처리하지 않는다', async () => {
+  let arrive: (() => void) | undefined
+  const { open, user, ok, cancel, onConfirm, finish } = setup(
+    false,
+    undefined,
+    () => new Promise<null>((resolve) => (arrive = () => resolve(null))),
+  )
+  await open()
+  await user.click(ok())
+
+  finish().resolve('/chat')
+  await waitFor(() => expect(arrive).toBeDefined())
+  await user.click(ok())
+
+  expect(onConfirm).toHaveBeenCalledOnce()
+  expect(ok().disabled).toBe(true)
+  expect(cancel().disabled).toBe(true)
+  arrive!()
+  await screen.findByText('채팅 목록')
+})
+
+test('성공해서 닫힌 뒤 다시 열면 버튼이 풀려 있다', async () => {
+  const { open, user, ok, cancel, finish } = setup()
+  await open()
+  await user.click(ok())
+  finish().resolve()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+  await open()
+
+  expect(ok().disabled).toBe(false)
+  expect(cancel().disabled).toBe(false)
 })
 
 test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, 성공한 뒤 뒤로 가지 않는다', async () => {

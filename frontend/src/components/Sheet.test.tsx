@@ -404,6 +404,20 @@ test('창이 열린 동안 뒤 화면(#root)은 inert이고, 모두 닫히면 �
   expect(root.hasAttribute('inert')).toBe(false)
 })
 
+test('창 위에 창을 열면 아래 창은 inert이고, 위 창을 닫으면 풀린다', async () => {
+  const { user, openTerms, openBody } = setupNested()
+  await openTerms()
+  await openBody()
+  const inert = (label: string) =>
+    document.querySelector(`[role="dialog"][aria-label="${label}"]`)!.closest('.sheet-layer')!.hasAttribute('inert')
+  expect(inert('약관 및 정책')).toBe(true)
+  expect(inert('약관 본문')).toBe(false)
+
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(openDialogs()).toEqual(['약관 및 정책']))
+  expect(inert('약관 및 정책')).toBe(false)
+})
+
 test('글자를 조합하는 중이거나 이미 처리한 Esc로는 닫지 않는다', async () => {
   const { user } = setup()
   await user.click(screen.getByRole('button', { name: '열기' }))
