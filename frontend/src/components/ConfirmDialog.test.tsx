@@ -171,6 +171,37 @@ test('성공해서 닫힌 뒤 다시 열면 버튼이 풀려 있다', async () =
   expect(cancel().disabled).toBe(false)
 })
 
+test('처리하는 동안 뒤로 닫고 다시 열어도 처리가 끝날 때까지 잠겨 있고, 끝나면 다시 연 창은 그대로 풀린다', async () => {
+  const { router, open, user, ok, onConfirm, finish } = setup()
+  await open()
+  await user.click(ok())
+  await router.navigate(-1)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+  await open()
+  await user.click(ok())
+  expect(onConfirm).toHaveBeenCalledOnce()
+  expect(ok().disabled).toBe(true)
+
+  finish().resolve()
+  await waitFor(() => expect(ok().disabled).toBe(false))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+test('처리하는 동안 뒤로 닫혔다가 끝난 뒤 다시 열면 버튼이 풀려 있다', async () => {
+  const { router, open, user, ok, onConfirm, finish } = setup()
+  await open()
+  await user.click(ok())
+  await router.navigate(-1)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  finish().resolve()
+  await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toBeUndefined())
+
+  await open()
+
+  expect(ok().disabled).toBe(false)
+})
+
 test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, 성공한 뒤 뒤로 가지 않는다', async () => {
   const { router, open, user, ok, onConfirm, finish } = setup()
   await open()

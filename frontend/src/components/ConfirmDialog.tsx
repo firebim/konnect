@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Sheet, useSheet } from './Sheet.tsx'
 import '../styles/buttons.css'
 
@@ -23,23 +23,37 @@ export function ConfirmDialog({
 }) {
   const { close, goTo } = useSheet(name)
   const [busy, setBusy] = useState(false)
+  // 처리 중인지와 창이 닫힌 횟수. 처리 중에 뒤로 닫혀도 처리는 이어지므로(7-5절) 다시 연 창도 끝날 때까지 잠근다.
+  const running = useRef(false)
+  const closes = useRef(0)
 
   async function confirm() {
     setBusy(true)
+    running.current = true
+    const at = closes.current
     try {
       const to = await onConfirm()
-      // 성공하면 창이 닫힐 때까지(onClose) 잠가 둔다. 가는 화면의 loader를 기다리는 동안 다시 누르면 두 번 처리된다.
-      if (to) goTo(to)
+      // 처리하는 동안 닫혔으면 바로 푼다(다시 연 창은 닫지 않는다).
+      if (closes.current !== at) setBusy(false)
+      // 열려 있으면 닫힐 때(onClose) 푼다. 가는 화면의 loader를 기다리는 동안 다시 누르면 두 번 처리된다.
+      else if (to) goTo(to)
       else close()
     } catch (e) {
       // 실패하면 창을 그대로 둔다. 사용자에게 알리는 토스트는 onConfirm이 띄웠다.
       console.error(e)
       setBusy(false)
+    } finally {
+      running.current = false
     }
   }
 
+  function onClose() {
+    closes.current += 1
+    if (!running.current) setBusy(false)
+  }
+
   return (
-    <Sheet name={name} title={title} locked={busy} onClose={() => setBusy(false)}>
+    <Sheet name={name} title={title} locked={busy} onClose={onClose}>
       <div className="label">{message}</div>
       <div className="confirm-actions">
         <button className="cta weak" disabled={busy} onClick={close}>
