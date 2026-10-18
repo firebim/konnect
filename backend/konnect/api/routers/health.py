@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from konnect.api.deps import Conn, api_error
+from konnect.api.deps import Conn, api_error, log_db_error
 
 router = APIRouter()
 
@@ -13,6 +13,7 @@ router = APIRouter()
 def health(session: Conn):
     try:
         one = session.execute(text("SELECT 1")).scalar_one()
-    except OperationalError:
+    except OperationalError as e:
+        log_db_error("health", e)
         raise api_error(503, "db_unavailable") from None  # 오류 문구(호스트 등)를 응답에 싣지 않는다.
     return {"status": "ok", "db": one}

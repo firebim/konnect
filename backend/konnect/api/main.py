@@ -4,8 +4,10 @@
 """
 
 from fastapi import FastAPI
+from sqlalchemy.exc import DBAPIError
 
+from konnect.api.deps import db_error
 from konnect.api.routers import health
 
-app = FastAPI(title="konnect")
+app = FastAPI(title="konnect", exception_handlers={DBAPIError: db_error})
 app.include_router(health.router, prefix="/api")

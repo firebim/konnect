@@ -61,13 +61,15 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 완료 기준(시험):
   - `core/db.py`: DB 주소를 받아 엔진을 만드는 함수를 두고, 불러올 때(import) 만들지 않는다. 서비스는 `DATABASE_URL`, 운영 명령(S34)은 서비스 `DATABASE_URL` 없이 `OPS_DATABASE_URL`로 돈다(account 5-1절). psycopg의 자동 준비 문장을 끈다(`prepare_threshold=None`. Supabase 연결 묶음(pooler)에서 깨진다). Vercel(`VERCEL` 환경변수가 있음)에서는 연결을 묶어 두지 않는다.
   - FastAPI 의존성 `get_conn()`은 요청 하나에 DB 거래 하나를 연다. 정상 응답과 오류 함수로 낸 4xx 응답이면 확정하고, 그 밖의 예외(500대)면 되돌린다. 4xx에서도 확정해야 인증번호 틀린 횟수(S7)가 남는다. 그래서 4xx를 내는 갈래는 쓰기 전에 검사한다. 시험: 4xx 응답 전에 쓴 줄은 남고, 예상 밖 예외 전에 쓴 줄은 남지 않는다.
+    - DB 오류로 깨진 거래는 확정하지 않고 500이다. PostgreSQL은 깨진 거래의 COMMIT을 오류 없이 모두 되돌린다. DB 오류를 잡아 응답하는 갈래는 그 문장을 `session.begin_nested()`로 감싼다(S1 리뷰).
   - 오류 응답 `{"detail": {"code": "<영문 코드>", ...}}`을 만드는 함수 하나(account 6-1절). 값 형식 오류는 FastAPI 기본 422 그대로다.
+  - 잡지 않은 DB 오류는 종류·SQLSTATE·제약 이름만 서버 기록에 남기고 500이다. 오류 글의 DETAIL에 이메일 같은 값이 그대로 있다(S1 리뷰).
   - `GET /api/health`: 로그인 없이 DB에 `SELECT 1`을 보내 200 `{"status": "ok", "db": 1}`. DB에 닿지 못하면 503 `db_unavailable`.
   - 지금 시각은 한 함수로 읽어 시험이 바꿔 끼운다. '오늘'·'올해'는 한국 시간이다(account 4-6절, programs 4-2절). Windows에는 시간대 자료가 없어 `ZoneInfo("Asia/Seoul")`가 실패하므로 고정 +09:00 시간대를 쓴다(한국은 서머타임이 없다).
   - 시험 도구(`tests/conftest.py`): 시험마다 거래를 열고 끝나면 되돌리는 DB 연결, 그 연결을 쓰는 `TestClient`, 가짜 시계. 뒤 작업이 모두 쓴다.
     - 앱이 확정해도 시험의 바깥 거래 안에서 SAVEPOINT로만 확정되게 한다(SQLAlchemy `join_transaction_mode="create_savepoint"`). 그래야 4xx 확정 시험이 되고 시험이 끝나면 아무것도 남지 않는다.
     - 이용자 요청과 따로 확정하는 일(S8 ②, S30)은 거래를 여는 함수를 바꿔 끼울 수 있게 하고, 시험에서는 같은 연결의 SAVEPOINT를 쓴다.
-    - DB 호스트가 `127.0.0.1`이 아니면 시험을 멈춘다(Supabase에서 시험이 돌지 않게).
+    - DB 호스트가 `127.0.0.1`이 아니면 시험을 멈춘다(Supabase에서 시험이 돌지 않게). 이름이 `DATABASE_URL`로 끝나는 환경변수를 모두 보고, 주소 뒤 `?` 값이나 `PGHOST`·`PGHOSTADDR`·`PGSERVICE`가 있어도 멈춘다(호스트를 바꿀 수 있다, S1 리뷰).
   - 시험: health 200, 닿지 않는 DB 주소로 503.
   - `README.md` '자주 쓰는 명령'에 API 실행 명령을 더한다.
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
@@ -111,6 +113,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S1, S2
 - 다시 쓰는 base 명세가 Vercel 설정을 정한다. 머지되면 맞춘다.
 - DB에 닿지 못하면 psycopg 기본 연결 대기 130초를 health가 기다린다(S1 확인). `connect_timeout`을 넣을지 여기서 Vercel에 올려 보고 정한다.
+- S1 리뷰에서 넘어온 것: FastAPI 기본 `/docs`·`/redoc`·`/openapi.json`이 켜져 있다(Vercel에서 끌지 정한다). `DATABASE_URL`에 `sslmode`를 정하지 않으면 `prefer`라 암호화 없이 붙을 수 있다. 비밀번호의 `@`·`:` 같은 글자는 퍼센트 인코딩해야 호스트로 읽히지 않는다(`README.md`에 적는다). health는 로그인 없는 요청마다 DB 연결을 연다.
 
 ### [ ] S4. 공지 테이블 (collect 8절, programs 5절)
 
@@ -172,6 +175,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/codes.py`, `tests/test_account_codes.py`
 - 보안: 로그인·인증
 - 먼저 끝나야 할 것: S5, S6
+- DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
 
 ### [ ] S8. 인증번호 메일과 사본 지우기 (4-2)
 
@@ -183,7 +187,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - ① 팀 알림 메일 함수: 제목과 본문을 받아 팀 Gmail이 `TEAM_GMAIL`로 한 통 보낸다. 사본 지우기 실패(②), 운영 일 실패(S30), 파기 요청(S33)이 쓴다.
   - ① `.env.example`에 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`.
   - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
-  - ② `mail_cleanup` 표시: 지우기 전에 적고 성공하면 지운다. 0통을 찾았으면 성공으로 보지 않는다. 표시가 남아 있으면 다음에 오는 API 요청 때 다시 해 본다(10분에 한 번까지). 다시 해 보기는 이용자 요청의 거래와 따로 확정한다(AI가 정함: 요청이 되돌려져도 표시와 시도 시각이 남게). 처음 실패했을 때 팀 Gmail로 "[Konnect] 인증번호 메일 사본 지우기 실패"를 한 번 보낸다. 보낸 지 1일이 지나도 0통이면 표시를 지우고 서버 기록에 남긴다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게, S1).
+  - ② `mail_cleanup` 표시: 지우기 전에 적고 성공하면 지운다. 0통을 찾았으면 성공으로 보지 않는다. 표시가 남아 있으면 다음에 오는 API 요청 때 다시 해 본다(10분에 한 번까지). 다시 해 보기는 이용자 요청의 거래와 따로 확정한다(AI가 정함: 요청이 되돌려져도 표시와 시도 시각이 남게). 처음 실패했을 때 팀 Gmail로 "[Konnect] 인증번호 메일 사본 지우기 실패"를 한 번 보낸다. 보낸 지 1일이 지나도 0통이면 표시를 지우고 서버 기록에 남긴다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게. 운영에서는 연결이 달라 요청 거래의 잠금을 기다리며 멈출 수 있는데, 연결 하나로 도는 시험은 이것을 잡지 못한다. S1).
   - ② 시험(10절): IMAP 지우기가 실패하면 표시가 남고 알림 메일이 한 번 가며, 다음 요청 때 다시 지운다.
 - 파일: `konnect/account/mail.py`, `tests/test_account_mail.py`, `.env.example`, ②는 요청마다 부르는 곳(`api/main.py`)
 - 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
@@ -234,6 +238,10 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S7, S8 ①, S9
+- S1 리뷰에서 넘어온 것:
+  - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄과 `mail_cleanup` 표시가 사라지고, 받은 번호가 맞지 않는다. 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.
+  - `until`(해지된 날 + 6개월 − 1일)처럼 DB 시각으로 날짜를 낼 때는 S7의 시간대 메모를 따른다.
+  - 404·405·500과 잡지 않은 DB 오류(글자 "Internal Server Error")는 `{"detail": {"code"}}` 모양이 아니다. 화면의 서버 호출 함수가 이 모양을 어떻게 다루는지 맞추고, health 응답과 오류 응답 모델을 OpenAPI에 적을지 정한다.
 
 ### [ ] S12. 가입 중 API (6-4, 4-3)
 
@@ -476,7 +484,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 - 완료 기준(시험, 10절):
   - `GET /api/me`와 `/api/auth/*` 요청 때 `ops_queue` 줄을 처리하고 그 줄을 지운다. 실패하면 줄을 남기고 `error`를 적고 팀 Gmail로 알린다(S8 ①의 알림 함수).
-  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게, S1). `ops_queue.email`은 사람이 SQL 편집기로 넣으므로 처리 전에 `normalize_email`로 다시 정리한다(S6 보안 리뷰).
+  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게. 운영에서는 연결이 달라 요청 거래의 잠금을 기다리며 멈출 수 있는데, 연결 하나로 도는 시험은 이것을 잡지 못한다. S1). `ops_queue.email`은 사람이 SQL 편집기로 넣으므로 처리 전에 `normalize_email`로 다시 정리한다(S6 보안 리뷰).
   - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
   - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업이 이 시험에 더한다.
 - 10/25 할 일(개발 담당, 2-2절): SQL 편집기에서 줄을 넣고 처리됐는지 본다. `SIGNUP_TEST_EMAILS`를 비운다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.

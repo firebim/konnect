@@ -13,21 +13,27 @@ from konnect.api.main import app
 from konnect.core import clock, db
 
 
-def pytest_sessionstart(session):
+def stop_unless_local_db():
     # Supabase 같은 바깥 DB에서 시험이 돌지 않게 한다. 문구에 주소를 넣지 않는다.
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        return
-    try:
-        host = make_url(url).host
-    except Exception:
-        host = None
-    if host != "127.0.0.1":
-        pytest.exit("DATABASE_URL의 호스트가 127.0.0.1이 아니라 시험을 멈춘다(개발용 DB에서만 시험한다).", returncode=2)
+    # 주소 뒤 ?host=·hostaddr=·service=와 PG 환경변수도 호스트를 바꾸므로 그런 모양은 받지 않는다.
+    for name in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
+        if os.environ.get(name):
+            pytest.exit(f"{name} 환경변수가 있어 시험을 멈춘다(개발용 DB에서만 시험한다).", returncode=2)
+    for name, value in os.environ.items():
+        if not name.endswith("DATABASE_URL"):
+            continue
+        try:
+            url = make_url(value)
+        except Exception:
+            url = None
+        if url is None or url.host != "127.0.0.1" or url.query:
+            pytest.exit(f"{name}이 127.0.0.1 개발용 DB가 아니라 시험을 멈춘다(개발용 DB에서만 시험한다).", returncode=2)
 
 
 @pytest.fixture(scope="session")
 def engine():
+    # DB에 닿는 시험은 모두 이 고정물을 거치므로 여기서 확인한다(conftest를 읽는 순서와 상관없게).
+    stop_unless_local_db()
     # URL 객체는 repr에서 비밀번호를 가려, 오류 출력에 인자로 찍혀도 보이지 않는다.
     eng = db.make_engine(make_url(os.environ["DATABASE_URL"]))
     yield eng
