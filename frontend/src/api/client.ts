@@ -34,8 +34,9 @@ export async function api<T = unknown>(
   const raw = body instanceof Blob || body instanceof FormData ? body : undefined
   const json = raw || body === undefined ? undefined : JSON.stringify(body)
   let res: Response
-  // 가짜 응답(src/mocks/)은 켰을 때만 불러 운영 빌드의 기본 묶음에 넣지 않는다. 값은 글자라 'true'만 켠다.
-  if (import.meta.env.VITE_USE_MOCKS === 'true') {
+  // 가짜 응답(src/mocks/)은 개발 서버에서 켰을 때만 부른다(2026-10-18 사용자 결정). 빌드에서는 DEV가 거짓이라
+  // 이 갈래와 가짜 응답 묶음이 빠진다. 값은 글자라 'true'만 켠다.
+  if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true') {
     const { mockApi } = await import('../mocks/index.ts')
     return mockApi(method, path, body) as T
   }

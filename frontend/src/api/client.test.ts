@@ -156,9 +156,10 @@ test('서버에 닿지 못하면 status가 0이다', async () => {
 
 // ② 가짜 응답. 시험마다 새로 연 탭처럼 모듈과 sessionStorage를 비우고 주소를 정한다.
 // keep이면 sessionStorage를 남겨 같은 탭에서 새로 고친 것처럼 한다.
-async function mocked(search = '', { keep = false, env = 'true' } = {}) {
+async function mocked(search = '', { keep = false, env = 'true', dev = true } = {}) {
   vi.resetModules()
   vi.stubEnv('VITE_USE_MOCKS', env)
+  vi.stubEnv('DEV', dev)
   stubFetch(new Error('가짜 응답을 켜면 서버를 부르지 않는다'))
   if (!keep) sessionStorage.clear()
   history.replaceState(null, '', `/${search}`)
@@ -174,9 +175,15 @@ test('VITE_USE_MOCKS가 true가 아니면 서버를 부른다', async () => {
   expect(fetch).toHaveBeenCalled()
 })
 
+test('개발 서버가 아니면(빌드한 것) VITE_USE_MOCKS가 true여도 서버를 부른다', async () => {
+  const api = await mocked('', { dev: false })
+  const fetch = stubFetch(json(200, { from: 'server' }))
+  expect(await api('GET', '/me')).toEqual({ from: 'server' })
+  expect(fetch).toHaveBeenCalled()
+})
+
 test.each([
   ['GET', '/me', profile],
-  ['GET', '/signup', signup],
   ['GET', '/departments', departments],
   ['GET', '/programs', notices],
   ['GET', '/programs/41230', program],
@@ -214,14 +221,67 @@ test('가짜 응답: PUT /me/consents/{kind}는 동의 값을 얹고 기억한�
   expect(await api('GET', '/me')).toMatchObject({ consents: { opt_info: false } })
 })
 
-test('가짜 응답: PUT /signup은 고른 신분을, POST /signup은 그 신분의 내 정보를 기억한다', async () => {
-  const api = await mocked()
+test('가짜 응답: 가입 중에 PUT /signup은 고른 신분을, POST /signup은 그 신분의 내 정보와 보낸 동의를 기억한다', async () => {
+  const api = await mocked('?mock=new')
+  await api('POST', '/auth/verify', verify)
   expect(await api('PUT', '/signup', { body: { role: 'student' } })).toEqual({ ...signup, role: 'student' })
   expect(await api('GET', '/signup')).toEqual({ ...signup, role: 'student' })
   await api('PUT', '/signup', { body: { role: 'alumni' } })
-  const agreements = { age14: true, service: true, opt_career: true, alumni_share: false }
-  expect(await api('POST', '/signup', { body: { agreements } })).toEqual({ ...profileAlumni, onboarded: false })
-  expect(await api('GET', '/me')).toEqual({ ...profileAlumni, onboarded: false })
+  const agreements = { age14: true, service: true, opt_career: false, alumni_share: true }
+  const want = { ...profileAlumni, onboarded: false, consents: { opt_career: false, alumni_share: true } }
+  expect(await api('POST', '/signup', { body: { agreements } })).toEqual(want)
+  expect(await api('GET', '/me')).toEqual(want)
+  // 계정을 만들었으므로 가입 중이 끝났다.
+  expect(await api('GET', '/signup').catch((e) => e)).toMatchObject({ status: 401, code: 'no_signup' })
+})
+
+test.each([
+  ['GET', '/signup'],
+  ['PUT', '/signup'],
+  ['POST', '/signup'],
+] as const)('가짜 응답: 가입 중이 아니면 %s %s는 401 no_signup이다', async (method, path) => {
+  const api = await mocked()
+  expect(await api(method, path, { body: {} }).catch((e) => e)).toMatchObject({ status: 401, code: 'no_signup' })
+})
+
+test.each(['/auth/logout', '/me/withdraw', '/me/restart'] as const)('가짜 응답: POST %s 뒤에는 로그인 안 됨이다', async (path) => {
+  const api = await mocked()
+  expect(await api('POST', path, { body: {} })).toBeNull()
+  expect(await api('GET', '/me').catch((e) => e)).toMatchObject({ status: 401, code: 'not_logged_in' })
+})
+
+test('가짜 응답: PUT …/save는 보낸 notify를 돌려준다', async () => {
+  const api = await mocked()
+  expect(await api('PUT', '/programs/41230/save', { body: { notify: false } })).toEqual({ saved: true, notify: false, saved_count: 15 })
+})
+
+test('가짜 응답: POST /me/onboarding은 보낸 칸을 얹고 onboarded를 참으로 기억한다', async () => {
+  const api = await mocked('?mock=onboarding')
+  const body = { name: '고길동', academic_status: '재학', semester_now: 3, interests: ['sch'] }
+  const want = {
+    ...profile,
+    name: '고길동',
+    onboarded: true,
+    student: { ...profile.student, academic_status: '재학', semesters_done: 2, interests: ['sch'] },
+  }
+  expect(await api('POST', '/me/onboarding', { body })).toEqual(want)
+  expect(await api('GET', '/me')).toEqual(want)
+})
+
+test('가짜 응답: GET /programs/{id}는 주소의 식별자를 id로 돌려준다', async () => {
+  let api = await mocked()
+  expect(await api('GET', '/programs/41520')).toEqual({ ...program, id: 41520 })
+  api = await mocked('?mock=alumni')
+  expect(await api('GET', '/programs/41520')).toEqual({ ...programAlumni, id: 41520 })
+})
+
+test('상황: 저장된 것과 같은 ?mock=으로 새로 고치면 이어 가고, 빈 ?mock=은 처음 상태로 돌린다', async () => {
+  let api = await mocked('?mock=alumni')
+  await api('PATCH', '/me', { body: { name: '고길동' } })
+  api = await mocked('?mock=alumni', { keep: true })
+  expect(await api('GET', '/me')).toMatchObject({ role: 'alumni', name: '고길동' })
+  api = await mocked('?mock=', { keep: true })
+  expect(await api('GET', '/me')).toEqual(profile)
 })
 
 test('가짜 응답: 그 밖의 바꾸는 요청은 명세 예시의 성공 응답이다', async () => {
@@ -277,8 +337,10 @@ test('상황: ?mock=out은 로그인 안 됨이고 인증하면 member다', asyn
 test('상황: ?mock=new는 로그인 안 됨이고 인증하면 new다', async () => {
   const api = await mocked('?mock=new')
   expect(await api('GET', '/programs').catch((e) => e)).toMatchObject({ status: 401, code: 'not_logged_in' })
+  expect(await api('GET', '/signup').catch((e) => e)).toMatchObject({ status: 401, code: 'no_signup' })
   expect(await api('POST', '/auth/verify', verify)).toEqual({ result: 'new' })
-  expect(await api('GET', '/signup')).toEqual(signup)
+  // 가입 중이 되고 신분은 아직 고르지 않았다.
+  expect(await api('GET', '/signup')).toEqual({ ...signup, role: null })
   expect(await api('GET', '/me').catch((e) => e)).toMatchObject({ status: 401 })
 })
 
