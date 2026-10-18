@@ -2,9 +2,9 @@
 
 `python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집하고, 새 글 상세 다음에 그 게시판들의 저장된 원본에서
 이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
-`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽기만 한다(가공 6-1절,
-학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다. 수집과 가공은 같은 잠금 파일로 동시 실행을 막고
-(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
+`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
+`processed/`에 쓴다(가공 6-1, 6-2절, 학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다.
+수집과 가공은 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
 
@@ -20,6 +20,7 @@ from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
 from konnect.crawler.files import download_images
+from konnect.crawler.mask import write_processed
 from konnect.crawler.process import process
 
 if os.name == "nt":
@@ -45,7 +46,7 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
     parser.add_argument(
         "--step", choices=["collect", "process"], default="collect",
-        help="한 단계만 돌린다. process는 받은 원본을 읽기만 하고 학교 사이트에 요청하지 않는다",
+        help="한 단계만 돌린다. process는 받은 원본을 읽어 가린 결과를 쓰고 학교 사이트에 요청하지 않는다",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
@@ -241,10 +242,16 @@ def _process(log, boards, data_dir, now):
             f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
         )
         return
-    results, _ = process(boards, data_dir, start)  # 읽은 글을 가려 쓰는 일은 개인정보 가리기(작업 목록 P2)가 한다.
+    results, posts = process(boards, data_dir, start)
+    log.update(start_date=str(start), boards=results)
+    try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
+        log.update(write_processed(data_dir, posts))
+    except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
+        log["reason"] = str(e)
+        return
     # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절).
     failed = any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
-    log.update(status="failed" if failed else "ok", start_date=str(start), boards=results)
+    log["status"] = "failed" if failed else "ok"
 
 
 if __name__ == "__main__":
