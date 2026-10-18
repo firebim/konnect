@@ -40,6 +40,21 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+      # package.json만 바꾸고 package-lock.json을 함께 커밋하지 않았으면 실패한다.
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
   gitleaks:
     runs-on: ubuntu-latest
     # PR의 커밋 목록을 읽어야 검사할 수 있다. 기본 권한에는 PR 읽기가 없다.

@@ -40,7 +40,7 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
 
 ## 바닥
 
-### [ ] F1. 프론트 뼈대와 Vitest (base 2단계 4·5절)
+### [x] F1. 프론트 뼈대와 Vitest (base 2단계 4·5절)
 
 `frontend/`에 Vite + React + TypeScript 프로젝트를 만들고 React Router(`react-router`)와 Vitest를 넣는다.
 
