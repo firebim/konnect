@@ -50,6 +50,11 @@ test('대상은 마감 전·지원 가능·담지 않은 것이다', () => {
   expect(ids(recommend(items, ['club'], []))).toEqual([1])
 })
 
+test('closed가 아직 false여도 마감일이 지났으면 뺀다(화면을 자정 너머 열어 둔 경우)', () => {
+  const items = [row(1, { apply_end: '2026-10-24' }), row(2, { apply_end: '2026-10-24T18:00' }), row(3)]
+  expect(ids(recommend(items, ['club'], []))).toEqual([3])
+})
+
 test('관심 분야와 참여 목적 가운데 하나도 맞지 않으면 빼고, 둘 다 비었으면 없다', () => {
   const items = [row(1, { category: 'sch' }), row(2, { category: 'club' })]
   expect(ids(recommend(items, ['club'], ['취업 준비']))).toEqual([2])

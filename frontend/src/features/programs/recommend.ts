@@ -17,15 +17,16 @@ export function recommend(items: ProgramItem[], interests: string[], purposes: s
   const picked = []
   for (const item of items) {
     const category = item.category
-    if (item.closed || item.verdict !== 'ok' || item.saved || !category) continue
+    // 남은 날은 날짜로만 센다. 마감을 모르면 맨 뒤다.
+    const days = item.apply_end === null ? Infinity : daysLeft(item.apply_end)
+    // 화면을 자정 너머 열어 두어 마감일이 지난 것도 뺀다(DDay·홈 목록과 같다, base 7-3 표 2번 줄).
+    if (item.closed || days < 0 || item.verdict !== 'ok' || item.saved || !category) continue
     const interest = interests.includes(category)
     // 여럿 맞으면 맞는 카테고리 수가 적은(더 구체적인) 목적 하나
     const purpose = purposes
       .filter((p) => PURPOSE_CATEGORIES[p]?.includes(category))
       .sort((a, b) => PURPOSE_CATEGORIES[a].length - PURPOSE_CATEGORIES[b].length)[0]
     if (!interest && !purpose) continue
-    // 남은 날은 날짜로만 센다. 마감을 모르면 맨 뒤다.
-    const days = item.apply_end === null ? Infinity : daysLeft(item.apply_end)
     const deadline = days === 0 ? '오늘 마감' : days >= 1 && days <= 7 ? `마감 ${days}일 전` : null
     // 꼬리표는 참여 목적, 관심 분야, 지원 가능, 마감 순이고 빈칸을 빼고 '#'를 붙인다.
     const names = [purpose, interest && '관심 분야', '지원 가능', deadline].filter((n) => typeof n === 'string')
