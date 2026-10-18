@@ -648,7 +648,8 @@ def test_robots_server_error_on_one_host_does_not_block_other_hosts(tmp_path):
 
     result, stop = download_images([WWW_BOARD, LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
 
-    assert stop is None and result["error"] is None
+    # 멈추지는 않지만 내려간 출처 이름을 error에 남겨 실행이 1을 돌려준다(10/18 좁은 재리뷰).
+    assert stop is None and result["error"] == "robots.txt를 받지 못한 이미지 호스트: https://kep.kookmin.ac.kr"
     assert result["failed"] == 1 and result["left"] == 2 and result["got"] == 1
     assert POSTER not in site.sent and (cms / "files/image-1").exists()
     [entry] = meta_of(post)["files"]
@@ -661,7 +662,7 @@ def test_host_down_runs_do_not_settle_images(tmp_path):
     for _ in range(3):
         site = Images({KEP_ROBOTS: httpx.ConnectError("연결 안 됨")})
         result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, site), tmp_path)
-        assert stop is None and result["error"] is None
+        assert stop is None and "https://kep.kookmin.ac.kr" in result["error"]  # 실행은 1을 돌려준다
         [entry] = meta_of(post)["files"]
         assert entry["status"] == "실패" and entry["tries"] == 0
     site = Images()
@@ -680,6 +681,7 @@ def test_host_down_runs_do_not_settle_images(tmp_path):
         # 형식이 octet-stream이거나 없이 온 HTML. 앞 공백을 뗀 첫 바이트가 <다.
         httpx.Response(200, headers={"Content-Type": "application/octet-stream"}, content=b" \r\n<html>maintenance</html>"),
         httpx.Response(200, content=b"<!DOCTYPE html><html></html>"),
+        httpx.Response(200, headers={"Content-Type": "application/octet-stream"}, content=b"\xef\xbb\xbf <html></html>"),  # BOM
     ],
 )
 def test_non_image_response_is_a_failure_not_saved(tmp_path, response):
@@ -716,3 +718,14 @@ def test_outside_school_images_are_counted_not_recorded(tmp_path, url):
 
     assert stop is None and result["outside"] == 1 and result["rejected"] == 1
     assert [f["url"] for f in meta_of(post)["files"]] == [OTHER]
+
+
+@pytest.mark.parametrize("broken", ["https://a.example:abc/a.png", "https://١1.com/a.png"])  # 글자 포트, 아랍 숫자 호스트
+def test_url_httpx_cannot_parse_does_not_break_image_step(tmp_path, broken):
+    # httpx가 풀지 못하는 학교 밖 주소 하나 때문에 이미지 받기 전체가 실행마다 같은 자리에서 죽지 않는다.
+    post = www_post(tmp_path, 100, broken, POSTER)
+
+    result, stop = download_images([WWW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)
+
+    assert stop is None and result["outside"] == 1 and result["got"] == 1
+    assert [f["url"] for f in meta_of(post)["files"]] == [POSTER]

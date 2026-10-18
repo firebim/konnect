@@ -133,7 +133,7 @@ def download_images(boards, fetcher, data_dir):
                     old = next((e for e in entries if e["url"] == url), None)
                     if old and old.get("status") != "실패":
                         continue  # 정한 주소는 다시 요청하지 않는다. 받은 이미지는 글자를 뽑고 지운 뒤에도(4-3절, P8) 그렇다.
-                    entry = _judge(board, url, roster, fetcher, halted or _origin(url) in down)
+                    entry = _judge(board, url, roster, fetcher, halted, down)
                     if entry is None:
                         try:
                             entry = _fetch_image(fetcher, url, path.parent / "files", entries)
@@ -169,6 +169,9 @@ def download_images(boards, fetcher, data_dir):
                     tmp.replace(path)
     except (StopCrawl, OSError) as e:
         return result, str(e) if isinstance(e, StopCrawl) else f"원본 폴더에 쓰지 못했다: {e}"
+    if down:  # 멈추지는 않지만 실행이 1을 돌려주게 알린다. 서버 밖으로 보낼 때도 되게 출처 이름만 쓴다.
+        why = f"robots.txt를 받지 못한 이미지 호스트: {', '.join(sorted(down))}"
+        result["error"] = f"{result['error']}; {why}" if result["error"] else why
     return result, None
 
 
@@ -182,9 +185,9 @@ def _files_list(meta):
     return entries if ok else None
 
 
-def _judge(board, url, roster, fetcher, halted):
+def _judge(board, url, roster, fetcher, halted, down):
     """받기 전에 주소 하나를 정한다. None이면 받는다. dict는 meta.json에 남길 칸, 글자는 남기지 않고 셀 결과 칸이다.
-    halted면(연달아 실패, 내려간 출처) 받을 주소를 left로 센다."""
+    halted(연달아 실패)이거나 출처가 down(이번 실행에서 내려감)에 있으면 받을 주소를 left로 센다."""
     host = urlsplit(url).hostname
     if host != WFILE and not image_ok(board, url):
         # 학교 밖 주소는 남기지 않고 센다. notice_files는 서버 밖 DB(10/27 Supabase)에도 들어간다(P9).
@@ -193,7 +196,10 @@ def _judge(board, url, roster, fetcher, halted):
         return {"status": "건너뜀", "reason": "명단 글"}
     if host == WFILE:
         return {"status": "허가 필요"}  # 4-3절. 거부 수에 넣지 않는다.
-    if halted or fetcher.limit - fetcher.count < RESERVE or fetcher.deadline - fetcher.clock() < TIME_RESERVE:
+    # 출처는 image_ok를 통과한 뒤에 본다. httpx가 풀지 못하는 주소(글자 포트, 아랍 숫자 호스트)는 위에서 걸러진다.
+    if halted or _origin(url) in down or fetcher.limit - fetcher.count < RESERVE or (
+        fetcher.deadline - fetcher.clock() < TIME_RESERVE
+    ):
         return "left"  # 다음 실행이 이어 받는다.
     return None
 
@@ -213,9 +219,10 @@ def _fetch_image(fetcher, url, folder, entries):
     if r.status_code != 200:  # 지운 이미지 등. 다시 해도 같아 실행마다 요청하지 않게 남긴다.
         return {"status": "건너뜀", "reason": f"응답 {r.status_code}"}
     kind = r.headers.get("content-type")  # notice_files의 형식(8절)과 OCR(P8)에 쓴다. 본교 포스터 주소에는 확장자가 없다.
-    # 오류·점검 쪽 HTML(담당자 이름이 있을 수 있다)을 저장하지 않는다. octet-stream이나 형식 없이 온 HTML도 앞 공백을 뗀 첫
-    # 바이트(<)로 잡는다. 점검이 끝나면 받을 수 있어 굳히지 않는다. image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
-    if not r.content or (kind or "").lower().startswith("text/") or r.content.lstrip()[:1] == b"<":
+    # 오류·점검 쪽 HTML(담당자 이름이 있을 수 있다)을 저장하지 않는다. octet-stream이나 형식 없이 온 HTML도 UTF-8 BOM과 앞
+    # 공백을 뗀 첫 바이트(<)로 잡는다. 점검이 끝나면 받을 수 있어 굳히지 않는다. image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
+    head = r.content.removeprefix(b"\xef\xbb\xbf").lstrip()[:1]
+    if not r.content or (kind or "").lower().startswith("text/") or head == b"<":
         raise NotImage(f"이미지가 아닌 응답({kind}, {len(r.content)}바이트): {url}")
     name = _new_name(folder, entries)
     folder.mkdir(exist_ok=True)
