@@ -109,6 +109,8 @@ def test_fixture_pages_have_no_names_but_the_fake_one(path):
     "02/000/0000", "02~000~0000", "02─000─0000", "02ㅡ000ㅡ0000", "02_000_0000", "010•0000•0000", "010∙0000∙0000",
     "02 - 000 - 0000", "[02] 000-0000", "(+82) 31-000-0000", "+82 (2) 000 0000", "+82-(0)2-000-0000", "82-10-0000-0000",
     "+1-212-000-0000", "0507-0000-0000", "02-000-00001", "910 - 0000", "9100000", "0" + chr(0x300) + "2-000-0000",
+    # 6차: 연락처 낱말(문의사항)이 있는 줄에서는 빈칸·괄호로 나눈 국제 번호도 받는다
+    "+1 212 000 0000", "+86 10 1234 5678", "+44 20 0000 0000", "+1 (212) 000-0000",
 ])
 def test_phone_shapes_are_masked(phone):
     masked = mask_text(f"문의사항: {phone} 로 연락", set())
@@ -173,6 +175,7 @@ def test_numbers_with_place_or_unit_labels_stay(text):
     ("문의: 02-000-0000, 2026. 10. 5.(일)까지", "문의: [전화], 2026. 10. 5.(일)까지"),
     ("02-000-0000, 2026학년도 2학기", "[전화], 2026학년도 2학기"),
     ("TEL 02-000-0000, 2026 하반기", "TEL [전화], 2026 하반기"),
+    ("10. 02-000-0000 (교학팀)", "10. [전화] (교학팀)"), ("12. 010-0000-0000", "12. [전화]"),  # 번호 목록 뒤 전화
 ])
 def test_dates_and_places_near_contacts_stay(text, expected):
     # 내선 규칙이 연도를 먹거나, 숫자에 붙은 낱말(일까지)·장소(본관)·시간(평일)을 이름으로 보면 마감 날짜가 깨진다.
@@ -271,6 +274,23 @@ def test_listed_names_are_masked_through_hidden_characters(name):
     ("작성자 이하은", "작성자 [이름]"), ("이하은 02-000-0000", "[이름] [전화]"),
     ("담당: 박사라 (02-000-0000)", "담당: [이름] ([전화])"), ("문의: 강사랑 (02-000-0000)", "문의: [이름] ([전화])"),
     ("담당: 차장미 (02-000-0000)", "담당: [이름] ([전화])"),
+    # 6차: '직함+님'과 그 뒤 조사(흔하지 않은 성씨라 직함 신호로만 찾는다)
+    ("문의: 진가명 팀장님", "문의: [이름] 팀장님"), ("담당: 진가명 과장님 (02-000-0000)", "담당: [이름] 과장님 ([전화])"),
+    ("문의: 진가명 박사님", "문의: [이름] 박사님"), ("담당: 진가명 조교님", "담당: [이름] 조교님"),
+    ("문의: 진가명 주무관님 02-000-0000", "문의: [이름] 주무관님 [전화]"), ("담당자: 진가명 실장님", "담당자: [이름] 실장님"),
+    ("진가명 팀장님 02-000-0000", "[이름] 팀장님 [전화]"),
+    ("서류는 진가명 팀장님께 제출 (02-000-0000)", "서류는 [이름] 팀장님께 제출 ([전화])"),
+    ("문의는 편가명 과장님께", "문의는 [이름] 과장님께"), ("문의: 편가명 선생님께서는 부재", "문의: [이름] 선생님께서는 부재"),
+    # (다) 보충 2: 문장 끝 부호 없는 짧은 줄은 줄 전체가 연락처 가까이다. 낱말을 셀 때 부서·업무·직함 낱말은 건너뛴다.
+    ("김가명 교학팀 장학 업무 02-000-0000", "[이름] 교학팀 장학 업무 [전화]"),
+    ("이가명 경영정보학부 학사 행정 02-000-0000", "[이름] 경영정보학부 학사 행정 [전화]"),
+    ("김가명 학생지원팀 장학금 user@example.com", "[이름] 학생지원팀 장학금 [이메일]"),
+    ("김가명(학생지원팀 장학 담당, 내선 1234)", "[이름](학생지원팀 장학 담당, [전화])"),
+    ("김가명 (교학팀) / 장학 담당 / 내선 1234", "[이름] (교학팀) / 장학 담당 / [전화]"),
+    ("user@example.com 으로 제출 (담당 조교 김가명)", "[이메일] 으로 제출 (담당 조교 [이름])"),
+    ("담당 직원 김가명 이가명 박가명 (02-000-0000)", "담당 직원 [이름] [이름] [이름] ([전화])"),
+    ("김가명 진가명 이가명 02-000-0000", "[이름] 진가명 [이름] [전화]"),  # 진: 흔한 성씨 밖
+    ("문의: 교학팀 이하은, 02-000-0000", "문의: 교학팀 [이름], [전화]"), ("문의: 이하은 / 02-000-0000", "문의: [이름] / [전화]"),
     ("문의: 김" + chr(0x300) + "가명 (02-000-0000)", "문의: [이름] ([전화])"),  # 결합 문자는 가리기용 사본에서 지운다
 ])
 def test_names_on_contact_lines_are_masked_without_the_name_list(line, expected):
@@ -321,9 +341,23 @@ def test_strong_evidence_masks_the_name_in_every_field(line):
     assert masked["title"] == "[이름] 특강" and masked["files"][0]["name"] == "[이름] 추천서.hwp"
 
 
+def test_title_with_honorific_spreads_to_every_field():
+    # '직함+님'(팀장님)도 직함이다. 강한 근거로 제목·첨부명·링크의 같은 이름도 가린다.
+    post = post_of(title="김가명 팀장 특강 안내", body="담당: 김가명 팀장님 (02-000-0000)", files=["김가명 팀장 특강 안내.hwp"])
+    post["links"] = ["https://x.example/김가명/apply"]
+
+    masked = mask_post(post, set())
+
+    assert masked["title"] == "[이름] 팀장 특강 안내" and masked["files"][0]["name"] == "[이름] 팀장 특강 안내.hwp"
+    assert masked["links"] == [None]
+
+
 @pytest.mark.parametrize("title, body", [
     ("선거관리 위원회 공고", "문의: 선거관리 위원회 (02-000-0000)"), ("경영대 학장 표창 안내", "문의: 경영대 학장실 (02-000-0000)"),
     ("창업 센터장 간담회", "문의: 창업 센터장실 02-000-0000"),
+    # 6차: 직함으로 시작하는 낱말(박사후, 강사진, 조교수)은 이름이 아니고 직함 신호로 퍼지지 않는다
+    ("박사후 연구원 모집", "박사후 연구원 모집 문의: 02-000-0000"), ("강사진 소개", "강사진 소개, 02-000-0000"),
+    ("조교수 채용 공고", "조교수 채용 공고 문의: 교학팀 02-000-0000"),
 ])
 def test_title_words_followed_by_more_letters_are_not_titles(title, body):
     # 직함 뒤에 조사 말고 한글이 이어지면(위원회, 학장실, 센터장실) 직함이 아니다. 앞 낱말을 강한 근거로 퍼뜨리지 않는다.
@@ -385,8 +419,11 @@ def test_words_next_to_contacts_in_fixture_pages_stay(text, expected):
     "신청 기간은 10월 5일까지이며 문의: 교학팀 김가명 (02-000-0000) 장소: 본관 101호\n" * 20000,  # 112만 글자 본문
     "a" + (chr(0x300) + chr(0x316)) * 100000, chr(0x1100) + (chr(0x1161) + chr(0x11A8)) * 8000,  # 긴 결합 글자 묶음
     "김가명 " * 50000 + "02-000-0000", "문의: " + "김가명 / " * 50000,  # 넓게 가리기 범위
+    "가 " + "user@example.com " * 10000, "user@example.com " * 10000 + "가", "가 " + "a(at)b.cc " * 10000 + "나",
+    "담당 " * 20000 + "02-000-0000 " * 2000,  # 연락처가 많은 줄, 건너뛰는 낱말이 많은 줄
 ], ids=["keywords", "linked", "keyword-lines", "phones", "long-run", "phone-lines", "many-names", "extensions",
-        "long-body", "combining", "jamo", "phone-line-wide", "colon-wide"])
+        "long-body", "combining", "jamo", "phone-line-wide", "colon-wide", "mails-after-word", "mails-before-word",
+        "at-mails", "skipped-words"])
 def test_huge_contact_lines_take_linear_time(line):
     # 가공은 실행마다 모든 원본을 다시 읽는다. 키워드가 수만 개인 줄 하나가 실행을 멈추면 안 된다.
     began = time.perf_counter()
@@ -509,6 +546,8 @@ def test_titles_keep_words_after_keywords_without_a_colon(title):
     ("이수에게 전달", "[이름]에게 전달"),
     ("학점이수 선생님", "학점이수 선생님"),  # 앞에 한글이 붙으면 낱말의 일부다
     ("이수(02-000-0000)", "[이름]([전화])"),  # 목록 규칙이 아니라 전화 줄 규칙(성씨 이)으로 가린다
+    ("이수 팀장님께 제출", "[이름] 팀장님께 제출"), ("정원 팀장님께 제출", "[이름] 팀장님께 제출"),  # 6차: 직함+님+조사
+    ("이수 과장님 확인", "[이름] 과장님 확인"),
 ])
 def test_two_letter_names_mask_only_before_particles_or_titles(text, expected):
     assert mask_text(text, {"이수", "정원"}) == expected
@@ -528,6 +567,7 @@ def test_two_letter_names_mask_only_before_particles_or_titles(text, expected):
     "https://x.example/홍%E3%85%A4길동.png", "https://x.example/%C8%AB%B1%E6%B5%BF.png",  # U+3164, EUC-KR
     "https://x.example/a%25252525252541",  # 5번 풀어도 아직 바뀐다
     "https://x.example/a?tel=01012345678", "https://x.example/a?tel=0200000000",  # 조건 칸 값의 구분 글자 없는 번호
+    "https://x.example/a?phone_no=0200000000",  # 칸 이름에 phone이 든 값
 ])
 def test_addresses_with_personal_data_are_refused(url):
     assert not url_ok(url, {"홍길동"})
@@ -644,6 +684,16 @@ def test_writer_cells_need_a_common_surname_and_long_names_need_edges(tmp_path):
     assert post["title"] == "창업지원단 국제교류 프로그램 안내" and post["body"] == "창업지원단과 국제교류팀 행사, [이름] 발표"
     # 네 글자 이상 이름도 앞에 한글이 붙지 않고 뒤에는 조사·직함만 올 때 맞는다
     assert mask_text("창업지원단 안내, 남궁가명님 특강", {"창업지원", "남궁가명"}) == "창업지원단 안내, [이름]님 특강"
+
+
+def test_manager_cells_with_several_names_are_collected(tmp_path):
+    # 칸 이름이 있는 본교 담당자 칸은 사람 이름만 들어가므로 길이 제한을 넉넉히(80자) 둔다.
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(
+        manager="편가명 주무관, 편나명 주무관 (교학팀 장학담당 행정실)", body="<p>발표: 편가명, 편나명</p>"))
+
+    mask_all(tmp_path, "www-notice-11")
+
+    assert written(tmp_path, "www-notice-11", "1001")["body"] == "발표: [이름], [이름]"
 
 
 def test_manager_cells_keep_names_ending_like_departments(tmp_path):
