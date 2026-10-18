@@ -99,6 +99,7 @@ def test_each_engine_reads_its_raw_post(tmp_path):
         "url": SY.format(12453),
         "template_unknown": False,
         "test_data": False,
+        "category": None,  # 교외채용(www-notice-11)은 표가 비어 있어 P6의 AI가 정한다.
     }
     assert sy["body"].splitlines()[0] == "YNC&S에서 AI 영상·이미지 제작을 함께할 계약직 직원을 모집합니다."
     assert cms["title"] == "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 (~9/16)"
@@ -316,6 +317,25 @@ def test_rss_title_comes_before_list_title(tmp_path, monkeypatch):
     _, [post] = read(tmp_path, "biz-notice")
 
     assert post["title"] == "RSS 제목..." and post["posted"] == date(2026, 10, 7)  # RSS 게시일의 한국 날짜
+
+
+def test_rule_category_comes_from_label_and_title(tmp_path):
+    # 카테고리 규칙(P4, 6-5절): "*" → 분류 라벨 → 제목 말머리 순서로 정하고, 못 정하면 None이다(그 글은 P6의 AI가 정한다).
+    raw(tmp_path, "www-notice-7", "1001", SY.format(1001), sy_page(title="[공지] 가짜 안내"))  # "*" 장학
+    raw(tmp_path, "www-notice-9", "1002", SY.format(1002), sy_page(), label="공모")  # 분류 라벨
+    raw(tmp_path, "www-notice-9", "1003", SY.format(1003), sy_page(title="[행사] 가짜 행사"))  # 제목 말머리
+    raw(tmp_path, "www-notice-9", "1004", SY.format(1004), sy_page(title="[공지] 가짜 안내"))  # 표에 없는 말머리
+    # 상세에서 제목을 못 읽은 글(처음 보는 템플릿)은 목록에서 찾은 제목으로 정하고, 제목·라벨이 끝내 없으면 None이다.
+    raw(tmp_path, "www-notice-9", "1005", SY.format(1005), "<html></html>", list_date="2026-10-01")
+    raw(tmp_path, "www-notice-9", "1006", SY.format(1006), "<html></html>", list_date="2026-10-01")
+    listing(tmp_path, "www-notice-9", "20261016-120000-p1.html", sy_list((1005, False, None, "[전시] 가짜 전시")))
+
+    _, posts = read(tmp_path, "www-notice-7", "www-notice-9")
+
+    assert [(p["no"], p["title"], p["category"]) for p in posts] == [
+        ("1001", "[공지] 가짜 안내", "장학"), ("1002", "제목", "교내활동"), ("1003", "[행사] 가짜 행사", "교내활동"),
+        ("1004", "[공지] 가짜 안내", None), ("1005", "[전시] 가짜 전시", "교내활동"), ("1006", None, None),
+    ]
 
 
 def test_skipped_and_mirror_posts_are_not_read(tmp_path):
