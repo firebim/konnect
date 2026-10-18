@@ -1,8 +1,9 @@
 """작업 스케줄러가 실행하는 수집 진입점(collect 명세 2, 4-2, 9절).
 
 `python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집한다. `--first`를 더하면 첫 수집(4-4절),
-`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. 가공·적재와 다른 옵션은 아직 없다.
-잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
+`--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽기만 한다(가공 6-1절,
+학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다. 수집과 가공은 같은 잠금 파일로 동시 실행을 막고
+(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
 
@@ -17,6 +18,7 @@ from pathlib import Path
 from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
+from konnect.crawler.process import process
 
 if os.name == "nt":
     import msvcrt  # 개발 PC와 서버(Windows)
@@ -37,15 +39,22 @@ START_FILE = "start-date.txt"  # 첫 수집 범위의 시작일. --first가 처�
 
 def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     """fetch_options: 시험에서 Fetcher에 넘기는 가짜 transport·clock·sleep."""
-    parser = argparse.ArgumentParser(prog="python -m konnect.crawler.run", description="학교 공지 원본을 수집한다.")
+    parser = argparse.ArgumentParser(prog="python -m konnect.crawler.run", description="학교 공지 원본을 수집하고 읽는다.")
     parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
+    parser.add_argument(
+        "--step", choices=["collect", "process"], default="collect",
+        help="한 단계만 돌린다. process는 받은 원본을 읽기만 하고 학교 사이트에 요청하지 않는다",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
     mode.add_argument("--test-data", action="store_true", help="작년 9~10월 시험 데이터를 test-raw에 받는다")
     args = parser.parse_args(argv)
+    if args.step == "process" and (args.first or args.test_data):
+        parser.error("--first와 --test-data는 수집(--step collect)에만 쓴다")
     data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
-    if not data_dir or not contact:
-        print("KONNECT_DATA_DIR와 CRAWLER_CONTACT가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
+    if not data_dir or (args.step == "collect" and not contact):  # 가공은 요청하지 않아 연락 메일이 없어도 된다.
+        need = "KONNECT_DATA_DIR" if args.step == "process" else "KONNECT_DATA_DIR와 CRAWLER_CONTACT"
+        print(f"{need}가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
         return 1
     boards = {b["key"]: b for b in load_boards()}
     keys = list(dict.fromkeys(k.strip() for k in args.boards.split(",")))
@@ -61,12 +70,16 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
 
     started = now()
     # 칸 이름은 적재 때 넣을 crawl_runs 표(8절)를 따른다. status는 ok(정상)·stopped(멈춤)·failed(실패)다.
-    log = {"started_at": started.isoformat(timespec="seconds"), "status": "stopped", "reason": None}
+    # step은 잠금에 막혀 단계를 시작하지 못한 실행도 어느 단계였는지 남긴다.
+    log = {"started_at": started.isoformat(timespec="seconds"), "step": args.step, "status": "stopped", "reason": None}
     lock, log["reason"] = _lock(data_dir / "state" / "run.lock")
     if lock:
         with lock:  # 닫으면 잠금이 풀린다.
             try:
-                _collect(log, [boards[k] for k in keys], data_dir, contact, now, args, fetch_options)
+                if args.step == "process":
+                    _process(log, [boards[k] for k in keys], data_dir, now)
+                else:
+                    _collect(log, [boards[k] for k in keys], data_dir, contact, now, args, fetch_options)
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
                 log.update(status="failed", reason="뜻밖의 오류\n" + traceback.format_exc())
     log["finished_at"] = now().isoformat(timespec="seconds")
@@ -79,14 +92,38 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         path = None
         print(f"실행 기록을 쓰지 못했다: {e}")
     results = log.get("boards")
-    new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
-    print(
-        f"수집 {log['status']}: 새 글 {new}, 요청 {log.get('requests', 0)}건, "
-        f"요청하지 않은 주소 {len(log.get('refused', []))}건, 기록 {path}"
-    )
-    errors = [f"{b['key']}: {b['error']}" for b in results or [] if b["error"]]
-    stops = [f"멈춘 호스트: {name}" for name in log.get("stop_403", [])]
-    for why in [log["reason"], *errors, *log.get("skipped_hosts", {}).values(), *stops]:
+    if args.step == "process":
+        counts = ("read", "date_unknown", "test_data", "test_period", "before_start", "skipped", "mirrors")
+        n = {k: sum(b[k] for b in results or []) for k in counts}
+        unknown = sum(len(b["template_unknown"]) for b in results or [])
+        print(
+            f"가공 {log['status']}: 읽은 글 {n['read']}건(처음 보는 템플릿 {unknown}건, 날짜 모름 {n['date_unknown']}건, "
+            f"시험 데이터 표시 {n['test_data']}건 포함), 뺀 글(시험 기간 {n['test_period']}건, 시작일 전 "
+            f"{n['before_start']}건), 읽지 않은 글(상세 없음 {n['skipped']}건, cms 미러 {n['mirrors']}건), 기록 {path}"
+        )
+        # 원본을 다시 받지 않으므로(DEC-097) 사람이 손대기 전까지 실행마다 실패한다. 할 일을 함께 쓴다. 처음 보는 템플릿이어도
+        # 글은 남겨야 하므로(6-1절) 글을 통째로 빼는 "skipped"는 로그인 화면으로 이동한 글(notes)에만 안내한다.
+        whys = [
+            f"{b['key']}: 처음 보는 템플릿 {', '.join(b['template_unknown'])}. 템플릿을 고친다(collect.md 9번)"
+            for b in results or [] if b["template_unknown"]
+        ]
+        whys += [f"{b['key']}: 읽지 못한 원본 {', '.join(b['unreadable'])}" for b in results or [] if b["unreadable"]]
+        whys += [
+            f"{b['key']}: 시험 데이터 글 {b['test_data_failed']}건을 읽지 못했다(처음 보는 템플릿이거나 원본이 깨짐). "
+            "시험 글이라 글번호는 내지 않는다(DEC-021). 템플릿은 다른 글로 고친다"
+            for b in results or [] if b["test_data_failed"]
+        ]
+        whys += [f"{b['key']}: {note}" for b in results or [] for note in b["notes"]]
+    else:
+        new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
+        print(
+            f"수집 {log['status']}: 새 글 {new}, 요청 {log.get('requests', 0)}건, "
+            f"요청하지 않은 주소 {len(log.get('refused', []))}건, 기록 {path}"
+        )
+        errors = [f"{b['key']}: {b['error']}" for b in results or [] if b["error"]]
+        stops = [f"멈춘 호스트: {name}" for name in log.get("stop_403", [])]
+        whys = [*errors, *log.get("skipped_hosts", {}).values(), *stops]
+    for why in [log["reason"], *whys]:
         if why:
             print(why)
     return 0 if log["status"] == "ok" and path else 1
@@ -174,6 +211,24 @@ def _collect(log, boards, data_dir, contact, now, args, fetch_options):
     stops = sorted(p.name for p in (data_dir / "state").glob("stop-403-*.txt"))
     failed = fetcher.skipped or stops or any(r["error"] for r in results)
     log.update(status="stopped" if reason else "failed" if failed else "ok", reason=reason, boards=results, stop_403=stops)
+
+
+def _process(log, boards, data_dir, now):
+    state = data_dir / "state"
+    try:
+        if not (state / START_FILE).exists():  # 가공은 시작일을 정하지 않는다. 오늘에서 60일 전으로 짐작하면 옛 글이 섞인다.
+            raise ValueError("파일이 없다")
+        start = _start_date(state, now().date(), False)
+    except (OSError, ValueError) as e:
+        log["reason"] = (
+            f"가공을 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
+            f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
+        )
+        return
+    results, _ = process(boards, data_dir, start)  # 읽은 글을 가려 쓰는 일은 개인정보 가리기(작업 목록 P2)가 한다.
+    # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절).
+    failed = any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
+    log.update(status="failed" if failed else "ok", start_date=str(start), boards=results)
 
 
 if __name__ == "__main__":
