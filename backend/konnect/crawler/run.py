@@ -227,10 +227,15 @@ def _process(log, boards, data_dir, now):
         )
         return
     results, posts = process(boards, data_dir, start)
-    write_processed(boards, data_dir, posts)  # 가린 결과만 쓴다(6-2절).
+    log.update(start_date=str(start), boards=results)
+    try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 새로 더한 이름 수만 남긴다.
+        log["names_added"] = write_processed(data_dir, posts)
+    except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
+        log["reason"] = str(e)
+        return
     # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절).
     failed = any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
-    log.update(status="failed" if failed else "ok", start_date=str(start), boards=results)
+    log["status"] = "failed" if failed else "ok"
 
 
 if __name__ == "__main__":

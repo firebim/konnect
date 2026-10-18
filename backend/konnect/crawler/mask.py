@@ -1,10 +1,11 @@
 """개인정보 가리기(collect 명세 5, 6-2절, 작업 목록 collect-process.md P2).
 
 읽은 글의 제목·작성 부서·분류 라벨·본문·첨부 파일명에서 전화·이메일·이름을 `[전화]`·`[이메일]`·`[이름]`으로 바꾸고,
-링크·이미지·첨부 주소에 개인정보가 있으면 뺀다. 가린 결과만 `processed/<key>/<글 폴더>.json`에 쓴다.
-이름 목록은 원본 HTML의 작성자·담당자 칸에서 모아 원본 폴더의 `state/names.txt`에만 둔다. 저장소·로그·실행 기록에는
-이름을 남기지 않는다. 찾기는 가리기용 사본(보이지 않는 글자를 지우고 NFKC를 한 것)에서 하고, 바꾸기는 원문의 같은
-자리에서 한다. 원문에 NFKC를 하면 '㈜'가 '(주)'로 바뀐다.
+링크·이미지·첨부 주소에 개인정보가 있으면 그 주소를 None으로 바꾼다. 가린 결과만 `processed/<key>/<글 폴더>.json`에 쓴다.
+이름은 두 곳에서 얻는다. 원본 HTML의 작성자·담당자 칸에서 모은 이름 목록(원본 폴더의 `state/names.txt`에만 둔다)과,
+글마다 "담당·문의" 줄과 연락처가 있는 줄에서 찾은 이름이다. 찾은 이름은 그 글의 모든 칸에서 가린다.
+저장소·로그·실행 기록에는 이름을 남기지 않는다. 찾기는 가리기용 사본(보이지 않는 글자를 지우고 NFKC를 한 것)에서
+하고, 바꾸기는 원문의 같은 자리에서 한다. 원문에 NFKC를 하면 '㈜'가 '(주)'로 바뀐다.
 """
 
 import json
@@ -15,80 +16,119 @@ from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 
+from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import check_data_dir
 from konnect.crawler.engines.common import clean
+from konnect.crawler.fetch import StopCrawl
 
 NAMES_FILE = "names.txt"
 # NFKC가 지우지 못하는 빈칸 모양 글자: 결합 문자 U+034F, 한글 채움 문자(U+115F, U+1160, U+3164, U+FFA0), 점자 빈칸 U+2800
 BLANKS = "\u034f\u115f\u1160\u2800\u3164\uffa0"
-SEP = r"[-\u2010-\u2015\u2212. ]{0,3}"  # 번호 사이 글자. NFKC는 비분리 하이픈 U+2011을 U+2010으로 바꾼다.
-NUMBER = (
-    rf"(?:\+82{SEP}0?[0-9]{{1,2}}|\(0[0-9]{{1,2}}\)|0[0-9]{{1,2}}){SEP}[0-9]{{3,4}}{SEP}[0-9]{{4}}"  # 02-000-0000, (02)…
-    rf"|910{SEP}[0-9]{{4}}|(?:내선|☎) ?[0-9]{{3,4}}"
-)
-EXT = r"(?: ?~ ?[0-9]{1,4}| ?[,/] ?[0-9]{4})*"  # 번호 뒤 내선: ~3, 0000
+
+# 전화. 번호 사이 글자는 하이픈 모양(NFKC는 비분리 하이픈 U+2011을 U+2010으로 바꾼다), 점, 가운뎃점(NFKC는
+# 한글 아래아 U+318D를 U+119E로 바꾼다), 빈칸이다.
+SEP = r"[-\u2010-\u2015\u2212.\u00b7\u119e\u30fb ]{0,3}"
+AREA = rf"\+82{SEP}0?[0-9]{{1,2}}|\(?0[0-9]{{1,2}}\)|0[0-9]{{1,2}}"  # 02, (02), 02), +82-2
+NUMBER = rf"(?:{AREA}){SEP}[0-9]{{3,4}}{SEP}[0-9]{{4}}|910{SEP}[0-9]{{4}}|(?:내선(?:번호)?|☎) ?:? ?[0-9]{{3,4}}"
+NOT_DATE = r"(?![0-9]|[년월일]|[-./~:][0-9])"  # 뒤가 날짜(2026년, 2026.10.5)인 숫자는 내선이 아니다
+EXT = rf"(?: ?~ ?[0-9]{{1,4}}{NOT_DATE}| ?[,/] ?[0-9]{{4}}{NOT_DATE})*"  # 번호 뒤 내선: ~3, 0000
 PHONE = re.compile(rf"(?<![0-9])(?:{NUMBER}){EXT}(?![0-9])")
+# 괄호 라벨이 붙은 내선: 0000(국가), 0000 (논문), 0000(근로,대출). 연도(19xx·20xx)는 뺀다. 라벨은 남긴다.
+LABELED = re.compile(r"(?<![0-9])(?!(?:19|20)[0-9]{2})[0-9]{4}(?= ?\([가-힣]{2,8}(?:[,/ ][가-힣]{2,8})*\))")
 URL_PHONE = re.compile(rf"(?<![0-9A-Za-z])(?:{NUMBER})(?![0-9A-Za-z])")  # 주소의 영숫자 id 속 숫자는 번호로 보지 않는다
 # 앞 글자를 보는 것은 긴 영숫자 덩어리에서 시작 자리마다 끝까지 훑지 않게 하려는 것이다.
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?@ ?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-# "담당·문의" 줄(ETL-072): 이름 목록에 없는 이름도 가린다. 이름 뒤에는 직함, 괄호, 쉼표, 번호, 연락 칸 이름이 온다.
-CONTACT = re.compile(r"(?:담당(?:자|교수|조교)?|문의처?|연락처|작성자)(?![가-힣])([^\n]*)")
-WORD = re.compile(r"(?<![가-힣])[가-힣]{2,4}(?![가-힣])")
-TITLES = "선생님|교수님|교수|조교|주무관|팀장|과장|실장|선생|연구원|간사|님"
-AFTER = re.compile(rf" ?(?:{TITLES})? ?(?:[(\[,/|☎0-9]|전화|연락처|내선|이메일|메일|tel|e-?mail|fax|팩스)", re.I)
-END = re.compile(rf" ?(?:{TITLES})? ?$", re.M)
-NOT_NAMES = {
-    *TITLES.split("|"), "담당", "담당자", "담당부서", "문의", "문의처", "연락처", "작성자", "관리자", "운영자", "글쓴이",
-    "전화", "이메일", "메일", "내선", "번호", "부서",
-}
-# 이름이 아닌 끝: 부서·기관(교학팀, 국제처, 행정실, 사업단 …)과 맺음말(바랍니다, 주세요 …)
-NOT_NAME_ENDS = ("팀", "처", "실", "단", "센터", "과", "부", "학교", "대학", "니다", "세요", "시오", "바람")
-# 상세 머리의 작성자·담당자 칸과, 그 칸 글이 시작하는 글자(docs/recon/detail-structure.md 2절).
-# board-v2는 상세 읽기(collect.md 9·10번) 뒤에 붙인다.
+
+# "담당·문의" 줄(ETL-072)
+KEYWORD = re.compile(
+    r"(?:담당(?:자|직원|교수|조교|교직원)?|문의(?:처|사항|전화|하실 ?곳|할 ?곳)?|연락처?|작성자|글쓴이|등록자|게시자)"
+    r"(?:은|는|이)?(?![가-힣])"
+)
+TITLES = "선생님|교수님|교수|조교|주무관|팀장|과장|실장|선생|연구원|간사|님|씨"
+PARTICLES = "께서|께|에게|은|는|이|의"
+TITLE_SET = frozenset(TITLES.split("|"))
+LONG_TITLES = tuple(t for t in TITLE_SET if len(t) > 1)
+RUN = re.compile(r"(?<![0-9가-힣])[가-힣]+")  # 숫자에 붙은 낱말(5일까지)은 이름이 아니다
+STRIP = re.compile(rf"(?:{TITLES}|{PARTICLES})$")  # 붙여 쓴 직함·조사(김가명조교, 김가명님께)
+LEAD = rf" ?(?:(?:{TITLES})(?:{PARTICLES})?)? ?"  # 떨어져 쓴 직함(김가명 선생님께)
+AFTER_TITLE = re.compile(LEAD)
+LINK = re.compile(rf"{LEAD}(?:[,/\u00b7\u119e\u30fb]|및) ?")  # 이름을 잇는 글자(김가명, 이가명)
+EOL = re.compile(rf"{LEAD}$")
+COLON = re.compile(" ?:")
+CONTACT_WORD = re.compile(r"☎|전화|연락처|내선|이메일|메일|tel|e-?mail|fax|팩스", re.I)
+
+# 이름이 아닌 낱말. 실명이 아니라 저장소에 둔다. 이름 목록을 모을 때와 쓸 때, 줄 규칙에서 모두 뺀다.
+ORG_WORDS = frozenset(
+    "대학원 학생회 총학생회 도서관 박물관 연구소 위원회 산학협력 학생지원 교학 행정실 사무실 교무실 연구실 사무국 "
+    "본관 별관 학생처 교학처 행정 학사 교무 장학 취업 국제 입학 홍보 기획 총무 전산".split()
+)
+NOT_NAMES = ORG_WORDS | TITLE_SET | frozenset(
+    "학생 관리자 운영자 담당 담당자 담당부서 담당직원 문의 문의처 연락 연락처 작성자 글쓴이 등록자 게시자 "
+    "전화 이메일 메일 내선 번호 부서 팩스 대표번호 대표전화 휴대폰 핸드폰 재학생 졸업생 교직원 신입생 학부생 대학원생 "
+    "동문 고객 회원 선배 후배 여러분 지도 담임 전공 상담 안내 변경 확인 업무 사항 환영 요망 필수 참고 신청 접수 "
+    "제출 방법 바람 부탁 가능 예정 공지 일정 결과 발표 모집 선발 대상 기간 장소 시간 내용 홈페이지 게시판 평일 "
+    "주말 오전 오후 이상 이하 이내 이후 이전 미만 초과 기타 교육 마감 "
+    # 전화 앞에 자주 오는 행사·돈 낱말("특강 (02-…)"), 표 머리글("글쓴이 | 작성일"), 서류
+    "특강 행사 강연 강의 세미나 설명회 대회 축제 공모전 캠프 장학금 등록금 지원금 장학생 사업 과제 "
+    "작성일 등록일 게시일 날짜 제목 조회 조회수 첨부 신청서 지원서 서류 양식".split()
+)
+# 이름이 아닌 끝: 부서·기관·직위(교학팀, 국제처, 사업단, 학과장 …), 번호·파일 낱말(내선번호, 한글파일)과
+# 맺음말·이음말(바랍니다, 주세요, 작성하여 …)
+NAME_ENDS = ("팀", "처", "단", "센터", "과", "부", "학교", "대학", "장", "담당", "번호", "파일")
+ENDINGS = ("니다", "세요", "시오", "바람", "하여", "하고", "해서", "하면", "으로", "에서", "까지", "부터")
+# 상세 머리의 작성자·담당자 칸과 칸 이름(docs/recon/detail-structure.md 2절). 칸 이름이 있는 칸(본교 담당자)에는 사람
+# 이름만 들어간다. 없는 칸(cms·linc/rise 작성자)에는 부서명·"관리자"가 섞여 있어, 칸 글 전체가 이름 같은 한 낱말일
+# 때만 받는다. 상세 읽기가 있는 엔진은 모두 여기에 있어야 한다(시험이 지킨다). board-v2는 상세 읽기(collect.md 9·10번)와
+# 함께 붙인다.
 WRITERS = {
     "syworks": ("div.view_top div.board_etc > span", "담당자"),  # "담당자 <이름> ☎ <전화>"
-    "kmucms": ("li.b-writer-box span", ""),  # 이름, "관리자", 부서명이 섞여 있다
-    "lincrise": (".tit_wrap .name > span:first-child", ""),  # 표본은 모두 "관리자"
+    "kmucms": ("li.b-writer-box span", None),
+    "lincrise": (".tit_wrap .name > span:first-child", None),  # 표본은 모두 "관리자"
 }
 
 
-def write_processed(boards, data_dir, posts):
-    """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓴다.
+def write_processed(data_dir, posts):
+    """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓰고, 이름 목록에 새로 더한 이름 수를 돌려준다.
 
     원본 폴더가 저장소 안이거나 OneDrive면 받기와 같은 검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다.
-    이름 목록은 boards의 원본 머리 칸에서 모아 state/names.txt에 더한 뒤 쓴다. 사람이 넣은 줄도 남긴다.
+    이름 목록을 UTF-8로 읽지 못해도 StopCrawl이다. 실행 기록에는 이름을 쓰지 않고 새로 더한 수만 남긴다.
     """
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
-    names = _names(boards, data_dir)
+    names, added = _names(data_dir)
     for post in posts:
-        path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(mask_post(post, names), ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
-        path.write_text(text, encoding="utf-8")
+        _swap_in(data_dir / "processed" / post["key"] / f"{post['folder']}.json", text)
+    return added
 
 
 def mask_post(post, names):
-    """읽은 글 하나를 가린 새 dict. 첨부는 이름을 가려 남기고, 주소에 개인정보가 있으면 주소만 None으로 둔다.
+    """읽은 글 하나를 가린 새 dict. 미러 글은 글이 없어 그대로 돌려준다.
 
-    첨부가 있다는 사실은 정보 위치(P3)에 쓴다. 링크·이미지는 주소뿐이라 뺀다. 미러 글은 글이 없어 그대로 돌려준다.
+    줄 규칙으로 찾은 이름을 이름 목록에 더해 정규식을 한 번 만들고, 모든 칸과 주소 검사에 같이 쓴다. 주소에 개인정보가
+    있으면 첨부·이미지·링크 모두 자리를 남기고 주소만 None으로 둔다. 정보 위치(P3)가 첨부·이미지·링크 수를 센다.
     """
     if "mirror_of" in post:
         return post
-    rx = _name_re(names)
+    fields = [post["title"], post["dept"], post["label"], *(f["name"] for f in post["files"])]
+    found = _contact_names(post["body"], True).union(*(_contact_names(t, False) for t in fields))
+    rx = _name_re(set(names) | found)
+
+    def checked(url):
+        return None if _url_hit(url, rx) else url
+
     return {
         **post,
         **{k: _mask(post[k], rx) for k in ("title", "dept", "label", "body")},
-        "files": [{**f, "name": _mask(f["name"], rx), "url": None if _url_hit(f["url"], rx) else f["url"]}
-                  for f in post["files"]],
-        "images": [u for u in post["images"] if not _url_hit(u, rx)],
-        "links": [u for u in post["links"] if not _url_hit(u, rx)],
+        "files": [{**f, "name": _mask(f["name"], rx), "url": checked(f["url"])} for f in post["files"]],
+        "images": [checked(u) for u in post["images"]],
+        "links": [checked(u) for u in post["links"]],
     }
 
 
 def mask_text(text, names):
-    """text의 전화·이메일·이름(names의 이름과 "담당·문의" 줄의 이름)을 가린다. 나머지 원문은 그대로 둔다."""
-    return _mask(text, _name_re(names))
+    """본문 하나를 가린다. 전화·이메일과, names의 이름과 줄 규칙으로 찾은 이름을 가리고 나머지 원문은 그대로 둔다."""
+    return _mask(text, _name_re(set(names) | _contact_names(text, True)))
 
 
 def url_ok(url, names):
@@ -100,17 +140,9 @@ def _mask(text, rx):
     if not text:
         return text
     plain, where = _plain(text)
-    spots = [(m.start(), m.end(), "[전화]") for m in PHONE.finditer(plain)]
+    spots = [(m.start(), m.end(), "[전화]") for pattern in (PHONE, LABELED) for m in pattern.finditer(plain)]
     spots += [(m.start(), m.end(), "[이메일]") for m in EMAIL.finditer(plain)]
     spots += [(m.start(), m.end(), "[이름]") for m in rx.finditer(plain)] if rx else []
-    for line in CONTACT.finditer(plain):
-        words = [w for w in WORD.finditer(plain, *line.span(1)) if _name_like(w[0])]
-        spots += [
-            (w.start(), w.end(), "[이름]") for i, w in enumerate(words)
-            # 줄 끝 낱말은 "담당: 김가명"처럼 쌍점 뒤 첫 낱말만 이름으로 본다. 제목 "… 문의 안내"를 가리지 않는다.
-            if AFTER.match(plain, w.end())
-            or (i == 0 and ":" in plain[line.start(1):w.start()] and END.match(plain, w.end()))
-        ]
     out, last = [], 0
     for a, b, label in sorted(spots):  # 겹치는 자리는 앞 자리에 합친다.
         start, end = where[a][0], where[b - 1][1]
@@ -120,10 +152,103 @@ def _mask(text, rx):
     return "".join(out) + text[last:]
 
 
-def _url_hit(url, rx):
-    """주소에 개인정보가 있는가. %xx를 바뀌지 않을 때까지(5번까지) 푼다. 원문 링크에 %40(@), 두 번 바꾼 %2540이 있다.
+def _contact_names(text, body):
+    """"담당·문의" 줄과 전화·메일이 있는 줄에서 이름을 찾는다(ETL-072).
 
-    옛 한국어 사이트의 EUC-KR %xx도 푼다. 브라우저처럼 줄바꿈·탭은 뗀다.
+    이름은 뒤에 직함, 전화·메일, 연락 칸 이름이 오거나, 쉼표·'/'·'·'·'및'로 그런 이름과 이어진 낱말이다. 키워드 뒤 첫
+    낱말(과 그와 이어진 낱말)은 줄 끝에서 끝나도 이름으로 본다. 본문이 아니면(제목 "담당자 변경 안내") 키워드 뒤에
+    쌍점이 있을 때만이다. 키워드만 있는 줄(<p>문의</p>) 다음 줄도 키워드 뒤처럼 본다.
+    """
+    found, carry = set(), False
+    for line in _plain(text)[0].split("\n") if text else []:
+        if PHONE.search(line) or EMAIL.search(line):  # 키워드가 없어도 이름 뒤에 연락처가 오는 줄(※ 교학팀 김가명 ☎ …)
+            found |= _line_names(line, 0, len(line), eol=False)
+        if carry:
+            found |= _line_names(line, 0, len(line), eol=True)
+        keywords = list(KEYWORD.finditer(line))
+        # 키워드마다 다음 키워드 앞까지만 본다. 키워드가 수만 개인 줄에서도 시간이 줄 길이에 비례한다. 다음 키워드가
+        # "문의:"처럼 새 칸일 때만 그 앞을 줄 끝처럼 본다("문의사항은 학과 사무실로 연락 주세요"의 '연락'은 아니다).
+        for kw, nxt in zip(keywords, [*keywords[1:], None]):
+            field_end = nxt is None or COLON.match(line, nxt.end()) is not None
+            found |= _line_names(line, kw.end(), nxt.start() if nxt else len(line), eol=field_end, colon=not body)
+        carry = bool(keywords) and not line[keywords[-1].end():].strip(" :")
+    return found
+
+
+def _line_names(line, start, end, eol, colon=False):
+    """line[start:end]의 낱말 가운데 이름을 모은다. 부서·직함 낱말은 건너뛴다."""
+    runs = [(m, *_variants(m[0])) for m in RUN.finditer(line, start, end) if not _skip(m[0])]
+    if colon and runs and ":" not in line[start:runs[0][0].start()]:
+        eol = False
+    first = []  # 키워드 뒤 첫 낱말과, 그와 이어진 낱말
+    for i, (m, names, _) in enumerate(runs):
+        first.append(bool(names) and (i == 0 or (first[-1] and _linked(line, runs[i - 1][0], m))))
+    found, ok = set(), False
+    for i in reversed(range(len(runs))):  # 뒤 낱말이 이름이면 그와 이어진 앞 낱말도 이름이다.
+        m, names, titled = runs[i]
+        ok = bool(names) and bool(
+            _signal(line, m.end(), titled) or (ok and _linked(line, m, runs[i + 1][0]))
+            or (eol and first[i] and EOL.match(line, m.end(), end))
+        )
+        if ok:
+            found |= names
+    return found
+
+
+def _variants(word):
+    """(낱말과, 끝에 붙여 쓴 직함·조사를 하나씩 뗀 것 가운데 이름 같은 것들, 직함을 뗐는지)."""
+    names, titled = set(), False
+    while len(word) >= 2:
+        if _name_like(word):
+            names.add(word)
+        m = STRIP.search(word)
+        if not m:
+            break
+        titled |= m[0] in TITLE_SET
+        word = word[:m.start()]
+    return names, titled
+
+
+def _signal(line, end, titled):
+    """낱말 뒤에 직함이나 연락처(전화·메일, 괄호 안 포함)가 오는가. 숫자는 전화 모양일 때만 친다(문의: 본관 3층)."""
+    lead = AFTER_TITLE.match(line, end)
+    if titled or lead[0].strip():
+        return True
+    pos = lead.end() + line.startswith("(", lead.end())
+    return bool(CONTACT_WORD.match(line, pos) or PHONE.match(line, pos) or EMAIL.match(line, pos))
+
+
+def _linked(line, a, b):
+    link = LINK.match(line, a.end())
+    return link is not None and link.end() == b.start()
+
+
+def _skip(word):
+    return len(word) < 2 or word in ORG_WORDS or word.startswith(LONG_TITLES) or word.endswith(NAME_ENDS)
+
+
+def _name_like(word):
+    return (
+        re.fullmatch("[가-힣]{2,4}", word) is not None and word not in NOT_NAMES and not _skip(word)
+        and not word.endswith((*TITLE_SET, *ENDINGS))
+    )
+
+
+def _name_re(names):
+    """이름 정규식. 두 글자 이름은 뒤에 한글이 오면 직함·조사일 때만 맞는다(이수증, 모집 정원을 깨지 않는다)."""
+    names = {n for n in names if len(n) >= 2 and n not in NOT_NAMES}
+    if not names:
+        return None
+    parts = [re.escape(n) for n in sorted((n for n in names if len(n) > 2), key=len, reverse=True)]
+    if short := sorted(n for n in names if len(n) == 2):
+        parts.append(rf"(?:{'|'.join(map(re.escape, short))})(?:(?![가-힣])|(?=(?:{TITLES}|{PARTICLES})))")
+    return re.compile("|".join(parts))
+
+
+def _url_hit(url, rx):
+    """주소에 개인정보가 있는가. %xx를 바뀌지 않을 때까지 푼다(원문 링크에 %40, 두 번 바꾼 %2540이 있다).
+
+    5번 풀어도 아직 바뀌면 걸린 것으로 본다. 옛 한국어 사이트의 EUC-KR %xx도 푼다. 브라우저처럼 줄바꿈·탭은 뗀다.
     """
     for encoding in ("utf-8", "cp949"):
         text = url
@@ -131,6 +256,8 @@ def _url_hit(url, rx):
             text, before = unquote(text, encoding=encoding), text
             if text == before:
                 break
+        else:
+            return True
         plain = _plain(text)[0].replace("\n", "")
         if URL_PHONE.search(plain) or EMAIL.search(plain) or (rx and rx.search(plain)):
             return True
@@ -167,40 +294,42 @@ def _hidden(c):
     )
 
 
-def _name_like(word):
-    return re.fullmatch("[가-힣]{2,4}", word) and word not in NOT_NAMES and not word.endswith(NOT_NAME_ENDS)
+def _names(data_dir):
+    """(가리기에 쓸 이름 집합, 새로 더한 이름 수). state/names.txt에 boards.yaml 모든 게시판 원본 머리 칸의 이름을 더해 쓴다.
 
-
-def _name_re(names):
-    return re.compile("|".join(map(re.escape, sorted(names, key=len, reverse=True)))) if names else None
-
-
-def _names(boards, data_dir):
-    """state/names.txt의 이름에 boards 원본 머리 칸의 이름을 더해 쓰고, 가리기에 쓸 이름(두 글자 이상) 집합을 돌려준다.
-
-    시험 데이터를 가공할 때(작업 목록 P7)는 test-raw/의 머리 칸에서도 모은다. 이름 목록을 읽지 못하면(사람이 다른
-    인코딩으로 저장 등) 오류를 내서 이름을 덜 가린 채 쓰지 않게 한다. 쓰다 끊겨도 목록이 비지 않게 바꿔 끼운다.
+    이번 실행의 --boards 밖 게시판의 이름도 다른 글을 가린다. 사람이 넣은 줄도 남긴다. 시험 데이터 가공(test-raw/)의
+    머리 칸 이름은 작업 목록 P7에서 더한다. UTF-8로 읽지 못하면 이름을 덜 가린 채 쓰지 않게 멈춘다.
+    쓰다 끊겨도 목록이 비지 않게 바꿔 끼운다.
     """
     path = data_dir / "state" / NAMES_FILE
     try:
-        names = set(path.read_text(encoding="utf-8-sig").splitlines())  # 메모장이 붙이는 BOM도 읽는다
+        kept = {n.strip() for n in path.read_text(encoding="utf-8-sig").splitlines()} - {""}  # 메모장 BOM도 읽는다
     except FileNotFoundError:
-        names = set()
-    for board in boards:
+        kept = set()
+    except UnicodeDecodeError:
+        raise StopCrawl(f"state/{NAMES_FILE}를 읽지 못해 가공을 멈췄다. 메모장에서 인코딩을 UTF-8로 다시 저장한다") from None
+    found = set()
+    for board in load_boards():
         if board["engine"] not in WRITERS:
             continue
-        css, starts = WRITERS[board["engine"]]
+        css, label = WRITERS[board["engine"]]
         for page in sorted((data_dir / "raw" / board["key"]).glob("*/detail.html")):
             try:
                 tags = BeautifulSoup(page.read_bytes(), "html.parser").select(css)
             except OSError:  # 읽기(process)가 읽지 못한 원본으로 알린다.
                 continue
-            for text in (clean(t.get_text()) for t in tags):
-                if text.startswith(starts):
-                    names.update(w for w in re.findall("[가-힣]+", _plain(text)[0]) if _name_like(w))
-    names = {n.strip() for n in names} - {""}
+            for text in (_plain(clean(t.get_text()))[0] for t in tags):
+                if label is None and _name_like(text):
+                    found.add(text)
+                elif label and text.startswith(label):
+                    found.update(w for w in RUN.findall(text, len(label)) if 2 <= len(w) <= 4 and w not in NOT_NAMES)
+    _swap_in(path, "".join(f"{n}\n" for n in sorted(kept | found)))
+    return {p for p in (_plain(n)[0] for n in kept | found) if len(p) >= 2}, len(found - kept)  # 한 글자는 모든 글을 지운다.
+
+
+def _swap_in(path, text):
+    """임시 파일에 쓴 뒤 바꿔 끼운다. 쓰다 끊겨도 반쯤 쓴 파일이 남지 않는다."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(NAMES_FILE + ".tmp")
-    tmp.write_text("".join(f"{n}\n" for n in sorted(names)), encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
-    return {p for p in (_plain(n)[0] for n in names) if len(p) >= 2}  # 한 글자는 모든 글을 지운다.

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -12,10 +13,10 @@ from bs4 import BeautifulSoup
 
 from konnect.crawler import run
 from konnect.crawler.boards import load_boards
-from konnect.crawler.collect import _folder
+from konnect.crawler.collect import ENGINES, _folder
 from konnect.crawler.engines.syworks import _lines
 from konnect.crawler.fetch import KST, StopCrawl
-from konnect.crawler.mask import mask_post, mask_text, url_ok, write_processed
+from konnect.crawler.mask import WRITERS, mask_post, mask_text, url_ok, write_processed
 from konnect.crawler.process import process
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -66,9 +67,8 @@ def written(data, key, no):
 
 def mask_all(data, *keys):
     """원본을 읽어 가린 결과를 processed/에 쓴다."""
-    boards = [BOARDS[k] for k in keys]
-    _, posts = process(boards, data, START)
-    write_processed(boards, data, posts)
+    _, posts = process([BOARDS[k] for k in keys], data, START)
+    write_processed(data, posts)
     return posts
 
 
@@ -82,9 +82,12 @@ def test_no_fake_value_is_left_in_any_fixture_page(path):
     masked = mask_text(text, {"홍길동"})
 
     assert [fake for fake in FAKES if fake in masked] == []
+    assert re.findall(r".{0,20}(?<![0-9])0000(?![0-9]).{0,20}", masked) == []  # 가짜 내선 번호(fixtures README)
 
 
 @pytest.mark.parametrize("phone", [
+    "02-000-0000(교내), 0000(국가), 0000(근로)", "내선: 1234", "(내선:1234)", "내선번호 1234", "☎:1234",
+    "02)3456-7890", "031)000-0000", "02·000·0000", "02\u318d000\u318d0000",
     "02-000-0000", "010-0000-0000", "031-000-0000", "02.000.0000", "02. 000. 0000", "02 000 0000",
     "020000000", "0200000000", "01000000000", "(02)000-0000", "+82-2-000-0000", "+82 10 0000 0000", "910-0000",
     "02-000-0000~3, 0000", "02-000-0000~3", "02-000-0000, 0000", "내선 0000", "☎ 0000",
@@ -102,6 +105,23 @@ def test_phone_shapes_are_masked(phone):
 def test_extensions_keep_their_labels():
     assert mask_text("TEL 02-000-0000, 0000 (입학)", set()) == "TEL [전화] (입학)"
     assert mask_text("TEL. 02-000-0000~7,9", set()) == "TEL. [전화],9"  # 마지막 한 자리는 개인정보가 아니라 둔다
+    assert mask_text("☎ 02-000-0000(교내), 0000(국가), 0000(근로)", set()) == "☎ [전화](교내), [전화](국가), [전화](근로)"
+    # gds 상세(detail-G-gds-4317.html)처럼 전화 없이 이어지는 줄의 내선
+    assert mask_text("0000 (논문) / 0000 (수업)", set()) == "[전화] (논문) / [전화] (수업)"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("문의: 02-000-0000, 2026년 10월 5일까지", "문의: [전화], 2026년 10월 5일까지"),
+    ("문의: 02-000-0000, 2026.10.05.까지 제출", "문의: [전화], 2026.10.05.까지 제출"),
+    ("담당: 김가명 (02-000-0000) 2026년 10월 5일까지", "담당: [이름] ([전화]) 2026년 10월 5일까지"),
+    ("문의: 본관 3층", "문의: 본관 3층"),
+    ("문의: 교학팀 (평일 09:00~18:00)", "문의: 교학팀 (평일 09:00~18:00)"),
+    ("2026(예정) 접수", "2026(예정) 접수"),
+    ("5. 문의: 학생지원팀 장학담당 (02-000-0000, user@example.com)", "5. 문의: 학생지원팀 장학담당 ([전화], [이메일])"),
+])
+def test_dates_and_places_near_contacts_stay(text, expected):
+    # 내선 규칙이 연도를 먹거나, 숫자에 붙은 낱말(일까지)·장소(본관)·시간(평일)을 이름으로 보면 마감 날짜가 깨진다.
+    assert mask_text(text, set()) == expected
 
 
 @pytest.mark.parametrize("mail", [
@@ -139,6 +159,24 @@ def test_listed_names_are_masked_through_hidden_characters(name):
     ("문의처 : 교학팀 김가명 주무관 / 02-000-0000", "문의처 : 교학팀 [이름] 주무관 / [전화]"),
     ("문의 김\u200b가명(☎ 0000)", "문의 [이름]([전화])"),
     ("담당 교수: 김가명", "담당 교수: [이름]"),
+    ("기타 문의사항은 학생지원팀 김가명 선생님(02-000-0000)께", "기타 문의사항은 학생지원팀 [이름] 선생님([전화])께"),
+    ("담당자는 김가명", "담당자는 [이름]"),
+    ("문의하실 곳: 김가명", "문의하실 곳: [이름]"),
+    ("담당직원: 김가명", "담당직원: [이름]"),
+    ("문의: 김가명조교(02-000-0000)", "문의: [이름]조교([전화])"),
+    ("문의: 김가명선생님", "문의: [이름]선생님"),
+    ("담당 김가명 선생님께 문의", "담당 [이름] 선생님께 문의"),
+    ("담당: 김가명, 이가명", "담당: [이름], [이름]"),
+    ("문의: 김가명 선생님 / 이가명 선생님", "문의: [이름] 선생님 / [이름] 선생님"),
+    ("담당자 김가명", "담당자 [이름]"),
+    ("문의 김가명", "문의 [이름]"),
+    ("※ 학생지원팀 김가명 ☎ 02-000-0000", "※ 학생지원팀 [이름] ☎ [전화]"),
+    ("글쓴이: 김가명", "글쓴이: [이름]"),
+    ("등록자 김가명", "등록자 [이름]"),
+    ("게시자: 김가명", "게시자: [이름]"),
+    ("문의\n김가명 선생님", "문의\n[이름] 선생님"),  # <p>문의</p><p>김가명 선생님</p>
+    ("담당: 김은실 (02-000-0000)", "담당: [이름] ([전화])"),  # '실'로 끝나도 이름이다
+    ("담당: 김가명 문의: 이가명", "담당: [이름] 문의: [이름]"),  # 다음 칸(문의:) 앞은 줄 끝처럼 본다
 ])
 def test_names_on_contact_lines_are_masked_without_the_name_list(line, expected):
     # 머리 칸의 이름이 모두 홍길동인 fixtures만으로 시험하면 이름 목록만으로 통과한다. 목록에 없는 이름으로 본다.
@@ -152,6 +190,26 @@ def test_names_on_contact_lines_are_masked_without_the_name_list(line, expected)
 ])
 def test_contact_lines_without_names_stay(line):
     assert mask_text(line, set()) == line
+
+
+@pytest.mark.parametrize("text, expected", [  # fixtures 페이지 글에서 이름으로 잘못 찾던 낱말
+    ("※ 작성한 한글파일은 Email(user@example.com)로 별도 전송바람.", "※ 작성한 한글파일은 Email([이메일])로 별도 전송바람."),
+    ("신청서(첨부 엑셀파일)을 작성하여 user@example.com 로 제출", "신청서(첨부 엑셀파일)을 작성하여 [이메일] 로 제출"),
+    ("담당자 내선번호 02-000-0000", "담당자 내선번호 [전화]"),
+    ("번호 제목 글쓴이\n작성일 조회", "번호 제목 글쓴이\n작성일 조회"),
+    ("글쓴이\n날짜", "글쓴이\n날짜"),
+])
+def test_words_next_to_contacts_in_fixture_pages_stay(text, expected):
+    assert mask_text(text, set()) == expected
+
+
+@pytest.mark.parametrize("line", ["담당 김 " * 20000, "담당: 가나, " * 20000, "문의\n" * 20000, "가나 02-000-0000 " * 10000],
+                         ids=["keywords", "linked", "keyword-lines", "phones"])
+def test_huge_contact_lines_take_linear_time(line):
+    # 가공은 실행마다 모든 원본을 다시 읽는다. 키워드가 수만 개인 줄 하나가 실행을 멈추면 안 된다.
+    began = time.perf_counter()
+    mask_text(line, set())
+    assert time.perf_counter() - began < 4  # 이 PC에서 1초 안팎이다. 느린 CI에서도 넘지 않게 여유를 둔다.
 
 
 def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
@@ -176,10 +234,65 @@ def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
     assert masked["files"] == [
         {"name": "신청서_[이름].hwp", "url": "https://x.example/a.hwp"}, {"name": "안내.pdf", "url": None},
     ]
-    assert masked["images"] == ["https://x.example/a.png"] and masked["links"] == ["https://forms.gle/abc"]
+    # 이미지·링크도 자리를 남긴다. 통째로 빼면 정보 위치(P3)가 "이미지만"·"링크만"을 잘못 정한다.
+    assert masked["images"] == ["https://x.example/a.png", None] and masked["links"] == ["https://forms.gle/abc", None]
     assert post["title"] == "김가명 교수 특강 (02-000-0000)"  # 읽기 결과는 고치지 않는다
     mirror = {"key": "software-notice", "folder": "1002", "no": "1002", "mirror_of": "12453"}
     assert mask_post(mirror, {"김가명"}) == mirror
+
+
+def post_of(title="제목", body="본문", files=(), images=()):
+    return {"key": "software-notice", "folder": "1001", "no": "1001", "posted": date(2026, 10, 2), "dept": None,
+            "label": None, "title": title, "body": body, "url": CMS.format(1001),
+            "files": [{"name": n, "url": "https://x.example/a.hwp"} for n in files], "images": list(images), "links": []}
+
+
+def test_names_found_on_contact_lines_are_masked_in_every_field():
+    # 이름 목록이 비어 있어도 "담당·문의" 줄에서 찾은 이름은 그 글의 제목·본문·첨부명·주소에서 모두 가린다.
+    post = post_of(title="김가명 교수 특강 안내", body="담당: 김가명 (02-000-0000)\n서류는 김가명 선생님께 제출",
+                   files=["신청서_김가명.hwp"], images=["https://x.example/%EA%B9%80%EA%B0%80%EB%AA%85.png"])
+
+    masked = mask_post(post, set())
+
+    assert masked["title"] == "[이름] 교수 특강 안내"
+    assert masked["body"] == "담당: [이름] ([전화])\n서류는 [이름] 선생님께 제출"
+    assert [f["name"] for f in masked["files"]] == ["신청서_[이름].hwp"] and masked["images"] == [None]
+
+
+def test_attachment_addresses_with_names_in_file_names_keep_only_the_masked_name():
+    # board-v2 첨부 주소는 경로에 %xx로 바꾼 파일명이 있다(wfile). 파일명 속 실명·메일·전화도 링크처럼 검사한다.
+    wfile = "https://wfile.kookmin.ac.kr/files-v2/{}?id=6d856be0212345678abcdef012345678"
+    post = post_of()
+    post["files"] = [
+        {"name": "홍길동_추천서.hwp", "url": wfile.format("%ED%99%8D%EA%B8%B8%EB%8F%99_%EC%B6%94%EC%B2%9C%EC%84%9C.hwp")},
+        {"name": "제출처.pdf", "url": wfile.format("user@example.com_02-000-0000.pdf")},
+        {"name": "안내.pdf", "url": wfile.format("%EC%95%88%EB%82%B4.pdf")},
+    ]
+
+    masked = mask_post(post, {"홍길동"})
+
+    assert masked["files"] == [
+        {"name": "[이름]_추천서.hwp", "url": None}, {"name": "제출처.pdf", "url": None},
+        {"name": "안내.pdf", "url": wfile.format("%EC%95%88%EB%82%B4.pdf")},
+    ]
+
+
+@pytest.mark.parametrize("title", ["담당자 변경 안내", "장학 문의 안내", "문의 신청 마감", "담당자 교육 일정"])
+def test_titles_keep_words_after_keywords_without_a_colon(title):
+    # 쌍점 없이 키워드 뒤 줄 끝 낱말을 이름으로 보는 것은 본문(표 줄)에서만 한다.
+    assert mask_post(post_of(title=title), set())["title"] == title
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("이수증 발급 안내", "이수증 발급 안내"),
+    ("모집 정원을 넘으면 추첨", "모집 정원을 넘으면 추첨"),
+    ("이수 선생님께 제출", "[이름] 선생님께 제출"),
+    ("정원님 확인", "[이름]님 확인"),
+    ("정원이 제출", "[이름]이 제출"),
+    ("이수(02-000-0000)", "[이름]([전화])"),
+])
+def test_two_letter_names_mask_only_before_particles_or_titles(text, expected):
+    assert mask_text(text, {"이수", "정원"}) == expected
 
 
 @pytest.mark.parametrize("url", [
@@ -194,6 +307,7 @@ def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
     "https://x.example/%EC%95%88%EB%82%B4_%ED%99%8D%EA%B8%B8%EB%8F%99.png", "https://x.example/홍길동.png",
     "https://x.example/%25ED%2599%258D%25EA%25B8%25B8%25EB%258F%2599.png", "https://x.example/홍%E2%80%8B길동.png",
     "https://x.example/홍%E3%85%A4길동.png", "https://x.example/%C8%AB%B1%E6%B5%BF.png",  # U+3164, EUC-KR
+    "https://x.example/a%25252525252541",  # 5번 풀어도 아직 바뀐다
 ])
 def test_addresses_with_personal_data_are_refused(url):
     assert not url_ok(url, {"홍길동"})
@@ -249,6 +363,56 @@ def test_header_names_are_collected_into_state_only_and_mask_other_posts(tmp_pat
     assert [p.name for p in tmp_path.rglob("names.txt")] == ["names.txt"]
 
 
+def test_writer_cells_that_are_not_one_name_are_not_collected(tmp_path):
+    # cms 작성자 칸에는 부서명·기관명이 섞여 있다. 칸 글 전체가 이름 같은 한 낱말일 때만 받는다.
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state/names.txt").write_text("학생\n", encoding="utf-8")  # 예전에 들어간 이름 아닌 낱말도 쓰지 않는다
+    for no, writer in enumerate(["대학원", "학생", "교학팀", "관리자", "학생회", "소프트웨어학부 행정실", "홍길동 교수"], 1001):
+        raw(tmp_path, "software-notice", str(no), CMS.format(no), cms_page(writer=writer))
+    raw(tmp_path, "software-notice", "1010", CMS.format(1010), cms_page(body="<p>대학원 입학 설명회 (재학생 대상)</p>"))
+
+    mask_all(tmp_path, "software-notice")
+
+    assert written(tmp_path, "software-notice", "1010")["body"] == "대학원 입학 설명회 (재학생 대상)"
+    names = (tmp_path / "state/names.txt").read_text(encoding="utf-8").split()
+    assert sorted(names) == ["학생", "홍길동"]  # 홍길동은 1010 글의 작성자 칸(한 낱말)
+
+
+def test_manager_cells_keep_names_ending_like_departments(tmp_path):
+    # 본교 담당자 칸에는 사람 이름만 들어간다. 부서 끝 글자(실 등)로 거르지 않는다.
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(manager="김은실", body="<p>발표: 김은실</p>"))
+
+    mask_all(tmp_path, "www-notice-11")
+
+    assert written(tmp_path, "www-notice-11", "1001")["body"] == "발표: [이름]"
+
+
+def test_every_engine_with_a_detail_reader_has_writer_cells():
+    # board-v2 상세 읽기가 들어오면 이 시험이 깨져 작성자 칸을 더하게 한다.
+    assert {n for n, m in ENGINES.items() if hasattr(m, "parse_detail")} <= set(WRITERS)
+
+
+def test_names_are_collected_from_every_board_in_raw(tmp_path):
+    # 이번 실행의 --boards 밖 게시판(cms) 작성자 칸의 이름도 본교 글을 가린다.
+    raw(tmp_path, "software-notice", "1001", CMS.format(1001), cms_page(writer="김가명"))
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(body="<p>발표: 김가명</p>"))
+
+    mask_all(tmp_path, "www-notice-11")
+
+    assert written(tmp_path, "www-notice-11", "1001")["body"] == "발표: [이름]"
+
+
+def test_processed_files_are_swapped_in_from_a_temporary_file(tmp_path, monkeypatch):
+    # 쓰다 끊겨도 반쯤 쓴 가공 결과가 남지 않게 임시 파일에 쓴 뒤 바꿔 끼운다.
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page())
+    swapped, replace = [], Path.replace
+    monkeypatch.setattr(Path, "replace", lambda self, target: swapped.append(Path(target).name) or replace(self, target))
+
+    mask_all(tmp_path, "www-notice-11")
+
+    assert "1001.json" in swapped and list((tmp_path / "processed").rglob("*.tmp")) == []
+
+
 def test_tag_split_mail_in_a_body_is_masked(tmp_path):
     body = "<p>접수: <strong>user</strong><strong>@example.co</strong><strong>m</strong></p>"
     raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(body=body))
@@ -278,7 +442,7 @@ def test_processed_is_not_written_in_a_repository_or_onedrive(tmp_path, inside):
     _, posts = process(boards, data, START)
 
     with pytest.raises(StopCrawl):
-        write_processed(boards, data, posts)
+        write_processed(data, posts)
 
     assert not (data / "processed").exists() and not (data / "state" / "names.txt").exists()
 
@@ -298,3 +462,19 @@ def test_run_process_writes_masked_posts_and_logs_no_names(tmp_path, monkeypatch
     out = capsys.readouterr().out
     assert all(fake not in log and fake not in out for fake in FAKES)
     assert os.path.exists(tmp_path / "state/names.txt")
+    assert json.loads(log)["names_added"] == 1  # 머리 칸의 홍길동. 이름은 쓰지 않고 수만 남긴다.
+
+
+def test_run_process_stops_when_the_name_list_is_not_utf8(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("KONNECT_DATA_DIR", str(tmp_path))
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state/start-date.txt").write_text("2026-08-17\n", encoding="utf-8")
+    (tmp_path / "state/names.txt").write_text("김가명\n", encoding="cp949")  # 메모장의 ANSI 저장
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page())
+
+    code = run.main(["--step", "process", "--boards", "www-notice-11"],
+                    now=lambda: datetime(2026, 10, 17, 22, 0, tzinfo=KST))
+
+    log = json.loads(next((tmp_path / "logs").glob("*.json")).read_text(encoding="utf-8"))
+    assert code == 1 and log["status"] == "stopped" and "UTF-8로 다시 저장" in log["reason"]
+    assert not (tmp_path / "processed").exists()
