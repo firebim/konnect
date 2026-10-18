@@ -54,7 +54,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 ## 바닥
 
-### [ ] S1. FastAPI 뼈대와 DB 연결 (base 2단계 5절)
+### [x] S1. FastAPI 뼈대와 DB 연결 (base 2단계 5절)
 
 `backend/konnect/api/main.py`에 FastAPI 앱을 만들고 DB 연결과 `/api/health`를 둔다(STR-031의 빈 뼈대). 모든 API 경로는 `/api`로 시작한다.
 
@@ -137,6 +137,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `sessions`는 `token_hash`(기본 키), `user_id`, `max_expires_at`뿐이다(4-4절).
   - `login_codes`는 `email_key`가 기본 키이고 이메일 칸이 없다(4-1절).
   - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+  - 시각 칸은 DB `now()` 기본값이 아니라 `clock.now()`로 넣는다(가짜 시계, S1).
 - 파일: `konnect/core/tables/account.py`, `migrations/versions/…`, `tests/test_tables_account.py`
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보를 담는 테이블
@@ -180,7 +181,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - ① 팀 알림 메일 함수: 제목과 본문을 받아 팀 Gmail이 `TEAM_GMAIL`로 한 통 보낸다. 사본 지우기 실패(②), 운영 일 실패(S30), 파기 요청(S33)이 쓴다.
   - ① `.env.example`에 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`.
   - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
-  - ② `mail_cleanup` 표시: 지우기 전에 적고 성공하면 지운다. 0통을 찾았으면 성공으로 보지 않는다. 표시가 남아 있으면 다음에 오는 API 요청 때 다시 해 본다(10분에 한 번까지). 다시 해 보기는 이용자 요청의 거래와 따로 확정한다(AI가 정함: 요청이 되돌려져도 표시와 시도 시각이 남게). 처음 실패했을 때 팀 Gmail로 "[Konnect] 인증번호 메일 사본 지우기 실패"를 한 번 보낸다. 보낸 지 1일이 지나도 0통이면 표시를 지우고 서버 기록에 남긴다.
+  - ② `mail_cleanup` 표시: 지우기 전에 적고 성공하면 지운다. 0통을 찾았으면 성공으로 보지 않는다. 표시가 남아 있으면 다음에 오는 API 요청 때 다시 해 본다(10분에 한 번까지). 다시 해 보기는 이용자 요청의 거래와 따로 확정한다(AI가 정함: 요청이 되돌려져도 표시와 시도 시각이 남게). 처음 실패했을 때 팀 Gmail로 "[Konnect] 인증번호 메일 사본 지우기 실패"를 한 번 보낸다. 보낸 지 1일이 지나도 0통이면 표시를 지우고 서버 기록에 남긴다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게, S1).
   - ② 시험(10절): IMAP 지우기가 실패하면 표시가 남고 알림 메일이 한 번 가며, 다음 요청 때 다시 지운다.
 - 파일: `konnect/account/mail.py`, `tests/test_account_mail.py`, `.env.example`, ②는 요청마다 부르는 곳(`api/main.py`)
 - 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
@@ -473,7 +474,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 - 완료 기준(시험, 10절):
   - `GET /api/me`와 `/api/auth/*` 요청 때 `ops_queue` 줄을 처리하고 그 줄을 지운다. 실패하면 줄을 남기고 `error`를 적고 팀 Gmail로 알린다(S8 ①의 알림 함수).
-  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다.
+  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게, S1).
   - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
   - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업이 이 시험에 더한다.
 - 10/25 할 일(개발 담당, 2-2절): SQL 편집기에서 줄을 넣고 처리됐는지 본다. `SIGNUP_TEST_EMAILS`를 비운다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.

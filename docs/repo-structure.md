@@ -109,7 +109,8 @@ backend/
 │  ├─ core/                 ← 공통: 설정, DB 연결, 테이블 모델
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
-│  │  └─ routers/           ← notices.py, reviews.py, alumni.py, auth.py
+│  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
+│  │  └─ routers/           ← health.py, notices.py, reviews.py, alumni.py, auth.py
 │  ├─ crawler/
 │  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
