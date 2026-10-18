@@ -37,7 +37,7 @@
 |---|---|---|
 | 10/20 | (제안) 빈 뼈대(React 화면 1개, FastAPI `/api/health`, DB 값 하나 읽기)를 만든다(STR-031). 백엔드에 FastAPI·uvicorn·SQLAlchemy·Alembic, 프론트에 Vite 프로젝트와 Vitest(프론트 작업 목록 F1에서 넣고, 같은 PR에서 `ci.yml`에 `frontend` 일을, AGENTS.md '테스트 먼저' 줄에 프론트 명령 `npx vitest run <시험 파일>`을 더하고 `docs/repo-structure.md`의 frontend 구조를 고친다. DEC-1042), CI에 프론트 작업과 마이그레이션 검사(5-5절) | 개발 PC에서 `npm run dev`로 연 화면이 `/api/health`의 `{"status": "ok", "db": 1}`을 보인다. PR의 CI(백엔드·프론트·gitleaks)가 통과한다 |
 | 10/21 | (제안) Supabase 프로젝트(서울)와 Vercel 프로젝트(`icn1`)를 만들고 빈 뼈대를 Vercel에 올린다(3-3절). 교수님께 설치 부탁 목록(3-4절)을 보낸다(DEC-298) | 휴대폰 LTE로 Vercel 주소가 열리고 화면이 Supabase에서 읽은 1을 보인다. `/api/health` 응답 머리 `x-vercel-id`에 `icn1`이 있다 |
-| 10/23 | (제안) 공지 테이블(collect 8절)의 마이그레이션. 개발자(firebim)가 늦어도 이날까지 만든다(참고 문서 collect-process P9, programs 2절). account·programs 테이블도 같은 때다(account 2절, programs 2절) | 개발 DB, CI, Supabase에서 `alembic upgrade head`가 되고 `alembic check`가 차이 없음으로 끝난다 |
+| 10/22~10/23 | (제안) 공지 테이블(collect 8절)의 마이그레이션은 10/22까지 만든다(collect 1절, 참고 문서 `server.md` S4, 결정 기록 `2026-10-18-judge-and-load-before-qa.md`). account·programs 테이블은 10/23이다(account 2절, programs 2절) | 개발 DB, CI, Supabase에서 `alembic upgrade head`가 되고 `alembic check`가 차이 없음으로 끝난다 |
 | 10/25 | (제안) 2-1절의 할 일. community·notify 테이블까지 11/6까지 쓸 테이블을 모두 Supabase에 만든다(6-4절) | 2-1절 목록을 모두 확인했다. Supabase에 6-4절 표의 테이블이 모두 있다 |
 | 10/26 0시 | 실제 가입 열기(PLAN-899, account). 10/26에 제출하는 주소는 Vercel 주소다(DEC-282) | Vercel 주소로 가입된다 |
 | 10/27 | 2-2절의 할 일과 시연 | 2-2절 목록을 모두 확인했다 |
@@ -168,7 +168,7 @@
 - 옮기는 방법과 옮긴 뒤 Supabase 데이터를 언제 지울지는 10/28 이사 작업 때 정한다고 했다(DEC-276). 같은 날(10/17) main에 들어간 기획 문서가 이것을 정했으므로(같은 날이면 기획 문서 먼저) DEC-276의 미룸보다 그쪽을 따른다: 팀원 PC를 거치지 않고 서버끼리 옮기고(INT-070, DEC-252), 옮긴 것을 확인한 뒤 7일 안에 Supabase의 이용자 정보를 지운다(INT-033, PLAN-444, DEC-158).
 - 이사의 데이터 옮기기도 개발 담당이 한다. DB에 직접 접속하므로 허용한 IP(학교 안 서버)에서 한 번만 하고 접속 대장에 남긴다. 끝나면 그 접속용 비밀번호를 바꾼다(DEC-971, INT-087, INT-088).
 - (제안) 순서. 사용자가 적은 밤에 한다.
-  1. 서버 세우기와 미리 확인: 2-2절 목록이 모두 끝났다. 10/28부터 교수님 서버에 빈 뼈대(그때의 `main`)를 배포하고 휴대폰 LTE로 `https://kitri.kookmin.ac.kr/konnect/`가 열리는지 확인한다(STR-032, DEC-297). Supabase를 멈추기(2번) 전에 해 두어 서비스가 멈추는 시간을 줄인다. `db-roles.sql`로 DB 계정을 만들었다. 서버 `.env`에 Vercel과 같은 값의 `EMAIL_HASH_KEY`(account 2절)와 VAPID 키 셋(notify 9절, 바꾸면 모든 구독이 끊긴다), `NOTIFY_JOBS=true`(notify 9절)가 있다.
+  1. 서버 세우기와 미리 확인: 2-2절 목록이 모두 끝났다. 10/28부터 교수님 서버에 빈 뼈대(그때의 `main`)를 배포하고 휴대폰 LTE로 `https://kitri.kookmin.ac.kr/konnect/`가 열리는지 확인한다(STR-032, DEC-297). Supabase를 멈추기(2번) 전에 해 두어 서비스가 멈추는 시간을 줄인다. `db-roles.sql`로 DB 계정을 만들었다. 이사 뒤에는 해지·이의 결과·학과 고치기를 `ops_queue`가 아니라 운영 명령으로 하므로(account 2절, 5-1절) 그 운영 명령(참고 문서 `server.md` S34 ①)이 `main`에 머지되어 있다. 서버 `.env`에 Vercel과 같은 값의 `EMAIL_HASH_KEY`(account 2절)와 VAPID 키 셋(notify 9절, 바꾸면 모든 구독이 끊긴다), `NOTIFY_JOBS=true`(notify 9절)가 있다.
   2. 멈추기: Supabase에서 서비스 DB 계정의 새 접속을 막고(`ALTER ROLE konnect_app NOLOGIN`) 열려 있는 그 계정의 연결을 끊는다(`pg_terminate_backend`). 그동안 Vercel의 API는 500을 내고 화면은 공통 토스트 "연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요"를 보인다(6-1절). 옮기는 동안 새로 쓰이는 데이터가 없다.
   3. 옮기기: 교수님 서버에서 `pg_dump`(17)로 Supabase 직접 연결 주소의 `public` 스키마를 소유자·권한 없이(`--no-owner --no-privileges`) 받아 `pg_restore`로 서버 DB의 소유 계정으로 넣는다. 권한은 `db-roles.sql`의 기본 권한으로 붙는다(6-4절). 다른 PC를 거치지 않는다(INT-070). 옮기는 동안만 Supabase의 네트워크 제한을 학교 서버 IP 하나로 켠다(무료 요금제에서 되는지 이사 전에 확인, INT-088과 함께). 접속 대장에 한 줄 남긴다(INT-087).
   4. 확인: 표마다 두 DB의 줄 수가 같고 `alembic current`가 마지막 판이다. 시험 계정으로 교수님 서버 주소에서 로그인해 홈·마이페이지가 열린다. `notices.id`를 비롯한 모든 번호가 그대로라 옮겨 온 이용자 데이터가 가리키는 공지가 깨지지 않는다(collect 8-1절). 확인한 뒤 서버 DB의 `push_subs`를 비운다. 휴대폰 알림 구독은 주소(사이트)마다 따로라 Vercel 주소의 구독을 쓸 수 없다(notify 5-4절).
@@ -278,10 +278,10 @@
 - 프론트 구조(STR-006, `docs/repo-structure.md` 지금 판): `README.md`(실행·빌드·시험·서버 연결 방법), `.nvmrc`(Node 메이저 26), `package.json`(명령, 6-3절의 `gen:api`)·`package-lock.json`, `vite.config.ts`(하위 경로 `base`는 환경변수 `VITE_BASE`, 개발 서버의 `api/` 넘기기, 시험 환경), `tsconfig.json`(`src`는 `tsconfig.app.json`, `vite.config.ts`는 `tsconfig.node.json`), `index.html`(화면 틀), `.env.example`(`VITE_USE_MOCKS`. 내 PC의 값은 `.env.local`, STR-041), `public/web.config`(IIS: 모르는 주소는 `index.html`로), `src/main.tsx`(시작점), `App.tsx`(주소별 화면 연결, `basename` = 하위 경로), 시험은 시험할 파일 옆의 `<이름>.test.ts(x)`(예: `App.test.tsx`, STR-042), `api/types.ts`(주고받는 데이터 형태, 백엔드가 생기면 자동 생성)·`client.ts`(서버 호출 모음), `mocks/`(`index.ts`와 account의 `profile`·`profile-alumni`·`signup`·`departments`, programs의 `notices`·`notices-locked`·`program`·`program-alumni`·`judge`·`gain`·`plans`·`pick` `.json`, STR-044), `features/<모듈>/`, `components/`(여러 모듈이 같이 쓰는 부품: 창, Toast, Loading 등), `lib/date.ts`(날짜를 '3월 9일(월)' 형식으로 바꾸는 함수), `styles/`(시안에서 옮긴 CSS)다. 뼈대(Vite·Vitest 설정, `App.tsx`·`App.test.tsx`, CI `frontend` 일)는 PR #90으로 들어왔다.
 - 프론트 화면 코드는 `pages/`를 쓰지 않고 처음부터 `src/features/<모듈>/`(account, programs, community, notify, shell)에 둔다(DEC-506). 시안의 화면이 이미 10개를 넘어서다(STR-014). 여러 모듈이 같이 쓰는 프론트 부품은 `src/components/`에 둔다(DEC-507).
 - 프론트 시험은 Vitest로 하고, 화면은 Testing Library(`@testing-library/react`, `@testing-library/user-event`)와 `jsdom`으로 그려서 누른다(DEC-1038). 시험 도구는 이 넷과 `@testing-library/react`가 함께 요구하는 `@testing-library/dom`만 `npm install -D`로 넣는다(DEC-1039). 시험 도구를 더 넣을 때(예: 브라우저를 띄우는 시험)는 새 결정 기록을 쓴다(DEC-1047). 옛 명세 5절의 '프론트에 아직 시험 도구가 없다'는 이 결정 기록(`2026-10-18-frontend-vitest.md`)에 맞춰 고쳤다(DEC-1045).
-- hooks 규칙 검사 도구(`rules-of-hooks`, `exhaustive-deps`)를 넣는다(2026-10-18 사용자 결정, 참고 문서 프론트 작업 목록 F45). ESLint와 `eslint-plugin-react-hooks`, oxlint 가운데 어느 것인지는 F45의 결정 기록이 정하고, 그 기록은 아직 없다. `npm install -D`로 넣는다.
+- hooks 규칙 검사는 oxlint로 `react/rules-of-hooks`와 `react/exhaustive-deps` 두 규칙만 오류로 켠다(`.oxlintrc.json`, 결정 기록 `2026-10-18-frontend-hooks-lint.md`, PR #93). 규칙을 더 켤 때는 새 결정 기록을 쓴다.
 - (제안) 그 밖의 라이브러리: `react`, `react-dom`, `react-router`(shell), 개발용 `typescript`, `vite`, `@vitejs/plugin-react`, `openapi-typescript`(6-3절), 글꼴 `@fontsource/noto-sans-kr`(7-1절). 상태 관리·화면 부품·날짜 라이브러리는 넣지 않는다. `frontend`에서 `npm install`로 넣고 `package.json`·`package-lock.json`을 함께 커밋한다(AGT-014).
-- `package.json`의 명령: 지금 `dev`(`vite`), `build`(`tsc -b && vite build`, 자료형 검사를 함께 한다), `test`(`vitest run`)가 있다(PR #90). `lint`(위 검사 도구, F45)를 더한다. (제안) 백엔드가 생기면 `gen:api`(6-3절)를 더한다.
-- (제안) `src/api/client.ts`: 서버 호출은 모두 `api(방법, 경로, {body, query})` 하나를 거친다. 경로는 `/api` 뒤를 `/`로 시작해 쓰고, 주소는 `import.meta.env.BASE_URL` 뒤에 `api`와 경로를 붙인다. GET의 값은 `query`(객체)로 넘기고 `client.ts`가 `URLSearchParams`로 붙이며, 값이 `null`·`undefined`인 칸은 뺀다. 예: 교수님 서버에서 `api('GET', '/programs', {query: {tab: 'saved'}})`는 `/konnect/api/programs?tab=saved`다. 같은 출처라 로그인 쿠키가 그대로 가고, 본문은 JSON이며, 204는 빈 값(`null`)이다. `body`가 `Blob`·`File`·`FormData`면 JSON으로 바꾸지 않고 그대로 보내고 Content-Type은 직접 붙이지 않는다. 브라우저(`FormData`)나 파일 형식(`Blob`·`File`의 `type`)이 정한다(예: account 6-10절 사진 올리기 `api('PUT', '/me/photo', {body: 파일})`). 응답이 2xx가 아니면 `ApiError{status, code, detail}`을 던진다. `code`는 6-1절의 `detail.code`(없으면 빈 값), `detail`은 받은 `detail` 그대로(그 밖에 더 오는 칸, 422의 목록)다. 본문이 JSON이 아닌 500대는 `code`가 빈 값이다. 서버에 닿지 못하거나 15초 안에 답이 없으면 `status: 0`이다.
+- `package.json`의 명령: 지금 `dev`(`vite`), `build`(`tsc -b && vite build`, 자료형 검사를 함께 한다), `test`(`vitest run`)(PR #90), `lint`(`oxlint`, PR #93)가 있다. (제안) 백엔드가 생기면 `gen:api`(6-3절)를 더한다.
+- (제안) `src/api/client.ts`: 서버 호출은 모두 `api(방법, 경로, {body, query})` 하나를 거친다. 경로는 `/api` 뒤를 `/`로 시작해 쓰고, 주소는 `import.meta.env.BASE_URL` 뒤에 `api`와 경로를 붙인다. GET의 값은 `query`(객체)로 넘기고 `client.ts`가 `URLSearchParams`로 붙이며, 값이 `null`·`undefined`인 칸은 뺀다. 예: 교수님 서버에서 `api('GET', '/programs', {query: {tab: 'saved'}})`는 `/konnect/api/programs?tab=saved`다. 같은 출처라 로그인 쿠키가 그대로 가고, 본문은 JSON이며, 204는 빈 값(`null`)이다. `body`가 `Blob`·`File`·`FormData`면 JSON으로 바꾸지 않고 그대로 보내고 Content-Type은 직접 붙이지 않는다. 브라우저(`FormData`)나 파일 형식(`Blob`·`File`의 `type`)이 정한다(예: account 6-10절 사진 올리기 `api('PUT', '/me/photo', {body: 파일})`). 응답이 2xx가 아니면 `ApiError{status, code, detail}`을 던진다. `code`는 6-1절의 `detail.code`(없으면 빈 값), `detail`은 받은 `detail` 그대로(그 밖에 더 오는 칸, 422의 목록)다. 본문이 JSON이 아닌 500대는 `code`가 빈 값이다. 서버에 닿지 못하거나 15초 안에 답이 없으면 `status: 0`이다. 204가 아닌 2xx인데 본문이 JSON이 아니면(IIS·Vercel의 주소 바꾸기 순서가 틀려 `index.html`이 200으로 오는 경우) 그것도 `status: 0`의 `ApiError`다. 경로는 `^(/[A-Za-z0-9_-]+)+$` 모양만 받고, 아니면 요청을 보내지 않고 오류를 던진다. 주소 칸의 `..%2F` 같은 값으로 다른 API를 부르지 못하게 하려는 것이다(2026-10-18 사용자 결정, 프론트 리뷰).
 - (제안) 401도 다른 오류처럼 늘 `ApiError`만 던지고, `client.ts`는 따로 하는 일이 없다. 401 `not_logged_in`의 처리는 부른 자리에 따라 셋이다.
   - 주소의 `loader` 안: shell이 모든 주소의 `loader`를 함수 하나(예: `guard(loader)`)로 감싸 `replace('/login')`으로 바꾼다(shell 4-2절).
   - 그 밖에 화면에서 누른 일: 6-1절 `toastApiError`가 토스트 없이 shell이 `onUnauthorized(fn)`로 맡긴 함수(로그인 화면으로 바꿔 쓰기)를 부른다.
@@ -300,7 +300,7 @@
 - PR마다 GitHub가 자동 검사(CI)를 돌린다. CI(`.github/workflows/ci.yml`)는 GitHub Linux 러너(`ubuntu-latest`)에서 돌리고 테스트용 DB는 서비스 컨테이너로 PostgreSQL 17을 띄운다(DEC-010). CI의 PostgreSQL은 `docker-compose.yml`, 운영 서버와 같은 메이저 버전(17)으로 유지하고 한쪽만 올리지 않는다(DEC-012). 지금 `ci.yml`이 이 모양이고 백엔드 테스트, `frontend`, gitleaks 세 작업이 있다(`frontend`는 PR #90).
 - (제안) 더하는 것:
   - 백엔드 작업: `uv run pytest` 앞에 `uv run alembic upgrade head`와 `uv run alembic check`(6-4절). 마이그레이션이 깨졌거나 테이블 모델과 마이그레이션이 다르면 실패한다.
-  - 프론트 작업(PR #90으로 들어옴): CI는 PR마다 `npm ci`, `npm run build`, `npm test`를 돌린다(DEC-1041). `actions/setup-node`에 `node-version-file: frontend/.nvmrc`를 주고 `frontend`에서 돈다. hooks 규칙 검사 `npm run lint`를 `npm run build` 앞에 더한다(2026-10-18 사용자 결정, 참고 문서 프론트 작업 목록 F45). `package-lock.json`이 없거나 `package.json`과 맞지 않으면 `npm ci`가 실패한다. CI의 `frontend` 일을 필수 검사로 등록하는 것은 GitHub 설정이라 개발자가 한다(DEC-1044).
+  - 프론트 작업(PR #90으로 들어옴): CI는 PR마다 `npm ci`, `npm run build`, `npm test`를 돌린다(DEC-1041). `actions/setup-node`에 `node-version-file: frontend/.nvmrc`를 주고 `frontend`에서 돈다. hooks 규칙 검사 `npm run lint`가 `npm run build` 앞에 돈다(결정 기록 `2026-10-18-frontend-hooks-lint.md`, PR #93). `package-lock.json`이 없거나 `package.json`과 맞지 않으면 `npm ci`가 실패한다. CI의 `frontend` 일을 필수 검사로 등록하는 것은 GitHub 설정이라 개발자가 한다(DEC-1044).
   - 경로 필터는 넣지 않는다(지금 `ci.yml`의 주석대로).
 - (제안) CI의 테스트는 학교 사이트와 llm-x에 요청하지 않는다(AGENTS.md 개발 방식). `deploy/`는 CI가 검사하지 않는다(DEC-013).
 
@@ -312,6 +312,8 @@
 - (제안) 요청·응답은 JSON(UTF-8). 날짜는 `2026-10-26`, 시각은 `2026-10-26T14:20:00+09:00`(account 6-1절). 시간대가 없는 `2026-10-30T18:00`은 한국 시각이다(programs 6-1절의 마감).
 - (제안) 오류는 상태 코드와 `{"detail": {"code": "<영문 코드>", ...}}`이다(account 6-1절을 공통 규칙으로 올림). 화면은 `code`로 문구를 고른다. `code`는 영어 소문자와 밑줄이고, 모듈마다 자기 6절에 표로 적는다. 서버는 `api_error(상태, 코드, **더할 값)`(FastAPI `HTTPException(상태, {"code": 코드, ...})`를 만드는 함수 하나)로 낸다.
 - (제안) 값 형식 오류는 FastAPI 기본 422(`{"detail": [...]}`)를 그대로 쓴다. 로그인이 필요한 API는 401 `not_logged_in`을 돌려줄 수 있다(account 6-1절). 로그인 쿠키는 account 4-4절이다.
+- (제안) 다른 사이트에서 보낸 요청 막기: 10/28 뒤 `kitri.kookmin.ac.kr`은 다른 `*.kookmin.ac.kr`과 같은 사이트라, `SameSite=Lax` 로그인 쿠키가 그 페이지들이 보낸 폼 POST에도 실린다. 본문 없는 POST(`/api/me/restart` 등)는 422로도 막히지 않는다. 그래서 서버는 GET·HEAD가 아닌 요청에서 `Sec-Fetch-Site`가 있으면 `same-origin`만 받고, 없으면 `Origin`이 있을 때 그 값이 `APP_URL`(9절)의 출처와 같을 때만 받는다. 아니면 403 `cross_site`다. 프론트는 바꿀 것이 없다(2026-10-18 사용자 결정, 프론트 리뷰, 참고 문서 `server.md` S1).
+- (제안) `/api`의 응답은 모두 `Cache-Control: no-store`다. 공용 PC의 브라우저 캐시에 개인정보가 남지 않게 한다(2026-10-18 사용자 결정, 프론트 리뷰, 참고 문서 `server.md` S1).
 - (제안) 주소와 쿼리 문자열에는 개인정보(이메일, 이름, 인증번호, 학점 등)를 넣지 않고 본문으로 보낸다. 서버 접속 기록에 주소가 남기 때문이다(1절 원칙, 3-7절).
 - 화면의 공통 오류 안내(DIFF-247, account 3절 첫머리):
   - 서버에 닿지 못하거나 500대 오류면 토스트 "연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요"를 띄우고 화면은 그대로 둔다.
@@ -345,11 +347,11 @@
   - 확인: `uv run --env-file ../.env alembic check`(모델과 마이그레이션이 다르면 실패, CI도 돈다).
 - (제안) 순서: 마이그레이션은 머지된 순서로 한 줄로 잇는다. 두 PR이 같은 판 뒤에 마이그레이션을 만들면 나중 PR이 `main`을 합친 뒤 자기 파일의 `down_revision`을 먼저 머지된 판으로 고친다(rebase하지 않는다). 머리가 둘이면 CI의 `alembic upgrade head`가 실패해 알 수 있다. 처음 판은 공지 테이블이고, 그 뒤는 외래 키 방향(모듈 지도의 순서) collect → account → programs → community → notify다.
 - (제안) 10/26 전(이용자 정보가 없을 때)에 11/6까지 쓸 테이블을 Supabase에 모두 만든다. 개발 담당 PC에서 `MIGRATION_DATABASE_URL`(Supabase 소유 계정의 직접 연결 주소)로 `upgrade head`를 하고, 끝나면 그 줄을 `.env`에서 지운다. 이사 때 옮기기(3-5절 3번)에 쓴 소유 계정 비밀번호는 3-5절 7번에서 바꾼다. Supabase 기간에는 테이블을 바꾸지 않는다. 꼭 바꿔야 하면 `alembic upgrade head --sql`로 뽑은 SQL을 개발 담당이 관리 화면 SQL 편집기에서 실행하고 접속 대장에 적는다(3-7절). Supabase 화면에서 테이블을 손으로 만들거나 고치지 않는 DEC-287과 직접 접속을 줄이는 DEC-964를 함께 지키려는 것이다.
-- (제안) 10/23까지 만들 테이블(칸은 정하는 곳의 명세를 따른다):
+- (제안) 10/22~10/23까지 만들 테이블(칸은 정하는 곳의 명세를 따른다):
 
 | 정하는 곳 | 테이블 | 언제까지 |
 |---|---|---|
-| collect 8절 | `boards`, `crawl_runs`, `notices`, `notice_files`, `notice_facts` | 10/23. 개발자(firebim)가 늦어도 이날까지 만든다(참고 문서 collect-process P9) |
+| collect 8절 | `boards`, `crawl_runs`, `notices`, `notice_files`, `notice_facts` | 10/22(collect 1절, 참고 문서 `server.md` S4) |
 | account 7절 | `users`, `consents`, `sessions`, `mail_cleanup`, `ops_queue`, `login_codes`, `account_warnings`, `termination_notices`, `termination_records`, `objection_holds`, `alumni_provisions`, `alumni_provision_batches`, `destruction_requests`, `alumni_files` | 10/23(account 2절) |
 | programs 7절 | `saved_programs`, `program_views`, `task_checks` | 10/23(programs 2절) |
 | community 명세 | 리뷰·대화·참여한 활동 등(그 명세의 테이블 절) | (제안) 개발 DB 10/23(programs 7절과 같은 때), Supabase 10/25 |
@@ -411,7 +413,7 @@
   - `clock(시각)`: (제안) '오전 9:05'(시안 konnect_ui.html:1819). 정오는 '오후 12:05', 자정은 '오전 12:05'다(시안과 같다). 대화 시각처럼 시안이 오전·오후로 쓴 곳에 쓴다(어디에 쓰는지는 community).
   - `chatTime(시각)`: (제안) 채팅 목록의 시각. 오늘이면 `clock`('오전 9:05'), 어제면 '어제', 그 전은 `formatDate`다(시안 konnect_ui.html:1822의 `listTime`, community 3절 첫머리). 날짜 글 함수를 한 곳에 두려고(STR-006) base에 둔다.
   - `since(날짜)`: (제안) 한국 날짜로 오늘이 그 날이거나 그 뒤인지. `NOV6`(`'2026-11-06'`)와 함께 5-2절의 백엔드 `since`와 같은 날에 기능을 켠다.
-  - `normDates(글)`: 공지 원문에서 가져온 날짜도 같은 형식으로 바꾼다(PLAN-872). 뒤에 요일 '(월)'이 붙어 있으면 그것까지 함께 바꿔 요일이 두 번 붙지 않게 한다(DIFF-300. 시안은 `2026.3.9(월)`이 '3월 9일(월)(월)'이 된다). (제안) 찾는 모양은 `2026.3.9`(뒤 점 있어도 됨)와 `(2026년 )3월 9일`이고 `formatDate`로 바꾼다(시안 konnect_ui.html:1275-1277). 연도가 없으면 올해로 본다(시안과 같다). 없는 날짜(2월 30일 등)는 그대로 둔다.
+  - `normDates(글, 게시일)`: 공지 원문에서 가져온 날짜도 같은 형식으로 바꾼다(PLAN-872). 뒤에 요일 '(월)'이 붙어 있으면 그것까지 함께 바꿔 요일이 두 번 붙지 않게 한다(DIFF-300. 시안은 `2026.3.9(월)`이 '3월 9일(월)(월)'이 된다). (제안) 찾는 모양은 `2026.3.9`(뒤 점 있어도 됨. 점 뒤에 빈칸이 있는 공문 모양 `2026. 3. 9.`도)와 `(2026년 )3월 9일`이고 `formatDate`로 바꾼다(시안 konnect_ui.html:1275-1277). 뒤에 붙은 요일은 `(월)`, `(월요일)`, 전각 괄호 `（월）`을 모두 지운다(2026-10-18 사용자 결정, 프론트 리뷰). 연도가 없으면 게시일(`posted_at`)의 연도로 보고, 월·일이 게시일보다 앞이면 다음 해로 본다. 게시일이 없으면 오늘을 기준으로 같게 센다. 원문에 붙은 요일이 센 날짜의 요일과 다르면 그 날짜는 바꾸지 않고 원문 그대로 둔다. 연도가 있는 날짜도 같다(DIFF-363. 시안은 연도가 없으면 올해로 본다). 게시일은 부르는 쪽이 넘긴다(예: programs 상세의 공지 요약은 그 공지의 `posted_at`). 없는 날짜(2월 30일 등)는 그대로 둔다.
 - D-day: 카테고리 옆에 둔다(PLAN-869). 목록·추천 카드에서는 마감 3일 이내를 빨간 글자로 쓰고, 마감 당일은 '오늘 마감' 표시로 한 번 더 강조한다(PLAN-870). 프로그램 상세의 D-day는 늘 빨간 글자이고, 마감 당일은 'D-DAY', 마감이 지났으면 '지남'으로 쓴다(PLAN-871).
 - (제안) 부품 `DDay`는 마감(`apply_end`), 지났는지(`closed`, programs가 API로 준다), 자리(카드·상세)를 받는다. 남은 날 n은 `daysLeft`다. 마감이 지났는지는 programs의 규칙(시각이 있으면 시각까지, programs 4-2절)을 화면에서 다시 세지 않고 `closed`를 쓴다. 아래 표에서 위부터 먼저 맞는 줄 하나를 쓴다.
 
@@ -544,11 +546,11 @@
 
 - (제안) 백엔드(`backend`에서 `uv run --env-file ../.env pytest tests/test_<이름>.py`, AGENTS.md 개발 방식):
   - `test_db.py`(이미 있음): DB가 PostgreSQL 17이다.
-  - `test_api_common.py`(새): `GET /api/health`가 200 `{"status": "ok", "db": 1}`이다. `api_error(403, "x")`를 내는 시험용 경로가 `{"detail": {"code": "x"}}`를 돌려준다. 형식이 틀린 요청은 FastAPI 기본 422 모양 그대로다. `core.time.now()`의 시간대가 +9시간이다. `today()`를 2026-11-05로 바꾸면 `since(NOV6)`는 거짓, 11-06이면 참이다. DB 주소를 닿지 않는 곳으로 바꾸면 `/api/health`가 503 `db_unavailable`이다.
+  - `test_api_common.py`(새): `GET /api/health`가 200 `{"status": "ok", "db": 1}`이다. GET이 아닌 요청에 `Sec-Fetch-Site: cross-site`나 `APP_URL`과 다른 출처의 `Origin`이 오면 403 `cross_site`이고, 둘 다 없으면 받는다. `/api`의 응답에 `Cache-Control: no-store`가 붙는다(6-1절). `api_error(403, "x")`를 내는 시험용 경로가 `{"detail": {"code": "x"}}`를 돌려준다. 형식이 틀린 요청은 FastAPI 기본 422 모양 그대로다. `core.time.now()`의 시간대가 +9시간이다. `today()`를 2026-11-05로 바꾸면 `since(NOV6)`는 거짓, 11-06이면 참이다. DB 주소를 닿지 않는 곳으로 바꾸면 `/api/health`가 503 `db_unavailable`이다.
   - 마이그레이션: CI가 빈 DB에 `alembic upgrade head`와 `alembic check`를 돈다(5-5절).
 - 프론트는 `frontend`에서 Vitest로 시험하고, 화면은 Testing Library와 `jsdom`으로 그려서 누른다(DEC-1038). 서버는 부르지 않고 `fetch`를 가짜로 바꾼다. 로컬에서는 고친 파일의 시험만(`npx vitest run <시험 파일>`, DEC-1042) 돌리고 전체(`npm test`)는 CI가 돈다(DEC-1043). (제안) 계산 함수는 그대로 부른다. base 부품의 시험(참고 문서 프론트 작업 목록 F1~F6과 같다):
   - `App.test.tsx`: 첫 화면이 그려진다(프론트 작업 목록 F1).
-  - `client.test.ts`: 주소가 `{앞부분}api/...`다. `api('GET', '/programs', {query: {tab: 'saved', q: null}})`의 주소가 `…api/programs?tab=saved`다. 객체 본문은 JSON 글과 `Content-Type: application/json`으로, `File` 본문은 바꾸지 않은 그 파일과 그 파일의 `type`으로 간다. 204는 `null`이다. 오류 응답이 `ApiError`의 `status`·`code`·`detail`이 되고, 422의 목록, JSON이 아닌 500대, 서버에 닿지 못함(`status: 0`)이 서로 다르다. 401은 `not_logged_in`·`no_signup` 모두 `ApiError`만 던져지고 `onUnauthorized`는 불리지 않는다.
+  - `client.test.ts`: 주소가 `{앞부분}api/...`다. `api('GET', '/programs', {query: {tab: 'saved', q: null}})`의 주소가 `…api/programs?tab=saved`다. 객체 본문은 JSON 글과 `Content-Type: application/json`으로, `File` 본문은 바꾸지 않은 그 파일과 그 파일의 `type`으로 간다. 204는 `null`이다. 오류 응답이 `ApiError`의 `status`·`code`·`detail`이 되고, 422의 목록, JSON이 아닌 500대, 서버에 닿지 못함(`status: 0`)이 서로 다르다. 401은 `not_logged_in`·`no_signup` 모두 `ApiError`만 던져지고 `onUnauthorized`는 불리지 않는다. 200인데 본문이 HTML이면 `status: 0`이고, `/../me`처럼 모양이 틀린 경로는 `fetch`를 부르지 않고 오류다.
   - `errors.test.ts`: `toastApiError`가 닿지 못함·500대, 422, 그 밖의 4xx(400·403·404·409·429)에 6-1절 문구를 띄운다. 401 `not_logged_in`에는 토스트 없이 `onUnauthorized`로 맡긴 함수가 한 번 불린다.
   - `Sheet.test.tsx`: 열면 기록이 하나 늘고 주소·스크롤이 그대로다. 브라우저 뒤로·바깥·Esc는 맨 위 창만 닫는다. 창 위에 창을 열고 뒤로 한 번이면 아래 창이 보인다. 열면 초점이 창 안으로 가고 닫으면 연 버튼으로 돌아간다. 뒤로·바깥·Esc·`close()`·`swap`·`goTo` 어느 길로 닫혀도 `onClose`가 그 이유로 한 번 불린다. `locked`면 바깥·Esc로 닫히지 않는다. `load`가 다른 기록으로 돌아오면 창이 열리지 않는다.
   - `ConfirmDialog.test.tsx`: 실행 중에는 두 버튼이 잠기고 바깥·Esc로 닫히지 않는다. 실패하면 창이 남고, 성공하면 닫힌다. `onConfirm`이 주소를 돌려주면 그 주소로 바꿔 쓴 기록이 하나 있다.
@@ -562,7 +564,7 @@
   - `today`·`daysLeft`: 기기 시간대를 UTC로 두고 2026-10-26T23:30+09:00(UTC로는 14:30)이면 오늘은 10월 26일이다. 같은 때 2026-10-27까지의 `daysLeft`는 1이다.
   - `clock`: 9:05 '오전 9:05', 12:05 '오후 12:05', 0:05 '오전 12:05'. `chatTime`: 오늘 '오전 9:05', 어제 '어제', 그제는 날짜. `since(NOV6)`: 오늘을 11월 5일로 두면 거짓, 6일이면 참.
   - `relTime`: 30초 전 '방금 전', 5분 전 '5분 전', 3시간 전 '3시간 전', 어제 '어제', 3일 전 '3일 전', 10일 전은 날짜.
-  - `normDates`: '2026.3.9.' → '3월 9일(월)', '2026.3.9(월)' → '3월 9일(월)'(요일 하나), '2026년 3월 9일' → '3월 9일(월)', '2025.9.1' → '2025년 9월 1일(월)', '2월 30일'은 그대로.
+  - `normDates`: '2026.3.9.' → '3월 9일(월)', '2026.3.9(월)' → '3월 9일(월)'(요일 하나), '2026. 3. 9.(월요일)'·'2026.3.9（월）' → '3월 9일(월)', '2026년 3월 9일' → '3월 9일(월)', '2025.9.1' → '2025년 9월 1일(월)', '2월 30일'은 그대로. 게시일 2026-12-20의 '1월 5일(화)' → '2027년 1월 5일(화)', '1월 5일(월)'은 요일이 달라 그대로. 게시일이 없으면 오늘 기준.
   - `CATEGORIES`의 키가 `sch`, `job`, `intl`, `club`, `acad`, `kor` 순서다.
 - (제안) Vercel에서 손으로(빈 뼈대와 배포 뒤): 휴대폰 LTE로 주소가 열린다. 화면 안의 깊은 주소(예: `/programs/1`)에서 새로고침해도 화면이 열린다. `/api/health`가 200이고 응답 머리 `x-vercel-id`에 `icn1`이 있다. `/docs`는 열리지 않는다.
 - (제안) 서버에서 손으로(`deploy/`를 고친 PR, DEC-013): `https://kitri.kookmin.ac.kr/konnect/`가 휴대폰 LTE로 열린다. `/konnect/programs/1`에서 새로고침해도 화면이 열린다(404 아님). `/konnect/api/health`가 200이다. `/konnect/manifest.webmanifest`의 Content-Type이 `application/manifest+json`이다. 다른 PC에서 서버의 8000·5432 포트에 접속되지 않는다. 서비스를 멈추면 WinSW가 다시 켠다. IIS·uvicorn 기록 폴더에 14일보다 오래된 파일이 없다. 3-6절의 복원 시험이 된다.
@@ -583,7 +585,8 @@
 - (제안) 교수님 서버는 한 대라 고장 나면 서비스가 멈춘다. 그때는 마지막 백업으로 다른 서버에 다시 세우는 수밖에 없다. Windows Update 재부팅은 10/28~11/7에 미룬다(DEC-074).
 - (제안) Vercel이 `backend/`의 `pyproject.toml`·`uv.lock`으로 Python 3.14 함수를 만드는 방법은 만들 때 공식 문서로 확인한다(3-3절). 안 되면 저장소 최상위에 파일을 하나 더하는 방법을 그때 정한다.
 - (제안) 새로고침한 뒤 휴대폰 뒤로를 누르면 새로고침 전에 창을 열었던 기록마다 같은 화면이 한 번씩 더 보인다(7-4절, DIFF-361). 브라우저가 기록을 지우는 방법을 주지 않아서다.
-- (제안) 연도가 없는 공지 속 날짜는 올해로 본다(7-3절). 12월 공지의 '1월 5일'은 요일이 틀릴 수 있다.
+- (제안) `DDay`는 `closed`를 받은 때의 값으로 쓴다(7-3절). 그래서 `2026-10-30T18:00` 마감 화면을 17시에 열어 두면 18시가 지나도 다시 받기 전까지 'D-DAY'·'오늘 마감'이 남는다. 7-3절 표 아래 설명은 자정을 넘긴 때만 다룬다.
+- (제안) 연도가 없는 공지 속 날짜는 게시일로 연도를 정한다(7-3절). 그래서 게시일보다 앞의 날짜를 적은 공지(지난 일정을 다시 적은 글)는 다음 해로 센다. 원문의 요일과 맞지 않으면 원문 그대로 보인다.
 - (제안) 프론트 화면 시험은 `jsdom`에서 그리므로 실제 브라우저의 모양, 휴대폰 뒤로 버튼, 스크롤 되돌리기, 휴대폰 아래 안전 영역은 사람이 휴대폰 폭(375px)과 PC 폭(1280px)에서 눌러 본다(참고 문서 프론트 작업 목록 '화면 확인', account·programs 2절의 QA).
 - 개발 밖 할 일(account): 이사 때 처리방침 제9조의 보관 위치에 '학교 안의 백업 장소'를, 제4조에 '지운 정보도 백업에서는 7일 안에 사라진다'를 적는다(3-6절, 12절 1).
 - (제안) 개발 밖 할 일: 10/21 교수님께 3-4절 부탁 목록 보내기, 10/27까지 지도교수님과 위탁 문서 주고받기(2-2절), 학교 VPN이나 2단계 인증을 교수님과 정하기(INT-073), 10/28~11/7 Windows Update 재부팅 미루기 부탁(DEC-074).
