@@ -1,6 +1,15 @@
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
 import { homeList, type Filter } from './list.ts'
+
+// 오늘은 한국 날짜 2026-10-20이다.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-20T12:00:00+09:00'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 // 시험에 필요한 칸만 바꿔 쓰는 목록 줄(programs 6-2절)
 const item = (id: number, over: Partial<ProgramItem> = {}): ProgramItem => ({
@@ -126,4 +135,16 @@ test('관심 탭은 마감이 지난 것을 늘 맨 뒤에, 그 안에서는 마
   ]
   expect(ids(items, { tab: 'saved' })).toEqual([4, 3, 5, 2, 1])
   expect(ids(items, { tab: 'saved', sort: 'popular' })).toEqual([3, 4, 5, 2, 1])
+})
+
+test('화면을 자정 너머 열어 두어 closed가 아닌데 마감일이 지난 것도 마감이 지난 것으로 본다(base 7-3 표 2번 줄)', () => {
+  const items = [
+    item(1, { saved: true, apply_end: '2026-10-19' }),
+    item(2, { saved: true }),
+    item(3, { saved: true, apply_end: '2026-10-19T18:00' }),
+  ]
+  const all = homeList(items, filter())
+  expect(all.list.map((p) => p.id)).toEqual([2])
+  expect(all.tabCounts).toEqual({ all: 1, ok: 1, saved: 3 })
+  expect(ids(items, { tab: 'saved' })).toEqual([2, 1, 3])
 })
