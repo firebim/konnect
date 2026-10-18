@@ -630,7 +630,11 @@ def test_what_p2_masks_is_not_sent(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["인스타그램 @kmu.sw 팔로우", "로고 logo@2x.png", "icon@1.5x.png", "계좌 012-3456-7890", "2026. 10. 18.", "2026-10-18"],
+    [
+        "인스타그램 @kmu.sw 팔로우", "로고 logo@2x.png", "icon@1.5x.png", "계좌 012-3456-7890", "2026. 10. 18.", "2026-10-18",
+        # 새 메일 검사는 끝이 메일 최상위 도메인일 때만 막는다(10/18 사용자 정함).
+        "Follow us on Instagram\n@kookmin.univ", "인스타@kmu.sw 팔로우", "파일 보고서@최종.hwp 제출", "홍보물@2026.pdf",
+    ],
 )
 def test_what_p2_leaves_is_sent(text):
     assert mask_text(text, set()) == text  # P2가 이메일로 보지 않는다.
@@ -698,10 +702,17 @@ def test_what_p2_misses_is_not_sent(text):
     assert sent == []
 
 
-@pytest.mark.parametrize("text", ["장학생 000000-1000000 확인", "학번: 20260001", "학번 [학번] 20260002"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "장학생 000000-1000000 확인", "학번: 20260001", "학번 [학번] 20260002",  # 셋째는 P2가 덜 가린 두 번째 학번
+        # 줄·빈칸 여러 개로 나뉜 것(10/18 사용자 정함. '학번\n20261018까지'도 막히는 것은 받아들인다)
+        "주민등록번호\n000000-\n1000000", "주민 000000  -  1000000", "학번 | 성명\n20260001 | 홍가명\n20260002 | 홍나명",
+    ],
+)
 def test_resident_and_student_numbers_are_not_sent(text):
     client, sent = make([])
-    with pytest.raises(Unmasked, match="가린 글만"):  # 마지막 것은 P2가 덜 가린 두 번째 학번이다.
+    with pytest.raises(Unmasked, match="가린 글만"):
         client.chat([{"role": "user", "content": text}], "v1")
     assert sent == []
 
@@ -737,7 +748,7 @@ def test_names_are_cleaned_like_p2(name):
 
 @pytest.mark.parametrize("name", ["김가명\n이가명", "김 가명"])
 def test_name_with_blank_inside_is_rejected(name):
-    with pytest.raises(ValueError) as e:
+    with pytest.raises(ValueError, match="state/names.txt") as e:
         make([], names=[name])  # 파일 글을 줄로 나누지 않고 넘긴 것 같은 목록
     assert "가명" not in str(e.value)
 
@@ -772,3 +783,11 @@ def test_lone_surrogate_is_removed_from_error():
     with pytest.raises(LLMError) as e:
         client.chat(ASK, "v1")
     str(e.value).encode("utf-8")  # 실행 기록에 UTF-8로 쓸 수 있다.
+
+
+def test_long_digit_run_is_hidden_in_error():
+    # 줄바꿈을 지우면 나뉘어 있던 주민등록번호가 숫자 13자리로 이어진다. 자르기 전에 7자리 넘는 숫자를 가린다.
+    client, _ = make([httpx.Response(400, text=json.dumps({"error": "a 000000\n1000000 b"}))])
+    with pytest.raises(LLMError) as e:
+        client.chat(ASK, "v1")
+    assert "[숫자]" in str(e.value) and "1000000" not in str(e.value)

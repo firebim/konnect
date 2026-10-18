@@ -70,7 +70,7 @@ class LLM:
             raise TypeError("names는 이름들의 모음이다(글 하나가 아니다)")
         self.names = frozenset(clean_names(names))
         if any(re.search(r"\s", n) for n in self.names):  # 찾은 이름은 오류 문장에 넣지 않는다.
-            raise ValueError("names에 빈칸·줄바꿈이 든 이름이 있다. 파일 글은 줄마다 나눠 넘긴다.")
+            raise ValueError("state/names.txt에 빈칸이 든 이름 줄이 있다")
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         # 키는 secrets와 client 헤더에만 있다. LLM 객체나 예외 객체는 기록하지 않고 오류 문장만 기록한다.
         key = os.environ.get("LLM_API_KEY", "").strip()
@@ -247,7 +247,8 @@ class LLM:
         # 없다)는 기록과 화면을 어지럽혀 지우고, 지운 뒤 한 번 더 가린다(줄로 나뉜 번호·이름). 빈칸으로 바꾸면 '김 가명'이
         # 이름 목록과 맞지 않는다(mask._plain과 같은 이유). 먼저 자르면 잘린 키 조각과 번호 조각이 남는다.
         text = "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp", "Cs"))
-        return mask_text(text, self.names)[:100]
+        # 줄을 이으면 나뉘어 있던 번호가 긴 숫자(9001011234567)로 붙어 가리기에 걸리지 않는다. 7자리 넘는 숫자는 감춘다.
+        return re.sub(r"\d{7,}", "[숫자]", mask_text(text, self.names))[:100]
 
     def _hide(self, text):
         for secret in self.secrets:
