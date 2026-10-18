@@ -26,6 +26,8 @@ def nationality_state(nationality, me):
 
 def cond_state(cond, me):
     """조건 하나의 상태. 4-3절 순서대로 1 확인 필요(모름·모양 아님) → 2 유학생·내국인 → 3 정보 없음 → 4 충족·미충족."""
+    if not isinstance(cond, dict):
+        return "unknown"
     kind, v, s = cond.get("type"), cond.get("value"), me["student"]
     if kind == "none":
         return "pass"
@@ -35,7 +37,8 @@ def cond_state(cond, me):
         case "gpa" if _num(v.get("min")) and v.get("scope") == "cumulative":  # scope "last"는 아래 _로 확인 필요
             if s["is_intl"] and v["min"] >= 3.0:
                 return "unknown"  # PLAN-408. 3.0 미만은 평균 학점으로 판정한다
-            return _compare(s["gpa"], lambda x: x >= v["min"])
+            # DB numeric 칸은 Decimal로 온다. Decimal("2.70") >= 2.7은 거짓이라 float로 바꿔 비교한다.
+            return _compare(s["gpa"], lambda x: float(x) >= v["min"])
         case "semesters" if _bounds(v):
             return _compare(s["semesters_done"], lambda x: _within(x, v))
         case "grade" if _bounds(v):
@@ -78,6 +81,8 @@ def _lang(tests, s):
 
 def _score(test, x):
     """어학 점수 글자나 기준 값을 비교할 수 있는 값으로 읽는다. 읽지 못하면 None(4-3절 '어학 비교')."""
+    if isinstance(x, float) and x.is_integer():
+        x = int(x)  # 기준 값 700.0은 700으로 읽는다
     s = str(x).strip()
     if test == "OPIc":
         return OPIC.index(s) if s in OPIC else None
@@ -99,9 +104,9 @@ def _num(x):
 
 
 def _bounds(v):
-    """`min`·`max` 가운데 하나 이상이 있고 모두 숫자다. 없는 쪽은 끝이 없다."""
+    """`min`·`max` 가운데 하나 이상이 있고 모두 숫자이며 `min` ≤ `max`다. 없는 쪽은 끝이 없다."""
     ends = [v[k] for k in ("min", "max") if v.get(k) is not None]
-    return bool(ends) and all(map(_num, ends))
+    return bool(ends) and all(map(_num, ends)) and ends == sorted(ends)
 
 
 def _within(x, v):

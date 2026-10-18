@@ -1,5 +1,7 @@
 """programs 판정 시험(programs 명세 4-3절, 10절). 공지 조건과 내 정보는 시험 안에서 만든 가짜다."""
 
+from decimal import Decimal
+
 import pytest
 
 from konnect.programs.judge import cond_state, nationality_state
@@ -101,6 +103,7 @@ def test_unknown_value_is_unknown_even_if_field_empty(c, who):
         cond("gpa", {"min": 3.0}),  # scope가 없음
         cond("gpa", {"min": True, "scope": "cumulative"}),
         cond("semesters", {}),
+        cond("semesters", {"min": 6, "max": 1}),  # min > max
         cond("grade", {"min": "1학년"}),
         cond("status", {"allowed": ["수료"]}),
         cond("status", {"allowed": []}),
@@ -108,6 +111,7 @@ def test_unknown_value_is_unknown_even_if_field_empty(c, who):
         cond("credits", None),
         cond("lang", {"tests": {"TOEIC": "높음"}}),  # 기준 값을 읽지 못함
         cond("lang", {"tests": {}}),
+        cond("lang", {"tests": {"TOEIC": 700.5}}),  # 정수가 아닌 소수는 TOEIC 기준으로 읽지 못함
         cond("topik", {"min": "3급"}),
         cond("unknown_kind", {"min": 1}),
     ],
@@ -168,6 +172,7 @@ def test_lang_scores():
 
     assert lang({"TOEIC": 700}, {"TOEIC": "850"}) == "pass"
     assert lang({"TOEIC": "700"}, {"TOEIC": "850"}) == "pass"  # 기준 값도 글자로 올 수 있다
+    assert lang({"TOEIC": 700.0}, {"TOEIC": "850"}) == "pass"  # 정수인 소수는 정수로 읽는다
     assert lang({"IELTS": 6.5}, {"IELTS": "6.5"}) == "pass"
     assert lang({"IELTS": 7.0}, {"IELTS": "6.5"}) == "fail"
     assert lang({"OPIc": "IM2"}, {"OPIc": "IM1"}) == "fail"
@@ -192,6 +197,18 @@ def test_major_outside_department_list_is_unknown():
     c = cond("major", {"majors": ["경영정보학부", "빅데이터경영학과"]})
     assert cond_state(c, me()) == "unknown"
     assert cond_state(c, me(department="경영학부")) == "unknown"
+
+
+def test_cond_not_dict_is_unknown():
+    assert cond_state("gpa", me()) == cond_state(None, me()) == "unknown"
+
+
+def test_decimal_gpa():
+    # DB numeric 칸의 평균 학점은 Decimal로 온다(account 4-6절, 소수 둘째 자리).
+    c = cond("gpa", {"min": 2.7, "scope": "cumulative"})
+    assert cond_state(c, me(gpa=Decimal("2.70"))) == "pass"
+    assert cond_state(c, me(**INTL, gpa=Decimal("2.70"))) == "pass"  # 3.0 미만은 유학생도 평균 학점으로 판정
+    assert cond_state(c, me(gpa=Decimal("2.69"))) == "fail"
 
 
 def test_grade_uses_account_grade():

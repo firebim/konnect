@@ -408,6 +408,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 졸업생은 403 `students_only`(6-1절).
 - 파일: `konnect/api/routers/programs.py`(`/api/me/plans`도 여기), `tests/test_api_programs.py`, `docs/repo-structure.md`(`routers/`의 `notices.py`를 `programs.py`로, 9절)
 - 먼저 끝나야 할 것: S10, S20, S23
+- 졸업생(`student: null`)은 판정 함수를 부르기 전에 막는다(4-2절, 판정 함수는 재학생 값만 받는다, S18 리뷰).
 
 ### [ ] S25. 상세 API와 조회 기록 (6-3, 4-8)
 
@@ -441,6 +442,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: S13, S25
+- 판정에 쓸 내 정보에 보낸 값을 얹은 뒤 `student.grade`를 S10의 함수로 다시 계산한다(judge는 grade를 그대로 믿는다, S18 리뷰).
 
 ### [ ] S28. 건수와 달력 API (6-7, 6-8)
 
