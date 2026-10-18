@@ -128,9 +128,9 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         whys = [*errors, *log.get("skipped_hosts", {}).values(), *stops]
         if images := log.get("images"):
             print(
-                f"이미지 받음 {images['got']}장, 다음 실행에 남김 {images['left']}장, 건너뜀 {images['skipped']}장, "
-                f"받지 않는 위치 {images['rejected']}장, 허가 필요 {images['permission']}장, 실패 {images['failed']}장, "
-                f"robots.txt 금지 {images['robots']}장, 학교 밖 {images['outside']}장"
+                f"이미지·첨부 받음 {images['got']}개, 다음 실행에 남김 {images['left']}개, 건너뜀 {images['skipped']}개, "
+                f"받지 않는 위치 {images['rejected']}개, 허가 필요 {images['permission']}개, 실패 {images['failed']}개, "
+                f"robots.txt 금지 {images['robots']}개, 학교 밖 {images['outside']}개"
             )
             whys.append(images["error"])
     for why in [log["reason"], *whys]:

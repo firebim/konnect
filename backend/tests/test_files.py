@@ -747,3 +747,173 @@ def test_url_httpx_cannot_parse_does_not_break_image_step(tmp_path, broken):
 
     assert stop is None and result["outside"] == 1 and result["got"] == 1
     assert [f["url"] for f in meta_of(post)["files"]] == [POSTER]
+
+
+# ---- cms 첨부 받기(17번). 링크 글자와 번호는 모두 가짜다. 받는 흐름은 16번 이미지 받기와 같다. ----
+LAW_ROBOTS = "https://law.kookmin.ac.kr/robots.txt"
+PDF = {"Content-Type": "application/pdf"}
+
+
+def cms_post(data, no, *links, title="가짜 공지"):
+    """첨부 칸이 있는 cms 상세(가짜). links는 (링크 글자, 주소)다."""
+    items = "".join(f'<li><a href="{href}">{name}</a></li>' for name, href in links)
+    html = (
+        f'<div class="b-title-box"><span class="b-title">{title}</span></div>'
+        f'<div class="b-file-box"><div class="b-popup-file-box"><ul>{items}</ul></div></div>'
+        '<div class="b-content-box"><p>본문</p></div>'
+    )
+    return save_post(data, "law-notice", no, html, f"{LAW['list_url']}?mode=view&articleNo={no}")
+
+
+def test_only_allowed_attachment_types_are_fetched_and_named_by_attach_no(tmp_path):
+    # 10/18 사용자 정함: 링크 글자의 확장자가 pdf·hwp·hwpx·이미지인 첨부만 받는다(대소문자 무관). 나머지는 요청 없이 건너뜀.
+    got = [("안내문.PDF", 7), ("신청서.hwp", 8), ("양식.HwpX", 9), ("포스터.jpeg", 10)]
+    others = [("목록.xlsx", 11), ("양식.docx", 12), ("발표.pptx", 13), ("자료.zip", 14), ("확장자 없음", 15), ("a.pdf.exe", 16)]
+    post = cms_post(tmp_path, 100, *[(n, DOWN.format(100, a)) for n, a in got + others])
+    site = Images({DOWN.format(100, 7): httpx.Response(200, headers=PDF, content=b"%PDF-1.7 fake")})
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result == {**ZERO, "got": 4, "skipped": 6}
+    assert site.sent == [LAW_ROBOTS, *(DOWN.format(100, a) for _, a in got)]
+    # 디스크 이름은 attachNo와 허용 목록의 소문자 확장자로 만든다. 이미지의 image-<n>과 겹치지 않는다.
+    assert sorted(p.name for p in (post / "files").iterdir()) == ["file-10.jpeg", "file-7.pdf", "file-8.hwp", "file-9.hwpx"]
+    lines = meta_of(post)["files"]
+    assert lines[0] == {
+        "url": DOWN.format(100, 7), "kind": "file", "name": "안내문.PDF", "status": "받음", "file": "file-7.pdf",
+        "size": len(b"%PDF-1.7 fake"), "type": "application/pdf",
+    }
+    assert [(f["file"], f["type"]) for f in lines[1:4]] == [
+        ("file-8.hwp", "image/png"), ("file-9.hwpx", "image/png"), ("file-10.jpeg", "image/png"),  # 가짜 응답의 형식
+    ]
+    assert lines[4:] == [
+        {"url": DOWN.format(100, a), "kind": "file", "name": n, "status": "건너뜀", "reason": "받지 않는 형식"} for n, a in others
+    ]
+
+
+@pytest.mark.parametrize("name", ["..\\..\\..\\evil.pdf", "C:\\Windows\\evil.pdf", "a:b.pdf", "../../x.pdf", "CON.pdf", "image-1.pdf"])
+def test_attachment_disk_name_is_attach_no_not_link_text(tmp_path, name):
+    # 12번 보안 리뷰: 링크 글자는 표시에만 쓴다. 역슬래시나 :가 든 이름이 폴더를 벗어나지 못한다.
+    post = cms_post(tmp_path, 100, (name, DOWN.format(100, 7)))
+
+    download_images([LAW_BOARD], make_fetcher(tmp_path, Images()), tmp_path)
+
+    [line] = meta_of(post)["files"]
+    assert line["status"] == "받음" and line["file"] == "file-7.pdf" and line["name"] == name
+    written = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
+    assert {p for p in written if not p.startswith("state/")} == {
+        "raw/law-notice/100/detail.html", "raw/law-notice/100/meta.json", "raw/law-notice/100/files/file-7.pdf",
+    }
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["application/zip", "application/x-zip-compressed", "application/x-7z-compressed", "application/vnd.rar", "APPLICATION/ZIP; name=a.pdf"],
+)
+def test_archive_content_type_attachment_is_skipped_not_saved(tmp_path, kind):
+    # 4-3절: 압축 파일은 확장자와 Content-Type으로 판단한다. 받은 뒤 압축이면 저장하지 않는다(10/18 사용자 정함).
+    post = cms_post(tmp_path, 100, ("안내문.pdf", DOWN.format(100, 7)))
+    site = Images({DOWN.format(100, 7): httpx.Response(200, headers={"Content-Type": kind}, content=b"PK\x03\x04")})
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result == {**ZERO, "skipped": 1}
+    [line] = meta_of(post)["files"]
+    assert line["status"] == "건너뜀" and "압축" in line["reason"]
+    assert not (post / "files").exists()
+    site = Images()
+    download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+    assert site.sent == []
+
+
+def test_attachment_over_size_limit_is_skipped(tmp_path, monkeypatch):
+    monkeypatch.setattr("konnect.crawler.fetch.MAX_BYTES", 10)  # 14번 TooLarge(20MB)를 10바이트로 줄여 본다
+    post = cms_post(tmp_path, 100, ("안내문.pdf", DOWN.format(100, 7)))
+    site = Images({DOWN.format(100, 7): httpx.Response(200, headers=PDF, content=b"x" * 11)})
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result == {**ZERO, "skipped": 1}
+    [line] = meta_of(post)["files"]
+    assert line["status"] == "건너뜀" and "상한" in line["reason"]
+    assert not (post / "files").exists()
+
+
+def test_roster_post_attachments_are_not_requested(tmp_path):
+    # 명단 글(ETL-060)의 첨부는 받지 않는다(4-3절). 16번 이미지와 같은 판단(files.ROSTER)이다.
+    post = cms_post(tmp_path, 100, ("가짜.pdf", DOWN.format(100, 7)), title="가짜 장학생 선발 결과 발표")
+    site = Images()
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [] and result == {**ZERO, "skipped": 1}
+    assert meta_of(post)["files"] == [
+        {"url": DOWN.format(100, 7), "kind": "file", "name": "가짜.pdf", "status": "건너뜀", "reason": "명단 글"},
+    ]
+
+
+def test_attachment_of_another_article_is_not_requested(tmp_path):
+    # 15번 보안 리뷰: 15번 검사는 같은 게시판인지만 본다. 다른 글의 명단 첨부가 섞이지 않게 글번호를 맞춰 본다.
+    post = cms_post(tmp_path, 100, ("가.pdf", DOWN.format(101, 7)), ("나.pdf", DOWN.format(100, 8)))
+    site = Images()
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [LAW_ROBOTS, DOWN.format(100, 8)]
+    assert result == {**ZERO, "got": 1, "rejected": 1}
+    assert meta_of(post)["files"][0] == {"url": DOWN.format(101, 7), "kind": "file", "name": "가.pdf", "status": "받지 않는 위치"}
+
+
+def test_attachment_redirect_records_final_url(tmp_path):
+    final = "https://law.kookmin.ac.kr/_attach/kookmin/file/2026/10/a1b2.pdf"  # 다운로드 주소가 실제 파일 위치로 옮겨 간다
+    post = cms_post(tmp_path, 100, ("안내문.pdf", DOWN.format(100, 7)))
+    site = Images({
+        DOWN.format(100, 7): httpx.Response(302, headers={"Location": final}),
+        final: httpx.Response(200, headers=PDF, content=b"%PDF"),
+    })
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result == {**ZERO, "got": 1}
+    [line] = meta_of(post)["files"]
+    assert (line["status"], line["file"], line["final_url"]) == ("받음", "file-7.pdf", final)
+
+
+def test_attachments_are_fetched_within_remaining_requests_and_not_again(tmp_path):
+    post = cms_post(
+        tmp_path, 100, ("가.pdf", DOWN.format(100, 7)), ("나.hwp", DOWN.format(100, 8)), ("다.xlsx", DOWN.format(100, 9)),
+    )
+    site = Images()
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site, limit=files.RESERVE + 1), tmp_path)
+
+    # 요청 여유가 모자라면 받지 않고 다음 실행에 넘긴다(16번과 같다). 받지 않는 형식은 요청 없이 정한다.
+    assert stop is None and result == {**ZERO, "got": 1, "skipped": 1, "left": 1}
+    assert site.sent == [LAW_ROBOTS, DOWN.format(100, 7)]
+    site = Images()
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert site.sent == [LAW_ROBOTS, DOWN.format(100, 8)] and result == {**ZERO, "got": 1}
+    assert [f["file"] for f in meta_of(post)["files"] if f["status"] == "받음"] == ["file-7.pdf", "file-8.hwp"]
+    site = Images()
+    download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+    assert site.sent == []  # 정한 첨부는 다시 요청하지 않는다
+
+
+def test_board_v2_wfile_attachment_is_left_as_needing_permission(tmp_path):
+    # board-v2 첨부(wfile)는 허가 전까지 받지 않는다(4-3절, ETL-059). 16번 이미지처럼 요청 없이 '허가 필요'로 남긴다.
+    biz = {
+        "key": "biz-notice", "engine": "boardv2", "site": "biz.kookmin.ac.kr",
+        "list_url": "https://biz.kookmin.ac.kr/community/notice/", "enabled": True, "files": True,
+    }
+    html = (FIXTURES / "board-v2/detail-A-biz-5725.html").read_bytes().decode("utf-8")  # 포스터 한 장, 첨부 하나
+    post = save_post(tmp_path, "biz-notice", 5725, html, "https://biz.kookmin.ac.kr/community/notice/5725")
+    site = Images()
+
+    result, stop = download_images([biz], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [] and result == {**ZERO, "permission": 2}
+    lines = meta_of(post)["files"]
+    assert [(f["kind"], f["status"]) for f in lines] == [("image", "허가 필요"), ("file", "허가 필요")]
+    assert lines[1]["name"].endswith("(1).pdf")
