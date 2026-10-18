@@ -49,12 +49,48 @@ test('쿠키가 함께 가고 본문은 JSON으로 주고받는다', async () =>
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: '{"email_id":"konnect.sample01"}',
+    signal: expect.any(AbortSignal),
   })
 })
 
 test('204는 빈 값이다', async () => {
   stubFetch(new Response(null, { status: 204 }))
-  expect(await api('DELETE', '/programs/41290/save')).toBeNull()
+  expect(await api<null>('POST', '/auth/logout', { body: {} })).toBeNull()
+})
+
+test('경로가 /글자 모양이 아니면 서버를 부르지 않고 오류를 던진다', async () => {
+  const fetch = stubFetch(json(200, {}))
+  await expect(api('POST', '/programs/../me/restart')).rejects.toThrow('api 경로')
+  await expect(api('GET', '/programs/1?x=1')).rejects.toThrow('api 경로')
+  // @ts-expect-error 앞의 '/'가 없으면 자료형 검사에서도 걸린다.
+  await expect(api('GET', 'me')).rejects.toThrow('api 경로')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('15초 안에 답이 없으면 status가 0이고 원래 오류를 cause로 붙인다', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout')
+  const aborted = new DOMException('signal timed out', 'TimeoutError')
+  // jsdom의 DOMException은 Error가 아니라서 stubFetch 대신 바로 거절한다.
+  const fetch = vi.fn().mockRejectedValue(aborted)
+  vi.stubGlobal('fetch', fetch)
+  const err = await api('GET', '/me').catch((e) => e)
+  expect(timeout).toHaveBeenCalledWith(15_000)
+  expect(fetch).toHaveBeenCalledWith('/api/me', expect.objectContaining({ signal: timeout.mock.results[0]?.value }))
+  expect(err).toBeInstanceOf(ApiError)
+  expect(err).toMatchObject({ status: 0, code: '', detail: null, cause: aborted })
+})
+
+test('본문이 JSON이 아닌 200은 status가 0이다', async () => {
+  stubFetch(new Response('<html>점검 중</html>', { status: 200 }))
+  const err = await api('GET', '/me').catch((e) => e)
+  expect(err).toBeInstanceOf(ApiError)
+  expect(err).toMatchObject({ status: 0, code: '', detail: null })
+})
+
+test('본문을 JSON으로 바꾸지 못하는 코드 실수는 닿지 못함으로 바꾸지 않는다', async () => {
+  const fetch = stubFetch(json(200, {}))
+  await expect(api('PATCH', '/me', { body: { gpa: 1n } })).rejects.toThrow(TypeError)
+  expect(fetch).not.toHaveBeenCalled()
 })
 
 test('오류 응답은 상태 코드와 detail.code, 더 오는 칸을 가진 ApiError다', async () => {
