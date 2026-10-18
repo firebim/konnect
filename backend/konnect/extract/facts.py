@@ -31,6 +31,8 @@ NOTICE_TYPES = ("모집", "안내", "결과", "모름")
 STATUSES = ("재학", "휴학", "졸업예정")
 LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200, "OPIc": 0}  # 시험 → 점수 상한
 GRADES = {"TOEIC Speaking", "OPIc"}  # 글자 등급('Lv.6', 'IM2')도 받는 시험
+# 글자 등급의 모양(OPIc NL~AL, TOEIC Speaking Lv.1~8). 글자 값은 가리지 않으므로 아무 글자나 받으면 번호·이름이 남는다.
+GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|AL|Lv\.? ?[1-8])")
 # user_text가 붙이는 틀 줄의 낱말. 이름으로 받으면 ③의 보내기 직전 검사에서 틀 줄이 늘 걸려 그 글이 숨는다.
 FRAME = "게시판 제목 게시일 부서 분류 첨부 카테고리 정하기 예 아니오 본문 포스터 글자 모름"
 # 이름 바로 뒤에 붙어도 되는 끝: 직함·조사(mask와 같다)와 흔한 맺음(김가명학생, 김가명입니다). 아무 한글이나 받으면
@@ -56,29 +58,17 @@ def extract(data_dir, boards, posts, deadline, now):
     글은 횟수를 남겨 다음 실행에서 맨 뒤로 보내고, 옛 결과가 있으면 남긴다(10/18 사용자 정함). 미러 글, 제목·본문이 없는 글,
     명단 글(2026-10-18-roster-body-not-to-ai.md), 로그인·오류 화면 원본(final_url이 있고 템플릿 모름)은 보내지 않는다(skipped).
     deadline(time.monotonic 값)까지 새 호출을 마칠 여유(TIMEOUT)가 없으면 남은 글은 다음 실행에 넘긴다(left, 실패 아님).
-    돌려주는 dict의 failed·unmasked에는 "게시판 key 글번호"와 오류 문장만 쓰고, 시험 데이터 글(DEC-021)은 test_data_failed로
-    수만 센다. stopped는 AI 추출을 멈춘 이유(StopLLM, 설정·지시문 문제)다. LLM_API_KEY·LLM_BASE_URL이 둘 다 없으면 부르지
-    않고 note만 남긴다(10/18 사용자 정함).
+    보낼 글에 가리기가 놓친 모양이 있는 글은 부르지 않는 실행에서도 실행마다 unmasked 표시를 붙인다(적재가 거른다).
+    돌려주는 dict의 failed·unmasked에는 "게시판 key 글번호"와 오류 문장만 쓰고, 시험 데이터 글(DEC-021)은 test_data_failed·
+    test_data_unmasked로 수만 센다. stopped는 AI 추출을 멈춘 이유(StopLLM, 설정·지시문 문제)다. LLM_API_KEY·LLM_BASE_URL이
+    둘 다 없으면 부르지 않고 note만 남긴다(10/18 사용자 정함).
     """
     log = {"called": 0, "reused": 0, "model_changed": 0, "skipped": 0, "left": 0, "failed": [], "unmasked": [],
-           "test_data_failed": 0, "stopped": None, "note": None}
-    if not (os.environ.get("LLM_API_KEY", "").strip() or os.environ.get("LLM_BASE_URL", "").strip()):
-        log["note"] = "LLM_API_KEY·LLM_BASE_URL이 없어 AI 추출을 건너뛰었다"
-        return log
+           "test_data_failed": 0, "test_data_unmasked": 0, "stopped": None, "note": None}
     data_dir = Path(data_dir)
     names = clean_names((data_dir / "state" / NAMES_FILE).read_text(encoding="utf-8").splitlines())  # 가리기가 방금 썼다
-    prompt = system()
-    # 이름 목록에 잘못 든 낱말이 지시문에 있으면 모든 글이 Unmasked로 숨는다. 글을 보기 전에 멈춘다.
-    if not text_ok(prompt, names):
-        log["stopped"] = f"지시문에 state/{NAMES_FILE}의 낱말이나 개인정보 모양이 있다. 이름 목록에서 잘못 든 낱말을 지운다"
-        return log
-    try:
-        llm = LLM(deadline - time.monotonic(), names)
-    except ValueError as e:  # 키·주소가 틀렸거나 이름 목록에 빈칸이 든 줄이 있다. 오류 문장에 값은 없다.
-        log["stopped"] = str(e)
-        return log
     board_names = {b["key"]: b["name"] for b in boards}
-    todo = []
+    todo = []  # (글, processed/ 경로, 가린 글, 그 글의 이름 목록, 게시판 이름, 카테고리를 묻는지, 보낼 글, 잘랐는지, 해시)
     for post in posts:
         if "mirror_of" in post:
             continue
@@ -93,47 +83,62 @@ def extract(data_dir, boards, posts, deadline, now):
             log["skipped"] += 1
             continue
         board, ask = board_names[post["key"]], saved["category"] is None  # 규칙이 못 정한 글만 카테고리를 묻는다
+        own = names | clean_names(post["ocr_names"])  # 그 글의 포스터 이름도 더한다(10/18 사용자 정함)
         text, cut = user_text(saved, board, ask)
-        digest = hashlib.sha256(text.encode()).hexdigest()  # 카테고리를 묻는지도 보낸 글에 있다
-        old = saved.get("extract")
-        fresh = "facts" in saved and isinstance(old, dict) and (
-            [old.get("prompt"), old.get("model"), old.get("hash")] == [PROMPT, llm.model, digest]
-        )
-        todo.append((fresh, saved.get("extract_failures", 0), path, saved, post, board, ask, text, cut, digest))
-    todo.sort(key=lambda t: t[:2])  # 부를 글을 먼저, 그 안에서 실패한 글을 뒤로. 같으면 읽은 순서다.
+        # 적재(P9)가 이 표시로 거르므로 부르지 않는 글(설정 없음, 시간 남김, 그대로 둘 글)도 실행마다 본다.
+        if not text_ok(text, own):
+            _unmasked(log, path, saved, post)
+            continue
+        todo.append((post, path, saved, own, board, ask, text, cut, hashlib.sha256(text.encode()).hexdigest()))
+    if not (os.environ.get("LLM_API_KEY", "").strip() or os.environ.get("LLM_BASE_URL", "").strip()):
+        log["note"] = "LLM_API_KEY·LLM_BASE_URL이 없어 AI 추출을 건너뛰었다"
+        return log
+    prompt = system()
+    # 이름 목록에 잘못 든 낱말이 지시문에 있으면 모든 글이 Unmasked로 숨는다. 글을 보내기 전에 멈춘다.
+    if not text_ok(prompt, names):
+        log["stopped"] = f"지시문에 state/{NAMES_FILE}의 낱말이나 개인정보 모양이 있다. 이름 목록에서 잘못 든 낱말을 지운다"
+        return log
+    try:
+        llm = LLM(deadline - time.monotonic(), names)
+    except ValueError as e:  # 키·주소가 틀렸거나 이름 목록에 빈칸이 든 줄이 있다. 오류 문장에 값은 없다.
+        log["stopped"] = str(e)
+        return log
+    # 부를 글을 먼저, 그 안에서 실패한 글을 뒤로. 같으면 읽은 순서다.
+    todo.sort(key=lambda t: (_fresh(t[2], llm.model, t[-1]), t[2].get("extract_failures", 0)))
     seen = None  # 이번 실행에서 응답이 알려 준 모델
     with llm.client:
-        for i, (fresh, failures, path, saved, post, board, ask, text, cut, digest) in enumerate(todo):
-            where = None if post["test_data"] else f"{post['key']} {post['no']}"
-            if fresh:
+        for i, (post, path, saved, own, board, ask, text, cut, digest) in enumerate(todo):
+            if _fresh(saved, llm.model, digest):
                 if seen is None or saved["extract"].get("reply_model") == seen:
                     log["reused"] += 1
                     continue
                 log["model_changed"] += 1
             if time.monotonic() > deadline - TIMEOUT:
-                log["left"] = len(todo) - i
+                _leave(log, todo[i:], llm.model)
                 break
+            failed = {**saved, "extract_failures": saved.get("extract_failures", 0) + 1}  # 옛 결과는 남긴다
             messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
             try:
                 reply = llm.chat(messages, PROMPT)
                 got, _ = read_reply(reply.text, ask, saved, board)  # 남은 이름(AI 이름 그물)은 ③에서 쓴다
-            except Unmasked:  # 가리기가 놓친 것이라 다시 불러도 같다. 적재(P9)가 건너뛰게 표시한다.
-                _write(path, {**_without(saved), "unmasked": True})
-                _count(log, "unmasked", where, where)
+            except Unmasked:
+                _unmasked(log, path, saved, post)
                 continue
             except StopLLM as e:  # 이 실행에서는 더 부르지 않는다. 오류 문장만 남긴다(예외 객체에 요청과 키가 있다).
-                _write(path, {**saved, "extract_failures": failures + 1})
-                log.update(stopped=str(e), left=len(todo) - i - 1)
+                _write(path, failed)
+                _failed(log, post, e)
+                log["stopped"] = str(e)
+                _leave(log, todo[i + 1:], llm.model)
                 break
             except (LLMError, ValueError) as e:  # 이 글만 실패했다. ValueError는 답을 읽지 못한 것이다.
-                _write(path, {**saved, "extract_failures": failures + 1})
-                _count(log, "failed", where, f"{where}: {e}")
+                _write(path, failed)
+                _failed(log, post, e)
                 continue
             seen = reply.model
             log["called"] += 1
             _write(path, {
                 **_without(saved),
-                "facts": mask_facts(got["facts"], names | clean_names(post["ocr_names"])),
+                "facts": mask_facts(got["facts"], own),
                 "extract": {
                     "prompt": PROMPT, "model": llm.model, "reply_model": reply.model, "hash": digest,
                     "extracted_at": now().isoformat(timespec="seconds"), "apply_start": got["apply_start"],
@@ -143,11 +148,35 @@ def extract(data_dir, boards, posts, deadline, now):
     return log
 
 
-def _count(log, kind, where, entry):
-    if where is None:
+def _fresh(saved, model, digest):
+    """지시문 버전, 요청한 모델, 보낸 글의 해시가 저장된 결과와 같은가(다시 부르지 않는다)."""
+    old = saved.get("extract")
+    return "facts" in saved and isinstance(old, dict) and (
+        [old.get("prompt"), old.get("model"), old.get("hash")] == [PROMPT, model, digest]
+    )
+
+
+def _leave(log, rest, model):
+    """멈춘 뒤 남은 글(rest)을 센다. 다시 부르지 않을 글은 그대로 둔 글이다."""
+    fresh = sum(_fresh(t[2], model, t[-1]) for t in rest)
+    log["reused"] += fresh
+    log["left"] = len(rest) - fresh
+
+
+def _unmasked(log, path, saved, post):
+    """가리기(P2)가 놓친 것이라 다시 불러도 같다. 적재(P9)가 건너뛰게 표시하고 옛 결과는 지운다."""
+    _write(path, {**_without(saved), "unmasked": True})
+    if post["test_data"]:  # 시험 글번호는 기록에 내지 않는다(DEC-021)
+        log["test_data_unmasked"] += 1
+    else:
+        log["unmasked"].append(f"{post['key']} {post['no']}")
+
+
+def _failed(log, post, error):
+    if post["test_data"]:
         log["test_data_failed"] += 1
     else:
-        log[kind].append(entry)
+        log["failed"].append(f"{post['key']} {post['no']}: {error}")
 
 
 def _without(saved):
@@ -174,18 +203,23 @@ def carry(path, names):
 def mask_facts(facts, names):
     """facts의 글자 칸을 전화·이메일·주민등록번호·학번과 names(그 글의 이름 목록)로 가린 새 dict. AI가 숫자를 다시 써서 만든
     번호 모양도 가린다. 요약·인원·요약 표·준비할 일·프로그램명은 read_reply처럼 자리 표시를 빼고, 빈 요약 표 줄과 준비할
-    일은 뺀다(6-7절). 조건 문구와 학과 이름은 원문 문구라 가리기만 한다."""
+    일은 뺀다(6-7절). 조건 문구와 학과 이름은 원문 문구라 가리기만 한다. 가린 뒤에도 보내기 직전 검사(text_ok)에 걸리는
+    글자(가리기가 놓치는 줄로 나뉜 번호, 한글 메일)는 비운다."""
+    def ok(text):
+        return text if text is None or text_ok(text, names) else None
+
     def line(text):
-        return _line(mask_text(text, names)) if text else text
+        return ok(_line(mask_text(text, names))) if text else text
 
     def masked(text):
-        return mask_text(text, names) if text else text
+        return ok(mask_text(text, names)) if text else text
 
     tasks = [{**t, "text": line(t["text"])} for t in facts["tasks"]]
     conds = [{**c, "text": masked(c["text"])} for c in facts["conds"]]
     for c in conds:
         if isinstance(c["value"], dict) and "majors" in c["value"]:
-            c["value"] = {"majors": [masked(m) for m in c["value"]["majors"]]}
+            majors = [m for m in map(masked, c["value"]["majors"]) if m]
+            c["value"] = {"majors": majors} if majors else "모름"
     return {
         **facts,
         **{k: line(facts[k]) for k in ("summary", "info", "program_name")},
@@ -230,6 +264,10 @@ def read_reply(text, ask_category, post, board):
         got = None
     if not isinstance(got, dict):
         raise ValueError("답에서 JSON 객체를 읽지 못함")
+    try:  # 짝 없는 대리 글자(\ud800)는 processed/에 쓸 때 실행 전체를 멈춘다
+        json.dumps(got, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("답에 UTF-8로 쓸 수 없는 글자가 있음") from None
     notes = []
 
     def take(key, check, default):
@@ -401,7 +439,7 @@ def _lang(v):
     ok = isinstance(tests, dict) and tests and all(
         name in LANG_TESTS and (
             type(score) in (int, float) and 0 < score <= LANG_TESTS[name]
-            or name in GRADES and isinstance(score, str) and score.strip()
+            or name in GRADES and isinstance(score, str) and GRADE.fullmatch(score.strip())
         )
         for name, score in tests.items()
     )

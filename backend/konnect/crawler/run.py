@@ -141,6 +141,11 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
             whys += [f"{where}: 가리기가 놓친 개인정보 모양이 있어 보내지 않았다. 가리기(P2)를 고친다" for where in facts["unmasked"]]
             if facts["test_data_failed"]:
                 whys.append(f"시험 데이터 글 {facts['test_data_failed']}건을 AI로 추출하지 못했다(글번호는 내지 않는다, DEC-021)")
+            if facts["test_data_unmasked"]:
+                whys.append(
+                    f"시험 데이터 글 {facts['test_data_unmasked']}건에 가리기가 놓친 개인정보 모양이 있어 보내지 않았다"
+                    "(글번호는 내지 않는다, DEC-021). 가리기(P2)를 고친다"
+                )
             whys.append(facts["note"])
     else:
         new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
@@ -286,7 +291,7 @@ def _process(log, boards, data_dir, now):
     # 못한 것과 OCR 하위 프로세스가 한 장도 돌려주지 못한 것(error)도 실패로 알린다. AI 추출이 실패한 글과 가리기가 놓친
     # 글도 실패다. 시간이 모자라 남긴 것, OCR 환경이 없는 것, LLM 설정이 없는 것은 실패가 아니다(10/18 사용자 정함).
     failed = log["ocr"]["failed"] or log["ocr"]["error"] or facts["failed"] or facts["unmasked"] or (
-        facts["test_data_failed"]
+        facts["test_data_failed"] or facts["test_data_unmasked"]
     ) or any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
     if facts["stopped"]:  # 학교 사이트 멈춤(state/stop-*)과 달리 이 실행의 추출만 멈춘다(9절).
         log.update(status="stopped", reason=f"AI 추출을 멈췄다: {facts['stopped']}")

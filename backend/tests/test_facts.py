@@ -168,6 +168,31 @@ def test_non_finite_numbers_are_empty_and_task_date_must_be_a_calendar_day():
     assert f["tasks"] == [{"ord": 1, "date": None, "text": "제출"}]
 
 
+@pytest.mark.parametrize("grade, ok", [("IM2", True), ("AL", True), ("Lv.6", True), ("010-0000-0000", False),
+                                       ("김가명", False), ("IM9", False)])
+def test_language_grade_must_look_like_a_grade(grade, ok):
+    # 글자 값은 가리지 않으므로 등급 모양만 받는다(번호·이름이 facts에 남지 않게).
+    [cond] = read({**FULL, "conds": [{"type": "lang", "text": "어학", "value": {"tests": {"OPIc": grade}}}]})[0]["facts"]["conds"]
+    assert cond["value"] == ({"tests": {"OPIc": grade}} if ok else "모름")
+
+
+def test_reply_with_text_that_cannot_be_written_is_an_error():
+    with pytest.raises(ValueError):  # 짝 없는 대리 글자는 processed/에 쓰다 실행 전체를 멈춘다
+        read('{"summary": "안내 \\ud800"}')
+
+
+def test_masked_facts_drop_text_that_still_has_a_contact_shape():
+    f = {**read(FULL)[0]["facts"], "summary": "메일 김가명@example.com",
+         "conds": [{"type": "unresolved", "text": "문의 02\n000\n0000", "value": None},
+                   {"type": "major", "text": "학과", "value": {"majors": ["경영정보학부", "user\n@example.com"]}}]}
+
+    got = facts.mask_facts(f, set())
+
+    # 가리기(P2)가 놓치고 보내기 직전 검사만 잡는 모양은 비운다.
+    assert got["summary"] is None and got["conds"][0]["text"] is None
+    assert got["conds"][1]["value"] == {"majors": ["경영정보학부"]}
+
+
 # 가공에 잇기(②). run --step process를 돌리고 가짜 llm-x(httpx.MockTransport)만 부른다.
 REPLY = {
     "apply_start": None, "apply_end": "2026-10-28", "summary": "가짜 장학금 신청 안내", "info": None, "fields": [],
@@ -329,6 +354,19 @@ def test_gateway_stop_leaves_the_rest_for_the_next_run(data, gateway):
 
     assert code == 1 and log["status"] == "stopped" and "429" in log["reason"]
     assert len(gateway.sent) == 1 and log["facts"]["left"] == 1 and saved(data, "1001")["extract_failures"] == 1
+    assert log["facts"]["failed"] == ["www-notice-11 1001: 429"]  # 멈춘 글도 게시판 key·글번호를 남긴다
+
+
+def test_posts_not_sent_again_are_not_counted_as_left_when_stopped(data, gateway):
+    notice(data, "1001")
+    notice(data, "1002")
+    start(data)
+    edit(data, "1001", "바뀐 본문")
+    gateway.replies = [httpx.Response(429)]
+
+    _, log = start(data)
+
+    assert log["facts"]["left"] == 0 and log["facts"]["reused"] == 1  # 1002는 그대로 둔 글이다
 
 
 def test_posts_left_for_time_are_not_a_failure(data, gateway, monkeypatch):
@@ -374,6 +412,47 @@ def test_roster_empty_and_login_pages_are_not_sent(data, gateway):
 
     assert gateway.sent == [] and log["facts"]["skipped"] == 3 and log["facts"]["failed"] == []
     assert all("facts" not in saved(data, no) for no in ("1001", "1002", "1003"))
+
+
+def test_post_that_became_a_roster_loses_its_old_facts(data, gateway):
+    notice(data, "1001")
+    start(data)
+    (data / "raw/www-notice-11/1001/detail.html").write_text(sy_page(title="가짜 장학 합격자 발표"), encoding="utf-8")
+
+    start(data)
+
+    assert len(gateway.sent) == 1 and not set(facts.KEPT) & set(saved(data, "1001"))
+
+
+@pytest.mark.parametrize("why", ["no settings", "no time", "already extracted"])
+def test_text_p2_missed_is_marked_even_when_not_sent(data, gateway, monkeypatch, why):
+    # 적재(P9)는 이 표시로 거른다. 보내지 않는 실행에서도 붙인다.
+    notice(data, "1001")
+    start(data)
+    if why == "already extracted":  # 보낸 글이 그대로인데 검사가 넓어졌다(작업 목록 P2 'MAIL_END를 넓힌다')
+        monkeypatch.setattr(facts, "text_ok", lambda text, names: "10. 28." not in text)
+    else:
+        edit(data, "1001", "문의 02<br>000<br>0000")
+    if why == "no settings":
+        monkeypatch.delenv("LLM_BASE_URL")
+        monkeypatch.delenv("LLM_API_KEY")
+    elif why == "no time":
+        monkeypatch.setattr(run, "PROCESS_SECONDS", 30)
+
+    code, log = start(data)
+
+    got = saved(data, "1001")
+    assert code == 1 and len(gateway.sent) == 1 and got["unmasked"] is True and "facts" not in got
+    assert log["facts"]["unmasked"] == ["www-notice-11 1001"]
+
+
+def test_test_data_post_p2_missed_is_counted_apart_from_failures(data, gateway):
+    notice(data, "1001", body="문의 02<br>000<br>0000", posted="2025.09.15", pinned=True)
+
+    code, log = start(data)
+
+    assert code == 1 and log["facts"]["test_data_unmasked"] == 1 and log["facts"]["test_data_failed"] == 0
+    assert log["facts"]["unmasked"] == [] and "1001" not in json.dumps(log["facts"])
 
 
 def test_facts_text_is_masked_when_saved_and_again_when_names_grow(data, gateway):
