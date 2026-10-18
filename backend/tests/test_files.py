@@ -1,15 +1,16 @@
 # 받을 포스터·첨부 주소 검사(collect 명세 4-3절) 시험. 주소는 모두 시험용으로 만든 것이다.
 import json
 import math
+from pathlib import Path
 
 import httpx
 import pytest
 
 from konnect.crawler import files
-from konnect.crawler.engines import boardv2
 from konnect.crawler.fetch import Fetcher
 from konnect.crawler.files import download_images, file_ok, image_ok
 
+FIXTURES = Path(__file__).parent / "fixtures"
 WWW = {"engine": "syworks", "site": "www.kookmin.ac.kr", "list_url": "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do", "enabled": True}
 KEP = "https://kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do"
 FILE_NO = "0123456789abcdef" * 2  # 첫 수집 본교 포스터 216건의 fileNo는 모두 소문자 16진수 32자였다
@@ -405,19 +406,35 @@ def test_posts_without_readable_detail_are_passed_over(tmp_path):
         tmp_path, "www-notice-7", 101, "<html>처음 보는 모양</html>",
         "https://www.kookmin.ac.kr/user/kmuNews/notice/7/101/view.do",
     )
-    # board-v2 상세 읽기(collect.md 9·10번) 전에는 board-v2 글을 읽지 않는다.
+    # A~C형 머리가 없는 board-v2 상세(D~G형·처음 보는 템플릿은 collect.md 9·10번)는 parse_detail이 ValueError라 넘어간다.
     v2 = {
         "key": "biz-notice", "engine": "boardv2", "site": "biz.kookmin.ac.kr",
         "list_url": "https://biz.kookmin.ac.kr/community/notice/", "enabled": True, "files": True,
     }
     save_post(tmp_path, "biz-notice", 7, f'<img src="{WFILE}">', "https://biz.kookmin.ac.kr/community/notice/7")
-    assert not hasattr(boardv2, "parse_detail")
     site = Images()
 
     result, stop = download_images([WWW_BOARD, v2], make_fetcher(tmp_path, site), tmp_path)
 
     assert stop is None and site.sent == []
     assert result == ZERO
+
+
+def test_board_v2_wfile_image_is_left_as_needing_permission(tmp_path):
+    # board-v2 파일 서버(wfile)는 robots.txt가 막아 허가 전까지 받지 않는다(4-3절, ETL-059). 요청 없이 '허가 필요'로 남긴다.
+    dorm = {
+        "key": "dormitory-notice", "engine": "boardv2", "site": "dormitory.kookmin.ac.kr",
+        "list_url": "https://dormitory.kookmin.ac.kr/notice/notice/", "enabled": True, "files": True,
+    }
+    html = (FIXTURES / "board-v2/detail-C-dormitory-690.html").read_bytes().decode("utf-8")  # 본문이 포스터 한 장
+    post = save_post(tmp_path, "dormitory-notice", 690, html, "https://dormitory.kookmin.ac.kr/notice/notice/690")
+    site = Images()
+
+    result, stop = download_images([dorm], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [] and result == {**ZERO, "permission": 1}
+    poster = "https://wfile.kookmin.ac.kr/files-v2/입실%20택배001.jpg?type=image&id=ad5453b54138805a2d1b979e7c9c4bdd"
+    assert meta_of(post)["files"] == [{"url": poster, "kind": "image", "status": "허가 필요"}]
 
 
 @pytest.mark.parametrize(
