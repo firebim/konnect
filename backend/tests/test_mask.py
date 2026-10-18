@@ -16,7 +16,8 @@ from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import ENGINES, _folder
 from konnect.crawler.engines.syworks import _lines
 from konnect.crawler.fetch import KST, StopCrawl
-from konnect.crawler.mask import WRITERS, mask_post, mask_text, url_ok, write_processed
+from konnect.crawler import mask as M
+from konnect.crawler.mask import WRITERS, mask_post, mask_text, text_ok, url_ok, write_processed
 from konnect.crawler.process import process
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -27,6 +28,27 @@ CMS = "https://software.kookmin.ac.kr/software/bulletin/notice.do?mode=view&arti
 LINC = "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS&do=view&bwrite_id={}"
 FAKES = ("02-000-0000", "02.000.0000", "user@example.com", "홍길동", "김가명")
 DIGITS = re.compile("[0-9０-９]")
+
+
+@pytest.fixture(autouse=True)
+def masked_text_passes_llm_check(monkeypatch):
+    """모든 시험에서 가린 칸은 AI로 보내기 직전 검사(text_ok)를 그 칸을 가린 이름 목록으로 다시 봐도 통과한다(P6).
+    가린 글이 다시 걸리면 그 글은 AI로 가지 못한다. 시간을 재는 시험이 있어 끝난 뒤에 본다."""
+    done, last = [], [set()]  # (가린 칸, 그 칸의 이름 정규식을 만든 이름들)
+    name_re, mask = M._name_re, M._mask
+
+    def recorded_name_re(names):
+        last[0] = set(names)
+        return name_re(names)
+
+    def recorded_mask(text, rx, found=()):
+        done.append((mask(text, rx, found), last[0]))
+        return done[-1][0]
+
+    monkeypatch.setattr(M, "_name_re", recorded_name_re)
+    monkeypatch.setattr(M, "_mask", recorded_mask)
+    yield
+    assert [out for out, names in done if out and not text_ok(out, names)] == []
 
 
 def raw(data, key, no, url, html, **meta):
@@ -854,3 +876,15 @@ def test_run_process_stops_when_the_name_list_is_not_utf8(tmp_path, monkeypatch,
     log = json.loads(next((tmp_path / "logs").glob("*.json")).read_text(encoding="utf-8"))
     assert code == 1 and log["status"] == "stopped" and "UTF-8로 다시 저장" in log["reason"]
     assert not (tmp_path / "processed").exists()
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("회의 +44 20 0000 0000 / 02-000-0000", "회의 [전화] / [전화]"),
+        ("행사 +1 212 000 0000 참가, 담당 user@example.com", "행사 [전화] 참가, 담당 [이메일]"),
+    ],
+)
+def test_spaced_intl_on_a_phone_or_mail_line(text, expected):
+    # 빈칸 국제 번호는 같은 줄에 전화·메일이 있어도 연락처 줄로 본다(10/18 사용자 정함). 가린 뒤에는 자리 표시만 남는다.
+    assert mask_text(text, set()) == expected

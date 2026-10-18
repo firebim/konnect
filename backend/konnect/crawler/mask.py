@@ -40,11 +40,16 @@ KR = r"(?:2|[3-6][1-5]|1[016-9]|[5-8]0[0-9]?)"  # 앞의 0을 뗀 지역·휴대
 DASH = r" ?[-.] ?"
 
 
-def _number(sep):
-    """전화 모양 정규식. sep은 숫자 묶음 사이 글자다. 끝 묶음 5자리는 내선이 붙은 번호(02-000-00001)다."""
+def _area_number(sep):
+    """지역번호·휴대폰 번호(+82 포함) 모양 정규식. sep은 숫자 묶음 사이 글자다. 끝 묶음 5자리는 내선이 붙은 번호(02-000-00001)다."""
     area = rf"\+82{sep}(?:0{sep})?{KR}|82-(?:0{sep})?{KR}|0(?!2{sep}[0-2][0-9][0-5][0-9] ?~){KR}"
+    return rf"(?:{area}){sep}[0-9]{{3,4}}{sep}[0-9]{{4,5}}"
+
+
+def _number(sep):
+    """전화 모양 정규식. sep은 숫자 묶음 사이 글자다."""
     return (
-        rf"(?:{area}){sep}[0-9]{{3,4}}{sep}[0-9]{{4,5}}|\+[0-9]{{1,3}}{DASH}[0-9]{{1,4}}{DASH}[0-9]{{3,4}}{DASH}[0-9]{{4}}"
+        rf"{_area_number(sep)}|\+[0-9]{{1,3}}{DASH}[0-9]{{1,4}}{DASH}[0-9]{{3,4}}{DASH}[0-9]{{4}}"
         rf"|910{sep}[0-9]{{4}}|(?:내선(?:번호)?|☎) ?:? ?[0-9]{{3,4}}"
     )
 
@@ -71,14 +76,34 @@ URL_QUERY_PHONE = re.compile(
 # 메일. @ 대신 (at)·[at], 도메인 점 앞뒤 빈칸과 점 대신 。도 받는다. 끝(최상위 도메인)은 영문 2자 이상이고, 레티나 이미지
 # 이름(logo@2x.png, icon@1.5x.png)은 메일이 아니다. 앞 글자를 보는 것은 긴 영숫자 덩어리에서 시작 자리마다 끝까지 훑지
 # 않게 하려는 것이다.
-EMAIL = re.compile(
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9.]+x[.。])"
-    r"(?:[A-Za-z0-9-]+ ?[.。] ?)+[A-Za-z]{2,}(?![A-Za-z0-9-])"
-)
+def _email(end):
+    """메일 모양 정규식. end는 끝(최상위 도메인) 모양이다."""
+    return (
+        r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9.]+x[.。])"
+        rf"(?:[A-Za-z0-9-]+ ?[.。] ?)+{end}(?![A-Za-z0-9-])"
+    )
+
+
+EMAIL = re.compile(_email("[A-Za-z]{2,}"))
 # 주민등록번호(뒤 첫 자리 1~4)는 늘 가린다. 학번은 날짜(20261018)와 헷갈리므로 '학번' 바로 뒤 숫자만(10/18 사용자 정함 (라)).
 # 바로 뒤는 괄호·쌍점·빈칸·조사·'/성명:' 같은 짧은 글자를 넘는다(학번(20260001), 학번은 20260001, 학번/성명: 20260001).
 RRN = re.compile(rf"(?<![0-9])[0-9]{{6}}{NOT_WORD}{{1,3}}[1-4][0-9]{{6}}(?![0-9])")
 STUDENT_NO = re.compile(r"(?<=학번)(?:[^0-9가-힣\n]|[은는이가을를]|성명){0,6}([0-9]{5,})(?![0-9])")
+# 아래는 AI로 보내기 직전 검사(text_ok)만 쓴다. _mask는 이 모양을 가리지 않는다(10/18 사용자 정함).
+SPOTS = re.compile(r"\[(?:전화|이메일|이름|주민번호|학번)\]")  # P2 자리 표시. '[이메일]'의 '메일'은 연락처 낱말이 아니다.
+# 빈칸 여러 개와 줄바꿈을 빈칸 하나로 줄인 사본에서 보는 번호·메일(02\n000\n0000, 02 -  000 - 0000, user  @  example.com).
+# 번호는 지역번호·휴대폰 모양만 본다. 내선(내선번호\n2022 …)·교내 번호까지 보면 다음 줄의 연도를 번호로 본다.
+SPACES = re.compile(r"\s+")
+AREA_PHONE = re.compile(rf"(?<![0-9])(?:{_area_number(SEP)})(?![0-9])")
+# 이 사본의 메일과 아래 WIDE_EMAIL은 끝이 메일에 쓰는 최상위 도메인일 때만 본다(*.ac.kr 등은 kr). 줄을 이으면
+# 'Instagram\n@kookmin.univ'가, 한글을 받으면 '보고서@최종.hwp'가 메일 모양이 된다(10/18 사용자 정함).
+MAIL_END = r"(?i:com|net|org|edu|gov|kr)"
+SPLIT_EMAIL = re.compile(_email(MAIL_END))
+# 한글이나 유니코드 하이픈이 든 메일(김가명@example.com, user@국민대.kr). @ 앞에 빈칸이 없어야 하고(인스타그램 @kmu.sw),
+# 레티나 이미지 이름(logo@2x.png)은 메일이 아니다(EMAIL과 같다).
+WIDE_EMAIL = re.compile(
+    rf"(?<![\w.%+-])[\w.%+-]+@(?![0-9.]+x\.)(?:[\w\u2010-\u2015\u2212-]+\.)+{MAIL_END}(?![A-Za-z0-9-])"
+)
 
 # "담당·문의" 줄(ETL-072)
 KEYWORD = re.compile(
@@ -232,6 +257,26 @@ def mask_text(text, names):
     return _mask(text, _post_re(names, [found])[0], found)
 
 
+def text_ok(text, names):
+    """글에 _mask가 가리는 전화·이메일·주민등록번호·학번 모양, _mask가 놓치는 좁은 모양(줄 사본의 번호·메일·주민등록번호·
+    학번, WIDE_EMAIL), names의 이름이 없으면 True. AI로 보내기 직전 검사(llm._check)가 쓴다. 줄 규칙으로 찾는 이름은 보지
+    않는다. 찾기는 _mask와 같은 가리기용 사본에서 하되 P2 자리 표시는 빈칸으로 바꿔 본다. names는 clean_names를 거친
+    것이어야 한다."""
+    plain, rx = SPOTS.sub(" ", _plain(text)[0]), _name_re(names)
+    squeezed = SPACES.sub(" ", plain)  # 줄을 이은 사본. 주민등록번호·학번은 이 사본에서만 봐도 한 줄 검사를 다 잡는다.
+    return not (
+        PHONE.search(plain) or AREA_PHONE.search(squeezed) or _extensions(plain) or _spaced_intl(plain)
+        or EMAIL.search(plain) or SPLIT_EMAIL.search(squeezed) or WIDE_EMAIL.search(plain)
+        or RRN.search(squeezed) or STUDENT_NO.search(squeezed) or (rx and rx.search(plain))
+    )
+
+
+def clean_names(names):
+    """이름마다 가리기용 사본(_plain)의 앞뒤 빈칸을 떼고 두 글자 이상만 남긴 집합. 한 글자는 모든 글을 지운다.
+    이름 목록 읽기(_names)와 AI로 보내기 직전 검사(llm.LLM)가 같이 쓴다."""
+    return {p for p in (_plain(n)[0].strip() for n in names) if len(p) >= 2}
+
+
 def _post_re(names, found):
     """(이름 정규식, 강한 근거 이름이 MAX_FOUND개를 넘는지). found는 칸마다 _contact_names가 돌려준 목록이다.
 
@@ -289,11 +334,12 @@ def _extensions(plain):
 
 
 def _spaced_intl(plain):
-    """빈칸·괄호로 나눈 + 국제 번호(+1 212 000 0000)의 [(시작, 끝)]. 연락처 낱말(전화·tel·☎·연락처·문의)이 있는 줄에서만
-    받는다(가산점 +3 (100) 2000 30000은 번호가 아니다)."""
+    """빈칸·괄호로 나눈 + 국제 번호(+1 212 000 0000)의 [(시작, 끝)]. 연락처 낱말(전화·tel·☎·연락처·문의)이나 전화·메일이
+    있는 줄에서만 받는다(가산점 +3 (100) 2000 30000은 번호가 아니다). 전화·메일 줄도 보는 것은 가린 뒤 자리 표시만 남은
+    줄을 보내기 직전 검사(text_ok)가 연락처 줄로 보지 않아서다(10/18 사용자 정함)."""
     spots, pos = [], 0
     for line in plain.split("\n"):
-        if "+" in line and (CONTACT_WORD.search(line) or "문의" in line):
+        if "+" in line and (CONTACT_WORD.search(line) or "문의" in line or PHONE.search(line) or EMAIL.search(line)):
             spots += [(pos + m.start(), pos + m.end()) for m in INTL_SPACED.finditer(line)]
         pos += len(line) + 1
     return spots
@@ -610,7 +656,7 @@ def _names(data_dir):
                         if len(text) <= limit:
                             found |= _cell_names(_plain(text)[0], label)
     _swap_in(path, "".join(f"{n}\n" for n in sorted(kept | found)))
-    return {p for p in (_plain(n)[0] for n in kept | found) if len(p) >= 2}, len(found - kept)  # 한 글자는 모든 글을 지운다.
+    return clean_names(kept | found), len(found - kept)
 
 
 def _cell_names(text, label):
