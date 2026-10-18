@@ -489,7 +489,8 @@ def test_detail_c_dormitory():
     url = "https://dormitory.kookmin.ac.kr/notice/notice/690"
     post = parse_detail((FIXTURES / "detail-C-dormitory-690.html").read_bytes(), url)
     assert (post["no"], post["title"], post["posted"]) == ("690", "2026-2학기 입실 택배 안내", date(2026, 8, 24))
-    assert post["dept"] is None and post["label"] == "공지"
+    # 라벨 칸(.view-title > span)은 한글 2자 한 가지 값이라(10/18 원본 9건) B형 '구분'처럼 이름과 가를 수 없어 읽지 않는다.
+    assert post["dept"] is None and post["label"] is None
     assert post["body"] == ""  # 본문이 포스터 한 장이다.
     assert post["images"] == [
         "https://wfile.kookmin.ac.kr/files-v2/입실%20택배001.jpg?type=image&id=ad5453b54138805a2d1b979e7c9c4bdd"
@@ -530,6 +531,18 @@ def test_detail_b_head_rows_in_thead():
     assert (post["title"], post["posted"], post["body"]) == ("B 제목", date(2026, 10, 6), "본문")
     assert post["files"] == [{"name": "a.pdf", "url": f"https://wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}"}]
     assert "홍길동" not in str(post)
+
+
+def test_detail_b_table_pasted_in_both_copy_and_body():
+    # B형(cs·경상대) 페이지의 A형 사본 본문에도 진짜 본문과 같은 글이 들어 있다. 본문에 B형 표를 붙여 넣으면 사본 본문 안의
+    # 표가 진짜 B형 표보다 먼저 나온다. 그 표만 보고 B형이 아니라고 하면 A형 사본으로 읽어 게시일을 모른다.
+    pasted = _b(title="붙인 제목", posted="20.01.01", body="붙인 본문")
+    copy = (
+        '<div class="table-wrap view-wrap"><div class="view-thead"><p>B 제목</p></div>'
+        f'<div id="view-detail-data">{pasted}</div></div>'
+    )
+    post = parse_detail(copy + _b(body=pasted), DETAIL_URL)
+    assert (post["title"], post["posted"]) == ("B 제목", date(2026, 10, 6))
 
 
 @pytest.mark.parametrize("make, title", [(_a, "A 제목"), (_c, "C 제목")])
