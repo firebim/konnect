@@ -97,12 +97,20 @@ def test_detail_rise_post_id():
     assert parse_detail(_page("본문"), VIEW.format("123456789"))["no"] == "123456789"
 
 
-def test_detail_without_title_raises():
-    # 처음 보는 템플릿 처리(작업 9번) 전까지는 오류를 낸다.
-    with pytest.raises(ValueError, match="제목"):
-        parse_detail(_page("본문").replace('class="tit"', 'class="x"'), VIEW.format("1"))
-    with pytest.raises(ValueError, match="본문"):
-        parse_detail(_page("본문").replace("content_wrap", "x"), VIEW.format("1"))
+def test_detail_unknown_template_reads_common_body_cell():
+    # 처음 보는 템플릿(6-1절, collect.md 9번): 템플릿으로 제목을 못 찾아도 멈추지 않고 공통 본문 칸을 본문으로 둔다.
+    post = parse_detail('<div class="x">바깥</div>' + _page("본문 영역").replace('class="tit"', 'class="x"'), VIEW.format("1"))
+    assert (post["template_unknown"], post["title"], post["posted"], post["body"]) == (True, None, None, "본문 영역")
+
+
+def test_detail_unknown_template_without_body_cell_drops_head_name_and_phone():
+    # 공통 본문 칸도 없으면 <body>에서 header·nav·footer와 머리 칸(.tit_wrap)을 뺀 부분이 본문이다. 지금 작성자 칸은
+    # "관리자"뿐이지만 머리 칸에 이름·전화가 들어와도 버린다(6-2절).
+    head = _page("").replace("관리자", "홍길동 02-000-0000").replace('<div class="content_wrap"></div>', "")
+    page = f"<html><body><header>학교 머리</header><nav>메뉴</nav>{head}<div>본문 영역</div><footer>바닥</footer></body></html>"
+    post = parse_detail(page, VIEW.format("1"))
+    assert (post["template_unknown"], post["title"], post["body"]) == (True, None, "본문 영역")
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
 
 
 @pytest.mark.parametrize(

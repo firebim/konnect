@@ -406,7 +406,8 @@ def test_posts_without_readable_detail_are_passed_over(tmp_path):
         tmp_path, "www-notice-7", 101, "<html>처음 보는 모양</html>",
         "https://www.kookmin.ac.kr/user/kmuNews/notice/7/101/view.do",
     )
-    # A~C형 머리가 없는 board-v2 상세(D~G형·처음 보는 템플릿은 collect.md 9·10번)는 parse_detail이 ValueError라 넘어간다.
+    # A~C형 머리가 없는 board-v2 상세(D~G형·처음 보는 템플릿)는 parse_detail이 template_unknown으로 돌려주고, 이미지를
+    # 받지 않고 넘어간다(collect.md 9번).
     v2 = {
         "key": "biz-notice", "engine": "boardv2", "site": "biz.kookmin.ac.kr",
         "list_url": "https://biz.kookmin.ac.kr/community/notice/", "enabled": True, "files": True,

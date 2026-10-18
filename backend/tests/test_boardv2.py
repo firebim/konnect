@@ -1,11 +1,14 @@
 # board-v2 RSS·목록 L1~L7형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+import gc
 import time
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.boardv2 import parse_detail, parse_list, parse_rss
+from konnect.crawler.engines.boardv2 import BODIES, HEADS, parse_detail, parse_list, parse_rss
+from konnect.crawler.engines.common import unknown_template
 from konnect.crawler.fetch import KST
 
 FIXTURES = Path(__file__).parent / "fixtures" / "board-v2"
@@ -600,7 +603,7 @@ def test_detail_deep_unclosed_tags_are_fast():
 
 
 def _read_or_unknown(page):
-    """처음 보는 템플릿은 지금 ValueError이고, 다음 PR부터 template_unknown 표시로 돌려준다(collect.md 9번)."""
+    """처음 보는 템플릿은 template_unknown 표시로 돌려준다(collect.md 9번). ValueError가 나도 같은 표시로 본다."""
     try:
         return parse_detail(page, DETAIL_URL)
     except ValueError:
@@ -629,6 +632,141 @@ def test_detail_head_pasted_in_e_f_g_body_is_not_read(box, pasted):
 def test_detail_unreadable_date_is_unknown(make):
     # 게시일을 못 읽어도 글은 읽는다. 가공이 RSS·목록 날짜를 쓴다.
     assert parse_detail(make(posted="어제"), DETAIL_URL)["posted"] is None
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        '<div id="view-detail-data">{}</div>',
+        '<div class="board-content-inner">{}</div>',
+        '<div class="board-contents">{}</div>',
+        '<div class="view-content">{}</div>',
+    ],
+    ids=["A~D", "E", "F", "G"],
+)
+def test_detail_unknown_template_reads_common_body_cell(cell):
+    # 처음 보는 템플릿(6-1절, collect.md 9번): A~C형 머리를 못 찾아도 멈추지 않고 공통 본문 칸(A~G형의 본문 칸)을 본문으로 둔다.
+    post = parse_detail('<div class="x">바깥</div>' + cell.format("본문 영역"), DETAIL_URL)
+    assert set(post) == {"no", "title", "posted", "dept", "label", "body", "images", "files", "links", "url", "template_unknown"}
+    assert (post["template_unknown"], post["title"], post["posted"], post["body"]) == (True, None, None, "본문 영역")
+
+
+@pytest.mark.parametrize("make, title", [(_a, "A 제목"), (_b, "B 제목"), (_c, "C 제목")])
+def test_detail_unknown_template_without_body_cell_drops_writer_name_and_phone(make, title):
+    # 공통 본문 칸도 없으면 <body>에서 header·nav·footer와 머리 칸(A형 ul.view-info, B형 작성자 행, C형 .view-info)을 뺀
+    # 부분이 본문이다. 작성자 칸의 이름·전화는 버린다(6-2절).
+    page = f'<html><body><header>학교 머리</header><nav>메뉴</nav>{make().replace('id="view-detail-data"', "")}<footer>바닥</footer></body></html>'
+    post = parse_detail(page, DETAIL_URL)
+    lines = post["body"].splitlines()
+    assert (post["template_unknown"], post["title"]) == (True, title)
+    assert "본문" in lines and not {"학교 머리", "메뉴", "바닥"} & set(lines)
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        '<div class="view-head"><ul><li class="view-title">제목</li><li><ul><li><strong>작성자</strong>'
+        f"<span>{WRITER}</span></li></ul></li></ul></div>",  # D형 머리
+        f'<ul class="board-info"><li><p class="board-info-name">작성자</p><p class="board-info-txt">{WRITER}</p></li></ul>',  # E형
+        f'<table class="article-info-type"><tr><td class="view-title">B 제목</td></tr><tr><th>구분</th><td>{WRITER}</td></tr></table>',
+        f"<table><tr><th><span>작성자</span></th><td>{WRITER}</td></tr></table>",  # th 안 한 겹
+        f'<div class="view-file"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # G형 첨부 칸
+        f'<div class="board-file"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # E형 첨부 칸
+        f'<div class="file-area"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # A형 첨부 칸
+    ],
+    ids=["D", "E", "B-th-rows", "th-inner", "view-file", "board-file", "file-area"],
+)
+def test_detail_unknown_template_drops_other_heads(head):
+    # 작업 10번 전 D·E형 머리, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 칸 이름이 th 안 한 겹에 있는 행, 첨부 칸도
+    # 처음 보는 템플릿의 <body>에서 뺀다. 작성자 칸에 실명이 있다(detail-structure.md 2-2절, 6-2절).
+    post = parse_detail(f"<html><body>{head}<div>본문</div></body></html>", DETAIL_URL)
+    assert post["template_unknown"] is True and post["body"].splitlines()[-1] == "본문"
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+def test_detail_d_fixture_without_body_cell_drops_writer_name():
+    # D형 fixture에서 본문 칸 표시를 지우면 <body>가 본문이 된다. 머리(.view-head)의 작성자 이름은 들어가지 않는다.
+    # 사이트 바닥의 대표번호(가짜 02-000-0000)는 머리 칸이 아니라 남으므로 이름으로만 본다.
+    page = (FIXTURES / "detail-D-art-55.html").read_text(encoding="utf-8").replace('id="view-detail-data"', "")
+    post = parse_detail(page, "https://art.kookmin.ac.kr/community/notice/55")
+    assert post["template_unknown"] is True and "홍길동" not in str(post)
+    assert "<미술관 현장학습> 안내" in post["body"].splitlines()  # 본문 칸에 있던 줄은 남는다.
+
+
+def test_detail_unknown_template_drops_heads_inside_body_cell():
+    # 공통 본문 칸 안에 들어 있는 머리 칸(F형 본문 칸 안의 A형 머리)도 뺀다.
+    page = (
+        '<div class="board-contents"><div class="view-thead"><ul class="view-info"><li><strong>작성자</strong>'
+        f'<span>{WRITER}</span></li></ul></div><div id="view-detail-data"><p>본문</p></div></div>'
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["template_unknown"], post["body"]) == (True, "본문")
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+def test_detail_unknown_template_drops_c_label_cell():
+    # C형 라벨 칸(.view-title > span)은 이름과 가를 수 없어 읽지 않는다(9번 첫 PR). 처음 보는 템플릿의 본문에서도 뺀다.
+    page = (
+        '<div class="view-header"><div class="view-title"><span>홍길동</span><strong>제목</strong></div>'
+        '<div class="view-info"><span>홍길동</span></div></div><div>본문</div>'
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["template_unknown"], post["title"]) == (True, "제목") and "홍길동" not in str(post)
+
+
+def test_detail_unknown_template_nested_heads():
+    # 겹친 머리 칸(header > nav > .view-info)을 바깥부터 비워도 오류가 없고 이름이 남지 않는다.
+    page = f'<html><body><header><nav>메뉴<div class="view-info">{WRITER}</div></nav></header><p>본문</p></body></html>'
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["template_unknown"], post["body"]) == (True, "본문") and "홍길동" not in str(post)
+
+
+def test_detail_unknown_template_drops_head_tag_attributes():
+    # 머리 칸이 a·img 자신이면 속을 비워도 주소(이름이 든 파일 이름)가 links·images에 남는다. 속성도 지운다.
+    page = (
+        "<html><body><a class='view-file' href='https://example.com/files/홍길동.pdf'>첨부</a>"
+        "<img class='view-info' src='https://example.com/img/홍길동.png'><p>본문</p></body></html>"
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["body"], post["links"], post["images"]) == ("본문", [], []) and "홍길동" not in str(post)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda n: "<html><body><table><tr>" + f"<th><span>작성자</span></th><td>{WRITER}</td>" * n + "</tr></table></body></html>",
+        lambda n: "<html><body><div id='view-detail-data'>" + f"<div class='view-info'>{WRITER}</div><p>본문</p>" * n + "</div></body></html>",
+        lambda n: "<html><body>" + "<nav>메뉴</nav><p>본문</p>" * n + "</body></html>",
+        lambda n: "<html><body>" + f"<div class='view-info'>{WRITER}" * n + "</body></html>",  # 닫지 않아 겹친 칸
+        lambda n: "<html><body>" + f"<header>{WRITER}" * n + "</body></html>",
+        lambda n: "<html><body>" + f"<nav><a href='/x'>{WRITER}</a>" * n + "</body></html>",
+    ],
+    ids=["th-td-pairs", "body-cell-alternating", "nav-alternating", "view-info-nested", "header-nested", "nav-a-nested"],
+)
+def test_unknown_template_empties_heads_in_linear_time(make):
+    # 지울 칸과 남길 칸이 번갈아 수만 개이거나 머리 칸이 수만 겹이어도 비우는 시간이 칸 수에 비례한다. 칸을 떼어 내거나
+    # (decompose) 바깥 칸부터 비우면 칸 수의 제곱으로 늘었다(4만에 수십 초). 기계 속도와 관계없게, 미리 읽어 둔 soup으로
+    # unknown_template만 재고 n과 8n의 시간 비율을 본다(선형이면 8쯤, 제곱이면 20 넘게). n마다 세 번 재서 가장 짧은 시간을
+    # 쓰고, 잴 때는 쓰레기 수거를 멈춘다(큰 soup을 훑는 수거나 다른 일이 짧은 잼에 끼면 비율이 흔들린다).
+    def took(n):
+        best = None
+        for _ in range(3):
+            soup = BeautifulSoup(make(n), "html.parser")
+            gc.collect()
+            gc.disable()
+            try:
+                start = time.perf_counter()
+                post = unknown_template(soup, "7", DETAIL_URL, BODIES, HEADS)
+                spent = time.perf_counter() - start
+            finally:
+                gc.enable()
+            assert "홍길동" not in post["body"] and "메뉴" not in post["body"] and post["links"] == []
+            best = spent if best is None else min(best, spent)
+        return best
+
+    took(100)  # 선택자 준비 시간을 빼고 잰다.
+    assert took(20000) < 18 * took(2500)
 
 
 def test_detail_url_must_be_a_post():

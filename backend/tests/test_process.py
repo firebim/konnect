@@ -285,7 +285,7 @@ def test_unknown_template_goes_on_with_title_from_the_run_that_fetched_it(tmp_pa
     results, (unknown, known, other) = read(tmp_path, "www-notice-11")
 
     # 목록 원본은 하루 4번씩 쌓이므로, 그 글을 받은 실행의 목록부터 거꾸로 본다. 그 목록에는 그 글이 있다.
-    assert unknown["template_unknown"] is True and unknown["title"] == "받을 때 제목" and unknown["body"] is None
+    assert unknown["template_unknown"] is True and unknown["title"] == "받을 때 제목" and unknown["body"] == "로그인"
     assert unknown["posted"] == date(2026, 10, 1)  # 상세에서 못 읽어 목록 날짜를 쓴다.
     assert known["title"] == "상세 제목" and known["template_unknown"] is False
     assert other["title"] == "1003 제목"

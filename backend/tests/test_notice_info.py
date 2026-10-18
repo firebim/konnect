@@ -55,3 +55,14 @@ def test_tally_splits_pinned_and_drops_posts(tmp_path):
     table, dropped = tally(tmp_path, {"biz-notice": "boardv2"})
     assert {k: c["글"] for k, c in table.items()} == {("biz-notice", "일반"): 1, ("biz-notice", "고정"): 1}
     assert dropped == {"시험 기간 글": 1, "날짜 모름": 1, "상세 없음": 1}
+
+
+def test_tally_counts_unknown_template_as_read_failure(tmp_path):
+    # 처음 보는 템플릿(collect.md 9번)은 상세 읽기가 오류 대신 template_unknown을 돌려준다. 전처럼 '읽기 실패'로 센다.
+    folder = tmp_path / "www-notice-7" / "1"
+    folder.mkdir(parents=True)
+    (folder / "detail.html").write_text("<html><body><p>본문</p></body></html>", encoding="utf-8")
+    meta = {"url": "https://www.kookmin.ac.kr/user/kmuNews/notice/7/1/view.do", "pinned": False, "list_date": "2026-10-01"}
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    table, dropped = tally(tmp_path, {"www-notice-7": "syworks"})
+    assert table == {} and dropped == {"읽기 실패": 1}

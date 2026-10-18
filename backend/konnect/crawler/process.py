@@ -174,8 +174,8 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
         post = parse(html, meta["url"])
         post.setdefault("template_unknown", False)
     except ValueError:
-        # 제목이나 본문을 찾지 못했다. final_url이 있는 글(로그인·오류 쪽일 수 있다)도 여기로 온다. 멈추지 않고 이어 간다
-        # (6-1절). 본문 영역을 통째로 읽는 처리는 collect.md 9번에서 엔진에 붙는다.
+        # 엔진이 읽지 못한 원본이다(글 주소가 아니거나 cms 미러 글). 처음 보는 템플릿은 엔진이 본문 영역을 통째로 읽어
+        # template_unknown을 붙여 돌려준다(collect.md 9번). 어느 쪽이든 멈추지 않고 이어 간다(6-1절).
         post = {
             "title": None, "posted": None, "dept": None, "label": None, "body": None,
             "images": [], "files": [], "links": [], "url": meta["url"], "template_unknown": True,

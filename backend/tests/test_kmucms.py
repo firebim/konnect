@@ -98,12 +98,30 @@ def test_detail_files_keep_only_download_links():
     assert post["files"] == [{"name": "a0.pdf", "url": LIST_URL + "?mode=download&articleNo=1&attachNo=7"}]
 
 
-def test_detail_without_title_raises():
-    # 처음 보는 템플릿 처리(작업 9번) 전까지는 오류를 낸다.
-    with pytest.raises(ValueError, match="제목"):
-        parse_detail(_page("본문").replace("b-title", "x"), VIEW.format("1"))
-    with pytest.raises(ValueError, match="본문"):
-        parse_detail(_page("본문").replace("b-content-box", "x"), VIEW.format("1"))
+def test_detail_unknown_template_reads_common_body_cell():
+    # 처음 보는 템플릿(6-1절, collect.md 9번): 템플릿으로 제목을 못 찾아도 멈추지 않고 공통 본문 칸을 본문으로 둔다.
+    # 작성자 칸(li.b-writer-box)의 실명은 본문 칸 밖이라 들어가지 않는다.
+    post = parse_detail('<div class="x">바깥</div>' + _page("본문 영역").replace("b-title", "x"), VIEW.format("1"))
+    assert (post["template_unknown"], post["title"], post["posted"], post["body"]) == (True, None, None, "본문 영역")
+    assert "홍길동" not in str(post)
+
+
+def test_detail_unknown_template_without_body_cell_drops_writer_name_and_phone():
+    # 공통 본문 칸도 없으면 <body>에서 header·nav·footer와 머리 칸(.b-title-box·.b-etc-box)을 뺀 부분이 본문이다.
+    # 작성자 칸(li.b-writer-box)의 이름과 머리 칸의 전화는 버린다(6-2절).
+    head = _page("").replace('<div class="b-content-box"></div>', "").replace("2026-10-02", "2026-10-02 02-000-0000")
+    page = f"<html><body><header>학교 머리</header><nav>메뉴</nav>{head}<div>본문 영역</div><footer>바닥</footer></body></html>"
+    post = parse_detail(page, VIEW.format("1"))
+    assert (post["template_unknown"], post["title"], post["body"]) == (True, None, "본문 영역")
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+def test_detail_unknown_template_drops_writer_inside_body_cell():
+    # 본문 칸(div.b-content-box)이 머리 칸(.b-etc-box)을 감싼 처음 보는 모양이어도 작성자 칸의 이름은 뺀다.
+    page = '<div class="b-content-box"><div class="b-etc-box"><ul><li class="b-writer-box"><span>홍길동</span></li></ul></div><p>본문</p></div>'
+    post = parse_detail(page, VIEW.format("1"))
+    assert (post["template_unknown"], post["body"]) == (True, "본문")
+    assert "홍길동" not in str(post)
 
 
 @pytest.mark.parametrize(
