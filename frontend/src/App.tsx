@@ -1,23 +1,83 @@
-import { createBrowserRouter } from 'react-router'
+import { useEffect } from 'react'
+import {
+  Outlet,
+  ScrollRestoration,
+  replace,
+  useLoaderData,
+  useNavigate,
+  type DataRouter,
+  type LoaderFunctionArgs,
+  type RouteObject,
+} from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { onUnauthorized } from './api/errors.ts'
+import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { fetchMe, joinLoader } from './features/account/me.ts'
+import { entryRedirect } from './features/shell/entry.ts'
+import { appPath, guard, shouldReload } from './features/shell/nav.ts'
+import { NotFound } from './features/shell/NotFound.tsx'
 
-// 주소 표. 화면은 shell이 채운다.
-const router = createBrowserRouter(
-  [
-    {
-      path: '/',
-      element: (
-        <main>
-          <h1>konnect</h1>
-        </main>
-      ),
-    },
-  ],
-  { basename: import.meta.env.BASE_URL },
+// 맨 위 주소(모든 주소를 감싼다)의 loader. 내 정보를 받아 shell 4-2절 표대로 지금 기록을 바꿔 쓴다.
+// 앱을 열 때와 처음 절차(/login·/join)를 드나들 때 돈다(shouldReload). 받은 내 정보는 useRouteLoaderData('root')로 읽는다.
+async function rootLoader({ request, url }: LoaderFunctionArgs) {
+  const me = await fetchMe(request)
+  const to = entryRedirect(me, appPath(url))
+  if (to) throw replace(to)
+  return me
+}
+
+function Root() {
+  const navigate = useNavigate()
+  // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
+  useEffect(() => onUnauthorized(() => navigate('/login', { replace: true })), [navigate])
+  return (
+    <>
+      <Outlet />
+      <ScrollRestoration />
+    </>
+  )
+}
+
+// 화면이 아직 없는 주소의 빈 자리. 그 화면을 만드는 작업이 바꾼다.
+const blank = (name: string) => (
+  <main>
+    <h1>{name}</h1>
+  </main>
 )
 
-export default function App() {
+function JoinBlank() {
+  // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader)
+  return blank(useLoaderData() ? '약관 동의' : '온보딩')
+}
+
+// 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
+export const routes: RouteObject[] = [
+  {
+    id: 'root',
+    path: '/',
+    loader: rootLoader,
+    shouldRevalidate: shouldReload,
+    // 스플래시(F25)가 생기기 전까지 앱을 열 때 불러오는 중을 보인다.
+    HydrateFallback: Loading,
+    Component: Root,
+    children: [
+      { index: true, element: blank('홈') },
+      { path: 'login', element: blank('로그인') },
+      { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
+      { path: 'programs/:id', element: blank('프로그램 상세') },
+      { path: 'calendar', element: blank('달력') },
+      { path: 'me', element: blank('마이페이지') },
+      { path: 'share', element: blank('경험 나누기') },
+      { path: 'chat', element: blank('채팅') },
+      { path: 'ranking', element: blank('랭킹') },
+      { path: '*', Component: NotFound },
+    ],
+  },
+]
+
+// main.tsx가 브라우저 라우터를, 시험이 createMemoryRouter(routes)를 넘긴다.
+export default function App({ router }: { router: DataRouter }) {
   return (
     <>
       <RouterProvider router={router} />
