@@ -110,7 +110,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/lib/date.ts`, `src/lib/date.test.ts`
 - 먼저 끝나야 할 것: F1
 
-### [ ] F6. 시안 CSS와 표시 부품 (base 7절, programs 3절 첫머리)
+### [x] F6. 시안 CSS와 표시 부품 (base 7절, programs 3절 첫머리)
 
 - 완료 기준:
   - 시안 `:root`의 색·크기 값을 `src/styles/`로 옮긴다(밝은·어두운 화면). `prefers-reduced-motion: reduce`에서 규칙 하나로 움직임을 끈다.
