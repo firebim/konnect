@@ -177,10 +177,12 @@ RSS에서 글번호·제목·게시일을 읽는다. RSS에는 고정 여부와 
 - (9번 둘째 PR 시험·리뷰, 10/18) 10/18 사용자 허락으로 "작업 9번 전까지 오류"를 보던 자리표시 시험 3개(`test_detail_without_title_raises`)를 지우고, `test_process.py`의 로그인 화면 원본 본문 기대를 `None`에서 `"로그인"`으로 바꿨다. python·security 리뷰 반영: board-v2 머리 칸에 D·G형 `.view-head`, E형 `.board-info`, B형 머리 표의 칸 이름(`th`)이 있는 행 전체('구분'·첨부 행 포함), 칸 이름이 `th` 안 한 겹에 있는 '작성자'의 값 칸, 첨부 칸(`.file-area`·`.board-file`·`.view-file`)을 더했다. 공통 본문 칸을 본문으로 둘 때도 그 칸 안의 머리 칸을 뺀다(cms 본문 칸이 `.b-etc-box`를 감싸도 작성자 이름이 빠진다). 이미지·첨부 분석(`notice_info.py`)은 템플릿 모름 글을 전처럼 "읽기 실패"로 센다. 재리뷰 반영: C형 라벨 칸(`.view-title > span`)도 빼고, 머리 칸은 떼어 내지 않고 속을 끝에서부터 비운다(지울 칸과 남길 칸이 번갈아 수만 개이거나 자식이 수만 개인 칸에서 시간이 제곱으로 늘지 않게).
 - (9번 남은 한계) 일반 표에서 칸 이름 모양이 다른 '작성자'(`th` 안 두 겹, 태그로 쪼개진 글자, 폭 없는 공백, 띄어 씀, 값이 바로 다음 칸이 아님)는 값이 본문에 남는다. 엔진이 아는 머리 칸은 칸 이름과 관계없이 빠지고, 남는 이름은 P2가 가린다. 반대로 본문 칸 안 신청서 표의 '작성자' 행 값(빈칸이나 안내 글자)도 지워진다.
 
-### [ ] 10. board-v2 상세 D~G형 (6-1)
+### [x] 10. board-v2 상세 D~G형 (6-1)
 
 - 완료 기준: 상세 D·E·F·G 4개의 제목·게시일·작성 부서·본문 첫 줄이 기대값과 같다.
 - 파일: `boardv2.py`, `test_boardv2.py`
+- (10번, 10/18) 한 것: board-v2 상세 D·E·F·G형 읽기. 판별 순서는 B → A → C → D·G → E → F다. D·G형은 머리가 같은 `.view-head`라 그 안의 제목 칸(D `li.view-title`, G `strong.subject`)으로 가른다. 칸 위치: D형 게시일은 `.view-head li > ul > li`의 strong "작성일" 옆 span, 첨부는 본문 칸 뒤 형제 `.file-area-all`. E형 제목은 `strong.board-tit`, 게시일은 뒤 형제 `.board-info`의 `p.board-info-name` "작성일" 옆 `p.board-info-txt`, 첨부는 `.board-info` 안 `.board-file`. F형 제목은 `.board-tit.board-other > p`, 게시일은 뒤 형제 `ul.board-element`의 첫 칸, 첨부는 뒤 형제 `.board-file-area`(본문 칸 앞). G형 게시일은 `ul.ect`의 첫 칸, 첨부는 머리 뒤 형제 `.view-file`. D·F형 첨부 칸은 정찰 표본에 없어 10/18 원본에서 위치를 봤고(D형 8건, F형 1건), 처음 보는 템플릿에서 뺄 머리 칸에도 더했다. 9번처럼 작성자 칸은 읽지 않고(`dept`는 `None`), 첨부는 wfile 주소만 받는다. 10/18 원본(`raw/`) board-v2 751건을 고치기 전·뒤 코드로 읽어 수만 셌다: 템플릿 모름 97건 → 16건(D형 16·E형 51·F형 14건이 읽힌다. 남은 것은 형 모름 15건과 제목 칸 없는 A형 1건), 그 밖의 오류 0건 → 0건, 상세 게시일 모름 106건 → 25건(형 모름 15·A형 10), RSS·목록 날짜까지 본 게시일 모름 0건 → 0건. D·E·F형 81건의 상세 게시일은 RSS 날짜(74건)·목록 날짜(81건)와 모두 같다. 첨부는 D형 9개·E형 46개·F형 1개. 본문이 빈 글(이미지만)은 D형 1·E형 5·F형 1건. G형 게시판(gds)은 `boards.yaml`에 없어 원본이 0건이고 fixture로만 시험했다. 작성자 칸 값: D형 16건 모두 한글 2~4자 이름 모양(3가지), E형 51건 중 부서 모양 47건(1가지)·한글 2~4자 이름 모양 4건(4가지), F형 14건은 작성자 칸이 없다.
+- (10번 남은 것) 형 모름 15건은 조형대 두 게시판(`design-news`, `design-sangsang-notice`, `boards.yaml` `template: unknown`)이고 A~G형이 아니다. 머리가 `.detail-view > .view-info`(span 3개와 첨부 `.add-file`), 본문이 `div.view-contents#view-detail-data`라 공통 본문 칸으로 읽혀 템플릿 모름이고, `.view-info`는 머리 칸으로 빠진다. 새 형으로 읽을지는 정하지 않았다. `docs/recon/detail-structure.md` 2-2절 표의 D·F형 첨부 "미확인"은 고치지 않았다.
 
 ### [x] 11. board-v2 목록 L2~L6형 (4-1)
 

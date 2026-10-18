@@ -1,4 +1,4 @@
-"""board-v2의 RSS, 목록 L1~L7형, 상세 A~C형을 읽는다(collect 명세 4-1, 6-1절).
+"""board-v2의 RSS, 목록 L1~L7형, 상세 A~G형을 읽는다(collect 명세 4-1, 6-1절).
 
 RSS에는 고정 여부와 분류 라벨이 없어 목록 1쪽에서 읽는다(ETL-034). 칸 위치는 docs/recon/detail-structure.md 2-2절을
 따른다. 작성자 칸(목록 li.name, L2 글쓴이 td, 상세 머리, RSS <author>)은 실명이 들어 있어 읽지 않는다(6-2절).
@@ -30,11 +30,12 @@ XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
 BODIES = "#view-detail-data, .board-content-inner, .board-contents, .view-content"
 # 처음 보는 템플릿의 본문에서 뺄 머리 칸(2-2절). 작성자 칸에 실명이 있다: A형 ul.view-info, C형 .view-info와 라벨 칸
 # .view-title > span(이름과 가를 수 없다), D·G형 .view-head, E형 .board-info, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 다른 표의 '작성자' 행(칸 이름이 th 안 한 겹에 있으면
-# 바로 뒤 값 칸). 첨부 칸(A .file-area, E .board-file, G .view-file)도 뺀다. 칸 이름은 th 자신이나 그 안 한 겹의 글자만 보고
-# (-own) B형 행은 자식 결합자로 고른다. th 안 글자 전체를 보거나 조상을 거슬러 보면 닫히지 않은 칸이 수천 겹인 글에서 시간이
-# 제곱으로 는다. soupsieve는 :has() 안에 결합자 둘(> th > …)을 받지 않아 th 안 한 겹은 값 칸(+ td)으로 고른다.
+# 바로 뒤 값 칸). 첨부 칸(A .file-area, D .file-area-all, E .board-file, F .board-file-area, G .view-file)도 뺀다. 칸 이름은
+# th 자신이나 그 안 한 겹의 글자만 보고(-own) B형 행은 자식 결합자로 고른다. th 안 글자 전체를 보거나 조상을 거슬러 보면
+# 닫히지 않은 칸이 수천 겹인 글에서 시간이 제곱으로 는다. soupsieve는 :has() 안에 결합자 둘(> th > …)을 받지 않아 th 안 한 겹은 값 칸(+ td)으로 고른다.
 HEADS = (
-    ".view-info, .view-title > span, .view-head, .board-info, .file-area, .board-file, .view-file, "
+    ".view-info, .view-title > span, .view-head, .board-info, .file-area, .file-area-all, .board-file, .board-file-area, "
+    ".view-file, "
     "table.article-info-type > :is(thead, tbody) > tr:has(> th), table.article-info-type > tr:has(> th), "
     'tr:has(> th:-soup-contains-own("작성자")), th:has(> :-soup-contains-own("작성자")) + td'
 )
@@ -170,14 +171,14 @@ def parse_list(html, list_url):
 
 
 def parse_detail(html, url):
-    """상세 A~C형 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
+    """상세 A~G형 한 쪽에서 6-1절의 칸 {no, title, posted, dept, label, body, images, files, links, url}을 돌려준다.
 
-    작성자 칸에는 실명과 부서명이 섞여 있어(2-2절) 읽지 않고, dept는 cms처럼 늘 None이다(적재가 게시판 이름으로 채운다,
-    collect-process.md P9). 분류 라벨 칸(B형 '구분', C형 .view-title > span)도 값이 한글 2~4자라 이름과 가를 수 없어
-    읽지 않고 label은 늘 None이다(10/18 원본에서 모양을 셈, fixture B형에서는 가명 처리로 이름이 됐다). 분류 라벨은 가공이
-    목록 1쪽 → meta.json에서 채운다. 게시일을 못 찾으면 None(모름)이다. A~C형 머리나 제목·본문을 못 찾으면 처음 보는
-    템플릿으로 보고 common.unknown_template의 칸(template_unknown: True)을 돌려준다(D~G형도 작업 10번 전까지 그렇다).
-    글 주소가 아니면 ValueError다.
+    작성자 칸(A~E형, F·G형은 없다)에는 실명과 부서명이 섞여 있어(2-2절) 읽지 않고, dept는 cms처럼 늘 None이다(적재가
+    게시판 이름으로 채운다, collect-process.md P9). 분류 라벨 칸(B형 '구분', C형 .view-title > span)도 값이 한글 2~4자라
+    이름과 가를 수 없어 읽지 않고 label은 늘 None이다(10/18 원본에서 모양을 셈, fixture B형에서는 가명 처리로 이름이 됐다).
+    분류 라벨은 가공이 목록 1쪽 → meta.json에서 채운다. 게시일을 못 찾으면 None(모름)이다. A~G형 머리나 제목·본문을 못
+    찾으면 처음 보는 템플릿으로 보고 common.unknown_template의 칸(template_unknown: True)을 돌려준다. 글 주소가 아니면
+    ValueError다.
     """
     no, url = _post_url(url, url)
     soup = BeautifulSoup(html, "html.parser")
@@ -206,16 +207,16 @@ def _head(soup):
     """머리와 본문 칸에서 (제목, 게시일 글자, 첨부 칸 목록, 본문 칸)을 읽는다. 못 찾은 칸은 None(첨부 칸은 [])이다.
 
     B형을 A형보다 먼저 판별한다. B형(cs·경상대) 페이지에는 B형 표 앞에 A형 머리와 본문 칸의 사본이 있고, 사본 머리에는
-    작성일이 없다(ETL-066). 본문 칸은 B형은 머리 표 안, A·C형은 머리 뒤의 첫 칸이다. A형 첨부 칸은 본문 칸 뒤의 형제다
-    (10/18 원본 27건 모두).
+    작성일이 없다(ETL-066). 본문 칸은 B형은 머리 표 안, 나머지는 머리 뒤의 첫 칸이다. 첨부 칸은 A·D형은 본문 칸 뒤의 형제,
+    E형은 머리 .board-info 안, F·G형은 머리 뒤의 형제다(10/18 원본 A형 27건, D형 8건, E형 28건, F형 1건 모두. G형은 fixture).
+    D·G형은 머리가 같은 .view-head라 그 안의 제목 칸으로 가린다(C형 머리 안의 li.view-head는 C형을 먼저 판별해 보지 않는다).
     """
     if (head := _first_head(soup, "table.article-info-type")) is not None:  # B
         boxes = head.select(f"{B_ROWS} > :is(td.attach-file, td.file-list)")
         title = text_of(head, f"{B_ROWS} > td.view-title")
         return title, _cell(head, "작성일"), boxes, head.select_one("#view-detail-data")
     if (head := _first_head(soup, ".view-thead")) is not None:  # A
-        items = head.select("ul.view-info > li")  # 작성자·작성일·조회수 칸. 칸 이름(strong) 옆 span이 값이다.
-        posted = next((text_of(li, "span") for li in items if text_of(li, "strong") == "작성일"), None)
+        posted = _posted_in(head.select("ul.view-info > li"), "strong", "span")
         body = head.find_next(id="view-detail-data")
         boxes = [box] if body and (box := body.find_next_sibling(class_="file-area")) else []
         return text_of(head, ":scope > p"), posted, boxes, body
@@ -224,13 +225,37 @@ def _head(soup):
         posted = clean(spans[1].get_text()) if len(spans) > 1 else None
         # 10/18 원본 C형 9건에 첨부 칸이 없어 위치를 모른다.
         return text_of(head, ".view-title > strong"), posted, [], head.find_next(id="view-detail-data")
+    if (head := _first_head(soup, ".view-head")) is not None:
+        if (title := text_of(head, "li.view-title")) is not None:  # D
+            posted = _posted_in(head.select("li > ul > li"), "strong", "span")
+            body = head.find_next(id="view-detail-data")
+            boxes = [box] if body and (box := body.find_next_sibling(class_="file-area-all")) else []
+            return title, posted, boxes, body
+        if (title := text_of(head, "strong.subject")) is not None:  # G. 게시일은 ul.ect의 첫 칸, 둘째 칸은 조회수다.
+            boxes = [box] if (box := head.find_next_sibling(class_="view-file")) else []
+            return title, text_of(head, "ul.ect > li"), boxes, head.find_next(class_="view-content")
+    if (head := _first_head(soup, "strong.board-tit")) is not None:  # E. 머리 .board-info는 제목 뒤의 형제다.
+        info = head.find_next_sibling(class_="board-info")
+        posted = _posted_in(info.select("li"), "p.board-info-name", "p.board-info-txt") if info else None
+        boxes = info.select(".board-file") if info else []
+        return clean(head.get_text()) or None, posted, boxes, head.find_next(class_="board-content-inner")
+    if (head := _first_head(soup, ".board-tit.board-other")) is not None:  # F. 게시일은 ul.board-element의 첫 칸이다.
+        dates = head.find_next_sibling("ul", class_="board-element")
+        boxes = [box] if (box := head.find_next_sibling(class_="board-file-area")) else []
+        posted = text_of(dates, ":scope > li") if dates else None
+        return text_of(head, ":scope > p"), posted, boxes, head.find_next(class_="board-contents")
     return None, None, [], None
+
+
+def _posted_in(items, name, value):
+    """머리 칸들(items) 중 칸 이름(name)이 '작성일'인 칸의 값(value) 글자. 없으면 None."""
+    return next((text_of(li, value) for li in items if text_of(li, name) == "작성일"), None)
 
 
 def _first_head(soup, css):
     """css로 찾은 앞 5개 후보 중 본문 칸(BODIES) 밖에 있는 첫 태그. 없으면 None이다.
 
-    진짜 머리는 진짜 본문 칸 앞(A·C)이나 본문을 감싼 곳(B)에 있어, 그 본문에 붙여 넣은 머리보다 먼저 나온다. 다만 B형(cs·
+    진짜 머리는 진짜 본문 칸 앞(B형 말고 모두)이나 본문을 감싼 곳(B)에 있어, 그 본문에 붙여 넣은 머리보다 먼저 나온다. 다만 B형(cs·
     경상대)은 B형 표 앞의 A형 사본 본문에도 같은 글이 들어 있어, 본문에 붙여 넣은 B형 표가 사본 안에서 진짜 표보다 먼저 나온다.
     그래서 첫 후보 하나가 아니라 앞 5개를 본다(붙여 넣은 표 4개까지). 모든 후보마다 조상을 거슬러 보면 붙여 넣은 머리가 수천
     겹인 글에서 수 초가 걸린다. ponytail: 붙여 넣은 표가 5개 넘는 글이 나오면 A형 사본으로 읽혀 게시일을 모르므로 그때 늘린다.
