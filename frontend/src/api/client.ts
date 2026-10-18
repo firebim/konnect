@@ -16,25 +16,37 @@ export class ApiError extends Error {
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+type Query = Record<string, string | number | boolean | null | undefined>
 
-export async function api<T = unknown>(method: Method, path: `/${string}`, { body }: { body?: unknown } = {}): Promise<T> {
-  // 주소 칸의 값(예: '..%2F')으로 다른 API를 부르지 못하게 경로 모양을 먼저 본다. 검색어 같은 값은 경로에 붙이지 않는다.
+export async function api<T = unknown>(
+  method: Method,
+  path: `/${string}`,
+  { body, query }: { body?: unknown; query?: Query } = {},
+): Promise<T> {
+  // 주소 칸의 값(예: '..%2F')으로 다른 API를 부르지 못하게 경로 모양을 먼저 본다. 검색어 같은 값은 query로 넘긴다.
   if (!/^(\/[A-Za-z0-9_-]+)+$/.test(path)) throw new Error(`api 경로가 아니다: ${path}`)
-  // 본문을 바꾸다 난 코드 실수가 '닿지 못함'으로 바뀌지 않게 try 밖에서 바꾼다.
-  const json = body === undefined ? undefined : JSON.stringify(body)
+  // query에서 값이 null·undefined인 칸은 뺀다.
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(query ?? {})) if (v != null) params.set(k, String(v))
+  const search = params.toString() ? `?${params}` : ''
+  // 파일(Blob·File)과 FormData는 그대로 보내고 Content-Type은 파일 형식·브라우저가 정한다.
+  // 그 밖의 본문은 JSON으로 바꾼다. 바꾸다 난 코드 실수가 '닿지 못함'으로 바뀌지 않게 try 밖에서 바꾼다.
+  const raw = body instanceof Blob || body instanceof FormData ? body : undefined
+  const json = raw || body === undefined ? undefined : JSON.stringify(body)
   let res: Response
-  // 가짜 응답(src/mocks/)은 켰을 때만 불러 운영 빌드의 기본 묶음에 넣지 않는다. 값은 글자라 'true'만 켠다.
-  if (import.meta.env.VITE_USE_MOCKS === 'true') {
+  // 가짜 응답(src/mocks/)은 개발 서버에서 켰을 때만 부른다(2026-10-18 사용자 결정). 빌드에서는 DEV가 거짓이라
+  // 이 갈래와 가짜 응답 묶음이 빠진다. 값은 글자라 'true'만 켠다.
+  if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true') {
     const { mockApi } = await import('../mocks/index.ts')
     return mockApi(method, path, body) as T
   }
   try {
     // 같은 출처라 로그인 쿠키가 그대로 간다.
-    res = await fetch(`${import.meta.env.BASE_URL}api${path}`, {
+    res = await fetch(`${import.meta.env.BASE_URL}api${path}${search}`, {
       method,
       credentials: 'same-origin',
       headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: json,
+      body: raw ?? json,
       signal: AbortSignal.timeout(15_000),
     })
   } catch (e) {
