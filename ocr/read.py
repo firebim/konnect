@@ -2,9 +2,10 @@
 
 크롤러(backend, Python 3.14)의 `run --step process`가 이 파일을 하위 프로세스로 부른다. paddlepaddle이 3.14를 지원하지
 않아 이 폴더에 따로 만든 Python 3.13 환경에서 돈다(docs/decisions/2026-10-16-local-ocr-paddleocr.md).
-`python read.py <남은 초>`로 부르고, 표준 입력으로 이미지 경로를 한 줄에 하나씩 받아 모델을 한 번 올린 뒤 장마다 JSON 한 줄
-({"path", "text"} 또는 {"path", "error"})을 표준 출력에 쓴다. 다음 장을 마칠 여유가 없으면 새 장을 시작하지 않고 끝난다
-(남은 장은 크롤러가 다음 실행에 넘긴다). 입출력은 UTF-8이다(Windows 기본 cp949가 아니다).
+`python read.py <남은 초>`로 부르고, 표준 입력으로 이미지 경로를 한 줄에 하나씩 받아 모델을 한 번 올린 뒤
+{"ready": true} 한 줄과, 장마다 JSON 한 줄({"path", "text"} 또는 {"path", "error"})을 표준 출력에 쓴다. ready 없이 끝나면
+크롤러는 환경 문제로 본다. 다음 장을 마칠 여유가 없으면 새 장을 시작하지 않고 끝난다(남은 장은 크롤러가 다음 실행에
+넘긴다). 남은 초는 무거운 불러오기 전에 잰 시각부터 센다. 입출력은 UTF-8이다(Windows 기본 cp949가 아니다).
 읽은 글자는 가리기 전이라 파일로 쓰지 않는다. 가리기와 저장은 크롤러가 한다. 시험: `uv run python -m doctest read.py`
 """
 
@@ -13,6 +14,7 @@ import os
 import sys
 import time
 
+STARTED = time.monotonic()  # paddle 불러오기(수 초)보다 먼저 잰다. 남은 초는 여기서부터 센다.
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")  # 실행마다 모델 저장소에 접속해 보지 않는다
 
 import numpy as np  # noqa: E402  위 설정은 불러오기 전에 해야 한다
@@ -24,7 +26,7 @@ IMAGE_SECONDS = 60
 
 
 def main():
-    deadline = time.monotonic() + float(sys.argv[1])
+    deadline = STARTED + float(sys.argv[1])
     sys.stdin.reconfigure(encoding="utf-8")
     out = sys.stdout
     out.reconfigure(encoding="utf-8")
@@ -40,6 +42,8 @@ def main():
         use_textline_orientation=False,
         enable_mkldnn=False,  # Windows CPU에서 필요하다(결정 기록)
     )
+    out.write(json.dumps({"ready": True}) + "\n")  # 여기까지 오면 환경은 된다. 뒤에 끝나면 읽던 장 탓이다.
+    out.flush()
     for path in paths:
         if time.monotonic() + IMAGE_SECONDS > deadline:
             break

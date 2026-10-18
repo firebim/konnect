@@ -102,6 +102,7 @@ def test_each_engine_reads_its_raw_post(tmp_path):
         "category": None,  # 교외채용(www-notice-11)은 표가 비어 있어 P6의 AI가 정한다.
         "info_location": "본문",
         "ocr": [],
+        "ocr_names": [],
     }
     assert sy["body"].splitlines()[0] == "YNC&S에서 AI 영상·이미지 제작을 함께할 계약직 직원을 모집합니다."
     assert cms["title"] == "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 (~9/16)"
@@ -132,6 +133,17 @@ def test_poster_text_comes_from_meta_files_in_order(tmp_path):
     [result], (post, odd) = read(tmp_path, "www-notice-11")
 
     assert post["ocr"] == ["포스터 글자", "", ""] and odd["ocr"] == [] and result["unreadable"] == []
+
+
+def test_poster_names_come_from_meta(tmp_path):
+    # 포스터 글자 읽기(P8)가 그 글의 meta.json에 남긴 이름(ocr_names)을 읽어 가리기(P2)에 넘긴다. 글자가 아닌 값은 버리고,
+    # 모양이 다르면(손으로 고침) 빈 목록이다(글은 읽는다).
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(), ocr_names=["김가명", 3, None])
+    raw(tmp_path, "www-notice-11", "1002", SY.format(1002), sy_page(), ocr_names="김가명")
+
+    [result], (post, odd) = read(tmp_path, "www-notice-11")
+
+    assert post["ocr_names"] == ["김가명"] and odd["ocr_names"] == [] and result["unreadable"] == []
 
 
 def test_post_number_comes_from_meta_and_body_links_are_read(tmp_path):
