@@ -67,7 +67,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `frontend/package.json`, `frontend/package-lock.json`, 검사 도구 설정 파일, `.github/workflows/ci.yml`, `frontend/README.md`, `docs/repo-structure.md`, `docs/decisions/`
 - 먼저 끝나야 할 것: F1
 
-### [ ] F2. API 호출과 가짜 응답 (base 5·6절, account 6-1, programs 6-1)
+### [x] F2. API 호출과 가짜 응답 (base 5·6절, account 6-1, programs 6-1)
 
 서버 호출을 `src/api/client.ts` 한 곳에 모으고, `VITE_USE_MOCKS=true`면 `src/mocks/`의 JSON을 돌려준다. 주고받는 데이터 모양(`src/api/types.ts`)은 그 데이터를 처음 쓰는 작업이 명세의 칸 이름대로 손으로 더한다(서버가 생기면 F42에서 자동으로 만든다).
 
@@ -94,6 +94,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 완료 기준(시험):
   - 한 번에 하나이고 새 것이 앞 것을 바로 바꾼다. 버튼이 없으면 1.8초, '켜기'·'되돌리기' 같은 버튼이 붙으면 '{문구} · {버튼}' 모양으로 4초다. `role="status"`.
   - API 오류를 받는 함수 하나: 서버에 닿지 못함·500대 → "연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요", 422 → "입력한 값을 확인해 주세요", 401 `not_logged_in` → `/login`으로 옮긴다(토스트 없음). `detail.code`가 있으면 500대라도(예: 502 `mail_failed`) 부른 화면이 명세의 표대로 먼저 고르고, 화면이 고르지 않은 것만 위의 공통 안내를 쓴다.
+  - (F2 리뷰) 422 `detail`에는 보낸 값(`input`)이 들어 있어 console이나 수집 도구로 찍지 않는다.
 - 파일: `src/components/Toast.tsx`, `src/api/errors.ts`, 시험
 - 먼저 끝나야 할 것: F2, F45
 
@@ -137,6 +138,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - ① 받은 내 정보를 앱 전체가 읽는다. 내 정보를 바꾸는 응답(인증 `member`, `POST /api/signup`, `POST /api/me/onboarding`, `PATCH /api/me`, 동의, 처음부터, 로그아웃, 탈퇴) 뒤에는 앱의 내 정보를 그 응답이나 다시 받은 값으로 바꾼다. 표에 없는 주소는 "찾을 수 없는 화면이에요"와 '홈으로'(첫 탭)다(DIFF-059, `시안과-다른-것.md` 8번).
   - ② 창을 열 때(같은 주소로 기록 더하기)는 `loader`를 다시 부르지 않고, '다시 시도'나 저장 뒤 다시 받기(`revalidate()`)로는 부른다. React Router는 `revalidate()` 때도 `shouldRevalidate`를 묻는데 그때도 주소가 같으므로, '주소가 같으면 부르지 않는다'만으로 짜면 다시 받기가 막힌다.
   - ② `loader`를 기다리는 동안 그 자리에 '불러오는 중', 실패하면 그 자리에 '다시 시도'(F6)를 보이는 방법을 정해 F11·F15·F20이 같이 쓴다.
+  - (F2 리뷰) 401은 `api()`가 늘 `ApiError`만 던진다. `loader` 안은 shell의 `guard(loader)`가 `/login`으로, 화면에서 누른 일은 `toastApiError`가 `onUnauthorized`로 맡긴 함수를 부른다(base 새 판 5-3, shell 4-2).
 - 파일: `src/App.tsx`, `src/features/shell/`, 시험
 - 시험은 시작 주소를 골라야 한다. F1의 `App.tsx`는 라우터를 파일을 불러올 때 한 번 만들므로, 주소 표(`routes`)를 따로 내보내고 시험마다 `createMemoryRouter(routes, { initialEntries: [...] })`로 새로 만든다(F1 리뷰).
 - 먼저 끝나야 할 것: F2, F4, F6
@@ -222,6 +224,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - 첫 줄 '{이름표} · {부서}'와 상세 D-day, 제목, 모집 기간 줄 네 모양(F5)과 ' · n명이 담음'(재학생만).
   - 공지 요약: '공지 원문 ↗'(새 탭, `rel="noopener"`), `needs_original`이면 안내 한 줄(DIFF-252), 표의 글 속 날짜 바꾸기(F5), 표가 비면 안내(DIFF-271).
   - 졸업생 응답(판정·담기·준비할 일 칸이 없음)으로도 그려진다.
+  - (F2 리뷰) 주소의 `id`가 숫자가 아니면 부르기 전에 찾을 수 없는 화면(경로 검사는 `ApiError`가 아닌 `Error`를 던짐).
 - 파일: `src/features/programs/`, 시험
 - 먼저 끝나야 할 것: F11
 
@@ -490,6 +493,7 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 ### [ ] F43. 프로필 사진 (account 3-8, 6-10)
 
 - 완료 기준(시험): `features.photo`가 참일 때만 '사진 바꾸기'. JPEG·PNG 5MB 이하만 골라 `PUT /api/me/photo`(본문에 그림 그대로), 실패하면 토스트. '기본 이미지로' → `DELETE /api/me/photo` → 토스트와 '되돌리기'(들고 있던 그림을 다시 올림). 사진이 없으면 기본 사람 아이콘.
+  - (F2 리뷰) `photo_url`에 앞부분을 붙인다. 15초 제한이 올리기까지 포함하므로 사진만 늘릴지 정한다.
 - 먼저 끝나야 할 것: F36
 
 ### [ ] F44. 탈퇴할 때 '내 리뷰도 모두 지우기' (account 3-14)

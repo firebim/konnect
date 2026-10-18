@@ -1,0 +1,29 @@
+{
+  "id": 1024,
+  "role": "student",
+  "name": "홍길동",
+  "department": "경영정보학부",
+  "photo_url": null,
+  "onboarded": true,
+  "consents": {"opt_info": true},
+  "notify_deadline": true,
+  "alumni_share_reask": false,
+  "features": {"photo": false, "delete_reviews": false},
+  "student": {
+    "is_intl": false,
+    "academic_status": "졸업예정",
+    "grad_plan": {"year": 2027, "term": 2},
+    "semesters_done": 6,
+    "grade": 4,
+    "adm_year": 2023,
+    "gpa": 3.52,
+    "credits": 18,
+    "langs": {"TOEIC": "850", "OPIc": "IM2"},
+    "topik": null,
+    "income": 3,
+    "scholarships": ["국가장학금"],
+    "interests": ["job", "club"],
+    "purposes": ["진로 탐색", "프로젝트 경험"]
+  },
+  "alumni": null
+}
