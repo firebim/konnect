@@ -3,7 +3,8 @@
 `python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집하고, 새 글 상세 다음에 그 게시판들의 저장된 원본에서
 이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
 `--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
-`processed/`에 쓰고, 받은 포스터의 글자를 읽는다(가공 6-1~6-3절, 학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다.
+`processed/`에 쓰고, 받은 포스터의 글자를 읽고, 가린 글을 AI로 보내 추출한다(가공 6-1~6-3, 6-6절, 학교 사이트에 요청하지
+않는다). 적재와 다른 옵션은 아직 없다.
 수집과 가공은 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
@@ -23,6 +24,7 @@ from konnect.crawler.fetch import KST, Fetcher, StopCrawl
 from konnect.crawler.files import download_images
 from konnect.crawler.mask import write_processed
 from konnect.crawler.process import process
+from konnect.extract.facts import extract
 from konnect.extract.ocr import read_posters
 
 if os.name == "nt":
@@ -43,6 +45,7 @@ TEST = (4000, 4 * 3600, 200)
 # 실행에 넘긴다. 수집(MAX_SECONDS)과 이어 돌아도 정기 실행의 가장 짧은 간격(5시간) 안에 끝나, 잠금 파일로 다음 실행을
 # 막지 않게 한다.
 PROCESS_SECONDS = 3600
+OCR_SECONDS = 1800  # 포스터 글자 읽기가 먼저 쓰는 시간 상한. 남은 시간은 AI 추출이 쓴다(10/18 사용자 정함).
 START_FILE = "start-date.txt"  # 첫 수집 범위의 시작일. --first가 처음 돌 때 적는다.
 
 
@@ -129,6 +132,21 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
                 f"{ocr['given_up']}장), 다음 실행에 남김 {ocr['left']}장"
             )
             whys += [ocr["error"], *ocr["notes"]]
+        if facts := log.get("facts"):  # 글은 게시판 key·글번호와 오류 문장만 쓴다(본문·이름은 쓰지 않는다)
+            print(
+                f"AI 추출 부름 {facts['called']}건(응답 모델이 바뀌어 다시 부름 {facts['model_changed']}건 포함), 그대로 둠 "
+                f"{facts['reused']}건, 보내지 않음 {facts['skipped']}건, 다음 실행에 남김 {facts['left']}건"
+            )
+            whys += [f"AI 추출 실패 {entry}" for entry in facts["failed"]]
+            whys += [f"{where}: 가리기가 놓친 개인정보 모양이 있어 보내지 않았다. 가리기(P2)를 고친다" for where in facts["unmasked"]]
+            if facts["test_data_failed"]:
+                whys.append(f"시험 데이터 글 {facts['test_data_failed']}건을 AI로 추출하지 못했다(글번호는 내지 않는다, DEC-021)")
+            if facts["test_data_unmasked"]:
+                whys.append(
+                    f"시험 데이터 글 {facts['test_data_unmasked']}건에 가리기가 놓친 개인정보 모양이 있어 보내지 않았다"
+                    "(글번호는 내지 않는다, DEC-021). 가리기(P2)를 고친다"
+                )
+            whys.append(facts["note"])
     else:
         new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
         print(
@@ -262,19 +280,23 @@ def _process(log, boards, data_dir, now):
         # 포스터 글자는 write_processed가 이 실행의 머리 칸 이름까지 이름 목록에 더한 뒤에 읽어 가린다(P8). 글자를 새로 넣은
         # 글만 그 글자와 함께 다시 가려 쓴다(포스터에서 찾은 이름이 제목에도 쓰인다). ponytail: 이름 목록을 모으려고 원본
         # 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.
-        log["ocr"], again = read_posters(data_dir, posts, deadline)
+        log["ocr"], again = read_posters(data_dir, posts, min(deadline, time.monotonic() + OCR_SECONDS))
         if again:
             write_processed(data_dir, again)
+        log["facts"] = facts = extract(data_dir, boards, posts, deadline, now)  # 포스터 글자까지 넣은 글을 보낸다
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
         log["reason"] = str(e)
         return
     # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절). 포스터를 읽지
-    # 못한 것과 OCR 하위 프로세스가 한 장도 돌려주지 못한 것(error)도 실패로 알린다. 시간이 모자라 남긴 것과 OCR 환경이
-    # 없는 것은 실패가 아니다.
-    failed = log["ocr"]["failed"] or log["ocr"]["error"] or any(
-        r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results
-    )
-    log["status"] = "failed" if failed else "ok"
+    # 못한 것과 OCR 하위 프로세스가 한 장도 돌려주지 못한 것(error)도 실패로 알린다. AI 추출이 실패한 글과 가리기가 놓친
+    # 글도 실패다. 시간이 모자라 남긴 것, OCR 환경이 없는 것, LLM 설정이 없는 것은 실패가 아니다(10/18 사용자 정함).
+    failed = log["ocr"]["failed"] or log["ocr"]["error"] or facts["failed"] or facts["unmasked"] or (
+        facts["test_data_failed"] or facts["test_data_unmasked"]
+    ) or any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
+    if facts["stopped"]:  # 학교 사이트 멈춤(state/stop-*)과 달리 이 실행의 추출만 멈춘다(9절).
+        log.update(status="stopped", reason=f"AI 추출을 멈췄다: {facts['stopped']}")
+    else:
+        log["status"] = "failed" if failed else "ok"
 
 
 if __name__ == "__main__":
