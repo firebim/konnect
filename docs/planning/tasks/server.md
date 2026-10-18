@@ -319,7 +319,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 
 ## programs 줄
 
-### [ ] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
+### [x] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
 
 `backend/konnect/programs/judge.py`. DB를 읽지 않는 함수다. 공지의 조건(`{"type", "text", "value"}`)과 국적, 내 정보(account 6-5절 칸)를 받아 `pass`·`fail`·`missing`·`unknown`을 정한다.
 
