@@ -161,20 +161,39 @@ describe('normDates', () => {
     expect(normDates('2026.\n3. 9', JAN1)).toBe('2026.\n3. 9')
   })
 
-  test('연도가 없으면 게시일의 해이고, 게시일의 월·일보다 앞이면 다음 해다', () => {
+  test('연도가 없으면 게시일의 해이고, 게시일보다 6개월 넘게 앞일 때만 다음 해다', () => {
     const posted = '2026-10-12'
     expect(normDates('1월 5일(화)', posted)).toBe('2027년 1월 5일(화)')
     expect(normDates('2월 19일', posted)).toBe('2027년 2월 19일(금)')
     expect(normDates('11월 2일', posted)).toBe('11월 2일(월)')
-    expect(normDates('10월 12일', posted)).toBe('10월 12일(월)')
-    expect(normDates('10월 11일', posted)).toBe('2027년 10월 11일(월)')
+    expect(normDates('10월 11일', posted)).toBe('10월 11일(일)')
+    expect(normDates('접수 10월 1일 ~ 10월 30일', posted)).toBe('접수 10월 1일(목) ~ 10월 30일(금)')
+    // 꼭 6개월 앞은 그해, 그보다 하루 더 앞이면 다음 해다.
+    expect(normDates('4월 12일', posted)).toBe('4월 12일(일)')
+    expect(normDates('4월 11일', posted)).toBe('2027년 4월 11일(일)')
   })
 
   test('게시일이 빈 값이면 오늘(한국 날짜)을 기준으로 같은 규칙이다', () => {
     // 오늘은 2026-10-26이다.
     expect(normDates('1월 5일', null)).toBe('2027년 1월 5일(화)')
     expect(normDates('10월 30일', null)).toBe('10월 30일(금)')
-    expect(normDates('10월 25일', '')).toBe('2027년 10월 25일(월)')
+    expect(normDates('10월 20일', '')).toBe('10월 20일(화)')
+  })
+
+  test('6개월은 월·일 숫자로 세어 2월 29일이 넘친 날짜로 해를 고르지 않는다', () => {
+    // 2027년 3월 5일 기준으로 2월 29일은 6개월 안이라 2027년이고, 2027년에는 없는 날이다.
+    expect(normDates('2월 29일', '2027-03-05')).toBe('2월 29일')
+    expect(normDates('2월 29일', '2027-10-12')).toBe('2028년 2월 29일(화)')
+  })
+
+  test('괄호 안 요일 뒤에 글이 더 있으면 바꾸지 않는다', () => {
+    expect(normDates('3월 9일(월 오후 2시)', JAN1)).toBe('3월 9일(월 오후 2시)')
+    expect(normDates('2026.3.9(금요일 오후)', JAN1)).toBe('2026.3.9(금요일 오후)')
+  })
+
+  test('년·월·요일 앞의 빈칸은 줄을 넘지 않는다', () => {
+    expect(normDates('3월\n9일', JAN1)).toBe('3월\n9일')
+    expect(normDates('2026년 3월\n9일', JAN1)).toBe('2026년 3월\n9일')
   })
 
   test('원문 요일이 센 날짜의 요일과 다르면 원문 그대로 둔다', () => {
