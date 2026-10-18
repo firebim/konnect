@@ -101,6 +101,7 @@ def test_each_engine_reads_its_raw_post(tmp_path):
         "test_data": False,
         "category": None,  # 교외채용(www-notice-11)은 표가 비어 있어 P6의 AI가 정한다.
         "info_location": "본문",
+        "ocr": [],
     }
     assert sy["body"].splitlines()[0] == "YNC&S에서 AI 영상·이미지 제작을 함께할 계약직 직원을 모집합니다."
     assert cms["title"] == "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 (~9/16)"
@@ -114,6 +115,23 @@ def test_each_engine_reads_its_raw_post(tmp_path):
     assert [r["read"] for r in results] == [1, 1, 1]
     assert all(r["template_unknown"] == [] and "목록 1쪽 원본이 없어" in r["notes"][0] for r in results)
     assert "홍길동" not in str(sy) and "02-000-0000" not in str(sy)  # 머리 칸의 담당자 이름·전화는 읽지 않는다.
+
+
+def test_poster_text_comes_from_meta_files_in_order(tmp_path):
+    # 포스터 글자 읽기(P8)가 쓴 files/<파일>.txt를 meta.json files 순서대로 ocr 칸에 넣는다. 글자 파일이 없으면 ""이고,
+    # files/ 밖을 가리키는 이름(손으로 고친 meta.json)은 읽지 않는다. files 모양이 다르면 글은 읽고 ocr만 비운다.
+    def png(n, **text):
+        return {"url": f"https://x.example/{n}.png", "kind": "image", "status": "받음", "file": f"image-{n}", **text}
+
+    files = [png(1, text="image-1.txt"), png(2), png(3, text="image-3.txt"), png(4, text="../meta.json")]
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(), files=files)
+    raw(tmp_path, "www-notice-11", "1002", SY.format(1002), sy_page(), files={"text": "image-1.txt"})
+    (tmp_path / "raw/www-notice-11/1001/files").mkdir()
+    (tmp_path / "raw/www-notice-11/1001/files/image-1.txt").write_text("포스터 글자", encoding="utf-8")
+
+    [result], (post, odd) = read(tmp_path, "www-notice-11")
+
+    assert post["ocr"] == ["포스터 글자", "", ""] and odd["ocr"] == [] and result["unreadable"] == []
 
 
 def test_post_number_comes_from_meta_and_body_links_are_read(tmp_path):

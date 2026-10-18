@@ -475,6 +475,7 @@ def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
         ],
         "images": ["https://x.example/a.png", "https://x.example/김가명.png"],
         "links": ["https://forms.gle/abc", "https://x.example/?to=user%40example.com"],
+        "ocr": [],
     }
 
     masked = mask_post(post, {"김가명"})
@@ -496,7 +497,20 @@ def test_post_fields_are_masked_and_addresses_with_personal_data_are_dropped():
 def post_of(title="제목", body="본문", files=(), images=()):
     return {"key": "software-notice", "folder": "1001", "no": "1001", "posted": date(2026, 10, 2), "dept": None,
             "label": None, "title": title, "body": body, "url": CMS.format(1001),
-            "files": [{"name": n, "url": "https://x.example/a.hwp"} for n in files], "images": list(images), "links": []}
+            "files": [{"name": n, "url": "https://x.example/a.hwp"} for n in files], "images": list(images), "links": [],
+            "ocr": []}
+
+
+def test_poster_texts_are_masked_like_the_other_fields():
+    # 포스터 글자(P8)도 이름 목록과 그 글에서 찾은 이름으로 가린다. 포스터 글자에서 강한 근거로 찾은 이름(담당: 이가명
+    # 교수)도 그 글의 다른 칸에서 가린다.
+    post = {**post_of(title="이가명 특강 안내", body="담당: 김가명 (02-000-0000)"),
+            "ocr": ["문의 user@example.com 김가명", "담당: 이가명 교수\n홍길동 조교 02-000-0000"]}
+
+    masked = mask_post(post, {"홍길동"})
+
+    assert masked["ocr"] == ["문의 [이메일] [이름]", "담당: [이름] 교수\n[이름] 조교 [전화]"]
+    assert masked["title"] == "[이름] 특강 안내" and post["ocr"][0] == "문의 user@example.com 김가명"
 
 
 def test_names_found_on_contact_lines_are_masked_in_every_field():

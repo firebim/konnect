@@ -1,6 +1,6 @@
 """개인정보 가리기(collect 명세 5, 6-2절, 작업 목록 collect-process.md P2).
 
-읽은 글의 제목·작성 부서·분류 라벨·본문·첨부 파일명에서 전화·이메일·이름을 `[전화]`·`[이메일]`·`[이름]`으로 바꾸고,
+읽은 글의 제목·작성 부서·분류 라벨·본문·첨부 파일명·포스터 글자(P8)에서 전화·이메일·이름을 `[전화]`·`[이메일]`·`[이름]`으로 바꾸고,
 링크·이미지·첨부 주소에 개인정보가 있으면 그 주소를 None으로 바꾼다. 가린 결과만 `processed/<key>/<글 폴더>.json`에 쓴다.
 이름은 두 곳에서 얻는다. 원본 HTML의 작성자·담당자 칸에서 모은 이름 목록(원본 폴더의 `state/names.txt`에만 둔다)과,
 글마다 "담당·문의" 줄과 연락처가 있는 줄에서 찾은 이름이다. 찾은 이름은 찾은 자리에서 가리고, 강한 근거로 찾은 이름은
@@ -204,7 +204,8 @@ def _mask_post(post, names):
     keys = ("title", "dept", "label", "body")
     found = {k: _contact_names(post[k], k == "body") for k in keys}
     in_files = [_contact_names(f["name"], False) for f in post["files"]]
-    rx, many = _post_re(names, [*found.values(), *in_files])
+    in_ocr = [_contact_names(text, True) for text in post["ocr"]]  # 포스터 글자(P8)는 본문처럼 본다
+    rx, many = _post_re(names, [*found.values(), *in_files, *in_ocr])
 
     def checked(url):
         return None if _url_hit(url, rx) else url
@@ -218,6 +219,7 @@ def _mask_post(post, names):
         ],
         "images": [checked(u) for u in post["images"]],
         "links": [checked(u) for u in post["links"]],
+        "ocr": [_mask(text, rx, spots) for text, spots in zip(post["ocr"], in_ocr)],
     }, many
 
 
