@@ -137,4 +137,24 @@ describe('normDates', () => {
     expect(normDates('2026.2.30')).toBe('2026.2.30')
     expect(normDates('13월 1일')).toBe('13월 1일')
   })
+
+  test('앞뒤에 숫자가 붙어 있으면 날짜가 아니다', () => {
+    expect(normDates('2026.10.123')).toBe('2026.10.123')
+    expect(normDates('버전 2024.1.1.5')).toBe('버전 2024.1.1.5')
+    expect(normDates('12026.3.9')).toBe('12026.3.9')
+  })
+
+  test("'(월요일)'과 전각 괄호 '（월）'도 함께 바꾼다", () => {
+    expect(normDates('2026.3.9(월요일)')).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9（월）')).toBe('3월 9일(월)')
+    expect(normDates('3월 9일 (월요일)까지')).toBe('3월 9일(월)까지')
+  })
+
+  test('점 뒤를 띄어 쓴 날짜도 바꾸고, 줄은 넘지 않는다', () => {
+    expect(normDates('2026. 3. 9.')).toBe('3월 9일(월)')
+    expect(normDates('2026. 3. 9.(월)')).toBe('3월 9일(월)')
+    expect(normDates('2026. 11. 2 ~ 2026. 12. 18')).toBe('11월 2일(월) ~ 12월 18일(금)')
+    expect(normDates('2026. 3. 9. 10:00')).toBe('3월 9일(월) 10:00')
+    expect(normDates('2026.\n3. 9')).toBe('2026.\n3. 9')
+  })
 })
