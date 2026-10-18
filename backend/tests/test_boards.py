@@ -127,6 +127,22 @@ def test_rule_category_order(board, label, title, expected):
     assert rule_category(board, label, title) == expected
 
 
+@pytest.mark.parametrize(
+    "board, label, title, expected",
+    [
+        (BOARD, None, "[학사][취업] 가짜", None),  # 말머리끼리 갈리면 AI가 정한다
+        (BOARD, None, "[학사] [학사] 가짜", "학사·전공"),  # 모두 같으면 그 값
+        (BOARD, None, "[공지][취업] 가짜", "취업·인턴"),  # 표에 있는 말머리만 본다
+        (BOARD, "학사", "[학사] 가짜", "학사·전공"),
+        ({"category_codes": {"*": "장학"}}, "취업", "[학사][취업] 가짜", "장학"),  # 게시판 전체는 늘 그 값
+    ],
+)
+def test_rule_category_left_to_ai_when_signs_disagree(board, label, title, expected):
+    # 근거가 서로 다른 카테고리를 가리키면 확실하지 않으므로 규칙으로 정하지 않는다
+    # (2026-10-17-category-rule-only-when-certain.md, P4 리뷰).
+    assert rule_category(board, label, title) == expected
+
+
 def test_files_switch_is_required(tmp_path):
     # 포스터·첨부 받기를 게시판마다 끄는 칸(3절, 11절). 학교가 멈춰 달라고 하면 이 칸으로 끈다(2026-10-16-no-crawl-notice.md).
     # 빠뜨린 줄을 조용히 받기로 보지 않는다(10/18 사용자 정함).
