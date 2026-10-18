@@ -747,23 +747,26 @@ def test_detail_unknown_template_drops_head_tag_attributes():
 def test_unknown_template_empties_heads_in_linear_time(make):
     # 지울 칸과 남길 칸이 번갈아 수만 개이거나 머리 칸이 수만 겹이어도 비우는 시간이 칸 수에 비례한다. 칸을 떼어 내거나
     # (decompose) 바깥 칸부터 비우면 칸 수의 제곱으로 늘었다(4만에 수십 초). 기계 속도와 관계없게, 미리 읽어 둔 soup으로
-    # unknown_template만 재고 n과 4n의 시간 비율을 본다(선형이면 4쯤, 제곱이면 10~16). 잴 때는 쓰레기 수거를 멈춘다(큰 soup을
-    # 훑는 수거가 짧은 잼에 끼면 비율이 흔들린다).
+    # unknown_template만 재고 n과 8n의 시간 비율을 본다(선형이면 8쯤, 제곱이면 20 넘게). n마다 세 번 재서 가장 짧은 시간을
+    # 쓰고, 잴 때는 쓰레기 수거를 멈춘다(큰 soup을 훑는 수거나 다른 일이 짧은 잼에 끼면 비율이 흔들린다).
     def took(n):
-        soup = BeautifulSoup(make(n), "html.parser")
-        gc.collect()
-        gc.disable()
-        try:
-            start = time.perf_counter()
-            post = unknown_template(soup, "7", DETAIL_URL, BODIES, HEADS)
-            spent = time.perf_counter() - start
-        finally:
-            gc.enable()
-        assert "홍길동" not in post["body"] and "메뉴" not in post["body"] and post["links"] == []
-        return spent
+        best = None
+        for _ in range(3):
+            soup = BeautifulSoup(make(n), "html.parser")
+            gc.collect()
+            gc.disable()
+            try:
+                start = time.perf_counter()
+                post = unknown_template(soup, "7", DETAIL_URL, BODIES, HEADS)
+                spent = time.perf_counter() - start
+            finally:
+                gc.enable()
+            assert "홍길동" not in post["body"] and "메뉴" not in post["body"] and post["links"] == []
+            best = spent if best is None else min(best, spent)
+        return best
 
     took(100)  # 선택자 준비 시간을 빼고 잰다.
-    assert took(10000) < 8 * took(2500)
+    assert took(20000) < 18 * took(2500)
 
 
 def test_detail_url_must_be_a_post():
