@@ -357,6 +357,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
   - 학기가 위 한도를 넘으면 설명이 '{내 값} · {원문 문구} 대상'이다(DIFF-294).
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
 - 먼저 끝나야 할 것: S19
+- 부족 값(예: '0.20 부족')을 셀 때도 학점을 `float`로 바꿔 계산한다(DB 학점은 Decimal, S18 리뷰).
 
 ### [ ] S21. 대신 지원과 입력하면 판정되는 건수 (4-6, 4-7)
 
@@ -408,7 +409,6 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 졸업생은 403 `students_only`(6-1절).
 - 파일: `konnect/api/routers/programs.py`(`/api/me/plans`도 여기), `tests/test_api_programs.py`, `docs/repo-structure.md`(`routers/`의 `notices.py`를 `programs.py`로, 9절)
 - 먼저 끝나야 할 것: S10, S20, S23
-- 졸업생(`student: null`)은 판정 함수를 부르기 전에 막는다(4-2절, 판정 함수는 재학생 값만 받는다, S18 리뷰).
 
 ### [ ] S25. 상세 API와 조회 기록 (6-3, 4-8)
 
@@ -421,6 +421,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 개인정보(조회 기록, programs 4-9절)
 - 먼저 끝나야 할 것: S21, S24
+- 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
 
 ### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
