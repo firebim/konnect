@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from konnect.crawler.engines.common import (
-    DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of, unknown_template,
+    DATE, SCHOOL_HOST, _date, _images, _lines, clean, inline_images, links, text_of, unknown_template,
 )
 
 # 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
@@ -84,6 +84,7 @@ def parse_detail(html, url):
         "files": _files(file_box, url) if file_box else [],
         "links": links(body, url),
         "url": url,
+        **inline_images(body),
     }
 
 
