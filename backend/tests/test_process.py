@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 from konnect.crawler import run
 from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import _folder
-from konnect.crawler.engines import boardv2, syworks
+from konnect.crawler.engines import boardv2, kmucms, syworks
 from konnect.crawler.engines.common import links
 from konnect.crawler.fetch import KST
 from konnect.crawler.process import process
@@ -100,6 +100,7 @@ def test_each_engine_reads_its_raw_post(tmp_path):
         "template_unknown": False,
         "test_data": False,
         "category": None,  # 교외채용(www-notice-11)은 표가 비어 있어 P6의 AI가 정한다.
+        "info_location": "본문",
     }
     assert sy["body"].splitlines()[0] == "YNC&S에서 AI 영상·이미지 제작을 함께할 계약직 직원을 모집합니다."
     assert cms["title"] == "2026 대학생 프로그래밍 경시대회(ICPC) 참가 신청 안내 (~9/16)"
@@ -335,6 +336,76 @@ def test_rule_category_comes_from_label_and_title(tmp_path):
     assert [(p["no"], p["title"], p["category"]) for p in posts] == [
         ("1001", "[공지] 가짜 안내", "장학"), ("1002", "제목", "교내활동"), ("1003", "[행사] 가짜 행사", "교내활동"),
         ("1004", "[공지] 가짜 안내", None), ("1005", "[전시] 가짜 전시", "교내활동"), ("1006", None, None),
+    ]
+
+
+IMG, LINK = ["https://x.example/a.png"], ["https://forms.gle/a"]
+FILE = [{"name": "a.hwp", "url": "https://x.example/a.hwp"}]
+
+
+@pytest.mark.parametrize(
+    "engine, body, found, unknown, place",
+    [
+        # 공백을 뺀 본문이 60자(notice_info.SHORT) 이상이면 이미지·첨부가 있어도 본문이다.
+        (kmucms, "가" * 60, (IMG, FILE, LINK), False, "본문"),
+        (kmucms, " 가\n" * 59, (IMG, [], []), False, "이미지만"),
+        (kmucms, "포스터 참고", ([], FILE, []), False, "첨부만"),
+        (kmucms, "포스터 참고", (IMG, FILE, LINK), False, "이미지만"),
+        (kmucms, "아래 링크 참고", ([], [], LINK), False, "링크만"),
+        (kmucms, "짧은 안내", ([], [], []), False, "본문"),  # 다른 곳이 없으면 짧아도 본문에 있다.
+        # 본교·linc/rise는 첨부를 읽지 못한다(notice_info.FILES_UNKNOWN). 이미지 없는 짧은 글은 첨부에 기댈 수 있다.
+        (syworks, "아래 링크 참고", ([], [], LINK), False, "첨부만"),
+        (syworks, "포스터 참고", (IMG, [], []), False, "이미지만"),
+        # 템플릿 모름이면 첨부를 몰라(files는 늘 빈 목록) 이미지 없는 짧은 본문은 원문 확인 필요다(collect.md 9번).
+        # 이미지가 있으면 포스터를 받지 않으니 이미지만이다(programs가 원문 확인 필요 칩을 단다, 10/18 사용자 정함).
+        (kmucms, "본문 영역", ([], [], LINK), True, "원문 확인 필요"),
+        (kmucms, "본문 영역", (IMG, [], LINK), True, "이미지만"),
+        (kmucms, "가" * 60, ([], [], []), True, "본문"),
+    ],
+    ids=["long", "short-image", "short-file", "short-both", "short-link", "short-only", "sy-link", "sy-image",
+         "unknown-short", "unknown-short-image", "unknown-long"],
+)
+def test_info_location_comes_from_body_length_and_what_else_is_there(tmp_path, monkeypatch, engine, body, found,
+                                                                      unknown, place):
+    # 정보 위치(P3, 6-7절). programs는 '이미지만'·'첨부만'인 글에 "원문 확인 필요"를 단다(DEC-053).
+    images, files, hrefs = found
+
+    def parse(html, url):
+        return {"no": "1001", "title": "제목", "posted": date(2026, 10, 2), "dept": None, "label": None, "body": body,
+                "images": images, "files": files, "links": hrefs, "url": url, "template_unknown": unknown}
+
+    monkeypatch.setattr(engine, "parse_detail", parse)
+    key, url = {kmucms: ("software-notice", CMS), syworks: ("www-notice-11", SY)}[engine]
+    raw(tmp_path, key, "1001", url.format(1001), "<html></html>")
+
+    _, [post] = read(tmp_path, key)
+
+    assert post["info_location"] == place
+
+
+def test_info_location_of_pages_with_files_not_fetched_or_unknown_template(tmp_path):
+    # board-v2 wfile 이미지·첨부는 받지 못하지만(robots.txt, 4-3절) 거기에만 기대는 글도 이미지만·첨부만이다.
+    file_id = "0a15959e9b687adb1e86a2295a17b5a5"
+
+    def bv2(body, files=""):
+        return (
+            '<div class="view-thead"><p>제목</p><ul class="view-info"><li><strong>작성일</strong><span>26.10.06</span>'
+            f'</li></ul></div><div id="view-detail-data">{body}</div><div class="file-area">{files}</div>'
+        )
+
+    raw(tmp_path, "biz-notice", "5801", BIZ + "5801",
+        bv2("포스터 참고", f'<a href="//wfile.kookmin.ac.kr/files-v2/a.hwp?id={file_id}">a.hwp</a>'))
+    raw(tmp_path, "biz-notice", "5802", BIZ + "5802",
+        bv2(f'<img src="https://wfile.kookmin.ac.kr/files-v2/a.jpg?type=image&id={file_id}">'))
+    # 템플릿 모름: 엔진이 본문 영역을 읽은 글(이미지가 있음)과 엔진이 읽지 못한 원본(글 주소가 아니라 본문이 None)
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), '<html><body><img src="/a.png">포스터</body></html>')
+    raw(tmp_path, "www-notice-11", "1002", "https://www.kookmin.ac.kr/x", "<html></html>")
+
+    _, posts = read(tmp_path, "biz-notice", "www-notice-11")
+
+    assert [(p["no"], p["template_unknown"], p["info_location"]) for p in posts] == [
+        ("5801", False, "첨부만"), ("5802", False, "이미지만"),
+        ("1001", True, "이미지만"), ("1002", True, "원문 확인 필요"),
     ]
 
 
