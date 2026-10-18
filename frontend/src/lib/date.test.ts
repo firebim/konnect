@@ -107,54 +107,81 @@ describe('relDay', () => {
 })
 
 describe('normDates', () => {
+  // 연도 없는 날짜가 모두 2026년이 되는 게시일
+  const JAN1 = '2026-01-01'
+
   test('찾는 네 모양', () => {
-    expect(normDates('2026.3.9')).toBe('3월 9일(월)')
-    expect(normDates('2026.3.9.')).toBe('3월 9일(월)')
-    expect(normDates('2026년 3월 9일')).toBe('3월 9일(월)')
-    expect(normDates('3월 9일')).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9.', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('2026년 3월 9일', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('3월 9일', JAN1)).toBe('3월 9일(월)')
   })
 
   test('뒤에 붙은 요일은 함께 바꿔 한 번만 붙는다', () => {
-    expect(normDates('2026.3.9(월)')).toBe('3월 9일(월)')
-    expect(normDates('2026.3.9.(월)')).toBe('3월 9일(월)')
-    expect(normDates('3월 9일 (월)까지')).toBe('3월 9일(월)까지')
+    expect(normDates('2026.3.9(월)', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9.(월)', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('3월 9일 (월)까지', JAN1)).toBe('3월 9일(월)까지')
   })
 
-  test('올해가 아니면 연도를 붙이고, 연도가 없으면 올해다', () => {
-    expect(normDates('2025.9.1')).toBe('2025년 9월 1일(월)')
-    expect(normDates('9월 1일')).toBe('9월 1일(화)')
+  test('올해가 아니면 연도를 붙이고, 연도가 없으면 게시일의 해다', () => {
+    expect(normDates('2025.9.1', JAN1)).toBe('2025년 9월 1일(월)')
+    expect(normDates('9월 1일', JAN1)).toBe('9월 1일(화)')
   })
 
   test('글 속 여러 날짜를 모두 바꾸고 나머지 글은 그대로', () => {
-    expect(normDates('접수 2026.10.20(화) ~ 2026.10.30(금) 18시까지')).toBe(
+    expect(normDates('접수 2026.10.20(화) ~ 2026.10.30(금) 18시까지', JAN1)).toBe(
       '접수 10월 20일(화) ~ 10월 30일(금) 18시까지',
     )
-    expect(normDates('날짜 없는 글')).toBe('날짜 없는 글')
+    expect(normDates('날짜 없는 글', JAN1)).toBe('날짜 없는 글')
   })
 
   test('없는 날짜는 그대로 둔다', () => {
-    expect(normDates('2월 30일')).toBe('2월 30일')
-    expect(normDates('2026.2.30')).toBe('2026.2.30')
-    expect(normDates('13월 1일')).toBe('13월 1일')
+    expect(normDates('2월 30일', JAN1)).toBe('2월 30일')
+    expect(normDates('2026.2.30', JAN1)).toBe('2026.2.30')
+    expect(normDates('13월 1일', JAN1)).toBe('13월 1일')
   })
 
   test('앞뒤에 숫자가 붙어 있으면 날짜가 아니다', () => {
-    expect(normDates('2026.10.123')).toBe('2026.10.123')
-    expect(normDates('버전 2024.1.1.5')).toBe('버전 2024.1.1.5')
-    expect(normDates('12026.3.9')).toBe('12026.3.9')
+    expect(normDates('2026.10.123', JAN1)).toBe('2026.10.123')
+    expect(normDates('버전 2024.1.1.5', JAN1)).toBe('버전 2024.1.1.5')
+    expect(normDates('12026.3.9', JAN1)).toBe('12026.3.9')
   })
 
   test("'(월요일)'과 전각 괄호 '（월）'도 함께 바꾼다", () => {
-    expect(normDates('2026.3.9(월요일)')).toBe('3월 9일(월)')
-    expect(normDates('2026.3.9（월）')).toBe('3월 9일(월)')
-    expect(normDates('3월 9일 (월요일)까지')).toBe('3월 9일(월)까지')
+    expect(normDates('2026.3.9(월요일)', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9（월）', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('3월 9일 (월요일)까지', JAN1)).toBe('3월 9일(월)까지')
   })
 
   test('점 뒤를 띄어 쓴 날짜도 바꾸고, 줄은 넘지 않는다', () => {
-    expect(normDates('2026. 3. 9.')).toBe('3월 9일(월)')
-    expect(normDates('2026. 3. 9.(월)')).toBe('3월 9일(월)')
-    expect(normDates('2026. 11. 2 ~ 2026. 12. 18')).toBe('11월 2일(월) ~ 12월 18일(금)')
-    expect(normDates('2026. 3. 9. 10:00')).toBe('3월 9일(월) 10:00')
-    expect(normDates('2026.\n3. 9')).toBe('2026.\n3. 9')
+    expect(normDates('2026. 3. 9.', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('2026. 3. 9.(월)', JAN1)).toBe('3월 9일(월)')
+    expect(normDates('2026. 11. 2 ~ 2026. 12. 18', JAN1)).toBe('11월 2일(월) ~ 12월 18일(금)')
+    expect(normDates('2026. 3. 9. 10:00', JAN1)).toBe('3월 9일(월) 10:00')
+    expect(normDates('2026.\n3. 9', JAN1)).toBe('2026.\n3. 9')
+  })
+
+  test('연도가 없으면 게시일의 해이고, 게시일의 월·일보다 앞이면 다음 해다', () => {
+    const posted = '2026-10-12'
+    expect(normDates('1월 5일(화)', posted)).toBe('2027년 1월 5일(화)')
+    expect(normDates('2월 19일', posted)).toBe('2027년 2월 19일(금)')
+    expect(normDates('11월 2일', posted)).toBe('11월 2일(월)')
+    expect(normDates('10월 12일', posted)).toBe('10월 12일(월)')
+    expect(normDates('10월 11일', posted)).toBe('2027년 10월 11일(월)')
+  })
+
+  test('게시일이 빈 값이면 오늘(한국 날짜)을 기준으로 같은 규칙이다', () => {
+    // 오늘은 2026-10-26이다.
+    expect(normDates('1월 5일', null)).toBe('2027년 1월 5일(화)')
+    expect(normDates('10월 30일', null)).toBe('10월 30일(금)')
+    expect(normDates('10월 25일', '')).toBe('2027년 10월 25일(월)')
+  })
+
+  test('원문 요일이 센 날짜의 요일과 다르면 원문 그대로 둔다', () => {
+    expect(normDates('11월 2일(화)', '2026-10-12')).toBe('11월 2일(화)')
+    // 2026-01-05는 월요일이지만 게시일 기준으로는 2027-01-05(화)다.
+    expect(normDates('1월 5일(월)까지', '2026-10-12')).toBe('1월 5일(월)까지')
+    expect(normDates('2026.3.9(화)', JAN1)).toBe('2026.3.9(화)')
+    expect(normDates('2026년 3월 9일 (화요일)', JAN1)).toBe('2026년 3월 9일 (화요일)')
   })
 })

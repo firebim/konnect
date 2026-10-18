@@ -44,18 +44,27 @@ export function relDay(date: string): string {
 // 2026.3.9, 2026.3.9., 2026. 3. 9.(점 뒤 빈칸은 줄을 넘지 않음), 2026년 3월 9일, 3월 9일과 뒤에 붙은 요일 '(월)'·'(월요일)'·'（월）'.
 // 앞뒤에 숫자가 붙은 것(12026.3.9, 2026.10.123, 2024.1.1.5)은 날짜가 아니다.
 const DATE_IN_TEXT =
-  /(?<!\d)(?:(\d{4})\.[ \t]*(\d{1,2})\.[ \t]*(\d{1,2})(?!\.?\d)\.?|(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일)(?:\s*[(（][일월화수목금토](?:요일)?[)）])?/g
+  /(?<!\d)(?:(\d{4})\.[ \t]*(\d{1,2})\.[ \t]*(\d{1,2})(?!\.?\d)\.?|(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일)(?:\s*[(（]([일월화수목금토])(?:요일)?[)）])?/g
 
-// 공지 원문 속 날짜를 formatDate 모양으로 바꾼다. 연도가 없으면 올해이고, 없는 날짜(2월 30일)는 그대로 둔다.
-export function normDates(text: string): string {
+// 공지 원문 속 날짜를 formatDate 모양으로 바꾼다. 연도가 없으면 게시일(빈 값이면 오늘)의 해이고, 게시일의 월·일보다 앞이면 다음 해다.
+// 없는 날짜(2월 30일)와 원문 요일이 센 날짜의 요일과 다른 것은 틀린 날짜를 만들지 않으려고 원문 그대로 둔다.
+export function normDates(text: string, postedAt: string | null): string {
+  const base = postedAt || today()
+  const baseYear = +base.slice(0, 4)
   // 맞지 않은 묶음은 undefined다.
   type Group = string | undefined
-  return text.replace(DATE_IN_TEXT, (found: string, y1: Group, m1: Group, d1: Group, y2: Group, m2: Group, d2: Group) => {
-    // 두 모양 가운데 하나만 맞으므로 그쪽의 월·일은 늘 있다.
-    const month = +(m1 ?? m2!) - 1
-    const day = +(d1 ?? d2!)
-    const ms = Date.UTC(+(y1 ?? y2 ?? today().slice(0, 4)), month, day)
-    const d = new Date(ms)
-    return d.getUTCMonth() === month && d.getUTCDate() === day ? fromUtc(ms) : found
-  })
+  return text.replace(
+    DATE_IN_TEXT,
+    (found: string, y1: Group, m1: Group, d1: Group, y2: Group, m2: Group, d2: Group, weekday: Group) => {
+      const year = y1 ?? y2
+      // 두 모양 가운데 하나만 맞으므로 그쪽의 월·일은 늘 있다.
+      const month = +(m1 ?? m2!) - 1
+      const day = +(d1 ?? d2!)
+      let ms = Date.UTC(year ? +year : baseYear, month, day)
+      if (!year && ms < utc(base)) ms = Date.UTC(baseYear + 1, month, day)
+      const d = new Date(ms)
+      const ok = d.getUTCMonth() === month && d.getUTCDate() === day && (!weekday || weekday === WEEKDAYS[d.getUTCDay()])
+      return ok ? fromUtc(ms) : found
+    },
+  )
 }
