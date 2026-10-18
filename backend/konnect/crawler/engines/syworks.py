@@ -99,4 +99,3 @@ def _date(text):
         return date(int(m[1]), int(m[2]), int(m[3])) if m else None
     except ValueError:  # 2026.02.30 같은 날짜
         return None
-

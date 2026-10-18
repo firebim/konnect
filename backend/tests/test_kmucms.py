@@ -116,6 +116,14 @@ def test_detail_unknown_template_without_body_cell_drops_writer_name_and_phone()
     assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
 
 
+def test_detail_unknown_template_drops_writer_inside_body_cell():
+    # 본문 칸(div.b-content-box)이 머리 칸(.b-etc-box)을 감싼 처음 보는 모양이어도 작성자 칸의 이름은 뺀다.
+    page = '<div class="b-content-box"><div class="b-etc-box"><ul><li class="b-writer-box"><span>홍길동</span></li></ul></div><p>본문</p></div>'
+    post = parse_detail(page, VIEW.format("1"))
+    assert (post["template_unknown"], post["body"]) == (True, "본문")
+    assert "홍길동" not in str(post)
+
+
 @pytest.mark.parametrize(
     "url",
     [

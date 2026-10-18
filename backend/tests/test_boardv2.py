@@ -660,6 +660,47 @@ def test_detail_unknown_template_without_body_cell_drops_writer_name_and_phone(m
     assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
 
 
+@pytest.mark.parametrize(
+    "head",
+    [
+        '<div class="view-head"><ul><li class="view-title">제목</li><li><ul><li><strong>작성자</strong>'
+        f"<span>{WRITER}</span></li></ul></li></ul></div>",  # D형 머리
+        f'<ul class="board-info"><li><p class="board-info-name">작성자</p><p class="board-info-txt">{WRITER}</p></li></ul>',  # E형
+        f'<table class="article-info-type"><tr><td class="view-title">B 제목</td></tr><tr><th>구분</th><td>{WRITER}</td></tr></table>',
+        f"<table><tr><th><span>작성자</span></th><td>{WRITER}</td></tr></table>",  # th 안 한 겹
+        f'<div class="view-file"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # G형 첨부 칸
+        f'<div class="board-file"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # E형 첨부 칸
+        f'<div class="file-area"><a href="https://example.com/a.pdf">{WRITER}.pdf</a></div>',  # A형 첨부 칸
+    ],
+    ids=["D", "E", "B-th-rows", "th-inner", "view-file", "board-file", "file-area"],
+)
+def test_detail_unknown_template_drops_other_heads(head):
+    # 작업 10번 전 D·E형 머리, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 칸 이름이 th 안 한 겹에 있는 행, 첨부 칸도
+    # 처음 보는 템플릿의 <body>에서 뺀다. 작성자 칸에 실명이 있다(detail-structure.md 2-2절, 6-2절).
+    post = parse_detail(f"<html><body>{head}<div>본문</div></body></html>", DETAIL_URL)
+    assert post["template_unknown"] is True and post["body"].splitlines()[-1] == "본문"
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+def test_detail_d_fixture_without_body_cell_drops_writer_name():
+    # D형 fixture에서 본문 칸 표시를 지우면 <body>가 본문이 된다. 머리(.view-head)의 작성자 이름은 들어가지 않는다.
+    # 사이트 바닥의 대표번호(가짜 02-000-0000)는 머리 칸이 아니라 남으므로 이름으로만 본다.
+    page = (FIXTURES / "detail-D-art-55.html").read_text(encoding="utf-8").replace('id="view-detail-data"', "")
+    post = parse_detail(page, "https://art.kookmin.ac.kr/community/notice/55")
+    assert post["template_unknown"] is True and "홍길동" not in str(post)
+
+
+def test_detail_unknown_template_drops_heads_inside_body_cell():
+    # 공통 본문 칸 안에 들어 있는 머리 칸(F형 본문 칸 안의 A형 머리)도 뺀다.
+    page = (
+        '<div class="board-contents"><div class="view-thead"><ul class="view-info"><li><strong>작성자</strong>'
+        f'<span>{WRITER}</span></li></ul></div><div id="view-detail-data"><p>본문</p></div></div>'
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["template_unknown"], post["body"]) == (True, "본문")
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
 def test_detail_url_must_be_a_post():
     with pytest.raises(ValueError, match="글 주소"):
         parse_detail(_a(), LIST_URL)
