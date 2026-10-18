@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from konnect.crawler.boards import rule_category
 from konnect.crawler.collect import ENGINES, POST_NO, TEST_DATA, _folder
 from konnect.crawler.engines import boardv2
+from konnect.crawler.files import _files_list
 from konnect.extract.notice_info import FILES_UNKNOWN, SHORT, WFILE
 
 
@@ -31,7 +32,10 @@ def process(boards, data_dir, start):
     보는 템플릿이라 상세를 읽지 못한 글번호 목록), date_unknown, test_data, unreadable(meta.json이나 detail.html을 열거나
     풀지 못했거나 meta.json의 칸이 틀린 글 폴더와 오류 종류), skipped(상세를 받지 않은 글 수), mirrors(cms 미러 글 수),
     test_period·before_start(뺀 글 수), notes}다. 읽은 글은 6-1절의 칸에 key, folder(raw/의 글 폴더 이름), pinned, links,
-    template_unknown, test_data, category, info_location을 더한 dict다. category는 분류 라벨·제목으로 규칙이 정한
+    template_unknown, test_data, category, info_location, ocr, ocr_names를 더한 dict다. ocr은 포스터 글자 읽기(P8)가
+    files/에 쓴 가린 글자 목록이다(ocr_texts). 다만 read_posters가 새로 읽은 글은 write_processed가 다시 쓰기 전까지 가리기
+    전 새 글자가 메모리에 들어 있으므로, 밖으로 보내는 쪽은 processed/ 파일만 읽는다. ocr_names는 그 글의 포스터에서 강한
+    근거로 찾은 이름(meta.json)이고 가리기가 그 글에만 쓴다(processed/에는 쓰지 않는다). category는 분류 라벨·제목으로 규칙이 정한
     카테고리이고, 못 정하면 None이라 P6의 AI가 정한다(6-5절). info_location은 정보 위치('본문'·'이미지만'·'첨부만'·
     '링크만'·'원문 확인 필요', _info_location)다. cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
     넘긴다. 본교 글과 묶는 일은 적재가 한다(6-4절).
@@ -225,8 +229,25 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
     if posted and posted < start and not kept:
         return "before_start", None
     label = labels.get(no) or meta.get("label") or post["label"]
-    post.update(key=key, folder=folder.name, no=no, posted=posted, pinned=pinned, test_data=test, label=label)
+    names = meta.get("ocr_names")  # 손으로 고쳐 모양이 다르면 버린다(글은 읽는다)
+    post.update(
+        key=key, folder=folder.name, no=no, posted=posted, pinned=pinned, test_data=test, label=label,
+        ocr=ocr_texts(folder, meta), ocr_names=[n for n in names if isinstance(n, str)] if isinstance(names, list) else [],
+    )
     return "read", post
+
+
+def ocr_texts(folder, meta):
+    """meta.json "files" 순서대로, 포스터 글자 읽기(P8)가 쓴 줄(text)의 files/<text> 글자 목록. 글자 파일을 읽지 못하거나
+    files/ 밖을 가리키는 이름(손으로 고친 meta.json)이면 ""이다. files 모양이 다르면 빈 목록이다(글은 읽는다)."""
+    return [_text(folder / "files", e["text"]) for e in _files_list(meta) or [] if isinstance(e.get("text"), str)]
+
+
+def _text(folder, name):
+    try:
+        return (folder / name).read_text(encoding="utf-8", errors="replace") if Path(name).name == name else ""
+    except OSError:  # UTF-8이 아닌 글자는 깨진 글자로 읽는다(비우면 다시 쓸 때 원래 글자를 잃는다)
+        return ""
 
 
 def _page1(board, lists, metas, notes):
