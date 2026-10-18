@@ -41,16 +41,18 @@ export function relDay(date: string): string {
   return n > 0 ? `${n}일 뒤` : `${-n}일 전`
 }
 
-// 2026.3.9, 2026.3.9., 2026. 3. 9.(점 뒤 빈칸은 줄을 넘지 않음), 2026년 3월 9일, 3월 9일과 뒤에 붙은 요일 '(월)'·'(월요일)'·'（월）'.
-// 앞뒤에 숫자가 붙은 것(12026.3.9, 2026.10.123, 2024.1.1.5)은 날짜가 아니다.
+// 2026.3.9, 2026.3.9., 2026. 3. 9., 2026년 3월 9일, 3월 9일과 뒤에 붙은 요일 '(월)'·'(월요일)'·'（월）'. 사이 빈칸은 줄을 넘지 않는다.
+// 앞뒤에 숫자가 붙은 것(12026.3.9, 2026.10.123, 2024.1.1.5)과 괄호 안 요일 뒤에 글이 더 있는 것('3월 9일(월 오후 2시)')은 바꾸지 않는다.
 const DATE_IN_TEXT =
-  /(?<!\d)(?:(\d{4})\.[ \t]*(\d{1,2})\.[ \t]*(\d{1,2})(?!\.?\d)\.?|(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일)(?:\s*[(（]([일월화수목금토])(?:요일)?[)）])?/g
+  /(?<!\d)(?:(\d{4})\.[ \t]*(\d{1,2})\.[ \t]*(\d{1,2})(?!\.?\d)\.?|(?:(\d{4})년[ \t]*)?(\d{1,2})월[ \t]*(\d{1,2})일)(?:[ \t]*[(（]([일월화수목금토])(?:요일)?[)）]|(?![ \t]*[(（][일월화수목금토]))/g
 
-// 공지 원문 속 날짜를 formatDate 모양으로 바꾼다. 연도가 없으면 게시일(빈 값이면 오늘)의 해이고, 게시일의 월·일보다 앞이면 다음 해다.
+// 공지 원문 속 날짜를 formatDate 모양으로 바꾼다. 연도가 없으면 기준일(게시일, 빈 값이면 오늘)의 해이고, 기준일보다 6개월 넘게 앞일 때만 다음 해다.
 // 없는 날짜(2월 30일)와 원문 요일이 센 날짜의 요일과 다른 것은 틀린 날짜를 만들지 않으려고 원문 그대로 둔다.
 export function normDates(text: string, postedAt: string | null): string {
   const base = postedAt || today()
   const baseYear = +base.slice(0, 4)
+  // 6개월 앞은 월·일 숫자(월×100+일)로 센다. 넘친 날짜 값(2월 29일 → 3월 1일)으로 비교하지 않는다. 기준이 1~6월이면 다음 해로 가는 날이 없다.
+  const sixMonthsBefore = (+base.slice(5, 7) - 6) * 100 + +base.slice(8, 10)
   // 맞지 않은 묶음은 undefined다.
   type Group = string | undefined
   return text.replace(
@@ -60,8 +62,8 @@ export function normDates(text: string, postedAt: string | null): string {
       // 두 모양 가운데 하나만 맞으므로 그쪽의 월·일은 늘 있다.
       const month = +(m1 ?? m2!) - 1
       const day = +(d1 ?? d2!)
-      let ms = Date.UTC(year ? +year : baseYear, month, day)
-      if (!year && ms < utc(base)) ms = Date.UTC(baseYear + 1, month, day)
+      const nextYear = (month + 1) * 100 + day < sixMonthsBefore
+      const ms = Date.UTC(year ? +year : baseYear + (nextYear ? 1 : 0), month, day)
       const d = new Date(ms)
       const ok = d.getUTCMonth() === month && d.getUTCDate() === day && (!weekday || weekday === WEEKDAYS[d.getUTCDay()])
       return ok ? fromUtc(ms) : found
