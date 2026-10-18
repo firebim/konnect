@@ -108,6 +108,16 @@ def test_extensions_keep_their_labels():
     assert mask_text("☎ 02-000-0000(교내), 0000(국가), 0000(근로)", set()) == "☎ [전화](교내), [전화](국가), [전화](근로)"
     # gds 상세(detail-G-gds-4317.html)처럼 전화 없이 이어지는 줄의 내선
     assert mask_text("0000 (논문) / 0000 (수업)", set()) == "[전화] (논문) / [전화] (수업)"
+    assert mask_text("TEL 02-000-0000, 0000 (입학)\n0000 (장학)", set()) == "TEL [전화] (입학)\n[전화] (장학)"
+
+
+@pytest.mark.parametrize("text", [
+    "장소: 경영관 1101(대강당)", "미래관 4106(세미나실)", "참가비 5000(만원)", "정원 1500(학부생) 모집",
+    "강의실 3001(본관) 이동", "문의: 1101호(공학관)",
+])
+def test_numbers_with_place_or_unit_labels_stay(text):
+    # 괄호 라벨 내선은 연락처가 있는 줄이거나 둘 이상 이어질 때만 본다. 방·건물·금액·인원 라벨은 내선이 아니다.
+    assert mask_text(text, set()) == text
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -118,6 +128,9 @@ def test_extensions_keep_their_labels():
     ("문의: 교학팀 (평일 09:00~18:00)", "문의: 교학팀 (평일 09:00~18:00)"),
     ("2026(예정) 접수", "2026(예정) 접수"),
     ("5. 문의: 학생지원팀 장학담당 (02-000-0000, user@example.com)", "5. 문의: 학생지원팀 장학담당 ([전화], [이메일])"),
+    ("문의: 02-000-0000, 2026. 10. 5.(일)까지", "문의: [전화], 2026. 10. 5.(일)까지"),
+    ("02-000-0000, 2026학년도 2학기", "[전화], 2026학년도 2학기"),
+    ("TEL 02-000-0000, 2026 하반기", "TEL [전화], 2026 하반기"),
 ])
 def test_dates_and_places_near_contacts_stay(text, expected):
     # 내선 규칙이 연도를 먹거나, 숫자에 붙은 낱말(일까지)·장소(본관)·시간(평일)을 이름으로 보면 마감 날짜가 깨진다.
@@ -177,6 +190,15 @@ def test_listed_names_are_masked_through_hidden_characters(name):
     ("문의\n김가명 선생님", "문의\n[이름] 선생님"),  # <p>문의</p><p>김가명 선생님</p>
     ("담당: 김은실 (02-000-0000)", "담당: [이름] ([전화])"),  # '실'로 끝나도 이름이다
     ("담당: 김가명 문의: 이가명", "담당: [이름] 문의: [이름]"),  # 다음 칸(문의:) 앞은 줄 끝처럼 본다
+    ("담당자: 김가명(교학팀, 02-000-0000)", "담당자: [이름](교학팀, [전화])"),  # 이름 뒤 괄호의 부서
+    ("문의: 김가명 (학생지원팀)", "문의: [이름] (학생지원팀)"),
+    ("담당: 김가명 주임 (02-000-0000)", "담당: [이름] 주임 ([전화])"),  # 직급
+    ("문의: 김가명 강사 (user@example.com)", "문의: [이름] 강사 ([이메일])"),
+    ("담당: 김가명 대리", "담당: [이름] 대리"),
+    ("문의: 김가명 차장(☎ 4114)", "문의: [이름] 차장([전화])"),
+    ("담당: 김가명과 이가명", "담당: [이름]과 [이름]"),
+    ("담당: 김가명 또는 이가명 (02-000-0000)", "담당: [이름] 또는 [이름] ([전화])"),
+    ("담당: 김가명부장 (02-000-0000)", "담당: [이름]부장 ([전화])"),  # 붙여 쓴 직함을 '장' 거르기보다 먼저 뗀다
 ])
 def test_names_on_contact_lines_are_masked_without_the_name_list(line, expected):
     # 머리 칸의 이름이 모두 홍길동인 fixtures만으로 시험하면 이름 목록만으로 통과한다. 목록에 없는 이름으로 본다.
@@ -192,6 +214,64 @@ def test_contact_lines_without_names_stay(line):
     assert mask_text(line, set()) == line
 
 
+WEAK_LINES = [  # (본문 줄, 가린 뒤). 이름 목록은 비어 있다.
+    ("대표 02-000-0000", "대표 [전화]"), ("국민대 (02-000-0000)", "국민대 ([전화])"),
+    ("생활관 02-000-0000", "생활관 [전화]"), ("상담실 02-000-0000", "상담실 [전화]"),
+    ("보건실 ☎ 02-000-0000", "보건실 ☎ [전화]"), ("교내 02-000-0000, 교외 02-000-0001", "교내 [전화], 교외 [전화]"),
+    ("행정지원 user@example.com", "행정지원 [이메일]"), ("성명 담당 과목 연락처", "성명 담당 과목 연락처"),
+    ("자세한 사항은 교학팀으로 문의\n붙임", "자세한 사항은 교학팀으로 문의\n붙임"),
+    ("담당자 미정", "담당자 미정"), ("연락처 기재", "연락처 기재"),
+    ("김가명 경영정보 02-000-0000", "김가명 경영정보 [전화]"),  # 번호 바로 앞 낱말(경영정보)만 본다
+]
+
+
+@pytest.mark.parametrize("line, expected", WEAK_LINES)
+def test_words_before_numbers_need_a_name_shape(line, expected):
+    # 키워드 없는 전화·메일 줄에서는 흔한 성씨로 시작하는 낱말만 이름으로 본다(10/18 사용자 정함 (나)).
+    assert mask_text(line, set()) == expected
+
+
+@pytest.mark.parametrize("line", [
+    "담당: 김가명", "문의: 김가명 (02-000-0000)",  # 키워드+쌍점
+    "김가명 선생님 02-000-0000", "제출: 김가명에게 user@example.com",  # 직함·에게
+    "작성자 김가명 2026-10-02",  # 작성자 바로 뒤 낱말
+    "김가명, 이가명 선생님 (02-000-0000)", "김가명과 이가명 선생님 (02-000-0000)",  # 강한 이름과 이어진 이름
+])
+def test_strong_evidence_masks_the_name_in_every_field(line):
+    masked = mask_post(post_of(title="김가명 특강", body=line, files=["김가명 추천서.hwp"]), set())
+
+    assert masked["title"] == "[이름] 특강" and masked["files"][0]["name"] == "[이름] 추천서.hwp"
+
+
+def test_weak_evidence_masks_only_its_spot():
+    # 약한 근거(키워드 없는 전화 줄, 쌍점 없는 줄 끝, 키워드 다음 줄)로 찾은 이름은 그 글 전체에 쓰지 않는다.
+    title = "2026 생활관 입사 안내 (국민대 대표 행사)"
+    body = "\n".join([line for line, _ in WEAK_LINES] + ["담당자 미래", "이가명 02-000-0000"])
+    post = post_of(title=title, body=body, files=["생활관 입사 신청서.hwp"], images=["https://x.example/생활관.png"])
+    post["title"] = "미래 인재 이가명 " + title
+
+    masked = mask_post(post, set())
+
+    assert masked["title"] == "미래 인재 이가명 " + title
+    assert masked["body"].endswith("담당자 [이름]\n[이름] [전화]")  # 찾은 자리는 가린다
+    assert [f["name"] for f in masked["files"]] == ["생활관 입사 신청서.hwp"]
+    assert masked["images"] == ["https://x.example/생활관.png"]
+
+
+def test_too_many_found_names_mask_only_their_spots(tmp_path):
+    # 한 글에서 찾은 이름이 200개를 넘으면 그 글 전체에 쓰지 않는다(정규식이 커져 느려진다). 실행 기록에는 수만 남긴다.
+    many = [f"김{chr(0xAC00 + i)}명" for i in range(300)]  # 김가명, 김각명, …(끝 글자가 부서 끝 '과'가 되지 않게)
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(title=f"{many[0]} 특강",
+                                                                     body=f"<p>문의: {', '.join(many)}</p>"))
+    _, posts = process([BOARDS["www-notice-11"]], tmp_path, START)
+
+    stats = write_processed(tmp_path, posts)
+
+    post = written(tmp_path, "www-notice-11", "1001")
+    assert post["body"] == "문의: " + ", ".join(["[이름]"] * 300) and post["title"] == f"{many[0]} 특강"
+    assert stats == {"names_added": 1, "posts_with_many_names": 1}
+
+
 @pytest.mark.parametrize("text, expected", [  # fixtures 페이지 글에서 이름으로 잘못 찾던 낱말
     ("※ 작성한 한글파일은 Email(user@example.com)로 별도 전송바람.", "※ 작성한 한글파일은 Email([이메일])로 별도 전송바람."),
     ("신청서(첨부 엑셀파일)을 작성하여 user@example.com 로 제출", "신청서(첨부 엑셀파일)을 작성하여 [이메일] 로 제출"),
@@ -203,8 +283,12 @@ def test_words_next_to_contacts_in_fixture_pages_stay(text, expected):
     assert mask_text(text, set()) == expected
 
 
-@pytest.mark.parametrize("line", ["담당 김 " * 20000, "담당: 가나, " * 20000, "문의\n" * 20000, "가나 02-000-0000 " * 10000],
-                         ids=["keywords", "linked", "keyword-lines", "phones"])
+@pytest.mark.parametrize("line", [
+    "담당 김 " * 20000, "담당: 가나, " * 20000, "문의\n" * 20000, "가나 02-000-0000 " * 10000,
+    "담당: 가" + "님" * 20000, "가나다 02-000-0000\n" * 40000,
+    "문의: " + ", ".join(f"김{chr(0xAC00 + i // 100)}{chr(0xAC00 + i % 100)}" for i in range(5000)),
+    "0000(가나) 가 " * 20000,  # 이어지지 않은 라벨 내선이 수만 개인 줄
+], ids=["keywords", "linked", "keyword-lines", "phones", "long-run", "phone-lines", "many-names", "extensions"])
 def test_huge_contact_lines_take_linear_time(line):
     # 가공은 실행마다 모든 원본을 다시 읽는다. 키워드가 수만 개인 줄 하나가 실행을 멈추면 안 된다.
     began = time.perf_counter()
@@ -288,8 +372,12 @@ def test_titles_keep_words_after_keywords_without_a_colon(title):
     ("모집 정원을 넘으면 추첨", "모집 정원을 넘으면 추첨"),
     ("이수 선생님께 제출", "[이름] 선생님께 제출"),
     ("정원님 확인", "[이름]님 확인"),
-    ("정원이 제출", "[이름]이 제출"),
-    ("이수(02-000-0000)", "[이름]([전화])"),
+    # 10/18 사용자 정함 (가): 뒤에 직함·사람에게 붙는 조사(에게·께·께서)가 올 때만. 일반 조사(은·는·이·의) 뒤는 그대로.
+    ("모집 정원 30명, 정원은 20명, 이수 학점 3학점", "모집 정원 30명, 정원은 20명, 이수 학점 3학점"),
+    ("정원 선생님께 제출", "[이름] 선생님께 제출"),
+    ("이수에게 전달", "[이름]에게 전달"),
+    ("학점이수 선생님", "학점이수 선생님"),  # 앞에 한글이 붙으면 낱말의 일부다
+    ("이수(02-000-0000)", "[이름]([전화])"),  # 목록 규칙이 아니라 전화 줄 규칙(성씨 이)으로 가린다
 ])
 def test_two_letter_names_mask_only_before_particles_or_titles(text, expected):
     assert mask_text(text, {"이수", "정원"}) == expected
@@ -376,6 +464,35 @@ def test_writer_cells_that_are_not_one_name_are_not_collected(tmp_path):
     assert written(tmp_path, "software-notice", "1010")["body"] == "대학원 입학 설명회 (재학생 대상)"
     names = (tmp_path / "state/names.txt").read_text(encoding="utf-8").split()
     assert sorted(names) == ["학생", "홍길동"]  # 홍길동은 1010 글의 작성자 칸(한 낱말)
+
+
+def test_writer_cells_with_a_title_or_department_give_the_name(tmp_path):
+    # 작성자 칸이 "김가명 교수", "이가명(학생지원팀)"이면 끝의 직함·괄호를 뗀 이름을 받는다. 본교 담당자 칸도 부서 낱말은 뺀다.
+    raw(tmp_path, "software-notice", "1001", CMS.format(1001), cms_page(writer="김가명 교수"))
+    raw(tmp_path, "software-notice", "1002", CMS.format(1002), cms_page(writer="이가명(학생지원팀)"))
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(manager="교학팀"))
+
+    mask_all(tmp_path, "software-notice")
+
+    assert sorted((tmp_path / "state/names.txt").read_text(encoding="utf-8").split()) == ["김가명", "이가명"]
+
+
+@pytest.mark.parametrize("key, fixture, names", [
+    ("biz-notice", "detail-A-biz-5725.html", ["홍길동"]),  # A형 ul.view-info의 작성자
+    ("teaching-notice", "detail-B-teaching-334.html", ["홍길동"]),  # B형 작성자 행
+    ("dormitory-notice", "detail-C-dormitory-690.html", ["홍길동"]),  # C형 .view-info 첫 칸
+    ("art-notice", "detail-D-art-55.html", ["홍길동"]),  # D형 작성자 옆 칸
+    ("auto-notice", "detail-E-auto-3053.html", []),  # E형 작성자 칸은 부서명(교학팀)이다
+])
+def test_boardv2_writer_cells_are_collected(tmp_path, key, fixture, names):
+    site = BOARDS[key]["list_url"]
+    raw(tmp_path, key, "55", f"{site}55", (FIXTURES / "board-v2" / fixture).read_text(encoding="utf-8"))
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(manager="김가명", body="<p>발표: 홍길동</p>"))
+
+    mask_all(tmp_path, "www-notice-11")
+
+    assert sorted((tmp_path / "state/names.txt").read_text(encoding="utf-8").split()) == sorted(["김가명", *names])
+    assert written(tmp_path, "www-notice-11", "1001")["body"] == ("발표: [이름]" if names else "발표: 홍길동")
 
 
 def test_manager_cells_keep_names_ending_like_departments(tmp_path):

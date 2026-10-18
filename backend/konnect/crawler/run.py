@@ -228,8 +228,8 @@ def _process(log, boards, data_dir, now):
         return
     results, posts = process(boards, data_dir, start)
     log.update(start_date=str(start), boards=results)
-    try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 새로 더한 이름 수만 남긴다.
-        log["names_added"] = write_processed(data_dir, posts)
+    try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
+        log.update(write_processed(data_dir, posts))
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
         log["reason"] = str(e)
         return
