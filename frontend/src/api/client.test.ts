@@ -93,6 +93,37 @@ test('본문을 JSON으로 바꾸지 못하는 코드 실수는 닿지 못함으
   expect(fetch).not.toHaveBeenCalled()
 })
 
+test('query는 값이 null·undefined인 칸을 빼고 주소 뒤에 붙인다', async () => {
+  // 세 번 부르므로 응답을 매번 새로 만든다(본문은 한 번만 읽힌다).
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => json(200, {}))
+  vi.stubGlobal('fetch', fetch)
+  await api('GET', '/programs', { query: { tab: 'saved', q: null, category: undefined } })
+  await api('GET', '/programs/pick', { query: { q: '해외 연수', page: 2 } })
+  await api('GET', '/programs', { query: { q: null } })
+  expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+    '/api/programs?tab=saved',
+    '/api/programs/pick?q=%ED%95%B4%EC%99%B8+%EC%97%B0%EC%88%98&page=2',
+    '/api/programs',
+  ])
+})
+
+test.each([
+  ['File', new File(['png'], 'me.png', { type: 'image/png' })],
+  ['Blob', new Blob(['jpg'], { type: 'image/jpeg' })],
+  ['FormData', new FormData()],
+])('%s 본문은 바꾸지 않고 보내고 Content-Type을 붙이지 않는다', async (_, body) => {
+  const fetch = stubFetch(json(200, {}))
+  await api('PUT', '/me/photo', { body })
+  expect(fetch).toHaveBeenCalledWith('/api/me/photo', expect.objectContaining({ body, headers: undefined }))
+})
+
+test.each(['not_logged_in', 'no_signup'])('401 %s도 다른 오류처럼 ApiError만 던진다', async (code) => {
+  stubFetch(json(401, { detail: { code } }))
+  const err = await api('GET', '/signup').catch((e) => e)
+  expect(err).toBeInstanceOf(ApiError)
+  expect(err).toMatchObject({ status: 401, code, detail: { code } })
+})
+
 test('오류 응답은 상태 코드와 detail.code, 더 오는 칸을 가진 ApiError다', async () => {
   const detail = { code: 'too_soon', resend_at: '2026-10-26T14:20:00+09:00' }
   stubFetch(json(429, { detail }))
