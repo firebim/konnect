@@ -89,7 +89,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/components/Sheet.tsx`, `src/components/ConfirmDialog.tsx`, 시험
 - 먼저 끝나야 할 것: F1, F45
 
-### [ ] F4. 토스트와 공통 오류 안내 (base 7절 '토스트', account 3절 첫머리, programs 3-7)
+### [x] F4. 토스트와 공통 오류 안내 (base 7절 '토스트', account 3절 첫머리, programs 3-7)
 
 - 완료 기준(시험):
   - 한 번에 하나이고 새 것이 앞 것을 바로 바꾼다. 버튼이 없으면 1.8초, '켜기'·'되돌리기' 같은 버튼이 붙으면 '{문구} · {버튼}' 모양으로 4초다. `role="status"`.

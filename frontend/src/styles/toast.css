@@ -1,0 +1,33 @@
+/* 토스트(base 7-6절, 시안 konnect_ui.html:1218-1219, 1229). 색은 F6의 변수 이름을 쓴다. */
+.toast {
+  position: fixed;
+  z-index: 10;
+  /* 화면 가운데 아래. 긴 글은 좌우 16px씩 뺀 폭 안에서 줄을 바꾼다(DIFF-303). */
+  left: 16px;
+  right: 16px;
+  bottom: 90px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 14px;
+}
+
+.toast-act {
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 800;
+  color: inherit;
+  text-decoration: underline;
+}
+
+@media (min-width: 768px) {
+  .toast {
+    bottom: 100px;
+  }
+}
