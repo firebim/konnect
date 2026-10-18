@@ -570,7 +570,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(교수님 서버 배포, 백업, 접속 기록, 10/28 이사) | base 명세가 머지된 뒤 |
+| base의 나머지(교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, 백업, 접속 기록, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다 | base 명세가 머지된 뒤 이 파일에 이어 붙인다 |
 | community·notify의 `forget_user`, programs의 `brief`·`visible_ids`·`verdicts`(programs 8절), 추천인 저장(S15), 로그아웃 때 구독 끊기(S17), '내 리뷰도 모두 지우기'(`delete_reviews`, 2026-11-06) | community·notify 명세를 다시 쓴 뒤. 그 작업이 account·programs와 S15·S17·S30에 붙인다 |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳) | 2027년 2월 졸업 전(account 3-16절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |
