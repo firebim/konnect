@@ -3,7 +3,7 @@
 `python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집하고, 새 글 상세 다음에 그 게시판들의 저장된 원본에서
 이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
 `--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
-`processed/`에 쓴다(가공 6-1, 6-2절, 학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다.
+`processed/`에 쓰고, 받은 포스터의 글자를 읽는다(가공 6-1~6-3절, 학교 사이트에 요청하지 않는다). 적재와 다른 옵션은 아직 없다.
 수집과 가공은 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import traceback
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -22,6 +23,7 @@ from konnect.crawler.fetch import KST, Fetcher, StopCrawl
 from konnect.crawler.files import download_images
 from konnect.crawler.mask import write_processed
 from konnect.crawler.process import process
+from konnect.extract.ocr import read_posters
 
 if os.name == "nt":
     import msvcrt  # 개발 PC와 서버(Windows)
@@ -37,6 +39,10 @@ FIRST = (4000, 4 * 3600, 40)  # 요청 수, 실행 시간(초), 쪽 수 상한
 # 시험 데이터는 1년 전까지 목록을 넘겨 요청 약 1,650건(목록 약 750쪽, 상세 약 850건)으로 어림한다. 요청 수 상한은
 # 첫 수집과 같고(4-2절), 쪽 수는 경영대(60일에 19쪽이라 2025-08-31까지 약 130쪽)에 여유를 둔다.
 TEST = (4000, 4 * 3600, 200)
+# 가공 한 실행의 시간 상한. 포스터 글자 읽기(P8, 장당 13~36초)와 AI 추출(P6)은 이 안에서 남은 시간만 쓰고 나머지는 다음
+# 실행에 넘긴다. 수집(MAX_SECONDS)과 이어 돌아도 정기 실행의 가장 짧은 간격(5시간) 안에 끝나, 잠금 파일로 다음 실행을
+# 막지 않게 한다.
+PROCESS_SECONDS = 3600
 START_FILE = "start-date.txt"  # 첫 수집 범위의 시작일. --first가 처음 돌 때 적는다.
 
 
@@ -117,6 +123,12 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
             for b in results or [] if b["test_data_failed"]
         ]
         whys += [f"{b['key']}: {note}" for b in results or [] for note in b["notes"]]
+        if ocr := log.get("ocr"):  # 글자는 쓰지 않고 수와 메모(게시판 key·글 폴더·파일 이름과 이유)만 쓴다
+            print(
+                f"포스터 글자 읽음 {ocr['read']}장, 글자 없음 {ocr['empty']}장, 실패 {ocr['failed']}장(이번에 포기 "
+                f"{ocr['given_up']}장), 다음 실행에 남김 {ocr['left']}장"
+            )
+            whys += [ocr["error"], *ocr["notes"]]
     else:
         new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
         print(
@@ -231,6 +243,7 @@ def _collect(log, boards, data_dir, contact, now, args, fetch_options):
 
 
 def _process(log, boards, data_dir, now):
+    deadline = time.monotonic() + PROCESS_SECONDS
     state = data_dir / "state"
     try:
         if not (state / START_FILE).exists():  # 가공은 시작일을 정하지 않는다. 오늘에서 60일 전으로 짐작하면 옛 글이 섞인다.
@@ -246,11 +259,21 @@ def _process(log, boards, data_dir, now):
     log.update(start_date=str(start), boards=results)
     try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
         log.update(write_processed(data_dir, posts))
+        # 포스터 글자는 write_processed가 이 실행의 머리 칸 이름까지 이름 목록에 더한 뒤에 읽어 가린다(P8). 글자를 새로 넣은
+        # 글만 그 글자와 함께 다시 가려 쓴다(포스터에서 찾은 이름이 제목에도 쓰인다). ponytail: 이름 목록을 모으려고 원본
+        # 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.
+        log["ocr"], again = read_posters(data_dir, posts, deadline)
+        if again:
+            write_processed(data_dir, again)
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
         log["reason"] = str(e)
         return
-    # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절).
-    failed = any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
+    # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절). 포스터를 읽지
+    # 못한 것과 OCR 하위 프로세스가 한 장도 돌려주지 못한 것(error)도 실패로 알린다. 시간이 모자라 남긴 것과 OCR 환경이
+    # 없는 것은 실패가 아니다.
+    failed = log["ocr"]["failed"] or log["ocr"]["error"] or any(
+        r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results
+    )
     log["status"] = "failed" if failed else "ok"
 
 
