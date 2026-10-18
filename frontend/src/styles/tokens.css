@@ -1,0 +1,33 @@
+/* 시안(docs/prototypes/konnect_ui.html:11-42)의 색 변수를 이름 그대로 옮겼다(base 7-1절). 앱 안의 밝기 스위치는 없어 어두운 화면은 기기 설정만 따른다. */
+:root{
+  --ground:#F2F4F6; --surface:#FFFFFF; --fill:#F2F4F6; --text:#191F28; --sub:#4E5968; --muted:#6B7684; --faint:#8B95A1;
+  --line:#E5E8EB; --accent:#004F9F; --accent-press:#003B78; --accent-weak:#E9F0F8; --brand-yellow:#FFCE44; --brand-grey:#575756;
+  --on-accent:#FFFFFF;
+  /* 카테고리 대표색(파스텔): 이름표·맞춤 추천 카드·달력 막대의 바탕. 언제나 진한 글자를 얹으므로 테마와 관계없이 하나만 둔다 */
+  --f-sch:#FFE08A; --f-job:#FFC9A8; --f-intl:#B4DEB6; --f-club:#B3D3F7; --f-acad:#D5C8F2; --f-kor:#F9C3D7;
+  /* 파스텔 바탕 위에 얹는 같은 계열의 진한 글자색(이름표 글자) */
+  /* D-day 글자색: 바탕 없이 빨강 글자만(흰 바탕·파스텔 카드 위에서 모두 읽히는 진하기, 테마와 관계없이 하나) */
+  --dday-fg:#E02D3C;
+  --d-sch:#6E5200; --d-job:#8F3A0C; --d-intl:#1F5E23; --d-club:#003C7A; --d-acad:#4E2C8C; --d-kor:#9A1248;
+  --urgent:#F04452; --deep-brown:#4A2E16; --ok:#15B886; --shadow:0 12px 40px rgba(25,31,40,.14);
+  --inverse-bg:#191F28; --inverse-fg:#FFFFFF; --inverse-sub:#B0B8C1; --inverse-line:rgba(255,255,255,.3); --inverse-accent:#6BA9FF; --cat-s:85%; --cat-l:93%; --bar-s:60%; --bar-l:30%;
+  --tone-sem-bg:hsl(255 40% 95%); --tone-sem-fg:hsl(255 40% 37%);
+  --tone-gpa-bg:hsl(150 40% 94%); --tone-gpa-fg:hsl(150 42% 32%);
+  --tone-lang-bg:hsl(32 45% 94%); --tone-lang-fg:hsl(28 45% 38%);
+  --tone-major-bg:hsl(178 38% 94%); --tone-major-fg:hsl(178 40% 30%);
+  --tone-any-bg:hsl(335 38% 95%); --tone-any-fg:hsl(335 40% 40%);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ground:#0B0C10; --surface:#17171C; --fill:#24242B; --text:#F2F4F6; --sub:#B0B8C1; --muted:#8E97A3; --faint:#5F6670;
+    --line:#2C2C35; --accent:#5C9FE6; --accent-press:#4486D0; --accent-weak:#14263D; --brand-yellow:#FFCE44; --brand-grey:#B0B8C1;
+  --on-accent:#FFFFFF;
+    --urgent:#FF5C69; --deep-brown:#B98A5E; --ok:#2DCB97; --shadow:0 12px 40px rgba(0,0,0,.5);
+    --inverse-bg:#F2F4F6; --inverse-fg:#191F28; --inverse-sub:#4E5968; --inverse-line:rgba(25,31,40,.25); --inverse-accent:#1B64DA; --cat-s:32%; --cat-l:22%; --bar-s:55%; --bar-l:82%;
+    --tone-sem-bg:hsl(255 28% 20%); --tone-sem-fg:hsl(255 45% 78%);
+    --tone-gpa-bg:hsl(150 26% 18%); --tone-gpa-fg:hsl(150 40% 75%);
+    --tone-lang-bg:hsl(32 28% 20%); --tone-lang-fg:hsl(32 45% 78%);
+    --tone-major-bg:hsl(178 26% 18%); --tone-major-fg:hsl(178 40% 75%);
+    --tone-any-bg:hsl(335 26% 20%); --tone-any-fg:hsl(335 40% 80%);
+  }
+}

@@ -1,12 +1,11 @@
-// 주고받는 데이터 모양. 서버가 생기기 전에는 각 모듈 명세 6절의 칸 이름대로 손으로 쓰고, 처음 쓰는 작업이 파일 맨 뒤에 더한다.
-// 서버가 생기면 FastAPI 모델에서 자동으로 만든다(F42, base 6-3절).
+// 주고받는 데이터 모양. 서버가 생기기 전에는 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절).
 
-// GET /api/programs의 items 한 줄(programs 6-2절)
+// programs 6-2절 GET /api/programs의 items 한 줄
 export type ProgramItem = {
   id: number
   title: string
   dept: string
-  category: string | null // 카테고리 키(base 7-2절). 못 정했으면 null
+  category: string | null // 카테고리 키(sch 등). 아직 못 정했으면 null
   summary: string | null
   info: string | null
   apply_start: string | null // 'YYYY-MM-DD'

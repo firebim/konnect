@@ -791,3 +791,13 @@ def test_long_digit_run_is_hidden_in_error():
     with pytest.raises(LLMError) as e:
         client.chat(ASK, "v1")
     assert "[숫자]" in str(e.value) and "1000000" not in str(e.value)
+
+
+def test_alternating_model_values_are_cleaned_once_at_done(monkeypatch):
+    calls = []
+    clean = LLM._clean
+    monkeypatch.setattr(LLM, "_clean", lambda self, text: calls.append(text) or clean(self, text))
+    events = [{"type": "token", "text": "가", "model": m} for m in ("qwen3-27b", "qwen3-32b") * 1000]
+    client, _ = make([httpx.Response(200, text=sse(*events, "[DONE]"))])
+    assert client.chat(ASK, "v1").model == "llm-x qwen3-32b"  # 마지막 값
+    assert calls == ["qwen3-32b"]  # 번갈아 와도 [DONE]에서 한 번만 다듬는다(가리기가 이벤트 수만큼 돌지 않게).
