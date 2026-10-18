@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 import httpx
 
-from konnect.crawler.mask import mask_text, text_ok
+from konnect.crawler.mask import clean_names, mask_text, text_ok
 
 # 부르기 전에 아는 모델 이름(생각 모드면 뒤에 +thinking). 응답에 모델 정보가 없으면 이것을 돌려준다. 이때는 운영자가
 # 모델을 바꿔도 알 수 없다.
@@ -43,8 +43,8 @@ class StopLLM(Exception):
 
 
 class Unmasked(Exception):
-    """보낼 글에 전화·이메일 모양이나 이름 목록의 이름이 남았다. 가리기(P2)가 놓친 것이라 다시 불러도 같다. 부르는 쪽은 따로 잡는다(P6).
-    LLMError가 아니라서 잡는 줄을 빠뜨리면 실행이 멈춘다. 그 글이 AI 실패처럼 결과 없이 적재되지 않는다."""
+    """보낼 글에 전화·이메일·주민등록번호·학번 모양이나 이름 목록의 이름이 남았다. 가리기(P2)가 놓친 것이라 다시 불러도
+    같다. 부르는 쪽은 따로 잡는다(P6). LLMError가 아니라서 잡는 줄을 빠뜨리면 실행이 멈춘다. 그 글이 AI 실패처럼 결과 없이 적재되지 않는다."""
 
 
 class _Again(LLMError):
@@ -60,14 +60,17 @@ class Reply(NamedTuple):
 class LLM:
     def __init__(self, max_seconds, names, limit=1500, transport=None, clock=time.monotonic):
         """`.env`의 LLM_BASE_URL, LLM_API_KEY, LLM_THINKING을 읽는다. 키나 주소가 틀리면 요청 전에 ValueError를 낸다.
-        names: P2가 쓰는 이름 목록(꼭 넘긴다). 보내기 직전 검사와 오류 문장의 응답 조각 가리기에 쓴다.
+        names: P2가 쓰는 이름 목록(꼭 넘긴다). 보내기 직전 검사와 오류 문장의 응답 조각 가리기에 쓴다. P2와 같게
+        정리하고(mask.clean_names) 한 글자는 버린다. 정리한 뒤 빈칸·줄바꿈이 든 이름이 있으면 ValueError다.
         limit: 이 실행의 호출 수 상한(다시 보낸 것도 센다). 기본값은 첫 수집 약 1,040건이 한 번에 들어가는 크기다.
         max_seconds: 이 실행의 시간 상한(꼭 넘긴다). 가공이 잠금 파일을 쥔 채 다음 정기 실행을 막지 않게 한다. 진행 중인
         호출도 다음 조각을 받을 때 끊는다. 넘을 수 있는 것은 첫 조각 전 단계(연결·TLS·요청 보내기·응답 머리는 단계마다
         TIMEOUT까지, 주소 찾기(DNS)는 상한 없음)와 읽기 대기 한 번(TIMEOUT)이다. 그래서 정기 실행에도 시간 상한을 둔다(P9)."""
         if isinstance(names, str):  # 파일 글을 통째로 넘기면 한 글자씩 나뉘어 이름 검사가 꺼진다.
             raise TypeError("names는 이름들의 모음이다(글 하나가 아니다)")
-        self.names = frozenset(names)
+        self.names = frozenset(clean_names(names))
+        if any(re.search(r"\s", n) for n in self.names):  # 찾은 이름은 오류 문장에 넣지 않는다.
+            raise ValueError("names에 빈칸·줄바꿈이 든 이름이 있다. 파일 글은 줄마다 나눠 넘긴다.")
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         # 키는 secrets와 client 헤더에만 있다. LLM 객체나 예외 객체는 기록하지 않고 오류 문장만 기록한다.
         key = os.environ.get("LLM_API_KEY", "").strip()
@@ -104,7 +107,8 @@ class LLM:
     def chat(self, messages, prompt):
         """messages를 보내고 답 글자를 Reply로 돌려준다. prompt: 지시문 버전. 결과에 그대로 같이 남긴다.
         연결 끊김·5xx는 한 번만 다시 보낸다(9절). 401·403·429·TLS 인증서 검증 실패·상한이면 StopLLM,
-        그 밖의 실패는 LLMError다. 보낼 글에 전화·이메일 모양이나 이름 목록의 이름이 있으면 Unmasked다(LLMError가 아니다).
+        그 밖의 실패는 LLMError다. 보낼 글에 전화·이메일·주민등록번호·학번 모양이나 이름 목록의 이름이 있으면
+        Unmasked다(LLMError가 아니다).
         LLMError가 MAX_FAILURES번째 연달아 나면 그 호출에서 StopLLM을 낸다.
         보내기 전에 거른 글(_check)은 게이트웨이 탓이 아니므로 연달아 실패로 세지 않는다."""
         if self.stopped:
@@ -146,7 +150,7 @@ class LLM:
             "web_search": False,  # 가린 글이라도 검색으로 밖에 보내지 않는다.
             "thinking_enabled": self.thinking,
         }
-        parts, model, other, failure = [], self.model, None, None
+        parts, model, seen, other, failure = [], self.model, None, None, None
         try:
             with self.client.stream("POST", self.url, json=body) as r:
                 if not r.is_success:
@@ -178,8 +182,10 @@ class LLM:
                         parts.append(event["text"])
                     # 응답의 칸 이름은 모른다(10/16 공식 예시에 응답 모양이 없다). model 칸이 오면 그것을 쓰되,
                     # 고정 이름과 모양을 맞추고 생각 모드 표시를 붙이며, 키를 지워 자른다(결과와 실행 기록에 남는다).
-                    if isinstance(event.get("model"), str) and event["model"]:
-                        model = f"llm-x {self._clean(event['model'])}" + ("+thinking" if self.thinking else "")
+                    # 이벤트마다 같은 값이 오면 다시 다듬지 않는다(가리기가 이벤트 수만큼 돈다).
+                    if isinstance(event.get("model"), str) and event["model"] and event["model"] != seen:
+                        seen = event["model"]
+                        model = f"llm-x {self._clean(seen)}" + ("+thinking" if self.thinking else "")
         except RETRY_ERRORS as e:
             # 검증을 끄지 않고 이 실행을 멈춘다.
             failure = self._stop("TLS 인증서 검증 실패") if _tls_failed(e) else _Again(f"연결 오류: {self._clean(_why(e))}")
@@ -235,12 +241,13 @@ class LLM:
     def _clean(self, text):
         """오류 문장에 넣을 응답 조각. 응답이 키를 되돌려 보내도 실행 기록에 남지 않게 지운다.
         게이트웨이가 보낸 글을 오류에 되돌려 담을 수 있어 P2로 가리고(이름 목록 포함) 짧게 자른다."""
-        # 서식 글자를 빈칸으로 바꾸기 전에 가린다. P2는 서식 글자를 지운 사본에서 찾는다(김<U+200B>가명).
+        # 줄을 잇기 전에 한 번 가린다. P2의 줄 규칙(담당·문의 줄)은 줄마다 본다.
         text = mask_text(self._hide(text), self.names)
-        # 제어 문자(터미널 조작), 보이지 않는 서식 글자(글자 방향 바꾸기 등), 줄 나누기 글자는 기록과 화면을 어지럽혀 지운다.
-        # 먼저 자르면 잘린 키 조각이 남는다.
-        text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in text)
-        return text[:100]
+        # 제어 문자(터미널 조작), 보이지 않는 서식 글자(글자 방향 바꾸기 등), 줄 나누기 글자, 짝 없는 대리 글자(UTF-8로 쓸 수
+        # 없다)는 기록과 화면을 어지럽혀 지우고, 지운 뒤 한 번 더 가린다(줄로 나뉜 번호·이름). 빈칸으로 바꾸면 '김 가명'이
+        # 이름 목록과 맞지 않는다(mask._plain과 같은 이유). 먼저 자르면 잘린 키 조각과 번호 조각이 남는다.
+        text = "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp", "Cs"))
+        return mask_text(text, self.names)[:100]
 
     def _hide(self, text):
         for secret in self.secrets:
@@ -267,7 +274,9 @@ class LLM:
 
 def _check(messages, names):
     """보낼 수 있는 messages인지 본다. 게이트웨이는 role과 글자 content만 받는다. 다른 칸(images, name 등)은
-    게이트웨이가 버려도 서버에는 닿으므로 막는다. 짝 없는 대리 글자는 httpx가 UTF-8로 바꾸다 다른 오류를 낸다."""
+    게이트웨이가 버려도 서버에는 닿으므로 막는다. 짝 없는 대리 글자는 httpx가 UTF-8로 바꾸다 다른 오류를 낸다.
+    글마다 P2가 가리는 전화·이메일·주민등록번호·학번 모양, P2가 놓치는 좁은 모양(줄·빈칸 여러 개로 나뉜 번호·메일, 한글·
+    유니코드 하이픈이 든 메일), 이름 목록의 이름이 있으면 Unmasked다(mask.text_ok)."""
     if not (
         isinstance(messages, list)
         and messages
@@ -286,10 +295,9 @@ def _check(messages, names):
             m["content"].encode("utf-8")
         except UnicodeEncodeError:
             raise LLMError("content에 UTF-8로 바꿀 수 없는 글자(짝 없는 대리 글자)가 있다") from None
-        # P2가 [전화]·[이메일]로 가리는 모양과 이름 목록의 이름. P2와 같은 가리기용 사본에서 본다(원문은 그대로 보낸다).
+        # P2와 같은 가리기용 사본에서 본다(원문은 그대로 보낸다). 찾은 값은 오류 문장에 넣지 않는다.
         if not text_ok(m["content"], names):
-            # 찾은 값은 오류 문장에 넣지 않는다.
-            raise Unmasked("보낼 글에 전화·이메일 모양이나 이름 목록의 이름이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
+            raise Unmasked("보낼 글에 개인정보 모양이나 이름 목록의 이름이 있어 보내지 않는다(가린 글만 보낸다, 6-2절)")
 
 
 def _json(text):
