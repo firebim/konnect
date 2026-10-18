@@ -13,10 +13,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, links, text_of, web_url
-
-# 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번의 다음 PR에서 한다.
-from konnect.crawler.engines.syworks import _images, _lines
+from konnect.crawler.engines.common import _images, _lines, clean, links, text_of, web_url
 from konnect.crawler.fetch import KST
 
 # 글번호는 폴더 이름이 되므로 0-9만 받는다. 앞자리 0도 받지 않는다(같은 글이 폴더 둘이 된다).

@@ -4,22 +4,15 @@
 """
 
 import re
-from datetime import date
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, links, text_of
-
-# 본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번에서 한다.
-from konnect.crawler.engines.syworks import _images, _lines
+from konnect.crawler.engines.common import DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of
 
 # 글번호는 폴더 이름이 되므로 \d(전각 숫자도 받음)가 아니라 0-9만 받는다.
 # 앞자리 0은 같은 글을 두 폴더로 가른다. 길이는 board-v2와 같은 9자리까지다(지금 cms는 7자리).
 NUMBER = re.compile(r"[1-9][0-9]{0,8}")
-DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-# 학교 도메인 호스트. 포트나 계정 정보가 붙은 주소는 맞지 않는다.
-SCHOOL_HOST = re.compile(r"([a-z0-9-]+\.)*kookmin\.ac\.kr")
 
 
 def parse_list(html, list_url):
@@ -139,12 +132,3 @@ def _files(box, url):
         if all(f["url"] != href for f in files):
             files.append({"name": clean(a.get_text()), "url": href})
     return files
-
-
-def _date(text):
-    """'2026-09-07'에서 날짜를 읽는다. 없거나 없는 날짜면 None."""
-    m = DATE.search(text)
-    try:
-        return date.fromisoformat(m[0]) if m else None
-    except ValueError:  # 2026-02-30 같은 날짜
-        return None

@@ -8,11 +8,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from konnect.crawler.engines.common import clean, links, text_of
-
-# cms·본교 코드의 처리를 같이 쓴다. 공통 파일로 옮기는 일은 작업 9번에서 한다.
-from konnect.crawler.engines.kmucms import DATE, SCHOOL_HOST, _date
-from konnect.crawler.engines.syworks import _images, _lines
+from konnect.crawler.engines.common import DATE, SCHOOL_HOST, _date, _images, _lines, clean, links, text_of
 
 # 글번호는 폴더 이름이 되므로 linc 숫자(앞자리 0 없이 9자리까지)와 rise 무작위 영숫자 12글자만 받는다.
 # 그 밖의 모양(NUL·CON 같은 Windows 예약 이름, 같은 글을 두 폴더로 가르는 앞자리 0)은 받지 않는다.

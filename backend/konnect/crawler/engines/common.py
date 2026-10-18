@@ -1,7 +1,26 @@
 """여러 엔진의 읽기 코드가 같이 쓰는 처리."""
 
+import re
 import unicodedata
+from datetime import date
 from urllib.parse import quote, urldefrag, urljoin, urlsplit
+
+from bs4 import CData, NavigableString, Tag
+
+# 줄을 나누는 태그. 나머지(span, strong, a 등)는 글자를 이어 붙인다(태그로 쪼개진 이메일도 한 덩어리가 된다).
+BLOCK_TAGS = [
+    "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
+    "table", "caption", "tr", "section", "article", "blockquote", "pre", "center", "figure", "figcaption",
+    "address",
+]
+CELL_TAGS = ["td", "th"]  # 표 칸은 공백으로 나눈다.
+# 블록 태그 자리 표시. HTML 소스의 줄바꿈은 줄 나눔이 아니라 공백이라서 다른 글자를 쓴다.
+LINE_MARK = "\x00"
+# 본문으로 읽는 글자 종류. get_text()와 같아서 주석, script·style·template 안의 글자는 뺀다.
+TEXT_TYPES = (NavigableString, CData)
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+# 학교 도메인 호스트. 포트나 계정 정보가 붙은 주소는 맞지 않는다.
+SCHOOL_HOST = re.compile(r"([a-z0-9-]+\.)*kookmin\.ac\.kr")
 
 
 def text_of(tag, css):
@@ -67,3 +86,52 @@ def _escape(c):
     한글·전각 글자·원래 있던 %xx는 그대로 둔다. 개인정보 가리기(P2)가 이 글자로 메일·이름을 찾는다.
     """
     return quote(c) if c.isspace() or c in "\"'<>\\`" or unicodedata.category(c) in ("Cc", "Cf") else c
+
+
+def _images(body, url):
+    """본문 이미지의 절대 주소. data: 같은 주소와 깨진 주소는 빼고, 같은 주소는 한 번만 둔다.
+
+    학교 밖 주소도 남긴다(이미지만 있는 글 판단, 6-7절). 받을 주소는 포스터 받기에서 거른다(4-3절).
+    """
+    images = {}  # 넣은 차례를 지키는 집합. 가공은 실행마다 모든 원본을 다시 읽으므로 이미지 수에 비례하게 한다.
+    for img in body.select("img[src]"):
+        # 링크와 같은 검사를 거친다. 메일이 든 주소는 빼고, 따옴표·방향 바꿈 글자는 %xx로 바꾼다(common.web_url).
+        # 빈 src나 '#'은 글 주소 자신이 된다. 이미지 수가 부풀고 포스터 받기가 같은 글을 다시 요청하게 되므로 뺀다.
+        if (src := web_url(img["src"], url)) and urldefrag(src).url != url:
+            images[src] = None
+    return list(images)
+
+
+def _date(text):
+    """'2026-09-07'에서 날짜를 읽는다. 없거나 없는 날짜면 None."""
+    m = DATE.search(text)
+    try:
+        return date.fromisoformat(m[0]) if m else None
+    except ValueError:  # 2026-02-30 같은 날짜
+        return None
+
+
+def _lines(tag):
+    """태그 안 글자를 줄 단위로 돌려준다. 블록 태그 앞뒤에서 줄을 나누고, 줄 안 공백은 하나로 접고, 빈 줄은 뺀다.
+
+    트리를 고치지 않고 한 번만 훑는다. 트리에 표시를 넣으면 넣을 때마다 형제나 조상을 다시 훑어서
+    문단이 수천 개이거나 닫히지 않은 태그가 수천 겹인 글에서 수 초~수십 초가 걸린다.
+    """
+    parts, in_pre = [], 0
+    stack = [(iter(tag.contents), "", False)]  # (자식들, 태그를 나올 때 붙일 글자, pre인가)
+    while stack:
+        children, end, is_pre = stack[-1]
+        child = next(children, None)
+        if child is None:
+            stack.pop()
+            parts.append(end)
+            in_pre -= is_pre
+        elif isinstance(child, Tag):
+            block = child.name in BLOCK_TAGS
+            end = LINE_MARK if block else " " if child.name in CELL_TAGS else ""
+            parts.append(LINE_MARK if block else "")
+            stack.append((iter(child.contents), end, child.name == "pre"))
+            in_pre += child.name == "pre"
+        elif type(child) in TEXT_TYPES:
+            parts.append(child.replace("\n", LINE_MARK) if in_pre else child)  # pre 안의 줄바꿈은 진짜 줄 나눔이다.
+    return "\n".join(line for line in map(clean, "".join(parts).split(LINE_MARK)) if line)
