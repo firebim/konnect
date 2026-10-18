@@ -19,6 +19,11 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export async function api<T = unknown>(method: Method, path: string, { body }: { body?: unknown } = {}): Promise<T> {
   let res: Response
+  // 가짜 응답(src/mocks/)은 켰을 때만 불러 운영 빌드의 기본 묶음에 넣지 않는다. 값은 글자라 'true'만 켠다.
+  if (import.meta.env.VITE_USE_MOCKS === 'true') {
+    const { mockApi } = await import('../mocks/index.ts')
+    return mockApi(method, path, body) as T
+  }
   try {
     // 같은 출처라 로그인 쿠키가 그대로 간다.
     res = await fetch(`${import.meta.env.BASE_URL}api${path}`, {

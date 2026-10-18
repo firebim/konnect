@@ -67,7 +67,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `frontend/package.json`, `frontend/package-lock.json`, 검사 도구 설정 파일, `.github/workflows/ci.yml`, `frontend/README.md`, `docs/repo-structure.md`, `docs/decisions/`
 - 먼저 끝나야 할 것: F1
 
-### [ ] F2. API 호출과 가짜 응답 (base 5·6절, account 6-1, programs 6-1) (① 끝남)
+### [x] F2. API 호출과 가짜 응답 (base 5·6절, account 6-1, programs 6-1)
 
 서버 호출을 `src/api/client.ts` 한 곳에 모으고, `VITE_USE_MOCKS=true`면 `src/mocks/`의 JSON을 돌려준다. 주고받는 데이터 모양(`src/api/types.ts`)은 그 데이터를 처음 쓰는 작업이 명세의 칸 이름대로 손으로 더한다(서버가 생기면 F42에서 자동으로 만든다).
 

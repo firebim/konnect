@@ -18,6 +18,7 @@ React + TypeScript 화면. Vite로 빌드한다. 라이브러리는 저장소 �
 
 - 개발 서버는 `api/`로 가는 요청을 `http://127.0.0.1:8000`의 FastAPI(`/api/...`)로 넘긴다. FastAPI를 먼저 켠다.
 - 서버 없이 가짜 응답(`src/mocks/`)으로 보려면 `frontend/.env.local`에 `VITE_USE_MOCKS=true`를 둔다(`.env.example` 참고). `.env.local`은 커밋하지 않는다.
+- 가짜 응답의 상황은 주소 뒤 `?mock=`로 고른다(쉼표로 여럿, 예: `?mock=alumni,onboarding`). 고른 상황과 바꾼 값은 그 탭이 열려 있는 동안 남고, `?mock=`(빈 값)으로 처음 상태로 돌린다. 상황 이름은 `docs/planning/tasks/front.md` F2.
 
 ## 주소 앞부분
 
