@@ -273,7 +273,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/features/programs/`, 시험
 - 먼저 끝나야 할 것: F17
 
-### [ ] F19. 달력 계산 (programs 3-8, 3-9, shell 1절의 막대 시험)
+### [x] F19. 달력 계산 (programs 3-8, 3-9, shell 1절의 막대 시험)
 
 - 완료 기준(시험):
   - 그 달의 주(일요일 시작)와 앞뒤 달의 날.

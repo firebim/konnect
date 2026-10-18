@@ -19,3 +19,24 @@ export type ProgramItem = {
   verdict: 'ok' | 'no' | 'need_info' | 'check'
   reason: string | null
 }
+
+// programs 6-8절 GET /api/me/plans. 마감을 모르면 bar_start·bar_end가 둘 다 null이다.
+export type PlanProgram = {
+  id: number
+  title: string
+  category: string | null
+  bar_start: string | null // 모집 시작일, 없으면 마감 3일 전('YYYY-MM-DD')
+  bar_end: string | null // 마감일('YYYY-MM-DD')
+  closed: boolean
+}
+
+export type PlanTask = {
+  program_id: number
+  no: number
+  date: string | null
+  text: string
+  done: boolean
+  is_deadline: boolean
+}
+
+export type Plans = { programs: PlanProgram[]; tasks: PlanTask[] }
