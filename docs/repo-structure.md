@@ -21,7 +21,7 @@ konnect/
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
-├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, lock 파일 누락, 비밀값 커밋 (Linux)
+├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
 ├─ docker-compose.yml        ← 개발용 PostgreSQL만
 ├─ .env.example              ← 백엔드 설정 항목 견본 (실제 비밀번호는 커밋 금지)
 ├─ .gitattributes            ← 줄바꿈 규칙 (Windows와 노트북이 섞여 있으므로)
@@ -35,24 +35,29 @@ konnect/
 
 ```
 frontend/
-├─ README.md                ← 실행·빌드·서버 연결 방법
+├─ README.md                ← 실행·빌드·시험·서버 연결 방법
 ├─ .nvmrc                   ← Node 메이저 버전 (26)
-├─ package.json             ← 필요한 도구 목록. "gen:api" 스크립트로 types.ts 재생성
-├─ vite.config.ts           ← 빌드 설정 (하위 경로 base)
-├─ tsconfig.json            ← TypeScript 설정
+├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test, lint). "gen:api" 스크립트로 types.ts 재생성
+├─ package-lock.json        ← 설치한 버전 고정. package.json과 함께 커밋한다
+├─ .oxlintrc.json           ← npm run lint(oxlint) 설정. React hooks 규칙 두 가지만 켠다
+├─ vite.config.ts           ← 빌드 설정 (하위 경로 base는 환경변수 VITE_BASE, 개발 서버의 api/ 넘기기, 시험 환경)
+├─ tsconfig.json            ← TypeScript 설정 (src는 tsconfig.app.json, vite.config.ts는 tsconfig.node.json)
 ├─ index.html               ← 화면 틀
-├─ .env.example             ← 환경 설정 예시 (가짜 응답 사용 여부 등)
+├─ .env.example             ← 환경 설정 예시 (VITE_USE_MOCKS). 내 PC의 값은 .env.local에 둔다
 ├─ public/
 │  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
 └─ src/
    ├─ main.tsx              ← 시작점
    ├─ App.tsx               ← 주소별 화면 연결 (basename = 하위 경로)
+   ├─ App.test.tsx          ← 시험은 시험할 파일 옆에 <이름>.test.ts(x)로 둔다 (Vitest, Testing Library)
    ├─ api/
    │  ├─ types.ts           ← 주고받는 데이터의 형태. 백엔드가 생기면 자동 생성으로 전환
    │  └─ client.ts          ← 서버 호출 모음
-   ├─ mocks/                ← 가짜 응답 데이터
-   │  ├─ meta.json, profile.json, notices.json, plans.json
-   │  └─ reviews.json, alumni.json        ← (추가)
+   ├─ mocks/                ← 가짜 응답 데이터. 파일 이름과 내용은 그 API를 주는 모듈 명세의 6-1절
+   │  ├─ index.ts           ← VITE_USE_MOCKS=true일 때 client.ts가 부른다
+   │  ├─ profile.json, profile-alumni.json, signup.json, departments.json            ← account
+   │  ├─ notices.json, notices-locked.json, program.json, program-alumni.json         ← programs
+   │  └─ judge.json, gain.json, plans.json, pick.json                                 ← programs
    ├─ features/             ← 화면. 기능 명세의 모듈마다 폴더 하나 (2026-10-12 고침)
    │  └─ account/, programs/, community/, notify/, shell/
    ├─ components/           ← 여러 모듈이 같이 쓰는 부품 (창, Toast, Loading 등)
@@ -75,13 +80,12 @@ frontend/
 
 ### 하위 경로 배포 주의
 
-`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 세 곳의 경로를 모두 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다.
+`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 두 곳의 경로를 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다. 라우터의 `basename`(`App.tsx`)은 Vite가 주는 `import.meta.env.BASE_URL`이라 1번을 따라간다.
 
-1. `vite.config.ts`의 `base`
-2. 라우터의 `basename` (`App.tsx`)
-3. `public/web.config`의 rewrite 경로
+1. 빌드할 때의 환경변수 `VITE_BASE`(`vite.config.ts`의 `base`. 비우면 `/`)
+2. `public/web.config`의 rewrite 경로
 
-나중에 서브도메인(예: `konnect.kookmin.ac.kr`)이 나오면 세 곳을 함께 `/`로 바꾼다.
+나중에 서브도메인(예: `konnect.kookmin.ac.kr`)이 나오면 두 곳을 함께 `/`로 바꾼다.
 
 ### 데이터 형태(types.ts) 관리
 
@@ -158,7 +162,7 @@ docs/
 │  ├─ 약관-처리방침.md        ← 서비스 이용약관·개인정보 처리방침·[선택] 동의 본문. 시안 속 팀 초안을 법률 검토로 고친 판
 │  ├─ 약관-처리방침-검토.md    ← 약관·처리방침 마지막 검토 기록. 작성지침 기준표와 판정, 법령 대조, 지적과 처리, 법률가에게 물을 것
 │  ├─ spec/                 ← 기능 명세. 모듈 지도, 모듈별 명세(<모듈>.md), 원문 목록, 빠짐 검사(check.js)·틀림 검사(verify.js)와 검증 지시문
-│  └─ tasks/                ← 모듈별 작업 목록(<모듈>.md, 큰 모듈은 <모듈>-<단계>.md). 명세를 PR 하나 크기의 작업으로 자른 것과 진행 표시. 화면 작업 목록은 모듈을 가리지 않고 front.md 한 파일에 둔다
+│  └─ tasks/                ← 모듈별 작업 목록(<모듈>.md, 큰 모듈은 <모듈>-<단계>.md). 명세를 PR 하나 크기의 작업으로 자른 것과 진행 표시. 화면 작업 목록은 모듈을 가리지 않고 front.md 한 파일에, 서버 API·테이블 작업 목록은 server.md 한 파일에 둔다
 ├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
