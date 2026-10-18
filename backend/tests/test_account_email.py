@@ -136,7 +136,7 @@ def test_secret():
     assert secret("EMAIL_HASH_KEY") == HASH.encode()
 
 
-DEV_AUTH = "dev-only-auth-secret-0000000000000000"  # .env.example의 예시 값
+DEV_AUTH = "dev-only-auth-secret-0000000000000000"  # 예전 .env.example의 예시 값(옛 .env를 쓰는 곳을 막는지 본다)
 DEV_HASH = "dev-only-email-hash-key-000000000000"
 
 
