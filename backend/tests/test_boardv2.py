@@ -1,10 +1,11 @@
 # board-v2 RSS·목록 L1~L7형 읽기(collect 명세 4-1절) 시험. 기대값은 fixtures를 열어 확인한 값이다.
+import time
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from konnect.crawler.engines.boardv2 import parse_list, parse_rss
+from konnect.crawler.engines.boardv2 import parse_detail, parse_list, parse_rss
 from konnect.crawler.fetch import KST
 
 FIXTURES = Path(__file__).parent / "fixtures" / "board-v2"
@@ -418,3 +419,218 @@ def test_list_date_error_hides_cell_text(page):
     with pytest.raises(ValueError, match="날짜") as e:
         parse_list(page, LIST_URL)
     assert "홍길동" not in str(e.value)
+
+
+# 상세 A~C형 읽기(collect 명세 6-1절, 작업 목록 collect.md 9번). 기대값은 fixtures를 열어 확인한 값이다.
+DETAIL_URL = LIST_URL + "7"
+WRITER = "홍길동 ☎ 02-000-0000"  # 머리 칸 작성자 자리의 가짜 이름·전화
+HEX = "0a15959e9b687adb1e86a2295a17b5a5"  # wfile 첨부 주소의 id
+
+
+def _a(title="A 제목", posted="26.10.06", body="본문", files=""):
+    return (
+        f'<div class="view-thead"><p>{title}</p><ul class="view-info">'
+        f'<li><strong>작성자 </strong><span>{WRITER}</span></li>'
+        f'<li class="last"><strong>작성일 </strong><span>{posted}</span></li></ul></div>'
+        f'<div id="view-detail-data">{body}</div>'
+        f'<div class="file-area"><div class="inner-file-area"><strong>첨부파일</strong>'
+        f"<ul><li>{files}</li></ul></div></div>"
+    )
+
+
+def _b(title="B 제목", posted="26.10.06", body="본문", rows="", files=""):
+    return (
+        f'<table class="view article-info-type"><tbody><tr><td class="view-title" colspan="6">{title}</td></tr>'
+        f'<tr><th>작성일</th><td>{posted}</td><th>작성자</th><td class="txt-cen">{WRITER}</td></tr>{rows}'
+        f'<tr><th>첨부파일</th><td class="file-list" colspan="5">{files}</td></tr>'
+        f'<tr><td colspan="6" class="board-view-content"><div id="view-detail-data">{body}</div></td></tr>'
+        "</tbody></table>"
+    )
+
+
+def _c(title="C 제목", posted="26.10.06", body="본문"):
+    return (
+        f'<div class="view-header"><ul><li class="view-head"><div class="view-title"><span>공지</span>'
+        f'<strong>{title}</strong></div><div class="view-info"><span>{WRITER}</span><span>{posted}</span>'
+        f'<span>12</span></div></li></ul></div>'
+        f'<div class="board-view-content"><div id="view-detail-data">{body}</div></div>'
+    )
+
+
+def test_detail_a_biz():
+    url = "https://biz.kookmin.ac.kr/community/notice/5725"
+    post = parse_detail((FIXTURES / "detail-A-biz-5725.html").read_bytes(), url)
+    title = "[한국능률협회] 미디어 일경험 프로그램 <D-Bridge 미디어 커리어 빌드업>(9/27)"
+    assert set(post) == {"no", "title", "posted", "dept", "label", "body", "images", "files", "links", "url"}
+    assert (post["no"], post["url"], post["title"], post["posted"]) == ("5725", url, title, date(2026, 9, 10))
+    assert post["dept"] is None and post["label"] is None  # 작성자 칸에는 실명이 있어 읽지 않는다(6-2절).
+    assert post["body"].splitlines()[0] == title
+    [file] = post["files"]
+    # 크기 '(1,089.9 KB)'는 뗀다. 주소는 프로토콜을 생략한 '//wfile…'을 https로 푼 것이다.
+    assert file["name"] == "[한국능률협회-동아일보] D-Bridge 미디어 커리어 빌드업 프로그램 카드뉴스(5기) (1).pdf"
+    assert file["url"].startswith("https://wfile.kookmin.ac.kr/files-v2/%5B%ED%95%9C")
+    assert file["url"].endswith("+%281%29.pdf?id=0a15959e9b687adb1e86a2295a17b5a5")
+    assert "홍길동" not in str(post)
+
+
+def test_detail_b_teaching():
+    url = "https://teaching.kookmin.ac.kr/introduce/notice/334"
+    post = parse_detail((FIXTURES / "detail-B-teaching-334.html").read_bytes(), url)
+    assert (post["no"], post["title"]) == ("334", "[홍보_긴급] 성북구 관학협력 대학생 멘토링 교육 봉사 학생 모집")
+    assert post["posted"] == date(2026, 9, 1) and post["dept"] is None
+    assert post["body"].splitlines()[0] == "2026 하반기 성북구 관학협력 대학생 멘토링 사업 운영에 따라"
+    # 주석 처리된 옛 머리 행의 첨부는 읽지 않는다.
+    assert [f["name"] for f in post["files"]] == ["붙임. 2026 하반기 관학협력 멘토링 사업 안내문.pdf"]
+    # '구분' 칸은 가명 처리로 값이 홍길동이 됐다(README). 상세의 '구분' 칸은 읽지 않는다.
+    assert post["label"] is None and "홍길동" not in str(post)
+
+
+def test_detail_c_dormitory():
+    url = "https://dormitory.kookmin.ac.kr/notice/notice/690"
+    post = parse_detail((FIXTURES / "detail-C-dormitory-690.html").read_bytes(), url)
+    assert (post["no"], post["title"], post["posted"]) == ("690", "2026-2학기 입실 택배 안내", date(2026, 8, 24))
+    # 라벨 칸(.view-title > span)은 한글 2자 한 가지 값이라(10/18 원본 9건) B형 '구분'처럼 이름과 가를 수 없어 읽지 않는다.
+    assert post["dept"] is None and post["label"] is None
+    assert post["body"] == ""  # 본문이 포스터 한 장이다.
+    assert post["images"] == [
+        "https://wfile.kookmin.ac.kr/files-v2/입실%20택배001.jpg?type=image&id=ad5453b54138805a2d1b979e7c9c4bdd"
+    ]
+    assert post["files"] == [] and "홍길동" not in str(post)
+
+
+@pytest.mark.parametrize("page, title", [(_a(), "A 제목"), (_b(), "B 제목"), (_c(), "C 제목")])
+def test_detail_head_writer_name_and_phone_are_not_returned(page, title):
+    # 작성자 칸에는 실명과 부서명이 섞여 있어(detail-structure.md 2-2절) 읽지 않는다(6-2절).
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["title"], post["posted"], post["dept"], post["body"]) == (title, date(2026, 10, 6), None, "본문")
+    assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+def test_detail_b_is_told_before_a():
+    # B형(cs·경상대) 페이지에는 B형 표 앞에 A형 머리(.view-thead)와 본문 칸의 사본이 숨어 있다(detail-structure.md 1절,
+    # ETL-066). 사본 머리에는 작성일이 없으니 A형으로 읽으면 게시일을 모른다(10/18 원본에서 수만 셈).
+    copy = (
+        '<div class="table-wrap view-wrap"><div class="view-thead"><p>B 제목</p></div>'
+        '<div id="view-detail-data">본문</div></div>'
+    )
+    post = parse_detail(copy + _b(), DETAIL_URL)
+    assert (post["title"], post["posted"], post["body"]) == ("B 제목", date(2026, 10, 6), "본문")
+
+
+def test_detail_b_head_rows_in_thead():
+    # 경상대·cieek의 B형은 머리 행을 <thead>에 두고, 제목 칸 앞에 '제목' 칸 이름이 있다.
+    page = (
+        '<table class="view article-info-type"><thead><tr><th>제목</th><td class="view-title">B 제목</td>'
+        f'<th>작성자</th><td>{WRITER}</td></tr><tr><th>작성일</th><td>26.10.06</td></tr>'
+        '<tr><th>첨부파일</th><td class="file-list">'
+        f'<a href="//wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}">a.pdf (1 KB)</a></td>'
+        '<th>구분</th><td>취업</td></tr></thead>'
+        '<tbody><tr><td class="board-view-content"><div id="view-detail-data">본문</div></td></tr></tbody></table>'
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["title"], post["posted"], post["body"]) == ("B 제목", date(2026, 10, 6), "본문")
+    assert post["files"] == [{"name": "a.pdf", "url": f"https://wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}"}]
+    assert "홍길동" not in str(post)
+
+
+def test_detail_b_table_pasted_in_both_copy_and_body():
+    # B형(cs·경상대) 페이지의 A형 사본 본문에도 진짜 본문과 같은 글이 들어 있다. 본문에 B형 표를 붙여 넣으면 사본 본문 안의
+    # 표가 진짜 B형 표보다 먼저 나온다. 그 표만 보고 B형이 아니라고 하면 A형 사본으로 읽어 게시일을 모른다.
+    pasted = _b(title="붙인 제목", posted="20.01.01", body="붙인 본문")
+    copy = (
+        '<div class="table-wrap view-wrap"><div class="view-thead"><p>B 제목</p></div>'
+        f'<div id="view-detail-data">{pasted}</div></div>'
+    )
+    post = parse_detail(copy + _b(body=pasted), DETAIL_URL)
+    assert (post["title"], post["posted"]) == ("B 제목", date(2026, 10, 6))
+
+
+@pytest.mark.parametrize("make, title", [(_a, "A 제목"), (_c, "C 제목")])
+def test_detail_head_pasted_in_body_is_not_read(make, title):
+    # 본문에 붙여 넣은 다른 글의 머리가 제목·게시일을 덮어쓰면 글이 옛 글로 보인다.
+    pasted = _b(title="붙인 제목", posted="20.01.01", body="붙인 본문") + _a(title="붙인 제목", posted="20.01.01")
+    post = parse_detail(make(body=pasted), DETAIL_URL)
+    assert (post["title"], post["posted"]) == (title, date(2026, 10, 6))
+
+
+def test_detail_b_label_cell_is_not_read():
+    # 상세 '구분' 칸 값은 한글 2~4자라 이름 모양과 가를 수 없어 읽지 않는다(10/18 원본에서 모양을 셈). 분류 라벨은 목록 1쪽 →
+    # meta.json으로 채운다(가공 P1).
+    post = parse_detail(_b(rows="<tr><th>구분</th><td>홍길동</td></tr>"), DETAIL_URL)
+    assert post["label"] is None and "홍길동" not in str(post)
+
+
+def test_detail_b_cell_reads_only_the_cell_right_after_its_name():
+    # 칸 이름 바로 뒤가 값 칸(td)이 아니면 비어 있는 것이다. 뒤의 다른 칸(수정일, 담당자 이름)을 그 칸 값으로 읽지 않는다.
+    page = (
+        '<table class="article-info-type"><tr><td class="view-title">B 제목</td></tr>'
+        f"<tr><th>작성일</th><th>수정일</th><td>20.01.01</td><th>구분</th><th>작성자</th><td>{WRITER}</td></tr>"
+        '<tr><td class="board-view-content"><div id="view-detail-data">본문</div></td></tr></table>'
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert post["posted"] is None and post["label"] is None and "홍길동" not in str(post)
+
+
+@pytest.mark.parametrize("make", [_a, _b])
+def test_detail_files_are_only_wfile_attachments(make):
+    # 첨부는 wfile 주소(files-v2, ?id=32자리 hex)만 받고 주소를 다시 만든다(detail-structure.md 2-2절). 조건 칸에 덧붙은 메일,
+    # 글 자신('#'), 다른 곳 주소, id 없는 주소는 첨부로 두지 않는다. 본문의 '#' 링크·이미지도 뺀다.
+    files = (
+        f'<a href="//wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}&to=user@example.com">a.pdf (1 KB)</a>'
+        '<a href="#">b.pdf</a><a href="https://example.com/files-v2/c.pdf">c.pdf</a>'
+        '<a href="//wfile.kookmin.ac.kr/files-v2/d.pdf">d.pdf</a>'
+    )
+    post = parse_detail(make(files=files, body='<a href="#">위로</a><img src="#">'), DETAIL_URL)
+    assert post["files"] == [{"name": "a.pdf", "url": f"https://wfile.kookmin.ac.kr/files-v2/a.pdf?id={HEX}"}]
+    assert post["links"] == [] and post["images"] == [] and "user@example.com" not in str(post)
+
+
+def test_detail_deep_unclosed_tags_are_fast():
+    # 닫히지 않은 태그가 수천 겹인 글도 빨리 읽는다(test_syworks.py와 같은 방식). 링크마다 조상을 거슬러 첨부 칸을 찾거나,
+    # 머리 후보마다 본문 칸 안인지 거슬러 보던 방식은 각각 5~10초쯤 걸렸다.
+    deep = '<a href="https://example.com/p">가' * 3000
+    nested = '<table class="article-info-type"><tr><td>' * 2000  # 본문에 붙여 넣은 B형 표가 수천 겹
+    start = time.perf_counter()
+    for make in (_a, _b, _c):
+        assert parse_detail(make(body=deep), DETAIL_URL)["links"] == ["https://example.com/p"]
+    assert parse_detail(_a(files=deep), DETAIL_URL)["files"] == []
+    assert parse_detail(_b(files=deep), DETAIL_URL)["files"] == []
+    assert parse_detail(_a(body=nested), DETAIL_URL)["title"] == "A 제목"
+    assert time.perf_counter() - start < 2
+
+
+def _read_or_unknown(page):
+    """처음 보는 템플릿은 지금 ValueError이고, 다음 PR부터 template_unknown 표시로 돌려준다(collect.md 9번)."""
+    try:
+        return parse_detail(page, DETAIL_URL)
+    except ValueError:
+        return {"template_unknown": True}
+
+
+@pytest.mark.parametrize(
+    "box",
+    [
+        '<strong class="board-tit">E 제목</strong>'
+        '<div class="board-content"><div class="board-content-inner">{}</div></div>',
+        '<div class="board-tit board-other"><p>F 제목</p></div><div class="board-contents">{}</div>',
+        '<div class="view-head"><strong class="subject">G 제목</strong></div>'
+        '<div class="view-body"><div class="view-content">{}</div></div>',
+    ],
+    ids=["E", "F", "G"],
+)
+@pytest.mark.parametrize("pasted", [_a(title="붙인 제목"), _b(title="붙인 제목"), _c(title="붙인 제목")], ids=["A", "B", "C"])
+def test_detail_head_pasted_in_e_f_g_body_is_not_read(box, pasted):
+    # E·F·G형(작업 10번) 본문 칸에 붙여 넣은 A~C형 머리를 진짜 머리로 읽으면 다른 글의 제목·게시일이 된다. 지금은 템플릿
+    # 모름이고, 10번 뒤에는 E·F·G형 머리를 읽는다. 어느 쪽이든 붙인 글의 제목은 나오지 않는다.
+    assert _read_or_unknown(box.format(pasted)).get("title") != "붙인 제목"
+
+
+@pytest.mark.parametrize("make", [_a, _b, _c])
+def test_detail_unreadable_date_is_unknown(make):
+    # 게시일을 못 읽어도 글은 읽는다. 가공이 RSS·목록 날짜를 쓴다.
+    assert parse_detail(make(posted="어제"), DETAIL_URL)["posted"] is None
+
+
+def test_detail_url_must_be_a_post():
+    with pytest.raises(ValueError, match="글 주소"):
+        parse_detail(_a(), LIST_URL)

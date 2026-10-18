@@ -10,6 +10,7 @@ import pytest
 from konnect.crawler import run
 from konnect.crawler.fetch import KST
 from test_collect import FIXTURES, Site, sy_list
+from test_files import sy_detail, www_post
 
 NOW = datetime(2026, 11, 9, 22, 0, tzinfo=KST)  # 시작일(60일 전)이 2026-09-10이다(test_collect의 START).
 SY_LIST = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/index.do"
@@ -235,6 +236,52 @@ def test_state_where_new_files_cannot_be_made_returns_1_without_requests(data):
 
     assert code == 1 and site.sent == []
     assert log["status"] == "stopped" and "state 폴더에 쓰지 못한다" in log["reason"]
+
+
+POSTER = "https://kep.kookmin.ac.kr/com/cmsv/FileCtr/findUploadImg.do?fileNo=" + "0" * 32
+DETAIL_12427 = "https://www.kookmin.ac.kr/user/kmuNews/notice/7/12427/view.do"
+
+
+def test_run_fetches_images_after_new_details(data):
+    # 수집 순서는 목록 → 새 글 상세 → 포스터·첨부다(ETL-019).
+    code, site, log = start("www-notice-7", {DETAIL_12427: sy_detail(POSTER).encode(), POSTER: b"img"})
+
+    assert code == 0 and log["status"] == "ok"
+    assert site.sent[-2:] == ["https://kep.kookmin.ac.kr/robots.txt", POSTER]
+    assert log["images"]["got"] == 1 and log["images"]["left"] == 0
+    assert log["requests"] == len(site.sent) == 19
+    assert (data / "raw/www-notice-7/12427/files/image-1").exists()
+
+
+def test_images_left_for_next_run_are_not_a_failure(data, monkeypatch):
+    # 10/18 사용자 정함: 이미지는 그 실행에 남은 요청 수 안에서만 받는다. 못 받은 것은 실패도 상한 멈춤도 아니다.
+    monkeypatch.setattr("konnect.crawler.files.RESERVE", 500)
+
+    code, site, log = start("www-notice-7", {DETAIL_12427: sy_detail(POSTER).encode(), POSTER: b"img"})
+
+    assert code == 0 and log["status"] == "ok" and log["reason"] is None
+    assert POSTER not in site.sent and log["images"]["left"] == 1
+
+
+def test_board_results_are_logged_even_if_image_step_breaks(data, monkeypatch):
+    def broken(boards, fetcher, data_dir):
+        raise RuntimeError("코드 실수")
+
+    monkeypatch.setattr(run, "download_images", broken)
+
+    code, site, log = start("www-notice-7")
+
+    assert code == 1 and log["status"] == "failed" and "RuntimeError: 코드 실수" in log["reason"]
+    assert log["boards"][0]["new"] == 15  # 받은 글 수는 남는다
+
+
+def test_test_data_run_does_not_fetch_images(data):
+    pages = {SY_LIST + "?currentPageNo=2": sy_list((1, "2025.08.01", False))}
+    www_post(data, 100, POSTER)  # 평소 원본에 받을 포스터가 있어도 시험 데이터 실행은 받지 않는다
+
+    code, site, log = start("www-notice-7", pages, ["--test-data"])
+
+    assert POSTER not in site.sent and "images" not in log
 
 
 def test_data_dir_in_repo_stops_before_writing_anything(monkeypatch):
