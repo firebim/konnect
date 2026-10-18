@@ -97,6 +97,9 @@ TO_PERSON = TITLE_SET | {"께서", "께", "에게"}  # 붙여 쓰면 강한 근�
 LONG_TITLES = tuple(t for t in TITLE_SET if len(t) > 1)
 RUN = re.compile(r"(?<![0-9가-힣])[가-힣]+")  # 숫자에 붙은 낱말(5일까지)은 이름이 아니다
 LONG_RUN = 12  # 이보다 긴 한글 덩어리는 이름 후보가 아니다. 직함을 하나씩 떼는 시간이 길이의 제곱으로 는다.
+GLUED = re.compile("[가-힣]+")  # 전화·메일 바로 뒤에 붙은 한글 덩어리(_glued)
+# 가린 자리([전화] 등)의 낱말. 가린 글을 다시 가려도 같게 이름 후보로 보지 않는다(포스터 글자는 실행마다 다시 가린다, P8).
+PLACEHOLDERS = frozenset(("전화", "이메일", "이름", "주민번호", "학번"))
 STRIP = re.compile(rf"(?:{TITLES}|{PARTICLES})$")  # 붙여 쓴 직함·조사(김가명조교, 김가명님께)
 TITLE_END = re.compile(rf"(?:{TITLES})$")
 # 떨어져 쓴 직함(김가명 선생님께, 진가명 팀장님께서는). 직함 뒤에 님·조사 말고 한글이 이어지면(위원회, 학장실, 센터장실)
@@ -307,7 +310,7 @@ def _contact_names(text, body):
     for line in _plain(text)[0].split("\n") if text else []:
         spots = []
         if PHONE.search(line) or EMAIL.search(line):  # 키워드가 없어도 연락처가 있는 줄(※ 교학팀 김가명 ☎ …)
-            spots += _line_names(line, 0, len(line), eol=False, near=_near(line))
+            spots += _line_names(line, 0, len(line), eol=False, near=_near(line)) + _glued(line)
         if carry:
             spots += _line_names(line, 0, len(line), eol=True)
         keywords = list(KEYWORD.finditer(line))
@@ -419,11 +422,31 @@ def _runs(line, start, end):
         word = m[0]
         if len(word) > LONG_RUN or word in LINK_WORDS:
             continue
+        if _placeholder(line, m):  # 이름이 아닌 낱말로 자리를 남긴다. 빼면 그 뒤 낱말이 '키워드 뒤 첫 낱말'이 된다.
+            runs.append((m.start(), m.end(), set(), False, False, False))
+            continue
         if word[-1] in "과와" and word[0] in SURNAMES and not word.endswith("학과") and _name_like(word[:-1]):
             word = word[:-1]
         if not _skip(TITLE_END.sub("", word)):
             runs.append((m.start(), m.start() + len(word), *_variants(word), word.startswith(LONG_TITLES)))
     return runs
+
+
+def _placeholder(line, m):
+    """RUN의 낱말 m이 가린 자리([이름] 등) 안의 낱말인가."""
+    return m[0] in PLACEHOLDERS and line[m.start() - 1:m.start()] == "[" and line[m.end():m.end() + 1] == "]"
+
+
+def _glued(line):
+    """전화·메일 바로 뒤에 붙은 이름 [(시작, 끝, 이름들, 강한 근거인가)]. OCR은 빈칸을 자주 뺀다('02-000-0000김가명', P8).
+    흔한 성씨로 시작하는 한글 덩어리에서 붙은 직함·조사를 뗀 2~4자 이름만 보고, 찾은 자리만 가린다(약한 근거,
+    10/18 사용자 정함). 숫자에 붙은 다른 낱말(5일까지)은 RUN이 그렇듯 이름이 아니다."""
+    found = []
+    for m in (*PHONE.finditer(line), *EMAIL.finditer(line)):
+        run = GLUED.match(line, m.end())
+        if run and run[0][0] in SURNAMES and len(run[0]) <= LONG_RUN and (names := _variants(run[0])[0]):
+            found.append((m.end(), m.end() + max(map(len, names)), names, False))
+    return found
 
 
 def _variants(word):

@@ -137,9 +137,9 @@ backend/
 ```
 ocr/
 ├─ .python-version   ← 3.13. paddlepaddle이 3.14를 지원하지 않아 이 폴더만 예외다(2026-10-16-local-ocr-paddleocr.md)
-├─ pyproject.toml    ← paddleocr, paddlepaddle. backend와 따로 uv로 관리한다
+├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow. backend와 따로 uv로 관리한다
 ├─ uv.lock
-└─ read.py           ← 이미지 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
+└─ read.py           ← 남은 초를 인자로, 이미지 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
 ```
 
 - 크롤러(`run --step process`)가 `ocr/.venv`의 python으로 `read.py`를 부른다. 글자를 가리고 저장하는 일은 크롤러가 한다(작업 목록 collect-process.md P8).

@@ -12,6 +12,7 @@ from konnect.extract import ocr
 from test_process import NOW, SY, raw, sy_page
 
 POSTER = "가짜 장학금 신청\n마감 2026년 10월 31일\n문의 02-000-0000 김가명"
+COUNTS = ("read", "empty", "failed", "given_up", "left")
 
 
 @pytest.fixture
@@ -27,10 +28,11 @@ def data(tmp_path, monkeypatch):
 
 
 class FakeOCR:
-    """subprocess.run 대신. texts: 이미지 이름 → 글자(None이면 오류 줄). stop: 이만큼 돌려준 뒤 제한 시간에 걸린다."""
+    """subprocess.run 대신. texts: 이미지 이름 → 글자(None이면 오류 줄). stop: 이만큼 돌려준 뒤 how로 끝난다
+    (time: read.py가 시간이 모자라 새 장을 시작하지 않고 끝남, timeout: 제한 시간에 걸림, crash: 오류로 끝남)."""
 
-    def __init__(self, texts=None, stop=None):
-        self.texts, self.stop, self.calls = texts or {}, stop, []
+    def __init__(self, texts=None, stop=None, how="time"):
+        self.texts, self.stop, self.how, self.calls = texts or {}, stop, how, []
 
     def __call__(self, args, input, timeout, **kwargs):
         paths = input.splitlines()
@@ -40,9 +42,9 @@ class FakeOCR:
             for p in paths
         ]
         out = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines[:self.stop])
-        if self.stop is not None:  # Linux의 subprocess.run은 제한 시간에 걸리면 받은 출력을 바이트로 준다.
+        if self.stop is not None and self.how == "timeout":  # Linux의 subprocess.run은 받은 출력을 바이트로 준다.
             raise subprocess.TimeoutExpired(args, timeout, output=out.encode())
-        return subprocess.CompletedProcess(args, 0, stdout=out)
+        return subprocess.CompletedProcess(args, 1 if self.stop is not None and self.how == "crash" else 0, stdout=out)
 
 
 @pytest.fixture
@@ -58,9 +60,16 @@ def image(n, **fields):
     return {"url": url, "kind": "image", "status": "받음", "file": f"image-{n}", "size": 9, "type": "image/png", **fields}
 
 
-def post(data, no, *files, posted="2026.10.02", **meta):
+def attachment(no, ext, **fields):
+    """meta.json files의 받은 cms 첨부 한 줄(collect.md 17번 모양). 디스크 이름은 file-<attachNo>.<확장자>다."""
+    url = f"https://software.kookmin.ac.kr/software/bulletin/notice.do?mode=download&articleNo=1001&attachNo={no}"
+    return {"url": url, "kind": "file", "name": f"포스터.{ext}", "status": "받음", "file": f"file-{no}.{ext}", "size": 9,
+            "type": "application/octet-stream", **fields}
+
+
+def post(data, no, *files, posted="2026.10.02", title="제목", **meta):
     """본교 글 하나를 raw/에 두고, 받은 줄의 이미지 파일을 files/에 만든다. 그 글의 files 폴더를 돌려준다."""
-    raw(data, "www-notice-11", no, SY.format(no), sy_page(posted=posted), files=list(files), **meta)
+    raw(data, "www-notice-11", no, SY.format(no), sy_page(title=title, posted=posted), files=list(files), **meta)
     folder = data / "raw/www-notice-11" / no / "files"
     folder.mkdir()
     for f in files:
@@ -72,8 +81,16 @@ def post(data, no, *files, posted="2026.10.02", **meta):
 def start():
     """run --step process를 돌린다. (돌려준 값, 실행 기록)"""
     code = run.main(["--step", "process", "--boards", "www-notice-11"], now=lambda: NOW)
-    log = next((Path(os.environ["KONNECT_DATA_DIR"]) / "logs").glob("*.json"))
-    return code, json.loads(log.read_text(encoding="utf-8"))
+    logs = sorted((Path(os.environ["KONNECT_DATA_DIR"]) / "logs").glob("*.json"))
+    return code, json.loads(logs[-1].read_text(encoding="utf-8"))
+
+
+def counts(log):
+    return {k: log["ocr"][k] for k in COUNTS}
+
+
+def zero(**changed):
+    return {**dict.fromkeys(COUNTS, 0), **changed}
 
 
 def meta_files(folder):
@@ -84,26 +101,45 @@ def processed(data, no):
     return json.loads((data / "processed/www-notice-11" / f"{no}.json").read_text(encoding="utf-8"))
 
 
-def test_poster_text_is_masked_into_txt_and_processed_and_image_is_deleted(data, fake):
+def test_poster_text_is_masked_into_txt_and_processed(data, fake):
     folder = post(data, "1001", image(1))
 
     code, log = start()
 
-    assert code == 0 and log["status"] == "ok" and log["ocr"] == {"read": 1, "failed": 0, "left": 0, "note": None}
+    assert code == 0 and log["status"] == "ok" and counts(log) == zero(read=1) and log["ocr"]["error"] is None
     # uv run을 거치지 않고 환경의 python을 바로 부른다. uv run은 제한 시간에 걸려도 손자 python이 남아 끝까지 기다린다.
-    assert fake.calls[0]["args"] == [str(ocr.OCR_DIR / ocr.VENV_PYTHON), str(ocr.OCR_DIR / "read.py")]
-    assert fake.calls[0]["paths"] == [str(folder / "image-1")] and 0 < fake.calls[0]["timeout"] <= run.PROCESS_SECONDS
-    assert fake.calls[0]["encoding"] == "utf-8"  # Windows 기본 cp949가 아니다
-    assert not (folder / "image-1").exists()  # 글자를 뽑은 이미지는 지운다(4-3절)
-    assert meta_files(folder) == [image(1, text="image-1.txt")]
+    # read.py에 남은 초를 넘겨 다음 장을 마칠 여유가 없으면 새 장을 시작하지 않게 한다. 제한 시간은 마지막 안전장치다.
+    python, script, seconds = fake.calls[0]["args"]
+    assert (python, script) == (str(ocr.OCR_DIR / ocr.VENV_PYTHON), str(ocr.OCR_DIR / "read.py"))
+    assert 0 < float(seconds) == fake.calls[0]["timeout"] <= run.PROCESS_SECONDS
+    assert fake.calls[0]["paths"] == [str(folder / "image-1")]
+    assert (fake.calls[0]["encoding"], fake.calls[0]["errors"]) == ("utf-8", "replace")  # Windows 기본 cp949가 아니다
+    # 이번 PR에서는 이미지를 지우지 않는다. 읽음 표시는 meta의 text다(10/18 사용자 정함, P8 채점 뒤 지우기).
+    assert (folder / "image-1").exists() and meta_files(folder) == [image(1, text="image-1.txt")]
     text = (folder / "image-1.txt").read_text(encoding="utf-8")
-    assert text.startswith("가짜 장학금 신청\n마감 2026년 10월 31일\n문의 [전화] [이름]")
-    saved = processed(data, "1001")
-    assert len(saved["ocr"]) == 1 and saved["ocr"][0].startswith("가짜 장학금 신청") and "[전화]" in saved["ocr"][0]
+    assert text == "가짜 장학금 신청\n마감 2026년 10월 31일\n문의 [전화] [이름]"
+    assert processed(data, "1001")["ocr"] == [text]
     # 가리기 전 글자는 원본 폴더 어디에도(.txt, meta.json, processed/, 실행 기록, 이름 목록) 쓰지 않는다.
     left = [p for p in data.rglob("*") if p.is_file() and any(
         fake_value.encode() in p.read_bytes() for fake_value in ("02-000-0000", "김가명"))]
     assert left == []
+
+
+def test_names_found_in_a_new_poster_mask_the_other_posters_and_the_title(data, fake):
+    # 한 글에서 새로 읽은 포스터 글자는 그 글의 제목·본문·이미 읽은 글자와 함께 mask_post 한 번으로 가린다. 한 포스터에서
+    # 강한 근거로 찾은 이름(담당: 김가명 교수)이 다른 포스터(연사 김가명)와 제목에도 쓰인다(10/18 사용자 정함).
+    folder = post(data, "1001", image(1), image(2), image(3, text="image-3.txt"), title="김가명 특강 안내")
+    (folder / "image-3.txt").write_text("앞 실행에서 읽은 강연 김가명", encoding="utf-8")
+    fake.texts = {"image-1": "가짜 특강\n연사 김가명", "image-2": "담당: 김가명 교수 (02-000-0000)"}
+
+    code, _ = start()
+
+    assert code == 0
+    assert (folder / "image-1.txt").read_text(encoding="utf-8") == "가짜 특강\n연사 [이름]"
+    assert (folder / "image-2.txt").read_text(encoding="utf-8") == "담당: [이름] 교수 ([전화])"
+    saved = processed(data, "1001")
+    assert saved["title"] == "[이름] 특강 안내"
+    assert saved["ocr"] == ["가짜 특강\n연사 [이름]", "담당: [이름] 교수 ([전화])", "앞 실행에서 읽은 강연 [이름]"]
 
 
 def test_read_images_are_not_read_again(data, fake):
@@ -114,7 +150,7 @@ def test_read_images_are_not_read_again(data, fake):
     code, log = start()
 
     assert [c["paths"] for c in fake.calls] == [[str(folder / "image-1")]]  # 두 번째 실행은 부르지 않는다
-    assert code == 0 and log["ocr"] == {"read": 0, "failed": 0, "left": 0, "note": None}
+    assert code == 0 and counts(log) == zero()
 
 
 def test_ocr_keeps_meta_files_order(data, fake):
@@ -130,20 +166,23 @@ def test_ocr_keeps_meta_files_order(data, fake):
     assert processed(data, "1001")["ocr"] == ["첫째", "둘째", "셋째"]
 
 
-def test_only_received_unread_images_are_read(data, fake):
-    # 17번 cms 첨부 이미지(kind file, type image/…)도 읽는다. 받지 못한 줄, 파일이 없는 줄, 이미지가 아닌 첨부는 읽지 않는다.
+def test_only_received_images_named_by_the_crawler_are_read(data, fake):
+    # 이미지(16번)는 image-<n>, cms 첨부(17번)는 디스크 이름의 확장자가 그림인 file-<attachNo>.<확장자>만 읽는다. 첨부는
+    # octet-stream으로 올 수 있어 Content-Type이 아니라 이름으로 고른다. 받지 못한 줄, 파일이 없는 줄도 읽지 않는다.
     files = [
-        image(1), image(2, kind="file", type="image/jpeg"), image(3, kind="file", type="application/pdf"),
+        image(1), attachment(7, "jpg"), attachment(8, "pdf"), attachment(9, "png", status="건너뜀"),
+        image(2, file="poster.png"), image(3, kind="file"), image(4),
         {"url": "https://x.example/b.png", "kind": "image", "status": "실패", "tries": 1, "reason": "응답 500"},
-        image(4),
     ]
     folder = post(data, "1001", *files)
     (folder / "image-4").unlink()
+    raw(data, "www-notice-11", "1002", SY.format(1002), sy_page(), files={"file": "image-1"})  # 손으로 고친 모양
 
     code, log = start()
 
-    assert fake.calls[0]["paths"] == [str(folder / "image-1"), str(folder / "image-2")]
-    assert code == 0 and log["ocr"]["read"] == 2 and (folder / "image-3").exists()
+    assert fake.calls[0]["paths"] == [str(folder / "image-1"), str(folder / "file-7.jpg")]
+    assert code == 0 and counts(log) == zero(read=2) and (folder / "file-7.jpg.txt").exists()
+    assert log["ocr"]["notes"] == ["www-notice-11 1002번 글: meta.json의 files 모양이 달라 포스터를 보지 않았다"]
 
 
 def test_test_data_and_mirror_posts_are_not_read(data, fake):
@@ -154,31 +193,76 @@ def test_test_data_and_mirror_posts_are_not_read(data, fake):
     code, log = start()
     result, again = ocr.read_posters(data, [mirror], deadline=float("inf"))
 
-    assert processed(data, "2001")["test_data"] is True and (folder / "image-1").exists()
-    assert fake.calls == [] and log["ocr"] == {"read": 0, "failed": 0, "left": 0, "note": None}
+    assert processed(data, "2001")["test_data"] is True and not (folder / "image-1.txt").exists()
+    assert fake.calls == [] and counts(log) == zero()
     assert (result["read"], again, fake.calls) == (0, [], [])
 
 
 def test_images_are_left_when_process_time_is_nearly_up(data, fake, monkeypatch):
     monkeypatch.setattr(run, "PROCESS_SECONDS", ocr.MIN_SECONDS - 1)
-    folder = post(data, "1001", image(1), image(2))
+    post(data, "1001", image(1), image(2))
 
     code, log = start()
 
-    assert fake.calls == [] and (folder / "image-1").exists()
-    assert code == 0 and log["ocr"] == {"read": 0, "failed": 0, "left": 2, "note": None}
+    assert fake.calls == [] and code == 0 and counts(log) == zero(left=2)
 
 
-def test_time_limit_keeps_what_was_read_and_leaves_the_rest(data, fake):
-    # 제한 시간에 걸리면 돌려받은 글자는 쓰고, 읽던 이미지(처음 못 받은 것)는 실패 한 번, 나머지는 다음 실행에 넘긴다.
+def test_images_read_py_did_not_start_for_lack_of_time_are_left_without_failure(data, fake):
+    # read.py가 다음 장을 마칠 여유가 없어 멈추면(정상 끝) 남은 장은 다음 실행에 넘기고 실패로 세지 않는다.
     folder = post(data, "1001", image(1), image(2), image(3))
     fake.stop = 1
 
     code, log = start()
 
-    assert (folder / "image-1.txt").exists() and not (folder / "image-1").exists()
-    assert [f.get("ocr_tries") for f in meta_files(folder)] == [None, 1, None]
-    assert code == 1 and log["status"] == "failed" and log["ocr"] == {"read": 1, "failed": 1, "left": 1, "note": None}
+    assert [f.get("ocr_tries") for f in meta_files(folder)] == [None, None, None]
+    assert code == 0 and counts(log) == zero(read=1, left=2)
+
+
+def test_safety_time_limit_fails_only_the_image_being_read(data, fake):
+    # 마지막 안전장치(제한 시간)에 걸리면 돌려받은 글자는 쓰고, 읽던 장(처음 못 받은 것)은 실패 한 번, 나머지는 남긴다.
+    folder = post(data, "1001", image(1), image(2), image(3))
+    fake.stop, fake.how = 1, "timeout"
+
+    code, log = start()
+
+    assert (folder / "image-1.txt").exists() and [f.get("ocr_tries") for f in meta_files(folder)] == [None, 1, None]
+    assert code == 1 and log["status"] == "failed" and counts(log) == zero(read=1, failed=1, left=1)
+    assert len(log["ocr"]["notes"]) == 1 and log["ocr"]["notes"][0].startswith("www-notice-11 1001번 글 image-2: ")
+
+
+def test_subprocess_ending_without_any_line_is_an_environment_problem(data, fake, capsys):
+    # 한 줄도 돌려주지 못하고 오류로 끝나면 이미지 탓이 아니다. 횟수를 올리지 않고 모두 남기고 실행은 실패로 알린다.
+    folder = post(data, "1001", image(1), image(2))
+    fake.stop, fake.how = 0, "crash"
+
+    code, log = start()
+
+    assert [f.get("ocr_tries") for f in meta_files(folder)] == [None, None]
+    assert code == 1 and log["status"] == "failed" and counts(log) == zero(left=2)
+    assert "코드 1" in log["ocr"]["error"] and log["ocr"]["error"] in capsys.readouterr().out
+
+
+def test_empty_text_is_kept_and_counted_apart(data, fake):
+    # 글자가 없는 장도 빈 .txt와 text를 남겨 다시 읽지 않는다. 실행 기록에는 '글자 없음'으로 따로 센다.
+    folder = post(data, "1001", image(1))
+    fake.texts = {"image-1": ""}
+
+    code, log = start()
+
+    assert (folder / "image-1.txt").read_text(encoding="utf-8") == "" and meta_files(folder)[0]["text"] == "image-1.txt"
+    assert code == 0 and counts(log) == zero(empty=1) and processed(data, "1001")["ocr"] == [""]
+
+
+def test_text_that_cannot_be_written_fails_only_that_image(data, fake):
+    folder = post(data, "1001", image(1), image(2))
+    (folder / "image-1.txt").mkdir()  # 글자 파일 자리를 쓸 수 없다
+
+    code, log = start()
+
+    files = meta_files(folder)
+    assert "text" not in files[0] and files[0]["ocr_tries"] == 1 and files[1]["text"] == "image-2.txt"
+    assert code == 1 and counts(log) == zero(read=1, failed=1)
+    assert processed(data, "1001")["ocr"] == [(folder / "image-2.txt").read_text(encoding="utf-8")]
 
 
 def test_failing_image_is_given_up_after_fail_tries_and_goes_last(data, fake):
@@ -187,7 +271,9 @@ def test_failing_image_is_given_up_after_fail_tries_and_goes_last(data, fake):
 
     for n in range(ocr.FAIL_TRIES):
         code, log = start()
-        assert code == 1 and log["ocr"]["failed"] == 1
+        assert code == 1 and log["ocr"]["failed"] == 1 and log["ocr"]["given_up"] == (n == ocr.FAIL_TRIES - 1)
+        # 실행 기록에는 게시판 key·글 폴더·파일 이름과 이유만 남긴다.
+        assert log["ocr"]["notes"] == ["www-notice-11 1001번 글 image-1: 가짜 오류"]
         if n == 0:  # 첫 실행 뒤에 새로 받은 이미지
             meta = json.loads((folder.parent / "meta.json").read_text(encoding="utf-8"))
             meta["files"].append(image(3))
@@ -202,6 +288,20 @@ def test_failing_image_is_given_up_after_fail_tries_and_goes_last(data, fake):
     assert meta_files(folder)[0]["ocr_tries"] == ocr.FAIL_TRIES and "text" not in meta_files(folder)[0]
 
 
+def test_only_needed_environment_goes_to_the_subprocess(data, fake, monkeypatch):
+    # .env의 키·DB 주소·연락 메일은 OCR 하위 프로세스에 넘기지 않는다. PaddleOCR 설정(PADDLE_PDX_*)과 실행에 필요한 것만 넘긴다.
+    for name, value in [("LLM_API_KEY", "fake-key-0000"), ("DATABASE_URL", "postgresql://user:pass@127.0.0.1/x"),
+                        ("CRAWLER_CONTACT", "team@example.com"), ("PADDLE_PDX_MODEL_SOURCE", "bos")]:
+        monkeypatch.setenv(name, value)
+    post(data, "1001", image(1))
+
+    start()
+
+    env = fake.calls[0]["env"]
+    assert not {"LLM_API_KEY", "DATABASE_URL", "CRAWLER_CONTACT", "KONNECT_DATA_DIR"} & set(env)
+    assert env["PADDLE_PDX_MODEL_SOURCE"] == "bos" and env["PATH"] == os.environ["PATH"]
+
+
 def test_missing_ocr_environment_skips_with_a_note(data, fake, monkeypatch, capsys):
     # ocr/.venv가 없으면 설치하지 않고(수백 MB) 건너뛴다. 실패로 보지 않고 메모만 남긴다.
     monkeypatch.setattr(ocr, "OCR_DIR", data.parent / "no-ocr")
@@ -209,5 +309,6 @@ def test_missing_ocr_environment_skips_with_a_note(data, fake, monkeypatch, caps
 
     code, log = start()
 
-    assert fake.calls == [] and (folder / "image-1").exists() and code == 0 and log["status"] == "ok"
-    assert log["ocr"]["left"] == 1 and "ocr/.venv" in log["ocr"]["note"] and "ocr/.venv" in capsys.readouterr().out
+    assert fake.calls == [] and not (folder / "image-1.txt").exists() and code == 0 and log["status"] == "ok"
+    assert counts(log) == zero(left=1) and "ocr/.venv" in log["ocr"]["notes"][0]
+    assert "ocr/.venv" in capsys.readouterr().out

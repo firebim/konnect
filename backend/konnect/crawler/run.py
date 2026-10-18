@@ -123,9 +123,12 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
             for b in results or [] if b["test_data_failed"]
         ]
         whys += [f"{b['key']}: {note}" for b in results or [] for note in b["notes"]]
-        if ocr := log.get("ocr"):  # 글자는 쓰지 않고 수만 쓴다
-            print(f"포스터 글자 읽음 {ocr['read']}장, 실패 {ocr['failed']}장, 다음 실행에 남김 {ocr['left']}장")
-            whys.append(ocr["note"])
+        if ocr := log.get("ocr"):  # 글자는 쓰지 않고 수와 메모(게시판 key·글 폴더·파일 이름과 이유)만 쓴다
+            print(
+                f"포스터 글자 읽음 {ocr['read']}장, 글자 없음 {ocr['empty']}장, 실패 {ocr['failed']}장(이번에 포기 "
+                f"{ocr['given_up']}장), 다음 실행에 남김 {ocr['left']}장"
+            )
+            whys += [ocr["error"], *ocr["notes"]]
     else:
         new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
         print(
@@ -257,7 +260,8 @@ def _process(log, boards, data_dir, now):
     try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
         log.update(write_processed(data_dir, posts))
         # 포스터 글자는 write_processed가 이 실행의 머리 칸 이름까지 이름 목록에 더한 뒤에 읽어 가린다(P8). 글자를 새로 넣은
-        # 글만 다시 쓴다. ponytail: 이름 목록을 모으려고 원본 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.
+        # 글만 그 글자와 함께 다시 가려 쓴다(포스터에서 찾은 이름이 제목에도 쓰인다). ponytail: 이름 목록을 모으려고 원본
+        # 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.
         log["ocr"], again = read_posters(data_dir, posts, deadline)
         if again:
             write_processed(data_dir, again)
@@ -265,8 +269,11 @@ def _process(log, boards, data_dir, now):
         log["reason"] = str(e)
         return
     # 처음 보는 템플릿과 읽지 못한 원본(시험 데이터 글 포함)은 가공을 이어 가되 실패로 알린다(6-1, 9절). 포스터를 읽지
-    # 못한 것도 실패로 알린다. 시간이 모자라 남긴 것과 OCR 환경이 없는 것은 실패가 아니다.
-    failed = log["ocr"]["failed"] or any(r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results)
+    # 못한 것과 OCR 하위 프로세스가 한 장도 돌려주지 못한 것(error)도 실패로 알린다. 시간이 모자라 남긴 것과 OCR 환경이
+    # 없는 것은 실패가 아니다.
+    failed = log["ocr"]["failed"] or log["ocr"]["error"] or any(
+        r["template_unknown"] or r["unreadable"] or r["test_data_failed"] for r in results
+    )
     log["status"] = "failed" if failed else "ok"
 
 

@@ -2,12 +2,14 @@
 
 `run --step process`가 읽기·거르기와 가리기 뒤에 부른다. 남은 글 가운데 시험 데이터(DEC-021)·cms 미러가 아닌 글의, 받았지만
 (collect.md 16·17번) 글자를 아직 읽지 않은 이미지를 모아 저장소 ocr/ 환경(Python 3.13, PaddleOCR)의 read.py 하위 프로세스
-하나로 읽는다(2026-10-16-local-ocr-paddleocr.md). 받은 글자는 메모리에서 가린 뒤에만 files/<파일>.txt에 쓰고, meta.json의
-그 줄에 "text"를 더한 뒤 이미지를 지운다(4-3절). 가리기 전 글자는 디스크와 실행 기록에 쓰지 않는다.
+하나로 읽는다(2026-10-16-local-ocr-paddleocr.md). 받은 글자는 메모리에서 가린 뒤에만 files/<파일>.txt에 쓰고 meta.json의
+그 줄에 "text"를 더한다. 가리기 전 글자는 디스크와 실행 기록에 쓰지 않는다. 이미지는 P8 채점이 끝날 때까지 지우지 않는다
+(10/18 사용자 정함, 4-3절의 '처리 뒤 지움'은 그때 넣는다).
 """
 
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -20,75 +22,99 @@ OCR_DIR = Path(__file__).resolve().parents[3] / "ocr"  # 저장소의 ocr/(따�
 # uv run을 거치지 않고 환경의 python을 바로 부른다. uv run은 제한 시간에 걸려 끊어도 그 아래 python이 남아 subprocess.run이
 # 모든 이미지를 다 읽을 때까지 돌아오지 않는다(10/18 이 PC에서 확인). uv run은 환경을 맞추느라 내려받기도 한다.
 VENV_PYTHON = Path(".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+# 하위 프로세스에 넘기는 환경 변수. .env의 키·DB 주소·연락 메일은 넘기지 않는다. 그 밖에는 PADDLE_*(모델 받을 곳 등)만이다.
+ENV_KEEP = {"SYSTEMROOT", "PATH", "TEMP", "TMP", "USERPROFILE", "HOME"}
+# 읽는 줄의 디스크 이름. 이미지(16번)는 image-<n>, cms 첨부(17번)는 file-<attachNo>.<소문자 확장자> 가운데 그림인 것이다.
+# 첨부는 octet-stream으로 오기도 해서 Content-Type이 아니라 이름으로 고른다. 이름 한 칸이라 files/ 밖을 가리키지 않는다.
+NAMES = {"image": re.compile(r"image-[0-9]+"), "file": re.compile(r"file-[0-9]+\.(?:png|jpg|jpeg|gif|webp)")}
 # 남은 시간이 이보다 적으면 부르지 않는다. 모델 올리기와 큰 포스터 한 장(결정 기록: 이 PC에서 53초)이 들어가게 둔다.
 MIN_SECONDS = 120
 # 이만큼의 실행에서 읽지 못한 이미지는 더 읽지 않는다(files.py의 FAIL_TRIES처럼). 실패한 이미지는 다음 실행에서 맨 뒤로
-# 보내므로 한 장이 실행마다 시간을 먹지 않는다. 이미지는 지우지 않고 남겨 사람이 보거나 API로 읽게 한다(6-3절).
+# 보내므로 한 장이 실행마다 시간을 먹지 않는다. 이미지는 남겨 사람이 보거나 API로 읽게 한다(6-3절).
 FAIL_TRIES = 3
 
 
 def read_posters(data_dir, posts, deadline):
     """posts(process가 읽은 글, 가리기 전)의 안 읽은 이미지를 deadline(time.monotonic 값)까지 읽는다.
 
-    ({read, failed, left, note}, 글자를 새로 넣은 글 목록)을 돌려준다. 새로 넣은 글은 ocr 칸을 meta.json files 순서로 다시
-    채웠으므로 부르는 쪽이 processed/에 다시 쓴다. 오류 줄과, 제한 시간에 걸리거나 하위 프로세스가 끝났을 때 읽던 이미지(처음
-    돌려받지 못한 것)는 실패로 세고 그 줄의 ocr_tries를 올린다. 그 뒤 이미지와 시간이 모자라 부르지 않은 이미지는 left로
-    세고 다음 실행이 읽는다. ocr/.venv가 없으면 설치하지 않고(수백 MB) note만 남긴다.
+    ({read, empty(글자 없음), failed, given_up(이번에 FAIL_TRIES에 닿음), left, notes, error}, 글자를 새로 넣은 글 목록)을
+    돌려준다. 새로 넣은 글은 ocr 칸에 이미 읽은 글자(가린 .txt)와 새 글자(가리기 전, 메모리에만)를 meta.json files 순서로
+    넣어 두었으므로, 부르는 쪽이 write_processed로 다시 쓴다. read.py가 시간이 모자라 시작하지 않은 장과 제한 시간에 걸린
+    뒤의 장은 left다. 오류 줄, 글자를 쓰지 못한 장, 제한 시간에 걸리거나 오류로 끝났을 때 읽던 장은 실패로 세고 ocr_tries를
+    올린다. 한 줄도 돌려받지 못하고 오류로 끝나면 환경 문제로 보고 횟수를 올리지 않고 모두 left로 세고 error를 남긴다.
+    ocr/.venv가 없으면 설치하지 않고(수백 MB) notes에만 남긴다. notes에는 글자를 쓰지 않는다.
     """
     data_dir = Path(data_dir)
-    result = {"read": 0, "failed": 0, "left": 0, "note": None}
+    result = {"read": 0, "empty": 0, "failed": 0, "given_up": 0, "left": 0, "notes": [], "error": None}
     todo = []  # (글, meta.json 경로, meta, files 줄, 이미지 경로)
     for post in posts:
         if "mirror_of" in post or post["test_data"]:
             continue
         path = data_dir / "raw" / post["key"] / post["folder"] / "meta.json"
-        meta = json.loads(path.read_text(encoding="utf-8-sig"))
-        for entry in _files_list(meta) or []:
-            # 손으로 고친 meta.json이 files/ 밖(../detail.html)을 가리키면 지우지 않게 이름 한 칸만 받는다.
-            if _unread(entry) and Path(entry["file"]).name == entry["file"]:
-                if (image := path.parent / "files" / entry["file"]).is_file():
-                    todo.append((post, path, meta, entry, image))
+        meta = json.loads(path.read_text(encoding="utf-8-sig"))  # process가 방금 읽은 파일이다
+        entries = _files_list(meta)
+        if entries is None:  # 사람이 고친 meta.json 하나 때문에 실행 전체가 멈추지 않게 그 글만 건너뛴다.
+            result["notes"].append(f"{post['key']} {post['folder']}번 글: meta.json의 files 모양이 달라 포스터를 보지 않았다")
+            continue
+        for entry in entries:
+            if _unread(entry) and (image := path.parent / "files" / entry["file"]).is_file():
+                todo.append((post, path, meta, entry, image))
     python = OCR_DIR / VENV_PYTHON
     if todo and not python.is_file():
-        result.update(left=len(todo), note=f"OCR 환경(ocr/.venv)이 없어 이미지 {len(todo)}장을 읽지 않았다(docs/repo-structure.md의 ocr/)")
+        result["left"] = len(todo)
+        result["notes"].append(f"OCR 환경(ocr/.venv)이 없어 이미지 {len(todo)}장을 읽지 않았다(docs/repo-structure.md의 ocr/)")
         return result, []
     seconds = deadline - time.monotonic()
     if not todo or seconds < MIN_SECONDS:
         result["left"] = len(todo)
         return result, []
     todo.sort(key=lambda t: _tries(t[3]))  # 앞 실행에서 실패한 이미지는 맨 뒤로
-    names = _names(data_dir)[0]  # write_processed가 이 실행의 머리 칸 이름까지 더해 둔 목록
-    got, why = _run(python, [str(t[4]) for t in todo], seconds)
-    changed, stopped = {}, False
+    got, why, timed_out = _run(python, [str(t[4]) for t in todo], seconds)
+    if not got and why and not timed_out:
+        result.update(left=len(todo), error=f"OCR 하위 프로세스가 한 장도 돌려주지 않고 {why}. 환경을 확인한다")
+        return result, []
+    reads, stopped = {}, False  # meta.json 경로 → (글, meta, {id(줄): 읽은 글자})
     for post, path, meta, entry, image in todo:
         line = got.get(str(image))
-        if line is None and stopped:
+        if line is None and (stopped or why is None):  # read.py가 시간이 모자라 시작하지 않았거나, 끊긴 뒤의 장
             result["left"] += 1
             continue
-        if line is None:  # 하위 프로세스가 끝났을 때 읽던 이미지
+        if line is None:  # 제한 시간에 걸리거나 오류로 끝났을 때 읽던 장
             stopped, line = True, {"error": why}
         if isinstance(line.get("text"), str):
-            # 이름 목록과 그 글의 다른 칸·이 글자에서 찾은 이름으로 가린다(write_processed와 같은 가리기).
-            text = mask_post({**post, "ocr": [line["text"]]}, names)["ocr"][0]
-            entry["text"] = entry["file"] + ".txt"
-            (image.parent / entry["text"]).write_text(text, encoding="utf-8")
-            result["read"] += 1
+            reads.setdefault(path, (post, meta, {}))[2][id(entry)] = line["text"]
         else:
-            entry.update(ocr_tries=_tries(entry) + 1, ocr_reason=str(line.get("error")))
-            result["failed"] += 1
-        _swap_in(path, json.dumps(meta, ensure_ascii=False, indent=2))  # 글자 → meta.json → 이미지 지우기 순서
-        if "text" in entry:
-            image.unlink()
-            post["ocr"] = ocr_texts(path.parent, meta)
-            changed[path] = post
-    return result, list(changed.values())
+            _fail(result, post, entry, str(line.get("error")))
+            _swap_in(path, json.dumps(meta, ensure_ascii=False, indent=2))
+    names = _names(data_dir)[0] if reads else set()  # write_processed가 이 실행의 머리 칸 이름까지 더해 둔 목록
+    for path, (post, meta, new) in reads.items():
+        # 새 글자를 그 글의 제목·본문·이미 읽은 글자와 함께 한 번에 가린다. 한 포스터에서 찾은 강한 근거 이름이 다른
+        # 포스터와 제목에도 쓰인다(write_processed가 같은 글을 같은 방법으로 가려 processed/에 쓴다).
+        order = [e for e in meta["files"] if id(e) in new or isinstance(e.get("text"), str)]
+        old = iter(ocr_texts(path.parent, meta))
+        texts = [new[id(e)] if id(e) in new else next(old) for e in order]
+        for entry, text in zip(order, mask_post({**post, "ocr": texts}, names)["ocr"]):
+            if id(entry) not in new:
+                continue
+            try:
+                (path.parent / "files" / f"{entry['file']}.txt").write_text(text, encoding="utf-8")
+            except OSError as e:
+                _fail(result, post, entry, f"글자를 쓰지 못했다: {e}")
+                continue
+            entry["text"] = f"{entry['file']}.txt"
+            result["read" if text.strip() else "empty"] += 1
+        _swap_in(path, json.dumps(meta, ensure_ascii=False, indent=2))
+        post["ocr"] = [t for e, t in zip(order, texts) if "text" in e]
+    return result, [post for post, _, _ in reads.values()]
 
 
 def _unread(entry):
-    """받은 이미지(16번 kind image, 17번 첨부 중 type image/…)인데 글자를 아직 읽지 않았고 FAIL_TRIES번 실패하지 않은 줄."""
-    kind = entry.get("kind")
-    image = kind == "image" or (kind == "file" and str(entry.get("type")).lower().startswith("image/"))
-    return image and entry.get("status") == "받음" and "file" in entry and "text" not in entry and _tries(entry) < FAIL_TRIES
+    """크롤러가 받은 이미지(NAMES의 이름)인데 글자를 아직 읽지 않았고 FAIL_TRIES번 실패하지 않은 줄."""
+    name = NAMES.get(entry.get("kind"))
+    return (
+        name is not None and isinstance(entry.get("file"), str) and name.fullmatch(entry["file"]) is not None
+        and entry.get("status") == "받음" and "text" not in entry and _tries(entry) < FAIL_TRIES
+    )
 
 
 def _tries(entry):
@@ -96,17 +122,27 @@ def _tries(entry):
     return entry["ocr_tries"] if isinstance(entry.get("ocr_tries"), int) else 0
 
 
+def _fail(result, post, entry, reason):
+    """읽지 못한 장을 세고 그 줄의 횟수를 올린다. 메모에는 게시판 key·글 폴더·파일 이름과 이유만 쓴다(글자는 쓰지 않는다)."""
+    entry.update(ocr_tries=_tries(entry) + 1, ocr_reason=reason)
+    result["failed"] += 1
+    result["given_up"] += entry["ocr_tries"] == FAIL_TRIES
+    result["notes"].append(f"{post['key']} {post['folder']}번 글 {entry['file']}: {reason}")
+
+
 def _run(python, paths, seconds):
-    """read.py에 paths를 넘겨 ({경로: 돌려받은 줄}, 끝까지 돌려받지 못했을 때의 이유)를 돌려준다. 제한 시간은 seconds초다.
-    표준 오류(라이브러리 안내)는 받지 않고 화면에 둔다."""
+    """read.py에 paths와 남은 초를 넘겨 ({경로: 돌려받은 줄}, 끝까지 돌려받지 못했을 때의 이유, 제한 시간에 걸렸나)를
+    돌려준다. read.py는 다음 장을 마칠 여유가 없으면 새 장을 시작하지 않고 정상으로 끝난다(이유 None). 제한 시간은 마지막
+    안전장치다. 표준 오류(라이브러리 안내)는 받지 않고 화면에 둔다."""
+    env = {k: v for k, v in os.environ.items() if k.upper() in ENV_KEEP or k.upper().startswith("PADDLE_")}
     try:
         done = subprocess.run(
-            [str(python), str(OCR_DIR / "read.py")], input="\n".join(paths), stdout=subprocess.PIPE, encoding="utf-8",
-            timeout=seconds,
+            [str(python), str(OCR_DIR / "read.py"), str(round(seconds))], input="\n".join(paths), stdout=subprocess.PIPE,
+            encoding="utf-8", errors="replace", timeout=round(seconds), env=env,
         )
-        out, why = done.stdout, f"하위 프로세스가 끝났다(코드 {done.returncode})"
+        out, why, timed_out = done.stdout, done.returncode and f"코드 {done.returncode}로 끝났다", False
     except subprocess.TimeoutExpired as e:  # 끊기 전에 받은 줄은 쓴다. Linux에서는 바이트로 온다.
-        out, why = e.stdout or "", f"제한 시간({seconds:.0f}초)에 걸렸다"
+        out, why, timed_out = e.stdout or "", f"제한 시간({round(seconds)}초)에 걸렸다", True
         out = out.decode("utf-8", "replace") if isinstance(out, bytes) else out
     got = {}
     for line in out.splitlines():
@@ -116,4 +152,4 @@ def _run(python, paths, seconds):
             continue
         if isinstance(line, dict) and isinstance(line.get("path"), str):
             got[line["path"]] = line
-    return got, why
+    return got, why or None, timed_out
