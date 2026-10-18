@@ -63,8 +63,11 @@ frontend/
    │  └─ account/, programs/, community/, notify/, shell/
    ├─ components/           ← 여러 모듈이 같이 쓰는 부품 (창, Toast, Loading 등)
    ├─ lib/
-   │  └─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
+   │  ├─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
+   │  └─ category.ts        ← 카테고리 키와 이름(CATEGORIES)
    └─ styles/               ← 시안에서 옮긴 CSS
+      ├─ tokens.css         ← 시안의 색 변수(밝은·어두운 화면)
+      └─ base.css           ← 앱 바탕, 움직임 줄이기, 공통 부품 모양
 ```
 
 ### 화면과 기능 대응
@@ -120,6 +123,7 @@ backend/
 │  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
 │  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
+│     └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
 └─ tests/
    └─ fixtures/             ← 파서 테스트용 학교 페이지 샘플(개인정보를 가짜로 바꾼 것). README.md에 출처
