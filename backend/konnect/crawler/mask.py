@@ -24,6 +24,7 @@ from konnect.crawler.engines.common import clean
 from konnect.crawler.fetch import StopCrawl
 
 NAMES_FILE = "names.txt"
+AI_NAMES = "ai-names"  # state/ai-names/<key>/<글 폴더>.txt: AI 이름 그물(P6)이 그 글에서 찾은 이름. 그 글에만 쓴다.
 PLAIN = re.compile(r"[\n\x20-\x7e가-힣]+")  # NFKC를 해도 그대로이고 지울 것도 없는 글자(_plain이 묶음째 옮긴다)
 # NFKC가 지우지 못하는 빈칸 모양 글자: 결합 문자 U+034F, 한글 채움 문자(U+115F, U+1160, U+3164, U+FFA0), 점자 빈칸 U+2800
 BLANKS = "\u034f\u115f\u1160\u2800\u3164\uffa0"
@@ -206,23 +207,38 @@ def write_processed(data_dir, posts):
 
     돌려주는 값은 {"names_added": 이름 목록에 새로 더한 이름 수, "posts_with_many_names": 찾은 이름이 MAX_FOUND개를 넘어
     찾은 자리만 가린 글 수}다. 실행 기록에는 이름을 쓰지 않는다. 원본 폴더가 저장소 안이거나 OneDrive면 받기와 같은
-    검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록을 UTF-8로 읽지 못해도 StopCrawl이다.
+    검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록이나 글별 AI 이름(ai_names)을 UTF-8로 읽지
+    못해도 StopCrawl이다.
     """
     from konnect.extract.facts import carry  # facts가 이 파일을 가져오므로 위에서 가져오지 못한다
 
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
     names, added = _names(data_dir)
+    own = [ai_names(data_dir, p) for p in posts]  # 쓰기 전에 다 읽는다(못 읽으면 아무것도 쓰지 않는다)
     many = 0
-    for post in posts:
-        masked, too_many = _mask_post(post, names)
+    for post, ai in zip(posts, own):
+        masked, too_many = _mask_post(post, names | ai)
         many += too_many
         path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
         if "mirror_of" not in post:  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
-            masked |= carry(path, names | clean_names(post.get("ocr_names") or ()))
+            masked |= carry(path, names | ai | clean_names(post.get("ocr_names") or ()))
         text = json.dumps(masked, ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
         _swap_in(path, text)
     return {"names_added": added, "posts_with_many_names": many}
+
+
+def ai_names(data_dir, post):
+    """AI 이름 그물(P6)이 그 글에서 찾은 이름(state/ai-names/<key>/<글 폴더>.txt, 한 줄에 하나). 그 글에만 쓴다(10/18
+    사용자 정함). 파일이 없으면 빈 집합이다. 잘못 든 낱말은 사람이 그 줄을 지우면 그 글만 풀린다. UTF-8로 읽지 못하면
+    덜 가린 채 쓰지 않게 StopCrawl이다."""
+    name = f"{AI_NAMES}/{post['key']}/{post['folder']}.txt"
+    try:
+        return clean_names((Path(data_dir) / "state" / name).read_text(encoding="utf-8-sig").splitlines())
+    except FileNotFoundError:
+        return set()
+    except UnicodeDecodeError:
+        raise StopCrawl(f"state/{name}를 읽지 못해 가공을 멈췄다. 메모장에서 인코딩을 UTF-8로 다시 저장한다") from None
 
 
 def mask_post(post, names):

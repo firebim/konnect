@@ -3,7 +3,8 @@
 보낼 글은 가린 글(processed/)로 만든다. 답의 JSON은 칸마다 검사해, 모양이 틀리거나 빠진 칸은 "모름"이나 빈 값으로 두고
 메모(칸 이름만)를 남긴다. 추측으로 "대상 아님"을 만들지 않게(ETL-084) 읽지 못한 조건은 버리지 않고 '해석 못 함'으로 둔다.
 결과는 processed/<key>/<글 폴더>.json의 KEPT 칸에 쓴다. facts(6-7절의 키), extract(지시문 버전, 요청한 모델, 응답이 알려 준
-모델, 보낸 글의 해시, 추출한 시각, 모집 시작·마감, 메모), extract_failures(실패 횟수), unmasked(가리기가 놓친 글)다.
+모델, 보낸 글의 해시, 추출한 시각, 모집 시작·마감, 메모, 이름 그물을 돌렸다는 net), extract_failures(실패 횟수),
+unmasked(가리기가 놓친 글)다. 같은 호출에서 받은 남은 이름(AI 이름 그물)은 state/ai-names/에 그 글의 것으로만 둔다.
 """
 
 import hashlib
@@ -17,7 +18,8 @@ from pathlib import Path
 from konnect.crawler.boards import RULE_CATEGORIES
 from konnect.crawler.files import _roster
 from konnect.crawler.mask import (
-    NAMES_FILE, NOT_NAMES, PARTICLES, PLACEHOLDERS, SPOTS, TITLE_AFTER, _swap_in, clean_names, mask_text, text_ok,
+    AI_NAMES, NAMES_FILE, NOT_NAMES, PARTICLES, PLACEHOLDERS, SPOTS, TITLE_AFTER, _swap_in, ai_names, clean_names,
+    mask_post, mask_text, text_ok,
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
@@ -62,9 +64,12 @@ def extract(data_dir, boards, posts, deadline, now):
     돌려주는 dict의 failed·unmasked에는 "게시판 key 글번호"와 오류 문장만 쓰고, 시험 데이터 글(DEC-021)은 test_data_failed·
     test_data_unmasked로 수만 센다. stopped는 AI 추출을 멈춘 이유(StopLLM, 설정·지시문 문제)다. LLM_API_KEY·LLM_BASE_URL이
     둘 다 없으면 부르지 않고 note만 남긴다(10/18 사용자 정함).
+    AI 이름 그물: 답의 남은 이름 가운데 새 이름은 그 글의 state/ai-names/ 파일에 더하고, 그 글을 원본(posts)에서 바로 다시
+    가려 쓴다. 보낸 글이 바뀌므로 그 글은 다음 실행에 가린 글로 한 번 더 불린다. names_found는 새 이름을 찾은 글 수다(이름은
+    쓰지 않는다). 그물 표시(extract.net)가 없는 결과(② 때 추출)는 한 번 더 부른다.
     """
     log = {"called": 0, "reused": 0, "model_changed": 0, "skipped": 0, "left": 0, "failed": [], "unmasked": [],
-           "test_data_failed": 0, "test_data_unmasked": 0, "stopped": None, "note": None}
+           "test_data_failed": 0, "test_data_unmasked": 0, "names_found": 0, "stopped": None, "note": None}
     data_dir = Path(data_dir)
     names = clean_names((data_dir / "state" / NAMES_FILE).read_text(encoding="utf-8").splitlines())  # 가리기가 방금 썼다
     board_names = {b["key"]: b["name"] for b in boards}
@@ -83,7 +88,8 @@ def extract(data_dir, boards, posts, deadline, now):
             log["skipped"] += 1
             continue
         board, ask = board_names[post["key"]], saved["category"] is None  # 규칙이 못 정한 글만 카테고리를 묻는다
-        own = names | clean_names(post["ocr_names"])  # 그 글의 포스터 이름도 더한다(10/18 사용자 정함)
+        # 그 글의 포스터 이름과 AI 이름도 더한다(10/18 사용자 정함). 보내기 직전 검사(LLM)에는 넘기지 않는다(틀 줄이 걸린다).
+        own = names | clean_names(post["ocr_names"]) | ai_names(data_dir, post)
         text, cut = user_text(saved, board, ask)
         # 적재(P9)가 이 표시로 거르므로 부르지 않는 글(설정 없음, 시간 남김, 그대로 둘 글)도 실행마다 본다. 자르기 전
         # 글의 칸 전체를 보고 틀 줄은 보지 않는다(가리기가 틀 줄의 게시판 이름을 가리지 않아 그 글이 늘 숨는다).
@@ -121,7 +127,7 @@ def extract(data_dir, boards, posts, deadline, now):
             messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
             try:
                 reply = llm.chat(messages, PROMPT)
-                got, _ = read_reply(reply.text, ask, saved, board)  # 남은 이름(AI 이름 그물)은 ③에서 쓴다
+                got, found = read_reply(reply.text, ask, saved, board)
             except Unmasked:
                 _unmasked(log, path, saved, post)
                 continue
@@ -137,6 +143,11 @@ def extract(data_dir, boards, posts, deadline, now):
                 continue
             seen = reply.model
             log["called"] += 1
+            if new := found - own:  # 이름 파일을 먼저 쓴다. 다음 가리기가 원본에서 새로 쓸 때도 이 이름을 쓴다.
+                _add_names(data_dir, post, new)
+                own |= new
+                saved = mask_post(post, own)  # 주소 검사까지 다시 한다
+                log["names_found"] += 1
             _write(path, {
                 **_without(saved),
                 "facts": mask_facts(got["facts"], own),
@@ -144,16 +155,22 @@ def extract(data_dir, boards, posts, deadline, now):
                     "prompt": PROMPT, "model": llm.model, "reply_model": reply.model, "hash": digest,
                     "extracted_at": now().isoformat(timespec="seconds"), "apply_start": got["apply_start"],
                     "apply_end": got["apply_end"], "notes": got["notes"] + ([f"앞 {LIMIT:,}자만 보냄"] if cut else []),
+                    "net": True,
                 },
             })
     return log
 
 
+def _add_names(data_dir, post, new):
+    path = data_dir / "state" / AI_NAMES / post["key"] / f"{post['folder']}.txt"
+    _swap_in(path, "".join(f"{n}\n" for n in sorted(ai_names(data_dir, post) | new)))
+
+
 def _fresh(saved, model, digest):
-    """지시문 버전, 요청한 모델, 보낸 글의 해시가 저장된 결과와 같은가(다시 부르지 않는다)."""
+    """지시문 버전, 요청한 모델, 보낸 글의 해시가 저장된 결과와 같고 이름 그물을 돌렸는가(다시 부르지 않는다)."""
     old = saved.get("extract")
     return "facts" in saved and isinstance(old, dict) and (
-        [old.get("prompt"), old.get("model"), old.get("hash")] == [PROMPT, model, digest]
+        [old.get("prompt"), old.get("model"), old.get("hash"), old.get("net")] == [PROMPT, model, digest, True]
     )
 
 
@@ -185,7 +202,7 @@ def _without(saved):
 
 
 def _write(path, saved):
-    _swap_in(path, json.dumps(saved, ensure_ascii=False, indent=2))
+    _swap_in(path, json.dumps(saved, ensure_ascii=False, indent=2, default=str))  # 다시 가린 원본 글의 게시일은 date다
 
 
 def carry(path, names):

@@ -273,7 +273,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     assert got["extract"] == {
         "prompt": "facts-v1", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
-        "apply_start": None, "apply_end": "2026-10-28", "notes": [],
+        "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }
     assert log["facts"]["called"] == 1 and "names" not in got["facts"]
 
@@ -536,3 +536,58 @@ def test_broken_old_processed_file_is_written_again(data, gateway, old):
     code, _ = start(data)
 
     assert code == 0 and saved(data, "1001")["facts"]["summary"] == "가짜 장학금 신청 안내"
+
+
+# AI 이름 그물(③). 받은 이름은 그 글의 state/ai-names/ 파일에만 두고, 그 글을 원본에서 바로 다시 가려 쓴다.
+NET = "state/ai-names/www-notice-11/1001.txt"
+
+
+def test_names_the_net_catches_are_masked_in_that_post_only(data, gateway):
+    notice(data, "1001", title="가짜 홍가명 특강", body="강사 홍가명 특강 신청 10. 28.까지")  # P2가 놓치는 이름
+    notice(data, "1002", body="강사 홍가명 특강 신청 10. 29.까지")
+    gateway.replies = [{**REPLY, "summary": "홍가명 특강 안내", "names": ["홍가명"]}, REPLY]
+
+    code, log = start(data)
+
+    got = saved(data, "1001")
+    assert code == 0 and got["title"] == "가짜 [이름] 특강" and "홍가명" not in json.dumps(got, ensure_ascii=False)
+    assert got["facts"]["summary"] == "특강 안내" and got["extract"]["net"] is True
+    assert (data / NET).read_text(encoding="utf-8") == "홍가명\n"
+    assert "홍가명" in saved(data, "1002")["body"]  # 그 글에만 쓴다(10/18 사용자 정함)
+    assert log["facts"]["names_found"] == 1 and "홍가명" not in json.dumps(log, ensure_ascii=False)
+
+
+def test_post_with_new_names_is_sent_once_more_masked(data, gateway):
+    notice(data, "1001", body="강사 홍가명 특강 신청 10. 28.까지")
+    gateway.replies = [{**REPLY, "names": ["홍가명"]}]
+    start(data)
+
+    start(data)  # 가리기가 state/의 이름으로 가려 보낸 글이 바뀌었다
+    start(data)
+
+    assert len(gateway.sent) == 2 and "홍가명" in gateway.sent[0] and "[이름]" in gateway.sent[1]
+
+
+def test_facts_from_before_the_net_are_sent_again_once(data, gateway):
+    notice(data, "1001")
+    start(data)
+    path = data / "processed/www-notice-11/1001.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    del old["extract"]["net"]  # ②에서 추출한 글은 그물 표시가 없다
+    path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+
+    start(data)
+    start(data)
+
+    assert len(gateway.sent) == 2 and saved(data, "1001")["extract"]["net"] is True
+
+
+def test_net_names_file_not_in_utf8_stops_before_writing(data, gateway):
+    notice(data, "1001")
+    (data / NET).parent.mkdir(parents=True)
+    (data / NET).write_text("홍가명\n", encoding="cp949")  # 메모장의 ANSI 저장
+
+    code, log = start(data)
+
+    assert code == 1 and log["status"] == "stopped" and "UTF-8로 다시 저장" in log["reason"]
+    assert not (data / "processed").exists() and gateway.sent == []
