@@ -55,6 +55,15 @@ test('막대는 주가 바뀌면 끊고 끊긴 쪽을 알린다', () => {
   expect(weekBars(plans, oct[4]).bars).toEqual([])
 })
 
+test('마감에 시각이 붙어도 막대는 마감일 칸에서 끝난다', () => {
+  // 주 중간(목요일)과 주 끝(토요일)에 끝나는 막대
+  const plans = { programs: [prog(9, '2026-10-20', '2026-10-22T18:00'), prog(10, '2026-10-21', '2026-10-24T18:00')], tasks: [] }
+  expect(weekBars(plans, oct[3]).bars).toMatchObject([
+    { from: 2, to: 4, cutRight: false },
+    { from: 3, to: 6, cutRight: false },
+  ])
+})
+
 test('먼저 시작한 것이 위, 같으면 긴 것이 위이고 앞 막대가 끝난 다음 날부터 같은 줄을 다시 쓴다', () => {
   const plans = {
     programs: [

@@ -26,7 +26,7 @@ export type PlanProgram = {
   title: string
   category: string | null
   bar_start: string | null // 모집 시작일, 없으면 마감 3일 전('YYYY-MM-DD')
-  bar_end: string | null // 마감일('YYYY-MM-DD')
+  bar_end: string | null // 마감('YYYY-MM-DD', 시각이 붙으면 'YYYY-MM-DDTHH:MM'일 수도 있다)
   closed: boolean
 }
 

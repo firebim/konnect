@@ -31,9 +31,11 @@ const overlaps = (p: PlanProgram, from: string, to: string) => p.bar_start !== n
 // 한 주(7일)의 막대와 할 일. from·to는 그 주의 칸 번호(0이 일요일), more는 칸마다 가려진 일정 수다.
 export function weekBars(plans: Plans, week: string[]) {
   const [first, last] = [week[0], week[6]]
-  // 할 일은 그 날짜 하루짜리이고 막대와 같은 줄을 나눠 쓴다.
+  // 할 일은 그 날짜 하루짜리이고 막대와 같은 줄을 나눠 쓴다. 마감에 시각이 붙어도 막대는 마감일 칸까지다.
   const spans = [
-    ...plans.programs.filter((p) => overlaps(p, first, last)).map((program) => ({ program, task: null, start: program.bar_start!, end: program.bar_end! })),
+    ...plans.programs
+      .filter((p) => overlaps(p, first, last))
+      .map((program) => ({ program, task: null, start: program.bar_start!, end: program.bar_end!.slice(0, 10) })),
     ...datedTasks(plans).map(({ program, task }) => ({ program, task, start: task.date!, end: task.date! })).filter((s) => first <= s.start && s.start <= last),
   ]
   const segs = spans
