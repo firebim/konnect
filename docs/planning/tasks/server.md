@@ -1,0 +1,585 @@
+# 서버 작업 목록 (10/23 account API, 10/24 programs API)
+
+- 작성일: 2026-10-18
+- 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). 제목 옆 괄호는 그 명세의 절 번호다. 규칙·문구·값·오류 코드는 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
+- 바닥(S1~S4): account·programs API에 꼭 필요한 base·collect 일만 최소로 넣었다. 근거는 base 명세(10/12 옛 판. 명세 세션이 다시 쓰는 중이다), collect 명세 8절, `collect-process.md` P9, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`다. 라이브러리와 파일 자리는 다시 쓰는 base 초안(10/18)을 미리 따랐다. base·collect 명세가 머지되면 S1~S4와 테이블 작업(S5, S22, S31, S33)을 그 명세에 맞춘다.
+- 범위: `backend/`의 API·테이블·운영 명령과 Vercel 설정(`vercel.json`). 화면은 `front.md`, 가공·적재는 `collect-process.md`다. community·notify의 서버 일은 그 명세를 다시 쓴 뒤 이 파일에 이어 붙인다.
+- 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 학과 목록, 메일 문구 같은 데이터와 Alembic이 만든 마이그레이션 파일은 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
+- 테스트: `backend` 폴더에서 `uv run --env-file ../.env pytest tests/test_<이름>.py`(AGENTS.md '테스트 먼저'). 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다. DB를 쓰는 시험은 개발용 DB(`docker compose up -d`)에서 돌고 시험마다 거래를 되돌린다(S1이 시험 도구를 만든다). 메일 서버(SMTP·IMAP)와 7-Zip은 가짜로 바꿔 바깥에 요청하지 않는다(account 10절). 10분·30분·90일·1년 같은 시간은 가짜 시계로 넘긴다. 공지는 시험 안에서 만든 가짜 공지를 쓴다(programs 10절).
+- 시험 파일 이름: `test_account_<파일>.py`, `test_programs_<파일>.py`, API는 `test_api_<라우터>.py`, 테이블은 `test_tables_<모듈>.py`다. `collect-process.md` P7이 `test_judge.py`(추출 채점)를 쓰므로 겹치지 않게 모듈 이름을 앞에 붙인다(AI가 정함).
+- API 확인: `backend`에서 `uv run --env-file ../.env uvicorn konnect.api.main:app --reload --host 127.0.0.1`로 띄우고 `http://127.0.0.1:8000/docs`에서 눌러 본다. 본 것은 PR 본문 '확인한 것'에 적는다.
+- '보안' 줄이 있는 작업: 로그인·인증, 개인정보, 비밀값, 외부 입력을 다룬다. 리뷰에 security-reviewer를 더한다. AGENTS.md '멈추고 개발자에게 넘길 때'에도 들므로, 코드를 쓰기 전에 계획을 보이고 개발자 확인을 받는다.
+- '개발자 확인' 줄이 있는 작업: `backend/migrations/`를 바꾼다(AGENTS.md, account 7절, programs 7절). 리뷰에 database-reviewer를 더한다. Supabase 화면에서 테이블을 만들거나 고치지 않는다(결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`). Supabase에 적용하는 방법:
+  - 10/26 0시 전: 머지되면 개발 담당이 직접 접속 주소로 `alembic upgrade head`를 돌린다(S3의 방법).
+  - 10/26부터 이사를 마칠 때까지: 실제 이용자 정보가 있어 DB에 직접 접속하지 않는다(결정 기록 `2026-10-17-terms-review-followups.md` 결정 3). `alembic upgrade <Supabase의 지금 판>:head --sql`로 뽑은 SQL을 개발 담당이 SQL 편집기에서 돌리고 접속 대장에 적는다. 그래서 이 기간에 쓸 테이블은 되도록 10/26 전에 만든다.
+  - 적용한 뒤 anon 키로 새 표가 읽히지 않고, 서비스 DB 계정으로 읽고 쓰기가 되는지 본다(S3).
+  - Supabase 주소는 개발 PC의 `.env`에 두지 않는다(S2).
+- `docs/repo-structure.md`를 고치는 작업은 PR 본문 '확인하지 못한 것'에 "원문-목록 맞추기 필요"를 적는다(AGENTS.md '원문을 고치면').
+- 라이브러리: S1에서 `fastapi`, `uvicorn`, `sqlalchemy`를, S2에서 `alembic`을 `uv add`로 넣는다. 그 밖에는 더하지 않는다(account 9절, programs 9절). 넣을 때 결정 기록을 남길지 묻는다.
+- `.env` 항목: 그 항목을 처음 쓰는 작업이 `.env.example`에 이름과 가짜 값만 더한다(account 9절). 실제 값은 각자 `.env`와 Vercel 환경변수 화면에만 둔다. Vercel 화면은 개발 담당이 넣는다.
+
+## 언제까지
+
+| 언제까지 | 할 일 | 근거 |
+|---|---|---|
+| 10/20 | S1, S2 | 다시 쓰는 base 초안의 빈 뼈대 날짜 |
+| 10/21 | S3. 개발 밖(개발 담당): Supabase(서울)·Vercel 프로젝트 만들기, 팀 Gmail에 2단계 인증·앱 비밀번호·IMAP 켜기, Vercel 환경변수 넣기 | account 2절 10/21 |
+| 10/22 | S4(공지 테이블). 적재(`collect-process.md` P9)가 10/23까지 쓴다 | 아래 첫 줄 |
+| 10/23 | S5~S17(account API), S18~S20(판정 함수), S22(programs 테이블), S30·S31·S33(account 10절의 나머지 시험). Vercel에서 시험 발송(아래 '시험 발송'). 채점(P7)과 Supabase 적재(P9)도 이날까지 한다. front F42 ①이 기다린다 | account 2절, programs 2절 10/23 |
+| 10/24 | S21, S23~S29(programs API). QA(front.md 'QA'). front F42 ②가 기다린다 | programs 2절, account 2절 |
+| 10/25 | 시험 계정 지우기(S30으로 개발 담당이 한다) | account 2-2절 |
+| 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다 | account 2-1절, programs 2절 |
+| 이사를 마치기 전(늦어도 11/5) | S32, S34 ①. 이사 뒤에는 `ops_queue`가 아니라 운영 명령으로 하므로, 그 사이에 해지·이의 결과·학과 고치기를 할 길이 비지 않게 한다 | account 2절 이사 행, 5-1절 |
+| 11/5 | S34 ②, S35, S36. S34·S35는 10/28 이사 뒤 교수님 서버에서 돈다 | account 2절, 5절 |
+
+- 10/18 사용자 정함: 채점(`collect-process.md` P7)과 적재(P9)를 10/23까지 당긴다. programs 2절의 10/24 QA(시험 명단 재학생 계정으로 홈 목록·상세·달력)와 10/26 0시("적재된 실제 공지로 홈 목록이 보인다")가 적재된 공지를 쓰기 때문이다. 순서는 collect 1절대로 채점(잘못 숨긴 공지 0건) 뒤 적재다(결정 기록 `2026-10-18-judge-and-load-before-qa.md`). 그래서 공지 테이블(S4)은 10/22까지 만든다(AI가 정함: P9가 10/23까지 적재할 수 있게).
+- 10/18 사용자 정함: account 2절대로 10/23에 10절 시험이 모두 통과한다. 그래서 시험 계정 지우기(S30), 해지(S31), 파기 요청 목록(S33)과 `public_profile`(S10)도 10/23까지 한다. 10절 '시험 계정 지우기'의 리뷰 부분만은 community가 없어 지울 리뷰가 없으므로 community 작업이 더한다. account 테이블은 모두 10/26 전에 Supabase에 생긴다('개발자 확인' 줄의 적용 방법).
+- 서버 API가 이 날짜를 맞추지 못하면 front F42와 QA가 밀린다(front.md '언제까지').
+
+## 순서
+
+```
+S1 뼈대 ─┬→ S2 Alembic ─┬→ S4 공지 테이블(collect P9도 기다린다) ─┐
+         │              └→ S5 account 테이블(로그인·가입) ──────────┴→ S22 programs 테이블
+         └→ S3 Vercel·Supabase(S2 뒤)
+account 줄:  S6 → S7 → S8 → S9 → S10 → S11 → S12 → S13 → S14 → S15 → S16 → S17
+programs 줄: S18 → S19 → S20 → S21 ─┐
+             S22 → S23 ─────────────┴→ S24 → S25 → S26 → S27 → S28 → S29
+운영 줄:     S17 뒤 S30, S31, S33(10/23) → S32 → S34 → S35. S36은 S17 뒤 아무 때나
+두 줄이 만나는 곳: S13 → S27(값 검사), S10 → S24(내 정보 읽기), S17 ↔ S22(탈퇴가 programs 지우기를 부른다)
+```
+
+- DB와 API 없이 짤 수 있는 것: S6, S8 ①, S13, S18~S21. 바닥(S1·S2)을 기다리지 않고 다른 작업 폴더에서 나란히 시작한다.
+- 줄 안의 순서는 쌓는 순서다. 위의 DB 없는 작업은 앞당겨도 된다.
+
+## 바닥
+
+### [ ] S1. FastAPI 뼈대와 DB 연결 (base 2단계 5절)
+
+`backend/konnect/api/main.py`에 FastAPI 앱을 만들고 DB 연결과 `/api/health`를 둔다(STR-031의 빈 뼈대). 모든 API 경로는 `/api`로 시작한다.
+
+- 완료 기준(시험):
+  - `core/db.py`: DB 주소를 받아 엔진을 만드는 함수를 두고, 불러올 때(import) 만들지 않는다. 서비스는 `DATABASE_URL`, 운영 명령(S34)은 서비스 `DATABASE_URL` 없이 `OPS_DATABASE_URL`로 돈다(account 5-1절). psycopg의 자동 준비 문장을 끈다(`prepare_threshold=None`. Supabase 연결 묶음(pooler)에서 깨진다). Vercel(`VERCEL` 환경변수가 있음)에서는 연결을 묶어 두지 않는다.
+  - FastAPI 의존성 `get_conn()`은 요청 하나에 DB 거래 하나를 연다. 정상 응답과 오류 함수로 낸 4xx 응답이면 확정하고, 그 밖의 예외(500대)면 되돌린다. 4xx에서도 확정해야 인증번호 틀린 횟수(S7)가 남는다. 그래서 4xx를 내는 갈래는 쓰기 전에 검사한다. 시험: 4xx 응답 전에 쓴 줄은 남고, 예상 밖 예외 전에 쓴 줄은 남지 않는다.
+  - 오류 응답 `{"detail": {"code": "<영문 코드>", ...}}`을 만드는 함수 하나(account 6-1절). 값 형식 오류는 FastAPI 기본 422 그대로다.
+  - `GET /api/health`: 로그인 없이 DB에 `SELECT 1`을 보내 200 `{"status": "ok", "db": 1}`. DB에 닿지 못하면 503 `db_unavailable`.
+  - 지금 시각은 한 함수로 읽어 시험이 바꿔 끼운다. '오늘'·'올해'는 한국 시간이다(account 4-6절, programs 4-2절). Windows에는 시간대 자료가 없어 `ZoneInfo("Asia/Seoul")`가 실패하므로 고정 +09:00 시간대를 쓴다(한국은 서머타임이 없다).
+  - 시험 도구(`tests/conftest.py`): 시험마다 거래를 열고 끝나면 되돌리는 DB 연결, 그 연결을 쓰는 `TestClient`, 가짜 시계. 뒤 작업이 모두 쓴다.
+    - 앱이 확정해도 시험의 바깥 거래 안에서 SAVEPOINT로만 확정되게 한다(SQLAlchemy `join_transaction_mode="create_savepoint"`). 그래야 4xx 확정 시험이 되고 시험이 끝나면 아무것도 남지 않는다.
+    - 이용자 요청과 따로 확정하는 일(S8 ②, S30)은 거래를 여는 함수를 바꿔 끼울 수 있게 하고, 시험에서는 같은 연결의 SAVEPOINT를 쓴다.
+    - DB 호스트가 `127.0.0.1`이 아니면 시험을 멈춘다(Supabase에서 시험이 돌지 않게).
+  - 시험: health 200, 닿지 않는 DB 주소로 503.
+  - `README.md` '자주 쓰는 명령'에 API 실행 명령을 더한다.
+- 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
+- 보안: 비밀값(`DATABASE_URL`)
+- 먼저 끝나야 할 것: 없음
+
+### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
+
+테이블은 `backend/migrations/`(Alembic)로만 만든다(STR-020). 이 작업은 도구만 놓고 테이블은 만들지 않는다.
+
+- 완료 기준:
+  - `backend/alembic.ini`(`script_location = migrations`, 파일 이름 `<날짜>_<시각>_<짧은 영어>.py`), `migrations/env.py`, `core/tables/__init__.py`(`MetaData` 하나와 제약 이름 규칙). 모듈마다 `core/tables/<모듈>.py`에 SQLAlchemy Core `Table`로 적는다.
+  - 대상 DB 주소는 `MIGRATION_DATABASE_URL`이 있으면 그것, 없으면 `DATABASE_URL`이다. Supabase는 연결 묶음 주소로 마이그레이션을 돌리지 않는다(S3). `.env.example`에 이름과 설명을 더한다. `migrations/env.py`는 돌기 전에 대상 DB 호스트를 찍어 보인다.
+  - Supabase 주소(`DATABASE_URL`·`MIGRATION_DATABASE_URL`)는 개발 PC의 `.env`에 두지 않고 따로 둔 env 파일(예: `../.env.supabase`. `.gitignore`의 `.env.*`가 막는다)에만 두고, 명령마다 그 파일을 지정한다. 개발 DB에서 하는 `downgrade`나 `pytest`가 Supabase에서 돌지 않게 하려는 것이다(AI가 정함). `README.md`에 적는다.
+  - 개발 DB에서 `uv run --env-file ../.env alembic upgrade head`와 `alembic check`가 된다.
+  - CI 백엔드 작업에서 `uv run pytest` 앞에 `alembic upgrade head`와 `alembic check`를 돌린다. 테이블 모델과 마이그레이션이 다르면 실패한다.
+  - 마이그레이션 작업(S4, S5 등)을 나란히 하면 머리가 둘이 된다. 나중에 머지하는 PR이 자기 `down_revision`을 먼저 머지된 판으로 고친다. 이 규칙을 `README.md`에 적는다.
+  - `README.md`에 마이그레이션 명령(새로 만들기, 적용), `docs/repo-structure.md`에 `core/tables/`와 `alembic.ini`.
+- 파일: `backend/pyproject.toml`, `backend/uv.lock`, `backend/alembic.ini`, `backend/migrations/`, `konnect/core/tables/__init__.py`, `.github/workflows/ci.yml`, `.env.example`, `README.md`, `docs/repo-structure.md`
+- 개발자 확인: `backend/migrations/`. CI 설정은 맞는 리뷰어가 없어 직접 본다.
+- 보안: 비밀값(`MIGRATION_DATABASE_URL`)
+- 먼저 끝나야 할 것: S1
+
+### [ ] S3. Vercel·Supabase에 빈 뼈대 올리기 (결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`)
+
+10/26부터 이사를 마칠 때까지 화면과 FastAPI는 Vercel, DB는 Supabase(PostgreSQL로만 쓴다)다.
+
+- 개발 밖(개발 담당): Supabase 프로젝트(지역 서울 `ap-northeast-2`, 만든 뒤 바꿀 수 없다), Vercel 프로젝트, Vercel 환경변수(`DATABASE_URL`은 연결 묶음 주소). 아래는 10/23 시험 발송 전에 한다. 그때 팀원의 실제 Gmail이 처음 DB에 들어간다(결정 기록 `2026-10-17-terms-privacy-choices.md` "데이터를 받는 날부터", `2026-10-17-terms-review-followups.md`).
+  - Supabase·Vercel 계정에 2단계 인증을 켜고, Supabase 조직 멤버는 개발 담당만 둔다. 접속 대장 양식(일시, 목적, 조회 대상)을 만든다.
+  - Supabase 관리 화면에서 AI 도우미에 데이터나 구조를 보내는 조직 설정이 꺼져 있는지 본다.
+  - 이용 통계 도구(Vercel Analytics 등)는 켜지 않는다.
+- 완료 기준:
+  - Supabase의 자동 API(Data API)를 끈다(`2026-10-17-terms-privacy-choices.md`의 '끄거나 모든 표에 RLS' 가운데 끄는 쪽. 뒤에 만드는 표마다 RLS 정책을 둘 일이 없다. AI가 정함). 지금은 표가 없으므로, 표가 생긴 뒤(S4부터) anon 키로 `/rest/v1/<표>`를 불러도 읽히지 않는지 '개발자 확인' 줄대로 본다.
+  - 서비스는 따로 만든 DB 계정으로 접속하고(`DATABASE_URL`), 마이그레이션은 표를 가진 계정으로 돌린다(`MIGRATION_DATABASE_URL`). 서비스 계정의 표 권한은 기본 권한(`ALTER DEFAULT PRIVILEGES`)으로 주어 뒤 작업이 표마다 줄 일이 없게 하고, 그 방법을 `README.md`에 적는다(AI가 정함). 기록 설정(pgaudit 등)은 관리 화면 SQL 편집기가 쓰는 계정에만 켠다(`2026-10-17-terms-review-followups.md`).
+  - 저장소 최상위 `vercel.json`: `/api/*`는 FastAPI로, 그 밖의 모르는 주소는 `index.html`로(새로고침), FastAPI 지역은 서울(`icn1`). FastAPI 입구 파일과 Python 3.14·`uv.lock`으로 설치하는 방법은 Vercel 공식 문서로 확인한다(`source-driven-development`).
+  - Supabase에 마이그레이션을 돌리는 방법(`MIGRATION_DATABASE_URL`에 직접 접속 주소. 무료 요금제의 직접 접속 주소가 IPv6만 되어 개발 PC에서 막히면 세션 방식 연결 묶음 주소를 쓴다. 해 보기 전에는 확실하지 않다)과 Vercel에 올리는 방법을 `README.md`에 적는다.
+  - 휴대폰 LTE로 Vercel 주소의 `/api/health`를 열면 Supabase에서 읽은 `"db": 1`이 보이고, 응답 머리 `x-vercel-id`에 `icn1`이 있다. 화면(front F1)이 머지돼 있으면 화면도 열린다.
+  - `docs/repo-structure.md` 전체 구조에 `vercel.json`을 더한다.
+- 파일: `vercel.json`, FastAPI 입구 파일(문서로 확인해 정함), `README.md`, `docs/repo-structure.md`
+- 보안: 비밀값(환경변수). `vercel.json`은 맞는 리뷰어가 없어 직접 본다.
+- 먼저 끝나야 할 것: S1, S2
+- 다시 쓰는 base 명세가 Vercel 설정을 정한다. 머지되면 맞춘다.
+
+### [ ] S4. 공지 테이블 (collect 8절, programs 5절)
+
+`boards`, `crawl_runs`, `notices`, `notice_files`, `notice_facts`를 collect 8절의 칸대로 만든다. collect 적재(`collect-process.md` P9)와 programs(S23부터)가 쓴다. 적재를 10/24 QA 전으로 당겼으므로 10/22까지 만든다('언제까지').
+
+- 완료 기준(시험):
+  - `notices`의 (`board_key`, `post_no`)가 유일하다. 같은 키로 두 번 넣으면 줄이 하나이고 `id`가 바뀌지 않는다(collect 8-1절).
+  - programs가 읽는 칸이 모두 있다(programs 5절 표): `rep_id`, `series_key`, `title`, `dept`, `posted_at`, `fetched_at`, `is_pinned`, `url`, `category`, `notice_facts.apply_start`·`apply_end`·`facts`, `notice_files.status`·`text`.
+  - `notices.category`에는 한국어 이름, "화면에서 뺌", 빈 값이 들어간다(programs 5절).
+  - (정할 것) `apply_start`·`apply_end`의 자료형. 시각이 없는 마감과 있는 마감을 가를 수 있어야 한다(programs 5절. 글자 `YYYY-MM-DD`·`YYYY-MM-DD HH:MM`로 두거나 날짜 칸과 시각 칸을 따로 둔다. 시각이 없을 때 23:59로 바꾸지 않는다). 다시 쓰는 collect·base 명세가 정했으면 그것을 따른다.
+  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+- 파일: `konnect/core/tables/notices.py`, `migrations/versions/…`, `tests/test_tables_notices.py`
+- 개발자 확인: `backend/migrations/`
+- 먼저 끝나야 할 것: S2
+- collect 명세의 칸이 바뀌면 새 마이그레이션으로 맞춘다. 적재를 시작한 뒤에는 이용자 데이터가 `notices.id`를 가리키므로 테이블을 지우고 다시 만들지 않는다(collect 8-1절).
+
+## account 줄
+
+### [ ] S5. account 테이블(로그인·가입) (7절)
+
+로그인·가입·내 정보에 쓰는 `users`, `consents`, `sessions`, `login_codes`, `termination_records`, `mail_cleanup`, `ops_queue`를 7절 칸대로 만든다. 경고·해지 알림·이의는 S31, 동문 정보·파기 요청은 S33이 만든다.
+
+- 완료 기준(시험):
+  - `users.email`(정리한 주소)이 유일하다. 마지막 로그인 시각·IP 칸이 없다(4-4절).
+  - `sessions`는 `token_hash`(기본 키), `user_id`, `max_expires_at`뿐이다(4-4절).
+  - `login_codes`는 `email_key`가 기본 키이고 이메일 칸이 없다(4-1절).
+  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+- 파일: `konnect/core/tables/account.py`, `migrations/versions/…`, `tests/test_tables_account.py`
+- 개발자 확인: `backend/migrations/`
+- 보안: 개인정보를 담는 테이블
+- 먼저 끝나야 할 것: S2
+
+### [ ] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
+
+`backend/konnect/account/email.py`. 가입, 이미 가입한 이메일 판정, 인증번호 잠금, 해지 기록이 모두 이 함수로 정리하고 비교한다.
+
+- 완료 기준(시험):
+  - 아이디 검사가 3-2절 순서대로 6-2절 오류 넷을 가른다: 붙어 온 '@gmail.com'은 떼고, '@kookmin.ac.kr' `email_kookmin`, 빈 값 `email_empty`, '@'·빈칸 `email_has_at`, 쓸 수 없는 글자 `email_invalid`.
+  - `normalize_email`: 소문자로 바꾸고 '+'부터 끝까지 지운 뒤 점을 지운다. 'Konnect.Sample01+abc'와 'konnectsample01'이 같은 주소다(10절). 인증번호는 적은 주소로 보내므로 적은 주소도 함께 돌려준다(DIFF-031).
+  - `email_key = HMAC-SHA256(AUTH_SECRET, 정리한 주소)`, `email_hash = HMAC-SHA256(EMAIL_HASH_KEY, 정리한 주소)`. 키 검사는 이 두 함수를 부를 때 하고, 키가 비어 있으면 오류를 낸다. `normalize_email`은 키 없이 돈다. 운영 명령은 `AUTH_SECRET` 없이 돌기 때문이다(4-1절, 5-1절).
+  - `.env.example`에 `AUTH_SECRET`, `EMAIL_HASH_KEY`(가짜 값). `EMAIL_HASH_KEY`는 바꾸지 않는다는 설명을 단다(4-1절).
+- 파일: `konnect/account/__init__.py`, `konnect/account/email.py`, `tests/test_account_email.py`, `.env.example`, `docs/repo-structure.md`(`account/` 폴더)
+- 보안: 비밀값, 개인정보
+- 먼저 끝나야 할 것: 없음
+
+### [ ] S7. 인증번호 규칙 (4-2)
+
+`account/codes.py`: 번호 만들기, 확인, 다시 받기 간격, 잠금, 지난 기록 지우기. 메일은 S8, API는 S11이다.
+
+- 완료 기준(시험, 가짜 시계):
+  - 번호는 6자리 무작위 숫자(`secrets`)다. `login_codes`에는 `HMAC-SHA256(AUTH_SECRET, email_key + 번호)`만 있고 번호와 이메일은 없다. 비교는 `hmac.compare_digest`다(10절 'DB에는 해시만').
+  - 10분이 지났거나 받은 번호가 없으면 `code_expired`. 다시 받으면 앞 번호는 맞지 않는다(DIFF-213).
+  - 맞으면 그 줄을 지운다(10절).
+  - 앞 메일에서 60초 안에 다시 받으면 `too_soon`과 `resend_at`(10절).
+  - 틀리면 `code_mismatch`와 `wrong_count`(1~4). 다시 받아도 이어서 센다. 5번째로 틀리면 `locked`와 `until`(10분 뒤)이고, 잠긴 동안 받기·확인이 모두 `locked`다. 10분 뒤에는 0부터 센다. 'a.b'와 'ab+x'를 같은 이메일로 센다(10절).
+  - 지우기 함수(4-2절 '지우는 때', INT-041, INT-042): 틀린 기록이 없는 줄은 번호의 유효 시간이 지나면 줄째 지운다. 틀린 기록이 있는 줄은 유효 시간이 지나면 `code_hash`만 비운다. 마지막으로 틀린 때부터 30분이 지나면 틀린 횟수와 잠금을 지우고, 아직 유효한 번호가 없으면 줄째 지운다(그사이 다시 받은 번호를 지우지 않게). 인증 요청(S11)과 `GET /api/me`(S10)가 처리 전에 부른다(12절 질문 3). 시험: 틀리지 않고 10분이 지난 줄은 지우기 뒤 없다. 틀린 줄은 30분 뒤 없다.
+- 파일: `konnect/account/codes.py`, `tests/test_account_codes.py`
+- 보안: 로그인·인증
+- 먼저 끝나야 할 것: S5, S6
+
+### [ ] S8. 인증번호 메일과 사본 지우기 (4-2)
+
+`account/mail.py`. Gmail SMTP·IMAP의 동작(STARTTLS, 특수 용도 표시 `\Sent`·`\Trash`, 휴지통에서 지우기)은 공식 문서로 확인한다(`source-driven-development`).
+
+- 완료 기준(시험, 가짜 SMTP·IMAP):
+  - ① 보내기: 팀 Gmail SMTP(`smtplib`, STARTTLS, 587)로 적은 주소에 보낸다. 제목과 본문은 4-2절 문구 그대로다. 보내지 못하면 오류를 내고 S11이 502 `mail_failed`로 바꾼다.
+  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). `COOKIE_SECURE`가 켜진 곳(서버. Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게). `COOKIE_SECURE`는 S9의 설정이고, 이 작업이 먼저면 여기서 `.env.example`에 더한다.
+  - ① 팀 알림 메일 함수: 제목과 본문을 받아 팀 Gmail이 `TEAM_GMAIL`로 한 통 보낸다. 사본 지우기 실패(②), 운영 일 실패(S30), 파기 요청(S33)이 쓴다.
+  - ① `.env.example`에 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`.
+  - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
+  - ② `mail_cleanup` 표시: 지우기 전에 적고 성공하면 지운다. 0통을 찾았으면 성공으로 보지 않는다. 표시가 남아 있으면 다음에 오는 API 요청 때 다시 해 본다(10분에 한 번까지). 다시 해 보기는 이용자 요청의 거래와 따로 확정한다(AI가 정함: 요청이 되돌려져도 표시와 시도 시각이 남게). 처음 실패했을 때 팀 Gmail로 "[Konnect] 인증번호 메일 사본 지우기 실패"를 한 번 보낸다. 보낸 지 1일이 지나도 0통이면 표시를 지우고 서버 기록에 남긴다.
+  - ② 시험(10절): IMAP 지우기가 실패하면 표시가 남고 알림 메일이 한 번 가며, 다음 요청 때 다시 지운다.
+- 파일: `konnect/account/mail.py`, `tests/test_account_mail.py`, `.env.example`, ②는 요청마다 부르는 곳(`api/main.py`)
+- 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
+- 먼저 끝나야 할 것: ① 없음, ② S1, S5
+
+### [ ] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
+
+가입 중 상태는 DB가 아니라 서명한 쿠키이고, 로그인 연장은 쿠키로만 한다. 로그인 상태 함수를 둘 파일은 9절 목록에 없어 이 작업이 정한다.
+
+- 완료 기준(시험, 가짜 시계):
+  - 가입 중 쿠키 `konnect_signup`: `{email, sent_to, role, exp}`를 `AUTH_SECRET`으로 서명한다(표준 라이브러리 `hmac`·`base64`·`json`). HttpOnly, SameSite=Lax, 30분. Secure도 `COOKIE_SECURE`를 따른다(AI가 정함: 4-3절은 적지 않았지만 로그인 쿠키와 같게). 서명이 틀리거나 `exp`가 지났으면 401 `no_signup`. 30분 지난 쿠키와 서명을 바꾼 쿠키는 401이다(10절).
+  - 로그인: 무작위 토큰(32바이트)과 만료(지금 + 90일)를 서명해 `konnect_session`에 넣는다. DB `sessions`에는 토큰의 SHA256, 사람 번호, 최대 만료(로그인 + 1년)만 두고 고쳐 쓰지 않는다. HttpOnly, SameSite=Lax, Secure는 `COOKIE_SECURE`. Path는 주소 앞부분이다(Vercel `/`, 교수님 서버 `/konnect`. 어느 설정에서 읽을지는 base를 따른다).
+  - 로그인이 필요한 API의 의존성 하나: 서명, DB 줄, 쿠키 만료, 최대 만료를 모두 본다. 하나라도 어긋나면 401 `not_logged_in`. 통과하면 만료를 '지금 + 90일'(최대 만료를 넘지 않게)로 바꾼 쿠키를 다시 보낸다.
+  - 시험(10절): 로그인된 요청이 오면 쿠키 만료가 90일 뒤로 늘고 `sessions` 줄은 그대로다. 90일 동안 요청이 없거나 로그인한 지 1년이 지나면 401. 서명을 바꾼 쿠키는 401.
+  - 시험: 앱의 `/api` 경로 가운데 4-4절의 로그인 없는 목록(`/api/health`, `/api/auth/code`, `/api/auth/verify`, `/api/auth/logout`, `/api/signup`, `/api/alumni-files/*`) 밖은 모두 이 의존성을 쓴다. 경로가 늘어도 같은 시험이 지킨다.
+  - `.env.example`에 `COOKIE_SECURE`.
+- 파일: `konnect/account/signup.py`, 로그인 상태 파일(이 작업이 정함), `tests/test_account_signup.py`, `tests/test_account_session.py`, `.env.example`
+- 보안: 로그인·인증, 비밀값
+- 먼저 끝나야 할 것: S1, S5
+
+### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
+
+내 정보를 응답 모양으로 만드는 함수 하나를 가입(S12), `PATCH`(S14), 온보딩(S15), 동의(S16)가 같이 쓴다.
+
+- 완료 기준(시험):
+  - `GET /api/me`가 6-5절 모양(재학생·졸업생)을 돌려준다. `student`·`alumni`는 신분에 맞는 하나만 객체다. 동의하지 않았거나 빈 칸은 `null`(`langs`는 `{}`, 목록은 `[]`)이고, `career`는 비었거나 동의하지 않았으면 `null`이다. 졸업생의 `notify_deadline`은 `null`.
+  - `student.grade` = min(4, 이수 학기 ÷ 2의 몫 + 1). 0·1학기 1학년, 2·3학기 2학년, 4·5학기 3학년, 6학기 이상 4학년(4-6절, 10절).
+  - `consents`는 `kind`마다 `consents`의 마지막 줄이다(재학생 `{opt_info}`, 졸업생 `{opt_career, alumni_share}`).
+  - `features`는 2026-11-06 0시(한국 시간)부터 `photo`·`delete_reviews` 둘 다 참이다.
+  - 처리 전에 지난 인증 기록을 지운다(S7).
+  - `account.profile.public_profile(user_ids)`: 다른 사람에게 보이는 값만 준다(`id`, `name`, `role`, `department`, `adm_year`. `photo_url`과 `career_line`은 2026-11-06부터 값을 넣고, `career_line`에는 연차·이전 경력을 넣지 않는다)(8절). community가 쓴다. 시험(10절 '보이는 범위'): 성적·소득분위·장학금·관심 정보가 없다.
+  - `GET /api/departments`: 6-11절 모양. 목록은 `core/departments.py` 한 곳이고 처음 값은 시안 목록(시안 konnect_ui.html:1302-1319)이다. programs(S18)·collect도 같은 목록을 쓴다.
+- 파일: `konnect/account/profile.py`, `konnect/api/routers/me.py`, `konnect/core/departments.py`, `tests/test_api_me.py`, `docs/repo-structure.md`(`routers/` 목록, `core/departments.py`)
+- 보안: 개인정보(응답에 다른 사람의 값이나 동의하지 않은 칸이 섞이지 않게)
+- 먼저 끝나야 할 것: S7, S9
+- `core/departments.py`는 이 작업과 S18 가운데 먼저 하는 쪽이 만든다.
+
+### [ ] S11. 인증번호 받기·확인 API (6-2, 6-3, 2-2, 4-9)
+
+- 완료 기준(시험, 가짜 메일):
+  - `POST /api/auth/code`: S6 검사 → 가입 막기 → S7 → S8로 보내고 6-2절 응답(`sent_to`, `expires_at`, `resend_at`). 가입 중 쿠키를 지운다. 오류는 6-2절 표 그대로다.
+  - 가입 막기(2-2절): `SIGNUP_OPEN_AT` 전에는 `SIGNUP_TEST_EMAILS`(정리한 주소로 비교) 밖의 이메일에 403 `signup_closed`와 `open_at`. 받기와 확인 둘 다다. 시험: 명단 밖은 403, 안은 200(10절). `.env.example`은 `SIGNUP_OPEN_AT=2000-01-01T00:00:00+09:00`, `SIGNUP_TEST_EMAILS=`(2-2절).
+  - `POST /api/auth/verify`: 맞으면 가입한 이메일은 세션 쿠키와 `{"result": "member", "role", "onboarded"}`, 처음이면 가입 중 쿠키와 `{"result": "new"}`. 오류는 6-3절 표 그대로다.
+  - 해지 기록(4-9절): 번호가 맞은 뒤 `termination_records`에 같은 `email_hash`가 있고 6개월이 지나지 않았으면 403 `terminated`와 `until`(해지된 날 + 6개월 − 1일). 6개월 지난 해지 기록은 인증 요청 때 먼저 지운다.
+  - `/api/auth/*`는 처리 전에 지난 인증 기록을 지운다(S7).
+  - 시험(10절): 인증에 성공해도 `users` 줄이 없다. 가입한 이메일은 `member`, 약관만 마친 계정은 `onboarded: false`. 해지 기록이 있으면 인증 직후 403과 `until`이고 6개월이 지나면 `new`다.
+  - 시험(API로): 다시 받기를 섞어 5번 틀린 뒤 받기·확인이 모두 429 `locked`다. 4xx 응답에서도 틀린 횟수가 확정되는지 함께 지킨다(S1).
+- 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
+- 보안: 로그인·인증, 개인정보
+- 먼저 끝나야 할 것: S7, S8 ①, S9
+
+### [ ] S12. 가입 중 API (6-4, 4-3)
+
+약관 동의를 마칠 때까지 계정을 만들지 않는다(4-3절, 2-1절).
+
+- 완료 기준(시험):
+  - `GET /api/signup`: `sent_to`(적은 주소), `role`(안 골랐으면 `null`), `department`(11/6까지 '경영정보학부'), `expires_at`. 정리한 주소는 주지 않는다.
+  - `PUT /api/signup {"role"}`: 쿠키를 다시 서명하지만 `exp`는 처음 값 그대로다. 둘이 아닌 값은 `bad_role`.
+  - `POST /api/signup`: 6-4절 오류(`role_missing`, `required_missing`, `bad_consent`, 학과가 없는데 `alumni_share`면 409 `no_department`). 계정을 만들 때 학과 '경영정보학부', 내국인, 마감 알림 켬, 약관 판 '2026-10-26'(4-3절). [선택] 동의를 `consents`에 한 줄씩 쌓고, `alumni_share` 줄에는 그때의 받는 학과 이름을 적는다(4-5절). 동의 기록을 쓰는 함수 하나를 이 작업, S16, S32가 같이 쓴다. 세션 쿠키를 붙이고 가입 중 쿠키를 지운 뒤 201과 `GET /api/me` 모양.
+  - 같은 이메일의 계정이 이미 있으면(두 번 누름) 새로 만들지 않고 그 계정으로 로그인시킨다(4-3절).
+  - 시험(10절): `POST /api/signup` 뒤에 `users` 줄이 생긴다. 30분 지난 쿠키와 서명을 바꾼 쿠키는 401 `no_signup`.
+- 파일: `konnect/api/routers/auth.py`, `konnect/account/signup.py`, `tests/test_api_auth.py`
+- 보안: 로그인·인증, 개인정보
+- 먼저 끝나야 할 것: S10, S11
+
+### [ ] S13. 값 검사 (4-5, 4-6, 6-6, 6-7)
+
+`account/profile.py`의 `validate_patch` 하나를 `PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가 같이 쓴다(DEC-512). DB를 읽지 않고 저장된 내 정보와 보낸 칸을 넘겨받는다.
+
+- 완료 기준(시험, '올해'는 한국 시간):
+  - ① 재학생 칸: 4-6절 표와 6-7절 칸 목록의 범위(이름, 학과(학과 목록의 이름 하나), 신분 `is_intl`(참거짓), 학사 상태, `grad_plan`, 이수 학기, 입학년도, 평균 학점, 직전 학기 이수학점, 어학 시험별 범위, TOPIK, 소득분위, 기존 수혜 장학금, 신분별 관심 분야 키, 참여 목적, `notify_deadline`(참거짓)). 범위 밖과 필수를 비운 것은 FastAPI 기본 422 모양이다. 학과 목록에 없는 학과는 422다.
+  - ① 동의: `opt_info`에 동의하지 않은 사람이 그 칸에 값을 보내면 403 `consent_required`와 `consent`. 빈 값(`null`, `[]`, `{}`)은 받는다(6-6절).
+  - ① 신분에 없는 칸은 403 `not_allowed`와 `field`.
+  - ① 학사 상태가 졸업예정이 아니면 `grad_plan`을 비운다. 신분을 바꾸면 새 신분에 없는 관심 분야(`intl`·`kor`)를 지우고 어학·TOPIK 값은 그대로 둔다(4-6절, 3-10절).
+  - ② 졸업생 칸: 입학년도 1980~작년, 졸업 연도 입학년도+1~올해, 졸업 달 2·8, 경력 값(4-6절 '경력 값': `industry`·`jobs`는 '재직 중'·'창업 또는 프리랜서'일 때만, 직무 0~2개, '기타'면 `_etc` 1~30자). 졸업생의 `department`는 403 `not_allowed`.
+  - ② 동의: 경력은 `opt_career`, `years`·`prev`는 `alumni_share`에도 동의했을 때만 받는다. 아니면 403 `consent_required`(4-5절).
+  - 시험(10절): 학점 4.6, 이수 학기 9, 소득분위 11, 졸업생 입학년도 올해는 422. 졸업생 `department` 변경은 403. 신분을 유학생으로 바꾸면 관심 분야의 `intl`이 빠진다. `opt_info` 없이 `gpa`는 403. `alumni_share` 없이 `career.years`는 403. 학과 목록에 없는 학과는 422.
+- 파일: `konnect/account/profile.py`, `tests/test_account_profile.py`
+- 보안: 외부 입력
+- 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
+
+### [ ] S14. 내 정보 바꾸기 (6-7, 3-8 '알림 묶음')
+
+- 완료 기준(시험):
+  - `PATCH /api/me`: 보낸 칸만 S13으로 검사해 저장하고 `GET /api/me` 모양을 돌려준다. 선택 칸은 `null`(목록은 `[]`, `langs`는 `{}`)로 비운다. 오류는 6-7절 표 그대로다.
+  - 보내지 않은 칸은 그대로다. 마감 알림(`notify_deadline`)을 켜고 끈다. 이수 학기를 바꾸면 응답의 `grade`도 바뀐다.
+- 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
+- 보안: 개인정보, 외부 입력
+- 먼저 끝나야 할 것: S10, S13
+
+### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
+
+- 완료 기준(시험):
+  - `POST /api/me/onboarding` 재학생: 필수(`name`, `academic_status`, `semester_now` 1~8, `adm_year`, 졸업예정이면 `grad_plan`). `semesters_done` = `semester_now` − 1(PLAN-528).
+  - 졸업생: 필수(`name`, `adm_year`, `grad_year`), 졸업 달은 묻지 않고 2로 둔다(3-6절). `career`는 S13의 동의 규칙대로다.
+  - S13으로 검사하고 온보딩 마친 시각을 적은 뒤 `GET /api/me` 모양. 이미 마쳤으면 409 `already_onboarded`.
+  - `referrer_id`: 가입한 졸업생이 아니면 400 `bad_referrer`. 저장은 community의 함수다(8절). 그 함수가 생기기 전에는 `null`이 아닌 값을 400 `bad_referrer`로 거절한다(AI가 정함: 받은 값을 조용히 버리지 않으려고. front F34도 그때까지 `null`을 보낸다).
+  - 시험: 재학생·졸업생 온보딩 뒤 `onboarded: true`, 두 번째는 409.
+- 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
+- 보안: 개인정보, 외부 입력
+- 먼저 끝나야 할 것: S10, S13
+
+### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
+
+- 완료 기준(시험):
+  - `PUT /api/me/consents/{kind} {"agreed"}`: 신분에 없는 `kind`는 404 `bad_kind`, 학과가 없는 졸업생의 `alumni_share` 동의는 409 `no_department`. S12의 동의 기록 함수로 `consents`에 한 줄씩 쌓고, 동문 정보 줄에는 그때의 받는 학과 이름을 적는다. 응답은 `GET /api/me` 모양.
+  - 거두면 그 값을 바로 지운다: `opt_info`는 평균 학점·직전 학기 이수학점·어학·TOPIK·소득분위·기존 수혜 장학금, `opt_career`는 경력 전부, `alumni_share`는 연차·이전 경력(4-5절).
+  - `alumni_share`는 답이 어느 쪽이든 `alumni_share_reask`를 끈다.
+  - 시험(10절): `opt_info`를 거두면 6칸이 지워진다. `alumni_share`를 거두면 연차·이전 경력이 지워진다.
+  - 동문 정보를 이미 준 학과가 있을 때 파기 요청 목록에 올리는 것은 S33이 더한다. 동문 정보는 이사 뒤에만 주므로 그 전에는 생기지 않는다(DIFF-203).
+- 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
+- 보안: 개인정보
+- 먼저 끝나야 할 것: S10, S12(동의 기록 함수)
+
+### [ ] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
+
+계정을 지우는 함수 `account/delete.py`의 `delete_user(conn, user_id, reason, delete_reviews)` 하나를 탈퇴, 처음부터, 운영 일(S30, S32)이 같이 쓴다(4-8절).
+
+- 완료 기준(시험):
+  - `delete_user`: 한 거래 안에서 다른 모듈의 `forget_user`를 부르고, `consents`·세션·`users` 줄을 지운다(4-8절 3·4단계). 부를 `forget_user` 목록은 한 곳에 두고 각 모듈 작업이 자기 함수를 더한다(programs는 S22). 인자는 모듈마다 다르다(account 8절: programs `(conn, user_id)`, community `(conn, user_id, delete_reviews, hold_id)`). 해지 판정(1단계)은 S31, 파기 요청 목록(2단계)은 S33, 사진 파일은 S36이 더한다.
+  - `POST /api/auth/logout`: 세션이 없어도 204. 세션 줄과 쿠키를 지운다. `push_endpoint`는 받기만 하고, 구독 지우기는 notify 작업이 붙인다.
+  - `POST /api/me/withdraw {"delete_reviews"}` → 204, 쿠키를 지운다. 2026-11-06 전에 `true`면 403 `not_yet`.
+  - `POST /api/me/restart` → 온보딩 전에만 `delete_user(reason='처음부터', delete_reviews=False)`로 지우고 세션 쿠키를 지운 뒤 204. 마쳤으면 409 `already_onboarded`이고 지우지 않는다.
+  - 시험(10절): 온보딩 전 계정에 `restart`를 보내면 `users` 줄과 세션이 지워지고 같은 이메일로 처음부터 다시 가입된다. 온보딩을 마친 계정이면 409이고 지워지지 않는다. 탈퇴하면 `users`·`consents`·세션이 지워지고 각 모듈의 `forget_user`가 불린다(가짜 모듈로 시험). 탈퇴한 이메일은 바로 다시 가입된다(4-8절).
+- 파일: `konnect/account/delete.py`, `konnect/api/routers/auth.py`, `konnect/api/routers/me.py`, `tests/test_account_delete.py`
+- 보안: 로그인·인증, 개인정보 지우기
+- 먼저 끝나야 할 것: S10, S12
+
+### 시험 발송 (10/23, 개발 담당)
+
+account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
+
+- Vercel 환경변수의 `SIGNUP_OPEN_AT`은 `2026-10-26T00:00:00+09:00`, `SIGNUP_TEST_EMAILS`는 팀원 Gmail이다(2-2절). 시험 명단은 저장소에 넣지 않는다.
+- 시험 명단의 팀원 Gmail로 인증번호를 받는다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일 사본이 남지 않는지 본다(DEC-992). 남으면 S8 ②를 고친다.
+- 결과는 S17까지의 마지막 PR이나 따로 남긴 메모에 적는다.
+
+## programs 줄
+
+### [ ] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
+
+`backend/konnect/programs/judge.py`. DB를 읽지 않는 함수다. 공지의 조건(`{"type", "text", "value"}`)과 국적, 내 정보(account 6-5절 칸)를 받아 `pass`·`fail`·`missing`·`unknown`을 정한다.
+
+- 완료 기준(시험, 10절):
+  - 4-3절 표의 종류마다 충족·미충족이 나온다. 내 정보를 쓰는 종류는 그 칸이 비었을 때 `missing`, `value`가 "모름"이거나 표의 모양이 아니면 `unknown`. `gpa`(`scope: last`)·`history`·`unresolved`·`course`는 늘 `unknown`, `none`은 늘 `pass`.
+  - 자동 유학생 여부: 유학생만 공지는 내국인에게, 내국인만 공지는 유학생에게 `fail`. 국적 "모름"은 `unknown`.
+  - 유학생에게 `gpa`(`min` 3.0 이상)와 `lang`은 `unknown`이고 학점 2.5 이상은 평균 학점으로 판정한다. 내국인의 `topik`은 `unknown`.
+  - 어학: `{"TOEIC": "850"}`이 기준 700을 충족, `{"IELTS": "6.5"}`가 6.5를 충족하고 7.0을 미충족, OPIc IM1이 IM2를 미충족. 읽지 못하는 점수 글자는 가지지 않은 것으로 본다. 요구 시험 가운데 가진 것이 하나도 없으면 `unknown`, 어학 성적이 `{}`면 `missing`.
+  - TOPIK `0`과 `null`은 모두 `missing`(12절 질문 1). 소득분위 `null`은 `missing`.
+  - 졸업예정은 `allowed`에 재학만 있어도 충족, 휴학은 미충족이다.
+  - `major`의 `majors`에 학과 목록(`core/departments.py`) 밖 이름이 하나라도 있으면 `unknown`.
+  - 학년은 account의 `student.grade`를 쓰고 따로 계산하지 않는다.
+- 파일: `konnect/programs/__init__.py`, `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
+- 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
+
+### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
+
+- 완료 기준(시험, 10절):
+  - 미충족이 하나라도 있으면 `no`, 아니고 정보 없음이 있으면 `need_info`, 아니고 확인 필요가 있으면 `check`, 모두 충족이면 `ok`(PLAN-302).
+  - 빈 조건 목록: `conds`가 `[]`이거나 `facts`가 없으면 확인 필요 조건 '지원 자격 확인 필요'를 더해 `check`다(DIFF-253). `[none]`이고 국적 `"any"`면 `ok`.
+  - 원문 확인 필요(`needs_original`): 정보 위치가 '이미지만'·'첨부만'이고 처리 상태가 '받음'이면서 뽑은 글자가 있는 파일이 하나도 없으면 참이고, 확인 필요 조건 '원문 확인 필요'를 더한다(`unresolved`가 있어도 더한다). 받은 파일에 뽑은 글자가 있으면 거짓. 정보 위치가 '링크만'·'원문 확인 필요'면 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
+  - 동의 규칙(DIFF-259): `consents.opt_info`가 거짓이면 그 칸들을 값과 관계없이 빈 값으로 본다. 그 칸을 실제로 쓰는 조건(`gpa`의 `scope: cumulative`, `credits`, `lang`, `topik`, `income`)이 하나라도 있으면 다른 조건이 미충족이어도 `need_info`이고 이유 줄이 없다. `history`나 `gpa`(`scope: last`)만 있는 프로그램은 이 규칙에 들지 않아 동의와 관계없이 `check`다. 동의했지만 칸이 빈 사람은 다른 조건이 미충족이면 `no`다.
+  - 유학생의 `lang`·학점 3.0 이상 조건과 내국인의 `topik` 조건은 내 칸을 쓰지 않고 늘 확인 필요이므로, 동의 규칙의 '그 칸을 실제로 쓰는 조건'에 넣지 않는다(AI가 정함: 4-3절의 판정 순서와 4-7절 건수의 기준이 같게).
+- 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
+- 먼저 끝나야 할 것: S18
+
+### [ ] S20. 칩 글·이유·질문 문장 (4-3 '칩 설명과 질문 문장')
+
+화면은 받은 글을 그대로 그리므로 문구는 4-3절 그대로다.
+
+- 완료 기준(시험):
+  - 조건마다 `label`·`state`·`tone`·`tip`(4-3절 표의 칩 글자와 '설명'의 예). 칩 순서는 자동 유학생 여부가 맨 앞이고 그다음 collect가 준 순서다. 자동 유학생 여부는 미충족이면 '외국인 유학생 대상'·'내국인 재학생 대상', 유학생이 유학생만 공지를 충족하면 '유학생 지원 가능', 국적 "모름"은 '유학생 지원 여부 확인 필요'이고, 그 밖의 충족은 칩을 두지 않는다.
+  - `reason`은 `no`일 때 첫 미충족 조건의 설명이고 아니면 `null`이다.
+  - `asks`: 정보 없음인 칸마다 4-3절 표의 질문 문장 하나(같은 칸은 한 번). `langs`는 요구 시험 앞 둘을 '이나 '로 잇는다.
+  - 학기가 위 한도를 넘으면 설명이 '{내 값} · {원문 문구} 대상'이다(DIFF-294).
+- 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
+- 먼저 끝나야 할 것: S19
+
+### [ ] S21. 대신 지원과 입력하면 판정되는 건수 (4-6, 4-7)
+
+DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을 넘겨받는다.
+
+- 완료 기준(시험, 10절):
+  - 대신 지원: 이 프로그램이 `no`일 때만 고른다. 같은 카테고리의 `ok` 가운데 마감이 가장 빠른 것, 없으면 조건이 `status`나 `none` 하나뿐인(자동 유학생 여부는 빼고 센다) `ok` 가운데 마감이 가장 빠른 것, 둘 다 없으면 `null`. 마감이 지난 것과 `course` 하나뿐인 것은 고르지 않는다. 마감을 모르는 것은 가장 늦은 것으로 본다(DIFF-261).
+  - 건수 `by_field`: `department`, `adm_year`, `gpa`, `credits`, `langs`, `topik`, `income` 일곱 칸이 0이어도 늘 있다. 미충족 조건이 없으면서 그 칸을 쓰는 조건이 정보 없음인 프로그램만 센다. 미충족은 동의 규칙(S19)을 쓰기 전 상태로 본다. 유학생의 학점 3.0 이상·어학과 내국인의 `topik`은 그 칸을 쓰지 않는 것으로 본다.
+  - `unknown_total`: 다섯 칸(`gpa`, `credits`, `langs`, `topik`, `income`) 가운데 하나라도 정보 없음인 조건이 있는 프로그램 수. 다섯 칸의 `by_field` 가운데 가장 큰 값 이상이다.
+  - 다른 조건으로 이미 지원 불가인 프로그램과 유학생의 학점 3.0 이상은 세지 않는다(DIFF-293).
+- 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
+- 먼저 끝나야 할 것: S19
+
+### [ ] S22. programs 테이블과 지우기 (7절, 4-9)
+
+`saved_programs`, `program_views`, `task_checks`를 7절 칸대로 만든다. `program_id`는 `notices.id`, `user_id`는 `users.id`를 가리킨다.
+
+- 완료 기준(시험):
+  - `programs/query.py`의 `forget_user(conn, user_id)`는 그 사람의 세 테이블 줄을 지우고, `forget_student_plans(conn, user_id)`는 담기·체크만 지우고 조회는 둔다(4-9절).
+  - `delete_user`(S17)가 `programs.forget_user`를 부른다. S17과 이 작업 가운데 나중에 하는 쪽이 잇고 탈퇴 시험에 더한다.
+  - 시험(10절): `forget_user` 뒤 그 사람의 세 테이블 줄이 없고 조회 수가 준다. `forget_student_plans` 뒤 담기·체크는 없고 조회는 남는다.
+  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+- 파일: `konnect/core/tables/programs.py`, `migrations/versions/…`, `konnect/programs/query.py`, `tests/test_programs_query.py`
+- 개발자 확인: `backend/migrations/`
+- 보안: 개인정보 지우기
+- 먼저 끝나야 할 것: S4, S5
+
+### [ ] S23. 보이는 프로그램 읽기 (4-1, 4-2, 5절)
+
+`programs/query.py`. 공지 테이블(S4)에서 프로그램을 읽고 거른다. 목록·상세·plans·pick이 같이 쓴다.
+
+- 완료 기준(시험, 시험 안에서 만든 가짜 공지):
+  - 프로그램은 대표 공지(`id = rep_id`)이고 카테고리가 "화면에서 뺌"이 아닌 것이다. 카테고리를 못 정한 공지는 `null`로 있다. 한국어 이름은 `CATEGORY_KEYS`로 키로 바꾸고('장학' → `sch`), 표에 없는 이름은 빈 값처럼 다룬다(5절, 10절).
+  - 마감 지남(DIFF-290): 시각이 있으면 그 시각이 지금(한국 시간)보다 앞, 없으면 마감일이 오늘보다 앞이다. 시험: 마감이 어제인 것과 오늘 마감 시각이 지난 것은 없고, 시각이 없는 오늘 마감은 있다.
+  - 마감 모름(DIFF-260): 고정공지면 고정이 풀릴 때까지, 아니면 게시일(없으면 `fetched_at`)부터 60일 안에만 있다.
+  - 한국어·문화는 유학생 재학생에게만 있다(PLAN-407, DIFF-291).
+  - 대표가 아닌 공지의 식별자로 물으면 그 공지의 `rep_id`로 대표를 찾는다. 사용자 기록이 가리키는 공지도 같다. 같은 사람의 기록이 한 대표로 겹치면 하나로 센다(4-1절).
+  - `apply_start`는 날짜만, `apply_end`는 `"2026-10-30"`이나 `"2026-10-30T18:00"`으로 바꾼다(6-1절).
+  - 조회 수·담은 인원은 `program_views`·`saved_programs`를 그때그때 센다(7절).
+- 파일: `konnect/programs/query.py`, `tests/test_programs_query.py`
+- 먼저 끝나야 할 것: S4, S22
+
+### [ ] S24. 홈 목록 API (6-2)
+
+- 완료 기준(시험):
+  - `GET /api/programs`(재학생): `profile_ready`(학과·이수 학기·입학년도가 모두 있으면 참)와 `items`(마감이 지나지 않은 보이는 프로그램 전부와 내가 담은 것 전부). 줄마다 S19 판정과 S20 `reason`. 6-2절 칸이 모두 있다.
+  - `closed`가 참인 줄은 `saved`가 참이다. 담지 않은 줄의 `notify`는 `null`.
+  - 이수 학기 0(1학기 차)도 값이 있는 것으로 보아 `profile_ready`가 참이다.
+  - 졸업생은 403 `students_only`(6-1절).
+- 파일: `konnect/api/routers/programs.py`(`/api/me/plans`도 여기), `tests/test_api_programs.py`, `docs/repo-structure.md`(`routers/`의 `notices.py`를 `programs.py`로, 9절)
+- 먼저 끝나야 할 것: S10, S20, S23
+
+### [ ] S25. 상세 API와 조회 기록 (6-3, 4-8)
+
+- 완료 기준(시험, 10절):
+  - `GET /api/programs/{id}`(모두): 재학생은 6-2절 줄의 칸과 `url`, `needs_original`, `summary_table`, `conds`, `asks`, `alt`(S21), `tasks`. 졸업생은 6-3절 졸업생 모양이고 판정·담기·준비할 일 칸이 없다.
+  - 처음 열면 `program_views`에 한 줄을 남긴다. 같은 사람이 두 번 열어도 조회 수는 1 늘고, 졸업생도 센다. 응답의 `views`는 이번 조회를 센 값이다.
+  - 대표가 아닌 식별자면 대표 프로그램을 돌려준다(`id`가 주소와 다르다). 없는 식별자, 화면에서 뺀 공지, 보이지 않는 한국어·문화(내국인 재학생과 졸업생, 4-2절)는 404 `program_not_found`. 시험에 졸업생도 넣는다.
+  - `tasks`: `no`는 collect의 순서, `done`은 담았고 끝냈으면서 저장한 할 일 글자가 지금 글자와 같을 때만 참, `is_deadline`은 마감일과 같은 날이면 참(4-8절).
+  - `{id}`는 정수로 받는다(9절. 경로 시험은 S28·S29).
+- 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
+- 보안: 개인정보(조회 기록, programs 4-9절)
+- 먼저 끝나야 할 것: S21, S24
+
+### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
+
+- 완료 기준(시험, 10절):
+  - `PUT /api/programs/{id}/save {"notify"}`: 담지 않았으면 담고, 담았으면 알림 값만 바꾼다. 마감이 지난 것도 담는다. 응답 `saved`, `notify`, `saved_count`. `DELETE`는 담지 않았어도 같은 모양으로 답하고, 줄을 지우되 `task_checks`는 남긴다.
+  - 같은 사람이 두 번 담아도 담은 인원은 1이다. `PUT {"notify": false}`는 담은 채 알림만 끈다. 해제 뒤 체크가 남는다.
+  - `PUT /api/programs/{id}/tasks/{no} {"done"}`: 응답은 보낸 값. 담지 않았으면 409 `not_saved`, 그 순서의 할 일이 없으면 404 `task_not_found`. 끝낸 표시에 그때의 할 일 글자를 함께 두고, 풀면 줄을 지운다.
+  - 졸업생 403 `students_only`, 없는 프로그램 404 `program_not_found`.
+- 파일: `konnect/programs/query.py`, `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
+- 보안: 개인정보(담기·체크 기록)
+- 먼저 끝나야 할 것: S22, S23
+
+### [ ] S27. 판정 물어보기 (6-6, 4-4)
+
+- 완료 기준(시험, 10절):
+  - `POST /api/programs/{id}/judge`: 보낸 값을 `validate_patch`(S13)로 검사해 저장된 내 정보 위에 얹고 판정한다. 응답 `verdict`, `reason`, `conds`, `asks`, `alt`. DB의 내 정보는 바꾸지 않는다(DEC-512).
+  - 저장하지 않은 값으로 판정이 바뀌고 DB는 그대로다. 범위 밖 422, 동의하지 않은 칸 403 `consent_required`, 바꿀 수 없는 칸 403 `not_allowed`, 없는 프로그램 404.
+  - 졸업생은 값을 검사하기 전에 403 `students_only`(6-1절 표, 10절 '졸업생').
+- 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
+- 보안: 외부 입력
+- 먼저 끝나야 할 것: S13, S25
+
+### [ ] S28. 건수와 달력 API (6-7, 6-8)
+
+- 완료 기준(시험, 10절):
+  - `GET /api/programs/gain`: S21의 건수를 4-2절로 거른 프로그램(마감이 지난 것을 빼고, 한국어·문화는 유학생에게만)으로 센다.
+  - `GET /api/me/plans`: 담은 프로그램 전부(마감이 지난 것 포함)와 그 준비할 일. 시작일이 없으면 `bar_start`가 마감 3일 전, 마감을 모르면 `bar_start`·`bar_end`가 `null`. 할 일 날짜가 마감일과 같으면 `is_deadline`.
+  - `/api/programs/gain`을 `{id}`보다 먼저 등록해 `{id}`로 잡히지 않는다.
+  - 졸업생 403 `students_only`.
+- 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
+- 먼저 끝나야 할 것: S21, S25, S26
+
+### [ ] S29. 활동 고르기 찾기 (6-9)
+
+- 완료 기준(시험, 10절):
+  - `GET /api/programs/pick?q=&category=`(모두): 마감이 지난 것을 포함한 보이는 프로그램(카테고리·한국어·문화 거르기만)에서 `q`가 제목·부서에 그대로 들어 있는 것을 찾는다. `q`의 `%`·`_`도 글자 그대로 찾는다(LIKE를 쓰면 이스케이프한다). `category`는 키이고 아니면 422. 게시일이 늦은 순 50개.
+  - 같은 `series_key`의 대표 공지 가운데 게시일이 가장 늦은 것 하나만, `series_key`가 빈 공지는 각각 하나.
+  - `/api/programs/pick`을 `{id}`보다 먼저 등록해 `{id}`로 잡히지 않는다.
+- 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
+- 보안: 외부 입력(검색어)
+- 먼저 끝나야 할 것: S25
+- `series_key`는 collect가 11/4까지 채운다(programs 2절). 그 전에는 빈 값이라 공지마다 하나다.
+
+## 운영 일, 해지, 동문 정보
+
+S30·S31·S33은 10/23, S32·S34 ①은 이사를 마치기 전(늦어도 11/5), 나머지는 11/5까지다('언제까지').
+
+### [ ] S30. 운영 일 줄과 시험 계정 지우기 (5-1, 2-2)
+
+Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 SQL 편집기에서 `ops_queue`에 한 줄을 넣고, 서비스가 운영 명령과 같은 함수로 처리한다. DB에 직접 접속하는 운영 명령은 쓰지 않는다(5-1절).
+
+- 완료 기준(시험, 10절):
+  - `GET /api/me`와 `/api/auth/*` 요청 때 `ops_queue` 줄을 처리하고 그 줄을 지운다. 실패하면 줄을 남기고 `error`를 적고 팀 Gmail로 알린다(S8 ①의 알림 함수).
+  - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다.
+  - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
+  - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업이 이 시험에 더한다.
+- 10/25 할 일(개발 담당, 2-2절): SQL 편집기에서 줄을 넣고 처리됐는지 본다. `SIGNUP_TEST_EMAILS`를 비운다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.
+- 파일: `konnect/account/ops.py`(운영 일 함수), `konnect/api/routers/me.py`, `konnect/api/routers/auth.py`, `tests/test_account_ops.py`
+- 보안: 개인정보 지우기
+- 먼저 끝나야 할 것: S17
+
+### [ ] S31. 해지 판정 (4-7, 4-9, 4-8 1단계)
+
+`account_warnings`, `termination_notices`, `objection_holds`를 7절 칸대로 만들고, `delete_user`에 해지 판정을 더한다. 이 작업과 S32가 머지되기 전에는 운영팀이 해지를 알리지 않는다(`termination_notices`에 줄을 넣지 않는다). 이 작업 전에 알리면 그 사람이 탈퇴할 때 해지 기록이 남지 않고, S32 전에 알리면 이의 기간이 끝난 다음 날 해지를 실행할 길이 없다(4-9절, 12절 질문 2).
+
+- 완료 기준(시험, 10절):
+  - `delete_user` 1단계: `termination_notices`에 그 사람의 줄이 있으면, 이의 없이 이의 기간(7일) 안에 탈퇴하면 `termination_records`(해지된 날 = 탈퇴한 날, 4-9절), 이의 기간이 지난 뒤 탈퇴하면 해지로 보지 않고(12절 질문 2), 이의를 냈고 결과 전이면 `objection_holds`에 정리한 이메일·사유·알린 일시·탈퇴한 일시를 두고, 그 줄 번호를 각 모듈의 `forget_user`에 `hold_id`로 넘긴다(account 8절). 4단계에서 `account_warnings`·`termination_notices`도 지운다.
+  - 시험: 알림 뒤 이의 기간 안에 이의 없이 탈퇴하면 해지 기록이 생기고 해지된 날이 탈퇴한 날이다. 이의 기간이 지난 뒤 탈퇴하면 해지 기록이 생기지 않는다. 이의 중 탈퇴하면 `objection_holds` 줄이 생긴다.
+  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+- 파일: `konnect/core/tables/account.py`, `migrations/versions/…`, `konnect/account/delete.py`, `tests/test_account_delete.py`
+- 개발자 확인: `backend/migrations/`
+- 보안: 개인정보
+- 먼저 끝나야 할 것: S17
+
+### [ ] S32. Supabase 기간의 운영 일: 해지, 이의 결과, 학과 고치기 (5-1)
+
+`ops_queue`의 `terminate`, `objection-result`, `fix-department`. 운영 명령(S34)이 같은 함수를 부른다.
+
+- 완료 기준(시험):
+  - `terminate`: 알린 지 7일이 지났고 이의가 없거나 이의 검토 결과 해지면 `delete_user(reason='해지')`와 해지 기록. 이의가 없으면 운영팀이 이의 기간이 끝난 다음 날 넣는다(4-9절).
+  - `objection-result`(`terminate`·`cancel`): 5-1절 표대로 탈퇴하지 않은 사람과 이의 중 탈퇴한 사람(`objection_holds`)을 나눠 처리한다.
+  - `fix-department`: 졸업생의 학과를 고치고, 동문 정보 제공 동의를 끄고(S12의 동의 기록 함수로 `consents`에 거둠 줄을 쌓는다), 연차·이전 경력을 지우고, `alumni_share_reask`를 켠다. 그 뒤 `GET /api/me`의 `alumni_share_reask`가 참이다.
+  - `fix-department`는 파기 요청 목록(S33)에 올리지 않는다. 예전 학과에 준 제공 기록이 있으면 그 자리에서 제공 기록의 받는 주소로 파기 요청 메일(제목은 '[Konnect 파기]'로 시작)을 보내고 그 제공 기록을 지운다. 메일을 보내지 못하면 학과도 고치지 않고 멈춘다(5-1절, DEC-236).
+- 파일: `konnect/account/ops.py`, `tests/test_account_ops.py`
+- 보안: 개인정보
+- 먼저 끝나야 할 것: S30, S31, S33
+- 10/18 사용자 정함: 10/26 전으로 당기지 않는다. S34 ①이 이 작업에 기대므로 이사를 마치기 전(늦어도 11/5)까지 한다. 11/6까지 학과를 '경영정보학부'로 미리 채우므로 다른 학과 졸업생이 10/26부터 학과를 고쳐 달라는 메일을 보낼 수 있다(3-3절, DIFF-164). 그 전에 온 요청은 이 작업이 머지된 뒤 처리하고, 팀 Gmail 답장으로 늦어진다고 알린다.
+
+### [ ] S33. 파기 요청 목록 (5-3, 4-8 2단계, 4-10)
+
+`alumni_provisions`, `alumni_provision_batches`, `destruction_requests`, `alumni_files`를 7절 칸대로 만든다. 동문 정보는 이사 뒤에만 준다(DIFF-203).
+
+- 완료 기준(시험, 10절):
+  - `delete_user` 2단계: 그 사람의 동문 정보를 준 학과가 있으면 학과마다 파기 요청 목록에 한 줄(학과, 이름, 학번, 올린 날)을 올리고, 그 사람의 제공 기록은 이 줄만 남긴다. 거래가 끝난 뒤 팀 Gmail로 알림 한 통(제목 "[Konnect 파기] 동문 정보 파기 요청 1건(기한 ○월 ○일)", 기한은 올린 날 + 5일). 같은 사람·같은 학과로 처리 전 줄이 있으면 줄을 더 만들지 않는다.
+  - `alumni_share`를 거둘 때(S16)도 같은 목록에 올린다(DIFF-161).
+  - 시험: `alumni_share`를 거두면 제공 기록이 있을 때 파기 요청 목록에 한 줄과 알림 메일 한 통. 탈퇴하면 제공 기록이 파기 요청 목록 한 줄로 바뀐다.
+  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+- 파일: `konnect/core/tables/account.py`, `migrations/versions/…`, `konnect/account/delete.py`, `konnect/account/ops.py`, `tests/test_account_delete.py`, `tests/test_account_ops.py`
+- 개발자 확인: `backend/migrations/`
+- 보안: 개인정보
+- 먼저 끝나야 할 것: S16, S17
+
+### [ ] S34. 운영 명령 (5-1)
+
+이사(10/28~) 뒤 교수님 서버에서 `backend` 폴더의 `uv run --env-file <자기 운영 파일> python -m konnect.account.ops <명령>`. 운영 파일은 사람마다 따로 둔 env 파일이고 자기 DB 계정(`OPS_DATABASE_URL`)만 든다. `AUTH_SECRET`과 서비스 `.env`는 쓰지 않는다. 사람은 `--email`로 찾고 4-1절대로 정리해 비교한다.
+
+- 언제: ①은 이사를 마치기 전에 머지한다. 이사 뒤에는 `ops_queue`가 아니라 이 명령으로 하므로, 늦으면 해지·이의 결과·학과 고치기를 할 길이 빈다(account 2절 이사 행, 5-1절).
+- 완료 기준(시험, 개발용 DB와 가짜 메일로 명령마다 한 번):
+  - `AUTH_SECRET`과 서비스 `DATABASE_URL` 없이 명령이 돈다.
+  - ① `warn`, `notify-termination`, `record-objection`, `terminate`, `objection-result`, `fix-department`. 해지·이의 결과·학과 고치기는 S32와 같은 함수다.
+  - ② `destruction-list`(줄마다 기한, 함께 기한 지난 동문 파일·6개월 지난 해지 기록·지난 인증 기록 지우기), `destruction-done --id`, `service-end`, `notice-mail --subject --body-file`(한 사람씩 따로 보낸다).
+  - 명령마다 5-1절 표의 '필요한 값'만 읽고, 없으면 그 값을 말하고 멈춘다.
+- 파일: `konnect/account/ops.py`, `tests/test_account_ops.py`
+- 보안: 개인정보, 비밀값
+- 먼저 끝나야 할 것: S32, S33
+
+### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
+
+교수님 서버에서만 한다. 11/6 홈커밍 전에 만든다(DIFF-206, DEC-994).
+
+- 완료 기준(시험, 가짜 7-Zip):
+  - `alumni-export --department --to`: `--to`가 '@kookmin.ac.kr'로 끝나지 않으면 아무것도 하지 않고 거절한다. 한 DB 거래에서 그 학과로 `alumni_share`에 동의한 졸업생의 4-10절 항목을 읽어, CSV를 표준 입력으로 7-Zip에 넘겨 AES 256비트 `.7z`를 `ALUMNI_FILE_DIR`에 만든다. 암호 없는 파일은 디스크에 생기지 않는다. 사람별 제공 기록과 묶음 기록을 받는 주소와 함께 남기고, 한 번 쓰는 링크와 무작위 12자 암호를 화면에 한 번 보인다.
+  - `GET /api/alumni-files/{token}`: 로그인 없이. 200이면 `.7z`를 내려주고(`Content-Disposition: attachment`) 파일과 링크를 지운다. 이미 내려받았거나 7일이 지났으면 404와 "이미 내려받았거나 기한이 지난 링크예요".
+  - 7일 지난 파일은 내려받기 요청 때와 `destruction-list` 때 지운다.
+  - 첫 `alumni-export` 전에 밀린 학과 고치기 요청(S32)을 모두 처리한다. 학과가 잘못 적힌 졸업생의 정보가 다른 학과로 나가지 않게 하려는 것이다(4-10절 '받는 곳은 그 졸업생의 학과 하나', DEC-173). 이 순서를 `README.md`의 운영 순서에 적는다.
+  - `.env.example`에 `ALUMNI_FILE_DIR`, `SEVEN_ZIP`.
+- 파일: `konnect/account/ops.py`, `konnect/api/routers/`(내려받기), `tests/test_account_alumni_files.py`, `.env.example`
+- 보안: 개인정보, 로그인 없는 경로
+- 먼저 끝나야 할 것: S33, S34
+
+### [ ] S36. 프로필 사진 (6-10, 3-8)
+
+2026-11-06 0시에 켜진다(account 2절 11/5).
+
+- 완료 기준(시험):
+  - `PUT /api/me/photo`: 본문은 그림 그대로(multipart를 쓰지 않는다). 파일 앞 바이트로 JPEG·PNG를 확인하고(아니면 400 `bad_image`), 5MB를 넘으면 413 `too_large`. 응답 `{"photo_url": "/api/users/{id}/photo?v=…"}`(주소 앞부분 없이).
+  - `DELETE /api/me/photo` → `{"photo_url": null}`. `GET /api/users/{id}/photo`는 그림, 사진이 없으면 404.
+  - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
+  - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
+  - `.env.example`에 `PHOTO_DIR`.
+- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
+- 보안: 외부 입력(파일), 개인정보
+- 먼저 끝나야 할 것: S17
+
+## 이 목록에 넣지 않은 것
+
+| 것 | 어디서 |
+|---|---|
+| 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
+| 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
+| base의 나머지(교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, 백업, 접속 기록, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다 | base 명세가 머지된 뒤 이 파일에 이어 붙인다 |
+| community·notify의 `forget_user`, programs의 `brief`·`visible_ids`·`verdicts`(programs 8절), 추천인 저장(S15), 로그아웃 때 구독 끊기(S17), '내 리뷰도 모두 지우기'(`delete_reviews`, 2026-11-06) | community·notify 명세를 다시 쓴 뒤. 그 작업이 account·programs와 S15·S17·S30에 붙인다 |
+| 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳) | 2027년 2월 졸업 전(account 3-16절) |
+| 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |
+
+## 위험
+
+- 10/23까지 5일에 바닥과 account 줄, 판정 함수, 테이블, 운영 일·해지·파기 요청 목록이 몰려 있다(PR 25개 남짓). 같은 날까지 채점(P7)과 적재(P9)도 해야 한다. 한 줄로는 어렵다. DB 없이 짤 수 있는 S6, S8 ①, S13, S18~S21은 지금 다른 작업 폴더에서 나란히 한다. 그래도 늦으면 시험 발송에 꼭 필요한 S1~S3, S5~S9, S11을 먼저 마치고 나머지를 10/24 QA 전까지로 미루는 안이 있다. account 2절의 10/23 완료 기준을 바꾸는 일이므로 그때 사용자가 정한다. 미루면 front F42 ①도 하루 밀린다.
+- `collect-process.md` P6~P9와 같은 사람이 한다. S4(공지 테이블, 10/22)가 늦으면 P9 적재와 S23부터가 함께 밀리고, 10/24 QA에 보일 공지가 없다.
+- Vercel의 Python 3.14·`uv.lock` 지원과 FastAPI 입구 모양은 올려 보기 전에는 모른다(S3). 10/21에 막히면 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`의 버린 안을 다시 본다.
+- S31·S32가 머지되기 전에는 해지를 알릴 수 없고 경고만 할 수 있다(S31 머리말). S32는 이사를 마치기 전까지라, 파일럿 첫 주에 해지할 일이 생기면 기다려야 한다.
+- Gmail이 IMAP으로 지운 사본을 전체보관함에 남기는지는 10/23 시험 발송에서야 안다(S8 ②, DEC-992).
+- Vercel의 FastAPI는 요청마다 켜질 수 있어 사본 지우기 재시도(S8 ②)와 운영 일 줄(S30)이 요청 시간에 더해진다. 10/23 시험 발송과 10/24 QA 때 응답이 느리면 알린다.
