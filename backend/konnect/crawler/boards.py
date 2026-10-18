@@ -84,8 +84,21 @@ def rule_category(board, label, title):
     목록에 분류 라벨이 붙는 곳(docs/recon/categories.csv '첫 페이지 분류 라벨': 본교 장학·공모·행사, board-v2 경영대·
     경상대 2개·생활관·공학교육혁신센터·창업, cms SW중심대학사업단. 첫 수집에서 행정학과도)만 그 이름('취업')으로 찾는다.
     그 밖(SW 학사·취업 등)은 분류 탭이 있어도 목록에 라벨이 없어 제목 말머리로만 맞는다.
-    못 찾으면 None이고, 그 글은 P6의 AI가 정한다.
+    라벨이 표에 있으면 말머리는 보지 않는다. 말머리는 첫 말머리가 표에 있을 때만 쓴다(부서 이름 같은 첫 말머리는 다른 부서
+    글이 섞인 표시다). 그 뒤에 이어 붙은 말머리 가운데 표에 있는 것이 다른 카테고리를 가리키면 확실하지 않으므로 정하지
+    않는다(2026-10-17-category-rule-only-when-certain.md).
+    못 찾거나 정하지 않으면 None이고, 그 글은 P6의 AI가 정한다.
     """
     codes = board["category_codes"]
-    head = HEAD.match(title or "")
-    return codes.get("*") or codes.get(label) or (codes.get(head[1].strip()) if head else None)
+    if "*" in codes:
+        return codes["*"]
+    if label in codes:
+        return codes[label]
+    names, title, end = [], title or "", 0
+    while head := HEAD.match(title, end):
+        names.append(head[1].strip())
+        end = head.end()
+    if not names or names[0] not in codes:
+        return None
+    found = {codes[n] for n in names if n in codes}
+    return found.pop() if len(found) == 1 else None
