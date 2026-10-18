@@ -35,7 +35,8 @@ DOWNLOAD = re.compile(rf"mode=download&articleNo=(?P<article>{NUMBER.pattern})&a
 # 받는 첨부 형식. 링크 글자의 확장자로 보고(대소문자 무관), 나머지는 요청하지 않는다(10/18 사용자 정함).
 # 디스크 이름에는 이 소문자 값만 붙인다.
 FILE_TYPES = ("pdf", "hwp", "hwpx", "png", "jpg", "jpeg", "gif", "webp")
-# 받은 뒤 Content-Type이 이것이면 압축 파일로 보고 저장하지 않는다(4-3절, ETL-016). hwpx의 형식 application/hwp+zip은 넣지 않는다.
+# 받은 뒤 Content-Type이 이것이면 압축 파일로 보고 저장하지 않는다(4-3절, ETL-016). hwpx의 application/hwp+zip은 넣지 않고,
+# 링크 글자가 hwpx면 application/zip도 받는다(_fetch).
 ARCHIVES = {
     "application/zip", "application/x-zip", "application/x-zip-compressed", "application/x-7z-compressed",
     "application/vnd.rar", "application/x-rar", "application/x-rar-compressed", "application/gzip", "application/x-gzip",
@@ -103,7 +104,8 @@ def download_images(boards, fetcher, data_dir):
     """boards의 저장된 상세 원본(raw/<key>/<글>/detail.html)에서 이미지 주소를 읽어 받는다(4-3, 5절).
     상세의 첨부(files)도 같은 고리에서 같은 규칙으로 받고(17번) kind: file, name(링크 글자, 표시만)으로 남긴다.
     첨부는 file_ok를 통과하고 그 글의 글번호(articleNo)인 것 가운데 링크 글자의 확장자가 FILE_TYPES인 것만 받아
-    files/file-<attachNo>.<확장자>에 쓴다. 다른 형식과 받은 뒤 Content-Type이 압축(ARCHIVES)인 것은 건너뜀이다.
+    files/file-<attachNo>.<확장자>에 쓴다. 다른 형식, 링크 글자에 명단 낱말(ROSTER)이 든 것, 받은 뒤 Content-Type이
+    압축(ARCHIVES)인 것은 건너뜀이다. 첨부가 아닌 응답(HTML 등)은 실패 횟수만 세고 연달아 실패에는 넣지 않는다.
 
     상세를 다시 요청하지 않는다(2026-10-16-no-crawl-notice.md). image_ok를 통과한 주소만 받아 그 글의 files/image-<n>에
     쓰고(디스크 이름은 주소로 만들지 않는다), 주소마다 결과를 그 글 meta.json의 "files"에 {url, kind, status, ...}로 남긴다.
@@ -142,7 +144,7 @@ def download_images(boards, fetcher, data_dir):
                         f"{board['key']} {path.parent.name}번 글: meta.json의 files 모양이 달라 이미지·첨부를 보지 않았다"
                     )
                     continue
-                roster = any(word in "".join((post["title"] or "").split()) for word in ROSTER)  # '결과 발표'도 잡는다
+                roster = _roster(post["title"])
                 # 첨부(17번)는 이미지 뒤에 같은 규칙으로 본다. 본교·linc/rise 상세의 files는 늘 빈 목록이다.
                 items = [("image", url, None) for url in post["images"]]
                 items += [("file", f["url"], f["name"]) for f in post["files"]]
@@ -170,10 +172,12 @@ def download_images(boards, fetcher, data_dir):
                                 entry = {"status": "실패", "tries": _tries(old), "reason": str(e)}
                             else:
                                 # 연달아 두 번이면 서버가 힘든 것으로 보고 이번 실행은 그만 받는다(collect의 상세와 같다).
-                                if failed:
-                                    halted = True
-                                    result["error"] = "이미지·첨부를 연달아 받지 못해 이번 실행은 그만 받았다(notes)"
-                                failed = True
+                                # 첨부의 HTML 응답(로그인·안내 쪽 등)은 그 첨부의 일이라 넣지 않고 실패 횟수만 센다(10/18 사용자 정함).
+                                if not (kind == "file" and isinstance(e, NotImage)):
+                                    if failed:
+                                        halted = True
+                                        result["error"] = "이미지·첨부를 연달아 받지 못해 이번 실행은 그만 받았다(notes)"
+                                    failed = True
                                 entry = _failure(e, old)
                     if isinstance(entry, str):  # 남기지 않고 센다
                         result[entry] += 1
@@ -215,13 +219,13 @@ def _judge(board, kind, url, name, no, roster, fetcher, halted, down):
     if host != WFILE and not ok:
         # 학교 밖 주소는 남기지 않고 센다. notice_files는 서버 밖 DB(10/27 Supabase)에도 들어간다(P9).
         return {"status": "받지 않는 위치"} if _school(fetcher, url) else "outside"
-    if roster:
+    if roster or (kind == "file" and _roster(name)):  # 첨부는 링크 글자도 본다('선발 명단(학번).pdf', 10/18 사용자 정함)
         return {"status": "건너뜀", "reason": "명단 글"}
     if host == WFILE:
         return {"status": "허가 필요"}  # 4-3절. 거부 수에 넣지 않는다.
     if kind == "file" and _ext(name) is None:
         return {"status": "건너뜀", "reason": "받지 않는 형식"}  # 10/18 사용자 정함. zip 같은 압축 파일도 여기서 걸린다.
-    # 출처는 image_ok를 통과한 뒤에 본다. httpx가 풀지 못하는 주소(글자 포트, 아랍 숫자 호스트)는 위에서 걸러진다.
+    # 출처는 image_ok·file_ok를 통과한 뒤에 본다. httpx가 풀지 못하는 주소(글자 포트, 아랍 숫자 호스트)는 위에서 걸러진다.
     if halted or _origin(url) in down or fetcher.limit - fetcher.count < RESERVE or (
         fetcher.deadline - fetcher.clock() < TIME_RESERVE
     ):
@@ -243,17 +247,20 @@ def _fetch(fetcher, url, folder, name, what):
         raise httpx.HTTPStatusError(f"응답 {r.status_code}: {url}", request=r.request, response=r)
     if r.status_code != 200:  # 지운 이미지 등. 다시 해도 같아 실행마다 요청하지 않게 남긴다.
         return {"status": "건너뜀", "reason": f"응답 {r.status_code}"}
-    kind = r.headers.get("content-type")  # notice_files의 형식(8절)과 OCR(P8)에 쓴다. 본교 포스터 주소에는 확장자가 없다.
-    if (kind or "").partition(";")[0].strip().lower() in ARCHIVES:  # 압축 파일은 받지 않는다(4-3절). 다시 해도 같다.
-        return {"status": "건너뜀", "reason": f"압축 파일({kind})"}
+    # notice_files의 형식(8절)과 OCR(P8)에 쓴다. 본교 포스터 주소에는 확장자가 없다. 형식만 남기고 ; 뒤(name="파일 이름"
+    # 등)는 버린다(17번 리뷰). 빈 값이면 None.
+    ctype = (r.headers.get("content-type") or "").partition(";")[0].strip().lower() or None
+    # 압축 파일은 받지 않는다(4-3절). 다시 해도 같다. hwpx는 원래 zip 묶음이라 zip 형식으로 와도 받는다(17번 리뷰).
+    if ctype in ARCHIVES and not (name.endswith(".hwpx") and ctype == "application/zip"):
+        return {"status": "건너뜀", "reason": f"압축 파일({ctype})"}
     # 오류·점검 쪽 HTML(담당자 이름이 있을 수 있다)을 저장하지 않는다. octet-stream이나 형식 없이 온 HTML도 UTF-8 BOM과 앞
     # 공백을 뗀 첫 바이트(<)로 잡는다. 점검이 끝나면 받을 수 있어 굳히지 않는다. image/*로 좁히는 일은 첫 실행 기록을 본 뒤에 한다.
     head = r.content.removeprefix(b"\xef\xbb\xbf").lstrip()[:1]
-    if not r.content or (kind or "").lower().startswith("text/") or head == b"<":
-        raise NotImage(f"{what}가 아닌 응답({kind}, {len(r.content)}바이트): {url}")
+    if not r.content or (ctype or "").startswith("text/") or head == b"<":
+        raise NotImage(f"{what}가 아닌 응답({ctype}, {len(r.content)}바이트): {url}")
     folder.mkdir(exist_ok=True)
     (folder / name).write_bytes(r.content)
-    entry = {"status": "받음", "file": name, "size": len(r.content), "type": kind}
+    entry = {"status": "받음", "file": name, "size": len(r.content), "type": ctype}
     if r.url != httpx.URL(url):
         entry["final_url"] = str(r.url)
     return entry
@@ -267,6 +274,11 @@ def _new_name(folder, entries):
     while f"image-{n}" in used or (folder / f"image-{n}").exists() or (folder / f"image-{n}.txt").exists():
         n += 1
     return f"image-{n}"
+
+
+def _roster(text):
+    """명단 글 낱말(ROSTER)이 빈칸을 지운 text(제목, 첨부 링크 글자)에 있는가. '결과 발표'도 잡는다."""
+    return any(word in "".join((text or "").split()) for word in ROSTER)
 
 
 def _numbers(url):

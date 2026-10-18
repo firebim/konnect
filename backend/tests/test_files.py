@@ -917,3 +917,89 @@ def test_board_v2_wfile_attachment_is_left_as_needing_permission(tmp_path):
     lines = meta_of(post)["files"]
     assert [(f["kind"], f["status"]) for f in lines] == [("image", "허가 필요"), ("file", "허가 필요")]
     assert lines[1]["name"].endswith("(1).pdf")
+
+
+@pytest.mark.parametrize("name", ["선발 명단(학번).pdf", "최종합격자.hwp", "결과 발표.pdf"])
+def test_roster_named_attachment_is_not_requested(tmp_path, name):
+    # 10/18 사용자 정함: 같은 세 낱말(files.ROSTER)을 빈칸을 지운 첨부 링크 글자에도 본다. 제목이 명단 글이 아니어도 받지 않는다.
+    post = cms_post(tmp_path, 100, (name, DOWN.format(100, 7)), ("안내문.pdf", DOWN.format(100, 8)), title="교내장학생 선발 결과 안내")
+    site = Images()
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [LAW_ROBOTS, DOWN.format(100, 8)]
+    assert result == {**ZERO, "got": 1, "skipped": 1}
+    assert meta_of(post)["files"][0] == {
+        "url": DOWN.format(100, 7), "kind": "file", "name": name, "status": "건너뜀", "reason": "명단 글",
+    }
+
+
+def test_attachment_html_responses_are_not_failures_in_a_row(tmp_path):
+    # 10/18 사용자 정함: 첨부의 HTML 응답(로그인·안내 쪽 등)은 연달아 실패에 넣지 않고 실패 횟수만 센다. 3번째 실행이면 건너뜀.
+    post = cms_post(tmp_path, 100, ("가.pdf", DOWN.format(100, 7)), ("나.pdf", DOWN.format(100, 8)), ("다.pdf", DOWN.format(100, 9)))
+    page = httpx.Response(200, headers={"Content-Type": "text/html"}, content=b"<html></html>")
+    for n in range(1, 4):
+        site = Images({DOWN.format(100, 7): page, DOWN.format(100, 8): page})
+
+        result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+        assert stop is None and result["error"] is None and result["left"] == 0
+        lines = meta_of(post)["files"]
+        if n < 3:
+            assert [(f["status"], f.get("tries")) for f in lines[:2]] == [("실패", n), ("실패", n)]
+            assert "첨부가 아닌 응답" in lines[0]["reason"]
+    assert [f["status"] for f in lines] == ["건너뜀", "건너뜀", "받음"]
+    assert DOWN.format(100, 9) not in site.sent  # 첫 실행에 받았다
+
+
+def test_attachment_server_errors_still_count_as_failures_in_a_row(tmp_path):
+    cms_post(tmp_path, 100, ("가.pdf", DOWN.format(100, 7)), ("나.pdf", DOWN.format(100, 8)), ("다.pdf", DOWN.format(100, 9)))
+    site = Images({DOWN.format(100, 7): 500, DOWN.format(100, 8): 500})
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert result["error"] and result["left"] == 1 and DOWN.format(100, 9) not in site.sent
+
+
+@pytest.mark.parametrize("kind", ["application/zip", "application/hwp+zip"])
+def test_hwpx_sent_as_zip_is_not_an_archive(tmp_path, kind):
+    # hwpx는 원래 zip 묶음이다. 링크 글자가 hwpx면 zip 형식으로 와도 받는다(17번 리뷰).
+    post = cms_post(tmp_path, 100, ("양식.hwpx", DOWN.format(100, 7)))
+    site = Images({DOWN.format(100, 7): httpx.Response(200, headers={"Content-Type": kind}, content=b"PK\x03\x04")})
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and result == {**ZERO, "got": 1}
+    [line] = meta_of(post)["files"]
+    assert (line["status"], line["file"], line["type"]) == ("받음", "file-7.hwpx", kind)
+
+
+def test_content_type_parameters_are_not_kept(tmp_path):
+    # Content-Type의 ; 뒤(name="파일 이름" 등)는 버리고 형식만 meta·실행 기록에 남긴다(17번 리뷰).
+    def page(kind, body):  # 서버는 헤더에 UTF-8 글자를 그대로 보낼 수 있다
+        return httpx.Response(200, headers=[(b"Content-Type", f'{kind}; name="가짜 비밀 이름.pdf"'.encode())], content=body)
+
+    post = cms_post(tmp_path, 100, ("가.pdf", DOWN.format(100, 7)), ("나.pdf", DOWN.format(100, 8)), ("다.pdf", DOWN.format(100, 9)))
+    site = Images({
+        DOWN.format(100, 7): page(" Application/PDF ", b"%PDF"),
+        DOWN.format(100, 8): page("application/zip", b"PK"),
+        DOWN.format(100, 9): page("text/html", b"<html>"),
+    })
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    lines = meta_of(post)["files"]
+    assert [f["status"] for f in lines] == ["받음", "건너뜀", "실패"]
+    assert lines[0]["type"] == "application/pdf" and "application/zip" in lines[1]["reason"]
+    assert "비밀" not in (post / "meta.json").read_text(encoding="utf-8") and "비밀" not in str(result)
+
+
+def test_attachment_blocked_by_query_rule_is_counted_as_robots(tmp_path):
+    # robots.txt의 '?' 없는 쿼리 규칙(`/*attachNo=`)도 지킨다(fetch.py, 10/18 사용자 정함). 잠깐일 수 있어 굳히지 않는다.
+    post = cms_post(tmp_path, 100, ("가.pdf", DOWN.format(100, 7)))
+    site = Images({LAW_ROBOTS: httpx.Response(200, text="User-agent: *\nDisallow: /*attachNo=\n")})
+
+    result, stop = download_images([LAW_BOARD], make_fetcher(tmp_path, site), tmp_path)
+
+    assert stop is None and site.sent == [LAW_ROBOTS] and result == {**ZERO, "robots": 1}
+    assert "files" not in meta_of(post)
