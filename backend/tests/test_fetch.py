@@ -130,6 +130,39 @@ def test_robots_wildcards_block():
     assert sent == ["/robots.txt"]
 
 
+DOWNLOAD_URL = "https://a.example/law/notice.do?mode=download&articleNo=1&attachNo=7"
+
+
+@pytest.mark.parametrize(
+    "rules, blocked",
+    [
+        # Python 3.14 robotparser는 '?' 없는 규칙의 '='를 %3D로 바꿔 쿼리와 맞추지 못한다(17번 리뷰, 10/18 사용자 정함).
+        ("Disallow: /*attachNo=", True),
+        ("Disallow: /*mode=download", True),
+        ("Disallow: /*?mode=download", True),  # '?'가 든 규칙과 접두 규칙은 전처럼 막는다
+        ("Disallow: /law/", True),
+        ("Disallow: /*attachNo=8", False),  # 맞지 않는 규칙은 막지 않는다
+        ("Disallow: /other/", False),
+        # 더 막기만 하고 허용을 넓히지 않는다. 한 번이라도 막히면 막는다.
+        ("Allow: /*attachNo=\nDisallow: /law/", True),
+    ],
+)
+def test_robots_rules_on_query_without_question_mark_also_block(rules, blocked):
+    sent = []
+
+    def handler(request):
+        sent.append(str(request.url))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text=f"User-agent: *\n{rules}\n")
+        return httpx.Response(200, content=b"%PDF")
+
+    f = make_fetcher(handler)
+
+    assert (f.get(DOWNLOAD_URL) is None) == blocked
+    assert (DOWNLOAD_URL in sent) != blocked
+    assert f.refused == ([f"robots.txt로 막힘: {DOWNLOAD_URL}"] if blocked else [])
+
+
 def test_url_with_credentials_is_not_requested():
     sent = []
 

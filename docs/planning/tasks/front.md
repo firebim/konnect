@@ -56,7 +56,7 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
 - 먼저 끝나야 할 것: 없음
 - AGENTS.md를 고치므로 머지 뒤에는 새 대화에서 이어 간다.
 
-### [ ] F45. hooks 규칙 검사 도구 (F1 리뷰, 2026-10-18 사용자 결정)
+### [x] F45. hooks 규칙 검사 도구 (F1 리뷰, 2026-10-18 사용자 결정)
 
 hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell의 30초 점 묻기)이 생기기 전에 React hooks 규칙을 자동으로 검사한다. 빌드(자료형 검사)와 시험은 이 실수를 잘 잡지 못한다.
 
@@ -479,7 +479,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 완료 기준:
   - ① account(10/23): `npm run gen:api`(`openapi-typescript`를 `npm install -D`로 넣음)로 `src/api/types.ts`를 만들고, 손으로 쓴 것과 다른 곳을 고친다. `npm run build`와 `npm test`가 통과한다. `VITE_USE_MOCKS=false`로 개발 PC의 FastAPI에 붙여 들어오기 확인, 로그인·가입·온보딩·마이페이지가 실제 응답으로 그려진다. 온보딩의 N·마이페이지의 n(`GET /api/programs/gain`)과 온보딩 뒤의 홈은 programs API라 ②에서 본다. 그 뒤 Vercel에서 시험 발송(account 2절 10/23)을 한다.
   - ② programs(10/24): 같은 방법으로 자료형을 다시 만들고, 홈·상세·달력과 온보딩의 N·마이페이지의 n이 실제 응답으로 그려진다.
-- 먼저 끝나야 할 것: ①은 서버 작업 목록의 account API, ②는 programs API
+- 먼저 끝나야 할 것: ①은 서버 작업 목록(`server.md`)의 바닥과 account API(S1~S17), ②는 programs API(S18~S28)
 
 ### QA (10/24, 서버와 함께)
 
@@ -501,7 +501,7 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 
 | 것 | 어디서 |
 |---|---|
-| 서버 API, 테이블, 운영 명령, Vercel 설정(`vercel.json`), 교수님 서버의 `public/web.config`(모르는 주소는 `index.html`로, `deploy/iis/web.config`와 함께) | 서버 작업 목록(따로 만든다) |
+| 서버 API, 테이블, 운영 명령, Vercel 설정(`vercel.json`), 교수님 서버의 `public/web.config`(모르는 주소는 `index.html`로, `deploy/iis/web.config`와 함께) | 서버 작업 목록(`server.md`) |
 | Chat·Ranking·경험 나누기 화면, 졸업생 추천인 칸, 상세의 리뷰 한 줄과 참여 경험, 마이페이지의 community 칸. 리뷰 쓰기를 여는 PR에서 '마이페이지 > 내 리뷰'(직접 삭제)도 함께 연다(탈퇴 창 문구가 가리킨다). 온보딩에서 추천인을 넣지 못한 졸업생이 나중에 넣는 길은 community 명세가 정한다 | community 명세를 다시 쓴 뒤 |
 | 알림함과 종. 휴대폰 알림 허락 묻기(마감 알림을 켤 때와 '켜기'는 10/27 시연부터, 별로 담을 때는 11/6부터, `시안과-다른-것.md` 9·15번). 로그아웃 때 그 기기의 구독 끊기(처음 실제 가입 전, 4번). 구독을 만드는 notify 작업이 같은 PR에서 F39의 로그아웃 본문과 F17·F36의 허락 묻기를 함께 고친다 | notify 명세를 다시 쓴 뒤 |
 | PC 사이드 메뉴(폭 1024px 이상), 합친 화면의 자세한 배치, 마이페이지 관심 프로그램 칸, 카카오톡 공유(PLAN-309) | shell 명세를 다시 쓴 뒤 |
