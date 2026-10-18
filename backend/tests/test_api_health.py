@@ -152,7 +152,8 @@ REMOTE = "postgresql+psycopg://konnect:fake-pw-x@db.example.invalid:6543/konnect
     ],
 )
 def test_stops_when_db_is_not_local(bad):
-    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_api_health.py::test_health"]
+    # DB를 쓰지 않는 시험도 멈춘다. engine을 거치지 않고 DB에 붙는 시험(test_db.py 등)이 있다.
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_api_health.py::test_now_is_korea_time"]
     r = subprocess.run(cmd, cwd=BACKEND, env={**os.environ, **bad}, capture_output=True)
     out = r.stdout + r.stderr
     assert r.returncode == 2, out
