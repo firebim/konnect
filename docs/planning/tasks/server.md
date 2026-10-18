@@ -142,7 +142,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보를 담는 테이블
 - 먼저 끝나야 할 것: S2
 
-### [ ] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
+### [x] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
 
 `backend/konnect/account/email.py`. 가입, 이미 가입한 이메일 판정, 인증번호 잠금, 해지 기록이 모두 이 함수로 정리하고 비교한다.
 
@@ -151,7 +151,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `normalize_email`: 소문자로 바꾸고 '+'부터 끝까지 지운 뒤 점을 지운다. 'Konnect.Sample01+abc'와 'konnectsample01'이 같은 주소다(10절). 인증번호는 적은 주소로 보내므로 적은 주소도 함께 돌려준다(DIFF-031).
   - `email_key = HMAC-SHA256(AUTH_SECRET, 정리한 주소)`, `email_hash = HMAC-SHA256(EMAIL_HASH_KEY, 정리한 주소)`. 키 검사는 이 두 함수를 부를 때 하고, 키가 비어 있으면 오류를 낸다. `normalize_email`은 키 없이 돈다. 운영 명령은 `AUTH_SECRET` 없이 돌기 때문이다(4-1절, 5-1절).
   - `.env.example`에 `AUTH_SECRET`, `EMAIL_HASH_KEY`(가짜 값). `EMAIL_HASH_KEY`는 바꾸지 않는다는 설명을 단다(4-1절).
-- 파일: `konnect/account/__init__.py`, `konnect/account/email.py`, `tests/test_account_email.py`, `.env.example`, `docs/repo-structure.md`(`account/` 폴더)
+  - (AI가 정함, 10/18 개발자 확인) 검사는 `normalize_email` 안에서 한다(아이디·주소 전체·정리한 주소를 모두 받고, `EmailError.code`로 낸다). 앞뒤 빈칸은 떼고, '@gmail.com'·'@kookmin.ac.kr'은 대소문자를 가리지 않는다. 대문자는 받아 정리할 때 소문자로 바꾸고 적은 주소는 그대로 둔다. 빈칸은 탭·줄바꿈·전각 빈칸도 `email_has_at`이다. 영문은 ASCII만이고(전각·한글·켈빈 기호, 전각 '＠'는 `email_invalid`), 소문자는 검사 뒤에 바꾼다. '+'가 둘 이상이거나 '+' 앞이 비면, 점이 맨 앞·맨 끝이거나 이어지면(RFC 5321), 아이디가 64자를 넘으면 `email_invalid`다. '@googlemail.com' 같은 다른 도메인은 `email_has_at`이다. `email_key`·`email_hash`는 주소를 다시 정리한다. 키는 `secret(name)`(S7·S9도 쓴다)이 부를 때 읽고, 앞뒤 빈칸을 뗀 뒤 32자보다 짧으면 RuntimeError(문장에는 변수 이름만)다. 정리 규칙과 키 다루기는 10/26 뒤 바꾸지 않는다(해지 기록과 맞지 않는다). 시험의 `email_hash` 고정 값이 지킨다.
+- 파일: `konnect/account/email.py`, `tests/test_account_email.py`, `.env.example`, `docs/repo-structure.md`(`account/` 폴더). 저장소에 `__init__.py`가 없어 만들지 않는다(10/18 개발자 확인)
 - 보안: 비밀값, 개인정보
 - 먼저 끝나야 할 것: 없음
 
@@ -231,6 +232,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S7, S8 ①, S9
+- S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 
 ### [ ] S12. 가입 중 API (6-4, 4-3)
 
