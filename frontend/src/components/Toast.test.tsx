@@ -63,6 +63,19 @@ test('같은 글이 다시 와도 새 토스트로 그린다(화면 읽기가 �
   expect(status().firstElementChild).not.toBe(first)
 })
 
+test('창이 화면에 inert를 걸어도 누를 수 있게 토스트 자리를 body 바로 아래에 그린다', () => {
+  const undo = vi.fn()
+  // 창 부품은 열린 동안 화면(#root)에 inert를 건다. 여기서는 Toaster를 그린 화면이 그 자리다.
+  for (const el of document.body.children) if (el !== status()) el.setAttribute('inert', '')
+  act(() => toast('관심 프로그램에서 뺐어요', { label: '되돌리기', onClick: undo }))
+  expect(status().parentElement).toBe(document.body)
+  const button = screen.getByRole('button', { name: '되돌리기' })
+  // jsdom은 inert를 처리하지 않으므로 inert가 걸린 조상이 없는지 본다.
+  expect(button.closest('[inert]')).toBeNull()
+  fireEvent.click(button)
+  expect(undo).toHaveBeenCalledOnce()
+})
+
 // 토스트를 띄운 버튼(담기)과 토스트 밖의 다른 버튼을 그린다.
 function buttons() {
   render(

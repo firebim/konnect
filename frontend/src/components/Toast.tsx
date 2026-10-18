@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import '../styles/toast.css'
 
 // 토스트(base 7-6절, 시안 konnect_ui.html:3144-3146). 어디서든 toast()로 띄우고, 자리는 App의 <Toaster />다.
@@ -37,7 +38,8 @@ export function toast(text: string, action?: Action) {
 export function Toaster() {
   const t = useSyncExternalStore(subscribe, () => shown)
   // 화면 읽기 프로그램이 바뀐 글을 읽도록 role="status" 자리는 늘 둔다.
-  return (
+  // 창이 열린 동안 #root에 inert가 걸려도 누르고 읽을 수 있게 #root 밖(body 바로 아래)에 그린다.
+  return createPortal(
     <div role="status">
       {t && (
         <div className="toast" key={t.id}>
@@ -59,6 +61,7 @@ export function Toaster() {
           )}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }
