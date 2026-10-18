@@ -97,7 +97,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/components/Toast.tsx`, `src/api/errors.ts`, 시험
 - 먼저 끝나야 할 것: F2, F45
 
-### [ ] F5. 날짜 함수 (base 7절 '날짜', programs 3-5, 4-2)
+### [x] F5. 날짜 함수 (base 7절 '날짜', programs 3-5, 4-2)
 
 날짜를 화면 글로 바꾸는 일은 `src/lib/date.ts` 한 곳에서 한다. '오늘'은 한국 시간이다.
 

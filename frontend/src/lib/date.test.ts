@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { daysLeft, formatDate, formatDateTime, formatRange, normDates, relDay, today } from './date.ts'
+
+// 지금을 한국 시각 2026-10-26(월) 12:00으로 고정한다. 경계를 보는 시험은 그 안에서 다시 정한다.
+// 기기 시간대와 관계없는지는 TZ를 바꿔 이 파일을 다시 돌려 본다(UTC 15:00 전후가 한국 날짜의 경계다).
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('today', () => {
+  test('한국 날짜는 UTC 15:00에 바뀐다', () => {
+    vi.setSystemTime(new Date('2026-10-26T14:59:59Z'))
+    expect(today()).toBe('2026-10-26')
+    vi.setSystemTime(new Date('2026-10-26T15:00:00Z'))
+    expect(today()).toBe('2026-10-27')
+  })
+
+  test('해가 바뀌는 때도 한국 날짜다', () => {
+    vi.setSystemTime(new Date('2026-12-31T15:00:00Z'))
+    expect(today()).toBe('2027-01-01')
+  })
+})
+
+describe('formatDate', () => {
+  test('올해 날짜는 연도 없이', () => {
+    expect(formatDate('2026-10-20')).toBe('10월 20일(화)')
+    expect(formatDate('2026-03-09')).toBe('3월 9일(월)')
+  })
+
+  test('올해가 아니면 연도를 붙인다', () => {
+    expect(formatDate('2025-09-01')).toBe('2025년 9월 1일(월)')
+  })
+
+  test('올해는 한국 날짜의 해다', () => {
+    // 한국은 이미 2027-01-01이다.
+    vi.setSystemTime(new Date('2026-12-31T15:00:00Z'))
+    expect(formatDate('2026-12-31')).toBe('2026년 12월 31일(목)')
+    expect(formatDate('2027-01-01')).toBe('1월 1일(금)')
+  })
+})
+
+describe('formatDateTime', () => {
+  test('마감 시각이 있으면 24시간제 시각을 붙인다', () => {
+    expect(formatDateTime('2026-10-30T18:00')).toBe('10월 30일(금) 18:00')
+  })
+
+  test('시각이 없으면 날짜만', () => {
+    expect(formatDateTime('2026-10-30')).toBe('10월 30일(금)')
+  })
+})
+
+describe('formatRange', () => {
+  test('둘 다 있음', () => {
+    expect(formatRange('2026-10-20', '2026-10-30')).toBe('10월 20일(화) ~ 10월 30일(금)')
+  })
+
+  test('끝에 시각이 있으면 시각까지', () => {
+    expect(formatRange('2026-10-20', '2026-10-30T18:00')).toBe('10월 20일(화) ~ 10월 30일(금) 18:00')
+  })
+
+  test('시작을 모름', () => {
+    expect(formatRange(null, '2026-10-30')).toBe('~ 10월 30일(금)')
+  })
+
+  test('마감을 모름', () => {
+    expect(formatRange('2026-10-20', null)).toBe('10월 20일(화)부터')
+  })
+
+  test('둘 다 모르면 빈 값', () => {
+    expect(formatRange(null, null)).toBe('')
+  })
+})
+
+describe('daysLeft', () => {
+  test('그 날짜에서 오늘을 뺀 날 수', () => {
+    expect(daysLeft('2026-10-29')).toBe(3)
+    expect(daysLeft('2026-10-26')).toBe(0)
+    expect(daysLeft('2026-10-25')).toBe(-1)
+    expect(daysLeft('2026-11-02')).toBe(7)
+  })
+
+  test('마감 시각이 붙어 있어도 날짜로 센다', () => {
+    expect(daysLeft('2026-10-30T18:00')).toBe(4)
+  })
+
+  test('한국 날짜가 바뀌는 경계', () => {
+    // 한국 23:30(UTC 14:30)은 아직 26일이다.
+    vi.setSystemTime(new Date('2026-10-26T14:30:00Z'))
+    expect(daysLeft('2026-10-27')).toBe(1)
+    vi.setSystemTime(new Date('2026-10-26T15:00:00Z'))
+    expect(daysLeft('2026-10-27')).toBe(0)
+  })
+})
+
+describe('relDay', () => {
+  test('오늘·내일·n일 뒤·n일 전', () => {
+    expect(relDay('2026-10-26')).toBe('오늘')
+    expect(relDay('2026-10-27')).toBe('내일')
+    expect(relDay('2026-10-29')).toBe('3일 뒤')
+    expect(relDay('2026-10-25')).toBe('1일 전')
+    expect(relDay('2026-10-21')).toBe('5일 전')
+  })
+})
+
+describe('normDates', () => {
+  test('찾는 네 모양', () => {
+    expect(normDates('2026.3.9')).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9.')).toBe('3월 9일(월)')
+    expect(normDates('2026년 3월 9일')).toBe('3월 9일(월)')
+    expect(normDates('3월 9일')).toBe('3월 9일(월)')
+  })
+
+  test('뒤에 붙은 요일은 함께 바꿔 한 번만 붙는다', () => {
+    expect(normDates('2026.3.9(월)')).toBe('3월 9일(월)')
+    expect(normDates('2026.3.9.(월)')).toBe('3월 9일(월)')
+    expect(normDates('3월 9일 (월)까지')).toBe('3월 9일(월)까지')
+  })
+
+  test('올해가 아니면 연도를 붙이고, 연도가 없으면 올해다', () => {
+    expect(normDates('2025.9.1')).toBe('2025년 9월 1일(월)')
+    expect(normDates('9월 1일')).toBe('9월 1일(화)')
+  })
+
+  test('글 속 여러 날짜를 모두 바꾸고 나머지 글은 그대로', () => {
+    expect(normDates('접수 2026.10.20(화) ~ 2026.10.30(금) 18시까지')).toBe(
+      '접수 10월 20일(화) ~ 10월 30일(금) 18시까지',
+    )
+    expect(normDates('날짜 없는 글')).toBe('날짜 없는 글')
+  })
+
+  test('없는 날짜는 그대로 둔다', () => {
+    expect(normDates('2월 30일')).toBe('2월 30일')
+    expect(normDates('2026.2.30')).toBe('2026.2.30')
+    expect(normDates('13월 1일')).toBe('13월 1일')
+  })
+})
