@@ -2,7 +2,7 @@
 
 - 작성일: 2026-10-18
 - 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). 제목 옆 괄호는 그 명세의 절 번호다. 규칙·문구·값은 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
-- 바닥(F1~F8): account·programs 화면에 꼭 필요한 base·shell 일만 넣었다. 근거는 base 명세 2단계 4~7절, shell 명세 2~6절(둘 다 10/12·10/13 옛 판이고 다시 쓰는 중)과 그 뒤의 결정 기록(`2026-10-13-router-back-and-scroll.md`, `2026-10-15-pilot-on-vercel-supabase.md`)이다. 옛 판의 `/admin`, `/privacy.html`, 카카오 로그인, HOT은 새 원문이 없앴으므로 따르지 않는다. base·shell 명세를 다시 쓰면 바닥 작업을 그 명세에 맞춘다.
+- 바닥(F1~F8, F45): account·programs 화면에 꼭 필요한 base·shell 일만 넣었다. 근거는 base 명세 2단계 4~7절, shell 명세 2~6절(둘 다 10/12·10/13 옛 판이고 다시 쓰는 중)과 그 뒤의 결정 기록(`2026-10-13-router-back-and-scroll.md`, `2026-10-15-pilot-on-vercel-supabase.md`)이다. 옛 판의 `/admin`, `/privacy.html`, 카카오 로그인, HOT은 새 원문이 없앴으므로 따르지 않는다. base·shell 명세를 다시 쓰면 바닥 작업을 그 명세에 맞춘다.
 - 범위: `frontend/`의 화면 코드만. 서버 API·테이블·운영 명령은 서버 작업 목록에 따로 쓴다. community·notify·shell의 나머지 화면은 그 명세를 다시 쓴 뒤 이 파일에 이어 붙인다.
 - 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 가짜 응답 JSON, 약관 본문, 시안에서 옮긴 CSS 같은 데이터는 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
 - 테스트: `frontend` 폴더에서 Vitest(F1에서 넣는다, 결정 기록 `2026-10-18-frontend-vitest.md`). 계산 함수는 그대로 부르고, 화면은 Testing Library로 그려서 누른다. 서버는 부르지 않고 `fetch`를 가짜로 바꾼다. 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다(AGENTS.md '테스트 먼저'). 로컬에서는 고친 파일의 시험만 돌리고(`npx vitest run <시험 파일>`), 전체는 CI가 돈다.
@@ -13,13 +13,13 @@
 
 | 언제까지 | 할 일 | 근거 |
 |---|---|---|
-| 10/21 | F1~F22: 바닥과 programs 홈·상세·달력을 가짜 응답으로 | programs 2절(가짜 응답 화면 상태가 모두 보인다) |
+| 10/21 | F1~F22, F45: 바닥과 programs 홈·상세·달력을 가짜 응답으로 | programs 2절(가짜 응답 화면 상태가 모두 보인다) |
 | 10/23 | F23(검색), F24~F40(account 화면), F42 ①(account를 실제 API로). 서버 작업 목록의 account API와 함께 Vercel에서 시험 발송 | account 2절 |
 | 10/24 | F41, F42 ②(programs를 실제 API로)와 QA(아래 'QA') | account 2절, programs 2절 |
 | 10/26 0시 | 위가 모두 끝나 있다. 실제 가입을 연다 | account 2-1절, programs 2-1절 |
 | 11/5 | F43, F44(2026-11-06에 켜진다) | account 2절 |
 
-- 10/21까지 22개(①·②로 나눈 것을 따로 세면 PR 27개)는 한 줄로 하기 어렵다. 바닥(F1~F8)을 마치면 programs 줄(F9~F23)과 account 줄(F24~F40)을 작업 폴더 둘에서 나란히 한다. 두 줄은 `features/programs/`와 `features/account/`로 폴더가 달라 덜 부딪힌다. 두 줄이 만나는 곳은 F35(F12의 홈 걸러 보기 비우기), F39(F23의 최근 검색어 지우기), F41이다.
+- 10/21까지 23개(①·②로 나눈 것을 따로 세면 PR 28개)는 한 줄로 하기 어렵다. 바닥(F1~F8, F45)을 마치면 programs 줄(F9~F23)과 account 줄(F24~F40)을 작업 폴더 둘에서 나란히 한다. 두 줄은 `features/programs/`와 `features/account/`로 폴더가 달라 덜 부딪힌다. 두 줄이 만나는 곳은 F35(F12의 홈 걸러 보기 비우기), F39(F23의 최근 검색어 지우기), F41이다.
 - 서버 API가 생기기 전에는 가짜 응답으로 만든다. 서버 작업 목록이 같은 날짜를 맞추지 못하면 F42와 QA가 밀린다.
 
 ## 순서
@@ -27,7 +27,7 @@
 ```
 F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공통 오류 ─┬→ F7 주소 표·들어오기 확인 → F8 메뉴·위쪽 줄·뒤로 가기
                 ├→ F5 날짜 함수 → F6 시안 CSS·표시 부품 ─────────┘
-                └→ F3 창(F8 뒤 두 줄이 쓴다)
+                └→ F45 hooks 검사 도구 → F3 창(F8 뒤 두 줄이 쓴다). F4도 F45 뒤다
 바닥이 끝나면 두 줄을 나란히:
   programs 줄: F9 → F10 → F11 → F12 → F13 → F14 → F15 → F16 → F17 → F18 → F19 → F20 → F21 → F22 → F23
   account 줄:  F24 → F25 → F26 → F27 → F28 → F29 → F30 → F31 → F32 → F33 → F34 → F35 → F36 → F37 → F38 → F39 → F40
@@ -35,12 +35,13 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
 서버 API → F42 ① → F42 ② → QA
 ```
 
-- 바닥 안에서 F2·F3·F5는 F1만 기다리므로 나눠 할 수 있다.
+- 바닥 안에서 F2·F5는 F1만, F3는 F1과 F45를 기다리므로 나눠 할 수 있다.
+- F45(hooks 규칙 검사 도구)는 F1 바로 다음에 한다. hook을 쓰는 F3·F4는 F45 뒤다.
 - 줄 안의 순서는 화면을 쌓는 순서다. 계산 함수(F9, F13, F19)는 F5만 기다리므로 앞당겨도 된다.
 
 ## 바닥
 
-### [ ] F1. 프론트 뼈대와 Vitest (base 2단계 4·5절)
+### [x] F1. 프론트 뼈대와 Vitest (base 2단계 4·5절)
 
 `frontend/`에 Vite + React + TypeScript 프로젝트를 만들고 React Router(`react-router`)와 Vitest를 넣는다.
 
@@ -54,6 +55,17 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
 - 파일: `frontend/`(`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig*.json`, `index.html`, `src/main.tsx`, `src/App.tsx`, `src/App.test.tsx`, `README.md`, `.env.example`), `.github/workflows/ci.yml`, `AGENTS.md`, `docs/repo-structure.md`
 - 먼저 끝나야 할 것: 없음
 - AGENTS.md를 고치므로 머지 뒤에는 새 대화에서 이어 간다.
+
+### [ ] F45. hooks 규칙 검사 도구 (F1 리뷰, 2026-10-18 사용자 결정)
+
+hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell의 30초 점 묻기)이 생기기 전에 React hooks 규칙을 자동으로 검사한다. 빌드(자료형 검사)와 시험은 이 실수를 잘 잡지 못한다.
+
+- 완료 기준:
+  - `rules-of-hooks`(hook을 조건·반복 안에서 부르지 않는다)와 `exhaustive-deps`(effect가 쓰는 값을 의존성 목록에 모두 적는다)를 잡는 도구를 `npm install -D`로 넣는다. ESLint(`eslint-plugin-react-hooks`)와 Vite 공식 템플릿이 넣는 oxlint 가운데 두 규칙을 모두 잡는 쪽을 골라 결정 기록을 쓴다.
+  - `npm run lint`가 있고 CI `frontend` 일에서 `npm run build` 앞에 돈다. 두 규칙을 일부러 어긴 코드에서 실패하는 것을 본다.
+  - `frontend/README.md` 명령 표와 `docs/repo-structure.md`의 frontend 구조에 더한다.
+- 파일: `frontend/package.json`, `frontend/package-lock.json`, 검사 도구 설정 파일, `.github/workflows/ci.yml`, `frontend/README.md`, `docs/repo-structure.md`, `docs/decisions/`
+- 먼저 끝나야 할 것: F1
 
 ### [ ] F2. API 호출과 가짜 응답 (base 5·6절, account 6-1, programs 6-1)
 
@@ -75,7 +87,7 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
   - ② 기록: 창을 열면 같은 주소로 기록을 하나 더하고, 브라우저 뒤로(`popstate`)는 창만 닫는다. 바깥·Esc·버튼으로 닫으면 그 기록을 뺀다. 열고 닫아도 주소와 스크롤 위치가 그대로다.
   - ② 창 위에 창을 하나 더 열 수 있고(예: 약관 및 정책 창 → 본문 창), 뒤로는 위 창만 닫는다.
 - 파일: `src/components/Sheet.tsx`, `src/components/ConfirmDialog.tsx`, 시험
-- 먼저 끝나야 할 것: F1
+- 먼저 끝나야 할 것: F1, F45
 
 ### [ ] F4. 토스트와 공통 오류 안내 (base 7절 '토스트', account 3절 첫머리, programs 3-7)
 
@@ -83,7 +95,7 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
   - 한 번에 하나이고 새 것이 앞 것을 바로 바꾼다. 버튼이 없으면 1.8초, '켜기'·'되돌리기' 같은 버튼이 붙으면 '{문구} · {버튼}' 모양으로 4초다. `role="status"`.
   - API 오류를 받는 함수 하나: 서버에 닿지 못함·500대 → "연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요", 422 → "입력한 값을 확인해 주세요", 401 `not_logged_in` → `/login`으로 옮긴다(토스트 없음). `detail.code`가 있으면 500대라도(예: 502 `mail_failed`) 부른 화면이 명세의 표대로 먼저 고르고, 화면이 고르지 않은 것만 위의 공통 안내를 쓴다.
 - 파일: `src/components/Toast.tsx`, `src/api/errors.ts`, 시험
-- 먼저 끝나야 할 것: F2
+- 먼저 끝나야 할 것: F2, F45
 
 ### [ ] F5. 날짜 함수 (base 7절 '날짜', programs 3-5, 4-2)
 
@@ -126,6 +138,7 @@ F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공�
   - ② 창을 열 때(같은 주소로 기록 더하기)는 `loader`를 다시 부르지 않고, '다시 시도'나 저장 뒤 다시 받기(`revalidate()`)로는 부른다. React Router는 `revalidate()` 때도 `shouldRevalidate`를 묻는데 그때도 주소가 같으므로, '주소가 같으면 부르지 않는다'만으로 짜면 다시 받기가 막힌다.
   - ② `loader`를 기다리는 동안 그 자리에 '불러오는 중', 실패하면 그 자리에 '다시 시도'(F6)를 보이는 방법을 정해 F11·F15·F20이 같이 쓴다.
 - 파일: `src/App.tsx`, `src/features/shell/`, 시험
+- 시험은 시작 주소를 골라야 한다. F1의 `App.tsx`는 라우터를 파일을 불러올 때 한 번 만들므로, 주소 표(`routes`)를 따로 내보내고 시험마다 `createMemoryRouter(routes, { initialEntries: [...] })`로 새로 만든다(F1 리뷰).
 - 먼저 끝나야 할 것: F2, F4, F6
 - 스플래시 1초(account 3-1)는 F25가 이 확인 위에 얹는다.
 
@@ -488,7 +501,7 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 
 | 것 | 어디서 |
 |---|---|
-| 서버 API, 테이블, 운영 명령, Vercel 설정(`vercel.json`) | 서버 작업 목록(따로 만든다) |
+| 서버 API, 테이블, 운영 명령, Vercel 설정(`vercel.json`), 교수님 서버의 `public/web.config`(모르는 주소는 `index.html`로, `deploy/iis/web.config`와 함께) | 서버 작업 목록(따로 만든다) |
 | Chat·Ranking·경험 나누기 화면, 졸업생 추천인 칸, 상세의 리뷰 한 줄과 참여 경험, 마이페이지의 community 칸. 리뷰 쓰기를 여는 PR에서 '마이페이지 > 내 리뷰'(직접 삭제)도 함께 연다(탈퇴 창 문구가 가리킨다). 온보딩에서 추천인을 넣지 못한 졸업생이 나중에 넣는 길은 community 명세가 정한다 | community 명세를 다시 쓴 뒤 |
 | 알림함과 종. 휴대폰 알림 허락 묻기(마감 알림을 켤 때와 '켜기'는 10/27 시연부터, 별로 담을 때는 11/6부터, `시안과-다른-것.md` 9·15번). 로그아웃 때 그 기기의 구독 끊기(처음 실제 가입 전, 4번). 구독을 만드는 notify 작업이 같은 PR에서 F39의 로그아웃 본문과 F17·F36의 허락 묻기를 함께 고친다 | notify 명세를 다시 쓴 뒤 |
 | PC 사이드 메뉴(폭 1024px 이상), 합친 화면의 자세한 배치, 마이페이지 관심 프로그램 칸, 카카오톡 공유(PLAN-309) | shell 명세를 다시 쓴 뒤 |
