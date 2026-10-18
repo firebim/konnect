@@ -151,7 +151,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `normalize_email`: 소문자로 바꾸고 '+'부터 끝까지 지운 뒤 점을 지운다. 'Konnect.Sample01+abc'와 'konnectsample01'이 같은 주소다(10절). 인증번호는 적은 주소로 보내므로 적은 주소도 함께 돌려준다(DIFF-031).
   - `email_key = HMAC-SHA256(AUTH_SECRET, 정리한 주소)`, `email_hash = HMAC-SHA256(EMAIL_HASH_KEY, 정리한 주소)`. 키 검사는 이 두 함수를 부를 때 하고, 키가 비어 있으면 오류를 낸다. `normalize_email`은 키 없이 돈다. 운영 명령은 `AUTH_SECRET` 없이 돌기 때문이다(4-1절, 5-1절).
   - `.env.example`에 `AUTH_SECRET`, `EMAIL_HASH_KEY`(가짜 값). `EMAIL_HASH_KEY`는 바꾸지 않는다는 설명을 단다(4-1절).
-  - (AI가 정함, 10/18 개발자 확인) 검사는 `normalize_email` 안에서 한다(아이디·주소 전체·정리한 주소를 모두 받고, `EmailError.code`로 낸다). 앞뒤 빈칸은 떼고, '@gmail.com'·'@kookmin.ac.kr'은 대소문자를 가리지 않는다. 대문자는 받아 정리할 때 소문자로 바꾸고 적은 주소는 그대로 둔다. 빈칸은 탭·줄바꿈·전각 빈칸도 `email_has_at`이다. 영문은 ASCII만이고(전각·한글·켈빈 기호, 전각 '＠'는 `email_invalid`), 소문자는 검사 뒤에 바꾼다. '+'가 둘 이상이거나 '+' 앞이 비면, 점이 맨 앞·맨 끝이거나 이어지면(RFC 5321), 아이디가 64자를 넘으면 `email_invalid`다. '@googlemail.com' 같은 다른 도메인은 `email_has_at`이다. `email_key`·`email_hash`는 주소를 다시 정리한다. 키는 `secret(name)`(S7·S9도 쓴다)이 부를 때 읽고, 앞뒤 빈칸을 뗀 뒤 32자보다 짧으면 RuntimeError(문장에는 변수 이름만)다. 정리 규칙과 키 다루기는 10/26 뒤 바꾸지 않는다(해지 기록과 맞지 않는다). 시험의 `email_hash` 고정 값이 지킨다.
+  - (AI가 정함, 10/18 개발자 확인) 검사는 `normalize_email` 안에서 한다(아이디·주소 전체·정리한 주소를 모두 받고, `EmailError.code`로 낸다). 앞뒤 빈칸은 떼고, '@gmail.com'·'@kookmin.ac.kr'은 대소문자를 가리지 않는다. 대문자는 받아 정리할 때 소문자로 바꾸고 적은 주소는 그대로 둔다. 빈칸은 탭·줄바꿈·전각 빈칸도 `email_has_at`이다. 영문은 ASCII만이고(전각·한글·켈빈 기호, 전각 '＠'는 `email_invalid`), 소문자는 검사 뒤에 바꾼다. '+'가 둘 이상이거나 '+' 앞이 비면, 점이 맨 앞·맨 끝이거나 이어지면(RFC 5321), 아이디가 64자를 넘으면 `email_invalid`다. '@googlemail.com' 같은 다른 도메인은 `email_has_at`이다. `email_key`·`email_hash`는 주소를 다시 정리한다. 키는 `secret(name)`(S7·S9도 쓴다)이 부를 때 읽고, 앞뒤 빈칸을 뗀 뒤 32자보다 짧으면 RuntimeError(문장에는 변수 이름만)다. 서버(`COOKIE_SECURE`가 정확히 "0"이 아님)에서 `dev-only-`로 시작하는 예시 키와, `EMAIL_HASH_KEY`와 같은 `AUTH_SECRET`도 RuntimeError로 거절한다(S6 리뷰). 정리 규칙과 키 다루기는 10/26 뒤 바꾸지 않는다(해지 기록과 맞지 않는다). 시험의 `email_hash` 고정 값이 지킨다.
 - 파일: `konnect/account/email.py`, `tests/test_account_email.py`, `.env.example`, `docs/repo-structure.md`(`account/` 폴더). 저장소에 `__init__.py`가 없어 만들지 않는다(10/18 개발자 확인)
 - 보안: 비밀값, 개인정보
 - 먼저 끝나야 할 것: 없음
@@ -201,6 +201,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/signup.py`, 로그인 상태 파일(이 작업이 정함), `tests/test_account_signup.py`, `tests/test_account_session.py`, `.env.example`
 - 보안: 로그인·인증, 비밀값
 - 먼저 끝나야 할 것: S1, S5
+- S6에서 넘김: 쿠키 Secure와 개발 PC 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 꺼짐, 비면 켜짐(S6·S8과 같게. `COOKIE_SECURE` 줄은 S6이 `.env.example`에 넣었다). 쿠키 서명 입력 앞에 용도 이름(예: `signup:`, `session:`)을 붙인다(S6 보안 리뷰).
 
 ### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
 
@@ -537,6 +538,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `tests/test_account_ops.py`
 - 보안: 개인정보, 비밀값
 - 먼저 끝나야 할 것: S32, S33
+- S6에서 넘김: 이사 때 Vercel과 교수님 서버에서 `email_hash("konnectsample01")` 결과가 같은지 맞춰 본다(EMAIL_HASH_KEY를 제대로 옮겼는지, S6 보안 리뷰).
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 

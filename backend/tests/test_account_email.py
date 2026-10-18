@@ -12,6 +12,7 @@ def fake_keys(monkeypatch):
     # --env-file로 실행해도 .env의 값 대신 가짜 키를 쓴다.
     monkeypatch.setenv("AUTH_SECRET", AUTH)
     monkeypatch.setenv("EMAIL_HASH_KEY", HASH)
+    monkeypatch.delenv("COOKIE_SECURE", raising=False)  # 없으면 서버로 본다
 
 
 def code_of(text):
@@ -133,6 +134,44 @@ def test_bad_key(monkeypatch, name, f, value):
 def test_secret():
     assert secret("AUTH_SECRET") == AUTH.encode()
     assert secret("EMAIL_HASH_KEY") == HASH.encode()
+
+
+DEV_AUTH = "dev-only-auth-secret-0000000000000000"  # .env.example의 예시 값
+DEV_HASH = "dev-only-email-hash-key-000000000000"
+
+
+@pytest.mark.parametrize("cookie_secure", [None, "", "1", "true", " 0"])
+def test_dev_key_refused_on_server(monkeypatch, cookie_secure):
+    # COOKIE_SECURE가 정확히 "0"이 아니면 서버로 보고 예시 키를 거절한다(S6 리뷰).
+    monkeypatch.setenv("AUTH_SECRET", DEV_AUTH)
+    monkeypatch.setenv("EMAIL_HASH_KEY", DEV_HASH)
+    if cookie_secure is not None:
+        monkeypatch.setenv("COOKIE_SECURE", cookie_secure)
+    for name, f in (("AUTH_SECRET", email_key), ("EMAIL_HASH_KEY", email_hash)):
+        with pytest.raises(RuntimeError) as e:
+            f("a")
+        assert name in str(e.value) and "dev-only" not in str(e.value)
+
+
+def test_dev_key_on_dev_pc(monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", DEV_AUTH)
+    monkeypatch.setenv("EMAIL_HASH_KEY", DEV_HASH)
+    monkeypatch.setenv("COOKIE_SECURE", "0")
+    assert email_key("a") and email_hash("a")
+
+
+def test_same_keys_refused(monkeypatch):
+    # 두 키가 같으면 운영자에게 주는 EMAIL_HASH_KEY로 AUTH_SECRET을 알게 된다(4-1절).
+    monkeypatch.setenv("EMAIL_HASH_KEY", f" {AUTH} ")
+    with pytest.raises(RuntimeError) as e:
+        email_key("a")
+    assert "AUTH_SECRET" in str(e.value) and AUTH not in str(e.value)
+    assert email_hash("a")  # email_hash는 AUTH_SECRET을 보지 않는다
+
+
+def test_email_error_is_not_value_error():
+    # Pydantic 검사 안에서 불려도 422(입력값을 되돌려 주는 응답)로 바뀌지 않게 한다(S6 리뷰).
+    assert not issubclass(EmailError, ValueError)
 
 
 @pytest.mark.parametrize("text", ["konnect.sample01@b.com", "konnect.sample01#", "konnect.sample01@kookmin.ac.kr"])
