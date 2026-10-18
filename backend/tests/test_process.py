@@ -297,7 +297,7 @@ def test_unknown_template_goes_on_with_title_from_the_run_that_fetched_it(tmp_pa
 
 
 def test_rss_title_comes_before_list_title(tmp_path, monkeypatch):
-    def unknown(html, url):  # board-v2 상세 읽기(collect.md 9·10번)가 들어오기 전이라 처음 보는 템플릿으로 둔다.
+    def unknown(html, url):  # 상세에서 제목을 못 읽은 글(처음 보는 템플릿)로 둔다.
         raise ValueError("모르는 템플릿")
 
     monkeypatch.setattr(boardv2, "parse_detail", unknown, raising=False)
@@ -316,14 +316,6 @@ def test_rss_title_comes_before_list_title(tmp_path, monkeypatch):
     _, [post] = read(tmp_path, "biz-notice")
 
     assert post["title"] == "RSS 제목..." and post["posted"] == date(2026, 10, 7)  # RSS 게시일의 한국 날짜
-
-
-def test_boardv2_is_not_read_until_its_detail_reader_exists(tmp_path):
-    raw(tmp_path, "biz-notice", "5801", BIZ + "5801", "<html></html>")
-
-    [result], posts = read(tmp_path, "biz-notice")
-
-    assert posts == [] and result["read"] == 0 and result["notes"] == ["상세 읽기가 아직 없어 1건을 읽지 않았다"]
 
 
 def test_skipped_and_mirror_posts_are_not_read(tmp_path):
@@ -786,7 +778,7 @@ def test_boardv2_posts_are_read(tmp_path):
     assert (b["no"], b["posted"], b["dept"], b["template_unknown"]) == ("334", date(2026, 9, 1), None, False)
     assert (c["title"], c["posted"], c["body"], len(c["images"])) == ("2026-2학기 입실 택배 안내", date(2026, 8, 24), "", 1)
     assert [r["read"] for r in results] == [2, 1, 1] and [r["template_unknown"] for r in results] == [["5801"], [], []]
-    assert all("홍길동" not in str(p["dept"]) for p in (a, b, c))  # 머리 칸의 작성자 이름은 읽지 않는다(6-2절).
+    assert all("홍길동" not in str(p) for p in (a, b, c))  # 머리 칸의 작성자 이름과 B형 '구분' 칸은 읽지 않는다(6-2절).
 
 
 def test_reader_marked_template_unknown_is_counted(tmp_path, monkeypatch):
