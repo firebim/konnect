@@ -15,6 +15,8 @@ React + TypeScript 화면. Vite로 빌드한다. 라이브러리는 저장소 �
 | hooks 규칙 검사 | `npm run lint`. hook을 조건·반복 안에서 부르거나 effect의 의존성 목록에 쓰는 값을 빠뜨리면 실패한다(oxlint). PR을 올리면 GitHub도 빌드 전에 돌린다 |
 | 라이브러리 추가 | `npm install <이름>`(시험 도구는 `-D`). `package.json`과 `package-lock.json`을 함께 커밋한다 |
 
+글꼴: Noto Sans KR(SIL Open Font License 1.1, `@fontsource/noto-sans-kr`).
+
 ## 서버 연결
 
 - 개발 서버는 `api/`로 가는 요청을 `http://127.0.0.1:8000`의 FastAPI(`/api/...`)로 넘긴다. FastAPI를 먼저 켠다.

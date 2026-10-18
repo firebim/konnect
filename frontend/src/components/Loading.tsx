@@ -10,7 +10,7 @@ export function Loading() {
 export function LoadError({ text = '불러오지 못했어요', onRetry }: { text?: string; onRetry: () => void }) {
   return (
     <div className="load-state">
-      <p>{text}</p>
+      <p role="alert">{text}</p>
       <button type="button" className="text-btn" onClick={onRetry}>
         다시 시도
       </button>

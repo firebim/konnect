@@ -11,7 +11,7 @@ test('불러오는 중', () => {
 test("받은 문구와 '다시 시도'. 누르면 받은 함수가 불린다", async () => {
   const retry = vi.fn()
   render(<LoadError text="프로그램을 불러오지 못했어요" onRetry={retry} />)
-  expect(screen.getByText('프로그램을 불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe('프로그램을 불러오지 못했어요')
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(retry).toHaveBeenCalledOnce()
 })
