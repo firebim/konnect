@@ -332,7 +332,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
   - 졸업예정은 `allowed`에 재학만 있어도 충족, 휴학은 미충족이다.
   - `major`의 `majors`에 학과 목록(`core/departments.py`) 밖 이름이 하나라도 있으면 `unknown`.
   - 학년은 account의 `student.grade`를 쓰고 따로 계산하지 않는다.
-- 파일: `konnect/programs/__init__.py`, `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
+- 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
 ### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
