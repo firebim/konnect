@@ -6,11 +6,14 @@ html{scrollbar-gutter:stable}
 .sheet-layer{position:relative}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:8}
 .scrim.blur{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+/* 열 때 초점을 받는 창 틀은 누르는 부품이 아니라 테두리를 그리지 않는다(흐린 카드는 보이지 않는 틀 둘레에 그려진다) */
+[role="dialog"]:focus{outline:none}
 
 /* 기본: 아래에서 올라오는 창. 768px 이상은 가운데 창 */
 .sheet{position:fixed;left:0;right:0;bottom:0;margin-inline:auto;max-width:600px;z-index:9;background:var(--surface);border-radius:24px 24px 0 0;padding:12px 20px max(20px, env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;max-height:80dvh;overflow-y:auto;animation:up .25s ease-out}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
-.grip{width:40px;height:4px;border-radius:2px;background:var(--line);align-self:center}
+/* 글이 길어 창 안에서 스크롤할 때 손잡이가 눌려 사라지지 않게 줄지 않는다 */
+.grip{width:40px;height:4px;border-radius:2px;background:var(--line);align-self:center;flex-shrink:0}
 .sheet h2{margin:0;font-size:20px;font-weight:800}
 
 /* blur: 흐린 뒤 위의 틀. 틀 안의 제목·카드·넘기기 버튼은 programs가 그리고, 빈 곳을 누르면 뒤(scrim)가 받는다 */
