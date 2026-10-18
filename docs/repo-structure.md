@@ -63,8 +63,11 @@ frontend/
    │  └─ account/, programs/, community/, notify/, shell/
    ├─ components/           ← 여러 모듈이 같이 쓰는 부품 (창, Toast, Loading 등)
    ├─ lib/
-   │  └─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
+   │  ├─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
+   │  └─ category.ts        ← 카테고리 키와 이름(CATEGORIES)
    └─ styles/               ← 시안에서 옮긴 CSS
+      ├─ tokens.css         ← 시안의 색 변수(밝은·어두운 화면)
+      └─ base.css           ← 앱 바탕, 움직임 줄이기, 공통 부품 모양
 ```
 
 ### 화면과 기능 대응
