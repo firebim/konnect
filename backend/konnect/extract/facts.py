@@ -32,7 +32,7 @@ STATUSES = ("재학", "휴학", "졸업예정")
 LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200, "OPIc": 0}  # 시험 → 점수 상한
 GRADES = {"TOEIC Speaking", "OPIc"}  # 글자 등급('Lv.6', 'IM2')도 받는 시험
 # 글자 등급의 모양(OPIc NL~AL, TOEIC Speaking Lv.1~8). 글자 값은 가리지 않으므로 아무 글자나 받으면 번호·이름이 남는다.
-GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|AL|Lv\.? ?[1-8])")
+GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")
 # user_text가 붙이는 틀 줄의 낱말. 이름으로 받으면 ③의 보내기 직전 검사에서 틀 줄이 늘 걸려 그 글이 숨는다.
 FRAME = "게시판 제목 게시일 부서 분류 첨부 카테고리 정하기 예 아니오 본문 포스터 글자 모름"
 # 이름 바로 뒤에 붙어도 되는 끝: 직함·조사(mask와 같다)와 흔한 맺음(김가명학생, 김가명입니다). 아무 한글이나 받으면
@@ -85,8 +85,9 @@ def extract(data_dir, boards, posts, deadline, now):
         board, ask = board_names[post["key"]], saved["category"] is None  # 규칙이 못 정한 글만 카테고리를 묻는다
         own = names | clean_names(post["ocr_names"])  # 그 글의 포스터 이름도 더한다(10/18 사용자 정함)
         text, cut = user_text(saved, board, ask)
-        # 적재(P9)가 이 표시로 거르므로 부르지 않는 글(설정 없음, 시간 남김, 그대로 둘 글)도 실행마다 본다.
-        if not text_ok(text, own):
+        # 적재(P9)가 이 표시로 거르므로 부르지 않는 글(설정 없음, 시간 남김, 그대로 둘 글)도 실행마다 본다. 자르기 전
+        # 글의 칸 전체를 보고 틀 줄은 보지 않는다(가리기가 틀 줄의 게시판 이름을 가리지 않아 그 글이 늘 숨는다).
+        if not text_ok("\n".join(_fields(saved)), own):
             _unmasked(log, path, saved, post)
             continue
         todo.append((post, path, saved, own, board, ask, text, cut, hashlib.sha256(text.encode()).hexdigest()))
@@ -108,14 +109,14 @@ def extract(data_dir, boards, posts, deadline, now):
     seen = None  # 이번 실행에서 응답이 알려 준 모델
     with llm.client:
         for i, (post, path, saved, own, board, ask, text, cut, digest) in enumerate(todo):
-            if _fresh(saved, llm.model, digest):
-                if seen is None or saved["extract"].get("reply_model") == seen:
-                    log["reused"] += 1
-                    continue
-                log["model_changed"] += 1
+            fresh = _fresh(saved, llm.model, digest)
+            if fresh and (seen is None or saved["extract"].get("reply_model") == seen):
+                log["reused"] += 1
+                continue
             if time.monotonic() > deadline - TIMEOUT:
                 _leave(log, todo[i:], llm.model)
                 break
+            log["model_changed"] += fresh
             failed = {**saved, "extract_failures": saved.get("extract_failures", 0) + 1}  # 옛 결과는 남긴다
             messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
             try:
@@ -295,8 +296,7 @@ def read_reply(text, ask_category, post, board):
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
     names = take("names", lambda v: v if isinstance(v, list) else _BAD, [])
     result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None)}
-    fields = [post["title"], post["dept"], post["label"], *(f["name"] for f in post["files"]), post["body"], *post["ocr"]]
-    words, frame = "\n".join(f for f in fields if f), f"{FRAME} {board}"
+    words, frame = "\n".join(_fields(post)), f"{FRAME} {board}"
     names = {
         n for n in names
         if isinstance(n, str) and NAME.fullmatch(n) and n not in NOT_NAMES and n not in PLACEHOLDERS
@@ -304,6 +304,12 @@ def read_reply(text, ask_category, post, board):
         and _word(n, words) and not _word(n, frame)
     }
     return {**result, "facts": facts, "notes": notes}, names
+
+
+def _fields(post):
+    """보낼 글에 넣는 글의 칸(제목·부서·라벨·첨부 이름·본문·포스터 글자) 가운데 빈 것을 뺀 목록. 틀 줄은 없다."""
+    fields = [post["title"], post["dept"], post["label"], *(f["name"] for f in post["files"]), post["body"], *post["ocr"]]
+    return [f for f in fields if f]
 
 
 def _word(name, text):

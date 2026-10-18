@@ -168,7 +168,7 @@ def test_non_finite_numbers_are_empty_and_task_date_must_be_a_calendar_day():
     assert f["tasks"] == [{"ord": 1, "date": None, "text": "제출"}]
 
 
-@pytest.mark.parametrize("grade, ok", [("IM2", True), ("AL", True), ("Lv.6", True), ("010-0000-0000", False),
+@pytest.mark.parametrize("grade, ok", [("IM2", True), ("AL", True), ("AH", True), ("Lv.6", True), ("010-0000-0000", False),
                                        ("김가명", False), ("IM9", False)])
 def test_language_grade_must_look_like_a_grade(grade, ok):
     # 글자 값은 가리지 않으므로 등급 모양만 받는다(번호·이름이 facts에 남지 않게).
@@ -444,6 +444,23 @@ def test_text_p2_missed_is_marked_even_when_not_sent(data, gateway, monkeypatch,
     got = saved(data, "1001")
     assert code == 1 and len(gateway.sent) == 1 and got["unmasked"] is True and "facts" not in got
     assert log["facts"]["unmasked"] == ["www-notice-11 1001"]
+
+
+def test_text_p2_missed_after_the_cut_is_marked(data, gateway):
+    notice(data, "1001", body="가" * 8100 + "<br>문의 02<br>000<br>0000")  # 보내는 앞 8,000자 뒤
+
+    code, log = start(data)
+
+    assert code == 1 and gateway.sent == [] and saved(data, "1001")["unmasked"] is True
+
+
+def test_poster_name_that_is_also_in_the_frame_lines_does_not_hide_the_post(data, gateway):
+    # 틀 줄(게시판 이름 '본교 교외채용')은 가리기가 보지 않으므로, 그 글의 포스터 이름은 글의 칸에만 대 본다.
+    notice(data, "1001", ocr_names=["교외채"])
+
+    code, _ = start(data)
+
+    assert code == 0 and len(gateway.sent) == 1 and "unmasked" not in saved(data, "1001")
 
 
 def test_test_data_post_p2_missed_is_counted_apart_from_failures(data, gateway):
