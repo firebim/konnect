@@ -21,7 +21,7 @@ React + TypeScript 화면. Vite로 빌드한다. 라이브러리는 저장소 �
 
 ## 주소 앞부분
 
-화면 주소의 앞부분은 빌드할 때 환경변수 `VITE_BASE`로 고른다. 비우면 `/`(Vercel)이고, 교수님 서버는 `/konnect/`로 빌드한다. 라우터의 `basename`과 개발 서버의 `api/` 넘기기도 이 값을 따른다. `.env` 파일에 적은 `VITE_BASE`는 읽지 않는다. `/`로 시작하고 `/`로 끝나지 않는 값이면 빌드가 멈춘다.
+화면 주소의 앞부분은 빌드할 때 환경변수 `VITE_BASE`로 고른다. 비우면 `/`(Vercel)이고, 교수님 서버는 `/konnect/`로 빌드한다. 라우터의 `basename`과 개발 서버의 `api/` 넘기기도 이 값을 따른다. `.env` 파일에 적은 `VITE_BASE`는 읽지 않는다. 값은 `/`로 시작하고 `/`로 끝나야 하며, 아니면 빌드·개발 서버·시험이 멈춘다.
 
 ```powershell
 $env:VITE_BASE = '/konnect/'; npm run build; Remove-Item Env:VITE_BASE

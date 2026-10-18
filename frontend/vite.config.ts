@@ -27,6 +27,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // Testing Library는 전역 afterEach가 있어야 시험마다 그린 화면을 지운다.
+    // 전역의 자료형은 넣지 않았으므로 시험 파일은 test·expect를 'vitest'에서 import한다.
     globals: true,
   },
 })

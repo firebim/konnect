@@ -2,7 +2,7 @@
 
 - 작성일: 2026-10-18
 - 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). 제목 옆 괄호는 그 명세의 절 번호다. 규칙·문구·값은 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
-- 바닥(F1~F8): account·programs 화면에 꼭 필요한 base·shell 일만 넣었다. 근거는 base 명세 2단계 4~7절, shell 명세 2~6절(둘 다 10/12·10/13 옛 판이고 다시 쓰는 중)과 그 뒤의 결정 기록(`2026-10-13-router-back-and-scroll.md`, `2026-10-15-pilot-on-vercel-supabase.md`)이다. 옛 판의 `/admin`, `/privacy.html`, 카카오 로그인, HOT은 새 원문이 없앴으므로 따르지 않는다. base·shell 명세를 다시 쓰면 바닥 작업을 그 명세에 맞춘다.
+- 바닥(F1~F8, F45): account·programs 화면에 꼭 필요한 base·shell 일만 넣었다. 근거는 base 명세 2단계 4~7절, shell 명세 2~6절(둘 다 10/12·10/13 옛 판이고 다시 쓰는 중)과 그 뒤의 결정 기록(`2026-10-13-router-back-and-scroll.md`, `2026-10-15-pilot-on-vercel-supabase.md`)이다. 옛 판의 `/admin`, `/privacy.html`, 카카오 로그인, HOT은 새 원문이 없앴으므로 따르지 않는다. base·shell 명세를 다시 쓰면 바닥 작업을 그 명세에 맞춘다.
 - 범위: `frontend/`의 화면 코드만. 서버 API·테이블·운영 명령은 서버 작업 목록에 따로 쓴다. community·notify·shell의 나머지 화면은 그 명세를 다시 쓴 뒤 이 파일에 이어 붙인다.
 - 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 가짜 응답 JSON, 약관 본문, 시안에서 옮긴 CSS 같은 데이터는 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
 - 테스트: `frontend` 폴더에서 Vitest(F1에서 넣는다, 결정 기록 `2026-10-18-frontend-vitest.md`). 계산 함수는 그대로 부르고, 화면은 Testing Library로 그려서 누른다. 서버는 부르지 않고 `fetch`를 가짜로 바꾼다. 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다(AGENTS.md '테스트 먼저'). 로컬에서는 고친 파일의 시험만 돌리고(`npx vitest run <시험 파일>`), 전체는 CI가 돈다.
@@ -13,13 +13,13 @@
 
 | 언제까지 | 할 일 | 근거 |
 |---|---|---|
-| 10/21 | F1~F22: 바닥과 programs 홈·상세·달력을 가짜 응답으로 | programs 2절(가짜 응답 화면 상태가 모두 보인다) |
+| 10/21 | F1~F22, F45: 바닥과 programs 홈·상세·달력을 가짜 응답으로 | programs 2절(가짜 응답 화면 상태가 모두 보인다) |
 | 10/23 | F23(검색), F24~F40(account 화면), F42 ①(account를 실제 API로). 서버 작업 목록의 account API와 함께 Vercel에서 시험 발송 | account 2절 |
 | 10/24 | F41, F42 ②(programs를 실제 API로)와 QA(아래 'QA') | account 2절, programs 2절 |
 | 10/26 0시 | 위가 모두 끝나 있다. 실제 가입을 연다 | account 2-1절, programs 2-1절 |
 | 11/5 | F43, F44(2026-11-06에 켜진다) | account 2절 |
 
-- 10/21까지 22개(①·②로 나눈 것을 따로 세면 PR 27개)는 한 줄로 하기 어렵다. 바닥(F1~F8)을 마치면 programs 줄(F9~F23)과 account 줄(F24~F40)을 작업 폴더 둘에서 나란히 한다. 두 줄은 `features/programs/`와 `features/account/`로 폴더가 달라 덜 부딪힌다. 두 줄이 만나는 곳은 F35(F12의 홈 걸러 보기 비우기), F39(F23의 최근 검색어 지우기), F41이다.
+- 10/21까지 23개(①·②로 나눈 것을 따로 세면 PR 28개)는 한 줄로 하기 어렵다. 바닥(F1~F8, F45)을 마치면 programs 줄(F9~F23)과 account 줄(F24~F40)을 작업 폴더 둘에서 나란히 한다. 두 줄은 `features/programs/`와 `features/account/`로 폴더가 달라 덜 부딪힌다. 두 줄이 만나는 곳은 F35(F12의 홈 걸러 보기 비우기), F39(F23의 최근 검색어 지우기), F41이다.
 - 서버 API가 생기기 전에는 가짜 응답으로 만든다. 서버 작업 목록이 같은 날짜를 맞추지 못하면 F42와 QA가 밀린다.
 
 ## 순서
@@ -27,7 +27,7 @@
 ```
 F1 뼈대·Vitest ─┬→ F2 API 호출·가짜 응답 → F4 토스트·공통 오류 ─┬→ F7 주소 표·들어오기 확인 → F8 메뉴·위쪽 줄·뒤로 가기
                 ├→ F5 날짜 함수 → F6 시안 CSS·표시 부품 ─────────┘
-                └→ F3 창(F8 뒤 두 줄이 쓴다)
+                └→ F45 hooks 검사 도구 → F3 창(F8 뒤 두 줄이 쓴다). F4도 F45 뒤다
 바닥이 끝나면 두 줄을 나란히:
   programs 줄: F9 → F10 → F11 → F12 → F13 → F14 → F15 → F16 → F17 → F18 → F19 → F20 → F21 → F22 → F23
   account 줄:  F24 → F25 → F26 → F27 → F28 → F29 → F30 → F31 → F32 → F33 → F34 → F35 → F36 → F37 → F38 → F39 → F40
