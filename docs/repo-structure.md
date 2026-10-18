@@ -21,7 +21,7 @@ konnect/
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
-├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
+├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
 ├─ docker-compose.yml        ← 개발용 PostgreSQL만
 ├─ .env.example              ← 백엔드 설정 항목 견본 (실제 비밀번호는 커밋 금지)
 ├─ .gitattributes            ← 줄바꿈 규칙 (Windows와 노트북이 섞여 있으므로)
@@ -37,8 +37,9 @@ konnect/
 frontend/
 ├─ README.md                ← 실행·빌드·시험·서버 연결 방법
 ├─ .nvmrc                   ← Node 메이저 버전 (26)
-├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test). "gen:api" 스크립트로 types.ts 재생성
+├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test, lint). "gen:api" 스크립트로 types.ts 재생성
 ├─ package-lock.json        ← 설치한 버전 고정. package.json과 함께 커밋한다
+├─ .oxlintrc.json           ← npm run lint(oxlint) 설정. React hooks 규칙 두 가지만 켠다
 ├─ vite.config.ts           ← 빌드 설정 (하위 경로 base는 환경변수 VITE_BASE, 개발 서버의 api/ 넘기기, 시험 환경)
 ├─ tsconfig.json            ← TypeScript 설정 (src는 tsconfig.app.json, vite.config.ts는 tsconfig.node.json)
 ├─ index.html               ← 화면 틀
