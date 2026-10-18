@@ -19,6 +19,7 @@
 konnect/
 ├─ frontend/                 ← React + TypeScript (Vite)
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
+├─ ocr/                      ← 포스터 글자 읽기(PaddleOCR). 따로 만든 Python 3.13 환경이고 크롤러가 하위 프로세스로 부른다
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
 ├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
@@ -134,6 +135,19 @@ backend/
 - 게시판 목록은 `boards.yaml`로 뺀다. 게시판을 추가하거나 끌 때 코드를 고치지 않고 이 파일만 바꾼다. 허가가 나서 경력개발지원단을 추가할 때도 여기에 한 줄을 넣는다.
 - `migrations/`는 테이블 구조 변경 기록이다. 노트북 DB와 서버 DB를 똑같이 맞추는 데 쓴다.
 - Windows 서버에서는 한글 깨짐을 막기 위해 환경변수 `PYTHONUTF8=1`을 설정한다.
+
+## ocr/ (포스터 글자 읽기)
+
+```
+ocr/
+├─ .python-version   ← 3.13. paddlepaddle이 3.14를 지원하지 않아 이 폴더만 예외다(2026-10-16-local-ocr-paddleocr.md)
+├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow. backend와 따로 uv로 관리한다
+├─ uv.lock
+└─ read.py           ← 남은 초를 인자로, 이미지 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
+```
+
+- 크롤러(`run --step process`)가 `ocr/.venv`의 python으로 `read.py`를 부른다. 글자를 가리고 저장하는 일은 크롤러가 한다(작업 목록 collect-process.md P8).
+- 설치: 가공을 돌리는 PC에서만 `ocr` 폴더에서 `uv sync`(약 0.7GB, 모델은 처음 읽을 때 받는다). `setup.ps1`과 CI는 설치하지 않고, 없으면 가공이 포스터 읽기를 건너뛴다.
 
 ## deploy/ (교수님 서버용)
 
