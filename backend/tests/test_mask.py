@@ -85,6 +85,16 @@ def test_no_fake_value_is_left_in_any_fixture_page(path):
     assert re.findall(r".{0,20}(?<![0-9])0000(?![0-9]).{0,20}", masked) == []  # 가짜 내선 번호(fixtures README)
 
 
+@pytest.mark.filterwarnings("ignore::bs4.XMLParsedAsHTMLWarning")
+@pytest.mark.parametrize("path", sorted(p for p in FIXTURES.rglob("*") if p.suffix in (".html", ".xml")), ids=lambda p: p.name)
+def test_fixture_pages_have_no_names_but_the_fake_one(path):
+    # fixtures의 이름은 모두 홍길동이다. 지우고 가렸을 때 [이름]이 나오면 학교 주소 줄(정릉로)·RSS 설명·게시판 메뉴 낱말 같은
+    # 이름 아닌 낱말을 잘못 잡은 것이다(5차 리뷰).
+    text = _lines(BeautifulSoup(path.read_bytes(), "html.parser")).replace("홍길동", "")
+
+    assert [line for line in mask_text(text, set()).split("\n") if "[이름]" in line] == []
+
+
 @pytest.mark.parametrize("phone", [
     "02-000-0000(교내), 0000(국가), 0000(근로)", "내선: 1234", "(내선:1234)", "내선번호 1234", "☎:1234",
     "02)3456-7890", "031)000-0000", "02·000·0000", "02\u318d000\u318d0000",
@@ -121,6 +131,12 @@ def test_extensions_keep_their_labels():
     ("참가비 1인 @1.5만원", "참가비 1인 @1.5만원"),
     ("TEL 02-000-0000, 1500명 모집", "TEL [전화], 1500명 모집"), ("TEL 02-000-0000, 3000원", "TEL [전화], 3000원"),
     ("20261018 마감", "20261018 마감"), ("2026학년도 2026-1학기", "2026학년도 2026-1학기"),
+    # 5차 리뷰: 날짜 뒤 시각 범위, 0으로 시작하지 않고 빈칸·'/'로만 나뉜 숫자
+    ("일시: 10.02 1400~1700", "일시: 10.02 1400~1700"), ("일정: 2026.10.02 1400 ~ 1700", "일정: 2026.10.02 1400 ~ 1700"),
+    ("2026. 10. 02 / 1400 ~ 1700", "2026. 10. 02 / 1400 ~ 1700"),
+    ("2026학년도 82 / 2 / 1000 / 2000", "2026학년도 82 / 2 / 1000 / 2000"), ("합계 82 31 120 1500", "합계 82 31 120 1500"),
+    ("82 / 41 / 125 / 2500", "82 / 41 / 125 / 2500"), ("+5 10 100 1000", "+5 10 100 1000"),
+    ("가산점 +3 (100) 2000 30000", "가산점 +3 (100) 2000 30000"),
 ])
 def test_accounts_amounts_and_dates_are_not_phones(text, expected):
     assert mask_text(text, set()) == expected
@@ -130,6 +146,8 @@ def test_accounts_amounts_and_dates_are_not_phones(text, expected):
     ("주민등록번호 000101-3000000", "주민등록번호 [주민번호]"), ("000101 – 4000000 제출", "[주민번호] 제출"),
     ("학번 20260001 김가명", "학번 [학번] 김가명"), ("학번: 20260001", "학번: [학번]"),
     ("000101-5000000", "000101-5000000"), ("2026년 20261018까지", "2026년 20261018까지"),  # 뒤 첫 자리 5, 학번 낱말 없음
+    ("학번(20260001)", "학번([학번])"), ("학번은 20260001", "학번은 [학번]"),  # (라) 보충: 괄호·조사·칸 이름을 넘는다
+    ("학번/성명: 20260001/김가명", "학번/성명: [학번]/김가명"), ("학번 확인 20261018까지", "학번 확인 20261018까지"),
 ])
 def test_resident_and_student_numbers_are_masked(text, expected):
     assert mask_text(text, set()) == expected
@@ -246,6 +264,13 @@ def test_listed_names_are_masked_through_hidden_characters(name):
     ("문의: 김가명 사무관 (02-000-0000)", "문의: [이름] 사무관 ([전화])"),  # 직함 낱말은 이름이 아니다
     ("문의: 김가명 코디네이터 02-000-0000", "문의: [이름] 코디네이터 [전화]"),
     ("문의: 김가명 책임연구원 02-000-0000", "문의: [이름] 책임연구원 [전화]"),
+    # 5차 리뷰: 조사처럼 끝나는 이름(뗀 앞이 이름 아닌 낱말), 직함으로 시작하는 이름
+    ("담당: 이하은 (02-000-0000)", "담당: [이름] ([전화])"), ("문의: 이상은 선생님", "문의: [이름] 선생님"),
+    ("문의: 공지은 선생님", "문의: [이름] 선생님"), ("담당: 이하은", "담당: [이름]"),
+    ("담당자: 이전도 (02-000-0000)", "담당자: [이름] ([전화])"), ("담당자: 최부은 (02-000-0000)", "담당자: [이름] ([전화])"),
+    ("작성자 이하은", "작성자 [이름]"), ("이하은 02-000-0000", "[이름] [전화]"),
+    ("담당: 박사라 (02-000-0000)", "담당: [이름] ([전화])"), ("문의: 강사랑 (02-000-0000)", "문의: [이름] ([전화])"),
+    ("담당: 차장미 (02-000-0000)", "담당: [이름] ([전화])"),
     ("문의: 김" + chr(0x300) + "가명 (02-000-0000)", "문의: [이름] ([전화])"),  # 결합 문자는 가리기용 사본에서 지운다
 ])
 def test_names_on_contact_lines_are_masked_without_the_name_list(line, expected):
@@ -270,6 +295,11 @@ WEAK_LINES = [  # (본문 줄, 가린 뒤). 이름 목록은 비어 있다.
     ("자세한 사항은 교학팀으로 문의\n붙임", "자세한 사항은 교학팀으로 문의\n붙임"),
     ("담당자 미정", "담당자 미정"), ("연락처 기재", "연락처 기재"),
     ("문의: 이메일로", "문의: 이메일로"), ("문의: 방문접수", "문의: 방문접수"),  # 이름 아닌 낱말+조사, 이름 아닌 낱말 둘
+    # (다) 보충: 넓게 가리기는 연락처 앞뒤 두 낱말까지(문장 끝은 넘지 않는다)와 키워드+쌍점 칸 안에서만
+    ("이번 학기 정보보안 강좌는 조기 마감될 수 있으니 서둘러 신청 바랍니다. 자세한 사항은 교학팀(02-000-0000)으로 문의",
+     "이번 학기 정보보안 강좌는 조기 마감될 수 있으니 서둘러 신청 바랍니다. 자세한 사항은 교학팀([전화])으로 문의"),
+    ("02707 서울특별시 성북구 정릉로 77 국민대학교 TEL. 02-000-0000", "02707 서울특별시 성북구 정릉로 77 국민대학교 TEL. [전화]"),
+    ("전화로 문의 02-000-0000", "전화로 문의 [전화]"),  # 이름 아닌 낱말+조사는 넓게 잡지 않는다
 ]
 
 
@@ -289,6 +319,21 @@ def test_strong_evidence_masks_the_name_in_every_field(line):
     masked = mask_post(post_of(title="김가명 특강", body=line, files=["김가명 추천서.hwp"]), set())
 
     assert masked["title"] == "[이름] 특강" and masked["files"][0]["name"] == "[이름] 추천서.hwp"
+
+
+@pytest.mark.parametrize("title, body", [
+    ("선거관리 위원회 공고", "문의: 선거관리 위원회 (02-000-0000)"), ("경영대 학장 표창 안내", "문의: 경영대 학장실 (02-000-0000)"),
+    ("창업 센터장 간담회", "문의: 창업 센터장실 02-000-0000"),
+])
+def test_title_words_followed_by_more_letters_are_not_titles(title, body):
+    # 직함 뒤에 조사 말고 한글이 이어지면(위원회, 학장실, 센터장실) 직함이 아니다. 앞 낱말을 강한 근거로 퍼뜨리지 않는다.
+    post = post_of(title=title, body=body, files=[f"{title}.hwp"])
+    post["links"] = [f"https://x.example/{title.split()[0]}/apply"]
+
+    masked = mask_post(post, set())
+
+    assert masked["title"] == title and masked["files"][0]["name"] == f"{title}.hwp" and masked["links"] == post["links"]
+    assert "[이름]" not in masked["body"]
 
 
 def test_weak_evidence_masks_only_its_spot():
@@ -339,8 +384,9 @@ def test_words_next_to_contacts_in_fixture_pages_stay(text, expected):
     "0000(가나) 가 " * 20000,  # 이어지지 않은 라벨 내선이 수만 개인 줄
     "신청 기간은 10월 5일까지이며 문의: 교학팀 김가명 (02-000-0000) 장소: 본관 101호\n" * 20000,  # 112만 글자 본문
     "a" + (chr(0x300) + chr(0x316)) * 100000, chr(0x1100) + (chr(0x1161) + chr(0x11A8)) * 8000,  # 긴 결합 글자 묶음
+    "김가명 " * 50000 + "02-000-0000", "문의: " + "김가명 / " * 50000,  # 넓게 가리기 범위
 ], ids=["keywords", "linked", "keyword-lines", "phones", "long-run", "phone-lines", "many-names", "extensions",
-        "long-body", "combining", "jamo"])
+        "long-body", "combining", "jamo", "phone-line-wide", "colon-wide"])
 def test_huge_contact_lines_take_linear_time(line):
     # 가공은 실행마다 모든 원본을 다시 읽는다. 키워드가 수만 개인 줄 하나가 실행을 멈추면 안 된다.
     began = time.perf_counter()
@@ -356,14 +402,20 @@ def test_huge_contact_lines_take_linear_time(line):
     ("software-notice", "<span>x" * 6000), ("software-notice", "<li class='b-writer-box'><span>x" * 3000),
     ("software-notice", cms_page(writer="가" + " (a)" * 8000 + " x")),
     ("software-notice", cms_page(writer="가" + " 교수" * 8000 + " x")),
+    # 머리 칸이 본문을 삼킨 쪽(닫지 않은 span): 칸 글이 길면 이름을 찾지 않는다(본문 낱말이 이름 목록에 들어가지 않게)
+    ("software-notice", ("<li class='b-writer-box'>" + "<span>" * 5) * 5 + "공지 본문 내용입니다 ① ㈜ " * 60000),
+    ("www-notice-11", ('<div class="view_top"><div class="board_etc">' + "<span>담당자 " * 5) * 5
+     + "공지 본문 내용입니다 ① ㈜ " * 60000),
+    ("biz-notice", '<table class="article-info-type"><tr><th>작성자<td>x' * 6000),
+    ("www-notice-11", '<div class="view_top"><div class="board_etc"><span>담당자 x' * 6000),
 ], ids=["nested-view-info", "nested-li", "th-td", "nested-th", "unclosed-span", "nested-writer-box", "cell-parens",
-        "cell-titles"])
+        "cell-titles", "cms-cell-swallows-body", "sy-cell-swallows-body", "unclosed-table", "nested-view-top"])
 def test_header_cells_of_huge_pages_take_linear_time(tmp_path, key, html):
     # 이름 목록은 실행마다 모든 원본의 머리 칸에서 모은다. 학교 HTML 한 쪽이 실행을 멈추면 안 된다.
     raw(tmp_path, key, "1001", BOARDS[key]["list_url"] + "1001", html)
     began = time.perf_counter()
-    write_processed(tmp_path, [])
-    assert time.perf_counter() - began < 4
+    stats = write_processed(tmp_path, [])
+    assert time.perf_counter() - began < 4 and stats["names_added"] == 0
 
 
 def test_a_long_name_list_takes_linear_time():
@@ -475,6 +527,7 @@ def test_two_letter_names_mask_only_before_particles_or_titles(text, expected):
     "https://x.example/%25ED%2599%258D%25EA%25B8%25B8%25EB%258F%2599.png", "https://x.example/홍%E2%80%8B길동.png",
     "https://x.example/홍%E3%85%A4길동.png", "https://x.example/%C8%AB%B1%E6%B5%BF.png",  # U+3164, EUC-KR
     "https://x.example/a%25252525252541",  # 5번 풀어도 아직 바뀐다
+    "https://x.example/a?tel=01012345678", "https://x.example/a?tel=0200000000",  # 조건 칸 값의 구분 글자 없는 번호
 ])
 def test_addresses_with_personal_data_are_refused(url):
     assert not url_ok(url, {"홍길동"})
@@ -488,7 +541,7 @@ def test_addresses_with_personal_data_are_refused(url):
     "https://x.example/2026-10-02/notice?page=2",
     # 4차 리뷰: 레티나 이미지 이름, 구분 글자 없는 숫자 id는 메일·전화가 아니다
     "https://x.example/img/logo@2x.png", "https://x.example/view?fileNo=0212345678", "https://x.example/0101234567.jpg",
-    "https://x.example/view?articleNo=9101234",
+    "https://x.example/view?articleNo=9101234", "https://x.example/img/icon@1.5x.png",
 ])
 def test_ordinary_addresses_pass(url):
     assert url_ok(url, {"홍길동"})

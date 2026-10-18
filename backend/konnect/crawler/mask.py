@@ -12,6 +12,7 @@
 import json
 import re
 import unicodedata
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -29,16 +30,22 @@ BLANKS = "\u034f\u115f\u1160\u2800\u3164\uffa0"
 
 # 전화. 숫자 묶음 사이는 숫자·영문·한글·줄바꿈이 아닌 글자 0~3개다(하이픈·점·빈칸·/·~·─·ㅡ·_·• 등. 리뷰마다 새 모양이
 # 나와 넓게 받는다). 지역번호는 쓰이는 것만 받는다(02, 031~064, 010·011·016~019, 050x·060·070·080). 012로 시작하는
-# 계좌번호(012-3456-7890)를 전화로 보지 않으려는 것이다. 국제 번호(+1-212, +82 (2), +82-(0)2, +가 없는 82-10)도 받는다.
+# 계좌번호(012-3456-7890)를 전화로 보지 않으려는 것이다. 국제 번호는 +82(+82 (2), +82-(0)2), +가 없으면 하이픈을 붙인
+# 82-10, 다른 나라는 하이픈·점으로 나눈 것(+1-212-000-0000)만 받는다(합계 82 31 120 1500, +5 10 100 1000은 번호가 아니다).
+# 날짜 뒤(10.02 1400~1700, 2026. 10. 02 / 1400)의 02는 지역번호가 아니다.
 NOT_WORD = r"[^0-9A-Za-z가-힣\n]"
 SEP = rf"{NOT_WORD}{{0,3}}"
 KR = r"(?:2|[3-6][1-5]|1[016-9]|[5-8]0[0-9]?)"  # 앞의 0을 뗀 지역·휴대폰 번호
+DASH = r" ?[-.] ?"
 
 
 def _number(sep):
     """전화 모양 정규식. sep은 숫자 묶음 사이 글자다. 끝 묶음 5자리는 내선이 붙은 번호(02-000-00001)다."""
-    area = rf"\+[0-9]{{1,3}}{sep}(?:0{sep})?[0-9]{{1,4}}|82{sep}(?:0{sep})?{KR}|0{KR}"
-    return rf"(?:{area}){sep}[0-9]{{3,4}}{sep}[0-9]{{4,5}}|910{sep}[0-9]{{4}}|(?:내선(?:번호)?|☎) ?:? ?[0-9]{{3,4}}"
+    area = rf"\+82{sep}(?:0{sep})?{KR}|82-(?:0{sep})?{KR}|(?<![0-9]{{2}}[.-])(?<![0-9]{{2}}[.-] )0{KR}"
+    return (
+        rf"(?:{area}){sep}[0-9]{{3,4}}{sep}[0-9]{{4,5}}|\+[0-9]{{1,3}}{DASH}[0-9]{{1,4}}{DASH}[0-9]{{3,4}}{DASH}[0-9]{{4}}"
+        rf"|910{sep}[0-9]{{4}}|(?:내선(?:번호)?|☎) ?:? ?[0-9]{{3,4}}"
+    )
 
 
 # 뒤가 날짜(2026년, 2026.10.5)·인원(1500명)·금액(3000원)인 숫자는 내선이 아니다
@@ -55,15 +62,19 @@ LABELED = re.compile(
 GAP = re.compile(r"\s*[,/]?\s*")  # 이어진 라벨 내선 사이: 0000 (논문) / 0000 (수업)
 # 주소의 숫자는 묶음 사이에 글자가 있을 때만 전화로 본다(fileNo=0212345678, articleNo=9101234는 id다). 영숫자 id 속 숫자도 아니다.
 URL_PHONE = re.compile(rf"(?<![0-9A-Za-z])(?:{_number(f'{NOT_WORD}{{1,3}}')})(?![0-9A-Za-z])")
+# 조건 칸 값이 구분 글자 없는 휴대폰 번호(=01012345678)이거나 칸 이름이 tel·phone·hp인 값도 번호다.
+URL_QUERY_PHONE = re.compile(r"=01[016-9][0-9]{7,8}(?![0-9A-Za-z])|[?&;](?:tel|phone|hp)=\+?[0-9]{7,}", re.I)
 # 메일. @ 대신 (at)·[at], 도메인 점 앞뒤 빈칸과 점 대신 。도 받는다. 끝(최상위 도메인)은 영문 2자 이상이고, 레티나 이미지
-# 이름(logo@2x.png)은 메일이 아니다. 앞 글자를 보는 것은 긴 영숫자 덩어리에서 시작 자리마다 끝까지 훑지 않게 하려는 것이다.
+# 이름(logo@2x.png, icon@1.5x.png)은 메일이 아니다. 앞 글자를 보는 것은 긴 영숫자 덩어리에서 시작 자리마다 끝까지 훑지
+# 않게 하려는 것이다.
 EMAIL = re.compile(
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9]x[.。])"
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9.]+x[.。])"
     r"(?:[A-Za-z0-9-]+ ?[.。] ?)+[A-Za-z]{2,}(?![A-Za-z0-9-])"
 )
 # 주민등록번호(뒤 첫 자리 1~4)는 늘 가린다. 학번은 날짜(20261018)와 헷갈리므로 '학번' 바로 뒤 숫자만(10/18 사용자 정함 (라)).
+# 바로 뒤는 괄호·쌍점·빈칸·조사·'/성명:' 같은 짧은 글자를 넘는다(학번(20260001), 학번은 20260001, 학번/성명: 20260001).
 RRN = re.compile(rf"(?<![0-9])[0-9]{{6}}{NOT_WORD}{{1,3}}[1-4][0-9]{{6}}(?![0-9])")
-STUDENT_NO = re.compile(r"(?<=학번)[ :]{0,3}([0-9]{5,})(?![0-9])")
+STUDENT_NO = re.compile(r"(?<=학번)(?:[^0-9가-힣\n]|[은는이가을를]|성명){0,6}([0-9]{5,})(?![0-9])")
 
 # "담당·문의" 줄(ETL-072)
 KEYWORD = re.compile(
@@ -84,20 +95,30 @@ RUN = re.compile(r"(?<![0-9가-힣])[가-힣]+")  # 숫자에 붙은 낱말(5일
 LONG_RUN = 12  # 이보다 긴 한글 덩어리는 이름 후보가 아니다. 직함을 하나씩 떼는 시간이 길이의 제곱으로 는다.
 STRIP = re.compile(rf"(?:{TITLES}|{PARTICLES})$")  # 붙여 쓴 직함·조사(김가명조교, 김가명님께)
 TITLE_END = re.compile(rf"(?:{TITLES})$")
-LEAD = rf" ?(?:(?:{TITLES})(?:{PARTICLES})?)? ?"  # 떨어져 쓴 직함(김가명 선생님께)
+# 떨어져 쓴 직함(김가명 선생님께). 직함 뒤에 조사 말고 한글이 이어지면(위원회, 학장실, 센터장실) 직함이 아니다.
+TITLE_AFTER = rf"(?:{TITLES})(?:{PARTICLES})?(?![가-힣])"
+TITLE_LIKE = re.compile(rf"(?:{TITLES})(?:{TITLES}|{PARTICLES}|실|회)*")  # 직함만으로 된 낱말(교수님, 학장실, 위원회)
+LEAD = rf" ?(?:{TITLE_AFTER})? ?"
 AFTER_TITLE = re.compile(LEAD)
-LINK = re.compile(rf"{LEAD}(?:[,/\u00b7\u119e\u30fb]|및|또는|혹은|과|와) ?")  # 이름을 잇는 글자(김가명, 이가명)
+LINK = re.compile(rf" ?(?:(?:{TITLES}) ?)?(?:[,/\u00b7\u119e\u30fb]|및|또는|혹은|과|와) ?")  # 이름을 잇는 글자(김가명, 이가명 / 김가명 선생님과 이가명)
 LINK_WORDS = frozenset(("또는", "혹은"))
 EOL = re.compile(rf"{LEAD}(?:\([^()]*\) ?)?$")  # 이름 뒤 괄호(교학팀, 02-…)까지는 줄 끝으로 본다
 COLON = re.compile(" ?:")
 CONTACT_WORD = re.compile(r"☎|전화|연락처|내선|이메일|메일|tel|e-?mail|fax|팩스", re.I)
 HANGUL = re.compile("[가-힣]")
-# 흔한 성씨(상위 30개쯤). 키워드+쌍점 칸과 전화·메일 줄에서는 이것으로 시작하는 낱말을 이름으로 보고(10/18 사용자 정함
+# 흔한 성씨(상위 30개쯤). 키워드+쌍점 칸과 연락처 가까이에서는 이것으로 시작하는 낱말을 이름으로 보고(10/18 사용자 정함
 # (다)), 쌍점 없는 칸에서 연락처 앞 낱말은 이것으로 시작할 때만 이름이다((나)). 칸 이름 없는 작성자 칸도 이것으로 거른다.
 SURNAMES = frozenset("김이박최정강조윤장임한오서신권황안송전홍유류고문양손배백허남심노")
+# 연락처 가까이: 전화·메일 앞뒤 NEAR_WORDS 낱말까지. 낱말은 한글·숫자 덩어리이고(TEL., H.P 같은 영문은 세지 않는다),
+# 쉼표·괄호·/·|·-는 넘고 문장 끝(바랍니다. 다음)은 넘지 않는다((다) 보충).
+NEAR_WORDS = 2
+WORD = re.compile(r"[0-9]+|[가-힣]+")
+SENTENCE_END = re.compile(r"(?<=[가-힣])[.!?。]|[!?。]")
 MAX_FOUND = 200  # 한 글에서 강한 근거로 찾은 이름이 이보다 많으면 정규식이 커져 느려지므로 찾은 자리만 가린다.
 CELL_TAIL = re.compile(rf"(?: ?(?:\([^()]*\)|(?:{TITLES})))+$")  # 작성자 칸 끝의 직함·괄호(홍길동 교수, 김가명(교학팀))
-CELL_MAX = 30  # 이보다 긴 작성자 칸 글은 이름 한 낱말이 아니다. CELL_TAIL이 길이의 제곱으로 느려지기 전에 뺀다.
+# 이보다 긴 머리 칸 글은 보지 않는다. 머리 칸이 본문을 삼킨 페이지(닫지 않은 span)에서 본문 낱말이 이름 목록에 들어가지
+# 않게 하고, 글자마다 도는 clean·_plain과 길이의 제곱으로 느려지는 CELL_TAIL을 거치지 않게 한다.
+CELL_MAX = 40
 
 # 이름이 아닌 낱말. 실명이 아니라 저장소에 둔다. 이름 목록을 모을 때와 쓸 때, 줄 규칙에서 모두 뺀다.
 ORG_WORDS = frozenset(
@@ -112,7 +133,7 @@ NOT_NAMES = ORG_WORDS | TITLE_SET | frozenset(
     "주말 오전 오후 이상 이하 이내 이후 이전 미만 초과 기타 교육 마감 미정 기재 방문 책임 선임 수석 "
     # 전화 앞에 자주 오는 행사·돈 낱말("특강 (02-…)"), 표 머리글("글쓴이 | 작성일"), 서류
     "특강 행사 강연 강의 세미나 설명회 대회 축제 공모전 캠프 장학금 등록금 지원금 장학생 사업 과제 "
-    "작성일 등록일 게시일 날짜 제목 조회 조회수 첨부 신청서 지원서 서류 양식".split()
+    "작성일 등록일 게시일 날짜 제목 조회 조회수 첨부 신청서 지원서 서류 양식 이전글 다음글".split()
 )
 # 이름이 아닌 끝: 부서·기관·직위(교학팀, 국제처, 사업단, 학과장 …), 번호·파일 낱말(내선번호, 한글파일)과
 # 맺음말·이음말(바랍니다, 주세요, 작성하여 …)
@@ -263,7 +284,7 @@ def _contact_names(text, body):
     for line in _plain(text)[0].split("\n") if text else []:
         spots = []
         if PHONE.search(line) or EMAIL.search(line):  # 키워드가 없어도 연락처가 있는 줄(※ 교학팀 김가명 ☎ …)
-            spots += _line_names(line, 0, len(line), eol=False, wide=True)
+            spots += _line_names(line, 0, len(line), eol=False, near=_near(line))
         if carry:
             spots += _line_names(line, 0, len(line), eol=True)
         keywords = list(KEYWORD.finditer(line))
@@ -279,32 +300,33 @@ def _contact_names(text, body):
     return found
 
 
-def _line_names(line, start, end, eol, kw=None, body=True, wide=False):
+def _line_names(line, start, end, eol, kw=None, body=True, near=None):
     """line[start:end]에서 찾은 이름 [(시작, 끝, 이름들, 강한 근거인가)]. kw는 이 칸의 "담당·문의" 키워드다.
 
     강한 근거(글 전체에 쓴다): 뒤에 직함·에게·께가 옴, 키워드+쌍점 칸에서 줄 끝이나 연락처 앞 낱말, 작성자·글쓴이·
     등록자·게시자 바로 뒤 낱말, 강한 이름과 쉼표·'/'·'·'·및·과·와·또는·혹은으로 이어진 낱말.
     약한 근거(찾은 자리만 가린다): 쌍점 없는 칸의 줄 끝 낱말, 키워드 다음 줄, 쌍점 없는 칸에서 연락처(전화·메일·연락 칸
     이름) 앞 낱말, 약한 이름과 이어진 낱말. 연락처 앞 낱말은 흔한 성씨로 시작할 때만 친다(10/18 사용자 정함 (나)).
-    넓게 잡기(wide, 전화·메일 줄과 키워드+쌍점 칸): 흔한 성씨로 시작하는 이름 같은 낱말은 직함·괄호·구분 글자·번호
-    위치와 관계없이 이름이다((다)). 이름 아닌 낱말을 잘못 잡을 수 있어 약한 근거로 둔다.
+    넓게 잡기(키워드+쌍점 칸과 near(_near가 돌려준 연락처 가까이) 안): 흔한 성씨로 시작하는 이름 같은 낱말은 직함·괄호·
+    구분 글자·번호 위치와 관계없이 이름이다((다)). 이름 아닌 낱말을 잘못 잡을 수 있어 약한 근거로 두고, 이름 아닌 낱말에
+    조사가 붙은 것(전화로)은 넓게 잡지 않는다.
     """
     runs = _runs(line, start, end)
     lead = line[start:runs[0][0]] if runs else ""
     colon = kw is not None and ":" in lead
     writer = kw is not None and kw[0].startswith(WRITER_WORDS) and not lead.strip(" :")
     eol = eol and (body or colon)
-    wide = wide or colon
     first = []  # 키워드 뒤 첫 낱말과, 그와 이어진 낱말
-    for i, (a, _, names, _) in enumerate(runs):
+    for i, (a, _, names, _, _) in enumerate(runs):
         first.append(bool(names) and (i == 0 or (first[-1] and _linked(line, runs[i - 1][1], a))))
     found, nxt = [], None  # nxt: 뒤 낱말이 이름이면 그 근거가 강한지
     for i in reversed(range(len(runs))):  # 뒤 낱말이 이름이면 그와 이어진 앞 낱말도 이름이다.
-        a, b, names, titled = runs[i]
+        a, b, names, titled, noun = runs[i]
         linked = nxt is not None and _linked(line, b, runs[i + 1][0])
         title, contact = _signal(line, b, titled)
         last = eol and first[i] and EOL.match(line, b, end) is not None
         strong = title or (writer and i == 0) or (colon and (contact or last)) or (linked and nxt)
+        wide = not noun and (colon or (near is not None and _inside(near, a)))
         nxt = None
         if names and (strong or last or linked or ((wide or contact) and line[a] in SURNAMES)):
             found.append((a, a + max(map(len, names)), names, strong))
@@ -312,8 +334,33 @@ def _line_names(line, start, end, eol, kw=None, body=True, wide=False):
     return found
 
 
+def _near(line):
+    """line에서 전화·메일 앞뒤 NEAR_WORDS 낱말까지의 자리를 합친 ([시작들], [끝들]). 문장 끝은 넘지 않는다."""
+    words = [m.span() for m in WORD.finditer(line)]
+    starts = [a for a, _ in words]
+    spans = []
+    for cs, ce in sorted(m.span() for pattern in (PHONE, EMAIL) for m in pattern.finditer(line)):
+        lo, hi = cs, ce
+        i, n = bisect_left(starts, cs) - 1, 0  # 연락처 앞 낱말부터 거꾸로
+        while i >= 0 and n < NEAR_WORDS and not SENTENCE_END.search(line, words[i][1], lo):
+            lo, i, n = words[i][0], i - 1, n + 1
+        j, n = bisect_left(starts, ce), 0  # 연락처 뒤 낱말
+        while j < len(words) and n < NEAR_WORDS and not SENTENCE_END.search(line, hi, words[j][0]):
+            hi, j, n = words[j][1], j + 1, n + 1
+        if spans and lo <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], hi))
+        else:
+            spans.append((lo, hi))
+    return [a for a, _ in spans], [b for _, b in spans]
+
+
+def _inside(near, pos):
+    i = bisect_right(near[0], pos) - 1
+    return i >= 0 and pos < near[1][i]
+
+
 def _runs(line, start, end):
-    """line[start:end]의 이름 후보 낱말 [(시작, 끝, 이름들, 직함·에게·께를 뗐는지)].
+    """line[start:end]의 이름 후보 낱말 [(시작, 끝, 이름들, 직함·에게·께를 뗐는지, 이름 아닌 낱말+조사인지)].
 
     부서·직함·이음 낱말(또는·혹은)과 LONG_RUN보다 긴 덩어리는 뺀다. 붙여 쓴 직함(김가명차장)은 부서 끝 글자('장')를
     보기 전에 뗀다. 끝에 붙은 '과·와'(김가명과 이가명)는 이음 글자로 떼되, 학과(경영학과)와 흔한 성씨로 시작하지 않는
@@ -332,11 +379,12 @@ def _runs(line, start, end):
 
 
 def _variants(word):
-    """(낱말과, 끝에 붙여 쓴 직함·조사를 하나씩 뗀 것 가운데 이름 같은 것들, 직함·에게·께를 뗐는지).
+    """(낱말과, 끝에 붙여 쓴 직함·조사를 하나씩 뗀 것 가운데 이름 같은 것들, 직함·에게·께를 뗐는지, 이름 아닌 낱말+조사인지).
 
-    뗀 앞이 이름 아닌 낱말이면(이메일로, 학생에게) 이름이 하나도 없다.
+    뗀 앞이 이름 아닌 낱말일 때, 낱말이 네 글자 이상이거나 뗀 것이 두 글자 이상이면(이메일로, 학생에게, 교학팀으로) 이름이
+    없다. 세 글자에 한 글자 조사면(이하은, 이상은, 공지은, 전화로) 이름일 수 있어 남기고 셋째 값을 참으로 둔다.
     """
-    names, titled = set(), False
+    names, titled, whole = set(), False, len(word)
     while len(word) >= 2:
         if _name_like(word):
             names.add(word)
@@ -346,8 +394,10 @@ def _variants(word):
         titled |= m[0] in TO_PERSON
         word = word[:m.start()]
         if len(word) >= 2 and (word in NOT_NAMES or _skip(word)):
-            return set(), titled
-    return names, titled
+            if whole > 3 or len(m[0]) > 1:
+                return set(), titled, False
+            return names, titled, True
+    return names, titled, False
 
 
 def _signal(line, end, titled):
@@ -366,7 +416,10 @@ def _linked(line, end, start):
 
 
 def _skip(word):
-    return len(word) < 2 or word in ORG_WORDS or word.startswith(LONG_TITLES) or word.endswith(NAME_ENDS)
+    # 직함으로 시작하는 낱말(선생님께, 박사과정, 학장실)은 뺀다. 세 글자는 직함 뒤가 조사·직함·실·회일 때만 뺀다(박사라,
+    # 강사랑, 차장미는 이름일 수 있다).
+    titled = word.startswith(LONG_TITLES) and (len(word) != 3 or TITLE_LIKE.fullmatch(word) is not None)
+    return len(word) < 2 or word in ORG_WORDS or titled or word.endswith(NAME_ENDS)
 
 
 def _name_like(word):
@@ -388,7 +441,7 @@ def _name_re(names):
     if long := sorted((n for n in names if len(n) > 3), key=len, reverse=True):
         parts.insert(0, rf"(?<![가-힣])(?:{'|'.join(map(re.escape, long))})(?=(?:{PARTICLES}|{TITLES})|(?![가-힣]))")
     if short := sorted(n for n in names if len(n) == 2):
-        parts.append(rf"(?<![가-힣])(?:{'|'.join(map(re.escape, short))})(?= ?(?:{TITLES})|에게|께)")
+        parts.append(rf"(?<![가-힣])(?:{'|'.join(map(re.escape, short))})(?= ?{TITLE_AFTER}|에게|께)")
     return re.compile("|".join(parts))
 
 
@@ -406,7 +459,7 @@ def _url_hit(url, rx):
         else:
             return True
         plain = _plain(text)[0].replace("\n", "")
-        if URL_PHONE.search(plain) or EMAIL.search(plain) or (rx and rx.search(plain)):
+        if URL_PHONE.search(plain) or URL_QUERY_PHONE.search(plain) or EMAIL.search(plain) or (rx and rx.search(plain)):
             return True
     return False
 
@@ -479,7 +532,10 @@ def _names(data_dir):
             for head_css, cell_css, label in WRITERS[board["engine"]]:
                 for head in soup.select(head_css, limit=5):
                     for cell in head.select(cell_css, limit=5):
-                        found |= _cell_names(_plain(clean(cell.get_text()))[0], label)
+                        raw = cell.get_text()  # 본문을 삼킨 칸은 글자마다 도는 clean 전에도 거른다
+                        text = clean(raw) if len(raw) <= 5 * CELL_MAX else ""
+                        if len(text) <= CELL_MAX:
+                            found |= _cell_names(_plain(text)[0], label)
     _swap_in(path, "".join(f"{n}\n" for n in sorted(kept | found)))
     return {p for p in (_plain(n)[0] for n in kept | found) if len(p) >= 2}, len(found - kept)  # 한 글자는 모든 글을 지운다.
 
@@ -488,7 +544,7 @@ def _cell_names(text, label):
     """머리 칸 글 하나에서 이름. 칸 이름이 있는 칸(본교 담당자)은 칸 이름 뒤 낱말에서 붙여 쓴 직함(김가명주무관)을 떼고
     부서 낱말을 뺀다. 없는 칸은 끝의 직함·괄호를 뗀 칸 글 전체가 흔한 성씨로 시작하는 이름 같은 한 낱말일 때만이다."""
     if label is None:
-        name = CELL_TAIL.sub("", text) if len(text) <= CELL_MAX else ""
+        name = CELL_TAIL.sub("", text)
         return {name} if name[:1] in SURNAMES and _name_like(name) else set()
     if not text.startswith(label):
         return set()
