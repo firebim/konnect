@@ -20,8 +20,13 @@ CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
 NATIONALITY = ("any", "intl_only", "local_only", "모름")
 NOTICE_TYPES = ("모집", "안내", "결과", "모름")
 STATUSES = ("재학", "휴학", "졸업예정")
-# 시험 → 점수 상한. 글자 등급(OPIc 'IM2', TOEIC Speaking 'Lv.6')은 None인 시험만 받는다.
-LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200, "OPIc": None}
+LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200, "OPIc": 0}  # 시험 → 점수 상한
+GRADES = {"TOEIC Speaking", "OPIc"}  # 글자 등급('Lv.6', 'IM2')도 받는 시험
+# user_text가 붙이는 틀 줄의 낱말. 이름으로 받으면 ③의 보내기 직전 검사에서 틀 줄이 늘 걸려 그 글이 숨는다.
+FRAME = "게시판 제목 게시일 부서 분류 첨부 카테고리 정하기 예 아니오 본문 포스터 글자 모름"
+# 이름 바로 뒤에 붙어도 되는 끝: 직함·조사(mask와 같다)와 흔한 맺음(김가명학생, 김가명입니다). 아무 한글이나 받으면
+# 낱말 조각(가명장학금의 '가명장')이 이름이 된다.
+NAME_END = rf"(?:{TITLE_AFTER}|(?:학생|입니다|이다|이며|이고|드림|씨)?(?:{PARTICLES})*(?![가-힣]))"
 NO_VALUE = {"course", "history", "unresolved", "none"}  # 값을 쓰지 않는 종류
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat은 주 날짜(2026-W44-2)도 받는다
@@ -37,9 +42,10 @@ def system():
 def user_text(post, board, ask_category):
     """가린 글(post) 하나로 (보낼 글, 잘랐는지)를 만든다. board는 게시판 이름이다(경영대 기본값, ETL-088).
     게시일은 연도 없는 날짜를 읽는 데 쓴다. 틀 줄은 '본문:' 앞에만 둔다(지시문이 그 뒤를 모두 공지 글로 본다).
-    명단 글은 본문의 학생 이름·학번 표를 가리지 못해 보내지 않으므로 ValueError다(2026-10-18-roster-body-not-to-ai.md)."""
+    명단 글은 본문의 학생 이름·학번 표를 가리지 못해 보내지 않는다(2026-10-18-roster-body-not-to-ai.md). 부르는 쪽이 먼저
+    거르므로, 들어오면 '답 못 읽음'(ValueError)과 섞이지 않게 RuntimeError다."""
     if _roster(post["title"]):
-        raise ValueError("명단 글은 AI로 보내지 않는다")
+        raise RuntimeError("명단 글은 AI로 보내지 않는다(부르기 전에 거른다)")
     lines = [
         f"게시판: {board}", f"제목: {post['title'] or ''}", f"게시일: {post['posted'] or '모름'}",
         f"부서: {post['dept'] or ''}", f"분류: {post['label'] or ''}",
@@ -53,12 +59,13 @@ def user_text(post, board, ask_category):
     return text[:LIMIT], len(text) > LIMIT
 
 
-def read_reply(text, ask_category, post):
+def read_reply(text, ask_category, post, board):
     """답 글자를 ({apply_start, apply_end, facts, notes}, 남은 이름 집합)으로 읽는다. JSON 객체가 없으면 ValueError다.
 
     facts에는 KEYS가 늘 있고, 카테고리를 물은 글(ask_category)에만 category가 더 있다(6-7절). 글자 칸은 자리 표시만 뺐고
-    이름으로 가리지 않았다(쓰는 쪽이 그 글의 이름으로 가린다). 이름은 보낸 글(post)의 가린 본문·OCR 글자에 끊긴
-    낱말로 있는 한글 2~4자(뒤에 직함·조사는 된다) 가운데 이름이 아닌 낱말을 뺀 것만 받는다(그 글에만 쓴다, 10/18 사용자 정함).
+    가리지 않았다(쓰는 쪽이 가린다). 이름은 보낸 글(post)의 칸(제목·부서·라벨·첨부 이름·본문·OCR 글자)에 앞뒤가 끊긴
+    낱말로 있는 한글 2~4자 가운데 이름이 아닌 낱말과 틀 줄·게시판 이름(board)의 낱말을 뺀 것만 받는다(그 글에만 쓴다,
+    10/18 사용자 정함).
     """
     text = THINK.sub("", text)
     try:  # NaN·Infinity는 표준 JSON이 아니라 jsonb에 못 넣는다. 빈 값으로 읽어 칸 검사가 거른다.
@@ -94,14 +101,19 @@ def read_reply(text, ask_category, post):
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
     names = take("names", lambda v: v if isinstance(v, list) else _BAD, [])
     result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None)}
-    words = "\n".join([post["body"] or "", *post["ocr"]])
+    fields = [post["title"], post["dept"], post["label"], *(f["name"] for f in post["files"]), post["body"], *post["ocr"]]
+    words, frame = "\n".join(f for f in fields if f), f"{FRAME} {board}"
     names = {
         n for n in names
         if isinstance(n, str) and NAME.fullmatch(n) and n not in NOT_NAMES and n not in PLACEHOLDERS
         # 앞뒤가 끊긴 낱말만. 조각(학생지원팀의 '생지원', 가명장학금의 '가명장')을 받으면 다시 가릴 때 다른 낱말이 깨진다.
-        and re.search(rf"(?<![가-힣]){n}(?:{TITLE_AFTER}|(?:{PARTICLES})*(?![가-힣]))", words)
+        and _word(n, words) and not _word(n, frame)
     }
     return {**result, "facts": facts, "notes": notes}, names
+
+
+def _word(name, text):
+    return re.search(rf"(?<![가-힣]){name}{NAME_END}", text)
 
 
 _BAD = object()  # 모양이 틀린 값
@@ -232,8 +244,8 @@ def _lang(v):
     # 범위 밖 점수(IELTS 65)를 받으면 모든 학생이 미충족이 된다(ETL-084).
     ok = isinstance(tests, dict) and tests and all(
         name in LANG_TESTS and (
-            isinstance(score, str) and score.strip() if LANG_TESTS[name] is None
-            else type(score) in (int, float) and 0 < score <= LANG_TESTS[name]
+            type(score) in (int, float) and 0 < score <= LANG_TESTS[name]
+            or name in GRADES and isinstance(score, str) and score.strip()
         )
         for name, score in tests.items()
     )

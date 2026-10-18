@@ -23,7 +23,8 @@ FULL = {
 
 
 def read(reply, ask=True, post=POST):
-    return facts.read_reply(reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False), ask, post)
+    text = reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
+    return facts.read_reply(text, ask, post, "본교 장학")
 
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
@@ -115,6 +116,8 @@ def test_bad_condition_is_kept_as_unresolved_and_bad_value_is_unknown():
         ("admission_year", {"min": 2026, "max": 2026}, True), ("admission_year", {"min": None, "max": None}, False),
         ("lang", {"tests": {"TOEIC": 700, "OPIc": "IM2"}}, True), ("lang", {"tests": {"TEPS": 300}}, False),
         ("lang", {"tests": {"IELTS": 65}}, False), ("lang", {"tests": {"TOEIC": "700"}}, False),
+        ("lang", {"tests": {"TOEIC Speaking": "Lv.6"}}, True), ("lang", {"tests": {"TOEIC Speaking": 150}}, True),
+        ("lang", {"tests": {"OPIc": 5}}, False),
         ("topik", {"min": 3}, True), ("topik", {"min": 9}, False),
     ],
 )
@@ -123,16 +126,20 @@ def test_condition_value_shapes(kind, value, ok):
     assert cond["value"] == (value if ok else "모름")
 
 
-def test_names_are_filtered_to_words_in_the_body_and_poster_text():
-    post = {**POST, "body": POST["body"] + "\n박다명님께 제출, 최라명에게 문의, 가명장학금"}
-    reply = {**FULL, "names": ["김나명", "박다명", "최라명", "이없명", "김 나명", "Kim", "학생", "이메일", "김나명조교님", 3,
-                               "가명장", "생지원", "정하기", "본교", "나명"]}
-    # 본문·OCR 글자에 앞뒤가 끊긴 낱말로 있는 한글 2~4자만(뒤에 직함·조사는 된다). 머리 줄·제목·부서 낱말과 낱말 조각은 뺀다.
-    assert read(reply, post=post)[1] == {"김나명", "박다명", "최라명"}
+def test_names_are_filtered_to_words_in_the_post():
+    post = {
+        **POST, "title": "홍가명 교수 특강", "files": [{"name": "신청서_정가명.hwp", "url": None}],
+        "body": POST["body"] + "\n박다명님께 제출, 최라명에게 문의, 가명장학금\n선정: 김다명학생, 담당 오가명입니다\n분류 본문 본교",
+    }
+    reply = {**FULL, "names": ["김나명", "박다명", "최라명", "홍가명", "정가명", "김다명", "오가명", "이없명", "김 나명", "Kim",
+                               "학생", "이메일", "김나명조교님", 3, "가명장", "생지원", "정하기", "나명", "분류", "본문", "본교"]}
+    # 글의 칸(제목·부서·라벨·첨부 이름·본문·OCR)에 앞뒤가 끊긴 낱말로 있는 한글 2~4자만(뒤에 직함·조사·'학생'·'입니다'는
+    # 된다). 낱말 조각과, 코드가 붙이는 틀 줄·게시판 이름의 낱말은 뺀다(③에서 그 줄이 늘 걸려 글이 숨는다).
+    assert read(reply, post=post)[1] == {"김나명", "박다명", "최라명", "홍가명", "정가명", "김다명", "오가명"}
 
 
 def test_roster_post_is_not_made_into_text():
-    with pytest.raises(ValueError):
+    with pytest.raises(RuntimeError):  # 부르는 쪽이 먼저 거른다. '답 못 읽음'(ValueError)과 섞이지 않게 다른 오류다.
         facts.user_text({**POST, "title": "2026 장학생 선발 결과 발표"}, "본교 장학", False)  # 명단 글(결정 기록)
 
 

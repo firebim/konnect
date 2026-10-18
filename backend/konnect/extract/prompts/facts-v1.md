@@ -48,7 +48,7 @@
 | credits | 직전 학기 이수학점 | {"min": 15} |
 | admission_year | 입학년도 | {"min": 2026, "max": 2026}. 없는 쪽은 null |
 | income | 소득분위 | {"max": 8} |
-| lang | 어학 성적 | {"tests": {"TOEIC": 700}}. 시험 이름은 "TOEIC", "TOEFL iBT", "IELTS", "TOEIC Speaking", "OPIc"(OPIc 값은 "IM2"처럼 글자) |
+| lang | 어학 성적 | {"tests": {"TOEIC": 700}}. 시험 이름은 "TOEIC", "TOEFL iBT", "IELTS", "TOEIC Speaking", "OPIc". 값은 점수 숫자이고, 등급이면 OPIc은 "IM2", TOEIC Speaking은 "Lv.6"처럼 글자 |
 | topik | TOPIK | {"min": 3} |
 | history | 수혜 이력·기타 자격(지역 연고, 다른 장학금 수혜, 학자금 대출 이용 등) | null |
 | unresolved | 읽었지만 위 종류에 맞지 않는 조건 | null |
