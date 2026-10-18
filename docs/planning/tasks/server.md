@@ -68,10 +68,12 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
     - 앱이 확정해도 시험의 바깥 거래 안에서 SAVEPOINT로만 확정되게 한다(SQLAlchemy `join_transaction_mode="create_savepoint"`). 그래야 4xx 확정 시험이 되고 시험이 끝나면 아무것도 남지 않는다.
     - 이용자 요청과 따로 확정하는 일(S8 ②, S30)은 거래를 여는 함수를 바꿔 끼울 수 있게 하고, 시험에서는 같은 연결의 SAVEPOINT를 쓴다.
     - DB 호스트가 `127.0.0.1`이 아니면 시험을 멈춘다(Supabase에서 시험이 돌지 않게).
-  - 시험: health 200, 닿지 않는 DB 주소로 503.
+  - 다른 출처에서 온 요청 막기(2026-10-18 사용자 결정, F2 리뷰): 10/28 이사 뒤 `kitri.kookmin.ac.kr`은 다른 `*.kookmin.ac.kr`과 같은 사이트라 `SameSite=Lax` 쿠키가 그 페이지들의 폼 POST에도 실린다. 본문 없이 받는 API(예: `POST /api/me/restart`)는 JSON 검사(422)로 막히지 않는다. 그래서 GET·HEAD가 아닌 요청은 `Sec-Fetch-Site`가 있으면 `same-origin`이어야 하고, 없으면 `Origin`이 있을 때 `APP_URL`의 출처와 같아야 한다. 아니면 403 `cross_site`. 프론트는 바꿀 것이 없다(브라우저가 두 헤더를 붙인다).
+  - `/api` 응답에는 모두 `Cache-Control: no-store`를 붙인다(2026-10-18 사용자 결정, F2 리뷰). 공용 PC 브라우저 캐시에 `/api/me` 같은 개인정보가 남지 않게 한다.
+  - 시험: health 200, 닿지 않는 DB 주소로 503. `Sec-Fetch-Site: same-site`인 POST와 다른 `Origin`인 POST는 403, `same-origin`인 POST와 GET은 지나간다. 응답에 `Cache-Control: no-store`.
   - `README.md` '자주 쓰는 명령'에 API 실행 명령을 더한다.
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
-- 보안: 비밀값(`DATABASE_URL`)
+- 보안: 비밀값(`DATABASE_URL`), 다른 출처 요청 막기와 캐시 막기(로그인·인증이라 security-reviewer도 붙인다)
 - 먼저 끝나야 할 것: 없음
 
 ### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
