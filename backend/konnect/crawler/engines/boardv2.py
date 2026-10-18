@@ -28,13 +28,13 @@ XML_BAD_TO_SPACE = bytes.maketrans(XML_BAD_BYTES, b" " * len(XML_BAD_BYTES))
 # 다른 글의 머리는 진짜 머리로 보지 않는다. 게시일을 덮어쓰면 글이 옛 글로 보인다. G는 '.view-body .view-content'지만 조상을
 # 두 겹 거슬러 보지 않으려고 '.view-content'만 본다(10/18 원본 A~C형 머리 655건 중 이 칸들 안에 있는 것은 0건).
 BODIES = "#view-detail-data, .board-content-inner, .board-contents, .view-content"
-# 처음 보는 템플릿의 본문에서 뺄 머리 칸(2-2절). 작성자 칸에 실명이 있다: A형 ul.view-info, C형 .view-info, D·G형 .view-head,
-# E형 .board-info, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 다른 표의 '작성자' 행(칸 이름이 th 안 한 겹에 있으면
+# 처음 보는 템플릿의 본문에서 뺄 머리 칸(2-2절). 작성자 칸에 실명이 있다: A형 ul.view-info, C형 .view-info와 라벨 칸
+# .view-title > span(이름과 가를 수 없다), D·G형 .view-head, E형 .board-info, B형 머리 표의 칸 이름(th)이 있는 행('구분'·첨부 포함), 다른 표의 '작성자' 행(칸 이름이 th 안 한 겹에 있으면
 # 바로 뒤 값 칸). 첨부 칸(A .file-area, E .board-file, G .view-file)도 뺀다. 칸 이름은 th 자신이나 그 안 한 겹의 글자만 보고
 # (-own) B형 행은 자식 결합자로 고른다. th 안 글자 전체를 보거나 조상을 거슬러 보면 닫히지 않은 칸이 수천 겹인 글에서 시간이
 # 제곱으로 는다. soupsieve는 :has() 안에 결합자 둘(> th > …)을 받지 않아 th 안 한 겹은 값 칸(+ td)으로 고른다.
 HEADS = (
-    ".view-info, .view-head, .board-info, .file-area, .board-file, .view-file, "
+    ".view-info, .view-title > span, .view-head, .board-info, .file-area, .board-file, .view-file, "
     "table.article-info-type > :is(thead, tbody) > tr:has(> th), table.article-info-type > tr:has(> th), "
     'tr:has(> th:-soup-contains-own("작성자")), th:has(> :-soup-contains-own("작성자")) + td'
 )

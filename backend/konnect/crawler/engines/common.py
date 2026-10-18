@@ -36,7 +36,10 @@ def unknown_template(soup, no, url, bodies, heads, title=None):
         body = soup.body if soup.body is not None else soup  # <body>가 없는 조각이면 페이지 전체(<head>는 뺀다)
         drop = f"head, header, nav, footer, {heads}"
     for tag in body.select(drop):
-        tag.decompose()
+        # 칸은 남기고 속만 끝에서부터 뗀다. 칸을 떼어 내면(decompose) 부모의 자식 목록을 처음부터 훑어 지울 칸과 남길 칸이
+        # 번갈아 수만 개 놓인 글에서, 속을 앞에서부터 떼면(clear) 자식이 수만 개인 칸에서 시간이 제곱으로 는다.
+        while tag.contents:
+            tag.contents[-1].extract(_self_index=len(tag.contents) - 1)
     return {
         "no": no,
         "title": title,

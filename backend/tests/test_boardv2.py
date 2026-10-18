@@ -688,6 +688,7 @@ def test_detail_d_fixture_without_body_cell_drops_writer_name():
     page = (FIXTURES / "detail-D-art-55.html").read_text(encoding="utf-8").replace('id="view-detail-data"', "")
     post = parse_detail(page, "https://art.kookmin.ac.kr/community/notice/55")
     assert post["template_unknown"] is True and "홍길동" not in str(post)
+    assert "<미술관 현장학습> 안내" in post["body"].splitlines()  # 본문 칸에 있던 줄은 남는다.
 
 
 def test_detail_unknown_template_drops_heads_inside_body_cell():
@@ -699,6 +700,39 @@ def test_detail_unknown_template_drops_heads_inside_body_cell():
     post = parse_detail(page, DETAIL_URL)
     assert (post["template_unknown"], post["body"]) == (True, "본문")
     assert "홍길동" not in str(post) and "02-000-0000" not in str(post)
+
+
+def test_detail_unknown_template_drops_c_label_cell():
+    # C형 라벨 칸(.view-title > span)은 이름과 가를 수 없어 읽지 않는다(9번 첫 PR). 처음 보는 템플릿의 본문에서도 뺀다.
+    page = (
+        '<div class="view-header"><div class="view-title"><span>홍길동</span><strong>제목</strong></div>'
+        '<div class="view-info"><span>홍길동</span></div></div><div>본문</div>'
+    )
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["template_unknown"], post["title"]) == (True, "제목") and "홍길동" not in str(post)
+
+
+def test_detail_unknown_template_nested_heads():
+    # 겹친 머리 칸(header > nav > .view-info)을 바깥부터 비워도 오류가 없고 이름이 남지 않는다.
+    page = f'<html><body><header><nav>메뉴<div class="view-info">{WRITER}</div></nav></header><p>본문</p></body></html>'
+    post = parse_detail(page, DETAIL_URL)
+    assert (post["template_unknown"], post["body"]) == (True, "본문") and "홍길동" not in str(post)
+
+
+def test_detail_unknown_template_alternating_heads_are_fast():
+    # 지울 칸과 남길 칸이 번갈아 수만 개 놓여도 빨리 읽는다. 칸을 통째로 떼어 내면(decompose) 칸마다 부모의 자식 목록을
+    # 처음부터 훑어 시간이 칸 수의 제곱으로 늘었다(20000쌍에 한 쪽 6초쯤). 본문 칸 갈래와 <body> 갈래를 다 본다.
+    n = 20000
+    pages = [
+        "<html><body><table><tr>" + f"<th><span>작성자</span></th><td>{WRITER}</td>" * n + "</tr></table></body></html>",
+        "<html><body><div id='view-detail-data'>" + f"<div class='view-info'>{WRITER}</div><p>본문</p>" * n + "</div></body></html>",
+        "<html><body>" + "<nav>메뉴</nav><p>본문</p>" * n + "</body></html>",
+    ]
+    start = time.perf_counter()
+    for page in pages:
+        post = parse_detail(page, DETAIL_URL)
+        assert post["template_unknown"] is True and "홍길동" not in post["body"] and "메뉴" not in post["body"]
+    assert time.perf_counter() - start < 8
 
 
 def test_detail_url_must_be_a_post():
