@@ -68,12 +68,13 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
     - 앱이 확정해도 시험의 바깥 거래 안에서 SAVEPOINT로만 확정되게 한다(SQLAlchemy `join_transaction_mode="create_savepoint"`). 그래야 4xx 확정 시험이 되고 시험이 끝나면 아무것도 남지 않는다.
     - 이용자 요청과 따로 확정하는 일(S8 ②, S30)은 거래를 여는 함수를 바꿔 끼울 수 있게 하고, 시험에서는 같은 연결의 SAVEPOINT를 쓴다.
     - DB 호스트가 `127.0.0.1`이 아니면 시험을 멈춘다(Supabase에서 시험이 돌지 않게).
-  - 다른 출처에서 온 요청 막기(2026-10-18 사용자 결정, F2 리뷰): 10/28 이사 뒤 `kitri.kookmin.ac.kr`은 다른 `*.kookmin.ac.kr`과 같은 사이트라 `SameSite=Lax` 쿠키가 그 페이지들의 폼 POST에도 실린다. 본문 없이 받는 API(예: `POST /api/me/restart`)는 JSON 검사(422)로 막히지 않는다. 그래서 GET·HEAD가 아닌 요청은 `Sec-Fetch-Site`가 있으면 `same-origin`이어야 하고, 없으면 `Origin`이 있을 때 `APP_URL`의 출처와 같아야 한다. 아니면 403 `cross_site`. 프론트는 바꿀 것이 없다(브라우저가 두 헤더를 붙인다).
-  - `/api` 응답에는 모두 `Cache-Control: no-store`를 붙인다(2026-10-18 사용자 결정, F2 리뷰). 공용 PC 브라우저 캐시에 `/api/me` 같은 개인정보가 남지 않게 한다.
-  - 시험: health 200, 닿지 않는 DB 주소로 503. `Sec-Fetch-Site: same-site`인 POST와 다른 `Origin`인 POST는 403, `same-origin`인 POST와 GET은 지나간다. 응답에 `Cache-Control: no-store`.
+  - 다른 출처에서 온 요청 막기(10/18 사용자 정함. 규칙은 base 새 판 6-1절·account 4-4절에 들어간다): 10/28 이사 뒤 `kitri.kookmin.ac.kr`은 다른 `*.kookmin.ac.kr`과 같은 사이트라 `SameSite=Lax` 쿠키가 그 페이지들이 보낸 POST에도 실린다. 본문 없는 API(`POST /api/me/restart` 등)뿐 아니라, Content-Type 없이 보낸 본문도 FastAPI가 JSON으로 읽으므로 JSON 본문 API(`POST /api/me/withdraw` 등)도 막히지 않는다. 그래서 GET·HEAD가 아닌 요청은 모두 `Sec-Fetch-Site`가 있으면 `same-origin`이어야 하고, 없으면 `Origin`이 있을 때 그 값이 `APP_URL`의 출처(경로를 뺀 `https://호스트`)와 같아야 한다. 아니면 403 `cross_site`. 두 헤더가 다 없으면 지나간다(브라우저가 아닌 요청). 프론트는 바꿀 것이 없다(브라우저가 두 헤더를 붙인다).
+  - `APP_URL`(base 새 판 9절)을 이 작업이 처음 쓴다. `.env.example`에 `APP_URL=http://127.0.0.1:5173`을 더하고, 값이 없으면 앱이 켜지지 않는다(시험은 `conftest.py`가 넣는다).
+  - `/api` 응답에는 오류 응답까지 모두 `Cache-Control: no-store`를 붙인다(10/18 사용자 정함). 공용 PC 브라우저 캐시에 `/api/me` 같은 개인정보가 남지 않게 한다. 사진(`GET /api/users/{id}/photo`, 11/6)의 캐시는 그 작업이 정한다.
+  - 시험: health 200, 닿지 않는 DB 주소로 503. 다른 출처 막기는 시험 안에서 붙인 POST 경로로 본다: `Sec-Fetch-Site: same-site`인 POST와 `Origin`이 다른 POST는 403, `same-origin`인 POST, `APP_URL=https://x.example/konnect`일 때 `Origin: https://x.example`만 있는 POST, 두 헤더가 없는 POST, GET은 지나간다. 200·403·422 응답 모두 `Cache-Control: no-store`.
   - `README.md` '자주 쓰는 명령'에 API 실행 명령을 더한다.
-- 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
-- 보안: 비밀값(`DATABASE_URL`), 다른 출처 요청 막기와 캐시 막기(로그인·인증이라 security-reviewer도 붙인다)
+- 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `.env.example`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
+- 보안: 비밀값(`DATABASE_URL`), 다른 출처 요청 막기, 캐시 막기
 - 먼저 끝나야 할 것: 없음
 
 ### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
@@ -97,7 +98,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 10/26부터 이사를 마칠 때까지 화면과 FastAPI는 Vercel, DB는 Supabase(PostgreSQL로만 쓴다)다.
 
-- 개발 밖(개발 담당): Supabase 프로젝트(지역 서울 `ap-northeast-2`, 만든 뒤 바꿀 수 없다), Vercel 프로젝트, Vercel 환경변수(`DATABASE_URL`은 연결 묶음 주소). 아래는 10/23 시험 발송 전에 한다. 그때 팀원의 실제 Gmail이 처음 DB에 들어간다(결정 기록 `2026-10-17-terms-privacy-choices.md` "데이터를 받는 날부터", `2026-10-17-terms-review-followups.md`).
+- 개발 밖(개발 담당): Supabase 프로젝트(지역 서울 `ap-northeast-2`, 만든 뒤 바꿀 수 없다), Vercel 프로젝트, Vercel 환경변수(`DATABASE_URL`은 연결 묶음 주소, `APP_URL`은 그 Vercel 주소). 아래는 10/23 시험 발송 전에 한다. 그때 팀원의 실제 Gmail이 처음 DB에 들어간다(결정 기록 `2026-10-17-terms-privacy-choices.md` "데이터를 받는 날부터", `2026-10-17-terms-review-followups.md`).
   - Supabase·Vercel 계정에 2단계 인증을 켜고, Supabase 조직 멤버는 개발 담당만 둔다. 접속 대장 양식(일시, 목적, 조회 대상)을 만든다.
   - Supabase 관리 화면에서 AI 도우미에 데이터나 구조를 보내는 조직 설정이 꺼져 있는지 본다.
   - 이용 통계 도구(Vercel Analytics 등)는 켜지 않는다.
