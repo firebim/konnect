@@ -12,6 +12,42 @@ DEPARTMENT_NAMES = {name for names in DEPARTMENTS.values() for name in names}
 STATUSES = {"재학", "휴학", "졸업예정"}
 OPIC = ["NL", "NM", "NH", "IL", "IM1", "IM2", "IM3", "IH", "AL"]
 INT_TESTS = {"TOEIC", "TOEFL iBT", "TOEIC Speaking"}
+# [선택] 지원 조건 판단용 정보(account 4-6절의 `opt_info` 칸)를 빈 값으로 본 모양과, 그 칸을 쓰는 조건 종류(DIFF-259)
+OPT_BLANK = {"gpa": None, "credits": None, "langs": {}, "topik": None, "income": None}
+OPT_TYPES = {"gpa", "credits", "lang", "topik", "income"}
+VERDICTS = [("fail", "no"), ("missing", "need_info"), ("unknown", "check")]
+
+
+def needs_original(info_location, files):
+    """원문 확인 필요(4-3절). `files`는 그 공지의 `notice_files` 줄(`status`, `has_text`)이다."""
+    return info_location in ("이미지만", "첨부만") and not any(f["status"] == "받음" and f["has_text"] for f in files)
+
+
+def judge(facts, me, original):
+    """판정("ok"·"no"·"need_info"·"check")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면 None),
+    `original`은 `needs_original`의 값이다.
+
+    줄 순서는 자동 유학생 여부(`nationality`) → collect가 준 조건 → 덧붙는 '원문 확인 필요'(`needs_original`)·
+    '지원 자격 확인 필요'(`no_conds`)다. 줄의 상태는 동의 규칙의 빈 값을 쓴 것이고, 판정만 동의 규칙을 더 쓴다.
+    """
+    agreed = me["consents"]["opt_info"]
+    if not agreed:
+        me = {**me, "student": {**me["student"], **OPT_BLANK}}  # 값과 관계없이 빈 값으로 본다
+    rows = []
+    if facts is not None:  # facts가 없으면 국적 조건을 두지 않는다(2026-10-19 사용자 정함)
+        nationality = facts.get("nationality")
+        rows.append(({"type": "nationality", "value": nationality}, nationality_state(nationality, me)))
+    conds = (facts or {}).get("conds") or []
+    rows += [(c, cond_state(c, me)) for c in conds]
+    if original:
+        rows.append(({"type": "needs_original"}, "unknown"))  # unresolved가 있어도 더한다(DIFF-252)
+    if not conds:
+        rows.append(({"type": "no_conds"}, "unknown"))  # DIFF-253
+    # 내 칸을 실제로 쓰는 조건만 빈 값에서 missing이 된다. 유학생 어학 같은 것은 그 앞에서 unknown이다.
+    if not agreed and any(s == "missing" and c["type"] in OPT_TYPES for c, s in rows):
+        return "need_info", rows  # 다른 조건이 미충족이어도(DIFF-259)
+    states = {s for _, s in rows}
+    return next((v for s, v in VERDICTS if s in states), "ok"), rows
 
 
 def nationality_state(nationality, me):
