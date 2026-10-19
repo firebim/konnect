@@ -58,7 +58,7 @@ function Root() {
   }, [busy, moving])
   return (
     <>
-      <Frame>
+      <Frame loading={busy && late}>
         {/* 화면 자리. 메뉴와 위쪽 줄은 이 밖에 있다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
         <div id="screen" tabIndex={-1}>
           {busy && late ? <Loading /> : <Outlet />}

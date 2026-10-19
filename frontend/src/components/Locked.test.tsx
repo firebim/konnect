@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router'
 import { expect, test } from 'vitest'
@@ -27,4 +27,14 @@ test('상위 화면으로 가면 지나온 기록을 비운다(shell 4-3절)', a
   await screen.findByText('마이페이지')
   expect((window.history.state as { idx: number }).idx).toBe(0)
   router.dispose()
+})
+
+test('Ctrl을 누르고 누르면 앱 안에서 옮기지 않는다(새 탭은 브라우저가 연다)', async () => {
+  const router = createMemoryRouter([
+    { path: '/', element: <Locked text="입력하기" to="/me" /> },
+    { path: '/me', element: <p>마이페이지</p> },
+  ])
+  render(<RouterProvider router={router} />)
+  fireEvent.click(screen.getByRole('link', { name: '입력하기' }), { ctrlKey: true })
+  expect(router.state.location.pathname).toBe('/')
 })

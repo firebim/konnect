@@ -10,6 +10,8 @@ export function Locked({ text, to }: { text: string; to: string }) {
       className="locked"
       to={to}
       onClick={(e) => {
+        // 새 탭·새 창으로 여는 누르기는 브라우저에 맡긴다.
+        if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
         e.preventDefault()
         goRoot(to)
       }}

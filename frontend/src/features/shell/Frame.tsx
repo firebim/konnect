@@ -51,7 +51,8 @@ const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', stroke
 
 // 화면 틀(shell 3-1절): 위쪽 줄, 내용 열, 아래 메뉴. 탭 화면(메뉴 화면과 마이페이지)은 아래 메뉴와 종·사람 아이콘을,
 // 그 밖의 화면은 '<'와 제목을 둔다. 메뉴와 사람 아이콘은 지나온 기록을 비우고, 종은 기록에 쌓는다(shell 4-3절).
-export function Frame({ children }: { children: ReactNode }) {
+// loading이면 화면 자리(children)가 불러오는 중이라 떠나는 화면의 위쪽 줄도 거둔다. 메뉴는 둔다(shell 4-5절).
+export function Frame({ loading, children }: { loading: boolean; children: ReactNode }) {
   const me = useRouteLoaderData('root') as Me | null
   const path = appPath(useLocation())
   const handle = (useMatches().at(-1)?.handle ?? {}) as Handle
@@ -64,7 +65,7 @@ export function Frame({ children }: { children: ReactNode }) {
   const tab = path === '/me' ? 'MY PAGE' : menus.find(([to]) => to === path)?.[1]
   return (
     <>
-      {tab ? (
+      {loading ? null : tab ? (
         // 홈은 이름 대신 로고이고 위쪽 줄이 내용과 함께 올라간다(shell 3-1절 표).
         <header className={`col bar-top${path === '/' ? ' home' : ''}`}>
           {path === '/' ? (
@@ -97,7 +98,7 @@ export function Frame({ children }: { children: ReactNode }) {
         </header>
       ) : (
         <header className="col bar-top sub">
-          <button type="button" className="icon-btn" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
+          <button type="button" className="icon-btn back" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
             <svg {...svg} strokeWidth={2}>
               <path d="M15 18l-6-6 6-6" />
             </svg>

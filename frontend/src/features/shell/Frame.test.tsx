@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, type DataRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -11,15 +11,28 @@ import student from '../../mocks/profile.json'
 // React Router가 history.state에 두는 idx가 0이면 앱이 쌓은 첫 기록이다.
 let router: DataRouter | undefined
 
-function serve(me: unknown) {
+// 가짜 서버. 홈 목록(GET /api/programs)은 programs()가 주는 값이고, 부른 경로는 돌려준 배열에 남는다.
+function serve(me: unknown, programs: () => Promise<unknown> = async () => notices) {
+  const calls: string[] = []
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
-      const path = /\/api(\/[^?]*)/.exec(input)?.[1]
-      const body = path === '/me' ? me : path === '/programs' ? notices : {}
-      return new Response(JSON.stringify(body), { status: body === me || body === notices ? 200 : 404 })
+      const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
+      calls.push(path)
+      if (path === '/me') return json(me)
+      if (path === '/programs') return json(await programs())
+      return json({}, 404)
     }),
   )
+  return calls
+}
+
+// 시험이 끝낼 때까지 기다리게 한 홈 목록
+function later() {
+  let resolve!: (v: unknown) => void
+  const promise = new Promise((res) => (resolve = res))
+  return { get: () => promise, resolve }
 }
 
 function open(path: string) {
@@ -167,4 +180,85 @@ test('처음 절차와 찾을 수 없는 화면에는 메뉴와 위쪽 줄이 �
   await heading('찾을 수 없는 화면이에요')
   expect(screen.queryByRole('navigation')).toBeNull()
   expect(screen.queryByRole('banner')).toBeNull()
+})
+
+test('메뉴로 첫 기록에 돌아가는 동안 그 주소의 데이터를 받지 않는다', async () => {
+  const calls = serve(student)
+  open('/')
+  await home()
+  await act(() => router!.navigate('/programs/1'))
+  await act(() => router!.navigate('/calendar'))
+  await heading('Calendar')
+  await userEvent.click(menu().getByRole('button', { name: 'Ranking' }))
+  expect(await heading('Ranking')).toBeTruthy()
+  expect(calls.filter((p) => p === '/programs')).toHaveLength(1)
+})
+
+test('메뉴로 첫 기록에 돌아가는 동안 그 화면을 그리지 않는다', async () => {
+  const list = later()
+  serve(student, list.get)
+  open('/calendar')
+  await heading('Calendar')
+  await act(() => router!.navigate('/programs/1'))
+  await act(() => router!.navigate('/ranking'))
+  await heading('Ranking')
+  await userEvent.click(menu().getByRole('button', { name: 'Home' }))
+  await waitFor(() => expect(idx()).toBe(0))
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  // 홈 목록을 받는 동안 떠나는 화면(랭킹)이 그대로이고 첫 기록(달력)으로 옮겨 그리지 않는다.
+  expect(where()).toBe('/ranking')
+  expect(screen.queryByRole('heading', { name: 'Calendar' })).toBeNull()
+  await act(async () => list.resolve(notices))
+  expect(await home()).toBeTruthy()
+  expect(where()).toBe('/')
+})
+
+test('메뉴를 빨리 두 번 눌러도 한 번만 옮기고, 그 뒤 브라우저 뒤로가 바르다', async () => {
+  serve(student)
+  open('/')
+  await home()
+  await act(() => router!.navigate('/programs/1'))
+  await act(() => router!.navigate('/calendar'))
+  await heading('Calendar')
+  menu().getByRole('button', { name: 'Ranking' }).click()
+  menu().getByRole('button', { name: 'Chat' }).click()
+  expect(await heading('Ranking')).toBeTruthy()
+  expect(idx()).toBe(0)
+  await act(() => router!.navigate('/programs/1'))
+  await heading('프로그램 상세')
+  await act(() => router!.navigate(-1))
+  expect(await heading('Ranking')).toBeTruthy()
+  expect(where()).toBe('/ranking')
+})
+
+test('옮기는 데 0.3초가 넘으면 위쪽 줄까지 불러오는 중으로 바꾸고 아래 메뉴는 둔다', async () => {
+  const list = later()
+  serve(student, list.get)
+  open('/calendar')
+  await heading('Calendar')
+  act(() => void router!.navigate('/'))
+  expect(await screen.findByText('불러오는 중이에요')).toBeTruthy()
+  expect(screen.queryByRole('banner')).toBeNull()
+  expect(screen.getByRole('navigation', { name: '메뉴' })).toBeTruthy()
+  await act(async () => list.resolve(notices))
+  expect(await home()).toBeTruthy()
+})
+
+test('주소 끝에 /가 붙어도 지금 메뉴를 다시 누르면 주소를 그대로 두고 맨 위로 올린다', async () => {
+  serve(student)
+  open('/calendar/')
+  await heading('Calendar')
+  await userEvent.click(menu().getByRole('button', { name: 'Calendar' }))
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
+  expect(where()).toBe('/calendar/')
+})
+
+test('찾을 수 없는 화면의 홈으로도 지나온 기록을 비운다', async () => {
+  serve(student)
+  open('/')
+  await home()
+  await act(() => router!.navigate('/nope'))
+  await click('홈으로')
+  expect(await home()).toBeTruthy()
+  expect(idx()).toBe(0)
 })
