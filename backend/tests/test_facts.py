@@ -582,6 +582,39 @@ def test_facts_from_before_the_net_are_sent_again_once(data, gateway):
     assert len(gateway.sent) == 2 and saved(data, "1001")["extract"]["net"] is True
 
 
+def test_net_names_are_masked_wherever_the_net_took_them(data, gateway):
+    # 두 글자 이름과 '학생'이 붙은 네 글자 이름은 이름 목록 규칙으로는 가려지지 않는다. 김솔은 이름 목록에도 있다.
+    notice(data, "1001", body="강사 김솔 특강 신청 10. 28.까지<br>남궁가명학생 담당")
+    (data / "state/names.txt").write_text("김솔\n", encoding="utf-8")
+    gateway.replies = [{**REPLY, "summary": "김솔 특강 안내", "names": ["김솔", "남궁가명"]}]
+
+    start(data)
+
+    got = json.dumps(saved(data, "1001"), ensure_ascii=False)
+    assert "김솔" not in got and "남궁가명" not in got and "[이름]학생 담당" in got
+    assert (data / NET).read_text(encoding="utf-8") == "김솔\n남궁가명\n"
+
+
+def test_reply_without_names_does_not_mark_the_net(data, gateway):
+    notice(data, "1001")
+    gateway.replies = [{k: v for k, v in REPLY.items() if k != "names"}]
+    start(data)
+    assert "net" not in saved(data, "1001")["extract"] and saved(data, "1001")["facts"]
+
+    start(data)  # 그물이 돌지 않은 글은 다시 부른다
+
+    assert len(gateway.sent) == 2 and saved(data, "1001")["extract"]["net"] is True
+
+
+def test_cut_post_net_is_false_and_not_sent_again(data, gateway):
+    notice(data, "1001", body="가" * 8100)  # 그물이 앞 8,000자만 봤다. P9는 템플릿 모름 글의 본문을 적재하지 않는다.
+    start(data)
+
+    start(data)
+
+    assert len(gateway.sent) == 1 and saved(data, "1001")["extract"]["net"] is False
+
+
 def test_net_names_file_not_in_utf8_stops_before_writing(data, gateway):
     notice(data, "1001")
     (data / NET).parent.mkdir(parents=True)
