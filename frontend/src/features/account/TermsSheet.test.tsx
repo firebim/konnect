@@ -143,7 +143,28 @@ test('동의 처리를 기다리는 동안 뒤로 닫혔으면, 끝난 뒤 아�
   finish().resolve({ sheet: 'info' })
 
   await waitFor(() => expect(onAgree.mock.results[0].value).resolves.toEqual({ sheet: 'info' }))
+  // 잘못 바꿔 열면 기록이 바뀐 뒤에 다시 그려진다. 그만큼 기다린 뒤 본다.
+  await new Promise((resolve) => setTimeout(resolve, 50))
   expect(dialogs()).toEqual(['약관 및 정책'])
+})
+
+test('동의 처리를 기다리는 동안 뒤로 닫고 다시 열어도 끝날 때까지 잠겨 있고, 끝나면 다시 연 창이 풀린다', async () => {
+  const { onAgree, finish } = pending()
+  const { router, user, agree, dialogs } = setup({ kind: 'opt_info', agree: true }, onAgree)
+  await user.click(screen.getByRole('button', { name: '정책' }))
+  await user.click(screen.getByRole('button', { name: '본문 보기' }))
+  await user.click(agree())
+  await router.navigate(-1)
+  await waitFor(() => expect(dialogs()).toEqual(['약관 및 정책']))
+
+  await user.click(screen.getByRole('button', { name: '본문 보기' }))
+  await user.click(agree())
+  expect(onAgree).toHaveBeenCalledOnce()
+  expect(agree().disabled).toBe(true)
+
+  finish().resolve()
+  await waitFor(() => expect(agree().disabled).toBe(false))
+  expect(dialogs()).toEqual(['약관 및 정책', '지원 조건 판단용 정보 수집·이용 동의(선택)'])
 })
 
 test('본문에 【확인 필요】 표시가 없다', () => {

@@ -23,21 +23,26 @@ export function TermsSheet({
   // 처리방침은 동의 대상이 아니라 읽기만 한다(PLAN-735).
   const kind = args?.agree && args.kind !== 'privacy' ? args.kind : null
   const [busy, setBusy] = useState(false)
-  // 창이 닫힌 횟수. 기다리는 동안 뒤로 닫혔으면 끝난 뒤 아래 창을 닫거나 바꾸지 않는다.
+  // 처리 중인지와 창이 닫힌 횟수. 처리 중에 뒤로 닫혀도 처리는 이어지므로 다시 연 창도 끝날 때까지 잠근다.
+  // 기다리는 동안 닫혔으면 끝난 뒤 아래 창을 닫거나 바꾸지 않는다.
+  const running = useRef(false)
   const closes = useRef(0)
 
   async function agree(k: Exclude<TermsKind, 'privacy'>) {
     setBusy(true)
+    running.current = true
     const at = closes.current
     try {
       const next = await onAgree?.(k)
-      if (closes.current !== at) return
+      if (closes.current !== at) setBusy(false)
       // 성공하면 닫힐 때(onClose)까지 잠가 두어 두 번 처리하지 않는다.
-      if (next) swap(next.sheet, next.args)
+      else if (next) swap(next.sheet, next.args)
       else close()
     } catch (e) {
       console.error(e)
       setBusy(false)
+    } finally {
+      running.current = false
     }
   }
 
@@ -48,7 +53,7 @@ export function TermsSheet({
       locked={busy}
       onClose={() => {
         closes.current += 1
-        setBusy(false)
+        if (!running.current) setBusy(false)
       }}
     >
       {doc && (
