@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { College } from '../../../api/types.ts'
 import { CATEGORIES } from '../../../lib/category.ts'
+import { PURPOSE_CATEGORIES } from '../../programs/recommend.ts'
 import { Chips } from './common.tsx'
 
 // 학과·신분·관심 분야·참여 목적 칸(account 3-5절, 3-10절 표, 4-6절, 시안 konnect_ui.html:1321-1326, 2087, 2092-2093, 2426).
@@ -8,7 +9,8 @@ import { Chips } from './common.tsx'
 
 const toggle = <T,>(list: readonly T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 
-// 학과는 목록에서만 고른다. 검색 칸은 목록을 거르기만 한다. 목록은 GET /api/departments(6-11절)이고 연 쪽이 받아 넘긴다.
+// 학과는 목록에서만 고른다. 검색 칸은 목록을 거르기만 한다. 목록은 GET /api/departments(6-11절)이고 연 쪽이 다 받은 뒤에
+// 이 칸을 그린다(빈 목록이면 '검색 결과가 없어요'가 보인다).
 // 시안은 검색 칸을 누를 때만 뜨는 상자인데, 목록을 늘 보인다(시안과-다른-것 73번).
 export function DeptField({
   value,
@@ -21,6 +23,11 @@ export function DeptField({
 }) {
   const id = useId()
   const [q, setQ] = useState('')
+  const list = useRef<HTMLDivElement>(null)
+  // 열 때 지금 학과가 상자 안에 보이게 한다. 상자는 다섯 줄쯤만 보여서 뒤쪽 단과대학의 학과는 가려져 있다.
+  useEffect(() => {
+    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [])
   const query = q.trim().toLowerCase()
   const hit = (s: string) => s.toLowerCase().includes(query)
   const groups = colleges
@@ -37,7 +44,7 @@ export function DeptField({
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      <div className="combo-list">
+      <div className="combo-list" ref={list}>
         {groups.map((c) => (
           <div key={c.college} className="combo-group" role="group" aria-label={c.college}>
             <span className="combo-group-label" aria-hidden="true">
@@ -59,12 +66,13 @@ export function DeptField({
   )
 }
 
-// 신분(student.is_intl): false는 내국인, true는 유학생
+// 신분(student.is_intl): false는 내국인, true는 유학생. 내 정보 항목 창에서만 쓰고(온보딩은 묻지 않는다, 3-5절)
+// 창 제목이 '신분'이라 칩만 보인다(시안 konnect_ui.html:2426). 이름은 읽어 주기만 한다.
 export function IntlField({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   const id = useId()
   return (
     <div className="field">
-      <span className="label" id={id}>
+      <span id={id} hidden>
         신분
       </span>
       <Chips
@@ -93,23 +101,33 @@ export function InterestsField({
   onChange: (v: string[]) => void
 }) {
   const id = useId()
+  const keys = interestKeys(intl)
   return (
     <div className="field">
       <span className="label" id={id}>
         관심 분야
       </span>
+      {/* 지금 신분에 없는 키는 서버가 거절하므로(4-6절) 고를 때 뺀다 */}
       <Chips
-        options={interestKeys(intl)}
+        options={keys}
         picked={value}
         labelledBy={id}
         label={catName}
-        onPick={(k) => onChange(toggle(value, k))}
+        onPick={(k) =>
+          onChange(
+            toggle(
+              value.filter((v) => keys.includes(v)),
+              k,
+            ),
+          )
+        }
       />
     </div>
   )
 }
 
-const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화']
+// 참여 목적(4-6절). 맞춤 추천이 쓰는 표의 키와 같은 목록이다.
+const PURPOSES = Object.keys(PURPOSE_CATEGORIES)
 
 export function PurposesField({ value, onChange }: { value: readonly string[]; onChange: (v: string[]) => void }) {
   const id = useId()

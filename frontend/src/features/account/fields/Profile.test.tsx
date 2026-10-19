@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import departments from '../../../mocks/departments.json'
 import { DeptField, IntlField, InterestsField, PurposesField } from './Profile.tsx'
 
@@ -13,6 +13,11 @@ const pressed = () =>
 const names = () => screen.getAllByRole('button').map((b) => b.textContent)
 
 describe('학과', () => {
+  // jsdom에는 scrollIntoView가 없다.
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
   function Dept({ onChange }: { onChange?: (v: string) => void }) {
     const [v, setV] = useState<string | null>('경영정보학부')
     return (
@@ -57,6 +62,14 @@ describe('학과', () => {
     expect(pressed()).toEqual(['인공지능학부'])
   })
 
+  test('열 때 지금 학과가 목록 상자 안에 보이도록 스크롤한다', () => {
+    const scroll = vi.mocked(Element.prototype.scrollIntoView)
+    render(<Dept />)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('button', { name: '경영정보학부' }))
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
   test('결과가 없으면 "검색 결과가 없어요"', async () => {
     const user = userEvent.setup()
     render(<Dept />)
@@ -79,6 +92,11 @@ describe('신분', () => {
     expect(pressed()).toEqual(['내국인'])
     await user.click(screen.getByRole('button', { name: '유학생' }))
     expect(onChange).toHaveBeenCalledWith(true)
+  })
+
+  test('이름은 창 제목과 겹치므로 화면에 보이지 않는다(시안 konnect_ui.html:2426)', () => {
+    render(<IntlField value={false} onChange={() => {}} />)
+    expect(screen.getByText('신분').closest('[hidden]')).not.toBeNull()
   })
 })
 
@@ -115,6 +133,14 @@ describe('관심 분야', () => {
     expect(pressed()).toEqual(['장학', '한국어·문화'])
     await user.click(screen.getByRole('button', { name: '장학' }))
     expect(onChange).toHaveBeenLastCalledWith(['kor'])
+  })
+
+  test('지금 신분에 없는 키는 고를 때 빠진다(4-6절 범위)', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<InterestsField intl value={['intl', 'job']} onChange={onChange} />)
+    await user.click(screen.getByRole('button', { name: '장학' }))
+    expect(onChange).toHaveBeenLastCalledWith(['job', 'sch'])
   })
 })
 

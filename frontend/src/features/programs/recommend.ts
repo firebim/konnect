@@ -2,7 +2,7 @@ import type { ProgramItem } from '../../api/types.ts'
 import { daysLeft } from '../../lib/date.ts'
 
 // 참여 목적별로 맞는 카테고리(programs 4-5절, PLAN-296). 관심 분야는 카테고리 키 그대로다.
-const PURPOSE_CATEGORIES: Record<string, string[]> = {
+export const PURPOSE_CATEGORIES: Record<string, string[]> = {
   '진로 탐색': ['job', 'club'],
   '프로젝트 경험': ['club'],
   '취업 준비': ['job'],
