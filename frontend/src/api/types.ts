@@ -56,7 +56,7 @@ export type Me = {
   notify_deadline: boolean | null // 졸업생 null
   alumni_share_reask: boolean
   features: { photo: boolean; delete_reviews: boolean }
-  student: ({ is_intl: boolean } & Record<string, unknown>) | null
+  student: ({ is_intl: boolean; interests: string[]; purposes: string[] } & Record<string, unknown>) | null
   alumni: Record<string, unknown> | null
 }
 

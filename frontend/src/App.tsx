@@ -13,20 +13,33 @@ import {
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { onUnauthorized } from './api/errors.ts'
+import type { Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
-import { fetchMe, joinLoader } from './features/account/me.ts'
-import { Home, homeLoader } from './features/programs/Home.tsx'
+import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
+import { Splash } from './features/account/Splash.tsx'
+import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
+import { Home, homeLoader, LOAD_FAILED } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
+import { Frame } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 
+// 앱을 연 뒤 1초가 지나면 풀린다. 앱을 열 때 main.tsx가 부르고, 맨 위 loader가 이것을 기다리는 동안 스플래시가
+// 보인다(HydrateFallback, DIFF-221). 그 뒤에 도는 loader는 이미 풀려 기다리지 않는다(DIFF-350).
+let splashHeld = Promise.resolve()
+export function holdSplash() {
+  splashHeld = new Promise((resolve) => setTimeout(resolve, 1000))
+}
+
 // 맨 위 주소(모든 주소를 감싼다)의 loader. 내 정보를 받아 shell 4-2절 표대로 지금 기록을 바꿔 쓴다.
 // 앱을 열 때와 처음 절차(/login·/join)를 드나들 때 돈다(shouldReload). 받은 내 정보는 useRouteLoaderData('root')로 읽는다.
 async function rootLoader({ request, url }: LoaderFunctionArgs) {
-  const me = await fetchMe(request)
-  const to = entryRedirect(me, appPath(url))
+  // 받지 못했어도 1초를 채운 뒤 오류 화면이다(shell 4-2절).
+  const me = fetchMe(request)
+  await Promise.allSettled([me, splashHeld])
+  const to = entryRedirect(await me, appPath(url))
   if (to) throw replace(to)
   return me
 }
@@ -57,10 +70,12 @@ function Root() {
   }, [busy, moving])
   return (
     <>
-      {/* 화면 자리. 메뉴(F8)는 이 밖에 둔다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
-      <div id="screen" tabIndex={-1}>
-        {busy && late ? <Loading /> : <Outlet />}
-      </div>
+      <Frame loading={busy && late}>
+        {/* 화면 자리. 메뉴와 위쪽 줄은 이 밖에 있다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
+        <div id="screen" tabIndex={-1}>
+          {busy && late ? <Loading /> : <Outlet />}
+        </div>
+      </Frame>
       <ScrollRestoration />
     </>
   )
@@ -73,22 +88,40 @@ const blank = (name: string) => (
   </main>
 )
 
+// /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계다.
+function LoginBlank() {
+  const [step, setStep] = useState(useLoaderData<typeof loginLoader>())
+  return step === 'splash' ? <Splash onStart={() => setStep('login')} /> : blank('로그인')
+}
+
 function JoinBlank() {
   // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader)
   return blank(useLoaderData() ? '약관 동의' : '온보딩')
 }
 
+// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절).
+function CalendarScreen() {
+  return (
+    <main>
+      <CalendarCard data={useLoaderData<Plans>()} />
+    </main>
+  )
+}
+
+const ProgramsError = () => <ScreenError text={LOAD_FAILED} />
+
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
 // 처음 데이터를 받는 주소는 loader: guard(그 모듈의 loader), shouldRevalidate: shouldReload,
 // ErrorBoundary: 그 모듈의 안내를 넘긴 ScreenError(예: <ScreenError text="프로그램을 불러오지 못했어요" />)를 단다.
+// handle은 화면 틀(Frame)이 읽는다: bare(메뉴·위쪽 줄 없음), 메뉴가 아닌 화면의 title과 back(돌아갈 메뉴, 없으면 첫 탭).
 export const routes: RouteObject[] = [
   {
     id: 'root',
     path: '/',
     loader: rootLoader,
     shouldRevalidate: shouldReload,
-    // 스플래시(F25)가 생기기 전까지 앱을 열 때 불러오는 중을 보인다.
-    HydrateFallback: Loading,
+    // 앱을 열 때는 맨 위와 연 주소의 loader가 끝날 때까지 스플래시의 불러오는 중이다(shell 4-2절).
+    HydrateFallback: Splash,
     Component: Root,
     ErrorBoundary: ScreenError,
     children: [
@@ -97,17 +130,25 @@ export const routes: RouteObject[] = [
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
         Component: Home,
-        ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
+        ErrorBoundary: ProgramsError,
       },
-      { path: 'login', element: blank('로그인') },
-      { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
+      { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginBlank },
+      { path: 'join', handle: { bare: true }, loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
       { path: 'programs/:id', element: blank('프로그램 상세') },
-      { path: 'calendar', element: blank('달력') },
+      {
+        path: 'calendar',
+        loader: guard(loadPlans),
+        shouldRevalidate: shouldReload,
+        Component: CalendarScreen,
+        ErrorBoundary: ProgramsError,
+      },
       { path: 'me', element: blank('마이페이지') },
-      { path: 'share', element: blank('경험 나누기') },
+      // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
+      { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', element: blank('채팅') },
       { path: 'ranking', element: blank('랭킹') },
-      { path: '*', Component: NotFound },
+      { path: 'alerts', handle: { title: '알림' }, element: blank('알림함') },
+      { path: '*', handle: { bare: true }, Component: NotFound },
     ],
   },
 ]
