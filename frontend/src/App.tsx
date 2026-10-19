@@ -6,11 +6,13 @@ import {
   useLoaderData,
   useNavigate,
   useRevalidator,
+  useRouteError,
   type DataRouter,
   type LoaderFunctionArgs,
   type RouteObject,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import { LoadError, Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -47,6 +49,11 @@ function Root() {
 // 주소마다 그 자리에 두는 안내는 F7 ②가 정한다.
 function RootError() {
   const { revalidate } = useRevalidator()
+  const error = useRouteError()
+  // 코드 실수는 화면에 보이지 않는 대신 console에 남긴다. ApiError는 422의 보낸 값이 들어 있을 수 있어 찍지 않는다.
+  useEffect(() => {
+    if (!(error instanceof ApiError)) console.error(error)
+  }, [error])
   return (
     <main>
       <LoadError onRetry={revalidate} />

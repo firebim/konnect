@@ -160,6 +160,29 @@ test('앱을 열 때 내 정보를 받지 못하면 오류 내용 없이 안내�
   expect(await heading('홈')).toBeTruthy()
 })
 
+test('맨 위 오류 화면은 ApiError를 console에 찍지 않는다(422의 보낸 값)', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  serve({ '/me': { status: 500, body: {} } })
+  open('/')
+  await screen.findByText('불러오지 못했어요')
+  expect(log).not.toHaveBeenCalled()
+  log.mockRestore()
+})
+
+test('맨 위 오류 화면은 코드 실수를 console에 남긴다', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  // 응답을 읽다가 ApiError가 아닌 오류가 나게 한다(코드 실수 흉내).
+  vi.stubGlobal('fetch', async () => ({
+    get status(): number {
+      throw new TypeError('코드 실수')
+    },
+  }))
+  open('/')
+  await screen.findByText('불러오지 못했어요')
+  expect(log).toHaveBeenCalledWith(expect.any(TypeError))
+  log.mockRestore()
+})
+
 test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {
   vi.stubEnv('BASE_URL', '/konnect/')
   serve({ '/me': { body: alumni } })
