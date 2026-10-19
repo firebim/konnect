@@ -31,7 +31,6 @@ select.input{appearance:none;cursor:pointer}
 /* 비어 있는 알림 칸은 줄 사이 간격(gap)을 만들지 않게 흐름에서 뺀다. 읽기 순서에는 남는다 */
 .field-err:empty{position:absolute}
 /* 졸업생 칸(account 3-6절). 시안 konnect_ui.html:167, 181-193, 232을 옮겼다. 고르기 전의 '선택'은 흐리게 */
-.input.unpicked{color:var(--muted);font-weight:500}
 .career{display:flex;flex-direction:column;gap:16px}
 .ob-sub{display:flex;align-items:center;justify-content:space-between;margin:8px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
 .ob-sub h3{margin:0;font:inherit}
