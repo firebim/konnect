@@ -147,3 +147,133 @@ def test_interests_checked_against_new_status():
     assert invalid(student_me(), {"is_intl": True, "interests": ["intl"]})
     sent = {"is_intl": True, "interests": ["kor"]}
     assert validate_patch(student_me(), sent) == sent
+
+
+def test_grad_plan_term_is_int():
+    me = student_me(academic_status="졸업예정", grad_plan={"year": 2027, "term": 2})
+    assert invalid(me, {"grad_plan": {"year": 2027, "term": 2.0}})[0]["loc"][:3] == ("body", "grad_plan", "term")
+
+
+def alumni_me(opt_career=True, alumni_share=True, **alumni):
+    """저장된 졸업생의 내 정보(GET /api/me 모양, 6-5절)."""
+    a = {"adm_year": 2015, "grad_year": 2021, "grad_term": 2, "career": None}
+    a.update(alumni)
+    return {
+        "id": 2, "role": "alumni", "name": "김선배", "department": "경영정보학부",
+        "consents": {"opt_career": opt_career, "alumni_share": alumni_share}, "notify_deadline": None,
+        "student": None, "alumni": a,
+    }
+
+
+NO_PART = {"industry": None, "industry_etc": None, "jobs": [], "job_etc": None}
+
+
+def career(**kw):
+    """경력 7칸(6-6절 요청 예). 처음은 '취업 준비 중'이다."""
+    return {"status": "취업 준비 중", **NO_PART, "years": None, "prev": None, **kw}
+
+
+WORKING = career(status="재직 중", industry="금융", jobs=["기획"])
+
+
+def test_all_alumni_fields_in_range():
+    sent = {
+        "name": "김선배", "adm_year": 2025, "grad_year": 2026, "grad_term": 8,
+        "career": career(
+            status="창업 또는 프리랜서", industry="기타", industry_etc=" 농업 ", jobs=["데이터", "기타"], job_etc="연구",
+            years="8년 차 이상", prev={"industry": "IT·플랫폼", "industry_etc": None, "jobs": ["개발"], "job_etc": None},
+        ),
+    }
+    out = validate_patch(alumni_me(grad_year=None), sent)
+    assert out == {**sent, "career": {**sent["career"], "industry_etc": "농업"}}
+
+
+def test_alumni_career_shapes_accepted():
+    for c in (career(), career(status=None, prev={**NO_PART, "industry": "금융"}), WORKING, career(status="기타")):
+        assert validate_patch(alumni_me(), {"career": c}) == {"career": c}
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    # 10절: 졸업생 입학년도 올해
+    ("adm_year", 2026), ("adm_year", 1979), ("grad_year", 2027), ("grad_year", 1980), ("grad_year", 0), ("grad_term", 3),
+    # 필수는 비울 수 없다. 졸업 달은 처음부터 2다
+    ("name", None), ("adm_year", None), ("grad_year", None), ("grad_term", None), ("name", "홍\u202e길동"),
+    # 자료형은 바꿔 주지 않는다
+    ("adm_year", "2015"), ("grad_term", 2.0), ("career", "재직 중"),
+    # 목록에 없는 값
+    ("career", career(status="은퇴")), ("career", {**WORKING, "industry": "농업"}), ("career", {**WORKING, "jobs": ["회계"]}),
+    ("career", {**WORKING, "years": "10년 차"}),
+    # 직무는 0~2개, 같은 값 두 번 안 됨
+    ("career", {**WORKING, "jobs": ["기획", "데이터", "개발"]}), ("career", {**WORKING, "jobs": ["기획", "기획"]}),
+    # 일하지 않으면 업종·직무·연차가 없다
+    ("career", career(industry="금융")), ("career", career(jobs=["기획"])), ("career", career(years="1~3년 차")),
+    ("career", career(status=None, industry="금융", prev=NO_PART)),
+    # '기타'면 _etc 1~30자, 아니면 _etc가 없다
+    ("career", {**WORKING, "industry": "기타"}), ("career", {**WORKING, "industry": "기타", "industry_etc": "   "}),
+    ("career", {**WORKING, "industry": "기타", "industry_etc": "가" * 31}),
+    ("career", {**WORKING, "industry": "기타", "industry_etc": "\u200b"}),
+    ("career", {**WORKING, "industry": "기타", "industry_etc": chr(0x3164)}),
+    ("career", {**WORKING, "jobs": ["기타"], "job_etc": None}), ("career", {**WORKING, "industry_etc": "농업"}),
+    ("career", {**WORKING, "job_etc": "연구"}),
+    ("career", career(prev={**NO_PART, "industry": "기타"})), ("career", career(prev={**NO_PART, "job_etc": "연구"})),
+    # 7칸을 모두 보낸다. 모르는 칸은 422
+    ("career", {k: v for k, v in WORKING.items() if k != "prev"}), ("career", {**WORKING, "x": 1}),
+    ("career", career(prev={"industry": None, "jobs": []})),
+])
+def test_alumni_out_of_range_is_422(field, value):
+    errors = invalid(alumni_me(), {field: value})
+    assert errors and errors[0]["loc"][:2] == ("body", field)
+
+
+@pytest.mark.parametrize("text", [chr(0xFE0F), chr(0xFE00), chr(0x16FE4), chr(0x0300) + "가"])
+def test_text_starting_with_combining_mark_is_422(text):
+    # 결합 문자로 시작하면 앞 글자에 붙거나 빈 칸처럼 보인다
+    assert invalid(alumni_me(), {"name": text})[0]["loc"] == ("body", "name")
+    c = {**WORKING, "industry": "기타", "industry_etc": text}
+    assert invalid(alumni_me(), {"career": c})[0]["loc"] == ("body", "career", "industry_etc")
+
+
+def test_combining_marks_inside_text_accepted():
+    assert validate_patch(alumni_me(), {"name": "नमस्ते"}) == {"name": "नमस्ते"}  # 힌디어, 가운데에 결합 문자
+
+
+def test_grad_year_after_adm_year_with_saved():
+    assert invalid(alumni_me(), {"grad_year": 2015})[0]["loc"] == ("body",)  # 저장된 입학년도 2015
+    assert invalid(alumni_me(), {"adm_year": 2021})  # 저장된 졸업 연도 2021
+    assert invalid(alumni_me(), {"adm_year": 2021, "grad_year": 2021})
+    assert invalid(alumni_me(adm_year=None, grad_year=None), {"grad_year": -5})  # 온보딩 전
+    assert validate_patch(alumni_me(), {"adm_year": 2020}) == {"adm_year": 2020}
+    sent = {"adm_year": 2022, "grad_year": 2025}
+    assert validate_patch(alumni_me(), sent) == sent
+
+
+@pytest.mark.parametrize("field", ["department", "notify_deadline", "is_intl", "gpa", "student", "consents", "foo"])
+def test_field_not_for_alumni_is_403(field):
+    # 10절: 졸업생 department 변경은 403
+    assert refused(alumni_me(), {"name": "김선배", field: None}) == (403, {"code": "not_allowed", "field": field})
+
+
+def test_career_without_opt_career_is_403():
+    me = alumni_me(opt_career=False, alumni_share=False)
+    assert refused(me, {"career": career()}) == (403, {"code": "consent_required", "consent": "opt_career"})
+    assert refused(me, {"career": {**WORKING, "years": "1~3년 차"}})[1]["consent"] == "opt_career"
+
+
+PREV = {**NO_PART, "jobs": ["기획"]}
+
+
+@pytest.mark.parametrize("c", [{**WORKING, "years": "1~3년 차"}, career(prev=PREV), career(status=None, prev=PREV)])
+def test_years_or_prev_without_alumni_share_is_403(c):
+    # 10절: alumni_share 없이 career.years는 403
+    assert refused(alumni_me(alumni_share=False), {"career": c}) == (403, {"code": "consent_required", "consent": "alumni_share"})
+
+
+def test_empty_career_is_null_without_consent():
+    me = alumni_me(opt_career=False, alumni_share=False)
+    assert validate_patch(me, {"career": None}) == {"career": None}
+    assert validate_patch(me, {"career": career(status=None)}) == {"career": None}
+    # 칸이 모두 빈 이전 경력('+ 이전 경력 추가'만 누름)도 빈 값이다
+    assert validate_patch(me, {"career": career(status=None, prev=NO_PART)}) == {"career": None}
+    me = alumni_me(alumni_share=False)
+    assert validate_patch(me, {"career": WORKING}) == {"career": WORKING}
+    assert validate_patch(me, {"career": {**WORKING, "prev": NO_PART}}) == {"career": WORKING}

@@ -42,7 +42,7 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
 
 const ALL: Filter = { tab: 'all', cats: [], query: '', sort: 'due' }
 
-// 시험 안의 작은 주소 표. 앱의 주소 표에 붙이는 것은 F11 ②다.
+// 시험 안의 작은 주소 표. 앱의 주소 표(App.tsx)에 붙인 홈은 App.test.tsx가 본다.
 function open(element: ReactNode, loader?: () => Promise<unknown>) {
   const router = createMemoryRouter([
     { path: '/', loader, element },
