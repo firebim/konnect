@@ -51,9 +51,9 @@ def masked_text_passes_llm_check(monkeypatch):
     assert [out for out, names in done if out and not text_ok(out, names)] == []
 
 
-def raw(data, key, no, url, html, **meta):
-    """원본 폴더에 글 하나를 collect가 쓰는 모양으로 만든다."""
-    folder = data / "raw" / key / _folder(no)
+def raw(data, key, no, url, html, root="raw", **meta):
+    """원본 폴더에 글 하나를 collect가 쓰는 모양으로 만든다. 시험 데이터는 root="test-raw"."""
+    folder = data / root / key / _folder(no)
     folder.mkdir(parents=True)
     (folder / "detail.html").write_text(html, encoding="utf-8")
     meta = {"no": no, "url": url, "fetched_at": "2026-10-15T22:00:00+09:00", "pinned": False, "label": None,
@@ -818,6 +818,18 @@ def test_names_are_collected_from_every_board_in_raw(tmp_path):
     mask_all(tmp_path, "www-notice-11")
 
     assert written(tmp_path, "www-notice-11", "1001")["body"] == "발표: [이름]"
+
+
+def test_test_data_names_are_collected_from_test_raw_heads(tmp_path):
+    # 시험 데이터를 가공할 때는 test-raw/ 머리 칸의 이름도 이름 목록에 더한다(작업 목록 P2·P7).
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(manager="김가명"), root="test-raw")
+    raw(tmp_path, "www-notice-11", "1002", SY.format(1002), sy_page(body="<p>발표: 김가명</p>"), root="test-raw")
+
+    _, posts = process([BOARDS["www-notice-11"]], tmp_path, None, test_data=True)
+    write_processed(tmp_path, posts, test_data=True)
+
+    saved = json.loads((tmp_path / "test-processed/www-notice-11/1002.json").read_text(encoding="utf-8"))
+    assert saved["body"] == "발표: [이름]" and "김가명" in (tmp_path / "state/names.txt").read_text(encoding="utf-8")
 
 
 def test_processed_files_are_swapped_in_from_a_temporary_file(tmp_path, monkeypatch):

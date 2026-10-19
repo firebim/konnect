@@ -20,7 +20,7 @@
    - Python 3.14와 백엔드 라이브러리를 설치한다 (`uv sync`).
    - Node.js가 없으면 Node 26을 설치한다. 다른 버전이 있으면 바꾸지 않고 안내만 한다.
    - 프론트 라이브러리를 설치한다 (`npm ci`, `package-lock.json`이 생긴 뒤부터).
-   - `.env`가 없으면 `.env.example`을 복사해서 만든다.
+   - `.env`가 없으면 `.env.example`을 복사해서 만든다. 개발 PC는 만든 `.env`의 `COOKIE_SECURE`를 0으로 적는다(서버는 빈 값 그대로 둔다).
    - 개발용 PostgreSQL을 띄운다 (`docker compose up -d`).
 
    마지막에 "직접 해야 할 일"이 나오면 그대로 하고 다시 실행한다. 여러 번 실행해도 된다.
