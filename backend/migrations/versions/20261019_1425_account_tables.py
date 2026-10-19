@@ -29,6 +29,8 @@ def upgrade() -> None:
     sa.Column('wrong_count', sa.Integer(), nullable=False),
     sa.Column('last_wrong_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('locked_until', sa.DateTime(timezone=True), nullable=True),
+    sa.CheckConstraint("code_hash ~ '^[0-9a-f]{64}$'", name=op.f('ck_login_codes_code_hash')),
+    sa.CheckConstraint("email_key ~ '^[0-9a-f]{64}$'", name=op.f('ck_login_codes_email_key')),
     sa.PrimaryKeyConstraint('email_key', name=op.f('pk_login_codes'))
     )
     op.create_table('mail_cleanup',
@@ -53,6 +55,7 @@ def upgrade() -> None:
     sa.Column('notified_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('terminated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('expires_at', sa.Date(), nullable=False),
+    sa.CheckConstraint("email_hash ~ '^[0-9a-f]{64}$'", name=op.f('ck_termination_records_email_hash')),
     sa.PrimaryKeyConstraint('email_hash', 'terminated_at', name=op.f('pk_termination_records'))
     )
     op.create_table('users',

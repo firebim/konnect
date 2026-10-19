@@ -7,7 +7,7 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 from konnect.core.clock import KST
-from konnect.core.tables.account import consents, ops_queue, sessions, users
+from konnect.core.tables.account import consents, login_codes, ops_queue, sessions, termination_records, users
 
 # account 7절 표. 자료형은 PostgreSQL udt 이름(int8=bigint, int4=integer, bool=boolean, _text=text[]), ?는 빈 값 가능.
 # 마지막 로그인 시각·IP 칸이 없고(4-4절), sessions는 세 칸뿐이며, login_codes에는 이메일 칸이 없다(4-1절).
@@ -123,11 +123,38 @@ def test_role_kind_action_limits(conn):
     for kind in ("opt_info", "opt_career", "alumni_share"):
         conn.execute(consents.insert().values(user_id=uid, kind=kind, agreed=True, at=AT))
     rejected(conn, consents.insert().values(user_id=uid, kind="marketing", agreed=True, at=AT))
-    # 사람이 SQL 편집기에서 넣는 모양 그대로. 받는 시각과 빈 인자가 채워진다.
-    for action in ("purge-test-accounts", "terminate", "objection-result", "fix-department"):
-        conn.execute(text("INSERT INTO ops_queue (action) VALUES (:a)"), {"a": action})
-    assert conn.execute(select(ops_queue.c.args, ops_queue.c.created_at.is_not(None))).all() == [({}, True)] * 4
+    # 사람이 SQL 편집기에서 넣는 모양 그대로. 받는 시각과 빈 인자가 채워진다. 개발 DB에 원래 있던 줄은 보지 않는다.
+    ids = [
+        conn.scalar(text("INSERT INTO ops_queue (action) VALUES (:a) RETURNING id"), {"a": action})
+        for action in ("purge-test-accounts", "terminate", "objection-result", "fix-department")
+    ]
+    rows = conn.execute(select(ops_queue.c.args, ops_queue.c.created_at.is_not(None)).where(ops_queue.c.id.in_(ids)))
+    assert rows.all() == [({}, True)] * 4
     rejected(conn, text("INSERT INTO ops_queue (action) VALUES ('purge_test_accounts')"))
+
+
+def test_keys_and_hashes_are_hex(conn):
+    # 원래 주소나 인증번호가 잘못 들어가지 않게 HMAC 16진 64자만 받는다(4-1·4-2절, 처리방침 제4조).
+    # token_hash는 원래 토큰과 모양이 같을 수 있어 막지 않는다.
+    key = "ab" * 32
+    code = {"email_key": key, "code_hash": key, "code_expires_at": AT, "sent_at": AT, "wrong_count": 0}
+    record = {"email_hash": key, "reason": "사유", "notified_at": AT, "terminated_at": AT, "expires_at": AT.date()}
+    conn.execute(login_codes.insert().values(**code))
+    conn.execute(termination_records.insert().values(**record))
+    this_code = login_codes.update().where(login_codes.c.email_key == key)
+    conn.execute(this_code.values(code_hash=None))
+    for bad in ("s5tabletest01@gmail.com", "123456", "AB" * 32, key + "0"):
+        rejected(conn, login_codes.insert().values(**code | {"email_key": bad}))
+        rejected(conn, this_code.values(code_hash=bad))
+        rejected(conn, termination_records.insert().values(**record | {"email_hash": bad}))
+
+
+def test_json_none_is_sql_null(conn):
+    # None은 JSON 'null'이 아니라 빈 값이다. 그래야 NOT NULL이 막고 career IS NULL이 빈 경력을 찾는다.
+    uid = add_user(conn, career=None)
+    assert conn.scalar(select(users.c.id).where(users.c.id == uid, users.c.career.is_(None))) == uid
+    rejected(conn, users.insert().values(**USER | {"email": "s5tabletest02@gmail.com", "langs": None}))
+    rejected(conn, ops_queue.insert().values(action="terminate", args=None))
 
 
 def test_user_row_goes_last(conn):

@@ -3,7 +3,9 @@
 경고·해지 알림·이의(S31), 동문 정보·파기 요청(S33)은 그 작업이 이 파일에 더한다.
 시각은 DB now()가 아니라 clock.now()로 넣는다(가짜 시계, S1). ops_queue만은 사람이 SQL 편집기로 넣으므로 기본값을 둔다.
 연쇄 삭제를 걸지 않는다. delete_user(4-8절)가 동의·세션을 먼저 지우고 users 줄을 지운다.
-해시와 키(token_hash, email_key, code_hash, email_hash)는 16진 글자다.
+해시와 키(token_hash, email_key, code_hash, email_hash)는 16진 글자다. 원래 주소나 번호가 잘못 들어가지 않게 token_hash 밖의 셋은
+CHECK로 막는다(token_hash는 원래 토큰과 모양이 같을 수 있다).
+jsonb 칸은 none_as_null로 None을 JSON 'null'이 아니라 빈 값으로 넣는다.
 CHECK 안의 값을 바꾸면 이름도 바꾼다(alembic check가 CHECK를 이름으로만 견준다).
 """
 
@@ -27,6 +29,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 from konnect.core.tables import metadata
 
+_HEX = "'^[0-9a-f]{64}$'"  # HMAC-SHA256 hexdigest
+
 users = Table(
     "users",
     metadata,
@@ -49,7 +53,7 @@ users = Table(
     Column("adm_year", Integer),  # 재학생·졸업생 모두
     Column("gpa", Numeric(3, 2)),
     Column("credits", Integer),
-    Column("langs", JSONB, nullable=False),
+    Column("langs", JSONB(none_as_null=True), nullable=False),
     Column("topik", Integer),
     Column("income", Integer),
     Column("scholarships", ARRAY(Text), nullable=False),
@@ -57,7 +61,7 @@ users = Table(
     Column("purposes", ARRAY(Text), nullable=False),
     Column("alum_grad_year", Integer),
     Column("alum_grad_term", Integer),
-    Column("career", JSONB),
+    Column("career", JSONB(none_as_null=True)),
     Column("photo_path", Text),
     Column("alumni_share_reask", Boolean, nullable=False),
     # 마지막 로그인 시각·IP 칸은 두지 않는다(4-4절).
@@ -98,6 +102,8 @@ login_codes = Table(
     Column("wrong_count", Integer, nullable=False),
     Column("last_wrong_at", DateTime(timezone=True)),
     Column("locked_until", DateTime(timezone=True)),
+    CheckConstraint(f"email_key ~ {_HEX}", name="email_key"),
+    CheckConstraint(f"code_hash ~ {_HEX}", name="code_hash"),
 )
 
 # 해지된 날부터 6개월 다시 가입을 거절한다(4-9절). 지난 기록이 지워지기 전에 다시 해지돼도 겹치지 않게 해지 시각까지 키로 둔다.
@@ -109,6 +115,7 @@ termination_records = Table(
     Column("notified_at", DateTime(timezone=True), nullable=False),
     Column("terminated_at", DateTime(timezone=True), primary_key=True),
     Column("expires_at", Date, nullable=False),  # 해지된 날 + 6개월
+    CheckConstraint(f"email_hash ~ {_HEX}", name="email_hash"),
 )
 
 # 인증번호 메일 사본 지우기 남음 표시(4-2절, S8 ②).
@@ -127,7 +134,7 @@ ops_queue = Table(
     Column("id", BigInteger, Identity(), primary_key=True),
     Column("action", Text, nullable=False),
     Column("email", Text),  # 사람이 적은 그대로다. 처리 전에 normalize_email로 정리한다(S30)
-    Column("args", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("args", JSONB(none_as_null=True), nullable=False, server_default=text("'{}'::jsonb")),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("error", Text),
     CheckConstraint(
