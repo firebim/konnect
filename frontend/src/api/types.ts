@@ -23,6 +23,16 @@ export type ProgramItem = {
   reason: string | null
 }
 
+// programs 6-3절 GET /api/programs/{id}. 졸업생 응답에는 판정·담기·준비할 일 칸이 없다(PLAN-402).
+// 재학생 응답의 conds·asks·alt·tasks는 그 칸을 그리는 작업(front.md F16~F18)이 더한다.
+type ProgramDetailBase = Pick<ProgramItem, 'id' | 'title' | 'dept' | 'category' | 'apply_start' | 'apply_end' | 'closed'> & {
+  url: string // 공지 원문 주소
+  needs_original: boolean // 원문 확인 필요(programs 4-3절)
+  summary_table: [string, string][] // 공지 요약 표 [항목, 내용]. 글 속 날짜는 화면이 바꾼다
+}
+export type StudentProgram = ProgramItem & ProgramDetailBase
+export type ProgramDetail = StudentProgram | ProgramDetailBase
+
 // programs 6-8절 GET /api/me/plans. 마감을 모르면 bar_start·bar_end가 둘 다 null이다.
 export type PlanProgram = {
   id: number

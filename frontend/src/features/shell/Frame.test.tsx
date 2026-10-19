@@ -6,13 +6,14 @@ import App, { routes } from '../../App.tsx'
 import alumni from '../../mocks/profile-alumni.json'
 import notices from '../../mocks/notices.json'
 import plans from '../../mocks/plans.json'
+import program from '../../mocks/program.json'
 import student from '../../mocks/profile.json'
 
 // 아래 메뉴, 위쪽 줄, 뒤로 가기(front.md F8 ①, shell 3-1절, 4-3절). 기록을 보려고 jsdom의 브라우저 기록을 쓴다.
 // React Router가 history.state에 두는 idx가 0이면 앱이 쌓은 첫 기록이다.
 let router: DataRouter | undefined
 
-// 가짜 서버. 홈 목록(GET /api/programs)은 programs()가 주는 값이고, 달력은 가짜 일정이다. 부른 경로는 돌려준 배열에 남는다.
+// 가짜 서버. 홈 목록(GET /api/programs)은 programs()가 주는 값이고, 상세(/programs/1)는 가짜 프로그램, 달력은 가짜 일정이다. 부른 경로는 돌려준 배열에 남는다.
 function serve(me: unknown, programs: () => Promise<unknown> = async () => notices) {
   const calls: string[] = []
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -23,6 +24,7 @@ function serve(me: unknown, programs: () => Promise<unknown> = async () => notic
       calls.push(path)
       if (path === '/me') return json(me)
       if (path === '/programs') return json(await programs())
+      if (path === '/programs/1') return json({ ...program, id: 1 })
       if (path === '/me/plans') return json(plans)
       return json({}, 404)
     }),
@@ -95,7 +97,7 @@ test('홈 → 상세 → 뒤로면 홈이다', async () => {
   open('/')
   await home()
   await act(() => router!.navigate('/programs/1'))
-  await heading('프로그램 상세')
+  await heading(program.title)
   expect(screen.queryByRole('navigation', { name: '메뉴' })).toBeNull()
   await click('뒤로')
   expect(await home()).toBeTruthy()
@@ -123,7 +125,7 @@ test.each([
 ])('%s이 상세 주소로 바로 열고 뒤로면 첫 탭이다', async (_, me, first) => {
   serve(me)
   open('/programs/1')
-  await heading('프로그램 상세')
+  await heading(program.title)
   await click('뒤로')
   await screen.findByRole('navigation', { name: '메뉴' })
   expect(where()).toBe(first)
@@ -135,7 +137,7 @@ test('졸업생이 위쪽 마이페이지 아이콘을 누르면 /me이고, 기�
   open('/share')
   await heading('경험 나누기')
   await act(() => router!.navigate('/programs/1'))
-  await heading('프로그램 상세')
+  await heading(program.title)
   await act(() => router!.navigate('/ranking'))
   await click('마이페이지')
   expect(await heading('MY PAGE')).toBeTruthy()
@@ -227,7 +229,7 @@ test('메뉴를 빨리 두 번 눌러도 한 번만 옮기고, 그 뒤 브라우
   expect(await heading('Ranking')).toBeTruthy()
   expect(idx()).toBe(0)
   await act(() => router!.navigate('/programs/1'))
-  await heading('프로그램 상세')
+  await heading(program.title)
   await act(() => router!.navigate(-1))
   expect(await heading('Ranking')).toBeTruthy()
   expect(where()).toBe('/ranking')

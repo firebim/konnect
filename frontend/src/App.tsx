@@ -22,6 +22,7 @@ import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
+import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { Home, homeLoader, LOAD_FAILED } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
@@ -165,7 +166,13 @@ export const routes: RouteObject[] = [
       },
       { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginBlank },
       { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
-      { path: 'programs/:id', element: blank('프로그램 상세') },
+      {
+        path: 'programs/:id',
+        loader: guard(detailLoader),
+        shouldRevalidate: shouldReload,
+        Component: Detail,
+        ErrorBoundary: ProgramsError,
+      },
       {
         path: 'calendar',
         loader: guard(loadPlans),
