@@ -84,3 +84,13 @@ describe('숫자로 적는 어학 성적. 종류를 골랐으면 비울 수 없�
     expect(checkLang('TOEIC', '9')).toBe('10점부터 990점까지 적어 주세요')
   })
 })
+
+describe('고르기로 받는 어학 성적. 종류를 골랐으면 골라야 한다', () => {
+  test.each([
+    ['IELTS', '7.0', '밴드를 골라 주세요'],
+    ['OPIc', 'IM2', '등급을 골라 주세요'],
+  ] as const)('%s', (type, picked, message) => {
+    expect(checkLang(type, picked)).toBeNull()
+    expect(checkLang(type, '')).toBe(message)
+  })
+})
