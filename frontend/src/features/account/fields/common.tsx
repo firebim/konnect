@@ -16,16 +16,18 @@ export function Chips<T extends string | number>({
   picked,
   onPick,
   labelledBy,
+  describedBy,
   label = String,
 }: {
   options: readonly T[]
   picked: readonly T[]
   onPick: (v: T) => void
   labelledBy: string
+  describedBy?: string
   label?: (v: T) => string
 }) {
   return (
-    <div className="chips" role="group" aria-labelledby={labelledBy}>
+    <div className="chips" role="group" aria-labelledby={labelledBy} aria-describedby={describedBy}>
       {options.map((o) => (
         <button key={o} type="button" className="chip" aria-pressed={picked.includes(o)} onClick={() => onPick(o)}>
           {label(o)}
