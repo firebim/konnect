@@ -117,6 +117,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 개발자 확인: `deploy/`(AGENTS.md). `db-roles.sql`은 database-reviewer가 본다.
 - 보안: 비밀값(환경변수), DB 계정 권한. `vercel.json`은 맞는 리뷰어가 없어 직접 본다.
 - 먼저 끝나야 할 것: S1, S2
+- S4 리뷰에서 넘어온 것: 적재(P9)가 `nextval(pg_get_serial_sequence('notices', 'id'))`를 직접 부르므로 `db-roles.sql`의 기본 권한에 시퀀스도 넣는다(`ALTER DEFAULT PRIVILEGES … GRANT USAGE ON SEQUENCES TO konnect_app`). 개발 DB와 CI는 소유 계정 하나라 시험으로 드러나지 않는다. Data API를 끌 수 없으면 `supabase-rls.sql`을 10/25가 아니라 10/22 공지 테이블 전에 만들어, Supabase에 테이블을 만들 때마다 바로 돌린다(10/22~25 사이 anon 키로 `notices.url`을 고칠 수 있다. base 2-1절과 다르므로 명세에 넘긴다).
 - DB에 닿지 못하면 psycopg 기본 연결 대기 130초를 health가 기다린다(S1 확인). `connect_timeout`을 넣을지 여기서 Vercel에 올려 보고 정한다.
 - S1 리뷰에서 넘어온 것: FastAPI 기본 `/docs`·`/redoc`·`/openapi.json`은 켜 둔다. Vercel과 IIS는 `/api`만 넘기므로 바깥에 열리지 않는다(base 6-3절). `DATABASE_URL`에 `sslmode`를 정하지 않으면 `prefer`라 암호화 없이 붙을 수 있다. 비밀번호의 `@`·`:` 같은 글자는 퍼센트 인코딩해야 호스트로 읽히지 않는다(`README.md`에 적는다). health는 로그인 없는 요청마다 DB 연결을 연다. DB 역할의 시간대를 `Asia/Seoul`로 둘 수 있는지(`ALTER ROLE … SET timezone`) Supabase 연결 묶음에서 확인한다. 되면 S7·S11·S23의 시간대 메모가 뿌리에서 풀린다(S1 2차 리뷰).
 
@@ -135,6 +136,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S2(Supabase 적용은 S3 뒤)
 - collect 명세의 칸이 바뀌면 새 마이그레이션으로 맞춘다. 적재를 시작한 뒤에는 이용자 데이터가 `notices.id`를 가리키므로 테이블을 지우고 다시 만들지 않는다(collect 8-1절).
+- 남은 것: 10/22 Supabase 적용(S3 뒤, 개발 담당, README '자주 쓰는 명령'의 Supabase 절차). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/notice-tables`에서 했다.
+- S4 리뷰에서 넘어온 것(P9): 새 공지는 `nextval`로 번호를 먼저 받아 `id`와 `rep_id`에 같이 넣는다(`tests/test_tables_notices.py`의 `add_notice`). 대표 공지의 `title`·`url`·`info_location`이 빈 값이 아닌 것(collect 8-1절)은 DB가 막지 않으므로 P9 시험에서 본다. `rep_id` 색인은 없다. 느리면 S23에서 더한다.
 
 ## account 줄
 
