@@ -188,3 +188,135 @@ def test_folder_must_be_outside_the_data_folder_and_repos_and_empty(data, tmp_pa
 
     assert judge.main(["--out", str(out)]) == 1
     assert not (out / "batches").exists()
+
+
+# 심판 답 모으기(작업 P7 ③). 답은 가짜 심판 답이다.
+OK = {"verdict": "맞음", "evidence": ""}
+FIELDS = ("apply_start", "apply_end", "category", "summary", "info", "fields", "tasks", "conds_missing", "nationality",
+          "notice_type", "program_name", "not_for_students")  # 지시문 '답 파일'의 칸(conds 밖)
+
+
+def judged(out, pick=lambda item: {}, only=None):
+    """묶음마다 모든 칸이 맞음인 가짜 심판 답을 answers/에 쓴다. pick(글)이 바꿀 칸을 주고, only면 그 묶음만 쓴다."""
+    for path in sorted((out / "batches").glob("*.json"))[:only]:
+        batch = json.loads(path.read_text(encoding="utf-8"))["items"]
+        got = [{"id": i["id"], **dict.fromkeys(FIELDS, OK), "conds": [OK] * len(i["answer"]["conds"]), **pick(i)} for i in batch]
+        (out / "answers" / path.name).write_text(json.dumps({"prompt": "judge-v1", "items": got}, ensure_ascii=False), encoding="utf-8")
+
+
+def scores(data):
+    return [json.loads(p.read_text(encoding="utf-8")) for p in (data / "scores").glob("*.json")]
+
+
+def test_score_counts_verdicts_unknowns_and_wrongly_hidden_posts(data, tmp_path, capsys):
+    gpa = {"type": "gpa", "text": "성적 우수자", "value": "모름"}
+    done(data, "1001")
+    done(data, "1002", info_location="이미지만", facts={**FACTS, "summary": "둘", "nationality": "모름", "conds": [gpa]})
+    done(data, "1003", info_location="첨부만", facts={**FACTS, "summary": "셋"})
+    judge.main(["--out", str(tmp_path / "r1")])
+    wrong = {"verdict": "틀림", "evidence": "가짜 근거 문장"}
+    judged(tmp_path / "r1", lambda i: {
+        FACTS["summary"]: {"apply_end": {**wrong, "narrower": True}},  # 마감이 공지보다 이르다
+        "둘": {"conds": [{**wrong, "narrower": False}], "category": {"verdict": "판단 불가", "evidence": ""}},  # 넓게 틀림
+        "셋": {"nationality": {**wrong, "narrower": True}, "conds": [{**wrong, "narrower": True}]},  # 한 글에 둘이어도 1건
+    }[i["answer"]["summary"]])
+    capsys.readouterr()
+
+    assert judge.main(["--score", str(tmp_path / "r1")]) == 0
+
+    [got] = scores(data)
+    assert got["batches"] == 1 and got["scored_batches"] == 1 and got["items"] == 3
+    assert got["hidden"] == 2 and got["not_body"] == 2 and got["hidden_not_body"] == 1
+    assert got["verdicts"]["apply_end"] == {"맞음": 2, "틀림": 1}
+    assert got["verdicts"]["category"] == {"맞음": 2, "판단 불가": 1}
+    assert got["verdicts"]["conds"] == {"맞음": 1, "틀림": 2}  # 조건 하나씩
+    assert got["verdicts"]["not_for_students"] == {"맞음": 3}
+    assert got["unknown"] == {"nationality": [1, 3], "notice_type": [0, 3], "conds": [1, 3]}  # 후보 답의 "모름"
+    assert "가짜 근거 문장" in json.dumps(got["answers"], ensure_ascii=False)  # 근거 문장은 원본 폴더 결과 파일에만
+    assert got["made"]["judge"] == "judge-v1"
+    out = capsys.readouterr().out
+    assert "잘못 숨긴 공지 2건" in out and "가짜 근거 문장" not in out and "둘" not in out
+
+
+def test_score_counts_only_batches_with_answers(data, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(judge, "BATCH", 1)
+    done(data, "1001")
+    done(data, "1002")
+    judge.main(["--out", str(tmp_path / "r1")])
+    judged(tmp_path / "r1", only=1)  # 다듬기는 앞 묶음 몇 개만 채점한다
+
+    assert judge.main(["--score", str(tmp_path / "r1")]) == 0
+
+    [got] = scores(data)
+    assert got["batches"] == 2 and got["scored_batches"] == 1 and got["items"] == 1
+    assert "채점한 묶음 1/2개" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "bad", ["not json", "other id", "no verdict", "odd verdict", "no evidence", "conds count", "no narrower"]
+)
+def test_score_refuses_answers_not_in_the_prompt_shape(data, tmp_path, bad):
+    done(data, "1001")
+    judge.main(["--out", str(tmp_path / "r1")])
+    judged(tmp_path / "r1", lambda i: {
+        "not json": {}, "other id": {"id": "9999"}, "no verdict": {"summary": {"evidence": ""}},
+        "odd verdict": {"info": {"verdict": "아마 맞음", "evidence": ""}}, "no evidence": {"tasks": {"verdict": "맞음"}},
+        "conds count": {"conds": []},
+        "no narrower": {"category": {"verdict": "틀림", "evidence": ""}},  # 숨기는지 모르면 셀 수 없다
+    }[bad])
+    if bad == "not json":
+        (tmp_path / "r1/answers/001.json").write_text("판정을 다 했습니다", encoding="utf-8")
+
+    assert judge.main(["--score", str(tmp_path / "r1")]) == 1
+    assert not (data / "scores").exists()
+
+
+@pytest.mark.parametrize("field", ["category", "apply_end", "nationality", "conds", "summary", "conds_missing"])
+@pytest.mark.parametrize("narrower", [True, False])
+def test_each_field_that_can_hide_a_post_is_counted_alone(data, tmp_path, field, narrower):
+    done(data, "1001")
+    judge.main(["--out", str(tmp_path / "r1")])
+    wrong = {"verdict": "틀림", "evidence": "", "narrower": narrower}
+    judged(tmp_path / "r1", lambda i: {field: [wrong] if field == "conds" else wrong})
+
+    judge.main(["--score", str(tmp_path / "r1")])
+
+    # 요약이 틀리거나 조건을 빠뜨린 것은 공지를 숨기지 않는다(7절)
+    assert scores(data)[0]["hidden"] == (narrower and field not in ("summary", "conds_missing"))
+
+
+def test_score_refuses_a_data_folder_inside_a_repo(data, tmp_path):
+    done(data, "1001")
+    judge.main(["--out", str(tmp_path / "r1")])
+    judged(tmp_path / "r1")
+    (data / ".git").write_text("gitdir: x", encoding="utf-8")  # 근거 문장(가린 시험 글)이 커밋될 수 있다(5절)
+
+    assert judge.main(["--score", str(tmp_path / "r1")]) == 1
+    assert not (data / "scores").exists()
+
+
+def test_test_data_score_warns_when_some_batches_are_not_judged(data, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(judge, "BATCH", 1)
+    done(data, "1001", root="test-processed", test_data=True)
+    done(data, "1002", root="test-processed", test_data=True)
+    judge.main(["--out", str(tmp_path / "t1"), "--test-data"])
+    judged(tmp_path / "t1", only=1)
+    capsys.readouterr()
+
+    judge.main(["--score", str(tmp_path / "t1")])
+
+    out = capsys.readouterr().out
+    assert "잘못 숨긴 공지 0건을 판정하지 않는다" in out  # 채점하지 않은 묶음의 글은 0건에 들지 않았다
+    assert "묶음에서 뺀 글: 추출 결과 없음 0건" in out
+
+
+def test_test_data_score_warns_when_some_posts_were_left_out_of_the_batches(data, tmp_path, capsys):
+    done(data, "1001", root="test-processed", test_data=True)
+    done(data, "1002", root="test-processed", test_data=True, sent="옛 본문으로 보낸 글")  # 다시 추출이 덜 됐다
+    judge.main(["--out", str(tmp_path / "t1"), "--test-data"])
+    judged(tmp_path / "t1")
+    capsys.readouterr()
+
+    judge.main(["--score", str(tmp_path / "t1")])
+
+    assert "잘못 숨긴 공지 0건을 판정하지 않는다" in capsys.readouterr().out  # 심판이 보지 않은 시험 글이 있다
