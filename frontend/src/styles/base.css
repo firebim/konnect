@@ -11,6 +11,9 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 
+/* 회색 안내(시안 konnect_ui.html:95) */
+.label{font-size:14px;color:var(--muted);font-weight:500;margin:0}
+
 /* 글자 버튼(시안 konnect_ui.html:103) */
 .text-btn{font-size:14px;color:var(--muted);font-weight:500;padding:8px 0;text-decoration:none;display:inline-block}
 .text-btn:hover{color:var(--sub)}

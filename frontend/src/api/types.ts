@@ -57,6 +57,10 @@ export type Me = {
   alumni: Record<string, unknown> | null
 }
 
+// account 4-6절 student.academic_status, student.grad_plan
+export type AcademicStatus = '재학' | '휴학' | '졸업예정'
+export type GradPlan = { year: number; term: 2 | 8 }
+
 // account 6-4절 GET /api/signup(가입 중)
 export type Signup = {
   sent_to: string
