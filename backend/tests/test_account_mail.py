@@ -15,13 +15,13 @@ BODY = f"Konnect 인증번호는 {CODE}이에요. 10분 안에 입력해 주세�
 
 
 class Fake:
-    """가짜 smtplib.SMTP. fail에 단계 이름(connect·starttls·login·send)과 그때 낼 예외를 넣는다."""
+    """가짜 smtplib.SMTP. fail에 단계 이름(connect·starttls·login·send·quit)과 그때 낼 예외를 넣는다."""
 
     sessions = []
     fail = {}
 
-    def __init__(self, host, port, timeout):
-        self.args, self.calls, self.sent = (host, port, timeout), [], []
+    def __init__(self, host, port, local_hostname=None, timeout=None):
+        self.args, self.local_hostname, self.calls, self.sent = (host, port, timeout), local_hostname, [], []
         Fake.sessions.append(self)
         self._step("connect")
 
@@ -30,11 +30,11 @@ class Fake:
         if name in Fake.fail:
             raise Fake.fail[name]
 
-    def __enter__(self):
-        return self
+    def quit(self):
+        self._step("quit")
 
-    def __exit__(self, *exc):
-        self.calls.append("quit")
+    def close(self):
+        self.calls.append("close")
 
     def starttls(self, *, context):
         self.context = context
@@ -69,7 +69,8 @@ def test_send_code():
     send_code(TO, CODE)
     [s] = Fake.sessions
     assert s.args == ("smtp.example.com", 587, 10)
-    assert s.calls == ["connect", "starttls", "login", "send", "quit"]
+    assert s.calls == ["connect", "starttls", "login", "send", "quit", "close"]
+    assert s.local_hostname == "konnect"  # 기본은 이 컴퓨터 이름을 EHLO로 보내 메일 머리에 남는다
     # 인증서를 확인하는 context여야 한다. smtplib 기본(context 없음)은 확인하지 않는다.
     assert s.context.verify_mode == ssl.CERT_REQUIRED and s.context.check_hostname
     assert s.login_args == ("team@example.com", PASSWORD)
@@ -112,8 +113,19 @@ def test_failure_hides_values(step, exc):
     text = "".join(traceback.format_exception(e.value)) + repr(e.value)
     for value in (TO, "Sample01", CODE, PASSWORD):
         assert value not in text
+    # 실패한 단계에서 멈추고(STARTTLS가 안 되면 로그인하지 않는다) QUIT 없이 연결을 닫는다.
     calls = Fake.sessions[0].calls
-    assert calls[-2 if "quit" in calls else -1] == step  # 실패한 단계에서 멈춘다(STARTTLS가 안 되면 로그인하지 않는다)
+    assert (calls == ["connect"]) if step == "connect" else (calls[-2:] == [step, "close"] and "quit" not in calls)
+
+
+@pytest.mark.parametrize("exc", [
+    smtplib.SMTPResponseException(421, b"4.7.0 Try again later"), TimeoutError(), smtplib.SMTPServerDisconnected(),
+])
+def test_quit_failure_is_sent(exc):
+    # 보내기(DATA에 250)가 끝난 뒤 QUIT이 실패해도 메일은 갔다. 오류로 내면 S11이 502를 내 받은 번호를 버리게 한다.
+    Fake.fail["quit"] = exc
+    send_code(TO, CODE)
+    assert Fake.sessions[0].calls[-3:] == ["send", "quit", "close"]
 
 
 @pytest.mark.parametrize("send", [send_code, send_team])

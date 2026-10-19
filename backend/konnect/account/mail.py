@@ -1,6 +1,7 @@
 # 인증번호 메일과 팀 알림 메일(account 명세 4-2절, 작업 목록 server.md S8 ①). 팀 Gmail SMTP(STARTTLS, 587)로 보낸다.
 # 받는 주소·인증번호·SMTP 비밀번호가 서버 기록이나 오류 문장에 남지 않게 한다. set_debuglevel은 쓰지 않는다
 # (켜면 로그인 비밀번호와 본문의 인증번호를 찍는다).
+import contextlib
 import os
 import smtplib
 import ssl
@@ -41,12 +42,19 @@ def _send(to, subject, body):
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = subject, sender, to
         msg.set_content(body)
-        with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT") or 587), timeout=TIMEOUT) as smtp:
+        # local_hostname: 기본은 이 컴퓨터 이름을 EHLO로 보내 받는 사람 메일 머리에 남는다.
+        smtp = smtplib.SMTP(host, int(os.environ.get("SMTP_PORT") or 587), local_hostname="konnect", timeout=TIMEOUT)
+        # with를 쓰지 않는다. with는 나갈 때 QUIT을 보내 그 실패(답 421, 시간 지남)를 보낸 뒤에도 예외로 낸다.
+        try:
             # context를 넘겨야 서버 인증서를 확인한다. 넘기지 않으면 smtplib은 확인하지 않는 context를 써
             # 중간에서 가로챈 서버에 비밀번호가 갈 수 있다. STARTTLS가 안 되면 예외라 암호화 없이 로그인하지 않는다.
             smtp.starttls(context=ssl.create_default_context())
             smtp.login(user, password)
             smtp.send_message(msg)
+            with contextlib.suppress(OSError):  # 보낸 뒤라 QUIT이 실패해도 메일은 갔다
+                smtp.quit()
+        finally:
+            smtp.close()
     except (OSError, ValueError) as e:  # SMTPException·SSLError·TimeoutError는 OSError다
         # 원래 예외는 받는 주소나 서버 답 글을 담을 수 있어 traceback에 싣지 않는다(from None).
         raise MailError(f"{type(e).__name__} {getattr(e, 'smtp_code', '')}".strip()) from None
