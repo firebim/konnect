@@ -38,6 +38,9 @@ export function StatusField({
 }) {
   const id = useId()
   const year = thisYear()
+  // 해가 바뀌어 저장된 연도가 목록 밖이거나 시점이 비었으면 보이는 값으로 맞춘다. 달만 바꿔도 보이는 연도로 보낸다.
+  const plan = gradPlan ?? nextGradPlan()
+  const shown = { ...plan, year: Math.min(Math.max(plan.year, year), year + 3) }
   return (
     <div className="field">
       <span className="label" id={id}>
@@ -47,9 +50,9 @@ export function StatusField({
         options={STATUSES}
         picked={[status]}
         labelledBy={id}
-        onPick={(s) => onChange(s, s === '졸업예정' ? (gradPlan ?? nextGradPlan()) : null)}
+        onPick={(s) => onChange(s, s === '졸업예정' ? shown : null)}
       />
-      {status === '졸업예정' && gradPlan && (
+      {status === '졸업예정' && (
         <div className="field">
           <span className="label">졸업 예정 시점</span>
           {/* 연도는 올해부터 3년 뒤까지(DIFF-227) */}
@@ -57,8 +60,8 @@ export function StatusField({
             <select
               className="input"
               aria-label="졸업 예정 연도"
-              value={gradPlan.year}
-              onChange={(e) => onChange(status, { ...gradPlan, year: +e.target.value })}
+              value={shown.year}
+              onChange={(e) => onChange(status, { ...shown, year: +e.target.value })}
             >
               {[year, year + 1, year + 2, year + 3].map((y) => (
                 <option key={y}>{y}</option>
@@ -67,8 +70,8 @@ export function StatusField({
             <select
               className="input"
               aria-label="졸업 예정 달"
-              value={gradPlan.term}
-              onChange={(e) => onChange(status, { ...gradPlan, term: +e.target.value as GradPlan['term'] })}
+              value={shown.term}
+              onChange={(e) => onChange(status, { ...shown, term: +e.target.value as GradPlan['term'] })}
             >
               <option value={2}>2월</option>
               <option value={8}>8월</option>
@@ -93,7 +96,8 @@ export function SemAdmField({
   onAdm: (v: string) => void
 }) {
   const id = useId()
-  const s = useCheck(sem, onSem, check.semesterNow)
+  const hint = useId()
+  const s = useCheck(sem, onSem, check.semesterNow, hint)
   const a = useCheck(adm, onAdm, check.admYear)
   return (
     <div className="field" role="group" aria-labelledby={id}>
@@ -111,7 +115,25 @@ export function SemAdmField({
       </div>
       {s.error}
       {a.error}
-      <p className="label">휴학 중이면 돌아가서 다닐 학기를 적어 주세요</p>
+      <p className="label" id={hint}>
+        휴학 중이면 돌아가서 다닐 학기를 적어 주세요
+      </p>
+    </div>
+  )
+}
+
+// 내 정보 항목 창의 재학생 입학년도(3-10절 표). 안내는 창이 제목 아래에 둔다.
+export function AdmYearField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const id = useId()
+  const c = useCheck(value, onChange, check.admYear)
+  return (
+    <div className="field">
+      <label htmlFor={id}>입학년도{REQ}</label>
+      <div className="input-row">
+        <input className="input" id={id} inputMode="numeric" maxLength={4} placeholder="예: 2023" aria-required {...c.input} />
+        <span className="unit">년</span>
+      </div>
+      {c.error}
     </div>
   )
 }

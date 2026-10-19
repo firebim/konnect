@@ -16,7 +16,7 @@ export const check = {
     const n = v.trim()
     return !n ? '이름을 적어 주세요' : n.length > 20 ? '이름은 20자까지 적어 주세요' : null
   },
-  // 온보딩의 몇 학기 차. 저장할 때는 1을 빼 이수 학기(0~7)로 보낸다.
+  // 온보딩의 몇 학기 차. semester_now로 1~8을 그대로 보내고, 서버가 1을 빼 이수 학기로 둔다(6-6절).
   semesterNow: (v: string): string | null => (int(v, 1, 8) ? null : '1학기부터 8학기까지 적어 주세요'),
   admYear: (v: string): string | null =>
     int(v, 1990, thisYear()) ? null : '1990년부터 올해까지 네 자리로 적어 주세요',

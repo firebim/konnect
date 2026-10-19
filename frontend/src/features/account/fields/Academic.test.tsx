@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AcademicStatus, GradPlan } from '../../../api/types.ts'
-import { NameField, SemAdmField, SemesterStepper, StatusField, nextGradPlan } from './Academic.tsx'
+import { AdmYearField, NameField, SemAdmField, SemesterStepper, StatusField, nextGradPlan } from './Academic.tsx'
 
 // 지금을 한국 시각 2026-10-26 12:00으로 고정한다.
 beforeEach(() => {
@@ -14,11 +14,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// 칸 아래 빨간 안내는 칸의 설명으로 이어져 있다.
-const errorOf = (input: HTMLElement) => {
-  const id = input.getAttribute('aria-describedby')
-  return id ? document.getElementById(id)?.textContent : undefined
-}
+// 칸의 설명으로 이어진 것들(작은 글씨, 빨간 안내)
+const describedBy = (input: HTMLElement) =>
+  (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)!)
+const errorOf = (input: HTMLElement) => describedBy(input).find((el) => el.getAttribute('role') === 'alert')?.textContent
 
 describe('이름', () => {
   function Name() {
@@ -47,9 +49,15 @@ describe('이름', () => {
 })
 
 describe('학사상태', () => {
-  function Status({ onChange }: { onChange?: (s: AcademicStatus, g: GradPlan | null) => void }) {
-    const [s, setS] = useState<AcademicStatus>('재학')
-    const [g, setG] = useState<GradPlan | null>(null)
+  function Status({
+    onChange,
+    start = ['재학', null],
+  }: {
+    onChange?: (s: AcademicStatus, g: GradPlan | null) => void
+    start?: [AcademicStatus, GradPlan | null]
+  }) {
+    const [s, setS] = useState<AcademicStatus>(start[0])
+    const [g, setG] = useState<GradPlan | null>(start[1])
     return (
       <StatusField
         status={s}
@@ -104,6 +112,25 @@ describe('학사상태', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
+  test('저장된 연도가 목록 밖(해가 바뀜)이면 범위 안의 연도를 보이고, 달만 바꿔도 보이는 연도로 보낸다', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<Status onChange={onChange} start={['졸업예정', { year: 2025, term: 8 }]} />)
+    const year = screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement
+    expect(year.value).toBe('2026')
+    await user.selectOptions(screen.getByRole('combobox', { name: '졸업 예정 달' }), '2월')
+    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2026, term: 2 })
+  })
+
+  test('졸업예정인데 시점이 비어 있으면 처음 값을 보이고, 달만 바꿔도 그 연도로 보낸다', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<Status onChange={onChange} start={['졸업예정', null]} />)
+    expect((screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement).value).toBe('2027')
+    await user.selectOptions(screen.getByRole('combobox', { name: '졸업 예정 달' }), '8월')
+    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2027, term: 8 })
+  })
+
   test.each([
     ['2026-01-15', { year: 2026, term: 2 }],
     ['2026-02-10', { year: 2026, term: 8 }],
@@ -128,7 +155,8 @@ describe('몇 학기 차 / 입학년도', () => {
     expect(screen.getByRole('group', { name: '몇 학기 차 / 입학년도' })).toBeTruthy()
     expect(screen.getByRole('textbox', { name: '몇 학기 차' }).getAttribute('placeholder')).toBe('예: 5')
     expect(screen.getByRole('textbox', { name: '입학년도' }).getAttribute('placeholder')).toBe('예: 2023')
-    expect(screen.getByText('휴학 중이면 돌아가서 다닐 학기를 적어 주세요')).toBeTruthy()
+    const hint = screen.getByText('휴학 중이면 돌아가서 다닐 학기를 적어 주세요')
+    expect(describedBy(screen.getByRole('textbox', { name: '몇 학기 차' }))).toEqual([hint])
   })
 
   test('범위 밖이면 칸마다 빨간 안내, 고치면 사라진다', async () => {
@@ -146,6 +174,24 @@ describe('몇 학기 차 / 입학년도', () => {
     await user.type(adm, '2023')
     expect(errorOf(sem)).toBeUndefined()
     expect(errorOf(adm)).toBeUndefined()
+  })
+})
+
+describe('입학년도(내 정보 항목 창)', () => {
+  function Adm() {
+    const [v, setV] = useState('2023')
+    return <AdmYearField value={v} onChange={setV} />
+  }
+
+  test('네 자리 칸과 단위 년, 범위 밖이면 빨간 안내', async () => {
+    const user = userEvent.setup()
+    render(<Adm />)
+    const input = screen.getByRole('textbox', { name: '입학년도' })
+    expect(input.getAttribute('maxlength')).toBe('4')
+    expect(screen.getByText('년')).toBeTruthy()
+    await user.clear(input)
+    await user.type(input, '2027')
+    expect(errorOf(input)).toBe('1990년부터 올해까지 네 자리로 적어 주세요')
   })
 })
 
