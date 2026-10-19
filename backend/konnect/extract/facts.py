@@ -49,7 +49,7 @@ def system():
     return (Path(__file__).parent / "prompts" / f"{PROMPT}.md").read_text(encoding="utf-8")
 
 
-def extract(data_dir, boards, posts, deadline, now):
+def extract(data_dir, boards, posts, deadline, now, test_data=False):
     """이번 실행의 글(posts, process가 읽은 것)을 가린 글(processed/)로 AI에 보내 결과를 쓰고, 실행 기록에 남길 dict를 돌려준다.
 
     processed/를 폴더째 읽지 않는다(빠진 옛 글을 지우지 않는다). 지시문 버전, 요청한 모델(LLM.model), 보낸 글의 해시가 같은
@@ -65,19 +65,20 @@ def extract(data_dir, boards, posts, deadline, now):
     가려 쓴다. 보낸 글이 바뀌므로 그 글은 다음 실행에 가린 글로 한 번 더 불린다. names_found는 새 이름을 찾은 글 수다(이름은
     쓰지 않는다). extract.net은 그물이 글 전체를 봤으면 True, 앞 LIMIT자만 봤으면 False다(P9는 True일 때만 템플릿 모름 글의
     본문을 적재한다). 답에 names 목록이 없어 그물이 돌지 않았거나 ② 때 추출해 net 칸이 없는 결과는 다시 부른다.
+    test_data면 시험 데이터 가공(P7)이라 test-processed/와 test-raw/를 읽는다.
     """
     log = {"called": 0, "reused": 0, "model_changed": 0, "skipped": 0, "left": 0, "failed": [], "unmasked": [],
            "test_data_failed": 0, "test_data_unmasked": 0, "names_found": 0, "stopped": None, "note": None}
     data_dir = Path(data_dir)
     names = clean_names((data_dir / "state" / NAMES_FILE).read_text(encoding="utf-8").splitlines())  # 가리기가 방금 썼다
-    board_names = {b["key"]: b["name"] for b in boards}
+    board_names, pre = {b["key"]: b["name"] for b in boards}, "test-" if test_data else ""
     todo = []  # (글, processed/ 경로, 가린 글, 그 글의 이름 목록, 게시판 이름, 카테고리를 묻는지, 보낼 글, 잘랐는지, 해시)
     for post in posts:
         if "mirror_of" in post:
             continue
-        path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
+        path = data_dir / f"{pre}processed" / post["key"] / f"{post['folder']}.json"
         saved = json.loads(path.read_text(encoding="utf-8"))
-        meta = data_dir / "raw" / post["key"] / post["folder"] / "meta.json"  # process가 방금 읽은 파일이다
+        meta = data_dir / f"{pre}raw" / post["key"] / post["folder"] / "meta.json"  # process가 방금 읽은 파일이다
         if not (saved["title"] or saved["body"]) or _roster(saved["title"]) or (
             saved["template_unknown"] and json.loads(meta.read_text(encoding="utf-8-sig")).get("final_url")
         ):

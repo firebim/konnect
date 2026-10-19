@@ -112,10 +112,12 @@ backend/
 ├─ uv.lock
 ├─ konnect/
 │  ├─ core/                 ← 공통: 설정, DB 연결, 테이블 모델
+│  │  └─ departments.py     ← 학과 목록(account 6-11절). account·programs·collect가 같이 쓴다
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
 │  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
 │  │  └─ routers/           ← health.py, notices.py, reviews.py, alumni.py, auth.py
+│  ├─ account/              ← account 모듈의 서버 규칙. email.py(이메일 정리와 키)부터, 파일 목록은 account 명세 9절
 │  ├─ crawler/
 │  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
@@ -124,8 +126,10 @@ backend/
 │  │  │  └─ lincrise.py     ← linc/rise 사업단
 │  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
-│  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
-│     └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
+│  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
+│  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
+│  └─ programs/             ← 프로그램 규칙(programs 명세 9절)
+│     └─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
 └─ tests/
    └─ fixtures/             ← 파서 테스트용 학교 페이지 샘플(개인정보를 가짜로 바꾼 것). README.md에 출처
