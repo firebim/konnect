@@ -132,7 +132,10 @@ test('추천이 바뀌면(담음) 첫 장부터 보인다(DIFF-279)', () => {
   const view = render(home(items(4)))
   swipe(1)
   expect(count()).toBe('2 / 3')
+  // 머리는 그대로라 F41의 기준 창을 닫으면 초점이 '수정'으로 돌아갈 수 있다.
+  const edit = screen.getByRole('button', { name: '수정' })
   view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
   expect(count()).toBe('1 / 3')
   expect((document.querySelector('.rec-strip') as HTMLElement).scrollLeft).toBe(0)
+  expect(screen.getByRole('button', { name: '수정' })).toBe(edit)
 })

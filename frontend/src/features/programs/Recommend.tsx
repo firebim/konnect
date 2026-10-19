@@ -24,6 +24,7 @@ type Props = {
 // 홈 맨 위 맞춤 추천 자리(programs 3-1절). 위에서 먼저 맞는 것 하나를 보인다.
 // '수정'과 고르라는 카드가 맞춤 추천 기준 창을 여는 것은 F41, 넘기기는 F14 ②가 단다.
 export function HomeRecommend({ items, ready, query, interests, purposes }: Props) {
+  const titleId = useId()
   if (query.trim()) return null
   if (!ready) return <Locked text="본인정보를 입력하면 추천 정보를 받을 수 있어요!" to="/me" />
   if (!interests.length && !purposes.length)
@@ -35,19 +36,6 @@ export function HomeRecommend({ items, ready, query, interests, purposes }: Prop
     )
   const recs = recommend(items, interests, purposes)
   if (!recs.length) return null
-  // 추천이 바뀌면(담음, 관심 분야를 고름) 첫 장부터 보인다(DIFF-279). 새로 그려 스크롤과 장 번호를 처음으로 돌린다.
-  return <RecSection key={recs.map((r) => r.item.id).join()} recs={recs} />
-}
-
-// 맞춤 추천 머리와 넘기는 카드 줄(programs 3-1절)
-function RecSection({ recs }: { recs: ReturnType<typeof recommend> }) {
-  const titleId = useId()
-  const [at, setAt] = useState(0)
-  // 손으로 밀면 붙은 장을 따라 점과 장 번호를 바꾼다. 스크롤 위치를 카드 사이 거리(카드 폭 + 간격)로 나눈다.
-  const follow = ({ currentTarget: s }: UIEvent<HTMLDivElement>) => {
-    const [a, b] = s.children as HTMLCollectionOf<HTMLElement>
-    setAt(Math.round(s.scrollLeft / (b.offsetLeft - a.offsetLeft)))
-  }
   return (
     <section className="rec" aria-labelledby={titleId}>
       <div className="rec-head">
@@ -56,13 +44,32 @@ function RecSection({ recs }: { recs: ReturnType<typeof recommend> }) {
           수정
         </button>
       </div>
+      {/* 추천이 바뀌면(담음, 관심 분야를 고름) 첫 장부터 보인다(DIFF-279). 카드 줄만 새로 그려 스크롤과 장 번호를 처음으로 돌린다.
+          머리는 그대로 두어, 기준 창에서 고르는 동안 추천이 바뀌어도 창을 닫으면 초점이 '수정'으로 돌아간다. */}
+      <RecCards key={recs.map((r) => r.item.id).join()} recs={recs} />
+    </section>
+  )
+}
+
+// 넘기는 카드 줄과 아래 줄(점, 장 번호)
+function RecCards({ recs }: { recs: ReturnType<typeof recommend> }) {
+  const [at, setAt] = useState(0)
+  const many = recs.length > 1
+  // 손으로 밀면 붙은 장을 따라 점과 장 번호를 바꾼다. 스크롤 위치를 카드 사이 거리(카드 폭 + 간격)로 나눈다.
+  const follow = ({ currentTarget: s }: UIEvent<HTMLDivElement>) => {
+    const [a, b] = s.children as HTMLCollectionOf<HTMLElement>
+    setAt(Math.round(s.scrollLeft / (b.offsetLeft - a.offsetLeft)))
+  }
+  return (
+    <>
       <div className="rec-stage">
-        <div className="rec-strip" onScroll={follow}>
+        {/* 카드가 하나면 둘째 카드가 없으므로 따라가지 않는다(폭의 소수점 때문에 1px 넘쳐 스크롤이 일어날 수 있다). */}
+        <div className="rec-strip" onScroll={many ? follow : undefined}>
           {recs.map(({ item, tags }) => (
             <RecCard key={item.id} item={item} tags={tags} />
           ))}
         </div>
-        {recs.length > 1 && (
+        {many && (
           <>
             <button type="button" className="rec-nav prev" aria-label="이전 추천">
               {BACK}
@@ -73,19 +80,20 @@ function RecSection({ recs }: { recs: ReturnType<typeof recommend> }) {
           </>
         )}
       </div>
-      {recs.length > 1 && (
+      {many && (
         <div className="rec-foot">
           <div className="rec-dots" aria-hidden="true">
             {recs.map(({ item }, i) => (
               <span key={item.id} className={i === at ? 'on' : undefined} />
             ))}
           </div>
-          <span className="rec-count" aria-live="polite">
+          {/* 바뀐 숫자만이 아니라 'n / 3'을 통째로 읽는다. */}
+          <span className="rec-count" aria-live="polite" aria-atomic="true">
             <b>{at + 1}</b> / {recs.length}
           </span>
         </div>
       )}
-    </section>
+    </>
   )
 }
 
