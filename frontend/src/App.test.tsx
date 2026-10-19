@@ -10,6 +10,7 @@ import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import alumni from './mocks/profile-alumni.json'
 import notices from './mocks/notices.json'
+import plans from './mocks/plans.json'
 import student from './mocks/profile.json'
 import signup from './mocks/signup.json'
 
@@ -400,4 +401,25 @@ test('홈에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 떼�
   expect(screen.getByRole('tab', { name: /^관심/ }).getAttribute('aria-selected')).toBe('true')
   expect(router.state.location.search).toBe('')
   expect(calls).toEqual(['/me', '/programs'])
+})
+
+// 달력 주소(front.md F20 ②, programs 3-8절)
+const calendar = () => screen.findByRole('switch', { name: '활동명 보기' })
+
+test('재학생이 /calendar를 열면 받은 일정으로 달력이다', async () => {
+  const calls = serve({ '/me': { body: student }, '/me/plans': { body: plans } })
+  open('/calendar')
+  expect(await calendar()).toBeTruthy()
+  expect(calls).toEqual(['/me', '/me/plans'])
+})
+
+test('달력 일정을 받지 못하면 공통 토스트 없이 그 자리에 안내와 다시 시도이고, 누르면 다시 받는다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/me/plans': { status: 500, body: {} } }
+  serve(answers)
+  open('/calendar')
+  expect(await screen.findByText('프로그램을 불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('')
+  answers['/me/plans'] = { body: plans }
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(await calendar()).toBeTruthy()
 })
