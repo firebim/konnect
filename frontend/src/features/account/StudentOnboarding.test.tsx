@@ -20,7 +20,7 @@ function serve(answers: Record<string, Answer>) {
       const key = `${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
       calls.push({ key, body: init?.body ? JSON.parse(init.body as string) : undefined })
       const a = answers[key] ?? { status: 404, body: {} }
-      return new Response(JSON.stringify(a.body ?? {}), {
+      return new Response(a.status === 204 ? null : JSON.stringify(a.body ?? {}), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -54,8 +54,21 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '입학년도' }), '2025')
 }
 
+// 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
+function record(router: ReturnType<typeof createMemoryRouter>) {
+  const moves: string[] = []
+  let key = router.state.location.key
+  router.subscribe(({ historyAction, location }) => {
+    if (location.key === key) return
+    key = location.key
+    moves.push(`${historyAction} ${location.pathname}`)
+  })
+  return moves
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조건 정보는 접혀 있다', async () => {
@@ -122,8 +135,9 @@ test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동�
   await waitFor(() => expect(document.activeElement).toBe(note))
 })
 
-test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩을 저장하고 홈으로 간다', async () => {
+test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩을 저장하고 홈과 환영 인사다', async () => {
   const { answers, calls, router, user } = open({ 'POST /me/onboarding': { body: profile } })
+  const moves = record(router)
   await screenReady()
   expect(start().disabled).toBe(true)
   await fillRequired(user)
@@ -156,9 +170,33 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
       scholarships: ['국가장학금'],
     },
   ])
-  // 처음 절차를 마치면 뒤로 온보딩에 돌아오지 않는다(시안과-다른-것 61번)
-  expect(router.state.location.pathname).toBe('/')
-  expect(router.state.historyAction).toBe('REPLACE')
+  // 첫 탭으로 옮기기가 끝난 뒤 그 위에 환영 인사 창을 연다(shell 3-2절)
+  const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
+  expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n학우님 환영합니다!')
+  // 처음 절차를 마치면 뒤로 온보딩에 돌아오지 않는다(시안과-다른-것 61번). 창은 첫 탭 위에 기록 하나를 더한다.
+  expect(moves).toEqual(['REPLACE /', 'PUSH /'])
+
+  await user.click(within(welcome).getByRole('button', { name: '시작하기' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(moves.at(-1)).toBe('POP /')
+})
+
+test.each([
+  ['터뜨리고', false, 1],
+  ['움직임 줄이기면 터뜨리지 않는다', true, 0],
+])('환영 인사 창이 열리면 폭죽을 %s', async (_, reduced, fired) => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' }))
+  // jsdom에는 그리기 판이 없어 아무것도 하지 않는 판을 준다.
+  const getContext = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue(new Proxy({}, { get: () => () => {} }) as never)
+  const { answers, user } = open({ 'POST /me/onboarding': { body: profile } })
+  await screenReady()
+  await fillRequired(user)
+  answers['GET /me'] = { body: profile }
+  await user.click(start())
+  await screen.findByRole('dialog', { name: '환영 인사' })
+  expect(getContext).toHaveBeenCalledTimes(fired)
 })
 
 test('[선택] 동의를 하지 않았으면 성적·장학 칸은 빈 값으로 보낸다', async () => {
@@ -225,4 +263,69 @@ test('이미 온보딩을 마쳤으면(409) 첫 탭으로 간다', async () => {
   await user.click(start())
   expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
   expect(router.state.location.pathname).toBe('/')
+  // 다른 창에서 마친 것이라 환영 인사는 없다(6-6절)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// 처음부터(F33 ②, account 3-5절, 6-9절)
+const back = () => screen.getByRole('button', { name: '이전' })
+const restartDialog = () => screen.findByRole('dialog', { name: '처음부터 다시 할까요?' })
+
+test("'<'는 처음부터 확인 창을 열고, 취소하면 창만 닫는다", async () => {
+  const { calls, user } = open({})
+  await screenReady()
+  await user.type(screen.getByRole('textbox', { name: '이름' }), '홍길동')
+  await user.click(back())
+  const dialog = await restartDialog()
+  expect(within(dialog).getByText('지금까지 입력한 내용은 지워져요')).toBeTruthy()
+
+  await user.click(within(dialog).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect((screen.getByRole('textbox', { name: '이름' }) as HTMLInputElement).value).toBe('홍길동')
+  expect(calls.map((c) => c.key)).not.toContain('POST /me/restart')
+})
+
+test("'처음부터'면 계정을 지우고 로그인 처음 상태로 간다", async () => {
+  const { answers, calls, router, user } = open({ 'POST /me/restart': { status: 204 } })
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  // 스플래시가 아니라 아이디를 적는 로그인 단계다. 창의 기록을 바꿔 써서 뒤로 창이 다시 열리지 않는다.
+  expect(await screen.findByRole('heading', { name: /^구글 이메일로\s시작해요$/ })).toBeTruthy()
+  expect(calls.map((c) => c.key)).toContain('POST /me/restart')
+  expect(router.state.location.pathname).toBe('/login')
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('다른 창에서 이미 온보딩을 마쳤으면(409) 첫 탭으로 간다', async () => {
+  const { answers, router, user } = open({
+    'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },
+  })
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { body: profile }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('처음부터에 실패하면 공통 토스트를 띄우고 창을 그대로 둔다', async () => {
+  const { router, user } = open({ 'POST /me/restart': { status: 500 } })
+  await screenReady()
+  await user.click(back())
+  const dialog = await restartDialog()
+  await user.click(within(dialog).getByRole('button', { name: '처음부터' }))
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: '처음부터' }).hasAttribute('disabled')).toBe(false)
+  expect(router.state.location.pathname).toBe('/join')
+})
+
+test('휴대폰·브라우저 뒤로(popstate)는 확인 창을 띄우지 않는다', async () => {
+  open({})
+  await screenReady()
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

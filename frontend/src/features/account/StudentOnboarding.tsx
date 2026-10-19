@@ -3,17 +3,27 @@ import { useNavigate } from 'react-router'
 import { ApiError, api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { AcademicStatus, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
 import '../../styles/onboarding.css'
+import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
 import { NameField, SemAdmField, StatusField } from './fields/Academic.tsx'
 import { GpaCreditsField, IncomeField, LangField, ScholarshipsField } from './fields/Grades.tsx'
 import { InterestsField, PurposesField } from './fields/Profile.tsx'
+import { openLoginStep } from './me.ts'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 import { check, checkLang } from './validate.ts'
 
 // 재학생 온보딩(account 3-5절, 6-6절, 시안 konnect_ui.html:2593-2607). 칸은 빈 채로 열고, 신분과 학과는 묻지 않는다.
+
+// 그림은 시안의 것이다(konnect_ui.html:1954).
+const BACK = (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M15 18l-6-6 6-6" />
+  </svg>
+)
 
 const CHEV = (
   <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -41,6 +51,7 @@ const EMPTY = {
 export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknown: number; onOnboarded: () => void }) {
   const navigate = useNavigate()
   const terms = useSheet<TermsArgs>('terms')
+  const restart = useSheet('restart')
   const [f, setF] = useState(EMPTY)
   const set = (patch: Partial<typeof EMPTY>) => setF((prev) => ({ ...prev, ...patch }))
   const [agreed, setAgreed] = useState(me.consents.opt_info === true)
@@ -107,9 +118,26 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
     }
   }
 
+  // '처음부터'(account 3-5절, 6-9절): 막 만든 계정을 지우고 로그인 처음 상태로 간다. 다른 창에서 이미 마쳤으면(409) 첫 탭이다.
+  // 휴대폰·브라우저 뒤로는 이 창을 띄우지 않고 기록대로 간다(DIFF-349).
+  async function startOver() {
+    try {
+      await api<null>('POST', '/me/restart')
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'already_onboarded') return '/'
+      toastApiError(e)
+      throw e
+    }
+    openLoginStep()
+    return '/login'
+  }
+
   return (
     <main className="onboarding">
       <div className="bar-top">
+        <button type="button" className="icon-btn back" aria-label="이전" disabled={busy} onClick={() => restart.show()}>
+          {BACK}
+        </button>
         <div className="progress" aria-hidden="true">
           <div style={{ width: '100%' }} />
         </div>
@@ -180,6 +208,14 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
         </button>
       </div>
       <TermsSheet name="terms" onAgree={agree} />
+      <ConfirmDialog
+        name="restart"
+        title="처음부터 다시 할까요?"
+        message="지금까지 입력한 내용은 지워져요"
+        confirmLabel="처음부터"
+        danger
+        onConfirm={startOver}
+      />
     </main>
   )
 }

@@ -23,6 +23,11 @@ export function fetchMe(request: Request): Promise<Me | null> {
 // 기록 상태를 실을 수 없어 여기에 적고, loginLoader가 읽고 지운다.
 let toLoginStep = false
 
+// 온보딩의 '처음부터'도 /login을 로그인 단계(처음 상태)로 연다(account 3-5절).
+export function openLoginStep() {
+  toLoginStep = true
+}
+
 // /login(account 3-1절·3-2절). 첫 화면은 스플래시의 시작 버튼이다(DIFF-223).
 export function loginLoader(): 'splash' | 'login' {
   const step = toLoginStep ? 'login' : 'splash'

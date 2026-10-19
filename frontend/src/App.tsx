@@ -17,11 +17,13 @@ import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import type { Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
+import { useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
@@ -50,7 +52,12 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   return me
 }
 
+// 온보딩을 마치면 참이다. 첫 탭으로 옮기기가 끝나면 Root가 그 위에 환영 인사 창을 열고 지운다(shell 3-2절).
+// 옮기는 중에 열면 창의 기록이 온보딩(/join) 위에 쌓인다.
+let welcomeNext = false
+
 function Root() {
+  const me = useLoaderData<typeof rootLoader>()
   const navigate = useNavigate()
   // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
   useEffect(() => {
@@ -74,6 +81,12 @@ function Root() {
     timer.current = undefined
     setLate(false)
   }, [busy, moving])
+  const welcome = useSheet('welcome')
+  useEffect(() => {
+    if (!welcomeNext || busy) return
+    welcomeNext = false
+    welcome.show()
+  })
   return (
     <>
       <Frame loading={busy && late}>
@@ -82,6 +95,7 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
+      {me && <WelcomeDialog role={me.role} />}
       <ScrollRestoration />
     </>
   )
@@ -134,8 +148,11 @@ function Join() {
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
   if ('signup' in data) return blank('약관 동의')
-  // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
-  const onOnboarded = () => navigate('/', { replace: true })
+  // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
+  const onOnboarded = () => {
+    welcomeNext = true
+    navigate('/', { replace: true })
+  }
   return me?.role === 'student' ? (
     <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
   ) : (
