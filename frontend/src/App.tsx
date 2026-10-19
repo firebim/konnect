@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Outlet,
   ScrollRestoration,
@@ -38,24 +38,27 @@ function Root() {
   }, [navigate])
   // 앱 안에서 다른 화면으로 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를
   // 불러오는 중으로 바꾼다(shell 4-5절). 다시 받기(다시 시도, onReload)와 같은 화면 안의 옮기기(창, 다시 받는 중에
-  // 창을 닫으면 모든 loader가 돈다)는 이미 그린 화면을 그대로 둔다(base 7-8절).
+  // 창을 닫으면 모든 loader가 돈다)는 이미 그린 화면을 그대로 둔다(base 7-8절). 옮기기 시작한 뒤에는 loader가 바꿔 써
+  // 지금 경로로 돌아오는 옮기기(약관 동의 뒤 /login → /join)까지 끝날 때 불러오는 중을 거둔다. navigation.location에는
+  // 하위 경로가 붙어 있어 appPath로 견준다.
   const navigation = useNavigation()
-  const { pathname } = useLocation()
-  const loading = navigation.state === 'loading' && navigation.location.pathname !== pathname
+  const location = useLocation()
+  const busy = navigation.state !== 'idle'
+  const moving = navigation.state === 'loading' && appPath(navigation.location) !== appPath(location)
   const [late, setLate] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
-    if (!loading) return
-    const timer = setTimeout(() => setLate(true), 300)
-    return () => {
-      clearTimeout(timer)
-      setLate(false)
-    }
-  }, [loading])
+    if (moving && !timer.current) timer.current = setTimeout(() => setLate(true), 300)
+    if (busy) return
+    clearTimeout(timer.current)
+    timer.current = undefined
+    setLate(false)
+  }, [busy, moving])
   return (
     <>
       {/* 화면 자리. 메뉴(F8)는 이 밖에 둔다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
       <div id="screen" tabIndex={-1}>
-        {loading && late ? <Loading /> : <Outlet />}
+        {busy && late ? <Loading /> : <Outlet />}
       </div>
       <ScrollRestoration />
     </>

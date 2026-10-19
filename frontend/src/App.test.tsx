@@ -195,7 +195,7 @@ test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {
 
 // 처음 데이터를 받는 주소(front.md F7 ②). 아직 loader가 있는 화면이 없어 시험용 주소 /t를 주소 표에 더한다.
 // loader는 부를 때마다 load()를 부르고 그 값을 제목에 보인다.
-function openWithScreen(path: string, load: () => Promise<string>) {
+function openWithScreen(path: string, load: () => Promise<string>, basename?: string) {
   const root = routes[0] as NonIndexRouteObject
   const t: RouteObject = {
     path: 't',
@@ -208,7 +208,7 @@ function openWithScreen(path: string, load: () => Promise<string>) {
       </main>
     ),
   }
-  const router = createMemoryRouter([{ ...root, children: [t, ...root.children!] }], { initialEntries: [path] })
+  const router = createMemoryRouter([{ ...root, children: [t, ...root.children!] }], { initialEntries: [path], basename })
   render(<App router={router} />)
   return router
 }
@@ -300,11 +300,12 @@ test('처음 데이터가 404면 찾을 수 없는 화면이다', async () => {
   expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
 })
 
-test('다시 받는 중에 창을 닫아도(같은 주소로 옮김) 화면은 그대로다', async () => {
+test.each(['', '/konnect'])('다시 받는 중에 창을 닫아도(같은 주소로 옮김) 화면은 그대로다(하위 경로 "%s")', async (base) => {
+  vi.stubEnv('BASE_URL', `${base}/`)
   serve({ '/me': { body: student } })
   const later = pending()
   const load = vi.fn<() => Promise<string>>().mockResolvedValueOnce('시험').mockReturnValue(later.promise)
-  const router = openWithScreen('/t', load)
+  const router = openWithScreen(`${base}/t`, load, base || undefined)
   await heading('시험')
   act(() => void refreshWith(() => router.revalidate()))
   act(() => void router.navigate('/t', { state: { sheets: [] } }))
@@ -326,4 +327,39 @@ test('약관 동의 뒤 다시 받기로 한 칸 돌아가도 온보딩이다', 
   await act(() => refreshWith(() => router.navigate(-1)))
   expect(await heading('온보딩')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/join')
+})
+
+test('다시 시도 뒤 404면 찾을 수 없는 화면이고 초점은 화면 자리다', async () => {
+  serve({ '/me': { body: student } })
+  const load = vi
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new ApiError(500, '', null))
+    .mockRejectedValueOnce(new ApiError(404, 'program_not_found', { code: 'program_not_found' }))
+  openWithScreen('/t', load)
+  await userEvent.click(await screen.findByRole('button', { name: '다시 시도' }))
+  await heading('찾을 수 없는 화면이에요')
+  expect(document.activeElement).toBe(document.getElementById('screen'))
+})
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// 한 칸 돌아간 /login에서 맨 위 loader가 /join으로 바꿔 쓰면 그 옮기기는 지금 경로(/join)로 돌아온다. 그동안 지나간
+// 약관 동의를 다시 보이지 않는다(F7 ② 리뷰).
+test('약관 동의 뒤 한 칸 돌아갈 때 0.3초가 넘으면 온보딩까지 불러오는 중이다', async () => {
+  serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
+  const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await heading('약관 동의')
+  // 이제 GET /api/me가 0.5초 걸린다. /login에서 한 번(0~0.5초), /join으로 바꿔 쓴 뒤 한 번(0.5~1초) 받는다.
+  vi.stubGlobal('fetch', async () => {
+    await sleep(500)
+    return new Response(JSON.stringify({ ...student, onboarded: false }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  act(() => void refreshWith(() => router.navigate(-1)))
+  await act(() => sleep(750))
+  expect(screen.getByText('불러오는 중이에요')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: '약관 동의' })).toBeNull()
+  expect(await heading('온보딩')).toBeTruthy()
 })

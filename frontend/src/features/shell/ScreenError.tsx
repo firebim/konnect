@@ -16,20 +16,21 @@ export function ScreenError({ text }: { text?: string }) {
   const retrying = useRevalidator().state === 'loading'
   const main = useRef<HTMLElement>(null)
   const retried = useRef(false)
+  // 처음 데이터가 404면 찾을 수 없는 화면이다(shell 4-5절). 맨 위 주소는 내 정보가 없어 그 화면을 그릴 수 없다.
+  const notFound = me && error instanceof ApiError && error.status === 404
   // 코드 실수는 화면에 보이지 않는 대신 console에 남긴다. ApiError는 422의 보낸 값이 들어 있을 수 있어 찍지 않는다.
   useEffect(() => {
     if (!(error instanceof ApiError)) console.error(error)
   }, [error])
   // '다시 시도' 버튼이 없어지면 초점이 body로 간다(F6 리뷰). 다시 받는 동안과 또 실패하면 이 자리, 받아서 이 안내가
-  // 없어지면 화면 자리(맨 위 화면의 #screen)로 옮긴다.
+  // 없어지거나 찾을 수 없는 화면으로 바뀌면 화면 자리(맨 위 화면의 #screen)로 옮긴다.
   useEffect(
     () => () => {
       if (retried.current && document.activeElement === document.body) document.getElementById('screen')?.focus()
     },
-    [],
+    [notFound],
   )
-  // 처음 데이터가 404면 찾을 수 없는 화면이다(shell 4-5절). 맨 위 주소는 내 정보가 없어 그 화면을 그릴 수 없다.
-  if (me && error instanceof ApiError && error.status === 404) return <NotFound />
+  if (notFound) return <NotFound />
   const retry = () => {
     retried.current = true
     main.current?.focus()
