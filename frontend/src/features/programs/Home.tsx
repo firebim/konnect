@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useRef, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { useLoaderData } from 'react-router'
+import { replace, useLoaderData, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api } from '../../api/client.ts'
-import type { ProgramItem, ProgramList } from '../../api/types.ts'
-import { homeList, type Filter } from './list.ts'
-import { NoticeCard } from './NoticeCard.tsx'
+import type { Me, ProgramItem, ProgramList } from '../../api/types.ts'
+import { Locked } from '../../components/Locked.tsx'
+import { CATEGORIES } from '../../lib/category.ts'
+import { homeList, type Filter, type Tab } from './list.ts'
+import { NoticeCard, STAR } from './NoticeCard.tsx'
 
 const FIRST = 8 // 처음 보이는 카드 수(PLAN-570)
 
@@ -15,45 +17,170 @@ const CHEV = (
   </svg>
 )
 
-// 홈 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다(front.md F11 ②).
-export const homeLoader = () => api<ProgramList>('GET', '/programs')
+// 홈의 걸러 보기와 더보기(DEC-564). 상세에 다녀와도 같은 목록을 그리도록 앱이 열려 있는 동안 메모리에 두고,
+// 앱을 새로 열면 처음 값(전체·마감순·카테고리 없음·검색어 없음)이다.
+type View = Filter & { more: boolean }
+const START: View = { tab: 'all', cats: [], query: '', sort: 'due', more: false }
+let view = START
+const listeners = new Set<() => void>()
+const subscribe = (f: () => void) => {
+  listeners.add(f)
+  return () => listeners.delete(f)
+}
+function setView(next: Partial<View>) {
+  const v = { ...view, ...next }
+  // 탭·카테고리·정렬을 바꾸면 다시 8개부터다(DIFF-281).
+  if (v.tab !== view.tab || v.cats.join() !== view.cats.join() || v.sort !== view.sort) v.more = false
+  view = v
+  listeners.forEach((f) => f())
+}
 
-// 홈(programs 3절). 탭·정렬·카테고리 줄은 F12, 검색은 F23이 더하고, 그때까지 걸러 보기는 처음 값이다.
+// 신분(내국인·유학생)이 바뀌어 저장되면 카테고리를 모두 끈다(programs 3-3절·8절). F35가 부른다.
+export const clearHomeCats = () => setView({ cats: [] })
+// 앱을 새로 연 것과 같은 처음 값으로 돌린다. 시험이 시험마다 부른다.
+export const resetHomeView = () => setView(START)
+
+// 홈 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다(front.md F11 ②).
+// 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
+export async function homeLoader({ request }: LoaderFunctionArgs) {
+  if (new URL(request.url).searchParams.get('tab') === 'saved') {
+    setView({ tab: 'saved', query: '', cats: [] })
+    throw replace('/')
+  }
+  return api<ProgramList>('GET', '/programs')
+}
+
+const TABS: [Tab, string][] = [
+  ['all', '전체'],
+  ['ok', '지원 가능'],
+  ['saved', '관심'],
+]
+
+// 홈(programs 3절). 검색은 F23이 더하고, 그때까지 검색어는 처음 값이다.
 export function Home() {
-  const { items } = useLoaderData<typeof homeLoader>()
-  const [filter, setFilter] = useState<Filter>({ tab: 'all', cats: [], query: '', sort: 'due' })
+  const { profile_ready, items } = useLoaderData<typeof homeLoader>()
+  // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
+  const me = useRouteLoaderData('root') as Me | undefined
+  const v = useSyncExternalStore(subscribe, () => view)
   return (
     <main>
-      <ProgramGrid items={items} filter={filter} onClearCats={() => setFilter({ ...filter, cats: [] })} />
+      <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />
+      <div id="home-list" role="tabpanel" aria-labelledby={`home-tab-${v.tab}`}>
+        {v.tab === 'ok' && !profile_ready ? (
+          // 본인정보 입력 전에는 지원 가능 여부를 알 수 없어 목록 자리에 맞춤 추천 자리와 같은 입력 안내를 둔다(PLAN-559).
+          <Locked text="본인정보를 입력하면 추천 정보를 받을 수 있어요!" to="/me" />
+        ) : (
+          <ProgramGrid items={items} filter={v} more={v.more} onMore={() => setView({ more: true })} onClearCats={() => setView({ cats: [] })} />
+        )}
+      </div>
     </main>
   )
 }
 
-// 두 칸 격자의 카드 목록과 더보기, 빈 화면(programs 3-4절)
-export function ProgramGrid({ items, filter, onClearCats }: { items: ProgramItem[]; filter: Filter; onClearCats: () => void }) {
+// 탭·정렬·카테고리 두 줄(programs 3-3절). ready가 거짓(본인정보 입력 전)이면 지원 가능 탭의 건수와,
+// 그 탭을 골랐을 때 카테고리 건수를 숨긴다(PLAN-560). 한국어·문화는 유학생에게만 보인다(PLAN-566).
+function HomeFilterBar({ items, filter, ready, intl }: { items: ProgramItem[]; filter: Filter; ready: boolean; intl: boolean }) {
+  const pills = useRef<HTMLDivElement>(null)
+  const { tabCounts, catCounts } = homeList(items, filter)
+  const count = (n: number) => (
+    <>
+      {' '}
+      <small>{n}</small>
+    </>
+  )
+  const toggle = (key: string) =>
+    setView({ cats: filter.cats.includes(key) ? filter.cats.filter((k) => k !== key) : [...filter.cats, key] })
+  // 누른 '초기화'가 없어지므로 초점을 첫 알약으로 옮긴다.
+  const reset = () => {
+    flushSync(() => setView({ cats: [] }))
+    pills.current?.querySelector<HTMLElement>('.fpill')?.focus()
+  }
+  // 고른 탭만 Tab 키로 오고 왼쪽·오른쪽 화살표로 옆 탭을 고른다(WAI-ARIA 탭).
+  const moveTab = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    const i = (TABS.findIndex(([t]) => t === filter.tab) + step + TABS.length) % TABS.length
+    setView({ tab: TABS[i][0] })
+    ;(e.currentTarget.children[i] as HTMLElement).focus()
+  }
+  return (
+    <div className="fbar">
+      <div className="fscope">
+        <div className="ftabs" role="tablist" onKeyDown={moveTab}>
+          {TABS.map(([t, name]) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              id={`home-tab-${t}`}
+              className="ftab"
+              aria-selected={filter.tab === t}
+              aria-controls="home-list"
+              tabIndex={filter.tab === t ? 0 : -1}
+              onClick={() => setView({ tab: t })}
+            >
+              {t === 'saved' && STAR}
+              {name}
+              {(t !== 'ok' || ready) && count(tabCounts[t])}
+            </button>
+          ))}
+        </div>
+        <label className="sort">
+          <select aria-label="정렬" value={filter.sort} onChange={(e) => setView({ sort: e.target.value as Filter['sort'] })}>
+            <option value="due">마감순</option>
+            <option value="new">최신순</option>
+            <option value="popular">인기순</option>
+          </select>
+          {CHEV}
+        </label>
+      </div>
+      <div className="fcats" ref={pills}>
+        {filter.cats.length > 0 && (
+          <button type="button" className="fpill reset" onClick={reset}>
+            초기화
+          </button>
+        )}
+        {CATEGORIES.filter((c) => c.key !== 'kor' || intl).map((c) => (
+          <button key={c.key} type="button" className="fpill" aria-pressed={filter.cats.includes(c.key)} onClick={() => toggle(c.key)}>
+            {c.name}
+            {(filter.tab !== 'ok' || ready) && count(catCounts[c.key])}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// 두 칸 격자의 카드 목록과 더보기, 빈 화면(programs 3-4절). more: 더보기를 눌렀는지(홈이 지킨다, DEC-564)
+export function ProgramGrid({
+  items,
+  filter,
+  more,
+  onMore,
+  onClearCats,
+}: {
+  items: ProgramItem[]
+  filter: Filter
+  more: boolean
+  onMore: () => void
+  onClearCats: () => void
+}) {
   const grid = useRef<HTMLDivElement>(null)
+  const status = useRef<HTMLDivElement>(null)
   const { list } = homeList(items, filter)
   const q = filter.query.trim()
-  // 탭·카테고리·정렬을 바꾸면 다시 8개부터다(DIFF-281). 그리는 중에 바뀐 것을 알아채 더보기를 끈다.
-  const view = `${filter.tab} ${filter.cats.join()} ${filter.sort}`
-  const [more, setMore] = useState(false)
-  const [moreView, setMoreView] = useState(view)
-  if (moreView !== view) {
-    setMoreView(view)
-    setMore(false)
-  }
   // 검색어가 있는 동안에는 처음부터 모두 보인다(PLAN-571).
   const shown = more || q ? list : list.slice(0, FIRST)
 
   // 누른 버튼(더보기, 전체 보기)이 없어지므로 초점을 카드로 옮긴다. 더보기는 새로 보인 첫 카드다.
-  const focusCard = (i: number) => grid.current?.querySelectorAll<HTMLElement>('.row-hit')[i]?.focus()
+  // 전체 보기 뒤에도 목록이 비면(지원 가능 탭에 지원 가능한 것이 없을 때 등) 새 빈 안내로 옮긴다.
   const showMore = () => {
-    flushSync(() => setMore(true))
-    focusCard(FIRST)
+    flushSync(onMore)
+    grid.current?.querySelectorAll<HTMLElement>('.row-hit')[FIRST]?.focus()
   }
   const clearCats = () => {
     flushSync(onClearCats)
-    focusCard(0)
+    ;(grid.current?.querySelector<HTMLElement>('.row-hit') ?? status.current)?.focus()
   }
 
   // 위에서 먼저 맞는 것 하나(programs 3-4절 '빈 화면·대기 상태', DIFF-270)
@@ -91,17 +218,21 @@ export function ProgramGrid({ items, filter, onClearCats }: { items: ProgramItem
   )
 
   return (
-    <div className="plist" ref={grid}>
-      {list.length
-        ? shown.map((p) => (
-            <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} />
-          ))
-        : empty}
-      {shown.length < list.length && (
-        <button type="button" className="list-more" onClick={showMore}>
-          프로그램 더보기{CHEV}
-        </button>
-      )}
-    </div>
+    <>
+      <div className="plist" ref={grid}>
+        {shown.map((p) => (
+          <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} />
+        ))}
+        {shown.length < list.length && (
+          <button type="button" className="list-more" onClick={showMore}>
+            프로그램 더보기{CHEV}
+          </button>
+        )}
+      </div>
+      {/* 빈 안내는 늘 있는 알림 영역에 넣어, 걸러 보기·검색으로 목록이 비면 화면 읽기가 알린다. */}
+      <div className="list-empty" role="status" tabIndex={-1} ref={status}>
+        {list.length ? null : empty}
+      </div>
+    </>
   )
 }
