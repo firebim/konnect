@@ -54,6 +54,9 @@ export type PlanTask = {
 
 export type Plans = { programs: PlanProgram[]; tasks: PlanTask[] }
 
+// programs 6-7절 GET /api/programs/gain. 칸 이름은 GET /api/me의 칸 이름이다.
+export type Gain = { by_field: Record<string, number>; unknown_total: number }
+
 // account 6-5절 GET /api/me. student·alumni 안의 칸은 그 칸을 처음 쓰는 작업이 더한다.
 export type Me = {
   id: number

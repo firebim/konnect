@@ -17,4 +17,4 @@ metadata = MetaData(
     }
 )
 
-from konnect.core.tables import notices  # noqa: E402, F401
+from konnect.core.tables import account, notices  # noqa: E402, F401
