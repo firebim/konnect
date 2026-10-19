@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent } from 'react'
+import { useEffect, useId, useState, type ChangeEvent } from 'react'
 import '../../../styles/fields.css'
 
 // 온보딩과 내 정보 항목 창의 칸이 같이 쓰는 조각(account 3-5절, 3-10절, 시안 konnect_ui.html:2074-2080).
@@ -35,9 +35,9 @@ export function Chips<T extends string | number>({
   )
 }
 
-// 글자 칸의 값 검사. 손대기 전에는 안내를 보이지 않는다(온보딩은 빈 칸으로 열린다). 손댄 뒤에는 적는 대로 다시 본다.
+// 글자 칸·고르기의 값 검사. 손대기 전에는 안내를 보이지 않는다(온보딩은 빈 칸으로 열린다). 손댄 뒤에는 적는 대로 다시 본다.
 // hint는 칸 아래 작은 글씨의 id다. 빨간 안내와 함께 칸의 설명으로 잇는다.
-// shown이면 손대기 전부터 안내를 보인다(경력의 '기타'처럼 고르는 순간 생기는 필수 칸).
+// shown이면 처음부터 안내를 보인다(어학 종류 칩을 눌러 막 생긴 빈 점수 칸, 경력의 '기타'를 골라 막 생긴 글자 칸).
 export function useCheck(
   value: string,
   onChange: (v: string) => void,
@@ -45,13 +45,17 @@ export function useCheck(
   hint?: string,
   shown = false,
 ) {
-  const [touched, setTouched] = useState(shown)
+  const [touched, setTouched] = useState(false)
+  // 알림 칸을 빈 채로 먼저 그린 뒤 안내를 채워야 칩을 누른 순간에 읽힌다.
+  useEffect(() => {
+    if (shown) setTouched(true)
+  }, [shown])
   const id = useId()
   const error = touched ? check(value) : null
   return {
     input: {
       value,
-      onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         setTouched(true)
         onChange(e.target.value)
       },

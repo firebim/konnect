@@ -69,6 +69,10 @@ export type CareerStatus = '재직 중' | '창업 또는 프리랜서' | '취업
 export type CareerPart = { industry: string | null; industry_etc: string | null; jobs: string[]; job_etc: string | null }
 export type Career = CareerPart & { status: CareerStatus | null; years: string | null; prev: CareerPart | null }
 
+// account 4-6절 student.langs. 값은 점수·밴드·등급 글자다(예: {"TOEIC": "850"}).
+export type LangType = 'TOEIC' | 'TOEFL iBT' | 'IELTS' | 'TOEIC Speaking' | 'OPIc'
+export type Langs = Partial<Record<LangType, string>>
+
 // account 6-4절 GET /api/signup(가입 중)
 export type Signup = {
   sent_to: string
