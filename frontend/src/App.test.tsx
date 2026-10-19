@@ -10,10 +10,12 @@ import { ScreenError } from './features/shell/ScreenError.tsx'
 import alumni from './mocks/profile-alumni.json'
 import notices from './mocks/notices.json'
 import student from './mocks/profile.json'
+import programAlumni from './mocks/program-alumni.json'
+import program from './mocks/program.json'
 import signup from './mocks/signup.json'
 
 // 주소 표와 들어오기 확인(front.md F7 ①, shell 4-2절). 화면이 아직 없는 주소는 빈 자리의 제목으로 본다.
-// 홈은 받은 목록(GET /api/programs)의 첫 제목으로 본다.
+// 홈은 받은 목록(GET /api/programs)의 첫 제목으로, 상세(/programs/1)는 받은 프로그램의 제목으로 본다.
 type Answer = { status?: number; body: unknown }
 const NOT_LOGGED_IN: Answer = { status: 401, body: { detail: { code: 'not_logged_in' } } }
 const NO_SIGNUP: Answer = { status: 401, body: { detail: { code: 'no_signup' } } }
@@ -45,6 +47,8 @@ function open(path: string, basename?: string) {
 const heading = (name: string) => screen.findByRole('heading', { name })
 const firstTitle = notices.items[0].title
 const home = () => screen.findByText(firstTitle)
+const DETAIL: Answer = { body: { ...program, id: 1 } }
+const detail = () => heading(program.title)
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -109,9 +113,9 @@ test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경
 })
 
 test('상세 주소로 열면 상세다', async () => {
-  serve({ '/me': { body: alumni } })
+  serve({ '/me': { body: alumni }, '/programs/1': { body: { ...programAlumni, id: 1 } } })
   open('/programs/1')
-  expect(await heading('프로그램 상세')).toBeTruthy()
+  expect(await heading(programAlumni.title)).toBeTruthy()
 })
 
 test('없는 주소는 찾을 수 없는 화면이고 홈으로는 첫 탭을 바꿔 쓴다', async () => {
@@ -125,9 +129,9 @@ test('없는 주소는 찾을 수 없는 화면이고 홈으로는 첫 탭을 �
 })
 
 test('앱 안에서 /login으로 옮기면 내 정보를 다시 받아 같은 규칙으로 바꿔 쓴다', async () => {
-  const calls = serve({ '/me': { body: student }, '/programs': { body: notices } })
+  const calls = serve({ '/me': { body: student }, '/programs': { body: notices }, '/programs/1': DETAIL })
   const router = open('/programs/1')
-  await heading('프로그램 상세')
+  await detail()
   await act(() => router.navigate('/login'))
   expect(await home()).toBeTruthy()
   expect(calls.filter((p) => p === '/me')).toHaveLength(2)
@@ -135,10 +139,10 @@ test('앱 안에서 /login으로 옮기면 내 정보를 다시 받아 같은 �
 })
 
 test('화면에서 누른 일의 401은 로그인으로 바꿔 쓴다', async () => {
-  const answers = { '/me': { body: student } as Answer }
+  const answers = { '/me': { body: student } as Answer, '/programs/1': DETAIL }
   serve(answers)
   const router = open('/programs/1')
-  await heading('프로그램 상세')
+  await detail()
   answers['/me'] = NOT_LOGGED_IN
   act(() => toastApiError(new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })))
   expect(await heading('로그인')).toBeTruthy()
@@ -146,10 +150,10 @@ test('화면에서 누른 일의 401은 로그인으로 바꿔 쓴다', async ()
 })
 
 test('다시 받으면(revalidate) 앱의 내 정보가 새 값이다', async () => {
-  const answers = { '/me': { body: student } as Answer }
+  const answers = { '/me': { body: student } as Answer, '/programs/1': DETAIL }
   serve(answers)
   const router = open('/programs/1')
-  await heading('프로그램 상세')
+  await detail()
   answers['/me'] = { body: { ...student, name: '김새값' } }
   await act(() => refreshWith(() => router.revalidate()))
   expect((router.state.loaderData.root as { name: string }).name).toBe('김새값')
@@ -274,13 +278,13 @@ test('다시 시도 뒤 화면을 다시 그리면 초점이 그 자리에 있�
 })
 
 test('앱 안에서 옮길 때 0.3초가 넘으면 그 자리에 불러오는 중이다', async () => {
-  serve({ '/me': { body: student } })
+  serve({ '/me': { body: student }, '/programs/1': DETAIL })
   const later = pending()
   const router = openWithScreen('/programs/1', () => later.promise)
-  await heading('프로그램 상세')
+  await detail()
   act(() => void router.navigate('/t'))
   // 0.3초 전에는 지금 화면
-  expect(screen.getByRole('heading', { name: '프로그램 상세' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: program.title })).toBeTruthy()
   expect(await screen.findByText('불러오는 중이에요')).toBeTruthy()
   await act(async () => later.resolve('시험'))
   expect(await heading('시험')).toBeTruthy()
