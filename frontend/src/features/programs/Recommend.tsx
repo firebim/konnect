@@ -69,6 +69,7 @@ function RecCards({ recs, stopped, onStop }: CardsProps) {
   const strip = useRef<HTMLDivElement>(null)
   const last = useRef(0) // 마지막으로 넘긴 때(마우스·초점이 머무는 동안도 새로 잰다)
   const target = useRef<number | null>(null) // 화살표로 미끄러지는 중의 도착 위치
+  const touching = useRef(false) // 손가락이 카드 줄에 닿아 있다
   const fading = useRef<ReturnType<typeof setTimeout>>(undefined)
   const many = recs.length > 1
 
@@ -79,15 +80,18 @@ function RecCards({ recs, stopped, onStop }: CardsProps) {
   }
   // 손으로 밀면 붙은 장을 따라 점과 장 번호를 바꾼다. 스크롤 위치를 카드 사이 거리(카드 폭 + 간격)로 나눈다.
   // 화살표로 미끄러지는 동안은 따라가지 않는다(도착 전의 위치로 숫자가 되돌아가며 깜빡인다).
+  // 카드 줄이 움직이면 다시 10초를 세고, 손가락을 댄 채 움직였으면(옆으로 밂) 저절로 넘기기를 그만둔다.
   const follow = () => {
     const s = strip.current!
+    last.current = Date.now()
+    if (touching.current) stop()
     if (target.current != null) {
       if (Math.abs(s.scrollLeft - target.current) < 2) target.current = null
       return
     }
     setAt(Math.round(s.scrollLeft / left(1)))
   }
-  // 카드를 누르거나 밀거나 화살표를 누르면 저절로 넘기기를 그만둔다(화면만 누르는 사람도 멈출 수 있게, 시안과-다른-것 77번).
+  // 카드를 누르거나 손가락으로 밀거나 화살표를 누르면 저절로 넘기기를 그만둔다(화면만 누르는 사람도 멈출 수 있게, 시안과-다른-것 77번).
   // 흐려지던 중이면 예약한 장으로 옮기지 않고 지금 장에 멈춘다.
   const stop = () => {
     onStop()
@@ -147,12 +151,22 @@ function RecCards({ recs, stopped, onStop }: CardsProps) {
     <>
       <div ref={stage} className="rec-stage">
         {/* 카드가 하나면 둘째 카드가 없으므로 따라가지 않는다(폭의 소수점 때문에 1px 넘쳐 스크롤이 일어날 수 있다).
-            휠·트랙패드로 미는 것은 멈추지 않는다(세로로 내리다 카드 위를 지나기만 해도 멈춘다). 마우스가 위에 있는 동안은 쉰다. */}
+            누르기는 click으로 본다. pointerdown은 카드에 손가락을 대고 페이지를 세로로 내릴 때도 일어난다.
+            휠·트랙패드로 미는 것은 멈추지 않는다(세로로 내리다 카드 위를 지나기만 해도 멈춘다). */}
         <div
           ref={strip}
           className={out ? 'rec-strip out' : 'rec-strip'}
           onScroll={many ? follow : undefined}
-          onPointerDown={many ? stop : undefined}
+          onClick={many ? stop : undefined}
+          onTouchStart={() => {
+            touching.current = true
+          }}
+          onTouchEnd={() => {
+            touching.current = false
+          }}
+          onTouchCancel={() => {
+            touching.current = false
+          }}
         >
           {recs.map(({ item, tags }) => (
             <RecCard key={item.id} item={item} tags={tags} />

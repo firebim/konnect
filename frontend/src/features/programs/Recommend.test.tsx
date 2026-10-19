@@ -216,13 +216,43 @@ test('카드를 누르면 그 뒤로는 저절로 넘기지 않고, 담아서 �
     </MemoryRouter>
   )
   const view = render(home(items(4)))
-  fireEvent.pointerDown(strip())
+  fireEvent.click(strip())
   await wait(30000)
   expect(count()).toBe('1 / 3')
   view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
   await wait(30000)
   expect(strip().classList).not.toContain('out')
   expect(count()).toBe('1 / 3')
+})
+
+test('손가락을 댄 채 카드 줄을 옆으로 밀면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
+  fireEvent.touchStart(strip())
+  swipe(1)
+  fireEvent.touchEnd(strip())
+  await wait(30000)
+  expect(count()).toBe('2 / 3')
+})
+
+test('카드에 손가락을 대고 페이지를 세로로 내리기만 하면 멈추지 않는다', async () => {
+  carousel()
+  fireEvent.pointerDown(strip(), { pointerType: 'touch' })
+  fireEvent.touchStart(strip())
+  fireEvent.pointerCancel(strip(), { pointerType: 'touch' })
+  fireEvent.touchEnd(strip())
+  await wait(10500)
+  expect(count()).toBe('2 / 3')
+})
+
+test('휠·트랙패드로 밀면 멈추지 않고 다시 10초를 센다', async () => {
+  carousel()
+  await wait(8000)
+  swipe(1)
+  await wait(8000)
+  expect(strip().classList).not.toContain('out')
+  expect(count()).toBe('2 / 3')
+  await wait(2200)
+  expect(strip().classList).toContain('out')
 })
 
 test('화살표를 누르면 그 뒤로는 저절로 넘기지 않는다', async () => {
