@@ -26,6 +26,13 @@ export function nextGradPlan(): GradPlan {
   return month < 2 ? { year, term: 2 } : month < 8 ? { year, term: 8 } : { year: year + 1, term: 2 }
 }
 
+// 해가 바뀌어 저장된 연도가 목록 밖이거나 시점이 비었으면 보이는 값으로 맞춘다. 내 정보 항목 창은 연 값을 이것으로 맞춰 둔다.
+export function fitGradPlan(gradPlan: GradPlan | null): GradPlan {
+  const year = thisYear()
+  const plan = gradPlan ?? nextGradPlan()
+  return { ...plan, year: Math.min(Math.max(plan.year, year), year + 3) }
+}
+
 // 졸업예정이 아니면 졸업 예정 시점은 null이다(서버도 비운다, 4-6절).
 export function StatusField({
   status,
@@ -38,10 +45,9 @@ export function StatusField({
 }) {
   const id = useId()
   const year = thisYear()
-  // 해가 바뀌어 저장된 연도가 목록 밖이거나 시점이 비었으면 보이는 값으로 맞춘다. 달만 바꿔도 보이는 연도로 보낸다.
-  // 손대지 않으면 연 쪽의 값은 그대로라, 졸업예정인데 비어 있는 값으로 열지 않는 것은 연 쪽이 맡는다.
-  const plan = gradPlan ?? nextGradPlan()
-  const shown = { ...plan, year: Math.min(Math.max(plan.year, year), year + 3) }
+  // 달만 바꿔도 보이는 연도로 보낸다. 손대지 않으면 연 쪽의 값은 그대로라, 졸업예정인데 비어 있는 값으로 열지 않는 것은
+  // 연 쪽이 맡는다.
+  const shown = fitGradPlan(gradPlan)
   return (
     <div className="field">
       <span className="label" id={id}>
