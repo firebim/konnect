@@ -16,22 +16,25 @@ const ID_ERROR = {
   email_has_at: '@ 앞의 아이디만 적어 주세요',
   email_invalid: '구글 이메일 아이디를 확인해 주세요',
 }
+type IdError = keyof typeof ID_ERROR
 
 // 3-2절 5단계: '+' 앞은 영문·숫자·점, '+' 뒤는 영문·숫자·`.`·`_`·`-`
 const ID = /^[A-Za-z0-9.]+(\+[A-Za-z0-9._-]*)?$/
 
-// 아이디 검사(account 3-2절). 서버의 normalize_email(backend/konnect/account/email.py)과 같은 순서·같은 코드로 가른다.
-// 통과하면 '@gmail.com'과 앞뒤 빈칸을 뗀 아이디다.
-export function checkEmailId(text: string): { id: string } | { error: keyof typeof ID_ERROR } {
-  const s = text.trim().replace(/@gmail\.com$/i, '')
-  if (/@kookmin\.ac\.kr$/i.test(s)) return { error: 'email_kookmin' }
-  if (!s) return { error: 'email_empty' }
-  if (/[@\s]/.test(s)) return { error: 'email_has_at' }
+function idError(s: string): IdError | null {
+  if (/@kookmin\.ac\.kr$/i.test(s)) return 'email_kookmin'
+  if (!s) return 'email_empty'
+  if (/[@\s]/.test(s)) return 'email_has_at'
   // 점이 맨 앞·맨 끝이거나 이어지면 Gmail SMTP가 거절할 수 있다. 64자는 메일 주소 규칙의 아이디 상한이다.
-  if (!ID.test(s) || s.startsWith('.') || s.endsWith('.') || s.includes('..') || s.length > 64) {
-    return { error: 'email_invalid' }
-  }
-  return { id: s }
+  if (!ID.test(s) || s.startsWith('.') || s.endsWith('.') || s.includes('..') || s.length > 64) return 'email_invalid'
+  return null
+}
+
+// 아이디 검사(account 3-2절). 서버의 normalize_email(backend/konnect/account/email.py)과 같은 순서·같은 코드로 가른다.
+// id는 앞뒤 빈칸과 붙여 넣은 '@gmail.com'을 뗀 값이다(1단계). 검사에 걸려도 칸에는 이 값을 둔다.
+export function checkEmailId(text: string): { id: string; error: IdError | null } {
+  const id = text.trim().replace(/@gmail\.com$/i, '')
+  return { id, error: idError(id) }
 }
 
 // POST /api/auth/code의 오류 중 토스트인 것(6-2절). locked는 칸 아래 글이다.
@@ -41,6 +44,8 @@ const SEND_ERROR: Record<string, string> = {
   too_soon: '잠시 뒤에 다시 받아 주세요',
   mail_failed: '메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요',
 }
+
+const LOCKED = '인증번호를 5번 틀려서 10분 뒤에 다시 할 수 있어요'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954).
 const BACK = (
@@ -54,42 +59,50 @@ const BACK = (
 export function Login({ onBack }: { onBack: () => void }) {
   const terms = useSheet<TermsArgs>('terms')
   const [id, setId] = useState('')
-  const [sentTo, setSentTo] = useState('') // 인증번호를 보낸 아이디. 비어 있으면 인증번호 칸이 없다.
+  const [sentTo, setSentTo] = useState('') // 인증번호를 보낸 아이디
   const [code, setCode] = useState('')
-  const [lockedUntil, setLockedUntil] = useState<string | null>(null) // 5번 틀려 잠겼으면 풀리는 시각(6-2절)
+  const [lock, setLock] = useState<{ id: string; until: string } | null>(null) // 5번 틀려 잠긴 아이디와 풀리는 시각(6-2절)
   const idRef = useRef<HTMLInputElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const sending = useRef(false)
 
-  const locked = lockedUntil !== null
-  // 풀리는 시각이 되면 칸과 다시 받기를 다시 켠다. 시각을 읽지 못하면 바로 켠다(서버가 다시 막는다).
+  // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
+  // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다.
+  const typed = checkEmailId(id).id
+  const sent = sentTo !== '' && typed === sentTo
+  const locked = lock !== null && typed === lock.id
+
+  // 풀리는 시각이 되면 칸과 다시 받기를 다시 켠다.
   useEffect(() => {
-    if (lockedUntil === null) return
-    const t = setTimeout(() => setLockedUntil(null), Date.parse(lockedUntil) - Date.now())
+    if (!lock) return
+    const t = setTimeout(() => setLock(null), Date.parse(lock.until) - Date.now())
     return () => clearTimeout(t)
-  }, [lockedUntil])
+  }, [lock])
 
   async function send() {
     if (sending.current || locked) return
     const checked = checkEmailId(id)
-    if ('error' in checked) {
+    setId(checked.id)
+    if (checked.error) {
       toast(ID_ERROR[checked.error])
       idRef.current?.focus()
       return
     }
-    setId(checked.id)
     sending.current = true
     try {
       await api('POST', '/auth/code', { body: { email_id: checked.id } })
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'locked') setLockedUntil(String((e.detail as { until?: string }).until))
+      if (e instanceof ApiError && e.code === 'locked') setLock({ id: checked.id, until: (e.detail as { until: string }).until })
       else if (e instanceof ApiError && Object.hasOwn(SEND_ERROR, e.code)) toast(SEND_ERROR[e.code])
       else toastApiError(e)
       return
     } finally {
       sending.current = false
     }
+    // 기다리는 동안 화면을 떠났으면 아무것도 하지 않는다.
+    if (!idRef.current) return
     // 다시 받으면 이전 인증 결과를 지운다(PLAN-507). 열린 칸에 초점을 옮기려고 바로 그린다.
+    // 기다리는 동안 아이디를 고쳤으면 칸은 닫힌 채다(위의 sent).
     flushSync(() => {
       setSentTo(checked.id)
       setCode('')
@@ -98,11 +111,12 @@ export function Login({ onBack }: { onBack: () => void }) {
     toast('인증번호를 보냈어요')
   }
 
-  const lockMsg = locked &&<p className="code-msg no">인증번호를 5번 틀려서 10분 뒤에 다시 할 수 있어요</p>
+  // 안내는 화면 읽기 프로그램이 읽도록 늘 그려 둔 알림 칸에 쓰고 칸과 잇는다(fields/common.tsx의 useCheck와 같다).
+  // 잠기면 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled로 흐린다.
   return (
     <main className="login">
       <div className="bar-top">
-        <button type="button" className="icon-btn" aria-label="이전" onClick={onBack}>
+        <button type="button" className="icon-btn back" aria-label="이전" onClick={onBack}>
           {BACK}
         </button>
       </div>
@@ -131,18 +145,21 @@ export function Login({ onBack }: { onBack: () => void }) {
               autoCapitalize="off"
               spellCheck={false}
               placeholder="아이디"
+              aria-describedby="mailIdMsg"
               value={id}
               onChange={(e) => setId(e.target.value)}
             />
             <span className="mail-domain">@gmail.com</span>
           </div>
           {/* 인증번호 칸이 아직 없으면 잠금 안내는 아이디 칸 아래다(6-2절). */}
-          {!sentTo && lockMsg}
-          <button type="submit" className={sentTo ? 'cta sm mail-send' : 'cta'} disabled={locked}>
-            {sentTo ? '인증번호 다시 받기' : '인증번호 받기'}
+          <p className="code-msg no" id="mailIdMsg" role="status">
+            {!sent && locked && LOCKED}
+          </p>
+          <button type="submit" className={sent ? 'cta sm mail-send' : 'cta'} aria-disabled={locked}>
+            {sent ? '인증번호 다시 받기' : '인증번호 받기'}
           </button>
         </form>
-        {sentTo && (
+        {sent && (
           <div className="field">
             <label htmlFor="mailCode">인증번호</label>
             <div className="mail-box">
@@ -154,12 +171,15 @@ export function Login({ onBack }: { onBack: () => void }) {
                 maxLength={6}
                 autoComplete="one-time-code"
                 placeholder="6자리 숫자"
+                aria-describedby="mailCodeMsg"
                 value={code}
                 disabled={locked}
                 onChange={(e) => setCode(e.target.value)}
               />
             </div>
-            {lockMsg || <p className="label">{sentTo}@gmail.com(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요</p>}
+            <p className={locked ? 'code-msg no' : 'label'} id="mailCodeMsg" role="status">
+              {locked ? LOCKED : `${sentTo}@gmail.com(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요`}
+            </p>
           </div>
         )}
       </div>

@@ -97,14 +97,18 @@ const blank = (name: string) => (
 // /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계이고,
 // 로그인의 뒤로는 시작 버튼이 보이는 스플래시다.
 function LoginSteps() {
-  const [step, setStep] = useState(useLoaderData<typeof loginRoute>())
-  return step === 'splash' ? <Splash onStart={() => setStep('login')} /> : <Login onBack={() => setStep('splash')} />
-}
-
-// 로그인으로 오면(401, 로그아웃·탈퇴) 앞 사람의 홈 걸러 보기를 비운다(front.md F12 남은 것).
-function loginRoute() {
-  resetHomeView()
-  return loginLoader()
+  const [step, setStep] = useState(useLoaderData<typeof loginLoader>())
+  // 로그인으로 오면(401, 로그아웃·탈퇴) 앞 사람의 홈 걸러 보기를 비운다(front.md F12 남은 것). 홈이 떠난 뒤라
+  // 바뀌는 것이 보이지 않고, 로그인돼 있어 첫 탭으로 보내질 때는 이 화면을 그리지 않아 걸러 보기가 남는다.
+  useEffect(() => {
+    resetHomeView()
+  }, [])
+  // 누른 버튼이 사라지므로 초점을 화면 자리로 옮긴다. 다음 Tab이 새 단계의 첫 버튼이다.
+  const go = (next: typeof step) => {
+    setStep(next)
+    document.getElementById('screen')?.focus()
+  }
+  return step === 'splash' ? <Splash onStart={() => go('login')} /> : <Login onBack={() => go('splash')} />
 }
 
 // /join의 처음 데이터(shell 4-1절). 가입 중이면 account의 약관 동의 값이다. 온보딩이면 programs의 '지금 모르는 프로그램
@@ -172,7 +176,7 @@ export const routes: RouteObject[] = [
         Component: Home,
         ErrorBoundary: ProgramsError,
       },
-      { path: 'login', handle: { bare: true }, loader: loginRoute, shouldRevalidate: shouldReload, Component: LoginSteps },
+      { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginSteps },
       { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
       {
         path: 'programs/:id',

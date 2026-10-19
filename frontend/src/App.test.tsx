@@ -475,10 +475,13 @@ test('앱을 열 때 내 정보를 받지 못해도 스플래시를 1초 둔 뒤
 test('로그인 단계의 뒤로는 시작 버튼이 보이는 스플래시이고 주소는 그대로다', async () => {
   serve({ '/me': NOT_LOGGED_IN })
   const router = open('/login')
+  // 누른 버튼이 사라져도 초점은 body로 빠지지 않고 화면 자리로 온다.
   await userEvent.click(await start())
   await loginStep()
+  expect(document.activeElement?.id).toBe('screen')
   await userEvent.click(screen.getByRole('button', { name: '이전' }))
   expect(await start()).toBeTruthy()
+  expect(document.activeElement?.id).toBe('screen')
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(router.state.location.pathname).toBe('/login')
 })

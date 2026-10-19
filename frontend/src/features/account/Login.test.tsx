@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -19,11 +19,20 @@ test.each([
   ['a+b.c_d-e', 'a+b.c_d-e'],
   ['a'.repeat(64), 'a'.repeat(64)],
 ])('아이디 검사: %j는 아이디 %j만 남긴다', (text, id) => {
-  expect(checkEmailId(text)).toEqual({ id })
+  expect(checkEmailId(text)).toEqual({ id, error: null })
 })
 
+// 1단계('@gmail.com' 떼기)는 검사에 걸려도 한다(3-2절).
+test('아이디 검사: 검사에 걸려도 붙여 넣은 @gmail.com은 뗀다', () => {
+  expect(checkEmailId('a b@gmail.com')).toEqual({ id: 'a b', error: 'email_has_at' })
+})
+
+const ch = String.fromCharCode
 // 3-2절의 순서대로 먼저 맞는 것 하나다.
 test.each([
+  ['a\tb', 'email_has_at'],
+  [`a${ch(0x3000)}b`, 'email_has_at'], // 전각 빈칸
+  [`${ch(0xff41)}${ch(0xff42)}`, 'email_invalid'], // 전각 ab
   ['a@kookmin.ac.kr', 'email_kookmin'],
   ['@kookmin.ac.kr', 'email_kookmin'], // 빈 값보다 먼저
   ['a b@KOOKMIN.AC.KR', 'email_kookmin'], // 빈칸보다 먼저
@@ -41,17 +50,17 @@ test.each([
   ['a..b', 'email_invalid'],
   ['a'.repeat(65), 'email_invalid'],
 ])('아이디 검사: %j는 %s', (text, error) => {
-  expect(checkEmailId(text)).toEqual({ error })
+  expect(checkEmailId(text).error).toBe(error)
 })
 
 const SENT = { sent_to: 'konnect.sample01@gmail.com', expires_at: '2026-10-26T14:30:00+09:00', resend_at: '2026-10-26T14:21:00+09:00' }
 
-// 가짜 서버. 부를 때마다 answers의 앞에서 하나씩 꺼내 준다. 함수면 부를 때 응답을 만든다(잠금이 풀리는 시각).
+// 가짜 서버. 부를 때마다 answers의 앞에서 하나씩 꺼내 준다. 함수면 부를 때 응답을 만든다(잠금이 풀리는 시각, 늦게 오는 응답).
 type Answer = { status?: number; body: unknown }
-function serve(...answers: (Answer | (() => Answer))[]) {
+function serve(...answers: (Answer | (() => Answer | Promise<Answer>))[]) {
   const fetch = vi.fn(async (_input: string, _init?: RequestInit) => {
     const next = answers.shift() ?? { body: SENT }
-    const a = typeof next === 'function' ? next() : next
+    const a = await (typeof next === 'function' ? next() : next)
     return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
   })
   vi.stubGlobal('fetch', fetch)
@@ -122,8 +131,38 @@ test('검사에 걸리면 보내지 않고 토스트다', async () => {
   await userEvent.clear(idBox())
   await userEvent.click(sendBtn())
   expect(screen.getByText('구글 이메일 아이디를 적어 주세요')).toBeTruthy()
+  await userEvent.type(idBox(), 'a b@gmail.com')
+  await userEvent.click(sendBtn())
+  expect(screen.getByText('@ 앞의 아이디만 적어 주세요')).toBeTruthy()
+  expect((idBox() as HTMLInputElement).value).toBe('a b')
   expect(fetch).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(idBox())
+})
+
+test('보낸 뒤 아이디를 고치면 인증번호 칸이 닫히고, 보낸 아이디로 되돌리면 다시 보인다', async () => {
+  serve()
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  await screen.findByLabelText('인증번호')
+  await userEvent.type(idBox(), 'x')
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+  expect(sendBtn()).toBeTruthy()
+  await userEvent.type(idBox(), '{Backspace}')
+  expect(screen.getByLabelText('인증번호')).toBeTruthy()
+  expect(resendBtn()).toBeTruthy()
+})
+
+test('보내는 동안 아이디를 고치면 응답이 와도 인증번호 칸을 열지 않는다', async () => {
+  let release = () => {}
+  serve(() => new Promise<Answer>((r) => (release = () => r({ body: SENT }))))
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  await userEvent.type(idBox(), 'x')
+  await act(async () => release())
+  expect(await screen.findByText('인증번호를 보냈어요')).toBeTruthy()
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
 })
 
 test('다시 받으면 넣던 인증번호를 지운다', async () => {
@@ -155,14 +194,23 @@ test.each([
 // 0.5초 뒤에 풀리는 잠금
 const lockedFor = () => ({ status: 429, body: { detail: { code: 'locked', until: new Date(Date.now() + 500).toISOString() } } })
 
+// 칸과 이어진 안내(aria-describedby)
+const msgOf = (box: HTMLElement) => document.getElementById(box.getAttribute('aria-describedby') ?? '')
+const dimmed = (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true'
+
+// 잠금 안내는 화면 읽기 프로그램이 읽도록 늘 그려 둔 알림 칸에 쓰고, 누른 버튼은 초점을 잃지 않게 aria-disabled로 흐린다.
 test('처음 받을 때 잠겨 있으면 아이디 칸 아래 안내이고, 풀리는 시각까지 받기를 흐린다', async () => {
-  serve(lockedFor)
+  const fetch = serve(lockedFor)
   setup()
+  expect(msgOf(idBox())?.getAttribute('role')).toBe('status')
   await userEvent.type(idBox(), 'konnect.sample01')
   await userEvent.click(sendBtn())
-  expect(await screen.findByText(LOCKED)).toBeTruthy()
-  expect(sendBtn().hasAttribute('disabled')).toBe(true)
-  await waitFor(() => expect(sendBtn().hasAttribute('disabled')).toBe(false), { timeout: 2000 })
+  expect(await screen.findByText(LOCKED)).toBe(msgOf(idBox()))
+  expect(dimmed(sendBtn())).toBe(true)
+  expect(document.activeElement).toBe(sendBtn())
+  await userEvent.click(sendBtn())
+  expect(fetch).toHaveBeenCalledOnce()
+  await waitFor(() => expect(dimmed(sendBtn())).toBe(false), { timeout: 2000 })
   expect(screen.queryByText(LOCKED)).toBeNull()
 })
 
@@ -172,15 +220,31 @@ test('다시 받을 때 잠겨 있으면 인증번호 칸 아래 안내이고, �
   await userEvent.type(idBox(), 'konnect.sample01')
   await userEvent.click(sendBtn())
   await userEvent.click(await screen.findByRole('button', { name: '인증번호 다시 받기' }))
-  const msg = await screen.findByText(LOCKED)
   const code = screen.getByLabelText('인증번호')
-  // 보냈다는 안내 자리에 잠금 안내다.
-  expect(code.closest('.field')?.contains(msg)).toBe(true)
-  expect(screen.queryByText(/\(으\)로 보냈어요/)).toBeNull()
+  // 보냈다는 안내 자리(알림 칸)에 잠금 안내다.
+  await waitFor(() => expect(msgOf(code)?.textContent).toBe(LOCKED))
+  expect(msgOf(code)?.getAttribute('role')).toBe('status')
   expect(code.hasAttribute('disabled')).toBe(true)
-  expect(resendBtn().hasAttribute('disabled')).toBe(true)
-  await waitFor(() => expect(resendBtn().hasAttribute('disabled')).toBe(false), { timeout: 2000 })
+  expect(dimmed(resendBtn())).toBe(true)
+  expect(document.activeElement).toBe(resendBtn())
+  await waitFor(() => expect(dimmed(resendBtn())).toBe(false), { timeout: 2000 })
   expect(screen.getByLabelText('인증번호').hasAttribute('disabled')).toBe(false)
+  expect(msgOf(screen.getByLabelText('인증번호'))?.textContent).toMatch(/\(으\)로 보냈어요/)
+})
+
+// 잠금은 그 이메일의 것이다(4-2절).
+test('잠긴 뒤 아이디를 다른 주소로 고치면 받을 수 있고, 같은 아이디로 되돌리면 다시 흐리다', async () => {
+  serve({ status: 429, body: { detail: { code: 'locked', until: new Date(Date.now() + 600_000).toISOString() } } })
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  await screen.findByText(LOCKED)
+  await userEvent.type(idBox(), 'x')
+  expect(dimmed(sendBtn())).toBe(false)
+  expect(screen.queryByText(LOCKED)).toBeNull()
+  await userEvent.type(idBox(), '{Backspace}')
+  expect(dimmed(sendBtn())).toBe(true)
+  expect(screen.getByText(LOCKED)).toBeTruthy()
 })
 
 test('개인정보 처리방침은 본문 창을 닫기로 열고, 뒤로는 연 쪽의 일을 한다', async () => {

@@ -5,6 +5,7 @@
 .login .bar-top{height:56px;display:flex;align-items:center;flex:none}
 .login .icon-btn{width:40px;height:40px;margin-left:-10px;border-radius:10px;display:grid;place-items:center;color:var(--sub)}
 .login .icon-btn:hover{background:var(--fill)}
+.login .icon-btn svg{width:24px;height:24px}
 .login .ob-body{flex:1;display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
 .login .title{font-size:26px;font-weight:800;line-height:1.38;margin:0;letter-spacing:-.02em;white-space:pre-line}
 .login .lede{margin:8px 0 0;color:var(--sub);font-size:16px;word-break:keep-all}
@@ -15,12 +16,15 @@
 .mail-box .input{flex:1;min-width:0;border:0;padding:0;font-size:17px;font-weight:600}
 .mail-box .input::placeholder{font-weight:400;color:var(--faint)}
 .mail-box .mail-domain{flex:none;font-size:17px;font-weight:500;color:var(--sub)}
-/* 보낸 뒤의 연한 작은 '인증번호 다시 받기' */
+/* 보낸 뒤의 연한 작은 '인증번호 다시 받기'. 잠긴 동안은 초점을 지키려고 aria-disabled로 흐린다(.cta:disabled와 같은 모양) */
 .cta.sm{height:44px;font-size:15px;border-radius:12px}
-.cta.mail-send:not(:disabled){background:var(--accent-weak);color:var(--accent)}
-/* 칸 바로 아래의 결과·잠금 안내(맞으면 초록, 틀리면 빨강) */
+.cta.mail-send:not([aria-disabled="true"]){background:var(--accent-weak);color:var(--accent)}
+.login .cta[aria-disabled="true"]{background:var(--fill);color:var(--muted);cursor:default}
+/* 칸 바로 아래의 잠금 안내. 13px 글자가 흰 바탕에서 4.5:1을 넘게 밝은 화면은 D-day 빨강, 어두운 화면은 --urgent다(.field-err와 같다).
+   비어 있는 알림 칸은 줄 사이 간격을 만들지 않게 흐름에서 뺀다 */
 .code-msg{margin:6px 0 0;font-size:13px;font-weight:500}
-.code-msg.ok{color:var(--ok)}
-.code-msg.no{color:var(--urgent)}
+.code-msg.no{color:var(--dday-fg)}
+@media (prefers-color-scheme: dark){.code-msg.no{color:var(--urgent)}}
+.code-msg:empty{position:absolute}
 .login .foot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:4px;padding-block:12px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
 .login-privacy{align-self:center;padding:8px;font-size:13px;font-weight:700;color:var(--sub)}
