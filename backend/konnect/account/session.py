@@ -66,7 +66,8 @@ def _hash(token):
 
 
 def login(conn, response: Response, user_id):
-    """세션 줄을 만들고 로그인 쿠키를 붙인다. 다시 로그인(S11)과 가입 완료(S12)가 부른다."""
+    """세션 줄을 만들고 로그인 쿠키를 붙인다. 다시 로그인(S11)과 가입 완료(S12)가 부른다.
+    경로의 맨 끝에 부른다. 부른 뒤 4xx를 내면 get_conn이 줄은 확정하는데 쿠키는 버려져, 쓰이지 않는 줄이 1년 남는다."""
     token = secrets.token_urlsafe(32)
     now = clock.now()
     conn.execute(sessions.insert().values(token_hash=_hash(token), user_id=user_id, max_expires_at=now + MAX))
@@ -76,7 +77,7 @@ def login(conn, response: Response, user_id):
 def current_user(request: Request, response: Response, conn: Conn):
     """로그인이 필요한 API의 의존성. 서명, DB 줄, 쿠키 만료, 최대 만료를 모두 보고 사람 번호를 준다.
     하나라도 어긋나면 401 not_logged_in. 통과하면 만료를 '지금 + 90일'(최대 만료를 넘지 않게)로 바꾼 쿠키를 다시 보낸다.
-    경로가 Response를 직접 돌려주면 다시 보낸 쿠키가 실리지 않는다(다른 요청이 늘린다)."""
+    경로가 4xx·422를 내거나 Response를 직접 돌려주면 다시 보낸 쿠키가 실리지 않는다(다른 요청이 늘린다)."""
     data = read_cookie(request, SESSION)
     row = data and conn.execute(
         select(sessions.c.user_id, sessions.c.max_expires_at).where(sessions.c.token_hash == _hash(data["token"]))

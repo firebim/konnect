@@ -41,6 +41,7 @@ def fake_keys(monkeypatch):
     monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")
     monkeypatch.setenv("EMAIL_HASH_KEY", "test-email-hash-key-000000000000")
     monkeypatch.delenv("COOKIE_SECURE", raising=False)  # 없으면 서버로 본다
+    monkeypatch.setenv("APP_URL", "http://127.0.0.1:5173")  # .env의 APP_URL에 경로가 있어도 쿠키 Path는 "/"로 본다
 
 
 @pytest.fixture
