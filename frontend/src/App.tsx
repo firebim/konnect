@@ -85,7 +85,8 @@ function Root() {
   useEffect(() => {
     if (!welcomeNext || busy) return
     welcomeNext = false
-    welcome.show()
+    // 옮기는 사이 로그인이 풀렸으면(401 뒤 /login) 열지 않는다.
+    if (me?.onboarded) welcome.show()
   })
   return (
     <>

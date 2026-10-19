@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -287,28 +287,31 @@ test("'<'는 처음부터 확인 창을 열고, 취소하면 창만 닫는다", 
 
 test("'처음부터'면 계정을 지우고 로그인 처음 상태로 간다", async () => {
   const { answers, calls, router, user } = open({ 'POST /me/restart': { status: 204 } })
+  const moves = record(router)
   await screenReady()
   await user.click(back())
   answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
   await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
-  // 스플래시가 아니라 아이디를 적는 로그인 단계다. 창의 기록을 바꿔 써서 뒤로 창이 다시 열리지 않는다.
+  // 스플래시가 아니라 아이디를 적는 로그인 단계다
   expect(await screen.findByRole('heading', { name: /^구글 이메일로\s시작해요$/ })).toBeTruthy()
   expect(calls.map((c) => c.key)).toContain('POST /me/restart')
-  expect(router.state.location.pathname).toBe('/login')
-  expect(router.state.historyAction).toBe('REPLACE')
   expect(screen.queryByRole('dialog')).toBeNull()
+  // 창을 닫은 뒤 온보딩의 기록을 바꿔 쓴다. 뒤로 지운 계정의 /join(가입 시간이 지났다는 토스트)으로 오지 않는다.
+  expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
+  expect(screen.queryByText('인증 시간이 지났어요. 다시 인증해 주세요')).toBeNull()
 })
 
 test('다른 창에서 이미 온보딩을 마쳤으면(409) 첫 탭으로 간다', async () => {
   const { answers, router, user } = open({
     'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
+  const moves = record(router)
   await screenReady()
   await user.click(back())
   answers['GET /me'] = { body: profile }
   await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
   expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
-  expect(router.state.location.pathname).toBe('/')
+  expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /'])
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -323,9 +326,27 @@ test('처음부터에 실패하면 공통 토스트를 띄우고 창을 그대�
   expect(router.state.location.pathname).toBe('/join')
 })
 
-test('휴대폰·브라우저 뒤로(popstate)는 확인 창을 띄우지 않는다', async () => {
-  open({})
+// 시험의 라우터는 popstate를 듣지 않으므로 뒤로(POP)는 navigate(-1)로 한다.
+test('휴대폰·브라우저 뒤로는 확인 창을 띄우지 않고 기록대로 간다', async () => {
+  serve({ 'GET /me': { body: { ...before, consents: { opt_info: false } } }, 'GET /programs': { body: notices } })
+  const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
+  render(<App router={router} />)
   await screenReady()
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  await act(() => router.navigate(-1))
+  // 온보딩 전이라 /login은 맨 위 주소가 다시 온보딩으로 보낸다(shell 4-2절 갈래 3)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/join'))
+  await screenReady()
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('온보딩을 마친 사이 로그인이 풀렸으면 환영 인사를 열지 않는다', async () => {
+  const { answers, router, user } = open({ 'POST /me/onboarding': { body: profile } })
+  const moves = record(router)
+  await screenReady()
+  await fillRequired(user)
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(start())
+  // 스플래시를 그린 뒤라 Root의 효과까지 돈 뒤다. 창은 기록 하나를 더하므로, 열었다면 PUSH가 남는다.
+  await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
+  expect(moves).toEqual(['REPLACE /login'])
 })

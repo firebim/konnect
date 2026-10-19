@@ -120,22 +120,30 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
 
   // '처음부터'(account 3-5절, 6-9절): 막 만든 계정을 지우고 로그인 처음 상태로 간다. 다른 창에서 이미 마쳤으면(409) 첫 탭이다.
   // 휴대폰·브라우저 뒤로는 이 창을 띄우지 않고 기록대로 간다(DIFF-349).
+  // 창을 닫은 뒤 온보딩의 기록을 갈 곳으로 바꿔 쓴다. 창의 기록만 바꿔 쓰면 아래에 온보딩 기록이 남아, 뒤로 오면
+  // 지운 계정의 /join이 열린다(shell 4-3절). 옮기는 동안은 잠가 둔다.
+  const [leaveTo, setLeaveTo] = useState<string>()
+  useEffect(() => {
+    if (leaveTo && !restart.open) navigate(leaveTo, { replace: true })
+  }, [leaveTo, restart.open, navigate])
   async function startOver() {
     try {
       await api<null>('POST', '/me/restart')
+      openLoginStep()
+      setLeaveTo('/login')
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'already_onboarded') return '/'
-      toastApiError(e)
-      throw e
+      if (!(e instanceof ApiError && e.code === 'already_onboarded')) {
+        toastApiError(e)
+        throw e
+      }
+      setLeaveTo('/')
     }
-    openLoginStep()
-    return '/login'
   }
 
   return (
     <main className="onboarding">
       <div className="bar-top">
-        <button type="button" className="icon-btn back" aria-label="이전" disabled={busy} onClick={() => restart.show()}>
+        <button type="button" className="icon-btn back" aria-label="이전" disabled={busy || !!leaveTo} onClick={() => restart.show()}>
           {BACK}
         </button>
         <div className="progress" aria-hidden="true">
@@ -203,7 +211,7 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
         )}
       </div>
       <div className="foot">
-        <button className="cta" disabled={!ready || busy} onClick={submit}>
+        <button className="cta" disabled={!ready || busy || !!leaveTo} onClick={submit}>
           시작하기
         </button>
       </div>
