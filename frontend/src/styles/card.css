@@ -10,7 +10,7 @@
 .pc-star.on,.pc-star.on:hover{color:var(--brand-yellow)}
 .pc-star svg{width:24px;height:24px}
 .pcard .row-hit{flex:1;display:flex;flex-direction:column;width:100%}
-/* 카드 어디를 눌러도 상세로 간다(시안과-다른-것.md 70번). 누름 버튼을 카드 전체로 덮어 넓히고 별만 그 위에 둔다 */
+/* 카드 어디를 눌러도 상세로 간다(시안과-다른-것.md 71번). 누름 버튼을 카드 전체로 덮어 넓히고 별만 그 위에 둔다 */
 .pcard .row-hit::after{content:"";position:absolute;inset:0;border-radius:14px}
 .pcard .row-hit:focus-visible{outline:none}
 .pcard .row-hit:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}

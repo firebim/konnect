@@ -22,3 +22,48 @@ export type ProgramItem = {
   verdict: 'ok' | 'no' | 'need_info' | 'check'
   reason: string | null
 }
+
+// programs 6-8절 GET /api/me/plans. 마감을 모르면 bar_start·bar_end가 둘 다 null이다.
+export type PlanProgram = {
+  id: number
+  title: string
+  category: string | null
+  bar_start: string | null // 모집 시작일, 없으면 마감 3일 전('YYYY-MM-DD')
+  bar_end: string | null // 마감일('YYYY-MM-DD'. 마감에 시각이 있어도 날짜만 온다)
+  closed: boolean
+}
+
+export type PlanTask = {
+  program_id: number
+  no: number
+  date: string | null
+  text: string
+  done: boolean
+  is_deadline: boolean
+}
+
+export type Plans = { programs: PlanProgram[]; tasks: PlanTask[] }
+
+// account 6-5절 GET /api/me. student·alumni 안의 칸은 그 칸을 처음 쓰는 작업이 더한다.
+export type Me = {
+  id: number
+  role: 'student' | 'alumni'
+  name: string | null // 온보딩 전 null
+  department: string | null
+  photo_url: string | null
+  onboarded: boolean
+  consents: Record<string, boolean> // 재학생 {opt_info}, 졸업생 {opt_career, alumni_share}
+  notify_deadline: boolean | null // 졸업생 null
+  alumni_share_reask: boolean
+  features: { photo: boolean; delete_reviews: boolean }
+  student: Record<string, unknown> | null
+  alumni: Record<string, unknown> | null
+}
+
+// account 6-4절 GET /api/signup(가입 중)
+export type Signup = {
+  sent_to: string
+  role: 'student' | 'alumni' | null // 아직 안 골랐으면 null
+  department: string | null
+  expires_at: string
+}
