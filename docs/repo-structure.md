@@ -48,8 +48,8 @@ frontend/
 ├─ public/
 │  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
 └─ src/
-   ├─ main.tsx              ← 시작점
-   ├─ App.tsx               ← 주소별 화면 연결 (basename = 하위 경로)
+   ├─ main.tsx              ← 시작점. 브라우저 라우터를 만든다 (basename = 하위 경로)
+   ├─ App.tsx               ← 주소별 화면 연결(routes)과 맨 위 주소의 loader
    ├─ App.test.tsx          ← 시험은 시험할 파일 옆에 <이름>.test.ts(x)로 둔다 (Vitest, Testing Library)
    ├─ api/
    │  ├─ types.ts           ← 주고받는 데이터의 형태. 백엔드가 생기면 자동 생성으로 전환
@@ -85,7 +85,7 @@ frontend/
 
 ### 하위 경로 배포 주의
 
-`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 두 곳의 경로를 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다. 라우터의 `basename`(`App.tsx`)은 Vite가 주는 `import.meta.env.BASE_URL`이라 1번을 따라간다.
+`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 두 곳의 경로를 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다. 라우터의 `basename`(`main.tsx`)은 Vite가 주는 `import.meta.env.BASE_URL`이라 1번을 따라간다.
 
 1. 빌드할 때의 환경변수 `VITE_BASE`(`vite.config.ts`의 `base`. 비우면 `/`)
 2. `public/web.config`의 rewrite 경로
@@ -112,10 +112,12 @@ backend/
 ├─ uv.lock
 ├─ konnect/
 │  ├─ core/                 ← 공통: 설정, DB 연결, 테이블 모델
+│  │  └─ departments.py     ← 학과 목록(account 6-11절). account·programs·collect가 같이 쓴다
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
 │  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
 │  │  └─ routers/           ← health.py, notices.py, reviews.py, alumni.py, auth.py
+│  ├─ account/              ← account 모듈의 서버 규칙. email.py(이메일 정리와 키)부터, 파일 목록은 account 명세 9절
 │  ├─ crawler/
 │  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
@@ -124,8 +126,10 @@ backend/
 │  │  │  └─ lincrise.py     ← linc/rise 사업단
 │  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
-│  └─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
-│     └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
+│  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
+│  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
+│  └─ programs/             ← 프로그램 규칙(programs 명세 9절)
+│     └─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
 └─ tests/
    └─ fixtures/             ← 파서 테스트용 학교 페이지 샘플(개인정보를 가짜로 바꾼 것). README.md에 출처

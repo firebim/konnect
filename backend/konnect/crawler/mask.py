@@ -24,6 +24,7 @@ from konnect.crawler.engines.common import clean
 from konnect.crawler.fetch import StopCrawl
 
 NAMES_FILE = "names.txt"
+AI_NAMES = "ai-names"  # state/ai-names/<key>/<글 폴더>.txt: AI 이름 그물(P6)이 그 글에서 찾은 이름. 그 글에만 쓴다.
 PLAIN = re.compile(r"[\n\x20-\x7e가-힣]+")  # NFKC를 해도 그대로이고 지울 것도 없는 글자(_plain이 묶음째 옮긴다)
 # NFKC가 지우지 못하는 빈칸 모양 글자: 결합 문자 U+034F, 한글 채움 문자(U+115F, U+1160, U+3164, U+FFA0), 점자 빈칸 U+2800
 BLANKS = "\u034f\u115f\u1160\u2800\u3164\uffa0"
@@ -134,6 +135,10 @@ TITLE_END = re.compile(rf"(?:{TITLES})$")
 # 떨어져 쓴 직함(김가명 선생님께, 진가명 팀장님께서는). 직함 뒤에 님·조사 말고 한글이 이어지면(위원회, 학장실, 센터장실)
 # 직함이 아니다.
 TITLE_AFTER = rf"(?:{TITLES})(?:님)?(?:{PARTICLES})*(?![가-힣])"
+# AI 이름(그 글에만) 바로 뒤에 붙어도 되는 끝: 직함·조사와 흔한 맺음(김가명학생, 김가명입니다). 아무 한글이나 받으면 낱말
+# 조각(가명장학금의 '가명장')이 이름이 된다. 그물(facts.read_reply)이 받는 자리와 가리는 자리(_with_words)가 같아야
+# 받은 이름이 남지 않는다.
+NAME_END = rf"(?:{TITLE_AFTER}|(?:학생|입니다|이다|이며|이고|드림|씨)?(?:{PARTICLES})*(?![가-힣]))"
 TITLE_LIKE = re.compile(rf"(?:{TITLES})(?:{TITLES}|{PARTICLES}|실|회)*")  # 직함만으로 된 낱말(교수님, 학장실, 위원회)
 LEAD = rf" ?(?:{TITLE_AFTER})? ?"
 AFTER_TITLE = re.compile(LEAD)
@@ -206,37 +211,61 @@ def write_processed(data_dir, posts):
 
     돌려주는 값은 {"names_added": 이름 목록에 새로 더한 이름 수, "posts_with_many_names": 찾은 이름이 MAX_FOUND개를 넘어
     찾은 자리만 가린 글 수}다. 실행 기록에는 이름을 쓰지 않는다. 원본 폴더가 저장소 안이거나 OneDrive면 받기와 같은
-    검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록을 UTF-8로 읽지 못해도 StopCrawl이다.
+    검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록이나 글별 AI 이름(ai_names)을 UTF-8로 읽지
+    못해도 StopCrawl이다.
     """
     from konnect.extract.facts import carry  # facts가 이 파일을 가져오므로 위에서 가져오지 못한다
 
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
     names, added = _names(data_dir)
+    own = [ai_names(data_dir, p) for p in posts]  # 쓰기 전에 다 읽는다(못 읽으면 아무것도 쓰지 않는다)
     many = 0
-    for post in posts:
-        masked, too_many = _mask_post(post, names)
+    for post, ai in zip(posts, own):
+        masked, too_many = _mask_post(post, names | ai, ai)
         many += too_many
         path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
         if "mirror_of" not in post:  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
-            masked |= carry(path, names | clean_names(post.get("ocr_names") or ()))
+            masked |= carry(path, names | ai | clean_names(post.get("ocr_names") or ()), ai)
         text = json.dumps(masked, ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
         _swap_in(path, text)
     return {"names_added": added, "posts_with_many_names": many}
 
 
-def mask_post(post, names):
+def ai_names(data_dir, post):
+    """AI 이름 그물(P6)이 그 글에서 찾은 이름(state/ai-names/<key>/<글 폴더>.txt, 한 줄에 하나). 그 글에만 쓴다(10/18
+    사용자 정함). 이름 목록처럼도, 그물이 받은 낱말 경계(NAME_END)로도 가린다(words). 파일이 없으면 빈 집합이다. 잘못 든
+    낱말은 사람이 그 줄을 지우면 그 글만 풀린다. UTF-8로 읽지 못하면 덜 가린 채 쓰지 않게 StopCrawl이다."""
+    path = _ai_file(data_dir, post)
+    try:
+        return clean_names(path.read_text(encoding="utf-8-sig").splitlines())
+    except FileNotFoundError:
+        return set()
+    except UnicodeDecodeError:
+        raise StopCrawl(f"{path.relative_to(data_dir).as_posix()}를 읽지 못해 가공을 멈췄다. 메모장에서 인코딩을 UTF-8로 다시 저장한다") from None
+
+
+def add_ai_names(data_dir, post, new):
+    """그 글의 AI 이름 파일에 new를 더한다. 쓰다 끊겨도 반쯤 쓴 파일이 남지 않는다."""
+    _swap_in(_ai_file(data_dir, post), "".join(f"{n}\n" for n in sorted(ai_names(data_dir, post) | new)))
+
+
+def _ai_file(data_dir, post):
+    return Path(data_dir) / "state" / AI_NAMES / post["key"] / f"{post['folder']}.txt"
+
+
+def mask_post(post, names, words=()):
     """읽은 글 하나를 가린 새 dict. 미러 글은 글이 없어 그대로 돌려준다.
 
     칸마다 줄 규칙으로 찾은 이름은 그 자리에서 가린다. 강한 근거로 찾은 이름은 이름 목록에 더해 정규식을 한 번 만들고,
     모든 칸과 주소 검사에 같이 쓴다. 주소에 개인정보가 있으면 첨부·이미지·링크 모두 자리를 남기고 주소만 None으로 둔다.
     정보 위치(P3)가 첨부·이미지·링크 수를 센다. 글의 ocr_names(앞 실행 포스터에서 강한 근거로 찾은 이름, P8)는 그 글에만
-    이름 목록처럼 더해 쓰고, 가린 글에는 남기지 않는다.
+    이름 목록처럼 더해 쓰고, 가린 글에는 남기지 않는다. words(그 글의 AI 이름)는 낱말 경계(NAME_END)로도 가린다.
     """
-    return _mask_post(post, names)[0]
+    return _mask_post(post, names, words)[0]
 
 
-def _mask_post(post, names):
+def _mask_post(post, names, words=()):
     """(가린 글, 강한 근거 이름이 너무 많아 찾은 자리만 가렸는지)."""
     if "mirror_of" in post:
         return post, False
@@ -245,7 +274,7 @@ def _mask_post(post, names):
     in_files = [_contact_names(f["name"], False) for f in post["files"]]
     in_ocr = [_contact_names(text, True) for text in post["ocr"]]  # 포스터 글자(P8)는 본문처럼 본다
     names = set(names) | clean_names(post.get("ocr_names") or ())  # 그 글에만(10/18 사용자 정함)
-    rx, many = _post_re(names, [*found.values(), *in_files, *in_ocr])
+    rx, many = _post_re(names, [*found.values(), *in_files, *in_ocr], words)
 
     def checked(url):
         return None if _url_hit(url, rx) else url
@@ -263,10 +292,11 @@ def _mask_post(post, names):
     }, many
 
 
-def mask_text(text, names):
-    """본문 하나를 가린다. 전화·이메일과, names의 이름과 줄 규칙으로 찾은 이름을 가리고 나머지 원문은 그대로 둔다."""
+def mask_text(text, names, words=()):
+    """본문 하나를 가린다. 전화·이메일과, names의 이름과 줄 규칙으로 찾은 이름을 가리고 나머지 원문은 그대로 둔다.
+    words(그 글의 AI 이름)는 낱말 경계로도 가린다."""
     found = _contact_names(text, True)
-    return _mask(text, _post_re(names, [found])[0], found)
+    return _mask(text, _post_re(names, [found], words)[0], found)
 
 
 def strong_names(text):
@@ -295,14 +325,24 @@ def clean_names(names):
     return {p for p in (_plain(n)[0].strip() for n in names) if len(p) >= 2}
 
 
-def _post_re(names, found):
+def _post_re(names, found, words=()):
     """(이름 정규식, 강한 근거 이름이 MAX_FOUND개를 넘는지). found는 칸마다 _contact_names가 돌려준 목록이다.
 
     강한 근거로 찾은 이름은 글 전체에 쓴다. MAX_FOUND개를 넘으면 정규식에 넣지 않는다(찾은 자리는 _mask가 가린다).
     """
     strong = {n for spots in found for _, _, ns, is_strong in spots if is_strong for n in ns}
     many = len(strong) > MAX_FOUND
-    return _name_re(set(names) | (set() if many else strong)), many
+    return _with_words(_name_re(set(names) | (set() if many else strong)), words), many
+
+
+def _with_words(rx, words):
+    """이름 정규식 rx에 words(그 글의 AI 이름)를 길이와 관계없이 그물이 받은 낱말 경계(앞에 한글이 없고 뒤가 NAME_END)로
+    더한다. 이름 목록 규칙만으로는 두 글자 이름과 '학생'이 붙은 네 글자 이름이 남는다."""
+    words = sorted({w for w in words if len(w) >= 2 and w not in NOT_NAMES}, key=len, reverse=True)
+    if not words:
+        return rx
+    part = rf"(?<![가-힣])(?:{'|'.join(map(re.escape, words))})(?={NAME_END})"
+    return re.compile(f"{part}|{rx.pattern}" if rx else part)
 
 
 def url_ok(url, names):

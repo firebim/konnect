@@ -129,7 +129,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/styles/`, `src/components/CategoryTag.tsx`, `DDay.tsx`, `Loading.tsx`, 시험
 - 먼저 끝나야 할 것: F5
 
-### [ ] F7. 주소 표와 들어오기 확인 (shell 4절, account 3-1, 8절)
+### [ ] F7. 주소 표와 들어오기 확인 (shell 4절, account 3-1, 8절) (① 끝남)
 
 주소는 `/login`, `/join`, `/`, `/programs/:id`, `/calendar`, `/me`, 아직 화면이 없는 메뉴의 빈 자리(졸업생 첫 탭 경험 나누기 `/share`, Chat `/chat`, Ranking `/ranking`)와 찾을 수 없는 화면이다. 빈 자리 주소는 base 명세를 다시 쓰면 그 주소로 맞춘다. 각 주소는 그 모듈이 내놓는 `loader`로 처음 데이터를 받는다. `<ScrollRestoration />`을 둔다.
 
@@ -146,6 +146,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
   - ② 창을 열 때(같은 주소로 기록 더하기)는 `loader`를 다시 부르지 않고, '다시 시도'나 저장 뒤 다시 받기(`revalidate()`)로는 부른다. React Router는 `revalidate()` 때도 `shouldRevalidate`를 묻는데 그때도 주소가 같으므로, '주소가 같으면 부르지 않는다'만으로 짜면 다시 받기가 막힌다.
   - ② `loader`를 기다리는 동안 그 자리에 '불러오는 중', 실패하면 그 자리에 '다시 시도'(F6)를 보이는 방법을 정해 F11·F15·F20이 같이 쓴다.
   - (F6 리뷰) 다시 시도를 누른 뒤 화면을 다시 그리면 초점을 그 자리로 옮긴다(버튼이 없어져 초점이 body로 감).
+  - (F7 ① 리뷰) ①의 `shouldReload` 규칙 2는 주소가 다를 때만 본다. ②에서 규칙 3(같은 주소면 부르지 않음)을 더하면 약관 동의를 마친 뒤 지금 기록을 `/join`으로 바꿔 쓰는 길(shell 4-3, 첫 기록일 때)이 내 정보를 다시 받지 않아 온보딩 대신 약관 동의가 남을 수 있으니, 그 길을 시험으로 본다. ①의 맨 위 오류 화면(`RootError`)은 그 자리 안내를 정할 때 함께 맞춘다.
   - (F2 리뷰) 401은 `api()`가 늘 `ApiError`만 던진다. `loader` 안은 shell의 `guard(loader)`가 `/login`으로, 화면에서 누른 일은 `toastApiError`가 `onUnauthorized`로 맡긴 함수를 부른다(base 새 판 5-3, shell 4-2). shell이 앱 맨 위(모든 주소, `/join` 포함)에서 `onUnauthorized`로 `/login` 바꿔 쓰기를 맡기고(맡긴 함수는 notify `clearAlertSeen()`도 부름, shell 4-2), 모든 `loader`를 `guard(loader)`로 감싼다.
 - 파일: `src/App.tsx`, `src/features/shell/`, 시험
 - 시험은 시작 주소를 골라야 한다. F1의 `App.tsx`는 라우터를 파일을 불러올 때 한 번 만들므로, 주소 표(`routes`)를 따로 내보내고 시험마다 `createMemoryRouter(routes, { initialEntries: [...] })`로 새로 만든다(F1 리뷰).
@@ -535,6 +536,6 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 |---|---|
 | 서버 API, 테이블, 운영 명령, Vercel 설정(`vercel.json`), 교수님 서버의 `public/web.config`(모르는 주소는 `index.html`로, `deploy/iis/web.config`와 함께) | 서버 작업 목록(`server.md`) |
 | Chat·Ranking·경험 나누기 화면, 졸업생 추천인 칸, 상세의 리뷰 한 줄과 참여 경험, 마이페이지의 community 칸. 리뷰 쓰기를 여는 PR에서 '마이페이지 > 내 리뷰'(직접 삭제)도 함께 연다(탈퇴 창 문구가 가리킨다). 온보딩에서 추천인을 넣지 못한 졸업생이 나중에 넣는 길은 community 명세가 정한다 | community 명세를 다시 쓴 뒤 |
-| 알림함과 종. 휴대폰 알림 허락 묻기(마감 알림을 켤 때와 '켜기'는 10/27 시연부터, 별로 담을 때는 11/6부터, `시안과-다른-것.md` 9·15번). 로그아웃 때 그 기기의 구독 끊기(처음 실제 가입 전, 4번). 구독을 만드는 notify 작업이 같은 PR에서 F39의 로그아웃 본문과 F17·F36의 허락 묻기를 함께 고친다 | notify 명세를 다시 쓴 뒤 |
+| 알림함과 종. 휴대폰 알림 허락 묻기(마감 알림을 켤 때와 '켜기'는 10/27 시연부터, 별로 담을 때는 11/6부터, `시안과-다른-것.md` 9·15번). 로그아웃 때 그 기기의 구독 끊기(처음 실제 가입 전, 4번). 구독을 만드는 notify 작업이 같은 PR에서 F39의 로그아웃 본문과 F17·F36의 허락 묻기를 함께 고친다. notify 함수가 생기면 shell에 잇는다(shell 4-2, notify 3-9·8-2, F7 ① 리뷰). 앱을 쓰는 중 로그인이 풀려 `/login`으로 보낼 때는 그 전에 `clearAlertSeen()`을 부른다. 그 자리는 `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 loader가 내 정보 `null`을 받아 `/login`으로 보낼 때다. `syncPush(true)`는 앱을 열어 내 정보를 받았을 때와 처음 절차에서 첫 탭으로 나올 때만, `syncPush(false)`는 앱을 열 때 401이면 부른다 | notify 명세를 다시 쓴 뒤 |
 | PC 사이드 메뉴(폭 1024px 이상), 합친 화면의 자세한 배치, 마이페이지 관심 프로그램 칸, 카카오톡 공유(PLAN-309) | shell 명세를 다시 쓴 뒤 |
 | 졸업생으로 바꾸기 | 2027년 2월 졸업 전(account 3-16) |

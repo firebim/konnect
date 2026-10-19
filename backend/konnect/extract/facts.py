@@ -3,7 +3,8 @@
 보낼 글은 가린 글(processed/)로 만든다. 답의 JSON은 칸마다 검사해, 모양이 틀리거나 빠진 칸은 "모름"이나 빈 값으로 두고
 메모(칸 이름만)를 남긴다. 추측으로 "대상 아님"을 만들지 않게(ETL-084) 읽지 못한 조건은 버리지 않고 '해석 못 함'으로 둔다.
 결과는 processed/<key>/<글 폴더>.json의 KEPT 칸에 쓴다. facts(6-7절의 키), extract(지시문 버전, 요청한 모델, 응답이 알려 준
-모델, 보낸 글의 해시, 추출한 시각, 모집 시작·마감, 메모), extract_failures(실패 횟수), unmasked(가리기가 놓친 글)다.
+모델, 보낸 글의 해시, 추출한 시각, 모집 시작·마감, 메모, 이름 그물을 돌렸다는 net), extract_failures(실패 횟수),
+unmasked(가리기가 놓친 글)다. 같은 호출에서 받은 남은 이름(AI 이름 그물)은 state/ai-names/에 그 글의 것으로만 둔다.
 """
 
 import hashlib
@@ -17,7 +18,8 @@ from pathlib import Path
 from konnect.crawler.boards import RULE_CATEGORIES
 from konnect.crawler.files import _roster
 from konnect.crawler.mask import (
-    NAMES_FILE, NOT_NAMES, PARTICLES, PLACEHOLDERS, SPOTS, TITLE_AFTER, _swap_in, clean_names, mask_text, text_ok,
+    NAME_END, NAMES_FILE, NOT_NAMES, PLACEHOLDERS, SPOTS, _plain, _swap_in, add_ai_names, ai_names, clean_names,
+    mask_post, mask_text, text_ok,
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
@@ -35,9 +37,6 @@ GRADES = {"TOEIC Speaking", "OPIc"}  # 글자 등급('Lv.6', 'IM2')도 받는 �
 GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")
 # user_text가 붙이는 틀 줄의 낱말. 이름으로 받으면 ③의 보내기 직전 검사에서 틀 줄이 늘 걸려 그 글이 숨는다.
 FRAME = "게시판 제목 게시일 부서 분류 첨부 카테고리 정하기 예 아니오 본문 포스터 글자 모름"
-# 이름 바로 뒤에 붙어도 되는 끝: 직함·조사(mask와 같다)와 흔한 맺음(김가명학생, 김가명입니다). 아무 한글이나 받으면
-# 낱말 조각(가명장학금의 '가명장')이 이름이 된다.
-NAME_END = rf"(?:{TITLE_AFTER}|(?:학생|입니다|이다|이며|이고|드림|씨)?(?:{PARTICLES})*(?![가-힣]))"
 NO_VALUE = {"course", "history", "unresolved", "none"}  # 값을 쓰지 않는 종류
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat은 주 날짜(2026-W44-2)도 받는다
@@ -62,9 +61,13 @@ def extract(data_dir, boards, posts, deadline, now):
     돌려주는 dict의 failed·unmasked에는 "게시판 key 글번호"와 오류 문장만 쓰고, 시험 데이터 글(DEC-021)은 test_data_failed·
     test_data_unmasked로 수만 센다. stopped는 AI 추출을 멈춘 이유(StopLLM, 설정·지시문 문제)다. LLM_API_KEY·LLM_BASE_URL이
     둘 다 없으면 부르지 않고 note만 남긴다(10/18 사용자 정함).
+    AI 이름 그물: 답의 남은 이름 가운데 새 이름은 그 글의 state/ai-names/ 파일에 더하고, 그 글을 원본(posts)에서 바로 다시
+    가려 쓴다. 보낸 글이 바뀌므로 그 글은 다음 실행에 가린 글로 한 번 더 불린다. names_found는 새 이름을 찾은 글 수다(이름은
+    쓰지 않는다). extract.net은 그물이 글 전체를 봤으면 True, 앞 LIMIT자만 봤으면 False다(P9는 True일 때만 템플릿 모름 글의
+    본문을 적재한다). 답에 names 목록이 없어 그물이 돌지 않았거나 ② 때 추출해 net 칸이 없는 결과는 다시 부른다.
     """
     log = {"called": 0, "reused": 0, "model_changed": 0, "skipped": 0, "left": 0, "failed": [], "unmasked": [],
-           "test_data_failed": 0, "test_data_unmasked": 0, "stopped": None, "note": None}
+           "test_data_failed": 0, "test_data_unmasked": 0, "names_found": 0, "stopped": None, "note": None}
     data_dir = Path(data_dir)
     names = clean_names((data_dir / "state" / NAMES_FILE).read_text(encoding="utf-8").splitlines())  # 가리기가 방금 썼다
     board_names = {b["key"]: b["name"] for b in boards}
@@ -83,14 +86,21 @@ def extract(data_dir, boards, posts, deadline, now):
             log["skipped"] += 1
             continue
         board, ask = board_names[post["key"]], saved["category"] is None  # 규칙이 못 정한 글만 카테고리를 묻는다
-        own = names | clean_names(post["ocr_names"])  # 그 글의 포스터 이름도 더한다(10/18 사용자 정함)
+        # 그 글의 포스터 이름과 AI 이름도 더한다(10/18 사용자 정함). 보내기 직전 검사(LLM)에는 넘기지 않는다(틀 줄이 걸린다).
+        ai = ai_names(data_dir, post)
+        own = names | clean_names(post["ocr_names"]) | ai
         text, cut = user_text(saved, board, ask)
         # 적재(P9)가 이 표시로 거르므로 부르지 않는 글(설정 없음, 시간 남김, 그대로 둘 글)도 실행마다 본다. 자르기 전
         # 글의 칸 전체를 보고 틀 줄은 보지 않는다(가리기가 틀 줄의 게시판 이름을 가리지 않아 그 글이 늘 숨는다).
         if not text_ok("\n".join(_fields(saved)), own):
             _unmasked(log, path, saved, post)
             continue
-        todo.append((post, path, saved, own, board, ask, text, cut, hashlib.sha256(text.encode()).hexdigest()))
+        digest, old = hashlib.sha256(text.encode()).hexdigest(), saved.get("extract")
+        # 그물이 보지 않은 글이 됐다. 다시 부르지 못해도(실패, 설정 없음, 시간 남김) P9가 본문을 적재하지 않게 표시를 뗀다.
+        if isinstance(old, dict) and "net" in old and old.get("hash") != digest:
+            saved = {**saved, "extract": {k: v for k, v in old.items() if k != "net"}}
+            _write(path, saved)
+        todo.append((post, path, saved, own, ai, board, ask, text, cut, digest))
     if not (os.environ.get("LLM_API_KEY", "").strip() or os.environ.get("LLM_BASE_URL", "").strip()):
         log["note"] = "LLM_API_KEY·LLM_BASE_URL이 없어 AI 추출을 건너뛰었다"
         return log
@@ -108,7 +118,7 @@ def extract(data_dir, boards, posts, deadline, now):
     todo.sort(key=lambda t: (_fresh(t[2], llm.model, t[-1]), t[2].get("extract_failures", 0)))
     seen = None  # 이번 실행에서 응답이 알려 준 모델
     with llm.client:
-        for i, (post, path, saved, own, board, ask, text, cut, digest) in enumerate(todo):
+        for i, (post, path, saved, own, ai, board, ask, text, cut, digest) in enumerate(todo):
             fresh = _fresh(saved, llm.model, digest)
             if fresh and (seen is None or saved["extract"].get("reply_model") == seen):
                 log["reused"] += 1
@@ -121,7 +131,7 @@ def extract(data_dir, boards, posts, deadline, now):
             messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
             try:
                 reply = llm.chat(messages, PROMPT)
-                got, _ = read_reply(reply.text, ask, saved, board)  # 남은 이름(AI 이름 그물)은 ③에서 쓴다
+                got, found = read_reply(reply.text, ask, saved, board)
             except Unmasked:
                 _unmasked(log, path, saved, post)
                 continue
@@ -137,22 +147,31 @@ def extract(data_dir, boards, posts, deadline, now):
                 continue
             seen = reply.model
             log["called"] += 1
+            # 이름 목록에 있어도 두 글자 이름은 직함 앞에서만 가려지므로 그 글의 AI 이름에 없으면 새 이름이다. 이름 파일을
+            # 먼저 쓴다. 다음 가리기가 원본에서 새로 쓸 때도 이 이름을 쓴다.
+            if new := found - ai:
+                add_ai_names(data_dir, post, new)
+                ai, own = ai | new, own | new
+                saved = mask_post(post, own, ai)  # 주소 검사까지 다시 한다
+                log["names_found"] += 1
             _write(path, {
                 **_without(saved),
-                "facts": mask_facts(got["facts"], own),
+                "facts": mask_facts(got["facts"], own, ai),
                 "extract": {
                     "prompt": PROMPT, "model": llm.model, "reply_model": reply.model, "hash": digest,
                     "extracted_at": now().isoformat(timespec="seconds"), "apply_start": got["apply_start"],
                     "apply_end": got["apply_end"], "notes": got["notes"] + ([f"앞 {LIMIT:,}자만 보냄"] if cut else []),
+                    **({"net": not cut} if got["net"] else {}),
                 },
             })
     return log
 
 
 def _fresh(saved, model, digest):
-    """지시문 버전, 요청한 모델, 보낸 글의 해시가 저장된 결과와 같은가(다시 부르지 않는다)."""
+    """지시문 버전, 요청한 모델, 보낸 글의 해시가 저장된 결과와 같고 이름 그물을 돌렸는가(다시 부르지 않는다). 앞 LIMIT자만
+    본 그물(net False)도 다시 불러 봐야 같으므로 돌린 것으로 본다."""
     old = saved.get("extract")
-    return "facts" in saved and isinstance(old, dict) and (
+    return "facts" in saved and isinstance(old, dict) and isinstance(old.get("net"), bool) and (
         [old.get("prompt"), old.get("model"), old.get("hash")] == [PROMPT, model, digest]
     )
 
@@ -185,35 +204,36 @@ def _without(saved):
 
 
 def _write(path, saved):
-    _swap_in(path, json.dumps(saved, ensure_ascii=False, indent=2))
+    _swap_in(path, json.dumps(saved, ensure_ascii=False, indent=2, default=str))  # 다시 가린 원본 글의 게시일은 date다
 
 
-def carry(path, names):
-    """옛 processed/ 파일(path)의 KEPT 칸. facts의 글자 칸은 names(이름 목록이 늘었을 수 있다)로 다시 가린다. 파일이 없거나
-    모양이 틀리면 빈 dict라 다음 추출이 다시 부른다. 가리기(write_processed)가 원본에서 새로 쓸 때 부른다."""
+def carry(path, names, words=()):
+    """옛 processed/ 파일(path)의 KEPT 칸. facts의 글자 칸은 names(이름 목록이 늘었을 수 있다)와 words(그 글의 AI 이름)로
+    다시 가린다. 파일이 없거나 모양이 틀리면 빈 dict라 다음 추출이 다시 부른다. 가리기(write_processed)가 원본에서 새로 쓸 때
+    부른다."""
     try:
         old = json.loads(path.read_text(encoding="utf-8"))
         kept = {k: old[k] for k in KEPT if k in old}
         if "facts" in kept:
-            kept["facts"] = mask_facts(kept["facts"], names)
+            kept["facts"] = mask_facts(kept["facts"], names, words)
         return kept
     except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):  # 반쯤 쓴 파일, 손으로 고친 파일
         return {}
 
 
-def mask_facts(facts, names):
-    """facts의 글자 칸을 전화·이메일·주민등록번호·학번과 names(그 글의 이름 목록)로 가린 새 dict. AI가 숫자를 다시 써서 만든
-    번호 모양도 가린다. 요약·인원·요약 표·준비할 일·프로그램명은 read_reply처럼 자리 표시를 빼고, 빈 요약 표 줄과 준비할
-    일은 뺀다(6-7절). 조건 문구와 학과 이름은 원문 문구라 가리기만 한다. 가린 뒤에도 보내기 직전 검사(text_ok)에 걸리는
-    글자(가리기가 놓치는 줄로 나뉜 번호, 한글 메일)는 비운다."""
+def mask_facts(facts, names, words=()):
+    """facts의 글자 칸을 전화·이메일·주민등록번호·학번과 names(그 글의 이름 목록)·words(그 글의 AI 이름, 낱말 경계로도)로
+    가린 새 dict. AI가 숫자를 다시 써서 만든 번호 모양도 가린다. 요약·인원·요약 표·준비할 일·프로그램명은 read_reply처럼
+    자리 표시를 빼고, 빈 요약 표 줄과 준비할 일은 뺀다(6-7절). 조건 문구와 학과 이름은 원문 문구라 가리기만 한다. 가린 뒤에도
+    보내기 직전 검사(text_ok)에 걸리는 글자(가리기가 놓치는 줄로 나뉜 번호, 한글 메일)는 비운다."""
     def ok(text):
         return text if text is None or text_ok(text, names) else None
 
     def line(text):
-        return ok(_line(mask_text(text, names))) if text else text
+        return ok(_line(mask_text(text, names, words))) if text else text
 
     def masked(text):
-        return ok(mask_text(text, names)) if text else text
+        return ok(mask_text(text, names, words)) if text else text
 
     tasks = [{**t, "text": line(t["text"])} for t in facts["tasks"]]
     conds = [{**c, "text": masked(c["text"])} for c in facts["conds"]]
@@ -251,7 +271,8 @@ def user_text(post, board, ask_category):
 
 
 def read_reply(text, ask_category, post, board):
-    """답 글자를 ({apply_start, apply_end, facts, notes}, 남은 이름 집합)으로 읽는다. JSON 객체가 없으면 ValueError다.
+    """답 글자를 ({apply_start, apply_end, facts, notes, net}, 남은 이름 집합)으로 읽는다. JSON 객체가 없으면 ValueError다.
+    net은 답에 names 목록이 있었는가(그물이 돌았는가)다.
 
     facts에는 KEYS가 늘 있고, 카테고리를 물은 글(ask_category)에만 category가 더 있다(6-7절). 글자 칸은 자리 표시만 뺐고
     가리지 않았다(쓰는 쪽이 가린다). 이름은 보낸 글(post)의 칸(제목·부서·라벨·첨부 이름·본문·OCR 글자)에 앞뒤가 끊긴
@@ -294,11 +315,13 @@ def read_reply(text, ask_category, post, board):
     }
     if ask_category:
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
-    names = take("names", lambda v: v if isinstance(v, list) else _BAD, [])
-    result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None)}
-    words, frame = "\n".join(_fields(post)), f"{FRAME} {board}"
+    names = take("names", lambda v: v if isinstance(v, list) else _BAD, None)
+    result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None),
+              "net": names is not None}
+    # 가리기와 같은 가리기용 사본에서 본다. 원문에서 보면 보이지 않는 글자(U+200B) 너머 한글을 낱말 끝으로 잘못 본다.
+    words, frame = _plain("\n".join(_fields(post)))[0], f"{FRAME} {board}"
     names = {
-        n for n in names
+        n for n in names or ()
         if isinstance(n, str) and NAME.fullmatch(n) and n not in NOT_NAMES and n not in PLACEHOLDERS
         # 앞뒤가 끊긴 낱말만. 조각(학생지원팀의 '생지원', 가명장학금의 '가명장')을 받으면 다시 가릴 때 다른 낱말이 깨진다.
         and _word(n, words) and not _word(n, frame)
