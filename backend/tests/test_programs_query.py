@@ -9,12 +9,13 @@ from test_tables_account import AT, add_user, rejected
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.profile import INTERESTS
+from konnect.core import clock
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_facts, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 from konnect.extract.facts import CATEGORIES
-from konnect.programs.query import CATEGORY_KEYS, forget_student_plans, forget_user, read
+from konnect.programs.query import CATEGORY_KEYS, _maybe_open, forget_student_plans, forget_user, read
 
 ALL = {"saved_programs": 1, "program_views": 1, "task_checks": 1}
 
@@ -89,8 +90,9 @@ def shown(conn, intl=True):
 
 
 def still_open(conn, ids):
-    """`open_only`로 읽은 것 가운데 이 시험의 공지. SQL에서 먼저 거르는 것이 `closed`와 같아야 한다."""
-    return [i for i in ids if i in {p["id"] for p in read(conn, True, open_only=True)}]
+    """`open_only`가 SQL에서 먼저 남기는 공지. 지난 날짜는 빠지고, `closed`가 아닌 것은 빠지면 안 된다."""
+    query = select(notices.c.id).select_from(notices.outerjoin(notice_facts)).where(notices.c.id.in_(ids))
+    return sorted(conn.scalars(query.where(_maybe_open(clock.now()))))
 
 
 def test_read_category(conn, make):
@@ -111,7 +113,8 @@ def test_read_closed(conn, make, fake_clock):  # 지금 2026-10-26 09:00(한국 
     got = shown(conn)
     # 어제 마감과 오늘 지난 마감 시각은 지났고, 시각 없는 오늘 마감은 남아 있다(DIFF-290)
     assert [got[i]["closed"] for i in ids] == [True, False, True, False]
-    assert still_open(conn, ids) == [ids[1], ids[3]]
+    assert still_open(conn, ids) == ids[1:]  # 오늘 마감은 시각과 관계없이 남기고 _closed가 마저 가른다
+    assert [p["id"] for p in read(conn, True, ids, open_only=True)] == [ids[1], ids[3]]
 
 
 def test_read_unknown_deadline(conn, make, fake_clock):
