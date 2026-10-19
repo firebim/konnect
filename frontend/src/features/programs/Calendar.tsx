@@ -1,9 +1,11 @@
 import { useRef, useState, type CSSProperties } from 'react'
-import { api } from '../../api/client.ts'
-import type { PlanProgram, Plans } from '../../api/types.ts'
-import { CATEGORIES } from '../../lib/category.ts'
+import { api, ApiError } from '../../api/client.ts'
+import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import type { PlanTask, Plans } from '../../api/types.ts'
+import { useSheet } from '../../components/Sheet.tsx'
 import { today } from '../../lib/date.ts'
-import { monthWeeks, weekBars } from './calendar.ts'
+import { hasCat, monthWeeks, weekBars } from './calendar.ts'
+import { DaySheet } from './DaySheet.tsx'
 import '../../styles/calendar.css'
 
 // 달력 주소의 처음 데이터(programs 8절). shell이 그 주소의 loader에서 부른다(front.md F20 ②).
@@ -15,12 +17,12 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 let keptMonth: string | null = null
 let keptNames = true
 
-// 카테고리를 못 정했으면 회색이다(DIFF-262).
-const hasCat = (p: PlanProgram) => CATEGORIES.some((c) => c.key === p.category)
-
 // 달력 화면 안의 카드(programs 3-8절, 8절 CalendarCard, 시안 konnect_ui.html:2688-2703). 화면 틀은 shell이 그린다.
-// 칸을 눌러 여는 날짜별 일정 창은 F21, 목록으로 보기는 F22가 단다.
-export function CalendarCard({ data: plans }: { data: Plans }) {
+// 목록으로 보기는 F22가 단다.
+export function CalendarCard({ data }: { data: Plans }) {
+  // 준비할 일 체크는 창과 뒤의 달력에 함께 보이므로 받은 데이터를 여기서 들고 바꾼다.
+  const [plans, setPlans] = useState(data)
+  const daySheet = useSheet<{ date: string }>('calDay')
   const now = today()
   const [ym, setYm] = useState(() => keptMonth ?? now.slice(0, 7))
   const [dir, setDir] = useState('')
@@ -37,6 +39,20 @@ export function CalendarCard({ data: plans }: { data: Plans }) {
     setYm(next)
   }
   const onThisMonth = ym === now.slice(0, 7)
+
+  // 준비할 일 체크: 화면을 먼저 바꾸고 저장한다. 토스트는 없고, 실패하면 되돌린다.
+  // 그 할 일이 다시 추출되어 없으면(task_not_found) 달력을 다시 받는다(programs 3-7절, 6-5절).
+  const toggle = (task: PlanTask) => {
+    const done = !task.done
+    const set = (value: boolean) =>
+      setPlans((p) => ({ ...p, tasks: p.tasks.map((t) => (t.program_id === task.program_id && t.no === task.no ? { ...t, done: value } : t)) }))
+    set(done)
+    api('PUT', `/programs/${task.program_id}/tasks/${task.no}`, { body: { done } }).catch((err) => {
+      set(!done)
+      toastApiError(err, SAVE_FAILED)
+      if (err instanceof ApiError && err.code === 'task_not_found') loadPlans().then(setPlans, toastApiError)
+    })
+  }
 
   return (
     <>
@@ -108,10 +124,11 @@ export function CalendarCard({ data: plans }: { data: Plans }) {
             ))}
           </div>
           {monthWeeks(year, month).map((week) => (
-            <Week key={week[0]} plans={plans} week={week} month={month} today={now} names={names} />
+            <Week key={week[0]} plans={plans} week={week} month={month} today={now} names={names} onOpen={(date) => daySheet.show({ date })} />
           ))}
         </div>
       </div>
+      <DaySheet plans={plans} onToggle={toggle} />
       {plans.programs.length === 0 && (
         <div className="cal-empty">
           <p>담은 프로그램이 없어요</p>
@@ -124,7 +141,7 @@ export function CalendarCard({ data: plans }: { data: Plans }) {
 }
 
 // 한 주 줄: 날짜 칸 위에 막대 줄을 겹친다. 막대는 누르는 대상이 아니고, 칸 어디를 눌러도 그날 칸이 눌린다(시안 konnect_ui.html:1919).
-function Week({ plans, week, month, today, names }: { plans: Plans; week: string[]; month: number; today: string; names: boolean }) {
+function Week({ plans, week, month, today, names, onOpen }: { plans: Plans; week: string[]; month: number; today: string; names: boolean; onOpen: (date: string) => void }) {
   const { bars, more } = weekBars(plans, week)
   const over = more.some((n) => n > 0)
   const lanes = over ? 3 : Math.max(0, ...bars.map((b) => b.lane + 1))
@@ -137,7 +154,7 @@ function Week({ plans, week, month, today, names }: { plans: Plans; week: string
           return m === month ? (
             <button key={day} type="button" className={`${cls} ${day === today ? 'today' : ''}`}
               aria-current={day === today ? 'date' : undefined}
-              aria-label={`${m}월 ${d}일 일정 보기`}>
+              aria-label={`${m}월 ${d}일 일정 보기`} onClick={() => onOpen(day)}>
               <b>{d}</b>
             </button>
           ) : (
