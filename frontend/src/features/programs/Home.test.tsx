@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -254,7 +254,7 @@ test('본인정보 입력 전이면 지원 가능 탭 건수를 숨기고, 그 �
   await userEvent.click(tab('지원 가능'))
   expect(pill('장학').textContent).toBe('장학')
   expect(cards()).toHaveLength(0)
-  await userEvent.click(screen.getByRole('link', { name: '본인정보를 입력하면 추천 정보를 받을 수 있어요!' }))
+  await userEvent.click(within(screen.getByRole('tabpanel')).getByRole('link', { name: '본인정보를 입력하면 추천 정보를 받을 수 있어요!' }))
   expect(router.state.location.pathname).toBe('/me')
 })
 
@@ -300,4 +300,19 @@ test('clearHomeCats()는 홈 카테고리를 모두 끈다(신분이 바뀌면 F
   await userEvent.click(await screen.findByRole('button', { name: '장학 3' }))
   act(() => clearHomeCats())
   expect(pill('장학').getAttribute('aria-pressed')).toBe('false')
+})
+
+test('홈 맨 위에 내 관심 분야·참여 목적으로 고른 맞춤 추천이 있다(F14)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ profile_ready: true, items: FIVE })))
+  const router = createMemoryRouter([
+    {
+      id: 'root',
+      path: '/',
+      loader: () => ({ student: { is_intl: false, interests: ['job'], purposes: [] } }),
+      children: [{ index: true, loader: homeLoader, element: <Home /> }],
+    },
+  ])
+  render(<RouterProvider router={router} />)
+  const rec = await screen.findByRole('region', { name: '맞춤 추천' })
+  expect(within(rec).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/programs/4'])
 })
