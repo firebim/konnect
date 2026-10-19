@@ -67,6 +67,8 @@ test('목록으로 보기를 누르면 그 달 할 일을 날짜별로, 그 달�
     '10월 30일(금)',
     '10월에 모집 중인 프로그램',
   ])
+  // Tab으로 체크 상자에 들어가면 화면 읽기가 묶음 이름(날짜)을 읽는다.
+  expect(within(card().getByRole('group', { name: '10월 27일(화) 내일' })).getByRole('checkbox', { name: /추천서 받기/ })).toBeTruthy()
   expect(box('재학증명서 발급').getAttribute('aria-checked')).toBe('true')
   expect(box('포털에서 신청서 제출').textContent).toBe('포털에서 신청서 제출2026학년도 2학기 교내 근로장학생 추가 모집 · 모집 마감')
   expect(card().queryByText('면접 준비')).toBeNull()
