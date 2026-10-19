@@ -1,0 +1,116 @@
+"""내 정보 값 검사(account 4-5·4-6·6-7절). `PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가
+`validate_patch` 하나를 같이 쓴다(DEC-512). DB를 읽지 않는다. '올해'는 한국 시간이다(`clock.now()`).
+"""
+
+import re
+from typing import Annotated, Literal
+
+from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+
+from konnect.api.deps import api_error
+from konnect.core import clock
+from konnect.core.departments import DEPARTMENTS
+
+DEPARTMENT_NAMES = {name for names in DEPARTMENTS.values() for name in names}
+INTERESTS = {False: {"sch", "job", "intl", "club", "acad"}, True: {"sch", "job", "club", "acad", "kor"}}  # is_intl마다(base 7절)
+OPT_INFO = ("gpa", "credits", "langs", "topik", "income", "scholarships")  # opt_info에 동의해야 받는 칸(4-5절)
+LANG_INT = {"TOEIC": (10, 990), "TOEFL iBT": (0, 120), "TOEIC Speaking": (0, 200)}
+IELTS = {f"{x / 2:.1f}" for x in range(8, 19)}  # "4.0"~"9.0", 0.5 간격
+OPIC = {"NL", "NM", "NH", "IL", "IM1", "IM2", "IM3", "IH", "AL"}
+
+
+def _check(ok, why):
+    def check(v):
+        if not ok(v):
+            raise ValueError(why)
+        return v
+    return AfterValidator(check)
+
+
+def _lang_ok(test, score):
+    if test in LANG_INT:  # 0으로 시작하지 않는 정수 글자(프론트 validate.ts와 같다). 세 자리면 990까지 된다.
+        lo, hi = LANG_INT[test]
+        return bool(re.fullmatch(r"0|[1-9][0-9]{0,2}", score)) and lo <= int(score) <= hi
+    return score in (IELTS if test == "IELTS" else OPIC)
+
+
+def _unique(item):
+    return Annotated[list[item], _check(lambda xs: len(set(xs)) == len(xs), "같은 값이 두 번 있다")]
+
+
+# 앞뒤 공백을 뺀 1~20자. 제어 문자(NUL·줄바꿈 등)는 받지 않는다(NUL은 PostgreSQL이 저장을 거절해 500이 된다).
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20, pattern=r"^[^\x00-\x1f\x7f]*$")]
+Year = Annotated[int, _check(lambda y: 1990 <= y <= clock.now().year, "1990년부터 올해까지다")]
+
+
+class _Strict(BaseModel):
+    # 자료형을 바꿔 주지 않는다("3"→3, 1→true 안 함). 모르는 칸은 422다.
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class GradPlan(_Strict):
+    year: Annotated[int, _check(lambda y: 0 <= y - clock.now().year <= 3, "올해부터 3년 뒤까지다")]
+    term: Literal[2, 8]
+
+
+class StudentPatch(_Strict):
+    # 기본값 None은 '보내지 않음'이다. 보낸 칸만 model_fields_set에 남고, 필수 칸에 null을 보내면 422다.
+    name: Name = None
+    department: Annotated[str, _check(DEPARTMENT_NAMES.__contains__, "학과 목록에 없다")] | None = None
+    is_intl: bool = None
+    academic_status: Literal["재학", "휴학", "졸업예정"] = None
+    grad_plan: GradPlan | None = None
+    semesters_done: Annotated[int, Field(ge=0, le=8)] = None
+    adm_year: Year = None
+    gpa: Annotated[
+        float, Field(ge=0, le=4.5, allow_inf_nan=False), _check(lambda x: round(x, 2) == x, "소수 둘째 자리까지다"),
+    ] | None = None
+    credits: Annotated[int, Field(ge=0, le=30)] | None = None
+    langs: Annotated[
+        dict[Literal["TOEIC", "TOEFL iBT", "IELTS", "TOEIC Speaking", "OPIc"], str],
+        _check(lambda v: all(_lang_ok(t, s) for t, s in v.items()), "어학 점수가 범위 밖이다"),
+    ] = None
+    topik: Annotated[int, Field(ge=0, le=6)] | None = None  # 0은 '아직 없어요'
+    income: Annotated[int, Field(ge=1, le=10)] | None = None
+    scholarships: _unique(Literal["국가장학금", "교내 성적장학금", "교내 근로장학금", "외부 장학금"]) = None
+    interests: _unique(Literal["sch", "job", "intl", "club", "acad", "kor"]) = None
+    purposes: _unique(Literal["진로 탐색", "프로젝트 경험", "취업 준비", "해외 경험", "장학·생활비", "전공 심화"]) = None
+    notify_deadline: bool = None
+
+    @model_validator(mode="after")
+    def _with_saved(self, info):
+        """보낸 칸과 저장된 칸(info.context, GET /api/me의 student)을 합친 값으로 본다."""
+        saved, sent = info.context, self.model_fields_set
+        status = self.academic_status if "academic_status" in sent else saved["academic_status"]
+        plan = self.grad_plan if "grad_plan" in sent else saved["grad_plan"]
+        if status == "졸업예정" and plan is None:
+            raise ValueError("졸업예정이면 졸업 예정 시점이 있어야 한다")
+        intl = self.is_intl if "is_intl" in sent else saved["is_intl"]
+        if "interests" in sent and not set(self.interests) <= INTERESTS[intl]:
+            raise ValueError("신분에 없는 관심 분야다")
+        return self
+
+
+def validate_patch(me, sent):
+    """보낸 칸(sent)을 검사해 저장할 칸만 dict로 돌려준다. me는 저장된 내 정보(GET /api/me 모양, 6-5절)다.
+
+    오류는 이 순서다: 신분에 없는 칸 403 `not_allowed` → 범위 밖·필수를 비움 422(FastAPI 기본 모양)
+    → 동의하지 않은 [선택] 칸에 값 403 `consent_required`. 빈 값(null, [], {})은 동의 없이 받는다(6-6절).
+    정리로 바뀐 칸도 돌려준다: 졸업예정이 아니면 `grad_plan`을 비우고, 신분만 바꾸면 새 신분에 없는 관심 분야를 지운다(4-6절, 3-10절).
+    """
+    saved = me["student"]
+    for field in sent:
+        if field not in StudentPatch.model_fields:
+            raise api_error(403, "not_allowed", field=field)
+    try:
+        out = StudentPatch.model_validate(sent, context=saved).model_dump(exclude_unset=True)
+    except ValidationError as e:
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]) from None
+    if not me["consents"]["opt_info"] and any(out[f] not in (None, [], {}) for f in OPT_INFO if f in out):
+        raise api_error(403, "consent_required", consent="opt_info")
+    if {"academic_status", "grad_plan"} & out.keys() and out.get("academic_status", saved["academic_status"]) != "졸업예정":
+        out["grad_plan"] = None
+    if "is_intl" in out and "interests" not in out:
+        out["interests"] = [k for k in saved["interests"] if k in INTERESTS[out["is_intl"]]]
+    return out
