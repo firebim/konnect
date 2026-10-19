@@ -32,6 +32,7 @@
 | 개발용 DB 켜기 / 끄기 | `docker compose up -d` / `docker compose down` |
 | 백엔드 라이브러리 추가 | `backend` 폴더에서 `uv add <이름>`. `pyproject.toml`과 `uv.lock`을 함께 커밋한다 |
 | 백엔드 테스트 | 개발용 DB를 켜고 `backend` 폴더에서 `uv run --env-file ../.env pytest`. PR을 올리면 GitHub도 같은 테스트를 돌린다 |
+| API 실행 | 개발용 DB를 켜고 `backend` 폴더에서 `uv run --env-file ../.env uvicorn konnect.api.main:app --reload --host 127.0.0.1`. `http://127.0.0.1:8000/docs`에서 눌러 본다 |
 
 개발용 DB는 PC마다 따로 돈다(`127.0.0.1:5432`). 다른 PC의 DB 데이터는 보이지 않는다.
 
