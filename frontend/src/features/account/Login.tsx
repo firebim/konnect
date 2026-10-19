@@ -72,7 +72,9 @@ export function Login({ onBack }: { onBack: () => void }) {
 
   // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
   // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다. 같은 메일함인지는 서버처럼 정리한 주소로 본다(4-1절).
-  const typed = mailbox(checkEmailId(id).id)
+  // 검사에 걸리는 값은 어느 아이디와도 같지 않다(서버도 검사를 통과한 값만 정리한다).
+  const current = checkEmailId(id)
+  const typed = current.error ? null : mailbox(current.id)
   const sent = sentTo !== '' && typed === mailbox(sentTo)
   const locked = lock !== null && typed === mailbox(lock.id)
 

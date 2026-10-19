@@ -155,6 +155,9 @@ test('보낸 뒤 아이디를 고치면 인증번호 칸이 닫히고, 보낸 �
   await userEvent.clear(idBox())
   await userEvent.type(idBox(), 'KonnectSample01')
   expect(screen.getByLabelText('인증번호')).toBeTruthy()
+  // 검사에 걸리는 값은 정리하면 같아 보여도 같은 아이디가 아니다.
+  await userEvent.type(idBox(), '.')
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
 })
 
 test('보내는 동안 아이디를 고치면 응답이 와도 인증번호 칸을 열지 않는다', async () => {
