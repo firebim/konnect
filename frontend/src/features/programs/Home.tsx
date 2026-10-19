@@ -7,6 +7,7 @@ import { Locked } from '../../components/Locked.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR } from './NoticeCard.tsx'
+import { HomeRecommend } from './Recommend.tsx'
 
 const FIRST = 8 // 처음 보이는 카드 수(PLAN-570)
 
@@ -72,6 +73,15 @@ export function Home() {
   }, [savedTab, setParams])
   return (
     <main>
+      <div className="home-rec">
+        <HomeRecommend
+          items={items}
+          ready={profile_ready}
+          query={v.query}
+          interests={me?.student?.interests ?? []}
+          purposes={me?.student?.purposes ?? []}
+        />
+      </div>
       <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />
       <div id="home-list" role="tabpanel" aria-labelledby={`home-tab-${v.tab}`}>
         {v.tab === 'ok' && !profile_ready ? (
