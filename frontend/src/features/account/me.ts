@@ -32,7 +32,7 @@ export async function joinLoader({ request }: LoaderFunctionArgs): Promise<Signu
     throw replace('/login')
   }
   // 신분을 고르기 전이면 약관 동의를 열 수 없다. 로그인 화면이 인증된 상태를 되살리므로 신분만 고르면 된다
-  // (시안과-다른-것 69번).
+  // (시안과-다른-것 70번).
   if (!signup.role) throw replace('/login')
   return signup
 }
