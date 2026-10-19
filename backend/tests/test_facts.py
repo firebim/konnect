@@ -37,7 +37,7 @@ def read(reply, ask=True, post=POST):
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
     system = facts.system()
-    assert facts.PROMPT == "facts-v2" and "JSON" in system
+    assert facts.PROMPT == "facts-v3" and "JSON" in system
     assert text_ok(system, set())  # 진짜 모양의 예시 번호·메일을 넣지 않는다(보내기 직전 검사에 걸린다).
 
 
@@ -156,6 +156,23 @@ def test_names_are_checked_on_the_copy_that_masking_reads():
 def test_roster_post_is_not_made_into_text():
     with pytest.raises(RuntimeError):  # 부르는 쪽이 먼저 거른다. '답 못 읽음'(ValueError)과 섞이지 않게 다른 오류다.
         facts.user_text({**POST, "title": "2026 장학생 선발 결과 발표"}, "본교 장학", False)  # 명단 글(결정 기록)
+
+
+@pytest.mark.parametrize(
+    "kind, text, value, widened",
+    [
+        ("admission_year", "'27년 2월 졸업 예정자", {"min": 2027, "max": 2027}, True),  # 졸업 시기를 입학년도로
+        ("admission_year", "2024년 이후 입학한 졸업예정자", {"min": 2024, "max": None}, False),
+        ("major", "전공 무관, 휴학생 포함", {"majors": ["전공 무관"]}, True),
+        ("major", "경영정보학부 학생", {"majors": ["경영정보학부"]}, False),
+        ("status", "기졸업자 및 '27년 2월 졸업예정자", {"allowed": ["졸업예정"]}, True),  # 졸업생에게서 숨는다
+        ("status", "2027년 2월 졸업예정자", {"allowed": ["졸업예정"]}, False),
+    ],
+)
+def test_conditions_easy_to_read_too_narrow_become_unresolved(kind, text, value, widened):
+    # P7 ④ 다듬기 채점에서 공지를 숨긴 모양. 해석 못 함은 늘 확인 필요라 숨지 않는다(10/19 사용자 정함).
+    [cond] = read({**FULL, "conds": [{"type": kind, "text": text, "value": value}]})[0]["facts"]["conds"]
+    assert cond == ({"type": "unresolved", "text": text, "value": None} if widened else {"type": kind, "text": text, "value": value})
 
 
 @pytest.mark.parametrize("kind", [["grade"], {"a": 1}, 3])
@@ -278,7 +295,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     got = saved(data, "1001")
     assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and got["facts"]["category"] == "장학"
     assert got["extract"] == {
-        "prompt": "facts-v2", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v3", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
         "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }

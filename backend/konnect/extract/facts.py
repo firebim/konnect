@@ -23,7 +23,7 @@ from konnect.crawler.mask import (
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
-PROMPT = "facts-v2"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+PROMPT = "facts-v3"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")
@@ -422,8 +422,20 @@ def _conds(value, notes):
             if got is None:
                 notes.append(f"conds[{i}].value 모양이 틀림")
                 got = "모름"
+        if _too_narrow(kind, text or "", got):
+            notes.append(f"conds[{i}] 좁게 읽기 쉬운 조건이라 해석 못 함으로 둠")
+            kind, got = "unresolved", None
         conds.append({"type": kind, "text": text, "value": got})
     return conds
+
+
+def _too_narrow(kind, text, value):
+    """지시문이 일러도 모델이 좁게 읽어 공지를 숨긴 모양(P7 ④ 다듬기 채점). '해석 못 함'은 늘 확인 필요라 숨지 않는다."""
+    return (
+        kind == "admission_year" and "졸업" in text and not any(w in text for w in ("입학", "학번"))  # 졸업 시기를 입학년도로
+        or kind == "major" and isinstance(value, dict) and any("무관" in m for m in value["majors"])  # '전공 무관'을 학과로
+        or kind == "status" and "졸업자" in text  # 졸업자도 받는 공지를 졸업예정·재학만으로. 졸업생에게서 숨는다
+    )
 
 
 def _int(value, low, high):
