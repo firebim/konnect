@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from konnect.programs.judge import cond_state, explain, judge, nationality_state, needs_original
+from konnect.programs.judge import alt, cond_state, explain, gain, judge, nationality_state, needs_original
 
 
 def me(department="경영정보학부", **student):
@@ -521,3 +521,98 @@ def test_asks():
     assert explained([GPA, SEM])["asks"] == []
     # 동의하지 않은 칸도 묻는다('입력하기'가 동의 창을 먼저 연다)
     assert [a["field"] for a in explained([GPA], no_opt())["asks"]] == ["gpa"]
+
+
+def prog(conds, category="sch", apply_end="2026-11-03", m=None, id=0):
+    """4-2절로 거른 목록의 한 줄 (프로그램, 판정, 줄)."""
+    verdict, got = judge({"conds": conds, "nationality": "any"}, m or me(), False)
+    return {"id": id, "category": category, "apply_end": apply_end}, verdict, got
+
+
+def test_alt_same_category():
+    # 같은 카테고리의 지원 가능 가운데 마감이 가장 빠른 것(4-6절)
+    judged = [
+        prog([SEM, GRADE], "job", "2026-10-25", id=1),  # 다른 카테고리는 더 빨라도 아니다
+        prog([SEM, GRADE], "sch", "2026-11-03", id=2),
+        prog([SEM, GRADE], "sch", "2026-10-30T18:00", id=3),
+        prog([HISTORY], "sch", "2026-10-26", id=4),  # 확인 필요
+    ]
+    assert alt("no", "sch", judged)["id"] == 3
+    # 지원 불가일 때만 고른다
+    assert alt("need_info", "sch", judged) is None
+    assert alt("ok", "sch", judged) is None
+
+
+def test_alt_basic_cond():
+    # 같은 카테고리에 지원 가능이 없으면 status나 none 하나뿐인 지원 가능(자동 유학생 여부는 빼고 센다, DIFF-292)
+    judged = [
+        prog([HISTORY], "sch", "2026-10-21", id=1),
+        prog([SEM, GRADE], "job", "2026-10-25", id=2),
+        prog([STATUS], "job", "2026-11-03", id=3),
+        prog([cond("none")], "club", "2026-10-30", id=4),
+        prog([cond("course")], "club", "2026-10-21", id=5),  # course 하나뿐은 확인 필요라 고르지 않는다
+        prog([SEM], "club", "2026-10-21", id=6),  # status·none이 아닌 하나
+    ]
+    assert alt("no", "sch", judged)["id"] == 4
+    assert alt("no", "sch", judged[:2]) is None
+    assert alt("no", "sch", []) is None
+
+
+def test_alt_deadline_order():
+    # 시각이 없는 마감은 그날 끝, 마감을 모르는 것은 가장 늦다(DIFF-261)
+    judged = [prog([STATUS], "sch", None, id=1), prog([STATUS], "sch", "2026-10-30", id=2)]
+    judged.append(prog([STATUS], "sch", "2026-10-30T18:00", id=3))
+    assert alt("no", "sch", judged)["id"] == 3
+    assert alt("no", "sch", judged[:2])["id"] == 2
+    assert alt("no", "sch", judged[:1])["id"] == 1
+
+
+def test_alt_no_category():
+    # 카테고리를 못 정한 프로그램끼리는 같은 카테고리로 보지 않는다(AI가 정함)
+    judged = [prog([SEM, GRADE], None, "2026-10-21", id=1), prog([STATUS], "job", "2026-11-03", id=2)]
+    assert alt("no", None, judged)["id"] == 2
+
+
+EMPTY = {"department": None, "adm_year": None, "gpa": None, "credits": None, "langs": {}, "income": None}
+GAIN_FIELDS = ["department", "adm_year", "gpa", "credits", "langs", "topik", "income"]
+
+
+def test_gain_fields_always_present():
+    assert gain([]) == {"by_field": dict.fromkeys(GAIN_FIELDS, 0), "unknown_total": 0}
+
+
+def test_gain_counts():
+    judged = [
+        prog([GPA, INCOME], m=me(**EMPTY)),  # 두 칸이 비어도 unknown_total은 1
+        prog([GPA, cond("gpa", {"min": 2.5, "scope": "cumulative"})], m=me(**EMPTY)),  # 같은 칸은 한 번
+        prog([MAJOR, ADM], m=me(**EMPTY)),  # 학과·입학년도는 unknown_total에 들지 않는다
+        prog([LANG, CREDITS], m=me(**EMPTY)),
+        prog([GPA, HISTORY], m=me(**EMPTY)),  # 확인 필요가 있어도 센다
+        prog([GPA, GRADE], m=me(**EMPTY, grade=4)),  # 다른 조건으로 이미 지원 불가(DIFF-293)
+        prog([GPA, SEM]),  # 빈 칸이 없다
+    ]
+    got = gain(judged)
+    assert got["by_field"] == {
+        "department": 1, "adm_year": 1, "gpa": 3, "credits": 1, "langs": 1, "topik": 0, "income": 1,
+    }
+    assert got["unknown_total"] == 4
+    assert list(got["by_field"]) == GAIN_FIELDS
+
+
+def test_gain_skips_fields_not_used():
+    # 유학생의 학점 3.0 이상·어학과 내국인의 TOPIK은 그 칸을 쓰지 않는다(4-7절, DIFF-293)
+    intl = me(**INTL, gpa=None, langs={}, topik=None)
+    gpa25 = cond("gpa", {"min": 2.5, "scope": "cumulative"})
+    judged = [prog([GPA], m=intl), prog([LANG], m=intl), prog([gpa25], m=intl), prog([TOPIK], m=intl), prog([TOPIK])]
+    got = gain(judged)
+    assert (got["by_field"]["gpa"], got["by_field"]["langs"], got["by_field"]["topik"]) == (1, 0, 1)
+    assert got["unknown_total"] == 2
+
+
+def test_gain_before_consent_rule():
+    # 동의 규칙의 판정을 쓰기 전 상태로 본다: 다른 조건이 미충족이면 정보 입력 필요여도 세지 않고,
+    # 동의하지 않아 빈 값으로 본 칸은 값이 있어도 센다(4-7절)
+    judged = [prog([GPA, GRADE], m=no_opt(grade=4)), prog([GPA], m=no_opt())]
+    assert judged[0][1] == "need_info"
+    got = gain(judged)
+    assert (got["by_field"]["gpa"], got["unknown_total"]) == (1, 1)
