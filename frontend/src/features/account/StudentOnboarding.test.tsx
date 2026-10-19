@@ -326,6 +326,53 @@ test('처음부터에 실패하면 공통 토스트를 띄우고 창을 그대�
   expect(router.state.location.pathname).toBe('/join')
 })
 
+// 그 요청의 응답을 release()를 부를 때까지 늦춘다. 처리하는 동안 휴대폰 뒤로로 창을 닫은 경우를 본다(base 7-5절).
+function hold(key: string) {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    if (`${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}` === key) await gate
+    return inner(input, init)
+  })
+  return release
+}
+
+test('처리하는 동안 뒤로 닫았다가 앞으로 다시 연 창은 끝나면 닫히고, 계정 지우기는 한 번만 나간다', async () => {
+  const { answers, calls, router, user } = open({ 'POST /me/restart': { status: 204 } })
+  const release = hold('POST /me/restart')
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await act(() => router.navigate(-1))
+  await act(() => router.navigate(1))
+  await restartDialog()
+  release()
+  expect(await screen.findByRole('heading', { name: /^구글 이메일로\s시작해요$/ })).toBeTruthy()
+  expect(calls.filter((c) => c.key === 'POST /me/restart')).toHaveLength(1)
+  expect(moves.at(-1)).toBe('REPLACE /login')
+})
+
+test("처리하는 동안 뒤로 창을 닫아도 '시작하기'와 '<'는 잠겨 있고, 실패하면 풀린다", async () => {
+  const { router, user } = open({ 'POST /me/restart': { status: 500 } })
+  const release = hold('POST /me/restart')
+  await screenReady()
+  await fillRequired(user)
+  await user.click(back())
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // 계정 지우기와 온보딩 저장이 함께 나가지 않는다
+  expect(start().disabled).toBe(true)
+  expect((back() as HTMLButtonElement).disabled).toBe(true)
+  release()
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  await waitFor(() => expect(start().disabled).toBe(false))
+  expect((back() as HTMLButtonElement).disabled).toBe(false)
+})
+
 // 시험의 라우터는 popstate를 듣지 않으므로 뒤로(POP)는 navigate(-1)로 한다.
 test('휴대폰·브라우저 뒤로는 확인 창을 띄우지 않고 기록대로 간다', async () => {
   serve({ 'GET /me': { body: { ...before, consents: { opt_info: false } } }, 'GET /programs': { body: notices } })

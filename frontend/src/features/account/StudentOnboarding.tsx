@@ -121,18 +121,29 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
   // '처음부터'(account 3-5절, 6-9절): 막 만든 계정을 지우고 로그인 처음 상태로 간다. 다른 창에서 이미 마쳤으면(409) 첫 탭이다.
   // 휴대폰·브라우저 뒤로는 이 창을 띄우지 않고 기록대로 간다(DIFF-349).
   // 창을 닫은 뒤 온보딩의 기록을 갈 곳으로 바꿔 쓴다. 창의 기록만 바꿔 쓰면 아래에 온보딩 기록이 남아, 뒤로 오면
-  // 지운 계정의 /join이 열린다(shell 4-3절). 옮기는 동안은 잠가 둔다.
+  // 지운 계정의 /join이 열린다(shell 4-3절). 처리하는 동안 뒤로 닫혔다가 앞으로 다시 열린 창도 여기서 닫는다.
+  // 옮기기는 한 번만 한다. 다시 옮기면 loginLoader가 로그인 단계 표시를 다 쓴 뒤라 스플래시가 열린다.
   const [leaveTo, setLeaveTo] = useState<string>()
+  const left = useRef(false)
   useEffect(() => {
-    if (leaveTo && !restart.open) navigate(leaveTo, { replace: true })
-  }, [leaveTo, restart.open, navigate])
+    if (!leaveTo || left.current) return
+    if (restart.open) restart.close()
+    else {
+      left.current = true
+      navigate(leaveTo, { replace: true })
+    }
+  })
+  // 처리하는 동안 뒤로 창이 닫혀도 '<'와 '시작하기'를 잠가 둔다. 계정 지우기가 두 번 나가거나 온보딩 저장과 함께
+  // 나가지 않게 한다(base 7-5절). 옮기는 동안에도 잠가 둔다.
   async function startOver() {
+    setBusy(true)
     try {
       await api<null>('POST', '/me/restart')
       openLoginStep()
       setLeaveTo('/login')
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'already_onboarded')) {
+        setBusy(false)
         toastApiError(e)
         throw e
       }
@@ -143,7 +154,7 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
   return (
     <main className="onboarding">
       <div className="bar-top">
-        <button type="button" className="icon-btn back" aria-label="이전" disabled={busy || !!leaveTo} onClick={() => restart.show()}>
+        <button type="button" className="icon-btn back" aria-label="이전" disabled={busy} onClick={() => restart.show()}>
           {BACK}
         </button>
         <div className="progress" aria-hidden="true">
@@ -211,7 +222,7 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
         )}
       </div>
       <div className="foot">
-        <button className="cta" disabled={!ready || busy || !!leaveTo} onClick={submit}>
+        <button className="cta" disabled={!ready || busy} onClick={submit}>
           시작하기
         </button>
       </div>
