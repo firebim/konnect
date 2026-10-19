@@ -285,6 +285,28 @@ def test_each_field_that_can_hide_a_post_is_counted_alone(data, tmp_path, field,
     assert scores(data)[0]["hidden"] == (narrower and field not in ("summary", "conds_missing"))
 
 
+@pytest.mark.parametrize("cond, hides", [
+    ({"type": "grade", "text": "2~3학년", "value": {"min": 2, "max": 3}}, True),
+    ({"type": "course", "text": "학부생", "value": None}, False),
+    ({"type": "history", "text": "수혜자 제외", "value": None}, False),
+    ({"type": "unresolved", "text": "졸업자", "value": None}, False),
+    ({"type": "grade", "text": "저학년", "value": "모름"}, False),
+    ({"type": "gpa", "text": "직전학기 3.0 이상", "value": {"min": 3.0, "scope": "last"}}, False),
+])
+def test_narrower_cond_hides_only_when_programs_can_say_not_eligible(data, tmp_path, capsys, cond, hides):
+    # programs 4-3절: 판정할 수 없는 종류와 값 "모름"은 늘 확인 필요라 지원 불가가 되지 않는다(10/19 사용자 정함)
+    done(data, "1001", facts={**FACTS, "conds": [cond]})
+    judge.main(["--out", str(tmp_path / "r1")])
+    judged(tmp_path / "r1", lambda i: {"conds": [{"verdict": "틀림", "evidence": "", "narrower": True}]})
+    capsys.readouterr()
+
+    judge.main(["--score", str(tmp_path / "r1")])
+
+    [got] = scores(data)
+    assert got["hidden"] == hides and got["narrow_unknown"] == (not hides)
+    assert f"확인 필요로 보여 숨지 않는 글 {int(not hides)}건" in capsys.readouterr().out
+
+
 def test_score_refuses_a_data_folder_inside_a_repo(data, tmp_path):
     done(data, "1001")
     judge.main(["--out", str(tmp_path / "r1")])

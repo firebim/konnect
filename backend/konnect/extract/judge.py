@@ -46,6 +46,8 @@ FIELDS = (
     "notice_type", "program_name", "not_for_students",
 )
 HIDES = ("category", "apply_end", "nationality")  # 틀리면 narrower(숨기는 쪽인가)를 답하는 칸. 조건 하나하나도 그렇다(7절)
+# programs가 지원 불가로 판정하지 않는 조건 종류(4-3절: 늘 확인 필요, none은 조건 없음). 좁게 틀려도 공지가 숨지 않는다.
+NO_FAIL = ("course", "history", "unresolved", "none")
 LEFT = {  # 묶음에서 뺀 글(items)의 까닭
     "no_facts": "추출 결과 없음", "old_extract": "다시 추출 필요(지시문 버전이나 보낸 글이 다름)", "roster": "명단",
     "test_data": "시험 데이터", "date_unknown": "게시일 모름", "unmasked": "가리기 검사",
@@ -183,7 +185,7 @@ def score(folder, data):
     paths = sorted((folder / "batches").glob("*.json"))
     verdicts = {k: Counter() for k in (*FIELDS, "conds")}
     unknown, answers = Counter(), []
-    hidden = not_body = hidden_not_body = conds = scored = 0
+    hidden = not_body = hidden_not_body = narrow_unknown = conds = scored = 0
     for path in paths:
         if not (folder / "answers" / path.name).exists():
             continue
@@ -204,9 +206,12 @@ def score(folder, data):
             unknown.update(k for k in ("nationality", "notice_type") if cand[k] == "모름")
             unknown["conds"] += sum(c.get("value") == "모름" for c in cand["conds"])
             conds += len(cand["conds"])
-            hides = any(v["verdict"] == "틀림" and v["narrower"] for v in (*(a[k] for k in HIDES), *a["conds"]))
+            hides = any(_narrower(a[k]) for k in HIDES) or any(
+                _narrower(v) and _can_fail(c) for c, v in zip(cand["conds"], a["conds"])
+            )
             away = item["info_location"] != "본문"
             hidden += hides
+            narrow_unknown += not hides and any(_narrower(v) for v in a["conds"])
             not_body += away
             hidden_not_body += hides and away
     if not scored:
@@ -215,7 +220,7 @@ def score(folder, data):
     n = len(answers)
     result = {
         "batches": len(paths), "scored_batches": scored, "items": n,
-        "hidden": hidden, "not_body": not_body, "hidden_not_body": hidden_not_body,
+        "hidden": hidden, "not_body": not_body, "hidden_not_body": hidden_not_body, "narrow_unknown": narrow_unknown,
         "verdicts": {k: dict(c) for k, c in verdicts.items()},
         "unknown": {"nationality": [unknown["nationality"], n], "notice_type": [unknown["notice_type"], n],
                     "conds": [unknown["conds"], conds]},
@@ -226,7 +231,8 @@ def score(folder, data):
     pct = lambda a, b: f"{a / b:.0%}" if b else "-"  # noqa: E731
     print(
         f"채점한 묶음 {scored}/{len(paths)}개, 글 {n}건. 잘못 숨긴 공지 {hidden}건"
-        f"(정보 위치가 본문이 아닌 글 {not_body}건 중 {hidden_not_body}건)\n"
+        f"(정보 위치가 본문이 아닌 글 {not_body}건 중 {hidden_not_body}건), "
+        f"조건을 좁게 뽑았지만 확인 필요로 보여 숨지 않는 글 {narrow_unknown}건\n"
         "칸별 맞음 비율(맞음/틀림/판단 불가): " + ", ".join(
             f"{k} {pct(c['맞음'], c.total())} ({c['맞음']}/{c['틀림']}/{c['판단 불가']})" for k, c in verdicts.items()
         ) + "\n"
@@ -238,6 +244,17 @@ def score(folder, data):
     if made["test_data"] and (scored < len(paths) or made["left"]["old_extract"] or made["left"]["unmasked"]):
         print("시험 데이터인데 답이 없는 묶음이나 다시 추출·가리기 검사로 뺀 글이 있어 이 숫자로 잘못 숨긴 공지 0건을 판정하지 않는다")
     return 0
+
+
+def _narrower(v):
+    return v["verdict"] == "틀림" and v["narrower"]
+
+
+def _can_fail(cond):
+    """후보 조건이 programs에서 지원 불가가 될 수 있는가. 값이 "모름"이거나 직전 학기 평점이면 늘 확인 필요다(4-3절)."""
+    value = cond.get("value")
+    last = cond["type"] == "gpa" and isinstance(value, dict) and value.get("scope") == "last"
+    return cond["type"] not in NO_FAIL and value != "모름" and not last
 
 
 def _left(left):
