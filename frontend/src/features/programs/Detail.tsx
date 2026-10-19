@@ -93,20 +93,22 @@ const VERDICT = {
   need_info: ['wait', ASK, '정보 입력 필요'],
   check: ['wait', ASK, '확인 필요'],
 } as const
+// 조건 하나의 상태(programs 4-3절). 화면 읽기가 칩 이름 뒤에 읽는다
+const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요' } as const
 
 // 판정 알약과 조건 칩, 비어 있는 내 정보 줄(3-5절). 칩 설명은 누른 칩 하나만 열린다.
 // '입력하기'를 누르면 항목 창을 여는 것은 F41이 단다.
 export function ProgramVerdict({ data }: { data: Judgement }) {
   const [open, setOpen] = useState<{ i: number; edge?: 'start' | 'end' } | null>(null)
   const id = useId()
-  // 줄(넘쳐서 생긴 다음 줄도)의 첫 칩은 말풍선을 왼쪽 끝에, 마지막 칩은 오른쪽 끝에 맞춰 화면 밖으로 잘리지 않게 한다.
-  // 칩 앞에는 늘 알약이나 칩이 있다.
+  // 가운데에 두면 말풍선이 줄 폭 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
+  // 말풍선 폭은 240px까지다(detail.css .mc-tip).
   const toggle = (i: number, chip: HTMLElement) => {
     if (open?.i === i) return setOpen(null)
-    const top = chip.offsetTop
-    const next = chip.nextElementSibling as HTMLElement | null
-    const edge = (chip.previousElementSibling as HTMLElement).offsetTop !== top ? 'start' : next?.offsetTop !== top ? 'end' : undefined
-    setOpen({ i, edge })
+    const line = chip.parentElement!.getBoundingClientRect()
+    const r = chip.getBoundingClientRect()
+    const mid = (r.left + r.right) / 2
+    setOpen({ i, edge: mid - 120 < line.left ? 'start' : mid + 120 > line.right ? 'end' : undefined })
   }
   // 바깥을 누르거나 Esc면 닫는다. 칩을 누른 것은 칩이 맡는다.
   useEffect(() => {
@@ -129,24 +131,21 @@ export function ProgramVerdict({ data }: { data: Judgement }) {
           {icon}
           {name}
         </span>
-        {/* 화면 읽기는 칩 이름 뒤에 설명을 읽는다. 앞 기호는 설명이 이미 말하므로 읽지 않는다 */}
+        {/* 화면 읽기는 앞 기호 대신 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다 */}
         {data.conds.map((c, i) => (
           <button
             key={i}
             type="button"
             className={`match-chip match-chip--${c.state === 'pass' ? c.tone : c.state}`}
+            aria-label={`${c.label} ${STATE[c.state]}`}
             aria-expanded={open?.i === i}
             aria-describedby={`${id}-tip${i}`}
             data-edge={open?.i === i ? open.edge : undefined}
             onClick={(e) => toggle(i, e.currentTarget)}
           >
-            {c.state !== 'pass' && (
-              <span className="mc-mark" aria-hidden="true">
-                {c.state === 'fail' ? '✕ ' : '? '}
-              </span>
-            )}
+            {c.state !== 'pass' && <span className="mc-mark">{c.state === 'fail' ? '✕ ' : '? '}</span>}
             {c.label}
-            <span className="mc-tip" id={`${id}-tip${i}`} aria-hidden="true">
+            <span className="mc-tip" id={`${id}-tip${i}`}>
               {c.tip}
             </span>
           </button>
@@ -180,7 +179,8 @@ export function Detail() {
       <div className="detail-top">
         <ProgramHead data={data} />
         <ProgramPeriod data={data} />
-        {'conds' in data && <ProgramVerdict data={data} />}
+        {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
+        {'conds' in data && <ProgramVerdict key={data.id} data={data} />}
       </div>
       <hr className="band" />
       <ProgramSummary data={data} />

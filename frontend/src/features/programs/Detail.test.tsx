@@ -163,7 +163,7 @@ test.each([
   expect(pill.querySelector('path')?.getAttribute('d')).toBe(path)
 })
 
-test('조건 칩은 모두 보인다. 충족은 tone 색, 미충족은 앞에 ✕, 정보 없음·확인 필요는 앞에 ?다', async () => {
+test('조건 칩은 모두 보인다. 충족은 tone 색, 미충족은 앞에 ✕, 정보 없음·확인 필요는 앞에 ?이고 화면 읽기 이름에 상태가 붙는다', async () => {
   const unknown = { label: '수혜 이력 없음', state: 'unknown', tone: 'any', tip: '내 정보로는 판단할 수 없어 직접 확인이 필요해요' }
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, unknown] } } })
   open('/programs/41230')
@@ -175,10 +175,10 @@ test('조건 칩은 모두 보인다. 충족은 tone 색, 미충족은 앞에 �
     'match-chip match-chip--missing',
     'match-chip match-chip--unknown',
   ])
-  expect(screen.getByRole('button', { name: '1~3학년', description: '나의 학년 4학년 · 1~3학년 대상' }).textContent).toMatch(/^✕ 1~3학년/)
-  expect(screen.getByRole('button', { name: '학점 3.0 이상', description: '내 학점 3.52' }).textContent).toMatch(/^학점 3\.0 이상/)
-  expect(chip('소득 8분위 이하').textContent).toMatch(/^\? 소득 8분위 이하/)
-  expect(chip('수혜 이력 없음').textContent).toMatch(/^\? 수혜 이력 없음/)
+  expect(screen.getByRole('button', { name: '1~3학년 미충족', description: '나의 학년 4학년 · 1~3학년 대상' }).textContent).toMatch(/^✕ 1~3학년/)
+  expect(screen.getByRole('button', { name: '학점 3.0 이상 충족', description: '내 학점 3.52' }).textContent).toMatch(/^학점 3\.0 이상/)
+  expect(chip('소득 8분위 이하 정보 없음').textContent).toMatch(/^\? 소득 8분위 이하/)
+  expect(chip('수혜 이력 없음 확인 필요').textContent).toMatch(/^\? 수혜 이력 없음/)
 })
 
 test('칩을 누르면 설명이 뜨고 한 번에 하나다. 다시 누르거나 바깥을 누르거나 Esc면 닫힌다', async () => {
@@ -186,8 +186,8 @@ test('칩을 누르면 설명이 뜨고 한 번에 하나다. 다시 누르거�
   open('/programs/41230')
   await title()
   const shown = (c: HTMLElement) => c.getAttribute('aria-expanded')
-  const fail = chip('1~3학년')
-  const pass = chip('학점 3.0 이상')
+  const fail = chip('1~3학년 미충족')
+  const pass = chip('학점 3.0 이상 충족')
   expect(shown(fail)).toBe('false')
   await userEvent.click(fail)
   expect(shown(fail)).toBe('true')
@@ -245,17 +245,36 @@ test('졸업생 상세에는 판정 줄·입력하기·대신 지원이 없다',
   expect(screen.queryByText('대신 이건 지원할 수 있어요')).toBeNull()
 })
 
-test('줄의 첫 칩은 말풍선을 왼쪽 끝에, 마지막 칩은 오른쪽 끝에 맞춘다(넘쳐서 생긴 다음 줄도)', async () => {
+test('가운데에 두면 말풍선(240px까지)이 줄 폭 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다', async () => {
   const more = { label: '재학생', state: 'pass', tone: 'any', tip: '학적 재학' }
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, more] } } })
   open('/programs/41230')
   await title()
-  // jsdom은 배치를 하지 않아 줄을 정해 준다. 첫 줄은 알약과 칩 둘, 다음 줄은 칩 둘이다.
+  // jsdom은 배치를 하지 않아 자리를 정해 준다. 줄 폭은 375px 화면의 20~355px다.
+  const place = (el: Element, left: number, right: number) =>
+    Object.defineProperty(el, 'getBoundingClientRect', { value: () => ({ left, right }) })
+  place(document.querySelector('.row-chips')!, 20, 355)
   const chips = [...document.querySelectorAll<HTMLElement>('.match-chip')]
-  chips.forEach((c, i) => Object.defineProperty(c, 'offsetTop', { value: i < 2 ? 0 : 30 }))
+  // 첫 줄 가운데, 첫 줄 오른쪽 끝, 다음 줄 왼쪽 끝, 다음 줄의 마지막이지만 가운데에 두어도 들어가는 칩
+  const at = [[110, 190], [290, 355], [20, 100], [106, 200]]
+  chips.forEach((c, i) => place(c, at[i][0], at[i][1]))
   const edge = async (i: number) => {
     await userEvent.click(chips[i])
     return chips[i].dataset.edge
   }
-  expect([await edge(0), await edge(1), await edge(2), await edge(3)]).toEqual([undefined, 'end', 'start', 'end'])
+  expect([await edge(0), await edge(1), await edge(2), await edge(3)]).toEqual([undefined, 'end', 'start', undefined])
+})
+
+test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async () => {
+  serve({
+    '/me': { body: student },
+    '/programs/41230': { body: program },
+    '/programs/41502': { body: { ...program, id: 41502 } },
+  })
+  const router = open('/programs/41230')
+  await title()
+  await userEvent.click(chip('1~3학년 미충족'))
+  await act(() => router.navigate('/programs/41502'))
+  await waitFor(() => expect(router.state.navigation.state).toBe('idle'))
+  expect(chip('1~3학년 미충족').getAttribute('aria-expanded')).toBe('false')
 })
