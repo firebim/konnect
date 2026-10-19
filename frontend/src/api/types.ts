@@ -57,7 +57,27 @@ export type Plans = { programs: PlanProgram[]; tasks: PlanTask[] }
 // programs 6-7절 GET /api/programs/gain. 칸 이름은 GET /api/me의 칸 이름이다.
 export type Gain = { by_field: Record<string, number>; unknown_total: number }
 
-// account 6-5절 GET /api/me. student·alumni 안의 칸은 그 칸을 처음 쓰는 작업이 더한다.
+// account 6-5절 GET /api/me의 student·alumni. 칸과 범위는 4-6절이고, 동의하지 않았거나 비었으면(온보딩 전의 학적 칸도) null
+// (langs는 {}, 목록은 [])이다.
+export type Student = {
+  is_intl: boolean
+  academic_status: AcademicStatus | null
+  grad_plan: GradPlan | null
+  semesters_done: number | null
+  grade: number | null
+  adm_year: number | null
+  gpa: number | null
+  credits: number | null
+  langs: Langs
+  topik: number | null
+  income: number | null
+  scholarships: string[]
+  interests: string[]
+  purposes: string[]
+}
+export type Alumni = { adm_year: number; grad_year: number; grad_term: 2 | 8; career: Career | null }
+
+// account 6-5절 GET /api/me
 export type Me = {
   id: number
   role: 'student' | 'alumni'
@@ -69,8 +89,8 @@ export type Me = {
   notify_deadline: boolean | null // 졸업생 null
   alumni_share_reask: boolean
   features: { photo: boolean; delete_reviews: boolean }
-  student: ({ is_intl: boolean; interests: string[]; purposes: string[] } & Record<string, unknown>) | null
-  alumni: Record<string, unknown> | null
+  student: Student | null
+  alumni: Alumni | null
 }
 
 // account 4-6절 student.academic_status, student.grad_plan
