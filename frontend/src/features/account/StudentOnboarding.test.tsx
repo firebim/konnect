@@ -355,8 +355,9 @@ test('처리하는 동안 뒤로 닫았다가 앞으로 다시 연 창은 끝나
   expect(moves.at(-1)).toBe('REPLACE /login')
 })
 
-test("처리하는 동안 뒤로 창을 닫아도 '시작하기'와 '<'는 잠겨 있고, 실패하면 풀린다", async () => {
-  const { router, user } = open({ 'POST /me/restart': { status: 500 } })
+test("처리하는 동안 뒤로 창을 닫아도 '시작하기'와 '<', '동의하기'는 잠겨 있고, 실패하면 풀린다", async () => {
+  const { router, user } = open({ 'POST /me/restart': { status: 500 } }, false)
+  const agree = () => screen.getByRole<HTMLButtonElement>('button', { name: '동의하기' })
   const release = hold('POST /me/restart')
   await screenReady()
   await fillRequired(user)
@@ -367,10 +368,13 @@ test("처리하는 동안 뒤로 창을 닫아도 '시작하기'와 '<'는 잠�
   // 계정 지우기와 온보딩 저장이 함께 나가지 않는다
   expect(start().disabled).toBe(true)
   expect((back() as HTMLButtonElement).disabled).toBe(true)
+  // 동의 창이 열린 채 끝나면 창의 기록만 바뀌어 온보딩 기록이 남는다
+  expect(agree().disabled).toBe(true)
   release()
   expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
   await waitFor(() => expect(start().disabled).toBe(false))
   expect((back() as HTMLButtonElement).disabled).toBe(false)
+  expect(agree().disabled).toBe(false)
 })
 
 // 시험의 라우터는 popstate를 듣지 않으므로 뒤로(POP)는 navigate(-1)로 한다.

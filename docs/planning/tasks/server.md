@@ -322,6 +322,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
 - S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
+- (front F33 ② 보안 리뷰) `restart`(S17)와 함께 올 수 있다. 저장할 때 S17의 잠금 규칙(같은 `users` 줄을 잠그거나 `UPDATE … WHERE onboarded = false`, 줄이 지워졌으면 401)을 따른다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 

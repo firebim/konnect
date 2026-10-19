@@ -133,8 +133,8 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
       navigate(leaveTo, { replace: true })
     }
   })
-  // 처리하는 동안 뒤로 창이 닫혀도 '<'와 '시작하기'를 잠가 둔다. 계정 지우기가 두 번 나가거나 온보딩 저장과 함께
-  // 나가지 않게 한다(base 7-5절). 옮기는 동안에도 잠가 둔다.
+  // 처리하는 동안 뒤로 창이 닫혀도 '<'와 '시작하기', '동의하기'를 잠가 둔다. 계정 지우기가 두 번 나가거나 온보딩 저장과
+  // 함께 나가지 않게 하고(base 7-5절), 동의 창이 열린 채 옮겨 온보딩 기록이 남지 않게 한다. 옮기는 동안에도 잠가 둔다.
   async function startOver() {
     setBusy(true)
     try {
@@ -188,7 +188,12 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
         {!agreed ? (
           <div className="opt-off">
             <p>동의하면 프로그램 지원 가능 여부도 알려 드려요</p>
-            <button type="button" className="text-btn" onClick={() => terms.show({ kind: 'opt_info', agree: true })}>
+            <button
+              type="button"
+              className="text-btn"
+              disabled={busy}
+              onClick={() => terms.show({ kind: 'opt_info', agree: true })}
+            >
               동의하기
             </button>
           </div>
