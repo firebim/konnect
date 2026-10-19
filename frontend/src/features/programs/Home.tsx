@@ -6,12 +6,18 @@ import type { Me, ProgramItem, ProgramList } from '../../api/types.ts'
 import { Locked } from '../../components/Locked.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { homeList, type Filter, type Tab } from './list.ts'
-import { NoticeCard, STAR } from './NoticeCard.tsx'
+import { NoticeCard, STAR, X } from './NoticeCard.tsx'
 import { HomeRecommend } from './Recommend.tsx'
 
 const FIRST = 8 // 처음 보이는 카드 수(PLAN-570)
 
-// 그림은 시안의 것이다(konnect_ui.html:1964).
+// 그림은 시안의 것이다(konnect_ui.html:1956, 1964).
+const SEARCH = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </svg>
+)
 const CHEV = (
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
     <path d="M9 18l6-6-6-6" />
@@ -53,7 +59,7 @@ const TABS: [Tab, string][] = [
   ['saved', '관심'],
 ]
 
-// 홈(programs 3절). 검색은 F23이 더하고, 그때까지 검색어는 처음 값이다.
+// 홈(programs 3절).
 export function Home() {
   const { profile_ready, items } = useLoaderData<typeof homeLoader>()
   // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
@@ -85,6 +91,7 @@ export function Home() {
           purposes={me?.student?.purposes ?? []}
         />
       </div>
+      <HomeSearch query={v.query} />
       <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />
       <div id="home-list" role="tabpanel" aria-labelledby={`home-tab-${v.tab}`}>
         {v.tab === 'ok' && !profile_ready ? (
@@ -95,6 +102,38 @@ export function Home() {
         )}
       </div>
     </main>
+  )
+}
+
+// 검색창(programs 3-2절). 글자마다 목록·건수가 바뀌고 맞춤 추천이 숨는다.
+// 맞춤 추천이 숨어도 검색칸은 같은 자리에 남아 새로 그려지지 않으므로 한글 조합이 끊기지 않는다.
+function HomeSearch({ query }: { query: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  // 누른 ×가 없어지므로 초점을 검색칸에 둔다.
+  const clear = () => {
+    setView({ query: '' })
+    input.current?.focus()
+  }
+  return (
+    <div className="search">
+      <label>
+        {SEARCH}
+        <input
+          ref={input}
+          type="search"
+          aria-label="프로그램 검색"
+          placeholder="프로그램 이름, 부서로 검색"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setView({ query: e.target.value })}
+        />
+      </label>
+      {query && (
+        <button type="button" className="icon-btn" aria-label="검색어 지우기" onClick={clear}>
+          {X}
+        </button>
+      )}
+    </div>
   )
 }
 
