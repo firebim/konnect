@@ -523,10 +523,13 @@ def test_asks():
     assert [a["field"] for a in explained([GPA], no_opt())["asks"]] == ["gpa"]
 
 
-def prog(conds, category="sch", apply_end="2026-11-03", m=None, id=0):
-    """4-2절로 거른 목록의 한 줄 (프로그램, 판정, 줄)."""
-    verdict, got = judge({"conds": conds, "nationality": "any"}, m or me(), False)
-    return {"id": id, "category": category, "apply_end": apply_end}, verdict, got
+def prog(conds, category="sch", apply_end="2026-11-03", m=None, id=0, closed=False, nationality="any"):
+    """4-2절로 보이는 목록의 한 줄 (프로그램, 판정, 줄). 프로그램은 6-2절 줄 칸 가운데 쓰는 것만 둔다."""
+    verdict, got = judge({"conds": conds, "nationality": nationality}, m or me(), False)
+    return {"id": id, "category": category, "apply_end": apply_end, "closed": closed}, verdict, got
+
+
+THIS = {"id": 99, "category": "sch"}  # 대신 지원을 고를 지원 불가 프로그램
 
 
 def test_alt_same_category():
@@ -537,10 +540,20 @@ def test_alt_same_category():
         prog([SEM, GRADE], "sch", "2026-10-30T18:00", id=3),
         prog([HISTORY], "sch", "2026-10-26", id=4),  # 확인 필요
     ]
-    assert alt("no", "sch", judged)["id"] == 3
+    assert alt(THIS, "no", judged)["id"] == 3
     # 지원 불가일 때만 고른다
-    assert alt("need_info", "sch", judged) is None
-    assert alt("ok", "sch", judged) is None
+    assert alt(THIS, "need_info", judged) is None
+    assert alt(THIS, "ok", judged) is None
+
+
+def test_alt_skips_closed_and_self():
+    # 마감이 지난 것(6-2절 목록에 섞인 담은 것)과 이 프로그램은 고르지 않는다(4-6절)
+    judged = [
+        prog([STATUS], "sch", "2026-10-15", id=1, closed=True),
+        prog([STATUS], "sch", "2026-10-21", id=99),  # 보낸 값으로 따로 판정한 이 프로그램(4-4절)
+        prog([STATUS], "sch", "2026-11-03", id=2),
+    ]
+    assert alt(THIS, "no", judged)["id"] == 2
 
 
 def test_alt_basic_cond():
@@ -553,24 +566,27 @@ def test_alt_basic_cond():
         prog([cond("course")], "club", "2026-10-21", id=5),  # course 하나뿐은 확인 필요라 고르지 않는다
         prog([SEM], "club", "2026-10-21", id=6),  # status·none이 아닌 하나
     ]
-    assert alt("no", "sch", judged)["id"] == 4
-    assert alt("no", "sch", judged[:2]) is None
-    assert alt("no", "sch", []) is None
+    assert alt(THIS, "no", judged)["id"] == 4
+    assert alt(THIS, "no", judged[:2]) is None
+    assert alt(THIS, "no", []) is None
 
 
 def test_alt_deadline_order():
     # 시각이 없는 마감은 그날 끝, 마감을 모르는 것은 가장 늦다(DIFF-261)
     judged = [prog([STATUS], "sch", None, id=1), prog([STATUS], "sch", "2026-10-30", id=2)]
     judged.append(prog([STATUS], "sch", "2026-10-30T18:00", id=3))
-    assert alt("no", "sch", judged)["id"] == 3
-    assert alt("no", "sch", judged[:2])["id"] == 2
-    assert alt("no", "sch", judged[:1])["id"] == 1
+    assert alt(THIS, "no", judged)["id"] == 3
+    assert alt(THIS, "no", judged[:2])["id"] == 2
+    assert alt(THIS, "no", judged[:1])["id"] == 1
+    # 마감이 같으면 식별자 순
+    judged = [prog([STATUS], "sch", "2026-10-30", id=5), prog([STATUS], "sch", "2026-10-30", id=4)]
+    assert alt(THIS, "no", judged)["id"] == 4
 
 
 def test_alt_no_category():
     # 카테고리를 못 정한 프로그램끼리는 같은 카테고리로 보지 않는다(AI가 정함)
     judged = [prog([SEM, GRADE], None, "2026-10-21", id=1), prog([STATUS], "job", "2026-11-03", id=2)]
-    assert alt("no", None, judged)["id"] == 2
+    assert alt({"id": 99, "category": None}, "no", judged)["id"] == 2
 
 
 EMPTY = {"department": None, "adm_year": None, "gpa": None, "credits": None, "langs": {}, "income": None}
@@ -589,6 +605,8 @@ def test_gain_counts():
         prog([LANG, CREDITS], m=me(**EMPTY)),
         prog([GPA, HISTORY], m=me(**EMPTY)),  # 확인 필요가 있어도 센다
         prog([GPA, GRADE], m=me(**EMPTY, grade=4)),  # 다른 조건으로 이미 지원 불가(DIFF-293)
+        prog([GPA], m=me(**EMPTY), nationality="intl_only"),  # 자동 유학생 여부로 이미 지원 불가
+        prog([GPA], m=me(**EMPTY), closed=True),  # 마감이 지난 것(4-2절)
         prog([GPA, SEM]),  # 빈 칸이 없다
     ]
     got = gain(judged)
