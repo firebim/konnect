@@ -47,8 +47,9 @@ function open(path: string, basename?: string) {
 }
 
 const heading = (name: string) => screen.findByRole('heading', { name })
-// /login의 첫 화면(스플래시의 시작 버튼, F25). 로그인 단계는 빈 자리의 제목 '로그인'이다.
+// /login의 첫 화면(스플래시의 시작 버튼, F25)과 로그인 단계(F26)
 const start = () => screen.findByRole('button', { name: '구글 이메일로 시작하기' })
+const loginStep = () => heading('구글 이메일로\n시작해요')
 const firstTitle = notices.items[0].title
 const home = () => screen.findByText(firstTitle)
 const DETAIL: Answer = { body: { ...program, id: 1 } }
@@ -90,14 +91,14 @@ test('가입 중에 약관 동의에서 새로고침하면 약관 동의다', as
 test('가입 중인데 신분을 고르기 전이면 토스트 없이 로그인이다', async () => {
   serve({ '/me': NOT_LOGGED_IN, '/signup': { body: { ...signup, role: null } } })
   open('/join')
-  expect(await heading('로그인')).toBeTruthy()
+  expect(await loginStep()).toBeTruthy()
   expect(screen.queryByText('인증 시간이 지났어요. 다시 인증해 주세요')).toBeNull()
 })
 
 test('가입 중 상태가 지났으면 토스트와 로그인이다', async () => {
   serve({ '/me': NOT_LOGGED_IN, '/signup': NO_SIGNUP })
   const router = open('/join')
-  expect(await heading('로그인')).toBeTruthy()
+  expect(await loginStep()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
   expect(screen.getByText('인증 시간이 지났어요. 다시 인증해 주세요')).toBeTruthy()
 })
@@ -450,14 +451,14 @@ test('로그인돼 있지 않으면 스플래시 1초 뒤 시작 버튼이고, �
   await act(() => sleep(900))
   expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
   await userEvent.click(await start())
-  expect(await heading('로그인')).toBeTruthy()
+  expect(await loginStep()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
 })
 
 test('가입 중 상태가 지나 /join에서 오면 스플래시가 아니라 로그인 단계다', async () => {
   serve({ '/me': NOT_LOGGED_IN, '/signup': NO_SIGNUP })
   open('/join')
-  expect(await heading('로그인')).toBeTruthy()
+  expect(await loginStep()).toBeTruthy()
   expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
 })
 
@@ -468,4 +469,34 @@ test('앱을 열 때 내 정보를 받지 못해도 스플래시를 1초 둔 뒤
   await act(() => sleep(900))
   expect(screen.getByRole('progressbar')).toBeTruthy()
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+})
+
+// 로그인(front.md F26)
+test('로그인 단계의 뒤로는 시작 버튼이 보이는 스플래시이고 주소는 그대로다', async () => {
+  serve({ '/me': NOT_LOGGED_IN })
+  const router = open('/login')
+  // 누른 버튼이 사라져도 초점은 body로 빠지지 않고 화면 자리로 온다.
+  await userEvent.click(await start())
+  await loginStep()
+  expect(document.activeElement?.id).toBe('screen')
+  await userEvent.click(screen.getByRole('button', { name: '이전' }))
+  expect(await start()).toBeTruthy()
+  expect(document.activeElement?.id).toBe('screen')
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(router.state.location.pathname).toBe('/login')
+})
+
+test('401로 로그인에 오면 홈 걸러 보기를 비운다', async () => {
+  const answers = { '/me': { body: student } as Answer, '/programs': { body: notices } as Answer }
+  serve(answers)
+  const router = open('/')
+  await home()
+  await userEvent.click(screen.getByRole('tab', { name: /^관심/ }))
+  answers['/me'] = NOT_LOGGED_IN
+  act(() => toastApiError(new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })))
+  await start()
+  answers['/me'] = { body: student }
+  await act(() => router.navigate('/'))
+  await home()
+  expect(screen.getByRole('tab', { name: /^전체/ }).getAttribute('aria-selected')).toBe('true')
 })
