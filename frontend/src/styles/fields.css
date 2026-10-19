@@ -1,0 +1,51 @@
+/* 온보딩과 내 정보 항목 창의 칸(account 3-5절, 3-10절). 값은 시안 konnect_ui.html:97, 226-241, 511-515, 560을 옮겼다. */
+.field{display:flex;flex-direction:column;gap:10px}
+.field label,.field .label{font-size:14px;color:var(--sub)}
+/* 필수 칸 이름 뒤의 작은 빨간 별 */
+.req{margin-left:2px;font-size:.85em;font-style:normal;font-weight:700;color:var(--urgent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 16px;border-radius:12px;background:var(--fill);font-size:15px;font-weight:500;color:var(--sub)}
+.chip[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
+.input{border:0;border-bottom:2px solid var(--line);padding:8px 0;font-size:22px;font-weight:700;background:transparent;width:100%;border-radius:0}
+.input:focus{outline:none;border-color:var(--accent)}
+.input::placeholder{color:var(--faint);font-weight:400}
+select.input{appearance:none;cursor:pointer}
+/* 아직 고르지 않은 고르기('선택'). 펼친 목록의 보기는 흐리게 물려받지 않게 본래 색으로 둔다 */
+.input.unpicked{color:var(--muted);font-weight:500}
+.input.unpicked option{color:var(--text)}
+.input-row{display:flex;align-items:baseline;gap:8px}
+.unit{font-size:20px;color:var(--muted);font-weight:700;white-space:nowrap}
+/* 몇 학기 차 / 입학년도, 평균 학점 / 직전 학기 이수학점 한 줄. 학기 칸만 좁게 */
+.sem-adm .sem{flex:0 0 56px;min-width:0;text-align:center}
+.sem-adm .input:not(.sem),.pair-row .input{flex:1;min-width:0}
+.sem-adm .slash,.pair-row .slash{font-size:22px;color:var(--line);margin:0 4px}
+/* 이수 학기 '−'·'+' */
+.stepper{display:flex;align-items:center;justify-content:center;gap:24px;padding:8px 0}
+.stepper button{width:48px;height:48px;border-radius:50%;background:var(--fill);font-size:24px;font-weight:500;color:var(--text);display:grid;place-items:center}
+.stepper button[aria-disabled="true"]{color:var(--line);cursor:default}
+.stepper b{min-width:96px;text-align:center;font-size:32px;font-weight:800;font-variant-numeric:tabular-nums}
+.stepper b small{margin-left:4px;font-size:16px;font-weight:700;color:var(--muted)}
+/* 잘못된 값의 빨간 안내(3-10절). 시안에는 없다. 14px 글자가 흰 바탕에서 4.5:1을 넘게 밝은 화면은 D-day 빨강, 어두운 화면은 --urgent다 */
+.field-err{margin:0;font-size:14px;font-weight:500;color:var(--dday-fg)}
+@media (prefers-color-scheme: dark){.field-err{color:var(--urgent)}}
+/* 비어 있는 알림 칸은 줄 사이 간격(gap)을 만들지 않게 흐름에서 뺀다. 읽기 순서에는 남는다 */
+.field-err:empty{position:absolute}
+/* 졸업생 칸(account 3-6절). 시안 konnect_ui.html:167, 181-193, 232을 옮겼다. */
+.career{display:flex;flex-direction:column;gap:16px}
+.ob-sub{display:flex;align-items:center;justify-content:space-between;margin:8px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
+.ob-sub h3{margin:0;font:inherit}
+.ob-sub .text-btn{padding:0;font-size:14px}
+.add-prev{align-self:flex-start;padding:0}
+/* [선택] 동의를 하지 않아 받지 않는 자리의 안내와 '동의하기'(DIFF-231) */
+.opt-off{margin:0;padding:14px 16px;border-radius:12px;background:var(--fill);font-size:13px;line-height:1.6;color:var(--sub);word-break:keep-all}
+.opt-off p{margin:0}
+.opt-off .text-btn{padding:4px 0 0;color:var(--accent);font-weight:700}
+/* 학과 목록(시안 konnect_ui.html:243-248). 시안은 검색 칸을 누를 때만 뜨는 상자인데 늘 보인다(시안과-다른-것 73번) */
+.combo-list{max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:14px;padding:8px}
+.combo-group+.combo-group{margin-top:4px}
+.combo-group-label{display:block;font-size:12px;color:var(--muted);font-weight:700;padding:8px 10px 4px}
+.combo-item{display:block;width:100%;text-align:left;padding:10px;border-radius:10px;font-size:15px}
+.combo-item:hover{background:var(--fill)}
+.combo-item[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
+.combo-empty{margin:0;padding:14px;text-align:center;color:var(--muted);font-size:14px}
+.combo-empty:empty{position:absolute;padding:0}

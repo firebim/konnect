@@ -1,4 +1,5 @@
 import type { PlanProgram, PlanTask, Plans } from '../../api/types.ts'
+import { CATEGORIES } from '../../lib/category.ts'
 import { daysLeft } from '../../lib/date.ts'
 
 // 달력과 두 일정 창의 내용을 GET /api/me/plans로 화면에서 센다(programs 3-8, 3-9절).
@@ -16,6 +17,9 @@ export function monthWeeks(year: number, month: number): string[][] {
     Array.from({ length: 7 }, (_, d) => day(1 - first + w * 7 + d)),
   )
 }
+
+// 카테고리를 못 정했으면 회색이다(DIFF-262).
+export const hasCat = (p: PlanProgram) => CATEGORIES.some((c) => c.key === p.category)
 
 export type TaskItem = { task: PlanTask; program: PlanProgram }
 

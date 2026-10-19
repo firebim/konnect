@@ -1,15 +1,19 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, useLoaderData, type NonIndexRouteObject, type RouteObject } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from './api/client.ts'
 import { toastApiError } from './api/errors.ts'
 import App, { routes } from './App.tsx'
+import { refreshWith, shouldReload } from './features/shell/nav.ts'
+import { ScreenError } from './features/shell/ScreenError.tsx'
 import alumni from './mocks/profile-alumni.json'
+import notices from './mocks/notices.json'
 import student from './mocks/profile.json'
 import signup from './mocks/signup.json'
 
 // 주소 표와 들어오기 확인(front.md F7 ①, shell 4-2절). 화면이 아직 없는 주소는 빈 자리의 제목으로 본다.
+// 홈은 받은 목록(GET /api/programs)의 첫 제목으로 본다.
 type Answer = { status?: number; body: unknown }
 const NOT_LOGGED_IN: Answer = { status: 401, body: { detail: { code: 'not_logged_in' } } }
 const NO_SIGNUP: Answer = { status: 401, body: { detail: { code: 'no_signup' } } }
@@ -39,6 +43,8 @@ function open(path: string, basename?: string) {
 }
 
 const heading = (name: string) => screen.findByRole('heading', { name })
+const firstTitle = notices.items[0].title
+const home = () => screen.findByText(firstTitle)
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -46,9 +52,9 @@ afterEach(() => {
 })
 
 test('로그인한 재학생이 /를 열면 홈이다', async () => {
-  serve({ '/me': { body: student } })
+  serve({ '/me': { body: student }, '/programs': { body: notices } })
   open('/')
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
 })
 
 test('온보딩 전이면 /로 열어도 온보딩이고, 가입 중인지 묻지 않는다', async () => {
@@ -94,9 +100,9 @@ test('로그인돼 있지 않으면 상세 주소로 열어도 로그인이다',
 })
 
 test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경험 나누기다', async () => {
-  serve({ '/me': { body: student } })
+  serve({ '/me': { body: student }, '/programs': { body: notices } })
   open('/login')
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
   serve({ '/me': { body: alumni } })
   open('/calendar')
   expect(await heading('경험 나누기')).toBeTruthy()
@@ -119,11 +125,11 @@ test('없는 주소는 찾을 수 없는 화면이고 홈으로는 첫 탭을 �
 })
 
 test('앱 안에서 /login으로 옮기면 내 정보를 다시 받아 같은 규칙으로 바꿔 쓴다', async () => {
-  const calls = serve({ '/me': { body: student } })
+  const calls = serve({ '/me': { body: student }, '/programs': { body: notices } })
   const router = open('/programs/1')
   await heading('프로그램 상세')
   await act(() => router.navigate('/login'))
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
   expect(calls.filter((p) => p === '/me')).toHaveLength(2)
   expect(router.state.historyAction).toBe('REPLACE')
 })
@@ -145,19 +151,19 @@ test('다시 받으면(revalidate) 앱의 내 정보가 새 값이다', async ()
   const router = open('/programs/1')
   await heading('프로그램 상세')
   answers['/me'] = { body: { ...student, name: '김새값' } }
-  await act(() => router.revalidate())
+  await act(() => refreshWith(() => router.revalidate()))
   expect((router.state.loaderData.root as { name: string }).name).toBe('김새값')
 })
 
 test('앱을 열 때 내 정보를 받지 못하면 오류 내용 없이 안내와 다시 시도다', async () => {
-  const answers = { '/me': { status: 500, body: {} } as Answer }
+  const answers: Record<string, Answer> = { '/me': { status: 500, body: {} }, '/programs': { body: notices } }
   serve(answers)
   open('/')
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
   expect(screen.queryByText(/Unexpected Application Error|API 오류/)).toBeNull()
   answers['/me'] = { body: student }
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
 })
 
 test('맨 위 오류 화면은 ApiError를 console에 찍지 않는다(422의 보낸 값)', async () => {
@@ -189,4 +195,196 @@ test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {
   const router = open('/konnect/calendar', '/konnect')
   expect(await heading('경험 나누기')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/konnect/share')
+})
+
+// 처음 데이터를 받는 주소(front.md F7 ②). 받기를 시험이 늦추거나 실패시키도록 시험용 주소 /t를 주소 표에 더한다.
+// loader는 부를 때마다 load()를 부르고 그 값을 제목에 보인다.
+function openWithScreen(path: string, load: () => Promise<string>, basename?: string) {
+  const root = routes[0] as NonIndexRouteObject
+  const t: RouteObject = {
+    path: 't',
+    loader: load,
+    shouldRevalidate: shouldReload,
+    ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
+    Component: () => (
+      <main>
+        <h1>{useLoaderData() as string}</h1>
+      </main>
+    ),
+  }
+  const router = createMemoryRouter([{ ...root, children: [t, ...root.children!] }], { initialEntries: [path], basename })
+  render(<App router={router} />)
+  return router
+}
+
+// 기다리게 한 응답. resolve·reject를 시험이 부른다.
+function pending() {
+  let resolve!: (v: string) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<string>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+test('창을 열면(같은 주소로 기록 더하기) loader를 다시 부르지 않는다', async () => {
+  const calls = serve({ '/me': { body: student } })
+  const load = vi.fn(async () => '시험')
+  const router = openWithScreen('/t', load)
+  await heading('시험')
+  await act(() => router.navigate('/t', { state: { sheets: [{ name: '창' }] } }))
+  await act(() => router.navigate(-1))
+  expect(load).toHaveBeenCalledOnce()
+  expect(calls).toEqual(['/me'])
+})
+
+test('처음 데이터를 받지 못하면 그 자리에 안내와 다시 시도이고, 누르면 내 정보와 그 주소를 다시 받는다', async () => {
+  const answers = { '/me': { body: student } as Answer }
+  const calls = serve(answers)
+  const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new ApiError(500, '', null))
+  openWithScreen('/t', load)
+  expect(await screen.findByText('프로그램을 불러오지 못했어요')).toBeTruthy()
+  answers['/me'] = { body: { ...student, name: '김새값' } }
+  const second = pending()
+  load.mockReturnValueOnce(second.promise)
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  // 다시 받는 동안 그 자리에 불러오는 중
+  expect(await screen.findByText('불러오는 중이에요')).toBeTruthy()
+  await act(async () => second.resolve('시험'))
+  expect(await heading('시험')).toBeTruthy()
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(calls).toEqual(['/me', '/me'])
+})
+
+test('다시 시도 뒤 화면을 다시 그리면 초점이 그 자리에 있다', async () => {
+  serve({ '/me': { body: student } })
+  const fail = () => Promise.reject(new ApiError(0, '', null))
+  const load = vi.fn<() => Promise<string>>().mockImplementationOnce(fail).mockImplementationOnce(fail)
+  openWithScreen('/t', load)
+  await userEvent.click(await screen.findByRole('button', { name: '다시 시도' }))
+  // 또 실패: 안내 자리(main)에 초점
+  await screen.findByRole('button', { name: '다시 시도' })
+  expect(document.activeElement).toBe(screen.getByRole('main'))
+  load.mockResolvedValueOnce('시험')
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  // 받음: 화면 자리에 초점
+  await heading('시험')
+  expect(document.activeElement).toBe(document.getElementById('screen'))
+})
+
+test('앱 안에서 옮길 때 0.3초가 넘으면 그 자리에 불러오는 중이다', async () => {
+  serve({ '/me': { body: student } })
+  const later = pending()
+  const router = openWithScreen('/programs/1', () => later.promise)
+  await heading('프로그램 상세')
+  act(() => void router.navigate('/t'))
+  // 0.3초 전에는 지금 화면
+  expect(screen.getByRole('heading', { name: '프로그램 상세' })).toBeTruthy()
+  expect(await screen.findByText('불러오는 중이에요')).toBeTruthy()
+  await act(async () => later.resolve('시험'))
+  expect(await heading('시험')).toBeTruthy()
+})
+
+// shell 4-3: 약관 동의를 마치면(첫 기록) 지금 기록을 /join으로 바꿔 쓴다. 주소가 같아 다시 받기로 감싸야 한다(F7 ① 리뷰).
+test('약관 동의 뒤 다시 받기로 /join을 바꿔 쓰면 온보딩이다', async () => {
+  const answers: Record<string, Answer> = { '/me': NOT_LOGGED_IN, '/signup': { body: signup } }
+  serve(answers)
+  const router = open('/join')
+  await heading('약관 동의')
+  answers['/me'] = { body: { ...student, onboarded: false } }
+  await act(() => refreshWith(() => router.navigate('/join', { replace: true })))
+  expect(await heading('온보딩')).toBeTruthy()
+})
+
+test('처음 데이터가 404면 찾을 수 없는 화면이다', async () => {
+  serve({ '/me': { body: student } })
+  openWithScreen('/t', () => Promise.reject(new ApiError(404, 'program_not_found', { code: 'program_not_found' })))
+  expect(await heading('찾을 수 없는 화면이에요')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
+})
+
+test.each(['', '/konnect'])('다시 받는 중에 창을 닫아도(같은 주소로 옮김) 화면은 그대로다(하위 경로 "%s")', async (base) => {
+  vi.stubEnv('BASE_URL', `${base}/`)
+  serve({ '/me': { body: student } })
+  const later = pending()
+  const load = vi.fn<() => Promise<string>>().mockResolvedValueOnce('시험').mockReturnValue(later.promise)
+  const router = openWithScreen(`${base}/t`, load, base || undefined)
+  await heading('시험')
+  act(() => void refreshWith(() => router.revalidate()))
+  act(() => void router.navigate('/t', { state: { sheets: [] } }))
+  await new Promise((r) => setTimeout(r, 400))
+  expect(screen.queryByText('불러오는 중이에요')).toBeNull()
+  expect(screen.getByRole('heading', { name: '시험' })).toBeTruthy()
+  await act(async () => later.resolve('시험'))
+})
+
+// shell 4-3: 첫 기록이 아니면 한 칸 돌아간다. 돌아간 /login에서 맨 위 loader가 /join으로 바꿔 쓰는데, 그 옮기기는
+// 옮기기 전 주소 /join과 견주어져 같은 주소다. 그래서 이 길도 다시 받기로 감싼다(F7 ② 리뷰).
+test('약관 동의 뒤 다시 받기로 한 칸 돌아가도 온보딩이다', async () => {
+  const answers: Record<string, Answer> = { '/me': NOT_LOGGED_IN, '/signup': { body: signup } }
+  serve(answers)
+  const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await heading('약관 동의')
+  answers['/me'] = { body: { ...student, onboarded: false } }
+  await act(() => refreshWith(() => router.navigate(-1)))
+  expect(await heading('온보딩')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/join')
+})
+
+test('다시 시도 뒤 404면 찾을 수 없는 화면이고 초점은 화면 자리다', async () => {
+  serve({ '/me': { body: student } })
+  const load = vi
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new ApiError(500, '', null))
+    .mockRejectedValueOnce(new ApiError(404, 'program_not_found', { code: 'program_not_found' }))
+  openWithScreen('/t', load)
+  await userEvent.click(await screen.findByRole('button', { name: '다시 시도' }))
+  await heading('찾을 수 없는 화면이에요')
+  expect(document.activeElement).toBe(document.getElementById('screen'))
+})
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// 한 칸 돌아간 /login에서 맨 위 loader가 /join으로 바꿔 쓰면 그 옮기기는 지금 경로(/join)로 돌아온다. 그동안 지나간
+// 약관 동의를 다시 보이지 않는다(F7 ② 리뷰).
+test('약관 동의 뒤 한 칸 돌아갈 때 0.3초가 넘으면 온보딩까지 불러오는 중이다', async () => {
+  serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
+  const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await heading('약관 동의')
+  // 이제 GET /api/me가 0.5초 걸린다. /login에서 한 번(0~0.5초), /join으로 바꿔 쓴 뒤 한 번(0.5~1초) 받는다.
+  vi.stubGlobal('fetch', async () => {
+    await sleep(500)
+    return new Response(JSON.stringify({ ...student, onboarded: false }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  act(() => void refreshWith(() => router.navigate(-1)))
+  await act(() => sleep(750))
+  expect(screen.getByText('불러오는 중이에요')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: '약관 동의' })).toBeNull()
+  expect(await heading('온보딩')).toBeTruthy()
+})
+
+// 홈 주소(front.md F11 ②, programs 3절 첫머리)
+test('홈 목록을 받지 못하면 공통 토스트 없이 그 자리에 안내와 다시 시도이고, 누르면 다시 받는다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { status: 500, body: {} } }
+  serve(answers)
+  open('/')
+  expect(await screen.findByText('프로그램을 불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('')
+  answers['/programs'] = { body: notices }
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(await home()).toBeTruthy()
+})
+
+// 맨 위 loader가 /share로 바꿔 쓰는 동안 홈 loader는 403을 받는다. 바꿔 쓰기가 오류보다 먼저다(F11 ② 리뷰).
+test('졸업생이 /로 열면 홈 목록의 403 대신 경험 나누기다', async () => {
+  serve({ '/me': { body: alumni }, '/programs': { status: 403, body: { detail: { code: 'students_only' } } } })
+  const router = open('/')
+  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/share')
+  expect(screen.queryByText('프로그램을 불러오지 못했어요')).toBeNull()
 })

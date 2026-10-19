@@ -1,16 +1,17 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
-import { Home, homeLoader, ProgramGrid } from './Home.tsx'
+import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './Home.tsx'
 import type { Filter } from './list.ts'
 
 // 홈 목록·더보기·빈 화면(front.md F11 ①, programs 3-4절). 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
+  resetHomeView()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -55,8 +56,38 @@ const card = (no: number) => screen.getByRole('link', { name: new RegExp(`프로
 const cards = () => screen.queryAllByRole('link', { name: /프로그램 \d+$/ })
 const more = () => screen.queryByRole('button', { name: '프로그램 더보기' })
 const grid = (list: ProgramItem[], filter: Partial<Filter> = {}) => (
-  <ProgramGrid items={list} filter={{ ...ALL, ...filter }} onClearCats={() => {}} />
+  <ProgramGrid items={list} filter={{ ...ALL, ...filter }} more={false} onMore={() => {}} onClearCats={() => {}} />
 )
+
+// 앱의 주소 표처럼 맨 위 주소(내 정보, F7)가 홈·상세·마이페이지를 감싼다. ready: profile_ready, intl: 유학생
+function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/' } = {}) {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ profile_ready: ready, items: list })))
+  const router = createMemoryRouter(
+    [
+      {
+        id: 'root',
+        path: '/',
+        loader: () => ({ student: { is_intl: intl } }),
+        children: [
+          // shell 4-4절 규칙 3처럼 경로가 같으면(물음 칸 tab만 바뀌면) 다시 받지 않는다.
+          { index: true, loader: homeLoader, shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname, element: <Home /> },
+          { path: 'programs/:id', element: <p>상세 화면</p> },
+          { path: 'me', element: <p>마이페이지</p> },
+        ],
+      },
+    ],
+    { initialEntries: [at] },
+  )
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+// 탭과 카테고리 알약은 이름 뒤에 건수가 붙는다(입력 전에는 붙지 않기도 한다).
+const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}( \\d+)?$`) })
+const pill = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}( \\d+)?$`) })
+const sort = () => screen.getByRole<HTMLSelectElement>('combobox', { name: '정렬' })
+const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent)
+const titles = () => cards().map((c) => c.textContent?.match(/프로그램 \d+/)?.[0])
 
 test('홈 loader가 GET /api/programs를 받아 처음 8개를 보이고, 더보기를 누르면 모두 보인다', async () => {
   const fetch = vi.fn(async (_url: string) => Response.json({ profile_ready: true, items: items(10) }))
@@ -85,21 +116,23 @@ test('검색어가 있으면 처음부터 모두 보이고 더보기가 없다',
 })
 
 // DIFF-281. 바꿨다가 처음 값으로 돌아와도 8개다.
-test.each<[string, Partial<Filter>]>([
-  ['탭을', { tab: 'saved' }],
-  ['카테고리를', { cats: ['job'] }],
-  ['정렬을', { sort: 'new' }],
+test.each<[string, () => Promise<void>]>([
+  ['탭을', async () => {
+    await userEvent.click(tab('관심'))
+    await userEvent.click(tab('전체'))
+  }],
+  ['카테고리를', async () => {
+    await userEvent.click(pill('장학'))
+    await userEvent.click(pill('장학'))
+  }],
+  ['정렬을', async () => {
+    await userEvent.selectOptions(sort(), '최신순')
+    await userEvent.selectOptions(sort(), '마감순')
+  }],
 ])('더보기를 누른 뒤 %s 바꾸면 다시 8개다', async (_, change) => {
-  let setFilter: (f: Filter) => void = () => {}
-  function Wrap() {
-    const [filter, set] = useState(ALL)
-    setFilter = set
-    return grid(items(10), filter)
-  }
-  open(<Wrap />)
-  await userEvent.click(more()!)
-  act(() => setFilter({ ...ALL, ...change }))
-  act(() => setFilter(ALL))
+  openHome(items(10))
+  await userEvent.click(await screen.findByRole('button', { name: '프로그램 더보기' }))
+  await change()
   expect(cards()).toHaveLength(8)
 })
 
@@ -120,7 +153,7 @@ test.each<[string, Partial<Filter>, ProgramItem[], string[]]>([
 test("카테고리 빈 화면의 '전체 보기'는 카테고리를 모두 끄고, 사라진 버튼 대신 첫 카드에 초점을 둔다", async () => {
   function Wrap() {
     const [filter, setFilter] = useState<Filter>({ ...ALL, cats: ['job'] })
-    return <ProgramGrid items={items(2)} filter={filter} onClearCats={() => setFilter({ ...filter, cats: [] })} />
+    return <ProgramGrid items={items(2)} filter={filter} more={false} onMore={() => {}} onClearCats={() => setFilter({ ...filter, cats: [] })} />
   }
   open(<Wrap />)
   await userEvent.click(screen.getByRole('button', { name: '전체 보기' }))
@@ -133,4 +166,138 @@ test('카드를 누르면 그 프로그램의 상세로 간다', async () => {
   await userEvent.click(card(2))
   expect(router.state.location.pathname).toBe('/programs/2')
   expect(screen.getByText('상세 화면')).toBeTruthy()
+})
+
+// 빈 안내는 늘 있는 알림 영역에 들어가 걸러 보기로 0이 되면 화면 읽기가 알린다(F11 남은 것).
+test('빈 안내는 알림 영역에 들어간다', () => {
+  open(grid(items(2), { cats: ['job'] }))
+  expect(screen.getByRole('status').textContent).toBe('선택한 분야에 맞는 프로그램이 없어요전체 보기')
+})
+
+test('목록이 있으면 알림 영역은 비어 있다', () => {
+  open(grid(items(2)))
+  expect(screen.getByRole('status').textContent).toBe('')
+})
+
+test("'전체 보기' 뒤에도 목록이 비면 초점을 빈 안내에 둔다", async () => {
+  function Wrap() {
+    const [filter, setFilter] = useState<Filter>({ ...ALL, tab: 'ok', cats: ['job'] })
+    return (
+      <ProgramGrid items={items(2, { verdict: 'no' })} filter={filter} more={false} onMore={() => {}} onClearCats={() => setFilter({ ...filter, cats: [] })} />
+    )
+  }
+  open(<Wrap />)
+  await userEvent.click(screen.getByRole('button', { name: '전체 보기' }))
+  expect(screen.getByRole('status').textContent).toContain('지금 조건으로 지원 가능한 프로그램이 없어요')
+  expect(document.activeElement).toBe(screen.getByRole('status'))
+})
+
+// 탭·정렬·카테고리 줄(front.md F12, programs 3-3절). 1~3 장학(1은 담음), 4 취업·인턴, 5 취업·인턴 지원 불가. 조회 수는 식별자 순
+const FIVE = items(5).map((p, i): ProgramItem => ({ ...p, category: i < 3 ? 'sch' : 'job', verdict: i === 4 ? 'no' : 'ok', saved: i === 0, views: i }))
+
+test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카테고리를 켜면 탭 건수가, 탭을 고르면 카테고리 건수가 따른다', async () => {
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  expect(tabNames()).toEqual(['전체 5', '지원 가능 4', '관심 1'])
+  expect(tab('전체').getAttribute('aria-selected')).toBe('true')
+  expect(sort().value).toBe('due')
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['마감순', '최신순', '인기순'])
+  // 한국어·문화는 유학생에게만 보인다.
+  expect(screen.queryByRole('button', { name: /^한국어·문화/ })).toBeNull()
+  expect(pill('장학').textContent).toBe('장학 3')
+  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull()
+
+  await userEvent.click(pill('취업·인턴'))
+  expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('true')
+  expect(tabNames()).toEqual(['전체 2', '지원 가능 1', '관심 0'])
+  expect(cards()).toHaveLength(2)
+
+  await userEvent.click(tab('지원 가능'))
+  expect(tab('지원 가능').getAttribute('aria-selected')).toBe('true')
+  expect([pill('장학').textContent, pill('취업·인턴').textContent]).toEqual(['장학 3', '취업·인턴 1'])
+
+  // 초기화는 하나라도 켜면 맨 앞에 생기고, 누르면 모두 끄고 사라진 버튼 대신 첫 알약에 초점을 둔다.
+  await userEvent.click(screen.getByRole('button', { name: '초기화' }))
+  expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')
+  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull()
+  expect(document.activeElement).toBe(pill('장학'))
+})
+
+test('정렬을 바꾸면 그 순서로 보인다', async () => {
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  await userEvent.selectOptions(sort(), '인기순')
+  expect(titles()).toEqual(['프로그램 5', '프로그램 4', '프로그램 3', '프로그램 2', '프로그램 1'])
+})
+
+test('탭은 왼쪽·오른쪽 화살표로 옮겨 고른다', async () => {
+  openHome(FIVE)
+  await userEvent.click(await screen.findByRole('tab', { name: '전체 5' }))
+  await userEvent.keyboard('{ArrowRight}')
+  expect(document.activeElement).toBe(tab('지원 가능'))
+  expect(tab('지원 가능').getAttribute('aria-selected')).toBe('true')
+  await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+  expect(document.activeElement).toBe(tab('관심'))
+  expect(titles()).toEqual(['프로그램 1'])
+})
+
+test('유학생에게는 한국어·문화 알약이 보인다', async () => {
+  openHome(FIVE, { intl: true })
+  expect((await screen.findByRole('button', { name: /^한국어·문화/ })).textContent).toBe('한국어·문화 0')
+})
+
+test('본인정보 입력 전이면 지원 가능 탭 건수를 숨기고, 그 탭에서는 카테고리 건수 대신 목록 자리에 입력 안내를 두며 누르면 /me로 간다', async () => {
+  const router = openHome(FIVE, { ready: false })
+  await screen.findByRole('tablist')
+  expect(tabNames()).toEqual(['전체 5', '지원 가능', '관심 1'])
+  expect(pill('장학').textContent).toBe('장학 3')
+  await userEvent.click(tab('지원 가능'))
+  expect(pill('장학').textContent).toBe('장학')
+  expect(cards()).toHaveLength(0)
+  await userEvent.click(screen.getByRole('link', { name: '본인정보를 입력하면 추천 정보를 받을 수 있어요!' }))
+  expect(router.state.location.pathname).toBe('/me')
+})
+
+test('상세에 다녀오면 탭·카테고리·정렬·더보기를 지킨다(DEC-564)', async () => {
+  const router = openHome(items(12, { saved: true }))
+  await screen.findByRole('tablist')
+  await userEvent.selectOptions(sort(), '인기순')
+  await userEvent.click(tab('관심'))
+  await userEvent.click(pill('장학'))
+  await userEvent.click(more()!)
+  await userEvent.click(card(12))
+  await screen.findByText('상세 화면')
+  await act(() => router.navigate(-1))
+  await screen.findByRole('tablist')
+  expect(sort().value).toBe('popular')
+  expect(tab('관심').getAttribute('aria-selected')).toBe('true')
+  expect(pill('장학').getAttribute('aria-pressed')).toBe('true')
+  expect(cards()).toHaveLength(12)
+})
+
+test('/?tab=saved로 오면 관심 탭을 고르고 카테고리를 비운 뒤 주소에서 뗀다', async () => {
+  const router = openHome(FIVE)
+  await userEvent.click(await screen.findByRole('button', { name: '취업·인턴 2' }))
+  await act(() => router.navigate('/?tab=saved'))
+  // 받은 목록으로 탭만 바꿔 그리고 다시 받지 않는다(shell 4-4절 규칙 3).
+  expect(globalThis.fetch).toHaveBeenCalledOnce()
+  expect(router.state.location.search).toBe('')
+  expect(tab('관심').getAttribute('aria-selected')).toBe('true')
+  expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')
+})
+
+// 마이페이지의 관심 프로그램 칸에서 오는 길(shell 4-7절). 홈이 새로 그려질 때도 주소를 보고 바꾼다.
+test('마이페이지에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 뗀다', async () => {
+  const router = openHome(FIVE, { at: '/me' })
+  await screen.findByText('마이페이지')
+  await act(() => router.navigate('/?tab=saved'))
+  await waitFor(() => expect(router.state.location.search).toBe(''))
+  expect(tab('관심').getAttribute('aria-selected')).toBe('true')
+})
+
+test('clearHomeCats()는 홈 카테고리를 모두 끈다(신분이 바뀌면 F35가 부른다)', async () => {
+  openHome(FIVE)
+  await userEvent.click(await screen.findByRole('button', { name: '장학 3' }))
+  act(() => clearHomeCats())
+  expect(pill('장학').getAttribute('aria-pressed')).toBe('false')
 })

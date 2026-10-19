@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import make_url
 from sqlalchemy.orm import Session
 
-from konnect.api.main import app
 from konnect.core import clock, db
+
+# 앱은 APP_URL이 없으면 켜지지 않는다(S1). 시험 파일이 앱을 불러오기 전에 넣으므로 이 파일은 앱을 위에서 불러오지 않는다.
+os.environ.setdefault("APP_URL", "http://127.0.0.1:5173")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -52,6 +54,8 @@ def conn(engine, monkeypatch):
 
 @pytest.fixture
 def client(conn):
+    from konnect.api.main import app
+
     return TestClient(app)
 
 
