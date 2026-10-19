@@ -336,7 +336,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 
 ## programs 줄
 
-### [ ] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
+### [x] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
 
 `backend/konnect/programs/judge.py`. DB를 읽지 않는 함수다. 공지의 조건(`{"type", "text", "value"}`)과 국적, 내 정보(account 6-5절 칸)를 받아 `pass`·`fail`·`missing`·`unknown`을 정한다.
 
@@ -349,7 +349,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
   - 졸업예정은 `allowed`에 재학만 있어도 충족, 휴학은 미충족이다.
   - `major`의 `majors`에 학과 목록(`core/departments.py`) 밖 이름이 하나라도 있으면 `unknown`.
   - 학년은 account의 `student.grade`를 쓰고 따로 계산하지 않는다.
-- 파일: `konnect/programs/__init__.py`, `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
+- 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
 ### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
@@ -374,6 +374,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
   - 학기가 위 한도를 넘으면 설명이 '{내 값} · {원문 문구} 대상'이다(DIFF-294).
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
 - 먼저 끝나야 할 것: S19
+- 부족 값(예: '0.20 부족')을 셀 때도 학점을 `float`로 바꿔 계산한다(DB 학점은 Decimal, S18 리뷰).
 
 ### [ ] S21. 대신 지원과 입력하면 판정되는 건수 (4-6, 4-7)
 
@@ -438,6 +439,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 개인정보(조회 기록, programs 4-9절)
 - 먼저 끝나야 할 것: S21, S24
+- 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
 
 ### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
@@ -459,6 +461,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: S13, S25
+- 판정에 쓸 내 정보에 보낸 값을 얹은 뒤 `student.grade`를 S10의 함수로 다시 계산한다(judge는 grade를 그대로 믿는다, S18 리뷰).
 
 ### [ ] S28. 건수와 달력 API (6-7, 6-8)
 
