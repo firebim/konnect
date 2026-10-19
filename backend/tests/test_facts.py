@@ -146,6 +146,13 @@ def test_names_are_filtered_to_words_in_the_post():
     assert read(reply, post=post)[1] == {"김나명", "박다명", "최라명", "홍가명", "정가명", "김다명", "오가명"}
 
 
+def test_names_are_checked_on_the_copy_that_masking_reads():
+    # 보이지 않는 글자(U+200B)는 가리기용 사본에서 지워져 '김솔장학'이 된다. 그 사본에서 낱말이 아니면 가려지지 않으므로
+    # 받지 않는다(③ 재리뷰).
+    post = {**POST, "body": f"강사 김솔{chr(0x200B)}장학 안내, 남궁가명{chr(0x200B)}드림행사"}
+    assert read({**FULL, "names": ["김솔", "남궁가명"]}, post=post)[1] == set()
+
+
 def test_roster_post_is_not_made_into_text():
     with pytest.raises(RuntimeError):  # 부르는 쪽이 먼저 거른다. '답 못 읽음'(ValueError)과 섞이지 않게 다른 오류다.
         facts.user_text({**POST, "title": "2026 장학생 선발 결과 발표"}, "본교 장학", False)  # 명단 글(결정 기록)
@@ -613,6 +620,23 @@ def test_cut_post_net_is_false_and_not_sent_again(data, gateway):
     start(data)
 
     assert len(gateway.sent) == 1 and saved(data, "1001")["extract"]["net"] is False
+
+
+@pytest.mark.parametrize("why", ["failed", "no settings"])
+def test_net_mark_is_dropped_when_the_text_changed_but_was_not_sent(data, gateway, monkeypatch, why):
+    notice(data, "1001")
+    start(data)
+    edit(data, "1001", "바뀐 본문")
+    if why == "failed":
+        gateway.replies = [httpx.Response(400)]
+    else:
+        monkeypatch.delenv("LLM_BASE_URL")
+        monkeypatch.delenv("LLM_API_KEY")
+
+    start(data)
+
+    got = saved(data, "1001")
+    assert got["facts"] and "net" not in got["extract"]  # 그물이 보지 않은 글이다(P9가 본문을 적재하지 않는다)
 
 
 def test_net_names_file_not_in_utf8_stops_before_writing(data, gateway):

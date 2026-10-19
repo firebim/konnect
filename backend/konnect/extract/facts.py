@@ -18,8 +18,8 @@ from pathlib import Path
 from konnect.crawler.boards import RULE_CATEGORIES
 from konnect.crawler.files import _roster
 from konnect.crawler.mask import (
-    NAME_END, NAMES_FILE, NOT_NAMES, PLACEHOLDERS, SPOTS, _swap_in, add_ai_names, ai_names, clean_names, mask_post,
-    mask_text, text_ok,
+    NAME_END, NAMES_FILE, NOT_NAMES, PLACEHOLDERS, SPOTS, _plain, _swap_in, add_ai_names, ai_names, clean_names,
+    mask_post, mask_text, text_ok,
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
@@ -95,7 +95,12 @@ def extract(data_dir, boards, posts, deadline, now):
         if not text_ok("\n".join(_fields(saved)), own):
             _unmasked(log, path, saved, post)
             continue
-        todo.append((post, path, saved, own, ai, board, ask, text, cut, hashlib.sha256(text.encode()).hexdigest()))
+        digest, old = hashlib.sha256(text.encode()).hexdigest(), saved.get("extract")
+        # 그물이 보지 않은 글이 됐다. 다시 부르지 못해도(실패, 설정 없음, 시간 남김) P9가 본문을 적재하지 않게 표시를 뗀다.
+        if isinstance(old, dict) and "net" in old and old.get("hash") != digest:
+            saved = {**saved, "extract": {k: v for k, v in old.items() if k != "net"}}
+            _write(path, saved)
+        todo.append((post, path, saved, own, ai, board, ask, text, cut, digest))
     if not (os.environ.get("LLM_API_KEY", "").strip() or os.environ.get("LLM_BASE_URL", "").strip()):
         log["note"] = "LLM_API_KEY·LLM_BASE_URL이 없어 AI 추출을 건너뛰었다"
         return log
@@ -313,7 +318,8 @@ def read_reply(text, ask_category, post, board):
     names = take("names", lambda v: v if isinstance(v, list) else _BAD, None)
     result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None),
               "net": names is not None}
-    words, frame = "\n".join(_fields(post)), f"{FRAME} {board}"
+    # 가리기와 같은 가리기용 사본에서 본다. 원문에서 보면 보이지 않는 글자(U+200B) 너머 한글을 낱말 끝으로 잘못 본다.
+    words, frame = _plain("\n".join(_fields(post)))[0], f"{FRAME} {board}"
     names = {
         n for n in names or ()
         if isinstance(n, str) and NAME.fullmatch(n) and n not in NOT_NAMES and n not in PLACEHOLDERS
