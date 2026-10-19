@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { addRecent, changeRecent, clearRecentSearches, getRecent, loadRecent, restoreRecent, storeRecent } from './recent.ts'
+import { addRecent, changeRecent, clearRecentSearches, getRecent, loadRecent, restoreRecent, storeRecent, subscribeRecent } from './recent.ts'
 
 // 최근 검색어 저장 규칙(front.md F23 ②, programs 3-2절)
 afterEach(() => {
@@ -84,4 +84,21 @@ test('clearRecentSearches()는 메모리에 든 값도 버린다', () => {
   vi.stubGlobal('localStorage', undefined)
   clearRecentSearches()
   expect(getRecent(7)).toEqual(START)
+})
+
+test('다른 탭이 최근 검색어를 바꾸거나 지우면 그 기기에서 새로 읽고 화면에 알린다', () => {
+  changeRecent(7, (r) => addRecent(r, '해외'))
+  const seen = vi.fn()
+  const off = subscribeRecent(seen)
+  // 다른 탭이 적거나 지운 것처럼 기기의 값만 바꾸고 storage 이벤트를 보낸다.
+  storeRecent(7, ON)
+  window.dispatchEvent(new StorageEvent('storage', { key: 'konnect:other' }))
+  expect(getRecent(7).items).toEqual(['해외'])
+  window.dispatchEvent(new StorageEvent('storage', { key: 'konnect:recent:7' }))
+  expect(getRecent(7)).toEqual(ON)
+  localStorage.clear()
+  window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  expect(getRecent(7)).toEqual(START)
+  expect(seen).toHaveBeenCalledTimes(2)
+  off()
 })

@@ -61,6 +61,13 @@ export function changeRecent(id: number | undefined, f: (r: Recent) => Recent) {
   listeners.forEach((l) => l())
 }
 
+// 다른 탭이 최근 검색어를 바꾸거나 지우면(key가 null이면 통째로 비움) 메모리를 버리고 그 기기에서 새로 읽는다.
+window.addEventListener('storage', (e) => {
+  if (e.key !== null && !e.key.startsWith(PREFIX)) return
+  mine = undefined
+  listeners.forEach((l) => l())
+})
+
 // 그 기기의 최근 검색어를 사람마다 모두 지운다. 졸업생으로 앱을 열 때(App의 맨 위 loader)와 탈퇴한 뒤(F39) 부른다(DIFF-268).
 export function clearRecentSearches() {
   mine = undefined
