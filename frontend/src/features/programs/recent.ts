@@ -38,8 +38,32 @@ export function restoreRecent(r: Recent, i: number, q: string): Recent {
   return { ...r, items: items.slice(0, MAX) }
 }
 
+// 앱이 열려 있는 동안의 최근 검색어. 홈이 사라진 뒤에도(토스트의 되돌리기) 고칠 수 있게 메모리에 두고, 바꿀 때만
+// 그 기기에 적는다. 사람 번호가 바뀌면 그 사람 칸을 새로 읽는다.
+let mine: { id: number | undefined; r: Recent } | undefined
+const listeners = new Set<() => void>()
+export const subscribeRecent = (f: () => void) => {
+  listeners.add(f)
+  return () => listeners.delete(f)
+}
+
+export function getRecent(id: number | undefined): Recent {
+  if (!mine || mine.id !== id) mine = { id, r: loadRecent(id) }
+  return mine.r
+}
+
+export function changeRecent(id: number | undefined, f: (r: Recent) => Recent) {
+  const before = getRecent(id)
+  const r = f(before)
+  if (r === before) return
+  mine = { id, r }
+  storeRecent(id, r)
+  listeners.forEach((l) => l())
+}
+
 // 그 기기의 최근 검색어를 사람마다 모두 지운다. 졸업생으로 앱을 열 때(App의 맨 위 loader)와 탈퇴한 뒤(F39) 부른다(DIFF-268).
 export function clearRecentSearches() {
+  mine = undefined
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k)
   } catch {

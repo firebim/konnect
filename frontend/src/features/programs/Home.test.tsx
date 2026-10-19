@@ -7,6 +7,7 @@ import type { ProgramItem } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './Home.tsx'
 import type { Filter } from './list.ts'
+import { clearRecentSearches } from './recent.ts'
 
 // 홈 목록·더보기·빈 화면(front.md F11 ①, programs 3-4절). 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
@@ -17,7 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  localStorage.clear()
+  clearRecentSearches()
 })
 
 // 식별자 1부터 n개. 마감이 하루씩 늦어 마감순이면 식별자 순서다.
@@ -416,7 +417,10 @@ test('Enter(한글 조합 중의 Enter는 빼고)를 누르면 저장하고 키�
   await screen.findByRole('tablist')
   await userEvent.type(search(), ' 프로그램 2 ')
   fireEvent.keyDown(search(), { key: 'Enter', isComposing: true })
-  expect(stored()).toEqual({ auto: true, items: [] })
+  // Safari는 조합을 확정하는 Enter를 조합이 끝난 뒤 keyCode 229로 보낸다.
+  fireEvent.keyDown(search(), { key: 'Enter', keyCode: 229 })
+  // 홈이 뜨기만 해서는 기기에 적지 않는다.
+  expect(localStorage.getItem(KEY)).toBeNull()
   await userEvent.keyboard('{Enter}')
   expect(stored().items).toEqual(['프로그램 2'])
   expect(document.activeElement).not.toBe(search())
@@ -462,6 +466,23 @@ test("줄을 지우면 토스트와 '되돌리기'이고, 되돌리면 같은 �
   await userEvent.click(button('되돌리기'))
   expect(words()).toEqual(['가', '나', '다'])
   expect(stored().items).toEqual(['가', '나', '다'])
+})
+
+test("줄을 지우고 다른 화면으로 가도 '되돌리기'로 되살린다", async () => {
+  localStorage.setItem(KEY, JSON.stringify({ auto: true, items: ['가', '나'] }))
+  const router = openHome(FIVE)
+  render(<Toaster />)
+  await screen.findByRole('tablist')
+  await userEvent.click(search())
+  await userEvent.click(button('가 삭제'))
+  await userEvent.click(card(1))
+  await screen.findByText('상세 화면')
+  await userEvent.click(button('되돌리기'))
+  expect(stored().items).toEqual(['가', '나'])
+  await act(() => router.navigate(-1))
+  await screen.findByRole('tablist')
+  await userEvent.click(search())
+  expect(words()).toEqual(['가', '나'])
 })
 
 test('자동저장을 끄면 토스트와 꺼짐 안내이고 저장하지 않으며, 켜면 다시 저장한다', async () => {

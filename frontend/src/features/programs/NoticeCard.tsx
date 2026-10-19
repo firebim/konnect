@@ -15,7 +15,7 @@ const EYE = <svg {...svg} fill="none" stroke="currentColor" strokeWidth="2" stro
 
 // 홈 목록의 프로그램 카드 하나(programs 3-4절). 누르면 상세로 가는 링크다. 별을 누르는 동작은 F17이 단다.
 // showSaved: 관심 탭이면 조회 수 옆에 담은 인원도 보인다(PLAN-313). onOpen: 카드를 열 때(가운데 클릭으로 새 탭에 열 때도).
-// shortcut: 휴대폰에서 길게 눌러 새 탭으로 여는 길은 알 수 없어 onOpen을 부르지 않는다.
+// shortcut: 오른쪽 클릭 메뉴나 휴대폰에서 길게 눌러 새 탭으로 여는 길은 알 수 없어 onOpen을 부르지 않는다.
 export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; showSaved: boolean; onOpen?: () => void }) {
   const statusId = useId()
   return (

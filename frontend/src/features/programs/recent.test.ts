@@ -1,9 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { addRecent, clearRecentSearches, loadRecent, restoreRecent, storeRecent } from './recent.ts'
+import { addRecent, changeRecent, clearRecentSearches, getRecent, loadRecent, restoreRecent, storeRecent } from './recent.ts'
 
 // 최근 검색어 저장 규칙(front.md F23 ②, programs 3-2절)
 afterEach(() => {
   vi.unstubAllGlobals()
+  clearRecentSearches()
   localStorage.clear()
 })
 
@@ -61,4 +62,26 @@ test('clearRecentSearches()는 그 기기의 최근 검색어를 사람마다 �
   localStorage.setItem('konnect:other', '1')
   clearRecentSearches()
   expect(Object.keys(localStorage)).toEqual(['konnect:other'])
+})
+
+test('앱이 열려 있는 동안 메모리에 두고 바꿀 때만 그 기기에 적으며, 사람 번호가 바뀌면 그 사람 칸을 새로 읽는다', () => {
+  storeRecent(8, ON)
+  expect(getRecent(7)).toEqual(START)
+  expect(localStorage.getItem('konnect:recent:7')).toBeNull()
+  changeRecent(7, (r) => addRecent(r, '해외'))
+  expect(loadRecent(7).items).toEqual(['해외'])
+  expect(getRecent(8)).toEqual(ON)
+})
+
+test('localStorage가 막혀도 앱이 열려 있는 동안은 바꾼 값이 남는다', () => {
+  vi.stubGlobal('localStorage', undefined)
+  changeRecent(7, (r) => addRecent(r, '해외'))
+  expect(getRecent(7).items).toEqual(['해외'])
+})
+
+test('clearRecentSearches()는 메모리에 든 값도 버린다', () => {
+  changeRecent(7, (r) => addRecent(r, '해외'))
+  vi.stubGlobal('localStorage', undefined)
+  clearRecentSearches()
+  expect(getRecent(7)).toEqual(START)
 })
