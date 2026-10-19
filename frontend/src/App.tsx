@@ -16,7 +16,7 @@ import { onUnauthorized } from './api/errors.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { fetchMe, joinLoader } from './features/account/me.ts'
-import { Detail, detailLoader } from './features/programs/Detail.tsx'
+import { Detail, detailLoader, LOAD_FAIL } from './features/programs/Detail.tsx'
 import { Home, homeLoader } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
@@ -98,7 +98,7 @@ export const routes: RouteObject[] = [
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
         Component: Home,
-        ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
+        ErrorBoundary: () => <ScreenError text={LOAD_FAIL} />,
       },
       { path: 'login', element: blank('로그인') },
       { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
@@ -107,7 +107,7 @@ export const routes: RouteObject[] = [
         loader: guard(detailLoader),
         shouldRevalidate: shouldReload,
         Component: Detail,
-        ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
+        ErrorBoundary: () => <ScreenError text={LOAD_FAIL} />,
       },
       { path: 'calendar', element: blank('달력') },
       { path: 'me', element: blank('마이페이지') },

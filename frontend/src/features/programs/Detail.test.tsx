@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
@@ -105,16 +105,30 @@ test('404 program_not_found면 찾을 수 없는 화면이다', async () => {
   expect(await screen.findByRole('heading', { name: '찾을 수 없는 화면이에요' })).toBeTruthy()
 })
 
-test('받은 식별자가 주소와 다르면(대표가 아닌 공지) 주소를 대표의 식별자로 바꿔 쓴다', async () => {
+// 대표가 아닌 주소의 기록 하나만 바꿔 써서 뒤로 가면 들어오기 전 화면(/me)이다(shell 4-3절).
+test.each([
+  ['앱을 열 때', true],
+  ['앱 안에서 옮겨 올 때', false],
+])('받은 식별자가 주소와 다르면(대표가 아닌 공지) 그 주소만 대표의 식별자로 바꿔 쓴다(%s)', async (_, first) => {
   serve({
     '/me': { body: student },
     '/programs/41231': { body: program },
     '/programs/41230': { body: program },
   })
-  const router = open('/programs/41231')
+  const router = createMemoryRouter(routes, {
+    initialEntries: first ? ['/me', '/programs/41231'] : ['/me'],
+    initialIndex: first ? 1 : 0,
+  })
+  render(<App router={router} />)
+  if (!first) {
+    await screen.findByRole('heading', { name: '마이페이지' })
+    await act(() => router.navigate('/programs/41231'))
+  }
   await title()
-  expect(router.state.location.pathname).toBe('/programs/41230')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/programs/41230'))
   expect(router.state.historyAction).toBe('REPLACE')
+  await act(() => router.navigate(-1))
+  expect(await screen.findByRole('heading', { name: '마이페이지' })).toBeTruthy()
 })
 
 test.each(['abc', '12a', '..%2Fme'])('주소의 식별자가 숫자가 아니면(%s) 부르지 않고 찾을 수 없는 화면이다', async (id) => {
