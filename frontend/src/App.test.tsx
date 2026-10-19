@@ -65,7 +65,7 @@ test('로그인한 재학생이 /를 열면 홈이다', async () => {
 test('온보딩 전이면 /로 열어도 온보딩이고, 가입 중인지 묻지 않는다', async () => {
   const calls = serve({ '/me': { body: { ...student, onboarded: false } } })
   const router = open('/')
-  expect(await heading('온보딩')).toBeTruthy()
+  expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/join')
   expect(calls).not.toContain('/signup')
 })
@@ -73,8 +73,8 @@ test('온보딩 전이면 /로 열어도 온보딩이고, 가입 중인지 묻�
 test('온보딩에서 새로고침해도 온보딩이다', async () => {
   const calls = serve({ '/me': { body: { ...student, onboarded: false } } })
   open('/join')
-  expect(await heading('온보딩')).toBeTruthy()
-  expect(calls).toEqual(['/me'])
+  expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
+  expect(calls).toEqual(['/me', '/programs/gain'])
 })
 
 test('가입 중에 약관 동의에서 새로고침하면 약관 동의다', async () => {
@@ -299,7 +299,7 @@ test('약관 동의 뒤 다시 받기로 /join을 바꿔 쓰면 온보딩이다'
   await heading('약관 동의')
   answers['/me'] = { body: { ...student, onboarded: false } }
   await act(() => refreshWith(() => router.navigate('/join', { replace: true })))
-  expect(await heading('온보딩')).toBeTruthy()
+  expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
 })
 
 test('처음 데이터가 404면 찾을 수 없는 화면이다', async () => {
@@ -334,7 +334,7 @@ test('약관 동의 뒤 다시 받기로 한 칸 돌아가도 온보딩이다', 
   await heading('약관 동의')
   answers['/me'] = { body: { ...student, onboarded: false } }
   await act(() => refreshWith(() => router.navigate(-1)))
-  expect(await heading('온보딩')).toBeTruthy()
+  expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/join')
 })
 
@@ -370,7 +370,7 @@ test('약관 동의 뒤 한 칸 돌아갈 때 0.3초가 넘으면 온보딩까�
   await act(() => sleep(750))
   expect(screen.getByText('불러오는 중이에요')).toBeTruthy()
   expect(screen.queryByRole('heading', { name: '약관 동의' })).toBeNull()
-  expect(await heading('온보딩')).toBeTruthy()
+  expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
 })
 
 // 홈 주소(front.md F11 ②, programs 3절 첫머리)
