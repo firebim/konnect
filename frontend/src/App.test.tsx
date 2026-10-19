@@ -197,7 +197,7 @@ test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {
   expect(router.state.location.pathname).toBe('/konnect/share')
 })
 
-// 처음 데이터를 받는 주소(front.md F7 ②). 아직 loader가 있는 화면이 없어 시험용 주소 /t를 주소 표에 더한다.
+// 처음 데이터를 받는 주소(front.md F7 ②). 받기를 시험이 늦추거나 실패시키도록 시험용 주소 /t를 주소 표에 더한다.
 // loader는 부를 때마다 load()를 부르고 그 값을 제목에 보인다.
 function openWithScreen(path: string, load: () => Promise<string>, basename?: string) {
   const root = routes[0] as NonIndexRouteObject
@@ -378,4 +378,13 @@ test('홈 목록을 받지 못하면 공통 토스트 없이 그 자리에 안�
   answers['/programs'] = { body: notices }
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(await home()).toBeTruthy()
+})
+
+// 맨 위 loader가 /share로 바꿔 쓰는 동안 홈 loader는 403을 받는다. 바꿔 쓰기가 오류보다 먼저다(F11 ② 리뷰).
+test('졸업생이 /로 열면 홈 목록의 403 대신 경험 나누기다', async () => {
+  serve({ '/me': { body: alumni }, '/programs': { status: 403, body: { detail: { code: 'students_only' } } } })
+  const router = open('/')
+  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/share')
+  expect(screen.queryByText('프로그램을 불러오지 못했어요')).toBeNull()
 })
