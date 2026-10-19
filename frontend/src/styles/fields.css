@@ -27,3 +27,14 @@ select.input{appearance:none;cursor:pointer}
 @media (prefers-color-scheme: dark){.field-err{color:var(--urgent)}}
 /* 비어 있는 알림 칸은 줄 사이 간격(gap)을 만들지 않게 흐름에서 뺀다. 읽기 순서에는 남는다 */
 .field-err:empty{position:absolute}
+/* 졸업생 칸(account 3-6절). 시안 konnect_ui.html:167, 181-193, 232을 옮겼다. 고르기 전의 '선택'은 흐리게 */
+.input.unpicked{color:var(--muted);font-weight:500}
+.career{display:flex;flex-direction:column;gap:16px}
+.ob-sub{display:flex;align-items:center;justify-content:space-between;margin:8px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
+.ob-sub h3{margin:0;font:inherit}
+.ob-sub .text-btn{padding:0;font-size:14px}
+.add-prev{align-self:flex-start;padding:0}
+/* [선택] 동의를 하지 않아 받지 않는 자리의 안내와 '동의하기'(DIFF-231) */
+.opt-off{margin:0;padding:14px 16px;border-radius:12px;background:var(--fill);font-size:13px;line-height:1.6;color:var(--sub);word-break:keep-all}
+.opt-off p{margin:0}
+.opt-off .text-btn{padding:4px 0 0;color:var(--accent);font-weight:700}

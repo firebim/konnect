@@ -64,6 +64,11 @@ export type Me = {
 export type AcademicStatus = '재학' | '휴학' | '졸업예정'
 export type GradPlan = { year: number; term: 2 | 8 }
 
+// account 4-6절 alumni.career. 업종·직무·연차는 '재직 중'·'창업 또는 프리랜서'일 때만, 연차·prev는 alumni_share 동의 때만 있다.
+export type CareerStatus = '재직 중' | '창업 또는 프리랜서' | '취업 준비 중' | '대학원 진학' | '기타'
+export type CareerPart = { industry: string | null; industry_etc: string | null; jobs: string[]; job_etc: string | null }
+export type Career = CareerPart & { status: CareerStatus | null; years: string | null; prev: CareerPart | null }
+
 // account 6-4절 GET /api/signup(가입 중)
 export type Signup = {
   sent_to: string
