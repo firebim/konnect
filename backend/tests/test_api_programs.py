@@ -107,6 +107,8 @@ def test_rep_changed(conn, client, me, make, fake_clock):
     check(client, old, 1)
     conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))
     fake_clock.now += timedelta(days=1)
+    # 대표가 아닌 식별자로 불러도 지금의 대표로 본다
+    assert save(client, old).json() == {"saved": True, "notify": True, "saved_count": 1}
     assert save(client, rep, notify=False).json() == {"saved": True, "notify": False, "saved_count": 1}
     assert saved(conn, me) == [(old, False, AT)]  # 줄이 늘지 않고 담은 날도 그대로다
     assert check(client, rep, 1).json() == {"done": True}  # 409가 아니다
@@ -122,6 +124,20 @@ def test_students_only(conn, client, login, make):
     login(add_user(conn, email="s26apitest03@gmail.com", role="alumni"))
     for response in (save(client, pid), unsave(client, pid), check(client, pid, 1)):
         error(response, 403, "students_only")
+
+
+def test_user_gone(conn, client, login, make):
+    # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정되면 users 줄이 없다
+    login(-1)
+    error(save(client, make()), 401, "not_logged_in")
+
+
+def test_response_shapes_in_openapi():
+    # types.ts를 /openapi.json에서 만든다(base 6-3절)
+    paths = app.openapi()["paths"]
+    for path, method in [("save", "put"), ("save", "delete"), ("tasks/{no}", "put")]:
+        response = paths[f"/api/programs/{{program_id}}/{path}"][method]["responses"]["200"]
+        assert "$ref" in response["content"]["application/json"]["schema"]
 
 
 def test_program_not_found(conn, client, me, make):

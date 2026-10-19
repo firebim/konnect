@@ -22,9 +22,15 @@ class Save(BaseModel):
     notify: bool
 
 
-class Done(BaseModel):
+class Done(BaseModel):  # 요청과 응답이 같은 모양이다(6-5절)
     model_config = ConfigDict(strict=True, extra="forbid")
     done: bool
+
+
+class Saved(BaseModel):
+    saved: bool
+    notify: bool | None
+    saved_count: int
 
 
 def _student_program(conn, user_id, program_id):
@@ -33,7 +39,9 @@ def _student_program(conn, user_id, program_id):
     users 줄을 FOR SHARE로 읽는다. 졸업생으로 바꾸는 거래(forget_student_plans)와 겹쳐 졸업생 계정에
     담기·체크가 남지 않게 하려는 것이다(S22 리뷰). 그 거래는 역할을 바꾸는 UPDATE를 먼저 한다.
     """
-    me = conn.execute(select(users.c.role, users.c.is_intl).where(users.c.id == user_id).with_for_update(read=True)).one()
+    me = conn.execute(select(users.c.role, users.c.is_intl).where(users.c.id == user_id).with_for_update(read=True)).first()
+    if me is None:  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
     if me.role != "student":
         raise api_error(403, "students_only")
     found = query.read(conn, me.is_intl, [program_id])
@@ -43,21 +51,21 @@ def _student_program(conn, user_id, program_id):
 
 
 @router.put("/programs/{program_id}/save")
-def save(program_id: ProgramId, body: Save, user_id: LoggedIn, conn: Conn):
+def save(program_id: ProgramId, body: Save, user_id: LoggedIn, conn: Conn) -> Saved:
     rep = _student_program(conn, user_id, program_id)["id"]
     query.save(conn, user_id, rep, body.notify)
-    return {"saved": True, "notify": body.notify, "saved_count": query.saved_count(conn, rep)}
+    return Saved(saved=True, notify=body.notify, saved_count=query.saved_count(conn, rep))
 
 
 @router.delete("/programs/{program_id}/save")
-def unsave(program_id: ProgramId, user_id: LoggedIn, conn: Conn):
+def unsave(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Saved:
     rep = _student_program(conn, user_id, program_id)["id"]
     query.unsave(conn, user_id, rep)
-    return {"saved": False, "notify": None, "saved_count": query.saved_count(conn, rep)}
+    return Saved(saved=False, notify=None, saved_count=query.saved_count(conn, rep))
 
 
 @router.put("/programs/{program_id}/tasks/{no}")
-def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, conn: Conn):
+def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, conn: Conn) -> Done:
     program = _student_program(conn, user_id, program_id)
     if not query.is_saved(conn, user_id, program["id"]):
         raise api_error(409, "not_saved")
@@ -69,4 +77,4 @@ def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, co
         query.check_task(conn, user_id, program["id"], no, text)
     else:
         query.uncheck_task(conn, user_id, program["id"], no)
-    return {"done": body.done}
+    return body
