@@ -19,6 +19,7 @@
 konnect/
 ├─ frontend/                 ← React + TypeScript (Vite)
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
+├─ ocr/                      ← 포스터 글자 읽기(PaddleOCR). 따로 만든 Python 3.13 환경이고 크롤러가 하위 프로세스로 부른다
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
 ├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
@@ -52,7 +53,8 @@ frontend/
    ├─ App.test.tsx          ← 시험은 시험할 파일 옆에 <이름>.test.ts(x)로 둔다 (Vitest, Testing Library)
    ├─ api/
    │  ├─ types.ts           ← 주고받는 데이터의 형태. 백엔드가 생기면 자동 생성으로 전환
-   │  └─ client.ts          ← 서버 호출 모음
+   │  ├─ client.ts          ← 서버 호출 모음
+   │  └─ errors.ts          ← API 오류의 공통 토스트(toastApiError, SAVE_FAILED)와 401 때 부를 함수(onUnauthorized)
    ├─ mocks/                ← 가짜 응답 데이터. 파일 이름과 내용은 그 API를 주는 모듈 명세의 6-1절
    │  ├─ index.ts           ← VITE_USE_MOCKS=true일 때 client.ts가 부른다
    │  ├─ profile.json, profile-alumni.json, signup.json, departments.json            ← account
@@ -62,8 +64,11 @@ frontend/
    │  └─ account/, programs/, community/, notify/, shell/
    ├─ components/           ← 여러 모듈이 같이 쓰는 부품 (창, Toast, Loading 등)
    ├─ lib/
-   │  └─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
+   │  ├─ date.ts            ← 날짜를 '3월 9일(월)' 형식으로 바꾸는 함수
+   │  └─ category.ts        ← 카테고리 키와 이름(CATEGORIES)
    └─ styles/               ← 시안에서 옮긴 CSS
+      ├─ tokens.css         ← 시안의 색 변수(밝은·어두운 화면)
+      └─ base.css           ← 앱 바탕, 움직임 줄이기, 공통 부품 모양
 ```
 
 ### 화면과 기능 대응
@@ -110,7 +115,8 @@ backend/
 │  │  └─ departments.py     ← 학과 목록(account 6-11절). account·programs·collect가 같이 쓴다
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
-│  │  └─ routers/           ← notices.py, reviews.py, alumni.py, auth.py
+│  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
+│  │  └─ routers/           ← health.py, notices.py, reviews.py, alumni.py, auth.py
 │  ├─ crawler/
 │  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
@@ -120,6 +126,7 @@ backend/
 │  │  ├─ boards.yaml        ← 수집할 게시판 목록 (코드가 아니라 데이터)
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
 │  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
+│  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
 │  └─ programs/             ← 프로그램 규칙(programs 명세 9절)
 │     └─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
@@ -134,6 +141,19 @@ backend/
 - 게시판 목록은 `boards.yaml`로 뺀다. 게시판을 추가하거나 끌 때 코드를 고치지 않고 이 파일만 바꾼다. 허가가 나서 경력개발지원단을 추가할 때도 여기에 한 줄을 넣는다.
 - `migrations/`는 테이블 구조 변경 기록이다. 노트북 DB와 서버 DB를 똑같이 맞추는 데 쓴다.
 - Windows 서버에서는 한글 깨짐을 막기 위해 환경변수 `PYTHONUTF8=1`을 설정한다.
+
+## ocr/ (포스터 글자 읽기)
+
+```
+ocr/
+├─ .python-version   ← 3.13. paddlepaddle이 3.14를 지원하지 않아 이 폴더만 예외다(2026-10-16-local-ocr-paddleocr.md)
+├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow. backend와 따로 uv로 관리한다
+├─ uv.lock
+└─ read.py           ← 남은 초를 인자로, 이미지 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
+```
+
+- 크롤러(`run --step process`)가 `ocr/.venv`의 python으로 `read.py`를 부른다. 글자를 가리고 저장하는 일은 크롤러가 한다(작업 목록 collect-process.md P8).
+- 설치: 가공을 돌리는 PC에서만 `ocr` 폴더에서 `uv sync`(약 0.7GB, 모델은 처음 읽을 때 받는다). `setup.ps1`과 CI는 설치하지 않고, 없으면 가공이 포스터 읽기를 건너뛴다.
 
 ## deploy/ (교수님 서버용)
 

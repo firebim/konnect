@@ -150,7 +150,7 @@ class LLM:
             "web_search": False,  # 가린 글이라도 검색으로 밖에 보내지 않는다.
             "thinking_enabled": self.thinking,
         }
-        parts, model, seen, other, failure = [], self.model, None, None, None
+        parts, seen, other, failure = [], None, None, None
         try:
             with self.client.stream("POST", self.url, json=body) as r:
                 if not r.is_success:
@@ -169,6 +169,9 @@ class LLM:
                         text = self._hide("".join(parts))  # 게이트웨이가 인증 오류를 답 글자로 보내도 키가 남지 않게
                         if not text.strip():
                             raise LLMError("빈 답")
+                        # 고정 이름과 모양을 맞추고 생각 모드 표시를 붙이며, 키를 지워 자른다(결과와 실행 기록에 남는다).
+                        # 값이 이벤트마다 번갈아 와도 가리기가 한 번만 돌게 여기서 마지막 값만 다듬는다.
+                        model = f"llm-x {self._clean(seen)}" + ("+thinking" if self.thinking else "") if seen else self.model
                         return Reply(text, model, prompt)
                     event = _json(data)
                     # 읽지 못한 줄과 오류 이벤트의 나머지 칸은 모델 답(공지 글)일 수 있어 오류 문장에 넣지 않는다.
@@ -180,12 +183,9 @@ class LLM:
                         if not isinstance(event.get("text"), str):
                             raise LLMError("token에 text가 없음")
                         parts.append(event["text"])
-                    # 응답의 칸 이름은 모른다(10/16 공식 예시에 응답 모양이 없다). model 칸이 오면 그것을 쓰되,
-                    # 고정 이름과 모양을 맞추고 생각 모드 표시를 붙이며, 키를 지워 자른다(결과와 실행 기록에 남는다).
-                    # 이벤트마다 같은 값이 오면 다시 다듬지 않는다(가리기가 이벤트 수만큼 돈다).
-                    if isinstance(event.get("model"), str) and event["model"] and event["model"] != seen:
+                    # 응답의 칸 이름은 모른다(10/16 공식 예시에 응답 모양이 없다). model 칸이 오면 마지막 값을 쓴다.
+                    if isinstance(event.get("model"), str) and event["model"]:
                         seen = event["model"]
-                        model = f"llm-x {self._clean(seen)}" + ("+thinking" if self.thinking else "")
         except RETRY_ERRORS as e:
             # 검증을 끄지 않고 이 실행을 멈춘다.
             failure = self._stop("TLS 인증서 검증 실패") if _tls_failed(e) else _Again(f"연결 오류: {self._clean(_why(e))}")
