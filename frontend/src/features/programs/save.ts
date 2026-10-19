@@ -1,4 +1,4 @@
-import { createContext, useState } from 'react'
+import { createContext, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
@@ -16,21 +16,35 @@ export const StarContext = createContext<(p: ProgramItem, el: HTMLElement) => vo
 // 다시 받아도 얹은 값이 이기므로, 저장이 끝나기 전에 다시 받은 옛 값이 별을 되돌리지 않는다.
 export function useSaves() {
   const [saves, setSaves] = useState<Record<number, Saved>>({})
+  // 프로그램마다 보낸 요청: 앞 요청(last), 누른 횟수(n), 서버에 있다고 아는 마지막 값(ok)
+  const sent = useRef<Record<number, { last: Promise<unknown>; n: number; ok: Saved }>>({})
   const me = useRouteLoaderData('root') as Me | null | undefined
   const refresh = useRefreshScreen()
   const merge = <T extends { id: number }>(p: T): T => (saves[p.id] ? { ...p, ...saves[p.id] } : p)
 
-  // notify가 null이면 해제(DELETE), 아니면 담기나 알림 값 바꾸기(PUT)다. 실패하면 누르기 전으로 되돌린다(DIFF-287).
+  // notify가 null이면 해제(DELETE), 아니면 담기나 알림 값 바꾸기(PUT)다. 같은 프로그램의 요청은 누른 차례대로 하나씩 보내
+  // 서버가 순서를 바꾸지 않게 하고, 마지막으로 누른 것의 결과만 화면에 쓴다. 성공하면 응답 값(담은 인원 포함)을 쓰고,
+  // 실패하면 서버에 있다고 아는 마지막 값으로 되돌린다(DIFF-287).
   const save = (p: ProgramItem, notify: boolean | null) => {
     const set = (s: Saved) => setSaves((m) => ({ ...m, [p.id]: s }))
+    // 처음 누를 때는 얹은 값이 없으니 p가 받은 데이터 그대로다.
+    const q = (sent.current[p.id] ??= { last: Promise.resolve(), n: 0, ok: { saved: p.saved, notify: p.notify, saved_count: p.saved_count } })
+    const n = ++q.n
     const saved = notify !== null
     set({ saved, notify, saved_count: p.saved_count + (saved === p.saved ? 0 : saved ? 1 : -1) })
-    const req = saved ? api('PUT', `/programs/${p.id}/save`, { body: { notify } }) : api('DELETE', `/programs/${p.id}/save`)
-    req.catch((err) => {
-      set({ saved: p.saved, notify: p.notify, saved_count: p.saved_count })
-      // 졸업생 전용 막힘은 토스트 없이 무시한다(programs 6-1절).
-      if (!(err instanceof ApiError && err.code === 'students_only')) toastApiError(err, SAVE_FAILED)
-    })
+    const send = () => (saved ? api<Saved>('PUT', `/programs/${p.id}/save`, { body: { notify } }) : api<Saved>('DELETE', `/programs/${p.id}/save`))
+    q.last = q.last.then(send, send).then(
+      (s) => {
+        q.ok = s
+        if (q.n === n) set(s)
+      },
+      (err) => {
+        if (q.n !== n) return
+        set(q.ok)
+        // 졸업생 전용 막힘은 토스트 없이 무시한다(programs 6-1절).
+        if (!(err instanceof ApiError && err.code === 'students_only')) toastApiError(err, SAVE_FAILED)
+      },
+    )
   }
 
   // '켜기'(DIFF-114, DIFF-115): 마이페이지 마감 알림 스위치를 켠다. 휴대폰 알림 허락 묻기(notify의 askPush('deadline'))는
@@ -46,12 +60,15 @@ export function useSaves() {
 
   // 별(목록·맞춤 추천·대신 지원 카드). 별로 담으면 늘 알림 켜짐이다(DIFF-112).
   const star = (p: ProgramItem, el: HTMLElement) => {
-    // 관심 탭에서 해제하거나 맞춤 추천에서 담으면 그 카드가 없어지므로, 초점을 그 자리에 오는 별로 옮긴다.
-    const i = [...document.querySelectorAll('.pc-star')].indexOf(el)
+    // 관심 탭에서 해제하거나 맞춤 추천에서 담으면 그 카드가 없어진다. 초점은 목록이면 그 자리에 오는 별(별이 없으면 빈 안내)로,
+    // 맞춤 추천이면 첫 장부터 다시 보이므로(DIFF-279) 첫 장의 별로 옮긴다.
+    const box = el.closest('#home-list, .rec')
+    const i = box ? [...box.querySelectorAll('.pc-star')].indexOf(el) : -1
     flushSync(() => save(p, p.saved ? null : true))
-    if (!el.isConnected) {
-      const stars = document.querySelectorAll<HTMLElement>('.pc-star')
-      ;(stars[i] ?? stars[stars.length - 1])?.focus()
+    if (box && !el.isConnected) {
+      const stars = box.querySelectorAll<HTMLElement>('.pc-star')
+      const to = box.matches('.rec') ? stars[0] : (stars[i] ?? stars[stars.length - 1] ?? box.querySelector<HTMLElement>('.list-empty'))
+      to?.focus()
     }
     // 되돌리기는 해제 전의 알림 값으로 다시 담는다(PLAN-877).
     if (p.saved)
