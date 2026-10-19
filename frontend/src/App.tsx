@@ -77,11 +77,18 @@ const blank = (name: string) => (
 )
 
 function Join() {
-  // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader). 온보딩이면 맨 위 주소가 받은 내 정보가 있다.
-  const signup = useLoaderData()
-  const me = useRouteLoaderData('root') as Me
-  if (signup) return blank('약관 동의')
-  return me.role === 'student' ? <StudentOnboarding me={me} /> : blank('온보딩')
+  // 가입 중이면 GET /api/signup의 값, 온보딩이면 그 처음 데이터(joinLoader). 온보딩이면 맨 위 주소가 받은 내 정보가 있다.
+  const data = useLoaderData<typeof joinLoader>()
+  const me = useRouteLoaderData('root') as Me | null
+  const navigate = useNavigate()
+  if (!('unknown' in data)) return blank('약관 동의')
+  // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
+  const onOnboarded = () => navigate('/', { replace: true })
+  return me?.role === 'student' ? (
+    <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
+  ) : (
+    blank('온보딩')
+  )
 }
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.

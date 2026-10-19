@@ -210,9 +210,14 @@ export function ScholarshipsField({ value, onChange, hint }: Field<string[]> & H
         options={SCHOLARSHIPS}
         picked={value}
         labelledBy={id}
+        describedBy={hint && `${id}-hint`}
         onPick={(s) => onChange(value.includes(s) ? value.filter((x) => x !== s) : [...value, s])}
       />
-      {hint && <p className="label">{hint}</p>}
+      {hint && (
+        <p className="label" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }

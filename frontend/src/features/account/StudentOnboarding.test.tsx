@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -68,29 +68,32 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   const interests = screen.getByRole('group', { name: '관심 분야' })
   expect(within(interests).queryByRole('button', { name: '한국어·문화' })).toBeNull()
   expect(screen.getByRole('group', { name: '참여 목적' })).toBeTruthy()
-  // 접힌 버튼에 지금 모르는 프로그램 수(GET /api/programs/gain의 unknown_total)
-  const more = await screen.findByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ })
-  await waitFor(() =>
-    expect(more.textContent).toContain('입력하면 장학금의 지원 가능 여부를 알려드려요 · 지금 모르는 프로그램 15개'),
-  )
+  // 접힌 버튼에 지금 모르는 프로그램 수(GET /api/programs/gain의 unknown_total). 처음 데이터라 그릴 때 이미 있다.
+  const more = screen.getByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ })
+  expect(more.textContent).toContain('입력하면 장학금의 지원 가능 여부를 알려드려요 · 지금 모르는 프로그램 15개')
   expect(screen.queryByRole('textbox', { name: '평균 학점' })).toBeNull()
 
   await user.click(more)
-  expect(screen.getByText('성적·장학 정보는 다른 사람에게 보이지 않아요')).toBeTruthy()
+  // 누른 버튼이 사라지므로 초점을 안내로 옮긴다
+  expect(document.activeElement).toBe(screen.getByText('성적·장학 정보는 다른 사람에게 보이지 않아요'))
   expect(screen.getByRole('textbox', { name: '평균 학점' })).toBeTruthy()
   expect(screen.getByRole('group', { name: '어학 성적' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: '소득분위' })).toBeTruthy()
-  expect(screen.getByRole('group', { name: '기존 수혜 장학금' })).toBeTruthy()
+  // 장학금 칸의 작은 안내는 칩 묶음의 설명으로 읽힌다
+  const scholarships = screen.getByRole('group', { name: '기존 수혜 장학금' })
+  expect(document.getElementById(scholarships.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+    '받았거나 받고 있는 장학금을 모두 골라 주세요. 같이 받을 수 없는 장학금을 가릴 때 써요',
+  )
   // 온보딩에서는 TOPIK을 묻지 않는다(가입 때는 내국인이다)
   expect(screen.queryByRole('group', { name: '한국어능력(TOPIK)' })).toBeNull()
 })
 
-test('지금 모르는 프로그램이 0개면 그 부분을 뺀다', async () => {
-  const { calls } = open({ 'GET /programs/gain': { body: { by_field: {}, unknown_total: 0 } } })
+test.each([
+  ['0개면', { body: { by_field: {}, unknown_total: 0 } }],
+  ['받지 못해도 온보딩은 열리고', { status: 500 }],
+])('지금 모르는 프로그램이 %s 그 부분을 뺀다', async (_, gain) => {
+  open({ 'GET /programs/gain': gain })
   await screenReady()
-  // 받은 수를 그린 뒤에 본다
-  await waitFor(() => expect(calls.map((c) => c.key)).toContain('GET /programs/gain'))
-  await act(() => new Promise((r) => setTimeout(r)))
   expect(screen.getByText('입력하면 장학금의 지원 가능 여부를 알려드려요')).toBeTruthy()
 })
 
@@ -99,14 +102,18 @@ test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동�
   await screenReady()
   expect(screen.getByText('동의하면 프로그램 지원 가능 여부도 알려 드려요')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /입력하기/ })).toBeNull()
+  // 접힌 버튼이 없으니 지금 모르는 프로그램 수도 받지 않는다
+  expect(calls.map((c) => c.key)).not.toContain('GET /programs/gain')
 
   await user.click(screen.getByRole('button', { name: '동의하기' }))
   const sheet = await screen.findByRole('dialog', { name: '지원 조건 판단용 정보 수집·이용 동의(선택)' })
   await user.click(within(sheet).getByRole('button', { name: '동의' }))
-  expect(await screen.findByText('성적·장학 정보는 다른 사람에게 보이지 않아요')).toBeTruthy()
+  const note = await screen.findByText('성적·장학 정보는 다른 사람에게 보이지 않아요')
   expect(screen.getByRole('textbox', { name: '평균 학점' })).toBeTruthy()
   expect(calls.find((c) => c.key === 'PUT /me/consents/opt_info')?.body).toEqual({ agreed: true })
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // 창이 돌려줄 '동의하기'가 사라졌으므로, 창이 닫힌 뒤 초점을 안내로 옮긴다
+  await waitFor(() => expect(document.activeElement).toBe(note))
 })
 
 test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩을 저장하고 홈으로 간다', async () => {
@@ -176,8 +183,12 @@ test('범위 밖 값이 있으면 시작하기를 누를 수 없다', async () =
   expect(start().disabled).toBe(true)
 })
 
-test('저장하지 못하면 토스트를 띄우고 화면 값은 그대로 둔다', async () => {
-  const { router, user } = open({ 'POST /me/onboarding': { status: 500 } })
+// 표에 없는 403(다른 출처 막기, base 6-1절)은 값 탓이 아니다
+test.each([
+  ['500', { status: 500 }],
+  ['403 cross_site', { status: 403, body: { detail: { code: 'cross_site' } } }],
+])('%s면 저장하지 못했다는 토스트를 띄우고 화면 값은 그대로 둔다', async (_, answer) => {
+  const { router, user } = open({ 'POST /me/onboarding': answer })
   await screenReady()
   await fillRequired(user)
   await user.click(start())

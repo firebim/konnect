@@ -22,6 +22,7 @@
 /* [선택]에 동의하지 않았을 때 칸 자리의 안내. 시안에 없는 '동의하기'(DIFF-229)는 오른쪽 글자 버튼이다 */
 .opt-off{display:flex;align-items:center;gap:12px;margin:0;padding:14px 16px;border-radius:12px;background:var(--fill);font-size:13px;line-height:1.6;color:var(--sub);word-break:keep-all}
 .opt-off p{flex:1;margin:0}
-.opt-off .text-btn{flex:none;padding:0;color:var(--accent);font-weight:700}
+/* 누르는 영역은 .text-btn의 위아래 여백을 두어 24px을 넘기고, 상자 높이는 바깥 여백을 당겨 그대로 둔다 */
+.opt-off .text-btn{flex:none;margin-block:-8px;color:var(--accent);font-weight:700}
 /* 맨 아래 '시작하기'는 스크롤해도 화면 아래에 붙어 있다 */
 .onboarding .foot{position:sticky;bottom:0;padding-block:12px max(16px, env(safe-area-inset-bottom));background:var(--surface)}

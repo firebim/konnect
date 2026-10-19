@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
@@ -37,24 +37,22 @@ const EMPTY = {
   scholarships: [] as string[],
 }
 
-export function StudentOnboarding({ me }: { me: Me }) {
+// unknown은 지금 모르는 프로그램 수(joinLoader)다. 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
+export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknown: number; onOnboarded: () => void }) {
   const navigate = useNavigate()
   const terms = useSheet<TermsArgs>('terms')
   const [f, setF] = useState(EMPTY)
   const set = (patch: Partial<typeof EMPTY>) => setF((prev) => ({ ...prev, ...patch }))
   const [agreed, setAgreed] = useState(me.consents.opt_info === true)
   const [open, setOpen] = useState(false)
-  const [unknown, setUnknown] = useState(0)
   const [busy, setBusy] = useState(false)
 
-  // 지금 모르는 프로그램 수(programs 6-7절). 받지 못하면 0처럼 그 부분을 뺀다.
+  // 펼치면 누른 버튼('입력하기')이나 동의 창이 초점을 돌려줄 '동의하기'가 사라지므로 초점을 안내로 옮긴다.
+  // 동의 창이 열려 있는 동안은 뒤 화면에 초점을 둘 수 없어 창이 닫힌 뒤에 옮긴다.
+  const note = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (!me.consents.opt_info) return
-    api<{ unknown_total: number }>('GET', '/programs/gain').then(
-      (g) => setUnknown(g.unknown_total),
-      () => {},
-    )
-  }, [me.consents.opt_info])
+    if (open && !terms.open) note.current?.focus()
+  }, [open, terms.open])
 
   // 필수(이름, 몇 학기 차, 입학년도)가 차고, 적은 선택 칸도 범위 안이어야 보낸다(범위 밖이면 서버가 422로 거절한다).
   const ready = [
@@ -78,7 +76,6 @@ export function StudentOnboarding({ me }: { me: Me }) {
     setOpen(true)
   }
 
-  // 마치면 홈이다. 처음 절차를 마친 뒤 뒤로 온보딩에 돌아오지 않게 기록을 바꿔 쓴다(시안과-다른-것 61번).
   // /join을 떠나므로 맨 위 주소가 내 정보를 다시 받는다(shell 4-4절). 옮기는 동안은 잠가 둔다.
   async function submit() {
     setBusy(true)
@@ -99,12 +96,13 @@ export function StudentOnboarding({ me }: { me: Me }) {
           scholarships: f.scholarships,
         },
       })
-      navigate('/', { replace: true })
+      onOnboarded()
     } catch (e) {
+      // 다른 창에서 이미 마쳤으면 환영 인사 없이 첫 탭이다(6-6절). 옮기는 동안 잠가 둔다.
+      if (e instanceof ApiError && e.code === 'already_onboarded') return navigate('/', { replace: true })
       setBusy(false)
-      // 다른 창에서 이미 마쳤으면 첫 탭이다. 동의하지 않은 칸(403)과 범위 밖 값(422)은 같은 토스트다(6-6절).
-      if (e instanceof ApiError && e.status === 409) navigate('/', { replace: true })
-      else if (e instanceof ApiError && (e.status === 403 || e.status === 422)) toast('입력한 값을 확인해 주세요')
+      // 동의하지 않은 칸과 범위 밖 값은 같은 토스트다(6-6절). 표에 없는 403(cross_site 등)은 저장하지 못한 것이다.
+      if (e instanceof ApiError && (e.code === 'consent_required' || e.status === 422)) toast('입력한 값을 확인해 주세요')
       else toastApiError(e, SAVE_FAILED)
     }
   }
@@ -149,7 +147,9 @@ export function StudentOnboarding({ me }: { me: Me }) {
           </div>
         ) : open ? (
           <>
-            <p className="label ob-note">성적·장학 정보는 다른 사람에게 보이지 않아요</p>
+            <p className="label ob-note" tabIndex={-1} ref={note}>
+              성적·장학 정보는 다른 사람에게 보이지 않아요
+            </p>
             <GpaCreditsField
               gpa={f.gpa}
               credits={f.credits}
