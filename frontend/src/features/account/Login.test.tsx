@@ -1,0 +1,194 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, expect, test, vi } from 'vitest'
+import { Toaster } from '../../components/Toast.tsx'
+import { checkEmailId, Login } from './Login.tsx'
+
+// 로그인: 아이디와 인증번호 받기(front.md F26, account 3-2절·6-2절). 서버는 fetch를 가짜로 바꾼다.
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+test.each([
+  ['Konnect.Sample01@gmail.com', 'Konnect.Sample01'],
+  ['a@GMAIL.COM', 'a'],
+  [' a ', 'a'],
+  ['a+b.c_d-e', 'a+b.c_d-e'],
+  ['a'.repeat(64), 'a'.repeat(64)],
+])('아이디 검사: %j는 아이디 %j만 남긴다', (text, id) => {
+  expect(checkEmailId(text)).toEqual({ id })
+})
+
+// 3-2절의 순서대로 먼저 맞는 것 하나다.
+test.each([
+  ['a@kookmin.ac.kr', 'email_kookmin'],
+  ['@kookmin.ac.kr', 'email_kookmin'], // 빈 값보다 먼저
+  ['a b@KOOKMIN.AC.KR', 'email_kookmin'], // 빈칸보다 먼저
+  ['', 'email_empty'],
+  ['   ', 'email_empty'],
+  ['@gmail.com', 'email_empty'],
+  ['a@b.com', 'email_has_at'],
+  ['a b', 'email_has_at'],
+  ['a b!', 'email_has_at'], // 쓸 수 없는 글자보다 먼저
+  ['홍길동', 'email_invalid'],
+  ['a_b', 'email_invalid'],
+  ['a+b+c', 'email_invalid'],
+  ['+abc', 'email_invalid'],
+  ['.ab', 'email_invalid'],
+  ['a..b', 'email_invalid'],
+  ['a'.repeat(65), 'email_invalid'],
+])('아이디 검사: %j는 %s', (text, error) => {
+  expect(checkEmailId(text)).toEqual({ error })
+})
+
+const SENT = { sent_to: 'konnect.sample01@gmail.com', expires_at: '2026-10-26T14:30:00+09:00', resend_at: '2026-10-26T14:21:00+09:00' }
+
+// 가짜 서버. 부를 때마다 answers의 앞에서 하나씩 꺼내 준다. 함수면 부를 때 응답을 만든다(잠금이 풀리는 시각).
+type Answer = { status?: number; body: unknown }
+function serve(...answers: (Answer | (() => Answer))[]) {
+  const fetch = vi.fn(async (_input: string, _init?: RequestInit) => {
+    const next = answers.shift() ?? { body: SENT }
+    const a = typeof next === 'function' ? next() : next
+    return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+function setup() {
+  const onBack = vi.fn()
+  const router = createMemoryRouter([{ path: '/', element: <Login onBack={onBack} /> }])
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  return onBack
+}
+
+const idBox = () => screen.getByLabelText('구글 이메일')
+const sendBtn = () => screen.getByRole('button', { name: '인증번호 받기' })
+const resendBtn = () => screen.getByRole('button', { name: '인증번호 다시 받기' })
+const LOCKED = '인증번호를 5번 틀려서 10분 뒤에 다시 할 수 있어요'
+
+test('처음에는 제목, 아이디 칸, 흐린 다음, 처리방침이고 인증번호 칸이 없다', () => {
+  setup()
+  expect(screen.getByRole('heading', { name: '구글 이메일로\n시작해요' })).toBeTruthy()
+  expect(screen.getByText('@gmail.com')).toBeTruthy()
+  expect(idBox().getAttribute('placeholder')).toBe('아이디')
+  expect(screen.getByRole('button', { name: '다음' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+})
+
+test('인증번호 받기를 누르면 아이디를 보내고, 성공하면 토스트와 인증번호 칸에 초점, 안내, 다시 받기다', async () => {
+  const fetch = serve()
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe('/api/auth/code')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({ email_id: 'konnect.sample01' })
+  expect(await screen.findByText('인증번호를 보냈어요')).toBeTruthy()
+  const code = screen.getByLabelText('인증번호')
+  expect(document.activeElement).toBe(code)
+  expect(code.getAttribute('inputmode')).toBe('numeric')
+  expect(code.getAttribute('autocomplete')).toBe('one-time-code')
+  expect(code.getAttribute('placeholder')).toBe('6자리 숫자')
+  expect(screen.getByText('konnect.sample01@gmail.com(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요')).toBeTruthy()
+  expect(resendBtn()).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '인증번호 받기' })).toBeNull()
+})
+
+test('아이디 칸에서 Enter를 눌러도 보내고, 붙여 넣은 주소는 아이디만 남긴다', async () => {
+  const fetch = serve()
+  setup()
+  await userEvent.type(idBox(), 'Konnect.Sample01@gmail.com{Enter}')
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ email_id: 'Konnect.Sample01' })
+  expect((idBox() as HTMLInputElement).value).toBe('Konnect.Sample01')
+  expect(await screen.findByLabelText('인증번호')).toBeTruthy()
+})
+
+test('검사에 걸리면 보내지 않고 토스트다', async () => {
+  const fetch = serve()
+  setup()
+  await userEvent.type(idBox(), 'kim@kookmin.ac.kr')
+  await userEvent.click(sendBtn())
+  expect(screen.getByText('국민대학교 메일 대신 구글 이메일 아이디를 적어 주세요')).toBeTruthy()
+  await userEvent.clear(idBox())
+  await userEvent.click(sendBtn())
+  expect(screen.getByText('구글 이메일 아이디를 적어 주세요')).toBeTruthy()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(idBox())
+})
+
+test('다시 받으면 넣던 인증번호를 지운다', async () => {
+  serve()
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  await userEvent.type(await screen.findByLabelText('인증번호'), '12')
+  await userEvent.click(resendBtn())
+  await waitFor(() => expect((screen.getByLabelText('인증번호') as HTMLInputElement).value).toBe(''))
+  expect(document.activeElement).toBe(screen.getByLabelText('인증번호'))
+})
+
+test.each([
+  [400, 'email_invalid', '구글 이메일 아이디를 확인해 주세요'],
+  [403, 'signup_closed', '아직 가입을 받지 않아요. 10월 26일부터 가입할 수 있어요'],
+  [429, 'too_soon', '잠시 뒤에 다시 받아 주세요'],
+  [502, 'mail_failed', '메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요'],
+  [500, '', '연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요'],
+])('보내기가 %i %s면 토스트이고 인증번호 칸은 열리지 않는다', async (status, code, text) => {
+  serve({ status, body: { detail: code ? { code } : null } })
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+})
+
+// 0.5초 뒤에 풀리는 잠금
+const lockedFor = () => ({ status: 429, body: { detail: { code: 'locked', until: new Date(Date.now() + 500).toISOString() } } })
+
+test('처음 받을 때 잠겨 있으면 아이디 칸 아래 안내이고, 풀리는 시각까지 받기를 흐린다', async () => {
+  serve(lockedFor)
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  expect(await screen.findByText(LOCKED)).toBeTruthy()
+  expect(sendBtn().hasAttribute('disabled')).toBe(true)
+  await waitFor(() => expect(sendBtn().hasAttribute('disabled')).toBe(false), { timeout: 2000 })
+  expect(screen.queryByText(LOCKED)).toBeNull()
+})
+
+test('다시 받을 때 잠겨 있으면 인증번호 칸 아래 안내이고, 풀리는 시각까지 칸과 다시 받기를 흐린다', async () => {
+  serve({ body: SENT }, lockedFor)
+  setup()
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  await userEvent.click(await screen.findByRole('button', { name: '인증번호 다시 받기' }))
+  const msg = await screen.findByText(LOCKED)
+  const code = screen.getByLabelText('인증번호')
+  // 보냈다는 안내 자리에 잠금 안내다.
+  expect(code.closest('.field')?.contains(msg)).toBe(true)
+  expect(screen.queryByText(/\(으\)로 보냈어요/)).toBeNull()
+  expect(code.hasAttribute('disabled')).toBe(true)
+  expect(resendBtn().hasAttribute('disabled')).toBe(true)
+  await waitFor(() => expect(resendBtn().hasAttribute('disabled')).toBe(false), { timeout: 2000 })
+  expect(screen.getByLabelText('인증번호').hasAttribute('disabled')).toBe(false)
+})
+
+test('개인정보 처리방침은 본문 창을 닫기로 열고, 뒤로는 연 쪽의 일을 한다', async () => {
+  const onBack = setup()
+  await userEvent.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
+  const dialog = screen.getByRole('dialog', { name: 'Konnect팀 개인정보 처리방침' })
+  expect(within(dialog).getByRole('button', { name: '닫기' })).toBeTruthy()
+  await userEvent.click(within(dialog).getByRole('button', { name: '닫기' }))
+  await userEvent.click(screen.getByRole('button', { name: '이전' }))
+  expect(onBack).toHaveBeenCalledOnce()
+})

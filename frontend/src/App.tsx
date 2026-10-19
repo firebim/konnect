@@ -15,9 +15,10 @@ import { RouterProvider } from 'react-router/dom'
 import { onUnauthorized } from './api/errors.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
 import { Splash } from './features/account/Splash.tsx'
-import { Home, homeLoader } from './features/programs/Home.tsx'
+import { Home, homeLoader, resetHomeView } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
@@ -83,10 +84,17 @@ const blank = (name: string) => (
   </main>
 )
 
-// /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계다.
-function LoginBlank() {
-  const [step, setStep] = useState(useLoaderData<typeof loginLoader>())
-  return step === 'splash' ? <Splash onStart={() => setStep('login')} /> : blank('로그인')
+// /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계이고,
+// 로그인의 뒤로는 시작 버튼이 보이는 스플래시다.
+function LoginSteps() {
+  const [step, setStep] = useState(useLoaderData<typeof loginRoute>())
+  return step === 'splash' ? <Splash onStart={() => setStep('login')} /> : <Login onBack={() => setStep('splash')} />
+}
+
+// 로그인으로 오면(401, 로그아웃·탈퇴) 앞 사람의 홈 걸러 보기를 비운다(front.md F12 남은 것).
+function loginRoute() {
+  resetHomeView()
+  return loginLoader()
 }
 
 function JoinBlank() {
@@ -115,7 +123,7 @@ export const routes: RouteObject[] = [
         Component: Home,
         ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
       },
-      { path: 'login', loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginBlank },
+      { path: 'login', loader: loginRoute, shouldRevalidate: shouldReload, Component: LoginSteps },
       { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
       { path: 'programs/:id', element: blank('프로그램 상세') },
       { path: 'calendar', element: blank('달력') },

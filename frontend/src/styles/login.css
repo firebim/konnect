@@ -1,0 +1,26 @@
+/* 로그인(account 3-2절, 시안 konnect_ui.html:75-78, 88-94, 105, 136-148, 217, 223, 658).
+   앱 틀(F8)의 위쪽 줄·메뉴가 없는 화면이라 폭과 좌우 여백(시안 .col)은 여기서 준다.
+   다른 화면도 쓰는 시안 이름(.bar-top, .title 등)은 다른 곳의 정의와 섞이지 않게 .login 안으로 좁힌다 */
+.login{width:100%;max-width:600px;min-height:100dvh;margin-inline:auto;padding-inline:20px;display:flex;flex-direction:column}
+.login .bar-top{height:56px;display:flex;align-items:center;flex:none}
+.login .icon-btn{width:40px;height:40px;margin-left:-10px;border-radius:10px;display:grid;place-items:center;color:var(--sub)}
+.login .icon-btn:hover{background:var(--fill)}
+.login .ob-body{flex:1;display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
+.login .title{font-size:26px;font-weight:800;line-height:1.38;margin:0;letter-spacing:-.02em;white-space:pre-line}
+.login .lede{margin:8px 0 0;color:var(--sub);font-size:16px;word-break:keep-all}
+/* 메일·인증번호 칸: 버튼과 같은 높이의 상자에 넣고 글자 크기를 버튼과 맞춘다. 잠긴 동안은 흐리다 */
+.mail-box{display:flex;align-items:center;gap:6px;height:56px;padding:0 16px;border-radius:16px;background:var(--fill);border:1.5px solid transparent}
+.mail-box:focus-within{border-color:var(--accent);background:var(--surface)}
+.mail-box:has(.input:disabled){opacity:.5}
+.mail-box .input{flex:1;min-width:0;border:0;padding:0;font-size:17px;font-weight:600}
+.mail-box .input::placeholder{font-weight:400;color:var(--faint)}
+.mail-box .mail-domain{flex:none;font-size:17px;font-weight:500;color:var(--sub)}
+/* 보낸 뒤의 연한 작은 '인증번호 다시 받기' */
+.cta.sm{height:44px;font-size:15px;border-radius:12px}
+.cta.mail-send:not(:disabled){background:var(--accent-weak);color:var(--accent)}
+/* 칸 바로 아래의 결과·잠금 안내(맞으면 초록, 틀리면 빨강) */
+.code-msg{margin:6px 0 0;font-size:13px;font-weight:500}
+.code-msg.ok{color:var(--ok)}
+.code-msg.no{color:var(--urgent)}
+.login .foot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:4px;padding-block:12px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
+.login-privacy{align-self:center;padding:8px;font-size:13px;font-weight:700;color:var(--sub)}
