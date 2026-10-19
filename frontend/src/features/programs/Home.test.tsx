@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -315,4 +315,63 @@ test('홈 맨 위에 내 관심 분야·참여 목적으로 고른 맞춤 추천
   render(<RouterProvider router={router} />)
   const rec = await screen.findByRole('region', { name: '맞춤 추천' })
   expect(within(rec).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/programs/4'])
+})
+
+// 검색창(front.md F23 ①, programs 3-2절)
+const search = () => screen.getByRole<HTMLInputElement>('searchbox', { name: '프로그램 검색' })
+const clear = () => screen.queryByRole('button', { name: '검색어 지우기' })
+const REC_HINT = '관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요'
+
+test('검색창은 늘 보이고, 글자를 칠 때마다 목록과 탭·카테고리 건수가 바뀌며 맞춤 추천을 숨긴다', async () => {
+  openHome(FIVE)
+  await screen.findByText(REC_HINT)
+  await userEvent.type(search(), '프')
+  expect(cards()).toHaveLength(5)
+  expect(screen.queryByText(REC_HINT)).toBeNull()
+  await userEvent.type(search(), '로그램 1')
+  expect(titles()).toEqual(['프로그램 1'])
+  expect(tabNames()).toEqual(['전체 1', '지원 가능 1', '관심 1'])
+  expect(pill('장학').textContent).toBe('장학 1')
+  expect(pill('취업·인턴').textContent).toBe('취업·인턴 0')
+})
+
+test('×는 검색어가 있을 때만 있고, 누르면 검색어를 지우고 검색칸에 초점을 둔다', async () => {
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  expect(clear()).toBeNull()
+  await userEvent.type(search(), '없는말')
+  expect(cards()).toHaveLength(0)
+  await userEvent.click(clear()!)
+  expect(search().value).toBe('')
+  expect(document.activeElement).toBe(search())
+  expect(clear()).toBeNull()
+  expect(cards()).toHaveLength(5)
+})
+
+// 첫 글자에 맞춤 추천이 숨어도 검색칸은 그대로 남아 한글 조합이 끊기지 않는다(programs 3-1절 (제안)).
+test('한글을 조합하는 동안 검색칸이 새로 그려지지 않고 초점과 글자를 지킨다', async () => {
+  openHome(FIVE)
+  await screen.findByText(REC_HINT)
+  const box = search()
+  box.focus()
+  fireEvent.compositionStart(box)
+  fireEvent.change(box, { target: { value: '프' } })
+  fireEvent.change(box, { target: { value: '프ㄹ' } })
+  fireEvent.compositionEnd(box)
+  expect(screen.queryByText(REC_HINT)).toBeNull()
+  expect(search()).toBe(box)
+  expect(document.activeElement).toBe(box)
+  expect(box.value).toBe('프ㄹ')
+})
+
+test('상세에 다녀오면 검색어를 지킨다(DEC-564)', async () => {
+  const router = openHome(FIVE)
+  await screen.findByRole('tablist')
+  await userEvent.type(search(), '프로그램 2')
+  await userEvent.click(card(2))
+  await screen.findByText('상세 화면')
+  await act(() => router.navigate(-1))
+  await screen.findByRole('tablist')
+  expect(search().value).toBe('프로그램 2')
+  expect(titles()).toEqual(['프로그램 2'])
 })
