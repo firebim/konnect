@@ -13,15 +13,16 @@ function NumField({
   label,
   unit,
   check,
+  shown,
   value,
   onChange,
   ...input
-}: Field<string> & { label: string; unit: string; check: (v: string) => string | null } & Pick<
+}: Field<string> & { label: string; unit: string; check: (v: string) => string | null; shown?: boolean } & Pick<
     InputHTMLAttributes<HTMLInputElement>,
     'inputMode' | 'maxLength' | 'placeholder'
   >) {
   const id = useId()
-  const c = useCheck(value, onChange, check)
+  const c = useCheck(value, onChange, check, undefined, shown)
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -78,36 +79,47 @@ export function GpaCreditsField({
 }
 
 const LANG_TYPES: readonly LangType[] = ['TOEIC', 'TOEFL iBT', 'IELTS', 'TOEIC Speaking', 'OPIc']
-// 고르기로 받는 성적. 종류를 고르면 가장 낮은 값으로 열고, 숫자 칸은 비워 둔다(시안의 예시 점수는 채우지 않는다).
+// 고르기로 받는 성적. 처음엔 '선택'이다.
 const LANG_PICK = {
   IELTS: { unit: '밴드', options: ['4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'] },
   OPIc: { unit: '등급', options: ['NL', 'NM', 'NH', 'IL', 'IM1', 'IM2', 'IM3', 'IH', 'AL'] },
 }
 
-function PickRow({ label, unit, options, value, onChange }: Field<string> & { label: string; unit: string; options: string[] }) {
+function PickRow({
+  label,
+  unit,
+  options,
+  check,
+  value,
+  onChange,
+}: Field<string> & { label: string; unit: string; options: string[]; check: (v: string) => string | null }) {
   const id = useId()
+  const c = useCheck(value, onChange, check, undefined, true)
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="input-row">
-        <select className="input" id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <select className={value ? 'input' : 'input unpicked'} id={id} {...c.input}>
+          <option value="">선택</option>
           {options.map((o) => (
             <option key={o}>{o}</option>
           ))}
         </select>
         <span className="unit">{unit}</span>
       </div>
+      {c.error}
     </div>
   )
 }
 
 // 어학 성적. 종류 칩을 여러 개 고르고, 고른 종류마다 칩 순서대로 점수 줄을 둔다. 칩을 다시 누르면 그 종류를 지운다.
+// 막 고른 종류의 점수는 비어 있고 바로 빨간 안내를 보인다. 적거나 골라야 저장된다(시안의 예시 점수는 채우지 않는다).
 export function LangField({ value, onChange }: Field<Langs>) {
   const id = useId()
   const picked = LANG_TYPES.filter((t) => t in value)
   const pick = (t: LangType) => {
     const { [t]: _, ...rest } = value
-    onChange(t in value ? rest : { ...value, [t]: t === 'IELTS' || t === 'OPIc' ? LANG_PICK[t].options[0] : '' })
+    onChange(t in value ? rest : { ...value, [t]: '' })
   }
   return (
     <div className="field">
@@ -116,11 +128,16 @@ export function LangField({ value, onChange }: Field<Langs>) {
       </span>
       <Chips options={LANG_TYPES} picked={picked} labelledBy={id} onPick={pick} />
       {picked.map((t) => {
-        const set = (v: string) => onChange({ ...value, [t]: v })
+        const row = {
+          label: t,
+          check: (v: string) => checkLang(t, v),
+          value: value[t] ?? '',
+          onChange: (v: string) => onChange({ ...value, [t]: v }),
+        }
         return t === 'IELTS' || t === 'OPIc' ? (
-          <PickRow key={t} label={t} {...LANG_PICK[t]} value={value[t]!} onChange={set} />
+          <PickRow key={t} {...row} {...LANG_PICK[t]} />
         ) : (
-          <NumField key={t} label={t} unit="점" inputMode="numeric" maxLength={3} check={(v) => checkLang(t, v)} value={value[t]!} onChange={set} />
+          <NumField key={t} {...row} unit="점" inputMode="numeric" maxLength={3} shown />
         )
       })}
     </div>

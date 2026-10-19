@@ -102,7 +102,7 @@ describe('어학 성적', () => {
     expect(pressed('OPIc')).toBe('true')
   })
 
-  test('숫자 점수 칸은 빈 채로 열리고, 범위 밖(TOEIC 995)이나 비우면 빨간 안내', async () => {
+  test('숫자 점수 칸은 빈 채로 열려 바로 빨간 안내이고, 범위 밖(TOEIC 995)이나 비워도 빨간 안내', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<Lang onChange={onChange} />)
@@ -111,6 +111,10 @@ describe('어학 성적', () => {
     const input = screen.getByRole('textbox', { name: 'TOEIC' })
     expect(input.getAttribute('value')).toBe('')
     expect(screen.getByText('점')).toBeTruthy()
+    expect(errorOf(input)).toBe('10점부터 990점까지 적어 주세요')
+    await user.type(input, '850')
+    expect(errorOf(input)).toBeUndefined()
+    await user.clear(input)
     await user.type(input, '995')
     expect(errorOf(input)).toBe('10점부터 990점까지 적어 주세요')
     expect(onChange).toHaveBeenLastCalledWith({ TOEIC: '995' })
@@ -118,23 +122,26 @@ describe('어학 성적', () => {
     expect(errorOf(input)).toBe('10점부터 990점까지 적어 주세요')
   })
 
-  test('IELTS는 밴드, OPIc은 등급 고르기이고 가장 낮은 값으로 열린다', async () => {
+  test("IELTS는 밴드, OPIc은 등급 고르기이고 '선택'으로 열려 고를 때까지 빨간 안내", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<Lang onChange={onChange} />)
     await user.click(screen.getByRole('button', { name: 'IELTS' }))
     const ielts = screen.getByRole('combobox', { name: 'IELTS' })
-    expect(options(ielts)).toEqual(['4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'])
+    expect(options(ielts)).toEqual(['선택', '4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'])
     expect(screen.getByText('밴드')).toBeTruthy()
-    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '4.0' })
+    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '' })
+    expect(errorOf(ielts)).toBe('밴드를 골라 주세요')
     await user.selectOptions(ielts, '7.5')
     expect(onChange).toHaveBeenLastCalledWith({ IELTS: '7.5' })
+    expect(errorOf(ielts)).toBeUndefined()
 
     await user.click(screen.getByRole('button', { name: 'OPIc' }))
     const opic = screen.getByRole('combobox', { name: 'OPIc' })
-    expect(options(opic)).toEqual(['NL', 'NM', 'NH', 'IL', 'IM1', 'IM2', 'IM3', 'IH', 'AL'])
+    expect(options(opic)).toEqual(['선택', 'NL', 'NM', 'NH', 'IL', 'IM1', 'IM2', 'IM3', 'IH', 'AL'])
     expect(screen.getByText('등급')).toBeTruthy()
-    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '7.5', OPIc: 'NL' })
+    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '7.5', OPIc: '' })
+    expect(errorOf(opic)).toBe('등급을 골라 주세요')
   })
 
   test('점수 줄은 칩 순서대로 놓이고, 칩을 다시 누르면 그 종류를 지운다', async () => {
