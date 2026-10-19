@@ -1,5 +1,4 @@
 import { useRef, useState, type CSSProperties } from 'react'
-import { useLoaderData } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { PlanProgram, Plans } from '../../api/types.ts'
 import { CATEGORIES } from '../../lib/category.ts'
@@ -7,8 +6,8 @@ import { today } from '../../lib/date.ts'
 import { monthWeeks, weekBars } from './calendar.ts'
 import '../../styles/calendar.css'
 
-// 달력 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다(front.md F20 ②).
-export const calendarLoader = () => api<Plans>('GET', '/me/plans')
+// 달력 주소의 처음 데이터(programs 8절). shell이 그 주소의 loader에서 부른다(front.md F20 ②).
+export const loadPlans = () => api<Plans>('GET', '/me/plans')
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -19,14 +18,14 @@ let keptNames = true
 // 카테고리를 못 정했으면 회색이다(DIFF-262).
 const hasCat = (p: PlanProgram) => CATEGORIES.some((c) => c.key === p.category)
 
-// 달력(programs 3-8절, 시안 konnect_ui.html:2688-2703). 칸을 눌러 여는 날짜별 일정 창은 F21, 목록으로 보기는 F22가 단다.
-export function Calendar() {
-  const plans = useLoaderData<typeof calendarLoader>()
+// 달력 화면 안의 카드(programs 3-8절, 8절 CalendarCard, 시안 konnect_ui.html:2688-2703). 화면 틀은 shell이 그린다.
+// 칸을 눌러 여는 날짜별 일정 창은 F21, 목록으로 보기는 F22가 단다.
+export function CalendarCard({ data: plans }: { data: Plans }) {
   const now = today()
   const [ym, setYm] = useState(() => keptMonth ?? now.slice(0, 7))
   const [dir, setDir] = useState('')
   const [names, setNames] = useState(keptNames)
-  const monthSel = useRef<HTMLSelectElement>(null)
+  const namesSwitch = useRef<HTMLButtonElement>(null)
   const [year, month] = [+ym.slice(0, 4), +ym.slice(5, 7)]
   const thisYear = +now.slice(0, 4)
 
@@ -40,7 +39,7 @@ export function Calendar() {
   const onThisMonth = ym === now.slice(0, 7)
 
   return (
-    <main className="col">
+    <>
       <div className="cal-card">
         <div className="week-range">
           <div className="cal-title">
@@ -55,7 +54,7 @@ export function Calendar() {
               년
             </label>
             <label className="cal-pick">
-              <select ref={monthSel} aria-label="월 고르기" value={month} onChange={(e) => go(year, +e.target.value)}>
+              <select aria-label="월 고르기" value={month} onChange={(e) => go(year, +e.target.value)}>
                 {Array.from({ length: 12 }, (_, i) => (
                   <option key={i} value={i + 1}>
                     {i + 1}
@@ -71,8 +70,8 @@ export function Calendar() {
                 type="button"
                 className="text-btn"
                 onClick={() => {
-                  // 누른 버튼이 사라지므로 초점을 월 고르기로 옮긴다.
-                  monthSel.current?.focus()
+                  // 누른 버튼이 사라지므로 초점을 옆의 활동명 스위치로 옮긴다. 월 고르기로 옮기면 아이폰에서 목록이 열릴 수 있다.
+                  namesSwitch.current?.focus()
                   go(+now.slice(0, 4), +now.slice(5, 7))
                 }}
               >
@@ -82,6 +81,7 @@ export function Calendar() {
             <label className="cal-names">
               활동명
               <button
+                ref={namesSwitch}
                 type="button"
                 className="switch sm"
                 role="switch"
@@ -119,7 +119,7 @@ export function Calendar() {
           <p>홈에서 관심 프로그램을 담으면 모집 기간과 준비할 일이 달력에 보여요</p>
         </div>
       )}
-    </main>
+    </>
   )
 }
 
@@ -135,11 +135,14 @@ function Week({ plans, week, month, today, names }: { plans: Plans; week: string
           const [m, d] = [+day.slice(5, 7), +day.slice(8, 10)]
           const cls = `wd ${i === 0 ? 'sun' : ''}`
           return m === month ? (
-            <button key={day} type="button" className={`${cls} ${day === today ? 'today' : ''}`} aria-label={`${m}월 ${d}일 일정 보기`}>
+            <button key={day} type="button" className={`${cls} ${day === today ? 'today' : ''}`}
+              aria-current={day === today ? 'date' : undefined}
+              aria-label={`${m}월 ${d}일 일정 보기`}>
               <b>{d}</b>
             </button>
           ) : (
-            <div key={day} className={`${cls} pad`}>
+            // 앞뒤 달의 날은 누를 수 없고 화면 읽기에서도 뺀다.
+            <div key={day} className={`${cls} pad`} aria-hidden="true">
               <b>{d}</b>
             </div>
           )

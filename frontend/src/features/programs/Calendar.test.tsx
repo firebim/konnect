@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Plans } from '../../api/types.ts'
 
@@ -32,8 +32,10 @@ const PLANS: Plans = {
 async function open(plans: Plans = PLANS) {
   const fetch = vi.fn(async (_url: string) => Response.json(plans))
   vi.stubGlobal('fetch', fetch)
-  const { Calendar, calendarLoader } = await import('./Calendar.tsx')
-  const router = createMemoryRouter([{ path: '/calendar', loader: calendarLoader, Component: Calendar }], {
+  const { CalendarCard, loadPlans } = await import('./Calendar.tsx')
+  // shell이 주소의 loader로 받아 카드에 넘기는 것과 같다.
+  const Page = () => <CalendarCard data={useLoaderData<Plans>()} />
+  const router = createMemoryRouter([{ path: '/calendar', loader: loadPlans, Component: Page }], {
     initialEntries: ['/calendar'],
   })
   const view = render(<RouterProvider router={router} />)
@@ -86,7 +88,12 @@ test('한 주가 3줄을 넘으면 넘친 날짜 칸에 +N', async () => {
 test('오늘은 동그라미이고 앞뒤 달의 날은 누를 수 없다', async () => {
   await open()
   expect(cell('10월 26일').classList).toContain('today')
+  expect(cell('10월 26일').getAttribute('aria-current')).toBe('date')
+  expect(cell('10월 25일').hasAttribute('aria-current')).toBe(false)
+  // 앞뒤 달의 날은 버튼이 아니고 화면 읽기에서도 빠진다.
   expect(screen.queryByRole('button', { name: '9월 27일 일정 보기' })).toBeNull()
+  const firstWeek = within(cell('10월 1일').closest('.cal-row') as HTMLElement)
+  expect(firstWeek.getByText('27').closest('.wd')!.getAttribute('aria-hidden')).toBe('true')
   // 요일 줄: 일요일은 빨강, 이번 달이면 오늘의 요일이 굵다.
   const labels = within(document.querySelector('.cal-month > .week-days') as HTMLElement)
   expect(labels.getByText('일').classList).toContain('sun')
@@ -108,11 +115,11 @@ test('연도·월을 고르면 그 달로 넘어오고 다른 달이면 오늘�
   await user.selectOptions(year(), '2025')
   expect(cell('11월 30일').closest('.cal-month')!.classList).toContain('dir-prev')
 
-  // '오늘'은 이번 달로 돌아오고 사라진다. 초점은 월 고르기로 간다.
+  // '오늘'은 이번 달로 돌아오고 사라진다. 초점은 옆의 활동명 스위치로 간다(월 고르기면 아이폰에서 목록이 열림).
   await user.click(screen.getByRole('button', { name: '오늘' }))
   expect(cell('10월 26일').classList).toContain('today')
   expect(screen.queryByRole('button', { name: '오늘' })).toBeNull()
-  expect(document.activeElement).toBe(month())
+  expect(document.activeElement).toBe(screen.getByRole('switch', { name: '활동명 보기' }))
 })
 
 test('활동명을 끄면 막대와 할 일의 이름을 지운다', async () => {
