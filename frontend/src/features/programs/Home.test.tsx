@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -284,6 +284,15 @@ test('/?tab=saved로 오면 관심 탭을 고르고 카테고리를 비운 뒤 �
   expect(router.state.location.search).toBe('')
   expect(tab('관심').getAttribute('aria-selected')).toBe('true')
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')
+})
+
+// 마이페이지의 관심 프로그램 칸에서 오는 길(shell 4-7절). 홈이 새로 그려질 때도 주소를 보고 바꾼다.
+test('마이페이지에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 뗀다', async () => {
+  const router = openHome(FIVE, { at: '/me' })
+  await screen.findByText('마이페이지')
+  await act(() => router.navigate('/?tab=saved'))
+  await waitFor(() => expect(router.state.location.search).toBe(''))
+  expect(tab('관심').getAttribute('aria-selected')).toBe('true')
 })
 
 test('clearHomeCats()는 홈 카테고리를 모두 끈다(신분이 바뀌면 F35가 부른다)', async () => {
