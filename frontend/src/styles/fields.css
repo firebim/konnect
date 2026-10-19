@@ -25,3 +25,5 @@ select.input{appearance:none;cursor:pointer}
 /* 잘못된 값의 빨간 안내(3-10절). 시안에는 없다. 14px 글자가 흰 바탕에서 4.5:1을 넘게 밝은 화면은 D-day 빨강, 어두운 화면은 --urgent다 */
 .field-err{margin:0;font-size:14px;font-weight:500;color:var(--dday-fg)}
 @media (prefers-color-scheme: dark){.field-err{color:var(--urgent)}}
+/* 비어 있는 알림 칸은 줄 사이 간격(gap)을 만들지 않게 흐름에서 뺀다. 읽기 순서에는 남는다 */
+.field-err:empty{position:absolute}

@@ -20,7 +20,7 @@ const describedBy = (input: HTMLElement) =>
     .split(' ')
     .filter(Boolean)
     .map((id) => document.getElementById(id)!)
-const errorOf = (input: HTMLElement) => describedBy(input).find((el) => el.getAttribute('role') === 'alert')?.textContent
+const errorOf = (input: HTMLElement) => describedBy(input).find((el) => el.getAttribute('role') === 'status')?.textContent
 
 describe('이름', () => {
   function Name() {
@@ -40,6 +40,8 @@ describe('이름', () => {
     render(<Name />)
     const input = screen.getByRole('textbox', { name: '이름' })
     expect(errorOf(input)).toBeUndefined()
+    // 안내가 생길 때 읽히도록 알림 칸은 처음부터 비어 있는 채로 있다.
+    expect(screen.getByRole('status').textContent).toBe('')
     await user.type(input, '홍')
     expect(errorOf(input)).toBeUndefined()
     await user.clear(input)

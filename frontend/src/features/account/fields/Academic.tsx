@@ -39,6 +39,7 @@ export function StatusField({
   const id = useId()
   const year = thisYear()
   // 해가 바뀌어 저장된 연도가 목록 밖이거나 시점이 비었으면 보이는 값으로 맞춘다. 달만 바꿔도 보이는 연도로 보낸다.
+  // 손대지 않으면 연 쪽의 값은 그대로라, 졸업예정인데 비어 있는 값으로 열지 않는 것은 연 쪽이 맡는다.
   const plan = gradPlan ?? nextGradPlan()
   const shown = { ...plan, year: Math.min(Math.max(plan.year, year), year + 3) }
   return (

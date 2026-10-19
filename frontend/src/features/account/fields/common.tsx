@@ -56,9 +56,9 @@ export function useCheck(
       'aria-invalid': !!error,
       'aria-describedby': [hint, error && id].filter(Boolean).join(' ') || undefined,
     },
-    // 적는 중에 생겨도 화면 읽기 프로그램이 바로 읽게 alert다.
-    error: error && (
-      <p className="field-err" id={id} role="alert">
+    // 알림 칸은 비어 있어도 늘 그려 둔다. 처음부터 있어야 안내가 생길 때 읽히고, status라 적는 소리를 끊지 않는다.
+    error: (
+      <p className="field-err" id={id} role="status">
         {error}
       </p>
     ),
