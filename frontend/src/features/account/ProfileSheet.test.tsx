@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -10,7 +10,7 @@ import { Toaster } from '../../components/Toast.tsx'
 import departments from '../../mocks/departments.json'
 import alumniJson from '../../mocks/profile-alumni.json'
 import profile from '../../mocks/profile.json'
-import { ProfileSheet, type ProfileArgs, type ProfileItem } from './ProfileSheet.tsx'
+import { ProfileSheet, useProfileSheet, type ProfileArgs, type ProfileItem } from './ProfileSheet.tsx'
 import { thisYear } from './validate.ts'
 
 // 내 정보 항목 창(front.md F35 ①, account 3-10절, 6-7절).
@@ -302,4 +302,227 @@ test('졸업생 졸업 시기는 연도와 달을 함께 저장한다', async ()
   await user.click(done())
   await closed()
   await waitFor(() => expect(patches()).toEqual([{ grad_term: 8 }]))
+})
+
+// ② 연 쪽 자리(front.md F35 ②, account 3-10절·8절). useProfileSheet로 열고 onPreview도 넘긴다.
+function opener(me: Me, extra: Record<string, Answer> = {}) {
+  const calls = serve({
+    'PATCH /me': { body: me },
+    'PUT /me/consents/opt_info': { body: me },
+    'PUT /me/consents/opt_career': { body: me },
+    'PUT /me/consents/alumni_share': { body: me },
+    ...extra,
+  })
+  const onSaved = vi.fn()
+  const onPreview = vi.fn()
+  function Screen() {
+    const show = useProfileSheet(me)
+    return (
+      <main>
+        {[...ITEMS, 'career' as const].map((item) => (
+          <button key={item} onClick={() => show(item)}>
+            {item}
+          </button>
+        ))}
+        <ProfileSheet me={me} onSaved={onSaved} onPreview={onPreview} />
+      </main>
+    )
+  }
+  render(
+    <>
+      <RouterProvider router={createMemoryRouter([{ path: '/', element: <Screen /> }])} />
+      <Toaster />
+    </>,
+  )
+  const user = userEvent.setup()
+  return {
+    user,
+    onSaved,
+    onPreview,
+    open: (item: string) => user.click(screen.getByRole('button', { name: item })),
+    dialog: (name?: string) => screen.getByRole('dialog', { name }),
+    done: () => screen.getByRole('button', { name: '완료' }) as HTMLButtonElement,
+    sent: (key: string) => calls.filter((c) => c.key === key).map((c) => c.body),
+    closed: () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()),
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const INFO = '지원 조건 판단용 정보 수집·이용 동의(선택)'
+const CAREER = '졸업생 경력 정보 수집·이용 동의(선택)'
+const SHARE = '동문 정보 학과 제공 동의(선택)'
+const noInfo: Me = {
+  ...student,
+  consents: { opt_info: false },
+  student: { ...student.student!, gpa: null, credits: null, langs: {}, topik: null, income: null, scholarships: [] },
+}
+const shareOn: Me = { ...alumni, consents: { opt_career: true, alumni_share: true } }
+
+test.each<ProfileItem>(['gpa', 'credits', 'langs', 'topik', 'income', 'scholarships'])(
+  '동의하지 않은 재학생이 [선택] %s 항목을 열면 지원 조건 정보 본문 창이 먼저다',
+  async (item) => {
+    const s = opener(noInfo)
+    await s.open(item)
+    expect(s.dialog().getAttribute('aria-label')).toBe(INFO)
+    expect(within(s.dialog()).getByRole('button', { name: '동의' })).toBeTruthy()
+  },
+)
+
+test('[선택]이 아닌 항목은 동의하지 않았어도 바로 그 창이다', async () => {
+  const s = opener(noInfo)
+  await s.open('interests')
+  expect(s.dialog().getAttribute('aria-label')).toBe('관심 분야')
+})
+
+test("본문 창의 '동의'가 저장되면 onSaved로 알리고 이어서 그 항목 창을 연다", async () => {
+  const s = opener(noInfo)
+  await s.open('gpa')
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(s.dialog().getAttribute('aria-label')).toBe('평균 학점'))
+  expect(s.sent('PUT /me/consents/opt_info')).toEqual([{ agreed: true }])
+  // 값을 바꾸지 않았어도 동의만으로 판정이 바뀐다(8절)
+  expect(s.onSaved).toHaveBeenCalledExactlyOnceWith({})
+
+  await s.user.type(within(s.dialog()).getByRole('textbox', { name: '평균 학점' }), '3.8')
+  await s.user.click(s.done())
+  await s.closed()
+  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ gpa: 3.8 }]))
+  expect(s.onSaved).toHaveBeenLastCalledWith({ gpa: 3.8 })
+})
+
+test('본문 창을 동의하지 않고 닫으면 항목 창을 열지 않는다', async () => {
+  const s = opener(noInfo)
+  await s.open('income')
+  await s.user.keyboard('{Escape}')
+  await s.closed()
+  expect(s.sent('PUT /me/consents/opt_info')).toEqual([])
+  expect(s.onSaved).not.toHaveBeenCalled()
+})
+
+test('동의를 저장하지 못하면 토스트를 띄우고 본문 창을 그대로 둔다', async () => {
+  const s = opener(noInfo, { 'PUT /me/consents/opt_info': { status: 500 } })
+  await s.open('langs')
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '동의' }))
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(s.dialog().getAttribute('aria-label')).toBe(INFO)
+  expect(s.onSaved).not.toHaveBeenCalled()
+})
+
+test('졸업생 경력 창은 제목·안내·지금 경력이고, 연차·이전 경력 자리에는 동문 정보 제공 안내다', async () => {
+  const s = opener(alumni)
+  await s.open('career')
+  const d = screen.getByRole('dialog', { description: '이직하거나 상태가 바뀌면 여기서 바로 고쳐 주세요' })
+  expect(d.getAttribute('aria-label')).toBe('경력')
+  expect(within(d).getByRole('heading', { name: '경력' })).toBeTruthy()
+  expect(pressed(d, '재직 중')).toBe('true')
+  expect(within(d).getByText('연차·이전 경력은 동문 정보 학과 제공에도 동의하면 입력할 수 있어요')).toBeTruthy()
+})
+
+test('경력 정보에 동의하지 않은 졸업생은 그 본문 창이 먼저다', async () => {
+  const me: Me = { ...alumni, consents: { opt_career: false, alumni_share: false }, alumni: { ...alumni.alumni!, career: null } }
+  const s = opener(me)
+  await s.open('career')
+  expect(s.dialog().getAttribute('aria-label')).toBe(CAREER)
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(s.dialog().getAttribute('aria-label')).toBe('경력'))
+  expect(s.sent('PUT /me/consents/opt_career')).toEqual([{ agreed: true }])
+})
+
+test("경력 창의 '동의하기'는 동문 정보 제공 본문 창을 위에 열고, 동의하면 돌아와 연차를 받는다", async () => {
+  const s = opener(alumni)
+  await s.open('career')
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '동의하기' }))
+  await s.user.click(within(s.dialog(SHARE)).getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: SHARE })).toBeNull())
+  expect(s.sent('PUT /me/consents/alumni_share')).toEqual([{ agreed: true }])
+  expect(s.onSaved).toHaveBeenCalledExactlyOnceWith({})
+  const d = s.dialog('경력')
+  // 초점을 돌려받을 '동의하기'가 사라져서 안내로 옮긴다
+  await waitFor(() => expect(document.activeElement).toBe(within(d).getByText('이직하거나 상태가 바뀌면 여기서 바로 고쳐 주세요')))
+  await s.user.click(within(within(d).getByRole('group', { name: '연차' })).getByRole('button', { name: '4~7년 차' }))
+  await s.user.click(s.done())
+  await s.closed()
+  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ career: { ...alumni.alumni!.career, years: '4~7년 차' } }]))
+})
+
+test('학과가 없어 동문 정보 제공에 동의하지 못하면 그 토스트다', async () => {
+  const s = opener(alumni, { 'PUT /me/consents/alumni_share': { status: 409, body: { detail: { code: 'no_department' } } } })
+  await s.open('career')
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '동의하기' }))
+  await s.user.click(within(s.dialog(SHARE)).getByRole('button', { name: '동의' }))
+  expect(await screen.findByText('학과가 없어 동문 정보 제공에 동의할 수 없어요')).toBeTruthy()
+  expect(s.onSaved).not.toHaveBeenCalled()
+})
+
+test("경력의 '기타' 글이 비면 완료가 흐리고, 앞뒤 공백을 빼고 빈 이전 경력은 null로 보낸다", async () => {
+  const s = opener(shareOn)
+  await s.open('career')
+  const d = s.dialog()
+  await s.user.selectOptions(within(d).getByRole('combobox', { name: '업종' }), '기타')
+  expect(s.done().disabled).toBe(true)
+  await s.user.type(within(d).getByRole('textbox', { name: '기타 업종' }), '  핀테크 연구  ')
+  expect(s.done().disabled).toBe(false)
+  await s.user.click(within(d).getByRole('button', { name: '+ 이전 경력 추가 (선택)' }))
+  await s.user.click(s.done())
+  await s.closed()
+  const career = { ...alumni.alumni!.career, industry: '기타', industry_etc: '핀테크 연구', prev: null }
+  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ career }]))
+})
+
+test('빈 경력에 이전 경력 칸만 열고 닫으면 경력은 그대로 비어 있어 보내지 않는다', async () => {
+  const s = opener({ ...shareOn, alumni: { ...shareOn.alumni!, career: null } })
+  await s.open('career')
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '+ 이전 경력 추가 (선택)' }))
+  await s.user.click(s.done())
+  await s.closed()
+  expect(s.sent('PATCH /me')).toEqual([])
+})
+
+test('칩을 고를 때마다 저장 전 값과 달라진 칸으로 onPreview를 부른다', async () => {
+  const s = opener(student)
+  await s.open('rec')
+  expect(s.onPreview).not.toHaveBeenCalled()
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
+  expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'] })
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '해외 경험' }))
+  expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'], purposes: ['진로 탐색', '프로젝트 경험', '해외 경험'] })
+  // 되돌리면 달라진 칸이 없다
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
+  await s.user.click(within(s.dialog()).getByRole('button', { name: '해외 경험' }))
+  expect(s.onPreview).toHaveBeenLastCalledWith({})
+  expect(s.onPreview).toHaveBeenCalledTimes(4)
+})
+
+test('글자 칸은 0.3초 멈춘 뒤 한 번 부르고, 올바르지 않은 값이면 부르지 않는다', async () => {
+  const s = opener(student)
+  await s.open('gpa')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const input = within(s.dialog()).getByRole('textbox', { name: '평균 학점' })
+  fireEvent.change(input, { target: { value: '3.8' } })
+  fireEvent.change(input, { target: { value: '3.85' } })
+  act(() => vi.advanceTimersByTime(299))
+  expect(s.onPreview).not.toHaveBeenCalled()
+  act(() => vi.advanceTimersByTime(1))
+  expect(s.onPreview).toHaveBeenCalledExactlyOnceWith({ gpa: 3.85 })
+  fireEvent.change(input, { target: { value: '4.6' } })
+  act(() => vi.advanceTimersByTime(300))
+  expect(s.onPreview).toHaveBeenCalledOnce()
+})
+
+test.each<[string, Record<string, Answer>, string]>([
+  ['저장하지 못하면', { 'PATCH /me': { status: 500 } }, '3.8'],
+  ['올바르지 않아 저장하지 않으면', {}, '4.6'],
+])('%s 저장 전 값으로 돌아간 것을 onPreview({})로 알린다', async (_, extra, typed) => {
+  const s = opener(student, extra)
+  await s.open('gpa')
+  const input = within(s.dialog()).getByRole('textbox', { name: '평균 학점' })
+  await s.user.clear(input)
+  await s.user.type(input, typed)
+  await s.user.keyboard('{Escape}')
+  await s.closed()
+  await waitFor(() => expect(s.onPreview).toHaveBeenLastCalledWith({}))
+  expect(s.onSaved).not.toHaveBeenCalled()
 })
