@@ -88,6 +88,12 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   expect(screen.queryByRole('group', { name: '한국어능력(TOPIK)' })).toBeNull()
 })
 
+test('온보딩을 마친 사람이 /join을 열면 첫 탭이고, 지금 모르는 프로그램 수는 받지 않는다', async () => {
+  const { calls } = open({ 'GET /me': { body: profile } })
+  expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
+  expect(calls.map((c) => c.key)).not.toContain('GET /programs/gain')
+})
+
 test.each([
   ['0개면', { body: { by_field: {}, unknown_total: 0 } }],
   ['받지 못해도 온보딩은 열리고', { status: 500 }],

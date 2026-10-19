@@ -37,7 +37,7 @@ const EMPTY = {
   scholarships: [] as string[],
 }
 
-// unknown은 지금 모르는 프로그램 수(joinLoader)다. 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
+// unknown은 지금 모르는 프로그램 수(/join의 처음 데이터)다. 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
 export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknown: number; onOnboarded: () => void }) {
   const navigate = useNavigate()
   const terms = useSheet<TermsArgs>('terms')

@@ -13,12 +13,14 @@ import {
   type RouteObject,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import type { Me } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { fetchMe, joinLoader } from './features/account/me.ts'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { loadGain } from './features/programs/gain.ts'
 import { Home, homeLoader } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
@@ -76,12 +78,29 @@ const blank = (name: string) => (
   </main>
 )
 
+// /join의 처음 데이터(shell 4-1절). 가입 중이면 account의 약관 동의 값이다. 온보딩이면 programs의 '지금 모르는 프로그램
+// N개'(account 3-5절)를 더한다. opt_info에 동의한 재학생만 보이므로 그때만 받고, 서버 오류로 받지 못하면 그 부분만 빼고
+// 온보딩을 연다(시안과-다른-것 44번). 온보딩을 마쳤으면 맨 위 주소가 첫 탭으로 보내므로 받지 않는다.
+async function joinData(args: LoaderFunctionArgs) {
+  const signup = await joinLoader(args)
+  if (signup) return { signup }
+  const me = await fetchMe(args.request)
+  const gain =
+    me?.role === 'student' && !me.onboarded && me.consents.opt_info
+      ? await loadGain().catch((e: unknown) => {
+          if (e instanceof ApiError) return null
+          throw e
+        })
+      : null
+  return { unknown: gain?.unknown_total ?? 0 }
+}
+
 function Join() {
-  // 가입 중이면 GET /api/signup의 값, 온보딩이면 그 처음 데이터(joinLoader). 온보딩이면 맨 위 주소가 받은 내 정보가 있다.
-  const data = useLoaderData<typeof joinLoader>()
+  // 온보딩이면 맨 위 주소가 받은 내 정보가 있다.
+  const data = useLoaderData<typeof joinData>()
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
-  if (!('unknown' in data)) return blank('약관 동의')
+  if ('signup' in data) return blank('약관 동의')
   // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
   const onOnboarded = () => navigate('/', { replace: true })
   return me?.role === 'student' ? (
@@ -113,7 +132,7 @@ export const routes: RouteObject[] = [
         ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
       },
       { path: 'login', element: blank('로그인') },
-      { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: Join },
+      { path: 'join', loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
       { path: 'programs/:id', element: blank('프로그램 상세') },
       { path: 'calendar', element: blank('달력') },
       { path: 'me', element: blank('마이페이지') },
