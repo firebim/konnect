@@ -81,7 +81,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: 없음
 - 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
 
-### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
+### [x] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
 
 테이블은 `backend/migrations/`(Alembic)로만 만든다(STR-020). 이 작업은 도구만 놓고 테이블은 만들지 않는다.
 
