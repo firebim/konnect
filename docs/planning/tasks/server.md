@@ -191,9 +191,10 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증
 - 먼저 끝나야 할 것: S5, S6
 - S5 리뷰에서 넘어온 것: 요청 둘이 같은 줄을 함께 읽고 더해 쓰면 5번 잠금과 60초 다시 받기를 비켜 간다(Vercel·Supabase에서는 요청이 나란히 돈다). 받기와 확인 모두 줄을 읽기 전에 `SELECT … FOR UPDATE`로 잠근다(받기는 줄이 없을 수 있어 `INSERT … ON CONFLICT (email_key) DO NOTHING`을 먼저 한다). 확인이 잠그지 않고 견주면, 틀린 횟수를 원자적으로 더해도 동시에 보낸 확인들이 잠금 전에 각자 번호를 맞혀 본다(S5 2차 리뷰).
+- S8 ②에서 넘김: 번호는 앞자리 0을 채운 6자리 글자로 `send_code`에 넘긴다(예: `f"{secrets.randbelow(10**6):06d}"`). 사본 지우기는 제목 전체가 `[Konnect] 인증번호 [0-9]{6}`인 메일만 지워, '42'처럼 넘기면 사본이 남는다(S8 ② 보안 리뷰).
 - DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
 
-### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
+### [x] S8. 인증번호 메일과 사본 지우기 (4-2)
 
 `account/mail.py`. Gmail SMTP·IMAP의 동작(STARTTLS, 특수 용도 표시 `\Sent`·`\Trash`, 휴지통에서 지우기)은 공식 문서로 확인한다(`source-driven-development`).
 
@@ -205,16 +206,19 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
   - ② `mail_cleanup` 표시: 지우기 전에 적고 성공하면 지운다. 0통을 찾았으면 성공으로 보지 않는다. 표시가 남아 있으면 다음에 오는 API 요청 때 다시 해 본다(10분에 한 번까지). 다시 해 보기는 이용자 요청의 거래와 따로 확정한다(AI가 정함: 요청이 되돌려져도 표시와 시도 시각이 남게). 처음 실패했을 때 팀 Gmail로 "[Konnect] 인증번호 메일 사본 지우기 실패"를 한 번 보낸다. 보낸 지 1일이 지나도 0통이면 표시를 지우고 서버 기록에 남긴다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게. 운영에서는 연결이 달라 요청 거래의 잠금을 기다리며 멈출 수 있는데, 연결 하나로 도는 시험은 이것을 잡지 못한다. S1).
   - ② 시험(10절): IMAP 지우기가 실패하면 표시가 남고 알림 메일이 한 번 가며, 다음 요청 때 다시 지운다.
-- 파일: `konnect/account/mail.py`, `tests/test_account_mail.py`, `.env.example`, ②는 요청마다 부르는 곳(`api/main.py`)
+- 파일: `konnect/account/mail.py`, `tests/test_account_mail.py`, `.env.example`, ②는 요청마다 부르는 곳(`api/main.py`)과 `tests/test_account_mail_cleanup.py`(DB를 쓰는 시험이라 ①과 나눔)
 - ②를 요청마다 부르는 곳은 HTTP 미들웨어로 만들지 않는다. 미들웨어에서 난 DB 오류는 S1의 DB 오류 처리기를 거치지 않고 DETAIL째 기록되고, async 미들웨어에서 동기 세션은 이벤트 루프를 막는다. 앱 전체 의존성(`FastAPI(dependencies=[...])`, `def`)으로 만들거나 DB 오류를 잡아 `log_db_error`로 기록한다(S1 2차 리뷰). S30도 같다.
 - 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
 - 먼저 끝나야 할 것: ① 없음, ② S1, S5
 - `.env.example`의 `COOKIE_SECURE`는 빈 값이다(서버로 본다). `setup.ps1`이 서버에서 복사해도 Secure가 꺼지거나 `SMTP_HOST`를 빠뜨렸을 때 인증번호가 서버 기록에 찍히지 않는다. 개발 PC는 `.env`에 0을 직접 적는다(S6·S8 ① 보안 리뷰, 10/19 개발자 정함).
 - ① 보낸 뒤(DATA에 250) QUIT이 실패해도 성공이다. 실패하면 QUIT 없이 닫는다(S8 ① 리뷰).
 - ② 지우는 기준이 '[Konnect] 인증번호'로 시작이면 실패 알림 제목 "[Konnect] 인증번호 메일 사본 지우기 실패"도 걸린다. 알림이 `\Sent`에 남아 함께 지워지고, 진짜 사본이 0통이어도 알림을 세어 '0통이면 성공 아님'이 무력해진다. 기준을 `^\[Konnect\] 인증번호 \d{6}$`로 정확히 하거나 알림 제목을 바꾼다(S8 ① 리뷰, 명세에도 넘김). 알림은 팀 Gmail이 자기 주소로 보내 `\Sent`와 받은편지함이 같은 메일이라, 휴지통에서 지우면 팀이 알림을 못 본다. IMAP `SEARCH SUBJECT`는 부분 일치만 하므로 정확한 기준은 제목을 FETCH한 뒤 코드에서 거른다(S8 ① 2차 리뷰).
+- ② AI가 정함(10/19 개발자 확인): `clean_copies()`(S11이 보낸 직후 부름)와 앱 전체 의존성 `retry_cleanup()`. 표시는 메일 한 통에 한 줄(`since`는 보낸 시각)이고, 지우기에 성공하면 지운 통수만큼 오래된 줄부터 지운다(이번 시도가 못 본 메일의 줄은 남는다. 동시에 '없으면 넣기'를 막을 방법이 없어 한 줄로 두지 않는다). 표시를 고치는 거래는 첫 문장에 같은 `pg_advisory_xact_lock`을 걸어 하나씩 돈다(교착 막기, `lock_timeout` 5초). 요청마다 도는 다시 해 보기는 잠금을 기다리지 않고(`pg_try_advisory_xact_lock`을 UPDATE 조건에 둠) 표시가 없으면 잠그지 않으며 잠겨 있으면 건너뛴다(모든 요청이 한 줄로 서지 않게, 2차 리뷰). 표시를 적지 못해도 지우기는 해 보고, 줄이 없는데 실패하면 알린다. DB 오류는 연결 묶음 대기 초과(`sqlalchemy.exc.TimeoutError`)까지 잡아 종류만 기록한다. 다시 해 보기는 `last_try_at`이 10분 지난 줄을 `UPDATE … RETURNING` 한 문장으로 잡은 요청만 한다. '찾은 통수'는 휴지통에서 지운 수다(옮기기만 했으면 다시 한다). 0통이면 알림 없이 표시만 남기고, 알림은 IMAP 오류일 때 실패가 이어지는 동안 한 번이다(알림을 못 보내면 다음 실패 때 다시). 개발 PC에서 `SMTP_HOST`가 비면 아무것도 하지 않고, `IMAP_HOST`가 비면 실패로 본다. IMAP은 `SMTP_USER`·`SMTP_PASSWORD`를 같이 쓴다(993, 인증서 확인). 휴지통은 `UID EXPUNGE`로 우리 메일만 지운다. 시험은 `conftest.py`가 `SMTP_HOST`·`IMAP_HOST`를 지워 진짜 메일 서버에 붙지 않는다.
+- ② 리뷰에서 남긴 것: 이제 모든 API 요청이 `mail_cleanup` 거래를 하나 더 연다(Vercel은 연결도 하나 더). Supabase에 S5를 적용하기 전에 main이 Vercel에 올라가면 요청마다 `DB 오류 mail_cleanup`(테이블 없음)이 기록되지만 응답은 그대로다. 프로세스마다 1분에 한 번만 보게 하는 안은 가짜 시계와 맞지 않아 두지 않았다. 10/23 시험 발송·10/24 QA 때 응답이 느리면 다시 본다.
+- ② 공식 문서로 확인한 것: Gmail은 LIST 응답마다 특수 용도 표시를 붙인다(Gmail IMAP 확장), 다른 폴더에서 지운 메일의 기본 동작은 보관이다(Gmail API ImapSettings `expungeBehavior`). 문서에 없어 10/23 시험 발송(DEC-992)에서 볼 것: `MOVE`·`UIDPLUS` 지원, 휴지통에서 지우면 영구 삭제인지, `SEARCH SUBJECT "Konnect"`가 '[Konnect]'에 맞는지. 셋 중 하나라도 어긋나면 실패 알림이 오거나 1일 뒤 '0통' 기록이 남는다.
 - S32 학과 고치기의 파기 요청 메일과 S34는 받는 주소가 `TEAM_GMAIL`이 아니다. 받는 주소를 받는 공개 보내기 함수는 그 작업에서 더한다(지금은 `send_code`·`send_team`만).
 
-### [ ] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
+### [x] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
 
 가입 중 상태는 DB가 아니라 서명한 쿠키이고, 로그인 연장은 쿠키로만 한다. 로그인 상태 함수를 둘 파일은 9절 목록에 없어 이 작업이 정한다.
 
@@ -230,6 +234,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S1, S5
 - S6에서 넘김: 쿠키 Secure와 개발 PC 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 꺼짐, 비면 켜짐(S6·S8과 같게. `COOKIE_SECURE` 줄은 S6이 `.env.example`에 넣었다). 쿠키 서명 입력 앞에 용도 이름(예: `signup:`, `session:`)을 붙인다(S6 보안 리뷰).
 - S5 리뷰에서 넘어온 것: 최대 만료가 지난 `sessions` 줄을 지우는 곳이 명세에 없다. 두면 쓰지 않는 기기의 줄이 탈퇴할 때까지 남아 `max_expires_at` − 1년으로 로그인 날짜를 알 수 있다(4-4절, DEC-257, 처리방침 '지울 때가 정해진 정보는 그때 바로 지운다'). S7의 지우기와 같은 때(`/api/auth/*`, `GET /api/me`) `max_expires_at`이 지난 줄을 지운다(AI가 정함, 명세에도 넘긴다).
+- AI가 정함(10/19 개발자 확인, 뒤 작업이 따른다): 로그인 상태 파일은 `account/session.py`이고 서명 함수(`write_cookie`·`read_cookie`·`drop_cookie`)도 여기 있어 `signup.py`가 쓴다. 쿠키 값은 `base64url(JSON).hex(HMAC-SHA256(AUTH_SECRET, "쿠키 이름:" + 앞 글자))`이고 `exp`는 Unix 초다(용도 이름은 쿠키 이름). 가입 중 쿠키의 Path도 `APP_URL`의 경로다(4-3절에 없다). 토큰은 `secrets.token_urlsafe(32)`, 1년은 365일이다. 의존성 `LoggedIn`은 사람 번호(int)를 주고, 경로가 `Response`를 직접 돌려주면 다시 보낸 쿠키가 실리지 않는다. 지난 세션 지우기는 `drop_expired_sessions(conn)`이고 S10·S11이 부른다. S11은 처음 이메일이면 `start_signup`, 가입한 이메일이면 `login`을 부르고 받기에서 `drop_cookie(response, SIGNUP)`로 가입 중 쿠키를 지운다. S12의 `PUT`은 `write_cookie(response, SIGNUP, data | {"role": role})`로 `exp`를 그대로 둔다.
+- S9 리뷰에서 넘어온 것: `login()`은 경로의 맨 끝에 부른다(뒤에 4xx를 내면 쓰이지 않는 `sessions` 줄이 1년 남는다, S11·S12). 로그인이 필요한 경로가 4xx·422를 내거나 `Response`를 직접 돌려주면 늘린 쿠키가 빠진다(4-4절 문구에는 이 예외가 없어 명세에 넘긴다). 10/28 뒤 옆 하위 도메인이 `konnect_signup`도 심을 수 있다(공격자 계정으로 가입·온보딩하게 됨). base 11절·account 11절은 `konnect_session`만 적어 명세에 넘기고, `__Host-` 접두사를 정할 때 두 쿠키에 함께 적용한다.
 
 ### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
 
@@ -261,9 +267,10 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S7, S8 ①·②, S9
+- S8 ②에서 넘김: `send_code`가 성공하면 `mail.clean_copies()`를 부른다(예외를 내지 않는다). 요청 거래를 확정해 연결을 놓은 뒤 부른다(경로에서 `session.commit()` 뒤 등). 요청 연결을 쥔 채 부르면 교수님 서버의 연결 묶음(5+10)에서 인증번호 받기가 15건 넘게 겹칠 때 두 번째 연결을 서로 기다리고, IMAP 동안(소켓 동작마다 10초까지) `login_codes` 잠금도 쥔다(S8 ② 리뷰). 응답은 IMAP 시간만큼 늦다.
 - S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 - S1 리뷰에서 넘어온 것:
-  - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄과 `mail_cleanup` 표시가 사라지고, 받은 번호가 맞지 않는다. 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.
+  - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄이 사라지고, 받은 번호가 맞지 않는다(`mail_cleanup` 표시는 S8 ②가 따로 확정해 남는다). 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.
   - `until`(해지된 날 + 6개월 − 1일)처럼 DB 시각으로 날짜를 낼 때는 S7의 시간대 메모를 따른다.
   - `api_error`와 응답은 시각을 `isoformat()` 그대로 싣는다. DB에서 읽은 시각은 `+00:00`, `clock.now()`는 마이크로초가 붙으므로, 6-1절 모양(`2026-10-26T14:20:00+09:00`)으로 바꿔 넣는다.
   - 404·405·500과 잡지 않은 DB 오류(글자 "Internal Server Error")는 `{"detail": {"code"}}` 모양이 아니다. 화면의 서버 호출 함수가 이 모양을 어떻게 다루는지 맞추고, health 응답과 오류 응답 모델을 OpenAPI에 적을지 정한다.
@@ -350,6 +357,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증, 개인정보 지우기
 - 먼저 끝나야 할 것: S10, S12
 - S22에서 넘김: `programs.query.forget_user`는 S22에서 생겼다. S17이 `forget_user` 목록에 넣고, 담기·조회·체크 줄이 있는 계정이 진짜 programs 모듈로 탈퇴되는지 시험한다. 가짜 모듈 시험만으로는 빠뜨려도 잡히지 않는데, 빠지면 외래 키 때문에 상세를 한 번이라도 연 사람의 탈퇴가 모두 500이다. `delete_user`는 첫 문장에서 `users` 줄을 `SELECT … FOR UPDATE`로 잠근다. 잠그지 않으면 `forget_user`와 `users` 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이 줄을 넣어 탈퇴가 외래 키 오류로 되돌려지고, 운영 일(ops_queue)은 `error`가 남아 다시 처리되지 않는다(S22 리뷰).
+- S9 리뷰에서 넘어온 것: `withdraw`·`restart`는 `LoggedIn`(늘린 `konnect_session`)과 `drop_cookie`(지우기)가 한 응답에 Set-Cookie를 두 줄 낸다. 브라우저는 순서대로 처리해 지워지지만 RFC 6265 4.1.1은 권하지 않는다. 한 줄만 나가게 할지 정한다.
 
 ### 시험 발송 (10/23, 개발 담당)
 
@@ -463,6 +471,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`(`/api/me/plans`도 여기), `tests/test_api_programs.py`, `docs/repo-structure.md`(`routers/`의 `notices.py`를 `programs.py`로, 9절)
 - 먼저 끝나야 할 것: S10, S20, S23
 - S23에서 넘김: 목록은 `read(…, open_only=True)`와 내가 담은 것의 `read(…, ids=…)`를 합치고, 마감 전에 담은 것은 두 쪽에 다 있으므로 `id`로 겹친 줄을 뺀다. 원문 확인 필요(`notice_files`, `judge.needs_original`)와 내가 담았는지·`notify`는 `read`에 없다. 담은 것도 `program_id`를 `rep_id`로 이어 지금의 대표로 맞춘다(4-1절).
+- S26에서 넘김: `routers/programs.py`와 `repo-structure.md`의 `programs.py`는 S26이 만들었다. 졸업생 403은 S26의 `_student_program`처럼 `users.role`로 가르고, 목록은 쓰지 않으므로 `FOR SHARE`는 걸지 않는다.
 
 ### [ ] S25. 상세 API와 조회 기록 (6-3, 4-8)
 
@@ -478,8 +487,9 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
 - S23에서 넘김: `read(conn, intl, [id])`가 비면 404다. `{id}`가 bigint 범위(−2⁶³ ~ 2⁶³−1) 밖이면 422로 낸다. 그대로 넘기면 DB가 `bigint out of range`로 500을 낸다(S23 리뷰. S26·S27의 `{id}`도 같다). 조회 기록은 주소의 식별자가 아니라 `read`가 준 대표 `id`로 남긴다. `views`는 `read`가 부를 때 세므로, 기록을 남긴 뒤 다시 세야(또는 새로 남겼으면 1을 더해야) 응답이 이번 조회를 센다.
 - S22에서 넘김: 첫 조회 기록은 `INSERT … ON CONFLICT DO NOTHING`으로 남긴다. 같은 사람이 상세를 거의 동시에 두 번 열면 기본 키 충돌로 500이 난다(S22 리뷰).
+- S26에서 넘김: `{id}`는 `routers/programs.py`의 `ProgramId`(bigint 범위)로 받는다. 담았는지와 `tasks`의 `done`은 대표가 바뀌기 전 식별자로 남긴 줄까지 봐야 하므로 `query._mine`(같은 대표로 이어지는 줄)으로 읽는다.
 
-### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
+### [x] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
 - 완료 기준(시험, 10절):
   - `PUT /api/programs/{id}/save {"notify"}`: 담지 않았으면 담고, 담았으면 알림 값만 바꾼다. 마감이 지난 것도 담는다. 응답 `saved`, `notify`, `saved_count`. `DELETE`는 담지 않았어도 같은 모양으로 답하고, 줄을 지우되 `task_checks`는 남긴다.
@@ -515,6 +525,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 졸업생 403 `students_only`.
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 먼저 끝나야 할 것: S21, S25, S26
+- S26에서 넘김(리뷰): 담은 뒤 보이지 않게 된 프로그램(내국인으로 바꾼 사람의 한국어·문화, 나중에 "화면에서 뺌"이 된 공지)은 해제가 404라 `saved_programs` 줄이 남는다(6-1절대로). `saved_plans`와 plans가 `read`로 보이는지 거르지 않으면 화면에 없는 프로그램의 마감 알림이 나간다.
 
 ### [ ] S29. 활동 고르기 찾기 (6-9)
 
