@@ -297,6 +297,16 @@ test('폭 1024px 이상에서는 아래 메뉴 대신 사이드 메뉴가 메뉴
   expect(screen.getAllByRole('navigation')).toHaveLength(1)
 })
 
+// 달력 점(front.md F22 ②)은 사이드 메뉴에도 단다(시안 konnect_ui.html:2070). 가짜 일정의 10/30 할 일이 남아 10/29에는 켜진다.
+test('사이드 메뉴에도 달력 점이 붙어 메뉴가 아닌 화면에서도 보인다', async () => {
+  vi.setSystemTime(new Date('2026-10-29T12:00:00+09:00'))
+  wide()
+  serve(student)
+  open('/programs/1')
+  await heading(program.title)
+  expect(await menu().findByRole('button', { name: 'Calendar (오늘·내일 할 일 있음)' })).toBeTruthy()
+})
+
 test('사이드 메뉴로 상세 → 달력 메뉴면 지나온 기록을 비워 브라우저 뒤로 상세로 가지 않는다', async () => {
   wide()
   serve(student)
