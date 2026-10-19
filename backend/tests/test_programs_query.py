@@ -88,11 +88,17 @@ def shown(conn, intl=True):
     return {p["id"]: p for p in read(conn, intl)}
 
 
+def still_open(conn, ids):
+    """`open_only`로 읽은 것 가운데 이 시험의 공지. SQL에서 먼저 거르는 것이 `closed`와 같아야 한다."""
+    return [i for i in ids if i in {p["id"] for p in read(conn, True, open_only=True)}]
+
+
 def test_read_category(conn, make):
     sch, hidden, none = make(category="장학"), make(category="화면에서 뺌"), make(category=None)
     got = shown(conn)
     assert got[sch]["category"] == "sch"
     assert hidden not in got
+    assert read(conn, True, [hidden]) == []  # 상세도 404가 된다(10절)
     assert got[none]["category"] is None  # 아직 못 정한 공지도 프로그램이다(4-1절)
     # 키 표는 collect의 이름(collect 6-5절)과 base 7절의 키(account 관심 분야도 같은 키)에 맞는다
     assert set(CATEGORY_KEYS) | {"화면에서 뺌"} == set(CATEGORIES)
@@ -105,6 +111,7 @@ def test_read_closed(conn, make, fake_clock):  # 지금 2026-10-26 09:00(한국 
     got = shown(conn)
     # 어제 마감과 오늘 지난 마감 시각은 지났고, 시각 없는 오늘 마감은 남아 있다(DIFF-290)
     assert [got[i]["closed"] for i in ids] == [True, False, True, False]
+    assert still_open(conn, ids) == [ids[1], ids[3]]
 
 
 def test_read_unknown_deadline(conn, make, fake_clock):
@@ -115,7 +122,9 @@ def test_read_unknown_deadline(conn, make, fake_clock):
     fetched = make(posted_at=None, fetched_at=datetime(2026, 8, 27, 0, 30, tzinfo=KST))
     old = make(posted_at=None, fetched_at=datetime(2026, 8, 26, 23, 30, tzinfo=KST))
     got = shown(conn)
-    assert [got[i]["closed"] for i in (day60, day61, pinned, fetched, old)] == [False, True, False, False, True]
+    ids = [day60, day61, pinned, fetched, old]
+    assert [got[i]["closed"] for i in ids] == [False, True, False, False, True]
+    assert still_open(conn, ids) == [day60, pinned, fetched]
 
 
 def test_read_korean_only_for_intl(conn, make):
@@ -126,7 +135,7 @@ def test_read_korean_only_for_intl(conn, make):
 
 
 def test_read_rep(conn, make):
-    rep, child = make(), make()
+    rep, child, lone = make(), make(), make()
     conn.execute(notices.update().where(notices.c.id == child).values(rep_id=rep))
     me, other = add_user(conn), add_user(conn, email="s23querytest02@gmail.com")
     # 내가 옛 식별자(child)와 대표에 남긴 조회는 한 번만 센다(4-1절)
@@ -136,6 +145,7 @@ def test_read_rep(conn, make):
     got = shown(conn)
     assert child not in got
     assert (got[rep]["views"], got[rep]["saved_count"]) == (2, 1)
+    assert (got[lone]["views"], got[lone]["saved_count"]) == (0, 0)  # 기록은 그 대표만 센다
     assert [p["id"] for p in read(conn, True, [child, rep])] == [rep]
 
 
