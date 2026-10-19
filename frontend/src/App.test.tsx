@@ -410,6 +410,8 @@ test('재학생이 /calendar를 열면 받은 일정으로 달력이다', async 
   const calls = serve({ '/me': { body: student }, '/me/plans': { body: plans } })
   open('/calendar')
   expect(await calendar()).toBeTruthy()
+  // 스위치는 일정이 비어도 그려지므로, 받은 일정이 카드에 닿았는지는 빈 안내가 없는 것으로 본다.
+  expect(screen.queryByText('담은 프로그램이 없어요')).toBeNull()
   expect(calls).toEqual(['/me', '/me/plans'])
 })
 
