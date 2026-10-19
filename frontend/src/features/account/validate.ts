@@ -1,3 +1,4 @@
+import type { LangType } from '../../api/types.ts'
 import { today } from '../../lib/date.ts'
 
 // 내 정보 칸의 값 검사(account 4-6절). 맞으면 null, 틀리면 칸 아래에 보일 빨간 안내다(3-10절).
@@ -23,12 +24,19 @@ export const check = {
   gpa: (v: string): string | null =>
     !v || (/^\d(\.\d{1,2})?$/.test(v) && +v <= 4.5) ? null : '0.00부터 4.50까지, 소수 둘째 자리까지 적어 주세요',
   credits: (v: string): string | null => (!v || int(v, 0, 30) ? null : '0학점부터 30학점까지 적어 주세요'),
+  // 경력에서 '기타'를 고른 업종·직무의 글자 칸. 이름처럼 앞뒤 공백을 빼고 센다.
+  etc: (v: string): string | null => {
+    const n = v.trim().length
+    return n >= 1 && n <= 30 ? null : '1자부터 30자까지 적어 주세요'
+  },
 }
 
-// 숫자로 적는 어학 성적. IELTS·OPIc은 고르기다. 종류를 골랐으면 점수를 비울 수 없다.
+// 어학 성적. 종류를 골랐으면 점수를 비울 수 없다. IELTS·OPIc은 고르기라 고른 값은 늘 범위 안이다.
 const LANG_RANGE = { TOEIC: [10, 990], 'TOEFL iBT': [0, 120], 'TOEIC Speaking': [0, 200] } as const
 
-export function checkLang(type: keyof typeof LANG_RANGE, v: string): string | null {
+export function checkLang(type: LangType, v: string): string | null {
+  if (type === 'IELTS') return v ? null : '밴드를 골라 주세요'
+  if (type === 'OPIc') return v ? null : '등급을 골라 주세요'
   const [min, max] = LANG_RANGE[type]
   return int(v, min, max) ? null : `${min}점부터 ${max}점까지 적어 주세요`
 }
