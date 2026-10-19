@@ -129,7 +129,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/styles/`, `src/components/CategoryTag.tsx`, `DDay.tsx`, `Loading.tsx`, 시험
 - 먼저 끝나야 할 것: F5
 
-### [ ] F7. 주소 표와 들어오기 확인 (shell 4절, account 3-1, 8절) (① 끝남)
+### [x] F7. 주소 표와 들어오기 확인 (shell 4절, account 3-1, 8절) (① 끝남)
 
 주소는 `/login`, `/join`, `/`, `/programs/:id`, `/calendar`, `/me`, 아직 화면이 없는 메뉴의 빈 자리(졸업생 첫 탭 경험 나누기 `/share`, Chat `/chat`, Ranking `/ranking`)와 찾을 수 없는 화면이다. 빈 자리 주소는 base 명세를 다시 쓰면 그 주소로 맞춘다. 각 주소는 그 모듈이 내놓는 `loader`로 처음 데이터를 받는다. `<ScrollRestoration />`을 둔다.
 
@@ -396,6 +396,7 @@ F7 ②(불러오는 중·다시 시도 방법)보다 화면을 먼저 만들려�
   - 졸업생 동문 정보 줄: 이름에 `GET /api/signup`의 학과, 아래 작은 글씨 안내. 학과가 `null`이면 켤 수 없고 안내한다(DIFF-226).
   - [필수] 둘이 켜져야 '동의하고 시작하기' → `POST /api/signup` → 신분대로 온보딩. 오류 코드는 6-4절 표대로다.
   - 뒤로 → 로그인(F27이 되살린다).
+  - (F7 ② 리뷰) 약관 동의를 마친 뒤 shell의 옮기기(`onAgreed`, shell 4-3절)는 두 길(첫 기록이 아니면 한 칸 돌아가기, 첫 기록이면 지금 기록을 `/join`으로 바꿔 쓰기) 모두 `refreshWith`(`features/shell/nav.ts`)로 감싼다. 두 길 모두 옮기기 전 주소와 같은 `/join`으로 끝나 감싸지 않으면 내 정보를 다시 받지 않아 약관 동의가 남는다. 첫 기록 길은 경로가 같아 shell의 불러오는 중이 나오지 않으므로 `onAgreed`가 끝날 때까지 '동의하고 시작하기'를 누를 수 없게 둔다. 시험: 두 길 모두 온보딩이 열린다.
 - 파일: `src/features/account/`, 시험
 - 먼저 끝나야 할 것: F27
 

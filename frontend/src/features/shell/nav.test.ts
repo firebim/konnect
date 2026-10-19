@@ -47,13 +47,21 @@ test('guard: 그 밖의 오류와 값은 그대로다', async () => {
   await expect(guard(async () => 7)(args)).resolves.toBe(7)
 })
 
-function reload(from: string, to: string, defaultShouldRevalidate = false) {
-  return shouldReload({
-    currentUrl: new URL(from, 'http://localhost'),
-    nextUrl: new URL(to, 'http://localhost'),
-    defaultShouldRevalidate,
-  } as ShouldRevalidateFunctionArgs)
+function reload(from: string, to: string, defaultShouldRevalidate = false, reloading = false) {
+  return shouldReload(
+    {
+      currentUrl: new URL(from, 'http://localhost'),
+      nextUrl: new URL(to, 'http://localhost'),
+      defaultShouldRevalidate,
+    } as ShouldRevalidateFunctionArgs,
+    reloading,
+  )
 }
+
+test('shouldReload: 다시 받기 중이면 같은 주소라도 다시 받는다', () => {
+  expect(reload('/programs/1', '/programs/1', true, true)).toBe(true)
+  expect(reload('/', '/', false, true)).toBe(true)
+})
 
 test('shouldReload: 처음 절차에 들어가거나 나오면 다시 받는다', () => {
   expect(reload('/login', '/')).toBe(true)
@@ -61,7 +69,16 @@ test('shouldReload: 처음 절차에 들어가거나 나오면 다시 받는다'
   expect(reload('/join', '/login')).toBe(true)
 })
 
+// React Router는 같은 주소로 기록을 더해도(창 열기) 기본값이 true다.
+test('shouldReload: 같은 주소(창 열기)와 물음 칸 tab만 바뀔 때는 다시 받지 않는다', () => {
+  expect(reload('/programs/1', '/programs/1', true)).toBe(false)
+  expect(reload('/join', '/join', true)).toBe(false)
+  expect(reload('/', '/?tab=saved', true)).toBe(false)
+  expect(reload('/chat?tab=req', '/chat', true)).toBe(false)
+})
+
 test('shouldReload: 그 밖은 React Router 기본값이다', () => {
+  expect(reload('/?q=a', '/?q=b', true)).toBe(true)
   expect(reload('/programs/1', '/programs/2')).toBe(false)
   expect(reload('/programs/1', '/programs/2', true)).toBe(true)
 })
