@@ -4,7 +4,7 @@ import { createMemoryRouter, useLoaderData, type NonIndexRouteObject, type Route
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from './api/client.ts'
 import { toastApiError } from './api/errors.ts'
-import App, { routes } from './App.tsx'
+import App, { holdSplash, routes } from './App.tsx'
 import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -45,6 +45,8 @@ function open(path: string, basename?: string) {
 }
 
 const heading = (name: string) => screen.findByRole('heading', { name })
+// /login의 첫 화면(스플래시의 시작 버튼, F25). 로그인 단계는 빈 자리의 제목 '로그인'이다.
+const start = () => screen.findByRole('button', { name: '구글 이메일로 시작하기' })
 const firstTitle = notices.items[0].title
 const home = () => screen.findByText(firstTitle)
 
@@ -99,7 +101,7 @@ test('가입 중 상태가 지났으면 토스트와 로그인이다', async () 
 test('로그인돼 있지 않으면 상세 주소로 열어도 로그인이다', async () => {
   serve({ '/me': NOT_LOGGED_IN })
   open('/programs/1')
-  expect(await heading('로그인')).toBeTruthy()
+  expect(await start()).toBeTruthy()
 })
 
 test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경험 나누기다', async () => {
@@ -144,7 +146,7 @@ test('화면에서 누른 일의 401은 로그인으로 바꿔 쓴다', async ()
   await heading('프로그램 상세')
   answers['/me'] = NOT_LOGGED_IN
   act(() => toastApiError(new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })))
-  expect(await heading('로그인')).toBeTruthy()
+  expect(await start()).toBeTruthy()
   expect(router.state.historyAction).toBe('REPLACE')
 })
 
@@ -424,4 +426,42 @@ test('달력 일정을 받지 못하면 공통 토스트 없이 그 자리에 �
   answers['/me/plans'] = { body: plans }
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(await calendar()).toBeTruthy()
+})
+
+// 앱을 열 때 스플래시(front.md F25, shell 4-2절). main.tsx처럼 holdSplash()를 부르고 연다.
+test('상세 주소로 새로고침하면 스플래시 1초 뒤 상세다', async () => {
+  serve({ '/me': { body: student } })
+  holdSplash()
+  open('/programs/1')
+  expect(screen.getByRole('progressbar')).toBeTruthy()
+  await act(() => sleep(900))
+  expect(screen.queryByRole('heading', { name: '프로그램 상세' })).toBeNull()
+  expect(await heading('프로그램 상세')).toBeTruthy()
+})
+
+test('로그인돼 있지 않으면 스플래시 1초 뒤 시작 버튼이고, 누르면 로그인 단계다', async () => {
+  serve({ '/me': NOT_LOGGED_IN })
+  holdSplash()
+  const router = open('/')
+  await act(() => sleep(900))
+  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+  await userEvent.click(await start())
+  expect(await heading('로그인')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
+})
+
+test('가입 중 상태가 지나 /join에서 오면 스플래시가 아니라 로그인 단계다', async () => {
+  serve({ '/me': NOT_LOGGED_IN, '/signup': NO_SIGNUP })
+  open('/join')
+  expect(await heading('로그인')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+})
+
+test('앱을 열 때 내 정보를 받지 못해도 스플래시를 1초 둔 뒤 안내다', async () => {
+  serve({ '/me': { status: 500, body: {} } })
+  holdSplash()
+  open('/')
+  await act(() => sleep(900))
+  expect(screen.getByRole('progressbar')).toBeTruthy()
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
 })
