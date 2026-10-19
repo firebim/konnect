@@ -1,6 +1,6 @@
 /* 달력(programs 3-8절). 값은 시안 konnect_ui.html:751-805의 것이고, 달력 안에서 덮어쓰는 값은 합쳐 적었다. */
 .cal-card{margin:14px -8px 20px;padding:14px 8px 4px;border-radius:24px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
-/* 폰 폭에서 '오늘'까지 붙으면 한 줄에 다 들어가지 않는다. 시안은 버튼 글자가 세로로 꺾였는데, 글자는 꺾지 않고 오른쪽 도구 줄을 통째로 아랫줄 오른쪽으로 내린다(시안과-다른-것.md 71번) */
+/* 폰 폭에서 '오늘'까지 붙으면 한 줄에 다 들어가지 않는다. 시안은 버튼 글자가 세로로 꺾였는데, 글자는 꺾지 않고 오른쪽 도구 줄을 통째로 아랫줄 오른쪽으로 내린다(시안과-다른-것.md 72번) */
 .week-range{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:0 4px 10px 8px}
 .cal-title{display:flex;align-items:center;gap:6px;margin:0;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cal-tools{display:flex;align-items:center;margin-left:auto;white-space:nowrap}
