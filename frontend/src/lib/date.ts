@@ -34,6 +34,8 @@ export function formatRange(start: string | null, end: string | null): string {
 // 시각이 붙어 있어도 날짜로만 센다. 마감이 지났는지는 API의 closed를 쓴다.
 export const daysLeft = (date: string): number => (utc(date) - utc(today())) / DAY_MS
 
+export const addDays = (date: string, n: number): string => new Date(utc(date) + n * DAY_MS).toISOString().slice(0, 10)
+
 export function relDay(date: string): string {
   const n = daysLeft(date)
   if (n === 0) return '오늘'

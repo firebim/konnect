@@ -17,6 +17,24 @@ INT_TESTS = {"TOEIC", "TOEFL iBT", "TOEIC Speaking"}
 OPT_BLANK = {"gpa": None, "credits": None, "langs": {}, "topik": None, "income": None}
 OPT_TYPES = {"gpa", "credits", "lang", "topik", "income"}
 VERDICTS = [("fail", "no"), ("missing", "need_info"), ("unknown", "check")]
+# 칩의 색(4-3절 표의 `tone`). 표에 없는 종류와 덧붙는 조건은 "any"다.
+TONES = {"gpa": "gpa", "credits": "gpa", "semesters": "sem", "grade": "sem", "admission_year": "sem"}
+TONES |= {"major": "major", "lang": "lang", "topik": "lang"}
+UNKNOWN_TIP = "내 정보로는 판단할 수 없어 직접 확인이 필요해요"
+NO_CONDS = "지원 자격 확인 필요"
+# 원문 문구가 빈 조건(가리기에 걸린 것 등)의 칩 글자. 확인 필요 칩은 NO_CONDS다(2026-10-19 사용자 정함).
+NAMES = {"semesters": "이수 학기", "grade": "학년", "status": "학적", "major": "전공", "income": "소득분위"}
+NAMES |= {"credits": "이수 학점", "admission_year": "입학년도", "none": "누구나"}
+# 정보 없음일 때 묻는 칸(`GET /api/me` 칸 이름)과 질문 문장(4-3절 표). 어학 문장은 요구 시험으로 만든다.
+ASKS = {
+    "major": ("department", "학과 정보를 입력해 주시면 확인할 수 있어요"),
+    "admission_year": ("adm_year", "입학년도를 알려주시면 판단할 수 있어요"),
+    "gpa": ("gpa", "평균 학점을 알려주시면 판단할 수 있어요"),
+    "credits": ("credits", "직전 학기 이수학점을 알려주시면 판단할 수 있어요"),
+    "lang": ("langs", None),
+    "topik": ("topik", "TOPIK 성적 갖고 계신가요?"),
+    "income": ("income", "소득분위를 알려주시면 판단할 수 있어요"),
+}
 
 
 def needs_original(info_location, files):
@@ -49,6 +67,115 @@ def judge(facts, me, original):
         return "need_info", rows  # 다른 조건이 미충족이어도(DIFF-259)
     states = {s for _, s in rows}
     return next((v for s, v in VERDICTS if s in states), "ok"), rows
+
+
+def explain(verdict, rows, me):
+    """`judge()`의 판정과 줄로 6-3절의 `reason`·`conds`(칩)·`asks`(질문 문장)를 만든다(4-3절 '칩 설명과 질문 문장').
+
+    `me`는 judge()에 넘긴 그대로다. 동의하지 않아 빈 값으로 본 칸은 줄의 상태가 이미 정보 없음이라 값을 읽지 않는다.
+    """
+    conds = [chip for c, s in rows if (chip := _chip(c, s, me))]
+    reason = next((c["tip"] for c in conds if c["state"] == "fail"), None) if verdict == "no" else None
+    asks = {}
+    for c, s in rows:
+        if s == "missing" and c["type"] in ASKS:  # 이수 학기·학년·학적은 재학생 필수 칸이라 표에 없다
+            field, text = ASKS[c["type"]]
+            asks.setdefault(field, text or f"{'이나 '.join(list(c['value']['tests'])[:2])} 성적 갖고 계신가요?")
+    return {"reason": reason, "conds": conds, "asks": [{"field": f, "text": t} for f, t in asks.items()]}
+
+
+def _chip(cond, state, me):
+    """조건 하나의 칩. 칩 글자는 4-3절 표에 따로 적은 것(값을 읽은 학점·어학·TOPIK, 국적, 덧붙는 조건) 말고는
+    원문 문구다. 칩을 두지 않는 자동 유학생 여부 충족은 None이다."""
+    c, s = cond if isinstance(cond, dict) else {}, me["student"]
+    kind, v, text = c.get("type"), c.get("value"), c.get("text")
+    label = text or (NO_CONDS if state == "unknown" else NAMES.get(kind))
+    tip = {"missing": "입력하지 않음", "unknown": UNKNOWN_TIP}.get(state)
+    match kind:
+        case "nationality" if state == "fail":
+            label = "내국인 재학생 대상" if s["is_intl"] else "외국인 유학생 대상"
+            tip = f"{'유학생' if s['is_intl'] else '내국인'} · {label}"
+        case "nationality" if state == "unknown":
+            label = "유학생 지원 여부 확인 필요"  # DIFF-254
+        case "nationality" if s["is_intl"] and v == "intl_only":
+            label, tip = "유학생 지원 가능", "유학생"
+        case "nationality":
+            return None  # 그 밖의 충족은 칩을 두지 않는다
+        case "needs_original":
+            label, tip = "원문 확인 필요", "포스터나 첨부에만 있어 읽지 못했어요. 공지 원문에서 확인해 주세요"
+        case "no_conds":
+            label = NO_CONDS
+        case "gpa" if isinstance(v, dict) and _num(v.get("min")) and v.get("scope") == "cumulative":
+            m = v["min"]
+            label = f"학점 {m:.1f} 이상" if m % 1 == 0 else f"학점 {m} 이상"
+            if state == "unknown":
+                tip = "유학생 학점 기준은 별도 확인이 필요해요"  # 3.0 이상 기준(PLAN-408)
+        case "topik" if isinstance(v, dict) and _num(v.get("min")):
+            label = f"TOPIK {v['min']}급 이상"
+        case "lang" if isinstance(v, dict) and isinstance(v.get("tests"), dict) and v["tests"] and all(
+            _score(t, x) is not None for t, x in v["tests"].items()
+        ):
+            label, tip = _lang_chip(v["tests"], state, s)
+    if tip is None:  # 충족·미충족
+        tip = _tip(kind, v, text, state, me)
+    return {"label": label, "state": state, "tone": TONES.get(kind, "any"), "tip": tip}
+
+
+def _tip(kind, v, text, state, me):
+    """충족은 내 값, 미충족은 '{내 값} · {모자란 것}'(4-3절 '설명')."""
+    s = me["student"]
+    target = f"{text} 대상" if text else "대상이 아니에요"  # 원문 문구가 비면(2026-10-19 사용자 정함)
+    match kind:
+        case "none":
+            return "누구나 지원할 수 있어요"
+        case "semesters":
+            x = s["semesters_done"]
+            have = f"나의 이수 학기 {x}학기"
+            # 위 한도를 넘으면 '{원문 문구} 대상'(DIFF-294)
+            gap = f"{v['min'] - x}학기 부족" if v.get("min") is not None and x < v["min"] else target
+        case "gpa":
+            x = float(s["gpa"])  # DB 학점은 Decimal이다(S18)
+            have, gap = f"내 학점 {x:.2f}", f"{v['min'] - x:.2f} 부족"
+        case "grade":
+            have, gap = f"나의 학년 {s['grade']}학년", target
+        case "status":
+            have, gap = f"학적 {s['academic_status']}", target
+        case "major":
+            have, gap = f"나의 학과 {me['department']}", "대상 학과가 아니에요"
+        case "income":
+            have, gap = f"소득 {s['income']}분위", target
+        case "credits":
+            have, gap = f"직전 학기 {s['credits']}학점", f"{v['min'] - s['credits']}학점 부족"
+        case "admission_year":
+            have, gap = f"{s['adm_year']}학년도 입학", target
+        case "topik":
+            have, gap = f"내 TOPIK {s['topik']}급", f"TOPIK {v['min']}급 이상 필요"
+    return have if state == "pass" else f"{have} · {gap}"
+
+
+def _lang_chip(tests, state, s):
+    """어학 칩 글자와 설명. 기준 값은 모두 읽을 수 있다."""
+    need = {t: f"{t} {_shown(t, x)} 이상" for t, x in tests.items()}
+    first = next(iter(need.values()))
+    # 가진 요구 시험(읽을 수 있는 점수만), 요구 순서대로
+    mine = {t: x for t in tests if t in s["langs"] and (x := _score(t, s["langs"][t])) is not None}
+    if state == "pass":
+        t = next(t for t in mine if mine[t] >= _score(t, tests[t]))
+        return need[t], f"내 {t} {s['langs'][t]}"
+    if state == "fail":
+        t = next(iter(mine))  # 가진 요구 시험 가운데 첫 것(2026-10-19 사용자 정함, 시안은 요구 시험 목록)
+        return first, f"내 {t} {s['langs'][t]} · {need[t]} 필요"
+    if state == "missing":
+        return first, "입력하지 않음"
+    if s["is_intl"]:
+        return first, "유학생 어학 기준은 별도 확인이 필요해요"  # PLAN-408
+    return first, " / ".join(need.values())  # 가진 요구 시험이 없는 확인 필요
+
+
+def _shown(test, x):
+    """기준 값을 칩에 적는 모양. IELTS는 소수 한 자리, OPIc은 등급 이름, 그 밖은 정수."""
+    n = _score(test, x)
+    return f"{n:.1f}" if test == "IELTS" else OPIC[n] if test == "OPIc" else str(n)
 
 
 def nationality_state(nationality, me):
