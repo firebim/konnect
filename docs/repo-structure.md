@@ -48,8 +48,8 @@ frontend/
 ├─ public/
 │  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
 └─ src/
-   ├─ main.tsx              ← 시작점
-   ├─ App.tsx               ← 주소별 화면 연결 (basename = 하위 경로)
+   ├─ main.tsx              ← 시작점. 브라우저 라우터를 만든다 (basename = 하위 경로)
+   ├─ App.tsx               ← 주소별 화면 연결(routes)과 맨 위 주소의 loader
    ├─ App.test.tsx          ← 시험은 시험할 파일 옆에 <이름>.test.ts(x)로 둔다 (Vitest, Testing Library)
    ├─ api/
    │  ├─ types.ts           ← 주고받는 데이터의 형태. 백엔드가 생기면 자동 생성으로 전환
@@ -85,7 +85,7 @@ frontend/
 
 ### 하위 경로 배포 주의
 
-`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 두 곳의 경로를 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다. 라우터의 `basename`(`App.tsx`)은 Vite가 주는 `import.meta.env.BASE_URL`이라 1번을 따라간다.
+`kitri.kookmin.ac.kr/konnect` 같은 하위 경로로 배포하면 아래 두 곳의 경로를 같게 맞춘다. 하나라도 다르면 새로고침 시 404가 나거나 화면 파일을 못 찾는다. 라우터의 `basename`(`main.tsx`)은 Vite가 주는 `import.meta.env.BASE_URL`이라 1번을 따라간다.
 
 1. 빌드할 때의 환경변수 `VITE_BASE`(`vite.config.ts`의 `base`. 비우면 `/`)
 2. `public/web.config`의 rewrite 경로
