@@ -1,0 +1,11 @@
+{
+  "programs": [
+    {"id": 41230, "title": "2026학년도 2학기 교내 근로장학생 추가 모집", "category": "sch", "bar_start": "2026-10-20", "bar_end": "2026-10-30", "closed": false},
+    {"id": 41290, "title": "2학기 교환학생 추가 선발", "category": "intl", "bar_start": "2026-10-12", "bar_end": "2026-10-15", "closed": true}
+  ],
+  "tasks": [
+    {"program_id": 41230, "no": 1, "date": "2026-10-28", "text": "재학증명서 발급", "done": true, "is_deadline": false},
+    {"program_id": 41230, "no": 2, "date": "2026-10-30", "text": "포털에서 신청서 제출", "done": false, "is_deadline": true},
+    {"program_id": 41290, "no": 1, "date": "2026-10-14", "text": "어학 성적표 준비", "done": false, "is_deadline": false}
+  ]
+}
