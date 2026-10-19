@@ -20,11 +20,13 @@ type State = { mock: string[]; loggedIn: boolean; signingUp: boolean; me: Obj; s
 
 const KEY = 'konnect-mock'
 
-// 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함)
+// 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
+// noprefs(관심 분야·참여 목적 안 고름)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
   if (mock.includes('noconsent')) for (const k in me.consents) me.consents[k] = false
+  if (mock.includes('noprefs') && me.student) Object.assign(me.student, { interests: [], purposes: [] })
   const loggedIn = !mock.includes('out') && !mock.includes('new')
   return { mock, loggedIn, signingUp: false, me, signup: structuredClone(signup) }
 }
