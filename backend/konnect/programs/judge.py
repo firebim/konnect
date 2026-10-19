@@ -12,7 +12,8 @@ DEPARTMENT_NAMES = {name for names in DEPARTMENTS.values() for name in names}
 STATUSES = {"재학", "휴학", "졸업예정"}
 OPIC = ["NL", "NM", "NH", "IL", "IM1", "IM2", "IM3", "IH", "AL"]
 INT_TESTS = {"TOEIC", "TOEFL iBT", "TOEIC Speaking"}
-# [선택] 지원 조건 판단용 정보(account 4-6절의 `opt_info` 칸)를 빈 값으로 본 모양과, 그 칸을 쓰는 조건 종류(DIFF-259)
+# [선택] 지원 조건 판단용 정보(account 4-6절의 `opt_info` 칸) 가운데 판정에 쓰는 칸을 빈 값으로 본 모양과,
+# 그 칸을 쓰는 조건 종류(DIFF-259). 기존 수혜 장학금은 쓰는 조건이 없어 뺀다(12절 질문 3).
 OPT_BLANK = {"gpa": None, "credits": None, "langs": {}, "topik": None, "income": None}
 OPT_TYPES = {"gpa", "credits", "lang", "topik", "income"}
 VERDICTS = [("fail", "no"), ("missing", "need_info"), ("unknown", "check")]
