@@ -1,7 +1,7 @@
--- 서비스 DB 계정 konnect_app과 기본 권한(base 명세 6-4절, server.md S3).
--- DB마다 한 번, 표를 만드는(마이그레이션을 돌리는) 계정으로 돌린다.
---   Supabase: 관리 화면 SQL 편집기(postgres 계정으로 돈다). 교수님 서버: konnect_owner.
+-- 서비스 DB 계정 konnect_app과 기본 권한(base 명세 6-4절, server.md S3). 지금은 Supabase용이다.
+-- Supabase 관리 화면 SQL 편집기(postgres 계정으로 돈다)에서 한 번 돌린다. 마이그레이션도 postgres로 돌린다.
 -- 아래 기본 권한은 이 파일을 돌린 계정이 앞으로 만드는 표에만 걸린다. 다른 계정으로 마이그레이션하면 konnect_app이 그 표를 못 읽는다.
+-- 교수님 서버용(관리자 계정으로 역할 만들기, 소유 계정 konnect_owner의 기본 권한은 FOR ROLE konnect_owner, 사람 계정 ops_*)은 이사 작업이 더한다.
 -- 다시 돌려도 된다. 비밀번호는 이 파일에 넣지 않고 README의 순서대로 psql의 \password로 정한다.
 
 DO $$
