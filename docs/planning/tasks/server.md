@@ -140,7 +140,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 ## account 줄
 
-### [ ] S5. account 테이블(로그인·가입) (7절)
+### [x] S5. account 테이블(로그인·가입) (7절)
 
 로그인·가입·내 정보에 쓰는 `users`, `consents`, `sessions`, `login_codes`, `termination_records`, `mail_cleanup`, `ops_queue`를 7절 칸대로 만든다. 경고·해지 알림·이의는 S31, 동문 정보·파기 요청은 S33이 만든다.
 
@@ -155,6 +155,9 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보를 담는 테이블
 - 먼저 끝나야 할 것: S2
+- 10/19 개발자 정함: `ops_queue`의 `created_at`(`now()`)·`args`(`'{}'`)만 DB 기본값을 둔다(사람이 SQL 편집기로 넣는다). CHECK는 `users.email`·`role`, `consents.kind`, `ops_queue.action`(5-1절 이름 넷)만 걸고 값 범위는 S13이 본다. 기본 키·유일 조건 밖의 색인은 두지 않는다(느리면 그때 더한다).
+- AI가 정함(뒤 작업이 따른다): 연쇄 삭제가 없어 `delete_user`(S17)가 동의·세션을 먼저 지우지 않으면 `users` 줄이 지워지지 않는다. 해시와 키(`token_hash`, `email_key`, `code_hash`, `email_hash`)는 16진 글자다. `termination_records`의 기본 키는 (`email_hash`, `terminated_at`)이고 `expires_at`은 날짜(해지된 날 + 6개월)다(S11·S31). `mail_cleanup`은 `since`가 기본 키이고 줄을 하나만 둘지는 S8 ②가 정한다. `login_codes`의 `sent_at`·`code_expires_at`은 빈 값이 없다(번호를 보낼 때만 줄이 생긴다, S7).
+- 남은 것: Supabase 적용은 10/26 전에 '개발자 확인' 줄대로 한다(S3 뒤).
 
 ### [x] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
 
