@@ -38,3 +38,12 @@ select.input{appearance:none;cursor:pointer}
 .opt-off{margin:0;padding:14px 16px;border-radius:12px;background:var(--fill);font-size:13px;line-height:1.6;color:var(--sub);word-break:keep-all}
 .opt-off p{margin:0}
 .opt-off .text-btn{padding:4px 0 0;color:var(--accent);font-weight:700}
+/* 학과 목록(시안 konnect_ui.html:243-248). 시안은 검색 칸을 누를 때만 뜨는 상자인데 늘 보인다(시안과-다른-것 73번) */
+.combo-list{max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:14px;padding:8px}
+.combo-group+.combo-group{margin-top:4px}
+.combo-group-label{display:block;font-size:12px;color:var(--muted);font-weight:700;padding:8px 10px 4px}
+.combo-item{display:block;width:100%;text-align:left;padding:10px;border-radius:10px;font-size:15px}
+.combo-item:hover{background:var(--fill)}
+.combo-item[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
+.combo-empty{margin:0;padding:14px;text-align:center;color:var(--muted);font-size:14px}
+.combo-empty:empty{position:absolute;padding:0}
