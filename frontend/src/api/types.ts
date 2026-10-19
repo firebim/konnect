@@ -71,3 +71,6 @@ export type Signup = {
   department: string | null
   expires_at: string
 }
+
+// account 6-11절 GET /api/departments. 단과대학마다 학과 이름 목록이다.
+export type College = { college: string; departments: string[] }
