@@ -74,3 +74,11 @@ def no_llm_keys(request, monkeypatch):
     if request.path.name != "test_vlm.py":
         for name in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_THINKING"):
             monkeypatch.delenv(name, raising=False)
+
+
+# 메일 서버(SMTP·IMAP)에 붙지 않게 지운다(account 10절). 앱 전체 의존성(S8 ②)이 개발 DB에 확정된 사본 지우기 표시를 보면
+# 어느 API 시험에서든 IMAP을 열고 알림 메일을 보낼 수 있다. 메일 시험은 자기 가짜 값을 다시 넣는다.
+@pytest.fixture(autouse=True)
+def no_mail_servers(monkeypatch):
+    for name in ("SMTP_HOST", "IMAP_HOST"):
+        monkeypatch.delenv(name, raising=False)

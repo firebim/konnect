@@ -6,12 +6,13 @@
 import os
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy.exc import DBAPIError
 
+from konnect.account import mail
 from konnect.api.deps import db_error
-from konnect.api.routers import health
+from konnect.api.routers import health, programs
 
 
 def app_origin(url):
@@ -40,8 +41,14 @@ def server_error(request: Request, e: Exception):
     return PlainTextResponse("Internal Server Error", status_code=500, headers={"Cache-Control": "no-store"})
 
 
-app = FastAPI(title="konnect", exception_handlers={DBAPIError: db_error, Exception: server_error})
+# 앱 전체 의존성: 인증번호 메일 사본 지우기가 남아 있으면 다시 해 본다(S8 ②). 미들웨어로 만들지 않는다(DB 오류 기록, 이벤트 루프).
+app = FastAPI(
+    title="konnect",
+    exception_handlers={DBAPIError: db_error, Exception: server_error},
+    dependencies=[Depends(mail.retry_cleanup)],
+)
 app.include_router(health.router, prefix="/api")
+app.include_router(programs.router, prefix="/api")
 
 
 @app.middleware("http")
