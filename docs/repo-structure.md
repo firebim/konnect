@@ -110,8 +110,10 @@ backend/
 ├─ .python-version          ← Python 버전 (3.14). uv가 없으면 직접 받는다
 ├─ pyproject.toml           ← uv로 관리. Python 버전과 패키지 버전 고정
 ├─ uv.lock
+├─ alembic.ini              ← Alembic 설정. 한국어를 넣으면 Windows에서 깨져 설명은 migrations/env.py에 있다
 ├─ konnect/
 │  ├─ core/                 ← 공통: 설정, DB 연결, 테이블 모델
+│  │  ├─ tables/            ← 테이블 모델. 모듈마다 <모듈>.py에 SQLAlchemy Core Table로 적고 __init__.py의 MetaData 하나에 모은다
 │  │  └─ departments.py     ← 학과 목록(account 6-11절). account·programs·collect가 같이 쓴다
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
@@ -131,6 +133,8 @@ backend/
 │  └─ programs/             ← 프로그램 규칙(programs 명세 9절)
 │     └─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
+│  ├─ env.py                ← 대상 DB 주소(MIGRATION_DATABASE_URL, 없으면 DATABASE_URL)
+│  └─ versions/             ← 마이그레이션 파일. <날짜>_<시각>_<짧은 영어>.py
 └─ tests/
    └─ fixtures/             ← 파서 테스트용 학교 페이지 샘플(개인정보를 가짜로 바꾼 것). README.md에 출처
 ```

@@ -38,6 +38,11 @@ jobs:
       - uses: astral-sh/setup-uv@v10.2.0
       # --locked: pyproject.toml만 바꾸고 uv.lock을 함께 커밋하지 않았으면 실패한다.
       - run: uv sync --locked
+      # 빈 DB에 마이그레이션을 모두 적용하고, 테이블 모델과 마이그레이션이 같은지 본다(base 명세 6-4절).
+      # 마이그레이션이 깨졌거나 머리가 둘이면 upgrade가, 모델만 고치고 마이그레이션을 빠뜨렸으면 check가 실패한다.
+      # CHECK 안의 조건과 기본 키 변경은 check가 잡지 못해 시험(test_tables_<모듈>.py)이 본다.
+      - run: uv run alembic upgrade head
+      - run: uv run alembic check
       - run: uv run pytest
 
   frontend:
