@@ -622,7 +622,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다 | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
+| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
 | community·notify의 테이블(개발 DB 10/23, Supabase 10/25, base 6-4절)과 API, `forget_user`, programs의 `brief`·`visible_ids`·`verdicts`·`saved_plans`(programs 8절), community의 `release_hold`·`purge_expired`를 부르기(S32 `objection-result`, S34 ② `destruction-list`, account 5-1절), 추천인 저장(S15), 로그아웃 때 구독 끊기(S17), '내 리뷰도 모두 지우기'(`delete_reviews`, 2026-11-06) | community·notify 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙이고, 그 작업이 account·programs와 S15·S17·S30·S32·S34에 붙인다 |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳) | 2027년 2월 졸업 전(account 3-16절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |

@@ -50,7 +50,7 @@
 
 Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base 명세 3-3절, `server.md` S3):
 
-1. Supabase 프로젝트는 지역 'Northeast Asia (Seoul)'로 만든다(나중에 못 바꾼다). Data API는 만들 때 Postgres 연결만 고르거나, 만든 뒤 Data API 화면에서 'Enable Data API'를 끈다. anon 키로 `https://<프로젝트 번호>.supabase.co/rest/v1/`을 불러 데이터가 나오지 않는 것을 본다(표가 없어도 된다). Database Settings에서 'Enforce SSL on incoming connections'를 켠다. `sslmode`를 빠뜨린 주소도 암호화 없이 붙지 못한다.
+1. Supabase 프로젝트는 지역 'Northeast Asia (Seoul)'로 만든다(나중에 못 바꾼다). Data API는 만들 때 Postgres 연결만 고르거나, 만든 뒤 Data API 화면에서 'Enable Data API'를 끈다. 그 화면에서 꺼진 것을 본다(표가 없을 때는 켜져 있어도 데이터가 안 나오므로 anon 키로는 7번에서 본다). Database Settings에서 'Enforce SSL on incoming connections'를 켠다. `sslmode`를 빠뜨린 주소도 암호화 없이 붙지 못한다.
 2. SQL 편집기에서 `deploy/db-roles.sql` 내용을 돌린다. `konnect_app` 비밀번호는 SQL 편집기에 치지 않는다. 그 편집기의 `postgres` 계정은 `ALTER ROLE` 같은 구조 바꾸기 문장을 DB 기록에 남겨서 평문 비밀번호가 기록에 남는다. 대신 개발용 DB를 켠 폴더에서 `docker compose exec db psql "postgresql://postgres.<프로젝트 번호>@<연결 묶음 호스트>:5432/postgres?sslmode=require"`로 붙어 `\password konnect_app`을 친다. psql이 PC에서 해시로 바꿔 보낸다.
 3. SQL 편집기에서 `create extension if not exists pgaudit;`와 `alter role postgres set pgaudit.log to 'read, write, ddl, role';`를 돌린다. SQL 편집기(`postgres`)의 읽기·쓰기·구조 바꾸기와 권한 바꾸기를 남긴다(base 명세 3-7절). `konnect_app`에는 켜지 않는다. 실제로 남는지는 7번에서 본다.
 4. Vercel 프로젝트는 저장소 최상위를 루트로 가져온다. `vercel.json`의 `services`가 `frontend/`(화면)와 `backend/`(FastAPI, 입구 `konnect.api.main:app`)를 따로 빌드하고 `/api/*`만 FastAPI로 보낸다. 배포는 `main`만 한다(`git.deploymentEnabled`). Settings의 Deployment Protection이 Standard Protection인지 본다. 운영 주소 밖의 배포 주소(지난 배포 포함)는 Vercel 로그인 없이 열리지 않는다.
@@ -64,7 +64,8 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
    - 휴대폰 LTE로 `https://<프로젝트>.vercel.app/api/health`가 `"db": 1`이다. FastAPI가 서울에서 도는지는 응답 머리 `x-vercel-id`(`<거친 엣지 지역>::<함수 지역>::<id>`)에서 id 바로 앞 칸이 `icn1`인지, 또는 배포 화면 Functions의 지역으로 본다. 맨 앞 칸은 거친 엣지라 한국에서 부르면 늘 `icn1`이다.
    - 깊은 주소(예: `/programs/1`)에서 새로고침해도 화면이 열리고, `/docs`는 화면의 '찾을 수 없음'이다.
    - 표가 생긴 뒤(공지 테이블 적용 때) SQL 편집기에서 `select p, has_table_privilege('konnect_app', 'notices', p) from unnest(array['select', 'insert', 'update', 'delete']) p;`와 `select has_sequence_privilege('konnect_app', pg_get_serial_sequence('notices', 'id'), 'usage');`가 모두 참이다.
-   - 같은 때 SQL 편집기에서 `select count(*) from notices;`를 돌리고, Logs의 Postgres 기록에서 `AUDIT`과 `-- source: dashboard`가 든 줄을 찾는다. 남지 않으면 base 명세 11절대로 처리방침 제9조를 고친다(account).
+   - 같은 때 anon 키로 `https://<프로젝트 번호>.supabase.co/rest/v1/notices`를 불러 줄이 나오지 않는다(`server.md` '개발자 확인').
+   - 같은 때 SQL 편집기에서 `select count(*) from notices;`를 돌리고, Logs의 Postgres 기록에서 `AUDIT`과 `-- source: dashboard`가 든 줄을 찾는다. 결과는 어느 쪽이든 처리방침 제9조의 확인 필요 칸에 적고, 남지 않으면 base 명세 11절대로 제9조를 고친다(account, base 명세 2-1절).
 
 ## 버전
 
