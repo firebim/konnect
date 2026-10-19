@@ -308,3 +308,15 @@ def test_test_data_score_warns_when_some_batches_are_not_judged(data, tmp_path, 
     out = capsys.readouterr().out
     assert "잘못 숨긴 공지 0건을 판정하지 않는다" in out  # 채점하지 않은 묶음의 글은 0건에 들지 않았다
     assert "묶음에서 뺀 글: 추출 결과 없음 0건" in out
+
+
+def test_test_data_score_warns_when_some_posts_were_left_out_of_the_batches(data, tmp_path, capsys):
+    done(data, "1001", root="test-processed", test_data=True)
+    done(data, "1002", root="test-processed", test_data=True, sent="옛 본문으로 보낸 글")  # 다시 추출이 덜 됐다
+    judge.main(["--out", str(tmp_path / "t1"), "--test-data"])
+    judged(tmp_path / "t1")
+    capsys.readouterr()
+
+    judge.main(["--score", str(tmp_path / "t1")])
+
+    assert "잘못 숨긴 공지 0건을 판정하지 않는다" in capsys.readouterr().out  # 심판이 보지 않은 시험 글이 있다

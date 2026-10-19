@@ -233,8 +233,10 @@ def score(folder, data):
         "후보 답의 \"모름\" 비율: " + ", ".join(f"{k} {pct(*v)} ({v[0]}/{v[1]})" for k, v in result["unknown"].items())
         + f"\n묶음에서 뺀 글: {_left(made['left'])}\n결과(근거 문장 포함): {out}"
     )
-    if made["test_data"] and scored < len(paths):
-        print("시험 데이터인데 답이 없는 묶음이 있어 이 숫자로 잘못 숨긴 공지 0건을 판정하지 않는다")
+    # 심판이 보지 않은 시험 글이 있으면 0건 판정에 쓰지 않는다. no_facts(추출 실패)는 미러·로그인 화면과 한 수라 가려내지
+    # 못한다. 가공 실행 기록의 test_data_failed를 따로 본다(④).
+    if made["test_data"] and (scored < len(paths) or made["left"]["old_extract"] or made["left"]["unmasked"]):
+        print("시험 데이터인데 답이 없는 묶음이나 다시 추출·가리기 검사로 뺀 글이 있어 이 숫자로 잘못 숨긴 공지 0건을 판정하지 않는다")
     return 0
 
 
