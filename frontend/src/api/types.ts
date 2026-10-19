@@ -64,6 +64,10 @@ export type Me = {
 export type AcademicStatus = '재학' | '휴학' | '졸업예정'
 export type GradPlan = { year: number; term: 2 | 8 }
 
+// account 4-6절 student.langs. 값은 점수·밴드·등급 글자다(예: {"TOEIC": "850"}).
+export type LangType = 'TOEIC' | 'TOEFL iBT' | 'IELTS' | 'TOEIC Speaking' | 'OPIc'
+export type Langs = Partial<Record<LangType, string>>
+
 // account 6-4절 GET /api/signup(가입 중)
 export type Signup = {
   sent_to: string

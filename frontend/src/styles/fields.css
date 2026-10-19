@@ -12,10 +12,10 @@
 select.input{appearance:none;cursor:pointer}
 .input-row{display:flex;align-items:baseline;gap:8px}
 .unit{font-size:20px;color:var(--muted);font-weight:700;white-space:nowrap}
-/* 몇 학기 차 / 입학년도 한 줄. 학기 칸만 좁게 */
+/* 몇 학기 차 / 입학년도, 평균 학점 / 직전 학기 이수학점 한 줄. 학기 칸만 좁게 */
 .sem-adm .sem{flex:0 0 56px;min-width:0;text-align:center}
-.sem-adm .input:not(.sem){flex:1;min-width:0}
-.sem-adm .slash{font-size:22px;color:var(--line);margin:0 4px}
+.sem-adm .input:not(.sem),.pair-row .input{flex:1;min-width:0}
+.sem-adm .slash,.pair-row .slash{font-size:22px;color:var(--line);margin:0 4px}
 /* 이수 학기 '−'·'+' */
 .stepper{display:flex;align-items:center;justify-content:center;gap:24px;padding:8px 0}
 .stepper button{width:48px;height:48px;border-radius:50%;background:var(--fill);font-size:24px;font-weight:500;color:var(--text);display:grid;place-items:center}
