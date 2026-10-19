@@ -43,9 +43,11 @@ def _unique(item):
 # 앞뒤 공백을 뺀 1~20자. 이름은 남에게 보이므로 제어·서식·줄 구분 문자(NUL, 줄바꿈, 글자 방향 바꾸기 U+202E,
 # 폭 없는 공백 U+200B 등)와 정해지지 않은 글자는 받지 않는다. NUL은 PostgreSQL이 저장을 거절해 500이 된다.
 BAD_CHARS = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}  # 유니코드 일반 분류
+# 분류로는 걸리지 않지만 빈 이름처럼 보이는 글자: 한글 채움 문자 넷, 결합 문자 이음표, 빈 점자
+BLANKS = set(map(chr, (0x3164, 0x115F, 0x1160, 0xFFA0, 0x034F, 0x2800)))
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20),
-    _check(lambda s: not any(unicodedata.category(c) in BAD_CHARS for c in s), "쓸 수 없는 글자가 있다"),
+    _check(lambda s: not any(c in BLANKS or unicodedata.category(c) in BAD_CHARS for c in s), "쓸 수 없는 글자가 있다"),
 ]
 Year = Annotated[int, _check(lambda y: 1990 <= y <= clock.now().year, "1990년부터 올해까지다")]
 

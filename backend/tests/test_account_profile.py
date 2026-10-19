@@ -66,6 +66,8 @@ def test_only_sent_fields():
     ("name", "\u200b"), ("name", "홍\u202e길동"), ("name", "홍\x85길동"), ("name", "홍\u2028길동"),
     # 자료형은 바꿔 주지 않는다
     ("is_intl", 1), ("semesters_done", "3"), ("semesters_done", 3.0), ("notify_deadline", "true"),
+    # 빈 이름처럼 보이는 글자(한글 채움 문자 등)
+    *[("name", chr(c)) for c in (0x3164, 0x115F, 0x1160, 0xFFA0, 0x034F, 0x2800)], ("name", "홍" + chr(0x3164) + "길동"),
     # 필수는 비울 수 없다(학과는 3-8절 '모두 필수')
     ("name", None), ("department", None), ("is_intl", None), ("academic_status", None), ("semesters_done", None), ("adm_year", None),
     ("notify_deadline", None),
