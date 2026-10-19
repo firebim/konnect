@@ -37,13 +37,15 @@ export function Chips<T extends string | number>({
 
 // 글자 칸의 값 검사. 손대기 전에는 안내를 보이지 않는다(온보딩은 빈 칸으로 열린다). 손댄 뒤에는 적는 대로 다시 본다.
 // hint는 칸 아래 작은 글씨의 id다. 빨간 안내와 함께 칸의 설명으로 잇는다.
+// shown이면 손대기 전부터 안내를 보인다(경력의 '기타'처럼 고르는 순간 생기는 필수 칸).
 export function useCheck(
   value: string,
   onChange: (v: string) => void,
   check: (v: string) => string | null,
   hint?: string,
+  shown = false,
 ) {
-  const [touched, setTouched] = useState(false)
+  const [touched, setTouched] = useState(shown)
   const id = useId()
   const error = touched ? check(value) : null
   return {

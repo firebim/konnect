@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import type { Career, CareerPart, CareerStatus } from '../../../api/types.ts'
 import { toast } from '../../../components/Toast.tsx'
 import { check, thisYear } from '../validate.ts'
@@ -10,29 +10,31 @@ import { Chips, REQ, useCheck } from './common.tsx'
 // to년부터 from년까지 내림차순(최근 해부터)
 const desc = (to: number, from: number) => Array.from({ length: to - from + 1 }, (_, i) => to - i)
 
-// 고르기 칸. 처음에는 흐린 '선택'이고, 고른 뒤에는 '선택'으로 되돌리지 못한다.
+// 고르기 칸. 처음에는 흐린 '선택'이다. 필수 칸은 고른 뒤 '선택'으로 되돌리지 못하고, 아니면 '선택'이 null이다.
 function Select<T extends string | number>({
   options,
   value,
   onChange,
+  required = false,
   ...rest
 }: {
   options: readonly T[]
   value: T | null
-  onChange: (v: T) => void
+  onChange: (v: T | null) => void
+  required?: boolean
   id?: string
   'aria-label'?: string
-  'aria-required'?: boolean
 }) {
   return (
     <select
       className={value ? 'input' : 'input unpicked'}
       value={value ?? ''}
+      aria-required={required || undefined}
       // 맨 앞 칸은 '선택'이다.
-      onChange={(e) => onChange(options[e.target.selectedIndex - 1])}
+      onChange={(e) => onChange(options[e.target.selectedIndex - 1] ?? null)}
       {...rest}
     >
-      <option value="" disabled hidden>
+      <option value="" disabled={required} hidden={required}>
         선택
       </option>
       {options.map((o) => (
@@ -61,7 +63,7 @@ function YearField({
         {REQ}
       </label>
       <div className="input-row">
-        <Select id={id} options={years} value={value} onChange={onChange} aria-required />
+        <Select id={id} options={years} value={value} onChange={(v) => v !== null && onChange(v)} required />
         <span className="unit">년</span>
       </div>
     </div>
@@ -101,7 +103,7 @@ export function GradTermField({
         졸업 시기{REQ}
       </span>
       <div className="input-row">
-        <Select aria-label="졸업 연도" options={gradYears(adm)} value={year} onChange={(y) => onChange(y, term)} aria-required />
+        <Select aria-label="졸업 연도" options={gradYears(adm)} value={year} onChange={(y) => y !== null && onChange(y, term)} required />
         <select className="input" aria-label="졸업 달" value={term} onChange={(e) => onChange(year, +e.target.value as 2 | 8)}>
           <option value={2}>2월</option>
           <option value={8}>8월</option>
@@ -144,9 +146,9 @@ const JOBS: Record<string, string> = {
 const YEARS = ['1~3년 차', '4~7년 차', '8년 차 이상']
 const NO_PART: CareerPart = { industry: null, industry_etc: null, jobs: [], job_etc: null }
 
-// '기타'를 고르면 나오는 글자 칸. 고를 때마다 새로 그려지므로 손대기 전에는 안내가 없다.
+// '기타'를 고르면 나오는 글자 칸. 반드시 적어야 하는 칸이 빈 채로 생기므로 처음부터 안내를 보인다(3-10절).
 function EtcInput({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string | null; onChange: (v: string) => void }) {
-  const c = useCheck(value ?? '', onChange, check.etc)
+  const c = useCheck(value ?? '', onChange, check.etc, undefined, true)
   return (
     <>
       <input className="input" aria-label={label} placeholder={placeholder} maxLength={30} aria-required {...c.input} />
@@ -195,6 +197,11 @@ function PartFields<P extends CareerPart>({ value, onChange }: { value: P; onCha
   )
 }
 
+// 경력 값이 4-6절에 맞는지. '기타'를 골랐으면 적은 글이 1~30자여야 한다. 연 쪽이 '완료'·'시작하기'를 흐리게 두는 데 쓴다.
+const partOk = (p: CareerPart) =>
+  (p.industry !== '기타' || !check.etc(p.industry_etc ?? '')) && (!p.jobs.includes('기타') || !check.etc(p.job_etc ?? ''))
+export const careerOk = (c: Career | null): boolean => !c || (partOk(c) && (!c.prev || partOk(c.prev)))
+
 // 경력 칸(온보딩과 경력 항목 창이 같이 쓴다). share는 alumni_share 동의다. 연차·이전 경력은 그때만 받고,
 // 아니면 그 자리에 안내와 '동의하기'를 둔다(4-5절, DIFF-231). '동의하기'로 동문 정보 제공 본문 창을 여는 것은 연 쪽이 한다.
 export function CareerField({
@@ -205,13 +212,27 @@ export function CareerField({
 }: {
   value: Career | null
   share: boolean
-  onChange: (v: Career) => void
+  onChange: (v: Career | null) => void
   onAgreeShare: () => void
 }) {
   const c: Career = value ?? { ...NO_PART, status: null, years: null, prev: null }
+  // 지금 상태도 이전 경력도 없으면 다른 칸도 비어 있다. 빈 경력은 null이다(6-5절).
+  const emit = (v: Career) => onChange(v.status || v.prev ? v : null)
   const statusId = useId()
   const yearsId = useId()
   const prevId = useId()
+  // 이전 경력을 더하거나 지우면 누른 버튼이 사라진다. 새로 생긴 것(제목, 추가 버튼)으로 초점을 옮긴다.
+  const moved = useRef(false)
+  const focusIfMoved = (el: HTMLElement | null) => {
+    if (el && moved.current) {
+      moved.current = false
+      el.focus()
+    }
+  }
+  const setPrev = (prev: CareerPart | null) => {
+    moved.current = true
+    emit({ ...c, prev })
+  }
   return (
     <div className="career">
       <div className="field">
@@ -223,10 +244,10 @@ export function CareerField({
           options={STATUSES}
           picked={c.status ? [c.status] : []}
           labelledBy={statusId}
-          onPick={(s) => onChange(working(s) ? { ...c, status: s } : { ...c, ...NO_PART, status: s, years: null })}
+          onPick={(s) => emit(working(s) ? { ...c, status: s } : { ...c, ...NO_PART, status: s, years: null })}
         />
       </div>
-      {working(c.status) && <PartFields value={c} onChange={onChange} />}
+      {working(c.status) && <PartFields value={c} onChange={emit} />}
       {!share ? (
         <div className="opt-off">
           <p>연차·이전 경력은 동문 정보 학과 제공에도 동의하면 입력할 수 있어요</p>
@@ -241,21 +262,23 @@ export function CareerField({
               <span className="label" id={yearsId}>
                 연차
               </span>
-              <Chips options={YEARS} picked={c.years ? [c.years] : []} labelledBy={yearsId} onPick={(y) => onChange({ ...c, years: y })} />
+              <Chips options={YEARS} picked={c.years ? [c.years] : []} labelledBy={yearsId} onPick={(y) => emit({ ...c, years: y })} />
             </div>
           )}
           {c.prev ? (
             <div className="career" role="group" aria-labelledby={prevId}>
               <div className="ob-sub">
-                <h3 id={prevId}>이전 경력 (선택)</h3>
-                <button type="button" className="text-btn" aria-label="이전 경력 지우기" onClick={() => onChange({ ...c, prev: null })}>
+                <h3 id={prevId} tabIndex={-1} ref={focusIfMoved}>
+                  이전 경력 (선택)
+                </h3>
+                <button type="button" className="text-btn" aria-label="이전 경력 지우기" onClick={() => setPrev(null)}>
                   지우기
                 </button>
               </div>
-              <PartFields value={c.prev} onChange={(p) => onChange({ ...c, prev: p })} />
+              <PartFields value={c.prev} onChange={(p) => emit({ ...c, prev: p })} />
             </div>
           ) : (
-            <button type="button" className="text-btn add-prev" onClick={() => onChange({ ...c, prev: NO_PART })}>
+            <button type="button" className="text-btn add-prev" ref={focusIfMoved} onClick={() => setPrev(NO_PART)}>
               + 이전 경력 추가 (선택)
             </button>
           )}

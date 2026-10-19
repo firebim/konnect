@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Career } from '../../../api/types.ts'
 import { Toaster } from '../../../components/Toast.tsx'
-import { AlumAdmField, AlumGradField, CareerField, GradTermField } from './Alumni.tsx'
+import { AlumAdmField, AlumGradField, CareerField, GradTermField, careerOk } from './Alumni.tsx'
 
 // 지금을 한국 시각 2026-10-26 12:00으로 고정한다.
 beforeEach(() => {
@@ -99,7 +99,7 @@ describe('경력', () => {
   }: {
     start?: Career | null
     share?: boolean
-    onChange?: (c: Career) => void
+    onChange?: (c: Career | null) => void
     onAgreeShare?: () => void
   }) {
     const [v, setV] = useState<Career | null>(start)
@@ -176,7 +176,7 @@ describe('경력', () => {
     })
   })
 
-  test("업종이 '기타'면 예시 대신 글자 칸. 비우면 빨간 안내, 다른 업종으로 바꾸면 적은 글을 지운다", async () => {
+  test("업종이 '기타'면 예시 대신 글자 칸. 비어 있는 동안 빨간 안내, 다른 업종으로 바꾸면 적은 글을 지운다", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<CareerBox onChange={onChange} />)
@@ -186,13 +186,25 @@ describe('경력', () => {
     expect(etc.getAttribute('placeholder')).toBe('업종을 적어 주세요')
     expect(etc.getAttribute('maxlength')).toBe('30')
     expect(screen.queryByText(/^예: /)).toBeNull()
+    // '기타'를 고르는 순간 반드시 적어야 하는 칸이 비어 있다(3-10절).
+    expect(errorOf(etc)).toBe('1자부터 30자까지 적어 주세요')
     await user.type(etc, '물류')
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ industry: '기타', industry_etc: '물류' }))
+    expect(errorOf(etc)).toBeUndefined()
     await user.clear(etc)
     expect(errorOf(etc)).toBe('1자부터 30자까지 적어 주세요')
     await user.selectOptions(select('업종'), 'IT·플랫폼')
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ industry: 'IT·플랫폼', industry_etc: null }))
     expect(screen.queryByRole('textbox', { name: '기타 업종' })).toBeNull()
+  })
+
+  test("업종은 '선택'으로 다시 비울 수 있다", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<CareerBox start={WORKING} onChange={onChange} />)
+    await user.selectOptions(select('업종'), '선택')
+    expect(onChange).toHaveBeenLastCalledWith({ ...WORKING, industry: null })
+    expect(screen.queryByText(/^예: /)).toBeNull()
   })
 
   test('직무는 2개까지 고르고 고른 직무마다 설명 한 줄. 세 번째는 토스트', async () => {
@@ -220,6 +232,7 @@ describe('경력', () => {
     await user.click(within(jobsGroup()).getByRole('button', { name: '기타' }))
     const etc = screen.getByRole('textbox', { name: '기타 직무' })
     expect(etc.getAttribute('placeholder')).toBe('직무를 적어 주세요')
+    expect(errorOf(etc)).toBe('1자부터 30자까지 적어 주세요')
     expect(screen.queryByText(/^기타: /)).toBeNull()
     await user.type(etc, '리서치')
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ jobs: ['기타'], job_etc: '리서치' }))
@@ -256,7 +269,8 @@ describe('경력', () => {
     const onChange = vi.fn()
     render(<CareerBox start={WORKING} onChange={onChange} />)
     await user.click(screen.getByRole('button', { name: '+ 이전 경력 추가 (선택)' }))
-    expect(screen.getByRole('heading', { name: '이전 경력 (선택)' })).toBeTruthy()
+    // 누른 버튼이 사라지므로 초점을 새로 열린 제목으로 옮긴다.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: '이전 경력 (선택)' }))
     const prev = screen.getByRole('group', { name: '이전 경력 (선택)' })
     await user.selectOptions(select('업종', prev), '금융')
     await user.click(within(jobsGroup(prev)).getByRole('button', { name: '개발' }))
@@ -267,7 +281,17 @@ describe('경력', () => {
     await user.click(screen.getByRole('button', { name: '이전 경력 지우기' }))
     expect(onChange).toHaveBeenLastCalledWith(WORKING)
     expect(screen.queryByRole('group', { name: '이전 경력 (선택)' })).toBeNull()
-    expect(screen.getByRole('button', { name: '+ 이전 경력 추가 (선택)' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ 이전 경력 추가 (선택)' }))
+  })
+
+  test('지금 상태도 이전 경력도 없으면 경력은 null이다', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<CareerBox onChange={onChange} />)
+    await user.click(screen.getByRole('button', { name: '+ 이전 경력 추가 (선택)' }))
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: null, prev: expect.any(Object) }))
+    await user.click(screen.getByRole('button', { name: '이전 경력 지우기' }))
+    expect(onChange).toHaveBeenLastCalledWith(null)
   })
 
   test("동문 정보 제공에 동의하지 않았으면 연차와 이전 경력 자리에 안내와 '동의하기'", async () => {
@@ -282,5 +306,23 @@ describe('경력', () => {
     expect(screen.getByText('연차·이전 경력은 동문 정보 학과 제공에도 동의하면 입력할 수 있어요')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: '동의하기' }))
     expect(onAgreeShare).toHaveBeenCalledOnce()
+  })
+
+  describe("값 검사: '기타'를 골랐으면 적은 글이 1~30자(4-6절)", () => {
+    const part = { industry: '기타', industry_etc: '물류', jobs: ['기타'], job_etc: '리서치' }
+    test.each([
+      ['비어 있음', null],
+      ['기타 없음', WORKING],
+      ['기타와 글', { ...WORKING, ...part, prev: part }],
+    ])('%s: 맞다', (_, c) => {
+      expect(careerOk(c)).toBe(true)
+    })
+    test.each([
+      ['업종 기타에 글 없음', { ...WORKING, industry: '기타' }],
+      ['직무 기타에 공백만', { ...WORKING, jobs: ['기타'], job_etc: '   ' }],
+      ['이전 경력의 업종 기타에 글 없음', { ...WORKING, prev: { ...part, industry_etc: '' } }],
+    ])('%s: 틀리다', (_, c) => {
+      expect(careerOk(c)).toBe(false)
+    })
   })
 })
