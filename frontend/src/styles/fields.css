@@ -1,0 +1,29 @@
+/* 온보딩과 내 정보 항목 창의 칸(account 3-5절, 3-10절). 값은 시안 konnect_ui.html:97, 226-241, 511-515, 560을 옮겼다. */
+.field{display:flex;flex-direction:column;gap:10px}
+.field label,.field .label{font-size:14px;color:var(--sub)}
+/* 필수 칸 이름 뒤의 작은 빨간 별 */
+.req{margin-left:2px;font-size:.85em;font-style:normal;font-weight:700;color:var(--urgent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 16px;border-radius:12px;background:var(--fill);font-size:15px;font-weight:500;color:var(--sub)}
+.chip[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
+.input{border:0;border-bottom:2px solid var(--line);padding:8px 0;font-size:22px;font-weight:700;background:transparent;width:100%;border-radius:0}
+.input:focus{outline:none;border-color:var(--accent)}
+.input::placeholder{color:var(--faint);font-weight:400}
+select.input{appearance:none;cursor:pointer}
+.input-row{display:flex;align-items:baseline;gap:8px}
+.unit{font-size:20px;color:var(--muted);font-weight:700;white-space:nowrap}
+/* 몇 학기 차 / 입학년도 한 줄. 학기 칸만 좁게 */
+.sem-adm .sem{flex:0 0 56px;min-width:0;text-align:center}
+.sem-adm .input:not(.sem){flex:1;min-width:0}
+.sem-adm .slash{font-size:22px;color:var(--line);margin:0 4px}
+/* 이수 학기 '−'·'+' */
+.stepper{display:flex;align-items:center;justify-content:center;gap:24px;padding:8px 0}
+.stepper button{width:48px;height:48px;border-radius:50%;background:var(--fill);font-size:24px;font-weight:500;color:var(--text);display:grid;place-items:center}
+.stepper button[aria-disabled="true"]{color:var(--line);cursor:default}
+.stepper b{min-width:96px;text-align:center;font-size:32px;font-weight:800;font-variant-numeric:tabular-nums}
+.stepper b small{margin-left:4px;font-size:16px;font-weight:700;color:var(--muted)}
+/* 잘못된 값의 빨간 안내(3-10절). 시안에는 없다. 14px 글자가 흰 바탕에서 4.5:1을 넘게 밝은 화면은 D-day 빨강, 어두운 화면은 --urgent다 */
+.field-err{margin:0;font-size:14px;font-weight:500;color:var(--dday-fg)}
+@media (prefers-color-scheme: dark){.field-err{color:var(--urgent)}}
+/* 비어 있는 알림 칸은 줄 사이 간격(gap)을 만들지 않게 흐름에서 뺀다. 읽기 순서에는 남는다 */
+.field-err:empty{position:absolute}

@@ -81,7 +81,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: 없음
 - 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
 
-### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
+### [x] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
 
 테이블은 `backend/migrations/`(Alembic)로만 만든다(STR-020). 이 작업은 도구만 놓고 테이블은 만들지 않는다.
 
@@ -184,13 +184,13 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S5, S6
 - DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
 
-### [ ] S8. 인증번호 메일과 사본 지우기 (4-2)
+### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
 
 `account/mail.py`. Gmail SMTP·IMAP의 동작(STARTTLS, 특수 용도 표시 `\Sent`·`\Trash`, 휴지통에서 지우기)은 공식 문서로 확인한다(`source-driven-development`).
 
 - 완료 기준(시험, 가짜 SMTP·IMAP):
   - ① 보내기: 팀 Gmail SMTP(`smtplib`, STARTTLS, 587)로 적은 주소에 보낸다. 제목과 본문은 4-2절 문구 그대로다. 보내지 못하면 오류를 내고 S11이 502 `mail_failed`로 바꾼다.
-  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). `COOKIE_SECURE`가 켜진 곳(서버. Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게). `COOKIE_SECURE`는 S9의 설정이고, 이 작업이 먼저면 여기서 `.env.example`에 더한다.
+  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 개발 PC, 비면 서버(S6과 같다). 서버(Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게).
   - ① 팀 알림 메일 함수: 제목과 본문을 받아 팀 Gmail이 `TEAM_GMAIL`로 한 통 보낸다. 사본 지우기 실패(②), 운영 일 실패(S30), 파기 요청(S33)이 쓴다.
   - ① `.env.example`에 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`.
   - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
@@ -200,6 +200,10 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - ②를 요청마다 부르는 곳은 HTTP 미들웨어로 만들지 않는다. 미들웨어에서 난 DB 오류는 S1의 DB 오류 처리기를 거치지 않고 DETAIL째 기록되고, async 미들웨어에서 동기 세션은 이벤트 루프를 막는다. 앱 전체 의존성(`FastAPI(dependencies=[...])`, `def`)으로 만들거나 DB 오류를 잡아 `log_db_error`로 기록한다(S1 2차 리뷰). S30도 같다.
 - 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
 - 먼저 끝나야 할 것: ① 없음, ② S1, S5
+- `.env.example`의 `COOKIE_SECURE`는 빈 값이다(서버로 본다). `setup.ps1`이 서버에서 복사해도 Secure가 꺼지거나 `SMTP_HOST`를 빠뜨렸을 때 인증번호가 서버 기록에 찍히지 않는다. 개발 PC는 `.env`에 0을 직접 적는다(S6·S8 ① 보안 리뷰, 10/19 개발자 정함).
+- ① 보낸 뒤(DATA에 250) QUIT이 실패해도 성공이다. 실패하면 QUIT 없이 닫는다(S8 ① 리뷰).
+- ② 지우는 기준이 '[Konnect] 인증번호'로 시작이면 실패 알림 제목 "[Konnect] 인증번호 메일 사본 지우기 실패"도 걸린다. 알림이 `\Sent`에 남아 함께 지워지고, 진짜 사본이 0통이어도 알림을 세어 '0통이면 성공 아님'이 무력해진다. 기준을 `^\[Konnect\] 인증번호 \d{6}$`로 정확히 하거나 알림 제목을 바꾼다(S8 ① 리뷰, 명세에도 넘김). 알림은 팀 Gmail이 자기 주소로 보내 `\Sent`와 받은편지함이 같은 메일이라, 휴지통에서 지우면 팀이 알림을 못 본다. IMAP `SEARCH SUBJECT`는 부분 일치만 하므로 정확한 기준은 제목을 FETCH한 뒤 코드에서 거른다(S8 ① 2차 리뷰).
+- S32 학과 고치기의 파기 요청 메일과 S34는 받는 주소가 `TEAM_GMAIL`이 아니다. 받는 주소를 받는 공개 보내기 함수는 그 작업에서 더한다(지금은 `send_code`·`send_team`만).
 
 ### [ ] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
 
@@ -246,7 +250,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - 시험(API로): 다시 받기를 섞어 5번 틀린 뒤 받기·확인이 모두 429 `locked`다. 4xx 응답에서도 틀린 횟수가 확정되는지 함께 지킨다(S1).
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
-- 먼저 끝나야 할 것: S7, S8 ①, S9
+- 먼저 끝나야 할 것: S7, S8 ①·②, S9
 - S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 - S1 리뷰에서 넘어온 것:
   - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄과 `mail_cleanup` 표시가 사라지고, 받은 번호가 맞지 않는다. 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.
@@ -268,7 +272,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S10, S11
 
-### [ ] S13. 값 검사 (4-5, 4-6, 6-6, 6-7)
+### [ ] S13. 값 검사 (4-5, 4-6, 6-6, 6-7) (① 끝남)
 
 `account/profile.py`의 `validate_patch` 하나를 `PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가 같이 쓴다(DEC-512). DB를 읽지 않고 저장된 내 정보와 보낸 칸을 넘겨받는다.
 
@@ -292,6 +296,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
+- S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 `consents`는 그다음 문장에서 따로 읽어(같은 문장의 조인·하위 질의는 기다리기 전 값을 본다) 검사하고 같은 거래에서 저장한다. `validate_patch`는 DB에 쓰기 전에 부른다. 403은 `get_conn`이 확정해 그 앞의 쓰기가 남고, 422(`RequestValidationError`)는 되돌려져 둘이 달라진다(S15도 같다).
 
 ### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
 
@@ -304,6 +309,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
+- S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
@@ -316,6 +322,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S10, S12(동의 기록 함수)
+- S13에서 넘김: 거둘 때 `users` 줄을 `SELECT … FOR UPDATE`로 잠그고 지운다. 같이 온 `PATCH /api/me`(S14)가 지운 값을 다시 쓰지 않게 하려는 것이다.
 
 ### [ ] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
 
@@ -357,11 +364,12 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
-### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
+### [x] S19. 판정 넷과 덧붙는 조건 (4-3)
 
 - 완료 기준(시험, 10절):
   - 미충족이 하나라도 있으면 `no`, 아니고 정보 없음이 있으면 `need_info`, 아니고 확인 필요가 있으면 `check`, 모두 충족이면 `ok`(PLAN-302).
   - 빈 조건 목록: `conds`가 `[]`이거나 `facts`가 없으면 확인 필요 조건 '지원 자격 확인 필요'를 더해 `check`다(DIFF-253). `[none]`이고 국적 `"any"`면 `ok`.
+  - `facts`가 없으면(`notice_facts` 줄 없음) 자동 유학생 여부 조건을 두지 않는다. '원문 확인 필요'는 그대로 더한다(2026-10-19 사용자 정함).
   - 원문 확인 필요(`needs_original`): 정보 위치(`notices.info_location`)가 '이미지만'·'첨부만'이고 `status`가 '받음'이면서 `has_text`가 참인 파일이 하나도 없으면 참이고, 확인 필요 조건 '원문 확인 필요'를 더한다(`unresolved`가 있어도 더한다). 받은 파일에 `has_text`가 참이면 거짓. 정보 위치가 '링크만'·'원문 확인 필요'면 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
   - 동의 규칙(DIFF-259): `consents.opt_info`가 거짓이면 그 칸들을 값과 관계없이 빈 값으로 본다. 그 칸을 실제로 쓰는 조건(`gpa`의 `scope: cumulative`, `credits`, `lang`, `topik`, `income`)이 하나라도 있으면 다른 조건이 미충족이어도 `need_info`이고 이유 줄이 없다. `history`나 `gpa`(`scope: last`)만 있는 프로그램은 이 규칙에 들지 않아 동의와 관계없이 `check`다. 동의했지만 칸이 빈 사람은 다른 조건이 미충족이면 `no`다.
   - 유학생의 `lang`·학점 3.0 이상 조건과 내국인의 `topik` 조건은 내 칸을 쓰지 않고 늘 확인 필요이므로, 동의 규칙의 '그 칸을 실제로 쓰는 조건'에 넣지 않는다(AI가 정함: 4-3절의 판정 순서와 4-7절 건수의 기준이 같게).
@@ -578,6 +586,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `konnect/api/routers/`(내려받기), `tests/test_account_alumni_files.py`, `.env.example`
 - 보안: 개인정보, 로그인 없는 경로
 - 먼저 끝나야 할 것: S33, S34
+- S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
 ### [ ] S36. 프로필 사진 (6-10, 3-8)
 
