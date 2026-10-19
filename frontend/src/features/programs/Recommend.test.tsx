@@ -207,30 +207,58 @@ test('10초 만지지 않으면 흐려졌다 다음 장이고, 마지막 다음�
   expect(count()).toBe('1 / 3')
 })
 
-test('만지거나 밀면 다시 10초를 센다', async () => {
-  carousel()
-  await wait(8000)
+// 시안과-다른-것 77번: 화면을 누르기만 하는 사람도 멈출 수 있게 한다.
+test('카드를 누르면 그 뒤로는 저절로 넘기지 않고, 담아서 추천이 바뀌어도 그대로다', async () => {
+  vi.useFakeTimers({ now: new Date('2026-10-26T12:00:00+09:00') })
+  const home = (list: ProgramItem[]) => (
+    <MemoryRouter>
+      <HomeRecommend items={list} ready query="" interests={['club']} purposes={[]} />
+    </MemoryRouter>
+  )
+  const view = render(home(items(4)))
   fireEvent.pointerDown(strip())
-  await wait(8000)
-  swipe(1)
-  await wait(8000)
+  await wait(30000)
+  expect(count()).toBe('1 / 3')
+  view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
+  await wait(30000)
   expect(strip().classList).not.toContain('out')
-  expect(count()).toBe('2 / 3')
-  await wait(2200)
-  expect(strip().classList).toContain('out')
+  expect(count()).toBe('1 / 3')
 })
 
-test('마우스가 카드 위에 있거나 키보드 초점이 그 안에 있거나 움직임 줄이기면 저절로 넘기지 않는다', async () => {
+test('화살표를 누르면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
+  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  await wait(30000)
+  expect(count()).toBe('2 / 3')
+})
+
+test('흐려지는 중에 화살표를 누르면 예약한 장으로 가지 않고 누른 쪽으로 가며, 그 장 번호는 읽는다', async () => {
+  carousel()
+  swipe(1)
+  await wait(10000)
+  expect(strip().classList).toContain('out')
+  expect(live()).toBe('off')
+  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  expect(strip().classList).not.toContain('out')
+  expect(live()).toBe('polite')
+  expect(count()).toBe('1 / 3')
+  await wait(1000)
+  expect(count()).toBe('1 / 3')
+  expect(strip().scrollLeft).toBe(0)
+})
+
+test('마우스가 있는 기기에서 마우스가 카드 위에 있거나, 키보드 초점이 그 안에 있거나, 움직임 줄이기면 저절로 넘기지 않는다', async () => {
   carousel()
   const stage = document.querySelector('.rec-stage') as HTMLElement
-  // 손가락은 뗀 뒤에도 위에 있는 것으로 남을 수 있어 마우스만 본다.
-  fireEvent.pointerEnter(stage, { pointerType: 'touch' })
+  // 화면을 누르는 기기는 손가락을 뗀 뒤에도 :hover가 남으므로 보지 않는다.
+  fireEvent.mouseOver(stage)
   await wait(10500)
   expect(count()).toBe('2 / 3')
-  fireEvent.pointerEnter(stage, { pointerType: 'mouse' })
+  media('(hover: hover)')
+  fireEvent.mouseOver(stage)
   await wait(20000)
   expect(count()).toBe('2 / 3')
-  fireEvent.pointerLeave(stage, { pointerType: 'mouse' })
+  fireEvent.mouseOut(stage)
   // 키보드로 옮긴 초점이어야 :focus-visible이 맞는다(jsdom도 직전 입력을 본다).
   fireEvent.keyDown(document.body, { key: 'Tab' })
   screen.getAllByRole('link')[1].focus()
