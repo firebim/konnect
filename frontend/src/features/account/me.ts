@@ -23,11 +23,16 @@ export function fetchMe(request: Request): Promise<Me | null> {
 // 로그인돼 있지 않으면 가입 중인지 묻는다. 가입 중이면 약관 동의, 30분이 지났으면 토스트와 로그인 처음 상태다.
 export async function joinLoader({ request }: LoaderFunctionArgs): Promise<Signup | null> {
   if (await fetchMe(request)) return null
+  let signup: Signup
   try {
-    return await api<Signup>('GET', '/signup')
+    signup = await api<Signup>('GET', '/signup')
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 401 && e.code === 'no_signup')) throw e
     toast('인증 시간이 지났어요. 다시 인증해 주세요')
     throw replace('/login')
   }
+  // 신분을 고르기 전이면 약관 동의를 열 수 없다. 로그인 화면이 인증된 상태를 되살리므로 신분만 고르면 된다
+  // (시안과-다른-것 69번).
+  if (!signup.role) throw replace('/login')
+  return signup
 }

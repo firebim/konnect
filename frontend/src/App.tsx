@@ -5,13 +5,14 @@ import {
   replace,
   useLoaderData,
   useNavigate,
+  useRevalidator,
   type DataRouter,
   type LoaderFunctionArgs,
   type RouteObject,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { onUnauthorized } from './api/errors.ts'
-import { Loading } from './components/Loading.tsx'
+import { LoadError, Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { fetchMe, joinLoader } from './features/account/me.ts'
 import { entryRedirect } from './features/shell/entry.ts'
@@ -30,12 +31,26 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
 function Root() {
   const navigate = useNavigate()
   // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
-  useEffect(() => onUnauthorized(() => navigate('/login', { replace: true })), [navigate])
+  useEffect(() => {
+    onUnauthorized(() => navigate('/login', { replace: true }))
+  }, [navigate])
   return (
     <>
       <Outlet />
       <ScrollRestoration />
     </>
+  )
+}
+
+// 내 정보나 처음 데이터를 받지 못하면(서버에 닿지 못함·500대) 메뉴 없이 화면 전체에 안내와 '다시 시도'를 둔다
+// (shell 4-5절). 오류 내용은 보이지 않는다. '다시 시도'는 맨 위 loader부터 다시 부른다.
+// 주소마다 그 자리에 두는 안내는 F7 ②가 정한다.
+function RootError() {
+  const { revalidate } = useRevalidator()
+  return (
+    <main>
+      <LoadError onRetry={revalidate} />
+    </main>
   )
 }
 
@@ -61,6 +76,7 @@ export const routes: RouteObject[] = [
     // 스플래시(F25)가 생기기 전까지 앱을 열 때 불러오는 중을 보인다.
     HydrateFallback: Loading,
     Component: Root,
+    ErrorBoundary: RootError,
     children: [
       { index: true, element: blank('홈') },
       { path: 'login', element: blank('로그인') },

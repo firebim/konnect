@@ -72,6 +72,13 @@ test('가입 중에 약관 동의에서 새로고침하면 약관 동의다', as
   expect(await heading('약관 동의')).toBeTruthy()
 })
 
+test('가입 중인데 신분을 고르기 전이면 토스트 없이 로그인이다', async () => {
+  serve({ '/me': NOT_LOGGED_IN, '/signup': { body: { ...signup, role: null } } })
+  open('/join')
+  expect(await heading('로그인')).toBeTruthy()
+  expect(screen.queryByText('인증 시간이 지났어요. 다시 인증해 주세요')).toBeNull()
+})
+
 test('가입 중 상태가 지났으면 토스트와 로그인이다', async () => {
   serve({ '/me': NOT_LOGGED_IN, '/signup': NO_SIGNUP })
   const router = open('/join')
@@ -130,6 +137,27 @@ test('화면에서 누른 일의 401은 로그인으로 바꿔 쓴다', async ()
   act(() => toastApiError(new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })))
   expect(await heading('로그인')).toBeTruthy()
   expect(router.state.historyAction).toBe('REPLACE')
+})
+
+test('다시 받으면(revalidate) 앱의 내 정보가 새 값이다', async () => {
+  const answers = { '/me': { body: student } as Answer }
+  serve(answers)
+  const router = open('/programs/1')
+  await heading('프로그램 상세')
+  answers['/me'] = { body: { ...student, name: '김새값' } }
+  await act(() => router.revalidate())
+  expect((router.state.loaderData.root as { name: string }).name).toBe('김새값')
+})
+
+test('앱을 열 때 내 정보를 받지 못하면 오류 내용 없이 안내와 다시 시도다', async () => {
+  const answers = { '/me': { status: 500, body: {} } as Answer }
+  serve(answers)
+  open('/')
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+  expect(screen.queryByText(/Unexpected Application Error|API 오류/)).toBeNull()
+  answers['/me'] = { body: student }
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(await heading('홈')).toBeTruthy()
 })
 
 test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {

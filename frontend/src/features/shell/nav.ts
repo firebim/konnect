@@ -1,13 +1,20 @@
 import { replace, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router'
 import { ApiError } from '../../api/client.ts'
 
-// 하위 경로(교수님 서버 /konnect/)를 뗀 앱 안 주소. React Router가 loader·shouldRevalidate에 주는 주소에는
-// 하위 경로가 붙어 있다. 반대로 loader가 던지는 replace('/login')에는 React Router가 하위 경로를 붙인다.
+// 하위 경로(교수님 서버 /konnect/)를 뗀 앱 안 주소로, 주소 표의 주소와 견줄 때 쓴다. React Router가
+// loader·shouldRevalidate에 주는 주소에는 하위 경로가 붙어 있다. 반대로 loader가 던지는 replace('/login')에는
+// React Router가 하위 경로를 붙인다. React Router처럼 %를 풀고 대소문자를 가리지 않으며 끝의 '/'를 무시한다.
 export function appPath(url: URL) {
-  const base = import.meta.env.BASE_URL.slice(0, -1) // '/konnect/' → '/konnect', '/' → ''
-  const path = url.pathname.startsWith(base) ? url.pathname.slice(base.length) : url.pathname
-  // 끝의 '/'는 뗀다('/calendar/' → '/calendar').
-  return path.replace(/(.)\/$/, '$1') || '/'
+  let path = url.pathname
+  try {
+    path = decodeURI(path)
+  } catch {
+    // 잘못된 %는 그대로 둔다.
+  }
+  path = path.toLowerCase()
+  const base = import.meta.env.BASE_URL.slice(0, -1).toLowerCase() // '/konnect/' → '/konnect', '/' → ''
+  if (path.startsWith(base)) path = path.slice(base.length)
+  return path.replace(/\/+$/, '') || '/'
 }
 
 // 주소의 loader를 감싸 401 not_logged_in이면 로그인으로 바꿔 쓴다(shell 4-2절). 그 밖의 오류는 그대로 던진다.
