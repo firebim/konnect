@@ -4,7 +4,8 @@
 이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
 `--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
 `processed/`에 쓰고, 받은 포스터의 글자를 읽고, 가린 글을 AI로 보내 추출한다(가공 6-1~6-3, 6-6절, 학교 사이트에 요청하지
-않는다). 적재와 다른 옵션은 아직 없다.
+않는다). `--step process --test-data`는 시험 데이터(`test-raw/`)를 `test-processed/`에 가공한다(작업 목록 P7).
+적재와 다른 옵션은 아직 없다.
 수집과 가공은 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
@@ -59,10 +60,13 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
-    mode.add_argument("--test-data", action="store_true", help="작년 9~10월 시험 데이터를 test-raw에 받는다")
+    mode.add_argument(
+        "--test-data", action="store_true",
+        help="작년 9~10월 시험 데이터를 test-raw에 받는다. --step process와 쓰면 test-processed에 가공한다",
+    )
     args = parser.parse_args(argv)
-    if args.step == "process" and (args.first or args.test_data):
-        parser.error("--first와 --test-data는 수집(--step collect)에만 쓴다")
+    if args.step == "process" and args.first:
+        parser.error("--first는 수집(--step collect)에만 쓴다")
     data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
     if not data_dir or (args.step == "collect" and not contact):  # 가공은 요청하지 않아 연락 메일이 없어도 된다.
         need = "KONNECT_DATA_DIR" if args.step == "process" else "KONNECT_DATA_DIR와 CRAWLER_CONTACT"
@@ -89,7 +93,7 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         with lock:  # 닫으면 잠금이 풀린다.
             try:
                 if args.step == "process":
-                    _process(log, [boards[k] for k in keys], data_dir, now)
+                    _process(log, [boards[k] for k in keys], data_dir, now, args.test_data)
                 else:
                     _collect(log, [boards[k] for k in keys], data_dir, contact, now, args, fetch_options)
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
@@ -260,30 +264,35 @@ def _collect(log, boards, data_dir, contact, now, args, fetch_options):
     log.update(status="stopped" if reason else "failed" if failed else "ok", reason=reason, boards=results, stop_403=stops)
 
 
-def _process(log, boards, data_dir, now):
+def _process(log, boards, data_dir, now, test_data):
     deadline = time.monotonic() + PROCESS_SECONDS
     state = data_dir / "state"
-    try:
-        if not (state / START_FILE).exists():  # 가공은 시작일을 정하지 않는다. 오늘에서 60일 전으로 짐작하면 옛 글이 섞인다.
-            raise ValueError("파일이 없다")
-        start = _start_date(state, now().date(), False)
-    except (OSError, ValueError) as e:
-        log["reason"] = (
-            f"가공을 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
-            f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
-        )
-        return
-    results, posts = process(boards, data_dir, start)
-    log.update(start_date=str(start), boards=results)
+    start = None
+    if test_data:  # 기간이 정해져 있어 시작일 파일을 읽지 않고 시험 기간·시작일로 거르지도 않는다(작업 목록 P7).
+        log.update(test_data=True)
+    else:
+        try:
+            if not (state / START_FILE).exists():  # 가공은 시작일을 정하지 않는다. 오늘에서 60일 전으로 짐작하면 옛 글이 섞인다.
+                raise ValueError("파일이 없다")
+            start = _start_date(state, now().date(), False)
+        except (OSError, ValueError) as e:
+            log["reason"] = (
+                f"가공을 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
+                f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
+            )
+            return
+        log["start_date"] = str(start)
+    results, posts = process(boards, data_dir, start, test_data)
+    log["boards"] = results
     try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
-        log.update(write_processed(data_dir, posts))
+        log.update(write_processed(data_dir, posts, test_data))
         # 포스터 글자는 write_processed가 이 실행의 머리 칸 이름까지 이름 목록에 더한 뒤에 읽어 가린다(P8). 글자를 새로 넣은
         # 글만 그 글자와 함께 다시 가려 쓴다(포스터에서 찾은 이름이 제목에도 쓰인다). ponytail: 이름 목록을 모으려고 원본
         # 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.
         log["ocr"], again = read_posters(data_dir, posts, min(deadline, time.monotonic() + OCR_SECONDS))
         if again:
-            write_processed(data_dir, again)
-        log["facts"] = facts = extract(data_dir, boards, posts, deadline, now)  # 포스터 글자까지 넣은 글을 보낸다
+            write_processed(data_dir, again, test_data)
+        log["facts"] = facts = extract(data_dir, boards, posts, deadline, now, test_data)  # 포스터 글자까지 넣은 글을 보낸다
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
         log["reason"] = str(e)
         return
