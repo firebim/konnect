@@ -533,6 +533,22 @@ def test_test_data_post_failure_is_counted_without_its_number(data, gateway):
     assert "1001" not in json.dumps(log["facts"])  # 시험 글번호는 기록에 내지 않는다(DEC-021)
 
 
+def test_test_data_is_sent_from_test_processed(data, gateway):
+    # 시험 데이터(P7)도 같은 코드로 가린 글을 보내고 결과는 test-processed/에 쓴다. 로그인 화면 원본은 test-raw/의 meta로 거른다.
+    raw(data, "www-notice-11", "1001", SY.format(1001), sy_page(body="신청 10. 28.까지<br>문의 02-000-0000"), root="test-raw")
+    raw(data, "www-notice-11", "1002", SY.format(1002), "<html><form>로그인</form></html>", root="test-raw",
+        final_url="https://x/login")
+
+    run.main(["--step", "process", "--test-data", "--boards", "www-notice-11"], now=lambda: NOW)
+
+    [log] = (data / "logs").glob("*.json")
+    log = json.loads(log.read_text(encoding="utf-8"))
+    [sent] = gateway.sent
+    assert "[전화]" in sent and log["facts"]["called"] == 1 and log["facts"]["skipped"] == 1
+    got = json.loads((data / "test-processed/www-notice-11/1001.json").read_text(encoding="utf-8"))
+    assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and not (data / "processed").exists()
+
+
 @pytest.mark.parametrize("old", ["{", '{"facts": "x", "extract": {}}'])
 def test_broken_old_processed_file_is_written_again(data, gateway, old):
     notice(data, "1001")

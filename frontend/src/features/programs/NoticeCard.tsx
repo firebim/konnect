@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Link } from 'react-router'
 import type { ProgramItem } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
@@ -12,7 +13,7 @@ const STAR = <svg {...svg} fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 
 const STAR_LINE = <svg {...svg} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z" /></svg>
 const EYE = <svg {...svg} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
 
-// 홈 목록의 프로그램 카드 하나(programs 3-4절). 별을 누르는 동작은 F17, 카드를 눌러 상세로 가는 것은 F11이 단다.
+// 홈 목록의 프로그램 카드 하나(programs 3-4절). 누르면 상세로 가는 링크다. 별을 누르는 동작은 F17이 단다.
 // showSaved: 관심 탭이면 조회 수 옆에 담은 인원도 보인다(PLAN-313).
 export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSaved: boolean }) {
   const statusId = useId()
@@ -26,15 +27,16 @@ export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSave
       >
         {p.saved ? STAR : STAR_LINE}
       </button>
-      {/* 지원 상태 줄은 누름 자리 밖이라, 화면 읽기가 카드를 지날 때 판정도 읽도록 설명으로 잇는다. */}
-      <button type="button" className="row-hit" aria-describedby={statusId}>
+      {/* 지원 상태 줄은 링크 밖이라, 화면 읽기가 카드를 지날 때 판정도 읽도록 설명으로 잇는다.
+          누르는 자리는 CSS가 카드 전체로 넓힌다(card.css). */}
+      <Link to={`/programs/${p.id}`} className="row-hit" aria-describedby={statusId}>
         <span className="pc-cat">
           <CategoryTag category={p.category} />
           <DDay end={p.apply_end} closed={p.closed} place="card" />
         </span>
         <span className="row-title">{p.title}</span>
         <span className="row-sub">{p.summary}</span>
-      </button>
+      </Link>
       {/* 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). */}
       <div className="pc-status" id={statusId}>
         {p.verdict === 'ok' ? (

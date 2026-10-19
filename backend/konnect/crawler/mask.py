@@ -205,9 +205,9 @@ WRITERS = {
 }
 
 
-def write_processed(data_dir, posts):
+def write_processed(data_dir, posts, test_data=False):
     """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓰고, 실행 기록에 남길 수를 돌려준다. 옛 파일에 AI
-    추출(P6)이 쓴 칸이 있으면 이어 쓴다(facts.carry).
+    추출(P6)이 쓴 칸이 있으면 이어 쓴다(facts.carry). test_data면 시험 데이터 가공(P7)이라 test-processed/에 쓴다.
 
     돌려주는 값은 {"names_added": 이름 목록에 새로 더한 이름 수, "posts_with_many_names": 찾은 이름이 MAX_FOUND개를 넘어
     찾은 자리만 가린 글 수}다. 실행 기록에는 이름을 쓰지 않는다. 원본 폴더가 저장소 안이거나 OneDrive면 받기와 같은
@@ -218,13 +218,13 @@ def write_processed(data_dir, posts):
 
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
-    names, added = _names(data_dir)
+    names, added = _names(data_dir, test_data)
     own = [ai_names(data_dir, p) for p in posts]  # 쓰기 전에 다 읽는다(못 읽으면 아무것도 쓰지 않는다)
     many = 0
     for post, ai in zip(posts, own):
         masked, too_many = _mask_post(post, names | ai, ai)
         many += too_many
-        path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
+        path = data_dir / f"{'test-' if test_data else ''}processed" / post["key"] / f"{post['folder']}.json"
         if "mirror_of" not in post:  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
             masked |= carry(path, names | ai | clean_names(post.get("ocr_names") or ()), ai)
         text = json.dumps(masked, ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
@@ -686,11 +686,11 @@ def _hidden(c):
     )
 
 
-def _names(data_dir):
+def _names(data_dir, test_data=False):
     """(가리기에 쓸 이름 집합, 새로 더한 이름 수). state/names.txt에 boards.yaml 모든 게시판 원본 머리 칸의 이름을 더해 쓴다.
 
-    이번 실행의 --boards 밖 게시판의 이름도 다른 글을 가린다. 사람이 넣은 줄도 남긴다. 시험 데이터 가공(test-raw/)의
-    머리 칸 이름은 작업 목록 P7에서 더한다. UTF-8로 읽지 못하면 이름을 덜 가린 채 쓰지 않게 멈춘다.
+    이번 실행의 --boards 밖 게시판의 이름도 다른 글을 가린다. 사람이 넣은 줄도 남긴다. 시험 데이터 가공(test_data)은
+    test-raw/의 머리 칸도 본다(작업 목록 P7). UTF-8로 읽지 못하면 이름을 덜 가린 채 쓰지 않게 멈춘다.
     쓰다 끊겨도 목록이 비지 않게 바꿔 끼운다.
     """
     path = data_dir / "state" / NAMES_FILE
@@ -704,7 +704,8 @@ def _names(data_dir):
     for board in load_boards():
         if board["engine"] not in WRITERS:
             continue
-        for page in sorted((data_dir / "raw" / board["key"]).glob("*/detail.html")):
+        roots = ("raw", "test-raw") if test_data else ("raw",)
+        for page in [p for root in roots for p in sorted((data_dir / root / board["key"]).glob("*/detail.html"))]:
             try:
                 soup = BeautifulSoup(page.read_bytes(), "html.parser")
             except OSError:  # 읽기(process)가 읽지 못한 원본으로 알린다.

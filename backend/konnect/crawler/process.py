@@ -18,7 +18,7 @@ from konnect.crawler.files import _files_list
 from konnect.extract.notice_info import FILES_UNKNOWN, SHORT, WFILE
 
 
-def process(boards, data_dir, start):
+def process(boards, data_dir, start, test_data=False):
     """boards의 원본 글을 읽어 (게시판별 결과 목록, 읽은 글 목록)을 돌려준다.
 
     start는 첫 수집 범위의 시작일이다. 고정글이 아니면서 게시일이 이날 전인 글은 날짜를 모르는 글을 받을 때 섞인 옛 글이라
@@ -39,6 +39,8 @@ def process(boards, data_dir, start):
     카테고리이고, 못 정하면 None이라 P6의 AI가 정한다(6-5절). info_location은 정보 위치('본문'·'이미지만'·'첨부만'·
     '링크만'·'원문 확인 필요', _info_location)다. cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
     넘긴다. 본교 글과 묶는 일은 적재가 한다(6-4절).
+    test_data면 시험 데이터 가공(작업 목록 P7)이라 test-raw/·test-lists/를 읽고 start는 None이다. 모든 글이 시험 글이라
+    test_data 표시를 붙이고 시험 기간·시작일로 빼지 않는다.
     """
     results, posts = [], []
     for board in boards:
@@ -47,15 +49,15 @@ def process(boards, data_dir, start):
             "test_data_failed": 0, "skipped": 0, "mirrors": 0, "test_period": 0, "before_start": 0, "notes": [],
         }
         results.append(result)
-        posts += _read_board(board, Path(data_dir), start, result)
+        posts += _read_board(board, Path(data_dir), start, result, "test-" if test_data else "")
     return results, posts
 
 
-def _read_board(board, data_dir, start, result):
+def _read_board(board, data_dir, start, result, pre):
     key, notes = board["key"], result["notes"]
-    lists, test_raw = data_dir / "lists" / key, data_dir / "test-raw" / key
+    lists, test_raw = data_dir / f"{pre}lists" / key, data_dir / "test-raw" / key
     metas = {}
-    for path in sorted((data_dir / "raw" / key).glob("*/meta.json")):
+    for path in sorted((data_dir / f"{pre}raw" / key).glob("*/meta.json")):
         try:  # 사람이 고친 파일 하나 때문에 다른 글과 게시판을 멈추지 않는다(10/16 생활관 meta.json을 손으로 고쳤다).
             meta = json.loads(path.read_text(encoding="utf-8-sig"))  # 메모장이 붙이는 BOM도 읽는다
             if not _meta_ok(meta, path.parent.name, board["site"]):
@@ -185,7 +187,7 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
     if meta.get("mirror_of"):
         # 본교 글이 고정이 풀린 시험 기간 글이거나 시작일 전 글이면 빠진다. 그 미러를 넘기면 적재가 본교 글을 못 찾았다는
         # 메모를 실행마다 남기고, 시험 기간이면 그 메모에 시험 글번호가 나온다(DEC-021).
-        day = None if pinned else _posted(None, meta)
+        day = None if pinned or start is None else _posted(None, meta)  # 시험 데이터 가공은 거르지 않는다
         if _in_test_period(day):
             return "test_period", None
         if day and day < start:
@@ -226,7 +228,7 @@ def _read_post(key, folder, meta, parse, pinned_nos, labels, start, in_test):
     # 뺀 글은 처음 보는 템플릿이어도 알리지 않는다. 시험 기간 글번호를 보고 사람이 그 글을 열지 않게 한다(DEC-021).
     if test and not kept:
         return "test_period", None
-    if posted and posted < start and not kept:
+    if not kept and posted and posted < start:
         return "before_start", None
     label = labels.get(no) or meta.get("label") or post["label"]
     names = meta.get("ocr_names")  # 손으로 고쳐 모양이 다르면 버린다(글은 읽는다)
@@ -342,8 +344,11 @@ def _dates(detail, meta):
 def _listed_since(meta, start):
     """수집이 목록·RSS 날짜로 시작일 뒤 글이라 보고 받은 글(끌어올린 글)인가. 날짜 칸이 깨졌으면 ValueError 등을 낸다.
 
-    모른다고 보고 빼면 지금 목록에 걸린 공지가 조용히 숨으므로, 부르는 쪽이 실패로 알린다.
+    모른다고 보고 빼면 지금 목록에 걸린 공지가 조용히 숨으므로, 부르는 쪽이 실패로 알린다. start가 None이면(시험 데이터
+    가공) 거르지 않으므로 참이다.
     """
+    if start is None:
+        return True
     listed = _posted(None, meta)
     return listed is not None and listed >= start
 
