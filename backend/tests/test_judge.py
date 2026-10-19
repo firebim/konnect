@@ -38,7 +38,7 @@ def done(data, folder, root="processed", sent=None, ocr_names=(), **over):
     }
     text = sent or facts.user_text(post, BOARD, post["category"] is None)[0]
     post.setdefault("extract", {
-        "prompt": "facts-v1", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v2", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(text.encode()).hexdigest(), "apply_start": None, "apply_end": "2026-10-28", "net": True,
     })
     post = {k: v for k, v in post.items() if not (k in ("facts", "extract") and v is None)}
@@ -70,7 +70,7 @@ def test_batch_has_the_masked_text_and_the_answer_with_the_rule_category(data, t
     assert sorted(i["id"] for i in (one, two)) == ["0001", "0002"]  # 글번호는 넣지 않는다(DEC-021)
     assert "1001" not in json.dumps([one, two])
     made = json.loads((tmp_path / "r1/made.json").read_text(encoding="utf-8"))
-    assert made["facts"] == "facts-v1" and made["judge"] == "judge-v1" and made["test_data"] is False
+    assert made["facts"] == "facts-v2" and made["judge"] == "judge-v2" and made["test_data"] is False
     assert made["items"] == 2 and made["models"] == {"llm-x qwen3-27b": 2}
 
 
@@ -99,7 +99,7 @@ def test_answer_made_from_another_text_or_prompt_is_left_out(data, tmp_path, mon
     done(data, "1001", sent="옛 본문으로 보낸 글")  # 다시 부르지 못해 옛 결과가 남은 글
     done(data, "1002")
     done(data, "1003")
-    monkeypatch.setattr(facts, "PROMPT", "facts-v2")  # 지시문을 올린 뒤 아직 다시 추출하지 않았다
+    monkeypatch.setattr(facts, "PROMPT", "facts-v3")  # 지시문을 올린 뒤 아직 다시 추출하지 않았다
 
     judge.main(["--out", str(tmp_path / "r1")])
 
@@ -201,7 +201,7 @@ def judged(out, pick=lambda item: {}, only=None):
     for path in sorted((out / "batches").glob("*.json"))[:only]:
         batch = json.loads(path.read_text(encoding="utf-8"))["items"]
         got = [{"id": i["id"], **dict.fromkeys(FIELDS, OK), "conds": [OK] * len(i["answer"]["conds"]), **pick(i)} for i in batch]
-        (out / "answers" / path.name).write_text(json.dumps({"prompt": "judge-v1", "items": got}, ensure_ascii=False), encoding="utf-8")
+        (out / "answers" / path.name).write_text(json.dumps({"prompt": "judge-v2", "items": got}, ensure_ascii=False), encoding="utf-8")
 
 
 def scores(data):
@@ -233,7 +233,7 @@ def test_score_counts_verdicts_unknowns_and_wrongly_hidden_posts(data, tmp_path,
     assert got["verdicts"]["not_for_students"] == {"맞음": 3}
     assert got["unknown"] == {"nationality": [1, 3], "notice_type": [0, 3], "conds": [1, 3]}  # 후보 답의 "모름"
     assert "가짜 근거 문장" in json.dumps(got["answers"], ensure_ascii=False)  # 근거 문장은 원본 폴더 결과 파일에만
-    assert got["made"]["judge"] == "judge-v1"
+    assert got["made"]["judge"] == "judge-v2"
     out = capsys.readouterr().out
     assert "잘못 숨긴 공지 2건" in out and "가짜 근거 문장" not in out and "둘" not in out
 

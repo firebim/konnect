@@ -26,7 +26,7 @@ from konnect.crawler.files import _roster
 from konnect.crawler.mask import NAMES_FILE, ai_names, clean_names, text_ok
 from konnect.extract import facts
 
-PROMPT = "judge-v1"  # 심판 지시문 버전 = prompts/ 파일 이름. 고치면 새 파일을 만든다.
+PROMPT = "judge-v2"  # 심판 지시문 버전 = prompts/ 파일 이름. 고치면 새 파일을 만든다.
 BATCH = 10  # 묶음 하나의 글 수. 구독 사용량 한도에 걸려도 묶음 단위로 이어 한다(DEC-938).
 CHARS = 15000  # 묶음 하나의 글자 수 상한(글 JSON). Claude Code Read 한 번은 25,000토큰까지 읽는다. 넘는 글 하나는 혼자 둔다.
 # 심판 세션에서 막는 도구와 쓰기. --restricted가 이미 빼는 셸·WebFetch도, 플래그 없이 연 세션을 위해 적는다. 웹·MCP는
@@ -36,7 +36,7 @@ DENY = [
     "Edit(./CLAUDE.md)", "Edit(./.claude/**)", "Edit(./batches/**)",
 ]
 RUN = (
-    'claude -p --restricted --strict-mcp-config --no-session-persistence --settings .claude/settings.json '
+    'claude -p --model opus --restricted --strict-mcp-config --no-session-persistence --settings .claude/settings.json '
     '--append-system-prompt-file CLAUDE.md "채점 시작"'
 )
 VERDICTS = ("맞음", "틀림", "판단 불가")
