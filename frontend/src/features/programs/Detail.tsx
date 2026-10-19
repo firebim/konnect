@@ -94,8 +94,9 @@ export function Detail() {
   const navigate = useNavigate()
   // 대표가 아닌 공지의 식별자면 서버가 대표 프로그램을 주므로 주소를 그 식별자로 바꿔 쓴다(DIFF-286). loader에서
   // replace()를 던지면 앱 안에서 옮겨 올 때 아직 기록에 오르기 전이라 떠나온 화면의 기록을 덮어써서, 그린 뒤에 바꾼다.
+  // 받은 것이 이미 대표 프로그램이라 바꾼 주소에서 다시 받지 않는다(shouldReload 규칙 4가 이 값을 돌려준다).
   useEffect(() => {
-    if (String(data.id) !== id) navigate(`/programs/${data.id}`, { replace: true })
+    if (String(data.id) !== id) navigate(`/programs/${data.id}`, { replace: true, defaultShouldRevalidate: false })
   }, [data.id, id, navigate])
   return (
     <main className="detail">

@@ -106,15 +106,12 @@ test('404 program_not_found면 찾을 수 없는 화면이다', async () => {
 })
 
 // 대표가 아닌 주소의 기록 하나만 바꿔 써서 뒤로 가면 들어오기 전 화면(/me)이다(shell 4-3절).
+// 바꿔 쓴 주소에서 다시 받지 않는다(받으면 그동안 불러오는 중으로 깜빡인다).
 test.each([
   ['앱을 열 때', true],
   ['앱 안에서 옮겨 올 때', false],
 ])('받은 식별자가 주소와 다르면(대표가 아닌 공지) 그 주소만 대표의 식별자로 바꿔 쓴다(%s)', async (_, first) => {
-  serve({
-    '/me': { body: student },
-    '/programs/41231': { body: program },
-    '/programs/41230': { body: program },
-  })
+  const calls = serve({ '/me': { body: student }, '/programs/41231': { body: program } })
   const router = createMemoryRouter(routes, {
     initialEntries: first ? ['/me', '/programs/41231'] : ['/me'],
     initialIndex: first ? 1 : 0,
@@ -127,6 +124,8 @@ test.each([
   await title()
   await waitFor(() => expect(router.state.location.pathname).toBe('/programs/41230'))
   expect(router.state.historyAction).toBe('REPLACE')
+  expect(screen.getByRole('heading', { level: 1, name: program.title })).toBeTruthy()
+  expect(calls.filter((p) => p.startsWith('/programs'))).toEqual(['/programs/41231'])
   await act(() => router.navigate(-1))
   expect(await screen.findByRole('heading', { name: '마이페이지' })).toBeTruthy()
 })
