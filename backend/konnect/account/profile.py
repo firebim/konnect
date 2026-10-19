@@ -3,6 +3,7 @@
 """
 
 import re
+import unicodedata
 from typing import Annotated, Literal
 
 from fastapi.exceptions import RequestValidationError
@@ -39,13 +40,19 @@ def _unique(item):
     return Annotated[list[item], _check(lambda xs: len(set(xs)) == len(xs), "같은 값이 두 번 있다")]
 
 
-# 앞뒤 공백을 뺀 1~20자. 제어 문자(NUL·줄바꿈 등)는 받지 않는다(NUL은 PostgreSQL이 저장을 거절해 500이 된다).
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20, pattern=r"^[^\x00-\x1f\x7f]*$")]
+# 앞뒤 공백을 뺀 1~20자. 이름은 남에게 보이므로 제어·서식·줄 구분 문자(NUL, 줄바꿈, 글자 방향 바꾸기 U+202E,
+# 폭 없는 공백 U+200B 등)와 정해지지 않은 글자는 받지 않는다. NUL은 PostgreSQL이 저장을 거절해 500이 된다.
+BAD_CHARS = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}  # 유니코드 일반 분류
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20),
+    _check(lambda s: not any(unicodedata.category(c) in BAD_CHARS for c in s), "쓸 수 없는 글자가 있다"),
+]
 Year = Annotated[int, _check(lambda y: 1990 <= y <= clock.now().year, "1990년부터 올해까지다")]
 
 
 class _Strict(BaseModel):
-    # 자료형을 바꿔 주지 않는다("3"→3, 1→true 안 함). 모르는 칸은 422다.
+    # 자료형을 바꿔 주지 않는다("3"→3, 1→true 안 함). grad_plan 안의 모르는 칸은 422다
+    # (바깥의 모르는 칸은 validate_patch가 먼저 403 not_allowed로 막는다).
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
@@ -57,7 +64,7 @@ class GradPlan(_Strict):
 class StudentPatch(_Strict):
     # 기본값 None은 '보내지 않음'이다. 보낸 칸만 model_fields_set에 남고, 필수 칸에 null을 보내면 422다.
     name: Name = None
-    department: Annotated[str, _check(DEPARTMENT_NAMES.__contains__, "학과 목록에 없다")] | None = None
+    department: Annotated[str, _check(DEPARTMENT_NAMES.__contains__, "학과 목록에 없다")] = None  # 비울 수 없다(3-8절)
     is_intl: bool = None
     academic_status: Literal["재학", "휴학", "졸업예정"] = None
     grad_plan: GradPlan | None = None

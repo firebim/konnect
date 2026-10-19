@@ -51,7 +51,7 @@ def test_all_student_fields_in_range():
 
 def test_only_sent_fields():
     assert validate_patch(student_me(), {"notify_deadline": False}) == {"notify_deadline": False}
-    assert validate_patch(student_me(), {"gpa": 4, "department": None}) == {"gpa": 4.0, "department": None}
+    assert validate_patch(student_me(), {"gpa": 4, "income": None}) == {"gpa": 4.0, "income": None}
 
 
 @pytest.mark.parametrize(("field", "value"), [
@@ -63,10 +63,11 @@ def test_only_sent_fields():
     ("grad_plan", {"year": 2025, "term": 2}), ("grad_plan", {"year": 2030, "term": 2}),
     ("grad_plan", {"year": 2027, "term": 3}), ("grad_plan", {"year": 2027, "term": 2, "x": 1}),
     ("name", ""), ("name", "   "), ("name", "가" * 21), ("name", "홍\x00길동"), ("name", "홍\n길동"),
+    ("name", "\u200b"), ("name", "홍\u202e길동"), ("name", "홍\x85길동"), ("name", "홍\u2028길동"),
     # 자료형은 바꿔 주지 않는다
     ("is_intl", 1), ("semesters_done", "3"), ("semesters_done", 3.0), ("notify_deadline", "true"),
-    # 필수는 비울 수 없다
-    ("name", None), ("is_intl", None), ("academic_status", None), ("semesters_done", None), ("adm_year", None),
+    # 필수는 비울 수 없다(학과는 3-8절 '모두 필수')
+    ("name", None), ("department", None), ("is_intl", None), ("academic_status", None), ("semesters_done", None), ("adm_year", None),
     ("notify_deadline", None),
     # 비울 때 목록은 [], langs는 {}다
     ("langs", None), ("interests", None),

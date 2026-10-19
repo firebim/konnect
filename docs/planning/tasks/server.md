@@ -296,6 +296,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
+- S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 읽어 검사하고 같은 거래에서 저장한다. 422(`RequestValidationError`)는 `HTTPException`이 아니라 `get_conn`이 확정하지 않고 되돌리므로, `validate_patch`는 DB에 쓰기 전에 부른다(S15도 같다).
 
 ### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
 
@@ -308,6 +309,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
+- S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
@@ -320,6 +322,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S10, S12(동의 기록 함수)
+- S13에서 넘김: 거둘 때 `users` 줄을 `SELECT … FOR UPDATE`로 잠그고 지운다. 같이 온 `PATCH /api/me`(S14)가 지운 값을 다시 쓰지 않게 하려는 것이다.
 
 ### [ ] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
 
@@ -582,6 +585,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `konnect/api/routers/`(내려받기), `tests/test_account_alumni_files.py`, `.env.example`
 - 보안: 개인정보, 로그인 없는 경로
 - 먼저 끝나야 할 것: S33, S34
+- S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
 ### [ ] S36. 프로필 사진 (6-10, 3-8)
 
