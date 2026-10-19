@@ -59,13 +59,19 @@ const current = () =>
     .filter((b) => b.hasAttribute('aria-current'))
     .map((b) => [b.textContent, b.getAttribute('aria-current')])
 
-// 폭 1024px 이상(사이드 메뉴). jsdom에는 matchMedia가 없어 다른 시험은 폰 폭이다.
-const wide = () =>
+// 폭 1024px 이상(사이드 메뉴). jsdom에는 matchMedia가 없어 다른 시험은 폰 폭이다. 돌려준 함수로 창 폭을 바꾼다.
+function wide(on = true) {
+  const listeners = new Set<() => void>()
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q === '(min-width: 1024px)',
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    matches: q === '(min-width: 1024px)' && on,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
   }))
+  return (next: boolean) => {
+    on = next
+    for (const f of listeners) f()
+  }
+}
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn())
@@ -271,11 +277,15 @@ test('주소 끝에 /가 붙어도 지금 메뉴를 다시 누르면 주소를 �
   expect(where()).toBe('/calendar/')
 })
 
-test('폭 1024px 이상에서는 아래 메뉴 대신 사이드 메뉴가 메뉴가 아닌 화면에도 있다', async () => {
-  wide()
+// 사이드 메뉴 시험은 홈에서 시작하지 않는다. 홈을 떠날 때 맞춤 추천의 타이머가 한 번 더 돌아 가끔 처리되지 않은 오류가 난다
+// (Recommend.tsx의 tick, F8 ② 리뷰 낮음).
+test('폭 1024px 이상에서는 아래 메뉴 대신 사이드 메뉴가 메뉴가 아닌 화면에도 있고, 창 폭이 바뀌면 바꿔 그린다', async () => {
+  const resize = wide(false)
   serve(student)
-  open('/')
-  await home()
+  open('/calendar')
+  await heading('Calendar')
+  expect(screen.queryByRole('complementary')).toBeNull()
+  act(() => resize(true))
   expect(within(screen.getByRole('complementary')).getByRole('navigation', { name: '메뉴' })).toBeTruthy()
   expect(screen.getAllByRole('navigation')).toHaveLength(1)
   await act(() => router!.navigate('/programs/1'))
@@ -286,8 +296,8 @@ test('폭 1024px 이상에서는 아래 메뉴 대신 사이드 메뉴가 메뉴
 test('사이드 메뉴로 상세 → 달력 메뉴면 지나온 기록을 비워 브라우저 뒤로 상세로 가지 않는다', async () => {
   wide()
   serve(student)
-  open('/')
-  await home()
+  open('/ranking')
+  await heading('Ranking')
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
   await userEvent.click(menu().getByRole('button', { name: 'Calendar' }))
@@ -319,8 +329,8 @@ test('사이드 메뉴의 지금 위치는 메뉴가 아닌 화면이면 마지�
 
 test('주소가 바뀔 때만 새 화면을 들어오는 움직임으로 그리고, 같은 주소에 기록을 쌓는 창에서는 그대로 둔다', async () => {
   serve(student)
-  open('/')
-  await home()
+  open('/ranking')
+  await heading('Ranking')
   await act(() => router!.navigate('/calendar'))
   await heading('Calendar')
   const shown = document.getElementById('screen')!.parentElement

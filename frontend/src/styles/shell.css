@@ -52,6 +52,9 @@ body:has(.side){padding-left:240px}
 .nav-item:hover{background:var(--fill)}
 .nav-item[aria-current]{background:var(--fill);color:var(--text);font-weight:700}
 
-/* 새 화면이 0.2초 동안 6px 아래에서 또렷해진다(shell 4-3절 끝, base 7-10절, 시안 konnect_ui.html:72-73) */
+/* 새 화면이 0.2초 동안 6px 아래에서 또렷해진다(shell 4-3절 끝, base 7-10절, 시안 konnect_ui.html:72-73).
+   시안의 transform 대신 top으로 옮긴다. transform은 그동안 내용 열 안의 position:fixed(아래 버튼 줄 등)를 화면이 아니라
+   내용 열에 붙인다. 위쪽 줄은 sticky라 top이 붙는 자리여서 맨 위에서는 또렷해지기만 한다 */
 .enter{animation:enter .2s ease-out}
-@keyframes enter{from{opacity:.5;transform:translateY(6px)}to{opacity:1;transform:none}}
+div.enter{position:relative}
+@keyframes enter{from{opacity:.5;top:6px}to{opacity:1;top:0}}
