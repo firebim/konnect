@@ -50,12 +50,12 @@ function open(element: ReactNode, loader?: () => Promise<unknown>) {
   return { router, view: render(<RouterProvider router={router} />) }
 }
 
-// 카드의 누름 자리 이름은 이름표·D-day·제목이고 제목으로 끝난다(별의 이름은 '담기'로 끝난다).
-const card = (no: number) => screen.getByRole('button', { name: new RegExp(`프로그램 ${no}$`) })
-const cards = () => screen.queryAllByRole('button', { name: /프로그램 \d+$/ })
+// 카드는 상세로 가는 링크이고 이름은 이름표·D-day·제목이라 제목으로 끝난다.
+const card = (no: number) => screen.getByRole('link', { name: new RegExp(`프로그램 ${no}$`) })
+const cards = () => screen.queryAllByRole('link', { name: /프로그램 \d+$/ })
 const more = () => screen.queryByRole('button', { name: '프로그램 더보기' })
-const grid = (list: ProgramItem[], filter: Partial<Filter> = {}, onClearCats = () => {}) => (
-  <ProgramGrid items={list} filter={{ ...ALL, ...filter }} onClearCats={onClearCats} />
+const grid = (list: ProgramItem[], filter: Partial<Filter> = {}) => (
+  <ProgramGrid items={list} filter={{ ...ALL, ...filter }} onClearCats={() => {}} />
 )
 
 test('홈 loader가 GET /api/programs를 받아 처음 8개를 보이고, 더보기를 누르면 모두 보인다', async () => {
@@ -117,11 +117,15 @@ test.each<[string, Partial<Filter>, ProgramItem[], string[]]>([
   expect(cards()).toHaveLength(0)
 })
 
-test("카테고리 빈 화면의 '전체 보기'는 카테고리를 모두 끈다", async () => {
-  const onClearCats = vi.fn()
-  open(grid(items(2), { cats: ['job'] }, onClearCats))
+test("카테고리 빈 화면의 '전체 보기'는 카테고리를 모두 끄고, 사라진 버튼 대신 첫 카드에 초점을 둔다", async () => {
+  function Wrap() {
+    const [filter, setFilter] = useState<Filter>({ ...ALL, cats: ['job'] })
+    return <ProgramGrid items={items(2)} filter={filter} onClearCats={() => setFilter({ ...filter, cats: [] })} />
+  }
+  open(<Wrap />)
   await userEvent.click(screen.getByRole('button', { name: '전체 보기' }))
-  expect(onClearCats).toHaveBeenCalledOnce()
+  expect(cards()).toHaveLength(2)
+  expect(document.activeElement).toBe(card(1))
 })
 
 test('카드를 누르면 그 프로그램의 상세로 간다', async () => {

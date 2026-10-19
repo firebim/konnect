@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useLoaderData, useNavigate } from 'react-router'
+import { useLoaderData } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { ProgramItem, ProgramList } from '../../api/types.ts'
 import { homeList, type Filter } from './list.ts'
@@ -31,7 +31,6 @@ export function Home() {
 
 // 두 칸 격자의 카드 목록과 더보기, 빈 화면(programs 3-4절)
 export function ProgramGrid({ items, filter, onClearCats }: { items: ProgramItem[]; filter: Filter; onClearCats: () => void }) {
-  const navigate = useNavigate()
   const grid = useRef<HTMLDivElement>(null)
   const { list } = homeList(items, filter)
   const q = filter.query.trim()
@@ -46,10 +45,15 @@ export function ProgramGrid({ items, filter, onClearCats }: { items: ProgramItem
   // 검색어가 있는 동안에는 처음부터 모두 보인다(PLAN-571).
   const shown = more || q ? list : list.slice(0, FIRST)
 
-  // 더보기 버튼이 없어지므로 초점을 새로 보인 첫 카드로 옮긴다.
+  // 누른 버튼(더보기, 전체 보기)이 없어지므로 초점을 카드로 옮긴다. 더보기는 새로 보인 첫 카드다.
+  const focusCard = (i: number) => grid.current?.querySelectorAll<HTMLElement>('.row-hit')[i]?.focus()
   const showMore = () => {
     flushSync(() => setMore(true))
-    grid.current?.querySelectorAll<HTMLElement>('.row-hit')[FIRST]?.focus()
+    focusCard(FIRST)
+  }
+  const clearCats = () => {
+    flushSync(onClearCats)
+    focusCard(0)
   }
 
   // 위에서 먼저 맞는 것 하나(programs 3-4절 '빈 화면·대기 상태', DIFF-270)
@@ -68,7 +72,7 @@ export function ProgramGrid({ items, filter, onClearCats }: { items: ProgramItem
   ) : filter.cats.length ? (
     <div className="empty">
       <p>선택한 분야에 맞는 프로그램이 없어요</p>
-      <button type="button" className="text-btn" onClick={onClearCats}>
+      <button type="button" className="text-btn" onClick={clearCats}>
         전체 보기
       </button>
     </div>
@@ -90,7 +94,7 @@ export function ProgramGrid({ items, filter, onClearCats }: { items: ProgramItem
     <div className="plist" ref={grid}>
       {list.length
         ? shown.map((p) => (
-            <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} onOpen={() => navigate(`/programs/${p.id}`)} />
+            <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} />
           ))
         : empty}
       {shown.length < list.length && (
