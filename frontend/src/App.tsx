@@ -15,16 +15,24 @@ import { RouterProvider } from 'react-router/dom'
 import { onUnauthorized } from './api/errors.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
-import { fetchMe, joinLoader } from './features/account/me.ts'
+import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
+import { Splash } from './features/account/Splash.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 
+// 앱을 연 뒤 1초가 지나면 풀린다. 앱을 열 때 main.tsx가 부르고, 맨 위 loader가 이것을 기다리는 동안 스플래시가
+// 보인다(HydrateFallback, DIFF-221). 그 뒤에 도는 loader는 이미 풀려 기다리지 않는다(DIFF-350).
+let splashHeld = Promise.resolve()
+export function holdSplash() {
+  splashHeld = new Promise((resolve) => setTimeout(resolve, 1000))
+}
+
 // 맨 위 주소(모든 주소를 감싼다)의 loader. 내 정보를 받아 shell 4-2절 표대로 지금 기록을 바꿔 쓴다.
 // 앱을 열 때와 처음 절차(/login·/join)를 드나들 때 돈다(shouldReload). 받은 내 정보는 useRouteLoaderData('root')로 읽는다.
 async function rootLoader({ request, url }: LoaderFunctionArgs) {
-  const me = await fetchMe(request)
+  const [me] = await Promise.all([fetchMe(request), splashHeld])
   const to = entryRedirect(me, appPath(url))
   if (to) throw replace(to)
   return me
@@ -72,6 +80,12 @@ const blank = (name: string) => (
   </main>
 )
 
+// /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계다.
+function LoginBlank() {
+  const [step, setStep] = useState(useLoaderData<typeof loginLoader>())
+  return step === 'splash' ? <Splash onStart={() => setStep('login')} /> : blank('로그인')
+}
+
 function JoinBlank() {
   // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader)
   return blank(useLoaderData() ? '약관 동의' : '온보딩')
@@ -86,13 +100,13 @@ export const routes: RouteObject[] = [
     path: '/',
     loader: rootLoader,
     shouldRevalidate: shouldReload,
-    // 스플래시(F25)가 생기기 전까지 앱을 열 때 불러오는 중을 보인다.
-    HydrateFallback: Loading,
+    // 앱을 열 때는 맨 위와 연 주소의 loader가 끝날 때까지 스플래시의 불러오는 중이다(shell 4-2절).
+    HydrateFallback: Splash,
     Component: Root,
     ErrorBoundary: ScreenError,
     children: [
       { index: true, element: blank('홈') },
-      { path: 'login', element: blank('로그인') },
+      { path: 'login', loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginBlank },
       { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
       { path: 'programs/:id', element: blank('프로그램 상세') },
       { path: 'calendar', element: blank('달력') },

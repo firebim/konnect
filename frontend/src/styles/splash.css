@@ -1,0 +1,26 @@
+/* 스플래시(account 3-1절, 시안 konnect_ui.html:108-134). 바탕이 테마와 관계없이 밝으므로 색은 변수 없이 고정한다.
+   휴대폰 비율(9:16) 틀에 고정해 휴대폰에서는 양옆만 살짝 잘려 꽉 차고, 넓은 화면에서는 가운데 세로 화면 하나로 보인다. */
+.splash{position:relative;height:100dvh;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#F4F7FB}
+.splash-frame{position:relative;flex:none;height:100%;aspect-ratio:9/16;box-shadow:0 0 48px rgba(25,31,40,.08)}
+.splash-img{width:100%;height:100%;object-fit:cover;display:block}
+/* 한 줄 문구는 그림에 굽지 않고 글자로 얹는다. 크기는 시작 버튼 글자(17px)와 같다 */
+.splash-tag{position:absolute;left:0;right:0;top:53%;margin:0;text-align:center;white-space:nowrap;font-size:17px;font-weight:700;letter-spacing:-.02em;color:#1A2232}
+/* 불러오기 막대: 그림 아래 점 세 개 자리를 덮고 1초 동안 찬다 */
+.splash-load{position:absolute;left:50%;top:91.9%;transform:translate(-50%,-50%);width:14%;height:6px;border-radius:3px;background:#DCE5F2;overflow:hidden}
+.splash-load div{width:0;height:100%;border-radius:3px;background:#004F9F;animation:splashLoad 1s linear forwards}
+@keyframes splashLoad{to{width:100%}}
+
+/* 시작 버튼: 막대 자리에 떠오른다 */
+.cta.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1F1F1F;border:1px solid #DADCE0;box-shadow:0 6px 18px rgba(25,31,40,.10)}
+.cta.google-btn:hover{background:#F8F9FA}
+.g-logo{width:20px;height:20px;flex:none}
+.splash-login{position:absolute;left:50%;bottom:max(28px, env(safe-area-inset-bottom));width:min(100% - 40px, 400px);transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;animation:splashLogin .35s ease-out both}
+.splash-login p{margin:0;text-align:center;font-size:13px;color:#4E5968;word-break:keep-all}
+.splash-login .splash-with{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:500}
+.splash-with img{width:22px;height:22px;display:block}
+/* 맨 아래 굵은 '개인정보 처리방침'(DIFF-118) */
+.splash-privacy{align-self:center;padding:4px 8px;font-size:13px;font-weight:700;color:#4E5968}
+@keyframes splashLogin{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* 움직임 줄이기면 막대는 꽉 찬 상태다(base 7-10절, 시안 konnect_ui.html:1221) */
+@media (prefers-reduced-motion: reduce){.splash-load div{width:100%}}
