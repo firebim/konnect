@@ -459,6 +459,19 @@ test('달력 주소에서 할 일을 체크하면 달력 점을 다시 세고, �
   expect(await lit()).toBeTruthy()
 })
 
+// 앱을 연 채 자정이 지나면 오늘·내일이 바뀐다. 30초마다 가진 일정으로 다시 세고 일정은 다시 받지 않는다(shell 4-6절).
+// 가짜 일정의 남은 할 일은 10/30이라 10/30에는 켜지고 10/31에는 꺼진다.
+test('앱을 연 채 날이 바뀌면 30초 안에 가진 일정으로 달력 점을 다시 센다', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-10-30T23:59:50+09:00'))
+  const calls = serve({ '/me': { body: student }, '/me/plans': { body: plans } })
+  open('/calendar')
+  expect(await screen.findByRole('button', { name: 'Calendar (오늘·내일 할 일 있음)' })).toBeTruthy()
+  act(() => vi.advanceTimersByTime(30_000))
+  expect(screen.getByRole('button', { name: 'Calendar' })).toBeTruthy()
+  expect(calls).toEqual(['/me', '/me/plans', '/me/plans'])
+})
+
 // 앱을 열 때 스플래시(front.md F25, shell 4-2절). main.tsx처럼 holdSplash()를 부르고 연다.
 test('상세 주소로 새로고침하면 스플래시 1초 뒤 상세다', async () => {
   serve({ '/me': { body: student }, '/programs/1': DETAIL })

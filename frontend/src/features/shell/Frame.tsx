@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useRouteLoaderData } from 'react-router'
 import { ApiError } from '../../api/client.ts'
 import type { Me, Plans } from '../../api/types.ts'
@@ -55,13 +55,15 @@ const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', stroke
 // 화면 틀이 점을 묻는 동안 맡겨 두는 다시 묻기 함수
 let recount: (() => void) | undefined
 
-// 점을 바로 다시 묻는다(shell 7절). 부품의 onCountsChanged가 이것이다. 실패해도 던지지 않는다.
+// 점을 바로 다시 묻는다(shell 7절). 부품의 onCountsChanged가 이것이다. 부른 쪽에 오류를 던지지 않는다.
 export const refreshDots = () => recount?.()
 
 // 달력 메뉴 점(shell 4-6절). on인 동안 처음, 앱이 다시 보일 때, refreshDots 때 일정을 받아 programs의 calendarDot으로 센다.
+// 자정이 지나면 오늘·내일이 바뀌므로 30초마다 가진 일정으로 다시 센다(일정은 다시 받지 않는다).
 // 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357). 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 꺼진 점이다.
 function useCalendarDot(on: boolean) {
   const [plans, setPlans] = useState<Plans>()
+  const [, recalc] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
     if (!on) return
     let last = 0
@@ -71,6 +73,7 @@ function useCalendarDot(on: boolean) {
       const mine = ++last
       loadPlans().then(
         (p) => mine === last && setPlans(p),
+        // 받기 실패(ApiError)는 삼키고, 코드 실수는 감추지 않고 처리되지 않은 오류로 남긴다(api/errors.ts와 같다).
         (e: unknown) => {
           if (!(e instanceof ApiError)) throw e
         },
@@ -79,10 +82,12 @@ function useCalendarDot(on: boolean) {
     recount = load
     load()
     document.addEventListener('visibilitychange', load)
+    const timer = setInterval(recalc, 30_000)
     return () => {
       last++ // 끝나지 않은 요청의 값은 버린다
       recount = undefined
       document.removeEventListener('visibilitychange', load)
+      clearInterval(timer)
       setPlans(undefined)
     }
   }, [on])
