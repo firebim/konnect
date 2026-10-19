@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent } from 'react'
+import { useEffect, useId, useState, type ChangeEvent } from 'react'
 import '../../../styles/fields.css'
 
 // 온보딩과 내 정보 항목 창의 칸이 같이 쓰는 조각(account 3-5절, 3-10절, 시안 konnect_ui.html:2074-2080).
@@ -45,7 +45,11 @@ export function useCheck(
   hint?: string,
   shown = false,
 ) {
-  const [touched, setTouched] = useState(shown)
+  const [touched, setTouched] = useState(false)
+  // 알림 칸을 빈 채로 먼저 그린 뒤 안내를 채워야 칩을 누른 순간에 읽힌다.
+  useEffect(() => {
+    if (shown) setTouched(true)
+  }, [shown])
   const id = useId()
   const error = touched ? check(value) : null
   return {
