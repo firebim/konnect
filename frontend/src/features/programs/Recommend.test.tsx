@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -138,4 +138,109 @@ test('추천이 바뀌면(담음) 첫 장부터 보인다(DIFF-279)', () => {
   expect(count()).toBe('1 / 3')
   expect((document.querySelector('.rec-strip') as HTMLElement).scrollLeft).toBe(0)
   expect(screen.getByRole('button', { name: '수정' })).toBe(edit)
+})
+
+// 넘기기(front.md F14 ②). 시계를 모두 가짜로 바꿔 10초·0.45초·0.7초를 센다.
+// jsdom에는 요소의 scrollTo와 matchMedia가 없어 브라우저처럼 만들어 둔다.
+const scrollTo = vi.fn(function (this: HTMLElement, o: ScrollToOptions) {
+  this.scrollLeft = o.left ?? 0
+  fireEvent.scroll(this)
+})
+const media = (...on: string[]) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: on.includes(q) }))
+function carousel() {
+  vi.useFakeTimers({ now: new Date('2026-10-26T12:00:00+09:00') })
+  HTMLElement.prototype.scrollTo = scrollTo as never
+  open()
+  swipe(0)
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  scrollTo.mockClear()
+})
+const strip = () => document.querySelector('.rec-strip') as HTMLElement
+const live = () => document.querySelector('.rec-count')?.getAttribute('aria-live')
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+test("'다음 추천'·'이전 추천'은 이웃 장으로 미끄러지고, 움직임 줄이기면 바로 옮긴다", () => {
+  carousel()
+  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior: 'smooth' })
+  expect(count()).toBe('2 / 3')
+  expect(dot()).toBe(1)
+  media('(prefers-reduced-motion: reduce)')
+  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
+  expect(count()).toBe('1 / 3')
+})
+
+test('끝에서 처음(처음에서 끝)으로는 0.45초 흐려졌다가 그 장이 나타난다', async () => {
+  carousel()
+  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  expect(strip().classList).toContain('out')
+  expect(count()).toBe('1 / 3')
+  await wait(450)
+  expect(strip().classList).not.toContain('out')
+  expect(strip().scrollLeft).toBe(600)
+  expect(count()).toBe('3 / 3')
+  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  await wait(450)
+  expect(strip().scrollLeft).toBe(0)
+  expect(count()).toBe('1 / 3')
+  expect(scrollTo).not.toHaveBeenCalled()
+})
+
+test('10초 만지지 않으면 흐려졌다 다음 장이고, 마지막 다음은 첫 장이다. 저절로 넘기는 동안은 장 번호를 읽지 않는다', async () => {
+  carousel()
+  expect(live()).toBe('polite')
+  await wait(9500)
+  expect(strip().classList).not.toContain('out')
+  await wait(500)
+  expect(strip().classList).toContain('out')
+  expect(live()).toBe('off')
+  await wait(450)
+  expect(count()).toBe('2 / 3')
+  expect(live()).toBe('off')
+  await wait(700)
+  expect(live()).toBe('polite')
+  swipe(2)
+  await wait(11000)
+  expect(count()).toBe('1 / 3')
+})
+
+test('만지거나 밀면 다시 10초를 센다', async () => {
+  carousel()
+  await wait(8000)
+  fireEvent.pointerDown(strip())
+  await wait(8000)
+  swipe(1)
+  await wait(8000)
+  expect(strip().classList).not.toContain('out')
+  expect(count()).toBe('2 / 3')
+  await wait(2200)
+  expect(strip().classList).toContain('out')
+})
+
+test('마우스가 카드 위에 있거나 키보드 초점이 그 안에 있거나 움직임 줄이기면 저절로 넘기지 않는다', async () => {
+  carousel()
+  const stage = document.querySelector('.rec-stage') as HTMLElement
+  // 손가락은 뗀 뒤에도 위에 있는 것으로 남을 수 있어 마우스만 본다.
+  fireEvent.pointerEnter(stage, { pointerType: 'touch' })
+  await wait(10500)
+  expect(count()).toBe('2 / 3')
+  fireEvent.pointerEnter(stage, { pointerType: 'mouse' })
+  await wait(20000)
+  expect(count()).toBe('2 / 3')
+  fireEvent.pointerLeave(stage, { pointerType: 'mouse' })
+  // 키보드로 옮긴 초점이어야 :focus-visible이 맞는다(jsdom도 직전 입력을 본다).
+  fireEvent.keyDown(document.body, { key: 'Tab' })
+  screen.getAllByRole('link')[1].focus()
+  await wait(20000)
+  expect(count()).toBe('2 / 3')
+  ;(document.activeElement as HTMLElement).blur()
+  media('(prefers-reduced-motion: reduce)')
+  await wait(20000)
+  expect(count()).toBe('2 / 3')
+  vi.unstubAllGlobals()
+  await wait(10500)
+  expect(count()).toBe('3 / 3')
 })

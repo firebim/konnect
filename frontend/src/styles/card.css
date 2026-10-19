@@ -82,6 +82,9 @@
 .rec-stage{position:relative}
 .rec-strip{display:flex;gap:48px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory}
 .rec-strip::-webkit-scrollbar{display:none}
+/* 끝↔처음과 저절로 넘길 때: 0.45초 흐려졌다가 0.7초에 걸쳐 나타난다(시안 konnect_ui.html:3064) */
+.rec-strip{transition:opacity .7s ease-in-out}
+.rec-strip.out{opacity:0;transition-duration:.45s}
 /* 화살표: 카드 양쪽 테두리에 반쯤 걸쳐 세로 가운데에 둔다(카드 안쪽 여백보다 좁아 글자를 가리지 않음) */
 .rec-nav{position:absolute;top:50%;z-index:1;width:28px;height:28px;margin-top:-14px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--sub);border:1px solid var(--line);box-shadow:0 2px 6px rgba(25,31,40,.10)}
 .rec-nav:hover{color:var(--text)}
