@@ -1,0 +1,27 @@
+/* 온보딩(account 3-5절, 시안 konnect_ui.html:78, 92-94, 105, 167, 181-190, 217-225).
+   앱 틀(F8)이 생기기 전이라 폭과 좌우 여백(시안 .col)은 여기서 준다. */
+.onboarding{width:100%;max-width:600px;margin-inline:auto;padding-inline:20px}
+.bar-top{height:56px;display:flex;align-items:center;justify-content:space-between;flex:none}
+.progress{flex:1;height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-left:8px}
+.progress div{height:100%;background:var(--accent)}
+.title{font-size:26px;font-weight:800;line-height:1.38;margin:0;letter-spacing:-.02em;white-space:pre-line}
+.lede{margin:8px 0 0;color:var(--sub);font-size:16px}
+.ob-body{display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
+.ob-body .lede{word-break:keep-all}
+/* 구역 제목(위에 선). 첫 구역은 선이 없다 */
+.ob-sub{display:flex;align-items:center;justify-content:space-between;margin:8px 0 -4px;padding-top:20px;border-top:1px solid var(--line);font-size:18px;font-weight:800;letter-spacing:-.02em}
+.ob-sub.first{border-top:0;padding-top:4px}
+.ob-sub small{margin-left:4px;font-size:14px;font-weight:600;color:var(--muted)}
+.ob-sub:has(small){justify-content:flex-start}
+.ob-note{margin:-6px 0 0}
+/* 접어 둔 지원 조건 정보: 누르면 칸이 펼쳐진다 */
+.ob-more{display:flex;align-items:center;gap:8px;width:100%;padding:14px 16px;border-radius:14px;background:var(--accent-weak);color:var(--accent);text-align:left}
+.ob-more span{flex:1;display:flex;flex-direction:column;gap:2px}
+.ob-more b{font-size:15px}
+.ob-more small{font-size:13px;color:var(--sub);word-break:keep-all}
+/* [선택]에 동의하지 않았을 때 칸 자리의 안내. 시안에 없는 '동의하기'(DIFF-229)는 오른쪽 글자 버튼이다 */
+.opt-off{display:flex;align-items:center;gap:12px;margin:0;padding:14px 16px;border-radius:12px;background:var(--fill);font-size:13px;line-height:1.6;color:var(--sub);word-break:keep-all}
+.opt-off p{flex:1;margin:0}
+.opt-off .text-btn{flex:none;padding:0;color:var(--accent);font-weight:700}
+/* 맨 아래 '시작하기'는 스크롤해도 화면 아래에 붙어 있다 */
+.onboarding .foot{position:sticky;bottom:0;padding-block:12px max(16px, env(safe-area-inset-bottom));background:var(--surface)}

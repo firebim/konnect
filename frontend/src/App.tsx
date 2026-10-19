@@ -7,15 +7,18 @@ import {
   useLocation,
   useNavigate,
   useNavigation,
+  useRouteLoaderData,
   type DataRouter,
   type LoaderFunctionArgs,
   type RouteObject,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { onUnauthorized } from './api/errors.ts'
+import type { Me } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { fetchMe, joinLoader } from './features/account/me.ts'
+import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Home, homeLoader } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
@@ -73,9 +76,12 @@ const blank = (name: string) => (
   </main>
 )
 
-function JoinBlank() {
-  // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader)
-  return blank(useLoaderData() ? '약관 동의' : '온보딩')
+function Join() {
+  // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader). 온보딩이면 맨 위 주소가 받은 내 정보가 있다.
+  const signup = useLoaderData()
+  const me = useRouteLoaderData('root') as Me
+  if (signup) return blank('약관 동의')
+  return me.role === 'student' ? <StudentOnboarding me={me} /> : blank('온보딩')
 }
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
@@ -100,7 +106,7 @@ export const routes: RouteObject[] = [
         ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
       },
       { path: 'login', element: blank('로그인') },
-      { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
+      { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: Join },
       { path: 'programs/:id', element: blank('프로그램 상세') },
       { path: 'calendar', element: blank('달력') },
       { path: 'me', element: blank('마이페이지') },
