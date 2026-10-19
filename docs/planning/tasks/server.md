@@ -154,7 +154,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보를 담는 테이블
 - 먼저 끝나야 할 것: S2
 
-### [ ] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
+### [x] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
 
 `backend/konnect/account/email.py`. 가입, 이미 가입한 이메일 판정, 인증번호 잠금, 해지 기록이 모두 이 함수로 정리하고 비교한다.
 
@@ -163,7 +163,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `normalize_email`: 소문자로 바꾸고 '+'부터 끝까지 지운 뒤 점을 지운다. 'Konnect.Sample01+abc'와 'konnectsample01'이 같은 주소다(10절). 인증번호는 적은 주소로 보내므로 적은 주소도 함께 돌려준다(DIFF-031).
   - `email_key = HMAC-SHA256(AUTH_SECRET, 정리한 주소)`, `email_hash = HMAC-SHA256(EMAIL_HASH_KEY, 정리한 주소)`. 키 검사는 이 두 함수를 부를 때 하고, 키가 비어 있으면 오류를 낸다. `normalize_email`은 키 없이 돈다. 운영 명령은 `AUTH_SECRET` 없이 돌기 때문이다(4-1절, 5-1절).
   - `.env.example`에 `AUTH_SECRET`, `EMAIL_HASH_KEY`(가짜 값). `EMAIL_HASH_KEY`는 바꾸지 않는다는 설명을 단다(4-1절).
-- 파일: `konnect/account/__init__.py`, `konnect/account/email.py`, `tests/test_account_email.py`, `.env.example`, `docs/repo-structure.md`(`account/` 폴더)
+  - (AI가 정함, 10/18 개발자 확인) 검사는 `normalize_email` 안에서 한다(아이디·주소 전체·정리한 주소를 모두 받고, `EmailError.code`로 낸다). 앞뒤 빈칸은 떼고, '@gmail.com'·'@kookmin.ac.kr'은 대소문자를 가리지 않는다. 대문자는 받아 정리할 때 소문자로 바꾸고 적은 주소는 그대로 둔다. 빈칸은 탭·줄바꿈·전각 빈칸도 `email_has_at`이다. 영문은 ASCII만이고(전각·한글·켈빈 기호, 전각 '＠'는 `email_invalid`), 소문자는 검사 뒤에 바꾼다. '+'가 둘 이상이거나 '+' 앞이 비면, 점이 맨 앞·맨 끝이거나 이어지면(RFC 5321), 아이디가 64자를 넘으면 `email_invalid`다. '@googlemail.com' 같은 다른 도메인은 `email_has_at`이다. `email_key`·`email_hash`는 주소를 다시 정리한다. 키는 `secret(name)`(S7·S9도 쓴다)이 부를 때 읽고, 앞뒤 빈칸을 뗀 뒤 32자보다 짧으면 RuntimeError(문장에는 변수 이름만)다. 서버(`COOKIE_SECURE`가 정확히 "0"이 아님)에서 `dev-only-`로 시작하는 예시 키와, `EMAIL_HASH_KEY`와 같은 `AUTH_SECRET`도 RuntimeError로 거절한다(S6 리뷰). 정리 규칙과 키 다루기는 10/26 뒤 바꾸지 않는다(해지 기록과 맞지 않는다). 시험의 `email_hash` 고정 값이 지킨다.
+- 파일: `konnect/account/email.py`, `tests/test_account_email.py`, `.env.example`, `docs/repo-structure.md`(`account/` 폴더). 저장소에 `__init__.py`가 없어 만들지 않는다(10/18 개발자 확인)
 - 보안: 비밀값, 개인정보
 - 먼저 끝나야 할 것: 없음
 
@@ -214,6 +215,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/signup.py`, 로그인 상태 파일(이 작업이 정함), `tests/test_account_signup.py`, `tests/test_account_session.py`, `.env.example`
 - 보안: 로그인·인증, 비밀값
 - 먼저 끝나야 할 것: S1, S5
+- S6에서 넘김: 쿠키 Secure와 개발 PC 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 꺼짐, 비면 켜짐(S6·S8과 같게. `COOKIE_SECURE` 줄은 S6이 `.env.example`에 넣었다). 쿠키 서명 입력 앞에 용도 이름(예: `signup:`, `session:`)을 붙인다(S6 보안 리뷰).
 
 ### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
 
@@ -245,6 +247,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S7, S8 ①, S9
+- S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 - S1 리뷰에서 넘어온 것:
   - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄과 `mail_cleanup` 표시가 사라지고, 받은 번호가 맞지 않는다. 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.
   - `until`(해지된 날 + 6개월 − 1일)처럼 DB 시각으로 날짜를 낼 때는 S7의 시간대 메모를 따른다.
@@ -338,7 +341,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 
 ## programs 줄
 
-### [ ] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
+### [x] S18. 조건 하나의 상태 (4-3 '조건 하나의 상태'·'조건 종류')
 
 `backend/konnect/programs/judge.py`. DB를 읽지 않는 함수다. 공지의 조건(`{"type", "text", "value"}`)과 국적, 내 정보(account 6-5절 칸)를 받아 `pass`·`fail`·`missing`·`unknown`을 정한다.
 
@@ -351,7 +354,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
   - 졸업예정은 `allowed`에 재학만 있어도 충족, 휴학은 미충족이다.
   - `major`의 `majors`에 학과 목록(`core/departments.py`) 밖 이름이 하나라도 있으면 `unknown`.
   - 학년은 account의 `student.grade`를 쓰고 따로 계산하지 않는다.
-- 파일: `konnect/programs/__init__.py`, `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
+- 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
 ### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
@@ -376,6 +379,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
   - 학기가 위 한도를 넘으면 설명이 '{내 값} · {원문 문구} 대상'이다(DIFF-294).
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
 - 먼저 끝나야 할 것: S19
+- 부족 값(예: '0.20 부족')을 셀 때도 학점을 `float`로 바꿔 계산한다(DB 학점은 Decimal, S18 리뷰).
 
 ### [ ] S21. 대신 지원과 입력하면 판정되는 건수 (4-6, 4-7)
 
@@ -441,6 +445,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 개인정보(조회 기록, programs 4-9절)
 - 먼저 끝나야 할 것: S21, S24
+- 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
 
 ### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
@@ -462,6 +467,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: S13, S25
+- 판정에 쓸 내 정보에 보낸 값을 얹은 뒤 `student.grade`를 S10의 함수로 다시 계산한다(judge는 grade를 그대로 믿는다, S18 리뷰).
 
 ### [ ] S28. 건수와 달력 API (6-7, 6-8)
 
@@ -556,6 +562,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `tests/test_account_ops.py`
 - 보안: 개인정보, 비밀값
 - 먼저 끝나야 할 것: S32, S33
+- S6에서 넘김: 이사 때 Vercel과 교수님 서버에서 `email_hash("konnectsample01")` 결과가 같은지 맞춰 본다(EMAIL_HASH_KEY를 제대로 옮겼는지, S6 보안 리뷰).
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
