@@ -192,7 +192,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S5, S6
 - S5 리뷰에서 넘어온 것: 요청 둘이 같은 줄을 함께 읽고 더해 쓰면 5번 잠금과 60초 다시 받기를 비켜 간다(Vercel·Supabase에서는 요청이 나란히 돈다). 받기와 확인 모두 줄을 읽기 전에 `SELECT … FOR UPDATE`로 잠근다(받기는 줄이 없을 수 있어 `INSERT … ON CONFLICT (email_key) DO NOTHING`을 먼저 한다). 확인이 잠그지 않고 견주면, 틀린 횟수를 원자적으로 더해도 동시에 보낸 확인들이 잠금 전에 각자 번호를 맞혀 본다(S5 2차 리뷰).
 - DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
-- AI가 정함(10/19, 뒤 작업이 따른다): `new_code(conn, address)`는 (번호, `expires_at`, `resend_at`)을 돌려주고, `check_code(conn, address, code)`는 맞으면 줄을 지운다. 둘 다 6-2·6-3절 표의 `locked`·`too_soon`·`code_expired`·`code_mismatch`를 `api_error`로 낸다(`until`·`resend_at`은 한국 시간). 지우기는 `drop_expired_codes(conn)`이고 S10·S11이 `drop_expired_sessions`와 함께 부른다. 잠금이 풀린 줄은 다음 받기·확인 때 틀린 기록을 비운다. S11은 `new_code` 뒤에 메일을 보낸다(보내지 못해 502면 get_conn이 되돌려 새 번호와 다시 받기 간격이 남지 않는다).
+- AI가 정함(10/19, 뒤 작업이 따른다): `new_code(conn, address)`는 (번호, `expires_at`, `resend_at`)을 돌려주고, `check_code(conn, address, code)`는 맞으면 줄을 지운다. 둘 다 6-2·6-3절 표의 `locked`·`too_soon`·`code_expired`·`code_mismatch`를 `api_error`로 낸다. 시각은 초까지 자른 한국 시간이다(6-1절, 위 S1 메모). 지우기는 `drop_expired_codes(conn)`이고 S10·S11이 `drop_expired_sessions`와 함께 부른다. 다른 요청이 잠근 줄은 건너뛴다(`SKIP LOCKED`, 메일을 보내는 요청 뒤에 줄을 서지 않게, S7 리뷰). 그래서 잠금이 풀렸거나 틀린 지 30분이 지난 줄은 다음 받기·확인 때도 틀린 기록을 비운다. S11은 `new_code` 뒤에 메일을 보낸다(보내지 못해 502면 get_conn이 되돌려 새 번호와 다시 받기 간격이 남지 않는다).
+- 남은 것(S7 리뷰 낮음): 나란한 요청을 막는 줄 잠금(`with_for_update`, 먼저 하는 INSERT, 지우기의 `SKIP LOCKED`)은 시험이 지키지 않는다. 시험의 `conn`이 연결 하나라 빼도 통과한다. 연결 둘로 확정된 줄을 두고 `lock_timeout`으로 기다리는지 보는 시험을 더할지 정한다. 받기의 INSERT와 잠금 사이에 다른 요청이 줄을 지우면 500이 난다(드묾, 코드에 `ponytail:`로 적음).
 
 ### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
 
@@ -264,6 +265,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S7, S8 ①·②, S9
+- S7에서 넘김: verify의 `code`는 Pydantic에서 `^[0-9]{6}$`로 검사한다(6-3절 '숫자 6자리'). `\d`는 '٤' 같은 유니코드 숫자도 받고, 짝 없는 서로게이트 글자가 `check_code`까지 가면 encode에서 500이 난다(S7 보안 리뷰).
 - S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 - S1 리뷰에서 넘어온 것:
   - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄과 `mail_cleanup` 표시가 사라지고, 받은 번호가 맞지 않는다. 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.

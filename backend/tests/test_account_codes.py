@@ -34,7 +34,7 @@ def other(code):
 
 
 def row(conn):
-    return conn.execute(select(login_codes)).one_or_none()
+    return conn.execute(select(login_codes).where(login_codes.c.email_key == email_key(EMAIL))).one_or_none()
 
 
 def test_new_code_keeps_only_hash(conn, fake_clock):
@@ -74,9 +74,10 @@ def test_new_code_replaces_old(conn, fake_clock):
 
 
 def test_too_soon(conn, fake_clock):
+    fake_clock.now += timedelta(milliseconds=500)  # 시각은 초까지 낸다(6-1절)
     new_code(conn, EMAIL)
     fake_clock.now += 59 * timedelta(seconds=1)
-    resend_at = (fake_clock.now + timedelta(seconds=1)).isoformat()
+    resend_at = "2026-10-26T09:01:00+09:00"
     assert fails(new_code, conn, "s7codetest01") == (429, {"code": "too_soon", "resend_at": resend_at})
     fake_clock.now += timedelta(seconds=1)
     new_code(conn, EMAIL)
@@ -96,6 +97,14 @@ def test_lock(conn, fake_clock):
     assert fails(new_code, conn, EMAIL) == locked
     fake_clock.now += MIN
     code, _, _ = new_code(conn, EMAIL)  # 10분 뒤에는 0부터 센다
+    assert fails(check_code, conn, EMAIL, other(code)) == (400, {"code": "code_mismatch", "wrong_count": 1})
+
+
+def test_old_wrong_resets_without_drop(conn, fake_clock):
+    code, _, _ = new_code(conn, EMAIL)
+    fails(check_code, conn, EMAIL, other(code))
+    fake_clock.now += 30 * MIN
+    code, _, _ = new_code(conn, EMAIL)  # 지우기가 잠긴 줄을 건너뛰었어도 틀린 지 30분이면 0부터 센다
     assert fails(check_code, conn, EMAIL, other(code)) == (400, {"code": "code_mismatch", "wrong_count": 1})
 
 
