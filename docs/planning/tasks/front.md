@@ -331,7 +331,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 
 ## account 줄
 
-### [ ] F24. 약관 본문 창 (account 3-4)
+### [x] F24. 약관 본문 창 (account 3-4)
 
 `docs/planning/약관-처리방침.md`의 10/26 판 본문(서비스 이용약관, 개인정보 처리방침, [선택] 동의 본문)을 `src/features/account/terms.ts`로 옮긴다. 【확인 필요】 표시는 옮기지 않는다. 본문을 고치는 PR은 두 곳을 함께 고친다.
 
