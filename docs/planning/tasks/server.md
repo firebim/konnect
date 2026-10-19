@@ -187,7 +187,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/codes.py`, `tests/test_account_codes.py`
 - 보안: 로그인·인증
 - 먼저 끝나야 할 것: S5, S6
-- S5 리뷰에서 넘어온 것: 요청 둘이 같은 줄을 함께 읽고 더해 쓰면 5번 잠금과 60초 다시 받기를 비켜 간다(Vercel·Supabase에서는 요청이 나란히 돈다). 받기는 `INSERT … ON CONFLICT (email_key) DO NOTHING` 뒤 `SELECT … FOR UPDATE`로 줄을 잠그고, 틀린 횟수는 `UPDATE … SET wrong_count = wrong_count + 1 … RETURNING`처럼 DB에서 더한다.
+- S5 리뷰에서 넘어온 것: 요청 둘이 같은 줄을 함께 읽고 더해 쓰면 5번 잠금과 60초 다시 받기를 비켜 간다(Vercel·Supabase에서는 요청이 나란히 돈다). 받기와 확인 모두 줄을 읽기 전에 `SELECT … FOR UPDATE`로 잠근다(받기는 줄이 없을 수 있어 `INSERT … ON CONFLICT (email_key) DO NOTHING`을 먼저 한다). 확인이 잠그지 않고 견주면, 틀린 횟수를 원자적으로 더해도 동시에 보낸 확인들이 잠금 전에 각자 번호를 맞혀 본다(S5 2차 리뷰).
 - DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
 
 ### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
