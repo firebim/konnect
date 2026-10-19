@@ -7,6 +7,7 @@ import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
 import '../../styles/fields.css'
 import '../../styles/login.css'
+import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 아이디 검사의 토스트(account 3-2절). 코드는 서버의 400과 같다(6-2절).
@@ -36,6 +37,9 @@ export function checkEmailId(text: string): { id: string; error: IdError | null 
   const id = text.trim().replace(/@gmail\.com$/i, '')
   return { id, error: idError(id) }
 }
+
+// 같은 메일함의 아이디(4-1절): 소문자로 바꾸고 '+'부터 지운 뒤 점을 지운다.
+const mailbox = (id: string) => id.toLowerCase().split('+')[0].replaceAll('.', '')
 
 // POST /api/auth/code의 오류 중 토스트인 것(6-2절). locked는 칸 아래 글이다.
 const SEND_ERROR: Record<string, string> = {
@@ -67,10 +71,10 @@ export function Login({ onBack }: { onBack: () => void }) {
   const sending = useRef(false)
 
   // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
-  // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다.
-  const typed = checkEmailId(id).id
-  const sent = sentTo !== '' && typed === sentTo
-  const locked = lock !== null && typed === lock.id
+  // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다. 같은 메일함인지는 서버처럼 정리한 주소로 본다(4-1절).
+  const typed = mailbox(checkEmailId(id).id)
+  const sent = sentTo !== '' && typed === mailbox(sentTo)
+  const locked = lock !== null && typed === mailbox(lock.id)
 
   // 풀리는 시각이 되면 칸과 다시 받기를 다시 켠다.
   useEffect(() => {
@@ -92,6 +96,8 @@ export function Login({ onBack }: { onBack: () => void }) {
     try {
       await api('POST', '/auth/code', { body: { email_id: checked.id } })
     } catch (e) {
+      // 기다리는 동안 화면을 떠났으면 아무것도 하지 않는다(성공 길은 아래).
+      if (!idRef.current) return
       if (e instanceof ApiError && e.code === 'locked') setLock({ id: checked.id, until: (e.detail as { until: string }).until })
       else if (e instanceof ApiError && Object.hasOwn(SEND_ERROR, e.code)) toast(SEND_ERROR[e.code])
       else toastApiError(e)
@@ -99,7 +105,6 @@ export function Login({ onBack }: { onBack: () => void }) {
     } finally {
       sending.current = false
     }
-    // 기다리는 동안 화면을 떠났으면 아무것도 하지 않는다.
     if (!idRef.current) return
     // 다시 받으면 이전 인증 결과를 지운다(PLAN-507). 열린 칸에 초점을 옮기려고 바로 그린다.
     // 기다리는 동안 아이디를 고쳤으면 칸은 닫힌 채다(위의 sent).

@@ -3,9 +3,6 @@
    다른 화면도 쓰는 시안 이름(.bar-top, .title 등)은 다른 곳의 정의와 섞이지 않게 .login 안으로 좁힌다 */
 .login{width:100%;max-width:600px;min-height:100dvh;margin-inline:auto;padding-inline:20px;display:flex;flex-direction:column}
 .login .bar-top{height:56px;display:flex;align-items:center;flex:none}
-.login .icon-btn{width:40px;height:40px;margin-left:-10px;border-radius:10px;display:grid;place-items:center;color:var(--sub)}
-.login .icon-btn:hover{background:var(--fill)}
-.login .icon-btn svg{width:24px;height:24px}
 .login .ob-body{flex:1;display:flex;flex-direction:column;gap:22px;padding-block:8px 24px}
 .login .title{font-size:26px;font-weight:800;line-height:1.38;margin:0;letter-spacing:-.02em;white-space:pre-line}
 .login .lede{margin:8px 0 0;color:var(--sub);font-size:16px;word-break:keep-all}

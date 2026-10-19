@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
-import { Toaster } from '../../components/Toast.tsx'
+import { toast, Toaster } from '../../components/Toast.tsx'
 import { checkEmailId, Login } from './Login.tsx'
 
 // 로그인: 아이디와 인증번호 받기(front.md F26, account 3-2절·6-2절). 서버는 fetch를 가짜로 바꾼다.
@@ -151,6 +151,10 @@ test('보낸 뒤 아이디를 고치면 인증번호 칸이 닫히고, 보낸 �
   await userEvent.type(idBox(), '{Backspace}')
   expect(screen.getByLabelText('인증번호')).toBeTruthy()
   expect(resendBtn()).toBeTruthy()
+  // 같은 메일함이면(대소문자·점을 정리해 같은 주소, 4-1절) 칸은 그대로다.
+  await userEvent.clear(idBox())
+  await userEvent.type(idBox(), 'KonnectSample01')
+  expect(screen.getByLabelText('인증번호')).toBeTruthy()
 })
 
 test('보내는 동안 아이디를 고치면 응답이 와도 인증번호 칸을 열지 않는다', async () => {
@@ -245,6 +249,27 @@ test('잠긴 뒤 아이디를 다른 주소로 고치면 받을 수 있고, 같�
   await userEvent.type(idBox(), '{Backspace}')
   expect(dimmed(sendBtn())).toBe(true)
   expect(screen.getByText(LOCKED)).toBeTruthy()
+  // 같은 메일함을 다르게 적어도(대소문자·점·'+' 뒤) 같은 잠금이다(4-1절).
+  await userEvent.clear(idBox())
+  await userEvent.type(idBox(), 'Konnect.Sample01+x')
+  expect(dimmed(sendBtn())).toBe(true)
+})
+
+test('보내는 동안 화면을 떠나면 실패해도 토스트를 띄우지 않는다', async () => {
+  let release = () => {}
+  serve(() => new Promise<Answer>((r) => (release = () => r({ status: 502, body: { detail: { code: 'mail_failed' } } }))))
+  const { unmount } = render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Login onBack={vi.fn()} /> }])} />)
+  render(<Toaster />)
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  // 앞 시험의 토스트가 남아 있지 않게 표시 토스트로 바꿔 두고, 새 토스트가 그것을 바꾸지 않는지 본다.
+  act(() => toast('표시'))
+  unmount()
+  await act(async () => {
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(screen.getByText('표시')).toBeTruthy()
 })
 
 test('개인정보 처리방침은 본문 창을 닫기로 열고, 뒤로는 연 쪽의 일을 한다', async () => {
