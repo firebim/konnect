@@ -81,7 +81,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: 없음
 - 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
 
-### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
+### [x] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
 
 테이블은 `backend/migrations/`(Alembic)로만 만든다(STR-020). 이 작업은 도구만 놓고 테이블은 만들지 않는다.
 
@@ -364,11 +364,12 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
-### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
+### [x] S19. 판정 넷과 덧붙는 조건 (4-3)
 
 - 완료 기준(시험, 10절):
   - 미충족이 하나라도 있으면 `no`, 아니고 정보 없음이 있으면 `need_info`, 아니고 확인 필요가 있으면 `check`, 모두 충족이면 `ok`(PLAN-302).
   - 빈 조건 목록: `conds`가 `[]`이거나 `facts`가 없으면 확인 필요 조건 '지원 자격 확인 필요'를 더해 `check`다(DIFF-253). `[none]`이고 국적 `"any"`면 `ok`.
+  - `facts`가 없으면(`notice_facts` 줄 없음) 자동 유학생 여부 조건을 두지 않는다. '원문 확인 필요'는 그대로 더한다(2026-10-19 사용자 정함).
   - 원문 확인 필요(`needs_original`): 정보 위치(`notices.info_location`)가 '이미지만'·'첨부만'이고 `status`가 '받음'이면서 `has_text`가 참인 파일이 하나도 없으면 참이고, 확인 필요 조건 '원문 확인 필요'를 더한다(`unresolved`가 있어도 더한다). 받은 파일에 `has_text`가 참이면 거짓. 정보 위치가 '링크만'·'원문 확인 필요'면 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
   - 동의 규칙(DIFF-259): `consents.opt_info`가 거짓이면 그 칸들을 값과 관계없이 빈 값으로 본다. 그 칸을 실제로 쓰는 조건(`gpa`의 `scope: cumulative`, `credits`, `lang`, `topik`, `income`)이 하나라도 있으면 다른 조건이 미충족이어도 `need_info`이고 이유 줄이 없다. `history`나 `gpa`(`scope: last`)만 있는 프로그램은 이 규칙에 들지 않아 동의와 관계없이 `check`다. 동의했지만 칸이 빈 사람은 다른 조건이 미충족이면 `no`다.
   - 유학생의 `lang`·학점 3.0 이상 조건과 내국인의 `topik` 조건은 내 칸을 쓰지 않고 늘 확인 필요이므로, 동의 규칙의 '그 칸을 실제로 쓰는 조건'에 넣지 않는다(AI가 정함: 4-3절의 판정 순서와 4-7절 건수의 기준이 같게).
