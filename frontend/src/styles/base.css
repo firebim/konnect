@@ -42,6 +42,11 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .row-dday.big{font-size:24px;letter-spacing:-.02em}
 .row-dday.unknown{color:var(--sub)}
 
+/* 잠긴 기능 표시: 회색 빗금 바탕 위에 1.2초마다 깜빡이는 굵은 글(시안 konnect_ui.html:305-310, base 7절). 움직임 줄이기면 위의 규칙이 멈춘다 */
+.locked{display:grid;place-items:center;width:100%;min-height:180px;padding:24px 20px;border-radius:20px;background:repeating-linear-gradient(135deg,var(--fill) 0 12px,var(--line) 12px 24px);font-size:15px;font-weight:700;color:var(--sub);text-align:center;word-break:keep-all;text-decoration:none}
+.locked span{animation:lockBlink 1.2s ease-in-out infinite}
+@keyframes lockBlink{0%,100%{opacity:1}50%{opacity:.2}}
+
 /* 불러오는 중·불러오지 못함: 그 자리 가운데 회색 14px(base 7-8절) */
 .load-state{padding:40px 16px;text-align:center;font-size:14px;color:var(--muted)}
 .load-state p{margin:0}
