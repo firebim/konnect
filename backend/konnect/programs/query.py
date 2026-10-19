@@ -13,6 +13,9 @@ def forget_user(conn, user_id):
 
 
 def forget_student_plans(conn, user_id):
-    """졸업생으로 바꿀 때 account가 부른다. 담기·체크만 지우고 조회 기록은 둔다(4-9절, DIFF-181)."""
+    """졸업생으로 바꿀 때 account가 부른다. 담기·체크만 지우고 조회 기록은 둔다(4-9절, DIFF-181).
+
+    역할을 바꾸는 UPDATE 뒤에 같은 거래에서 부른다. 담기·체크 쪽은 users 줄을 FOR SHARE로 읽어 재학생인지 본다(S26).
+    """
     for table in (saved_programs, task_checks):
         conn.execute(table.delete().where(table.c.user_id == user_id))
