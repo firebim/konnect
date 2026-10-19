@@ -394,3 +394,12 @@ test('가입 중 상태가 지나 /join에서 오면 스플래시가 아니라 �
   expect(await heading('로그인')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
 })
+
+test('앱을 열 때 내 정보를 받지 못해도 스플래시를 1초 둔 뒤 안내다', async () => {
+  serve({ '/me': { status: 500, body: {} } })
+  holdSplash()
+  open('/')
+  await act(() => sleep(900))
+  expect(screen.getByRole('progressbar')).toBeTruthy()
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+})

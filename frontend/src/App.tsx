@@ -32,8 +32,10 @@ export function holdSplash() {
 // 맨 위 주소(모든 주소를 감싼다)의 loader. 내 정보를 받아 shell 4-2절 표대로 지금 기록을 바꿔 쓴다.
 // 앱을 열 때와 처음 절차(/login·/join)를 드나들 때 돈다(shouldReload). 받은 내 정보는 useRouteLoaderData('root')로 읽는다.
 async function rootLoader({ request, url }: LoaderFunctionArgs) {
-  const [me] = await Promise.all([fetchMe(request), splashHeld])
-  const to = entryRedirect(me, appPath(url))
+  // 받지 못했어도 1초를 채운 뒤 오류 화면이다(shell 4-2절).
+  const me = fetchMe(request)
+  await Promise.allSettled([me, splashHeld])
+  const to = entryRedirect(await me, appPath(url))
   if (to) throw replace(to)
   return me
 }
