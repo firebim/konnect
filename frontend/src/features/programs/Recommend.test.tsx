@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -138,4 +138,167 @@ test('추천이 바뀌면(담음) 첫 장부터 보인다(DIFF-279)', () => {
   expect(count()).toBe('1 / 3')
   expect((document.querySelector('.rec-strip') as HTMLElement).scrollLeft).toBe(0)
   expect(screen.getByRole('button', { name: '수정' })).toBe(edit)
+})
+
+// 넘기기(front.md F14 ②). 시계를 모두 가짜로 바꿔 10초·0.45초·0.7초를 센다.
+// jsdom에는 요소의 scrollTo와 matchMedia가 없어 브라우저처럼 만들어 둔다.
+const scrollTo = vi.fn(function (this: HTMLElement, o: ScrollToOptions) {
+  this.scrollLeft = o.left ?? 0
+  fireEvent.scroll(this)
+})
+const media = (...on: string[]) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: on.includes(q) }))
+function carousel() {
+  vi.useFakeTimers({ now: new Date('2026-10-26T12:00:00+09:00') })
+  HTMLElement.prototype.scrollTo = scrollTo as never
+  open()
+  swipe(0)
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  scrollTo.mockClear()
+})
+const strip = () => document.querySelector('.rec-strip') as HTMLElement
+const live = () => document.querySelector('.rec-count')?.getAttribute('aria-live')
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+test("'다음 추천'·'이전 추천'은 이웃 장으로 미끄러지고, 움직임 줄이기면 바로 옮긴다", () => {
+  carousel()
+  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior: 'smooth' })
+  expect(count()).toBe('2 / 3')
+  expect(dot()).toBe(1)
+  media('(prefers-reduced-motion: reduce)')
+  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
+  expect(count()).toBe('1 / 3')
+})
+
+test('끝에서 처음(처음에서 끝)으로는 0.45초 흐려졌다가 그 장이 나타난다', async () => {
+  carousel()
+  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  expect(strip().classList).toContain('out')
+  expect(count()).toBe('1 / 3')
+  await wait(450)
+  expect(strip().classList).not.toContain('out')
+  expect(strip().scrollLeft).toBe(600)
+  expect(count()).toBe('3 / 3')
+  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  await wait(450)
+  expect(strip().scrollLeft).toBe(0)
+  expect(count()).toBe('1 / 3')
+  expect(scrollTo).not.toHaveBeenCalled()
+})
+
+test('10초 만지지 않으면 흐려졌다 다음 장이고, 마지막 다음은 첫 장이다. 저절로 넘기는 동안은 장 번호를 읽지 않는다', async () => {
+  carousel()
+  expect(live()).toBe('polite')
+  await wait(9500)
+  expect(strip().classList).not.toContain('out')
+  await wait(500)
+  expect(strip().classList).toContain('out')
+  expect(live()).toBe('off')
+  await wait(450)
+  expect(count()).toBe('2 / 3')
+  expect(live()).toBe('off')
+  await wait(700)
+  expect(live()).toBe('polite')
+  swipe(2)
+  await wait(11000)
+  expect(count()).toBe('1 / 3')
+})
+
+// 시안과-다른-것 77번: 화면을 누르기만 하는 사람도 멈출 수 있게 한다.
+test('카드를 누르면 그 뒤로는 저절로 넘기지 않고, 담아서 추천이 바뀌어도 그대로다', async () => {
+  vi.useFakeTimers({ now: new Date('2026-10-26T12:00:00+09:00') })
+  const home = (list: ProgramItem[]) => (
+    <MemoryRouter>
+      <HomeRecommend items={list} ready query="" interests={['club']} purposes={[]} />
+    </MemoryRouter>
+  )
+  const view = render(home(items(4)))
+  fireEvent.click(strip())
+  await wait(30000)
+  expect(count()).toBe('1 / 3')
+  view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
+  await wait(30000)
+  expect(strip().classList).not.toContain('out')
+  expect(count()).toBe('1 / 3')
+})
+
+test('손가락을 댄 채 카드 줄을 옆으로 밀면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
+  fireEvent.touchStart(strip())
+  swipe(1)
+  fireEvent.touchEnd(strip())
+  await wait(30000)
+  expect(count()).toBe('2 / 3')
+})
+
+test('카드에 손가락을 대고 페이지를 세로로 내리기만 하면 멈추지 않는다', async () => {
+  carousel()
+  fireEvent.pointerDown(strip(), { pointerType: 'touch' })
+  fireEvent.touchStart(strip())
+  fireEvent.pointerCancel(strip(), { pointerType: 'touch' })
+  fireEvent.touchEnd(strip())
+  await wait(10500)
+  expect(count()).toBe('2 / 3')
+})
+
+test('휠·트랙패드로 밀면 멈추지 않고 다시 10초를 센다', async () => {
+  carousel()
+  await wait(8000)
+  swipe(1)
+  await wait(8000)
+  expect(strip().classList).not.toContain('out')
+  expect(count()).toBe('2 / 3')
+  await wait(2200)
+  expect(strip().classList).toContain('out')
+})
+
+test('화살표를 누르면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
+  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  await wait(30000)
+  expect(count()).toBe('2 / 3')
+})
+
+test('흐려지는 중에 화살표를 누르면 예약한 장으로 가지 않고 누른 쪽으로 가며, 그 장 번호는 읽는다', async () => {
+  carousel()
+  swipe(1)
+  await wait(10000)
+  expect(strip().classList).toContain('out')
+  expect(live()).toBe('off')
+  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  expect(strip().classList).not.toContain('out')
+  expect(live()).toBe('polite')
+  expect(count()).toBe('1 / 3')
+  await wait(1000)
+  expect(count()).toBe('1 / 3')
+  expect(strip().scrollLeft).toBe(0)
+})
+
+test('마우스가 있는 기기에서 마우스가 카드 위에 있거나, 키보드 초점이 그 안에 있거나, 움직임 줄이기면 저절로 넘기지 않는다', async () => {
+  carousel()
+  const stage = document.querySelector('.rec-stage') as HTMLElement
+  // 화면을 누르는 기기는 손가락을 뗀 뒤에도 :hover가 남으므로 보지 않는다.
+  fireEvent.mouseOver(stage)
+  await wait(10500)
+  expect(count()).toBe('2 / 3')
+  media('(hover: hover)')
+  fireEvent.mouseOver(stage)
+  await wait(20000)
+  expect(count()).toBe('2 / 3')
+  fireEvent.mouseOut(stage)
+  // 키보드로 옮긴 초점이어야 :focus-visible이 맞는다(jsdom도 직전 입력을 본다).
+  fireEvent.keyDown(document.body, { key: 'Tab' })
+  screen.getAllByRole('link')[1].focus()
+  await wait(20000)
+  expect(count()).toBe('2 / 3')
+  ;(document.activeElement as HTMLElement).blur()
+  media('(prefers-reduced-motion: reduce)')
+  await wait(20000)
+  expect(count()).toBe('2 / 3')
+  vi.unstubAllGlobals()
+  await wait(10500)
+  expect(count()).toBe('3 / 3')
 })
