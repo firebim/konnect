@@ -1,12 +1,23 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { useLoaderData, useRouteLoaderData, useSearchParams } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { Me, ProgramItem, ProgramList } from '../../api/types.ts'
 import { Locked } from '../../components/Locked.tsx'
+import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
+import { addRecent, loadRecent, restoreRecent, storeRecent, type Recent } from './recent.ts'
 import { HomeRecommend } from './Recommend.tsx'
 
 const FIRST = 8 // 처음 보이는 카드 수(PLAN-570)
@@ -65,6 +76,9 @@ export function Home() {
   // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
   const me = useRouteLoaderData('root') as Me | null | undefined
   const v = useSyncExternalStore(subscribe, () => view)
+  // 최근 검색어(programs 3-2절). 바뀔 때마다 그 기기에 적는다.
+  const [recent, setRecent] = useState(() => loadRecent(me?.id))
+  useEffect(() => storeRecent(me?.id, recent), [me?.id, recent])
   // 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
   // tab만 바뀌면 loader를 다시 부르지 않으므로(shell 4-4절 규칙 3) 화면이 주소를 보고, 그리기 전에 바꾼다.
   const [params, setParams] = useSearchParams()
@@ -91,49 +105,124 @@ export function Home() {
           purposes={me?.student?.purposes ?? []}
         />
       </div>
-      <HomeSearch query={v.query} />
+      <HomeSearch query={v.query} recent={recent} setRecent={setRecent} />
       <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />
       <div id="home-list" role="tabpanel" aria-labelledby={`home-tab-${v.tab}`}>
         {v.tab === 'ok' && !profile_ready ? (
           // 본인정보 입력 전에는 지원 가능 여부를 알 수 없어 목록 자리에 맞춤 추천 자리와 같은 입력 안내를 둔다(PLAN-559).
           <Locked text="본인정보를 입력하면 추천 정보를 받을 수 있어요!" to="/me" />
         ) : (
-          <ProgramGrid items={items} filter={v} more={v.more} onMore={() => setView({ more: true })} onClearCats={() => setView({ cats: [] })} />
+          <ProgramGrid
+            items={items}
+            filter={v}
+            more={v.more}
+            onMore={() => setView({ more: true })}
+            onClearCats={() => setView({ cats: [] })}
+            onOpen={() => setRecent((r) => addRecent(r, v.query))}
+          />
         )}
       </div>
     </main>
   )
 }
 
-// 검색창(programs 3-2절). 글자마다 목록·건수가 바뀌고 맞춤 추천이 숨는다.
+// 검색창과 최근 검색어 창(programs 3-2절). 글자마다 목록·건수가 바뀌고 맞춤 추천이 숨는다.
 // 맞춤 추천이 숨어도 검색칸은 같은 자리에 남아 새로 그려지지 않으므로 한글 조합이 끊기지 않는다.
-function HomeSearch({ query }: { query: string }) {
+function HomeSearch({ query, recent, setRecent }: { query: string; recent: Recent; setRecent: Dispatch<SetStateAction<Recent>> }) {
   const input = useRef<HTMLInputElement>(null)
-  // 누른 ×가 없어지므로 초점을 검색칸에 둔다.
+  // 최근 검색어 창은 검색칸에 초점이 오면 열리고 검색어가 있는 동안 숨는다. 검색어가 비면 '닫기'로 닫았어도 다시 연다.
+  // ×·지우기 키·Esc(브라우저가 비운다) 어느 것으로 지워도 onChange를 거친다.
+  const [open, setOpen] = useState(false)
+  const type = (q: string) => {
+    setView({ query: q })
+    if (!q) setOpen(true)
+  }
+  const save = (q: string) => setRecent((r) => addRecent(r, q))
+  // 아래는 누른 버튼이 없어지므로 초점을 검색칸에 둔다.
   const clear = () => {
-    setView({ query: '' })
+    type('')
     input.current?.focus()
   }
+  const pick = (q: string) => {
+    setView({ query: q })
+    save(q)
+    input.current?.focus()
+  }
+  const remove = (i: number, q: string) => {
+    setRecent((r) => ({ ...r, items: r.items.filter((x) => x !== q) }))
+    input.current?.focus()
+    toast('검색어를 지웠어요', { label: '되돌리기', onClick: () => setRecent((r) => restoreRecent(r, i, q)) })
+  }
+  // 초점이 와서 다시 열린 것을 닫으려고 초점을 먼저 옮긴다. 다시 열기는 검색칸을 누를 때다(onClick).
+  const close = () => {
+    input.current?.focus()
+    setOpen(false)
+  }
+  const toggleAuto = () => {
+    setRecent((r) => ({ ...r, auto: !r.auto }))
+    toast(recent.auto ? '검색어 자동저장을 껐어요' : '검색어 자동저장을 켰어요')
+  }
   return (
-    <div className="search">
-      <label>
-        {SEARCH}
-        <input
-          ref={input}
-          type="search"
-          aria-label="프로그램 검색"
-          placeholder="프로그램 이름, 부서로 검색"
-          autoComplete="off"
-          value={query}
-          onChange={(e) => setView({ query: e.target.value })}
-        />
-      </label>
-      {query && (
-        <button type="button" className="icon-btn" aria-label="검색어 지우기" onClick={clear}>
-          {X}
-        </button>
+    <>
+      <div className="search">
+        <label>
+          {SEARCH}
+          <input
+            ref={input}
+            type="search"
+            aria-label="프로그램 검색"
+            placeholder="프로그램 이름, 부서로 검색"
+            autoComplete="off"
+            value={query}
+            onChange={(e) => type(e.target.value)}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onKeyDown={(e) => {
+              // 한글 조합 중의 Enter는 글자 확정이므로 저장하지 않는다. 저장하면 키보드를 내린다.
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              save(query)
+              e.currentTarget.blur()
+            }}
+          />
+        </label>
+        {query && (
+          <button type="button" className="icon-btn" aria-label="검색어 지우기" onClick={clear}>
+            {X}
+          </button>
+        )}
+      </div>
+      {open && !query && (
+        <div className="recent" role="region" aria-label="최근 검색어">
+          {!recent.auto ? (
+            <p className="recent-empty">검색어 자동저장 기능이 꺼져 있습니다.</p>
+          ) : recent.items.length ? (
+            <ul className="recent-list">
+              {recent.items.map((q, i) => (
+                <li key={q}>
+                  <button type="button" className="recent-pick" onClick={() => pick(q)}>
+                    {SEARCH}
+                    <span>{q}</span>
+                  </button>
+                  <button type="button" className="icon-btn" aria-label={`${q} 삭제`} onClick={() => remove(i, q)}>
+                    {X}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="recent-empty">최근 검색어 내역이 없습니다.</p>
+          )}
+          <div className="recent-foot">
+            <button type="button" className="text-btn" onClick={toggleAuto}>
+              {recent.auto ? '자동저장 끄기' : '자동저장 켜기'}
+            </button>
+            <button type="button" className="text-btn" onClick={close}>
+              닫기
+            </button>
+          </div>
+        </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -218,12 +307,14 @@ export function ProgramGrid({
   more,
   onMore,
   onClearCats,
+  onOpen,
 }: {
   items: ProgramItem[]
   filter: Filter
   more: boolean
   onMore: () => void
   onClearCats: () => void
+  onOpen?: () => void // 카드를 열 때. 홈은 검색어를 최근 검색어에 저장한다(programs 3-4절).
 }) {
   const grid = useRef<HTMLDivElement>(null)
   const status = useRef<HTMLDivElement>(null)
@@ -281,7 +372,7 @@ export function ProgramGrid({
     <>
       <div className="plist" ref={grid}>
         {shown.map((p) => (
-          <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} />
+          <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} onOpen={onOpen} />
         ))}
         {shown.length < list.length && (
           <button type="button" className="list-more" onClick={showMore}>
