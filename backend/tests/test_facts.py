@@ -146,6 +146,13 @@ def test_names_are_filtered_to_words_in_the_post():
     assert read(reply, post=post)[1] == {"김나명", "박다명", "최라명", "홍가명", "정가명", "김다명", "오가명"}
 
 
+def test_names_are_checked_on_the_copy_that_masking_reads():
+    # 보이지 않는 글자(U+200B)는 가리기용 사본에서 지워져 '김솔장학'이 된다. 그 사본에서 낱말이 아니면 가려지지 않으므로
+    # 받지 않는다(③ 재리뷰).
+    post = {**POST, "body": f"강사 김솔{chr(0x200B)}장학 안내, 남궁가명{chr(0x200B)}드림행사"}
+    assert read({**FULL, "names": ["김솔", "남궁가명"]}, post=post)[1] == set()
+
+
 def test_roster_post_is_not_made_into_text():
     with pytest.raises(RuntimeError):  # 부르는 쪽이 먼저 거른다. '답 못 읽음'(ValueError)과 섞이지 않게 다른 오류다.
         facts.user_text({**POST, "title": "2026 장학생 선발 결과 발표"}, "본교 장학", False)  # 명단 글(결정 기록)
@@ -273,7 +280,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     assert got["extract"] == {
         "prompt": "facts-v1", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
-        "apply_start": None, "apply_end": "2026-10-28", "notes": [],
+        "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }
     assert log["facts"]["called"] == 1 and "names" not in got["facts"]
 
@@ -536,3 +543,108 @@ def test_broken_old_processed_file_is_written_again(data, gateway, old):
     code, _ = start(data)
 
     assert code == 0 and saved(data, "1001")["facts"]["summary"] == "가짜 장학금 신청 안내"
+
+
+# AI 이름 그물(③). 받은 이름은 그 글의 state/ai-names/ 파일에만 두고, 그 글을 원본에서 바로 다시 가려 쓴다.
+NET = "state/ai-names/www-notice-11/1001.txt"
+
+
+def test_names_the_net_catches_are_masked_in_that_post_only(data, gateway):
+    notice(data, "1001", title="가짜 홍가명 특강", body="강사 홍가명 특강 신청 10. 28.까지")  # P2가 놓치는 이름
+    notice(data, "1002", body="강사 홍가명 특강 신청 10. 29.까지")
+    gateway.replies = [{**REPLY, "summary": "홍가명 특강 안내", "names": ["홍가명"]}, REPLY]
+
+    code, log = start(data)
+
+    got = saved(data, "1001")
+    assert code == 0 and got["title"] == "가짜 [이름] 특강" and "홍가명" not in json.dumps(got, ensure_ascii=False)
+    assert got["facts"]["summary"] == "특강 안내" and got["extract"]["net"] is True
+    assert (data / NET).read_text(encoding="utf-8") == "홍가명\n"
+    assert "홍가명" in saved(data, "1002")["body"]  # 그 글에만 쓴다(10/18 사용자 정함)
+    assert log["facts"]["names_found"] == 1 and "홍가명" not in json.dumps(log, ensure_ascii=False)
+
+
+def test_post_with_new_names_is_sent_once_more_masked(data, gateway):
+    notice(data, "1001", body="강사 홍가명 특강 신청 10. 28.까지")
+    gateway.replies = [{**REPLY, "names": ["홍가명"]}]
+    start(data)
+
+    start(data)  # 가리기가 state/의 이름으로 가려 보낸 글이 바뀌었다
+    start(data)
+
+    assert len(gateway.sent) == 2 and "홍가명" in gateway.sent[0] and "[이름]" in gateway.sent[1]
+
+
+def test_facts_from_before_the_net_are_sent_again_once(data, gateway):
+    notice(data, "1001")
+    start(data)
+    path = data / "processed/www-notice-11/1001.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    del old["extract"]["net"]  # ②에서 추출한 글은 그물 표시가 없다
+    path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+
+    start(data)
+    start(data)
+
+    assert len(gateway.sent) == 2 and saved(data, "1001")["extract"]["net"] is True
+
+
+def test_net_names_are_masked_wherever_the_net_took_them(data, gateway):
+    # 두 글자 이름과 '학생'이 붙은 네 글자 이름은 이름 목록 규칙으로는 가려지지 않는다. 김솔은 이름 목록에도 있다.
+    notice(data, "1001", body="강사 김솔 특강 신청 10. 28.까지<br>남궁가명학생 담당")
+    (data / "state/names.txt").write_text("김솔\n", encoding="utf-8")
+    gateway.replies = [{**REPLY, "summary": "김솔 특강 안내", "names": ["김솔", "남궁가명"]}]
+
+    start(data)
+
+    got = json.dumps(saved(data, "1001"), ensure_ascii=False)
+    assert "김솔" not in got and "남궁가명" not in got and "[이름]학생 담당" in got
+    assert (data / NET).read_text(encoding="utf-8") == "김솔\n남궁가명\n"
+
+
+def test_reply_without_names_does_not_mark_the_net(data, gateway):
+    notice(data, "1001")
+    gateway.replies = [{k: v for k, v in REPLY.items() if k != "names"}]
+    start(data)
+    assert "net" not in saved(data, "1001")["extract"] and saved(data, "1001")["facts"]
+
+    start(data)  # 그물이 돌지 않은 글은 다시 부른다
+
+    assert len(gateway.sent) == 2 and saved(data, "1001")["extract"]["net"] is True
+
+
+def test_cut_post_net_is_false_and_not_sent_again(data, gateway):
+    notice(data, "1001", body="가" * 8100)  # 그물이 앞 8,000자만 봤다. P9는 템플릿 모름 글의 본문을 적재하지 않는다.
+    start(data)
+
+    start(data)
+
+    assert len(gateway.sent) == 1 and saved(data, "1001")["extract"]["net"] is False
+
+
+@pytest.mark.parametrize("why", ["failed", "no settings"])
+def test_net_mark_is_dropped_when_the_text_changed_but_was_not_sent(data, gateway, monkeypatch, why):
+    notice(data, "1001")
+    start(data)
+    edit(data, "1001", "바뀐 본문")
+    if why == "failed":
+        gateway.replies = [httpx.Response(400)]
+    else:
+        monkeypatch.delenv("LLM_BASE_URL")
+        monkeypatch.delenv("LLM_API_KEY")
+
+    start(data)
+
+    got = saved(data, "1001")
+    assert got["facts"] and "net" not in got["extract"]  # 그물이 보지 않은 글이다(P9가 본문을 적재하지 않는다)
+
+
+def test_net_names_file_not_in_utf8_stops_before_writing(data, gateway):
+    notice(data, "1001")
+    (data / NET).parent.mkdir(parents=True)
+    (data / NET).write_text("홍가명\n", encoding="cp949")  # 메모장의 ANSI 저장
+
+    code, log = start(data)
+
+    assert code == 1 and log["status"] == "stopped" and "UTF-8로 다시 저장" in log["reason"]
+    assert not (data / "processed").exists() and gateway.sent == []
