@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from konnect.programs.judge import cond_state, nationality_state
+from konnect.programs.judge import cond_state, judge, nationality_state, needs_original
 
 
 def me(department="경영정보학부", **student):
@@ -21,7 +21,7 @@ def me(department="경영정보학부", **student):
         "topik": None,
         "income": 3,
     }
-    return {"department": department, "student": {**base, **student}}
+    return {"department": department, "consents": {"opt_info": True}, "student": {**base, **student}}
 
 
 def cond(type_, value=None):
@@ -214,3 +214,134 @@ def test_decimal_gpa():
 def test_grade_uses_account_grade():
     # 이수 학기로 다시 계산하지 않고 student.grade를 그대로 쓴다.
     assert cond_state(cond("grade", {"min": 3}), me(semesters_done=0, grade=3)) == "pass"
+
+
+def rows(facts, m=None, original=False):
+    """판정과 줄의 (종류, 상태). 덧붙는 조건과 자동 유학생 여부도 종류로 본다."""
+    verdict, got = judge(facts, m or me(), original)
+    return verdict, [(c["type"], s) for c, s in got]
+
+
+def verdict(conds, m=None, nationality="any", original=False):
+    return rows({"conds": conds, "nationality": nationality}, m, original)[0]
+
+
+def no_opt(**student):
+    """[선택] 지원 조건 판단용 정보에 동의하지 않은 재학생."""
+    return {**me(**student), "consents": {"opt_info": False}}
+
+
+HISTORY = cond("history")
+
+
+def test_verdict_order():
+    # 미충족 → 정보 없음 → 확인 필요 → 모두 충족(PLAN-302)
+    assert verdict([GPA, SEM]) == "ok"
+    assert verdict([GPA, HISTORY]) == "check"
+    assert verdict([INCOME, HISTORY], me(income=None)) == "need_info"
+    assert verdict([GRADE, INCOME, HISTORY], me(grade=4, income=None)) == "no"
+    assert verdict([GPA], nationality="intl_only") == "no"
+    assert verdict([GPA], nationality="모름") == "check"
+
+
+def test_rows_order():
+    # 자동 유학생 여부가 맨 앞, 그다음 collect가 준 순서
+    assert rows({"conds": [SEM, GPA], "nationality": "local_only"}) == (
+        "ok",
+        [("nationality", "pass"), ("semesters", "pass"), ("gpa", "pass")],
+    )
+
+
+def test_empty_conds_is_check():
+    assert rows({"conds": [], "nationality": "any"}) == ("check", [("nationality", "pass"), ("no_conds", "unknown")])
+    assert verdict([cond("none")]) == "ok"
+    assert verdict([cond("none")], nationality="모름") == "check"
+
+
+def test_no_facts_is_check_without_nationality():
+    # facts가 없으면 국적 조건을 두지 않고 '지원 자격 확인 필요' 하나만 붙는다(2026-10-19 사용자 정함)
+    assert rows(None) == ("check", [("no_conds", "unknown")])
+    assert rows(None, me(**INTL)) == ("check", [("no_conds", "unknown")])
+
+
+def test_needs_original():
+    def got(has_text):
+        return {"status": "받음", "has_text": has_text}
+
+    assert needs_original("이미지만", [])
+    assert needs_original("첨부만", [got(False), {"status": "실패", "has_text": False}])
+    assert needs_original("이미지만", [{"status": "건너뜀", "has_text": True}])  # 받은 파일만 본다
+    assert not needs_original("이미지만", [got(False), got(True)])
+    assert not needs_original("첨부만", [got(True)])
+    for place in ["본문", "링크만", "원문 확인 필요"]:
+        assert not needs_original(place, [])
+
+
+def test_needs_original_adds_check():
+    assert rows({"conds": [cond("none")], "nationality": "any"}, original=True) == (
+        "check",
+        [("nationality", "pass"), ("none", "pass"), ("needs_original", "unknown")],
+    )
+    # unresolved가 있어도 더한다(DIFF-252)
+    got = rows({"conds": [cond("unresolved")], "nationality": "any"}, original=True)
+    assert got[1][-1] == ("needs_original", "unknown")
+    # 조건이 없으면 '지원 자격 확인 필요'도 함께
+    assert rows({"conds": [], "nationality": "any"}, original=True)[1][-2:] == [
+        ("needs_original", "unknown"),
+        ("no_conds", "unknown"),
+    ]
+    assert rows(None, original=True) == ("check", [("needs_original", "unknown"), ("no_conds", "unknown")])
+    # 미충족이 있으면 그대로 지원 불가
+    assert verdict([GRADE], me(grade=4), original=True) == "no"
+
+
+def test_no_consent_blanks_fields():
+    # 동의하지 않으면 값이 있어도 빈 값으로 본다(DIFF-259)
+    assert rows({"conds": [GPA, INCOME], "nationality": "any"}, no_opt(gpa=4.0, income=1)) == (
+        "need_info",
+        [("nationality", "pass"), ("gpa", "missing"), ("income", "missing")],
+    )
+    assert verdict([LANG], no_opt(langs={"TOEIC": "990"})) == "need_info"
+    assert verdict([TOPIK], no_opt(**INTL, topik=6)) == "need_info"
+    # 동의 칸이 아닌 칸은 그대로 판정한다
+    assert verdict([MAJOR, SEM], no_opt()) == "ok"
+
+
+@pytest.mark.parametrize(
+    "c, who",
+    [
+        (GPA, {}),
+        (CREDITS, {}),
+        (LANG, {}),
+        (INCOME, {}),
+        (TOPIK, INTL),
+        (cond("gpa", {"min": 2.5, "scope": "cumulative"}), INTL),  # 3.0 미만은 유학생도 평균 학점을 쓴다
+    ],
+)
+def test_no_consent_need_info_even_if_other_fails(c, who):
+    # 그 칸을 실제로 쓰는 조건이 하나라도 있으면 다른 조건이 미충족이어도 정보 입력 필요(DIFF-259)
+    got = rows({"conds": [GRADE, c], "nationality": "any"}, no_opt(**who, grade=4))
+    assert got[0] == "need_info"
+    assert ("grade", "fail") in got[1]  # 칩은 그대로 미충족을 보인다
+    assert verdict([c], no_opt(**who), nationality="intl_only" if not who else "local_only") == "need_info"
+
+
+@pytest.mark.parametrize(
+    "c, who",
+    [
+        (HISTORY, {}),
+        (cond("gpa", {"min": 3.0, "scope": "last"}), {}),
+        (LANG, INTL),  # 유학생의 어학·학점 3.0 이상과 내국인의 TOPIK은 내 칸을 쓰지 않는다
+        (GPA, INTL),
+        (TOPIK, {}),
+        (cond("gpa", "모름"), {}),  # 값을 읽지 못한 조건도 내 칸을 쓰지 않는다
+    ],
+)
+def test_no_consent_rule_skips_conds_not_using_fields(c, who):
+    assert verdict([c], no_opt(**who)) == "check"
+    assert verdict([GRADE, c], no_opt(**who, grade=4)) == "no"
+
+
+def test_consented_but_empty_is_no():
+    # 동의했지만 칸을 비운 사람은 PLAN-302 그대로
+    assert verdict([GRADE, INCOME], me(grade=4, income=None)) == "no"
