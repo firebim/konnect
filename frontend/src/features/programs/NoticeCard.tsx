@@ -19,14 +19,7 @@ export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSave
   const statusId = useId()
   return (
     <div className={p.verdict === 'no' ? 'pcard off' : 'pcard'}>
-      <button
-        type="button"
-        className={p.saved ? 'pc-star on' : 'pc-star'}
-        aria-pressed={p.saved}
-        aria-label={`${p.title} ${p.saved ? '담기 해제' : '관심 프로그램에 담기'}`}
-      >
-        {p.saved ? STAR : STAR_LINE}
-      </button>
+      <SaveStar item={p} />
       {/* 지원 상태 줄은 링크 밖이라, 화면 읽기가 카드를 지날 때 판정도 읽도록 설명으로 잇는다.
           누르는 자리는 CSS가 카드 전체로 넓힌다(card.css). */}
       <Link to={`/programs/${p.id}`} className="row-hit" aria-describedby={statusId}>
@@ -70,5 +63,19 @@ export function NoticeCard({ item: p, showSaved }: { item: ProgramItem; showSave
         </span>
       </div>
     </div>
+  )
+}
+
+// 별로 담기(programs 3-7절). 목록 카드와 맞춤 추천 카드가 같이 쓴다(3-1절 '목록 카드의 별과 같다').
+export function SaveStar({ item: p }: { item: ProgramItem }) {
+  return (
+    <button
+      type="button"
+      className={p.saved ? 'pc-star on' : 'pc-star'}
+      aria-pressed={p.saved}
+      aria-label={`${p.title} ${p.saved ? '담기 해제' : '관심 프로그램에 담기'}`}
+    >
+      {p.saved ? STAR : STAR_LINE}
+    </button>
   )
 }

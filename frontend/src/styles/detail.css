@@ -1,0 +1,18 @@
+/* 프로그램 상세(programs 3-5절). 값은 시안을 따른다(konnect_ui.html:92, 396-399, 409-410, 473, 739-744, 1176). */
+.detail{display:flex;flex-direction:column;padding-bottom:24px}
+.detail-top{display:flex;flex-direction:column;gap:6px;padding-block:4px 24px}
+.detail-top .title{margin:0;font-size:24px;font-weight:800;line-height:1.38;letter-spacing:-.02em}
+/* 첫 줄: 이름표 · 부서와 큰 D-day */
+.dt-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.dt-meta{flex:1;min-width:0;font-size:14px;font-weight:500;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 구역 사이 선. 좌우 -20px은 앱 틀(F8)의 좌우 여백 20px(시안 .col)까지 넓힌다 */
+.band{height:1px;margin:0 -20px;border:0;background:var(--line)}
+.section{padding-block:24px;display:flex;flex-direction:column;gap:14px}
+.h-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.section h2{margin:0;font-size:18px;font-weight:800}
+.h-link{flex:none;padding:0;font-size:14px;font-weight:700;color:var(--accent);text-decoration:none;white-space:nowrap}
+.h-link:hover{text-decoration:underline}
+/* 두 칸 표: 왼쪽 회색 80px 항목, 오른쪽 내용 */
+.kv{display:grid;grid-template-columns:80px 1fr;gap:10px 12px;font-size:16px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;line-height:1.5}

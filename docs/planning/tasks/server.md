@@ -155,6 +155,9 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보를 담는 테이블
 - 먼저 끝나야 할 것: S2
+- 10/19 개발자 정함: `ops_queue`의 `created_at`(`now()`)·`args`(`'{}'`)만 DB 기본값을 둔다(사람이 SQL 편집기로 넣는다). CHECK는 `users.email`·`role`, `consents.kind`, `ops_queue.action`(5-1절 이름 넷)과, 원래 주소나 번호가 잘못 들어가지 않게 `email_key`·`code_hash`·`email_hash`의 16진 64자(S5 리뷰)만 걸고 값 범위는 S13이 본다. 기본 키·유일 조건 밖의 색인은 두지 않는다(느리면 그때 더한다).
+- AI가 정함(뒤 작업이 따른다): 연쇄 삭제가 없어 `delete_user`(S17)가 동의·세션을 먼저 지우지 않으면 `users` 줄이 지워지지 않는다. 해시와 키(`token_hash`, `email_key`, `code_hash`, `email_hash`)는 소문자 16진 64자(`hexdigest()`)다. jsonb 칸은 `None`을 JSON `null`이 아니라 빈 값으로 넣는다(`none_as_null`, S5 리뷰). `termination_records`의 기본 키는 (`email_hash`, `terminated_at`)이고 `expires_at`은 날짜(해지된 날 + 6개월)다(S11·S31). `mail_cleanup`은 `since`가 기본 키이고 줄을 하나만 둘지는 S8 ②가 정한다. `login_codes`의 `sent_at`·`code_expires_at`은 빈 값이 없다(번호를 보낼 때만 줄이 생긴다, S7).
+- 남은 것: 10/23 시험 발송 전에 Supabase에 '개발자 확인' 줄대로 적용한다(S3 뒤, 시험 발송이 `users`·`login_codes`를 쓴다, base 6-4절 표). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/account-tables`에서 했다.
 
 ### [x] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
 
@@ -184,6 +187,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/codes.py`, `tests/test_account_codes.py`
 - 보안: 로그인·인증
 - 먼저 끝나야 할 것: S5, S6
+- S5 리뷰에서 넘어온 것: 요청 둘이 같은 줄을 함께 읽고 더해 쓰면 5번 잠금과 60초 다시 받기를 비켜 간다(Vercel·Supabase에서는 요청이 나란히 돈다). 받기와 확인 모두 줄을 읽기 전에 `SELECT … FOR UPDATE`로 잠근다(받기는 줄이 없을 수 있어 `INSERT … ON CONFLICT (email_key) DO NOTHING`을 먼저 한다). 확인이 잠그지 않고 견주면, 틀린 횟수를 원자적으로 더해도 동시에 보낸 확인들이 잠금 전에 각자 번호를 맞혀 본다(S5 2차 리뷰).
 - DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
 
 ### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
@@ -222,6 +226,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증, 비밀값
 - 먼저 끝나야 할 것: S1, S5
 - S6에서 넘김: 쿠키 Secure와 개발 PC 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 꺼짐, 비면 켜짐(S6·S8과 같게. `COOKIE_SECURE` 줄은 S6이 `.env.example`에 넣었다). 쿠키 서명 입력 앞에 용도 이름(예: `signup:`, `session:`)을 붙인다(S6 보안 리뷰).
+- S5 리뷰에서 넘어온 것: 최대 만료가 지난 `sessions` 줄을 지우는 곳이 명세에 없다. 두면 쓰지 않는 기기의 줄이 탈퇴할 때까지 남아 `max_expires_at` − 1년으로 로그인 날짜를 알 수 있다(4-4절, DEC-257, 처리방침 '지울 때가 정해진 정보는 그때 바로 지운다'). S7의 지우기와 같은 때(`/api/auth/*`, `GET /api/me`) `max_expires_at`이 지난 줄을 지운다(AI가 정함, 명세에도 넘긴다).
 
 ### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
 
@@ -525,6 +530,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`(운영 일 함수), `konnect/api/routers/me.py`, `konnect/api/routers/auth.py`, `tests/test_account_ops.py`
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S17
+- S5 리뷰에서 넘어온 것: `error`와 팀 알림에는 예외 글(`str(exc)`)을 넣지 않고 오류 종류·SQLSTATE·제약 이름만 넣는다(`api/deps.py`의 `log_db_error`와 같게). DB 오류의 DETAIL에 이메일·이름 같은 값이 그대로 있다.
 
 ### [ ] S31. 해지 판정 (4-7, 4-9, 4-8 1단계)
 

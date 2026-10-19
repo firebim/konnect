@@ -7,19 +7,27 @@ import {
   useLocation,
   useNavigate,
   useNavigation,
+  useRouteLoaderData,
   type DataRouter,
   type LoaderFunctionArgs,
   type RouteObject,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
+import type { Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
 import { Splash } from './features/account/Splash.tsx'
-import { Home, homeLoader, resetHomeView } from './features/programs/Home.tsx'
+import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
+import { Detail, detailLoader } from './features/programs/Detail.tsx'
+import { loadGain } from './features/programs/gain.ts'
+import { Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
+import { Frame } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -68,10 +76,12 @@ function Root() {
   }, [busy, moving])
   return (
     <>
-      {/* 화면 자리. 메뉴(F8)는 이 밖에 둔다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
-      <div id="screen" tabIndex={-1}>
-        {busy && late ? <Loading /> : <Outlet />}
-      </div>
+      <Frame loading={busy && late}>
+        {/* 화면 자리. 메뉴와 위쪽 줄은 이 밖에 있다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
+        <div id="screen" tabIndex={-1}>
+          {busy && late ? <Loading /> : <Outlet />}
+        </div>
+      </Frame>
       <ScrollRestoration />
     </>
   )
@@ -97,14 +107,53 @@ function loginRoute() {
   return loginLoader()
 }
 
-function JoinBlank() {
-  // 가입 중이면 GET /api/signup의 값, 온보딩이면 null(joinLoader)
-  return blank(useLoaderData() ? '약관 동의' : '온보딩')
+// /join의 처음 데이터(shell 4-1절). 가입 중이면 account의 약관 동의 값이다. 온보딩이면 programs의 '지금 모르는 프로그램
+// N개'(account 3-5절)를 더한다. opt_info에 동의한 재학생만 보이므로 그때만 받고, 서버 오류로 받지 못하면 그 부분만 빼고
+// 온보딩을 연다(시안과-다른-것 44번). 온보딩을 마쳤으면 맨 위 주소가 첫 탭으로 보내므로 받지 않는다.
+async function joinData(args: LoaderFunctionArgs) {
+  const signup = await joinLoader(args)
+  if (signup) return { signup }
+  const me = await fetchMe(args.request)
+  const gain =
+    me?.role === 'student' && !me.onboarded && me.consents.opt_info
+      ? await loadGain().catch((e: unknown) => {
+          if (e instanceof ApiError) return null
+          throw e
+        })
+      : null
+  return { unknown: gain?.unknown_total ?? 0 }
 }
+
+function Join() {
+  // 온보딩이면 맨 위 주소가 받은 내 정보가 있다.
+  const data = useLoaderData<typeof joinData>()
+  const me = useRouteLoaderData('root') as Me | null
+  const navigate = useNavigate()
+  if ('signup' in data) return blank('약관 동의')
+  // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
+  const onOnboarded = () => navigate('/', { replace: true })
+  return me?.role === 'student' ? (
+    <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
+  ) : (
+    blank('온보딩')
+  )
+}
+
+// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절).
+function CalendarScreen() {
+  return (
+    <main>
+      <CalendarCard data={useLoaderData<Plans>()} />
+    </main>
+  )
+}
+
+const ProgramsError = () => <ScreenError text={LOAD_FAILED} />
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
 // 처음 데이터를 받는 주소는 loader: guard(그 모듈의 loader), shouldRevalidate: shouldReload,
 // ErrorBoundary: 그 모듈의 안내를 넘긴 ScreenError(예: <ScreenError text="프로그램을 불러오지 못했어요" />)를 단다.
+// handle은 화면 틀(Frame)이 읽는다: bare(메뉴·위쪽 줄 없음), 메뉴가 아닌 화면의 title과 back(돌아갈 메뉴, 없으면 첫 탭).
 export const routes: RouteObject[] = [
   {
     id: 'root',
@@ -121,17 +170,31 @@ export const routes: RouteObject[] = [
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
         Component: Home,
-        ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
+        ErrorBoundary: ProgramsError,
       },
-      { path: 'login', loader: loginRoute, shouldRevalidate: shouldReload, Component: LoginSteps },
-      { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
-      { path: 'programs/:id', element: blank('프로그램 상세') },
-      { path: 'calendar', element: blank('달력') },
+      { path: 'login', handle: { bare: true }, loader: loginRoute, shouldRevalidate: shouldReload, Component: LoginSteps },
+      { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
+      {
+        path: 'programs/:id',
+        loader: guard(detailLoader),
+        shouldRevalidate: shouldReload,
+        Component: Detail,
+        ErrorBoundary: ProgramsError,
+      },
+      {
+        path: 'calendar',
+        loader: guard(loadPlans),
+        shouldRevalidate: shouldReload,
+        Component: CalendarScreen,
+        ErrorBoundary: ProgramsError,
+      },
       { path: 'me', element: blank('마이페이지') },
-      { path: 'share', element: blank('경험 나누기') },
+      // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
+      { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', element: blank('채팅') },
       { path: 'ranking', element: blank('랭킹') },
-      { path: '*', Component: NotFound },
+      { path: 'alerts', handle: { title: '알림' }, element: blank('알림함') },
+      { path: '*', handle: { bare: true }, Component: NotFound },
     ],
   },
 ]

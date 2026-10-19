@@ -165,13 +165,22 @@ export function TopikField({ value, onChange }: { value: number | null; onChange
   )
 }
 
-export function IncomeField({ value, onChange }: Field<number | null>) {
+// hint는 온보딩이 칸 아래에 두는 작은 안내다(시안 konnect_ui.html:2095, 2108). 내 정보 항목 창은 안내를 창 제목 아래에 둔다.
+type Hint = { hint?: string }
+
+export function IncomeField({ value, onChange, hint }: Field<number | null> & Hint) {
   const id = useId()
   return (
     <div className="field">
       <label htmlFor={id}>소득분위</label>
       <div className="input-row">
-        <select className="input" id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
+        <select
+          className="input"
+          id={id}
+          value={value ?? ''}
+          aria-describedby={hint && `${id}-hint`}
+          onChange={(e) => onChange(e.target.value ? +e.target.value : null)}
+        >
           <option value="">입력 안 함</option>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
             <option key={n}>{n}</option>
@@ -179,13 +188,18 @@ export function IncomeField({ value, onChange }: Field<number | null>) {
         </select>
         <span className="unit">분위</span>
       </div>
+      {hint && (
+        <p className="label" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
 
 const SCHOLARSHIPS: readonly string[] = ['국가장학금', '교내 성적장학금', '교내 근로장학금', '외부 장학금']
 
-export function ScholarshipsField({ value, onChange }: Field<string[]>) {
+export function ScholarshipsField({ value, onChange, hint }: Field<string[]> & Hint) {
   const id = useId()
   return (
     <div className="field">
@@ -196,8 +210,14 @@ export function ScholarshipsField({ value, onChange }: Field<string[]>) {
         options={SCHOLARSHIPS}
         picked={value}
         labelledBy={id}
+        describedBy={hint && `${id}-hint`}
         onPick={(s) => onChange(value.includes(s) ? value.filter((x) => x !== s) : [...value, s])}
       />
+      {hint && (
+        <p className="label" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
