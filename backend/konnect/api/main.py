@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy.exc import DBAPIError
 
 from konnect.api.deps import db_error
-from konnect.api.routers import health
+from konnect.api.routers import health, programs
 
 
 def app_origin(url):
@@ -42,6 +42,7 @@ def server_error(request: Request, e: Exception):
 
 app = FastAPI(title="konnect", exception_handlers={DBAPIError: db_error, Exception: server_error})
 app.include_router(health.router, prefix="/api")
+app.include_router(programs.router, prefix="/api")
 
 
 @app.middleware("http")
