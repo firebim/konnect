@@ -1,5 +1,8 @@
 // 주고받는 데이터 모양. 서버가 생기기 전에는 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절).
 
+// programs 6-2절 GET /api/programs
+export type ProgramList = { profile_ready: boolean; items: ProgramItem[] }
+
 // programs 6-2절 GET /api/programs의 items 한 줄
 export type ProgramItem = {
   id: number
@@ -56,6 +59,10 @@ export type Me = {
   student: Record<string, unknown> | null
   alumni: Record<string, unknown> | null
 }
+
+// account 4-6절 student.academic_status, student.grad_plan
+export type AcademicStatus = '재학' | '휴학' | '졸업예정'
+export type GradPlan = { year: number; term: 2 | 8 }
 
 // account 6-4절 GET /api/signup(가입 중)
 export type Signup = {

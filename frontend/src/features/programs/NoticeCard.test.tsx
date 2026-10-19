@@ -1,7 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { render as rtlRender, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
 import { NoticeCard } from './NoticeCard.tsx'
+
+// 카드는 상세로 가는 링크라 라우터 안에서 그린다.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter })
 
 // 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
@@ -59,7 +64,7 @@ test('지원 불가는 배지 아래 reason 한 줄', () => {
 
 test('카드 누름 자리의 화면 읽기 설명은 지원 상태 줄이다', () => {
   render(<NoticeCard item={item({ verdict: 'no', reason: '1~3학년 대상' })} showSaved={false} />)
-  expect(screen.getByRole('button', { name: /교내 근로장학생 추가 모집/, description: /지원 불가.*1~3학년 대상/ })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /교내 근로장학생 추가 모집/, description: /지원 불가.*1~3학년 대상/ })).toBeTruthy()
 })
 
 test('카테고리·D-day·제목·요약', () => {
