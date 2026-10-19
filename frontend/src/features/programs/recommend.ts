@@ -1,15 +1,17 @@
 import type { ProgramItem } from '../../api/types.ts'
+import type { PURPOSES } from '../../lib/category.ts'
 import { daysLeft } from '../../lib/date.ts'
 
 // 참여 목적별로 맞는 카테고리(programs 4-5절, PLAN-296). 관심 분야는 카테고리 키 그대로다.
-export const PURPOSE_CATEGORIES: Record<string, string[]> = {
+// 참여 목적은 account의 칩과 같은 목록이어야 해서, 빠지거나 더 있으면 자료형 검사가 멈춘다.
+const PURPOSE_CATEGORIES: Record<string, string[]> = {
   '진로 탐색': ['job', 'club'],
   '프로젝트 경험': ['club'],
   '취업 준비': ['job'],
   '해외 경험': ['intl'],
   '장학·생활비': ['sch'],
   '전공 심화': ['acad'],
-}
+} satisfies Record<(typeof PURPOSES)[number], string[]>
 
 // 맞춤 추천(programs 4-5절). 마감 전·지원 가능·담지 않은 것 가운데 관심 분야나 참여 목적이 맞는 것을 최대 3개 고른다.
 // 둘 다 맞는 것 → 관심 분야만 → 참여 목적만 순이고, 같은 순위면 마감이 빠른 것(모르면 맨 뒤)이 먼저다.

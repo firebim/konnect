@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import departments from '../../../mocks/departments.json'
 import { DeptField, IntlField, InterestsField, PurposesField } from './Profile.tsx'
 
@@ -13,9 +13,8 @@ const pressed = () =>
 const names = () => screen.getAllByRole('button').map((b) => b.textContent)
 
 describe('학과', () => {
-  // jsdom에는 scrollIntoView가 없다.
-  beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn()
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   function Dept({ onChange }: { onChange?: (v: string) => void }) {
@@ -62,12 +61,14 @@ describe('학과', () => {
     expect(pressed()).toEqual(['인공지능학부'])
   })
 
-  test('열 때 지금 학과가 목록 상자 안에 보이도록 스크롤한다', () => {
-    const scroll = vi.mocked(Element.prototype.scrollIntoView)
+  test('열 때 목록 상자만 스크롤해 지금 학과를 상자 가운데에 둔다', () => {
+    // jsdom은 자리를 계산하지 않는다. 상자는 위 100·높이 260, 지금 학과는 위 500·높이 40이라 한다.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return (this.getAttribute('aria-pressed') === 'true' ? { top: 500, height: 40 } : { top: 100, height: 260 }) as DOMRect
+    })
     render(<Dept />)
-    expect(scroll).toHaveBeenCalledTimes(1)
-    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('button', { name: '경영정보학부' }))
-    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    const box = screen.getByRole('button', { name: '경영정보학부' }).closest('.combo-list')!
+    expect(box.scrollTop).toBe(500 - 100 - (260 - 40) / 2)
   })
 
   test('결과가 없으면 "검색 결과가 없어요"', async () => {

@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { College } from '../../../api/types.ts'
-import { CATEGORIES } from '../../../lib/category.ts'
-import { PURPOSE_CATEGORIES } from '../../programs/recommend.ts'
+import { CATEGORIES, PURPOSES } from '../../../lib/category.ts'
 import { Chips } from './common.tsx'
 
 // 학과·신분·관심 분야·참여 목적 칸(account 3-5절, 3-10절 표, 4-6절, 시안 konnect_ui.html:1321-1326, 2087, 2092-2093, 2426).
@@ -24,9 +23,15 @@ export function DeptField({
   const id = useId()
   const [q, setQ] = useState('')
   const list = useRef<HTMLDivElement>(null)
-  // 열 때 지금 학과가 상자 안에 보이게 한다. 상자는 다섯 줄쯤만 보여서 뒤쪽 단과대학의 학과는 가려져 있다.
+  // 열 때 지금 학과를 상자 가운데에 둔다. 상자는 다섯 줄쯤만 보여서 뒤쪽 단과대학의 학과는 가려져 있다.
+  // scrollIntoView는 바깥의 창·문서까지 움직이므로 상자의 scrollTop만 맞춘다. 앞쪽 학과면 브라우저가 0에서 멈춘다.
   useEffect(() => {
-    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
+    const box = list.current
+    const picked = box?.querySelector('[aria-pressed="true"]')
+    if (!box || !picked) return
+    const b = box.getBoundingClientRect()
+    const p = picked.getBoundingClientRect()
+    box.scrollTop += p.top - b.top - (b.height - p.height) / 2
   }, [])
   const query = q.trim().toLowerCase()
   const hit = (s: string) => s.toLowerCase().includes(query)
@@ -125,9 +130,6 @@ export function InterestsField({
     </div>
   )
 }
-
-// 참여 목적(4-6절). 맞춤 추천이 쓰는 표의 키와 같은 목록이다.
-const PURPOSES = Object.keys(PURPOSE_CATEGORIES)
 
 export function PurposesField({ value, onChange }: { value: readonly string[]; onChange: (v: string[]) => void }) {
   const id = useId()
