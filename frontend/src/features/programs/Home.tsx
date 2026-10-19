@@ -44,6 +44,9 @@ export const resetHomeView = () => setView(START)
 // 홈 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다(front.md F11 ②).
 export const homeLoader = () => api<ProgramList>('GET', '/programs')
 
+// 홈·상세·달력 주소의 처음 불러오기 실패 안내(programs 3절 첫머리, DIFF-269). 주소 표의 ScreenError에 넘긴다.
+export const LOAD_FAILED = '프로그램을 불러오지 못했어요'
+
 const TABS: [Tab, string][] = [
   ['all', '전체'],
   ['ok', '지원 가능'],
