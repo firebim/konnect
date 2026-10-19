@@ -51,7 +51,8 @@ export function StatusField({
         options={STATUSES}
         picked={[status]}
         labelledBy={id}
-        onPick={(s) => onChange(s, s === '졸업예정' ? shown : null)}
+        // 이미 고른 칩을 다시 누르면 아무것도 바꾸지 않는다(지난 시점을 올해로 옮겨 저장하지 않게, account 3-16절)
+        onPick={(s) => s !== status && onChange(s, s === '졸업예정' ? shown : null)}
       />
       {status === '졸업예정' && (
         <div className="field">

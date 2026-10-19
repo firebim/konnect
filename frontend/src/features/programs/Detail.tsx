@@ -1,12 +1,13 @@
-import { Fragment, useEffect } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import { useLoaderData, useNavigate, useParams, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import type { ProgramDetail } from '../../api/types.ts'
+import type { Judgement, ProgramDetail } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
+import { CHECK, NoticeCard, X } from './NoticeCard.tsx'
 
 // 상세를 받는다(programs 8절). 404면 그대로 던져 shell이 찾을 수 없는 화면을 보인다.
 export async function loadProgram(id: string) {
@@ -84,7 +85,85 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
   )
 }
 
-// 프로그램 상세(programs 3-5·3-6절). 판정 줄(F16), 대신 지원(F16), 준비할 것(F18), 버튼 줄(F17)은 그 작업이 더한다.
+const ASK = <i aria-hidden="true">?</i>
+// 판정 알약의 색·기호·이름(programs 3-5절, 시안 konnect_ui.html:2634-2638)
+const VERDICT = {
+  ok: ['ok', CHECK, '지원 가능'],
+  no: ['no', X, '지원 불가'],
+  need_info: ['wait', ASK, '정보 입력 필요'],
+  check: ['wait', ASK, '확인 필요'],
+} as const
+// 조건 하나의 상태(programs 4-3절). 화면 읽기가 칩 이름 뒤에 읽는다
+const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요' } as const
+
+// 판정 알약과 조건 칩, 비어 있는 내 정보 줄(3-5절). 칩 설명은 누른 칩 하나만 열린다.
+// '입력하기'를 누르면 항목 창을 여는 것은 F41이 단다.
+export function ProgramVerdict({ data }: { data: Judgement }) {
+  const [open, setOpen] = useState<{ i: number; edge?: 'start' | 'end' } | null>(null)
+  const id = useId()
+  // 가운데에 두면 말풍선이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
+  // 말풍선 폭은 240px까지다(detail.css .mc-tip). 줄 폭이 아니라 화면 폭과 견줘야 좁은 화면에서 끝 맞춤이 오히려 자르지 않는다.
+  const toggle = (i: number, chip: HTMLElement) => {
+    if (open?.i === i) return setOpen(null)
+    const r = chip.getBoundingClientRect()
+    const mid = (r.left + r.right) / 2
+    const edge = mid - 120 < 0 ? 'start' : mid + 120 > document.documentElement.clientWidth ? 'end' : undefined
+    setOpen({ i, edge })
+  }
+  // 바깥을 누르거나 Esc면 닫는다. 칩을 누른 것은 칩이 맡는다.
+  useEffect(() => {
+    if (open === null) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest('.match-chip')) setOpen(null)
+    }
+    document.addEventListener('click', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('click', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  const [color, icon, name] = VERDICT[data.verdict]
+  return (
+    <>
+      <div className="row-chips">
+        <span className={`verdict-pill ${color}`}>
+          {icon}
+          {name}
+        </span>
+        {/* 화면 읽기는 앞 기호 대신 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다 */}
+        {data.conds.map((c, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`match-chip match-chip--${c.state === 'pass' ? c.tone : c.state}`}
+            aria-label={`${c.label} ${STATE[c.state]}`}
+            aria-expanded={open?.i === i}
+            aria-describedby={`${id}-tip${i}`}
+            data-edge={open?.i === i ? open.edge : undefined}
+            onClick={(e) => toggle(i, e.currentTarget)}
+          >
+            {c.state !== 'pass' && <span className="mc-mark">{c.state === 'fail' ? '✕ ' : '? '}</span>}
+            {c.label}
+            <span className="mc-tip" id={`${id}-tip${i}`}>
+              {c.tip}
+            </span>
+          </button>
+        ))}
+      </div>
+      {data.asks.map((a, i) => (
+        <div className="ask-row" key={a.field}>
+          <span id={`${id}-ask${i}`}>{a.text}</span>
+          <button type="button" className="text-btn" aria-describedby={`${id}-ask${i}`}>
+            입력하기
+          </button>
+        </div>
+      ))}
+    </>
+  )
+}
+
+// 프로그램 상세(programs 3-5·3-6절). 준비할 것(F18), 버튼 줄(F17)은 그 작업이 더한다.
 export function Detail() {
   const data = useLoaderData<typeof detailLoader>()
   const { id } = useParams()
@@ -100,9 +179,20 @@ export function Detail() {
       <div className="detail-top">
         <ProgramHead data={data} />
         <ProgramPeriod data={data} />
+        {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
+        {'conds' in data && <ProgramVerdict key={data.id} data={data} />}
       </div>
       <hr className="band" />
       <ProgramSummary data={data} />
+      {'alt' in data && data.alt && (
+        <>
+          <hr className="band" />
+          <section className="section">
+            <h2>대신 이건 지원할 수 있어요</h2>
+            <NoticeCard item={data.alt} showSaved={false} />
+          </section>
+        </>
+      )}
     </main>
   )
 }
