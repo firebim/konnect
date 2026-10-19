@@ -129,7 +129,7 @@ hook을 쓰는 부품(F3 창의 `popstate` 듣기, F4 토스트 타이머, shell
 - 파일: `src/styles/`, `src/components/CategoryTag.tsx`, `DDay.tsx`, `Loading.tsx`, 시험
 - 먼저 끝나야 할 것: F5
 
-### [ ] F7. 주소 표와 들어오기 확인 (shell 4절, account 3-1, 8절) (① 끝남)
+### [x] F7. 주소 표와 들어오기 확인 (shell 4절, account 3-1, 8절) (① 끝남)
 
 주소는 `/login`, `/join`, `/`, `/programs/:id`, `/calendar`, `/me`, 아직 화면이 없는 메뉴의 빈 자리(졸업생 첫 탭 경험 나누기 `/share`, Chat `/chat`, Ranking `/ranking`)와 찾을 수 없는 화면이다. 빈 자리 주소는 base 명세를 다시 쓰면 그 주소로 맞춘다. 각 주소는 그 모듈이 내놓는 `loader`로 처음 데이터를 받는다. `<ScrollRestoration />`을 둔다.
 

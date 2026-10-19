@@ -1,25 +1,24 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Outlet,
   ScrollRestoration,
   replace,
   useLoaderData,
   useNavigate,
-  useRevalidator,
-  useRouteError,
+  useNavigation,
   type DataRouter,
   type LoaderFunctionArgs,
   type RouteObject,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import { LoadError, Loading } from './components/Loading.tsx'
+import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { fetchMe, joinLoader } from './features/account/me.ts'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
+import { ScreenError } from './features/shell/ScreenError.tsx'
 
 // 맨 위 주소(모든 주소를 감싼다)의 loader. 내 정보를 받아 shell 4-2절 표대로 지금 기록을 바꿔 쓴다.
 // 앱을 열 때와 처음 절차(/login·/join)를 드나들 때 돈다(shouldReload). 받은 내 정보는 useRouteLoaderData('root')로 읽는다.
@@ -36,28 +35,26 @@ function Root() {
   useEffect(() => {
     onUnauthorized(() => navigate('/login', { replace: true }))
   }, [navigate])
+  // 앱 안에서 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를 불러오는 중으로
+  // 바꾼다(shell 4-5절). 다시 받기(다시 시도, onReload)는 옮기기가 아니라 여기에 들지 않는다.
+  const loading = useNavigation().state === 'loading'
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!loading) return
+    const timer = setTimeout(() => setLate(true), 300)
+    return () => {
+      clearTimeout(timer)
+      setLate(false)
+    }
+  }, [loading])
   return (
     <>
-      <Outlet />
+      {/* 화면 자리. 메뉴(F8)는 이 밖에 둔다. 다시 시도로 받은 뒤 초점이 여기로 온다(ScreenError). */}
+      <div id="screen" tabIndex={-1}>
+        {loading && late ? <Loading /> : <Outlet />}
+      </div>
       <ScrollRestoration />
     </>
-  )
-}
-
-// 내 정보나 처음 데이터를 받지 못하면(서버에 닿지 못함·500대) 메뉴 없이 화면 전체에 안내와 '다시 시도'를 둔다
-// (shell 4-5절). 오류 내용은 보이지 않는다. '다시 시도'는 맨 위 loader부터 다시 부른다.
-// 주소마다 그 자리에 두는 안내는 F7 ②가 정한다.
-function RootError() {
-  const { revalidate } = useRevalidator()
-  const error = useRouteError()
-  // 코드 실수는 화면에 보이지 않는 대신 console에 남긴다. ApiError는 422의 보낸 값이 들어 있을 수 있어 찍지 않는다.
-  useEffect(() => {
-    if (!(error instanceof ApiError)) console.error(error)
-  }, [error])
-  return (
-    <main>
-      <LoadError onRetry={revalidate} />
-    </main>
   )
 }
 
@@ -74,6 +71,8 @@ function JoinBlank() {
 }
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
+// 처음 데이터를 받는 주소는 loader: guard(그 모듈의 loader), shouldRevalidate: shouldReload,
+// ErrorBoundary: 그 모듈의 안내를 넘긴 ScreenError(예: <ScreenError text="프로그램을 불러오지 못했어요" />)를 단다.
 export const routes: RouteObject[] = [
   {
     id: 'root',
@@ -83,7 +82,7 @@ export const routes: RouteObject[] = [
     // 스플래시(F25)가 생기기 전까지 앱을 열 때 불러오는 중을 보인다.
     HydrateFallback: Loading,
     Component: Root,
-    ErrorBoundary: RootError,
+    ErrorBoundary: ScreenError,
     children: [
       { index: true, element: blank('홈') },
       { path: 'login', element: blank('로그인') },
