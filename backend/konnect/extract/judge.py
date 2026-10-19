@@ -1,4 +1,4 @@
-"""추출 시험 채점 묶음(collect 명세 7절, 작업 목록 collect-process.md P7 ②).
+"""추출 시험 채점 묶음과 심판 답 모으기(collect 명세 7절, 작업 목록 collect-process.md P7 ②·③).
 
 `python -m konnect.extract.judge --out <폴더>`가 가린 가공 결과(processed/)로 심판에게 줄 묶음을 <폴더>/batches/에 쓴다.
 `--test-data`면 시험 데이터(test-processed/)로 만든다. 심판은 개발 담당의 Claude Code 구독이고 API를 부르지 않는다(DEC-918).
@@ -6,7 +6,7 @@
 둔다. 사람은 그 폴더에서 RUN 명령으로 심판을 돌린다. --restricted는 사용자·프로젝트 설정 파일을 무시하고(--settings만 쓴다)
 명령 실행 도구를 없애고 파일 도구를 그 폴더 안에 묶으며, --strict-mcp-config는 MCP 도구를 뺀다. 설정은 원본 폴더 읽기도
 막고 answers/ 쓰기만 허용한다(DEC-942). -p와 --no-session-persistence라 화면에는 심판의 마지막 글(건수)만 나오고 세션
-기록이 남지 않는다.
+기록이 남지 않는다. 심판을 돌린 뒤 `--score <폴더>`가 답을 모아 숫자를 낸다(score).
 """
 
 import argparse
@@ -15,6 +15,7 @@ import json
 import os
 import random
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -38,17 +39,29 @@ RUN = (
     'claude -p --restricted --strict-mcp-config --no-session-persistence --settings .claude/settings.json '
     '--append-system-prompt-file CLAUDE.md "채점 시작"'
 )
+VERDICTS = ("맞음", "틀림", "판단 불가")
+# 심판 답의 칸(지시문 '답 파일'). conds는 후보 조건마다 판정한 목록이라 따로 본다.
+FIELDS = (
+    "apply_start", "apply_end", "category", "summary", "info", "fields", "tasks", "conds_missing", "nationality",
+    "notice_type", "program_name", "not_for_students",
+)
+HIDES = ("category", "apply_end", "nationality")  # 틀리면 narrower(숨기는 쪽인가)를 답하는 칸. 조건 하나하나도 그렇다(7절)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python -m konnect.extract.judge", description="추출 시험 채점 묶음을 만든다.")
-    parser.add_argument("--out", required=True, help="묶음을 쓸 빈 폴더. 원본 폴더와 저장소 밖이어야 한다")
+    parser = argparse.ArgumentParser(prog="python -m konnect.extract.judge", description="추출 시험 채점 묶음을 만들고 답을 모은다.")
+    todo = parser.add_mutually_exclusive_group(required=True)
+    todo.add_argument("--out", help="묶음을 쓸 빈 폴더. 원본 폴더와 저장소 밖이어야 한다")
+    todo.add_argument("--score", help="심판 답을 모아 숫자를 낼 채점 폴더(--out으로 만든 폴더)")
     parser.add_argument("--test-data", action="store_true", help="시험 데이터(test-processed/)로 만든다")
     args = parser.parse_args(argv)
     if not os.environ.get("KONNECT_DATA_DIR"):
         print("KONNECT_DATA_DIR가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
         return 1
-    data, out = Path(os.environ["KONNECT_DATA_DIR"]).resolve(), Path(args.out).resolve()
+    data = Path(os.environ["KONNECT_DATA_DIR"]).resolve()
+    if args.score:
+        return score(Path(args.score).resolve(), data)
+    out = Path(args.out).resolve()
     # 원본 폴더 안이면 설정이 묶음 읽기까지 막고, 원본 폴더를 품으면 심판이 작업 폴더로 원본을 읽는다. 저장소(다른 클론·
     # worktree 포함) 안이면 그 저장소의 지시문이 섞이고 묶음이 커밋될 수 있다.
     try:
@@ -149,6 +162,85 @@ def items(data, test_data):
             })
     random.Random(0).shuffle(found)
     return [{"id": f"{n:04}", **item} for n, item in enumerate(found, 1)], left, models
+
+
+def score(folder, data):
+    """채점 폴더의 심판 답을 모아 칸별 판정 수(맞음 비율), "모름" 비율, 잘못 숨긴 공지 수를 낸다(7절, ETL-092).
+
+    답이 있는 묶음만 센다(다듬기는 앞 묶음 몇 개만 채점한다). "모름" 비율은 후보 답이 "모름"으로 둔 값(국적, 공지 유형,
+    조건 값)의 비율이다. 잘못 숨긴 공지는 HIDES 칸이나 조건 하나가 틀림이고 narrower인 글이다. 이미지·첨부에 기대는 글
+    (정보 위치가 '본문'이 아닌 글)은 심판이 그 내용을 판단 불가로 두므로 따로 센다. 답이 지시문 모양과 다르면 아무것도 쓰지
+    않는다. 결과(근거 문장 포함)는 원본 폴더 scores/에 쓰고, 화면에는 숫자만 낸다(시험 글을 보지 않는다).
+    """
+    made = json.loads((folder / "made.json").read_text(encoding="utf-8"))
+    paths = sorted((folder / "batches").glob("*.json"))
+    verdicts = {k: Counter() for k in (*FIELDS, "conds")}
+    unknown, answers = Counter(), []
+    hidden = not_body = hidden_not_body = conds = scored = 0
+    for path in paths:
+        if not (folder / "answers" / path.name).exists():
+            continue
+        batch = json.loads(path.read_text(encoding="utf-8"))["items"]
+        try:
+            got = json.loads((folder / "answers" / path.name).read_text(encoding="utf-8-sig"))["items"]
+            _check(batch, got)
+        except (ValueError, KeyError, TypeError, AttributeError) as e:  # 판정 글은 내지 않는다
+            print(f"answers/{path.name}이 지시문의 답 모양과 다르다({type(e).__name__}: {e}). 그 파일을 지우고 심판을 다시 돌린다")
+            return 1
+        scored += 1
+        answers += got
+        for item, a in zip(batch, got):
+            cand = item["answer"]
+            for k in FIELDS:
+                verdicts[k][a[k]["verdict"]] += 1
+            verdicts["conds"].update(c["verdict"] for c in a["conds"])
+            unknown.update(k for k in ("nationality", "notice_type") if cand[k] == "모름")
+            unknown["conds"] += sum(c.get("value") == "모름" for c in cand["conds"])
+            conds += len(cand["conds"])
+            hides = any(v["verdict"] == "틀림" and v["narrower"] for v in (*(a[k] for k in HIDES), *a["conds"]))
+            away = item["info_location"] != "본문"
+            hidden += hides
+            not_body += away
+            hidden_not_body += hides and away
+    if not scored:
+        print(f"답이 있는 묶음이 없다: {folder / 'answers'}")
+        return 1
+    n = len(answers)
+    result = {
+        "batches": len(paths), "scored_batches": scored, "items": n,
+        "hidden": hidden, "not_body": not_body, "hidden_not_body": hidden_not_body,
+        "verdicts": {k: dict(c) for k, c in verdicts.items()},
+        "unknown": {"nationality": [unknown["nationality"], n], "notice_type": [unknown["notice_type"], n],
+                    "conds": [unknown["conds"], conds]},
+        "folder": str(folder), "made": made, "answers": answers,
+    }
+    out = data / "scores" / f"{time.strftime('%Y%m%d-%H%M%S')}.json"
+    _write(out, result)
+    pct = lambda a, b: f"{a / b:.0%}" if b else "-"  # noqa: E731
+    print(
+        f"채점한 묶음 {scored}/{len(paths)}개, 글 {n}건. 잘못 숨긴 공지 {hidden}건"
+        f"(정보 위치가 본문이 아닌 글 {not_body}건 중 {hidden_not_body}건)\n"
+        "칸별 맞음 비율(맞음/틀림/판단 불가): " + ", ".join(
+            f"{k} {pct(c['맞음'], c.total())} ({c['맞음']}/{c['틀림']}/{c['판단 불가']})" for k, c in verdicts.items()
+        ) + "\n"
+        "후보 답의 \"모름\" 비율: " + ", ".join(f"{k} {pct(*v)} ({v[0]}/{v[1]})" for k, v in result["unknown"].items())
+        + f"\n결과(근거 문장 포함): {out}"
+    )
+    return 0
+
+
+def _check(batch, got):
+    """심판 답이 지시문 '답 파일' 모양인지 본다. 틀리면 ValueError. 틀린 HIDES 칸·조건에 narrower가 없으면 숨기는지 셀 수 없다."""
+    if [a["id"] for a in got] != [item["id"] for item in batch]:
+        raise ValueError("글 id나 차례가 묶음과 다르다")
+    for item, a in zip(batch, got):
+        if not isinstance(a["conds"], list) or len(a["conds"]) != len(item["answer"]["conds"]):
+            raise ValueError(f"{a['id']}: conds 판정 수가 후보 조건 수와 다르다")
+        for k, v in [*((k, a[k]) for k in FIELDS), *(("conds", c) for c in a["conds"])]:
+            if v["verdict"] not in VERDICTS:
+                raise ValueError(f"{a['id']}: {k}의 verdict가 맞음·틀림·판단 불가가 아니다")
+            if v["verdict"] == "틀림" and k in (*HIDES, "conds") and not isinstance(v.get("narrower"), bool):
+                raise ValueError(f"{a['id']}: 틀린 {k}에 narrower가 없다")
 
 
 def settings(data):
