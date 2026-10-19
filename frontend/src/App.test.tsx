@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from './api/client.ts'
 import { toastApiError } from './api/errors.ts'
 import App, { routes } from './App.tsx'
+import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import alumni from './mocks/profile-alumni.json'
@@ -48,6 +49,7 @@ const LIST: Answer = { body: { profile_ready: true, items: [] } }
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  resetHomeView()
 })
 
 test('로그인한 재학생이 /를 열면 홈이다', async () => {
@@ -384,4 +386,15 @@ test('홈 목록을 받지 못하면 그 자리에 안내와 다시 시도이고
   answers['/programs'] = LIST
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(await home()).toBeTruthy()
+})
+
+// 마이페이지의 관심 프로그램 칸처럼 /?tab=saved로 온다. 경로가 같고 tab만 바뀌므로 목록을 다시 받지 않는다(shell 4-4절 규칙 3).
+test('홈에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 떼며 목록은 다시 받지 않는다', async () => {
+  const calls = serve({ '/me': { body: student }, '/programs': LIST })
+  const router = open('/')
+  await home()
+  await act(() => router.navigate('/?tab=saved'))
+  expect(screen.getByRole('tab', { name: /^관심/ }).getAttribute('aria-selected')).toBe('true')
+  expect(router.state.location.search).toBe('')
+  expect(calls).toEqual(['/me', '/programs'])
 })
