@@ -59,11 +59,13 @@ test('목록으로 보기를 누르면 그 달 할 일을 날짜별로, 그 달�
   expect(screen.getByRole('dialog', { name: '10월 전체 일정' }).className).toBe('sheet-blur')
   // 날짜를 모르는 '면접 준비'는 세지 않는다.
   expect(title()).toBe('10월 전체 할 일 4개')
-  expect([...document.querySelectorAll('.pop-date')].map((p) => p.textContent)).toEqual([
+  // 날짜와 모집 중인 프로그램은 제목이라 화면 읽기가 제목 단위로 건너뛴다.
+  expect(card().getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
     '10월 14일(수)',
     '10월 26일(월) 오늘',
     '10월 27일(화) 내일',
     '10월 30일(금)',
+    '10월에 모집 중인 프로그램',
   ])
   expect(box('재학증명서 발급').getAttribute('aria-checked')).toBe('true')
   expect(box('포털에서 신청서 제출').textContent).toBe('포털에서 신청서 제출2026학년도 2학기 교내 근로장학생 추가 모집 · 모집 마감')
