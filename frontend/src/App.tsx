@@ -16,6 +16,7 @@ import { onUnauthorized } from './api/errors.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { fetchMe, joinLoader } from './features/account/me.ts'
+import { Home, homeLoader } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
@@ -91,7 +92,13 @@ export const routes: RouteObject[] = [
     Component: Root,
     ErrorBoundary: ScreenError,
     children: [
-      { index: true, element: blank('홈') },
+      {
+        index: true,
+        loader: guard(homeLoader),
+        shouldRevalidate: shouldReload,
+        Component: Home,
+        ErrorBoundary: () => <ScreenError text="프로그램을 불러오지 못했어요" />,
+      },
       { path: 'login', element: blank('로그인') },
       { path: 'join', loader: guard(joinLoader), shouldRevalidate: shouldReload, Component: JoinBlank },
       { path: 'programs/:id', element: blank('프로그램 상세') },

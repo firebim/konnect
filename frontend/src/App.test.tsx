@@ -41,6 +41,9 @@ function open(path: string, basename?: string) {
 }
 
 const heading = (name: string) => screen.findByRole('heading', { name })
+// 홈(F11 ②)은 제목이 없어 탭으로 보고, 홈을 열면 목록(GET /api/programs)도 받으므로 빈 목록을 준다.
+const home = () => screen.findByRole('tab', { name: /^전체/ })
+const LIST: Answer = { body: { profile_ready: true, items: [] } }
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -48,9 +51,9 @@ afterEach(() => {
 })
 
 test('로그인한 재학생이 /를 열면 홈이다', async () => {
-  serve({ '/me': { body: student } })
+  serve({ '/me': { body: student }, '/programs': LIST })
   open('/')
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
 })
 
 test('온보딩 전이면 /로 열어도 온보딩이고, 가입 중인지 묻지 않는다', async () => {
@@ -96,9 +99,9 @@ test('로그인돼 있지 않으면 상세 주소로 열어도 로그인이다',
 })
 
 test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경험 나누기다', async () => {
-  serve({ '/me': { body: student } })
+  serve({ '/me': { body: student }, '/programs': LIST })
   open('/login')
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
   serve({ '/me': { body: alumni } })
   open('/calendar')
   expect(await heading('경험 나누기')).toBeTruthy()
@@ -121,11 +124,11 @@ test('없는 주소는 찾을 수 없는 화면이고 홈으로는 첫 탭을 �
 })
 
 test('앱 안에서 /login으로 옮기면 내 정보를 다시 받아 같은 규칙으로 바꿔 쓴다', async () => {
-  const calls = serve({ '/me': { body: student } })
+  const calls = serve({ '/me': { body: student }, '/programs': LIST })
   const router = open('/programs/1')
   await heading('프로그램 상세')
   await act(() => router.navigate('/login'))
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
   expect(calls.filter((p) => p === '/me')).toHaveLength(2)
   expect(router.state.historyAction).toBe('REPLACE')
 })
@@ -152,14 +155,14 @@ test('다시 받으면(revalidate) 앱의 내 정보가 새 값이다', async ()
 })
 
 test('앱을 열 때 내 정보를 받지 못하면 오류 내용 없이 안내와 다시 시도다', async () => {
-  const answers = { '/me': { status: 500, body: {} } as Answer }
+  const answers = { '/me': { status: 500, body: {} } as Answer, '/programs': LIST }
   serve(answers)
   open('/')
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
   expect(screen.queryByText(/Unexpected Application Error|API 오류/)).toBeNull()
   answers['/me'] = { body: student }
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
-  expect(await heading('홈')).toBeTruthy()
+  expect(await home()).toBeTruthy()
 })
 
 test('맨 위 오류 화면은 ApiError를 console에 찍지 않는다(422의 보낸 값)', async () => {
@@ -362,4 +365,23 @@ test('약관 동의 뒤 한 칸 돌아갈 때 0.3초가 넘으면 온보딩까�
   expect(screen.getByText('불러오는 중이에요')).toBeTruthy()
   expect(screen.queryByRole('heading', { name: '약관 동의' })).toBeNull()
   expect(await heading('온보딩')).toBeTruthy()
+})
+
+// 홈을 주소 표의 /에 붙인다(front.md F11 ②).
+test('/를 열면 홈 목록을 받아 홈을 그린다', async () => {
+  const calls = serve({ '/me': { body: student }, '/programs': LIST })
+  open('/')
+  expect(await home()).toBeTruthy()
+  expect(calls).toEqual(['/me', '/programs'])
+})
+
+test('홈 목록을 받지 못하면 그 자리에 안내와 다시 시도이고 토스트는 없다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { status: 500, body: {} } }
+  serve(answers)
+  open('/')
+  expect(await screen.findByText('프로그램을 불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('')
+  answers['/programs'] = LIST
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(await home()).toBeTruthy()
 })
