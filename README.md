@@ -43,17 +43,36 @@
 
 - 마이그레이션은 머지된 순서로 한 줄로 잇는다. 두 PR이 같은 판 뒤에 마이그레이션을 만들면 머리가 둘이 되어 `alembic upgrade head`가 실패한다. 각 PR의 검사는 따로 통과하므로, 마이그레이션이 있는 PR은 머지 바로 전에 `main`을 다시 합쳐 GitHub 검사를 본다. 머리가 둘이면 나중에 머지하는 PR이 자기 파일의 `down_revision`을 먼저 머지된 판으로 고친다(rebase하지 않는다).
 - Supabase에 테이블을 만들 때(개발 담당만, 10/26 전):
-  1. `.env`에 `MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<비밀번호>@<호스트>:5432/postgres?sslmode=require`를 넣는다. Supabase 소유 계정의 직접 연결 주소다. 비밀번호의 `@`·`:`·`/` 같은 글자는 퍼센트 인코딩한다(`@`는 `%40`). 직접 연결이 IPv6만 되어 막히면 세션 방식 연결 묶음(포트 5432)을 쓰고, 거래 방식(포트 6543)은 쓰지 않는다.
+  1. `.env`에 `MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<비밀번호>@<호스트>:5432/postgres?sslmode=require`를 넣는다. Supabase 소유 계정의 직접 연결 주소다. 비밀번호의 `@`·`:`·`/` 같은 글자는 퍼센트 인코딩한다(`@`는 `%40`). 직접 연결이 IPv6만 되어 막히면(무료 요금제) 세션 방식 연결 묶음(포트 5432, 계정 이름 `postgres.<프로젝트 번호>`)을 쓰고, 거래 방식(포트 6543)은 쓰지 않는다.
   2. `backend` 폴더에서 `uv run --env-file ../.env alembic -x target=<호스트> upgrade head`. `127.0.0.1`이 아닌 DB는 `-x target`이 주소의 호스트와 같고 `sslmode`가 `require`·`verify-ca`·`verify-full`일 때만 돈다. `.env`에 줄이 남아 있어도 평소 명령은 멈춘다. 바깥 DB에는 `downgrade`가 돌지 않는다.
   3. 끝나면 그 줄을 `.env`에서 지운다(`pytest`는 줄이 있으면 스스로 멈춘다).
 - 10/26부터는 Supabase에 직접 붙지 않는다. `alembic upgrade <Supabase의 지금 판>:head --sql`로 뽑은 SQL을 SQL 편집기에서 돌린다(`docs/planning/tasks/server.md` '개발자 확인').
+
+Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base 명세 3-3절, `server.md` S3):
+
+1. Supabase 프로젝트는 지역 'Northeast Asia (Seoul)'로 만든다(나중에 못 바꾼다). Data API는 만들 때 Postgres 연결만 고르거나, 만든 뒤 Data API 화면에서 'Enable Data API'를 끈다. 그 화면에서 꺼진 것을 본다(표가 없을 때는 켜져 있어도 데이터가 안 나오므로 anon 키로는 7번에서 본다). Database Settings에서 'Enforce SSL on incoming connections'를 켠다. `sslmode`를 빠뜨린 주소도 암호화 없이 붙지 못한다.
+2. SQL 편집기에서 `deploy/db-roles.sql` 내용을 돌린다. `konnect_app` 비밀번호는 SQL 편집기에 치지 않는다. 그 편집기의 `postgres` 계정은 `ALTER ROLE` 같은 구조 바꾸기 문장을 DB 기록에 남겨서 평문 비밀번호가 기록에 남는다. 대신 개발용 DB를 켠 폴더에서 `docker compose exec db psql "postgresql://postgres.<프로젝트 번호>@<연결 묶음 호스트>:5432/postgres?sslmode=require"`로 붙어 `\password konnect_app`을 친다. psql이 PC에서 해시로 바꿔 보낸다.
+3. SQL 편집기에서 `create extension if not exists pgaudit;`와 `alter role postgres set pgaudit.log to 'read, write, ddl, role';`를 돌린다. SQL 편집기(`postgres`)의 읽기·쓰기·구조 바꾸기와 권한 바꾸기를 남긴다(base 명세 3-7절). `konnect_app`에는 켜지 않는다. 실제로 남는지는 7번에서 본다.
+4. Vercel 프로젝트는 저장소 최상위를 루트로 가져온다. `vercel.json`의 `services`가 `frontend/`(화면)와 `backend/`(FastAPI, 입구 `konnect.api.main:app`)를 따로 빌드하고 `/api/*`만 FastAPI로 보낸다. 배포는 `main`만 한다(`git.deploymentEnabled`). Settings의 Deployment Protection이 Standard Protection인지 본다. 운영 주소 밖의 배포 주소(지난 배포 포함)는 Vercel 로그인 없이 열리지 않는다.
+5. Vercel 환경변수는 Production에만 넣는다. 미리보기 배포가 운영 DB에 붙지 않게 하려는 것이다.
+   - `DATABASE_URL=postgresql+psycopg://konnect_app.<프로젝트 번호>:<비밀번호>@<연결 묶음 호스트>:6543/postgres?sslmode=require`(거래 방식 연결 묶음). `sslmode=require`가 없으면 암호화 없이 붙을 수 있다. 비밀번호 글자는 위 마이그레이션처럼 퍼센트 인코딩한다. `konnect_app` 비밀번호는 Vercel 환경변수에만 둔다. 이 계정은 비밀번호만으로 어디서나 연결 묶음에 붙고 pgaudit도 꺼져 있다.
+   - `APP_URL=https://<프로젝트>.vercel.app`(끝에 `/` 없이).
+   - account 항목(`AUTH_SECRET`, `EMAIL_HASH_KEY`, `SMTP_*`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`)은 그것을 쓰는 API가 머지되면 넣는다(10/23 시험 발송 전).
+   - 넣지 않는다: `MIGRATION_DATABASE_URL`(소유 계정), `CRAWLER_CONTACT`·`KONNECT_DATA_DIR`·`LLM_*`(수집·가공만 쓴다), `COOKIE_SECURE`(비어 있어야 서버로 본다).
+6. 화면 빌드의 Node는 Vercel 기본값 24를 그대로 둔다. Vercel에는 26이 없다(결정 기록 `2026-10-19-vercel-build-node24.md`). 저장소의 26 고정(`.nvmrc`, CI)은 그대로다.
+7. 확인:
+   - 휴대폰 LTE로 `https://<프로젝트>.vercel.app/api/health`가 `"db": 1`이다. FastAPI가 서울에서 도는지는 응답 머리 `x-vercel-id`(`<거친 엣지 지역>::<함수 지역>::<id>`)에서 id 바로 앞 칸이 `icn1`인지, 또는 배포 화면 Functions의 지역으로 본다. 맨 앞 칸은 거친 엣지라 한국에서 부르면 늘 `icn1`이다.
+   - 깊은 주소(예: `/programs/1`)에서 새로고침해도 화면이 열리고, `/docs`는 화면의 '찾을 수 없음'이다.
+   - 표가 생긴 뒤(공지 테이블 적용 때) SQL 편집기에서 `select p, has_table_privilege('konnect_app', 'notices', p) from unnest(array['select', 'insert', 'update', 'delete']) p;`와 `select has_sequence_privilege('konnect_app', pg_get_serial_sequence('notices', 'id'), 'usage');`가 모두 참이다.
+   - 같은 때 anon 키로 `https://<프로젝트 번호>.supabase.co/rest/v1/notices`를 불러 줄이 나오지 않는다(`server.md` '개발자 확인').
+   - 같은 때 SQL 편집기에서 `select count(*) from notices;`를 돌리고, Logs의 Postgres 기록에서 `AUDIT`과 `-- source: dashboard`가 든 줄을 찾는다. 결과는 어느 쪽이든 처리방침 제9조의 확인 필요 칸에 적고, 남지 않으면 base 명세 11절대로 제9조를 고친다(account, base 명세 2-1절).
 
 ## 버전
 
 | 도구 | 버전 | 고정한 파일 |
 |---|---|---|
 | Python | 3.14 | `backend/.python-version`, `backend/pyproject.toml` |
-| Node.js | 26 | `frontend/.nvmrc` |
+| Node.js | 26 (Vercel 빌드만 24) | `frontend/.nvmrc` |
 | PostgreSQL | 17 | `docker-compose.yml` (운영 서버도 같은 버전) |
 
 ## 작업 방식
