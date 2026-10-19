@@ -1,0 +1,15 @@
+/* 약관 본문(account 3-4절, 시안 konnect_ui.html:163-164, 168-179). 창 안에서는 글자를 한 단계 작게 쓴다(.sheet). */
+.terms-text{font-size:16px;line-height:1.75;color:var(--sub);word-break:keep-all}
+.terms-text h3{margin:28px 0 8px;font-size:19px;font-weight:800;color:var(--text)}
+.terms-text h3:first-child{margin-top:0}
+.terms-text p,.terms-text ul,.terms-text ol{margin:0}
+.terms-text p+p,.terms-text table+p,.terms-text p+ol,.terms-text p+ul,.terms-text p+table{margin-top:8px}
+.terms-text ul,.terms-text ol{padding-left:20px}
+.terms-text li+li{margin-top:4px}
+.terms-text b{color:var(--text)}
+/* 약관의 표: 화면 폭에 맞춰 줄바꿈하고, 칸은 얇은 선으로 나눈다 */
+.terms-text table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.55}
+.terms-text th,.terms-text td{padding:8px;border:1px solid var(--line);text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
+.terms-text th{background:var(--fill);font-weight:700;color:var(--text)}
+.sheet .terms-text{font-size:14px;line-height:1.7}
+.sheet .terms-text h3{margin:20px 0 6px;font-size:16px}

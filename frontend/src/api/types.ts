@@ -56,7 +56,7 @@ export type Me = {
   notify_deadline: boolean | null // 졸업생 null
   alumni_share_reask: boolean
   features: { photo: boolean; delete_reviews: boolean }
-  student: Record<string, unknown> | null
+  student: ({ is_intl: boolean } & Record<string, unknown>) | null
   alumni: Record<string, unknown> | null
 }
 
@@ -75,3 +75,6 @@ export type Signup = {
   department: string | null
   expires_at: string
 }
+
+// account 6-11절 GET /api/departments. 단과대학마다 학과 이름 목록이다.
+export type College = { college: string; departments: string[] }
