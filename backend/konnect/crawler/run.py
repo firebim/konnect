@@ -290,8 +290,8 @@ def _process(log, boards, data_dir, now, test_data):
         # 글만 그 글자와 함께 다시 가려 쓴다(포스터에서 찾은 이름이 제목에도 쓰인다). ponytail: 이름 목록을 모으려고 원본
         # 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.
         log["ocr"], again = read_posters(data_dir, posts, min(deadline, time.monotonic() + OCR_SECONDS))
-        if again:  # 시험 데이터 글은 포스터를 읽지 않아(test_data 표시) 시험 데이터 가공에서는 비어 있다
-            write_processed(data_dir, again)
+        if again:
+            write_processed(data_dir, again, test_data)
         log["facts"] = facts = extract(data_dir, boards, posts, deadline, now, test_data)  # 포스터 글자까지 넣은 글을 보낸다
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 덜 가린 채 쓰지 않는다.
         log["reason"] = str(e)
