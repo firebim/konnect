@@ -32,12 +32,16 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
   const [dx, setDx] = useState(0)
   const drag = useRef<{ x: number; y: number; dx: number; moved: boolean } | null>(null)
   const dragged = useRef(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const move = (dir: number) => {
     if (sliding) return
+    // 카드 줄을 새로 그리면 그 안의 초점이 빠지므로 창으로 옮긴다.
+    const active = document.activeElement
+    if (active?.closest('.cal-pop-track')) active.closest<HTMLElement>('[role="dialog"]')?.focus()
     setSlide({ date, dir })
     // 움직임 줄이기면 미끄러지지 않으므로 기다리지 않는다.
-    setTimeout(() => swap('calDay', { date: addDays(date, dir) }), window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 220)
+    timer.current = setTimeout(() => swap('calDay', { date: addDays(date, dir) }), window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 220)
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -48,7 +52,7 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
   })
 
   // 가로로 8px 넘게 움직이면 끌기로 보고 카드 줄이 손가락을 따라간다. 세로 몸짓은 카드 안 스크롤로 둔다(touch-action).
-  // 카드 폭의 20%를 넘기고 놓으면 넘기고, 덜 밀었으면 제자리다. 끈 직후의 클릭(체크·상세 이동)은 무시한다.
+  // 카드 폭의 20%를 넘기고 놓으면 넘기고, 덜 밀었으면 제자리다. 끈 직후(50ms)의 클릭(체크·상세 이동)은 무시한다.
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d) return
@@ -68,7 +72,11 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
     const d = drag.current
     drag.current = null
     if (!d?.moved) return
+    // 키보드로 누른 클릭은 pointerdown 없이 오므로 시간으로 푼다.
     dragged.current = true
+    setTimeout(() => {
+      dragged.current = false
+    }, 50)
     if (Math.abs(d.dx) > e.currentTarget.offsetWidth * 0.2) move(d.dx < 0 ? 1 : -1)
     setDx(0)
   }
@@ -76,7 +84,8 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
 
   return (
     <>
-      <h2 className="cal-pop-title">
+      {/* 넘기면 화면 읽기가 새 날짜를 읽어 준다. */}
+      <h2 className="cal-pop-title" aria-live="polite">
         {formatDate(date)} <small>{relDay(date)}</small>
       </h2>
       <div className="cal-pop-view">
@@ -84,10 +93,7 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
           key={date}
           className="cal-pop-track"
           style={{ transform: `translateX(${offset})`, transition: dx ? 'none' : undefined }}
-          onPointerDown={(e) => {
-            dragged.current = false
-            drag.current = { x: e.clientX, y: e.clientY, dx: 0, moved: false }
-          }}
+          onPointerDown={(e) => (drag.current = { x: e.clientX, y: e.clientY, dx: 0, moved: false })}
           onPointerMove={onMove}
           onPointerUp={onEnd}
           onPointerCancel={onEnd}
@@ -143,8 +149,9 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
           type="button"
           className="cal-pop-foot"
           onClick={(e) => {
-            // 누른 버튼이 사라지므로 초점을 창으로 옮긴다.
+            // 누른 버튼이 사라지므로 초점을 창으로 옮긴다. 넘어가는 중이면 그 넘기기는 취소한다.
             e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus()
+            clearTimeout(timer.current)
             swap('calDay', { date: today() })
           }}
         >

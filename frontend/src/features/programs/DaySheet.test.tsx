@@ -58,6 +58,13 @@ async function open(day: string, reply = (body: string) => Response.json(JSON.pa
 const card = () => within(document.querySelector('.cal-pop-card:not([aria-hidden])') as HTMLElement)
 const title = () => screen.getByRole('heading', { level: 2 }).textContent
 const box = (name: string) => card().getByRole('checkbox', { name: new RegExp(name) })
+// 마우스로 카드 줄을 옆으로 끈다. 날이 바뀌면 카드 줄을 새로 그리므로 매번 찾는다.
+const swipe = (dx: number, dy = 0) => {
+  const track = document.querySelector('.cal-pop-track') as HTMLElement
+  fireEvent.pointerDown(track, { clientX: 200, clientY: 300 })
+  fireEvent.pointerMove(track, { clientX: 200 + dx, clientY: 300 + dy })
+  fireEvent.pointerUp(track, { clientX: 200 + dx, clientY: 300 + dy })
+}
 
 test('날짜 칸을 누르면 그날 할 일과 모집 중인 프로그램이 흐린 가운데 카드 창으로 뜬다', async () => {
   await open('10월 28일')
@@ -93,13 +100,6 @@ test('화살표와 ←·→로 전날·다음 날을 보고, 마감일 할 일�
 
 test('옆으로 밀면 넘기고, 세로로 움직이거나 덜 밀면 그대로다', async () => {
   await open('10월 28일')
-  const swipe = (dx: number, dy = 0) => {
-    // 날이 바뀌면 카드 줄을 새로 그리므로 매번 찾는다.
-    const track = document.querySelector('.cal-pop-track') as HTMLElement
-    fireEvent.pointerDown(track, { clientX: 200, clientY: 300 })
-    fireEvent.pointerMove(track, { clientX: 200 + dx, clientY: 300 + dy })
-    fireEvent.pointerUp(track, { clientX: 200 + dx, clientY: 300 + dy })
-  }
   // jsdom은 카드 폭이 0이라 8px 넘게 밀면 넘어간다.
   swipe(-100)
   await waitFor(() => expect(title()).toBe('10월 29일(목) 3일 뒤'))
@@ -109,6 +109,29 @@ test('옆으로 밀면 넘기고, 세로로 움직이거나 덜 밀면 그대로
   swipe(-30, 80)
   await new Promise((r) => setTimeout(r, 300))
   expect(title()).toBe('10월 28일(수) 2일 뒤')
+})
+
+test('밀고 난 뒤에도 키보드로 누를 수 있고, ←·→로 넘겨도 초점이 창 안에 남고 새 날짜를 읽어 준다', async () => {
+  const { user } = await open('10월 28일')
+  swipe(-100)
+  await waitFor(() => expect(title()).toBe('10월 29일(목) 3일 뒤'))
+  card().getByRole('button', { name: /교내 근로장학생/ }).focus()
+  await user.keyboard('{ArrowLeft}')
+  await waitFor(() => expect(title()).toBe('10월 28일(수) 2일 뒤'))
+  expect(document.activeElement?.getAttribute('role')).toBe('dialog')
+  expect(screen.getByRole('heading', { level: 2 }).getAttribute('aria-live')).toBe('polite')
+
+  box('재학증명서 발급').focus()
+  await user.keyboard('{Enter}')
+  expect(box('재학증명서 발급').getAttribute('aria-checked')).toBe('false')
+})
+
+test('넘어가는 중에 오늘로 돌아가기를 누르면 오늘이다', async () => {
+  await open('10월 27일')
+  fireEvent.click(screen.getByRole('button', { name: '다음 날' }))
+  fireEvent.click(screen.getByRole('button', { name: '오늘로 돌아가기' }))
+  await new Promise((r) => setTimeout(r, 300))
+  expect(title()).toBe('10월 26일(월) 오늘')
 })
 
 test('오늘이 아니면 오늘로 돌아가기가 있고 누르면 오늘이다', async () => {
@@ -142,6 +165,13 @@ test('저장에 실패하면 되돌리고 토스트, 할 일이 없어졌으면 
   await waitFor(() => expect(box('재학증명서 발급').getAttribute('aria-checked')).toBe('true'))
   expect(screen.getByRole('status').textContent).toBe('저장하지 못했어요. 다시 시도해 주세요')
   await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/me/plans')).toHaveLength(2))
+})
+
+test('졸업생 전용 막힘(403 students_only)이면 되돌리고 토스트는 없다', async () => {
+  const { user } = await open('10월 28일', () => Response.json({ detail: { code: 'students_only' } }, { status: 403 }))
+  await user.click(box('재학증명서 발급'))
+  await waitFor(() => expect(box('재학증명서 발급').getAttribute('aria-checked')).toBe('true'))
+  expect(screen.getByRole('status').textContent).toBe('')
 })
 
 test('프로그램 줄을 누르면 상세로 가고, 뒤로 오면 창은 닫혀 있다', async () => {

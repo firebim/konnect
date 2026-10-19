@@ -49,6 +49,8 @@ export function CalendarCard({ data }: { data: Plans }) {
     set(done)
     api('PUT', `/programs/${task.program_id}/tasks/${task.no}`, { body: { done } }).catch((err) => {
       set(!done)
+      // 졸업생 전용 막힘은 토스트 없이 무시한다(programs 6-1절).
+      if (err instanceof ApiError && err.code === 'students_only') return
       toastApiError(err, SAVE_FAILED)
       if (err instanceof ApiError && err.code === 'task_not_found') loadPlans().then(setPlans, toastApiError)
     })
