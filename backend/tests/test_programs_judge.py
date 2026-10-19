@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from konnect.programs.judge import cond_state, judge, nationality_state, needs_original
+from konnect.programs.judge import alt, cond_state, explain, gain, judge, nationality_state, needs_original
 
 
 def me(department="경영정보학부", **student):
@@ -345,3 +345,292 @@ def test_no_consent_rule_skips_conds_not_using_fields(c, who):
 def test_consented_but_empty_is_no():
     # 동의했지만 칸을 비운 사람은 PLAN-302 그대로
     assert verdict([GRADE, INCOME], me(grade=4, income=None)) == "no"
+
+
+# 칩 글·이유·질문 문장(4-3절 '칩 설명과 질문 문장', S20)
+
+UNKNOWN_TIP = "내 정보로는 판단할 수 없어 직접 확인이 필요해요"
+
+
+def explained(conds, m=None, nationality="any", original=False, facts=True):
+    m = m or me()
+    verdict_, got = judge({"conds": conds, "nationality": nationality} if facts else None, m, original)
+    return explain(verdict_, got, m)
+
+
+def chip(c, m=None):
+    """조건 하나의 칩. 내국인 '누구나' 공지라 국적 칩이 없다."""
+    (got,) = explained([c], m)["conds"]
+    return got["label"], got["state"], got["tone"], got["tip"]
+
+
+@pytest.mark.parametrize(
+    "c, m, label, tone, tip",
+    [
+        (GPA, me(), "학점 3.0 이상", "gpa", "내 학점 3.52"),
+        (SEM, me(), "원문 문구", "sem", "나의 이수 학기 3학기"),
+        (GRADE, me(), "원문 문구", "sem", "나의 학년 2학년"),
+        (STATUS, me(academic_status="졸업예정"), "원문 문구", "any", "학적 졸업예정"),
+        (MAJOR, me(), "원문 문구", "major", "나의 학과 경영정보학부"),
+        (INCOME, me(), "원문 문구", "any", "소득 3분위"),
+        (CREDITS, me(), "원문 문구", "gpa", "직전 학기 18학점"),
+        (ADM, me(adm_year=2026), "원문 문구", "sem", "2026학년도 입학"),
+        (LANG, me(), "TOEIC 700 이상", "lang", "내 TOEIC 850"),
+        (TOPIK, me(**INTL, topik=4), "TOPIK 3급 이상", "lang", "내 TOPIK 4급"),
+        (cond("none"), me(), "원문 문구", "any", "누구나 지원할 수 있어요"),
+        (cond("gpa", {"min": 3.5, "scope": "cumulative"}), me(gpa=4.0), "학점 3.5 이상", "gpa", "내 학점 4.00"),
+    ],
+)
+def test_pass_chip(c, m, label, tone, tip):
+    assert chip(c, m) == (label, "pass", tone, tip)
+
+
+@pytest.mark.parametrize(
+    "c, m, tip",
+    [
+        (SEM, me(semesters_done=0), "나의 이수 학기 0학기 · 1학기 부족"),
+        (SEM, me(semesters_done=7), "나의 이수 학기 7학기 · 원문 문구 대상"),  # 위 한도를 넘음(DIFF-294)
+        (GPA, me(gpa=2.8), "내 학점 2.80 · 0.20 부족"),
+        (GPA, me(gpa=Decimal("2.80")), "내 학점 2.80 · 0.20 부족"),  # DB 학점은 Decimal
+        (GRADE, me(grade=4), "나의 학년 4학년 · 원문 문구 대상"),
+        (STATUS, me(academic_status="휴학"), "학적 휴학 · 원문 문구 대상"),
+        (MAJOR, me(department="경영학부"), "나의 학과 경영학부 · 대상 학과가 아니에요"),
+        (INCOME, me(income=9), "소득 9분위 · 원문 문구 대상"),
+        (CREDITS, me(credits=12), "직전 학기 12학점 · 3학점 부족"),
+        (ADM, me(adm_year=2025), "2025학년도 입학 · 원문 문구 대상"),
+        (TOPIK, me(**INTL, topik=2), "내 TOPIK 2급 · TOPIK 3급 이상 필요"),
+        (LANG, me(langs={"TOEIC": "650"}), "내 TOEIC 650 · TOEIC 700 이상 필요"),
+        # 어학은 가진 요구 시험 가운데 첫 것으로 적는다(2026-10-19 사용자 정함)
+        (cond("lang", {"tests": {"TOEIC": 700, "OPIc": "IM2"}}), me(langs={"OPIc": "IM1"}), "내 OPIc IM1 · OPIc IM2 이상 필요"),
+    ],
+)
+def test_fail_tip(c, m, tip):
+    assert chip(c, m)[1:] == ("fail", chip(c, me())[2], tip)
+
+
+def test_missing_chip():
+    assert chip(GPA, me(gpa=None)) == ("학점 3.0 이상", "missing", "gpa", "입력하지 않음")
+    assert chip(LANG, me(langs={})) == ("TOEIC 700 이상", "missing", "lang", "입력하지 않음")
+    assert chip(INCOME, no_opt(income=3)) == ("원문 문구", "missing", "any", "입력하지 않음")
+
+
+def test_unknown_chip():
+    assert chip(HISTORY) == ("원문 문구", "unknown", "any", UNKNOWN_TIP)
+    assert chip(cond("gpa", "모름")) == ("원문 문구", "unknown", "gpa", UNKNOWN_TIP)
+    assert chip(cond("gpa", {"min": 3.0, "scope": "last"})) == ("원문 문구", "unknown", "gpa", UNKNOWN_TIP)
+    assert chip(TOPIK) == ("TOPIK 3급 이상", "unknown", "lang", UNKNOWN_TIP)  # 내국인의 TOPIK
+    assert chip(GPA, me(**INTL)) == ("학점 3.0 이상", "unknown", "gpa", "유학생 학점 기준은 별도 확인이 필요해요")
+    assert chip(LANG, me(**INTL)) == ("TOEIC 700 이상", "unknown", "lang", "유학생 어학 기준은 별도 확인이 필요해요")
+    two = cond("lang", {"tests": {"TOEIC": 700, "OPIc": "IM2"}})
+    assert chip(two, me(langs={"TOEFL iBT": "100"})) == (
+        "TOEIC 700 이상",
+        "unknown",
+        "lang",
+        "TOEIC 700 이상 / OPIc IM2 이상",  # 가진 요구 시험이 없으면 요구 시험 목록
+    )
+    assert chip(cond("lang", {"tests": {"TOEIC": "높음"}})) == ("원문 문구", "unknown", "lang", UNKNOWN_TIP)
+
+
+@pytest.mark.parametrize("text", [None, ""])
+def test_chip_without_text(text):
+    # 원문 문구는 가리기에 걸리면 빈다(extract.facts.mask_facts). 칩 글자는 종류 이름, 확인 필요는 '지원 자격 확인 필요'
+    # (2026-10-19 사용자 정함)
+    def bare(c, m=None):
+        return chip({**c, "text": text}, m)
+
+    assert bare(GRADE, me(grade=4)) == ("학년", "fail", "sem", "나의 학년 4학년 · 대상이 아니에요")
+    assert bare(SEM, me(semesters_done=7))[::3] == ("이수 학기", "나의 이수 학기 7학기 · 대상이 아니에요")
+    assert bare(SEM, me(semesters_done=0))[3] == "나의 이수 학기 0학기 · 1학기 부족"
+    assert bare(STATUS)[::3] == ("학적", "학적 재학")
+    assert bare(INCOME, me(income=None))[:2] == ("소득분위", "missing")
+    assert bare(cond("none")) == ("누구나", "pass", "any", "누구나 지원할 수 있어요")
+    assert bare(GPA)[0] == "학점 3.0 이상"  # 원문 문구를 쓰지 않는 칩 글자는 그대로
+    for c in [cond("unresolved"), HISTORY, cond("grade", "모름")]:
+        assert bare(c)[:2] == ("지원 자격 확인 필요", "unknown")
+    assert explained([{**GRADE, "text": text}], me(grade=4))["reason"] == "나의 학년 4학년 · 대상이 아니에요"
+
+
+def test_lang_label_and_tip():
+    def lang(tests, langs):
+        return chip(cond("lang", {"tests": tests}), me(langs=langs))
+
+    # 충족이면 충족한 시험과 기준, IELTS 기준은 소수 한 자리, 정수인 소수는 정수로
+    assert lang({"TOEIC": 700, "IELTS": 6.5}, {"TOEIC": "650", "IELTS": "7.0"})[::3] == ("IELTS 6.5 이상", "내 IELTS 7.0")
+    assert lang({"IELTS": 7}, {"IELTS": "7.5"})[::3] == ("IELTS 7.0 이상", "내 IELTS 7.5")
+    assert lang({"TOEIC": 700.0}, {"TOEIC": "850"})[::3] == ("TOEIC 700 이상", "내 TOEIC 850")
+    assert lang({"OPIc": " IM2 "}, {"OPIc": "IH"})[::3] == ("OPIc IM2 이상", "내 OPIc IH")
+
+
+@pytest.mark.parametrize(
+    "nationality, m, got",
+    [
+        ("intl_only", me(), ("외국인 유학생 대상", "fail", "any", "내국인 · 외국인 유학생 대상")),
+        ("local_only", me(**INTL), ("내국인 재학생 대상", "fail", "any", "유학생 · 내국인 재학생 대상")),
+        ("intl_only", me(**INTL), ("유학생 지원 가능", "pass", "any", "유학생")),
+        ("모름", me(), ("유학생 지원 여부 확인 필요", "unknown", "any", UNKNOWN_TIP)),
+        ("모름", me(**INTL), ("유학생 지원 여부 확인 필요", "unknown", "any", UNKNOWN_TIP)),
+    ],
+)
+def test_nationality_chip_first(nationality, m, got):
+    first, second = explained([SEM], m, nationality)["conds"]
+    assert (first["label"], first["state"], first["tone"], first["tip"]) == got
+    assert second["tip"] == "나의 이수 학기 3학기"
+
+
+@pytest.mark.parametrize("nationality, m", [("any", me()), ("any", me(**INTL)), ("local_only", me())])
+def test_other_nationality_pass_has_no_chip(nationality, m):
+    assert [c["tip"] for c in explained([SEM], m, nationality)["conds"]] == ["나의 이수 학기 3학기"]
+
+
+def test_added_chips():
+    got = explained([], original=True)["conds"]
+    assert [(c["label"], c["state"], c["tone"], c["tip"]) for c in got] == [
+        ("원문 확인 필요", "unknown", "any", "포스터나 첨부에만 있어 읽지 못했어요. 공지 원문에서 확인해 주세요"),
+        ("지원 자격 확인 필요", "unknown", "any", UNKNOWN_TIP),
+    ]
+    assert [c["label"] for c in explained([], facts=False)["conds"]] == ["지원 자격 확인 필요"]
+
+
+def test_reason():
+    # 지원 불가일 때만 첫 미충족 조건의 설명
+    assert explained([SEM, GRADE, INCOME], me(grade=4, income=9))["reason"] == "나의 학년 4학년 · 원문 문구 대상"
+    assert explained([GRADE], me(grade=4), "intl_only")["reason"] == "내국인 · 외국인 유학생 대상"
+    assert explained([SEM, HISTORY])["reason"] is None
+    assert explained([SEM])["reason"] is None
+    # 동의하지 않아 정보 입력 필요가 되면 이유 줄이 없고 칩은 미충족 그대로(DIFF-259)
+    got = explained([GRADE, GPA], no_opt(grade=4))
+    assert got["reason"] is None
+    assert [c["state"] for c in got["conds"]] == ["fail", "missing"]
+
+
+def test_asks():
+    langs = cond("lang", {"tests": {"TOEIC": 700, "OPIc": "IM2", "IELTS": 6.5}})
+    empty = me(department=None, adm_year=None, gpa=None, credits=None, langs={}, income=None)
+    conds = [MAJOR, ADM, GPA, CREDITS, langs, INCOME, cond("income", {"max": 5}), LANG, SEM]
+    assert explained(conds, empty)["asks"] == [
+        {"field": "department", "text": "학과 정보를 입력해 주시면 확인할 수 있어요"},
+        {"field": "adm_year", "text": "입학년도를 알려주시면 판단할 수 있어요"},
+        {"field": "gpa", "text": "평균 학점을 알려주시면 판단할 수 있어요"},
+        {"field": "credits", "text": "직전 학기 이수학점을 알려주시면 판단할 수 있어요"},
+        {"field": "langs", "text": "TOEIC이나 OPIc 성적 갖고 계신가요?"},  # 같은 칸은 한 번, 요구 시험 앞 둘
+        {"field": "income", "text": "소득분위를 알려주시면 판단할 수 있어요"},
+    ]
+    assert explained([TOPIK], me(**INTL))["asks"] == [{"field": "topik", "text": "TOPIK 성적 갖고 계신가요?"}]
+    # 확인 필요는 묻지 않는다
+    assert explained([GPA, LANG], me(**INTL, gpa=None, langs={}))["asks"] == []
+    assert explained([GPA, SEM])["asks"] == []
+    # 동의하지 않은 칸도 묻는다('입력하기'가 동의 창을 먼저 연다)
+    assert [a["field"] for a in explained([GPA], no_opt())["asks"]] == ["gpa"]
+
+
+def prog(conds, category="sch", apply_end="2026-11-03", m=None, id=0, closed=False, nationality="any"):
+    """4-2절로 보이는 목록의 한 줄 (프로그램, 판정, 줄). 프로그램은 6-2절 줄 칸 가운데 쓰는 것만 둔다."""
+    verdict, got = judge({"conds": conds, "nationality": nationality}, m or me(), False)
+    return {"id": id, "category": category, "apply_end": apply_end, "closed": closed}, verdict, got
+
+
+THIS = {"id": 99, "category": "sch"}  # 대신 지원을 고를 지원 불가 프로그램
+
+
+def test_alt_same_category():
+    # 같은 카테고리의 지원 가능 가운데 마감이 가장 빠른 것(4-6절)
+    judged = [
+        prog([SEM, GRADE], "job", "2026-10-25", id=1),  # 다른 카테고리는 더 빨라도 아니다
+        prog([SEM, GRADE], "sch", "2026-11-03", id=2),
+        prog([SEM, GRADE], "sch", "2026-10-30T18:00", id=3),
+        prog([HISTORY], "sch", "2026-10-26", id=4),  # 확인 필요
+    ]
+    assert alt(THIS, "no", judged)["id"] == 3
+    # 지원 불가일 때만 고른다
+    assert alt(THIS, "need_info", judged) is None
+    assert alt(THIS, "ok", judged) is None
+
+
+def test_alt_skips_closed_and_self():
+    # 마감이 지난 것(6-2절 목록에 섞인 담은 것)과 이 프로그램은 고르지 않는다(4-6절)
+    judged = [
+        prog([STATUS], "sch", "2026-10-15", id=1, closed=True),
+        prog([STATUS], "sch", "2026-10-21", id=99),  # 보낸 값으로 따로 판정한 이 프로그램(4-4절)
+        prog([STATUS], "sch", "2026-11-03", id=2),
+    ]
+    assert alt(THIS, "no", judged)["id"] == 2
+
+
+def test_alt_basic_cond():
+    # 같은 카테고리에 지원 가능이 없으면 status나 none 하나뿐인 지원 가능(자동 유학생 여부는 빼고 센다, DIFF-292)
+    judged = [
+        prog([HISTORY], "sch", "2026-10-21", id=1),
+        prog([SEM, GRADE], "job", "2026-10-25", id=2),
+        prog([STATUS], "job", "2026-11-03", id=3),
+        prog([cond("none")], "club", "2026-10-30", id=4),
+        prog([cond("course")], "club", "2026-10-21", id=5),  # course 하나뿐은 확인 필요라 고르지 않는다
+        prog([SEM], "club", "2026-10-21", id=6),  # status·none이 아닌 하나
+    ]
+    assert alt(THIS, "no", judged)["id"] == 4
+    assert alt(THIS, "no", judged[:2]) is None
+    assert alt(THIS, "no", []) is None
+
+
+def test_alt_deadline_order():
+    # 시각이 없는 마감은 그날 끝, 마감을 모르는 것은 가장 늦다(DIFF-261)
+    judged = [prog([STATUS], "sch", None, id=1), prog([STATUS], "sch", "2026-10-30", id=2)]
+    judged.append(prog([STATUS], "sch", "2026-10-30T18:00", id=3))
+    assert alt(THIS, "no", judged)["id"] == 3
+    assert alt(THIS, "no", judged[:2])["id"] == 2
+    assert alt(THIS, "no", judged[:1])["id"] == 1
+    # 마감이 같으면 식별자 순
+    judged = [prog([STATUS], "sch", "2026-10-30", id=5), prog([STATUS], "sch", "2026-10-30", id=4)]
+    assert alt(THIS, "no", judged)["id"] == 4
+
+
+def test_alt_no_category():
+    # 카테고리를 못 정한 프로그램끼리는 같은 카테고리로 보지 않는다(AI가 정함)
+    judged = [prog([SEM, GRADE], None, "2026-10-21", id=1), prog([STATUS], "job", "2026-11-03", id=2)]
+    assert alt({"id": 99, "category": None}, "no", judged)["id"] == 2
+
+
+EMPTY = {"department": None, "adm_year": None, "gpa": None, "credits": None, "langs": {}, "income": None}
+GAIN_FIELDS = ["department", "adm_year", "gpa", "credits", "langs", "topik", "income"]
+
+
+def test_gain_fields_always_present():
+    assert gain([]) == {"by_field": dict.fromkeys(GAIN_FIELDS, 0), "unknown_total": 0}
+
+
+def test_gain_counts():
+    judged = [
+        prog([GPA, INCOME], m=me(**EMPTY)),  # 두 칸이 비어도 unknown_total은 1
+        prog([GPA, cond("gpa", {"min": 2.5, "scope": "cumulative"})], m=me(**EMPTY)),  # 같은 칸은 한 번
+        prog([MAJOR, ADM], m=me(**EMPTY)),  # 학과·입학년도는 unknown_total에 들지 않는다
+        prog([LANG, CREDITS], m=me(**EMPTY)),
+        prog([GPA, HISTORY], m=me(**EMPTY)),  # 확인 필요가 있어도 센다
+        prog([GPA, GRADE], m=me(**EMPTY, grade=4)),  # 다른 조건으로 이미 지원 불가(DIFF-293)
+        prog([GPA], m=me(**EMPTY), nationality="intl_only"),  # 자동 유학생 여부로 이미 지원 불가
+        prog([GPA], m=me(**EMPTY), closed=True),  # 마감이 지난 것(4-2절)
+        prog([GPA, SEM]),  # 빈 칸이 없다
+    ]
+    got = gain(judged)
+    assert got["by_field"] == {
+        "department": 1, "adm_year": 1, "gpa": 3, "credits": 1, "langs": 1, "topik": 0, "income": 1,
+    }
+    assert got["unknown_total"] == 4
+    assert list(got["by_field"]) == GAIN_FIELDS
+
+
+def test_gain_skips_fields_not_used():
+    # 유학생의 학점 3.0 이상·어학과 내국인의 TOPIK은 그 칸을 쓰지 않는다(4-7절, DIFF-293)
+    intl = me(**INTL, gpa=None, langs={}, topik=None)
+    gpa25 = cond("gpa", {"min": 2.5, "scope": "cumulative"})
+    judged = [prog([GPA], m=intl), prog([LANG], m=intl), prog([gpa25], m=intl), prog([TOPIK], m=intl), prog([TOPIK])]
+    got = gain(judged)
+    assert (got["by_field"]["gpa"], got["by_field"]["langs"], got["by_field"]["topik"]) == (1, 0, 1)
+    assert got["unknown_total"] == 2
+
+
+def test_gain_before_consent_rule():
+    # 동의 규칙의 판정을 쓰기 전 상태로 본다: 다른 조건이 미충족이면 정보 입력 필요여도 세지 않고,
+    # 동의하지 않아 빈 값으로 본 칸은 값이 있어도 센다(4-7절)
+    judged = [prog([GPA, GRADE], m=no_opt(grade=4)), prog([GPA], m=no_opt())]
+    assert judged[0][1] == "need_info"
+    got = gain(judged)
+    assert (got["by_field"]["gpa"], got["unknown_total"]) == (1, 1)
