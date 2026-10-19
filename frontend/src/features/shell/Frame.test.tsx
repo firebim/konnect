@@ -5,13 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import alumni from '../../mocks/profile-alumni.json'
 import notices from '../../mocks/notices.json'
+import plans from '../../mocks/plans.json'
 import student from '../../mocks/profile.json'
 
 // 아래 메뉴, 위쪽 줄, 뒤로 가기(front.md F8 ①, shell 3-1절, 4-3절). 기록을 보려고 jsdom의 브라우저 기록을 쓴다.
 // React Router가 history.state에 두는 idx가 0이면 앱이 쌓은 첫 기록이다.
 let router: DataRouter | undefined
 
-// 가짜 서버. 홈 목록(GET /api/programs)은 programs()가 주는 값이고, 부른 경로는 돌려준 배열에 남는다.
+// 가짜 서버. 홈 목록(GET /api/programs)은 programs()가 주는 값이고, 달력은 가짜 일정이다. 부른 경로는 돌려준 배열에 남는다.
 function serve(me: unknown, programs: () => Promise<unknown> = async () => notices) {
   const calls: string[] = []
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -22,6 +23,7 @@ function serve(me: unknown, programs: () => Promise<unknown> = async () => notic
       calls.push(path)
       if (path === '/me') return json(me)
       if (path === '/programs') return json(await programs())
+      if (path === '/me/plans') return json(plans)
       return json({}, 404)
     }),
   )
