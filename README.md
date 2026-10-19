@@ -43,17 +43,29 @@
 
 - 마이그레이션은 머지된 순서로 한 줄로 잇는다. 두 PR이 같은 판 뒤에 마이그레이션을 만들면 머리가 둘이 되어 `alembic upgrade head`가 실패한다. 각 PR의 검사는 따로 통과하므로, 마이그레이션이 있는 PR은 머지 바로 전에 `main`을 다시 합쳐 GitHub 검사를 본다. 머리가 둘이면 나중에 머지하는 PR이 자기 파일의 `down_revision`을 먼저 머지된 판으로 고친다(rebase하지 않는다).
 - Supabase에 테이블을 만들 때(개발 담당만, 10/26 전):
-  1. `.env`에 `MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<비밀번호>@<호스트>:5432/postgres?sslmode=require`를 넣는다. Supabase 소유 계정의 직접 연결 주소다. 비밀번호의 `@`·`:`·`/` 같은 글자는 퍼센트 인코딩한다(`@`는 `%40`). 직접 연결이 IPv6만 되어 막히면 세션 방식 연결 묶음(포트 5432)을 쓰고, 거래 방식(포트 6543)은 쓰지 않는다.
+  1. `.env`에 `MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<비밀번호>@<호스트>:5432/postgres?sslmode=require`를 넣는다. Supabase 소유 계정의 직접 연결 주소다. 비밀번호의 `@`·`:`·`/` 같은 글자는 퍼센트 인코딩한다(`@`는 `%40`). 직접 연결이 IPv6만 되어 막히면(무료 요금제) 세션 방식 연결 묶음(포트 5432, 계정 이름 `postgres.<프로젝트 번호>`)을 쓰고, 거래 방식(포트 6543)은 쓰지 않는다.
   2. `backend` 폴더에서 `uv run --env-file ../.env alembic -x target=<호스트> upgrade head`. `127.0.0.1`이 아닌 DB는 `-x target`이 주소의 호스트와 같고 `sslmode`가 `require`·`verify-ca`·`verify-full`일 때만 돈다. `.env`에 줄이 남아 있어도 평소 명령은 멈춘다. 바깥 DB에는 `downgrade`가 돌지 않는다.
   3. 끝나면 그 줄을 `.env`에서 지운다(`pytest`는 줄이 있으면 스스로 멈춘다).
 - 10/26부터는 Supabase에 직접 붙지 않는다. `alembic upgrade <Supabase의 지금 판>:head --sql`로 뽑은 SQL을 SQL 편집기에서 돌린다(`docs/planning/tasks/server.md` '개발자 확인').
+
+Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base 명세 3-3절, `server.md` S3):
+
+1. Supabase 프로젝트는 지역 'Northeast Asia (Seoul)'로 만든다(나중에 못 바꾼다). Data API는 만들 때 Postgres 연결만 고르거나, 만든 뒤 Data API 화면에서 'Enable Data API'를 끈다.
+2. SQL 편집기에서 `deploy/db-roles.sql` 내용을 돌린다. `konnect_app` 비밀번호는 SQL 편집기에 치지 않는다. 그 편집기의 `postgres` 계정은 `ALTER ROLE` 같은 구조 바꾸기 문장을 DB 기록에 남겨서 평문 비밀번호가 기록에 남는다. 대신 개발용 DB를 켠 폴더에서 `docker compose exec db psql "postgresql://postgres.<프로젝트 번호>@<연결 묶음 호스트>:5432/postgres?sslmode=require"`로 붙어 `\password konnect_app`을 친다. psql이 PC에서 해시로 바꿔 보낸다.
+3. SQL 편집기에서 `create extension if not exists pgaudit;`와 `alter role postgres set pgaudit.log to 'read, write, ddl';`를 돌린다. SQL 편집기(`postgres`)의 읽기·쓰기·구조 바꾸기를 남긴다(base 명세 3-7절). `konnect_app`에는 켜지 않는다.
+4. Vercel 프로젝트는 저장소 최상위를 루트로 가져온다. `vercel.json`의 `services`가 `frontend/`(화면)와 `backend/`(FastAPI, 입구 `konnect.api.main:app`)를 따로 빌드하고 `/api/*`만 FastAPI로 보낸다. 배포는 `main`만 한다(`git.deploymentEnabled`).
+5. Vercel 환경변수는 Production에만 넣는다. 미리보기 배포가 운영 DB에 붙지 않게 하려는 것이다.
+   - `DATABASE_URL=postgresql+psycopg://konnect_app.<프로젝트 번호>:<비밀번호>@<연결 묶음 호스트>:6543/postgres?sslmode=require`(거래 방식 연결 묶음). `sslmode=require`가 없으면 암호화 없이 붙을 수 있다. 비밀번호 글자는 위 마이그레이션처럼 퍼센트 인코딩한다.
+   - `APP_URL=https://<프로젝트>.vercel.app`(끝에 `/` 없이). 그 밖의 항목은 `.env.example`의 서버 값이다.
+6. 화면 빌드의 Node는 Vercel 기본값 24를 그대로 둔다. Vercel에는 26이 없다(2026-10 기준). 저장소의 26 고정(`.nvmrc`, CI)은 그대로다.
+7. 확인: 휴대폰 LTE로 `https://<프로젝트>.vercel.app/api/health`가 `"db": 1`이고 응답 머리 `x-vercel-id`에 `icn1`이 있다. 깊은 주소(예: `/programs/1`)에서 새로고침해도 화면이 열리고 `/docs`는 화면의 '찾을 수 없음'이다. 표가 생긴 뒤 anon 키로 `/rest/v1/<표>`가 읽히지 않는다.
 
 ## 버전
 
 | 도구 | 버전 | 고정한 파일 |
 |---|---|---|
 | Python | 3.14 | `backend/.python-version`, `backend/pyproject.toml` |
-| Node.js | 26 | `frontend/.nvmrc` |
+| Node.js | 26 (Vercel 빌드만 24) | `frontend/.nvmrc` |
 | PostgreSQL | 17 | `docker-compose.yml` (운영 서버도 같은 버전) |
 
 ## 작업 방식

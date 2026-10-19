@@ -24,6 +24,7 @@ konnect/
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
 ├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
 ├─ docker-compose.yml        ← 개발용 PostgreSQL만
+├─ vercel.json               ← 이사 전 Vercel 배포: 화면(frontend/)과 FastAPI(backend/)를 services로 따로 빌드, /api/*만 FastAPI로, main만 배포
 ├─ .env.example              ← 백엔드 설정 항목 견본 (실제 비밀번호는 커밋 금지)
 ├─ .gitattributes            ← 줄바꿈 규칙 (Windows와 노트북이 섞여 있으므로)
 ├─ setup.ps1                 ← 개발 환경 준비: uv, Python, Node, 라이브러리, .env, 개발 DB
@@ -170,7 +171,8 @@ deploy/
 ├─ install-services.ps1     ← FastAPI를 Windows 서비스로 등록 (최초 1회)
 ├─ konnect-api.xml          ← WinSW 서비스 설정 (2026-10-12 추가)
 ├─ crawler-task.xml         ← 작업 스케줄러 등록 설정 (하루 N회)
-└─ backup-db.ps1            ← 매일 DB 백업 (작업 스케줄러로 실행)
+├─ backup-db.ps1            ← 매일 DB 백업 (작업 스케줄러로 실행)
+└─ db-roles.sql             ← 서비스 DB 계정 konnect_app과 기본 권한. Supabase와 교수님 서버에서 한 번씩 손으로 돌린다
 ```
 
 - Windows 전용 파일은 전부 이 폴더에만 둔다. 나중에 Linux로 옮길 때 이 폴더만 바꾸면 된다.
