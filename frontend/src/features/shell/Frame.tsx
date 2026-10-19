@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useRouteLoaderData } from 'react-router'
-import type { Me } from '../../api/types.ts'
+import { ApiError } from '../../api/client.ts'
+import type { Me, Plans } from '../../api/types.ts'
 import { useGoBack, useGoRoot } from '../../lib/history.ts'
+import { loadPlans } from '../programs/Calendar.tsx'
+import { calendarDot } from '../programs/calendar.ts'
 import '../../styles/shell.css'
 import { firstTabPath } from './entry.ts'
 import icon from './konnect-app-icon.jpg'
@@ -49,6 +52,43 @@ const MENUS: Record<Me['role'], [path: string, name: string, icon: (on: boolean)
 
 const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
+// 화면 틀이 점을 묻는 동안 맡겨 두는 다시 묻기 함수
+let recount: (() => void) | undefined
+
+// 점을 바로 다시 묻는다(shell 7절). 부품의 onCountsChanged가 이것이다. 실패해도 던지지 않는다.
+export const refreshDots = () => recount?.()
+
+// 달력 메뉴 점(shell 4-6절). on인 동안 처음, 앱이 다시 보일 때, refreshDots 때 일정을 받아 programs의 calendarDot으로 센다.
+// 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357). 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 꺼진 점이다.
+function useCalendarDot(on: boolean) {
+  const [plans, setPlans] = useState<Plans>()
+  useEffect(() => {
+    if (!on) return
+    let last = 0
+    const load = () => {
+      if (document.hidden) return
+      // 늦게 끝난 앞 요청이 뒤 요청의 값을 덮지 않게 마지막에 보낸 것만 쓴다.
+      const mine = ++last
+      loadPlans().then(
+        (p) => mine === last && setPlans(p),
+        (e: unknown) => {
+          if (!(e instanceof ApiError)) throw e
+        },
+      )
+    }
+    recount = load
+    load()
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      last++ // 끝나지 않은 요청의 값은 버린다
+      recount = undefined
+      document.removeEventListener('visibilitychange', load)
+      setPlans(undefined)
+    }
+  }, [on])
+  return plans ? calendarDot(plans) : false
+}
+
 // 화면 틀(shell 3-1절): 위쪽 줄, 내용 열, 아래 메뉴. 탭 화면(메뉴 화면과 마이페이지)은 아래 메뉴와 종·사람 아이콘을,
 // 그 밖의 화면은 '<'와 제목을 둔다. 메뉴와 사람 아이콘은 지나온 기록을 비우고, 종은 기록에 쌓는다(shell 4-3절).
 // loading이면 화면 자리(children)가 불러오는 중이라 떠나는 화면의 위쪽 줄도 거둔다. 메뉴는 둔다(shell 4-5절).
@@ -59,6 +99,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   const navigate = useNavigate()
   const goRoot = useGoRoot()
   const goBack = useGoBack()
+  // 졸업생은 달력 메뉴가 없다.
+  const calendarLit = useCalendarDot(me?.role === 'student' && !handle.bare)
   if (!me || handle.bare) return children
   const menus = MENUS[me.role]
   // 탭 화면의 이름. 마이페이지는 아래 메뉴에 없지만 탭 화면이다.
@@ -110,14 +152,28 @@ export function Frame({ loading, children }: { loading: boolean; children: React
       {tab && (
         <div className="tabwrap">
           <nav className="tabbar" aria-label="메뉴">
-            {menus.map(([to, name, draw]) => (
-              <button key={to} type="button" className="tab" aria-current={to === path ? 'page' : undefined} onClick={() => goRoot(to)}>
-                <svg {...svg} fill={to === path ? 'currentColor' : 'none'} strokeWidth={1.8}>
-                  {draw(to === path)}
-                </svg>
-                {name}
-              </button>
-            ))}
+            {menus.map(([to, name, draw]) => {
+              const lit = to === '/calendar' && calendarLit
+              return (
+                <button
+                  key={to}
+                  type="button"
+                  className="tab"
+                  aria-current={to === path ? 'page' : undefined}
+                  // 점은 개수 없이 이름 뒤 괄호로 읽는다(shell 3-1절, DIFF-358).
+                  aria-label={lit ? `${name} (오늘·내일 할 일 있음)` : undefined}
+                  onClick={() => goRoot(to)}
+                >
+                  <span className="menu-ic">
+                    <svg {...svg} fill={to === path ? 'currentColor' : 'none'} strokeWidth={1.8}>
+                      {draw(to === path)}
+                    </svg>
+                    {lit && <i className="menu-badge" aria-hidden="true" />}
+                  </span>
+                  {name}
+                </button>
+              )
+            })}
           </nav>
         </div>
       )}

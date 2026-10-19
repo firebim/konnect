@@ -55,12 +55,16 @@ const click = (name: string) => userEvent.click(screen.getByRole('button', { nam
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn())
+  // 가짜 일정에 오늘·내일 할 일이 없는 날이라 달력 점이 꺼져 메뉴 이름이 'Calendar' 그대로다.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
 })
 
 afterEach(() => {
   router?.dispose()
   router = undefined
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 test('재학생 아래 메뉴는 Home·Chat·Calendar·Ranking이고 지금 화면의 메뉴가 켜진다', async () => {
