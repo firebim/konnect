@@ -84,6 +84,46 @@ def explain(verdict, rows, me):
     return {"reason": reason, "conds": conds, "asks": [{"field": f, "text": t} for f, t in asks.items()]}
 
 
+def alt(program, verdict, judged):
+    """이 프로그램(`program`)의 대신 지원할 프로그램(4-6절). `judged`는 4-2절로 보이는 프로그램마다 (프로그램, 판정, 줄)이고
+    프로그램은 6-2절 줄처럼 `id`·`category`·`apply_end`·`closed`를 가진다. 지원 불가가 아니거나 고를 것이 없으면 None이다."""
+    if verdict != "no":
+        return None
+    # 마감이 지난 것(6-2절 목록에는 담은 것이 섞인다)과 이 프로그램(따로 판정했을 수 있다, 4-4절)은 뺀다
+    ok = [(p, rows) for p, v, rows in judged if v == "ok" and not p["closed"] and p["id"] != program["id"]]
+    category = program["category"]
+    # 카테고리를 못 정한 것(None)끼리는 같은 카테고리로 보지 않는다(AI가 정함)
+    same = [p for p, _ in ok if category is not None and p["category"] == category]
+    # 기본 조건 하나만: 자동 유학생 여부를 빼고 status나 none 하나(DIFF-292). 지원 가능이면 덧붙는 조건이 없다
+    basic = [p for p, rows in ok if [c["type"] for c, _ in rows if c["type"] != "nationality"] in (["status"], ["none"])]
+    return min(same or basic, key=_deadline, default=None)
+
+
+def _deadline(program):
+    """마감순 열쇠. 시각이 없는 마감은 그날 끝, 마감을 모르는 것은 가장 늦다(DIFF-261).
+    마감이 같으면 식별자 순이라 목록 순서와 관계없이 같은 것을 고른다."""
+    end = program["apply_end"]
+    return ("~" if end is None else end if "T" in end else end + "T24:00"), program["id"]
+
+
+def gain(judged):
+    """입력하면 판정되는 건수(4-7절) `{"by_field", "unknown_total"}`. `judged`는 alt()와 같다.
+
+    미충족은 줄의 상태로 본다. 줄은 동의 규칙의 판정(정보 입력 필요)을 쓰기 전이고 빈 값으로 본 칸은 정보 없음이다.
+    유학생의 학점 3.0 이상·어학과 내국인의 TOPIK은 줄에서 이미 확인 필요라 세지 않는다.
+    """
+    by_field = {field: 0 for field, _ in ASKS.values()}
+    total = 0
+    for p, _, rows in judged:
+        if p["closed"] or any(s == "fail" for _, s in rows):
+            continue  # 마감이 지난 것(4-2절)과 다른 조건으로 이미 지원 불가인 것(DIFF-293)
+        fields = {ASKS[c["type"]][0] for c, s in rows if s == "missing" and c["type"] in ASKS}
+        for field in fields:
+            by_field[field] += 1
+        total += bool(fields & OPT_BLANK.keys())  # [선택] 지원 조건 판단용 정보 다섯 칸
+    return {"by_field": by_field, "unknown_total": total}
+
+
 def _chip(cond, state, me):
     """조건 하나의 칩. 칩 글자는 4-3절 표에 따로 적은 것(값을 읽은 학점·어학·TOPIK, 국적, 덧붙는 조건) 말고는
     원문 문구다. 칩을 두지 않는 자동 유학생 여부 충족은 None이다."""

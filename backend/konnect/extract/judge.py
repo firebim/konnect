@@ -1,0 +1,178 @@
+"""추출 시험 채점 묶음(collect 명세 7절, 작업 목록 collect-process.md P7 ②).
+
+`python -m konnect.extract.judge --out <폴더>`가 가린 가공 결과(processed/)로 심판에게 줄 묶음을 <폴더>/batches/에 쓴다.
+`--test-data`면 시험 데이터(test-processed/)로 만든다. 심판은 개발 담당의 Claude Code 구독이고 API를 부르지 않는다(DEC-918).
+심판 지시문을 <폴더>/CLAUDE.md로, Claude Code 설정을 <폴더>/.claude/settings.json으로, 무엇으로 만들었는지를 made.json으로
+둔다. 사람은 그 폴더에서 RUN 명령으로 심판을 돌린다. --restricted는 사용자·프로젝트 설정 파일을 무시하고(--settings만 쓴다)
+명령 실행 도구를 없애고 파일 도구를 그 폴더 안에 묶으며, --strict-mcp-config는 MCP 도구를 뺀다. 설정은 원본 폴더 읽기도
+막고 answers/ 쓰기만 허용한다(DEC-942). -p와 --no-session-persistence라 화면에는 심판의 마지막 글(건수)만 나오고 세션
+기록이 남지 않는다.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import sys
+from collections import Counter
+from pathlib import Path
+
+from konnect.crawler.boards import load_boards
+from konnect.crawler.collect import REPO, check_data_dir
+from konnect.crawler.fetch import StopCrawl
+from konnect.crawler.files import _roster
+from konnect.crawler.mask import NAMES_FILE, ai_names, clean_names, text_ok
+from konnect.extract import facts
+
+PROMPT = "judge-v1"  # 심판 지시문 버전 = prompts/ 파일 이름. 고치면 새 파일을 만든다.
+BATCH = 10  # 묶음 하나의 글 수. 구독 사용량 한도에 걸려도 묶음 단위로 이어 한다(DEC-938).
+CHARS = 15000  # 묶음 하나의 글자 수 상한(글 JSON). Claude Code Read 한 번은 25,000토큰까지 읽는다. 넘는 글 하나는 혼자 둔다.
+# 심판 세션에서 막는 도구와 쓰기. --restricted가 이미 빼는 셸·WebFetch도, 플래그 없이 연 세션을 위해 적는다. 웹·MCP는
+# 글을 밖으로 보내고, Grep은 Read 규칙을 최선을 다해서만 따른다(Claude Code 권한 문서). 묶음 목록은 Glob으로 본다.
+DENY = [
+    "Bash", "PowerShell", "Monitor", "WebFetch", "WebSearch", "Agent", "Grep", "mcp__*",
+    "Edit(./CLAUDE.md)", "Edit(./.claude/**)", "Edit(./batches/**)",
+]
+RUN = (
+    'claude -p --restricted --strict-mcp-config --no-session-persistence --settings .claude/settings.json '
+    '--append-system-prompt-file CLAUDE.md "채점 시작"'
+)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="python -m konnect.extract.judge", description="추출 시험 채점 묶음을 만든다.")
+    parser.add_argument("--out", required=True, help="묶음을 쓸 빈 폴더. 원본 폴더와 저장소 밖이어야 한다")
+    parser.add_argument("--test-data", action="store_true", help="시험 데이터(test-processed/)로 만든다")
+    args = parser.parse_args(argv)
+    if not os.environ.get("KONNECT_DATA_DIR"):
+        print("KONNECT_DATA_DIR가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
+        return 1
+    data, out = Path(os.environ["KONNECT_DATA_DIR"]).resolve(), Path(args.out).resolve()
+    # 원본 폴더 안이면 설정이 묶음 읽기까지 막고, 원본 폴더를 품으면 심판이 작업 폴더로 원본을 읽는다. 저장소(다른 클론·
+    # worktree 포함) 안이면 그 저장소의 지시문이 섞이고 묶음이 커밋될 수 있다.
+    try:
+        check_data_dir(out)
+        inside = out.is_relative_to(data) or data.is_relative_to(out)
+    except StopCrawl:
+        inside = True
+    if inside:
+        print(f"--out은 원본 폴더({data})와 저장소 밖이고 OneDrive가 아니어야 한다: {out}")
+        return 1
+    if out.exists() and any(out.iterdir()):  # 옛 답(answers/)이 새 묶음과 섞이지 않게
+        print(f"--out 폴더가 비어 있지 않다. 채점마다 새 폴더를 쓴다: {out}")
+        return 1
+    if not args.test_data and not (data / "test-raw").is_dir():
+        # 없을 때 가공한 결과는 시험 데이터에도 있는 글에 test_data 표시가 없다(작업 목록 P7, P1 리뷰).
+        print("test-raw/가 없는 원본 폴더라 다듬기 묶음을 만들지 않는다. test-raw/가 있는 원본 폴더의 가공 결과로 만든다")
+        return 1
+    found, left, models = items(data, args.test_data)
+    batches, size = [[]], 0
+    for item in found:
+        n = len(json.dumps(item, ensure_ascii=False))
+        if batches[-1] and (len(batches[-1]) == BATCH or size + n > CHARS):
+            batches, size = [*batches, []], 0
+        batches[-1].append(item)
+        size += n
+    batches = [b for b in batches if b]
+    for n, batch in enumerate(batches, 1):
+        _write(out / "batches" / f"{n:03}.json", {"items": batch})
+    _write(out / ".claude" / "settings.json", settings(data))
+    (out / "CLAUDE.md").write_text(
+        (Path(__file__).parent / "prompts" / f"{PROMPT}.md").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (out / "answers").mkdir()
+    _write(out / "made.json", {
+        "facts": facts.PROMPT, "judge": PROMPT, "test_data": args.test_data, "items": len(found), "batches": len(batches),
+        "models": dict(Counter(models)), "left": left,
+    })
+    print(
+        f"묶음 {len(batches)}개(글 {len(found)}건). 뺀 글: 추출 결과 없음 {left['no_facts']}건, 다시 추출 필요(지시문 "
+        f"버전이나 보낸 글이 다름) {left['old_extract']}건, 명단 {left['roster']}건, 시험 데이터 {left['test_data']}건, "
+        f"게시일 모름 {left['date_unknown']}건, 가리기 검사 {left['unmasked']}건\n"
+        "먼저 claude.ai/settings/data-privacy-controls에서 모델 개선에 쓰기를 꺼 둔다(DEC-918). "
+        f"그다음 {out}에서 아래 명령을 남은 묶음이 없을 때까지 되풀이한다.\n{RUN}"
+    )
+    return 0
+
+
+def items(data, test_data):
+    """(묶음에 넣을 글 목록, 뺀 글 수, 넣은 글의 응답 모델 목록). 글은 {id, info_location, text(추출에 보낸 글), answer(후보
+    답)}다.
+
+    AI 추출 결과(facts)가 없는 글(미러, 명단, 제목·본문 없음, 로그인 화면, 가리기가 놓침, 추출 실패·아직 안 함)은 뺀다.
+    지시문 버전이나 보낸 글(해시)이 지금과 다른 옛 결과도 뺀다(다시 부르지 못했거나, 그물이 이름을 더 가렸거나, 지시문을
+    올린 뒤 아직 다 다시 부르지 못한 글). 섞으면 어느 지시문을 채점했는지 흐려진다. 명단 글은 심판에게도 보내지 않는다
+    (DEC-1094). 추출이 지운 결과지만 제목으로 한 번 더 본다. 다듬기 묶음(processed/)은 test_data 글, test-raw/에도 있는 글,
+    게시일을 끝내 모르는 글을 뺀다(DEC-1007, DEC-1012). 보낼 글은 추출 앞 검사처럼 이름 목록, 그 글의 포스터 이름과 AI
+    이름으로 다시 보고(DEC-024), 답의 글자 칸은 그 이름으로 다시 가린다. 이름 목록을 손으로 늘렸을 수 있다. id는 섞은 뒤의
+    차례이고 글번호는 넣지 않는다(DEC-021). 섞어서 다듬기 묶음의 앞 몇 개만 채점해도 여러 게시판 글이 들어간다.
+    """
+    names = clean_names((data / "state" / NAMES_FILE).read_text(encoding="utf-8").splitlines())
+    pre = "test-" if test_data else ""
+    left = dict.fromkeys(("no_facts", "old_extract", "roster", "test_data", "date_unknown", "unmasked"), 0)
+    found, models = [], []
+    for board in load_boards():
+        for path in sorted((data / f"{pre}processed" / board["key"]).glob("*.json")):
+            post = json.loads(path.read_text(encoding="utf-8"))
+            if "facts" not in post or _roster(post["title"]):  # 명단 글은 보낼 글을 만들지 않는다(user_text)
+                left["roster" if "facts" in post else "no_facts"] += 1
+                continue
+            ext, rule = post["extract"], post["category"]
+            text = facts.user_text(post, board["name"], rule is None)[0]  # 추출(P6)이 보낸 글
+            raw = data / f"{pre}raw" / board["key"] / path.stem
+            if [ext.get("prompt"), ext.get("hash")] != [facts.PROMPT, hashlib.sha256(text.encode()).hexdigest()]:
+                why = "old_extract"
+            elif not test_data and (post["test_data"] or (data / "test-raw" / board["key"] / path.stem / "meta.json").exists()):
+                why = "test_data"
+            elif not test_data and post["posted"] is None:
+                why = "date_unknown"
+            else:
+                meta = json.loads((raw / "meta.json").read_text(encoding="utf-8-sig"))
+                ocr = meta.get("ocr_names")  # process처럼, 손으로 고쳐 모양이 다르면 버린다
+                own = names | clean_names(n for n in ocr if isinstance(n, str)) if isinstance(ocr, list) else names
+                ai = ai_names(data, post)
+                why = None if text_ok("\n".join(facts._fields(post)), own | ai) else "unmasked"
+            if why:
+                left[why] += 1
+                continue
+            got = facts.mask_facts(post["facts"], own | ai, ai)
+            models.append(ext.get("reply_model"))
+            found.append({
+                "info_location": post["info_location"],
+                "text": text,
+                "answer": {
+                    "apply_start": ext["apply_start"], "apply_end": ext["apply_end"],
+                    "category": rule or got.get("category"), "category_by": "AI" if rule is None else "규칙",
+                    **{k: got[k] for k in facts.KEYS},
+                },
+            })
+    random.Random(0).shuffle(found)
+    return [{"id": f"{n:04}", **item} for n, item in enumerate(found, 1)], left, models
+
+
+def settings(data):
+    return {
+        "permissions": {
+            "defaultMode": "dontAsk",  # 허용 규칙에 없는 도구는 묻지 않고 거부한다
+            "allow": ["Edit(./answers/**)"],  # 작업 폴더 기준 경로. Edit 규칙이 Write도 덮는다
+            "deny": [*DENY, f"Read({rule_path(data)})"],  # 사용자 설정의 allow보다 먼저다
+        },
+        "autoMemoryEnabled": False,  # 시험 글을 메모리에 남기지 않는다
+        "disableAllHooks": True,  # 사용자 훅이 심판 지시문에 다른 지시를 섞지 않게
+    }
+
+
+def rule_path(path):
+    """원본 폴더 전체를 가리키는 Claude Code 경로 규칙. Windows 경로는 C:\\x → //c/x/** 모양이다(권한 문서)."""
+    drive = [path.drive.rstrip(":").lower()] if path.drive else []
+    return "//" + "/".join([*drive, *path.parts[1:]]) + "/**"
+
+
+def _write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

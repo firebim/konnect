@@ -8,9 +8,6 @@ import { CATEGORIES } from '../../lib/category.ts'
 import { formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
 
-// 처음 불러오기 실패 안내(DIFF-269). 홈·상세·달력 주소의 ErrorBoundary가 쓴다.
-export const LOAD_FAIL = '프로그램을 불러오지 못했어요'
-
 // 상세를 받는다(programs 8절). 404면 그대로 던져 shell이 찾을 수 없는 화면을 보인다.
 export async function loadProgram(id: string) {
   // 숫자가 아닌 식별자는 부르지 않고 404와 같게 던진다. api()의 경로 검사는 ApiError가 아닌 Error를 던져

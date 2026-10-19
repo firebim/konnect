@@ -85,6 +85,12 @@
 .cal-pop-foot svg{width:20px;height:20px}
 @keyframes footIn{from{opacity:0;transform:translate(-50%,10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 .pop-sub{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--muted)}
+/* 그 달 전체 일정 창: 카드가 올라오고, 날짜 제목 아래 그날 할 일, 마지막에 그 달에 모집 중인 프로그램(시안 konnect_ui.html:837-838, 2988-2989).
+   날짜와 '오늘'·'내일' 사이는 위 제목처럼 빈칸으로 띄우므로 시안의 왼쪽 여백(6px)은 뺐다 */
+.cal-pop-card.month{animation:up .25s ease-out}
+.cal-pop-card.month .pop-sub{margin-top:22px}
+.pop-date{margin:18px 0 2px;font-size:15px;font-weight:800}
+.pop-date small{font-size:13px;font-weight:700;color:var(--urgent)}
 .pop-item{display:flex;align-items:flex-start;gap:14px;width:100%;padding:9px 0;text-align:left}
 .pop-sq{flex:none;width:20px;height:20px;margin-top:2px;border-radius:6px;background:var(--f);display:grid;place-items:center;color:transparent;transition:background .15s}
 .pop-sq svg{width:13px;height:13px}
