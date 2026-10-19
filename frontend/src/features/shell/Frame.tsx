@@ -80,7 +80,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   const goRoot = useGoRoot()
   const goBack = useGoBack()
   const wide = useSyncExternalStore(watchWide, isWide)
-  // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다.
+  // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다. 로그아웃해도 남지만, 로그인하면 늘 첫 탭을
+  // 먼저 열어(entryRedirect 갈래 4) 다른 사람의 값이 남지 않는다.
   const [lastRoot, setLastRoot] = useState<string>()
   if (!me || handle.bare) return children
   const menus = MENUS[me.role]
