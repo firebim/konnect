@@ -2,8 +2,9 @@
 
 - 작성일: 2026-10-18
 - 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). 제목 옆 괄호는 그 명세의 절 번호다. 규칙·문구·값·오류 코드는 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
-- 바닥(S1~S4): account·programs API에 꼭 필요한 base·collect 일만 최소로 넣었다. 근거는 base 명세(10/12 옛 판. 명세 세션이 다시 쓰는 중이다), collect 명세 8절, `collect-process.md` P9, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`다. 라이브러리와 파일 자리는 다시 쓰는 base 초안(10/18)을 미리 따랐다. base·collect 명세가 머지되면 S1~S4와 테이블 작업(S5, S22, S31, S33)을 그 명세에 맞춘다.
-- 범위: `backend/`의 API·테이블·운영 명령과 Vercel 설정(`vercel.json`). 화면은 `front.md`, 가공·적재는 `collect-process.md`다. community·notify의 서버 일은 그 명세를 다시 쓴 뒤 이 파일에 이어 붙인다.
+- 바닥(S1~S4): account·programs API에 꼭 필요한 base·collect 일만 최소로 넣었다. 근거는 base 명세 3-3절·5-2절·6절·9절, collect 명세 8절, `collect-process.md` P9, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`다. 다시 쓴 base·collect 명세(#94)와 그 뒤 고친 account·programs 명세에 S1~S4와 테이블 작업(S5, S22, S31, S33)을 맞췄다(10/19).
+  - base 5-2절·8절의 백엔드 이름은 S1 코드(#115)와 다르다. 코드를 따른다(base 명세를 고치는 것은 명세 작업이다): 지금 시각은 `core/clock.py`(base는 `core/time.py`), `api_error`는 `api/deps.py`(base는 `api/errors.py`), 엔진은 불러올 때 만들지 않고 `make_engine(url)`·`open_session()`으로 연다(운영 명령은 `DATABASE_URL` 없이 돈다, S34). `get_conn`은 SQLAlchemy `Session`을 주고 4xx에서도 확정한다(base의 '오류 없이 끝나면 확정'이면 S7의 틀린 횟수가 4xx 응답과 함께 사라진다). 다른 모듈 함수가 받는 `conn`도 이 `Session`이다.
+- 범위: `backend/`의 API·테이블·운영 명령과 Vercel 설정(`vercel.json`). 화면은 `front.md`, 가공·적재는 `collect-process.md`다. community·notify의 서버 일과 base의 교수님 서버 배포·백업·이사는 다음 PR에서 이 파일에 이어 붙인다('이 목록에 넣지 않은 것').
 - 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 학과 목록, 메일 문구 같은 데이터와 Alembic이 만든 마이그레이션 파일은 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
 - 테스트: `backend` 폴더에서 `uv run --env-file ../.env pytest tests/test_<이름>.py`(AGENTS.md '테스트 먼저'). 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다. DB를 쓰는 시험은 개발용 DB(`docker compose up -d`)에서 돌고 시험마다 거래를 되돌린다(S1이 시험 도구를 만든다). 메일 서버(SMTP·IMAP)와 7-Zip은 가짜로 바꿔 바깥에 요청하지 않는다(account 10절). 10분·30분·90일·1년 같은 시간은 가짜 시계로 넘긴다. 공지는 시험 안에서 만든 가짜 공지를 쓴다(programs 10절).
 - 시험 파일 이름: `test_account_<파일>.py`, `test_programs_<파일>.py`, API는 `test_api_<라우터>.py`, 테이블은 `test_tables_<모듈>.py`다. `collect-process.md` P7이 `test_judge.py`(추출 채점)를 쓰므로 겹치지 않게 모듈 이름을 앞에 붙인다(AI가 정함).
@@ -13,7 +14,7 @@
   - 10/26 0시 전: 머지되면 개발 담당이 직접 접속 주소로 `alembic upgrade head`를 돌린다(S3의 방법).
   - 10/26부터 이사를 마칠 때까지: 실제 이용자 정보가 있어 DB에 직접 접속하지 않는다(결정 기록 `2026-10-17-terms-review-followups.md` 결정 3). `alembic upgrade <Supabase의 지금 판>:head --sql`로 뽑은 SQL을 개발 담당이 SQL 편집기에서 돌리고 접속 대장에 적는다. 그래서 이 기간에 쓸 테이블은 되도록 10/26 전에 만든다.
   - 적용한 뒤 anon 키로 새 표가 읽히지 않고, 서비스 DB 계정으로 읽고 쓰기가 되는지 본다(S3).
-  - Supabase 주소는 개발 PC의 `.env`에 두지 않는다(S2).
+  - Supabase 주소(`MIGRATION_DATABASE_URL`)는 테이블을 만들 때만 개발 담당 PC의 `.env`에 넣고 끝나면 지운다(S2, base 6-4절). 개발 PC의 `DATABASE_URL`은 늘 개발 DB다.
 - `docs/repo-structure.md`를 고치는 작업은 PR 본문 '확인하지 못한 것'에 "원문-목록 맞추기 필요"를 적는다(AGENTS.md '원문을 고치면').
 - 라이브러리: S1에서 `fastapi`, `uvicorn`, `sqlalchemy`를, S2에서 `alembic`을 `uv add`로 넣는다. 그 밖에는 더하지 않는다(account 9절, programs 9절). 넣을 때 결정 기록을 남길지 묻는다.
 - `.env` 항목: 그 항목을 처음 쓰는 작업이 `.env.example`에 이름과 가짜 값만 더한다(account 9절). 실제 값은 각자 `.env`와 Vercel 환경변수 화면에만 둔다. Vercel 화면은 개발 담당이 넣는다.
@@ -24,10 +25,10 @@
 |---|---|---|
 | 10/20 | S1, S2 | 다시 쓰는 base 초안의 빈 뼈대 날짜 |
 | 10/21 | S3. 개발 밖(개발 담당): Supabase(서울)·Vercel 프로젝트 만들기, 팀 Gmail에 2단계 인증·앱 비밀번호·IMAP 켜기, Vercel 환경변수 넣기 | account 2절 10/21 |
-| 10/22 | S4(공지 테이블). 적재(`collect-process.md` P9)가 10/23까지 쓴다 | 아래 첫 줄 |
+| 10/22 | S4(공지 테이블, 개발 DB와 Supabase). 적재(`collect-process.md` P9)가 10/23까지 쓴다 | 아래 첫 줄, collect 1-2절 |
 | 10/23 | S5~S17(account API), S18~S20(판정 함수), S22(programs 테이블), S30·S31·S33(account 10절의 나머지 시험). Vercel에서 시험 발송(아래 '시험 발송'). 채점(P7)과 Supabase 적재(P9)도 이날까지 한다. front F42 ①이 기다린다 | account 2절, programs 2절 10/23 |
 | 10/24 | S21, S23~S29(programs API). QA(front.md 'QA'). front F42 ②가 기다린다 | programs 2절, account 2절 |
-| 10/25 | 시험 계정 지우기(S30으로 개발 담당이 한다) | account 2-2절 |
+| 10/25 | 시험 계정 지우기(S30으로 개발 담당이 한다). community·notify 테이블을 Supabase에 만든다(작업은 '이 목록에 넣지 않은 것') | account 2-2절, base 6-4절 |
 | 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다 | account 2-1절, programs 2절 |
 | 이사를 마치기 전(늦어도 11/5) | S32, S34 ①. 이사 뒤에는 `ops_queue`가 아니라 운영 명령으로 하므로, 그 사이에 해지·이의 결과·학과 고치기를 할 길이 비지 않게 한다 | account 2절 이사 행, 5-1절 |
 | 11/5 | S34 ②, S35, S36. S34·S35는 10/28 이사 뒤 교수님 서버에서 돈다 | account 2절, 5절 |
@@ -54,7 +55,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 ## 바닥
 
-### [ ] S1. FastAPI 뼈대와 DB 연결 (base 2단계 5절)
+### [ ] S1. FastAPI 뼈대와 DB 연결 (base 5-2절, 6-1·6-2절)
 
 `backend/konnect/api/main.py`에 FastAPI 앱을 만들고 DB 연결과 `/api/health`를 둔다(STR-031의 빈 뼈대). 모든 API 경로는 `/api`로 시작한다.
 
@@ -70,12 +71,12 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
     - 앱이 확정해도 시험의 바깥 거래 안에서 SAVEPOINT로만 확정되게 한다(SQLAlchemy `join_transaction_mode="create_savepoint"`). 그래야 4xx 확정 시험이 되고 시험이 끝나면 아무것도 남지 않는다.
     - 이용자 요청과 따로 확정하는 일(S8 ②, S30)은 거래를 여는 함수를 바꿔 끼울 수 있게 하고, 시험에서는 같은 연결의 SAVEPOINT를 쓴다.
     - DB 호스트가 `127.0.0.1`이 아니면 시험을 멈춘다(Supabase에서 시험이 돌지 않게). 이름이 `DATABASE_URL`로 끝나는 환경변수를 모두 보고, 주소 뒤 `?` 값이나 `PGHOST`·`PGHOSTADDR`·`PGSERVICE`가 있어도 멈춘다(호스트를 바꿀 수 있다, S1 리뷰).
-  - 다른 출처에서 온 요청 막기(10/18 사용자 정함, 결정 기록 `2026-10-18-csrf-and-no-store.md`. 규칙은 base 새 판 6-1절·account 4-4절에 들어간다): 10/28 이사 뒤 `kitri.kookmin.ac.kr`은 다른 `*.kookmin.ac.kr`과 같은 사이트라 `SameSite=Lax` 쿠키가 그 페이지들이 보낸 POST에도 실린다. 본문 없는 API(`POST /api/me/restart` 등)뿐 아니라, Content-Type 없이 보낸 본문도 FastAPI가 JSON으로 읽으므로 JSON 본문 API(`POST /api/me/withdraw` 등)도 막히지 않는다. 그래서 GET·HEAD가 아닌 요청은 모두 `Sec-Fetch-Site`가 있으면 `same-origin`이어야 하고, 없으면 `Origin`이 있을 때 그 값이 `APP_URL`의 출처(경로를 뺀 스킴·호스트·포트, 예: `https://kitri.kookmin.ac.kr`, 개발 PC는 `http://127.0.0.1:5173`)와 같아야 한다. 아니면 403 `cross_site`. 두 헤더가 다 없으면 지나간다(브라우저가 아닌 요청). 프론트는 바꿀 것이 없다(브라우저가 두 헤더를 붙인다).
-  - `APP_URL`(base 새 판 9절)을 이 작업이 처음 쓴다. `.env.example`에 `APP_URL=http://127.0.0.1:5173`을 더하고, 값이 없으면 앱이 켜지지 않는다(시험은 `conftest.py`가 넣는다).
+  - 다른 출처에서 온 요청 막기(10/18 사용자 정함, 결정 기록 `2026-10-18-csrf-and-no-store.md`, base 6-1절, account 4-4절): 10/28 이사 뒤 `kitri.kookmin.ac.kr`은 다른 `*.kookmin.ac.kr`과 같은 사이트라 `SameSite=Lax` 쿠키가 그 페이지들이 보낸 POST에도 실린다. 본문 없는 API(`POST /api/me/restart` 등)뿐 아니라, Content-Type 없이 보낸 본문도 FastAPI가 JSON으로 읽으므로 JSON 본문 API(`POST /api/me/withdraw` 등)도 막히지 않는다. 그래서 GET·HEAD가 아닌 요청은 모두 `Sec-Fetch-Site`가 있으면 `same-origin`이어야 하고, 없으면 `Origin`이 있을 때 그 값이 `APP_URL`의 출처(경로를 뺀 스킴·호스트·포트, 예: `https://kitri.kookmin.ac.kr`, 개발 PC는 `http://127.0.0.1:5173`)와 같아야 한다. 아니면 403 `cross_site`. 두 헤더가 다 없으면 지나간다(브라우저가 아닌 요청). 프론트는 바꿀 것이 없다(브라우저가 두 헤더를 붙인다).
+  - `APP_URL`(base 9절)을 이 작업이 처음 쓴다. `.env.example`에 `APP_URL=http://127.0.0.1:5173`을 더하고, 값이 없으면 앱이 켜지지 않는다(시험은 `conftest.py`가 넣는다).
   - `/api` 응답에는 오류 응답까지 모두 `Cache-Control: no-store`를 붙인다(10/18 사용자 정함). 공용 PC 브라우저 캐시에 `/api/me` 같은 개인정보가 남지 않게 한다. 사진(`GET /api/users/{id}/photo`, 11/6)의 캐시는 그 작업이 정한다.
   - 시험: health 200, 닿지 않는 DB 주소로 503. 다른 출처 막기는 시험 안에서 붙인 POST 경로로 본다: `Sec-Fetch-Site: same-site`인 POST와 `Origin`이 다른 POST는 403, `same-origin`인 POST, `APP_URL=https://x.example/konnect`일 때 `Origin: https://x.example`만 있는 POST, 두 헤더가 없는 POST, GET은 지나간다. 200·403·422 응답 모두 `Cache-Control: no-store`.
   - `README.md` '자주 쓰는 명령'에 API 실행 명령을 더한다.
-- 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `tests/test_api_common.py`(다른 출처 막기·`no-store`, base 새 판 10절), `.env.example`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
+- 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `tests/test_api_common.py`(다른 출처 막기·`no-store`, base 10절), `.env.example`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
 - 보안: 비밀값(`DATABASE_URL`), 다른 출처 요청 막기, 캐시 막기
 - 먼저 끝나야 할 것: 없음
 - 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
@@ -87,7 +88,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 완료 기준:
   - `backend/alembic.ini`(`script_location = migrations`, 파일 이름 `<날짜>_<시각>_<짧은 영어>.py`), `migrations/env.py`, `core/tables/__init__.py`(`MetaData` 하나와 제약 이름 규칙). 모듈마다 `core/tables/<모듈>.py`에 SQLAlchemy Core `Table`로 적는다.
   - 대상 DB 주소는 `MIGRATION_DATABASE_URL`이 있으면 그것, 없으면 `DATABASE_URL`이다. Supabase는 연결 묶음 주소로 마이그레이션을 돌리지 않는다(S3). `.env.example`에 이름과 설명을 더한다. `migrations/env.py`는 돌기 전에 대상 DB 호스트를 찍어 보인다.
-  - Supabase 주소(`DATABASE_URL`·`MIGRATION_DATABASE_URL`)는 개발 PC의 `.env`에 두지 않고 따로 둔 env 파일(예: `../.env.supabase`. `.gitignore`의 `.env.*`가 막는다)에만 두고, 명령마다 그 파일을 지정한다. 개발 DB에서 하는 `downgrade`나 `pytest`가 Supabase에서 돌지 않게 하려는 것이다(AI가 정함). `README.md`에 적는다.
+  - Supabase에 테이블을 만들 때만 개발 담당 PC의 `.env`에 `MIGRATION_DATABASE_URL`(Supabase 소유 계정의 직접 연결 주소)을 넣고, `upgrade head`가 끝나면 그 줄을 지운다(base 6-4절, 9절). 그 줄이 있는 동안에는 `alembic downgrade`도 Supabase로 가므로 하지 않는다(`pytest`는 S1 시험 도구가 멈춘다). `README.md`에 적는다.
   - 개발 DB에서 `uv run --env-file ../.env alembic upgrade head`와 `alembic check`가 된다.
   - CI 백엔드 작업에서 `uv run pytest` 앞에 `alembic upgrade head`와 `alembic check`를 돌린다. 테이블 모델과 마이그레이션이 다르면 실패한다.
   - 마이그레이션 작업(S4, S5 등)을 나란히 하면 머리가 둘이 된다. 나중에 머지하는 PR이 자기 `down_revision`을 먼저 머지된 판으로 고친다. 이 규칙을 `README.md`에 적는다.
@@ -106,32 +107,33 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - Supabase 관리 화면에서 AI 도우미에 데이터나 구조를 보내는 조직 설정이 꺼져 있는지 본다.
   - 이용 통계 도구(Vercel Analytics 등)는 켜지 않는다.
 - 완료 기준:
-  - Supabase의 자동 API(Data API)를 끈다(`2026-10-17-terms-privacy-choices.md`의 '끄거나 모든 표에 RLS' 가운데 끄는 쪽. 뒤에 만드는 표마다 RLS 정책을 둘 일이 없다. AI가 정함). 지금은 표가 없으므로, 표가 생긴 뒤(S4부터) anon 키로 `/rest/v1/<표>`를 불러도 읽히지 않는지 '개발자 확인' 줄대로 본다.
-  - 서비스는 따로 만든 DB 계정으로 접속하고(`DATABASE_URL`), 마이그레이션은 표를 가진 계정으로 돌린다(`MIGRATION_DATABASE_URL`). 서비스 계정의 표 권한은 기본 권한(`ALTER DEFAULT PRIVILEGES`)으로 주어 뒤 작업이 표마다 줄 일이 없게 하고, 그 방법을 `README.md`에 적는다(AI가 정함). 기록 설정(pgaudit 등)은 관리 화면 SQL 편집기가 쓰는 계정에만 켠다(`2026-10-17-terms-review-followups.md`).
-  - 저장소 최상위 `vercel.json`: `/api/*`는 FastAPI로, 그 밖의 모르는 주소는 `index.html`로(새로고침), FastAPI 지역은 서울(`icn1`). FastAPI 입구 파일과 Python 3.14·`uv.lock`으로 설치하는 방법은 Vercel 공식 문서로 확인한다(`source-driven-development`).
+  - Supabase의 자동 API(Data API)를 끈다(`2026-10-17-terms-privacy-choices.md`의 '끄거나 모든 표에 RLS' 가운데 끄는 쪽, base 2-1절). 끌 수 없을 때만 `deploy/supabase-rls.sql`(`public`의 모든 표에 RLS를 켜고 `konnect_app`에만 모두 허용)을 만들어 10/25 테이블을 다 만든 뒤 SQL 편집기에서 돌린다. 지금은 표가 없으므로, 표가 생긴 뒤(S4부터) anon 키로 `/rest/v1/<표>`를 불러도 읽히지 않는지 '개발자 확인' 줄대로 본다.
+  - 서비스는 따로 만든 DB 계정 `konnect_app`으로 접속하고(`DATABASE_URL`), 마이그레이션은 표를 가진 계정(Supabase는 `postgres`)으로 돌린다(`MIGRATION_DATABASE_URL`). 계정과 기본 권한(`ALTER DEFAULT PRIVILEGES`. 새 표도 저절로 `konnect_app`이 읽고 쓰고 지운다)은 `deploy/db-roles.sql`에 두고 Supabase SQL 편집기에서 한 번 손으로 돌린다. 비밀번호는 파일에 넣지 않는다. 교수님 서버도 이사 때 같은 파일을 쓴다(base 6-4절). 기록 설정(pgaudit 등)은 관리 화면 SQL 편집기가 쓰는 계정에만 켠다(`2026-10-17-terms-review-followups.md`).
+  - 저장소 최상위 `vercel.json`(base 3-3절): `/api/*`는 FastAPI로, 그 밖의 파일이 없는 주소는 `index.html`로(새로고침), 빌드 결과에 있는 파일(`assets/`, notify의 `sw.js`·`manifest.webmanifest`)은 파일 그대로, FastAPI 지역은 서울(`icn1`). 화면 빌드는 `frontend`에서 `npm ci`와 `npm run build`, 결과 폴더는 `frontend/dist`. FastAPI 입구 파일과 Python 3.14·`uv.lock`으로 설치하는 방법, 파일이 규칙보다 먼저 나가는지는 Vercel 공식 문서로 확인한다(`source-driven-development`).
   - Supabase에 마이그레이션을 돌리는 방법(`MIGRATION_DATABASE_URL`에 직접 접속 주소. 무료 요금제의 직접 접속 주소가 IPv6만 되어 개발 PC에서 막히면 세션 방식 연결 묶음 주소를 쓴다. 해 보기 전에는 확실하지 않다)과 Vercel에 올리는 방법을 `README.md`에 적는다.
-  - 휴대폰 LTE로 Vercel 주소의 `/api/health`를 열면 Supabase에서 읽은 `"db": 1`이 보이고, 응답 머리 `x-vercel-id`에 `icn1`이 있다. 화면(front F1)이 머지돼 있으면 화면도 열린다.
-  - `docs/repo-structure.md` 전체 구조에 `vercel.json`을 더한다.
-- 파일: `vercel.json`, FastAPI 입구 파일(문서로 확인해 정함), `README.md`, `docs/repo-structure.md`
-- 보안: 비밀값(환경변수). `vercel.json`은 맞는 리뷰어가 없어 직접 본다.
+  - 휴대폰 LTE로 Vercel 주소의 `/api/health`를 열면 Supabase에서 읽은 `"db": 1`이 보이고, 응답 머리 `x-vercel-id`에 `icn1`이 있다. 화면(front F1)이 머지돼 있으면 화면도 열리고, 깊은 주소(예: `/programs/1`)에서 새로고침해도 열린다. `/docs`는 열리지 않는다(base 10절).
+  - `docs/repo-structure.md` 전체 구조에 `vercel.json`, deploy 절에 `db-roles.sql`을 더한다.
+- 파일: `vercel.json`, FastAPI 입구 파일(문서로 확인해 정함), `deploy/db-roles.sql`, `README.md`, `docs/repo-structure.md`
+- 개발자 확인: `deploy/`(AGENTS.md). `db-roles.sql`은 database-reviewer가 본다.
+- 보안: 비밀값(환경변수), DB 계정 권한. `vercel.json`은 맞는 리뷰어가 없어 직접 본다.
 - 먼저 끝나야 할 것: S1, S2
-- 다시 쓰는 base 명세가 Vercel 설정을 정한다. 머지되면 맞춘다.
 - DB에 닿지 못하면 psycopg 기본 연결 대기 130초를 health가 기다린다(S1 확인). `connect_timeout`을 넣을지 여기서 Vercel에 올려 보고 정한다.
-- S1 리뷰에서 넘어온 것: FastAPI 기본 `/docs`·`/redoc`·`/openapi.json`이 켜져 있다(Vercel에서 끌지 정한다). `DATABASE_URL`에 `sslmode`를 정하지 않으면 `prefer`라 암호화 없이 붙을 수 있다. 비밀번호의 `@`·`:` 같은 글자는 퍼센트 인코딩해야 호스트로 읽히지 않는다(`README.md`에 적는다). health는 로그인 없는 요청마다 DB 연결을 연다. DB 역할의 시간대를 `Asia/Seoul`로 둘 수 있는지(`ALTER ROLE … SET timezone`) Supabase 연결 묶음에서 확인한다. 되면 S7·S11·S23의 시간대 메모가 뿌리에서 풀린다(S1 2차 리뷰).
+- S1 리뷰에서 넘어온 것: FastAPI 기본 `/docs`·`/redoc`·`/openapi.json`은 켜 둔다. Vercel과 IIS는 `/api`만 넘기므로 바깥에 열리지 않는다(base 6-3절). `DATABASE_URL`에 `sslmode`를 정하지 않으면 `prefer`라 암호화 없이 붙을 수 있다. 비밀번호의 `@`·`:` 같은 글자는 퍼센트 인코딩해야 호스트로 읽히지 않는다(`README.md`에 적는다). health는 로그인 없는 요청마다 DB 연결을 연다. DB 역할의 시간대를 `Asia/Seoul`로 둘 수 있는지(`ALTER ROLE … SET timezone`) Supabase 연결 묶음에서 확인한다. 되면 S7·S11·S23의 시간대 메모가 뿌리에서 풀린다(S1 2차 리뷰).
 
 ### [ ] S4. 공지 테이블 (collect 8절, programs 5절)
 
 `boards`, `crawl_runs`, `notices`, `notice_files`, `notice_facts`를 collect 8절의 칸대로 만든다. collect 적재(`collect-process.md` P9)와 programs(S23부터)가 쓴다. 적재를 10/24 QA 전으로 당겼으므로 10/22까지 만든다('언제까지').
 
 - 완료 기준(시험):
+  - 다섯 테이블의 칸·자료형·기본 키·유일 조건·가리키는 칸(`board_key`, `rep_id`, `notice_id`)을 collect 8-2절 표 그대로 담는다(collect 8-1절 'base'). 글자는 `text`, 시각은 `timestamptz`, 날짜는 `date`다.
   - `notices`의 (`board_key`, `post_no`)가 유일하다. 같은 키로 두 번 넣으면 줄이 하나이고 `id`가 바뀌지 않는다(collect 8-1절).
-  - programs가 읽는 칸이 모두 있다(programs 5절 표): `rep_id`, `series_key`, `title`, `dept`, `posted_at`, `fetched_at`, `is_pinned`, `url`, `category`, `notice_facts.apply_start`·`apply_end`·`facts`, `notice_files.status`·`text`.
-  - `notices.category`에는 한국어 이름, "화면에서 뺌", 빈 값이 들어간다(programs 5절).
-  - (정할 것) `apply_start`·`apply_end`의 자료형. 시각이 없는 마감과 있는 마감을 가를 수 있어야 한다(programs 5절. 글자 `YYYY-MM-DD`·`YYYY-MM-DD HH:MM`로 두거나 날짜 칸과 시각 칸을 따로 둔다. 시각이 없을 때 23:59로 바꾸지 않는다). 다시 쓰는 collect·base 명세가 정했으면 그것을 따른다.
-  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
+  - `rep_id`는 빈 값이 없다. 새 공지를 자기 자신이 대표인 줄로 넣을 수 있다(적재 P9가 쓴다).
+  - programs가 읽는 칸이 모두 있다(programs 5절 표): `rep_id`, `series_key`, `title`, `dept`, `posted_at`, `fetched_at`, `is_pinned`, `url`, `category`, `info_location`, `notice_facts.apply_start`·`apply_end`·`facts`, `notice_files.status`·`has_text`. 파일 주소와 뽑은 글자는 칸이 없다(collect 8-2절).
+  - 값 제한(collect 8-1절): `category`는 카테고리 6개의 한국어 이름·"화면에서 뺌"·빈 값, `info_location`은 다섯 값·빈 값, `notice_files.status`는 다섯 값만 받는다. `apply_start`·`apply_end`는 글자 `YYYY-MM-DD`·`YYYY-MM-DDTHH:MM`·빈 값만 받는다(시각이 없는 마감을 가르려고 날짜 자료형으로 두지 않는다). 시험: `2026-10-30 18:00`, 모르는 카테고리 이름은 넣지 못한다.
+  - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다. 10/22에 Supabase에도 '개발자 확인' 줄대로 적용한다(collect 1-2절).
 - 파일: `konnect/core/tables/notices.py`, `migrations/versions/…`, `tests/test_tables_notices.py`
 - 개발자 확인: `backend/migrations/`
-- 먼저 끝나야 할 것: S2
+- 먼저 끝나야 할 것: S2(Supabase 적용은 S3 뒤)
 - collect 명세의 칸이 바뀌면 새 마이그레이션으로 맞춘다. 적재를 시작한 뒤에는 이용자 데이터가 `notices.id`를 가리키므로 테이블을 지우고 다시 만들지 않는다(collect 8-1절).
 
 ## account 줄
@@ -204,7 +206,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 - 완료 기준(시험, 가짜 시계):
   - 가입 중 쿠키 `konnect_signup`: `{email, sent_to, role, exp}`를 `AUTH_SECRET`으로 서명한다(표준 라이브러리 `hmac`·`base64`·`json`). HttpOnly, SameSite=Lax, 30분. Secure도 `COOKIE_SECURE`를 따른다(AI가 정함: 4-3절은 적지 않았지만 로그인 쿠키와 같게). 서명이 틀리거나 `exp`가 지났으면 401 `no_signup`. 30분 지난 쿠키와 서명을 바꾼 쿠키는 401이다(10절).
-  - 로그인: 무작위 토큰(32바이트)과 만료(지금 + 90일)를 서명해 `konnect_session`에 넣는다. DB `sessions`에는 토큰의 SHA256, 사람 번호, 최대 만료(로그인 + 1년)만 두고 고쳐 쓰지 않는다. HttpOnly, SameSite=Lax, Secure는 `COOKIE_SECURE`. Path는 주소 앞부분이다(Vercel `/`, 교수님 서버 `/konnect`. 어느 설정에서 읽을지는 base를 따른다).
+  - 로그인: 무작위 토큰(32바이트)과 만료(지금 + 90일)를 서명해 `konnect_session`에 넣는다. DB `sessions`에는 토큰의 SHA256, 사람 번호, 최대 만료(로그인 + 1년)만 두고 고쳐 쓰지 않는다. HttpOnly, SameSite=Lax, Secure는 `COOKIE_SECURE`. Path는 `APP_URL`의 경로다(Vercel `/`, 교수님 서버 `/konnect`, base 8절).
   - 로그인이 필요한 API의 의존성 하나: 서명, DB 줄, 쿠키 만료, 최대 만료를 모두 본다. 하나라도 어긋나면 401 `not_logged_in`. 통과하면 만료를 '지금 + 90일'(최대 만료를 넘지 않게)로 바꾼 쿠키를 다시 보낸다.
   - 시험(10절): 로그인된 요청이 오면 쿠키 만료가 90일 뒤로 늘고 `sessions` 줄은 그대로다. 90일 동안 요청이 없거나 로그인한 지 1년이 지나면 401. 서명을 바꾼 쿠키는 401.
   - 시험: 앱의 `/api` 경로 가운데 4-4절의 로그인 없는 목록(`/api/health`, `/api/auth/code`, `/api/auth/verify`, `/api/auth/logout`, `/api/signup`, `/api/alumni-files/*`) 밖은 모두 이 의존성을 쓴다. 경로가 늘어도 같은 시험이 지킨다.
@@ -221,11 +223,11 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `GET /api/me`가 6-5절 모양(재학생·졸업생)을 돌려준다. `student`·`alumni`는 신분에 맞는 하나만 객체다. 동의하지 않았거나 빈 칸은 `null`(`langs`는 `{}`, 목록은 `[]`)이고, `career`는 비었거나 동의하지 않았으면 `null`이다. 졸업생의 `notify_deadline`은 `null`.
   - `student.grade` = min(4, 이수 학기 ÷ 2의 몫 + 1). 0·1학기 1학년, 2·3학기 2학년, 4·5학기 3학년, 6학기 이상 4학년(4-6절, 10절).
   - `consents`는 `kind`마다 `consents`의 마지막 줄이다(재학생 `{opt_info}`, 졸업생 `{opt_career, alumni_share}`).
-  - `features`는 2026-11-06 0시(한국 시간)부터 `photo`·`delete_reviews` 둘 다 참이다.
+  - `features`는 2026-11-06 0시(한국 시간)부터 `photo`·`delete_reviews` 둘 다 참이다. 날짜는 `since(NOV6)`으로만 가른다(base 5-2절). `today()`·`since(날짜)`·`NOV6`은 이 작업이 `core/clock.py`에 더하고 S17·S36도 쓴다.
   - 처리 전에 지난 인증 기록을 지운다(S7).
   - `account.profile.public_profile(user_ids)`: 다른 사람에게 보이는 값만 준다(`id`, `name`, `role`, `department`, `adm_year`. `photo_url`과 `career_line`은 2026-11-06부터 값을 넣고, `career_line`에는 연차·이전 경력을 넣지 않는다)(8절). community가 쓴다. 시험(10절 '보이는 범위'): 성적·소득분위·장학금·관심 정보가 없다.
   - `GET /api/departments`: 6-11절 모양. 목록은 `core/departments.py` 한 곳이고 처음 값은 시안 목록(시안 konnect_ui.html:1302-1319)이다. programs(S18)·collect도 같은 목록을 쓴다.
-- 파일: `konnect/account/profile.py`, `konnect/api/routers/me.py`, `konnect/core/departments.py`, `tests/test_api_me.py`, `docs/repo-structure.md`(`routers/` 목록, `core/departments.py`)
+- 파일: `konnect/account/profile.py`, `konnect/api/routers/me.py`, `konnect/core/departments.py`, `konnect/core/clock.py`, `tests/test_api_me.py`, `docs/repo-structure.md`(`routers/` 목록, `core/departments.py`)
 - 보안: 개인정보(응답에 다른 사람의 값이나 동의하지 않은 칸이 섞이지 않게)
 - 먼저 끝나야 할 것: S7, S9
 - `core/departments.py`는 이 작업과 S18 가운데 먼저 하는 쪽이 만든다.
@@ -317,8 +319,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 계정을 지우는 함수 `account/delete.py`의 `delete_user(conn, user_id, reason, delete_reviews)` 하나를 탈퇴, 처음부터, 운영 일(S30, S32)이 같이 쓴다(4-8절).
 
 - 완료 기준(시험):
-  - `delete_user`: 한 거래 안에서 다른 모듈의 `forget_user`를 부르고, `consents`·세션·`users` 줄을 지운다(4-8절 3·4단계). 부를 `forget_user` 목록은 한 곳에 두고 각 모듈 작업이 자기 함수를 더한다(programs는 S22). 인자는 모듈마다 다르다(account 8절: programs `(conn, user_id)`, community `(conn, user_id, delete_reviews, hold_id)`). 해지 판정(1단계)은 S31, 파기 요청 목록(2단계)은 S33, 사진 파일은 S36이 더한다.
-  - `POST /api/auth/logout`: 세션이 없어도 204. 세션 줄과 쿠키를 지운다. `push_endpoint`는 받기만 하고, 구독 지우기는 notify 작업이 붙인다.
+  - `delete_user`: 한 거래 안에서 다른 모듈의 `forget_user`를 `users` 줄을 지우기 전에 부르고(community는 숨긴 메시지 보관에 이메일을 쓴다), `consents`·세션·`users` 줄을 지운다(4-8절 3·4단계). 부를 `forget_user` 목록은 한 곳에 두고 각 모듈 작업이 자기 함수를 더한다(programs는 S22). 인자는 모듈마다 다르다(account 8절: programs `(conn, user_id)`, community `(conn, user_id, delete_reviews, hold_id)`). 해지 판정(1단계)은 S31, 파기 요청 목록(2단계)은 S33, 사진 파일은 S36이 더한다.
+  - `POST /api/auth/logout`: 세션이 없어도 204. 세션 줄과 로그인 쿠키 `konnect_session`만 지우고 가입 중 쿠키 `konnect_signup`은 둔다(6-9절: 가입 중에 `/join`을 새로고침하면 notify가 로그아웃을 부를 수 있다). 시험: 가입 중 쿠키를 가진 채 로그아웃해도 `GET /api/signup`이 200이다. `push_endpoint`는 받기만 하고, 구독 지우기는 notify 작업이 붙인다.
   - `POST /api/me/withdraw {"delete_reviews"}` → 204, 쿠키를 지운다. 2026-11-06 전에 `true`면 403 `not_yet`.
   - `POST /api/me/restart` → 온보딩 전에만 `delete_user(reason='처음부터', delete_reviews=False)`로 지우고 세션 쿠키를 지운 뒤 204. 마쳤으면 409 `already_onboarded`이고 지우지 않는다.
   - 시험(10절): 온보딩 전 계정에 `restart`를 보내면 `users` 줄과 세션이 지워지고 같은 이메일로 처음부터 다시 가입된다. 온보딩을 마친 계정이면 409이고 지워지지 않는다. 탈퇴하면 `users`·`consents`·세션이 지워지고 각 모듈의 `forget_user`가 불린다(가짜 모듈로 시험). 탈퇴한 이메일은 바로 다시 가입된다(4-8절).
@@ -357,7 +359,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 - 완료 기준(시험, 10절):
   - 미충족이 하나라도 있으면 `no`, 아니고 정보 없음이 있으면 `need_info`, 아니고 확인 필요가 있으면 `check`, 모두 충족이면 `ok`(PLAN-302).
   - 빈 조건 목록: `conds`가 `[]`이거나 `facts`가 없으면 확인 필요 조건 '지원 자격 확인 필요'를 더해 `check`다(DIFF-253). `[none]`이고 국적 `"any"`면 `ok`.
-  - 원문 확인 필요(`needs_original`): 정보 위치가 '이미지만'·'첨부만'이고 처리 상태가 '받음'이면서 뽑은 글자가 있는 파일이 하나도 없으면 참이고, 확인 필요 조건 '원문 확인 필요'를 더한다(`unresolved`가 있어도 더한다). 받은 파일에 뽑은 글자가 있으면 거짓. 정보 위치가 '링크만'·'원문 확인 필요'면 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
+  - 원문 확인 필요(`needs_original`): 정보 위치(`notices.info_location`)가 '이미지만'·'첨부만'이고 `status`가 '받음'이면서 `has_text`가 참인 파일이 하나도 없으면 참이고, 확인 필요 조건 '원문 확인 필요'를 더한다(`unresolved`가 있어도 더한다). 받은 파일에 `has_text`가 참이면 거짓. 정보 위치가 '링크만'·'원문 확인 필요'면 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
   - 동의 규칙(DIFF-259): `consents.opt_info`가 거짓이면 그 칸들을 값과 관계없이 빈 값으로 본다. 그 칸을 실제로 쓰는 조건(`gpa`의 `scope: cumulative`, `credits`, `lang`, `topik`, `income`)이 하나라도 있으면 다른 조건이 미충족이어도 `need_info`이고 이유 줄이 없다. `history`나 `gpa`(`scope: last`)만 있는 프로그램은 이 규칙에 들지 않아 동의와 관계없이 `check`다. 동의했지만 칸이 빈 사람은 다른 조건이 미충족이면 `no`다.
   - 유학생의 `lang`·학점 3.0 이상 조건과 내국인의 `topik` 조건은 내 칸을 쓰지 않고 늘 확인 필요이므로, 동의 규칙의 '그 칸을 실제로 쓰는 조건'에 넣지 않는다(AI가 정함: 4-3절의 판정 순서와 4-7절 건수의 기준이 같게).
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
@@ -411,7 +413,8 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 마감 모름(DIFF-260): 고정공지면 고정이 풀릴 때까지, 아니면 게시일(없으면 `fetched_at`)부터 60일 안에만 있다.
   - 한국어·문화는 유학생 재학생에게만 있다(PLAN-407, DIFF-291).
   - 대표가 아닌 공지의 식별자로 물으면 그 공지의 `rep_id`로 대표를 찾는다. 사용자 기록이 가리키는 공지도 같다. 같은 사람의 기록이 한 대표로 겹치면 하나로 센다(4-1절).
-  - `apply_start`는 날짜만, `apply_end`는 `"2026-10-30"`이나 `"2026-10-30T18:00"`으로 바꾼다(6-1절).
+  - `apply_end`는 저장된 글자(`"2026-10-30"`, `"2026-10-30T18:00"`) 그대로, `apply_start`는 앞의 날짜만 보낸다(6-1절, collect 8-2절).
+  - `notice_facts` 줄이 없는 공지(AI 추출 실패·아직 없음, 명단 글)도 프로그램이다. 모집 시작·마감과 `facts`의 칸은 빈 값이고 조건 목록은 빈 것으로 본다(5절). 시험: 그런 공지가 마감 모름으로 목록에 있다.
   - 조회 수·담은 인원은 `program_views`·`saved_programs`를 그때그때 센다(7절).
 - 파일: `konnect/programs/query.py`, `tests/test_programs_query.py`
 - 먼저 끝나야 할 것: S4, S22
@@ -490,7 +493,7 @@ S30·S31·S33은 10/23, S32·S34 ①은 이사를 마치기 전(늦어도 11/5),
 Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 SQL 편집기에서 `ops_queue`에 한 줄을 넣고, 서비스가 운영 명령과 같은 함수로 처리한다. DB에 직접 접속하는 운영 명령은 쓰지 않는다(5-1절).
 
 - 완료 기준(시험, 10절):
-  - `GET /api/me`와 `/api/auth/*` 요청 때 `ops_queue` 줄을 처리하고 그 줄을 지운다. 실패하면 줄을 남기고 `error`를 적고 팀 Gmail로 알린다(S8 ①의 알림 함수).
+  - `GET /api/me`와 `/api/auth/*` 요청 때 `ops_queue` 줄을 처리하고 그 줄을 지운다. 실패하면 줄을 남기고 `error`를 적고 팀 Gmail로 알린다(S8 ①의 `send_team`, account 8절).
   - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게. 운영에서는 연결이 달라 요청 거래의 잠금을 기다리며 멈출 수 있는데, 연결 하나로 도는 시험은 이것을 잡지 못한다. S1). `ops_queue.email`은 사람이 SQL 편집기로 넣으므로 처리 전에 `normalize_email`로 다시 정리한다(S6 보안 리뷰).
   - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
   - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업이 이 시험에 더한다.
@@ -564,6 +567,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 7일 지난 파일은 내려받기 요청 때와 `destruction-list` 때 지운다.
   - 첫 `alumni-export` 전에 밀린 학과 고치기 요청(S32)을 모두 처리한다. 학과가 잘못 적힌 졸업생의 정보가 다른 학과로 나가지 않게 하려는 것이다(4-10절 '받는 곳은 그 졸업생의 학과 하나', DEC-173). 이 순서를 `README.md`의 운영 순서에 적는다.
   - `.env.example`에 `ALUMNI_FILE_DIR`, `SEVEN_ZIP`.
+  - 링크의 앞부분은 `APP_URL`로 만든다(base 8절). account 5-1절 표의 `alumni-export` '필요한 값'에는 `APP_URL`이 없으므로, 운영 파일에 더할지 이 작업에서 정한다.
 - 파일: `konnect/account/ops.py`, `konnect/api/routers/`(내려받기), `tests/test_account_alumni_files.py`, `.env.example`
 - 보안: 개인정보, 로그인 없는 경로
 - 먼저 끝나야 할 것: S33, S34
@@ -589,14 +593,15 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, 백업, 접속 기록, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다 | base 명세가 머지된 뒤 이 파일에 이어 붙인다 |
-| community·notify의 `forget_user`, programs의 `brief`·`visible_ids`·`verdicts`(programs 8절), 추천인 저장(S15), 로그아웃 때 구독 끊기(S17), '내 리뷰도 모두 지우기'(`delete_reviews`, 2026-11-06) | community·notify 명세를 다시 쓴 뒤. 그 작업이 account·programs와 S15·S17·S30에 붙인다 |
+| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다 | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
+| community·notify의 테이블(개발 DB 10/23, Supabase 10/25, base 6-4절)과 API, `forget_user`, programs의 `brief`·`visible_ids`·`verdicts`·`saved_plans`(programs 8절), community의 `release_hold`·`purge_expired`를 부르기(S32 `objection-result`, S34 ② `destruction-list`, account 5-1절), 추천인 저장(S15), 로그아웃 때 구독 끊기(S17), '내 리뷰도 모두 지우기'(`delete_reviews`, 2026-11-06) | community·notify 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙이고, 그 작업이 account·programs와 S15·S17·S30·S32·S34에 붙인다 |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳) | 2027년 2월 졸업 전(account 3-16절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |
 
 ## 위험
 
 - 10/23까지 5일에 바닥과 account 줄, 판정 함수, 테이블, 운영 일·해지·파기 요청 목록이 몰려 있다(PR 25개 남짓). 같은 날까지 채점(P7)과 적재(P9)도 해야 한다. 한 줄로는 어렵다. DB 없이 짤 수 있는 S6, S8 ①, S13, S18~S21은 지금 다른 작업 폴더에서 나란히 한다. 그래도 늦으면 시험 발송에 꼭 필요한 S1~S3, S5~S9, S11을 먼저 마치고 나머지를 10/24 QA 전까지로 미루는 안이 있다. account 2절의 10/23 완료 기준을 바꾸는 일이므로 그때 사용자가 정한다. 미루면 front F42 ①도 하루 밀린다.
+- community·notify 테이블도 개발 DB에 10/23, Supabase에 10/25까지 만든다(base 6-4절). 이 파일에 아직 그 작업이 없어 10/23 분량이 더 늘 수 있다('이 목록에 넣지 않은 것').
 - `collect-process.md` P6~P9와 같은 사람이 한다. S4(공지 테이블, 10/22)가 늦으면 P9 적재와 S23부터가 함께 밀리고, 10/24 QA에 보일 공지가 없다.
 - Vercel의 Python 3.14·`uv.lock` 지원과 FastAPI 입구 모양은 올려 보기 전에는 모른다(S3). 10/21에 막히면 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`의 버린 안을 다시 본다.
 - S31·S32가 머지되기 전에는 해지를 알릴 수 없고 경고만 할 수 있다(S31 머리말). S32는 이사를 마치기 전까지라, 파일럿 첫 주에 해지할 일이 생기면 기다려야 한다.
