@@ -39,3 +39,19 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
   .bar-top{height:72px}
   .tabwrap{padding-bottom:20px}
 }
+
+/* 사이드 메뉴(shell 3-1절, 시안 konnect_ui.html:84, 870-878, 1239-1242). Frame이 폭 1024px 이상에서만 그린다.
+   창 전체가 스크롤하므로 왼쪽에 붙여 두고, 내용 열은 그 오른쪽 자리의 가운데다 */
+body:has(.side){padding-left:240px}
+.side{position:fixed;top:0;bottom:0;left:0;width:240px;display:flex;flex-direction:column;gap:28px;padding:24px 16px;background:var(--surface);border-right:1px solid var(--line)}
+.side .wordmark{padding:0 8px}
+.side .wm-light{height:30px}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;font-size:16px;font-weight:500;color:var(--sub)}
+.nav-item svg{width:22px;height:22px;color:var(--text)}
+.nav-item:hover{background:var(--fill)}
+.nav-item[aria-current]{background:var(--fill);color:var(--text);font-weight:700}
+
+/* 새 화면이 0.2초 동안 6px 아래에서 또렷해진다(shell 4-3절 끝, base 7-10절, 시안 konnect_ui.html:72-73) */
+.enter{animation:enter .2s ease-out}
+@keyframes enter{from{opacity:.5;transform:translateY(6px)}to{opacity:1;transform:none}}
