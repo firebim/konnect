@@ -55,7 +55,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 ## 바닥
 
-### [ ] S1. FastAPI 뼈대와 DB 연결 (base 5-2절, 6-1·6-2절)
+### [x] S1. FastAPI 뼈대와 DB 연결 (base 5-2절, 6-1·6-2절)
 
 `backend/konnect/api/main.py`에 FastAPI 앱을 만들고 DB 연결과 `/api/health`를 둔다(STR-031의 빈 뼈대). 모든 API 경로는 `/api`로 시작한다.
 
@@ -79,7 +79,6 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `tests/test_api_common.py`(다른 출처 막기·`no-store`, base 10절), `.env.example`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
 - 보안: 비밀값(`DATABASE_URL`), 다른 출처 요청 막기, 캐시 막기
 - 먼저 끝나야 할 것: 없음
-- 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
 
 ### [x] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
 
@@ -607,7 +606,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
   - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
   - `.env.example`에 `PHOTO_DIR`.
-  - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다).
+  - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
 - 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17
