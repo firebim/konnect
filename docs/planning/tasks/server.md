@@ -449,7 +449,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 
 - 완료 기준(시험, 10절):
   - `GET /api/programs/gain`: S21의 건수를 4-2절로 거른 프로그램(마감이 지난 것을 빼고, 한국어·문화는 유학생에게만)으로 센다.
-  - `GET /api/me/plans`: 담은 프로그램 전부(마감이 지난 것 포함)와 그 준비할 일. 시작일이 없으면 `bar_start`가 마감 3일 전, 마감을 모르면 `bar_start`·`bar_end`가 `null`. 할 일 날짜가 마감일과 같으면 `is_deadline`.
+  - `GET /api/me/plans`: 담은 프로그램 전부(마감이 지난 것 포함)와 그 준비할 일. 시작일이 없으면 `bar_start`가 마감 3일 전, 마감을 모르면 `bar_start`·`bar_end`가 `null`. 둘 다 날짜만이고 마감에 시각이 있어도 `bar_end`는 날짜만 보낸다(programs 6-8절). 할 일 날짜가 마감일과 같으면 `is_deadline`.
   - `/api/programs/gain`을 `{id}`보다 먼저 등록해 `{id}`로 잡히지 않는다.
   - 졸업생 403 `students_only`.
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
