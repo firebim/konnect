@@ -218,7 +218,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - ② 공식 문서로 확인한 것: Gmail은 LIST 응답마다 특수 용도 표시를 붙인다(Gmail IMAP 확장), 다른 폴더에서 지운 메일의 기본 동작은 보관이다(Gmail API ImapSettings `expungeBehavior`). 문서에 없어 10/23 시험 발송(DEC-992)에서 볼 것: `MOVE`·`UIDPLUS` 지원, 휴지통에서 지우면 영구 삭제인지, `SEARCH SUBJECT "Konnect"`가 '[Konnect]'에 맞는지. 셋 중 하나라도 어긋나면 실패 알림이 오거나 1일 뒤 '0통' 기록이 남는다.
 - S32 학과 고치기의 파기 요청 메일과 S34는 받는 주소가 `TEAM_GMAIL`이 아니다. 받는 주소를 받는 공개 보내기 함수는 그 작업에서 더한다(지금은 `send_code`·`send_team`만).
 
-### [ ] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
+### [x] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
 
 가입 중 상태는 DB가 아니라 서명한 쿠키이고, 로그인 연장은 쿠키로만 한다. 로그인 상태 함수를 둘 파일은 9절 목록에 없어 이 작업이 정한다.
 
@@ -234,6 +234,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S1, S5
 - S6에서 넘김: 쿠키 Secure와 개발 PC 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 꺼짐, 비면 켜짐(S6·S8과 같게. `COOKIE_SECURE` 줄은 S6이 `.env.example`에 넣었다). 쿠키 서명 입력 앞에 용도 이름(예: `signup:`, `session:`)을 붙인다(S6 보안 리뷰).
 - S5 리뷰에서 넘어온 것: 최대 만료가 지난 `sessions` 줄을 지우는 곳이 명세에 없다. 두면 쓰지 않는 기기의 줄이 탈퇴할 때까지 남아 `max_expires_at` − 1년으로 로그인 날짜를 알 수 있다(4-4절, DEC-257, 처리방침 '지울 때가 정해진 정보는 그때 바로 지운다'). S7의 지우기와 같은 때(`/api/auth/*`, `GET /api/me`) `max_expires_at`이 지난 줄을 지운다(AI가 정함, 명세에도 넘긴다).
+- AI가 정함(10/19 개발자 확인, 뒤 작업이 따른다): 로그인 상태 파일은 `account/session.py`이고 서명 함수(`write_cookie`·`read_cookie`·`drop_cookie`)도 여기 있어 `signup.py`가 쓴다. 쿠키 값은 `base64url(JSON).hex(HMAC-SHA256(AUTH_SECRET, "쿠키 이름:" + 앞 글자))`이고 `exp`는 Unix 초다(용도 이름은 쿠키 이름). 가입 중 쿠키의 Path도 `APP_URL`의 경로다(4-3절에 없다). 토큰은 `secrets.token_urlsafe(32)`, 1년은 365일이다. 의존성 `LoggedIn`은 사람 번호(int)를 주고, 경로가 `Response`를 직접 돌려주면 다시 보낸 쿠키가 실리지 않는다. 지난 세션 지우기는 `drop_expired_sessions(conn)`이고 S10·S11이 부른다. S11은 처음 이메일이면 `start_signup`, 가입한 이메일이면 `login`을 부르고 받기에서 `drop_cookie(response, SIGNUP)`로 가입 중 쿠키를 지운다. S12의 `PUT`은 `write_cookie(response, SIGNUP, data | {"role": role})`로 `exp`를 그대로 둔다.
+- S9 리뷰에서 넘어온 것: `login()`은 경로의 맨 끝에 부른다(뒤에 4xx를 내면 쓰이지 않는 `sessions` 줄이 1년 남는다, S11·S12). 로그인이 필요한 경로가 4xx·422를 내거나 `Response`를 직접 돌려주면 늘린 쿠키가 빠진다(4-4절 문구에는 이 예외가 없어 명세에 넘긴다). 10/28 뒤 옆 하위 도메인이 `konnect_signup`도 심을 수 있다(공격자 계정으로 가입·온보딩하게 됨). base 11절·account 11절은 `konnect_session`만 적어 명세에 넘기고, `__Host-` 접두사를 정할 때 두 쿠키에 함께 적용한다.
 
 ### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
 
@@ -355,6 +357,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증, 개인정보 지우기
 - 먼저 끝나야 할 것: S10, S12
 - S22에서 넘김: `programs.query.forget_user`는 S22에서 생겼다. S17이 `forget_user` 목록에 넣고, 담기·조회·체크 줄이 있는 계정이 진짜 programs 모듈로 탈퇴되는지 시험한다. 가짜 모듈 시험만으로는 빠뜨려도 잡히지 않는데, 빠지면 외래 키 때문에 상세를 한 번이라도 연 사람의 탈퇴가 모두 500이다. `delete_user`는 첫 문장에서 `users` 줄을 `SELECT … FOR UPDATE`로 잠근다. 잠그지 않으면 `forget_user`와 `users` 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이 줄을 넣어 탈퇴가 외래 키 오류로 되돌려지고, 운영 일(ops_queue)은 `error`가 남아 다시 처리되지 않는다(S22 리뷰).
+- S9 리뷰에서 넘어온 것: `withdraw`·`restart`는 `LoggedIn`(늘린 `konnect_session`)과 `drop_cookie`(지우기)가 한 응답에 Set-Cookie를 두 줄 낸다. 브라우저는 순서대로 처리해 지워지지만 RFC 6265 4.1.1은 권하지 않는다. 한 줄만 나가게 할지 정한다.
 
 ### 시험 발송 (10/23, 개발 담당)
 
@@ -439,7 +442,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 먼저 끝나야 할 것: S4, S5
 - 남은 것: 10/24 QA 전에(늦어도 DB에 직접 접속하지 않게 되는 10/26 0시 전에) Supabase에 '개발자 확인' 줄대로 적용한다(S3·S5 뒤, 담기·상세 API가 이 테이블을 쓴다). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/programs-tables`에서 했다.
 
-### [ ] S23. 보이는 프로그램 읽기 (4-1, 4-2, 5절)
+### [x] S23. 보이는 프로그램 읽기 (4-1, 4-2, 5절)
 
 `programs/query.py`. 공지 테이블(S4)에서 프로그램을 읽고 거른다. 목록·상세·plans·pick이 같이 쓴다.
 
@@ -456,6 +459,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 먼저 끝나야 할 것: S4, S22
 - '오늘'로 거르는 마감·게시일 60일은 S7의 시간대 메모를 따른다(S1 2차 리뷰).
 - S22에서 넘김: `program_views`·`saved_programs`에는 `program_id` 색인이 없다(기본 키 맨 앞이 `user_id`). 조회 수·담은 인원 세기가 느리면 여기서 더한다(S4의 `rep_id`와 같다).
+- AI가 정함(뒤 작업이 따른다): 함수는 `read(conn, intl, ids=None, open_only=False)`이다. `intl`은 유학생 재학생이면 참이고, `ids`를 주면 그 공지들의 지금 대표만 준다. 마감이 지난 것도 빼지 않고 `closed`를 달아 준다(상세·plans·pick이 지난 것을 본다). `open_only`면 지난 것을 SQL에서 먼저 거르고 뺀다(1년치 공지의 `facts`를 다 읽지 않게, S23 리뷰). 조회 수·담은 인원은 `rep_id`로 묶어 한 번 센 표를 붙인다(줄마다 세면 공지 수의 제곱으로 는다, S23 리뷰). 줄에는 6-2절의 공지 칸(`saved`·`notify`·`verdict`·`reason` 빼고)과 `url`, `series_key`, `info_location`, `facts`(줄이 없으면 `None`), `is_pinned`, `fetched_at`이 있다. 마감 모름의 60일은 게시일 + 60일을 시각 없는 마감일처럼 본다(10/1 게시면 11/30까지). 색인은 더하지 않았다.
 
 ### [ ] S24. 홈 목록 API (6-2)
 
@@ -466,6 +470,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 졸업생은 403 `students_only`(6-1절).
 - 파일: `konnect/api/routers/programs.py`(`/api/me/plans`도 여기), `tests/test_api_programs.py`, `docs/repo-structure.md`(`routers/`의 `notices.py`를 `programs.py`로, 9절)
 - 먼저 끝나야 할 것: S10, S20, S23
+- S23에서 넘김: 목록은 `read(…, open_only=True)`와 내가 담은 것의 `read(…, ids=…)`를 합치고, 마감 전에 담은 것은 두 쪽에 다 있으므로 `id`로 겹친 줄을 뺀다. 원문 확인 필요(`notice_files`, `judge.needs_original`)와 내가 담았는지·`notify`는 `read`에 없다. 담은 것도 `program_id`를 `rep_id`로 이어 지금의 대표로 맞춘다(4-1절).
 
 ### [ ] S25. 상세 API와 조회 기록 (6-3, 4-8)
 
@@ -479,6 +484,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 보안: 개인정보(조회 기록, programs 4-9절)
 - 먼저 끝나야 할 것: S21, S24
 - 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
+- S23에서 넘김: `read(conn, intl, [id])`가 비면 404다. `{id}`가 bigint 범위(−2⁶³ ~ 2⁶³−1) 밖이면 422로 낸다. 그대로 넘기면 DB가 `bigint out of range`로 500을 낸다(S23 리뷰. S26·S27의 `{id}`도 같다). 조회 기록은 주소의 식별자가 아니라 `read`가 준 대표 `id`로 남긴다. `views`는 `read`가 부를 때 세므로, 기록을 남긴 뒤 다시 세야(또는 새로 남겼으면 1을 더해야) 응답이 이번 조회를 센다.
 - S22에서 넘김: 첫 조회 기록은 `INSERT … ON CONFLICT DO NOTHING`으로 남긴다. 같은 사람이 상세를 거의 동시에 두 번 열면 기본 키 충돌로 500이 난다(S22 리뷰).
 
 ### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)

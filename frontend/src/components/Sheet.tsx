@@ -101,13 +101,15 @@ export type SheetProps = {
   title: string
   variant?: 'blur' | 'pop'
   locked?: boolean
+  // 창 안 안내 글의 id. 창을 열 때 제목 다음에 읽힌다.
+  describedBy?: string
   onClose?: (reason: CloseReason) => void
   children?: ReactNode
 }
 
 const CLASS = { default: 'sheet', blur: 'sheet-blur', pop: 'sheet-pop' }
 
-export function Sheet({ name, title, variant, locked, onClose, children }: SheetProps) {
+export function Sheet({ name, title, variant, locked, describedBy, onClose, children }: SheetProps) {
   const location = useLocation()
   const sheets = readSheets(location.state)
   const depth = sheets.findLastIndex((s) => s.name === name)
@@ -192,6 +194,7 @@ export function Sheet({ name, title, variant, locked, onClose, children }: Sheet
         ref={dialog}
         role="dialog"
         aria-label={title}
+        aria-describedby={describedBy}
         tabIndex={-1}
         className={CLASS[variant ?? 'default']}
       >
