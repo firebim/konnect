@@ -16,3 +16,5 @@ metadata = MetaData(
         "ck": "ck_%(table_name)s_%(constraint_name)s",
     }
 )
+
+from konnect.core.tables import notices  # noqa: E402, F401
