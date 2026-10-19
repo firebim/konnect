@@ -37,7 +37,7 @@ export function Chips<T extends string | number>({
 
 // 글자 칸·고르기의 값 검사. 손대기 전에는 안내를 보이지 않는다(온보딩은 빈 칸으로 열린다). 손댄 뒤에는 적는 대로 다시 본다.
 // hint는 칸 아래 작은 글씨의 id다. 빨간 안내와 함께 칸의 설명으로 잇는다.
-// shown이면 처음부터 안내를 보인다(어학 종류 칩을 눌러 막 생긴 빈 점수 칸).
+// shown이면 처음부터 안내를 보인다(어학 종류 칩을 눌러 막 생긴 빈 점수 칸, 경력의 '기타'를 골라 막 생긴 글자 칸).
 export function useCheck(
   value: string,
   onChange: (v: string) => void,
