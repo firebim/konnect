@@ -13,11 +13,17 @@ type SheetEntry = { name: string; args?: Json }
 type SheetState = { sheets: SheetEntry[]; load: string }
 
 // 앱이 뜰 때마다 새로 만드는 값. 새로고침 전에 연 창의 기록은 이 값이 달라 창 없이 같은 화면으로 연다(DIFF-305, DIFF-361).
-const LOAD = Math.random().toString(36).slice(2)
+// 기록 상태에 창 말고 다른 값(로그인 단계)을 적는 곳도 이 값을 함께 적는다.
+export const LOAD = Math.random().toString(36).slice(2)
+
+// 이 앱이 뜬 뒤에 적은 기록 상태. 새로고침 전에 적은 것은 버린다.
+export function pageState(state: unknown): Record<string, unknown> {
+  return (state as { load?: unknown } | null)?.load === LOAD ? (state as Record<string, unknown>) : {}
+}
 
 function readSheets(state: unknown): SheetEntry[] {
-  const s = state as Partial<SheetState> | null
-  return s?.load === LOAD && Array.isArray(s.sheets) ? s.sheets : []
+  const { sheets } = pageState(state)
+  return Array.isArray(sheets) ? sheets : []
 }
 
 // 닫히는 중인 창과 그 이유. 이유 없이 닫히면 휴대폰·브라우저 뒤로('back')다.
@@ -55,10 +61,11 @@ export function useSheet<A extends Json = Json>(name: string) {
       latest.current = null
     }
   })
+  // 기록 상태의 다른 값(로그인 단계)은 남긴다.
   const write = (at: Location, next: SheetEntry[], replace = false) =>
     navigate(at, {
       replace,
-      state: { sheets: next, load: LOAD } satisfies SheetState,
+      state: { ...pageState(at.state), sheets: next, load: LOAD } satisfies SheetState,
       preventScrollReset: true,
     })
 

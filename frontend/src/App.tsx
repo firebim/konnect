@@ -17,9 +17,10 @@ import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import type { Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
+import { LOAD, pageState } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
-import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
+import { fetchMe, fromJoin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
@@ -95,20 +96,59 @@ const blank = (name: string) => (
 )
 
 // /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계이고,
-// 로그인의 뒤로는 시작 버튼이 보이는 스플래시다.
+// 로그인의 뒤로는 시작 버튼이 보이는 스플래시다. 단계는 그 /login 기록의 상태에 적어 약관 동의에서 휴대폰 뒤로·앞으로
+// 와도 그 단계다(front.md F25 리뷰). 새로고침 전에 적은 단계는 버리고 시작 버튼이다(DIFF-223).
 function LoginSteps() {
-  const [step, setStep] = useState(useLoaderData<typeof loginLoader>())
+  const location = useLocation()
+  const navigate = useNavigate()
+  const saved = pageState(location.state).step as LoginStep | undefined
+  // joinLoader가 보낸 단계는 이 기록에 적힐 때까지 fromJoin에서 읽는다.
+  const step = fromJoin.step ?? saved ?? 'splash'
+  // 로그인 단계에 있다가 joinLoader가 보내 왔으면(가입 중 상태가 지남) 로그인을 처음 상태로 다시 그린다.
+  const firstKey = useRef(location.key)
+  const [fresh, setFresh] = useState(0)
+  useEffect(() => {
+    if (!fromJoin.step) return
+    if (saved === fromJoin.step) {
+      fromJoin.step = null
+      return
+    }
+    if (location.key !== firstKey.current) setFresh((n) => n + 1)
+    navigate(location, { replace: true, state: { step: fromJoin.step, load: LOAD } })
+  }, [location, saved, navigate])
+  // 적히기 전에 이 화면이 사라졌으면 다음 /login에 남지 않게 지운다.
+  useEffect(
+    () => () => {
+      fromJoin.step = null
+    },
+    [],
+  )
   // 로그인으로 오면(401, 로그아웃·탈퇴) 앞 사람의 홈 걸러 보기를 비운다(front.md F12 남은 것). 홈이 떠난 뒤라
   // 바뀌는 것이 보이지 않고, 로그인돼 있어 첫 탭으로 보내질 때는 이 화면을 그리지 않아 걸러 보기가 남는다.
   useEffect(() => {
     resetHomeView()
   }, [])
   // 누른 버튼이 사라지므로 초점을 화면 자리로 옮긴다. 다음 Tab이 새 단계의 첫 버튼이다.
-  const go = (next: typeof step) => {
-    setStep(next)
+  const go = (next: LoginStep) => {
+    void navigate(location, { replace: true, state: { step: next, load: LOAD } })
     document.getElementById('screen')?.focus()
   }
-  return step === 'splash' ? <Splash onStart={() => go('login')} /> : <Login onBack={() => go('splash')} />
+  // 이미 가입한 사람은 /로 바꿔 쓰고 맨 위 loader가 첫 탭이나 온보딩으로 보낸다(shell 3-2절).
+  // '다음'은 약관 동의에서 뒤로 오면 되살리라고 이 기록에 적은 뒤 /join을 새 기록으로 쌓는다(shell 4-3절, DIFF-216).
+  return step === 'splash' ? (
+    <Splash onStart={() => go('login')} />
+  ) : (
+    <Login
+      key={fresh}
+      restore={step === 'restore'}
+      onBack={() => go('splash')}
+      onLoggedIn={() => navigate('/', { replace: true })}
+      onNext={async () => {
+        await navigate(location, { replace: true, state: { step: 'restore', load: LOAD } })
+        await navigate('/join')
+      }}
+    />
+  )
 }
 
 // /join의 처음 데이터(shell 4-1절). 가입 중이면 account의 약관 동의 값이다. 온보딩이면 programs의 '지금 모르는 프로그램
@@ -176,7 +216,7 @@ export const routes: RouteObject[] = [
         Component: Home,
         ErrorBoundary: ProgramsError,
       },
-      { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginSteps },
+      { path: 'login', handle: { bare: true }, Component: LoginSteps },
       { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
       {
         path: 'programs/:id',

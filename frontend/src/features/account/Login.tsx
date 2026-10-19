@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ApiError, api } from '../../api/client.ts'
 import { toastApiError } from '../../api/errors.ts'
+import type { Signup } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
+import { formatDate } from '../../lib/date.ts'
 import '../../styles/buttons.css'
 import '../../styles/fields.css'
 import '../../styles/login.css'
@@ -50,6 +52,20 @@ const SEND_ERROR: Record<string, string> = {
 }
 
 const LOCKED = '인증번호를 5번 틀려서 10분 뒤에 다시 할 수 있어요'
+const OK = '✓ 인증되었습니다.'
+const EXPIRED = '인증 시간이 지났어요. 다시 인증해 주세요'
+
+// POST /api/auth/verify의 오류 중 칸 아래 글인 것(6-3절). terminated는 날짜를 넣는다.
+const VERIFY_ERROR: Record<string, string> = {
+  code_mismatch: '✕ 인증번호를 확인해주세요.',
+  code_expired: '인증번호가 만료됐어요. 다시 받아 주세요',
+}
+
+type Role = 'student' | 'alumni'
+const ROLES: [Role, string, string][] = [
+  ['student', '재학생', '휴학생·졸업예정자도 재학생이에요'],
+  ['alumni', '졸업생', '참여했던 활동의 리뷰를 남기고 후배 질문에 답해요'],
+]
 
 // 그림은 시안의 것이다(konnect_ui.html:1954).
 const BACK = (
@@ -59,16 +75,31 @@ const BACK = (
 )
 
 // 로그인(account 3-2절, 시안 konnect_ui.html:2500-2510, 2551-2555). /login에서 스플래시의 시작 버튼 뒤 단계다.
-// 인증과 재학생·졸업생 고르기는 F27이 더한다.
-export function Login({ onBack }: { onBack: () => void }) {
+// 이미 가입한 이메일로 인증하면 onLoggedIn, 처음 가입은 신분을 골라 '다음'을 누르면 onNext다(account 8절).
+// restore면 약관 동의에서 뒤로 온 것이라 가입 중 상태를 되살린다(DIFF-216).
+export function Login({
+  onBack,
+  onLoggedIn,
+  onNext,
+  restore = false,
+}: {
+  onBack: () => void
+  onLoggedIn?: () => void
+  onNext?: () => void
+  restore?: boolean
+}) {
   const terms = useSheet<TermsArgs>('terms')
   const [id, setId] = useState('')
   const [sentTo, setSentTo] = useState('') // 인증번호를 보낸 아이디
   const [code, setCode] = useState('')
   const [lock, setLock] = useState<{ id: string; until: string } | null>(null) // 5번 틀려 잠긴 아이디와 풀리는 시각(6-2절)
+  const [result, setResult] = useState<string | null>(null) // 인증 결과. OK면 인증됨, 그 밖은 칸 아래 오류 글
+  const [role, setRole] = useState<Role | null>(null)
   const idRef = useRef<HTMLInputElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
+  const sendRef = useRef<HTMLButtonElement>(null)
   const sending = useRef(false)
+  const busy = useRef(false) // 확인·다음을 기다리는 중
 
   // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
   // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다. 같은 메일함인지는 서버처럼 정리한 주소로 본다(4-1절).
@@ -77,6 +108,7 @@ export function Login({ onBack }: { onBack: () => void }) {
   const typed = current.error ? null : mailbox(current.id)
   const sent = sentTo !== '' && typed === mailbox(sentTo)
   const locked = lock !== null && typed === mailbox(lock.id)
+  const verified = sent && result === OK
 
   // 풀리는 시각이 되면 칸과 다시 받기를 다시 켠다.
   useEffect(() => {
@@ -84,6 +116,34 @@ export function Login({ onBack }: { onBack: () => void }) {
     const t = setTimeout(() => setLock(null), Date.parse(lock.until) - Date.now())
     return () => clearTimeout(t)
   }, [lock])
+
+  // 약관 동의에서 뒤로 오면 아이디, 인증됨, 고른 신분을 되살린다. 30분이 지났으면 처음 상태와 토스트다(DIFF-216~218).
+  useEffect(() => {
+    if (!restore) return
+    api<Signup>('GET', '/signup').then(
+      (s) => {
+        if (!idRef.current) return
+        const back = s.sent_to.replace(/@gmail\.com$/i, '')
+        setId(back)
+        setSentTo(back)
+        setResult(OK)
+        setRole(s.role)
+      },
+      (e: unknown) => {
+        if (!idRef.current) return
+        if (e instanceof ApiError && e.code === 'no_signup') toast(EXPIRED)
+        else toastApiError(e)
+      },
+    )
+  }, [restore])
+
+  // 보낸 아이디와 인증 결과, 고른 신분을 지운다. 다시 받아 인증해야 한다.
+  function unsend() {
+    setSentTo('')
+    setCode('')
+    setResult(null)
+    setRole(null)
+  }
 
   async function send() {
     if (sending.current || locked) return
@@ -113,10 +173,72 @@ export function Login({ onBack }: { onBack: () => void }) {
     flushSync(() => {
       setSentTo(checked.id)
       setCode('')
+      setResult(null)
+      setRole(null)
     })
     codeRef.current?.focus()
     toast('인증번호를 보냈어요')
   }
+
+  // 인증번호 확인(3-2절, 6-3절). 6자리를 다 넣거나 칸에서 Enter면 부른다.
+  async function verify(value: string) {
+    if (busy.current || locked || result === OK) return
+    busy.current = true
+    let res: { result: 'member' | 'new' }
+    try {
+      res = await api('POST', '/auth/verify', { body: { email_id: sentTo, code: value } })
+    } catch (e) {
+      if (!idRef.current) return
+      if (e instanceof ApiError && e.code === 'locked') {
+        // 칸이 흐려지며(disabled) 초점을 잃으므로 흐린 다시 받기로 옮긴다.
+        flushSync(() => {
+          setLock({ id: sentTo, until: (e.detail as { until: string }).until })
+          setResult(null)
+        })
+        sendRef.current?.focus()
+      } else if (e instanceof ApiError && e.code === 'terminated') {
+        setResult(`이용 계약이 해지되어 ${formatDate((e.detail as { until: string }).until)}까지 다시 가입할 수 없어요`)
+      } else if (e instanceof ApiError && Object.hasOwn(VERIFY_ERROR, e.code)) {
+        setResult(VERIFY_ERROR[e.code])
+        // 틀리면 칸의 글자를 골라 둔 채 초점을 둔다(시안 konnect_ui.html:2501).
+        if (e.code === 'code_mismatch') codeRef.current?.select()
+      } else if (e instanceof ApiError && e.code === 'signup_closed') toast(SEND_ERROR.signup_closed)
+      else toastApiError(e)
+      return
+    } finally {
+      busy.current = false
+    }
+    if (!idRef.current) return
+    if (res.result === 'member') onLoggedIn?.()
+    else setResult(OK)
+  }
+
+  // '다음'(3-2절, 6-4절). 고른 신분을 가입 중 상태에 적는다.
+  async function next() {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await api('PUT', '/signup', { body: { role } })
+    } catch (e) {
+      if (!idRef.current) return
+      if (e instanceof ApiError && e.code === 'no_signup') {
+        setId('')
+        unsend()
+        toast(EXPIRED)
+        // 누른 '다음'이 흐려져(disabled) 초점을 잃으므로 처음 칸으로 옮긴다.
+        idRef.current.focus()
+      } else if (e instanceof ApiError && e.code === 'bad_role') toast('입력한 값을 확인해 주세요')
+      else toastApiError(e)
+      return
+    } finally {
+      busy.current = false
+    }
+    if (idRef.current) onNext?.()
+  }
+
+  // 인증번호 칸 아래 글: 잠금, 인증 결과, 보냈다는 안내 순서다.
+  const codeMsg = locked ? LOCKED : (result ?? `${sentTo}@gmail.com(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요`)
+  const codeMsgClass = locked ? 'code-msg no' : result === OK ? 'code-msg ok' : result ? 'code-msg no' : 'label'
 
   // 안내는 화면 읽기 프로그램이 읽도록 늘 그려 둔 알림 칸에 쓰고 칸과 잇는다(fields/common.tsx의 useCheck와 같다).
   // 잠기면 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled로 흐린다.
@@ -154,7 +276,11 @@ export function Login({ onBack }: { onBack: () => void }) {
               placeholder="아이디"
               aria-describedby="mailIdMsg"
               value={id}
-              onChange={(e) => setId(e.target.value)}
+              onChange={(e) => {
+                setId(e.target.value)
+                // 인증된 뒤 고치면 인증을 풀고 다시 받아 인증한다. 다른 주소로 가입되지 않게 한다(DIFF-215).
+                if (result === OK) unsend()
+              }}
             />
             <span className="mail-domain">@gmail.com</span>
           </div>
@@ -162,12 +288,19 @@ export function Login({ onBack }: { onBack: () => void }) {
           <p className="code-msg no" id="mailIdMsg" role="status">
             {!sent && locked && LOCKED}
           </p>
-          <button type="submit" className={sent ? 'cta sm mail-send' : 'cta'} aria-disabled={locked}>
+          <button ref={sendRef} type="submit" className={sent ? 'cta sm mail-send' : 'cta'} aria-disabled={locked}>
             {sent ? '인증번호 다시 받기' : '인증번호 받기'}
           </button>
         </form>
         {sent && (
-          <div className="field">
+          // 인증번호 칸에서 Enter도 바로 확인한다(시안 konnect_ui.html:3429).
+          <form
+            className="field"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void verify(code)
+            }}
+          >
             <label htmlFor="mailCode">인증번호</label>
             <div className="mail-box">
               <input
@@ -181,17 +314,38 @@ export function Login({ onBack }: { onBack: () => void }) {
                 aria-describedby="mailCodeMsg"
                 value={code}
                 disabled={locked}
-                onChange={(e) => setCode(e.target.value)}
+                readOnly={result === OK}
+                onChange={(e) => {
+                  // 숫자만 남기고 6자리가 되면 바로 확인한다. 고치기 시작하면 앞 결과 글을 지운다(시안 konnect_ui.html:3410-3413).
+                  const v = e.target.value.replace(/\D/g, '')
+                  setCode(v)
+                  setResult(null)
+                  if (v.length === 6) void verify(v)
+                }}
               />
             </div>
-            <p className={locked ? 'code-msg no' : 'label'} id="mailCodeMsg" role="status">
-              {locked ? LOCKED : `${sentTo}@gmail.com(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요`}
+            <p className={codeMsgClass} id="mailCodeMsg" role="status">
+              {codeMsg}
             </p>
+          </form>
+        )}
+        {verified && (
+          <div className="role-checks" role="radiogroup" aria-label="재학생·졸업생">
+            {ROLES.map(([value, name, hint]) => (
+              <label key={value} className="role-check">
+                <input type="radio" name="role" checked={role === value} onChange={() => setRole(value)} />
+                <span className="radio" />
+                <span>
+                  <b>{name}</b>
+                  <small>{hint}</small>
+                </span>
+              </label>
+            ))}
           </div>
         )}
       </div>
       <div className="foot">
-        <button type="button" className="cta" disabled>
+        <button type="button" className="cta" disabled={!verified || !role} onClick={() => void next()}>
           다음
         </button>
         <button type="button" className="login-privacy" onClick={() => terms.show({ kind: 'privacy' })}>

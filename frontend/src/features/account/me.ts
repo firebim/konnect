@@ -19,16 +19,12 @@ export function fetchMe(request: Request): Promise<Me | null> {
   return me
 }
 
-// joinLoader가 /login으로 보낼 때는 스플래시가 아니라 로그인 단계(처음 상태)다(DIFF-218). loader가 보내는 옮기기에는
-// 기록 상태를 실을 수 없어 여기에 적고, loginLoader가 읽고 지운다.
-let toLoginStep = false
+// /login의 단계(account 3-1절·3-2절). restore는 가입 중 상태를 되살리는 로그인 단계다(DIFF-216).
+export type LoginStep = 'splash' | 'login' | 'restore'
 
-// /login(account 3-1절·3-2절). 첫 화면은 스플래시의 시작 버튼이다(DIFF-223).
-export function loginLoader(): 'splash' | 'login' {
-  const step = toLoginStep ? 'login' : 'splash'
-  toLoginStep = false
-  return step
-}
+// joinLoader가 /login으로 보낼 때는 스플래시가 아니라 로그인 단계다(DIFF-218). loader가 보내는 옮기기에는 기록 상태를
+// 실을 수 없어 여기에 적고, /login 화면(App.tsx의 LoginSteps)이 그 기록의 상태로 옮긴 뒤 지운다.
+export const fromJoin: { step: Exclude<LoginStep, 'splash'> | null } = { step: null }
 
 // /join(account 3-1절·8절, shell 4-2절 갈래 1·3). 로그인돼 있으면 온보딩이라 GET /api/signup을 부르지 않고 null이다.
 // 로그인돼 있지 않으면 가입 중인지 묻는다. 가입 중이면 약관 동의, 30분이 지났으면 토스트와 로그인 처음 상태다.
@@ -40,13 +36,13 @@ export async function joinLoader({ request }: LoaderFunctionArgs): Promise<Signu
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 401 && e.code === 'no_signup')) throw e
     toast('인증 시간이 지났어요. 다시 인증해 주세요')
-    toLoginStep = true
+    fromJoin.step = 'login'
     throw replace('/login')
   }
   // 신분을 고르기 전이면 약관 동의를 열 수 없다. 로그인 화면이 인증된 상태를 되살리므로 신분만 고르면 된다
   // (시안과-다른-것 70번).
   if (!signup.role) {
-    toLoginStep = true
+    fromJoin.step = 'restore'
     throw replace('/login')
   }
   return signup
