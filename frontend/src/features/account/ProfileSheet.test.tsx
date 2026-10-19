@@ -496,7 +496,7 @@ test('칩을 고를 때마다 저장 전 값과 달라진 칸으로 onPreview를
   expect(s.onPreview).toHaveBeenCalledTimes(4)
 })
 
-test('글자 칸은 0.3초 멈춘 뒤 한 번 부르고, 올바르지 않은 값이면 부르지 않는다', async () => {
+test('글자 칸은 0.3초 멈춘 뒤 한 번 부르고, 올바르지 않은 값이면 저장된 값({})으로 돌린다', async () => {
   const s = opener(student)
   await s.open('gpa')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -507,9 +507,13 @@ test('글자 칸은 0.3초 멈춘 뒤 한 번 부르고, 올바르지 않은 값
   expect(s.onPreview).not.toHaveBeenCalled()
   act(() => vi.advanceTimersByTime(1))
   expect(s.onPreview).toHaveBeenCalledExactlyOnceWith({ gpa: 3.85 })
+  // 틀린 값은 물을 수 없어, 앞서 넘긴 값의 판정이 남지 않게 저장된 값으로 돌린다
   fireEvent.change(input, { target: { value: '4.6' } })
-  act(() => vi.advanceTimersByTime(300))
+  act(() => vi.advanceTimersByTime(299))
   expect(s.onPreview).toHaveBeenCalledOnce()
+  act(() => vi.advanceTimersByTime(1))
+  expect(s.onPreview).toHaveBeenCalledTimes(2)
+  expect(s.onPreview).toHaveBeenLastCalledWith({})
 })
 
 test.each<[string, Record<string, Answer>, string]>([

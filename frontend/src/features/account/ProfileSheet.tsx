@@ -318,7 +318,8 @@ function changes(keys: (keyof Draft)[], start: Draft, draft: Draft): Patch {
 
 // onSaved는 저장에 성공하면 보낸 칸과 함께, [선택] 동의가 저장되면 빈 칸으로 부른다. 연 쪽은 내 정보를 다시 받고, 신분(is_intl)이
 // 있으면 홈 걸러 보기를 비운다(programs 3-3절. account는 programs를 부르지 않는다, 모듈 지도).
-// onPreview는 고를 때마다 열 때 값과 달라진 칸으로 부른다(상세의 판정·홈의 추천, 8절). 저장하지 않고 닫히면 빈 칸으로 부른다.
+// onPreview는 고를 때마다 열 때 값과 달라진 칸으로 부른다(상세의 판정·홈의 추천, 8절). 올바르지 않은 값이거나 저장하지 않고
+// 닫히면 빈 칸으로 부른다.
 export function ProfileSheet({
   me,
   onSaved,
@@ -350,10 +351,11 @@ export function ProfileSheet({
     if (!edit || !item) return
     const draft = { ...edit.draft, ...p }
     setEdit({ ...edit, draft })
-    // 글자 칸은 0.3초 멈춘 뒤 부르고, 올바르지 않은 값은 넘기지 않는다(DEC-513).
+    // 글자 칸은 0.3초 멈춘 뒤 부른다(DEC-513). 올바르지 않은 값은 물을 수 없어, 앞서 넘긴 값의 판정이 남지 않게
+    // 저장된 값({})으로 돌린다.
     clearTimeout(timer.current)
-    if (!onPreview || (item.ok && !item.ok(draft))) return
-    const changed = changes(item.keys, edit.start, draft)
+    if (!onPreview) return
+    const changed = item.ok && !item.ok(draft) ? {} : changes(item.keys, edit.start, draft)
     if (item.typed) timer.current = setTimeout(() => onPreview(changed), 300)
     else onPreview(changed)
   }
