@@ -55,7 +55,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 
 ## 바닥
 
-### [ ] S1. FastAPI 뼈대와 DB 연결 (base 5-2절, 6-1·6-2절)
+### [x] S1. FastAPI 뼈대와 DB 연결 (base 5-2절, 6-1·6-2절)
 
 `backend/konnect/api/main.py`에 FastAPI 앱을 만들고 DB 연결과 `/api/health`를 둔다(STR-031의 빈 뼈대). 모든 API 경로는 `/api`로 시작한다.
 
@@ -79,7 +79,6 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/api/main.py`, `konnect/api/routers/health.py`, `konnect/core/db.py`, `tests/conftest.py`, `tests/test_api_health.py`, `tests/test_api_common.py`(다른 출처 막기·`no-store`, base 10절), `.env.example`, `README.md`, `docs/repo-structure.md`(`routers/` 목록)
 - 보안: 비밀값(`DATABASE_URL`), 다른 출처 요청 막기, 캐시 막기
 - 먼저 끝나야 할 것: 없음
-- 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
 
 ### [x] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
 
@@ -275,7 +274,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S10, S11
 
-### [ ] S13. 값 검사 (4-5, 4-6, 6-6, 6-7) (① 끝남)
+### [x] S13. 값 검사 (4-5, 4-6, 6-6, 6-7)
 
 `account/profile.py`의 `validate_patch` 하나를 `PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가 같이 쓴다(DEC-512). DB를 읽지 않고 저장된 내 정보와 보낸 칸을 넘겨받는다.
 
@@ -287,6 +286,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - ② 졸업생 칸: 입학년도 1980~작년, 졸업 연도 입학년도+1~올해, 졸업 달 2·8, 경력 값(4-6절 '경력 값': `industry`·`jobs`는 '재직 중'·'창업 또는 프리랜서'일 때만, 직무 0~2개, '기타'면 `_etc` 1~30자). 졸업생의 `department`는 403 `not_allowed`.
   - ② 동의: 경력은 `opt_career`, `years`·`prev`는 `alumni_share`에도 동의했을 때만 받는다. 아니면 403 `consent_required`(4-5절).
   - 시험(10절): 학점 4.6, 이수 학기 9, 소득분위 11, 졸업생 입학년도 올해는 422. 졸업생 `department` 변경은 403. 신분을 유학생으로 바꾸면 관심 분야의 `intl`이 빠진다. `opt_info` 없이 `gpa`는 403. `alumni_share` 없이 `career.years`는 403. 학과 목록에 없는 학과는 422.
+- ② 경력(10/19 개발자 확인, AI가 정함): `career`는 7칸을 모두 보낸다(6-6절 예, 프론트도 그렇다). 일하지 않는데(지금 상태 `null` 포함) 업종·직무·연차가 있거나 '기타'가 아닌데 `_etc`가 있으면 서버가 지우지 않고 422다(4-6절은 '때만'이고 `grad_plan` 같은 정리 규칙이 없다). 지금 상태 없이 이전 경력만 있는 것은 받는다(지금 상태 칩이 '(선택)'). 칸이 모두 빈 이전 경력은 `null`로, 지금 상태도 이전 경력도 없으면 `career`를 `null`로 돌려줘 동의 없이 받는다(6-5절 '비었으면 `null`', 6-6절 '빈 값은 받는다'). 졸업 달 `null`은 422다(처음 2, 고르기에 '선택'이 없다). 이름과 '기타' 칸은 결합 문자로 시작하면 422다(이체자 선택자 하나만 쓰면 빈 칸처럼 보인다. 결합 문자를 통째로 막으면 힌디어·태국어 이름이 막힌다).
+- 남은 것: 결합 문자를 여러 개 쌓은 이름·'기타' 칸(`a` 뒤에 U+0336 열아홉 개 등)은 글자가 줄 밖으로 넘친다. 화면이 넘침을 자를지, 이어지는 결합 문자 수에 상한을 둘지 정한다. 분류로는 보이는 글자지만 빈 칸처럼 그려지는 글자(악보의 빈 음표 머리 U+1D159 등)도 `BLANKS`에 없어 받는다(S13 ② 보안 리뷰 낮음 둘).
 - 파일: `konnect/account/profile.py`, `tests/test_account_profile.py`
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
@@ -299,7 +300,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
-- S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 `consents`는 그다음 문장에서 따로 읽어(같은 문장의 조인·하위 질의는 기다리기 전 값을 본다) 검사하고 같은 거래에서 저장한다. `validate_patch`는 DB에 쓰기 전에 부른다. 403은 `get_conn`이 확정해 그 앞의 쓰기가 남고, 422(`RequestValidationError`)는 되돌려져 둘이 달라진다(S15도 같다).
+- S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 `consents`는 그다음 문장에서 따로 읽어(같은 문장의 조인·하위 질의는 기다리기 전 값을 본다) 검사하고 같은 거래에서 저장한다. `validate_patch`는 DB에 쓰기 전에 부른다. 403은 `get_conn`이 확정해 그 앞의 쓰기가 남고, 422(`RequestValidationError`)는 되돌려져 둘이 달라진다(S15도 같다). 본문은 `dict`로 받는다(`body: dict = Body()`). `validate_patch`는 받은 칸을 하나씩 돌므로 본문이 `5`·`null`이면 500, `"abc"`면 글자마다 403 `not_allowed`가 된다(S15·S27도 같다).
 
 ### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
 
@@ -325,7 +326,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S10, S12(동의 기록 함수)
-- S13에서 넘김: 거둘 때 `users` 줄을 `SELECT … FOR UPDATE`로 잠그고 지운다. 같이 온 `PATCH /api/me`(S14)가 지운 값을 다시 쓰지 않게 하려는 것이다.
+- S13에서 넘김: 거둘 때 `users` 줄을 `SELECT … FOR UPDATE`로 잠그고 지운다. 같이 온 `PATCH /api/me`(S14)가 지운 값을 다시 쓰지 않게 하려는 것이다. `alumni_share`를 거둬 연차·이전 경력을 지운 뒤 지금 상태가 `null`이면 경력이 비므로 `career`를 `null`로 둔다(6-5절, `validate_patch`와 같다).
 
 ### [ ] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
 
@@ -395,7 +396,7 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 - 2026-10-19 사용자 정함(시안과-다른-것 74번): 어학 미충족 설명은 4-3절 미충족 모양대로 가진 요구 시험 가운데 첫 것으로 적는다(예 '내 TOEIC 650 · TOEIC 700 이상 필요'. 시안은 요구 시험 목록). 원문 문구(`text`)가 빈 조건(가리기 `text_ok`에 걸렸거나 AI가 빼먹은 것)의 칩 글자는 종류 이름('학년', '이수 학기' 등)이고 '{원문 문구} 대상' 자리는 '대상이 아니에요'다. 확인 필요 칩은 '지원 자격 확인 필요'다.
 - AI가 정함(2026-10-19): 이수 학기·학년·학적은 재학생 필수 칸이라 질문 문장 표에 없어 `asks`에 넣지 않는다.
 
-### [ ] S21. 대신 지원과 입력하면 판정되는 건수 (4-6, 4-7)
+### [x] S21. 대신 지원과 입력하면 판정되는 건수 (4-6, 4-7)
 
 DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을 넘겨받는다.
 
@@ -406,6 +407,8 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 다른 조건으로 이미 지원 불가인 프로그램과 유학생의 학점 3.0 이상은 세지 않는다(DIFF-293).
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`
 - 먼저 끝나야 할 것: S19
+- 함수는 `alt(program, verdict, judged)`와 `gain(judged)`이고 `judged`는 4-2절로 보이는 [(프로그램, 판정, 줄)]이다. 프로그램은 6-2절 줄처럼 `id`·`category`·`apply_end`·`closed`를 가진다. 두 함수가 `closed`인 줄(6-2절 목록에 섞인 담은 것)을 빼고, `alt`는 이 프로그램도 뺀다(S27은 이 프로그램만 보낸 값으로 판정한다). 마감이 같으면 `id` 순이다(S21 리뷰).
+- AI가 정함(2026-10-19): 카테고리를 못 정한 프로그램(`null`)끼리는 같은 카테고리로 보지 않는다. 시각이 없는 마감은 그날 끝으로 보아 같은 날 시각이 있는 마감보다 늦다.
 
 ### [ ] S22. programs 테이블과 지우기 (7절, 4-9)
 
@@ -482,6 +485,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: S13, S25
 - 판정에 쓸 내 정보에 보낸 값을 얹은 뒤 `student.grade`를 S10의 함수로 다시 계산한다(judge는 grade를 그대로 믿는다, S18 리뷰).
+- S13에서 넘김: 본문은 `dict`로 받는다(`body: dict = Body()`). 아니면 본문 `5`·`null`이 `validate_patch`에서 500이 된다(S14 줄).
 
 ### [ ] S28. 건수와 달력 API (6-7, 6-8)
 
@@ -604,7 +608,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
   - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
   - `.env.example`에 `PHOTO_DIR`.
-  - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다).
+  - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
 - 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17

@@ -24,6 +24,11 @@ export const check = {
   gpa: (v: string): string | null =>
     !v || (/^\d(\.\d{1,2})?$/.test(v) && +v <= 4.5) ? null : '0.00부터 4.50까지, 소수 둘째 자리까지 적어 주세요',
   credits: (v: string): string | null => (!v || int(v, 0, 30) ? null : '0학점부터 30학점까지 적어 주세요'),
+  // 경력에서 '기타'를 고른 업종·직무의 글자 칸. 이름처럼 앞뒤 공백을 빼고 센다.
+  etc: (v: string): string | null => {
+    const n = v.trim().length
+    return n >= 1 && n <= 30 ? null : '1자부터 30자까지 적어 주세요'
+  },
 }
 
 // 어학 성적. 종류를 골랐으면 점수를 비울 수 없다. IELTS·OPIc은 고르기라 고른 값은 늘 범위 안이다.
