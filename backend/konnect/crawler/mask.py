@@ -1,6 +1,6 @@
 """개인정보 가리기(collect 명세 5, 6-2절, 작업 목록 collect-process.md P2).
 
-읽은 글의 제목·작성 부서·분류 라벨·본문·첨부 파일명에서 전화·이메일·이름을 `[전화]`·`[이메일]`·`[이름]`으로 바꾸고,
+읽은 글의 제목·작성 부서·분류 라벨·본문·첨부 파일명·포스터 글자(P8)에서 전화·이메일·이름을 `[전화]`·`[이메일]`·`[이름]`으로 바꾸고,
 링크·이미지·첨부 주소에 개인정보가 있으면 그 주소를 None으로 바꾼다. 가린 결과만 `processed/<key>/<글 폴더>.json`에 쓴다.
 이름은 두 곳에서 얻는다. 원본 HTML의 작성자·담당자 칸에서 모은 이름 목록(원본 폴더의 `state/names.txt`에만 둔다)과,
 글마다 "담당·문의" 줄과 연락처가 있는 줄에서 찾은 이름이다. 찾은 이름은 찾은 자리에서 가리고, 강한 근거로 찾은 이름은
@@ -24,6 +24,7 @@ from konnect.crawler.engines.common import clean
 from konnect.crawler.fetch import StopCrawl
 
 NAMES_FILE = "names.txt"
+AI_NAMES = "ai-names"  # state/ai-names/<key>/<글 폴더>.txt: AI 이름 그물(P6)이 그 글에서 찾은 이름. 그 글에만 쓴다.
 PLAIN = re.compile(r"[\n\x20-\x7e가-힣]+")  # NFKC를 해도 그대로이고 지울 것도 없는 글자(_plain이 묶음째 옮긴다)
 # NFKC가 지우지 못하는 빈칸 모양 글자: 결합 문자 U+034F, 한글 채움 문자(U+115F, U+1160, U+3164, U+FFA0), 점자 빈칸 U+2800
 BLANKS = "\u034f\u115f\u1160\u2800\u3164\uffa0"
@@ -122,11 +123,22 @@ TO_PERSON = TITLE_SET | {"께서", "께", "에게"}  # 붙여 쓰면 강한 근�
 LONG_TITLES = tuple(t for t in TITLE_SET if len(t) > 1)
 RUN = re.compile(r"(?<![0-9가-힣])[가-힣]+")  # 숫자에 붙은 낱말(5일까지)은 이름이 아니다
 LONG_RUN = 12  # 이보다 긴 한글 덩어리는 이름 후보가 아니다. 직함을 하나씩 떼는 시간이 길이의 제곱으로 는다.
+GLUED = re.compile("[가-힣]+")  # 전화·메일 바로 뒤에 붙은 한글 덩어리(_glued)
+# 붙은 덩어리 가운데 이름이 아닌 '이'+어미(02-000-0000이므로, user@example.com이라고). 두 글자(이며, 이나)는 직함이 없으면
+# 이름으로 보지 않으므로 세 글자부터다. 끝에 붙은 '입니다'·'드림'(김가명입니다)은 떼고 앞부분을 본다(10/18 리뷰).
+COPULA = re.compile("이(?:므로|라고|라도|라서|라면|지만|었|였|어야|어서|거나|니까|든지|면서|에요|예요|오니|고요|며요|기에)")
+GLUED_TAIL = re.compile("(?:입니다|드림)$")
+# 가린 자리([전화] 등)의 낱말. 가린 글을 다시 가려도 같게 이름 후보로 보지 않는다(포스터 글자는 실행마다 다시 가린다, P8).
+PLACEHOLDERS = frozenset(("전화", "이메일", "이름", "주민번호", "학번"))
 STRIP = re.compile(rf"(?:{TITLES}|{PARTICLES})$")  # 붙여 쓴 직함·조사(김가명조교, 김가명님께)
 TITLE_END = re.compile(rf"(?:{TITLES})$")
 # 떨어져 쓴 직함(김가명 선생님께, 진가명 팀장님께서는). 직함 뒤에 님·조사 말고 한글이 이어지면(위원회, 학장실, 센터장실)
 # 직함이 아니다.
 TITLE_AFTER = rf"(?:{TITLES})(?:님)?(?:{PARTICLES})*(?![가-힣])"
+# AI 이름(그 글에만) 바로 뒤에 붙어도 되는 끝: 직함·조사와 흔한 맺음(김가명학생, 김가명입니다). 아무 한글이나 받으면 낱말
+# 조각(가명장학금의 '가명장')이 이름이 된다. 그물(facts.read_reply)이 받는 자리와 가리는 자리(_with_words)가 같아야
+# 받은 이름이 남지 않는다.
+NAME_END = rf"(?:{TITLE_AFTER}|(?:학생|입니다|이다|이며|이고|드림|씨)?(?:{PARTICLES})*(?![가-힣]))"
 TITLE_LIKE = re.compile(rf"(?:{TITLES})(?:{TITLES}|{PARTICLES}|실|회)*")  # 직함만으로 된 낱말(교수님, 학장실, 위원회)
 LEAD = rf" ?(?:{TITLE_AFTER})? ?"
 AFTER_TITLE = re.compile(LEAD)
@@ -194,48 +206,81 @@ WRITERS = {
 
 
 def write_processed(data_dir, posts):
-    """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓰고, 실행 기록에 남길 수를 돌려준다.
+    """process가 읽은 글(posts)을 가려 processed/<key>/<글 폴더>.json에 쓰고, 실행 기록에 남길 수를 돌려준다. 옛 파일에 AI
+    추출(P6)이 쓴 칸이 있으면 이어 쓴다(facts.carry).
 
     돌려주는 값은 {"names_added": 이름 목록에 새로 더한 이름 수, "posts_with_many_names": 찾은 이름이 MAX_FOUND개를 넘어
     찾은 자리만 가린 글 수}다. 실행 기록에는 이름을 쓰지 않는다. 원본 폴더가 저장소 안이거나 OneDrive면 받기와 같은
-    검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록을 UTF-8로 읽지 못해도 StopCrawl이다.
+    검사(check_data_dir)가 StopCrawl을 내고 아무것도 쓰지 않는다. 이름 목록이나 글별 AI 이름(ai_names)을 UTF-8로 읽지
+    못해도 StopCrawl이다.
     """
+    from konnect.extract.facts import carry  # facts가 이 파일을 가져오므로 위에서 가져오지 못한다
+
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
     names, added = _names(data_dir)
+    own = [ai_names(data_dir, p) for p in posts]  # 쓰기 전에 다 읽는다(못 읽으면 아무것도 쓰지 않는다)
     many = 0
-    for post in posts:
-        masked, too_many = _mask_post(post, names)
+    for post, ai in zip(posts, own):
+        masked, too_many = _mask_post(post, names | ai, ai)
         many += too_many
+        path = data_dir / "processed" / post["key"] / f"{post['folder']}.json"
+        if "mirror_of" not in post:  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
+            masked |= carry(path, names | ai | clean_names(post.get("ocr_names") or ()), ai)
         text = json.dumps(masked, ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
-        _swap_in(data_dir / "processed" / post["key"] / f"{post['folder']}.json", text)
+        _swap_in(path, text)
     return {"names_added": added, "posts_with_many_names": many}
 
 
-def mask_post(post, names):
+def ai_names(data_dir, post):
+    """AI 이름 그물(P6)이 그 글에서 찾은 이름(state/ai-names/<key>/<글 폴더>.txt, 한 줄에 하나). 그 글에만 쓴다(10/18
+    사용자 정함). 이름 목록처럼도, 그물이 받은 낱말 경계(NAME_END)로도 가린다(words). 파일이 없으면 빈 집합이다. 잘못 든
+    낱말은 사람이 그 줄을 지우면 그 글만 풀린다. UTF-8로 읽지 못하면 덜 가린 채 쓰지 않게 StopCrawl이다."""
+    path = _ai_file(data_dir, post)
+    try:
+        return clean_names(path.read_text(encoding="utf-8-sig").splitlines())
+    except FileNotFoundError:
+        return set()
+    except UnicodeDecodeError:
+        raise StopCrawl(f"{path.relative_to(data_dir).as_posix()}를 읽지 못해 가공을 멈췄다. 메모장에서 인코딩을 UTF-8로 다시 저장한다") from None
+
+
+def add_ai_names(data_dir, post, new):
+    """그 글의 AI 이름 파일에 new를 더한다. 쓰다 끊겨도 반쯤 쓴 파일이 남지 않는다."""
+    _swap_in(_ai_file(data_dir, post), "".join(f"{n}\n" for n in sorted(ai_names(data_dir, post) | new)))
+
+
+def _ai_file(data_dir, post):
+    return Path(data_dir) / "state" / AI_NAMES / post["key"] / f"{post['folder']}.txt"
+
+
+def mask_post(post, names, words=()):
     """읽은 글 하나를 가린 새 dict. 미러 글은 글이 없어 그대로 돌려준다.
 
     칸마다 줄 규칙으로 찾은 이름은 그 자리에서 가린다. 강한 근거로 찾은 이름은 이름 목록에 더해 정규식을 한 번 만들고,
     모든 칸과 주소 검사에 같이 쓴다. 주소에 개인정보가 있으면 첨부·이미지·링크 모두 자리를 남기고 주소만 None으로 둔다.
-    정보 위치(P3)가 첨부·이미지·링크 수를 센다.
+    정보 위치(P3)가 첨부·이미지·링크 수를 센다. 글의 ocr_names(앞 실행 포스터에서 강한 근거로 찾은 이름, P8)는 그 글에만
+    이름 목록처럼 더해 쓰고, 가린 글에는 남기지 않는다. words(그 글의 AI 이름)는 낱말 경계(NAME_END)로도 가린다.
     """
-    return _mask_post(post, names)[0]
+    return _mask_post(post, names, words)[0]
 
 
-def _mask_post(post, names):
+def _mask_post(post, names, words=()):
     """(가린 글, 강한 근거 이름이 너무 많아 찾은 자리만 가렸는지)."""
     if "mirror_of" in post:
         return post, False
     keys = ("title", "dept", "label", "body")
     found = {k: _contact_names(post[k], k == "body") for k in keys}
     in_files = [_contact_names(f["name"], False) for f in post["files"]]
-    rx, many = _post_re(names, [*found.values(), *in_files])
+    in_ocr = [_contact_names(text, True) for text in post["ocr"]]  # 포스터 글자(P8)는 본문처럼 본다
+    names = set(names) | clean_names(post.get("ocr_names") or ())  # 그 글에만(10/18 사용자 정함)
+    rx, many = _post_re(names, [*found.values(), *in_files, *in_ocr], words)
 
     def checked(url):
         return None if _url_hit(url, rx) else url
 
     return {
-        **post,
+        **{k: v for k, v in post.items() if k != "ocr_names"},  # 이름은 processed/에 쓰지 않는다
         **{k: _mask(post[k], rx, found[k]) for k in keys},
         "files": [
             {**f, "name": _mask(f["name"], rx, spots), "url": checked(f["url"])}
@@ -243,13 +288,21 @@ def _mask_post(post, names):
         ],
         "images": [checked(u) for u in post["images"]],
         "links": [checked(u) for u in post["links"]],
+        "ocr": [_mask(text, rx, spots) for text, spots in zip(post["ocr"], in_ocr)],
     }, many
 
 
-def mask_text(text, names):
-    """본문 하나를 가린다. 전화·이메일과, names의 이름과 줄 규칙으로 찾은 이름을 가리고 나머지 원문은 그대로 둔다."""
+def mask_text(text, names, words=()):
+    """본문 하나를 가린다. 전화·이메일과, names의 이름과 줄 규칙으로 찾은 이름을 가리고 나머지 원문은 그대로 둔다.
+    words(그 글의 AI 이름)는 낱말 경계로도 가린다."""
     found = _contact_names(text, True)
-    return _mask(text, _post_re(names, [found])[0], found)
+    return _mask(text, _post_re(names, [found], words)[0], found)
+
+
+def strong_names(text):
+    """text(새로 읽은 포스터 글자)에서 강한 근거로 찾은 이름. 포스터 글자 읽기(P8)가 그 글의 meta.json(ocr_names)에 남겨
+    다음 실행에도 그 글에만 쓴다."""
+    return {n for _, _, names, strong in _contact_names(text, True) if strong for n in names}
 
 
 def text_ok(text, names):
@@ -272,14 +325,24 @@ def clean_names(names):
     return {p for p in (_plain(n)[0].strip() for n in names) if len(p) >= 2}
 
 
-def _post_re(names, found):
+def _post_re(names, found, words=()):
     """(이름 정규식, 강한 근거 이름이 MAX_FOUND개를 넘는지). found는 칸마다 _contact_names가 돌려준 목록이다.
 
     강한 근거로 찾은 이름은 글 전체에 쓴다. MAX_FOUND개를 넘으면 정규식에 넣지 않는다(찾은 자리는 _mask가 가린다).
     """
     strong = {n for spots in found for _, _, ns, is_strong in spots if is_strong for n in ns}
     many = len(strong) > MAX_FOUND
-    return _name_re(set(names) | (set() if many else strong)), many
+    return _with_words(_name_re(set(names) | (set() if many else strong)), words), many
+
+
+def _with_words(rx, words):
+    """이름 정규식 rx에 words(그 글의 AI 이름)를 길이와 관계없이 그물이 받은 낱말 경계(앞에 한글이 없고 뒤가 NAME_END)로
+    더한다. 이름 목록 규칙만으로는 두 글자 이름과 '학생'이 붙은 네 글자 이름이 남는다."""
+    words = sorted({w for w in words if len(w) >= 2 and w not in NOT_NAMES}, key=len, reverse=True)
+    if not words:
+        return rx
+    part = rf"(?<![가-힣])(?:{'|'.join(map(re.escape, words))})(?={NAME_END})"
+    return re.compile(f"{part}|{rx.pattern}" if rx else part)
 
 
 def url_ok(url, names):
@@ -351,7 +414,7 @@ def _contact_names(text, body):
     for line in _plain(text)[0].split("\n") if text else []:
         spots = []
         if PHONE.search(line) or EMAIL.search(line):  # 키워드가 없어도 연락처가 있는 줄(※ 교학팀 김가명 ☎ …)
-            spots += _line_names(line, 0, len(line), eol=False, near=_near(line))
+            spots += _line_names(line, 0, len(line), eol=False, near=_near(line)) + _glued(line)
         if carry:
             spots += _line_names(line, 0, len(line), eol=True)
         keywords = list(KEYWORD.finditer(line))
@@ -463,11 +526,36 @@ def _runs(line, start, end):
         word = m[0]
         if len(word) > LONG_RUN or word in LINK_WORDS:
             continue
+        if _placeholder(line, m):  # 이름이 아닌 낱말로 자리를 남긴다. 빼면 그 뒤 낱말이 '키워드 뒤 첫 낱말'이 된다.
+            runs.append((m.start(), m.end(), set(), False, False, False))
+            continue
         if word[-1] in "과와" and word[0] in SURNAMES and not word.endswith("학과") and _name_like(word[:-1]):
             word = word[:-1]
         if not _skip(TITLE_END.sub("", word)):
             runs.append((m.start(), m.start() + len(word), *_variants(word), word.startswith(LONG_TITLES)))
     return runs
+
+
+def _placeholder(line, m):
+    """RUN의 낱말 m이 가린 자리([이름] 등) 안의 낱말인가."""
+    return m[0] in PLACEHOLDERS and line[m.start() - 1:m.start()] == "[" and line[m.end():m.end() + 1] == "]"
+
+
+def _glued(line):
+    """전화·메일 바로 뒤에 붙은 이름 [(시작, 끝, 이름들, 강한 근거인가)]. OCR은 빈칸을 자주 뺀다('02-000-0000김가명', P8).
+    흔한 성씨로 시작하는 한글 덩어리에서 붙은 직함·조사(와 GLUED_TAIL)를 뗀 2~4자 이름만 보고, 찾은 자리만 가린다(약한
+    근거, 10/18 사용자 정함). 두 글자는 뒤에 직함·에게·께가 붙을 때만이고(_name_re의 (가)와 같다), '이'+어미(COPULA)는
+    이름이 아니다. 숫자에 붙은 다른 낱말(5일까지)은 RUN이 그렇듯 이름이 아니다."""
+    found = []
+    for m in (*PHONE.finditer(line), *EMAIL.finditer(line)):
+        run = GLUED.match(line, m.end())
+        if not run or run[0][0] not in SURNAMES or len(run[0]) > LONG_RUN or COPULA.match(run[0]):
+            continue
+        names, titled, _ = _variants(GLUED_TAIL.sub("", run[0]))
+        names = {n for n in names if len(n) > 2 or _signal(line, run.end(), titled)[0]}
+        if names:
+            found.append((m.end(), m.end() + max(map(len, names)), names, False))
+    return found
 
 
 def _variants(word):

@@ -15,10 +15,14 @@ React + TypeScript 화면. Vite로 빌드한다. 라이브러리는 저장소 �
 | hooks 규칙 검사 | `npm run lint`. hook을 조건·반복 안에서 부르거나 effect의 의존성 목록에 쓰는 값을 빠뜨리면 실패한다(oxlint). PR을 올리면 GitHub도 빌드 전에 돌린다 |
 | 라이브러리 추가 | `npm install <이름>`(시험 도구는 `-D`). `package.json`과 `package-lock.json`을 함께 커밋한다 |
 
+글꼴: Noto Sans KR 가변 글꼴(SIL Open Font License 1.1, `@fontsource-variable/noto-sans-kr`).
+
 ## 서버 연결
 
 - 개발 서버는 `api/`로 가는 요청을 `http://127.0.0.1:8000`의 FastAPI(`/api/...`)로 넘긴다. FastAPI를 먼저 켠다.
 - 서버 없이 가짜 응답(`src/mocks/`)으로 보려면 `frontend/.env.local`에 `VITE_USE_MOCKS=true`를 둔다(`.env.example` 참고). `.env.local`은 커밋하지 않는다.
+- 가짜 응답은 개발 서버(`npm run dev`)에서만 켜진다. 빌드한 화면(`npm run build`)은 `VITE_USE_MOCKS=true`여도 서버를 부르고 가짜 응답 파일을 담지 않는다. 시험은 `.env.local`과 관계없이 꺼진 채 돌고, 가짜 응답 시험만 켠다.
+- 가짜 응답의 상황은 주소 뒤 `?mock=`로 고른다(쉼표로 여럿, 예: `?mock=alumni,onboarding`). 고른 상황과 바꾼 값은 그 탭이 열려 있는 동안 남고, 같은 `?mock=`으로 새로 고쳐도 이어 간다. `?mock=`(빈 값)으로 처음 상태로 돌린다. 상황 이름은 `docs/planning/tasks/front.md` F2.
 
 ## 주소 앞부분
 
