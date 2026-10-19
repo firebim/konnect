@@ -1,6 +1,6 @@
-import { useRef, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { replace, useLoaderData, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
+import { useLoaderData, useRouteLoaderData, useSearchParams } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { Me, ProgramItem, ProgramList } from '../../api/types.ts'
 import { Locked } from '../../components/Locked.tsx'
@@ -37,18 +37,11 @@ function setView(next: Partial<View>) {
 
 // 신분(내국인·유학생)이 바뀌어 저장되면 카테고리를 모두 끈다(programs 3-3절·8절). F35가 부른다.
 export const clearHomeCats = () => setView({ cats: [] })
-// 앱을 새로 연 것과 같은 처음 값으로 돌린다. 시험이 시험마다 부른다.
+// 앱을 새로 연 것과 같은 처음 값으로 돌린다. 시험이 시험마다 부르고, 로그아웃·탈퇴 뒤에도 불러야 한다(front.md F12 남은 것).
 export const resetHomeView = () => setView(START)
 
 // 홈 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다(front.md F11 ②).
-// 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
-export async function homeLoader({ request }: LoaderFunctionArgs) {
-  if (new URL(request.url).searchParams.get('tab') === 'saved') {
-    setView({ tab: 'saved', query: '', cats: [] })
-    throw replace('/')
-  }
-  return api<ProgramList>('GET', '/programs')
-}
+export const homeLoader = () => api<ProgramList>('GET', '/programs')
 
 const TABS: [Tab, string][] = [
   ['all', '전체'],
@@ -60,8 +53,23 @@ const TABS: [Tab, string][] = [
 export function Home() {
   const { profile_ready, items } = useLoaderData<typeof homeLoader>()
   // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
-  const me = useRouteLoaderData('root') as Me | undefined
+  const me = useRouteLoaderData('root') as Me | null | undefined
   const v = useSyncExternalStore(subscribe, () => view)
+  // 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
+  // tab만 바뀌면 loader를 다시 부르지 않으므로(shell 4-4절 규칙 3) 화면이 주소를 보고, 그리기 전에 바꾼다.
+  const [params, setParams] = useSearchParams()
+  const savedTab = params.get('tab') === 'saved'
+  useLayoutEffect(() => {
+    if (!savedTab) return
+    setView({ tab: 'saved', query: '', cats: [] })
+    setParams(
+      (p) => {
+        p.delete('tab')
+        return p
+      },
+      { replace: true },
+    )
+  }, [savedTab, setParams])
   return (
     <main>
       <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />

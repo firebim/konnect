@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
-import { createMemoryRouter, RouterProvider, type LoaderFunction } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
 import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './Home.tsx'
@@ -43,7 +43,7 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
 const ALL: Filter = { tab: 'all', cats: [], query: '', sort: 'due' }
 
 // 시험 안의 작은 주소 표. 앱의 주소 표에 붙이는 것은 F11 ②다.
-function open(element: ReactNode, loader?: LoaderFunction) {
+function open(element: ReactNode, loader?: () => Promise<unknown>) {
   const router = createMemoryRouter([
     { path: '/', loader, element },
     { path: '/programs/:id', element: <p>상세 화면</p> },
@@ -69,7 +69,8 @@ function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/' } 
         path: '/',
         loader: () => ({ student: { is_intl: intl } }),
         children: [
-          { index: true, loader: homeLoader, element: <Home /> },
+          // shell 4-4절 규칙 3처럼 경로가 같으면(물음 칸 tab만 바뀌면) 다시 받지 않는다.
+          { index: true, loader: homeLoader, shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname, element: <Home /> },
           { path: 'programs/:id', element: <p>상세 화면</p> },
           { path: 'me', element: <p>마이페이지</p> },
         ],
@@ -278,6 +279,8 @@ test('/?tab=saved로 오면 관심 탭을 고르고 카테고리를 비운 뒤 �
   const router = openHome(FIVE)
   await userEvent.click(await screen.findByRole('button', { name: '취업·인턴 2' }))
   await act(() => router.navigate('/?tab=saved'))
+  // 받은 목록으로 탭만 바꿔 그리고 다시 받지 않는다(shell 4-4절 규칙 3).
+  expect(globalThis.fetch).toHaveBeenCalledOnce()
   expect(router.state.location.search).toBe('')
   expect(tab('관심').getAttribute('aria-selected')).toBe('true')
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')

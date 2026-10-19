@@ -50,9 +50,10 @@
 .fcats::-webkit-scrollbar{display:none}
 .fpill{flex:none;display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500;color:var(--sub);white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
 .fpill small{font-size:12px;font-weight:700;color:var(--muted)}
-/* 켜진 알약: 연회색 바탕에 검정 테두리·글자와 앞의 ✓(굵기는 꺼진 것과 같아 폭이 바뀌지 않는다), 건수는 로고 파랑 */
+/* 켜진 알약: 연회색 바탕에 검정 테두리·글자와 앞의 ✓(굵기는 꺼진 것과 같아 폭이 바뀌지 않는다), 건수는 로고 파랑.
+   ✓는 aria-pressed와 겹치므로 화면 읽기에서 뺀다(/ ""). 그 문법을 모르는 브라우저는 앞의 content를 쓴다 */
 .fpill[aria-pressed="true"]{background:#F2F4F6;border-color:#191F28;color:#191F28}
-.fpill[aria-pressed="true"]::before{content:"✓";margin-right:1px;font-weight:800}
+.fpill[aria-pressed="true"]::before{content:"✓";content:"✓" / "";margin-right:1px;font-weight:800}
 .fpill[aria-pressed="true"] small{color:#004F9F}
 .fpill.reset{border-style:dashed;color:var(--muted)}
 .sort{flex:none;display:inline-flex;align-items:center;margin-left:auto;color:var(--sub)}
