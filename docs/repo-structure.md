@@ -117,6 +117,7 @@ backend/
 │  │  ├─ main.py
 │  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
 │  │  └─ routers/           ← health.py, notices.py, reviews.py, alumni.py, auth.py
+│  ├─ account/              ← account 모듈의 서버 규칙. email.py(이메일 정리와 키)부터, 파일 목록은 account 명세 9절
 │  ├─ crawler/
 │  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
