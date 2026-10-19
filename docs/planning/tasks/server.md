@@ -81,7 +81,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: 없음
 - 남은 것: 다른 출처 요청 막기, `no-store`, `APP_URL`(다음 PR). 나머지는 `feat/api-skeleton`에서 했다.
 
-### [ ] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
+### [x] S2. Alembic과 테이블 모델 자리 (base 1단계 '개발 환경과 DB')
 
 테이블은 `backend/migrations/`(Alembic)로만 만든다(STR-020). 이 작업은 도구만 놓고 테이블은 만들지 않는다.
 
@@ -272,7 +272,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S10, S11
 
-### [ ] S13. 값 검사 (4-5, 4-6, 6-6, 6-7)
+### [ ] S13. 값 검사 (4-5, 4-6, 6-6, 6-7) (① 끝남)
 
 `account/profile.py`의 `validate_patch` 하나를 `PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가 같이 쓴다(DEC-512). DB를 읽지 않고 저장된 내 정보와 보낸 칸을 넘겨받는다.
 
@@ -296,6 +296,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
+- S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 `consents`는 그다음 문장에서 따로 읽어(같은 문장의 조인·하위 질의는 기다리기 전 값을 본다) 검사하고 같은 거래에서 저장한다. `validate_patch`는 DB에 쓰기 전에 부른다. 403은 `get_conn`이 확정해 그 앞의 쓰기가 남고, 422(`RequestValidationError`)는 되돌려져 둘이 달라진다(S15도 같다).
 
 ### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
 
@@ -308,6 +309,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
+- S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
@@ -320,6 +322,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S10, S12(동의 기록 함수)
+- S13에서 넘김: 거둘 때 `users` 줄을 `SELECT … FOR UPDATE`로 잠그고 지운다. 같이 온 `PATCH /api/me`(S14)가 지운 값을 다시 쓰지 않게 하려는 것이다.
 
 ### [ ] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
 
@@ -361,11 +364,12 @@ account 2절 10/23. S1~S17과 S3가 Vercel에 올라간 뒤 한다.
 - 파일: `konnect/programs/judge.py`, `tests/test_programs_judge.py`, `docs/repo-structure.md`(`programs/` 폴더)
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
-### [ ] S19. 판정 넷과 덧붙는 조건 (4-3)
+### [x] S19. 판정 넷과 덧붙는 조건 (4-3)
 
 - 완료 기준(시험, 10절):
   - 미충족이 하나라도 있으면 `no`, 아니고 정보 없음이 있으면 `need_info`, 아니고 확인 필요가 있으면 `check`, 모두 충족이면 `ok`(PLAN-302).
   - 빈 조건 목록: `conds`가 `[]`이거나 `facts`가 없으면 확인 필요 조건 '지원 자격 확인 필요'를 더해 `check`다(DIFF-253). `[none]`이고 국적 `"any"`면 `ok`.
+  - `facts`가 없으면(`notice_facts` 줄 없음) 자동 유학생 여부 조건을 두지 않는다. '원문 확인 필요'는 그대로 더한다(2026-10-19 사용자 정함).
   - 원문 확인 필요(`needs_original`): 정보 위치(`notices.info_location`)가 '이미지만'·'첨부만'이고 `status`가 '받음'이면서 `has_text`가 참인 파일이 하나도 없으면 참이고, 확인 필요 조건 '원문 확인 필요'를 더한다(`unresolved`가 있어도 더한다). 받은 파일에 `has_text`가 참이면 거짓. 정보 위치가 '링크만'·'원문 확인 필요'면 거짓이고, 조건이 없으면 '지원 자격 확인 필요'가 붙는다.
   - 동의 규칙(DIFF-259): `consents.opt_info`가 거짓이면 그 칸들을 값과 관계없이 빈 값으로 본다. 그 칸을 실제로 쓰는 조건(`gpa`의 `scope: cumulative`, `credits`, `lang`, `topik`, `income`)이 하나라도 있으면 다른 조건이 미충족이어도 `need_info`이고 이유 줄이 없다. `history`나 `gpa`(`scope: last`)만 있는 프로그램은 이 규칙에 들지 않아 동의와 관계없이 `check`다. 동의했지만 칸이 빈 사람은 다른 조건이 미충족이면 `no`다.
   - 유학생의 `lang`·학점 3.0 이상 조건과 내국인의 `topik` 조건은 내 칸을 쓰지 않고 늘 확인 필요이므로, 동의 규칙의 '그 칸을 실제로 쓰는 조건'에 넣지 않는다(AI가 정함: 4-3절의 판정 순서와 4-7절 건수의 기준이 같게).
@@ -582,6 +586,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `konnect/api/routers/`(내려받기), `tests/test_account_alumni_files.py`, `.env.example`
 - 보안: 개인정보, 로그인 없는 경로
 - 먼저 끝나야 할 것: S33, S34
+- S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
 ### [ ] S36. 프로필 사진 (6-10, 3-8)
 
