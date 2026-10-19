@@ -59,13 +59,18 @@ export type Me = {
   notify_deadline: boolean | null // 졸업생 null
   alumni_share_reask: boolean
   features: { photo: boolean; delete_reviews: boolean }
-  student: ({ is_intl: boolean } & Record<string, unknown>) | null
+  student: ({ is_intl: boolean; interests: string[]; purposes: string[] } & Record<string, unknown>) | null
   alumni: Record<string, unknown> | null
 }
 
 // account 4-6절 student.academic_status, student.grad_plan
 export type AcademicStatus = '재학' | '휴학' | '졸업예정'
 export type GradPlan = { year: number; term: 2 | 8 }
+
+// account 4-6절 alumni.career. 업종·직무·연차는 '재직 중'·'창업 또는 프리랜서'일 때만, 연차·prev는 alumni_share 동의 때만 있다.
+export type CareerStatus = '재직 중' | '창업 또는 프리랜서' | '취업 준비 중' | '대학원 진학' | '기타'
+export type CareerPart = { industry: string | null; industry_etc: string | null; jobs: string[]; job_etc: string | null }
+export type Career = CareerPart & { status: CareerStatus | null; years: string | null; prev: CareerPart | null }
 
 // account 4-6절 student.langs. 값은 점수·밴드·등급 글자다(예: {"TOEIC": "850"}).
 export type LangType = 'TOEIC' | 'TOEFL iBT' | 'IELTS' | 'TOEIC Speaking' | 'OPIc'

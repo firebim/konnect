@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { PlanProgram, PlanTask, Plans } from '../../api/types.ts'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { addDays, formatDate, formatRange, relDay, today } from '../../lib/date.ts'
-import { dayPlans, hasCat } from './calendar.ts'
+import { dayPlans, hasCat, type TaskItem } from './calendar.ts'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954-1955).
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' } as const
@@ -10,6 +10,31 @@ const BACK = <svg {...svg} strokeWidth="2"><path d="M15 18l-6-6 6-6" /></svg>
 const CHECK = <svg {...svg} strokeWidth="3"><path d="M5 12l5 5L20 7" /></svg>
 
 const color = (p: PlanProgram) => ({ '--f': hasCat(p) ? `var(--f-${p.category})` : 'var(--line)' }) as CSSProperties
+
+// 할 일 줄과 프로그램 줄은 그 달 전체 일정 창(MonthSheet)도 쓴다.
+export const TaskRow = ({ task, program, onToggle }: TaskItem & { onToggle: (task: PlanTask) => void }) => (
+  <button type="button" role="checkbox" aria-checked={task.done} className="pop-item" onClick={() => onToggle(task)}>
+    <span className="pop-sq chk" style={color(program)}>{CHECK}</span>
+    <span className="pop-main">
+      <b>{task.text}</b>
+      <small>
+        {program.title}
+        {task.is_deadline && <> · <em>모집 마감</em></>}
+      </small>
+    </span>
+  </button>
+)
+
+// 창의 기록을 상세 주소로 바꿔 쓴다. 상세에서 뒤로 오면 창은 닫혀 있다(base DEC-571).
+export const ProgramRow = ({ program, goTo }: { program: PlanProgram; goTo: (to: string) => void }) => (
+  <button type="button" className="pop-item" onClick={() => goTo(`/programs/${program.id}`)}>
+    <span className="pop-sq" style={color(program)} />
+    <span className="pop-main">
+      <b>{program.title}</b>
+      <small>{formatRange(program.bar_start, program.bar_end)}</small>
+    </span>
+  </button>
+)
 
 type Props = { plans: Plans; onToggle: (task: PlanTask) => void }
 
@@ -110,28 +135,12 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
               <div key={day} className="cal-pop-card" aria-hidden={k !== 0 || undefined} inert={k !== 0}>
                 {!tasks.length && !programs.length && <p className="pop-none">이 날은 일정이 없어요</p>}
                 {tasks.length > 0 && <p className="pop-sub">준비할 일</p>}
-                {tasks.map(({ task, program }) => (
-                  <button key={`${program.id}-${task.no}`} type="button" role="checkbox" aria-checked={task.done} className="pop-item" onClick={() => onToggle(task)}>
-                    <span className="pop-sq chk" style={color(program)}>{CHECK}</span>
-                    <span className="pop-main">
-                      <b>{task.text}</b>
-                      <small>
-                        {program.title}
-                        {task.is_deadline && <> · <em>모집 마감</em></>}
-                      </small>
-                    </span>
-                  </button>
+                {tasks.map((t) => (
+                  <TaskRow key={`${t.program.id}-${t.task.no}`} {...t} onToggle={onToggle} />
                 ))}
                 {programs.length > 0 && <p className="pop-sub">모집 중인 프로그램</p>}
                 {programs.map((p) => (
-                  // 창의 기록을 상세 주소로 바꿔 쓴다. 상세에서 뒤로 오면 창은 닫혀 있다(base DEC-571).
-                  <button key={p.id} type="button" className="pop-item" onClick={() => goTo(`/programs/${p.id}`)}>
-                    <span className="pop-sq" style={color(p)} />
-                    <span className="pop-main">
-                      <b>{p.title}</b>
-                      <small>{formatRange(p.bar_start, p.bar_end)}</small>
-                    </span>
-                  </button>
+                  <ProgramRow key={p.id} program={p} goTo={goTo} />
                 ))}
               </div>
             )

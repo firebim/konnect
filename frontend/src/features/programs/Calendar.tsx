@@ -6,6 +6,7 @@ import { useSheet } from '../../components/Sheet.tsx'
 import { today } from '../../lib/date.ts'
 import { hasCat, monthWeeks, weekBars } from './calendar.ts'
 import { DaySheet } from './DaySheet.tsx'
+import { MonthSheet } from './MonthSheet.tsx'
 import '../../styles/calendar.css'
 
 // 달력 주소의 처음 데이터(programs 8절). shell이 그 주소의 loader에서 부른다(front.md F20 ②).
@@ -18,11 +19,12 @@ let keptMonth: string | null = null
 let keptNames = true
 
 // 달력 화면 안의 카드(programs 3-8절, 8절 CalendarCard, 시안 konnect_ui.html:2688-2703). 화면 틀은 shell이 그린다.
-// 목록으로 보기는 F22가 단다.
-export function CalendarCard({ data }: { data: Plans }) {
+// onCountsChanged: 준비할 일 체크 뒤 shell이 달력 메뉴 점을 다시 센다(shell 4-6절). shell이 넘기기 전(F22 ②)에는 없다.
+export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsChanged?: () => void }) {
   // 준비할 일 체크는 창과 뒤의 달력에 함께 보이므로 받은 데이터를 여기서 들고 바꾼다.
   const [plans, setPlans] = useState(data)
   const daySheet = useSheet<{ date: string }>('calDay')
+  const monthSheet = useSheet('calMonth')
   const now = today()
   const [ym, setYm] = useState(() => keptMonth ?? now.slice(0, 7))
   const [dir, setDir] = useState('')
@@ -47,12 +49,16 @@ export function CalendarCard({ data }: { data: Plans }) {
     const set = (value: boolean) =>
       setPlans((p) => ({ ...p, tasks: p.tasks.map((t) => (t.program_id === task.program_id && t.no === task.no ? { ...t, done: value } : t)) }))
     set(done)
-    api('PUT', `/programs/${task.program_id}/tasks/${task.no}`, { body: { done } }).catch((err) => {
+    api('PUT', `/programs/${task.program_id}/tasks/${task.no}`, { body: { done } }).then(() => onCountsChanged?.(), (err) => {
       set(!done)
       // 졸업생 전용 막힘은 토스트 없이 무시한다(programs 6-1절).
       if (err instanceof ApiError && err.code === 'students_only') return
       toastApiError(err, SAVE_FAILED)
-      if (err instanceof ApiError && err.code === 'task_not_found') loadPlans().then(setPlans, toastApiError)
+      if (err instanceof ApiError && err.code === 'task_not_found')
+        loadPlans().then((p) => {
+          setPlans(p)
+          onCountsChanged?.()
+        }, toastApiError)
     })
   }
 
@@ -111,7 +117,7 @@ export function CalendarCard({ data }: { data: Plans }) {
                 }}
               />
             </label>
-            <button type="button" className="text-btn">
+            <button type="button" className="text-btn" onClick={() => monthSheet.show()}>
               목록으로 보기
             </button>
           </div>
@@ -131,6 +137,7 @@ export function CalendarCard({ data }: { data: Plans }) {
         </div>
       </div>
       <DaySheet plans={plans} onToggle={toggle} />
+      <MonthSheet plans={plans} ym={ym} onToggle={toggle} />
       {plans.programs.length === 0 && (
         <div className="cal-empty">
           <p>담은 프로그램이 없어요</p>

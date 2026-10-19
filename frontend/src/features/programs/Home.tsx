@@ -7,6 +7,7 @@ import { Locked } from '../../components/Locked.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR } from './NoticeCard.tsx'
+import { HomeRecommend } from './Recommend.tsx'
 
 const FIRST = 8 // 처음 보이는 카드 수(PLAN-570)
 
@@ -43,6 +44,9 @@ export const resetHomeView = () => setView(START)
 // 홈 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다(front.md F11 ②).
 export const homeLoader = () => api<ProgramList>('GET', '/programs')
 
+// 홈·상세·달력 주소의 처음 불러오기 실패 안내(programs 3절 첫머리, DIFF-269). 주소 표의 ScreenError에 넘긴다.
+export const LOAD_FAILED = '프로그램을 불러오지 못했어요'
+
 const TABS: [Tab, string][] = [
   ['all', '전체'],
   ['ok', '지원 가능'],
@@ -72,6 +76,15 @@ export function Home() {
   }, [savedTab, setParams])
   return (
     <main>
+      <div className="home-rec">
+        <HomeRecommend
+          items={items}
+          ready={profile_ready}
+          query={v.query}
+          interests={me?.student?.interests ?? []}
+          purposes={me?.student?.purposes ?? []}
+        />
+      </div>
       <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />
       <div id="home-list" role="tabpanel" aria-labelledby={`home-tab-${v.tab}`}>
         {v.tab === 'ok' && !profile_ready ? (

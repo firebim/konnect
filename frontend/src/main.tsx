@@ -6,8 +6,10 @@ import './styles/base.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
-import App, { routes } from './App.tsx'
+import App, { holdSplash, routes } from './App.tsx'
 
+// 앱을 열 때마다 스플래시를 1초 보인다(DIFF-221).
+holdSplash()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App router={createBrowserRouter(routes, { basename: import.meta.env.BASE_URL })} />
