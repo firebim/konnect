@@ -101,14 +101,14 @@ const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unk
 export function ProgramVerdict({ data }: { data: Judgement }) {
   const [open, setOpen] = useState<{ i: number; edge?: 'start' | 'end' } | null>(null)
   const id = useId()
-  // 가운데에 두면 말풍선이 줄 폭 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
-  // 말풍선 폭은 240px까지다(detail.css .mc-tip).
+  // 가운데에 두면 말풍선이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
+  // 말풍선 폭은 240px까지다(detail.css .mc-tip). 줄 폭이 아니라 화면 폭과 견줘야 좁은 화면에서 끝 맞춤이 오히려 자르지 않는다.
   const toggle = (i: number, chip: HTMLElement) => {
     if (open?.i === i) return setOpen(null)
-    const line = chip.parentElement!.getBoundingClientRect()
     const r = chip.getBoundingClientRect()
     const mid = (r.left + r.right) / 2
-    setOpen({ i, edge: mid - 120 < line.left ? 'start' : mid + 120 > line.right ? 'end' : undefined })
+    const edge = mid - 120 < 0 ? 'start' : mid + 120 > document.documentElement.clientWidth ? 'end' : undefined
+    setOpen({ i, edge })
   }
   // 바깥을 누르거나 Esc면 닫는다. 칩을 누른 것은 칩이 맡는다.
   useEffect(() => {

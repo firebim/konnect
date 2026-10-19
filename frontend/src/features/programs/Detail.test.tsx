@@ -245,24 +245,25 @@ test('졸업생 상세에는 판정 줄·입력하기·대신 지원이 없다',
   expect(screen.queryByText('대신 이건 지원할 수 있어요')).toBeNull()
 })
 
-test('가운데에 두면 말풍선(240px까지)이 줄 폭 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다', async () => {
+test('가운데에 두면 말풍선(240px까지)이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다', async () => {
   const more = { label: '재학생', state: 'pass', tone: 'any', tip: '학적 재학' }
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, more] } } })
   open('/programs/41230')
   await title()
-  // jsdom은 배치를 하지 않아 자리를 정해 준다. 줄 폭은 375px 화면의 20~355px다.
+  // jsdom은 배치를 하지 않아 자리를 정해 준다. 화면은 320px이고 줄은 20~300px다.
   const place = (el: Element, left: number, right: number) =>
     Object.defineProperty(el, 'getBoundingClientRect', { value: () => ({ left, right }) })
-  place(document.querySelector('.row-chips')!, 20, 355)
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 320, configurable: true })
   const chips = [...document.querySelectorAll<HTMLElement>('.match-chip')]
-  // 첫 줄 가운데, 첫 줄 오른쪽 끝, 다음 줄 왼쪽 끝, 다음 줄의 마지막이지만 가운데에 두어도 들어가는 칩
-  const at = [[110, 190], [290, 355], [20, 100], [106, 200]]
+  // 첫 줄 가운데, 첫 줄 오른쪽 끝, 다음 줄 왼쪽 끝, 다음 줄 줄 끝 가까이지만 가운데에 두어도 화면에 들어가는 칩
+  const at = [[110, 190], [240, 300], [20, 100], [170, 230]]
   chips.forEach((c, i) => place(c, at[i][0], at[i][1]))
   const edge = async (i: number) => {
     await userEvent.click(chips[i])
     return chips[i].dataset.edge
   }
   expect([await edge(0), await edge(1), await edge(2), await edge(3)]).toEqual([undefined, 'end', 'start', undefined])
+  delete (document.documentElement as { clientWidth?: number }).clientWidth
 })
 
 test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async () => {
