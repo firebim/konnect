@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ApiError, api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { AcademicStatus, College, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
@@ -6,7 +6,7 @@ import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
-import { AdmYearField, fitGradPlan, NameField, SemesterStepper, StatusField } from './fields/Academic.tsx'
+import { AdmYearField, NameField, SemesterStepper, StatusField } from './fields/Academic.tsx'
 import { AlumAdmField, GradTermField } from './fields/Alumni.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField, TopikField } from './fields/Grades.tsx'
 import { DeptField, interestKeys, IntlField, InterestsField, PurposesField } from './fields/Profile.tsx'
@@ -73,7 +73,7 @@ type Item = {
   note?: string
   keys: (keyof Draft)[] // 이 창이 고치는 칸. 이 가운데 바뀐 칸만 보낸다
   ok?: (d: Draft) => boolean // 거짓이면 빨간 안내가 있는 것이고 '완료'가 흐리다
-  field: (d: Draft, set: Put) => ReactNode
+  field: (d: Draft, set: Put, start: Draft) => ReactNode // start는 열 때 값
 }
 
 const PREFS = '맞춤 추천에만 써요'
@@ -87,14 +87,14 @@ const ITEMS = {
     ok: (d) => !check.name(d.name),
     field: (d, set) => <NameField value={d.name} onChange={(name) => set({ name })} />,
   },
-  // 신분을 바꾸면 새 신분에 없는 관심 분야를 지워 함께 보낸다(3-10절).
+  // 신분을 바꾸면 새 신분에 없는 관심 분야를 지워 함께 보낸다(3-10절). 열 때 값에서 거르므로 되돌리면 관심 분야도 돌아온다.
   is_intl: {
     title: '신분',
     keys: ['is_intl', 'interests'],
-    field: (d, set) => (
+    field: (d, set, start) => (
       <IntlField
         value={d.is_intl}
-        onChange={(is_intl) => set({ is_intl, interests: d.interests.filter((k) => interestKeys(is_intl).includes(k)) })}
+        onChange={(is_intl) => set({ is_intl, interests: start.interests.filter((k) => interestKeys(is_intl).includes(k)) })}
       />
     ),
   },
@@ -222,7 +222,9 @@ function DeptItem({ value, onChange }: { value: string | null; onChange: (v: str
       (c) => live && setColleges(c),
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e
-        if (live) setColleges(null)
+        // 로그인이 풀렸으면 다시 시도 대신 로그인으로 보낸다(base 5-3절).
+        if (e.status === 401) toastApiError(e)
+        else if (live) setColleges(null)
       },
     )
     return () => {
@@ -244,27 +246,31 @@ function DeptItem({ value, onChange }: { value: string | null; onChange: (v: str
 
 type Edit = { item: ProfileItem; start: Draft; draft: Draft }
 
-// 학사 상태가 졸업예정이면 졸업 예정 시점을 보이는 값으로 맞춰 둔다. 열 때 값(start)과 달라지면 학사 상태 창이 저장한다.
-const fit = (d: Draft): Draft => (d.academic_status === '졸업예정' ? { ...d, grad_plan: fitGradPlan(d.grad_plan) } : d)
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// 칩은 껐다 켜면 맨 뒤로 가므로 순서는 견주지 않는다. 목록은 정렬하고, 어학 성적·졸업 예정 시점은 키를 정렬한다.
+const norm = (v: unknown): unknown =>
+  Array.isArray(v) ? [...v].sort() : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort()) : v
+const same = (a: unknown, b: unknown) => JSON.stringify(norm(a)) === JSON.stringify(norm(b))
 
 // onSaved는 저장에 성공하면 보낸 칸과 함께 부른다. 연 쪽은 내 정보를 다시 받고, 신분(is_intl)이 있으면 홈 걸러 보기를
 // 비운다(programs 3-3절. account는 programs를 부르지 않는다, 모듈 지도).
 export function ProfileSheet({ me, onSaved }: { me: Me; onSaved?: (saved: Patch) => void }) {
   const { open, args, close } = useSheet<ProfileArgs>('profile')
   // 열릴 때마다 지금 내 정보로 새로 채운다. 닫힌 뒤에도 저장(onClose)이 읽도록 남겨 둔다.
+  // 지난 졸업 예정 시점은 학사 상태 칸이 올해로 맞춰 보이기만 하고, 고치지 않으면 저장하지 않는다(졸업생으로 바꾸기를 묻는 데
+  // 쓴다, 3-16절).
   const [wasOpen, setWasOpen] = useState(false)
   const [edit, setEdit] = useState<Edit>()
   if (open !== wasOpen) {
     setWasOpen(open)
     if (args) {
       const start = draftOf(me)
-      setEdit({ item: args.item, start, draft: fit(start) })
+      setEdit({ item: args.item, start, draft: start })
     }
   }
   const item: Item | undefined = edit && ITEMS[edit.item]
   const ok = !edit || !item?.ok || item.ok(edit.draft)
   const set: Put = (p) => setEdit((e) => e && { ...e, draft: { ...e.draft, ...p } })
+  const noteId = useId()
 
   async function save() {
     if (!edit || !item) return
@@ -286,11 +292,15 @@ export function ProfileSheet({ me, onSaved }: { me: Me; onSaved?: (saved: Patch)
   }
 
   return (
-    <Sheet name="profile" title={item?.title ?? ''} onClose={save}>
+    <Sheet name="profile" title={item?.title ?? ''} describedBy={item?.note && noteId} onClose={save}>
       {edit && item && (
         <>
-          {item.note && <p className="label">{item.note}</p>}
-          <div className="pf-body">{item.field(edit.draft, set)}</div>
+          {item.note && (
+            <p className="label" id={noteId}>
+              {item.note}
+            </p>
+          )}
+          <div className="pf-body">{item.field(edit.draft, set, edit.start)}</div>
           <button className="cta" disabled={!ok} onClick={close}>
             완료
           </button>

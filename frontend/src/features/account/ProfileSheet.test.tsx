@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
+import { onUnauthorized } from '../../api/errors.ts'
 import type { Me } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { Toaster } from '../../components/Toast.tsx'
@@ -126,7 +127,8 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
   const dialog = await open(item)
   expect(dialog.getAttribute('aria-label')).toBe(title)
   expect(within(dialog).getByRole('heading', { name: title })).toBeTruthy()
-  if (note) expect(within(dialog).getByText(note)).toBeTruthy()
+  // 안내는 창의 설명이라 창에 들어갈 때 읽힌다(개인정보 안내)
+  if (note) expect(screen.getByRole('dialog', { description: note })).toBe(dialog)
   else expect(dialog.querySelector('.sheet > p.label')).toBeNull()
   field(dialog)
   expect(within(dialog).getByRole('button', { name: '완료' })).toBeTruthy()
@@ -166,10 +168,18 @@ test.each<[string, (s: ReturnType<typeof setup>) => Promise<unknown>]>([
 
 test('아무것도 바꾸지 않고 닫으면 보내지 않는다', async () => {
   const { open, user, done, patches, onSaved, closed } = setup()
-  const dialog = await open('purposes')
-  // 눌렀다가 되돌려도 바뀐 것이 없다
+  let dialog = await open('purposes')
+  // 눌렀다가 되돌려도 바뀐 것이 없다. 껐다 켜서 순서만 바뀐 것도 같다
   await user.click(within(dialog).getByRole('button', { name: '해외 경험' }))
   await user.click(within(dialog).getByRole('button', { name: '해외 경험' }))
+  await user.click(within(dialog).getByRole('button', { name: '진로 탐색' }))
+  await user.click(within(dialog).getByRole('button', { name: '진로 탐색' }))
+  await user.click(done())
+  await closed()
+  dialog = await open('langs')
+  await user.click(within(dialog).getByRole('button', { name: 'TOEIC' }))
+  await user.click(within(dialog).getByRole('button', { name: 'TOEIC' }))
+  await user.type(within(dialog).getByRole('textbox', { name: 'TOEIC' }), '850')
   await user.click(done())
   await closed()
   await open('name')
@@ -231,6 +241,19 @@ test('신분을 바꾸면 새 신분에 없는 관심 분야를 지워 함께 �
   expect(onSaved).toHaveBeenCalledExactlyOnceWith({ is_intl: true, interests: ['job'] })
 })
 
+test('신분을 바꿨다가 되돌리면 관심 분야도 그대로라 보내지 않는다', async () => {
+  const me = { ...student, student: { ...student.student!, interests: ['intl', 'job'] } }
+  const { open, user, done, patches, closed } = setup(me)
+  const dialog = await open('is_intl')
+  await user.click(within(dialog).getByRole('button', { name: '유학생' }))
+  await user.click(within(dialog).getByRole('button', { name: '내국인' }))
+  await user.click(done())
+  await closed()
+  await open('interests')
+  expect(pressed(screen.getByRole('dialog'), '국제교류')).toBe('true')
+  expect(patches()).toEqual([])
+})
+
 test('학과 창은 목록을 받는 동안 불러오는 중이고, 실패하면 다시 시도할 수 있으며, 고른 학과를 저장한다', async () => {
   const { answers, open, user, done, patches, closed } = setup(student, { 'GET /departments': { status: 500 } })
   const dialog = await open('department')
@@ -244,18 +267,30 @@ test('학과 창은 목록을 받는 동안 불러오는 중이고, 실패하면
   await waitFor(() => expect(patches()).toEqual([{ department: '경영학부' }]))
 })
 
-test('학사 상태 창은 지난 해의 졸업 예정 시점을 보이는 연도로 맞춰 저장하고, 다른 항목 창은 그 칸을 보내지 않는다', async () => {
+test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, 달을 고치면 보이는 연도로 저장한다', async () => {
+  // 지난 시점은 졸업생으로 바꾸기를 묻는 데 쓰므로(3-16절) 열고 닫기만 해서는 옮기지 않는다
   const year = thisYear()
   const me = { ...student, student: { ...student.student!, grad_plan: { year: year - 1, term: 8 as const } } }
   const { open, user, done, patches, closed } = setup(me)
-  await open('name')
-  await user.click(done())
-  await closed()
-  const dialog = await open('academic_status')
+  let dialog = await open('academic_status')
   expect(valueOf(dialog, 'combobox', '졸업 예정 연도')).toBe(String(year))
   await user.click(done())
   await closed()
-  await waitFor(() => expect(patches()).toEqual([{ grad_plan: { year, term: 8 } }]))
+  expect(patches()).toEqual([])
+
+  dialog = await open('academic_status')
+  await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
+  await user.click(done())
+  await closed()
+  await waitFor(() => expect(patches()).toEqual([{ grad_plan: { year, term: 2 } }]))
+})
+
+test('학과 목록이 401이면 다시 시도 대신 로그인으로 보낸다', async () => {
+  const toLogin = vi.fn()
+  onUnauthorized(toLogin)
+  const { open } = setup(student, { 'GET /departments': { status: 401, body: { detail: { code: 'not_logged_in' } } } })
+  await open('department')
+  await waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
 })
 
 test('졸업생 졸업 시기는 연도와 달을 함께 저장한다', async () => {
