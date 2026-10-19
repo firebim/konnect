@@ -133,7 +133,8 @@ backend/
 │  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
 │  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
 │  └─ programs/             ← 프로그램 규칙(programs 명세 9절)
-│     └─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
+│     ├─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
+│     └─ query.py           ← 프로그램 읽기·쓰기와 다른 모듈이 부르는 함수(forget_user 등)
 ├─ migrations/              ← DB 테이블 변경 기록 (Alembic)
 │  ├─ env.py                ← 대상 DB 주소(MIGRATION_DATABASE_URL, 없으면 DATABASE_URL)
 │  └─ versions/             ← 마이그레이션 파일. <날짜>_<시각>_<짧은 영어>.py

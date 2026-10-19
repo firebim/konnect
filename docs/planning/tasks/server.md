@@ -349,6 +349,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/account/delete.py`, `konnect/api/routers/auth.py`, `konnect/api/routers/me.py`, `tests/test_account_delete.py`
 - 보안: 로그인·인증, 개인정보 지우기
 - 먼저 끝나야 할 것: S10, S12
+- S22에서 넘김: `programs.query.forget_user`는 S22에서 생겼다. S17이 `forget_user` 목록에 넣고, 담기·조회·체크 줄이 있는 계정이 진짜 programs 모듈로 탈퇴되는지 시험한다. 가짜 모듈 시험만으로는 빠뜨려도 잡히지 않는데, 빠지면 외래 키 때문에 상세를 한 번이라도 연 사람의 탈퇴가 모두 500이다. `delete_user`는 첫 문장에서 `users` 줄을 `SELECT … FOR UPDATE`로 잠근다. 잠그지 않으면 `forget_user`와 `users` 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이 줄을 넣어 탈퇴가 외래 키 오류로 되돌려지고, 운영 일(ops_queue)은 `error`가 남아 다시 처리되지 않는다(S22 리뷰).
 
 ### 시험 발송 (10/23, 개발 담당)
 
@@ -424,13 +425,14 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 
 - 완료 기준(시험):
   - `programs/query.py`의 `forget_user(conn, user_id)`는 그 사람의 세 테이블 줄을 지우고, `forget_student_plans(conn, user_id)`는 담기·체크만 지우고 조회는 둔다(4-9절).
-  - `delete_user`(S17)가 `programs.forget_user`를 부른다. S17과 이 작업 가운데 나중에 하는 쪽이 잇고 탈퇴 시험에 더한다.
+  - `delete_user`(S17)가 `programs.forget_user`를 부른다. S17과 이 작업 가운데 나중에 하는 쪽이 잇고 탈퇴 시험에 더한다. → S22가 먼저 끝나 S17이 잇는다(S17의 'S22에서 넘김').
   - 시험(10절): `forget_user` 뒤 그 사람의 세 테이블 줄이 없고 조회 수가 준다. `forget_student_plans` 뒤 담기·체크는 없고 조회는 남는다.
   - 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
 - 파일: `konnect/core/tables/programs.py`, `migrations/versions/…`, `konnect/programs/query.py`, `tests/test_programs_query.py`
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S4, S5
+- 남은 것: 10/24 QA 전에(늦어도 DB에 직접 접속하지 않게 되는 10/26 0시 전에) Supabase에 '개발자 확인' 줄대로 적용한다(S3·S5 뒤, 담기·상세 API가 이 테이블을 쓴다). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/programs-tables`에서 했다.
 
 ### [ ] S23. 보이는 프로그램 읽기 (4-1, 4-2, 5절)
 
@@ -448,6 +450,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/programs/query.py`, `tests/test_programs_query.py`
 - 먼저 끝나야 할 것: S4, S22
 - '오늘'로 거르는 마감·게시일 60일은 S7의 시간대 메모를 따른다(S1 2차 리뷰).
+- S22에서 넘김: `program_views`·`saved_programs`에는 `program_id` 색인이 없다(기본 키 맨 앞이 `user_id`). 조회 수·담은 인원 세기가 느리면 여기서 더한다(S4의 `rep_id`와 같다).
 
 ### [ ] S24. 홈 목록 API (6-2)
 
@@ -471,6 +474,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 보안: 개인정보(조회 기록, programs 4-9절)
 - 먼저 끝나야 할 것: S21, S24
 - 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
+- S22에서 넘김: 첫 조회 기록은 `INSERT … ON CONFLICT DO NOTHING`으로 남긴다. 같은 사람이 상세를 거의 동시에 두 번 열면 기본 키 충돌로 500이 난다(S22 리뷰).
 
 ### [ ] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
@@ -482,6 +486,10 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 파일: `konnect/programs/query.py`, `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 개인정보(담기·체크 기록)
 - 먼저 끝나야 할 것: S22, S23
+- S22에서 넘김(리뷰):
+  - 기본 키가 (사람, 그때의 프로그램 식별자)라 대표가 바뀌면 옛 식별자로 남긴 줄이 그대로 있다(4-1절). '담았는지'(담기의 '담았으면 알림 값만 바꾼다', 체크의 409 `not_saved`)와 해제·알림 값 바꾸기·체크 풀기는 같은 대표로 이어지는 모든 `program_id`의 줄로 본다. 넣는 쪽(담기·체크)은 같은 대표의 줄이 있으면 그 줄을 고치고, 없을 때만 지금 식별자로 넣는다. 그래야 한 대표에 줄이 둘 생기지 않고, 이미 담은 것의 `saved_at`(notify가 '그날 담았는지'에 쓴다)도 바뀌지 않는다. 시험: 대표가 바뀐 뒤 담기는 줄을 늘리지 않고, 해제하면 옛 줄이 지워지고, 알림을 끄면 옛 줄의 `notify`가 거짓이고, 체크가 409가 아니고, 체크를 풀면 옛 줄의 체크도 지워진다.
+  - 넣을 때는 `ON CONFLICT (user_id, program_id) DO UPDATE SET notify = …`로 쓴다. 별을 거의 동시에 두 번 누르면 기본 키 충돌로 500이 난다.
+  - 담기·체크를 넣는 거래에서 `users` 줄을 `SELECT role … FOR SHARE`로 읽어 재학생인지 본다. 졸업생으로 바꾸는 거래(`forget_student_plans`)와 겹쳐 졸업생 계정에 기록이 남지 않게 하려는 것이다.
 
 ### [ ] S27. 판정 물어보기 (6-6, 4-4)
 
@@ -630,7 +638,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
 | base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
 | community·notify의 테이블(개발 DB 10/23, Supabase 10/25, base 6-4절)과 API, `forget_user`, programs의 `brief`·`visible_ids`·`verdicts`·`saved_plans`(programs 8절), community의 `release_hold`·`purge_expired`를 부르기(S32 `objection-result`, S34 ② `destruction-list`, account 5-1절), 추천인 저장(S15), 로그아웃 때 구독 끊기(S17), '내 리뷰도 모두 지우기'(`delete_reviews`, 2026-11-06) | community·notify 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙이고, 그 작업이 account·programs와 S15·S17·S30·S32·S34에 붙인다 |
-| 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳) | 2027년 2월 졸업 전(account 3-16절) |
+| 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳). 같은 거래에서 역할을 바꾸는 UPDATE를 `forget_student_plans`보다 먼저 한다(S26의 `FOR SHARE`와 짝, S22 리뷰) | 2027년 2월 졸업 전(account 3-16절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |
 
 ## 위험
