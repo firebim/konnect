@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
 import { HomeRecommend } from './Recommend.tsx'
@@ -104,4 +104,35 @@ test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 �
   expect(screen.getByRole('button', { name: '이전 추천' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '다음 추천' })).toBeTruthy()
   expect(screen.getByText((_, el) => el?.className === 'rec-count' && el.textContent === '1 / 3')).toBeTruthy()
+})
+
+const count = () => document.querySelector('.rec-count')?.textContent
+const dot = () => [...document.querySelectorAll('.rec-dots span')].findIndex((d) => d.className === 'on')
+// 카드 줄을 i번째 장까지 민다. jsdom은 배치를 하지 않아 카드 위치를 300px 간격으로 정해 준다.
+function swipe(to: number) {
+  const strip = document.querySelector('.rec-strip') as HTMLElement
+  for (const [i, c] of [...strip.children].entries()) Object.defineProperty(c, 'offsetLeft', { value: i * 300 })
+  strip.scrollLeft = to * 300
+  fireEvent.scroll(strip)
+}
+
+test('손으로 밀면 붙은 장을 따라 점과 장 번호가 바뀐다', () => {
+  open()
+  swipe(2)
+  expect(count()).toBe('3 / 3')
+  expect(dot()).toBe(2)
+})
+
+test('추천이 바뀌면(담음) 첫 장부터 보인다(DIFF-279)', () => {
+  const home = (list: ProgramItem[]) => (
+    <MemoryRouter>
+      <HomeRecommend items={list} ready query="" interests={['club']} purposes={[]} />
+    </MemoryRouter>
+  )
+  const view = render(home(items(4)))
+  swipe(1)
+  expect(count()).toBe('2 / 3')
+  view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
+  expect(count()).toBe('1 / 3')
+  expect((document.querySelector('.rec-strip') as HTMLElement).scrollLeft).toBe(0)
 })

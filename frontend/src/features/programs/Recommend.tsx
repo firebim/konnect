@@ -1,11 +1,11 @@
-import type { CSSProperties } from 'react'
+import { useId, useState, type CSSProperties, type UIEvent } from 'react'
 import { Link } from 'react-router'
 import type { ProgramItem } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { Locked } from '../../components/Locked.tsx'
 import '../../styles/card.css'
-import { STAR, STAR_LINE } from './NoticeCard.tsx'
+import { SaveStar } from './NoticeCard.tsx'
 import { recommend } from './recommend.ts'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954, 1964). 다음 추천 화살표는 CSS가 뒤집는다.
@@ -35,16 +35,29 @@ export function HomeRecommend({ items, ready, query, interests, purposes }: Prop
     )
   const recs = recommend(items, interests, purposes)
   if (!recs.length) return null
+  // 추천이 바뀌면(담음, 관심 분야를 고름) 첫 장부터 보인다(DIFF-279). 새로 그려 스크롤과 장 번호를 처음으로 돌린다.
+  return <RecSection key={recs.map((r) => r.item.id).join()} recs={recs} />
+}
+
+// 맞춤 추천 머리와 넘기는 카드 줄(programs 3-1절)
+function RecSection({ recs }: { recs: ReturnType<typeof recommend> }) {
+  const titleId = useId()
+  const [at, setAt] = useState(0)
+  // 손으로 밀면 붙은 장을 따라 점과 장 번호를 바꾼다. 스크롤 위치를 카드 사이 거리(카드 폭 + 간격)로 나눈다.
+  const follow = ({ currentTarget: s }: UIEvent<HTMLDivElement>) => {
+    const [a, b] = s.children as HTMLCollectionOf<HTMLElement>
+    setAt(Math.round(s.scrollLeft / (b.offsetLeft - a.offsetLeft)))
+  }
   return (
-    <section className="rec" aria-labelledby="rec-title">
+    <section className="rec" aria-labelledby={titleId}>
       <div className="rec-head">
-        <h2 id="rec-title">맞춤 추천</h2>
+        <h2 id={titleId}>맞춤 추천</h2>
         <button type="button" className="text-btn">
           수정
         </button>
       </div>
       <div className="rec-stage">
-        <div className="rec-strip">
+        <div className="rec-strip" onScroll={follow}>
           {recs.map(({ item, tags }) => (
             <RecCard key={item.id} item={item} tags={tags} />
           ))}
@@ -64,11 +77,11 @@ export function HomeRecommend({ items, ready, query, interests, purposes }: Prop
         <div className="rec-foot">
           <div className="rec-dots" aria-hidden="true">
             {recs.map(({ item }, i) => (
-              <span key={item.id} className={i === 0 ? 'on' : undefined} />
+              <span key={item.id} className={i === at ? 'on' : undefined} />
             ))}
           </div>
           <span className="rec-count" aria-live="polite">
-            <b>1</b> / {recs.length}
+            <b>{at + 1}</b> / {recs.length}
           </span>
         </div>
       )}
@@ -76,19 +89,12 @@ export function HomeRecommend({ items, ready, query, interests, purposes }: Prop
   )
 }
 
-// 추천 카드 하나: 그 카테고리의 파스텔 바탕에 아래쪽이 검게 짙어지는 포스터. 별을 누르는 동작은 F17이 단다.
+// 추천 카드 하나: 그 카테고리의 파스텔 바탕에 아래쪽이 검게 짙어지는 포스터
 function RecCard({ item: p, tags }: { item: ProgramItem; tags: string[] }) {
   const colors = { '--bg': `var(--f-${p.category})`, '--d': `var(--d-${p.category})` } as CSSProperties
   return (
     <div className="rc" style={colors}>
-      <button
-        type="button"
-        className={p.saved ? 'pc-star on' : 'pc-star'}
-        aria-pressed={p.saved}
-        aria-label={`${p.title} ${p.saved ? '담기 해제' : '관심 프로그램에 담기'}`}
-      >
-        {p.saved ? STAR : STAR_LINE}
-      </button>
+      <SaveStar item={p} />
       <Link to={`/programs/${p.id}`} className="rc-hit">
         <span className="rc-top">
           <CategoryTag category={p.category} />
