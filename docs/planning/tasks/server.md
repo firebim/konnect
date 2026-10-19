@@ -184,13 +184,13 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S5, S6
 - DB 세션 시간대는 UTC다(개발 DB `Etc/UTC`). DB에서 읽은 시각으로 날짜를 낼 때는 `astimezone(clock.KST)` 뒤에 내고, SQL `now()`·`CURRENT_DATE`로 시각·날짜를 만들지 않는다. 한국 시간 0~9시에 하루 어긋난다(S1 리뷰).
 
-### [ ] S8. 인증번호 메일과 사본 지우기 (4-2)
+### [ ] S8. 인증번호 메일과 사본 지우기 (4-2) (① 끝남)
 
 `account/mail.py`. Gmail SMTP·IMAP의 동작(STARTTLS, 특수 용도 표시 `\Sent`·`\Trash`, 휴지통에서 지우기)은 공식 문서로 확인한다(`source-driven-development`).
 
 - 완료 기준(시험, 가짜 SMTP·IMAP):
   - ① 보내기: 팀 Gmail SMTP(`smtplib`, STARTTLS, 587)로 적은 주소에 보낸다. 제목과 본문은 4-2절 문구 그대로다. 보내지 못하면 오류를 내고 S11이 502 `mail_failed`로 바꾼다.
-  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). `COOKIE_SECURE`가 켜진 곳(서버. Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게). `COOKIE_SECURE`는 S9의 설정이고, 이 작업이 먼저면 여기서 `.env.example`에 더한다.
+  - ① 개발 PC에서 `SMTP_HOST`가 비면 보내지 않고 서버 창에 번호를 찍는다(4-2절). 판정은 `COOKIE_SECURE`가 정확히 "0"일 때만 개발 PC, 비면 서버(S6과 같다). 서버(Vercel과 교수님 서버)에서 비어 있으면 번호를 찍지 않고 오류를 낸다(AI가 정함: 서버 기록에 번호가 남지 않게).
   - ① 팀 알림 메일 함수: 제목과 본문을 받아 팀 Gmail이 `TEAM_GMAIL`로 한 통 보낸다. 사본 지우기 실패(②), 운영 일 실패(S30), 파기 요청(S33)이 쓴다.
   - ① `.env.example`에 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`.
   - ② 사본 지우기: 보낸 직후 IMAP으로 `\Sent`에서 제목이 '[Konnect] 인증번호'로 시작하는 메일을 모두 `\Trash`로 옮기고 휴지통에서 지운다. 폴더는 이름이 아니라 특수 용도 표시로 찾는다. IMAP이 실패해도 보내기는 성공이다(DEC-991).
@@ -200,6 +200,10 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - ②를 요청마다 부르는 곳은 HTTP 미들웨어로 만들지 않는다. 미들웨어에서 난 DB 오류는 S1의 DB 오류 처리기를 거치지 않고 DETAIL째 기록되고, async 미들웨어에서 동기 세션은 이벤트 루프를 막는다. 앱 전체 의존성(`FastAPI(dependencies=[...])`, `def`)으로 만들거나 DB 오류를 잡아 `log_db_error`로 기록한다(S1 2차 리뷰). S30도 같다.
 - 보안: 비밀값(SMTP 비밀번호), 개인정보(이메일)
 - 먼저 끝나야 할 것: ① 없음, ② S1, S5
+- `.env.example`의 `COOKIE_SECURE`는 빈 값이다(서버로 본다). `setup.ps1`이 서버에서 복사해도 Secure가 꺼지거나 `SMTP_HOST`를 빠뜨렸을 때 인증번호가 서버 기록에 찍히지 않는다. 개발 PC는 `.env`에 0을 직접 적는다(S6·S8 ① 보안 리뷰, 10/19 개발자 정함).
+- ① 보낸 뒤(DATA에 250) QUIT이 실패해도 성공이다. 실패하면 QUIT 없이 닫는다(S8 ① 리뷰).
+- ② 지우는 기준이 '[Konnect] 인증번호'로 시작이면 실패 알림 제목 "[Konnect] 인증번호 메일 사본 지우기 실패"도 걸린다. 알림이 `\Sent`에 남아 함께 지워지고, 진짜 사본이 0통이어도 알림을 세어 '0통이면 성공 아님'이 무력해진다. 기준을 `^\[Konnect\] 인증번호 \d{6}$`로 정확히 하거나 알림 제목을 바꾼다(S8 ① 리뷰, 명세에도 넘김). 알림은 팀 Gmail이 자기 주소로 보내 `\Sent`와 받은편지함이 같은 메일이라, 휴지통에서 지우면 팀이 알림을 못 본다. IMAP `SEARCH SUBJECT`는 부분 일치만 하므로 정확한 기준은 제목을 FETCH한 뒤 코드에서 거른다(S8 ① 2차 리뷰).
+- S32 학과 고치기의 파기 요청 메일과 S34는 받는 주소가 `TEAM_GMAIL`이 아니다. 받는 주소를 받는 공개 보내기 함수는 그 작업에서 더한다(지금은 `send_code`·`send_team`만).
 
 ### [ ] S9. 가입 중 쿠키와 로그인 상태 (4-3, 4-4)
 
@@ -246,7 +250,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - 시험(API로): 다시 받기를 섞어 5번 틀린 뒤 받기·확인이 모두 429 `locked`다. 4xx 응답에서도 틀린 횟수가 확정되는지 함께 지킨다(S1).
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
-- 먼저 끝나야 할 것: S7, S8 ①, S9
+- 먼저 끝나야 할 것: S7, S8 ①·②, S9
 - S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 - S1 리뷰에서 넘어온 것:
   - 메일을 보낸 뒤 예외로 5xx가 나면 요청 거래가 되돌려져 `login_codes` 줄과 `mail_cleanup` 표시가 사라지고, 받은 번호가 맞지 않는다. 보내기 전에 확정하거나 보낸 뒤에는 5xx를 내지 않는 쪽을 여기서 정한다.
