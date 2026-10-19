@@ -29,9 +29,9 @@ GOOD = {"no": "1001", "url": SY.format(1001), "fetched_at": "2026-10-15T22:00:00
         "list_date": None}  # collect가 쓰는 meta.json 모양
 
 
-def raw(data, key, no, url, html=None, **meta):
-    """원본 폴더에 글 하나를 collect가 쓰는 모양으로 만든다. html이 None이면 detail.html이 없다."""
-    folder = data / "raw" / key / _folder(no)
+def raw(data, key, no, url, html=None, root="raw", **meta):
+    """원본 폴더에 글 하나를 collect가 쓰는 모양으로 만든다. html이 None이면 detail.html이 없다. 시험 데이터는 root="test-raw"."""
+    folder = data / root / key / _folder(no)
     folder.mkdir(parents=True)
     if html is not None:
         (folder / "detail.html").write_text(html, encoding="utf-8")
@@ -40,9 +40,9 @@ def raw(data, key, no, url, html=None, **meta):
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
 
 
-def listing(data, key, name, content):
-    """lists/<key>/<name>에 목록·RSS 원본을 둔다."""
-    path = data / "lists" / key / name
+def listing(data, key, name, content, root="lists"):
+    """lists/<key>/<name>에 목록·RSS 원본을 둔다. 시험 데이터는 root="test-lists"."""
+    path = data / root / key / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
 
@@ -777,6 +777,21 @@ def test_missing_detail_of_test_period_post_is_only_counted(tmp_path):
     assert posts == [] and result["test_period"] == 1 and result["unreadable"] == []
 
 
+def test_test_data_is_read_from_test_raw_and_kept_whatever_its_dates(tmp_path):
+    # 시험 데이터 가공(P7)은 test-raw/·test-lists/만 읽고 평소 가공의 시험 기간·시작일 거르기를 하지 않는다. 모두 시험 글이다.
+    raw(tmp_path, "www-notice-11", "1001", SY.format(1001), sy_page(posted="2025.09.15"), root="test-raw")
+    raw(tmp_path, "www-notice-11", "1002", SY.format(1002), sy_page(posted="2025.08.01"), root="test-raw")
+    raw(tmp_path, "www-notice-11", "1003", SY.format(1003), sy_page())  # 평소 원본은 읽지 않는다
+    page1 = sy_list((1001, True, "장학", "목록 제목"))
+    listing(tmp_path, "www-notice-11", "20251017-120000-p1.html", page1, root="test-lists")
+
+    [result], posts = process([BOARDS["www-notice-11"]], tmp_path, None, test_data=True)
+
+    assert [p["no"] for p in posts] == ["1001", "1002"] and all(p["test_data"] for p in posts)
+    assert result["test_period"] == result["before_start"] == 0 and result["test_data"] == 2
+    assert posts[0]["pinned"] and posts[0]["label"] == "장학"  # test-lists/의 1쪽에서 읽는다
+
+
 NOW = datetime(2026, 10, 17, 22, 0, tzinfo=KST)  # 오늘에서 60일 전은 2026-08-18이다.
 
 
@@ -900,7 +915,20 @@ def test_run_process_returns_1_for_unreadable_raw(data, capsys):
     assert "www-notice-11: 읽지 못한 원본 1001(FileNotFoundError)" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("flag", ["--first", "--test-data"])
+def test_run_process_test_data_writes_test_processed_without_start_date(data):
+    # 시험 데이터 가공은 시작일을 쓰지 않고, 평소 결과(processed/)와 섞이지 않게 test-processed/에 쓴다.
+    (data / "state/start-date.txt").unlink()
+    raw(data, "www-notice-11", "1001", SY.format(1001), sy_page(posted="2025.09.15"), root="test-raw")
+    raw(data, "www-notice-11", "1002", SY.format(1002), sy_page())
+
+    code, log = start("--test-data")
+
+    assert code == 0 and log["status"] == "ok" and log["test_data"] is True and log["boards"][0]["read"] == 1
+    assert json.loads((data / "test-processed/www-notice-11/1001.json").read_text(encoding="utf-8"))["test_data"]
+    assert not (data / "processed").exists()
+
+
+@pytest.mark.parametrize("flag", ["--first"])
 def test_run_process_refuses_collect_options(data, flag):
     with pytest.raises(SystemExit):
         start(flag)
