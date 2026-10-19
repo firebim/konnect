@@ -1,15 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { useRevalidator, useRouteError } from 'react-router'
+import { useRevalidator, useRouteError, useRouteLoaderData } from 'react-router'
 import { ApiError } from '../../api/client.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import '../../styles/shell.css'
 import { useRefreshScreen } from './nav.ts'
+import { NotFound } from './NotFound.tsx'
 
 // 처음 데이터를 받지 못하면(서버에 닿지 못함·500대) 그 자리에 안내와 '다시 시도'를 둔다(shell 4-5절). 오류 내용은
 // 보이지 않는다. 맨 위 주소(메뉴 없이 화면 전체)와 loader가 있는 주소의 ErrorBoundary다. 안내는 그 주소의 모듈이 정한다.
 // '다시 시도'는 내 정보와 그 주소를 다시 받고, 받는 동안 그 자리에 불러오는 중을 둔다.
 export function ScreenError({ text }: { text?: string }) {
   const error = useRouteError()
+  const me = useRouteLoaderData('root')
   const refresh = useRefreshScreen()
   const retrying = useRevalidator().state === 'loading'
   const main = useRef<HTMLElement>(null)
@@ -26,6 +28,8 @@ export function ScreenError({ text }: { text?: string }) {
     },
     [],
   )
+  // 처음 데이터가 404면 찾을 수 없는 화면이다(shell 4-5절). 맨 위 주소는 내 정보가 없어 그 화면을 그릴 수 없다.
+  if (me && error instanceof ApiError && error.status === 404) return <NotFound />
   const retry = () => {
     retried.current = true
     main.current?.focus()

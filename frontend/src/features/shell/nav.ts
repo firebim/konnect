@@ -35,8 +35,9 @@ const ENTRY = ['/login', '/join']
 let reloading = 0
 
 // run(React Router의 revalidate나 navigate)이 끝날 때까지 같은 주소라도 모든 loader를 다시 부른다(shell 4-4절).
-// 약관 동의를 마친 뒤 지금 기록을 /join으로 바꿔 쓸 때(shell 4-3절, 첫 기록)도 이것으로 감싸야 내 정보를 다시 받아
-// 온보딩이 열린다.
+// 약관 동의를 마친 뒤의 옮기기(onAgreed, shell 4-3절)도 두 길 모두 이것으로 감싸야 내 정보를 다시 받아 온보딩이
+// 열린다. 첫 기록이면 지금 기록을 /join으로 바꿔 써서, 아니면 한 칸 돌아간 /login에서 맨 위 loader가 /join으로
+// 바꿔 써서 옮기기 전 주소(/join)와 같은 주소가 되기 때문이다.
 export async function refreshWith(run: () => Promise<void>) {
   reloading++
   try {

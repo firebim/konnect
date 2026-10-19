@@ -292,3 +292,38 @@ test('약관 동의 뒤 다시 받기로 /join을 바꿔 쓰면 온보딩이다'
   await act(() => refreshWith(() => router.navigate('/join', { replace: true })))
   expect(await heading('온보딩')).toBeTruthy()
 })
+
+test('처음 데이터가 404면 찾을 수 없는 화면이다', async () => {
+  serve({ '/me': { body: student } })
+  openWithScreen('/t', () => Promise.reject(new ApiError(404, 'program_not_found', { code: 'program_not_found' })))
+  expect(await heading('찾을 수 없는 화면이에요')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
+})
+
+test('다시 받는 중에 창을 닫아도(같은 주소로 옮김) 화면은 그대로다', async () => {
+  serve({ '/me': { body: student } })
+  const later = pending()
+  const load = vi.fn<() => Promise<string>>().mockResolvedValueOnce('시험').mockReturnValue(later.promise)
+  const router = openWithScreen('/t', load)
+  await heading('시험')
+  act(() => void refreshWith(() => router.revalidate()))
+  act(() => void router.navigate('/t', { state: { sheets: [] } }))
+  await new Promise((r) => setTimeout(r, 400))
+  expect(screen.queryByText('불러오는 중이에요')).toBeNull()
+  expect(screen.getByRole('heading', { name: '시험' })).toBeTruthy()
+  await act(async () => later.resolve('시험'))
+})
+
+// shell 4-3: 첫 기록이 아니면 한 칸 돌아간다. 돌아간 /login에서 맨 위 loader가 /join으로 바꿔 쓰는데, 그 옮기기는
+// 옮기기 전 주소 /join과 견주어져 같은 주소다. 그래서 이 길도 다시 받기로 감싼다(F7 ② 리뷰).
+test('약관 동의 뒤 다시 받기로 한 칸 돌아가도 온보딩이다', async () => {
+  const answers: Record<string, Answer> = { '/me': NOT_LOGGED_IN, '/signup': { body: signup } }
+  serve(answers)
+  const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await heading('약관 동의')
+  answers['/me'] = { body: { ...student, onboarded: false } }
+  await act(() => refreshWith(() => router.navigate(-1)))
+  expect(await heading('온보딩')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/join')
+})

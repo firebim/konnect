@@ -4,6 +4,7 @@ import {
   ScrollRestoration,
   replace,
   useLoaderData,
+  useLocation,
   useNavigate,
   useNavigation,
   type DataRouter,
@@ -35,9 +36,12 @@ function Root() {
   useEffect(() => {
     onUnauthorized(() => navigate('/login', { replace: true }))
   }, [navigate])
-  // 앱 안에서 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를 불러오는 중으로
-  // 바꾼다(shell 4-5절). 다시 받기(다시 시도, onReload)는 옮기기가 아니라 여기에 들지 않는다.
-  const loading = useNavigation().state === 'loading'
+  // 앱 안에서 다른 화면으로 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를
+  // 불러오는 중으로 바꾼다(shell 4-5절). 다시 받기(다시 시도, onReload)와 같은 화면 안의 옮기기(창, 다시 받는 중에
+  // 창을 닫으면 모든 loader가 돈다)는 이미 그린 화면을 그대로 둔다(base 7-8절).
+  const navigation = useNavigation()
+  const { pathname } = useLocation()
+  const loading = navigation.state === 'loading' && navigation.location.pathname !== pathname
   const [late, setLate] = useState(false)
   useEffect(() => {
     if (!loading) return
