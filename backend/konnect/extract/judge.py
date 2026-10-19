@@ -46,6 +46,10 @@ FIELDS = (
     "notice_type", "program_name", "not_for_students",
 )
 HIDES = ("category", "apply_end", "nationality")  # 틀리면 narrower(숨기는 쪽인가)를 답하는 칸. 조건 하나하나도 그렇다(7절)
+LEFT = {  # 묶음에서 뺀 글(items)의 까닭
+    "no_facts": "추출 결과 없음", "old_extract": "다시 추출 필요(지시문 버전이나 보낸 글이 다름)", "roster": "명단",
+    "test_data": "시험 데이터", "date_unknown": "게시일 모름", "unmasked": "가리기 검사",
+}
 
 
 def main(argv=None):
@@ -100,9 +104,7 @@ def main(argv=None):
         "models": dict(Counter(models)), "left": left,
     })
     print(
-        f"묶음 {len(batches)}개(글 {len(found)}건). 뺀 글: 추출 결과 없음 {left['no_facts']}건, 다시 추출 필요(지시문 "
-        f"버전이나 보낸 글이 다름) {left['old_extract']}건, 명단 {left['roster']}건, 시험 데이터 {left['test_data']}건, "
-        f"게시일 모름 {left['date_unknown']}건, 가리기 검사 {left['unmasked']}건\n"
+        f"묶음 {len(batches)}개(글 {len(found)}건). 뺀 글: {_left(left)}\n"
         "먼저 claude.ai/settings/data-privacy-controls에서 모델 개선에 쓰기를 꺼 둔다(DEC-918). "
         f"그다음 {out}에서 아래 명령을 남은 묶음이 없을 때까지 되풀이한다.\n{RUN}"
     )
@@ -172,6 +174,11 @@ def score(folder, data):
     (정보 위치가 '본문'이 아닌 글)은 심판이 그 내용을 판단 불가로 두므로 따로 센다. 답이 지시문 모양과 다르면 아무것도 쓰지
     않는다. 결과(근거 문장 포함)는 원본 폴더 scores/에 쓰고, 화면에는 숫자만 낸다(시험 글을 보지 않는다).
     """
+    try:
+        check_data_dir(data)  # 가린 시험 글의 근거 문장을 쓰므로 원본처럼 저장소·OneDrive 밖이어야 한다(5절)
+    except StopCrawl as e:
+        print(e)
+        return 1
     made = json.loads((folder / "made.json").read_text(encoding="utf-8"))
     paths = sorted((folder / "batches").glob("*.json"))
     verdicts = {k: Counter() for k in (*FIELDS, "conds")}
@@ -224,9 +231,15 @@ def score(folder, data):
             f"{k} {pct(c['맞음'], c.total())} ({c['맞음']}/{c['틀림']}/{c['판단 불가']})" for k, c in verdicts.items()
         ) + "\n"
         "후보 답의 \"모름\" 비율: " + ", ".join(f"{k} {pct(*v)} ({v[0]}/{v[1]})" for k, v in result["unknown"].items())
-        + f"\n결과(근거 문장 포함): {out}"
+        + f"\n묶음에서 뺀 글: {_left(made['left'])}\n결과(근거 문장 포함): {out}"
     )
+    if made["test_data"] and scored < len(paths):
+        print("시험 데이터인데 답이 없는 묶음이 있어 이 숫자로 잘못 숨긴 공지 0건을 판정하지 않는다")
     return 0
+
+
+def _left(left):
+    return ", ".join(f"{LEFT[k]} {n}건" for k, n in left.items())
 
 
 def _check(batch, got):
@@ -237,8 +250,8 @@ def _check(batch, got):
         if not isinstance(a["conds"], list) or len(a["conds"]) != len(item["answer"]["conds"]):
             raise ValueError(f"{a['id']}: conds 판정 수가 후보 조건 수와 다르다")
         for k, v in [*((k, a[k]) for k in FIELDS), *(("conds", c) for c in a["conds"])]:
-            if v["verdict"] not in VERDICTS:
-                raise ValueError(f"{a['id']}: {k}의 verdict가 맞음·틀림·판단 불가가 아니다")
+            if v["verdict"] not in VERDICTS or not isinstance(v.get("evidence"), str):
+                raise ValueError(f"{a['id']}: {k}의 verdict가 맞음·틀림·판단 불가가 아니거나 evidence가 없다")
             if v["verdict"] == "틀림" and k in (*HIDES, "conds") and not isinstance(v.get("narrower"), bool):
                 raise ValueError(f"{a['id']}: 틀린 {k}에 narrower가 없다")
 

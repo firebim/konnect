@@ -252,13 +252,16 @@ def test_score_counts_only_batches_with_answers(data, tmp_path, monkeypatch, cap
     assert "채점한 묶음 1/2개" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("bad", ["not json", "other id", "no verdict", "odd verdict", "conds count", "no narrower"])
+@pytest.mark.parametrize(
+    "bad", ["not json", "other id", "no verdict", "odd verdict", "no evidence", "conds count", "no narrower"]
+)
 def test_score_refuses_answers_not_in_the_prompt_shape(data, tmp_path, bad):
     done(data, "1001")
     judge.main(["--out", str(tmp_path / "r1")])
     judged(tmp_path / "r1", lambda i: {
         "not json": {}, "other id": {"id": "9999"}, "no verdict": {"summary": {"evidence": ""}},
-        "odd verdict": {"info": {"verdict": "아마 맞음", "evidence": ""}}, "conds count": {"conds": []},
+        "odd verdict": {"info": {"verdict": "아마 맞음", "evidence": ""}}, "no evidence": {"tasks": {"verdict": "맞음"}},
+        "conds count": {"conds": []},
         "no narrower": {"category": {"verdict": "틀림", "evidence": ""}},  # 숨기는지 모르면 셀 수 없다
     }[bad])
     if bad == "not json":
@@ -280,3 +283,28 @@ def test_each_field_that_can_hide_a_post_is_counted_alone(data, tmp_path, field,
 
     # 요약이 틀리거나 조건을 빠뜨린 것은 공지를 숨기지 않는다(7절)
     assert scores(data)[0]["hidden"] == (narrower and field not in ("summary", "conds_missing"))
+
+
+def test_score_refuses_a_data_folder_inside_a_repo(data, tmp_path):
+    done(data, "1001")
+    judge.main(["--out", str(tmp_path / "r1")])
+    judged(tmp_path / "r1")
+    (data / ".git").write_text("gitdir: x", encoding="utf-8")  # 근거 문장(가린 시험 글)이 커밋될 수 있다(5절)
+
+    assert judge.main(["--score", str(tmp_path / "r1")]) == 1
+    assert not (data / "scores").exists()
+
+
+def test_test_data_score_warns_when_some_batches_are_not_judged(data, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(judge, "BATCH", 1)
+    done(data, "1001", root="test-processed", test_data=True)
+    done(data, "1002", root="test-processed", test_data=True)
+    judge.main(["--out", str(tmp_path / "t1"), "--test-data"])
+    judged(tmp_path / "t1", only=1)
+    capsys.readouterr()
+
+    judge.main(["--score", str(tmp_path / "t1")])
+
+    out = capsys.readouterr().out
+    assert "잘못 숨긴 공지 0건을 판정하지 않는다" in out  # 채점하지 않은 묶음의 글은 0건에 들지 않았다
+    assert "묶음에서 뺀 글: 추출 결과 없음 0건" in out
