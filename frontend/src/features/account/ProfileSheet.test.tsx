@@ -274,6 +274,8 @@ test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, �
   const { open, user, done, patches, closed } = setup(me)
   let dialog = await open('academic_status')
   expect(valueOf(dialog, 'combobox', '졸업 예정 연도')).toBe(String(year))
+  // 이미 고른 '졸업예정'을 다시 눌러도 고친 것이 아니다
+  await user.click(within(dialog).getByRole('button', { name: '졸업예정' }))
   await user.click(done())
   await closed()
   expect(patches()).toEqual([])
