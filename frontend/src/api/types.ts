@@ -24,7 +24,6 @@ export type ProgramItem = {
 }
 
 // programs 6-3절 GET /api/programs/{id}. 졸업생 응답에는 판정·담기·준비할 일 칸이 없다(PLAN-402).
-// 재학생 응답의 tasks는 그 칸을 그리는 작업(front.md F18)이 더한다.
 type ProgramDetailBase = Pick<ProgramItem, 'id' | 'title' | 'dept' | 'category' | 'apply_start' | 'apply_end' | 'closed'> & {
   url: string // 공지 원문 주소
   needs_original: boolean // 원문 확인 필요(programs 4-3절)
@@ -45,7 +44,8 @@ export type Judgement = Pick<ProgramItem, 'verdict' | 'reason'> & {
   asks: { field: string; text: string }[] // 비어 있는 내 정보 줄. field는 GET /api/me 칸 이름
   alt: ProgramItem | null // 대신 지원할 프로그램(programs 4-6절)
 }
-export type StudentProgram = ProgramItem & ProgramDetailBase & Judgement
+// 준비할 것(tasks)은 달력의 할 일 줄에서 프로그램 식별자만 뺀 모양이다. done은 담았고 끝냈으면 참이다.
+export type StudentProgram = ProgramItem & ProgramDetailBase & Judgement & { tasks: Omit<PlanTask, 'program_id'>[] }
 export type ProgramDetail = StudentProgram | ProgramDetailBase
 
 // programs 6-8절 GET /api/me/plans. 마감을 모르면 bar_start·bar_end가 둘 다 null이다.
