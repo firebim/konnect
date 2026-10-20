@@ -1,8 +1,8 @@
-/* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)을 옮겼다.
+/* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)을 옮겼다. 머리 사진은 시안 950줄이 459줄을 덮어 64px이다.
    묶음과 줄의 좌우 -20px은 앱 틀(F8)의 좌우 여백 20px(시안 .col)까지 밑줄과 누른 바탕을 넓힌다. */
 .mypage{display:flex;flex-direction:column;padding-bottom:24px}
 .pf-head{display:flex;align-items:center;gap:14px;padding:4px 0 20px}
-.pf-head .pf-av{width:56px;height:56px;font-size:20px;border:0}
+.pf-head .pf-av{width:64px;height:64px;font-size:20px;border:0}
 .pf-head div{display:flex;flex-direction:column;gap:2px}
 .pf-head b{font-size:22px;font-weight:800;letter-spacing:-.02em}
 .pf-head small{font-size:14px;color:var(--sub)}

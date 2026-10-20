@@ -672,6 +672,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
   - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
   - `.env.example`에 `PHOTO_DIR`.
+  - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
   - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
 - 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보

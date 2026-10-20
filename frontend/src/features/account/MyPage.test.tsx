@@ -342,15 +342,17 @@ describe('프로필 사진', () => {
 
   // 가짜 서버(본문이 그림이라 JSON으로 읽지 않는다)와 그림 그리기. jsdom은 그림을 그리지 못하므로 4032×3024 사진을
   // 그렸다고 보고 그린 크기만 남기며, 줄인 결과는 늘 SMALL이다. 다시 받기는 맨 위 주소의 loader가 다시 불리는 것으로 본다.
-  function setupPhoto(me: Me, answers: Record<string, Answer | 'photo'> = {}) {
+  // hold가 있으면 바꾸는 요청(PUT·DELETE)은 그 약속이 풀릴 때까지 응답하지 않는다.
+  function setupPhoto(me: Me, answers: Record<string, Answer | 'photo'> = {}, hold?: Promise<void>) {
     const calls: { key: string; body: unknown }[] = []
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string, init?: RequestInit) => {
         const key = `${init?.method ?? 'GET'} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
         calls.push({ key, body: init?.body })
+        if (init?.method) await hold
         const a = answers[key] ?? {}
-        if (a === 'photo') return { ok: true, status: 200, blob: async () => OLD } as Response
+        if (a === 'photo') return { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'image/jpeg' }), blob: async () => OLD } as Response
         return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
       }),
     )
@@ -401,6 +403,16 @@ describe('프로필 사진', () => {
     expect(document.querySelector('.av-def')).toBeTruthy()
   })
 
+  // 2026-11-06 전(features.photo 거짓)에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
+  test.each<[string, Me]>([
+    ['2026-11-06 전', { ...student, photo_url: PHOTO }],
+    ['/api/ 밖의 주소', withPhoto({ photo_url: '//other.example/a.jpg' })],
+  ])('%s에는 사진 주소가 있어도 기본 사람 아이콘이다', async (_, me) => {
+    setupPhoto(me)
+    await screen.findByText('홍길동')
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
   test('고른 사진은 긴 변 1024px JPEG로 줄여 올리고 토스트와 다시 받기다', async () => {
     const { calls, loader, drawn, user } = setupPhoto(withPhoto(), { 'PUT /me/photo': { body: { photo_url: PHOTO } } })
     await screen.findByText('홍길동')
@@ -448,14 +460,37 @@ describe('프로필 사진', () => {
     expect(calls.at(-1)).toEqual({ key: 'PUT /me/photo', body: OLD })
   })
 
-  test('지우기 전에 그림을 받지 못하면 되돌리기 없이 지운다', async () => {
+  // 200이어도 그림이 아니면(주소 넘기기가 틀려 index.html이 온 것) 받지 못한 것이다.
+  test.each<[string, Answer]>([
+    ['404', { status: 404 }],
+    ['그림이 아닌 200', { body: {} }],
+  ])('지우기 전에 그림을 받지 못하면(%s) 되돌리기 없이 지운다', async (_, photo) => {
     const { keys, user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
-      'GET /users/1024/photo': { status: 404 },
+      'GET /users/1024/photo': photo,
       'DELETE /me/photo': { body: { photo_url: null } },
     })
     await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
     expect(await screen.findByText('기본 이미지로 바꿨어요')).toBeTruthy()
     expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
     expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull()
+  })
+
+  // 지운 뒤 '기본 이미지로'가 사라져도 초점이 몸통으로 빠지지 않게 '사진 바꾸기'로 옮긴다.
+  test('처리하는 동안 다시 눌러도 한 번만 보내고, 지운 뒤 초점은 사진 바꾸기다', async () => {
+    let release!: () => void
+    const { keys, user } = setupPhoto(
+      withPhoto({ photo_url: PHOTO }),
+      { 'GET /users/1024/photo': 'photo', 'DELETE /me/photo': { body: { photo_url: null } } },
+      new Promise((r) => (release = r)),
+    )
+    const reset = await screen.findByRole('button', { name: '기본 이미지로' })
+    await user.click(reset)
+    await waitFor(() => expect(keys()).toContain('DELETE /me/photo'))
+    await user.click(reset)
+    await user.upload(input(), jpeg)
+    release()
+    await screen.findByText('기본 이미지로 바꿨어요', { exact: false })
+    expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '사진 바꾸기' }))
   })
 })

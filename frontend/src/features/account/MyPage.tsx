@@ -73,11 +73,10 @@ async function shrink(file: File) {
   return new Promise<Blob>((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('toBlob'))), 'image/jpeg', 0.85))
 }
 
-// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았거나(bad_image·too_large) 화면이 그리지 못했으면 PHOTO_FAILED,
-// 그 밖의 오류는 공통 안내다.
+// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다.
 function photoFailed(e: unknown) {
-  if (e instanceof ApiError && e.code !== 'bad_image' && e.code !== 'too_large') toastApiError(e)
-  else toast(PHOTO_FAILED)
+  if (e instanceof ApiError && (e.code === 'bad_image' || e.code === 'too_large')) toast(PHOTO_FAILED)
+  else toastApiError(e)
 }
 
 // 머리(3-8절, 3-9절). 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다. 졸업생의 학번은 입학년도 끝 두 자리다.
@@ -94,8 +93,11 @@ export function ProfileHead({ me }: { me: Me }) {
   const refresh = useRefreshScreen()
   const inputId = useId()
   const input = useRef<HTMLInputElement>(null)
+  const pickBtn = useRef<HTMLButtonElement>(null)
+  const busy = useRef(false)
   const [broken, setBroken] = useState<string>() // 받지 못한 그림 주소
-  const src = me.photo_url ? import.meta.env.BASE_URL + me.photo_url.slice(1) : null
+  // 2026-11-06 전에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
+  const src = me.features.photo && me.photo_url?.startsWith('/api/') ? import.meta.env.BASE_URL + me.photo_url.slice(1) : null
   const av =
     src && src !== broken ? (
       <img className="av-img pf-av" src={src} alt="내 프로필 사진" onError={() => setBroken(src)} />
@@ -108,35 +110,57 @@ export function ProfileHead({ me }: { me: Me }) {
       </span>
     )
 
+  // 올리기·지우기는 한 번에 하나다. 처리하는 동안 다시 누르거나 고른 것은 무시한다(서버에 남는 사진이 마지막 것과 어긋나지 않게).
+  async function once(job: () => Promise<void>) {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await job()
+    } finally {
+      busy.current = false
+    }
+  }
   async function put(body: Blob) {
     await api('PUT', '/me/photo', { body })
     await refresh()
   }
-  async function pick(e: ChangeEvent<HTMLInputElement>) {
+  function pick(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = '' // 같은 파일을 다시 골라도 바뀌게
     if (!file) return
-    try {
-      // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
-      if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error(file.type)
-      await put(await shrink(file))
-      toast('프로필 사진을 바꿨어요')
-    } catch (err) {
-      photoFailed(err)
-    }
+    return once(async () => {
+      let photo: Blob
+      try {
+        // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
+        if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error(file.type)
+        photo = await shrink(file)
+      } catch {
+        return toast(PHOTO_FAILED)
+      }
+      try {
+        await put(photo)
+        toast('프로필 사진을 바꿨어요')
+      } catch (err) {
+        photoFailed(err)
+      }
+    })
   }
-  // 확인 창 없이 바로 지우고, '되돌리기'는 지우기 전에 받아 둔 그 그림을 다시 올린다. 받지 못했으면 '되돌리기' 없이 지운다.
-  async function reset() {
-    const prev = await fetch(src!, { credentials: 'same-origin', signal: AbortSignal.timeout(15_000) })
-      .then((r) => (r.ok ? r.blob() : null))
-      .catch(() => null)
-    try {
-      await api('DELETE', '/me/photo')
-      toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => put(prev).catch(photoFailed) } : undefined)
-      await refresh()
-    } catch (err) {
-      toastApiError(err)
-    }
+  // 확인 창 없이 바로 지우고, '되돌리기'는 지우기 전에 받아 둔 그 그림을 다시 올린다. 받지 못했거나 그림이 아니면(주소 넘기기가
+  // 틀려 index.html이 온 것) '되돌리기' 없이 지운다. 지우면 이 버튼이 사라지므로 초점을 '사진 바꾸기'로 옮긴다.
+  function reset() {
+    return once(async () => {
+      const prev = await fetch(src!, { credentials: 'same-origin', signal: AbortSignal.timeout(15_000) })
+        .then((r) => (r.ok && r.headers.get('Content-Type')?.startsWith('image/') ? r.blob() : null))
+        .catch(() => null)
+      try {
+        await api('DELETE', '/me/photo')
+        pickBtn.current?.focus()
+        toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
+        await refresh()
+      } catch (err) {
+        toastApiError(err)
+      }
+    })
   }
 
   return (
@@ -158,7 +182,7 @@ export function ProfileHead({ me }: { me: Me }) {
         {me.features.photo && (
           <span className="pf-photo-acts">
             {/* 숨긴 파일 칸의 label은 키보드로 갈 수 없어 버튼으로 연다 */}
-            <button type="button" className="text-btn" onClick={() => input.current?.click()}>
+            <button ref={pickBtn} type="button" className="text-btn" onClick={() => input.current?.click()}>
               사진 바꾸기
             </button>
             {src && (
