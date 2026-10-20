@@ -53,7 +53,8 @@ export function HomeRecommend({ items, ready, query, interests, purposes, onEdit
         </button>
       </div>
       {/* 추천이 바뀌면(담음, 관심 분야를 고름) 첫 장부터 보인다(DIFF-279). 카드 줄만 새로 그려 스크롤과 장 번호를 처음으로 돌린다.
-          머리는 그대로 두어, 기준 창에서 고르는 동안 추천이 바뀌어도 창을 닫으면 초점이 '수정'으로 돌아간다. */}
+          머리는 그대로 두어, 기준 창에서 고르는 동안 추천이 바뀌어도 창을 닫으면 초점이 '수정'으로 돌아간다.
+          칸이 숨거나 고르라는 카드로 바뀌면 홈의 맞춤 추천 자리(data-focus-back)로 돌아간다. */}
       <RecCards key={recs.map((r) => r.item.id).join()} recs={recs} stopped={stopped} onStop={() => setStopped(true)} />
     </section>
   )

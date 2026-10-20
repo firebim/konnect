@@ -97,7 +97,8 @@ export function Home() {
   return (
     <StarContext value={star}>
       <main>
-        <div className="home-rec">
+        {/* 맞춤 추천 기준 창에서 고르다 '수정'이나 고르라는 카드가 없어지면 창을 닫을 때 초점이 여기로 온다 */}
+        <div className="home-rec" data-focus-back tabIndex={-1}>
           <HomeRecommend
             items={items}
             ready={profile_ready}

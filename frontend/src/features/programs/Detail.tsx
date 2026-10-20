@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { useLoaderData, useNavigate, useParams, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
+import { toastApiError } from '../../api/errors.ts'
 import type { Judgement, Me, ProgramDetail } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
@@ -182,7 +183,8 @@ export function Detail() {
   const ask = useProfileSheet(me)
   const refresh = useRefreshScreen()
   // 항목 창에서 고른 값으로 물은 판정(4-4절). 물을 때의 상세(of)에만 쓰므로, 저장·동의 뒤 다시 받거나 다른 프로그램으로
-  // 옮기면 받은 상세의 판정으로 돌아간다. 고를 때마다 번호를 올려 늦게 온 앞 응답은 버린다(DEC-513).
+  // 옮기면 받은 상세의 판정으로 돌아간다. 다시 받는 동안에는 창을 열 수 없어(여는 것도 주소 옮기기라 loader를 기다린다)
+  // 고른 값은 늘 지금 상세로 묻는다. 고를 때마다 번호를 올려 늦게 온 앞 응답은 버린다(DEC-513).
   const [judged, setJudged] = useState<{ of: ProgramDetail; j: Judgement }>()
   const asked = useRef(0)
   const preview = (changed: Patch) => {
@@ -191,16 +193,18 @@ export function Detail() {
     if (!Object.keys(changed).length) return setJudged(undefined)
     api<Judgement>('POST', `/programs/${data.id}/judge`, { body: changed }).then(
       (j) => n === asked.current && setJudged({ of: data, j }),
-      // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 창을 닫을 때 저장이 알린다.
+      // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 로그인으로 보낸다(base 5-3절).
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e
+        if (e.status === 401) toastApiError(e)
       },
     )
   }
   const j = judged?.of === data ? judged.j : 'conds' in data ? data : null
   return (
     <main className="detail">
-      <div className="detail-top">
+      {/* '입력하기' 줄이 고른 값으로 지워지면 창을 닫을 때 초점이 여기로 온다 */}
+      <div className="detail-top" data-focus-back tabIndex={-1}>
         <ProgramHead data={data} />
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}

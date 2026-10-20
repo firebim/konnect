@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import { onUnauthorized } from '../../api/errors.ts'
 import type { Judgement, Me, ProgramItem } from '../../api/types.ts'
 import profile from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
@@ -13,6 +14,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-19T12:00:00+09:00'))
 })
+// 값을 바꾼 창을 연 채 끝나면, 가짜 fetch를 거둔 뒤 정리하며 창이 닫혀 저장이 실패하고 그 토스트가 다음 시험에 남는다.
+// 그래서 그런 시험은 끝에서 처음 값으로 되돌린다(undo).
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -63,6 +66,7 @@ async function askIncome(me: Me, judge: Answer | (() => Answer | Promise<Answer>
   return { sent, user }
 }
 const income = () => within(screen.getByRole('dialog')).getByRole('combobox', { name: '소득분위' })
+const undo = (user: ReturnType<typeof userEvent.setup>) => user.selectOptions(income(), '입력 안 함')
 
 test("상세 '입력하기'는 그 칸의 항목 창이고, 고를 때마다 판정을 물어 판정 줄과 대신 지원을 바꾼다", async () => {
   const { sent, user } = await askIncome(noIncome)
@@ -97,9 +101,8 @@ test('늦게 온 앞 응답은 버린다', async () => {
     await new Promise((r) => setTimeout(r, 20))
   })
   expect(pill()).toBe('지원 가능')
-  // 창을 연 채 끝나면 시험이 끝난 뒤 저장이 실패해 토스트가 다음 시험에 남는다.
-  await user.click(screen.getByRole('button', { name: '완료' }))
-  await waitFor(() => expect(sent('GET /programs/41230')).toHaveLength(2))
+  expect(sent(JUDGE)).toHaveLength(2)
+  await undo(user)
 })
 
 test('판정을 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285)', async () => {
@@ -109,6 +112,53 @@ test('판정을 묻지 못하면 판정을 그대로 두고 토스트도 없다(
   expect(pill()).toBe('지원 불가')
   expect(screen.getByText('소득분위를 알려주시면 판단할 수 있어요')).toBeTruthy()
   expect(document.querySelector('.toast')).toBeNull()
+  await undo(user)
+})
+
+test('판정을 물을 때 로그인이 풀렸으면 로그인으로 보낸다(base 5-3절)', async () => {
+  const { user } = await askIncome(noIncome, { status: 401, body: { detail: { code: 'not_logged_in' } } })
+  const toLogin = vi.fn()
+  onUnauthorized(toLogin)
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
+  await undo(user)
+})
+
+test("고른 값으로 '입력하기' 줄이 없어지면 창을 닫을 때 초점은 상세 위로 간다(DIFF-304)", async () => {
+  const { user } = await askIncome(noIncome)
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(pill()).toBe('지원 가능'))
+  await user.click(screen.getByRole('button', { name: '완료' }))
+  await waitFor(() => expect(document.activeElement?.className).toBe('detail-top'))
+})
+
+// 물은 판정은 물을 때의 상세에만 쓴다. 그래도 되는 까닭: '동의' 뒤 항목 창을 바꿔 여는 것도 주소를 옮기는 일이라
+// 상세를 다시 받은 뒤에야 열리므로, 다시 받는 동안 고를 수 없다.
+test("'동의' 뒤 항목 창은 상세를 다시 받은 뒤 열리고, 고른 값의 판정이 보인다", async () => {
+  const noInfo: Me = { ...noIncome, consents: { opt_info: false } }
+  // 처음 받기만 바로 주고, 다시 받기는 release까지 기다린다.
+  let release = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  let loads = 0
+  serve({
+    'GET /me': { body: noInfo },
+    'GET /programs/41230': async () => {
+      if (loads++) await gate
+      return { body: program }
+    },
+    'PUT /me/consents/opt_info': { body: noInfo },
+    [JUDGE]: { body: ok },
+  })
+  const user = open('/programs/41230')
+  await user.click(await screen.findByRole('button', { name: '입력하기' }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(loads).toBeGreaterThan(1))
+  expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('지원 조건 판단용 정보 수집·이용 동의(선택)')
+  release()
+  await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('소득분위'))
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(pill()).toBe('지원 가능'))
+  await undo(user)
 })
 
 test('창을 닫아 저장하면 상세를 다시 받는다', async () => {
@@ -177,12 +227,28 @@ test("홈 '수정'은 맞춤 추천 기준 창이고, 고를 때마다 서버에
   expect(sent('PATCH /me')).toEqual([{ interests: ['club', 'sch'] }])
 })
 
+// 연 버튼(고르라는 카드)이 추천으로 바뀌어 없어지므로 닫으면 초점은 맞춤 추천 자리다(DIFF-304).
 test('고르라는 카드도 맞춤 추천 기준 창을 열고, 고르면 그 자리에 추천이 보인다', async () => {
-  serve({ 'GET /me': { body: withPrefs([], []) }, 'GET /programs': { body: home } })
+  const me = withPrefs([], [])
+  serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
   const user = open('/')
   await user.click(await screen.findByRole('button', { name: /관심 분야와 참여 목적을 고르면/ }))
   const sheet = screen.getByRole('dialog')
   expect(sheet.getAttribute('aria-label')).toBe('맞춤 추천 기준')
   await user.click(within(sheet).getByRole('button', { name: '교내활동' }))
   expect(recTitles()).toEqual(['프로그램 1'])
+  await user.click(screen.getByRole('button', { name: '완료' }))
+  await waitFor(() => expect(document.activeElement?.className).toBe('home-rec'))
+})
+
+test("고르다가 '수정'이 없어지면 창을 닫을 때 초점은 맞춤 추천 자리로 간다(DIFF-304)", async () => {
+  const me = withPrefs(['club'], [])
+  serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
+  const user = open('/')
+  await user.click(await screen.findByRole('button', { name: '수정' }))
+  // 하나뿐인 관심 분야를 끄면 고르라는 카드로 바뀐다
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '교내활동' }))
+  expect(recTitles()).toEqual([])
+  await user.click(screen.getByRole('button', { name: '완료' }))
+  await waitFor(() => expect(document.activeElement?.className).toBe('home-rec'))
 })
