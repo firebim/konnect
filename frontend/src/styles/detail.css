@@ -59,6 +59,8 @@
    덮어 구역 사이 선이 양옆으로 비치지 않게 한다(홈의 .fbar와 같다). 버튼 줄 아래 여백으로 끝나므로 상세의 아래 여백을 뺀다 */
 .detail:has(> .foot){min-height:calc(100dvh - 56px);padding-bottom:0}
 .detail .foot{position:sticky;bottom:0;z-index:4;margin:auto -20px 0;padding:12px 20px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
+/* 폭 768px 이상은 위쪽 줄이 72px이다(shell.css) */
+@media (min-width:768px){.detail:has(> .foot){min-height:calc(100dvh - 72px)}}
 /* Tab 키로 옮긴 초점이 버튼 줄에 가리지 않게 한다. 사이드 메뉴가 있는 폭(shell.css html:has(.side))에서도 둔다 */
 html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 /* 왼쪽 마감 알림(켜지면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
