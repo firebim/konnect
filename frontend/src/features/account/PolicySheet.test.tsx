@@ -18,7 +18,7 @@ const SHARE = '[선택] 경영정보학부 행사·동문 초청 안내를 위�
 type Answer = { status?: number; body?: unknown }
 
 // 가짜 서버. 표에 없는 요청은 내 정보를 돌려준다.
-function setup(me: Me, answers: Record<string, Answer> = {}) {
+function setup(me: Me, answers: Record<string, Answer> = {}, onReload = vi.fn(async () => {})) {
   const calls: { key: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -29,7 +29,6 @@ function setup(me: Me, answers: Record<string, Answer> = {}) {
       return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
-  const onReload = vi.fn(async () => {})
   const router = createMemoryRouter([{ path: '/', element: <PolicyRows me={me} onReload={onReload} /> }])
   render(
     <>
@@ -80,6 +79,21 @@ test('학과가 없는 졸업생은 동문 정보 제공의 동의하기가 흐�
   const row = screen.getByText('학과가 없어 받을 곳을 정할 수 없어요').closest('.set-row') as HTMLElement
   const agree = within(row).getByRole('button', { name: '동의하기' }) as HTMLButtonElement
   expect(agree.disabled).toBe(true)
+})
+
+test('학과가 없어도 이미 동의했으면 동문 정보 제공의 동의를 거둘 수 있다', async () => {
+  const { open } = setup({ ...alumni, department: null, consents: { opt_career: true, alumni_share: true } })
+  await open()
+  const off = action('[선택] 학과 행사·동문 초청 안내를 위한 동문 정보 제공') as HTMLButtonElement
+  expect(off.textContent).toBe('동의 거두기')
+  expect(off.disabled).toBe(false)
+  expect(screen.queryByText('학과가 없어 받을 곳을 정할 수 없어요')).toBeNull()
+})
+
+test('[선택] 줄은 신분대로 그리고, 모르는 동의 열쇠는 그리지 않는다', async () => {
+  const { open } = setup({ ...student, consents: { opt_info: true, unknown: true } })
+  const dialog = await open()
+  expect(dialog.querySelectorAll('.pol-row')).toHaveLength(1)
 })
 
 test('약관·처리방침 보기는 닫기만 있는 본문 창이다', async () => {
@@ -134,6 +148,24 @@ test.each<[string, Me, string, string]>([
   expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([{ key: `PUT /me/consents/${kind}`, body: { agreed: false } }])
   expect(onReload).toHaveBeenCalledTimes(1)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '동의를 거둘까요?' })).toBeNull())
+})
+
+// 다시 받기가 실패하면 마이페이지가 오류 화면으로 바뀌어 창을 닫지 못하고 기록이 남는다(ConfirmDialog 머리 주석).
+test('거둔 뒤 다시 받기를 기다리지 않고 확인 창을 닫는다', async () => {
+  const { user, open, onReload } = setup(student, {}, vi.fn(() => new Promise<void>(() => {})))
+  await open()
+  await user.click(action('[선택] 지원 조건 판단용 정보 수집'))
+  await user.click(within(screen.getByRole('dialog', { name: '동의를 거둘까요?' })).getByRole('button', { name: '동의 거두기' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '동의를 거둘까요?' })).toBeNull())
+  expect(onReload).toHaveBeenCalledTimes(1)
+})
+
+test('동의한 뒤 다시 받기를 기다리지 않고 본문 창을 닫는다', async () => {
+  const { user, open } = setup(alumni, {}, vi.fn(() => new Promise<void>(() => {})))
+  await open()
+  await user.click(action(SHARE))
+  await user.click(within(screen.getByRole('dialog', { name: TERMS.alumni_share.title })).getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: TERMS.alumni_share.title })).toBeNull())
 })
 
 test('취소하면 보내지 않는다', async () => {

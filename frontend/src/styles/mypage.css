@@ -26,4 +26,5 @@ button.set-row:hover{background:var(--fill)}
 .pol-row>span:first-child{flex:1;min-width:0}
 .pol-name{display:block;font-weight:500;word-break:keep-all}
 .pol-row .text-btn{flex:none;color:var(--accent);font-weight:700}
-.pol-row .text-btn:disabled{color:var(--muted);cursor:default}
+/* 흐린 작은 버튼은 투명도 40%다(base 7-7절) */
+.pol-row .text-btn:disabled{opacity:.4;cursor:default}

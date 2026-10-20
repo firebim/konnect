@@ -24,15 +24,17 @@ const OFF_NOTE: Record<ConsentKind, string> = {
 }
 type OffArgs = { kind: ConsentKind }
 
-// onReload는 동의를 바꾼 뒤 내 정보를 다시 받는다. 끝날 때까지 창을 잠가 두어 줄이 바뀐 뒤 닫힌다.
+// onReload는 동의를 바꾼 뒤 내 정보를 다시 받는다. 기다리지 않고 창을 닫는다. 다시 받기가 실패하면 마이페이지가 오류
+// 화면으로 바뀌어 창을 닫지 못하고 기록이 남기 때문이다(ConfirmDialog 머리 주석).
 export function PolicySheet({ me, onReload }: { me: Me; onReload: () => unknown }) {
   const terms = useSheet<TermsArgs>('policyTerms')
   const off = useSheet<OffArgs>('consentOff')
-  const kinds = Object.keys(me.consents) as ConsentKind[]
+  // 신분대로 그린다(6-5절 consents). 서버가 다른 열쇠를 더 줘도 그리지 않는다.
+  const kinds: ConsentKind[] = me.role === 'student' ? ['opt_info'] : ['opt_career', 'alumni_share']
 
   async function agree(kind: ConsentKind) {
     await saveConsent(kind, true)
-    await onReload()
+    onReload()
   }
 
   return (
@@ -51,9 +53,9 @@ export function PolicySheet({ me, onReload }: { me: Me; onReload: () => unknown 
             <ConsentRow
               key={k}
               title={TITLE[k].replace('{학과}', me.department ?? '학과')}
-              agreed={me.consents[k]}
-              // 학과가 없는 졸업생은 동문 정보를 받을 곳을 정할 수 없다(DIFF-168, DIFF-236).
-              blocked={k === 'alumni_share' && !me.department}
+              agreed={me.consents[k] === true}
+              // 학과가 없는 졸업생은 동문 정보를 받을 곳을 정할 수 없다(DIFF-168, DIFF-236). 거두는 길은 막지 않는다.
+              blocked={k === 'alumni_share' && !me.department && !me.consents[k]}
               onView={(agree) => terms.show({ kind: k, agree })}
               onOff={() => off.show({ kind: k })}
             />
@@ -70,7 +72,7 @@ export function PolicySheet({ me, onReload }: { me: Me; onReload: () => unknown 
         onConfirm={async () => {
           await saveConsent(off.args!.kind, false)
           toast('동의를 거뒀어요')
-          await onReload()
+          onReload()
         }}
       />
     </>
