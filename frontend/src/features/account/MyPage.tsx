@@ -147,6 +147,7 @@ export function ProfileHead({ me }: { me: Me }) {
   }
   // 확인 창 없이 바로 지우고, '되돌리기'는 지우기 전에 받아 둔 그 그림을 다시 올린다. 받지 못했거나 그림이 아니면(주소 넘기기가
   // 틀려 index.html이 온 것) '되돌리기' 없이 지운다. 지우면 이 버튼이 사라지므로 초점을 '사진 바꾸기'로 옮긴다.
+  // 토스트는 다시 받은 뒤에 띄운다. 먼저 띄우면 다시 받는 동안 누른 '되돌리기'가 처리 중에 걸려 버려진다.
   function reset() {
     return once(async () => {
       const prev = await fetch(src!, { credentials: 'same-origin', signal: AbortSignal.timeout(15_000) })
@@ -155,8 +156,8 @@ export function ProfileHead({ me }: { me: Me }) {
       try {
         await api('DELETE', '/me/photo')
         pickBtn.current?.focus()
-        toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
         await refresh()
+        toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
       } catch (err) {
         toastApiError(err)
       }

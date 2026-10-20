@@ -451,10 +451,13 @@ describe('프로필 사진', () => {
       'DELETE /me/photo': { body: { photo_url: null } },
       'PUT /me/photo': { body: { photo_url: PHOTO } },
     })
+    // 다시 받기를 0.2초 붙잡고, 토스트가 뜨자마자 '되돌리기'를 누른다.
+    let load!: () => void
+    loader.mockReturnValueOnce(new Promise((r) => (load = () => r(null))) as never)
     await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
+    await waitFor(() => expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo']))
+    setTimeout(() => load(), 200)
     expect(await screen.findByText('기본 이미지로 바꿨어요', { exact: false })).toBeTruthy()
-    expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
-    await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
     await user.click(screen.getByRole('button', { name: '되돌리기' }))
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(3))
     expect(calls.at(-1)).toEqual({ key: 'PUT /me/photo', body: OLD })
