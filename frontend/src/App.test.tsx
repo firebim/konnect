@@ -60,6 +60,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.useRealTimers()
   resetHomeView()
+  localStorage.clear()
 })
 
 test('로그인한 재학생이 /를 열면 홈이다', async () => {
@@ -117,6 +118,19 @@ test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경
   serve({ '/me': { body: alumni } })
   open('/calendar')
   expect(await heading('경험 나누기')).toBeTruthy()
+})
+
+// 최근 검색어는 그 기기에만 있어 졸업생 계정으로 앱을 열면 지운다(programs 3-2절, DIFF-268).
+test('졸업생으로 앱을 열면 그 기기의 최근 검색어를 지우고, 재학생은 지우지 않는다', async () => {
+  localStorage.setItem('konnect:recent:7', '{"auto":true,"items":["인턴"]}')
+  serve({ '/me': { body: student }, '/programs': { body: notices } })
+  open('/')
+  expect(await home()).toBeTruthy()
+  expect(localStorage.getItem('konnect:recent:7')).not.toBeNull()
+  serve({ '/me': { body: alumni } })
+  open('/share')
+  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(localStorage.getItem('konnect:recent:7')).toBeNull()
 })
 
 test('상세 주소로 열면 상세다', async () => {
