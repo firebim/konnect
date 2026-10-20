@@ -358,7 +358,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S10, S13
 - S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
 
-### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
+### [x] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
 - 완료 기준(시험):
   - `PUT /api/me/consents/{kind} {"agreed"}`: 신분에 없는 `kind`는 404 `bad_kind`, 학과가 없는 졸업생의 `alumni_share` 동의는 409 `no_department`. S12의 동의 기록 함수로 `consents`에 한 줄씩 쌓고, 동문 정보 줄에는 그때의 받는 학과 이름을 적는다. 응답은 `GET /api/me` 모양.
