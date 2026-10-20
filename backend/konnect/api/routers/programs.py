@@ -152,12 +152,12 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
     # 같은 출처의 fetch(헤더가 없는 옛 브라우저 포함)만 기록한다(결정 기록 2026-10-21-detail-view-same-origin.md)
     if request.headers.get("sec-fetch-site") in (None, "same-origin"):
         query.view(conn, user_id, p["id"])
-    p["views"] = query.views(conn, p["id"])  # 이번 조회와, 거의 동시에 먼저 확정된 같은 사람의 조회를 센다
     facts = p["facts"] or {}
     table = facts.get("fields") or []
     if s is None:  # 졸업생에게는 판정 함수를 부르지 않는다(판정 함수는 재학생 값만 받는다, S18 리뷰)
         original = judge.needs_original(p["info_location"], query.files(conn, [p["id"]]).get(p["id"], []))
         return ProgramDetailBase(**p, needs_original=original, summary_table=table)
+    p["views"] = query.views(conn, p["id"])  # 이번 조회와, 거의 동시에 먼저 확정된 같은 사람의 조회를 센다
     mine = query.my_saved(conn, user_id)
     [(item, verdict, rows)] = _judged(conn, me, [p], mine)
     # 대신 지원은 지원 불가일 때만 고르므로 그때만 마감 전 프로그램을 모두 판정한다(4-6절)

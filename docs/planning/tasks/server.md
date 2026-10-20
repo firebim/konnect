@@ -519,9 +519,9 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - S22에서 넘김: 첫 조회 기록은 `INSERT … ON CONFLICT DO NOTHING`으로 남긴다. 같은 사람이 상세를 거의 동시에 두 번 열면 기본 키 충돌로 500이 난다(S22 리뷰).
 - S24에서 넘김: 판정 순서(`query.files` → `judge.needs_original` → `judge.judge`)는 S24 목록(`routers/programs.py`의 `programs`)에만 있다. 두 번째로 쓰는 이 작업이 그 순서를 함수 하나로 빼서 목록과 같이 쓴다(사본이 생기면 목록과 상세의 판정이 달라진다, S24 리뷰). 졸업생·재학생 가르기와 판정의 내 정보는 S24처럼 `profile.read_me`로 읽는다.
 - S26에서 넘김: `{id}`는 `routers/programs.py`의 `ProgramId`(bigint 범위)로 받는다. 담았는지와 `tasks`의 `done`은 대표가 바뀌기 전 식별자로 남긴 줄까지 봐야 하므로 `query._mine`(같은 대표로 이어지는 줄)으로 읽는다.
-- AI가 정함(2026-10-20, 개발자 확인): 판정 순서는 `routers/programs.py`의 `_judged(conn, me, programs, mine)`이고 [(6-2절 줄, 판정, 판정 줄)]을 준다(`mine`은 `query.my_saved`, 줄에 `needs_original`도 있다). 목록과 상세가 쓰고 S27·S28도 쓴다. `alt`는 지원 불가일 때만 마감 전 프로그램을 모두 판정해 고른다. 조회 기록은 `query.view`가 남기고, 대표가 바뀌기 전 식별자로 연 줄이 있으면 처음이 아니다. 기록한 뒤 `query.views`로 다시 센다(새로 남겼을 때 1을 더하면 같은 사람이 거의 동시에 처음 열 때 한쪽이 1 적다, S25 리뷰). 탈퇴와 겹쳐 지운 뒤 기록이 들어가지 않게 상세는 `users` 줄을 `FOR SHARE`로 읽는다. `done`은 `query.checks`의 (순서, 글자) 쌍으로 본다(대표가 바뀌어 한 순서에 체크가 둘이어도 하나만 맞으면 참). 졸업생 응답은 6-3절 예시의 10칸이다(프론트가 `'tasks' in`으로 가른다).
+- AI가 정함(2026-10-20, 개발자 확인): 판정 순서는 `routers/programs.py`의 `_judged(conn, me, found, mine)`이고 [(6-2절 줄, 판정, 판정 줄)]을 준다(`mine`은 `query.my_saved`, 줄에 `needs_original`도 있다). 목록과 상세가 쓰고 S27·S28도 쓴다. `alt`는 지원 불가일 때만 마감 전 프로그램을 모두 판정해 고른다. 조회 기록은 `query.view`가 남기고, 대표가 바뀌기 전 식별자로 연 줄이 있으면 처음이 아니다. 기록한 뒤 `query.views`로 다시 센다(새로 남겼을 때 1을 더하면 같은 사람이 거의 동시에 처음 열 때 한쪽이 1 적다, S25 리뷰). 탈퇴와 겹쳐 지운 뒤 기록이 들어가지 않게 상세는 `users` 줄을 `FOR SHARE`로 읽는다. `done`은 `query.checks`의 (순서, 글자) 쌍으로 본다(대표가 바뀌어 한 순서에 체크가 둘이어도 하나만 맞으면 참). 졸업생 응답은 6-3절 예시의 10칸이다(프론트가 `'tasks' in`으로 가른다).
 - 2026-10-21 개발자 정함(S25 보안 리뷰, 결정 기록 `2026-10-21-detail-view-same-origin.md`): 상세는 `Sec-Fetch-Site`가 있으면 `same-origin`일 때만 조회 기록을 남긴다. 응답은 그대로 준다. GET은 다른 출처 막기를 거치지 않아, 10/28 뒤 다른 `*.kookmin.ac.kr` 페이지의 `<img>`가 로그인한 사람의 조회 기록을 만들 수 있다.
-- 알아 둘 것: SQLAlchemy로 보낸 `INSERT`의 `rowcount`는 -1로 온다. 넣었는지는 `RETURNING`으로 본다(S25).
+- 알아 둘 것: SQLAlchemy로 보낸 `INSERT`의 `rowcount`는 -1로 온다. 넣었는지 알아야 하면 `RETURNING`으로 본다(S25에서 찾음. S25는 넣었는지 보지 않고 다시 센다).
 
 ### [x] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
