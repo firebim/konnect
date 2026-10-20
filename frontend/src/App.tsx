@@ -20,7 +20,8 @@ import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
-import { AlumniGroups, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
@@ -172,16 +173,18 @@ function MyPage() {
   const gain = useLoaderData<typeof myData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
-  if (me.role === 'alumni')
+  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
+  if (me.role === 'alumni' && !gain)
     return (
       <main className="mypage">
         <ProfileHead me={me} />
-        <AlumniGroups me={me} onReload={refresh} />
+        <AlumniAcademicGroup me={me} />
+        <AlumniCareerGroup me={me} />
+        <ProfileSheet me={me} onSaved={refresh} />
         <PolicyRows />
       </main>
     )
-  // 다른 탭에서 졸업생으로 다시 로그인했으면 맨 위 주소의 내 정보는 재학생인데 건수가 없다.
-  if (!gain) return blank('마이페이지')
+  if (!gain || me.role !== 'student') return blank('마이페이지')
   return (
     <main className="mypage">
       <ProfileHead me={me} />

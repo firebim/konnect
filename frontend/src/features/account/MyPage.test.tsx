@@ -8,7 +8,8 @@ import { Toaster } from '../../components/Toast.tsx'
 import gainJson from '../../mocks/gain.json'
 import alumniJson from '../../mocks/profile-alumni.json'
 import profile from '../../mocks/profile.json'
-import { AlumniGroups, DeadlineAlertGroup, InfoGroups, infoValue, PolicyRows, ProfileHead } from './MyPage.tsx'
+import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, infoValue, PolicyRows, ProfileHead } from './MyPage.tsx'
+import { ProfileSheet } from './ProfileSheet.tsx'
 import { TERMS } from './terms.ts'
 
 // 마이페이지(재학생)의 account 부분(front.md F36, account 3-8절).
@@ -167,6 +168,7 @@ test('동의하지 않았으면 성적 줄을 누를 때 동의 본문 창이 �
 })
 
 // 마이페이지(졸업생)의 account 부분(front.md F37, account 3-9절). 마감 알림 줄이 없고 맨 아래 네 줄이 있는 것은 App 시험이 본다.
+// 항목 창은 연 쪽(App의 MyPage)처럼 두 묶음 밖에서 한 번 그린다.
 const alum = alumniJson as Me
 const withCareer = (career: Partial<Career> | null, me: Partial<Me> = {}): Me => ({
   ...alum,
@@ -183,7 +185,9 @@ function setupAlumni(me: Me = alum) {
       element: (
         <main>
           <ProfileHead me={me} />
-          <AlumniGroups me={me} onReload={onReload} />
+          <AlumniAcademicGroup me={me} />
+          <AlumniCareerGroup me={me} />
+          <ProfileSheet me={me} onSaved={onReload} />
         </main>
       ),
     },

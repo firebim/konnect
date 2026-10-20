@@ -622,8 +622,8 @@ F8(아래 메뉴)과 F20 ②(달력 주소)가 머지되기 전에 시작해서 
 - 파일: `src/features/account/`, 시험
 - 먼저 끝나야 할 것: F36
 - 정한 것(2026-10-20 AI가 정함):
-  - 졸업생 묶음은 8절의 `AlumniAcademicGroup`·`AlumniCareerGroup` 둘 대신 `AlumniGroups({me, onReload})` 하나다. 항목 창(`ProfileSheet`)을 한 번만 그려야 해서다(같은 이름의 창을 둘 그리면 둘 다 열린다). 머리는 `ProfileHead({me})`를 재학생과 같이 쓴다.
-  - `myData`는 그대로 두고(졸업생은 건수를 받지 않는다) `MyPage`가 맨 위 주소의 내 정보가 졸업생이면 졸업생 화면을 그린다.
+  - 졸업생 묶음은 8절대로 `AlumniAcademicGroup`·`AlumniCareerGroup` 둘이다(사이에 community의 기록이 들어간다, shell 3-9절). 두 묶음의 줄이 여는 항목 창(`ProfileSheet`)은 `MyPage`가 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다). 그래서 두 묶음은 8절과 달리 `onReload`를 받지 않는다. 머리는 `ProfileHead({me})`를 재학생과 같이 쓴다.
+  - `myData`는 그대로 두고(졸업생은 건수를 받지 않는다) `MyPage`가 맨 위 주소의 내 정보가 졸업생이고 건수가 없으면 졸업생 화면을 그린다. 건수가 있으면 다른 탭에서 재학생으로 다시 로그인한 것이라 빈 자리다(F37 리뷰 낮음).
   - 학적 넷은 시안대로 모두 빨간 별이고(시안 konnect_ui.html:2427-2456) 경력은 별이 없다. 빈 값은 '입력 안 함'이다.
   - 학과가 없으면 머리는 재학생처럼 '학과 미입력 {학번}학번 · …'이다(시안 `alumInfo`).
   - 경력 한 줄의 '기타'는 적은 글로 보인다(시안 `careerSummary`). 지금 상태 없이 이전 경력만 있으면 시안대로 '입력 안 함'이다.

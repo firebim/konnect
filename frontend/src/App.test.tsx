@@ -588,6 +588,17 @@ test('졸업생 마이페이지는 머리·학적·경력과 맨 아래 네 줄�
   expect(screen.queryByRole('switch')).toBeNull()
 })
 
+test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생으로 다시 로그인했으면 졸업생 마이페이지를 그리지 않는다', async () => {
+  const answers = { '/me': { body: alumni } as Answer, '/programs/gain': { body: gain } as Answer }
+  serve(answers)
+  const router = open('/share')
+  await heading('경험 나누기')
+  answers['/me'] = { body: student }
+  await act(() => router.navigate('/me'))
+  expect(await heading('마이페이지')).toBeTruthy()
+  expect(screen.queryByText('김선배')).toBeNull()
+})
+
 test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', async () => {
   const answers = { '/me': { body: student } as Answer, '/programs': { body: notices } as Answer }
   serve(answers)

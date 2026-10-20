@@ -128,47 +128,57 @@ function careerLine(c: Career | null) {
   return [c.status, etc(c.industry, c.industry_etc), c.jobs.map((j) => etc(j, c.job_etc)).join('·'), c.years].filter(Boolean).join(' · ')
 }
 
-// 졸업생 묶음(3-9절): 학적 넷과 경력 한 줄. 줄을 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 저장하거나
-// 동의하면 onReload를 부른다. 학과는 보기만 해서 '>' 없이 값만이고 눌러도 아무 일이 없다(DIFF-234). 빈 값은 '입력 안 함'이고,
-// 경력 정보(opt_career)에 동의하지 않았으면 경력은 '동의 안 함'이다(DIFF-233).
-export function AlumniGroups({ me, onReload }: { me: Me; onReload: () => unknown }) {
+// 졸업생 줄(3-9절). 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 학과는 보기만 해서 '>' 없이 값만이고
+// 눌러도 아무 일이 없다(DIFF-234). 두 묶음의 줄이 여는 항목 창(ProfileSheet)은 연 쪽이 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다).
+function AlumRow({ me, item, value, req = REQ, empty = '입력 안 함' }: { me: Me; item: ProfileItem; value: string; req?: ReactNode; empty?: string }) {
   const open = useProfileSheet(me)
-  const a = me.alumni!
-  const off = !me.consents.opt_career
-  const row = (item: ProfileItem, v: string, req: ReactNode = REQ, empty = '입력 안 함') => {
-    const inner = (
-      <>
-        <span>
-          {itemTitle(item)}
-          {req}
-        </span>
-        <span className={v ? 'set-val' : 'set-val none'}>{v || empty}</span>
-      </>
-    )
-    return item === 'department' ? (
-      <div className="set-row">{inner}</div>
-    ) : (
-      <button type="button" className="set-row" onClick={() => open(item)}>
-        {inner}
-        {CHEV}
-      </button>
-    )
-  }
-  return (
+  const inner = (
     <>
-      <div className="set-group">
-        <h2>학적</h2>
-        {row('name', me.name ?? '')}
-        {row('department', me.department ?? '')}
-        {row('alum_adm', `${a.adm_year}년`)}
-        {row('alum_grad', `${a.grad_year}년 ${a.grad_term}월`)}
-      </div>
-      <div className="set-group">
-        <h2>경력</h2>
-        {row('career', off ? '' : careerLine(a.career), null, off ? '동의 안 함' : '입력 안 함')}
-      </div>
-      <ProfileSheet me={me} onSaved={onReload} />
+      <span>
+        {itemTitle(item)}
+        {req}
+      </span>
+      <span className={value ? 'set-val' : 'set-val none'}>{value || empty}</span>
     </>
+  )
+  return item === 'department' ? (
+    <div className="set-row">{inner}</div>
+  ) : (
+    <button type="button" className="set-row" onClick={() => open(item)}>
+      {inner}
+      {CHEV}
+    </button>
+  )
+}
+
+// 졸업생 학적 넷(3-9절). 둘로 나눈 것은 학적과 경력 사이에 community의 기록이 들어가서다(shell 3-9절).
+export function AlumniAcademicGroup({ me }: { me: Me }) {
+  const a = me.alumni!
+  return (
+    <div className="set-group">
+      <h2>학적</h2>
+      <AlumRow me={me} item="name" value={me.name ?? ''} />
+      <AlumRow me={me} item="department" value={me.department ?? ''} />
+      <AlumRow me={me} item="alum_adm" value={`${a.adm_year}년`} />
+      <AlumRow me={me} item="alum_grad" value={`${a.grad_year}년 ${a.grad_term}월`} />
+    </div>
+  )
+}
+
+// 졸업생 경력 한 줄(3-9절). 경력 정보(opt_career)에 동의하지 않았으면 값이 남아 있어도 '동의 안 함'이다(DIFF-233).
+export function AlumniCareerGroup({ me }: { me: Me }) {
+  const off = !me.consents.opt_career
+  return (
+    <div className="set-group">
+      <h2>경력</h2>
+      <AlumRow
+        me={me}
+        item="career"
+        value={off ? '' : careerLine(me.alumni!.career)}
+        req={null}
+        empty={off ? '동의 안 함' : '입력 안 함'}
+      />
+    </div>
   )
 }
 
