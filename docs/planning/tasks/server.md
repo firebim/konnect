@@ -371,7 +371,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S10, S12(동의 기록 함수)
 - S13에서 넘김: 거둘 때 `users` 줄을 `SELECT … FOR UPDATE`로 잠그고 지운다. 같이 온 `PATCH /api/me`(S14)가 지운 값을 다시 쓰지 않게 하려는 것이다. `alumni_share`를 거둬 연차·이전 경력을 지운 뒤 지금 상태가 `null`이면 경력이 비므로 `career`를 `null`로 둔다(6-5절, `validate_patch`와 같다).
 
-### [ ] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
+### [x] S17. 로그아웃, 탈퇴, 처음부터 (6-9, 4-8)
 
 계정을 지우는 함수 `account/delete.py`의 `delete_user(conn, user_id, reason, delete_reviews)` 하나를 탈퇴, 처음부터, 운영 일(S30, S32)이 같이 쓴다(4-8절).
 
@@ -386,6 +386,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S10, S12
 - S22에서 넘김: `programs.query.forget_user`는 S22에서 생겼다. S17이 `forget_user` 목록에 넣고, 담기·조회·체크 줄이 있는 계정이 진짜 programs 모듈로 탈퇴되는지 시험한다. 가짜 모듈 시험만으로는 빠뜨려도 잡히지 않는데, 빠지면 외래 키 때문에 상세를 한 번이라도 연 사람의 탈퇴가 모두 500이다. `delete_user`는 첫 문장에서 `users` 줄을 `SELECT … FOR UPDATE`로 잠근다. 잠그지 않으면 `forget_user`와 `users` 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이 줄을 넣어 탈퇴가 외래 키 오류로 되돌려지고, 운영 일(ops_queue)은 `error`가 남아 다시 처리되지 않는다(S22 리뷰).
 - S9 리뷰에서 넘어온 것: `withdraw`·`restart`는 `LoggedIn`(늘린 `konnect_session`)과 `drop_cookie`(지우기)가 한 응답에 Set-Cookie를 두 줄 낸다. 브라우저는 순서대로 처리해 지워지지만 RFC 6265 4.1.1은 권하지 않는다. 한 줄만 나가게 할지 정한다.
+  - AI가 정함: 한 줄만 낸다. 세 경로 모두 `session.logged_out()`이 새로 만든 204 응답을 돌려줘 늘린 쿠키는 실리지 않고 지우는 줄만 나간다(시험이 본다).
 
 ### 시험 발송 (10/23, 개발 담당)
 
