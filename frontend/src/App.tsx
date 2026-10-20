@@ -186,7 +186,7 @@ function MyPage() {
         }}
       />
       <DeadlineAlertGroup me={me} onReload={refresh} />
-      <PolicyRows />
+      <PolicyRows me={me} onReload={refresh} />
     </main>
   )
 }
