@@ -25,11 +25,11 @@ type Props = {
   query: string
   interests: string[] // student.interests(카테고리 키)
   purposes: string[] // student.purposes
+  onEdit?: () => void // '수정'과 고르라는 카드. 홈이 맞춤 추천 기준 창을 연다
 }
 
 // 홈 맨 위 맞춤 추천 자리(programs 3-1절). 위에서 먼저 맞는 것 하나를 보인다.
-// '수정'과 고르라는 카드가 맞춤 추천 기준 창을 여는 것은 F41이 단다.
-export function HomeRecommend({ items, ready, query, interests, purposes }: Props) {
+export function HomeRecommend({ items, ready, query, interests, purposes, onEdit }: Props) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 추천이 바뀌어 카드 줄을 새로 그려도 그대로다.
   const [stopped, setStopped] = useState(false)
@@ -37,7 +37,7 @@ export function HomeRecommend({ items, ready, query, interests, purposes }: Prop
   if (!ready) return <Locked text="본인정보를 입력하면 추천 정보를 받을 수 있어요!" to="/me" />
   if (!interests.length && !purposes.length)
     return (
-      <button type="button" className="rec-hint">
+      <button type="button" className="rec-hint" onClick={onEdit}>
         <span>관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요</span>
         {CHEV}
       </button>
@@ -48,7 +48,7 @@ export function HomeRecommend({ items, ready, query, interests, purposes }: Prop
     <section className="rec" aria-labelledby={titleId}>
       <div className="rec-head">
         <h2 id={titleId}>맞춤 추천</h2>
-        <button type="button" className="text-btn">
+        <button type="button" className="text-btn" onClick={onEdit}>
           수정
         </button>
       </div>

@@ -4,8 +4,11 @@ import { useLoaderData, useRouteLoaderData, useSearchParams } from 'react-router
 import { api } from '../../api/client.ts'
 import type { Me, ProgramItem, ProgramList } from '../../api/types.ts'
 import { Locked } from '../../components/Locked.tsx'
+import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
+import { ProfileSheet, type Patch, type ProfileArgs } from '../account/ProfileSheet.tsx'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
 import { addRecent, changeRecent, getRecent, restoreRecent, subscribeRecent, type Recent } from './recent.ts'
@@ -71,6 +74,11 @@ export function Home() {
   // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
   const me = useRouteLoaderData('root') as Me | null | undefined
   const v = useSyncExternalStore(subscribe, () => view)
+  // 맞춤 추천 기준 창에서 고르는 동안의 관심 분야·참여 목적. 서버에 묻지 않고 이 값으로 추천을 다시 계산한다(3-1절, 4-5절).
+  // 저장하면 목록과 내 정보를 다시 받는다(8절).
+  const [prefs, setPrefs] = useState<Patch>({})
+  const recSheet = useSheet<ProfileArgs>('profile')
+  const refresh = useRefreshScreen()
   // 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
   // tab만 바뀌면 loader를 다시 부르지 않으므로(shell 4-4절 규칙 3) 화면이 주소를 보고, 그리기 전에 바꾼다.
   const [params, setParams] = useSearchParams()
@@ -94,8 +102,9 @@ export function Home() {
             items={items}
             ready={profile_ready}
             query={v.query}
-            interests={me?.student?.interests ?? []}
-            purposes={me?.student?.purposes ?? []}
+            interests={prefs.interests ?? me?.student?.interests ?? []}
+            purposes={prefs.purposes ?? me?.student?.purposes ?? []}
+            onEdit={() => recSheet.show({ item: 'rec' })}
           />
         </div>
         <HomeSearch query={v.query} id={me?.id} />
@@ -115,6 +124,7 @@ export function Home() {
             />
           )}
         </div>
+        {me && <ProfileSheet me={me} onPreview={setPrefs} onSaved={refresh} />}
       </main>
     </StarContext>
   )

@@ -1,12 +1,14 @@
-import { Fragment, useEffect, useId, useState } from 'react'
-import { useLoaderData, useNavigate, useParams, type LoaderFunctionArgs } from 'react-router'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { useLoaderData, useNavigate, useParams, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import type { Judgement, ProgramDetail } from '../../api/types.ts'
+import type { Judgement, Me, ProgramDetail } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
+import { ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from '../account/ProfileSheet.tsx'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { CHECK, NoticeCard, X } from './NoticeCard.tsx'
 import { StarContext, useSaves } from './save.ts'
 
@@ -98,8 +100,8 @@ const VERDICT = {
 const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요' } as const
 
 // 판정 알약과 조건 칩, 비어 있는 내 정보 줄(3-5절). 칩 설명은 누른 칩 하나만 열린다.
-// '입력하기'를 누르면 항목 창을 여는 것은 F41이 단다.
-export function ProgramVerdict({ data }: { data: Judgement }) {
+// onAsk는 '입력하기'를 누르면 그 줄의 칸(GET /api/me 칸 이름)으로 부른다.
+export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (field: string) => void }) {
   const [open, setOpen] = useState<{ i: number; edge?: 'start' | 'end' } | null>(null)
   const id = useId()
   // 가운데에 두면 말풍선이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
@@ -155,7 +157,7 @@ export function ProgramVerdict({ data }: { data: Judgement }) {
       {data.asks.map((a, i) => (
         <div className="ask-row" key={a.field}>
           <span id={`${id}-ask${i}`}>{a.text}</span>
-          <button type="button" className="text-btn" aria-describedby={`${id}-ask${i}`}>
+          <button type="button" className="text-btn" aria-describedby={`${id}-ask${i}`} onClick={() => onAsk?.(a.field)}>
             입력하기
           </button>
         </div>
@@ -176,27 +178,48 @@ export function Detail() {
   useEffect(() => {
     if (String(data.id) !== id) navigate(`/programs/${data.id}`, { replace: true, defaultShouldRevalidate: false })
   }, [data.id, id, navigate])
+  const me = useRouteLoaderData('root') as Me
+  const ask = useProfileSheet(me)
+  const refresh = useRefreshScreen()
+  // 항목 창에서 고른 값으로 물은 판정(4-4절). 물을 때의 상세(of)에만 쓰므로, 저장·동의 뒤 다시 받거나 다른 프로그램으로
+  // 옮기면 받은 상세의 판정으로 돌아간다. 고를 때마다 번호를 올려 늦게 온 앞 응답은 버린다(DEC-513).
+  const [judged, setJudged] = useState<{ of: ProgramDetail; j: Judgement }>()
+  const asked = useRef(0)
+  const preview = (changed: Patch) => {
+    const n = ++asked.current
+    // 빈 칸이면 저장된 값이라 묻지 않는다.
+    if (!Object.keys(changed).length) return setJudged(undefined)
+    api<Judgement>('POST', `/programs/${data.id}/judge`, { body: changed }).then(
+      (j) => n === asked.current && setJudged({ of: data, j }),
+      // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 창을 닫을 때 저장이 알린다.
+      (e: unknown) => {
+        if (!(e instanceof ApiError)) throw e
+      },
+    )
+  }
+  const j = judged?.of === data ? judged.j : 'conds' in data ? data : null
   return (
     <main className="detail">
       <div className="detail-top">
         <ProgramHead data={data} />
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
-        {'conds' in data && <ProgramVerdict key={data.id} data={data} />}
+        {j && <ProgramVerdict key={data.id} data={j} onAsk={(f) => ask(f as ProfileItem)} />}
       </div>
       <hr className="band" />
       <ProgramSummary data={data} />
-      {'alt' in data && data.alt && (
+      {j?.alt && (
         <>
           <hr className="band" />
           <section className="section">
             <h2>대신 이건 지원할 수 있어요</h2>
             <StarContext value={star}>
-              <NoticeCard item={merge(data.alt)} showSaved={false} />
+              <NoticeCard item={merge(j.alt)} showSaved={false} />
             </StarContext>
           </section>
         </>
       )}
+      {j && <ProfileSheet me={me} onPreview={preview} onSaved={refresh} />}
     </main>
   )
 }
