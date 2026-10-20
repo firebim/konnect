@@ -8,6 +8,7 @@ import { CATEGORIES } from '../../lib/category.ts'
 import { formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
 import { CHECK, NoticeCard, X } from './NoticeCard.tsx'
+import { StarContext, useSaves } from './save.ts'
 
 // 상세를 받는다(programs 8절). 404면 그대로 던져 shell이 찾을 수 없는 화면을 보인다.
 export async function loadProgram(id: string) {
@@ -168,6 +169,7 @@ export function Detail() {
   const data = useLoaderData<typeof detailLoader>()
   const { id } = useParams()
   const navigate = useNavigate()
+  const { merge, star } = useSaves()
   // 대표가 아닌 공지의 식별자면 서버가 대표 프로그램을 주므로 주소를 그 식별자로 바꿔 쓴다(DIFF-286). loader에서
   // replace()를 던지면 앱 안에서 옮겨 올 때 아직 기록에 오르기 전이라 떠나온 화면의 기록을 덮어써서, 그린 뒤에 바꾼다.
   // 받은 것이 이미 대표 프로그램이라 바꾼 주소에서 다시 받지 않는다(shouldReload 규칙 4가 이 값을 돌려준다).
@@ -189,7 +191,9 @@ export function Detail() {
           <hr className="band" />
           <section className="section">
             <h2>대신 이건 지원할 수 있어요</h2>
-            <NoticeCard item={data.alt} showSaved={false} />
+            <StarContext value={star}>
+              <NoticeCard item={merge(data.alt)} showSaved={false} />
+            </StarContext>
           </section>
         </>
       )}
