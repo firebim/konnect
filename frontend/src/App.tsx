@@ -20,7 +20,7 @@ import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
-import { DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { AlumniGroups, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
@@ -165,15 +165,23 @@ async function myData({ request }: LoaderFunctionArgs): Promise<Gain | null> {
   return me.role === 'student' ? loadGain() : null
 }
 
-// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이다. 바로가기 칸·경험 나누기 입구·기록은
-// community 명세를 다시 쓴 뒤 넣고, 졸업생은 F37에서 만든다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면
-// 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
+// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이고, 졸업생은 머리·학적·경력·맨 아래 줄이다.
+// 바로가기 칸·경험 나누기 입구·기록은 community 명세를 다시 쓴 뒤 넣는다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이
+// 바뀌었으면 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
 function MyPage() {
   const gain = useLoaderData<typeof myData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
-  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다.
-  if (!gain || me.role !== 'student') return blank('마이페이지')
+  if (me.role === 'alumni')
+    return (
+      <main className="mypage">
+        <ProfileHead me={me} />
+        <AlumniGroups me={me} onReload={refresh} />
+        <PolicyRows />
+      </main>
+    )
+  // 다른 탭에서 졸업생으로 다시 로그인했으면 맨 위 주소의 내 정보는 재학생인데 건수가 없다.
+  if (!gain) return blank('마이페이지')
   return (
     <main className="mypage">
       <ProfileHead me={me} />

@@ -1,13 +1,14 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { Gain, Me, Student } from '../../api/types.ts'
+import type { Career, Gain, Me, Student } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import gainJson from '../../mocks/gain.json'
+import alumniJson from '../../mocks/profile-alumni.json'
 import profile from '../../mocks/profile.json'
-import { DeadlineAlertGroup, InfoGroups, infoValue, PolicyRows, ProfileHead } from './MyPage.tsx'
+import { AlumniGroups, DeadlineAlertGroup, InfoGroups, infoValue, PolicyRows, ProfileHead } from './MyPage.tsx'
 import { TERMS } from './terms.ts'
 
 // 마이페이지(재학생)의 account 부분(front.md F36, account 3-8절).
@@ -163,6 +164,104 @@ test('동의하지 않았으면 성적 줄을 누를 때 동의 본문 창이 �
   const { user } = setup(withStudent({ gpa: null }, { consents: { opt_info: false } }))
   await user.click(row('평균 학점'))
   expect(screen.getByRole('dialog', { name: TERMS.opt_info.title })).toBeTruthy()
+})
+
+// 마이페이지(졸업생)의 account 부분(front.md F37, account 3-9절). 마감 알림 줄이 없고 맨 아래 네 줄이 있는 것은 App 시험이 본다.
+const alum = alumniJson as Me
+const withCareer = (career: Partial<Career> | null, me: Partial<Me> = {}): Me => ({
+  ...alum,
+  ...me,
+  alumni: { ...alum.alumni!, career: career && { ...alum.alumni!.career!, ...career } },
+})
+
+function setupAlumni(me: Me = alum) {
+  const calls = serve({ 'PATCH /me': { body: me } })
+  const onReload = vi.fn()
+  const router = createMemoryRouter([
+    {
+      path: '/',
+      element: (
+        <main>
+          <ProfileHead me={me} />
+          <AlumniGroups me={me} onReload={onReload} />
+        </main>
+      ),
+    },
+  ])
+  render(<RouterProvider router={router} />)
+  return { onReload, user: userEvent.setup(), patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body) }
+}
+
+test('졸업생 머리는 이름과 학과·학번·졸업 시기다', () => {
+  setupAlumni()
+  expect(screen.getByText('김선배', { selector: 'b' })).toBeTruthy()
+  expect(screen.getByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
+})
+
+test('학과가 없는 졸업생의 머리는 학과 미입력이고, 8월 졸업이다', () => {
+  setupAlumni({ ...alum, department: null, alumni: { ...alum.alumni!, grad_term: 8 } })
+  expect(screen.getByText('학과 미입력 15학번 · 2021년 8월 졸업')).toBeTruthy()
+})
+
+test('졸업생 학적 넷과 경력 한 줄. 학과는 보기만 해서 버튼도 >도 없다', () => {
+  setupAlumni()
+  const groups = ['학적', '경력'].map((h) => screen.getByRole('heading', { name: h, level: 2 }).parentElement!)
+  const rows = (g: HTMLElement) => [...g.querySelectorAll('.set-row')].map((r) => [r.firstElementChild!.textContent, r.querySelector('.set-val')!.textContent])
+  expect(groups.map(rows)).toEqual([
+    [
+      ['이름*', '김선배'],
+      ['학과*', '경영정보학부'],
+      ['입학년도*', '2015년'],
+      ['졸업 시기*', '2021년 2월'],
+    ],
+    [['경력', '재직 중 · IT·플랫폼 · 기획·데이터']],
+  ])
+  const dept = groups[0].querySelectorAll('.set-row')[1]
+  expect(dept.tagName).toBe('DIV')
+  expect(dept.querySelector('.chev')).toBeNull()
+})
+
+test.each<[Me, string]>([
+  [withCareer({ years: '4~7년 차' }), '재직 중 · IT·플랫폼 · 기획·데이터 · 4~7년 차'],
+  [
+    withCareer({ status: '창업 또는 프리랜서', industry: '기타', industry_etc: '농업', jobs: ['기타'], job_etc: '연구', years: '1~3년 차' }),
+    '창업 또는 프리랜서 · 농업 · 연구 · 1~3년 차',
+  ],
+  // 재직 중·창업 또는 프리랜서가 아니면 지금 상태만이다.
+  [withCareer({ status: '대학원 진학', industry: null, jobs: [] }), '대학원 진학'],
+])('경력 값 모양(%#)', (me, text) => {
+  setupAlumni(me)
+  expect(shown('경력')).toBe(text)
+})
+
+test('경력이 비었으면 입력 안 함, 동의하지 않았으면 동의 안 함이고 회색이다', () => {
+  setupAlumni(withCareer(null))
+  expect(shown('경력')).toBe('입력 안 함')
+  expect(row('경력').querySelector('.set-val.none')).toBeTruthy()
+  cleanup()
+  setupAlumni(withCareer(null, { consents: { opt_career: false, alumni_share: false } }))
+  expect(shown('경력')).toBe('동의 안 함')
+  expect(row('경력').querySelector('.set-val.none')).toBeTruthy()
+})
+
+test('졸업생 줄을 누르면 그 항목 창이고, 저장하면 보낸 칸과 함께 onReload를 부른다', async () => {
+  const { user, onReload, patches } = setupAlumni()
+  await user.click(row('입학년도'))
+  expect(screen.getByRole('dialog', { name: '입학년도' })).toBeTruthy()
+  await user.keyboard('{Escape}')
+  await user.click(row('이름'))
+  const dialog = screen.getByRole('dialog', { name: '이름' })
+  await user.clear(within(dialog).getByRole('textbox'))
+  await user.type(within(dialog).getByRole('textbox'), '김새이름')
+  await user.click(within(dialog).getByRole('button', { name: '완료' }))
+  await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
+  expect(patches()).toEqual([{ name: '김새이름' }])
+})
+
+test('경력 정보에 동의하지 않았으면 경력 줄을 누를 때 동의 본문 창이 먼저다', async () => {
+  const { user } = setupAlumni(withCareer(null, { consents: { opt_career: false, alumni_share: false } }))
+  await user.click(row('경력'))
+  expect(screen.getByRole('dialog', { name: TERMS.opt_career.title })).toBeTruthy()
 })
 
 test('마감 알림 스위치는 먼저 바뀌고 저장한 뒤 토스트와 onReload다', async () => {

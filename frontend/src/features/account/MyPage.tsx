@@ -1,17 +1,19 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { Gain, Me, Student } from '../../api/types.ts'
+import type { Career, Gain, Me, Student } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/mypage.css'
+import { working } from './fields/Alumni.tsx'
 import { REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
-import { itemTitle, ProfileSheet, useProfileSheet, type Patch } from './ProfileSheet.tsx'
+import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from './ProfileSheet.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
-// 마이페이지(재학생)의 account 부분(account 3-8절, 8절, 시안 konnect_ui.html:2715-2735). 배치와 다른 모듈의 칸은 shell 3-9절이다.
+// 마이페이지의 account 부분(재학생 account 3-8절, 졸업생 3-9절, 8절, 시안 konnect_ui.html:2715-2735, 2474-2490).
+// 배치와 다른 모듈의 칸은 shell 3-9절이다.
 
 const CHEV = (
   <svg className="chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -57,9 +59,15 @@ const GROUPS: [name: string, rows: Row[]][] = [
 // 지원 조건 판단용 정보(opt_info)로 받는 묶음. 동의하지 않았으면 빈 값 대신 '동의 안 함'이다(DIFF-233).
 const OPT_INFO = ['성적', '장학']
 
-// 머리(3-8절). 사진 바꾸기는 2026-11-06부터라(F43) 기본 사람 아이콘만 둔다. 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다.
+// 머리(3-8절, 3-9절). 사진 바꾸기는 2026-11-06부터라(F43) 기본 사람 아이콘만 둔다. 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다.
+// 졸업생의 학번은 입학년도 끝 두 자리다.
 export function ProfileHead({ me }: { me: Me }) {
-  const s = me.student!
+  const s = me.student
+  const a = me.alumni
+  const dept = me.department ?? '학과 미입력'
+  const sub = a
+    ? `${dept} ${String(a.adm_year).slice(2)}학번 · ${a.grad_year}년 ${a.grad_term}월 졸업`
+    : `${dept} · ${s!.grade}학년${s!.is_intl ? ' · 유학생' : ''}`
   return (
     <div className="pf-head">
       <span className="av-def pf-av" aria-hidden="true">
@@ -70,7 +78,7 @@ export function ProfileHead({ me }: { me: Me }) {
       </span>
       <div>
         <b>{me.name}</b>
-        <small>{`${me.department ?? '학과 미입력'} · ${s.grade}학년${s.is_intl ? ' · 유학생' : ''}`}</small>
+        <small>{sub}</small>
       </div>
     </div>
   )
@@ -107,6 +115,58 @@ export function InfoGroups({ me, gain, onReload }: { me: Me; gain: Gain; onReloa
             })}
         </div>
       ))}
+      <ProfileSheet me={me} onSaved={onReload} />
+    </>
+  )
+}
+
+// 경력 한 줄(3-9절, 시안 konnect_ui.html:2147-2151): '지금 상태 · 업종 · 직무 · 연차'이고 직무가 둘이면 '·'로 잇는다. '기타'는 적은
+// 글이다. 재직 중·창업 또는 프리랜서가 아니면 지금 상태만이고, 지금 상태가 없으면 ''이다.
+function careerLine(c: Career | null) {
+  if (!c?.status || !working(c.status)) return c?.status ?? ''
+  const etc = (v: string | null, text: string | null) => (v === '기타' ? text : v)
+  return [c.status, etc(c.industry, c.industry_etc), c.jobs.map((j) => etc(j, c.job_etc)).join('·'), c.years].filter(Boolean).join(' · ')
+}
+
+// 졸업생 묶음(3-9절): 학적 넷과 경력 한 줄. 줄을 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 저장하거나
+// 동의하면 onReload를 부른다. 학과는 보기만 해서 '>' 없이 값만이고 눌러도 아무 일이 없다(DIFF-234). 빈 값은 '입력 안 함'이고,
+// 경력 정보(opt_career)에 동의하지 않았으면 경력은 '동의 안 함'이다(DIFF-233).
+export function AlumniGroups({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const open = useProfileSheet(me)
+  const a = me.alumni!
+  const off = !me.consents.opt_career
+  const row = (item: ProfileItem, v: string, req: ReactNode = REQ, empty = '입력 안 함') => {
+    const inner = (
+      <>
+        <span>
+          {itemTitle(item)}
+          {req}
+        </span>
+        <span className={v ? 'set-val' : 'set-val none'}>{v || empty}</span>
+      </>
+    )
+    return item === 'department' ? (
+      <div className="set-row">{inner}</div>
+    ) : (
+      <button type="button" className="set-row" onClick={() => open(item)}>
+        {inner}
+        {CHEV}
+      </button>
+    )
+  }
+  return (
+    <>
+      <div className="set-group">
+        <h2>학적</h2>
+        {row('name', me.name ?? '')}
+        {row('department', me.department ?? '')}
+        {row('alum_adm', `${a.adm_year}년`)}
+        {row('alum_grad', `${a.grad_year}년 ${a.grad_term}월`)}
+      </div>
+      <div className="set-group">
+        <h2>경력</h2>
+        {row('career', off ? '' : careerLine(a.career), null, off ? '동의 안 함' : '입력 안 함')}
+      </div>
       <ProfileSheet me={me} onSaved={onReload} />
     </>
   )

@@ -575,8 +575,17 @@ test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분�
 test('졸업생이 /me를 열면 건수를 받지 않는다', async () => {
   const calls = serve({ '/me': { body: alumni } })
   open('/me')
-  expect(await heading('마이페이지')).toBeTruthy()
+  expect(await screen.findByText('김선배', { selector: 'b' })).toBeTruthy()
   expect(calls).not.toContain('/programs/gain')
+})
+
+test('졸업생 마이페이지는 머리·학적·경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
+  serve({ '/me': { body: alumni } })
+  open('/me')
+  expect(await screen.findByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
+  for (const h of ['학적', '경력']) expect(screen.getByRole('heading', { name: h })).toBeTruthy()
+  for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(screen.queryByRole('switch')).toBeNull()
 })
 
 test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', async () => {
