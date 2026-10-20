@@ -105,6 +105,25 @@ test('늦게 온 앞 응답은 버린다', async () => {
   await undo(user)
 })
 
+// 담기 값을 얹은 상세는 그릴 때마다 새 객체라 받은 상세로 견줘야 한다(F17 ②와 합침).
+test('마감 알림을 바꾼 뒤에도 고른 값의 판정이 보인다', async () => {
+  const sent = serve({
+    'GET /me': { body: noIncome },
+    'GET /programs/41230': { body: program },
+    'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } },
+    [JUDGE]: { body: ok },
+  })
+  const user = open('/programs/41230')
+  await user.click(await screen.findByRole('button', { name: '마감 알림 켜짐' }))
+  await waitFor(() => expect(sent('PUT /programs/41230/save')).toHaveLength(1))
+  await user.click(screen.getByRole('button', { name: '입력하기' }))
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(pill()).toBe('지원 가능'))
+  await undo(user)
+  // '마감 알림을 껐어요' 토스트가 다음 시험에 남지 않게 닫힐 때(1.8초)까지 기다린다.
+  await waitFor(() => expect(document.querySelector('.toast')).toBeNull(), { timeout: 3000 })
+})
+
 test('판정을 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285)', async () => {
   const { sent, user } = await askIncome(noIncome, { status: 500, body: { code: 'server_error' } })
   await user.selectOptions(income(), '5')

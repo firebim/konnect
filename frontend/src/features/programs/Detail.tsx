@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { useLoaderData, useNavigate, useParams, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { toastApiError } from '../../api/errors.ts'
-import type { Judgement, Me, ProgramDetail } from '../../api/types.ts'
+import type { Judgement, Me, ProgramDetail, StudentProgram } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
@@ -167,12 +167,35 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
   )
 }
 
-// 프로그램 상세(programs 3-5·3-6절). 준비할 것(F18), 버튼 줄(F17)은 그 작업이 더한다.
-export function Detail() {
-  const data = useLoaderData<typeof detailLoader>()
+// 상세 아래 버튼 줄(3-5절, 시안 konnect_ui.html:1959-1960, 2675). 꺼져 있으면 빗금 친 종이다.
+export function ProgramActions({ data, onBell }: { data: StudentProgram; onBell: () => void }) {
+  const on = data.saved && !!data.notify
+  return (
+    <div className="foot foot-row">
+      <button type="button" className="cta weak bell" aria-pressed={on} aria-label={`마감 알림 ${on ? '켜짐' : '꺼짐'}`} onClick={onBell}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
+          <path d="M10 19a2 2 0 004 0" />
+          {!on && <path d="M4 3l16 18" />}
+        </svg>
+        마감 알림
+      </button>
+      <a className="cta apply-cta" href={data.url} target="_blank" rel="noopener">
+        공지 보고 지원하기
+      </a>
+    </div>
+  )
+}
+
+// 프로그램 상세(programs 3-5·3-6절). 준비할 것(F18)은 그 작업이 더한다.
+// onCountsChanged: 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
+export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
+  const got = useLoaderData<typeof detailLoader>()
   const { id } = useParams()
   const navigate = useNavigate()
-  const { merge, star } = useSaves()
+  const { merge, star, bell } = useSaves(onCountsChanged)
+  // 눌러 바꾼 담기 값(담은 인원, 버튼 줄)을 얹는다.
+  const data = merge(got)
   // 대표가 아닌 공지의 식별자면 서버가 대표 프로그램을 주므로 주소를 그 식별자로 바꿔 쓴다(DIFF-286). loader에서
   // replace()를 던지면 앱 안에서 옮겨 올 때 아직 기록에 오르기 전이라 떠나온 화면의 기록을 덮어써서, 그린 뒤에 바꾼다.
   // 받은 것이 이미 대표 프로그램이라 바꾼 주소에서 다시 받지 않는다(shouldReload 규칙 4가 이 값을 돌려준다).
@@ -182,9 +205,10 @@ export function Detail() {
   const me = useRouteLoaderData('root') as Me
   const ask = useProfileSheet(me)
   const refresh = useRefreshScreen()
-  // 항목 창에서 고른 값으로 물은 판정(4-4절). 물을 때의 상세(of)에만 쓰므로, 저장·동의 뒤 다시 받거나 다른 프로그램으로
-  // 옮기면 받은 상세의 판정으로 돌아간다. 다시 받는 동안에는 창을 열 수 없어(여는 것도 주소 옮기기라 loader를 기다린다)
-  // 고른 값은 늘 지금 상세로 묻는다. 고를 때마다 번호를 올려 늦게 온 앞 응답은 버린다(DEC-513).
+  // 항목 창에서 고른 값으로 물은 판정(4-4절). 물을 때 받은 상세(of)에만 쓰므로, 저장·동의 뒤 다시 받거나 다른 프로그램으로
+  // 옮기면 받은 상세의 판정으로 돌아간다. 담기 값을 얹은 data는 그릴 때마다 새 객체일 수 있어 got으로 견준다.
+  // 다시 받는 동안에는 창을 열 수 없어(여는 것도 주소 옮기기라 loader를 기다린다) 고른 값은 늘 지금 상세로 묻는다.
+  // 고를 때마다 번호를 올려 늦게 온 앞 응답은 버린다(DEC-513).
   const [judged, setJudged] = useState<{ of: ProgramDetail; j: Judgement }>()
   const asked = useRef(0)
   const preview = (changed: Patch) => {
@@ -192,7 +216,7 @@ export function Detail() {
     // 빈 칸이면 저장된 값이라 묻지 않는다.
     if (!Object.keys(changed).length) return setJudged(undefined)
     api<Judgement>('POST', `/programs/${data.id}/judge`, { body: changed }).then(
-      (j) => n === asked.current && setJudged({ of: data, j }),
+      (j) => n === asked.current && setJudged({ of: got, j }),
       // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 로그인으로 보낸다(base 5-3절).
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e
@@ -200,7 +224,7 @@ export function Detail() {
       },
     )
   }
-  const j = judged?.of === data ? judged.j : 'conds' in data ? data : null
+  const j = judged?.of === got ? judged.j : 'conds' in data ? data : null
   return (
     <main className="detail">
       {/* '입력하기' 줄이 고른 값으로 지워지면 창을 닫을 때 초점이 여기로 온다 */}
@@ -223,6 +247,8 @@ export function Detail() {
           </section>
         </>
       )}
+      {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}
+      {'saved' in data && !data.closed && <ProgramActions data={data} onBell={() => bell(data)} />}
       {j && <ProfileSheet me={me} onPreview={preview} onSaved={refresh} />}
     </main>
   )

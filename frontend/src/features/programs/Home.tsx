@@ -65,11 +65,11 @@ const TABS: [Tab, string][] = [
   ['saved', '관심'],
 ]
 
-// 홈(programs 3절).
-export function Home() {
+// 홈(programs 3절). onCountsChanged: 담기가 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
+export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
   const { profile_ready, items: got } = useLoaderData<typeof homeLoader>()
   // 별로 바꾼 담기 값을 얹은 목록이라 관심 탭 건수·목록·맞춤 추천이 함께 바뀐다(programs 3-7절).
-  const { merge, star } = useSaves()
+  const { merge, star } = useSaves(onCountsChanged)
   const items = got.map(merge)
   // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
   const me = useRouteLoaderData('root') as Me | null | undefined
