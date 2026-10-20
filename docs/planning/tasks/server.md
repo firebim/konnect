@@ -357,6 +357,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
 - S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
+- (front F33 ② 보안 리뷰) `restart`(S17)와 함께 올 수 있다. 저장할 때 S17의 잠금 규칙(같은 `users` 줄을 잠그거나 `UPDATE … WHERE onboarded = false`, 줄이 지워졌으면 401)을 따른다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
@@ -380,6 +381,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `POST /api/auth/logout`: 세션이 없어도 204. 세션 줄과 로그인 쿠키 `konnect_session`만 지우고 가입 중 쿠키 `konnect_signup`은 둔다(6-9절: 가입 중에 `/join`을 새로고침하면 notify가 로그아웃을 부를 수 있다). 시험: 가입 중 쿠키를 가진 채 로그아웃해도 `GET /api/signup`이 200이다. `push_endpoint`는 받기만 하고, 구독 지우기는 notify 작업이 붙인다.
   - `POST /api/me/withdraw {"delete_reviews"}` → 204, 쿠키를 지운다. 2026-11-06 전에 `true`면 403 `not_yet`.
   - `POST /api/me/restart` → 온보딩 전에만 `delete_user(reason='처음부터', delete_reviews=False)`로 지우고 세션 쿠키를 지운 뒤 204. 마쳤으면 409 `already_onboarded`이고 지우지 않는다.
+  - (front F33 ② 보안 리뷰) 다른 창에서 온보딩을 마치는 것처럼 `restart`와 `POST /api/me/onboarding`(S15)이 함께 올 수 있다. 마친 계정을 지우지 않게 `restart`는 한 거래 안에서 `users` 줄을 잠근 뒤(`SELECT … FOR UPDATE`) `onboarded`를 보고, 온보딩 저장도 같은 줄을 잠그거나 `UPDATE … WHERE onboarded = false`로 한다. 저장할 줄이 이미 지워졌으면 온보딩 저장은 200이 아니라 401이다. 시험: 두 요청을 겹쳐 보내도 온보딩을 마친 계정이 지워지지 않고, 지운 계정이 온보딩되지 않는다.
   - 시험(10절): 온보딩 전 계정에 `restart`를 보내면 `users` 줄과 세션이 지워지고 같은 이메일로 처음부터 다시 가입된다. 온보딩을 마친 계정이면 409이고 지워지지 않는다. 탈퇴하면 `users`·`consents`·세션이 지워지고 각 모듈의 `forget_user`가 불린다(가짜 모듈로 시험). 탈퇴한 이메일은 바로 다시 가입된다(4-8절).
 - 파일: `konnect/account/delete.py`, `konnect/api/routers/auth.py`, `konnect/api/routers/me.py`, `tests/test_account_delete.py`
 - 보안: 로그인·인증, 개인정보 지우기
@@ -489,7 +491,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - S22에서 넘김: `program_views`·`saved_programs`에는 `program_id` 색인이 없다(기본 키 맨 앞이 `user_id`). 조회 수·담은 인원 세기가 느리면 여기서 더한다(S4의 `rep_id`와 같다).
 - AI가 정함(뒤 작업이 따른다): 함수는 `read(conn, intl, ids=None, open_only=False)`이다. `intl`은 유학생 재학생이면 참이고, `ids`를 주면 그 공지들의 지금 대표만 준다. 마감이 지난 것도 빼지 않고 `closed`를 달아 준다(상세·plans·pick이 지난 것을 본다). `open_only`면 지난 것을 SQL에서 먼저 거르고 뺀다(1년치 공지의 `facts`를 다 읽지 않게, S23 리뷰). 조회 수·담은 인원은 `rep_id`로 묶어 한 번 센 표를 붙인다(줄마다 세면 공지 수의 제곱으로 는다, S23 리뷰). 줄에는 6-2절의 공지 칸(`saved`·`notify`·`verdict`·`reason` 빼고)과 `url`, `series_key`, `info_location`, `facts`(줄이 없으면 `None`), `is_pinned`, `fetched_at`이 있다. 마감 모름의 60일은 게시일 + 60일을 시각 없는 마감일처럼 본다(10/1 게시면 11/30까지). 색인은 더하지 않았다.
 
-### [ ] S24. 홈 목록 API (6-2)
+### [x] S24. 홈 목록 API (6-2)
 
 - 완료 기준(시험):
   - `GET /api/programs`(재학생): `profile_ready`(학과·이수 학기·입학년도가 모두 있으면 참)와 `items`(마감이 지나지 않은 보이는 프로그램 전부와 내가 담은 것 전부). 줄마다 S19 판정과 S20 `reason`. 6-2절 칸이 모두 있다.
@@ -500,6 +502,8 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 먼저 끝나야 할 것: S10, S20, S23
 - S23에서 넘김: 목록은 `read(…, open_only=True)`와 내가 담은 것의 `read(…, ids=…)`를 합치고, 마감 전에 담은 것은 두 쪽에 다 있으므로 `id`로 겹친 줄을 뺀다. 원문 확인 필요(`notice_files`, `judge.needs_original`)와 내가 담았는지·`notify`는 `read`에 없다. 담은 것도 `program_id`를 `rep_id`로 이어 지금의 대표로 맞춘다(4-1절).
 - S26에서 넘김: `routers/programs.py`와 `repo-structure.md`의 `programs.py`는 S26이 만들었다. 졸업생 403은 S26의 `_student_program`처럼 `users.role`로 가르고, 목록은 쓰지 않으므로 `FOR SHARE`는 걸지 않는다.
+- AI가 정함(2026-10-20): 담은 것은 `query.my_saved(conn, user_id)`가 `{지금 대표: notify}`로 준다. 한 대표로 담은 줄이 겹치면 하나라도 알림을 켰으면 켠 것으로 본다. 원문 확인 필요의 파일은 `query.files(conn, ids)`가 준다(S25도 쓴다). 내 정보는 `profile.read_me`로 읽어 판정에 그대로 넘긴다.
+- 알려진 한계(S24 리뷰): `my_saved`와 `read`가 서로 다른 문장이라, 그사이 collect가 담은 공지의 대표를 바꿔 확정하면 그 요청 한 번은 그 줄이 `saved: false`로 온다(지난 것이면 `closed`인데 담지 않은 줄). 드물고 다음 요청에서 바로잡혀 그대로 둔다.
 
 ### [ ] S25. 상세 API와 조회 기록 (6-3, 4-8)
 
@@ -515,6 +519,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 졸업생(`student: null`)에게는 판정 함수를 부르지 않고 6-3절 졸업생 모양을 돌려준다(판정 함수는 재학생 값만 받는다, S18 리뷰).
 - S23에서 넘김: `read(conn, intl, [id])`가 비면 404다. `{id}`가 bigint 범위(−2⁶³ ~ 2⁶³−1) 밖이면 422로 낸다. 그대로 넘기면 DB가 `bigint out of range`로 500을 낸다(S23 리뷰. S26·S27의 `{id}`도 같다). 조회 기록은 주소의 식별자가 아니라 `read`가 준 대표 `id`로 남긴다. `views`는 `read`가 부를 때 세므로, 기록을 남긴 뒤 다시 세야(또는 새로 남겼으면 1을 더해야) 응답이 이번 조회를 센다.
 - S22에서 넘김: 첫 조회 기록은 `INSERT … ON CONFLICT DO NOTHING`으로 남긴다. 같은 사람이 상세를 거의 동시에 두 번 열면 기본 키 충돌로 500이 난다(S22 리뷰).
+- S24에서 넘김: 판정 순서(`query.files` → `judge.needs_original` → `judge.judge`)는 S24 목록(`routers/programs.py`의 `programs`)에만 있다. 두 번째로 쓰는 이 작업이 그 순서를 함수 하나로 빼서 목록과 같이 쓴다(사본이 생기면 목록과 상세의 판정이 달라진다, S24 리뷰). 졸업생·재학생 가르기와 판정의 내 정보는 S24처럼 `profile.read_me`로 읽는다.
 - S26에서 넘김: `{id}`는 `routers/programs.py`의 `ProgramId`(bigint 범위)로 받는다. 담았는지와 `tasks`의 `done`은 대표가 바뀌기 전 식별자로 남긴 줄까지 봐야 하므로 `query._mine`(같은 대표로 이어지는 줄)으로 읽는다.
 
 ### [x] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
@@ -543,6 +548,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 먼저 끝나야 할 것: S13, S25
 - 판정에 쓸 내 정보에 보낸 값을 얹은 뒤 `student.grade`를 S10의 함수로 다시 계산한다(judge는 grade를 그대로 믿는다, S18 리뷰).
 - S13에서 넘김: 본문은 `dict`로 받는다(`body: dict = Body()`). 아니면 본문 `5`·`null`이 `validate_patch`에서 500이 된다(S14 줄).
+- S24에서 넘김(리뷰): 판정과 `alt`의 `judged`는 S25가 뺀 판정 함수로 만든다(S24 목록과 같은 순서: 파일 → `needs_original` → `judge`).
 
 ### [ ] S28. 건수와 달력 API (6-7, 6-8)
 
@@ -553,6 +559,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 졸업생 403 `students_only`.
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 먼저 끝나야 할 것: S21, S25, S26
+- S24에서 넘김(리뷰): 건수의 `judged`와 달력의 담은 것은 S24 목록과 같게 만든다. 판정은 S25가 뺀 함수, 담은 것은 `query.my_saved`, 거르기는 `read(conn, intl, ids)`다. notify의 `saved_plans`·`verdicts`(programs 8절)도 같다. 그래야 목록·달력·알림의 판정과 알림 값이 같다.
 - S26에서 넘김(리뷰): 담은 뒤 보이지 않게 된 프로그램(내국인으로 바꾼 사람의 한국어·문화, 나중에 "화면에서 뺌"이 된 공지)은 해제가 404라 `saved_programs` 줄이 남는다(6-1절대로). `saved_plans`와 plans가 `read`로 보이는지 거르지 않으면 화면에 없는 프로그램의 마감 알림이 나간다.
 
 ### [ ] S29. 활동 고르기 찾기 (6-9)

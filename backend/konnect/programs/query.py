@@ -7,7 +7,7 @@ from sqlalchemy import and_, distinct, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core import clock
-from konnect.core.tables.notices import notice_facts, notices
+from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 
 # collect가 낸 한국어 카테고리 이름 → API 키(5절). base 7절의 키 표와 같다. "화면에서 뺌"은 프로그램이 아니다(4-1절).
@@ -96,6 +96,28 @@ def saved_count(conn, rep_id):
     """이 대표를 담은 사람 수(4-8절). `read`와 같게 센다."""
     s = _counts(saved_programs)
     return conn.scalar(select(s.c.users).where(s.c.rep_id == rep_id)) or 0
+
+
+def my_saved(conn, user_id):
+    """{지금 대표: 알림 값} 내가 담은 것 전부(6-2절). 옛 식별자로 남긴 줄도 지금 대표로 맞추고(4-1절),
+    한 대표로 줄이 겹치면 하나로 보고 하나라도 알림을 켰으면 켠 것으로 본다(AI가 정함)."""
+    n = notices.alias("n")
+    query = (
+        select(n.c.rep_id, func.bool_or(saved_programs.c.notify))
+        .join_from(saved_programs, n, n.c.id == saved_programs.c.program_id)
+        .where(saved_programs.c.user_id == user_id)
+        .group_by(n.c.rep_id)
+    )
+    return dict(conn.execute(query).all())
+
+
+def files(conn, ids):
+    """{공지 id: [`notice_files` 줄(`status`, `has_text`)]}. 원문 확인 필요(`judge.needs_original`)에 넘긴다."""
+    out = {}
+    query = select(*notice_files.c["notice_id", "status", "has_text"]).where(notice_files.c.notice_id.in_(ids))
+    for f in conn.execute(query).mappings():
+        out.setdefault(f["notice_id"], []).append(f)
+    return out
 
 
 def is_saved(conn, user_id, rep_id):
