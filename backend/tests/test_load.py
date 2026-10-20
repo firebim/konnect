@@ -10,7 +10,8 @@ from konnect.core.tables.notices import boards, crawl_runs, notice_facts, notice
 from konnect.crawler import run
 from konnect.crawler.fetch import KST
 from test_files import KEP, POSTER
-from test_process import SY, raw, sy_page
+from test_mask import cms_page
+from test_process import CMS, SY, raw, sy_page
 
 KEY, CMS_KEY = "www-notice-11", "software-notice"
 # 정기 실행(7·12·17·22시)과 겹치지 않는 시각이라 개발 DB의 실제 실행 기록과 started_at이 겹치지 않는다.
@@ -79,8 +80,10 @@ def test_load_fills_the_tables_and_loading_again_keeps_ids(data, conn):
     assert step("process") == 0
     edit(data, "1001", facts=FACTS, extract=EXTRACT)
     edit(data, "1002", facts=FACTS | {"category": "교내활동"}, extract=EXTRACT)
+    raw(data, KEY, "1003", SY.format(1003), sy_page(title="가짜 공지 1003"))  # 가공 뒤에 받은 글
 
     assert step("load", now=LOAD) == 0
+    assert notice(conn, "1003") is None and load_log(data)["load"]["unprocessed"] == 1
 
     first, second = notice(conn, "1001"), notice(conn, "1002")
     assert first["rep_id"] == first["id"] and first["series_key"] is None
@@ -120,8 +123,27 @@ def test_load_fills_the_tables_and_loading_again_keeps_ids(data, conn):
     assert notice(conn, "1001")["id"] == first["id"]  # 다시 적재해도 id가 바뀌지 않는다
 
 
+def test_attachments_go_in_with_masked_names_only(data, conn):
+    down = CMS.format(1001).replace("mode=view", "mode=download") + "&attachNo=1"
+    raw(data, CMS_KEY, "1001", CMS.format(1001), cms_page(writer="홍길동", file="신청서_홍길동.hwp"), files=[
+        {"url": down, "kind": "file", "status": "받음", "file": "file-1", "size": 30, "type": "application/x-hwp"},
+    ])
+    assert step("process", CMS_KEY) == 0
+
+    assert step("load", CMS_KEY, now=LOAD) == 0
+    got = notice(conn, "1001", CMS_KEY)
+    assert rows(conn, notice_files, got["id"]) == [{
+        "notice_id": got["id"], "ord": 0, "kind": "file", "name": "신청서_[이름].hwp", "type": "application/x-hwp",
+        "size": 30, "status": "받음", "has_text": False,
+    }]  # 작성자 칸 이름으로 가린 이름이다
+
+    edit(data, "1001", CMS_KEY, files=[{"name": "신청서_[이름].hwp", "url": None}])  # 가리기가 주소를 지운 첨부
+    assert step("load", CMS_KEY, now=LOAD) == 0
+    assert rows(conn, notice_files, got["id"]) == []
+
+
 def test_posts_that_must_not_reach_the_db_are_left_out_or_hidden(data, conn):
-    nos = ("1001", "1002", "1003", "1004", "1005", "1006")
+    nos = ("1001", "1002", "1003", "1004", "1005", "1006", "1007")
     for no in nos:
         raw(data, KEY, no, SY.format(no), sy_page(title=f"가짜 공지 {no}"),
             **({"final_url": "https://www.kookmin.ac.kr/login.do"} if no == "1002" else {}))
@@ -137,20 +159,65 @@ def test_posts_that_must_not_reach_the_db_are_left_out_or_hidden(data, conn):
     edit(data, "1003", title=None)  # 템플릿 모름이고 목록에도 제목이 없다
     edit(data, "1004", title="가짜 공지 문의 02-000-0000")  # 보내지 않은 글의 칸에 가리기가 놓친 모양
     edit(data, "1006", facts=FACTS | {"summary": "김가명 조교 안내"})
+    edit(data, "1007", url=None)
     with (data / "state/names.txt").open("a", encoding="utf-8") as f:  # 가공 뒤 다른 글에서 찾은 이름
         f.write("김가명\n")
 
     assert step("load", now=LOAD) == 1
 
     # 이미 넣은 공지는 줄과 id를 남기고 숨긴다. 글자 칸과 파일·추출 결과는 비운다.
-    for no in ("1001", "1002", "1003", "1004", "1006"):
+    for no in ("1001", "1002", "1003", "1004", "1006", "1007"):
         hidden = notice(conn, no)
         assert [hidden[k] for k in ("category", "title", "board_label", "dept")] == ["화면에서 뺌", None, None, "본교 교외채용"]
         assert rows(conn, notice_facts, hidden["id"]) == rows(conn, notice_files, hidden["id"]) == []
     assert notice(conn, "1005") is None
     done = load_log(data)["load"]
-    assert done["unmasked"] == 2 and done["screens"] == 1 and done["hidden"] == 5
-    assert done["untitled"] == [f"{KEY} 1003"] and done["leaked"] == [f"{KEY} 1004", f"{KEY} 1006"]
+    assert done["unmasked"] == 2 and done["screens"] == 1 and done["hidden"] == 6
+    assert done["untitled"] == [f"{KEY} 1003", f"{KEY} 1007"] and done["leaked"] == [f"{KEY} 1004", f"{KEY} 1006"]
+
+    edit(data, "1001", unmasked=False)  # 다음 가공에서 검사를 지났다
+    assert step("load", now=LOAD) == 1
+    assert [notice(conn, "1001")[k] for k in ("category", "title")] == ["장학", "가짜 공지 1001"]
+    assert load_log(data)["load"]["hidden"] == 0  # 이미 숨긴 공지는 다시 세지 않는다
+
+
+def test_names_found_later_hide_notices_outside_this_run(data, conn):
+    raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 공지 1001"))
+    assert step("process") == 0
+    edit(data, "1001", facts=FACTS | {"summary": "김가명 조교 안내"}, extract=EXTRACT)
+    assert step("load", now=LOAD) == 0
+    with (data / "state/names.txt").open("a", encoding="utf-8") as f:  # 다른 게시판 가공에서 찾은 이름
+        f.write("김가명\n")
+
+    assert step("load", CMS_KEY, now=LOAD) == 0  # 이번 목록에 없는 글도 지금 이름 목록으로 다시 본다
+
+    got = notice(conn, "1001")
+    assert [got["category"], got["title"]] == ["화면에서 뺌", None] and rows(conn, notice_facts, got["id"]) == []
+    assert load_log(data)["load"]["hidden"] == 1
+
+
+def test_roster_posts_get_no_facts(data, conn):
+    raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 장학생 선발 명단"))
+    assert step("process") == 0
+    edit(data, "1001", facts=FACTS, extract=EXTRACT)  # 명단 낱말을 늘리기 전에 뽑아 이어 쓴 옛 추출 결과
+
+    assert step("load", now=LOAD) == 0
+
+    got = notice(conn, "1001")
+    assert rows(conn, notice_facts, got["id"]) == [] and got["category"] is None
+
+
+def test_unreadable_ai_names_of_test_data_stop_without_the_post_number(data, conn):
+    for root in ("raw", "test-raw"):  # 고정이라 화면에 남긴 시험 데이터 글
+        raw(data, KEY, "1002", SY.format(1002), sy_page(title="가짜 공지 1002"), root=root, pinned=True)
+    assert step("process") == 0
+    (data / f"state/ai-names/{KEY}").mkdir(parents=True)
+    (data / f"state/ai-names/{KEY}/1002.txt").write_bytes("김가명\n".encode("cp949"))  # 메모장 ANSI로 저장
+
+    assert step("load", now=LOAD) == 1
+
+    reason = load_log(data)["reason"]
+    assert "적재를 멈췄다" in reason and "1002" not in reason and notice(conn, "1002") is None
 
 
 def test_one_broken_post_does_not_stop_the_others(data, conn):
@@ -202,8 +269,12 @@ def test_cms_mirror_points_to_the_main_post(data, conn):
     ]
     assert notice(conn, "6", CMS_KEY) is None
     notes = load_log(data)["load"]["notes"]
-    assert any("1999" in note for note in notes) and not any("1998" in note for note in notes)  # 시험 글번호는 내지 않는다
+    # 본교 글번호는 시험 기간 글일 수 있어 내지 않는다(DEC-021). 시험 데이터 미러는 자기 글번호도 내지 않는다.
+    assert any(note.startswith(f"{CMS_KEY} 6:") for note in notes) and not any("1999" in n or "1998" in n for n in notes)
     assert f"{CMS_KEY}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다" in notes
+
+    assert step("load", keys, now=LOAD) == 0  # 이미 넣은 미러 줄은 덮어쓴다
+    assert [notice(conn, "5", CMS_KEY)[k] for k in ("id", "rep_id")] == [mirror["id"], main["id"]]
 
 
 def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
@@ -218,7 +289,8 @@ def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
         "started_at": collect_at.isoformat(), "finished_at": "2026-10-17T03:09:00+09:00", "step": "collect",
         "status": "stopped", "reason": r"429: https://www.kookmin.ac.kr/x (상태 파일 C:\d\state\stop-429-2026-10-17.txt)",
         "boards": [
-            {"key": KEY, "new": 3, "notes": [], "error": None},
+            {"key": KEY, "new": 3, "error": "상세 2건을 받지 못했다(notes). 이 게시판을 다시 돌린다",
+             "notes": ["이어 보기를 12번 해도 끝나지 않아 지웠다"]},  # 뒤 오류가 error를 덮어도 notes에 남는다
             {"key": CMS_KEY, "new": 0, "notes": [], "error": "1쪽 목록을 받지 못해 다음 실행에서 이어 본다: mailto:kim@example.com"},
         ],
         "requests": 41, "skipped_hosts": {}, "refused": [], "stop_403": [],
@@ -228,11 +300,17 @@ def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
         "status": "stopped", "reason": "AI 추출을 멈췄다: 실행 시간 상한에 닿음",  # 뒤의 낱말이 아니라 AI 멈춤이다
         "boards": [{"key": KEY, "read": 2, "template_unknown": ["1003"], "unreadable": [], "test_data_failed": 0}],
         "facts": {"failed": [], "unmasked": [f"{CMS_KEY} 7"]},
+        "ocr": {"read": 0, "failed": 1, "error": None, "notes": [f"{KEY} 1001번 글 image-1: 시간 초과"]},
     }), encoding="utf-8")
     (data / "logs/20261017-032001.json").write_text("{", encoding="utf-8")  # 쓰다 끊긴 기록
-    (data / "logs/20261017-032501.json").write_text(json.dumps({  # 손으로 고친 기록
-        "started_at": "2026-10-17T03:25:01+09:00", "step": None, "status": "ok", "facts": {"unmasked": [""]},
-    }), encoding="utf-8")
+    for at, fields in (  # 손으로 고친 기록. DB가 받지 않는 값은 넣기 전에 거른다.
+        ("032501", {"step": None, "facts": {"unmasked": [""]}}),
+        ("032601", {"finished_at": ""}),
+        ("032701", {"requests": 2**31}),
+    ):
+        (data / f"logs/20261017-{at}.json").write_text(json.dumps({
+            "started_at": f"2026-10-17T{at[:2]}:{at[2:4]}:{at[4:]}+09:00", "step": "collect", "status": "ok", **fields,
+        }), encoding="utf-8")
 
     assert step("load", now=LOAD) == 0
 
@@ -240,14 +318,29 @@ def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
         select(crawl_runs).where(crawl_runs.c.started_at.in_([collect_at, process_at]))
     ).mappings()}
     assert [got[collect_at][k] for k in ("step", "status", "new_posts", "requests", "errors")] == [
-        "collect", "stopped", {KEY: 3, CMS_KEY: 0}, 41, {"boards": {CMS_KEY: ["list"]}, "stop": "stop_429"},
+        "collect", "stopped", {KEY: 3, CMS_KEY: 0}, 41,
+        {"boards": {KEY: ["detail", "resume_expired"], CMS_KEY: ["list"]}, "stop": "stop_429"},
     ]  # 오류 글(mailto: 메일일 수 있음)은 넣지 않고 종류만 넣는다
     assert [got[process_at][k] for k in ("new_posts", "requests", "errors")] == [
-        {}, 0, {"boards": {KEY: ["template_unknown"], CMS_KEY: ["unmasked"]}, "stop": "llm"},
-    ]
+        {}, 0, {"boards": {KEY: ["template_unknown", "other"], CMS_KEY: ["unmasked"]}, "stop": "llm"},
+    ]  # 포스터 글자 읽기 실패는 other다
     assert conn.scalar(select(boards.c.enabled).where(boards.c.key == "p9-gone")) is False
     notes = load_log(data)["load"]["notes"]
-    assert [n.split("을")[0] for n in notes] == ["logs/20261017-032001.json", "logs/20261017-032501.json"]
+    assert [n.split("을")[0] for n in notes] == [f"logs/20261017-{at}.json" for at in ("032001", "032501", "032601", "032701")]
+
+
+def test_a_run_log_the_db_rejects_does_not_stop_the_notices(data, conn):
+    raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 공지 1001"))
+    assert step("process") == 0
+    (data / "logs/20261017-032501.json").write_text(  # 손으로 고친 기록. 파이썬은 NaN을 읽지만 jsonb는 받지 않는다.
+        '{"started_at": "2026-10-17T03:25:01+09:00", "step": "collect", "status": "ok", "boards": [{"key": "a", "new": NaN}]}',
+        encoding="utf-8",
+    )
+
+    assert step("load", now=LOAD) == 0
+
+    assert notice(conn, "1001") is not None
+    assert any(n.startswith("logs/의 실행 기록을 crawl_runs에 넣지 못했다") for n in load_log(data)["load"]["notes"])
 
 
 def test_test_data_is_not_loaded(data):

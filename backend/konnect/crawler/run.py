@@ -296,7 +296,7 @@ def _process(log, boards, data_dir, now, test_data):
     start = None
     if test_data:  # 기간이 정해져 있어 시작일 파일을 읽지 않고 시험 기간·시작일로 거르지도 않는다(작업 목록 P7).
         log.update(test_data=True)
-    elif not (start := _saved_start(log, data_dir, now, "가공")):
+    elif not (start := _saved_start(log, data_dir, now, "가공을")):
         return
     results, posts = process(boards, data_dir, start, test_data)
     log["boards"] = results
@@ -333,7 +333,7 @@ def _saved_start(log, data_dir, now, what):
         start = _start_date(state, now().date(), False)
     except (OSError, ValueError) as e:
         log["reason"] = (
-            f"{what}을 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
+            f"{what} 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
             f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
         )
         return None
@@ -344,16 +344,17 @@ def _saved_start(log, data_dir, now, what):
 def _load(log, boards, chosen, data_dir, now):
     """chosen 게시판의 이번 글 목록을 가공처럼 원본에서 다시 읽어(쓰지 않는다) 그 글의 가공 결과를 넣는다(8-3절, 10/20
     사용자 정함). boards(key → 줄, 끈 게시판 포함)는 boards 테이블과 부서 이름에 쓴다."""
-    if not (start := _saved_start(log, data_dir, now, "적재")):
+    if not (start := _saved_start(log, data_dir, now, "적재를")):
         return
     _, posts = process(chosen, data_dir, start)
     try:
         with db.open_session() as s:
-            log["load"] = done = load(s.connection(), boards, data_dir, posts)
+            done = load(s.connection(), boards, data_dir, posts)
             s.commit()
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 넣지 않는다
         log["reason"] = str(e)
         return
+    log["load"] = done  # 확정한 뒤에 남긴다. 확정이 실패하면 넣은 수를 적지 않는다.
     log["status"] = "failed" if done["untitled"] or done["leaked"] or done["failed"] or done["test_data_failed"] else "ok"
 
 
