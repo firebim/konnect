@@ -253,6 +253,8 @@ const ITEMS = {
 } satisfies Record<string, Item>
 
 export type ProfileItem = keyof typeof ITEMS
+// 항목 이름. 마이페이지 줄 이름이 창 제목과 같다(3-10절 표).
+export const itemTitle = (item: ProfileItem) => ITEMS[item].title
 export type ProfileArgs = { item: ProfileItem }
 // [선택] 동의 본문 창. item이 있으면 항목 창보다 먼저 뜬 것이고, '동의' 뒤 그 항목 창으로 바꿔 연다.
 const CONSENT = 'profileConsent'

@@ -78,7 +78,7 @@ export function GpaCreditsField({
   )
 }
 
-const LANG_TYPES: readonly LangType[] = ['TOEIC', 'TOEFL iBT', 'IELTS', 'TOEIC Speaking', 'OPIc']
+export const LANG_TYPES: readonly LangType[] = ['TOEIC', 'TOEFL iBT', 'IELTS', 'TOEIC Speaking', 'OPIc']
 // 고르기로 받는 성적. 처음엔 '선택'이다.
 const LANG_PICK = {
   IELTS: { unit: '밴드', options: ['4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'] },
