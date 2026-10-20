@@ -29,3 +29,9 @@ def read_signup(request: Request):
     if data is None:
         raise api_error(401, "no_signup")
     return data
+
+
+def department():
+    """계정을 만들 때 넣을 학과. 11/6 시연까지만 경영정보학부로 미리 채우고 그 뒤에는 비운다(PLAN-389, 4-3절).
+    11/6 뒤 학과를 받는 방법은 그때 정한다(INT-018)."""
+    return "경영정보학부" if clock.today() <= clock.NOV6 else None
