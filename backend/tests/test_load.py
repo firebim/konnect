@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from konnect.core.tables.notices import boards, crawl_runs, notice_facts, notice_files, notices
 from konnect.crawler import run
 from konnect.crawler.fetch import KST
-from test_files import POSTER
+from test_files import KEP, POSTER
 from test_process import SY, raw, sy_page
 
 KEY, CMS_KEY = "www-notice-11", "software-notice"
@@ -63,14 +63,18 @@ def load_log(data):
 
 def test_load_fills_the_tables_and_loading_again_keeps_ids(data, conn):
     leak = POSTER + "&tel=010-0000-0000"  # 주소 검사에 걸리는 이미지는 가린 글에서 주소가 지워진다
-    raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 장학금 모집", body=f'<img src="{POSTER}"><img src="{leak}">'),
-        files=[
-            {"url": POSTER, "kind": "image", "status": "받음", "file": "image-1", "size": 10, "type": "image/png",
-             "text": "image-1.txt"},
-            {"url": leak, "kind": "image", "status": "받지 않는 위치"},
-        ])
+    blank = KEP + "?fileNo=" + "f" * 32  # 글자를 읽었지만 글자가 없는 포스터
+    images = "".join(f'<img src="{u}">' for u in (POSTER, leak, blank))
+    raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 장학금 모집", body=images), files=[
+        {"url": POSTER, "kind": "image", "status": "받음", "file": "image-1", "size": 10, "type": "image/png",
+         "text": "image-1.txt"},
+        {"url": leak, "kind": "image", "status": "받지 않는 위치"},
+        {"url": blank, "kind": "image", "status": "받음", "file": "image-2", "size": 20, "type": "image/png",
+         "text": "image-2.txt"},
+    ])
     (data / f"raw/{KEY}/1001/files").mkdir()
     (data / f"raw/{KEY}/1001/files/image-1.txt").write_text("포스터 글자", encoding="utf-8")
+    (data / f"raw/{KEY}/1001/files/image-2.txt").write_text(" \n", encoding="utf-8")
     raw(data, KEY, "1002", SY.format(1002), sy_page(title="가짜 행사 안내", body="짧다"))
     assert step("process") == 0
     edit(data, "1001", facts=FACTS, extract=EXTRACT)
@@ -87,10 +91,14 @@ def test_load_fills_the_tables_and_loading_again_keeps_ids(data, conn):
     assert str(first["posted_at"]) == "2026-10-02" and first["fetched_at"] == datetime(2026, 10, 15, 22, tzinfo=KST)
     assert first["info_location"] == saved(data, "1001")["info_location"]
     assert second["category"] == "교내활동"  # 규칙이 못 정하면 AI 값
-    assert rows(conn, notice_files, first["id"]) == [{
+    # 주소 검사에 걸린 줄(ord 1)은 넣지 않는다. 빈 글자 파일은 글자가 없는 것이다(programs의 원문 확인 칩).
+    assert [(f["ord"], f["status"], f["has_text"]) for f in rows(conn, notice_files, first["id"])] == [
+        (0, "받음", True), (2, "받음", False),
+    ]
+    assert rows(conn, notice_files, first["id"])[0] == {
         "notice_id": first["id"], "ord": 0, "kind": "image", "name": None, "type": "image/png", "size": 10,
         "status": "받음", "has_text": True,
-    }]
+    }
     [got] = rows(conn, notice_facts, first["id"])
     assert {k: got[k] for k in ("apply_start", "apply_end", "facts", "model", "prompt_version")} == {
         "apply_start": None, "apply_end": "2026-10-28T18:00", "facts": FACTS, "model": "llm-x qwen3-27b-0901",
@@ -108,26 +116,55 @@ def test_load_fills_the_tables_and_loading_again_keeps_ids(data, conn):
 
     before = counts()
     assert step("load", now=LOAD) == 0
-    assert counts() == before == [2, 1, 2]
+    assert counts() == before == [2, 2, 2]
     assert notice(conn, "1001")["id"] == first["id"]  # 다시 적재해도 id가 바뀌지 않는다
 
 
-def test_posts_that_must_not_reach_the_db_are_left_out(data, conn):
-    for no in ("1001", "1002", "1003", "1004"):
+def test_posts_that_must_not_reach_the_db_are_left_out_or_hidden(data, conn):
+    nos = ("1001", "1002", "1003", "1004", "1005", "1006")
+    for no in nos:
         raw(data, KEY, no, SY.format(no), sy_page(title=f"가짜 공지 {no}"),
             **({"final_url": "https://www.kookmin.ac.kr/login.do"} if no == "1002" else {}))
     assert step("process") == 0
+    for no in nos:
+        edit(data, no, facts=FACTS, extract=EXTRACT)
+    edit(data, "1005", unmasked=True)  # 처음부터 가리기가 놓친 글
+    assert step("load", now=LOAD) == 0
+    assert notice(conn, "1005") is None and notice(conn, "1001")["title"] == "가짜 공지 1001"
+
     edit(data, "1001", unmasked=True)  # AI 추출이 가리기가 놓친 모양을 찾았다
     edit(data, "1002", template_unknown=True)  # 로그인 화면으로 이동해 받은 원본
     edit(data, "1003", title=None)  # 템플릿 모름이고 목록에도 제목이 없다
     edit(data, "1004", title="가짜 공지 문의 02-000-0000")  # 보내지 않은 글의 칸에 가리기가 놓친 모양
+    edit(data, "1006", facts=FACTS | {"summary": "김가명 조교 안내"})
+    with (data / "state/names.txt").open("a", encoding="utf-8") as f:  # 가공 뒤 다른 글에서 찾은 이름
+        f.write("김가명\n")
 
     assert step("load", now=LOAD) == 1
 
-    assert [notice(conn, no) for no in ("1001", "1002", "1003", "1004")] == [None] * 4
+    # 이미 넣은 공지는 줄과 id를 남기고 숨긴다. 글자 칸과 파일·추출 결과는 비운다.
+    for no in ("1001", "1002", "1003", "1004", "1006"):
+        hidden = notice(conn, no)
+        assert [hidden[k] for k in ("category", "title", "board_label", "dept")] == ["화면에서 뺌", None, None, "본교 교외채용"]
+        assert rows(conn, notice_facts, hidden["id"]) == rows(conn, notice_files, hidden["id"]) == []
+    assert notice(conn, "1005") is None
     done = load_log(data)["load"]
-    assert done["unmasked"] == 1 and done["screens"] == 1
-    assert done["untitled"] == [f"{KEY} 1003"] and done["leaked"] == [f"{KEY} 1004"]
+    assert done["unmasked"] == 2 and done["screens"] == 1 and done["hidden"] == 5
+    assert done["untitled"] == [f"{KEY} 1003"] and done["leaked"] == [f"{KEY} 1004", f"{KEY} 1006"]
+
+
+def test_one_broken_post_does_not_stop_the_others(data, conn):
+    for no in ("1001", "1002", "1003"):
+        raw(data, KEY, no, SY.format(no), sy_page(title=f"가짜 공지 {no}"))
+    assert step("process") == 0
+    (data / f"processed/{KEY}/1002.json").write_text("{", encoding="utf-8")  # 쓰다 끊긴 파일
+    edit(data, "1003", facts=FACTS | {"summary": "가짜\x00안내"}, extract=EXTRACT)  # DB가 받지 않는 글자
+
+    assert step("load", now=LOAD) == 1
+
+    assert notice(conn, "1001") is not None and notice(conn, "1002") is None and notice(conn, "1003") is None
+    failed = load_log(data)["load"]["failed"]
+    assert failed[0] == f"{KEY} 1002(JSONDecodeError)" and failed[1].startswith(f"{KEY} 1003(") and len(failed) == 2
 
 
 def test_unknown_template_waits_for_the_name_net(data, conn):
@@ -138,18 +175,21 @@ def test_unknown_template_waits_for_the_name_net(data, conn):
     edit(data, "1001", template_unknown=True, facts=FACTS, extract=no_net)
 
     assert step("load", now=LOAD) == 0
-    nid = notice(conn, "1001")["id"]
-    assert notice(conn, "1001")["info_location"] == "원문 확인 필요" and rows(conn, notice_facts, nid) == []
+    got = notice(conn, "1001")
+    # 정보 위치는 그대로 둔다('원문 확인 필요'로 덮으면 programs가 원문 확인 칩을 끈다). AI 값은 그물 뒤에 넣는다.
+    assert [got["info_location"], got["category"]] == [location, None] and rows(conn, notice_facts, got["id"]) == []
 
     edit(data, "1001", extract=EXTRACT)  # 그물이 그 글에서 돌았다
     assert step("load", now=LOAD) == 0
-    assert notice(conn, "1001")["info_location"] == location and len(rows(conn, notice_facts, nid)) == 1
+    assert notice(conn, "1001")["category"] == "장학" and len(rows(conn, notice_facts, got["id"])) == 1
 
 
 def test_cms_mirror_points_to_the_main_post(data, conn):
     raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 장학금 모집"))
-    raw(data, CMS_KEY, "5", None, mirror_of="1001")
+    raw(data, CMS_KEY, "5", None, mirror_of="1001", label="가짜 분류 02-000-0000")  # 미러 라벨은 가리지 않은 원본이다
     raw(data, CMS_KEY, "6", None, mirror_of="1999")  # 본교 글을 아직 받지 않았다
+    for root in ("raw", "test-raw"):  # 고정이라 화면에 남긴 시험 데이터 미러 글
+        raw(data, CMS_KEY, "7", None, root=root, mirror_of="1998", pinned=True)
     keys = f"{KEY},{CMS_KEY}"
     assert step("process", keys) == 0
 
@@ -157,9 +197,13 @@ def test_cms_mirror_points_to_the_main_post(data, conn):
 
     main, mirror = notice(conn, "1001"), notice(conn, "5", CMS_KEY)
     assert mirror["rep_id"] == main["id"] != mirror["id"]
-    assert [mirror[k] for k in ("title", "url", "info_location", "category", "dept")] == [None] * 4 + ["SW중심대학사업단"]
+    assert [mirror[k] for k in ("title", "url", "info_location", "category", "board_label", "dept")] == [None] * 5 + [
+        "SW중심대학사업단"
+    ]
     assert notice(conn, "6", CMS_KEY) is None
-    assert any("1999" in note for note in load_log(data)["load"]["notes"])
+    notes = load_log(data)["load"]["notes"]
+    assert any("1999" in note for note in notes) and not any("1998" in note for note in notes)  # 시험 글번호는 내지 않는다
+    assert f"{CMS_KEY}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다" in notes
 
 
 def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
@@ -181,11 +225,14 @@ def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
     }), encoding="utf-8")
     (data / "logs/20261017-031001.json").write_text(json.dumps({
         "started_at": process_at.isoformat(), "finished_at": "2026-10-17T03:20:00+09:00", "step": "process",
-        "status": "failed", "reason": None,
+        "status": "stopped", "reason": "AI 추출을 멈췄다: 실행 시간 상한에 닿음",  # 뒤의 낱말이 아니라 AI 멈춤이다
         "boards": [{"key": KEY, "read": 2, "template_unknown": ["1003"], "unreadable": [], "test_data_failed": 0}],
         "facts": {"failed": [], "unmasked": [f"{CMS_KEY} 7"]},
     }), encoding="utf-8")
     (data / "logs/20261017-032001.json").write_text("{", encoding="utf-8")  # 쓰다 끊긴 기록
+    (data / "logs/20261017-032501.json").write_text(json.dumps({  # 손으로 고친 기록
+        "started_at": "2026-10-17T03:25:01+09:00", "step": None, "status": "ok", "facts": {"unmasked": [""]},
+    }), encoding="utf-8")
 
     assert step("load", now=LOAD) == 0
 
@@ -196,10 +243,11 @@ def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
         "collect", "stopped", {KEY: 3, CMS_KEY: 0}, 41, {"boards": {CMS_KEY: ["list"]}, "stop": "stop_429"},
     ]  # 오류 글(mailto: 메일일 수 있음)은 넣지 않고 종류만 넣는다
     assert [got[process_at][k] for k in ("new_posts", "requests", "errors")] == [
-        {}, 0, {"boards": {KEY: ["template_unknown"], CMS_KEY: ["unmasked"]}, "stop": None},
+        {}, 0, {"boards": {KEY: ["template_unknown"], CMS_KEY: ["unmasked"]}, "stop": "llm"},
     ]
     assert conn.scalar(select(boards.c.enabled).where(boards.c.key == "p9-gone")) is False
-    assert any("20261017-032001.json" in note for note in load_log(data)["load"]["notes"])
+    notes = load_log(data)["load"]["notes"]
+    assert [n.split("을")[0] for n in notes] == ["logs/20261017-032001.json", "logs/20261017-032501.json"]
 
 
 def test_test_data_is_not_loaded(data):

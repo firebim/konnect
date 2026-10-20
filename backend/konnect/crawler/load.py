@@ -2,8 +2,8 @@
 
 같은 글은 (게시판 key, 글번호)로 찾아 덮어써 notices.id가 바뀌지 않는다(8-1절). processed/를 폴더째 읽지 않고 이번 실행의
 글 목록(process가 읽은 것)만 본다. 10/27 DB는 서버 밖(Supabase)이라 가린 칸만 넣고, 원본 본문과 파일 주소는 넣지 않는다.
-넣는 칸(제목·부서·라벨·첨부 이름)은 AI로 보내기 직전과 같은 검사(text_ok)로 한 번 더 본다. 보내지 않는 글(명단 글 등)은
-그 검사를 거치지 않았다(P6 '남은 것' (3)).
+넣는 칸(제목·부서·라벨·첨부 이름·추출 결과의 글자)은 AI로 보내기 직전과 같은 검사(text_ok)로 지금의 이름 목록과 한 번 더
+본다. 보내지 않는 글(명단 글 등)은 그 검사를 거치지 않았고, 이름 목록은 가공 뒤에도 는다(P6 '남은 것' (3)).
 """
 
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 
 from konnect.core.tables import notices as t
 from konnect.crawler.fetch import StopCrawl
@@ -19,14 +20,15 @@ from konnect.crawler.files import COUNTS, _files_list
 from konnect.crawler.mask import NAMES_FILE, ai_names, clean_names, text_ok
 
 MAIN = "www-notice-"  # cms 미러 글의 본교 글이 있는 게시판들(6-4절)
+HIDDEN = "화면에서 뺌"
 BOARD_COLUMNS = ("name", "site", "engine", "template", "list_url", "enabled", "files")
 # 실행 기록의 문장 → crawl_runs.errors의 종류(8-2절). 문장에는 목록 링크 원문(mailto: 메일일 수 있음)이 들 수 있어 종류만 넣는다.
 BOARD_ERRORS = (("쪽 목록을 받지 못", "list"), ("건을 받지 못했다", "detail"), ("쪽 수 상한", "page_limit"), ("이어 보기를", "resume_expired"))
-STOPS = (
-    ("stop-429", "stop_429"), ("stop-many-403", "stop_many_403"), ("stop-warning", "stop_warning"),
-    ("요청 수 상한", "request_limit"), ("실행 시간 상한", "time_limit"), ("앞 실행이 아직", "locked"),
-    ("KONNECT_DATA_DIR", "data_dir"), ("폴더에 쓰지 못", "data_dir"), (NAMES_FILE, "names"), ("ai-names", "names"),
-    ("AI 추출을 멈췄다", "llm"),
+STOPS = (  # 앞에서부터 본다. AI 추출 멈춤 문장 뒤에는 다른 종류의 낱말(실행 시간 상한, names.txt)이 붙는다.
+    ("AI 추출을 멈췄다", "llm"), ("stop-429", "stop_429"), ("stop-many-403", "stop_many_403"),
+    ("stop-warning", "stop_warning"), ("요청 수 상한", "request_limit"), ("실행 시간 상한", "time_limit"),
+    ("앞 실행이 아직", "locked"), ("KONNECT_DATA_DIR", "data_dir"), ("폴더에 쓰지 못", "data_dir"), (NAMES_FILE, "names"),
+    ("ai-names", "names"),
 )
 
 
@@ -36,9 +38,10 @@ def load(conn, boards, data_dir, posts):
 
     넣지 않는 글: 가리기가 놓친 표시(unmasked), 로그인·오류 화면 원본(final_url이 있고 템플릿 모름, screens), 가공 결과가
     아직 없는 글(unprocessed), 제목이나 원문 주소를 모르는 글(untitled), 넣을 칸이 검사에 걸린 글(leaked), 본교 글을 아직
-    못 찾은 미러 글(notes). untitled·leaked의 시험 데이터 글은 글번호 없이 test_data_failed로 센다(DEC-021).
-    템플릿 모름 글은 AI 이름 그물이 그 글에서 돌기 전(extract.net이 True가 아님)에는 '원문 확인 필요'로 두고 추출 결과를
-    넣지 않는다(10/18 사용자 정함). 이름 목록을 읽지 못하면 넣기 전에 StopCrawl을 낸다.
+    못 찾은 미러 글(notes). 이미 넣은 공지가 unmasked·screens·untitled·leaked가 되면 숨긴다(_hide). 글 하나의 파일이 깨졌거나
+    DB가 그 줄을 받지 않으면 그 글만 되돌리고 failed에 남긴다. 시험 데이터 글은 글번호 없이 test_data_failed로 센다(DEC-021).
+    템플릿 모름 글은 AI 이름 그물이 그 글에서 돌기 전(extract.net이 True가 아님)에는 추출 결과와 AI 카테고리를 넣지 않는다
+    (10/18·10/20 사용자 정함). 이름 목록을 읽지 못하면 넣기 전에 StopCrawl을 낸다.
     """
     data_dir = Path(data_dir)
     try:  # 이름 목록 없이 검사하면 덜 가린 칸이 서버 밖 DB로 간다
@@ -48,67 +51,110 @@ def load(conn, boards, data_dir, posts):
             f"state/{NAMES_FILE}를 읽지 못해 적재를 멈췄다. 가공(--step process)을 먼저 돌리거나 UTF-8로 다시 저장한다"
             f"({type(e).__name__})"
         ) from None
-    log = {"notices": 0, "files": 0, "facts": 0, "unmasked": 0, "screens": 0, "unprocessed": 0, "untitled": [],
-           "leaked": [], "test_data_failed": 0, "notes": []}
+    log = {"notices": 0, "files": 0, "facts": 0, "hidden": 0, "unmasked": 0, "screens": 0, "unprocessed": 0,
+           "untitled": [], "leaked": [], "failed": [], "test_data_failed": 0, "notes": []}
     _boards(conn, boards.values())
     _runs(conn, data_dir, log)
     # 미러 글은 같은 실행의 본교 글을 넣은 뒤에 본다.
     for post in sorted(posts, key=lambda p: "mirror_of" in p):
-        folder = data_dir / "raw" / post["key"] / post["folder"]
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))  # process가 방금 읽은 파일이다
-        if "mirror_of" in post:
-            _mirror(conn, log, boards[post["key"]], post, meta)
-            continue
         try:
-            saved = json.loads((data_dir / "processed" / post["key"] / f"{post['folder']}.json").read_text(encoding="utf-8"))
-        except FileNotFoundError:  # 가공 뒤에 받은 글
-            log["unprocessed"] += 1
-            continue
-        if saved.get("unmasked"):  # 가공이 이미 실패로 알렸다
-            log["unmasked"] += 1
-            continue
-        if saved["template_unknown"] and meta.get("final_url"):
-            log["screens"] += 1
-            continue
-        files = _files(saved, meta, folder / "files")
-        own = names | clean_names(post["ocr_names"]) | ai_names(data_dir, post)
-        texts = [saved["title"], saved["dept"], saved["label"], *(f["name"] for f in files)]
-        bad = "untitled" if not (saved["title"] and saved["url"]) else None
-        bad = bad or (None if text_ok("\n".join(x for x in texts if x), own) else "leaked")
-        if bad:
-            if saved["test_data"]:
-                log["test_data_failed"] += 1
-            else:
-                log[bad].append(f"{post['key']} {post['no']}")
-            continue
-        extract = saved.get("extract") or {}
-        early = saved["template_unknown"] and extract.get("net") is not True  # 그물이 돌기 전
-        nid = _notice(conn, post, {
-            "title": saved["title"], "posted_at": saved["posted"] and date.fromisoformat(saved["posted"]),
-            "dept": saved["dept"] or boards[post["key"]]["name"],  # board-v2·cms는 늘 비어 있다(10/18 사용자 정함)
-            "board_label": saved["label"], "url": saved["url"], "raw_path": f"raw/{post['key']}/{post['folder']}",
-            "is_pinned": saved["pinned"], "category": saved["category"] or (saved.get("facts") or {}).get("category"),
-            "info_location": "원문 확인 필요" if early else saved["info_location"],
-            "template_unknown": saved["template_unknown"], "test_data": saved["test_data"],
-            "fetched_at": datetime.fromisoformat(meta["fetched_at"]),
-        })
-        log["notices"] += 1
-        conn.execute(t.notice_files.delete().where(t.notice_files.c.notice_id == nid))  # 다른 표가 가리키지 않는다(8-2절)
-        if files:
-            conn.execute(t.notice_files.insert(), [{"notice_id": nid, **f} for f in files])
-            log["files"] += len(files)
-        if "facts" in saved and not early:
-            row = {
-                "apply_start": extract["apply_start"], "apply_end": extract["apply_end"], "facts": saved["facts"],
-                "model": extract["reply_model"], "prompt_version": extract["prompt"],
-                "extracted_at": datetime.fromisoformat(extract["extracted_at"]),
-            }
-            stmt = insert(t.notice_facts).values(notice_id=nid, **row)
-            conn.execute(stmt.on_conflict_do_update(index_elements=[t.notice_facts.c.notice_id], set_=row))
-            log["facts"] += 1
-        else:  # 추출 결과가 없어졌다(명단 글이 됨, 그물이 다시 돌아야 함 등)
-            conn.execute(t.notice_facts.delete().where(t.notice_facts.c.notice_id == nid))
+            with conn.begin_nested():  # 글 하나가 실패해도 다른 글은 넣는다. 안 그러면 고칠 때까지 실행마다 아무것도 못 넣는다.
+                _post(conn, log, boards, data_dir, names, post)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, SQLAlchemyError) as e:  # 오류 문장에는 값이 들 수 있어 종류만
+            _bad(log, data_dir, post, "failed", f"({type(e).__name__})")
     return log
+
+
+def _post(conn, log, boards, data_dir, names, post):
+    folder = data_dir / "raw" / post["key"] / post["folder"]
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))  # process가 방금 읽은 파일이다
+    if "mirror_of" in post:
+        _mirror(conn, log, boards, data_dir, post, meta)
+        return
+    try:
+        saved = json.loads((data_dir / "processed" / post["key"] / f"{post['folder']}.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:  # 가공 뒤에 받은 글
+        log["unprocessed"] += 1
+        return
+    extract, board = saved.get("extract") or {}, boards[post["key"]]
+    early = saved["template_unknown"] and extract.get("net") is not True  # AI 이름 그물이 그 글에서 돌기 전
+    facts = None if early else saved.get("facts")
+    files = _files(saved, meta, folder / "files")
+    texts = [saved["title"], saved["dept"], saved["label"], *(f["name"] for f in files), *(_fact_texts(facts) if facts else [])]
+    if saved.get("unmasked"):  # 가공이 이미 실패로 알렸다
+        why = "unmasked"
+    elif saved["template_unknown"] and meta.get("final_url"):
+        why = "screens"
+    elif not (saved["title"] and saved["url"]):  # 대표 공지는 둘 다 빈 값이 아니다(8-1절)
+        why = "untitled"
+    elif not text_ok("\n".join(x for x in texts if x), names | clean_names(post["ocr_names"]) | ai_names(data_dir, post)):
+        why = "leaked"
+    else:
+        why = None
+    if why:
+        log["hidden"] += _hide(conn, post, board)
+        if why in ("unmasked", "screens"):
+            log[why] += 1
+        else:
+            _bad(log, data_dir, post, why)
+        return
+    nid = _notice(conn, post, {
+        "title": saved["title"], "posted_at": saved["posted"] and date.fromisoformat(saved["posted"]),
+        "dept": saved["dept"] or board["name"],  # board-v2·cms는 늘 비어 있다(10/18 사용자 정함)
+        "board_label": saved["label"], "url": saved["url"], "raw_path": f"raw/{post['key']}/{post['folder']}",
+        "is_pinned": saved["pinned"], "category": saved["category"] or (facts or {}).get("category"),
+        # 그물 전에도 가공 값을 둔다. '원문 확인 필요'로 덮으면 programs가 원문 확인 칩을 끈다(10/20 사용자 정함).
+        "info_location": saved["info_location"],
+        "template_unknown": saved["template_unknown"], "test_data": saved["test_data"],
+        "fetched_at": datetime.fromisoformat(meta["fetched_at"]),
+    })
+    conn.execute(t.notice_files.delete().where(t.notice_files.c.notice_id == nid))  # 다른 표가 가리키지 않는다(8-2절)
+    if files:
+        conn.execute(t.notice_files.insert(), [{"notice_id": nid, **f} for f in files])
+    if facts:
+        row = {
+            "apply_start": extract["apply_start"], "apply_end": extract["apply_end"], "facts": facts,
+            "model": extract["reply_model"], "prompt_version": extract["prompt"],
+            "extracted_at": datetime.fromisoformat(extract["extracted_at"]),
+        }
+        stmt = insert(t.notice_facts).values(notice_id=nid, **row)
+        conn.execute(stmt.on_conflict_do_update(index_elements=[t.notice_facts.c.notice_id], set_=row))
+    else:  # 추출 결과가 없어졌다(명단 글이 됨, 그물이 다시 돌아야 함 등)
+        conn.execute(t.notice_facts.delete().where(t.notice_facts.c.notice_id == nid))
+    log["notices"] += 1
+    log["files"] += len(files)
+    log["facts"] += bool(facts)
+
+
+def _bad(log, data_dir, post, kind, why=""):
+    """넣지 못한 글을 kind 목록에 "게시판 key 글번호"로 남긴다. 시험 데이터 글이면 글번호 없이 센다(DEC-021)."""
+    if (data_dir / "test-raw" / post["key"] / post["folder"] / "meta.json").exists() or post.get("test_data"):
+        log["test_data_failed"] += 1
+    else:
+        log[kind].append(f"{post['key']} {post['no']}{why}")
+
+
+def _hide(conn, post, board):
+    """이미 넣은 공지가 넣으면 안 되는 상태가 됐으면 숨기고 글자 칸을 비운다. 줄과 id는 이용자 기록이 가리켜 남긴다. programs는
+    '화면에서 뺌'을 목록·상세에서 뺀다. 다음 가공에서 검사를 지나면 덮어써 다시 보인다(10/20 사용자 정함). 숨겼으면 1이다."""
+    nid = conn.scalar(select(t.notices.c.id).where(t.notices.c.board_key == post["key"], t.notices.c.post_no == post["no"]))
+    if nid is None:
+        return 0
+    conn.execute(t.notices.update().where(t.notices.c.id == nid).values(
+        category=HIDDEN, title=None, board_label=None, dept=board["name"],
+    ))
+    conn.execute(t.notice_files.delete().where(t.notice_files.c.notice_id == nid))
+    conn.execute(t.notice_facts.delete().where(t.notice_facts.c.notice_id == nid))
+    return 1
+
+
+def _fact_texts(facts):
+    """추출 결과의 글자 칸(facts.mask_facts가 가리는 칸)."""
+    majors = [m for c in facts["conds"] if isinstance(c["value"], dict) for m in c["value"].get("majors", [])]
+    return [
+        facts["summary"], facts["info"], facts["program_name"], *(cell for row in facts["fields"] for cell in row),
+        *(task["text"] for task in facts["tasks"]), *(c["text"] for c in facts["conds"]), *majors,
+    ]
 
 
 def _boards(conn, boards):
@@ -120,19 +166,23 @@ def _boards(conn, boards):
 
 
 def _runs(conn, data_dir, log):
-    """logs/의 실행 기록 가운데 아직 넣지 않은 것을 넣는다. 읽지 못한 기록은 메모를 남기고 건너뛴다(실행마다 알린다)."""
+    """logs/의 실행 기록 가운데 아직 넣지 않은 것을 넣는다. 읽지 못한 기록은 메모를 남기고 건너뛴다(실행마다 알린다).
+    shortcut: 실행마다 logs/ 전체를 보낸다(1년 약 1,500줄). 느려지면 DB의 started_at을 먼저 읽어 뺀다."""
     rows = []
     for path in sorted((data_dir / "logs").glob("*.json")):
         try:
             run = json.loads(path.read_text(encoding="utf-8"))
-            rows.append({
+            row = {
                 "started_at": datetime.fromisoformat(run["started_at"]),
                 "finished_at": run.get("finished_at") and datetime.fromisoformat(run["finished_at"]),
-                "step": run["step"], "status": run["status"],
-                "new_posts": {b["key"]: b["new"] for b in run.get("boards") or [] if "new" in b},
-                "requests": run.get("requests", 0), "errors": _errors(run),
-            })
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                "step": run["step"], "status": run["status"], "requests": run.get("requests") or 0,
+                "new_posts": {b["key"]: b["new"] for b in run.get("boards") or [] if "new" in b}, "errors": _errors(run),
+            }
+            # 한 문장으로 넣으므로 줄 하나가 NOT NULL·자료형에 걸리면 모두 들어가지 않는다. 미리 거른다.
+            if not (isinstance(row["step"], str) and isinstance(row["status"], str) and type(row["requests"]) is int):
+                raise TypeError("step·status·requests 모양이 다르다")
+            rows.append(row)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
             log["notes"].append(f"logs/{path.name}을 읽지 못해 crawl_runs에 넣지 않았다({type(e).__name__})")
     if rows:
         conn.execute(insert(t.crawl_runs).on_conflict_do_nothing(), rows)  # 이미 넣은 실행은 다시 넣지 않는다
@@ -154,7 +204,7 @@ def _errors(run):
     facts, images, done = run.get("facts") or {}, run.get("images") or {}, run.get("load") or {}
     for where in facts.get("unmasked", []) + done.get("leaked", []):
         add(where.split()[0], "unmasked")
-    for where in facts.get("failed", []):
+    for where in facts.get("failed", []) + done.get("failed", []):
         add(where.split()[0], "other")
     for where in done.get("untitled", []):
         add(where.split()[0], "template_unknown")
@@ -177,29 +227,44 @@ def _files(saved, meta, folder):
     names = {f["url"]: f["name"] for f in saved["files"] if f["url"]}
     rows = []
     for ord_, e in enumerate(_files_list(meta) or []):
-        kind, url, text = e.get("kind"), e["url"], e.get("text")
+        kind, url = e.get("kind"), e["url"]
         if e.get("status") not in COUNTS or not ((kind == "image" and url in images) or (kind == "file" and url in names)):
             continue
         rows.append({
             "ord": ord_, "kind": kind, "name": names.get(url) if kind == "file" else None, "type": e.get("type"),
-            "size": e.get("size"), "status": e["status"],
-            "has_text": isinstance(text, str) and Path(text).name == text and (folder / text).is_file(),
+            "size": e.get("size"), "status": e["status"], "has_text": _has_text(folder, e.get("text")),
         })
     return rows
 
 
-def _mirror(conn, log, board, post, meta):
-    """cms 미러 글은 본교 글(www-notice-* 게시판의 그 글번호)을 대표로 둔다. 미러와 본교 글이 1건으로 센다(6-4절)."""
+def _has_text(folder, name):
+    """뽑은 글자가 있는가. 포스터 글자 읽기(P8)는 글자가 없는 장에도 빈 .txt를 남긴다. programs는 이 값으로 원문 확인 칩을
+    끄므로(needs_original) 빈 파일은 거짓이다. files/ 밖을 가리키는 이름(손으로 고친 meta.json)도 거짓이다."""
+    if not (isinstance(name, str) and Path(name).name == name):
+        return False
+    try:
+        return bool((folder / name).read_text(encoding="utf-8", errors="replace").strip())
+    except OSError:
+        return False
+
+
+def _mirror(conn, log, boards, data_dir, post, meta):
+    """cms 미러 글은 본교 글(www-notice-* 게시판의 그 글번호)을 대표로 둔다. 미러와 본교 글이 1건으로 센다(6-4절).
+    미러 글은 가린 글(processed/)이 없어 글자 칸을 넣지 않는다(라벨도 비운다). 화면에는 대표인 본교 글이 보인다."""
+    mains = [key for key in boards if key.startswith(MAIN)]
     rep = conn.scalar(
         select(t.notices.c.rep_id)
-        .where(t.notices.c.board_key.startswith(MAIN), t.notices.c.post_no == post["mirror_of"])
+        .where(t.notices.c.board_key.in_(mains), t.notices.c.post_no == post["mirror_of"])
         .order_by(t.notices.c.id).limit(1)
     )
     if rep is None:
-        log["notes"].append(f"{post['key']} {post['no']}: 본교 글 {post['mirror_of']}번이 아직 없어 넣지 않았다")
+        if (data_dir / "test-raw" / post["key"] / post["folder"] / "meta.json").exists():  # 글번호를 내지 않는다(DEC-021)
+            log["notes"].append(f"{post['key']}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다")
+        else:
+            log["notes"].append(f"{post['key']} {post['no']}: 본교 글 {post['mirror_of']}번이 아직 없어 넣지 않았다")
         return
     _notice(conn, post, {
-        "title": None, "posted_at": None, "dept": board["name"], "board_label": meta.get("label"), "url": None,
+        "title": None, "posted_at": None, "dept": boards[post["key"]]["name"], "board_label": None, "url": None,
         "raw_path": f"raw/{post['key']}/{post['folder']}", "is_pinned": meta["pinned"], "category": None,
         "info_location": None, "template_unknown": False, "test_data": False,
         "fetched_at": datetime.fromisoformat(meta["fetched_at"]),

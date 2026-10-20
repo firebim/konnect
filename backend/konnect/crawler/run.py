@@ -167,10 +167,14 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
             print(
                 f"적재 {log['status']}: 공지 {done['notices']}건, 파일 {done['files']}줄, 추출 결과 {done['facts']}건, 넣지 "
                 f"않은 글(가리기가 놓친 표시 {done['unmasked']}건, 로그인·오류 화면 {done['screens']}건, 가공 결과 없음 "
-                f"{done['unprocessed']}건), 기록 {path}"
+                f"{done['unprocessed']}건), 이미 넣었다가 숨긴 공지 {done['hidden']}건, 기록 {path}"
             )
             whys += [f"{where}: 제목이나 원문 주소를 몰라 넣지 않았다. 템플릿을 고친다(collect.md 9번)" for where in done["untitled"]]
-            whys += [f"{where}: 넣을 칸에 가리기가 놓친 개인정보 모양이 있어 넣지 않았다. 가리기(P2)를 고친다" for where in done["leaked"]]
+            whys += [
+                f"{where}: 넣을 칸에 가리기가 놓친 개인정보 모양이 있어 넣지 않았다. 이름 목록이 가공 뒤에 늘었을 수 있으니 가공을 "
+                "다시 돌리고, 그래도 나오면 가리기(P2)를 고친다" for where in done["leaked"]
+            ]
+            whys += [f"{where}: 넣지 못했다. 그 글의 processed/·meta.json을 본다" for where in done["failed"]]
             if done["test_data_failed"]:
                 whys.append(f"시험 데이터 글 {done['test_data_failed']}건을 넣지 못했다(글번호는 내지 않는다, DEC-021)")
             whys += done["notes"]
@@ -350,7 +354,7 @@ def _load(log, boards, chosen, data_dir, now):
     except StopCrawl as e:  # 이름 목록을 읽지 못하면 넣지 않는다
         log["reason"] = str(e)
         return
-    log["status"] = "failed" if done["untitled"] or done["leaked"] or done["test_data_failed"] else "ok"
+    log["status"] = "failed" if done["untitled"] or done["leaked"] or done["failed"] or done["test_data_failed"] else "ok"
 
 
 if __name__ == "__main__":
