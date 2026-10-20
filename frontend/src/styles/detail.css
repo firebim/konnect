@@ -53,3 +53,16 @@
 
 /* 대신 지원 카드는 시안의 상세 카드 값이다(비율 없이 여백 16px, konnect_ui.html:928). 홈 목록 카드는 5:4·14px(card.css) */
 .detail .pcard{aspect-ratio:auto;padding:16px}
+
+/* 아래 버튼 줄(시안 konnect_ui.html:105, 475-479). 창이 스크롤하므로 화면 아래에 붙이고, 내용이 짧아도 위쪽 줄(56px)을 뺀
+   화면 높이만큼 늘려 아래로 민다. 열린 칩 설명(z-index 3)보다 위, 위쪽 줄(5)보다 아래다. 바탕은 앱 틀의 좌우 여백 20px까지
+   덮어 구역 사이 선이 양옆으로 비치지 않게 한다(홈의 .fbar와 같다). 버튼 줄 아래 여백으로 끝나므로 상세의 아래 여백을 뺀다 */
+.detail:has(> .foot){min-height:calc(100dvh - 56px);padding-bottom:0}
+.detail .foot{position:sticky;bottom:0;z-index:4;margin:auto -20px 0;padding:12px 20px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
+/* Tab 키로 옮긴 초점이 버튼 줄에 가리지 않게 한다. 사이드 메뉴가 있는 폭(shell.css html:has(.side))에서도 둔다 */
+html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+/* 왼쪽 마감 알림(켜지면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
+.foot-row{display:flex;gap:8px}
+.cta.bell{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+.cta.bell[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
+.apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
