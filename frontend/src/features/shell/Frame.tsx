@@ -1,7 +1,10 @@
-import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useRouteLoaderData } from 'react-router'
-import type { Me } from '../../api/types.ts'
+import { ApiError } from '../../api/client.ts'
+import type { Me, Plans } from '../../api/types.ts'
 import { useGoBack, useGoRoot } from '../../lib/history.ts'
+import { loadPlans } from '../programs/Calendar.tsx'
+import { calendarDot } from '../programs/calendar.ts'
 import '../../styles/shell.css'
 import { firstTabPath } from './entry.ts'
 import icon from './konnect-app-icon.jpg'
@@ -49,6 +52,48 @@ const MENUS: Record<Me['role'], [path: string, name: string, icon: (on: boolean)
 
 const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
+// 화면 틀이 점을 묻는 동안 맡겨 두는 다시 묻기 함수
+let recount: (() => void) | undefined
+
+// 점을 바로 다시 묻는다(shell 7절). 부품의 onCountsChanged가 이것이다. 부른 쪽에 오류를 던지지 않는다.
+export const refreshDots = () => recount?.()
+
+// 달력 메뉴 점(shell 4-6절). on인 동안 처음, 앱이 다시 보일 때, refreshDots 때 일정을 받아 programs의 calendarDot으로 센다.
+// 자정이 지나면 오늘·내일이 바뀌므로 30초마다 가진 일정으로 다시 센다(일정은 다시 받지 않는다).
+// 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357). 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 꺼진 점이다.
+function useCalendarDot(on: boolean) {
+  const [plans, setPlans] = useState<Plans>()
+  const [, recalc] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    if (!on) return
+    let last = 0
+    const load = () => {
+      if (document.hidden) return
+      // 늦게 끝난 앞 요청이 뒤 요청의 값을 덮지 않게 마지막에 보낸 것만 쓴다.
+      const mine = ++last
+      loadPlans().then(
+        (p) => mine === last && setPlans(p),
+        // 받기 실패(ApiError)는 삼키고, 코드 실수는 감추지 않고 처리되지 않은 오류로 남긴다(api/errors.ts와 같다).
+        (e: unknown) => {
+          if (!(e instanceof ApiError)) throw e
+        },
+      )
+    }
+    recount = load
+    load()
+    document.addEventListener('visibilitychange', load)
+    const timer = setInterval(recalc, 30_000)
+    return () => {
+      last++ // 끝나지 않은 요청의 값은 버린다
+      recount = undefined
+      document.removeEventListener('visibilitychange', load)
+      clearInterval(timer)
+      setPlans(undefined)
+    }
+  }, [on])
+  return plans ? calendarDot(plans) : false
+}
+
 // 로고(홈 위쪽 줄과 사이드 메뉴 맨 위). 어두운 화면에서는 가로형 로고의 회색 글자가 묻혀 앱 아이콘과 글자로 바꾼다(base 7절).
 const logo = (
   <>
@@ -79,6 +124,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   const navigate = useNavigate()
   const goRoot = useGoRoot()
   const goBack = useGoBack()
+  // 졸업생은 달력 메뉴가 없다.
+  const calendarLit = useCalendarDot(me?.role === 'student' && !handle.bare)
   const wide = useSyncExternalStore(watchWide, isWide)
   // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다. 로그아웃해도 남지만, 로그인하면 늘 첫 탭을
   // 먼저 열어(entryRedirect 갈래 4) 다른 사람의 값이 남지 않는다.
@@ -91,14 +138,28 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   // 켜진 메뉴. 메뉴가 아닌 화면은 마지막으로 연 상위 화면이고, 연 적이 없으면 돌아갈 메뉴다. 마이페이지면 켜진 줄이 없다(shell 3-1절).
   const at = tab ? path : (lastRoot ?? handle.back ?? firstTabPath(me.role))
   const items = (className: string) =>
-    menus.map(([to, name, draw]) => (
-      <button key={to} type="button" className={className} aria-current={to !== at ? undefined : tab ? 'page' : 'true'} onClick={() => goRoot(to)}>
-        <svg {...svg} fill={to === at ? 'currentColor' : 'none'} strokeWidth={1.8}>
-          {draw(to === at)}
-        </svg>
-        {name}
-      </button>
-    ))
+    menus.map(([to, name, draw]) => {
+      const lit = to === '/calendar' && calendarLit
+      return (
+        <button
+          key={to}
+          type="button"
+          className={className}
+          aria-current={to !== at ? undefined : tab ? 'page' : 'true'}
+          // 점은 개수 없이 이름 뒤 괄호로 읽는다(shell 3-1절, DIFF-358).
+          aria-label={lit ? `${name} (오늘·내일 할 일 있음)` : undefined}
+          onClick={() => goRoot(to)}
+        >
+          <span className="menu-ic">
+            <svg {...svg} fill={to === at ? 'currentColor' : 'none'} strokeWidth={1.8}>
+              {draw(to === at)}
+            </svg>
+            {lit && <i className="menu-badge" aria-hidden="true" />}
+          </span>
+          {name}
+        </button>
+      )
+    })
   return (
     <>
       {wide && (

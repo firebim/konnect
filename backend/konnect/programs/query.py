@@ -1,9 +1,10 @@
-"""programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23)와
-다른 모듈이 부르는 지우기 둘(4-9절, S22)이 있다."""
+"""programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23),
+담기·준비할 일 체크(4-8절, S26), 다른 모듈이 부르는 지우기 둘(4-9절, S22)이 있다."""
 
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import and_, distinct, func, or_, select
+from sqlalchemy import and_, distinct, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core import clock
 from konnect.core.tables.notices import notice_facts, notices
@@ -89,6 +90,51 @@ def _closed(p, now):
     if "T" in end:  # 한국 시간, 시간대 표시 없음(5절)
         return datetime.fromisoformat(end).replace(tzinfo=clock.KST) < now
     return date.fromisoformat(end) < now.date()
+
+
+def saved_count(conn, rep_id):
+    """이 대표를 담은 사람 수(4-8절). `read`와 같게 센다."""
+    s = _counts(saved_programs)
+    return conn.scalar(select(s.c.users).where(s.c.rep_id == rep_id)) or 0
+
+
+def is_saved(conn, user_id, rep_id):
+    return conn.scalar(select(exists().where(_mine(saved_programs, user_id, rep_id))))
+
+
+def save(conn, user_id, rep_id, notify):
+    """담기(4-8절). 담았으면 알림 값만 바꾸고 담은 날(`saved_at`)은 둔다."""
+    row = {"user_id": user_id, "program_id": rep_id, "notify": notify, "saved_at": clock.now()}
+    _put(conn, saved_programs, _mine(saved_programs, user_id, rep_id), row, {"notify": notify})
+
+
+def unsave(conn, user_id, rep_id):
+    """담기 해제. 준비할 일 체크(`task_checks`)는 둔다(4-8절)."""
+    conn.execute(saved_programs.delete().where(_mine(saved_programs, user_id, rep_id)))
+
+
+def check_task(conn, user_id, rep_id, task_no, text):
+    """준비할 일을 끝냄. 그때의 할 일 글자를 함께 둔다(4-8절)."""
+    changes = {"task_text": text, "done_at": clock.now()}
+    mine = and_(_mine(task_checks, user_id, rep_id), task_checks.c.task_no == task_no)
+    _put(conn, task_checks, mine, {"user_id": user_id, "program_id": rep_id, "task_no": task_no} | changes, changes)
+
+
+def uncheck_task(conn, user_id, rep_id, task_no):
+    conn.execute(task_checks.delete().where(_mine(task_checks, user_id, rep_id), task_checks.c.task_no == task_no))
+
+
+def _mine(table, user_id, rep_id):
+    """그 사람이 이 대표에 남긴 줄. 대표가 바뀌기 전 식별자로 남긴 줄도 든다(4-1절, S22 리뷰)."""
+    return and_(table.c.user_id == user_id, table.c.program_id.in_(select(notices.c.id).where(notices.c.rep_id == rep_id)))
+
+
+def _put(conn, table, mine, row, changes):
+    """같은 대표의 줄이 있으면 그 줄을 고치고, 없을 때만 지금 대표로 넣는다. 그래야 한 대표에 줄이 둘 생기지 않는다.
+    거의 동시에 두 번 누르면 둘 다 줄이 없다고 보므로 ON CONFLICT로 넣는다(기본 키 충돌 500, S22 리뷰)."""
+    if not conn.execute(table.update().where(mine).values(changes)).rowcount:
+        key = [c.name for c in table.primary_key]
+        conn.execute(insert(table).values(row).on_conflict_do_update(index_elements=key, set_=changes))
 
 
 def forget_user(conn, user_id):
