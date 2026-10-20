@@ -239,7 +239,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - AI가 정함(10/19 개발자 확인, 뒤 작업이 따른다): 로그인 상태 파일은 `account/session.py`이고 서명 함수(`write_cookie`·`read_cookie`·`drop_cookie`)도 여기 있어 `signup.py`가 쓴다. 쿠키 값은 `base64url(JSON).hex(HMAC-SHA256(AUTH_SECRET, "쿠키 이름:" + 앞 글자))`이고 `exp`는 Unix 초다(용도 이름은 쿠키 이름). 가입 중 쿠키의 Path도 `APP_URL`의 경로다(4-3절에 없다). 토큰은 `secrets.token_urlsafe(32)`, 1년은 365일이다. 의존성 `LoggedIn`은 사람 번호(int)를 주고, 경로가 `Response`를 직접 돌려주면 다시 보낸 쿠키가 실리지 않는다. 지난 세션 지우기는 `drop_expired_sessions(conn)`이고 S10·S11이 부른다. S11은 처음 이메일이면 `start_signup`, 가입한 이메일이면 `login`을 부르고 받기에서 `drop_cookie(response, SIGNUP)`로 가입 중 쿠키를 지운다. S12의 `PUT`은 `write_cookie(response, SIGNUP, data | {"role": role})`로 `exp`를 그대로 둔다.
 - S9 리뷰에서 넘어온 것: `login()`은 경로의 맨 끝에 부른다(뒤에 4xx를 내면 쓰이지 않는 `sessions` 줄이 1년 남는다, S11·S12). 로그인이 필요한 경로가 4xx·422를 내거나 `Response`를 직접 돌려주면 늘린 쿠키가 빠진다(4-4절 문구에는 이 예외가 없어 명세에 넘긴다). 10/28 뒤 옆 하위 도메인이 `konnect_signup`도 심을 수 있다(공격자 계정으로 가입·온보딩하게 됨). base 11절·account 11절은 `konnect_session`만 적어 명세에 넘기고, `__Host-` 접두사를 정할 때 두 쿠키에 함께 적용한다.
 
-### [ ] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
+### [x] S10. 내 정보 읽기와 학과 목록 (6-5, 6-11, 4-6)
 
 내 정보를 응답 모양으로 만드는 함수 하나를 가입(S12), `PATCH`(S14), 온보딩(S15), 동의(S16)가 같이 쓴다.
 
@@ -255,6 +255,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보(응답에 다른 사람의 값이나 동의하지 않은 칸이 섞이지 않게)
 - 먼저 끝나야 할 것: S7, S9
 - `core/departments.py`는 이 작업과 S18 가운데 먼저 하는 쪽이 만든다.
+- AI가 정함(10/19 개발자 확인, 뒤 작업이 따른다): 응답 함수는 `profile.read_me(conn, user_id)`이고 dict를 준다(응답 모델 없음). `users` 줄이 없으면 401 `not_logged_in`. 동의하지 않은 칸은 DB에 값이 있어도 비운다(`opt_info` 6칸, `opt_career`면 `career`, `alumni_share`면 연차·이전 경력. 남은 경력이 없으면 `null`). 동의의 마지막 줄은 `id`가 가장 큰 줄이다. 온보딩 전(이수 학기 없음)의 `grade`는 `null`이다. 지난 인증 기록·세션 지우기는 로그인 확인을 지난 `GET /api/me`의 본문에서 한다. `public_profile(conn, user_ids)`는 `conn`을 받고 `{사람 번호: 값}`을 주며 없는 사람은 빠진다. `career_line`은 시안 `careerSummary`(konnect_ui.html:2147)에서 연차를 뺀 것('기타'는 적은 글, 상태가 없으면 `null`)이다.
+- S10에서 넘김: S14·S16은 `users` 줄을 `FOR UPDATE`로 잠근 뒤 `read_me`를 부른다(`read_me`는 잠그지 않고, 잠근 뒤 문장은 확정된 값을 본다). S27은 보낸 이수 학기로 `profile.grade()`를 다시 부른다. `photo_url`은 `read_me`·`public_profile` 둘 다 `None`으로 두었고 S36이 채운다.
 
 ### [ ] S11. 인증번호 받기·확인 API (6-2, 6-3, 2-2, 4-9)
 
