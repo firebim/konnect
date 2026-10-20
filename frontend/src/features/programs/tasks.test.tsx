@@ -148,6 +148,19 @@ test('할 일이 없어졌으면(task_not_found) 상세를 다시 받아 그리�
   await waitFor(() => expect(dots(calls)).toBe(2))
 })
 
+test('담지 않은 상세에서 대신 지원 카드의 별로 다른 프로그램을 담으면 상세를 다시 받지 않는다', async () => {
+  const unsaved = { ...program, saved: false, notify: null, tasks: program.tasks.map((t) => ({ ...t, done: false })) }
+  const calls = await open({
+    ...DETAIL,
+    'GET /programs/41230': { body: unsaved },
+    'PUT /programs/41502/save': { body: { saved: true, notify: true, saved_count: 3 } },
+  })
+  await waitFor(() => expect(dots(calls)).toBe(1))
+  await userEvent.click(screen.getByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
+  await waitFor(() => expect(dots(calls)).toBe(2))
+  expect(calls.filter((c) => c === 'GET /programs/41230')).toHaveLength(1)
+})
+
 test('task_not_found로 다시 받는 동안 이미 저장된 다른 할 일의 체크는 그대로다', async () => {
   const again = { ...program, tasks: [{ ...program.tasks[1], no: 1, done: true }] }
   let got = 0

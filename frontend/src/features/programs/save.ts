@@ -14,8 +14,8 @@ export const StarContext = createContext<(p: ProgramItem, el: HTMLElement) => vo
 
 // 담기(programs 3-7절). 누르면 화면을 먼저 바꾸고 저장한다. 바꾼 값은 받은 데이터 위에 식별자로 얹어 화면을 떠날 때까지 둔다.
 // 다시 받아도 얹은 값이 이기므로, 저장이 끝나기 전에 다시 받은 옛 값이 별을 되돌리지 않는다.
-// onCountsChanged: 저장되면 shell이 달력 메뉴 점을 다시 센다(shell 4-6절). 주소 표가 넘긴다.
-export function useSaves(onCountsChanged?: () => void) {
+// onCountsChanged: 저장되면 shell이 달력 메뉴 점을 다시 센다(shell 4-6절). 주소 표가 넘긴다. 저장한 프로그램의 식별자를 준다.
+export function useSaves(onCountsChanged?: (id: number) => void) {
   const [saves, setSaves] = useState<Record<number, Saved>>({})
   // 프로그램마다 보낸 요청: 앞 요청(last), 누른 횟수(n), 서버에 있다고 아는 마지막 값(ok)
   const sent = useRef<Record<number, { last: Promise<unknown>; n: number; ok: Saved }>>({})
@@ -38,7 +38,7 @@ export function useSaves(onCountsChanged?: () => void) {
       (s) => {
         q.ok = s
         if (q.n === n) set(s)
-        onCountsChanged?.()
+        onCountsChanged?.(p.id)
       },
       (err) => {
         if (q.n !== n) return

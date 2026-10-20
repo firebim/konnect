@@ -226,10 +226,11 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const refresh = useRefreshScreen()
-  // 받은 상세가 담기 전이면 담기가 저장된 뒤 다시 받아 해제 전에 끝낸 준비할 일 표시를 받는다(programs 4-8절).
-  const { merge, star, bell } = useSaves(() => {
+  // 받은 상세가 담기 전이면 이 프로그램의 담기가 저장된 뒤 다시 받아 해제 전에 끝낸 준비할 일 표시를 받는다(programs 4-8절).
+  // 대신 지원 카드의 별로 다른 프로그램을 담았을 때는 다시 받지 않는다.
+  const { merge, star, bell } = useSaves((saved) => {
     onCountsChanged?.()
-    if ('saved' in got && !got.saved) void refresh()
+    if (saved === got.id && 'saved' in got && !got.saved) void refresh()
   })
   const check = useTaskChecks(refresh, onCountsChanged)
   // 눌러 바꾼 담기 값(담은 인원, 버튼 줄)을 얹는다.
