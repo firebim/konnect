@@ -56,6 +56,12 @@ function merge(body: Obj) {
   }
 }
 
+// 담기 응답의 담은 인원은 목록 파일의 값에서 센다. 담기를 기억하지 않으므로 늘 처음 값이 기준이다.
+function savedCount(path: string, saved: boolean) {
+  const p = notices.items.find((i) => i.id === Number(path.split('/')[2]))
+  return (p?.saved_count ?? 14) + (saved === !!p?.saved ? 0 : saved ? 1 : -1)
+}
+
 function respond(method: string, path: string, body: Obj): unknown {
   if (!state.loggedIn && !/^\/(auth|signup)\b/.test(path)) {
     throw new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })
@@ -125,9 +131,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       state.loggedIn = true
       return { result: 'member', role: state.me.role, onboarded: state.me.onboarded }
     case 'PUT /programs/{id}/save':
-      return { saved: true, notify: body.notify, saved_count: 15 }
+      return { saved: true, notify: body.notify, saved_count: savedCount(path, true) }
     case 'DELETE /programs/{id}/save':
-      return { saved: false, notify: null, saved_count: 14 }
+      return { saved: false, notify: null, saved_count: savedCount(path, false) }
     case 'PUT /programs/{id}/tasks/{id}':
       return { done: body.done }
     case 'PUT /me/photo':
