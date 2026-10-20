@@ -35,7 +35,7 @@ class Saved(BaseModel):
     saved_count: int
 
 
-class Item(BaseModel):
+class ProgramItem(BaseModel):
     """홈 목록의 줄(6-2절)."""
 
     id: int
@@ -56,13 +56,13 @@ class Item(BaseModel):
     reason: str | None
 
 
-class Programs(BaseModel):
+class ProgramList(BaseModel):  # 이름은 types.ts와 같다
     profile_ready: bool
-    items: list[Item]
+    items: list[ProgramItem]
 
 
 @router.get("/programs")
-def programs(user_id: LoggedIn, conn: Conn) -> Programs:
+def programs(user_id: LoggedIn, conn: Conn) -> ProgramList:
     """홈 목록(6-2절): 마감이 지나지 않은 보이는 프로그램 전부와 내가 담은 것 전부. 순서는 정하지 않는다."""
     me = profile.read_me(conn, user_id)
     if me["role"] != "student":
@@ -77,7 +77,7 @@ def programs(user_id: LoggedIn, conn: Conn) -> Programs:
         reason = judge.explain(verdict, rows, me)["reason"]
         items.append(p | {"saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason})
     ready = None not in (me["department"], s["semesters_done"], s["adm_year"])  # 이수 학기 0도 값이다
-    return Programs(profile_ready=ready, items=items)
+    return ProgramList(profile_ready=ready, items=items)
 
 
 def _student_program(conn, user_id, program_id):

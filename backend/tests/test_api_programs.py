@@ -172,13 +172,17 @@ def test_list(conn, client, login, make, fake_clock):
     no = make(facts=GRADE, apply_start="2026-10-20T09:00", apply_end="2026-10-30T18:00", category="장학")
     closed, closed_kept = make(apply_end="2026-10-25"), make(apply_end="2026-10-25")
     kept, old, rep = make(), make(), make()
+    kor, kor_kept = make(category="한국어·문화"), make(category="한국어·문화")  # 내국인에게는 담았어도 없다(4-2절)
     keep(conn, uid, closed_kept, notify=False)
     keep(conn, uid, kept)
+    keep(conn, uid, kor_kept)
     keep(conn, uid, old)
-    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))  # 담은 뒤 대표가 바뀌었다
+    keep(conn, uid, rep, notify=False)
+    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))  # 담은 뒤 대표가 바뀌어 rep에 두 줄
     ready, items = listed(client)
     assert ready is True
-    assert set(items) == {no, closed_kept, kept, rep}  # 담지 않은 지난 것과 대표가 아닌 것은 없다
+    # 담지 않은 지난 것과 대표가 아닌 것은 없다. 개발 DB에 적재한 공지가 있어도 깨지지 않게 만든 것만 본다
+    assert set(items) & {no, closed, closed_kept, kept, old, rep, kor, kor_kept} == {no, closed_kept, kept, rep}
     assert items[no] == {
         "id": no, "title": "제목", "dept": "부서", "category": "sch", "summary": "한 줄 요약", "info": "30명",
         "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "posted_at": None, "closed": False,
@@ -187,11 +191,11 @@ def test_list(conn, client, login, make, fake_clock):
     }  # 6-2절 칸이 모두 있다
     assert {k: items[closed_kept][k] for k in ("closed", "saved", "notify")} == {"closed": True, "saved": True, "notify": False}
     assert {k: items[kept][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
+    # 겹친 두 줄 가운데 하나라도 알림을 켰으면 켠 것이다(S24 AI가 정함)
     assert {k: items[rep][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
-    assert closed not in items
 
 
-def test_list_needs_original(conn, client, login, make):
+def test_list_needs_original(conn, client, login, make, fake_clock):
     # 정보 위치가 '이미지만'이고 글자를 읽은 받은 파일이 없으면 '원문 확인 필요'로 확인 필요다(4-3절)
     login(add_user(conn, email="s24apitest02@gmail.com", **READY))
     plain, picture, read_ok = make(facts=ANYONE), make(facts=ANYONE, info_location="이미지만"), make(facts=ANYONE, info_location="이미지만")
