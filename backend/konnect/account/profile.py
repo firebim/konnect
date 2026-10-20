@@ -1,17 +1,24 @@
-"""내 정보 값 검사(account 4-5·4-6·6-7절). `PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가
-`validate_patch` 하나를 같이 쓴다(DEC-512). DB를 읽지 않는다. '올해'는 한국 시간이다(`clock.now()`).
+"""내 정보 읽기와 값 검사(account 4-5·4-6·6-5·6-7·8절).
+
+`read_me`는 `GET /api/me` 모양(S10)이고 가입(S12)·`PATCH`(S14)·온보딩(S15)·동의(S16)가 응답으로 쓴다.
+`public_profile`은 다른 사람에게 보이는 값이고 community가 쓴다.
+`PATCH /api/me`(S14), 온보딩(S15), programs 판정 물어보기(S27)가 `validate_patch` 하나를 같이 쓴다(DEC-512).
+`validate_patch`는 DB를 읽지 않는다. '올해'는 한국 시간이다(`clock.now()`).
 """
 
 import re
 import unicodedata
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi.exceptions import RequestValidationError
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+from sqlalchemy import select
 
 from konnect.api.deps import api_error
 from konnect.core import clock
 from konnect.core.departments import DEPARTMENTS
+from konnect.core.tables.account import consents as consent_log  # validate_patch의 지역 변수 consents와 겹치지 않게
+from konnect.core.tables.account import users
 
 DEPARTMENT_NAMES = {name for names in DEPARTMENTS.values() for name in names}
 INTERESTS = {False: {"sch", "job", "intl", "club", "acad"}, True: {"sch", "job", "club", "acad", "kor"}}  # is_intl마다(base 7절)
@@ -36,8 +43,21 @@ def _lang_ok(test, score):
     return score in (IELTS if test == "IELTS" else OPIC)
 
 
-def _unique(item):
-    return Annotated[list[item], _check(lambda xs: len(set(xs)) == len(xs), "같은 값이 두 번 있다")]
+# 길이(기본은 고를 수 있는 값 수)는 항목 검사 전에 봐서 넘으면 오류 하나로 멈춘다. 보지 않으면 잘못된 항목마다
+# 422 오류가 하나씩 생겨 응답이 수십 MB가 된다(S14 보안 리뷰). Field를 _check 뒤에 두면 항목 검사 뒤에 본다.
+def _unique(item, n=None):
+    return Annotated[
+        list[item], Field(max_length=n or len(get_args(item))), _check(lambda xs: len(set(xs)) == len(xs), "같은 값이 두 번 있다"),
+    ]
+
+
+def _at_most(n):
+    """dict 크기를 항목 검사 전에 본다. Field(max_length)는 dict에서는 항목 검사 뒤에 봐서 잘못된 키마다 오류가 생긴다."""
+    def check(v):
+        if isinstance(v, dict) and len(v) > n:
+            raise ValueError(f"{n}개까지다")
+        return v
+    return BeforeValidator(check)
 
 
 # 앞뒤 공백을 뺀 1~n자. 이름과 경력의 '기타' 칸은 남에게 보이므로 제어·서식·줄 구분 문자(NUL, 줄바꿈, 글자 방향 바꾸기 U+202E,
@@ -69,6 +89,14 @@ class _Strict(BaseModel):
     # (바깥의 모르는 칸은 validate_patch가 먼저 403 not_allowed로 막는다).
     model_config = ConfigDict(strict=True, extra="forbid")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _known_keys(cls, data):
+        """모르는 칸이 있으면 오류 하나로 멈춘다. extra="forbid"만 두면 모르는 키마다 422 오류가 생긴다(S14 보안 리뷰)."""
+        if isinstance(data, dict) and not data.keys() <= cls.model_fields.keys():
+            raise ValueError("모르는 칸이 있다")
+        return data
+
 
 class GradPlan(_Strict):
     year: Annotated[int, _check(lambda y: 0 <= y - clock.now().year <= 3, "올해부터 3년 뒤까지다")]
@@ -90,7 +118,7 @@ class StudentPatch(_Strict):
     credits: Annotated[int, Field(ge=0, le=30)] | None = None
     langs: Annotated[
         dict[Literal["TOEIC", "TOEFL iBT", "IELTS", "TOEIC Speaking", "OPIc"], str],
-        _check(lambda v: all(_lang_ok(t, s) for t, s in v.items()), "어학 점수가 범위 밖이다"),
+        _check(lambda v: all(_lang_ok(t, s) for t, s in v.items()), "어학 점수가 범위 밖이다"), _at_most(5),
     ] = None
     topik: Annotated[int, Field(ge=0, le=6)] | None = None  # 0은 '아직 없어요'
     income: Annotated[int, Field(ge=1, le=10)] | None = None
@@ -123,10 +151,10 @@ class CareerPart(_Strict):
         "미디어·콘텐츠·엔터", "공공기관·공기업", "스타트업", "교육·연구", "기타",
     ] | None
     industry_etc: Etc | None
-    jobs: Annotated[_unique(Literal[
+    jobs: _unique(Literal[
         "기획", "데이터", "개발", "IT 컨설팅·시스템", "디자인", "마케팅", "영업·사업개발", "경영지원", "금융 전문직",
         "SCM·구매·물류", "기타",
-    ]), Field(max_length=2)]
+    ], 2)
     job_etc: Etc | None
 
     @model_validator(mode="after")
@@ -204,3 +232,89 @@ def validate_patch(me, sent):
     if "is_intl" in out and "interests" not in out:
         out["interests"] = [k for k in saved["interests"] if k in INTERESTS[out["is_intl"]]]
     return out
+
+
+def grade(semesters_done):
+    """학년 = min(4, 이수 학기 ÷ 2의 몫 + 1)(4-6절). 온보딩 전이라 이수 학기가 없으면 None."""
+    return None if semesters_done is None else min(4, semesters_done // 2 + 1)
+
+
+def _agreed(conn, user_ids):
+    """{(사람 번호, kind): 지금 동의}. kind마다 마지막 줄(id 순)이고, 줄이 없으면 동의하지 않은 것이다(4-5절)."""
+    c = consent_log.c
+    rows = conn.execute(select(c.user_id, c.kind, c.agreed).where(c.user_id.in_(user_ids)).order_by(c.id))
+    return {(uid, kind): agreed for uid, kind, agreed in rows}
+
+
+def record_consent(conn, user_id, kind, agreed, department):
+    """[선택] 동의·거두기를 consents에 한 줄 쌓는다(4-5절). 가입(S12)·동의 API(S16)·운영 명령(S32)이 같이 쓴다.
+    department는 그 사람의 학과이고 동문 정보 줄에만 받는 학과 이름으로 적는다."""
+    conn.execute(consent_log.insert().values(
+        user_id=user_id, kind=kind, agreed=agreed, department=department if kind == "alumni_share" else None, at=clock.now(),
+    ))
+
+
+def read_me(conn, user_id):
+    """GET /api/me 모양(6-5절). 동의하지 않은 칸은 DB에 값이 있어도 비운다(동의를 거두면 지우는 S16이 틀려도 새지 않게)."""
+    r = conn.execute(select(users).where(users.c.id == user_id)).first()
+    if r is None:  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    student = r.role == "student"
+    agreed = _agreed(conn, [user_id])
+    ok = {kind: agreed.get((user_id, kind), False) for kind in (("opt_info",) if student else ("opt_career", "alumni_share"))}
+    on = clock.since(clock.NOV6)
+    me = {
+        "id": r.id, "role": r.role, "name": r.name, "department": r.department,
+        "photo_url": None,  # 사진은 S36이 붙인다(2026-11-06부터)
+        "onboarded": r.onboarded_at is not None, "consents": ok,
+        "notify_deadline": r.notify_deadline if student else None, "alumni_share_reask": r.alumni_share_reask,
+        "features": {"photo": on, "delete_reviews": on}, "student": None, "alumni": None,
+    }
+    if not student:
+        me["alumni"] = {"adm_year": r.adm_year, "grad_year": r.alum_grad_year, "grad_term": r.alum_grad_term, "career": _career(r.career, ok)}
+        return me
+    me["student"] = {
+        "is_intl": r.is_intl, "academic_status": r.academic_status,
+        "grad_plan": None if r.grad_plan_year is None else {"year": r.grad_plan_year, "term": r.grad_plan_term},
+        "semesters_done": r.semesters_done, "grade": grade(r.semesters_done), "adm_year": r.adm_year,
+        "gpa": None if r.gpa is None else float(r.gpa), "credits": r.credits, "langs": r.langs, "topik": r.topik,
+        "income": r.income, "scholarships": r.scholarships, "interests": r.interests, "purposes": r.purposes,
+    }
+    if not ok["opt_info"]:
+        me["student"] |= dict.fromkeys(OPT_INFO) | {"langs": {}, "scholarships": []}
+    return me
+
+
+def _career(career, ok):
+    """동의한 칸만 남긴 경력. 연차·이전 경력은 alumni_share에도 동의해야 있고, 남은 것이 없으면 None이다(4-5절, 6-5절)."""
+    if not career or not ok["opt_career"]:
+        return None
+    if not ok["alumni_share"]:
+        career = career | {"years": None, "prev": None}
+    return career if career["status"] or career["prev"] else None
+
+
+def public_profile(conn, user_ids):
+    """다른 사람에게 보이는 값만 준다(8절). {사람 번호: 값}이고 없는 사람(탈퇴)은 빠진다.
+    성적·소득분위·장학금·관심 정보는 읽지도 않는다. 사진(S36)과 경력 한 줄은 2026-11-06부터다."""
+    c = users.c
+    rows = conn.execute(select(c.id, c.name, c.role, c.department, c.adm_year, c.career).where(c.id.in_(user_ids)))
+    on = clock.since(clock.NOV6)
+    agreed = _agreed(conn, user_ids) if on else {}
+    return {
+        r.id: {
+            "id": r.id, "name": r.name, "role": r.role, "department": r.department, "adm_year": r.adm_year,
+            "photo_url": None, "career_line": _career_line(r.career) if agreed.get((r.id, "opt_career")) else None,
+        }
+        for r in rows
+    }
+
+
+def _career_line(career):
+    """'지금 상태 · 업종 · 직무'. 직무가 둘이면 '·'로 잇고 '기타'는 적은 글이다. 연차·이전 경력은 넣지 않는다(DIFF-121).
+    시안 careerSummary(konnect_ui.html:2147)에서 연차를 뺐다."""
+    if not career or not career["status"]:
+        return None
+    industry = career["industry_etc"] if career["industry"] == "기타" else career["industry"]
+    jobs = "·".join(career["job_etc"] if j == "기타" else j for j in career["jobs"])
+    return " · ".join(filter(None, (career["status"], industry, jobs)))

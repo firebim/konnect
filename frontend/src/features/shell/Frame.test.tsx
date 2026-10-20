@@ -9,7 +9,7 @@ import plans from '../../mocks/plans.json'
 import program from '../../mocks/program.json'
 import student from '../../mocks/profile.json'
 
-// 아래 메뉴, 위쪽 줄, 뒤로 가기(front.md F8 ①, shell 3-1절, 4-3절). 기록을 보려고 jsdom의 브라우저 기록을 쓴다.
+// 아래 메뉴·사이드 메뉴, 위쪽 줄, 뒤로 가기(front.md F8, shell 3-1절, 4-3절). 기록을 보려고 jsdom의 브라우저 기록을 쓴다.
 // React Router가 history.state에 두는 idx가 0이면 앱이 쌓은 첫 기록이다.
 let router: DataRouter | undefined
 
@@ -52,15 +52,39 @@ const heading = (name: string) => screen.findByRole('heading', { name })
 const home = () => screen.findByText(notices.items[0].title)
 const menu = () => within(screen.getByRole('navigation', { name: '메뉴' }))
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+// 켜진 메뉴의 이름과 aria-current
+const current = () =>
+  menu()
+    .getAllByRole('button')
+    .filter((b) => b.hasAttribute('aria-current'))
+    .map((b) => [b.textContent, b.getAttribute('aria-current')])
+
+// 폭 1024px 이상(사이드 메뉴). jsdom에는 matchMedia가 없어 다른 시험은 폰 폭이다. 돌려준 함수로 창 폭을 바꾼다.
+function wide(on = true) {
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: q === '(min-width: 1024px)' && on,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  return (next: boolean) => {
+    on = next
+    for (const f of listeners) f()
+  }
+}
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn())
+  // 가짜 일정에 오늘·내일 할 일이 없는 날이라 달력 점이 꺼져 메뉴 이름이 'Calendar' 그대로다.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
 })
 
 afterEach(() => {
   router?.dispose()
   router = undefined
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 test('재학생 아래 메뉴는 Home·Chat·Calendar·Ranking이고 지금 화면의 메뉴가 켜진다', async () => {
@@ -255,6 +279,79 @@ test('주소 끝에 /가 붙어도 지금 메뉴를 다시 누르면 주소를 �
   await userEvent.click(menu().getByRole('button', { name: 'Calendar' }))
   expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
   expect(where()).toBe('/calendar/')
+})
+
+// 사이드 메뉴 시험은 홈에서 시작하지 않는다. 홈을 떠날 때 맞춤 추천의 타이머가 한 번 더 돌아 가끔 처리되지 않은 오류가 난다
+// (Recommend.tsx의 tick, F8 ② 리뷰 낮음).
+test('폭 1024px 이상에서는 아래 메뉴 대신 사이드 메뉴가 메뉴가 아닌 화면에도 있고, 창 폭이 바뀌면 바꿔 그린다', async () => {
+  const resize = wide(false)
+  serve(student)
+  open('/calendar')
+  await heading('Calendar')
+  expect(screen.queryByRole('complementary')).toBeNull()
+  act(() => resize(true))
+  // 창 폭 구독은 useEffect라 느린 CI에서는 늦게 붙는다. 붙은 뒤 바뀐 폭을 다시 읽어 그린다.
+  expect(within(await screen.findByRole('complementary')).getByRole('navigation', { name: '메뉴' })).toBeTruthy()
+  expect(screen.getAllByRole('navigation')).toHaveLength(1)
+  await act(() => router!.navigate('/programs/1'))
+  await heading(program.title)
+  expect(screen.getAllByRole('navigation')).toHaveLength(1)
+})
+
+// 달력 점(front.md F22 ②)은 사이드 메뉴에도 단다(시안 konnect_ui.html:2070). 가짜 일정의 10/30 할 일이 남아 10/29에는 켜진다.
+test('사이드 메뉴에도 달력 점이 붙어 메뉴가 아닌 화면에서도 보인다', async () => {
+  vi.setSystemTime(new Date('2026-10-29T12:00:00+09:00'))
+  wide()
+  serve(student)
+  open('/programs/1')
+  await heading(program.title)
+  expect(await menu().findByRole('button', { name: 'Calendar (오늘·내일 할 일 있음)' })).toBeTruthy()
+})
+
+test('사이드 메뉴로 상세 → 달력 메뉴면 지나온 기록을 비워 브라우저 뒤로 상세로 가지 않는다', async () => {
+  wide()
+  serve(student)
+  open('/ranking')
+  await heading('Ranking')
+  await act(() => router!.navigate('/programs/1'))
+  await heading(program.title)
+  await userEvent.click(menu().getByRole('button', { name: 'Calendar' }))
+  expect(await heading('Calendar')).toBeTruthy()
+  expect(idx()).toBe(0)
+})
+
+test('사이드 메뉴의 지금 위치는 메뉴가 아닌 화면이면 마지막으로 연 상위 화면이고, 연 적이 없으면 돌아갈 메뉴다', async () => {
+  wide()
+  serve(student)
+  open('/programs/1')
+  await heading(program.title)
+  expect(current()).toEqual([['Home', 'true']])
+  await userEvent.click(menu().getByRole('button', { name: 'Ranking' }))
+  await heading('Ranking')
+  expect(current()).toEqual([['Ranking', 'page']])
+  await act(() => router!.navigate('/programs/1'))
+  await heading(program.title)
+  expect(current()).toEqual([['Ranking', 'true']])
+  await click('뒤로')
+  await heading('Ranking')
+  await click('마이페이지')
+  await heading('MY PAGE')
+  await click('알림')
+  await heading('알림')
+  // 마이페이지는 메뉴에 없어 켜진 줄이 없다.
+  expect(current()).toEqual([])
+})
+
+test('주소가 바뀔 때만 새 화면을 들어오는 움직임으로 그리고, 같은 주소에 기록을 쌓는 창에서는 그대로 둔다', async () => {
+  serve(student)
+  open('/ranking')
+  await heading('Ranking')
+  await act(() => router!.navigate('/calendar'))
+  await heading('Calendar')
+  const shown = document.getElementById('screen')!.parentElement
+  expect(shown?.classList.contains('enter')).toBe(true)
+  await act(() => router!.navigate('/calendar', { state: { sheets: [] } }))
+  expect(document.getElementById('screen')!.parentElement).toBe(shown)
 })
 
 test('찾을 수 없는 화면의 홈으로도 지나온 기록을 비운다', async () => {

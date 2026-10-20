@@ -35,7 +35,32 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
 .tab:hover{color:var(--sub)}
 .tab[aria-current="page"]{color:var(--text);font-weight:700;background:var(--fill)}
 .tab svg{width:22px;height:22px;color:var(--text)}
+/* 메뉴 아이콘 점(base 7-9절, 시안 konnect_ui.html:561-563). 아이콘을 가리지 않게 오른쪽 위 모서리에 둔다 */
+.menu-ic{position:relative;display:grid;place-items:center}
+.menu-badge{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
 @media (min-width:768px){
   .bar-top{height:72px}
   .tabwrap{padding-bottom:20px}
 }
+
+/* 사이드 메뉴(shell 3-1절, 시안 konnect_ui.html:84, 870-878, 1239-1242). Frame이 폭 1024px 이상에서만 그린다.
+   창 전체가 스크롤하므로 왼쪽에 붙여 두고, 내용 열은 그 오른쪽 자리의 가운데다 */
+body:has(.side){padding-left:240px}
+.side{position:fixed;top:0;bottom:0;left:0;width:240px;display:flex;flex-direction:column;gap:28px;padding:24px 16px;background:var(--surface);border-right:1px solid var(--line)}
+.side .wordmark{padding:0 8px}
+.side .wm-light{height:30px}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;font-size:16px;font-weight:500;color:var(--sub)}
+.nav-item svg{width:22px;height:22px;color:var(--text)}
+.nav-item:hover{background:var(--fill)}
+.nav-item[aria-current]{background:var(--fill);color:var(--text);font-weight:700}
+
+/* 새 화면이 0.2초 동안 6px 아래에서 또렷해진다(shell 4-3절 끝, base 7-10절, 시안 konnect_ui.html:72-73).
+   시안의 transform 대신 내용 열의 top으로 옮긴다. transform은 그동안 내용 열 안의 position:fixed(아래 버튼 줄 등)를 화면이
+   아니라 내용 열에 붙인다. 위쪽 줄은 또렷해지기만 한다. sticky의 top을 옮기면 스크롤을 되돌린 화면에서 줄이 6px 떨어져 붙는다 */
+.enter{animation:fade .2s ease-out}
+div.enter{position:relative;animation-name:enter}
+@keyframes fade{from{opacity:.5}to{opacity:1}}
+@keyframes enter{from{opacity:.5;top:6px}to{opacity:1;top:0}}
+/* 사이드 메뉴가 있으면 아래 메뉴가 없어 아래 스크롤 여백도 없다 */
+html:has(.side){scroll-padding-bottom:0}
