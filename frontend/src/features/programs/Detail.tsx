@@ -5,10 +5,12 @@ import type { Judgement, ProgramDetail, StudentProgram } from '../../api/types.t
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
-import { formatRange, normDates } from '../../lib/date.ts'
+import { formatDate, formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { CHECK, NoticeCard, X } from './NoticeCard.tsx'
 import { StarContext, useSaves } from './save.ts'
+import { useTaskChecks } from './tasks.ts'
 
 // 상세를 받는다(programs 8절). 404면 그대로 던져 shell이 찾을 수 없는 화면을 보인다.
 export async function loadProgram(id: string) {
@@ -164,6 +166,39 @@ export function ProgramVerdict({ data }: { data: Judgement }) {
   )
 }
 
+type Task = StudentProgram['tasks'][number]
+
+// 준비할 것(3-5절, 시안 konnect_ui.html:2663-2664). 담았으면 완료 개수와 체크 상자를 둔다.
+export function ProgramTasks({ data, onCheck }: { data: StudentProgram; onCheck: (task: Task) => void }) {
+  return (
+    <section className="section">
+      <div className="h-row">
+        <h2>준비할 것</h2>
+        {data.saved && <small>{`${data.tasks.length}개 중 ${data.tasks.filter((t) => t.done).length}개 완료`}</small>}
+      </div>
+      {data.tasks.length ? (
+        <dl className="kv kv-date">
+          {data.tasks.map((t) => (
+            <Fragment key={t.no}>
+              <dt>{t.date ? formatDate(t.date) : '날짜 미정'}</dt>
+              <dd className={`kv-flex ${t.done ? 'done' : ''}`}>
+                <span>{t.text}</span>
+                {data.saved && (
+                  <button type="button" className="kv-check" role="checkbox" aria-checked={t.done} aria-label={`${t.text} 완료`} onClick={() => onCheck(t)}>
+                    {CHECK}
+                  </button>
+                )}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : (
+        <p className="label">정리된 준비할 일이 없어요. 공지 원문에서 확인해 주세요</p>
+      )}
+    </section>
+  )
+}
+
 // 상세 아래 버튼 줄(3-5절, 시안 konnect_ui.html:1959-1960, 2675). 꺼져 있으면 빗금 친 종이다.
 export function ProgramActions({ data, onBell }: { data: StudentProgram; onBell: () => void }) {
   const on = data.saved && !!data.notify
@@ -184,13 +219,15 @@ export function ProgramActions({ data, onBell }: { data: StudentProgram; onBell:
   )
 }
 
-// 프로그램 상세(programs 3-5·3-6절). 준비할 것(F18)은 그 작업이 더한다.
-// onCountsChanged: 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
+// 프로그램 상세(programs 3-5·3-6절).
+// onCountsChanged: 담기·알림·준비할 일 체크가 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
 export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
   const got = useLoaderData<typeof detailLoader>()
   const { id } = useParams()
   const navigate = useNavigate()
   const { merge, star, bell } = useSaves(onCountsChanged)
+  const refresh = useRefreshScreen()
+  const check = useTaskChecks(refresh, onCountsChanged)
   // 눌러 바꾼 담기 값(담은 인원, 버튼 줄)을 얹는다.
   const data = merge(got)
   // 대표가 아닌 공지의 식별자면 서버가 대표 프로그램을 주므로 주소를 그 식별자로 바꿔 쓴다(DIFF-286). loader에서
@@ -218,6 +255,12 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
               <NoticeCard item={merge(data.alt)} showSaved={false} />
             </StarContext>
           </section>
+        </>
+      )}
+      {'tasks' in data && (
+        <>
+          <hr className="band" />
+          <ProgramTasks data={{ ...data, tasks: data.tasks.map((t) => check.merge(data.id, t)) }} onCheck={(t) => check.toggle(data.id, t)} />
         </>
       )}
       {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}

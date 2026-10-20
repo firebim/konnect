@@ -16,6 +16,16 @@
 .kv{display:grid;grid-template-columns:80px 1fr;gap:10px 12px;font-size:16px;margin:0}
 .kv dt{color:var(--muted)}
 .kv dd{margin:0;line-height:1.5}
+/* 준비할 것(시안 konnect_ui.html:413, 466-469, 741-742): 제목 옆 완료 개수, 글자 폭만큼의 날짜 칸, 줄 끝 둥근 체크 상자.
+   끝낸 할 일은 회색 줄긋기다 */
+.h-row small{font-size:13px;font-weight:500;color:var(--muted)}
+.kv.kv-date{grid-template-columns:max-content 1fr}
+.kv.kv-date dt{white-space:nowrap}
+.kv dd.kv-flex{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kv dd.kv-flex.done>span{color:var(--muted);text-decoration:line-through}
+.kv-check{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent;flex:none;transition:all .15s}
+.kv-check svg{width:14px;height:14px}
+.kv-check[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}

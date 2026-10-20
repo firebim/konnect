@@ -1,0 +1,160 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import App, { routes } from '../../App.tsx'
+import { SAVE_FAILED } from '../../api/errors.ts'
+import alumni from '../../mocks/profile-alumni.json'
+import student from '../../mocks/profile.json'
+import programAlumni from '../../mocks/program-alumni.json'
+import program from '../../mocks/program.json'
+
+// 상세의 준비할 것(front.md F18, programs 3-5절, 6-5절). 앱의 주소 표로 연다. 오늘은 한국 날짜 2026-10-19다.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-19T12:00:00+09:00'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+type Answer = { status?: number; body: unknown }
+type Reply = Answer | ((body: Record<string, unknown>) => Answer | Promise<Answer>)
+
+// 가짜 서버(save.test.tsx와 같다). '방법 경로'마다 줄 응답이고 없으면 404다. 보낸 요청은 '방법 경로 본문'으로 calls에 남는다.
+function serve(answers: Record<string, Reply>) {
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
+      calls.push(init?.body ? `${key} ${init.body}` : key)
+      const a = answers[key]
+      const { status = 200, body } = typeof a === 'function' ? await a(init?.body && JSON.parse(init.body as string)) : (a ?? { status: 404, body: {} })
+      return Response.json(body, { status })
+    }),
+  )
+  return calls
+}
+
+const DETAIL = { 'GET /me': { body: student }, 'GET /programs/41230': { body: program } }
+
+async function open(answers: Record<string, Reply>) {
+  const calls = serve(answers)
+  render(<App router={createMemoryRouter(routes, { initialEntries: ['/programs/41230'] })} />)
+  await screen.findByRole('heading', { level: 1, name: program.title })
+  return calls
+}
+
+const box = (name: string) => screen.getByRole('checkbox', { name })
+const checked = (name: string) => box(name).getAttribute('aria-checked')
+// 토스트는 앱 전체에 하나라 앞 시험의 것이 남아 있을 수 있다. 새로 띄운 토스트는 새 요소다(Toast.tsx의 key).
+const toastEl = () => document.querySelector('.toast')
+// 달력 점을 묻는 수. 화면 틀이 처음 한 번 묻는다(shell 4-6절).
+const dots = (calls: string[]) => calls.filter((c) => c === 'GET /me/plans').length
+
+test('담았으면 구역 제목 옆에 완료 개수, 줄마다 날짜·할 일·체크 상자이고 끝낸 할 일은 줄긋기다', async () => {
+  await open(DETAIL)
+  expect(screen.getByRole('heading', { level: 2, name: '준비할 것' })).toBeTruthy()
+  expect(screen.getByText('2개 중 1개 완료')).toBeTruthy()
+  expect(screen.getByText('10월 28일(수)')).toBeTruthy()
+  expect(checked('재학증명서 발급 완료')).toBe('true')
+  expect(checked('포털에서 신청서 제출 완료')).toBe('false')
+  expect(screen.getByText('재학증명서 발급').closest('dd')?.classList.contains('done')).toBe(true)
+  expect(screen.getByText('포털에서 신청서 제출').closest('dd')?.classList.contains('done')).toBe(false)
+})
+
+test('담지 않았으면 완료 개수와 체크 상자가 없다', async () => {
+  const body = { ...program, saved: false, notify: null, tasks: program.tasks.map((t) => ({ ...t, done: false })) }
+  await open({ ...DETAIL, 'GET /programs/41230': { body } })
+  expect(screen.getByText('재학증명서 발급')).toBeTruthy()
+  expect(screen.queryByText(/개 완료$/)).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+})
+
+test('할 일이 없으면 원문에서 확인하라는 안내다', async () => {
+  await open({ ...DETAIL, 'GET /programs/41230': { body: { ...program, tasks: [] } } })
+  expect(screen.getByText('정리된 준비할 일이 없어요. 공지 원문에서 확인해 주세요')).toBeTruthy()
+})
+
+test('날짜를 모르는 할 일은 날짜 칸이 날짜 미정이다', async () => {
+  const tasks = [{ ...program.tasks[0], date: null }]
+  await open({ ...DETAIL, 'GET /programs/41230': { body: { ...program, tasks } } })
+  expect(screen.getByText('재학증명서 발급').closest('dd')?.previousElementSibling?.textContent).toBe('날짜 미정')
+})
+
+test('체크하면 화면을 먼저 바꾸고 PUT …/tasks/{no}로 저장하며 토스트는 없다. 저장되면 달력 점을 다시 센다', async () => {
+  let reply = () => {}
+  const calls = await open({
+    ...DETAIL,
+    'PUT /programs/41230/tasks/2': () => new Promise<Answer>((r) => (reply = () => r({ body: { done: true } }))),
+  })
+  await waitFor(() => expect(dots(calls)).toBe(1))
+  const left = toastEl()
+  await userEvent.click(box('포털에서 신청서 제출 완료'))
+  expect(checked('포털에서 신청서 제출 완료')).toBe('true')
+  expect(screen.getByText('2개 중 2개 완료')).toBeTruthy()
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/tasks/2 {"done":true}'))
+  expect(dots(calls)).toBe(1)
+  await act(async () => reply())
+  await waitFor(() => expect(dots(calls)).toBe(2))
+  expect(toastEl() ?? left).toBe(left)
+})
+
+test('저장에 실패하면 체크와 완료 개수를 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
+  await open({ ...DETAIL, 'PUT /programs/41230/tasks/1': { status: 500, body: {} } })
+  const left = toastEl()
+  await userEvent.click(box('재학증명서 발급 완료'))
+  await waitFor(() => {
+    expect(toastEl()).not.toBe(left)
+    expect(toastEl()?.textContent).toBe(SAVE_FAILED)
+  })
+  expect(checked('재학증명서 발급 완료')).toBe('true')
+  expect(screen.getByText('2개 중 1개 완료')).toBeTruthy()
+})
+
+test('할 일이 없어졌으면(task_not_found) 상세를 다시 받아 그리고 달력 점을 다시 센다', async () => {
+  const again = { ...program, tasks: [{ no: 1, date: '2026-10-29', text: '추천서 받기', done: false, is_deadline: false }] }
+  let got = 0
+  const calls = await open({
+    ...DETAIL,
+    'GET /programs/41230': () => ({ body: got++ ? again : program }),
+    'PUT /programs/41230/tasks/2': { status: 404, body: { detail: { code: 'task_not_found' } } },
+  })
+  await waitFor(() => expect(dots(calls)).toBe(1))
+  await userEvent.click(box('포털에서 신청서 제출 완료'))
+  expect(await screen.findByRole('checkbox', { name: '추천서 받기 완료' })).toBeTruthy()
+  expect(screen.getByText('1개 중 0개 완료')).toBeTruthy()
+  await waitFor(() => expect(dots(calls)).toBe(2))
+})
+
+// 달력의 체크도 같은 처리를 쓴다(front.md F21 남은 것).
+test('같은 할 일을 빨리 두 번 누르면 요청을 누른 차례대로 하나씩 보내고, 둘 다 실패하면 처음 값으로 되돌린다', async () => {
+  const fails: (() => void)[] = []
+  const calls = await open({
+    ...DETAIL,
+    'PUT /programs/41230/tasks/1': () => new Promise<Answer>((r) => fails.push(() => r({ status: 500, body: {} }))),
+  })
+  const left = toastEl()
+  await userEvent.click(box('재학증명서 발급 완료'))
+  await userEvent.click(box('재학증명서 발급 완료'))
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/tasks/1 {"done":false}'))
+  expect(calls.filter((c) => c.startsWith('PUT'))).toHaveLength(1)
+  // 앞 요청이 실패해도 뒤에 누른 것이 화면을 정하므로 그대로이고 토스트도 없다.
+  await act(async () => fails[0]())
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/tasks/1 {"done":true}'))
+  expect(checked('재학증명서 발급 완료')).toBe('true')
+  expect(toastEl() ?? left).toBe(left)
+  await act(async () => fails[1]())
+  await waitFor(() => {
+    expect(toastEl()).not.toBe(left)
+    expect(toastEl()?.textContent).toBe(SAVE_FAILED)
+  })
+  expect(checked('재학증명서 발급 완료')).toBe('true')
+})
+
+test('졸업생 상세에는 준비할 것이 없다', async () => {
+  await open({ 'GET /me': { body: alumni }, 'GET /programs/41230': { body: programAlumni } })
+  expect(screen.queryByRole('heading', { name: '준비할 것' })).toBeNull()
+})
