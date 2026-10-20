@@ -218,3 +218,13 @@ def test_list_students_only(conn, client, login):
     error(client.get("/api/programs"), 403, "students_only")
     response = app.openapi()["paths"]["/api/programs"]["get"]["responses"]["200"]  # types.ts를 만든다(base 6-3절)
     assert "$ref" in response["content"]["application/json"]["schema"]
+
+
+def test_list_intl_sees_kor(conn, client, login, make, fake_clock):
+    # 한국어·문화는 유학생 재학생에게 보인다(4-2절, PLAN-407). 담은 지난 것도 보인다
+    uid = add_user(conn, email="s24apitest05@gmail.com", is_intl=True, **READY)
+    login(uid)
+    kor, kor_kept = make(category="한국어·문화"), make(category="한국어·문화", apply_end="2026-10-25")
+    keep(conn, uid, kor_kept)
+    _, items = listed(client)
+    assert [(items[p]["category"], items[p]["saved"]) for p in (kor, kor_kept)] == [("kor", False), ("kor", True)]
