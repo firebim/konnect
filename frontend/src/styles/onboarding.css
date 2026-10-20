@@ -1,7 +1,8 @@
 /* 온보딩(account 3-5절, 시안 konnect_ui.html:78, 92-94, 105, 167, 181-190, 217-225).
    앱 틀(F8)이 생기기 전이라 폭과 좌우 여백(시안 .col)은 여기서 준다. */
 .onboarding{width:100%;max-width:600px;margin-inline:auto;padding-inline:20px}
-.bar-top{height:56px;display:flex;align-items:center;justify-content:space-between;flex:none}
+/* shell.css의 .bar-top(세 칸 grid)보다 앞서게 .onboarding 안으로 좁힌다. '<'와 진행 막대가 한 줄이다 */
+.onboarding .bar-top{height:56px;display:flex;align-items:center;justify-content:space-between;flex:none}
 .progress{flex:1;height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-left:8px}
 .progress div{height:100%;background:var(--accent)}
 .title{font-size:26px;font-weight:800;line-height:1.38;margin:0;letter-spacing:-.02em;white-space:pre-line}
