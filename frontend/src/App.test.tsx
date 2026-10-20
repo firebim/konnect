@@ -609,3 +609,37 @@ test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', asy
   expect(await start()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
 })
+
+// 동문 정보 제공 다시 묻기 창(front.md F40, account 3-15절·8절, shell 4-2절)
+const reask = () => screen.queryByRole('dialog', { name: /다시 동의할까요\?$/ })
+
+test('다시 묻기가 켜진 졸업생은 탭 화면이 처음 보일 때 창이 뜨고, 답하면 내 정보를 다시 받으며 앱을 연 동안 다시 띄우지 않는다', async () => {
+  const reasking = { ...alumni, alumni_share_reask: true }
+  const calls = serve({
+    '/me': { body: reasking },
+    '/programs/1': { body: { ...programAlumni, id: 1 } },
+    '/me/consents/alumni_share': { body: { ...reasking, alumni_share_reask: false } },
+  })
+  // 상세는 탭 화면이 아니다.
+  const router = open('/programs/1')
+  await heading(programAlumni.title)
+  expect(reask()).toBeNull()
+
+  await act(() => router.navigate('/share'))
+  await waitFor(() => expect(reask()).toBeTruthy())
+  await userEvent.click(screen.getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(reask()).toBeNull())
+  expect(calls.filter((c) => c === '/me')).toHaveLength(2)
+
+  // 서버가 아직 참을 주어도(저장하지 못함) 다시 띄우지 않는다.
+  await act(() => router.navigate('/chat'))
+  await heading('채팅')
+  expect(reask()).toBeNull()
+})
+
+test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
+  serve({ '/me': { body: alumni } })
+  open('/share')
+  await heading('경험 나누기')
+  expect(reask()).toBeNull()
+})

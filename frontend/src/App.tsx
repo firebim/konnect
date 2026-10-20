@@ -17,7 +17,9 @@ import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
+import { useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
@@ -30,7 +32,7 @@ import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
 import { entryRedirect } from './features/shell/entry.ts'
-import { Frame, refreshDots } from './features/shell/Frame.tsx'
+import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -56,6 +58,7 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
 }
 
 function Root() {
+  const me = useLoaderData<typeof rootLoader>()
   const navigate = useNavigate()
   // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
   useEffect(() => {
@@ -79,6 +82,16 @@ function Root() {
     timer.current = undefined
     setLate(false)
   }, [busy, moving])
+  // 동문 정보 다시 묻기가 켜져 있으면 탭 화면이 처음 보일 때 창을 띄운다(account 8절). 앱을 연 동안 계정마다 한 번만
+  // 띄우고(shell 4-2절), 닫은 뒤 다시 묻지 않는 것은 서버 값이 한다. 닫으면 내 정보를 다시 받는다.
+  const reask = useSheet('reask')
+  const reasked = useRef<number>(undefined)
+  const refresh = useRefreshScreen()
+  useEffect(() => {
+    if (busy || !me?.alumni_share_reask || reasked.current === me.id || !isTabScreen(me.role, appPath(location))) return
+    reasked.current = me.id
+    reask.show()
+  })
   return (
     <>
       <Frame loading={busy && late}>
@@ -87,6 +100,7 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
+      {me?.role === 'alumni' && <AlumniShareReaskDialog me={me} onClose={refresh} />}
       <ScrollRestoration />
     </>
   )
