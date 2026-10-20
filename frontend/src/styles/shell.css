@@ -35,6 +35,9 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
 .tab:hover{color:var(--sub)}
 .tab[aria-current="page"]{color:var(--text);font-weight:700;background:var(--fill)}
 .tab svg{width:22px;height:22px;color:var(--text)}
+/* 메뉴 아이콘 점(base 7-9절, 시안 konnect_ui.html:561-563). 아이콘을 가리지 않게 오른쪽 위 모서리에 둔다 */
+.menu-ic{position:relative;display:grid;place-items:center}
+.menu-badge{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
 @media (min-width:768px){
   .bar-top{height:72px}
   .tabwrap{padding-bottom:20px}
