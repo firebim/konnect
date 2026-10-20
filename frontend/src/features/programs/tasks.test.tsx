@@ -73,9 +73,28 @@ test('담지 않았으면 완료 개수와 체크 상자가 없다', async () =>
   expect(screen.queryByRole('checkbox')).toBeNull()
 })
 
-test('할 일이 없으면 원문에서 확인하라는 안내다', async () => {
+test('할 일이 없으면 원문에서 확인하라는 안내이고, 담았어도 완료 개수는 없다', async () => {
   await open({ ...DETAIL, 'GET /programs/41230': { body: { ...program, tasks: [] } } })
   expect(screen.getByText('정리된 준비할 일이 없어요. 공지 원문에서 확인해 주세요')).toBeTruthy()
+  expect(screen.queryByText(/개 완료$/)).toBeNull()
+})
+
+// 해제한 뒤 다시 담으면 해제 전에 끝낸 표시가 그대로 보인다(programs 4-8절). 담기 전 응답의 done은 모두 거짓이다(6-3절).
+test('담지 않은 상세에서 마감 알림으로 담으면 저장될 때까지 체크 상자가 없고, 저장되면 다시 받아 끝낸 표시를 보인다', async () => {
+  const unsaved = { ...program, saved: false, notify: null, tasks: program.tasks.map((t) => ({ ...t, done: false })) }
+  let got = 0
+  let reply = () => {}
+  await open({
+    ...DETAIL,
+    'GET /programs/41230': () => ({ body: got++ ? program : unsaved }),
+    'PUT /programs/41230/save': () => new Promise<Answer>((r) => (reply = () => r({ body: { saved: true, notify: true, saved_count: 15 } }))),
+  })
+  await userEvent.click(screen.getByRole('button', { name: '마감 알림 꺼짐' }))
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  await act(async () => reply())
+  expect(await screen.findByRole('checkbox', { name: '재학증명서 발급 완료' })).toBeTruthy()
+  expect(checked('재학증명서 발급 완료')).toBe('true')
+  expect(screen.getByText('2개 중 1개 완료')).toBeTruthy()
 })
 
 test('날짜를 모르는 할 일은 날짜 칸이 날짜 미정이다', async () => {
@@ -127,6 +146,26 @@ test('할 일이 없어졌으면(task_not_found) 상세를 다시 받아 그리�
   expect(await screen.findByRole('checkbox', { name: '추천서 받기 완료' })).toBeTruthy()
   expect(screen.getByText('1개 중 0개 완료')).toBeTruthy()
   await waitFor(() => expect(dots(calls)).toBe(2))
+})
+
+test('task_not_found로 다시 받는 동안 이미 저장된 다른 할 일의 체크는 그대로다', async () => {
+  const again = { ...program, tasks: [{ ...program.tasks[1], no: 1, done: true }] }
+  let got = 0
+  let reload = () => {}
+  await open({
+    ...DETAIL,
+    'GET /programs/41230': () => (got++ ? new Promise<Answer>((r) => (reload = () => r({ body: again }))) : { body: program }),
+    'PUT /programs/41230/tasks/2': { body: { done: true } },
+    'PUT /programs/41230/tasks/1': { status: 404, body: { detail: { code: 'task_not_found' } } },
+  })
+  await userEvent.click(box('포털에서 신청서 제출 완료'))
+  await waitFor(() => expect(screen.getByText('2개 중 2개 완료')).toBeTruthy())
+  await userEvent.click(box('재학증명서 발급 완료'))
+  await waitFor(() => expect(got).toBe(2))
+  expect(checked('포털에서 신청서 제출 완료')).toBe('true')
+  await act(async () => reload())
+  await waitFor(() => expect(screen.getByText('1개 중 1개 완료')).toBeTruthy())
+  expect(checked('포털에서 신청서 제출 완료')).toBe('true')
 })
 
 // 달력의 체크도 같은 처리를 쓴다(front.md F21 남은 것).

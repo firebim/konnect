@@ -174,7 +174,7 @@ export function ProgramTasks({ data, onCheck }: { data: StudentProgram; onCheck:
     <section className="section">
       <div className="h-row">
         <h2>준비할 것</h2>
-        {data.saved && <small>{`${data.tasks.length}개 중 ${data.tasks.filter((t) => t.done).length}개 완료`}</small>}
+        {data.saved && data.tasks.length > 0 && <small>{`${data.tasks.length}개 중 ${data.tasks.filter((t) => t.done).length}개 완료`}</small>}
       </div>
       {data.tasks.length ? (
         <dl className="kv kv-date">
@@ -225,8 +225,12 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
   const got = useLoaderData<typeof detailLoader>()
   const { id } = useParams()
   const navigate = useNavigate()
-  const { merge, star, bell } = useSaves(onCountsChanged)
   const refresh = useRefreshScreen()
+  // 받은 상세가 담기 전이면 담기가 저장된 뒤 다시 받아 해제 전에 끝낸 준비할 일 표시를 받는다(programs 4-8절).
+  const { merge, star, bell } = useSaves(() => {
+    onCountsChanged?.()
+    if ('saved' in got && !got.saved) void refresh()
+  })
   const check = useTaskChecks(refresh, onCountsChanged)
   // 눌러 바꾼 담기 값(담은 인원, 버튼 줄)을 얹는다.
   const data = merge(got)
@@ -257,10 +261,12 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
           </section>
         </>
       )}
-      {'tasks' in data && (
+      {/* 담기를 미리 바꾼 값(data)이 아니라 받은 값(got)으로 그려, 담기가 저장되어 다시 받기 전에는 체크 상자가 없다.
+          담기 전 응답의 done은 모두 거짓이고, 담기가 서버에 닿기 전의 체크는 not_saved가 되기 때문이다 */}
+      {'tasks' in got && (
         <>
           <hr className="band" />
-          <ProgramTasks data={{ ...data, tasks: data.tasks.map((t) => check.merge(data.id, t)) }} onCheck={(t) => check.toggle(data.id, t)} />
+          <ProgramTasks data={{ ...got, tasks: got.tasks.map((t) => check.merge(got.id, t)) }} onCheck={(t) => check.toggle(got.id, t)} />
         </>
       )}
       {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}
