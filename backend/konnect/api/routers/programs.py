@@ -1,17 +1,15 @@
 """programs API(programs 명세 6절, server.md S24~S29). 모두 로그인이 필요하다(6-1절)."""
 
-from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Path
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
-from konnect.account import profile
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
 from konnect.core.tables.account import users
-from konnect.programs import judge, query
+from konnect.programs import query
 
 router = APIRouter()
 
@@ -33,51 +31,6 @@ class Saved(BaseModel):
     saved: bool
     notify: bool | None
     saved_count: int
-
-
-class Item(BaseModel):
-    """홈 목록의 줄(6-2절)."""
-
-    id: int
-    title: str | None
-    dept: str
-    category: str | None
-    summary: str | None
-    info: str | None
-    apply_start: str | None
-    apply_end: str | None
-    posted_at: date | None
-    closed: bool
-    views: int
-    saved_count: int
-    saved: bool
-    notify: bool | None
-    verdict: Literal["ok", "no", "need_info", "check"]
-    reason: str | None
-
-
-class Programs(BaseModel):
-    profile_ready: bool
-    items: list[Item]
-
-
-@router.get("/programs")
-def programs(user_id: LoggedIn, conn: Conn) -> Programs:
-    """홈 목록(6-2절): 마감이 지나지 않은 보이는 프로그램 전부와 내가 담은 것 전부. 순서는 정하지 않는다."""
-    me = profile.read_me(conn, user_id)
-    if me["role"] != "student":
-        raise api_error(403, "students_only")
-    s, mine = me["student"], query.my_saved(conn, user_id)
-    # 마감 전에 담은 것은 두 쪽에 다 있어 id로 겹친 줄을 뺀다
-    found = {p["id"]: p for p in query.read(conn, s["is_intl"], open_only=True) + query.read(conn, s["is_intl"], list(mine))}
-    files = query.files(conn, list(found))
-    items = []
-    for p in found.values():
-        verdict, rows = judge.judge(p["facts"], me, judge.needs_original(p["info_location"], files.get(p["id"], [])))
-        reason = judge.explain(verdict, rows, me)["reason"]
-        items.append(p | {"saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason})
-    ready = None not in (me["department"], s["semesters_done"], s["adm_year"])  # 이수 학기 0도 값이다
-    return Programs(profile_ready=ready, items=items)
 
 
 def _student_program(conn, user_id, program_id):

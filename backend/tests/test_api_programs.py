@@ -12,16 +12,11 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.session import current_user
 from konnect.api.main import app
-from konnect.core.tables.account import users
-from konnect.core.tables.notices import notice_files, notices
+from konnect.core.tables.notices import notices
 from konnect.core.tables.programs import saved_programs, task_checks
 
 TASKS = FACTS | {"tasks": [{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, {"ord": 2, "date": None, "text": "서류 내기"}]}
 UNSAVED = {"saved": False, "notify": None, "saved_count": 0}
-ANYONE = FACTS | {"conds": [{"type": "none", "text": "누구나", "value": None}]}  # 판정 "ok"
-GRADE = FACTS | {"conds": [{"type": "grade", "text": "1~3학년", "value": {"min": 1, "max": 3}}]}
-# 학과·이수 학기·입학년도가 있는 4학년(이수 학기 6) 재학생
-READY = {"department": "경영정보학부", "semesters_done": 6, "adm_year": 2023}
 
 
 @pytest.fixture
@@ -152,65 +147,3 @@ def test_program_not_found(conn, client, me, make):
             error(response, 404, "program_not_found")
     assert save(client, 2**63).status_code == 422  # bigint 밖을 DB에 넘기면 500이다(S23 리뷰)
     assert client.put(f"/api/programs/{hidden}/save", json={"notify": "false"}).status_code == 422
-
-
-def listed(client):
-    response = client.get("/api/programs")
-    assert response.status_code == 200
-    body = response.json()
-    assert len({p["id"] for p in body["items"]}) == len(body["items"])  # 마감 전에 담은 것도 한 번만
-    return body["profile_ready"], {p["id"]: p for p in body["items"]}
-
-
-def keep(conn, uid, pid, notify=True):
-    conn.execute(saved_programs.insert().values(user_id=uid, program_id=pid, notify=notify, saved_at=AT))
-
-
-def test_list(conn, client, login, make, fake_clock):
-    uid = add_user(conn, email="s24apitest01@gmail.com", **READY)
-    login(uid)
-    no = make(facts=GRADE, apply_start="2026-10-20T09:00", apply_end="2026-10-30T18:00", category="장학")
-    closed, closed_kept = make(apply_end="2026-10-25"), make(apply_end="2026-10-25")
-    kept, old, rep = make(), make(), make()
-    keep(conn, uid, closed_kept, notify=False)
-    keep(conn, uid, kept)
-    keep(conn, uid, old)
-    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))  # 담은 뒤 대표가 바뀌었다
-    ready, items = listed(client)
-    assert ready is True
-    assert set(items) == {no, closed_kept, kept, rep}  # 담지 않은 지난 것과 대표가 아닌 것은 없다
-    assert items[no] == {
-        "id": no, "title": "제목", "dept": "부서", "category": "sch", "summary": "한 줄 요약", "info": "30명",
-        "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "posted_at": None, "closed": False,
-        "views": 0, "saved_count": 0, "saved": False, "notify": None,
-        "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
-    }  # 6-2절 칸이 모두 있다
-    assert {k: items[closed_kept][k] for k in ("closed", "saved", "notify")} == {"closed": True, "saved": True, "notify": False}
-    assert {k: items[kept][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
-    assert {k: items[rep][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
-    assert closed not in items
-
-
-def test_list_needs_original(conn, client, login, make):
-    # 정보 위치가 '이미지만'이고 글자를 읽은 받은 파일이 없으면 '원문 확인 필요'로 확인 필요다(4-3절)
-    login(add_user(conn, email="s24apitest02@gmail.com", **READY))
-    plain, picture, read_ok = make(facts=ANYONE), make(facts=ANYONE, info_location="이미지만"), make(facts=ANYONE, info_location="이미지만")
-    conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
-    _, items = listed(client)
-    assert [items[p]["verdict"] for p in (plain, picture, read_ok)] == ["ok", "check", "ok"]
-
-
-def test_profile_ready(conn, client, login):
-    uid = add_user(conn, email="s24apitest03@gmail.com", **READY | {"semesters_done": 0})
-    login(uid)
-    assert listed(client)[0] is True  # 이수 학기 0(1학기 차)도 값이 있다
-    for blank in ("department", "semesters_done", "adm_year"):
-        conn.execute(users.update().where(users.c.id == uid).values(READY | {blank: None}))
-        assert listed(client)[0] is False
-
-
-def test_list_students_only(conn, client, login):
-    login(add_user(conn, email="s24apitest04@gmail.com", role="alumni"))
-    error(client.get("/api/programs"), 403, "students_only")
-    response = app.openapi()["paths"]["/api/programs"]["get"]["responses"]["200"]  # types.ts를 만든다(base 6-3절)
-    assert "$ref" in response["content"]["application/json"]["schema"]
