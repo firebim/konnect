@@ -315,6 +315,20 @@ test('다른 창에서 이미 온보딩을 마쳤으면(409) 첫 탭으로 간�
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('로그인이 풀려 처음부터가 401이면 로그인으로 가고, 뒤로 온보딩에 오지 않는다', async () => {
+  const unauthorized = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  const { answers, router, user } = open({ 'POST /me/restart': unauthorized })
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = unauthorized
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
+  // 창의 기록만 바꿔 쓰면 아래에 온보딩 기록이 남는다(shell 4-3절)
+  expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 test('처음부터에 실패하면 공통 토스트를 띄우고 창을 그대로 둔다', async () => {
   const { router, user } = open({ 'POST /me/restart': { status: 500 } })
   await screenReady()

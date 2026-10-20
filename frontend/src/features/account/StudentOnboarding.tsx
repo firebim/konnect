@@ -142,6 +142,8 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
       openLoginStep()
       setLeaveTo('/login')
     } catch (e) {
+      // 로그인이 풀렸으면(401) 다른 401처럼 로그인이지만, toastApiError에 맡기면 창의 기록만 바꿔 쓴다.
+      if (e instanceof ApiError && e.status === 401 && e.code === 'not_logged_in') return setLeaveTo('/login')
       if (!(e instanceof ApiError && e.code === 'already_onboarded')) {
         setBusy(false)
         toastApiError(e)
