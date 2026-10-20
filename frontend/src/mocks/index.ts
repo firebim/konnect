@@ -21,12 +21,13 @@ type State = { mock: string[]; loggedIn: boolean; signingUp: boolean; me: Obj; s
 const KEY = 'konnect-mock'
 
 // 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
-// noprefs(관심 분야·참여 목적 안 고름)
+// noprefs(관심 분야·참여 목적 안 고름), photo(2026-11-06 뒤: 사진 바꾸기 켜짐)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
   if (mock.includes('noconsent')) for (const k in me.consents) me.consents[k] = false
   if (mock.includes('noprefs') && me.student) Object.assign(me.student, { interests: [], purposes: [] })
+  if (mock.includes('photo')) me.features.photo = true
   const loggedIn = !mock.includes('out') && !mock.includes('new')
   return { mock, loggedIn, signingUp: false, me, signup: structuredClone(signup) }
 }
@@ -130,9 +131,12 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { saved: false, notify: null, saved_count: 14 }
     case 'PUT /programs/{id}/tasks/{id}':
       return { done: body.done }
+    // 그림 주소(GET /api/users/{id}/photo)는 가짜 응답이 없어 화면에는 기본 사람 아이콘이 보인다.
     case 'PUT /me/photo':
-      return { photo_url: '/api/users/1024/photo?v=1730851200' }
+      state.me.photo_url = '/api/users/1024/photo?v=1730851200'
+      return { photo_url: state.me.photo_url }
     case 'DELETE /me/photo':
+      state.me.photo_url = null
       return { photo_url: null }
   }
   throw new Error(`가짜 응답이 없다: ${method} ${path}`)
