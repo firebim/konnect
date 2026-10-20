@@ -26,8 +26,9 @@ import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
+import { clearRecentSearches } from './features/programs/recent.ts'
 import { entryRedirect } from './features/shell/entry.ts'
-import { Frame } from './features/shell/Frame.tsx'
+import { Frame, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -45,6 +46,8 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   // 받지 못했어도 1초를 채운 뒤 오류 화면이다(shell 4-2절).
   const me = fetchMe(request)
   await Promise.allSettled([me, splashHeld])
+  // 졸업생으로 앱을 열면 그 기기의 최근 검색어를 지운다(programs 3-2절, DIFF-268).
+  if ((await me)?.role === 'alumni') clearRecentSearches()
   const to = entryRedirect(await me, appPath(url))
   if (to) throw replace(to)
   return me
@@ -143,11 +146,11 @@ function Join() {
   )
 }
 
-// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절).
+// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).
 function CalendarScreen() {
   return (
     <main>
-      <CalendarCard data={useLoaderData<Plans>()} />
+      <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={refreshDots} />
     </main>
   )
 }

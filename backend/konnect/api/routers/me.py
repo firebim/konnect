@@ -10,9 +10,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from konnect.account import profile
-from konnect.account.codes import drop_expired_codes
-from konnect.account.session import LoggedIn, drop_expired_sessions
+from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
+from konnect.api.routers.auth import drop_expired
 from konnect.core.departments import DEPARTMENTS
 
 router = APIRouter()
@@ -87,13 +87,8 @@ class College(BaseModel):
     departments: list[str]
 
 
-def drop_expired(conn: Conn):
-    """정해진 때 도는 작업이 없어 GET /api/me가 올 때마다 로그인 확인보다 먼저 지난 인증 기록과 세션을 지운다(4-2절, S7·S9).
-    로그아웃 상태(스플래시)의 401에서도 get_conn이 4xx를 확정하므로 지운 것이 남는다."""
-    drop_expired_codes(conn)
-    drop_expired_sessions(conn)
-
-
+# 정해진 때 도는 작업이 없어 GET /api/me가 올 때마다 로그인 확인보다 먼저 지난 인증 기록과 세션을 지운다(4-2절).
+# /api/auth/*와 같은 함수이고 요청 거래와 따로 확정하므로 로그아웃 상태(스플래시)의 401에서도 남는다(S11).
 @router.get("/me", response_model=Me, dependencies=[Depends(drop_expired)])
 def get_me(user_id: LoggedIn, conn: Conn):
     return profile.read_me(conn, user_id)

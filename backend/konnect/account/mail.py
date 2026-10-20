@@ -87,22 +87,47 @@ def _send(to, subject, body):
 
 
 def clean_copies():
-    """인증번호를 보낸 직후 S11이 부른다. 표시(mail_cleanup)를 적어 따로 확정한 뒤 사본을 지운다.
+    """인증번호를 보낸 직후 표시(mail_cleanup)를 적어 따로 확정한 뒤 사본을 지운다.
 
     예외를 내지 않는다. IMAP이 실패해도 보내기는 성공이다(DEC-991). 표시는 메일 한 통에 한 줄이다.
+    S11은 표시를 요청 거래에 적는 mark_copies와 응답 뒤에 지우는 clean_marked로 나눠 부른다.
     """
     if not os.environ.get("SMTP_HOST", "").strip():
         return  # 개발 PC: 메일 대신 찍어 지울 사본이 없다(서버면 send_code가 이미 오류를 냈다)
     now = clock.now()
     try:
         with _locked() as s:
-            s.execute(insert(mail_cleanup).values(since=now, last_try_at=now, alerted=False).on_conflict_do_nothing())
+            _mark(s, now)
     except SQLAlchemyError as e:
         _db_failed(e)  # 표시를 적지 못해도 지우기는 해 본다
+    clean_marked(now)
+
+
+def mark_copies(conn):
+    """인증번호를 보낸 직후 S11이 요청 거래(conn)에 표시를 적고, clean_marked에 넘길 시각을 돌려준다.
+
+    응답과 함께 확정되므로 응답 뒤 지우기가 돌지 못해도(Vercel에서 응답 뒤 함수가 멈춤) 다음 요청이 다시 지운다.
+    새 줄 하나만 넣어 _locked 없이 써도 다른 거래와 엇갈려 잠그지 않는다. 개발 PC는 지울 사본이 없어 적지 않고 None이다.
+    """
+    if not os.environ.get("SMTP_HOST", "").strip():
+        return None
+    now = clock.now()
+    _mark(conn, now)
+    return now
+
+
+def clean_marked(start):
+    """mark_copies가 돌려준 시각으로 사본을 지운다. 예외를 내지 않는다."""
+    if start is None:
+        return
     try:
-        _clean(now)
+        _clean(start)
     except SQLAlchemyError as e:
         _db_failed(e)
+
+
+def _mark(s, now):
+    s.execute(insert(mail_cleanup).values(since=now, last_try_at=now, alerted=False).on_conflict_do_nothing())
 
 
 def retry_cleanup():
