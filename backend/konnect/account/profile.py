@@ -17,7 +17,8 @@ from sqlalchemy import select
 from konnect.api.deps import api_error
 from konnect.core import clock
 from konnect.core.departments import DEPARTMENTS
-from konnect.core.tables.account import consents, users
+from konnect.core.tables.account import consents as consent_log  # validate_patch의 지역 변수 consents와 겹치지 않게
+from konnect.core.tables.account import users
 
 DEPARTMENT_NAMES = {name for names in DEPARTMENTS.values() for name in names}
 INTERESTS = {False: {"sch", "job", "intl", "club", "acad"}, True: {"sch", "job", "club", "acad", "kor"}}  # is_intl마다(base 7절)
@@ -219,7 +220,7 @@ def grade(semesters_done):
 
 def _agreed(conn, user_ids):
     """{(사람 번호, kind): 지금 동의}. kind마다 마지막 줄(id 순)이고, 줄이 없으면 동의하지 않은 것이다(4-5절)."""
-    c = consents.c
+    c = consent_log.c
     rows = conn.execute(select(c.user_id, c.kind, c.agreed).where(c.user_id.in_(user_ids)).order_by(c.id))
     return {(uid, kind): agreed for uid, kind, agreed in rows}
 

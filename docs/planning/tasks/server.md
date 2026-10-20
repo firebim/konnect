@@ -255,8 +255,9 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보(응답에 다른 사람의 값이나 동의하지 않은 칸이 섞이지 않게)
 - 먼저 끝나야 할 것: S7, S9
 - `core/departments.py`는 이 작업과 S18 가운데 먼저 하는 쪽이 만든다.
-- AI가 정함(10/19 개발자 확인, 뒤 작업이 따른다): 응답 함수는 `profile.read_me(conn, user_id)`이고 dict를 준다(응답 모델 없음). `users` 줄이 없으면 401 `not_logged_in`. 동의하지 않은 칸은 DB에 값이 있어도 비운다(`opt_info` 6칸, `opt_career`면 `career`, `alumni_share`면 연차·이전 경력. 남은 경력이 없으면 `null`). 동의의 마지막 줄은 `id`가 가장 큰 줄이다. 온보딩 전(이수 학기 없음)의 `grade`는 `null`이다. 지난 인증 기록·세션 지우기는 로그인 확인을 지난 `GET /api/me`의 본문에서 한다. `public_profile(conn, user_ids)`는 `conn`을 받고 `{사람 번호: 값}`을 주며 없는 사람은 빠진다. `career_line`은 시안 `careerSummary`(konnect_ui.html:2147)에서 연차를 뺀 것('기타'는 적은 글, 상태가 없으면 `null`)이다.
-- S10에서 넘김: S14·S16은 `users` 줄을 `FOR UPDATE`로 잠근 뒤 `read_me`를 부른다(`read_me`는 잠그지 않고, 잠근 뒤 문장은 확정된 값을 본다). S27은 보낸 이수 학기로 `profile.grade()`를 다시 부른다. `photo_url`은 `read_me`·`public_profile` 둘 다 `None`으로 두었고 S36이 채운다.
+- AI가 정함(10/19 개발자 확인, 뒤 작업이 따른다): 응답 함수는 `profile.read_me(conn, user_id)`이고 dict를 준다. 경로는 `routers/me.py`의 응답 모델 `Me`로 내보낸다(base 6-3절 '모든 API는 응답 모델', S10 리뷰). 입력 검사 모델은 '올해부터 3년 뒤' 같은 검사가 있어 응답에 다시 쓰지 않는다. `users` 줄이 없으면 401 `not_logged_in`. 동의하지 않은 칸은 DB에 값이 있어도 비운다(`opt_info` 6칸, `opt_career`면 `career`, `alumni_share`면 연차·이전 경력. 남은 경력이 없으면 `null`). 동의의 마지막 줄은 `id`가 가장 큰 줄이다. 온보딩 전(이수 학기 없음)의 `grade`는 `null`이다. 지난 인증 기록·세션 지우기는 `GET /api/me`의 경로 의존성 `drop_expired`로 로그인 확인보다 먼저 한다(4-2절 '올 때마다 먼저'. 로그아웃 상태의 401에서도 지운 것이 확정된다, S10 리뷰). `public_profile(conn, user_ids)`는 `conn`을 받고 `{사람 번호: 값}`을 주며 없는 사람은 빠진다. `career_line`은 시안 `careerSummary`(konnect_ui.html:2147)에서 연차를 뺀 것('기타'는 적은 글, 상태가 없으면 `null`)이다.
+- S10에서 넘김: S14·S16은 `users` 줄을 `FOR UPDATE`로 잠근 뒤 `read_me`를 부른다(`read_me`는 잠그지 않고, 잠근 뒤 문장은 확정된 값을 본다). S27은 보낸 이수 학기로 `profile.grade()`를 다시 부른다. `photo_url`은 `read_me`·`public_profile` 둘 다 `None`으로 두었고 S36이 채운다. S12·S14·S15·S16의 경로도 `response_model=Me`를 단다.
+- S10 리뷰에서 넘어온 것: 온보딩 전 `grade`의 `null`은 6-5절 표('정수, 재학생이면 늘 있음')와 다르다. 이수 학기가 없어 셀 수 없고 온보딩 전에는 shell이 온보딩으로 보내 programs가 쓰지 않으므로 그대로 두고 명세에 넘긴다.
 
 ### [ ] S11. 인증번호 받기·확인 API (6-2, 6-3, 2-2, 4-9)
 
@@ -271,7 +272,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `tests/test_api_auth.py`, `.env.example`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S7, S8 ①·②, S9
-- S7에서 넘김: verify의 `code`는 Pydantic에서 `^[0-9]{6}$`로 검사한다(6-3절 '숫자 6자리'). `\d`는 '٤' 같은 유니코드 숫자도 받고, 짝 없는 서로게이트 글자가 `check_code`까지 가면 encode에서 500이 난다(S7 보안 리뷰). `drop_expired_codes`가 잠근 줄은 그 요청이 메일을 보내고 확정할 때까지 잡혀 있어, 그 줄 주인의 받기·확인이 길어야 SMTP 시간 초과만큼 기다린다. 지우기를 요청 거래 앞의 짧은 별도 거래로 돌릴지 정한다(S7 2차 리뷰 낮음, 위 'S1 리뷰에서 넘어온 것'의 확정 시점과 같이 정한다).
+- S7에서 넘김: verify의 `code`는 Pydantic에서 `^[0-9]{6}$`로 검사한다(6-3절 '숫자 6자리'). `\d`는 '٤' 같은 유니코드 숫자도 받고, 짝 없는 서로게이트 글자가 `check_code`까지 가면 encode에서 500이 난다(S7 보안 리뷰). `drop_expired_codes`가 잠근 줄은 그 요청이 메일을 보내고 확정할 때까지 잡혀 있어, 그 줄 주인의 받기·확인이 길어야 SMTP 시간 초과만큼 기다린다. 지우기를 요청 거래 앞의 짧은 별도 거래로 돌릴지 정한다(S7 2차 리뷰 낮음, 위 'S1 리뷰에서 넘어온 것'의 확정 시점과 같이 정한다). `drop_expired_sessions`는 `SKIP LOCKED` 없이 지워서, 같은 지난 세션 줄을 지운 인증 요청이 메일을 보내고 확정할 때까지 `GET /api/me`가 기다린다. 지난 세션은 로그인 1년 뒤에 생겨 2027-10 전에는 일어나지 않는다. 같이 정한다(S10 리뷰 낮음).
 - S8 ②에서 넘김: `send_code`가 성공하면 `mail.clean_copies()`를 부른다(예외를 내지 않는다). 요청 거래를 확정해 연결을 놓은 뒤 부른다(경로에서 `session.commit()` 뒤 등). 요청 연결을 쥔 채 부르면 교수님 서버의 연결 묶음(5+10)에서 인증번호 받기가 15건 넘게 겹칠 때 두 번째 연결을 서로 기다리고, IMAP 동안(소켓 동작마다 10초까지) `login_codes` 잠금도 쥔다(S8 ② 리뷰). 응답은 IMAP 시간만큼 늦다.
 - S6에서 넘김: `SIGNUP_TEST_EMAILS`에 형식이 틀린 항목이 있으면 `normalize_email`이 `EmailError`를 낸다(무시할지 500으로 낼지 정한다). `email_id`의 길이 상한(Pydantic `max_length`)을 둘지 정한다. verify도 같은 검사를 쓰면 6-3절 표에 없는 400 `email_*`가 나가므로 표에 더할지 정한다.
 - S1 리뷰에서 넘어온 것:

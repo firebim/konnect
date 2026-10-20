@@ -114,6 +114,8 @@ def test_alumni_share_shows_years_and_prev(conn, client, login, fake_clock):
 def test_career_hidden_without_consent(conn, client, login, fake_clock):
     uid = add_user(conn, email="s10metest01@gmail.com", **ALUMNI)
     assert get_me(client, login, uid)["alumni"]["career"] is None
+    agree(conn, uid, "alumni_share")  # 동문 정보 제공만으로는 경력이 보이지 않는다
+    assert get_me(client, login, uid)["alumni"]["career"] is None
     # 이전 경력만 있는 경력은 alumni_share가 없으면 남는 것이 없어 null이다
     only_prev = {"status": None, "industry": None, "industry_etc": None, "jobs": [], "job_etc": None, "years": None, "prev": PREV}
     other = add_user(conn, email="s10metest02@gmail.com", **ALUMNI | {"career": only_prev})
@@ -139,7 +141,8 @@ def test_features_from_nov6(conn, client, login, fake_clock):
     assert get_me(client, login, uid)["features"] == {"photo": True, "delete_reviews": True}
 
 
-def test_drops_expired_codes_and_sessions(conn, client, login, fake_clock):
+def test_drops_expired_codes_and_sessions_even_when_logged_out(conn, client, fake_clock, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")
     uid = add_user(conn, email="s10metest01@gmail.com")
     now = fake_clock.now
     conn.execute(login_codes.insert().values(
@@ -147,9 +150,11 @@ def test_drops_expired_codes_and_sessions(conn, client, login, fake_clock):
         sent_at=now - timedelta(minutes=11), wrong_count=0,
     ))
     conn.execute(sessions.insert().values(token_hash="old", user_id=uid, max_expires_at=now - timedelta(seconds=1)))
-    get_me(client, login, uid)
-    assert conn.execute(select(login_codes)).all() == []
-    assert conn.execute(select(sessions)).all() == []
+    r = client.get("/api/me")  # 스플래시의 로그아웃 상태 요청도 '올 때마다 먼저 지운다'(4-2절)
+    assert r.status_code == 401
+    # 개발 DB를 여러 세션이 같이 쓰므로 이 시험이 넣은 줄만 본다
+    assert conn.execute(select(login_codes).where(login_codes.c.email_key == "0" * 64)).all() == []
+    assert conn.execute(select(sessions).where(sessions.c.token_hash == "old")).all() == []
 
 
 def test_missing_user_is_401(client, login, fake_clock):
@@ -164,6 +169,14 @@ def test_departments(client, login):
     assert r.status_code == 200
     assert [d["college"] for d in r.json()] == list(DEPARTMENTS)
     assert {"college": "경영대학", "departments": ["경영학부", "경영정보학부", "AI빅데이터융합경영학과", "기업경영학부", "회계세무학과"]} in r.json()
+
+
+def test_response_models_in_openapi():
+    # gen:api가 /openapi.json으로 types.ts를 만든다(base 6-3절). 응답 모양이 빈 schema면 형이 unknown이 된다.
+    paths = app.openapi()["paths"]
+    ok = lambda p: paths[p]["get"]["responses"]["200"]["content"]["application/json"]["schema"]  # noqa: E731
+    assert ok("/api/me") == {"$ref": "#/components/schemas/Me"}
+    assert ok("/api/departments")["items"] == {"$ref": "#/components/schemas/College"}
 
 
 def test_public_profile_shows_only_public_fields(conn, fake_clock):
@@ -197,4 +210,7 @@ def test_career_line_needs_opt_career(conn, fake_clock):
     uid = add_user(conn, email="s10metest01@gmail.com", **ALUMNI)
     agree(conn, uid, "opt_career")
     agree(conn, uid, "opt_career", False)
-    assert public_profile(conn, [uid])[uid]["career_line"] is None
+    other = add_user(conn, email="s10metest02@gmail.com", **ALUMNI)
+    agree(conn, other, "opt_career")  # 같이 받은 다른 사람의 동의가 섞이지 않는다
+    got = public_profile(conn, [uid, other])
+    assert (got[uid]["career_line"], got[other]["career_line"]) == (None, "재직 중 · IT·플랫폼 · 기획·데이터")
