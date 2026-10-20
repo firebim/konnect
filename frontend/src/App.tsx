@@ -28,7 +28,7 @@ import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { entryRedirect } from './features/shell/entry.ts'
-import { Frame } from './features/shell/Frame.tsx'
+import { Frame, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -144,11 +144,11 @@ function Join() {
   )
 }
 
-// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절).
+// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).
 function CalendarScreen() {
   return (
     <main>
-      <CalendarCard data={useLoaderData<Plans>()} />
+      <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={refreshDots} />
     </main>
   )
 }

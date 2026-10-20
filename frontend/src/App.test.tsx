@@ -59,6 +59,7 @@ const detail = () => heading(program.title)
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  vi.useRealTimers()
   resetHomeView()
 })
 
@@ -247,7 +248,8 @@ test('창을 열면(같은 주소로 기록 더하기) loader를 다시 부르�
   await act(() => router.navigate('/t', { state: { sheets: [{ name: '창' }] } }))
   await act(() => router.navigate(-1))
   expect(load).toHaveBeenCalledOnce()
-  expect(calls).toEqual(['/me'])
+  // 달력 점은 앱 안 화면이 처음 보일 때 한 번 묻는다(shell 4-6절).
+  expect(calls).toEqual(['/me', '/me/plans'])
 })
 
 test('처음 데이터를 받지 못하면 그 자리에 안내와 다시 시도이고, 누르면 내 정보와 그 주소를 다시 받는다', async () => {
@@ -265,7 +267,7 @@ test('처음 데이터를 받지 못하면 그 자리에 안내와 다시 시도
   await act(async () => second.resolve('시험'))
   expect(await heading('시험')).toBeTruthy()
   expect(load).toHaveBeenCalledTimes(2)
-  expect(calls).toEqual(['/me', '/me'])
+  expect(calls).toEqual(['/me', '/me/plans', '/me'])
 })
 
 test('다시 시도 뒤 화면을 다시 그리면 초점이 그 자리에 있다', async () => {
@@ -408,7 +410,7 @@ test('홈에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 떼�
   await act(() => router.navigate('/?tab=saved'))
   expect(screen.getByRole('tab', { name: /^관심/ }).getAttribute('aria-selected')).toBe('true')
   expect(router.state.location.search).toBe('')
-  expect(calls).toEqual(['/me', '/programs'])
+  expect(calls).toEqual(['/me', '/programs', '/me/plans'])
 })
 
 // 달력 주소(front.md F20 ②, programs 3-8절)
@@ -420,7 +422,8 @@ test('재학생이 /calendar를 열면 받은 일정으로 달력이다', async 
   expect(await calendar()).toBeTruthy()
   // 스위치는 일정이 비어도 그려지므로, 받은 일정이 카드에 닿았는지는 빈 안내가 없는 것으로 본다.
   expect(screen.queryByText('담은 프로그램이 없어요')).toBeNull()
-  expect(calls).toEqual(['/me', '/me/plans'])
+  // 둘째는 화면 틀이 달력 점을 따로 묻는 것이다(shell 4-6절).
+  expect(calls).toEqual(['/me', '/me/plans', '/me/plans'])
 })
 
 test('달력 일정을 받지 못하면 공통 토스트 없이 그 자리에 안내와 다시 시도이고, 누르면 다시 받는다', async () => {
@@ -432,6 +435,42 @@ test('달력 일정을 받지 못하면 공통 토스트 없이 그 자리에 �
   answers['/me/plans'] = { body: plans }
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(await calendar()).toBeTruthy()
+})
+
+// 달력 메뉴 점(front.md F22 ②, shell 4-6절). 가짜 일정의 10/30 할 일이 끝나지 않아 10/29에는 점이 켜진다.
+// 카드의 onCountsChanged는 없어도 되는 값이라 주소 표가 넘기지 않으면 타입 검사 대신 이 시험이 잡는다.
+test('달력 주소에서 할 일을 체크하면 달력 점을 다시 세고, 앱이 다시 보일 때도 센다', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-29T12:00:00+09:00'))
+  const answers: Record<string, Answer> = {
+    '/me': { body: student },
+    '/me/plans': { body: plans },
+    '/programs/41230/tasks/2': { body: {} },
+  }
+  serve(answers)
+  open('/calendar')
+  const lit = () => screen.findByRole('button', { name: 'Calendar (오늘·내일 할 일 있음)' })
+  expect(await lit()).toBeTruthy()
+  answers['/me/plans'] = { body: { ...plans, tasks: plans.tasks.map((t) => ({ ...t, done: true })) } }
+  await userEvent.click(await screen.findByRole('button', { name: '목록으로 보기' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: /포털에서 신청서 제출/ }))
+  expect(await screen.findByRole('button', { name: 'Calendar' })).toBeTruthy()
+  answers['/me/plans'] = { body: plans }
+  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  expect(await lit()).toBeTruthy()
+})
+
+// 앱을 연 채 자정이 지나면 오늘·내일이 바뀐다. 30초마다 가진 일정으로 다시 세고 일정은 다시 받지 않는다(shell 4-6절).
+// 가짜 일정의 남은 할 일은 10/30이라 10/30에는 켜지고 10/31에는 꺼진다.
+test('앱을 연 채 날이 바뀌면 30초 안에 가진 일정으로 달력 점을 다시 센다', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-10-30T23:59:50+09:00'))
+  const calls = serve({ '/me': { body: student }, '/me/plans': { body: plans } })
+  open('/calendar')
+  expect(await screen.findByRole('button', { name: 'Calendar (오늘·내일 할 일 있음)' })).toBeTruthy()
+  act(() => vi.advanceTimersByTime(30_000))
+  expect(screen.getByRole('button', { name: 'Calendar' })).toBeTruthy()
+  expect(calls).toEqual(['/me', '/me/plans', '/me/plans'])
 })
 
 // 앱을 열 때 스플래시(front.md F25, shell 4-2절). main.tsx처럼 holdSplash()를 부르고 연다.
