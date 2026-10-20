@@ -345,7 +345,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - 본문을 `dict`로 받아 OpenAPI의 요청 모양이 빈 object다. gen:api의 `types.ts`에 `PATCH` 본문 형이 없다(F42 ① gen:api 때 정한다).
   - 칸 이름은 `COLUMNS`에 없으면 그대로 `users` 칸이 된다. S15가 같은 대응(`grad_year`→`alum_grad_year`, `grad_plan` 나누기)을 쓰면 함수 하나로 빼서 같이 쓴다. 입력 모델에 DB에 없는 칸을 더하면(S27) `PATCH`가 500이 된다.
 
-### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
+### [x] S15. 온보딩 (6-6, 3-5, 3-6)
 
 - 완료 기준(시험):
   - `POST /api/me/onboarding` 재학생: 필수(`name`, `academic_status`, `semester_now` 1~8, `adm_year`, 졸업예정이면 `grad_plan`). `semesters_done` = `semester_now` − 1(PLAN-528).
@@ -358,6 +358,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 먼저 끝나야 할 것: S10, S13
 - S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
 - (front F33 ② 보안 리뷰) `restart`(S17)와 함께 올 수 있다. 저장할 때 S17의 잠금 규칙(같은 `users` 줄을 잠그거나 `UPDATE … WHERE onboarded = false`, 줄이 지워졌으면 401)을 따른다.
+- 정한 것(10/20 개발자 확인): 온보딩은 필수 칸 말고는 PATCH와 같은 칸을 받는다. 6-6절에 없는 `department`·`is_intl`·`topik`·`notify_deadline`도 받고, 같이 보낸 `semesters_done`은 `semester_now`로 덮어쓴다. 졸업생의 `grad_term`은 보내지 않았을 때만 2다.
+- S15 리뷰에서 넘어온 것: community의 `save_referral`은 `validate_patch` 뒤, `users`를 쓰기 전에 부른다(4xx도 확정돼 그 앞의 쓰기가 남는다). 그때 `referrer_id`가 정수(`true` 빼고)도 `null`도 아니면 422로 바꾼다(지금은 `null`이 아니면 모두 400). 400과 200의 차이로 그 번호가 가입한 졸업생인지 드러나고 온보딩 전에는 몇 번이든 보낼 수 있으므로, 추천인 찾기의 하루 10번(PLAN-544)과 함께 정한다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
