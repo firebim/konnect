@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useState } from 'react'
 import { useLoaderData, useNavigate, useParams, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import type { Judgement, ProgramDetail } from '../../api/types.ts'
+import type { Judgement, ProgramDetail, StudentProgram } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
@@ -164,12 +164,35 @@ export function ProgramVerdict({ data }: { data: Judgement }) {
   )
 }
 
-// 프로그램 상세(programs 3-5·3-6절). 준비할 것(F18), 버튼 줄(F17)은 그 작업이 더한다.
-export function Detail() {
-  const data = useLoaderData<typeof detailLoader>()
+// 상세 아래 버튼 줄(3-5절, 시안 konnect_ui.html:1959-1960, 2675). 꺼져 있으면 빗금 친 종이다.
+export function ProgramActions({ data, onBell }: { data: StudentProgram; onBell: () => void }) {
+  const on = data.saved && !!data.notify
+  return (
+    <div className="foot foot-row">
+      <button type="button" className="cta weak bell" aria-pressed={on} aria-label={`마감 알림 ${on ? '켜짐' : '꺼짐'}`} onClick={onBell}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
+          <path d="M10 19a2 2 0 004 0" />
+          {!on && <path d="M4 3l16 18" />}
+        </svg>
+        마감 알림
+      </button>
+      <a className="cta apply-cta" href={data.url} target="_blank" rel="noopener">
+        공지 보고 지원하기
+      </a>
+    </div>
+  )
+}
+
+// 프로그램 상세(programs 3-5·3-6절). 준비할 것(F18)은 그 작업이 더한다.
+// onCountsChanged: 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
+export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
+  const got = useLoaderData<typeof detailLoader>()
   const { id } = useParams()
   const navigate = useNavigate()
-  const { merge, star } = useSaves()
+  const { merge, star, bell } = useSaves(onCountsChanged)
+  // 눌러 바꾼 담기 값(담은 인원, 버튼 줄)을 얹는다.
+  const data = merge(got)
   // 대표가 아닌 공지의 식별자면 서버가 대표 프로그램을 주므로 주소를 그 식별자로 바꿔 쓴다(DIFF-286). loader에서
   // replace()를 던지면 앱 안에서 옮겨 올 때 아직 기록에 오르기 전이라 떠나온 화면의 기록을 덮어써서, 그린 뒤에 바꾼다.
   // 받은 것이 이미 대표 프로그램이라 바꾼 주소에서 다시 받지 않는다(shouldReload 규칙 4가 이 값을 돌려준다).
@@ -197,6 +220,8 @@ export function Detail() {
           </section>
         </>
       )}
+      {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}
+      {'saved' in data && !data.closed && <ProgramActions data={data} onBell={() => bell(data)} />}
     </main>
   )
 }
