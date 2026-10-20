@@ -1,0 +1,246 @@
+import { useId, useState, type ReactNode } from 'react'
+import { api } from '../../api/client.ts'
+import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import type { Career, Gain, Me, Student } from '../../api/types.ts'
+import { useSheet } from '../../components/Sheet.tsx'
+import { toast } from '../../components/Toast.tsx'
+import '../../styles/mypage.css'
+import { working } from './fields/Alumni.tsx'
+import { CHEV, REQ } from './fields/common.tsx'
+import { LANG_TYPES } from './fields/Grades.tsx'
+import { catName } from './fields/Profile.tsx'
+import { PolicySheet } from './PolicySheet.tsx'
+import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from './ProfileSheet.tsx'
+import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
+
+// 마이페이지의 account 부분(재학생 account 3-8절, 졸업생 3-9절, 8절, 시안 konnect_ui.html:2715-2735, 2474-2490).
+// 배치와 다른 모듈의 칸은 shell 3-9절이다.
+
+const firstAnd = (list: string[]) => (list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : (list[0] ?? ''))
+
+// 줄 오른쪽의 지금 값(3-8절 '값 모양'). 비었으면 ''이다.
+const VALUES = {
+  name: (_, me) => me.name ?? '',
+  is_intl: (s) => (s.is_intl ? '유학생' : '내국인'),
+  department: (_, me) => me.department ?? '',
+  academic_status: (s) => s.academic_status ?? '',
+  semesters_done: (s) => (s.semesters_done == null ? '' : `${s.semesters_done}학기 · ${s.grade}학년`),
+  adm_year: (s) => (s.adm_year ? `${s.adm_year}학년도` : ''),
+  gpa: (s) => (s.gpa == null ? '' : `${s.gpa.toFixed(2)} / 4.5`),
+  credits: (s) => (s.credits == null ? '' : `${s.credits}학점`),
+  // 서버(JSONB)는 키 순서를 바꿔 주므로 칸의 순서대로 잇는다.
+  langs: (s) =>
+    LANG_TYPES.filter((t) => s.langs[t])
+      .map((t) => `${t} ${s.langs[t]}`)
+      .join(' · '),
+  // '아직 없어요'(0)는 시안대로 빈 값처럼 보인다.
+  topik: (s) => (s.topik ? `${s.topik}급` : ''),
+  income: (s) => (s.income ? `${s.income}분위` : ''),
+  scholarships: (s) => s.scholarships.join(', '),
+  interests: (s) => firstAnd(s.interests.map(catName)),
+  purposes: (s) => firstAnd(s.purposes),
+} satisfies Record<string, (s: Student, me: Me) => string>
+
+type Row = keyof typeof VALUES
+export const infoValue = (me: Me, row: Row) => VALUES[row](me.student!, me)
+
+// 묶음 넷(3-8절). 학적은 모두 필수다. 내국인은 어학 성적, 유학생은 TOPIK 줄이 보인다.
+const GROUPS: [name: string, rows: Row[]][] = [
+  ['학적', ['name', 'is_intl', 'department', 'academic_status', 'semesters_done', 'adm_year']],
+  ['성적', ['gpa', 'credits', 'langs', 'topik']],
+  ['장학', ['income', 'scholarships']],
+  ['관심', ['interests', 'purposes']],
+]
+// 지원 조건 판단용 정보(opt_info)로 받는 묶음. 동의하지 않았으면 빈 값 대신 '동의 안 함'이다(DIFF-233).
+const OPT_INFO = ['성적', '장학']
+
+// 머리(3-8절, 3-9절). 사진 바꾸기는 2026-11-06부터라(F43) 기본 사람 아이콘만 둔다. 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다.
+// 졸업생의 학번은 입학년도 끝 두 자리다.
+export function ProfileHead({ me }: { me: Me }) {
+  const s = me.student
+  const a = me.alumni
+  const dept = me.department ?? '학과 미입력'
+  const sub = a
+    ? `${dept} ${String(a.adm_year).slice(2)}학번 · ${a.grad_year}년 ${a.grad_term}월 졸업`
+    : `${dept} · ${s!.grade}학년${s!.is_intl ? ' · 유학생' : ''}`
+  return (
+    <div className="pf-head">
+      <span className="av-def pf-av" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="8" r="4.5" />
+          <path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z" />
+        </svg>
+      </span>
+      <div>
+        <b>{me.name}</b>
+        <small>{sub}</small>
+      </div>
+    </div>
+  )
+}
+
+// 내 정보 묶음. 줄을 누르면 그 항목 창이고(동의하지 않은 [선택] 항목은 동의 본문 창이 먼저), 저장하거나 동의하면
+// 보낸 칸과 함께 onReload를 부른다. 연 쪽은 내 정보와 gain을 다시 받고, 신분(is_intl)이 있으면 홈 걸러 보기를 비운다.
+// 빈 값은 그 칸을 입력하면 판정되는 수이고, 0이거나 키가 없으면 '입력 안 함'이다(PLAN-895, programs 6-7절).
+export function InfoGroups({ me, gain, onReload }: { me: Me; gain: Gain; onReload: (saved: Patch) => void }) {
+  const open = useProfileSheet(me)
+  const hidden = me.student!.is_intl ? 'langs' : 'topik'
+  return (
+    <>
+      {GROUPS.map(([name, rows]) => (
+        <div key={name} className="set-group">
+          <h2>{name}</h2>
+          {rows
+            .filter((r) => r !== hidden)
+            .map((r) => {
+              const off = !me.consents.opt_info && OPT_INFO.includes(name)
+              const v = off ? '' : infoValue(me, r)
+              const n = gain.by_field[r]
+              const empty = off ? '동의 안 함' : n ? `입력하면 ${n}건 판정` : '입력 안 함'
+              return (
+                <button key={r} type="button" className="set-row" onClick={() => open(r)}>
+                  <span>
+                    {itemTitle(r)}
+                    {name === '학적' && REQ}
+                  </span>
+                  <span className={v ? 'set-val' : 'set-val none'}>{v || empty}</span>
+                  {CHEV}
+                </button>
+              )
+            })}
+        </div>
+      ))}
+      <ProfileSheet me={me} onSaved={onReload} />
+    </>
+  )
+}
+
+// 경력 한 줄(3-9절, 시안 konnect_ui.html:2147-2151): '지금 상태 · 업종 · 직무 · 연차'이고 직무가 둘이면 '·'로 잇는다. '기타'는 적은
+// 글이다. 재직 중·창업 또는 프리랜서가 아니면 지금 상태만이고, 지금 상태가 없으면 ''이다.
+function careerLine(c: Career | null) {
+  if (!c?.status || !working(c.status)) return c?.status ?? ''
+  const etc = (v: string | null, text: string | null) => (v === '기타' ? text : v)
+  return [c.status, etc(c.industry, c.industry_etc), c.jobs.map((j) => etc(j, c.job_etc)).join('·'), c.years].filter(Boolean).join(' · ')
+}
+
+// 졸업생 줄(3-9절). 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 학과는 보기만 해서 '>' 없이 값만이고
+// 눌러도 아무 일이 없다(DIFF-234). 두 묶음의 줄이 여는 항목 창(ProfileSheet)은 연 쪽이 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다).
+function AlumRow({ me, item, value, req = REQ, empty = '입력 안 함' }: { me: Me; item: ProfileItem; value: string; req?: ReactNode; empty?: string }) {
+  const open = useProfileSheet(me)
+  const inner = (
+    <>
+      <span>
+        {itemTitle(item)}
+        {req}
+      </span>
+      <span className={value ? 'set-val' : 'set-val none'}>{value || empty}</span>
+    </>
+  )
+  return item === 'department' ? (
+    <div className="set-row">{inner}</div>
+  ) : (
+    <button type="button" className="set-row" onClick={() => open(item)}>
+      {inner}
+      {CHEV}
+    </button>
+  )
+}
+
+// 졸업생 학적 넷(3-9절). 둘로 나눈 것은 학적과 경력 사이에 community의 기록이 들어가서다(shell 3-9절).
+export function AlumniAcademicGroup({ me }: { me: Me }) {
+  const a = me.alumni!
+  return (
+    <div className="set-group">
+      <h2>학적</h2>
+      <AlumRow me={me} item="name" value={me.name ?? ''} />
+      <AlumRow me={me} item="department" value={me.department ?? ''} />
+      <AlumRow me={me} item="alum_adm" value={`${a.adm_year}년`} />
+      <AlumRow me={me} item="alum_grad" value={`${a.grad_year}년 ${a.grad_term}월`} />
+    </div>
+  )
+}
+
+// 졸업생 경력 한 줄(3-9절). 경력 정보(opt_career)에 동의하지 않았으면 값이 남아 있어도 '동의 안 함'이다(DIFF-233).
+export function AlumniCareerGroup({ me }: { me: Me }) {
+  const off = !me.consents.opt_career
+  return (
+    <div className="set-group">
+      <h2>경력</h2>
+      <AlumRow
+        me={me}
+        item="career"
+        value={off ? '' : careerLine(me.alumni!.career)}
+        req={null}
+        empty={off ? '동의 안 함' : '입력 안 함'}
+      />
+    </div>
+  )
+}
+
+// 마감 알림 스위치(3-8절). 전체를 한꺼번에 막는 값이다. 화면을 먼저 바꾸고 저장하며, 저장하지 못하면 되돌린다.
+// 저장하고 다시 받는 동안은 바꾼 값을 보이고, 그 밖에는 내 정보의 값을 따른다. 저장하는 동안 다시 누른 것은 무시한다
+// (보낸 순서와 도착 순서가 달라 화면과 서버가 어긋나지 않게). 켤 때 휴대폰 알림 허락 묻기(notify askPush)는 notify
+// 화면을 만들 때 잇는다.
+export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const [saving, setSaving] = useState<boolean>()
+  const on = saving ?? me.notify_deadline === true
+  const noteId = useId()
+  async function flip() {
+    if (saving !== undefined) return
+    const next = !on
+    setSaving(next)
+    try {
+      await api('PATCH', '/me', { body: { notify_deadline: next } })
+      toast(next ? '마감 알림을 켰어요' : '마감 알림을 껐어요')
+      await onReload()
+    } catch (e) {
+      toastApiError(e, SAVE_FAILED)
+    } finally {
+      setSaving(undefined)
+    }
+  }
+  return (
+    <div className="set-group">
+      <h2>알림</h2>
+      <div className="set-row">
+        <span>
+          마감 알림<small id={noteId}>담은 프로그램의 마감 7일 전과 1일 전</small>
+        </span>
+        <button
+          type="button"
+          className="switch"
+          role="switch"
+          aria-checked={on}
+          aria-label="마감 알림"
+          aria-describedby={noteId}
+          onClick={flip}
+        />
+      </div>
+    </div>
+  )
+}
+
+// 맨 아래 네 줄(3-8절). 모두 같은 모양이다(DIFF-202, DEC-949). 로그아웃·탈퇴하기는 F39가 창을 잇는다.
+// onReload는 약관 및 정책 창에서 동의를 바꾼 뒤 내 정보를 다시 받는다.
+export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const terms = useSheet<TermsArgs>('terms')
+  const policy = useSheet('policy')
+  const rows: [string, (() => void)?][] = [
+    ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
+    ['약관 및 정책', () => policy.show()],
+    ['로그아웃'],
+    ['탈퇴하기'],
+  ]
+  return (
+    <div className="set-group">
+      {rows.map(([name, onClick]) => (
+        <button key={name} type="button" className="set-row" onClick={onClick}>
+          <span>{name}</span>
+          {CHEV}
+        </button>
+      ))}
+      <TermsSheet name="terms" />
+      <PolicySheet me={me} onReload={onReload} />
+    </div>
+  )
+}

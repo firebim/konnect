@@ -101,13 +101,15 @@ export type SheetProps = {
   title: string
   variant?: 'blur' | 'pop'
   locked?: boolean
+  // 창 안 안내 글의 id. 창을 열 때 제목 다음에 읽힌다.
+  describedBy?: string
   onClose?: (reason: CloseReason) => void
   children?: ReactNode
 }
 
 const CLASS = { default: 'sheet', blur: 'sheet-blur', pop: 'sheet-pop' }
 
-export function Sheet({ name, title, variant, locked, onClose, children }: SheetProps) {
+export function Sheet({ name, title, variant, locked, describedBy, onClose, children }: SheetProps) {
   const location = useLocation()
   const sheets = readSheets(location.state)
   const depth = sheets.findLastIndex((s) => s.name === name)
@@ -152,17 +154,19 @@ export function Sheet({ name, title, variant, locked, onClose, children }: Sheet
   }, [name])
 
   // 초점은 창 안으로 옮기고(창 안 입력칸이 스스로 받았으면 그대로) 닫으면 연 요소로 돌려준다.
+  // 창이 열린 동안 연 요소가 사라졌으면(창에서 고른 값으로 그 줄이 지워짐) 그 요소를 감싼 data-focus-back 자리로 돌려준다.
   useEffect(() => {
     if (!open) return
     holdBehind(true)
     const active = document.activeElement
     const inside = dialog.current?.contains(active) ?? false
     const opener = openers.get(name) ?? (inside ? null : active)
+    const back = opener?.closest('[data-focus-back]')
     openers.delete(name)
     if (!inside) dialog.current?.focus()
     return () => {
       holdBehind(false)
-      ;(opener as HTMLElement | null)?.focus()
+      ;((opener?.isConnected ? opener : back) as HTMLElement | null | undefined)?.focus()
     }
   }, [open, name])
 
@@ -192,6 +196,7 @@ export function Sheet({ name, title, variant, locked, onClose, children }: Sheet
         ref={dialog}
         role="dialog"
         aria-label={title}
+        aria-describedby={describedBy}
         tabIndex={-1}
         className={CLASS[variant ?? 'default']}
       >

@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
@@ -105,7 +106,7 @@ test('404 program_not_found면 찾을 수 없는 화면이다', async () => {
   expect(await screen.findByRole('heading', { name: '찾을 수 없는 화면이에요' })).toBeTruthy()
 })
 
-// 대표가 아닌 주소의 기록 하나만 바꿔 써서 뒤로 가면 들어오기 전 화면(/me)이다(shell 4-3절).
+// 대표가 아닌 주소의 기록 하나만 바꿔 써서 뒤로 가면 들어오기 전 화면(/ranking)이다(shell 4-3절).
 // 바꿔 쓴 주소에서 다시 받지 않는다(받으면 그동안 불러오는 중으로 깜빡인다).
 test.each([
   ['앱을 열 때', true],
@@ -113,12 +114,12 @@ test.each([
 ])('받은 식별자가 주소와 다르면(대표가 아닌 공지) 그 주소만 대표의 식별자로 바꿔 쓴다(%s)', async (_, first) => {
   const calls = serve({ '/me': { body: student }, '/programs/41231': { body: program } })
   const router = createMemoryRouter(routes, {
-    initialEntries: first ? ['/me', '/programs/41231'] : ['/me'],
+    initialEntries: first ? ['/ranking', '/programs/41231'] : ['/ranking'],
     initialIndex: first ? 1 : 0,
   })
   render(<App router={router} />)
   if (!first) {
-    await screen.findByRole('heading', { name: '마이페이지' })
+    await screen.findByRole('heading', { name: '랭킹' })
     await act(() => router.navigate('/programs/41231'))
   }
   await title()
@@ -127,14 +128,15 @@ test.each([
   expect(screen.getByRole('heading', { level: 1, name: program.title })).toBeTruthy()
   expect(calls.filter((p) => p.startsWith('/programs'))).toEqual(['/programs/41231'])
   await act(() => router.navigate(-1))
-  expect(await screen.findByRole('heading', { name: '마이페이지' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: '랭킹' })).toBeTruthy()
 })
 
 test.each(['abc', '12a', '..%2Fme'])('주소의 식별자가 숫자가 아니면(%s) 부르지 않고 찾을 수 없는 화면이다', async (id) => {
   const calls = serve({ '/me': { body: student } })
   open(`/programs/${id}`)
   expect(await screen.findByRole('heading', { name: '찾을 수 없는 화면이에요' })).toBeTruthy()
-  expect(calls).toEqual(['/me'])
+  // 달력 점(/me/plans)은 화면 틀이 따로 묻는다. 이 화면에서는 묻지 않아야 하지만 화면 틀이 알아보지 못한다(front.md F8 남은 것).
+  expect(calls.filter((p) => p !== '/me/plans')).toEqual(['/me'])
 })
 
 test('받지 못하면(500) 그 자리에 안내와 다시 시도다', async () => {
@@ -142,4 +144,139 @@ test('받지 못하면(500) 그 자리에 안내와 다시 시도다', async () 
   open('/programs/41230')
   expect(await screen.findByText('프로그램을 불러오지 못했어요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+})
+
+// 판정 줄, 비어 있는 내 정보 줄, 대신 지원(front.md F16, programs 3-5절)
+const chip = (name: string) => screen.getByRole('button', { name })
+
+test.each([
+  ['ok', '지원 가능', 'ok', 'M5 12l5 5L20 7'],
+  ['no', '지원 불가', 'no', 'M6 6l12 12M18 6L6 18'],
+  ['need_info', '?정보 입력 필요', 'wait', undefined],
+  ['check', '?확인 필요', 'wait', undefined],
+])('판정 %s의 알약은 모집 기간 아래 줄에 있고 이름·색·기호가 그 판정이다', async (verdict, name, color, path) => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict } } })
+  open('/programs/41230')
+  await title()
+  const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
+  expect(pill.textContent).toBe(name)
+  expect(pill.className).toBe(`verdict-pill ${color}`)
+  expect(pill.querySelector('path')?.getAttribute('d')).toBe(path)
+})
+
+test('조건 칩은 모두 보인다. 충족은 tone 색, 미충족은 앞에 ✕, 정보 없음·확인 필요는 앞에 ?이고 화면 읽기 이름에 상태가 붙는다', async () => {
+  const unknown = { label: '수혜 이력 없음', state: 'unknown', tone: 'any', tip: '내 정보로는 판단할 수 없어 직접 확인이 필요해요' }
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, unknown] } } })
+  open('/programs/41230')
+  await title()
+  const chips = [...document.querySelectorAll('.detail-top .row-chips .match-chip')]
+  expect(chips.map((c) => c.className)).toEqual([
+    'match-chip match-chip--fail',
+    'match-chip match-chip--gpa',
+    'match-chip match-chip--missing',
+    'match-chip match-chip--unknown',
+  ])
+  expect(screen.getByRole('button', { name: '1~3학년 미충족', description: '나의 학년 4학년 · 1~3학년 대상' }).textContent).toMatch(/^✕ 1~3학년/)
+  expect(screen.getByRole('button', { name: '학점 3.0 이상 충족', description: '내 학점 3.52' }).textContent).toMatch(/^학점 3\.0 이상/)
+  expect(chip('소득 8분위 이하 정보 없음').textContent).toMatch(/^\? 소득 8분위 이하/)
+  expect(chip('수혜 이력 없음 확인 필요').textContent).toMatch(/^\? 수혜 이력 없음/)
+})
+
+test('칩을 누르면 설명이 뜨고 한 번에 하나다. 다시 누르거나 바깥을 누르거나 Esc면 닫힌다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: program } })
+  open('/programs/41230')
+  await title()
+  const shown = (c: HTMLElement) => c.getAttribute('aria-expanded')
+  const fail = chip('1~3학년 미충족')
+  const pass = chip('학점 3.0 이상 충족')
+  expect(shown(fail)).toBe('false')
+  await userEvent.click(fail)
+  expect(shown(fail)).toBe('true')
+  await userEvent.click(pass)
+  expect([shown(fail), shown(pass)]).toEqual(['false', 'true'])
+  await userEvent.click(pass)
+  expect(shown(pass)).toBe('false')
+  await userEvent.click(fail)
+  await userEvent.click(screen.getByRole('heading', { level: 1 }))
+  expect(shown(fail)).toBe('false')
+  await userEvent.click(fail)
+  await userEvent.keyboard('{Escape}')
+  expect(shown(fail)).toBe('false')
+})
+
+test('비어 있는 내 정보마다 질문 문장과 입력하기다', async () => {
+  const asks = [...program.asks, { field: 'langs', text: 'TOEIC이나 OPIc 성적 갖고 계신가요?' }]
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, asks } } })
+  open('/programs/41230')
+  await title()
+  expect(screen.getAllByRole('button', { name: '입력하기' })).toHaveLength(2)
+  expect(screen.getByRole('button', { name: '입력하기', description: '소득분위를 알려주시면 판단할 수 있어요' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '입력하기', description: 'TOEIC이나 OPIc 성적 갖고 계신가요?' })).toBeTruthy()
+})
+
+test('비어 있는 내 정보가 없으면 입력하기 줄이 없다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, asks: [] } } })
+  open('/programs/41230')
+  await title()
+  expect(screen.queryByRole('button', { name: '입력하기' })).toBeNull()
+})
+
+test('대신 지원할 프로그램이 있으면 구역 제목과 카드 하나이고 카드 아래 줄은 조회 수다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: program } })
+  open('/programs/41230')
+  await title()
+  expect(screen.getByRole('heading', { level: 2, name: '대신 이건 지원할 수 있어요' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /학과 학습 도우미 모집/ }).getAttribute('href')).toBe('/programs/41502')
+  expect(screen.getByRole('img', { name: '조회 31명' })).toBeTruthy()
+})
+
+test('대신 지원할 프로그램이 없으면 그 구역이 없다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, alt: null } } })
+  open('/programs/41230')
+  await title()
+  expect(screen.queryByText('대신 이건 지원할 수 있어요')).toBeNull()
+})
+
+test('졸업생 상세에는 판정 줄·입력하기·대신 지원이 없다', async () => {
+  serve({ '/me': { body: alumni }, '/programs/41230': { body: programAlumni } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.verdict-pill, .match-chip')).toBeNull()
+  expect(screen.queryByRole('button', { name: '입력하기' })).toBeNull()
+  expect(screen.queryByText('대신 이건 지원할 수 있어요')).toBeNull()
+})
+
+test('가운데에 두면 말풍선(240px까지)이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다', async () => {
+  const more = { label: '재학생', state: 'pass', tone: 'any', tip: '학적 재학' }
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, more] } } })
+  open('/programs/41230')
+  await title()
+  // jsdom은 배치를 하지 않아 자리를 정해 준다. 화면은 320px이고 줄은 20~300px다.
+  const place = (el: Element, left: number, right: number) =>
+    Object.defineProperty(el, 'getBoundingClientRect', { value: () => ({ left, right }) })
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 320, configurable: true })
+  const chips = [...document.querySelectorAll<HTMLElement>('.match-chip')]
+  // 첫 줄 가운데, 첫 줄 오른쪽 끝, 다음 줄 왼쪽 끝, 다음 줄 줄 끝 가까이지만 가운데에 두어도 화면에 들어가는 칩
+  const at = [[110, 190], [240, 300], [20, 100], [170, 230]]
+  chips.forEach((c, i) => place(c, at[i][0], at[i][1]))
+  const edge = async (i: number) => {
+    await userEvent.click(chips[i])
+    return chips[i].dataset.edge
+  }
+  expect([await edge(0), await edge(1), await edge(2), await edge(3)]).toEqual([undefined, 'end', 'start', undefined])
+  delete (document.documentElement as { clientWidth?: number }).clientWidth
+})
+
+test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async () => {
+  serve({
+    '/me': { body: student },
+    '/programs/41230': { body: program },
+    '/programs/41502': { body: { ...program, id: 41502 } },
+  })
+  const router = open('/programs/41230')
+  await title()
+  await userEvent.click(chip('1~3학년 미충족'))
+  await act(() => router.navigate('/programs/41502'))
+  await waitFor(() => expect(router.state.navigation.state).toBe('idle'))
+  expect(chip('1~3학년 미충족').getAttribute('aria-expanded')).toBe('false')
 })

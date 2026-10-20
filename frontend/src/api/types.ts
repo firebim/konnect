@@ -24,13 +24,28 @@ export type ProgramItem = {
 }
 
 // programs 6-3절 GET /api/programs/{id}. 졸업생 응답에는 판정·담기·준비할 일 칸이 없다(PLAN-402).
-// 재학생 응답의 conds·asks·alt·tasks는 그 칸을 그리는 작업(front.md F16~F18)이 더한다.
 type ProgramDetailBase = Pick<ProgramItem, 'id' | 'title' | 'dept' | 'category' | 'apply_start' | 'apply_end' | 'closed'> & {
   url: string // 공지 원문 주소
   needs_original: boolean // 원문 확인 필요(programs 4-3절)
   summary_table: [string, string][] // 공지 요약 표 [항목, 내용]. 글 속 날짜는 화면이 바꾼다
 }
-export type StudentProgram = ProgramItem & ProgramDetailBase
+
+// 판정 줄의 조건 칩 하나(programs 4-3절)
+export type Cond = {
+  label: string
+  state: 'pass' | 'fail' | 'missing' | 'unknown'
+  tone: 'sem' | 'gpa' | 'lang' | 'major' | 'any' // 충족 칩을 채우는 색
+  tip: string // 누르면 뜨는 설명
+}
+
+// 판정과 그 줄들. 상세(6-3절)와 판정 물어보기(6-6절) 응답이 같은 칸이다.
+export type Judgement = Pick<ProgramItem, 'verdict' | 'reason'> & {
+  conds: Cond[]
+  asks: { field: string; text: string }[] // 비어 있는 내 정보 줄. field는 GET /api/me 칸 이름
+  alt: ProgramItem | null // 대신 지원할 프로그램(programs 4-6절)
+}
+// 준비할 것(tasks)은 달력의 할 일 줄에서 프로그램 식별자만 뺀 모양이다. done은 담았고 끝냈으면 참이다.
+export type StudentProgram = ProgramItem & ProgramDetailBase & Judgement & { tasks: Omit<PlanTask, 'program_id'>[] }
 export type ProgramDetail = StudentProgram | ProgramDetailBase
 
 // programs 6-8절 GET /api/me/plans. 마감을 모르면 bar_start·bar_end가 둘 다 null이다.
@@ -57,7 +72,27 @@ export type Plans = { programs: PlanProgram[]; tasks: PlanTask[] }
 // programs 6-7절 GET /api/programs/gain. 칸 이름은 GET /api/me의 칸 이름이다.
 export type Gain = { by_field: Record<string, number>; unknown_total: number }
 
-// account 6-5절 GET /api/me. student·alumni 안의 칸은 그 칸을 처음 쓰는 작업이 더한다.
+// account 6-5절 GET /api/me의 student·alumni. 칸과 범위는 4-6절이고, 동의하지 않았거나 비었으면(온보딩 전의 학적 칸도) null
+// (langs는 {}, 목록은 [])이다.
+export type Student = {
+  is_intl: boolean
+  academic_status: AcademicStatus | null
+  grad_plan: GradPlan | null
+  semesters_done: number | null
+  grade: number | null
+  adm_year: number | null
+  gpa: number | null
+  credits: number | null
+  langs: Langs
+  topik: number | null
+  income: number | null
+  scholarships: string[]
+  interests: string[]
+  purposes: string[]
+}
+export type Alumni = { adm_year: number; grad_year: number; grad_term: 2 | 8; career: Career | null }
+
+// account 6-5절 GET /api/me
 export type Me = {
   id: number
   role: 'student' | 'alumni'
@@ -69,8 +104,8 @@ export type Me = {
   notify_deadline: boolean | null // 졸업생 null
   alumni_share_reask: boolean
   features: { photo: boolean; delete_reviews: boolean }
-  student: ({ is_intl: boolean; interests: string[]; purposes: string[] } & Record<string, unknown>) | null
-  alumni: Record<string, unknown> | null
+  student: Student | null
+  alumni: Alumni | null
 }
 
 // account 4-6절 student.academic_status, student.grad_plan
