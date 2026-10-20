@@ -2,7 +2,7 @@
 가입 중 쿠키는 인증을 마친 때처럼 start_signup으로 만들어 요청 머리에 싣는다. 가짜 키와 가짜 시계를 쓴다.
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 
 import pytest
@@ -10,10 +10,11 @@ from fastapi import Response
 from sqlalchemy import func, select
 from test_tables_account import add_user
 
+from konnect.account.email import email_hash
 from konnect.account.session import SESSION
 from konnect.account.signup import SIGNUP, start_signup
 from konnect.core.clock import KST
-from konnect.core.tables.account import consents, sessions, users
+from konnect.core.tables.account import consents, sessions, termination_records, users
 
 EMAIL = "s12signup01@gmail.com"
 SENT_TO = "S12.Signup01+abc@gmail.com"
@@ -29,6 +30,8 @@ def fake_keys(monkeypatch):
     monkeypatch.setenv("EMAIL_HASH_KEY", "test-email-hash-key-000000000000")
     monkeypatch.delenv("COOKIE_SECURE", raising=False)
     monkeypatch.setenv("APP_URL", "http://127.0.0.1:5173")
+    monkeypatch.setenv("SIGNUP_OPEN_AT", "2000-01-01T00:00:00+09:00")
+    monkeypatch.delenv("SIGNUP_TEST_EMAILS", raising=False)
 
 
 def started():
@@ -187,6 +190,32 @@ def test_existing_account_with_other_role(client, conn, fake_clock):
     r = send(client, "POST", chose(client, "student"), {"agreements": REQUIRED | {"opt_info": True}})
     assert (r.status_code, r.json()["id"], r.json()["role"]) == (201, uid, "alumni")
     assert consent_rows(conn, uid) == []
+
+
+def test_terminated_after_cookie(client, conn, fake_clock):
+    # 가입 중 쿠키는 서명으로 30분 맞으므로, 그 사이 생긴 해지 기록도 가입 완료에서 다시 본다(4-9절)
+    value = chose(client, "student")
+    conn.execute(termination_records.insert().values(
+        email_hash=email_hash(EMAIL), reason="시험", notified_at=fake_clock.now - timedelta(days=8),
+        terminated_at=fake_clock.now, expires_at=date(2027, 4, 26),
+    ))
+    r = send(client, "POST", value, {"agreements": REQUIRED})
+    assert error(r) == (403, {"code": "terminated", "until": "2027-04-25"})
+    assert user_count(conn) == 0
+
+
+def test_signup_closed_after_cookie(client, conn, fake_clock, monkeypatch):
+    # 10/25 시험 계정을 지우고 시험 명단을 비운 뒤, 그 전에 받은 쿠키로 계정이 생기지 않는다(2-2절)
+    fake_clock.now = datetime(2026, 10, 25, 23, 0, tzinfo=KST)
+    monkeypatch.setenv("SIGNUP_OPEN_AT", "2026-10-26T00:00:00+09:00")
+    monkeypatch.setenv("SIGNUP_TEST_EMAILS", "s12.signup01@gmail.com")
+    value = chose(client, "student")
+    monkeypatch.setenv("SIGNUP_TEST_EMAILS", "")
+    r = send(client, "POST", value, {"agreements": REQUIRED})
+    assert error(r) == (403, {"code": "signup_closed", "open_at": "2026-10-26T00:00:00+09:00"})
+    assert user_count(conn) == 0
+    monkeypatch.setenv("SIGNUP_TEST_EMAILS", "s12.signup01@gmail.com")
+    assert send(client, "POST", value, {"agreements": REQUIRED}).status_code == 201
 
 
 def test_department_until_nov6(client, conn, fake_clock):

@@ -16,6 +16,7 @@ from konnect.account import profile
 from konnect.account.session import drop_cookie, login, write_cookie
 from konnect.account.signup import SIGNUP, department, read_signup
 from konnect.api.deps import Conn, api_error
+from konnect.api.routers.auth import check_open, refuse_terminated
 from konnect.api.routers.me import Me
 from konnect.core import clock
 from konnect.core.tables.account import users
@@ -66,6 +67,9 @@ def choose_role(body: RoleIn, response: Response, data: Signup) -> State:
 def finish(body: SignupIn, response: Response, data: Signup, conn: Conn):
     role, agreed = data["role"], body.agreements
     # 4xx는 쓰기 전에 낸다(get_conn은 4xx에서도 확정한다).
+    # 가입 중 쿠키는 서명으로 30분 맞으므로 확인 뒤에 닫힌 가입이나 생긴 해지 기록을 여기서 다시 본다.
+    check_open(data["email"])
+    refuse_terminated(conn, data["email"])
     if role is None:
         raise api_error(400, "role_missing")
     if not (agreed.get("age14") and agreed.get("service")):
