@@ -145,8 +145,9 @@ def verify(body: VerifyIn, response: Response, conn: Conn) -> Member | New:
 
 
 @router.post("/logout", status_code=204)
-def logout_route(body: LogoutIn, request: Request, conn: Conn) -> Response:
+def logout_route(request: Request, conn: Conn, body: LogoutIn | None = None) -> Response:
     """세션이 없어도 204(6-9절). 로그인 쿠키만 지우고 가입 중 쿠키는 둔다. 가입 중에 /join을 새로고침하면
-    notify가 로그아웃을 부를 수 있어, 지우면 약관 동의를 되살리지 못한다."""
+    notify가 로그아웃을 부를 수 있어, 지우면 약관 동의를 되살리지 못한다.
+    본문이 없어도 받는다. 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰)."""
     logout(conn, request)
     return logged_out()

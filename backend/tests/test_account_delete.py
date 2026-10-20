@@ -112,6 +112,13 @@ def test_logout_keeps_signup(client, fake_clock):
     assert client.get("/api/signup", headers={"cookie": f"{SIGNUP}={value}"}).status_code == 200
 
 
+def test_logout_without_body(conn, client, fake_clock):
+    # 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰)
+    uid = add_user(conn, email="s17deltest01@gmail.com")
+    assert post(client, "/api/auth/logout", f"{SESSION}={session_of(conn, uid)}").status_code == 204
+    assert count(conn, sessions, uid) == 0
+
+
 @pytest.mark.parametrize("cookie", [None, f"{SESSION}=bad.cookie"])
 def test_logout_without_session(client, fake_clock, cookie):
     assert post(client, "/api/auth/logout", cookie, {}).status_code == 204
