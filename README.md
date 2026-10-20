@@ -58,6 +58,7 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
    - `DATABASE_URL=postgresql+psycopg://konnect_app.<프로젝트 번호>:<비밀번호>@<연결 묶음 호스트>:6543/postgres?sslmode=require`(거래 방식 연결 묶음). `sslmode=require`가 없으면 암호화 없이 붙을 수 있다. 비밀번호 글자는 위 마이그레이션처럼 퍼센트 인코딩한다. `konnect_app` 비밀번호는 Vercel 환경변수에만 둔다. 이 계정은 비밀번호만으로 어디서나 연결 묶음에 붙고 pgaudit도 꺼져 있다.
    - `APP_URL=https://<프로젝트>.vercel.app`(끝에 `/` 없이).
    - account 항목(`AUTH_SECRET`, `EMAIL_HASH_KEY`, `SMTP_*`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`)은 그것을 쓰는 API가 머지되면 넣는다(10/23 시험 발송 전).
+   - 가입 막기(account 2-2절)는 `SIGNUP_OPEN_AT=2026-10-26T00:00:00+09:00`, `SIGNUP_TEST_EMAILS`(시험할 팀원 Gmail을 쉼표로)다. `.env.example`의 `2000-01-01…` 값을 넣으면 가입 막기가 오류 없이 풀린다.
    - 넣지 않는다: `MIGRATION_DATABASE_URL`(소유 계정), `CRAWLER_CONTACT`·`KONNECT_DATA_DIR`·`LLM_*`(수집·가공만 쓴다), `COOKIE_SECURE`(비어 있어야 서버로 본다).
 6. 화면 빌드의 Node는 Vercel 기본값 24를 그대로 둔다. Vercel에는 26이 없다(결정 기록 `2026-10-19-vercel-build-node24.md`). 저장소의 26 고정(`.nvmrc`, CI)은 그대로다.
 7. 확인:
