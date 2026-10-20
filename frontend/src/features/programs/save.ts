@@ -14,7 +14,8 @@ export const StarContext = createContext<(p: ProgramItem, el: HTMLElement) => vo
 
 // 담기(programs 3-7절). 누르면 화면을 먼저 바꾸고 저장한다. 바꾼 값은 받은 데이터 위에 식별자로 얹어 화면을 떠날 때까지 둔다.
 // 다시 받아도 얹은 값이 이기므로, 저장이 끝나기 전에 다시 받은 옛 값이 별을 되돌리지 않는다.
-export function useSaves() {
+// onCountsChanged: 저장되면 shell이 달력 메뉴 점을 다시 센다(shell 4-6절). 주소 표가 넘긴다. 저장한 프로그램의 식별자를 준다.
+export function useSaves(onCountsChanged?: (id: number) => void) {
   const [saves, setSaves] = useState<Record<number, Saved>>({})
   // 프로그램마다 보낸 요청: 앞 요청(last), 누른 횟수(n), 서버에 있다고 아는 마지막 값(ok)
   const sent = useRef<Record<number, { last: Promise<unknown>; n: number; ok: Saved }>>({})
@@ -37,6 +38,7 @@ export function useSaves() {
       (s) => {
         q.ok = s
         if (q.n === n) set(s)
+        onCountsChanged?.(p.id)
       },
       (err) => {
         if (q.n !== n) return
@@ -86,5 +88,17 @@ export function useSaves() {
     else toast('관심 프로그램에 담았어요')
   }
 
-  return { merge, star }
+  // 상세의 '마감 알림'(3-7절). 담았고 켜져 있으면 담기는 두고 끈다. 그 밖에는 켜고, 담지 않았으면 담기도 한다.
+  const bell = (p: ProgramItem) => {
+    if (p.saved && p.notify) {
+      save(p, false)
+      return toast('마감 알림을 껐어요')
+    }
+    save(p, true)
+    const text = `마감 7일 전과 1일 전에 알려드려요${p.saved ? '' : ' · 관심 프로그램에도 담았어요'}`
+    if (me?.notify_deadline === false) toast(`${text} · 마이페이지에서 마감 알림을 켜야 받아요`, { label: '켜기', onClick: turnOn })
+    else toast(text)
+  }
+
+  return { merge, star, bell }
 }

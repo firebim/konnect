@@ -10,6 +10,7 @@ import { AdmYearField, NameField, SemesterStepper, StatusField } from './fields/
 import { AlumAdmField, CareerField, careerOk, GradTermField } from './fields/Alumni.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField, TopikField } from './fields/Grades.tsx'
 import { DeptField, interestKeys, IntlField, InterestsField, PurposesField } from './fields/Profile.tsx'
+import { saveConsent, type ConsentKind } from './me.ts'
 import { TermsSheet, type TermsArgs, type TermsNext } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
 import { check, checkLang } from './validate.ts'
@@ -399,13 +400,7 @@ export function ProfileSheet({
   // 닫혀 경력 창으로 돌아간다. 실패하면 토스트를 띄우고 본문 창을 그대로 둔다.
   async function agree(kind: Exclude<TermsKind, 'privacy'>): Promise<TermsNext | void> {
     const next = consent.args?.item
-    try {
-      await api('PUT', `/me/consents/${kind}`, { body: { agreed: true } })
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'no_department') toast('학과가 없어 동문 정보 제공에 동의할 수 없어요')
-      else toastApiError(e, e instanceof ApiError && e.code === 'bad_kind' ? '입력한 값을 확인해 주세요' : undefined)
-      throw e
-    }
+    await saveConsent(kind as ConsentKind, true)
     // 값을 바꾸지 않았어도 동의만으로 판정이 바뀐다(8절).
     onSaved?.({})
     if (next) return { sheet: 'profile', args: { item: next } }
