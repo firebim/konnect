@@ -46,7 +46,7 @@ function setup(me: Me = student, gain: Gain = GAIN, answers: Record<string, Answ
           <ProfileHead me={me} />
           <InfoGroups me={me} gain={gain} onReload={onReload} />
           <DeadlineAlertGroup me={me} onReload={onReload} />
-          <PolicyRows />
+          <PolicyRows me={me} onReload={onReload} />
         </main>
       ),
     },

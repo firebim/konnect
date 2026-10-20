@@ -6,20 +6,15 @@ import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/mypage.css'
 import { working } from './fields/Alumni.tsx'
-import { REQ } from './fields/common.tsx'
+import { CHEV, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
+import { PolicySheet } from './PolicySheet.tsx'
 import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from './ProfileSheet.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 마이페이지의 account 부분(재학생 account 3-8절, 졸업생 3-9절, 8절, 시안 konnect_ui.html:2715-2735, 2474-2490).
 // 배치와 다른 모듈의 칸은 shell 3-9절이다.
-
-const CHEV = (
-  <svg className="chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-    <path d="M9 18l6-6-6-6" />
-  </svg>
-)
 
 const firstAnd = (list: string[]) => (list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : (list[0] ?? ''))
 
@@ -225,12 +220,14 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
   )
 }
 
-// 맨 아래 네 줄(3-8절). 모두 같은 모양이다(DIFF-202, DEC-949). 약관 및 정책은 F38, 로그아웃·탈퇴하기는 F39가 창을 잇는다.
-export function PolicyRows() {
+// 맨 아래 네 줄(3-8절). 모두 같은 모양이다(DIFF-202, DEC-949). 로그아웃·탈퇴하기는 F39가 창을 잇는다.
+// onReload는 약관 및 정책 창에서 동의를 바꾼 뒤 내 정보를 다시 받는다.
+export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }) {
   const terms = useSheet<TermsArgs>('terms')
+  const policy = useSheet('policy')
   const rows: [string, (() => void)?][] = [
     ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
-    ['약관 및 정책'],
+    ['약관 및 정책', () => policy.show()],
     ['로그아웃'],
     ['탈퇴하기'],
   ]
@@ -243,6 +240,7 @@ export function PolicyRows() {
         </button>
       ))}
       <TermsSheet name="terms" />
+      <PolicySheet me={me} onReload={onReload} />
     </div>
   )
 }

@@ -181,7 +181,7 @@ function MyPage() {
         <AlumniAcademicGroup me={me} />
         <AlumniCareerGroup me={me} />
         <ProfileSheet me={me} onSaved={refresh} />
-        <PolicyRows />
+        <PolicyRows me={me} onReload={refresh} />
       </main>
     )
   if (!gain || me.role !== 'student') return blank('마이페이지')
@@ -197,7 +197,7 @@ function MyPage() {
         }}
       />
       <DeadlineAlertGroup me={me} onReload={refresh} />
-      <PolicyRows />
+      <PolicyRows me={me} onReload={refresh} />
     </main>
   )
 }
