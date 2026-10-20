@@ -1,4 +1,4 @@
-"""내 정보와 학과 목록 API(account 명세 6-5·6-11절, server.md S10). 모두 로그인이 필요하다(6-1절).
+"""내 정보와 학과 목록 API(account 명세 6-5·6-7·6-11절, server.md S10·S14). 모두 로그인이 필요하다(6-1절).
 
 응답 모델은 gen:api가 /openapi.json으로 types.ts를 만들게 단다(base 6-3절). 입력 검사 모델(profile.py)을 다시 쓰지 않는다.
 그 모델은 '올해부터 3년 뒤까지' 같은 검사가 있어 해가 바뀌면 저장된 값이 응답에서 걸린다.
@@ -6,14 +6,16 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from konnect.account import profile
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
 from konnect.api.routers.auth import drop_expired
 from konnect.core.departments import DEPARTMENTS
+from konnect.core.tables.account import users
 
 router = APIRouter()
 
@@ -91,6 +93,25 @@ class College(BaseModel):
 # /api/auth/*와 같은 함수이고 요청 거래와 따로 확정하므로 로그아웃 상태(스플래시)의 401에서도 남는다(S11).
 @router.get("/me", response_model=Me, dependencies=[Depends(drop_expired)])
 def get_me(user_id: LoggedIn, conn: Conn):
+    return profile.read_me(conn, user_id)
+
+
+# PATCH 칸과 이름이 다른 users 칸. grad_plan은 grad_plan_year·grad_plan_term 둘로 나눈다.
+COLUMNS = {"grad_year": "alum_grad_year", "grad_term": "alum_grad_term"}
+
+
+@router.patch("/me", response_model=Me)
+def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
+    """보낸 칸만 검사해 저장한다(6-7절). 본문을 dict로 받아야 5·null·"abc"가 validate_patch 전에 422가 된다(S13)."""
+    # 동의 거두기(S16)와 겹쳐 동의 없는 값이 다시 저장되지 않게 먼저 잠근다. 그 뒤 read_me의 문장은 확정된 동의를 본다.
+    conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
+    out = profile.validate_patch(profile.read_me(conn, user_id), body)  # 403은 확정되므로 쓰기 전에 검사한다
+    values = {COLUMNS.get(k, k): v for k, v in out.items() if k != "grad_plan"}
+    if "grad_plan" in out:
+        plan = out["grad_plan"] or {}
+        values |= {"grad_plan_year": plan.get("year"), "grad_plan_term": plan.get("term")}
+    if values:
+        conn.execute(users.update().where(users.c.id == user_id).values(values))
     return profile.read_me(conn, user_id)
 
 
