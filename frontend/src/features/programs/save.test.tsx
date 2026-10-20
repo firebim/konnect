@@ -4,7 +4,9 @@ import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import notices from '../../mocks/notices.json'
+import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
+import programAlumni from '../../mocks/program-alumni.json'
 import program from '../../mocks/program.json'
 import { resetHomeView } from './Home.tsx'
 
@@ -223,4 +225,98 @@ test('대신 지원 카드의 별도 목록의 별과 같게 담는다', async (
   expect(star('학과 학습 도우미 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
   expect(toastText()).toBe('관심 프로그램에 담았어요')
   await waitFor(() => expect(calls).toContain('PUT /programs/41502/save {"notify":true}'))
+})
+
+// 상세 아래 버튼 줄(front.md F17 ②, programs 3-5·3-7절). 가짜 상세는 담았고 알림이 켜져 있으며 14명이 담았다.
+const DETAIL = { 'GET /me': { body: student }, 'GET /programs/41230': { body: program } }
+const unsaved = { ...program, saved: false, notify: null, saved_count: 13 }
+const bell = (name: string) => screen.findByRole('button', { name })
+
+test('상세의 마감 알림이 켜져 있으면 누를 때 담기는 두고 PUT {"notify":false}로 끄며 "마감 알림을 껐어요"다', async () => {
+  const calls = serve({ ...DETAIL, 'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } } })
+  open('/programs/41230')
+  const on = await bell('마감 알림 켜짐')
+  expect(on.getAttribute('aria-pressed')).toBe('true')
+  await userEvent.click(on)
+  expect(screen.getByRole('button', { name: '마감 알림 꺼짐' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
+  expect(toastText()).toBe('마감 알림을 껐어요')
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":false}'))
+})
+
+test('담지 않은 상세에서 마감 알림을 누르면 PUT {"notify":true}로 담기도 하고, 마이페이지 마감 알림이 꺼져 있으면 안내와 켜기가 붙는다', async () => {
+  const calls = serve({
+    'GET /me': { body: { ...student, notify_deadline: false } },
+    'GET /programs/41230': { body: unsaved },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
+    'PATCH /me': { body: student },
+  })
+  open('/programs/41230')
+  await userEvent.click(await bell('마감 알림 꺼짐'))
+  expect(screen.getByRole('button', { name: '마감 알림 켜짐' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
+  expect(toastText()).toBe('마감 7일 전과 1일 전에 알려드려요 · 관심 프로그램에도 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
+  await userEvent.click(screen.getByRole('button', { name: '켜기' }))
+  await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
+  expect(calls).toContain('PATCH /me {"notify_deadline":true}')
+})
+
+test('담았지만 알림을 끈 상세에서 누르면 켜고 "마감 7일 전과 1일 전에 알려드려요"다', async () => {
+  const calls = serve({
+    'GET /me': { body: student },
+    'GET /programs/41230': { body: { ...program, notify: false } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await bell('마감 알림 꺼짐'))
+  expect(toastText()).toBe('마감 7일 전과 1일 전에 알려드려요')
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
+})
+
+test('마감 알림 저장에 실패하면 버튼·담은 인원을 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
+  let fail = () => {}
+  serve({
+    'GET /me': { body: student },
+    'GET /programs/41230': { body: unsaved },
+    'PUT /programs/41230/save': () => new Promise<Answer>((r) => (fail = () => r({ status: 500, body: {} }))),
+  })
+  open('/programs/41230')
+  await userEvent.click(await bell('마감 알림 꺼짐'))
+  expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
+  await act(async () => fail())
+  await waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
+  expect(screen.getByRole('button', { name: '마감 알림 꺼짐' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
+})
+
+test('공지 보고 지원하기는 공지 원문을 새 탭으로 연다', async () => {
+  serve(DETAIL)
+  open('/programs/41230')
+  const a = await screen.findByRole('link', { name: '공지 보고 지원하기' })
+  expect([a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]).toEqual([program.url, '_blank', 'noopener'])
+})
+
+test.each([
+  ['마감이 지났으면', student, { ...program, closed: true }],
+  ['졸업생이면', alumni, programAlumni],
+])('%s 상세 아래 버튼 줄이 없다', async (_, me, body) => {
+  serve({ 'GET /me': { body: me }, 'GET /programs/41230': { body } })
+  open('/programs/41230')
+  await screen.findByRole('heading', { level: 1, name: program.title })
+  expect(screen.queryByRole('button', { name: /^마감 알림/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: '공지 보고 지원하기' })).toBeNull()
+})
+
+// 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다(front.md F22 ② 남은 것, shell 4-6절). 화면 틀이 처음 한 번 받는다.
+test.each([
+  ['홈의 별', '/', HOME, '학과 학습 도우미 모집 관심 프로그램에 담기', 'PUT /programs/41502/save'],
+  ['상세의 마감 알림', '/programs/41230', DETAIL, '마감 알림 켜짐', 'PUT /programs/41230/save'],
+])('%s이 저장되면 달력 점을 다시 센다', async (_, path, answers, name, put) => {
+  const calls = serve({ ...answers, [put]: { body: { saved: true, notify: true, saved_count: 3 } } })
+  open(path)
+  const button = await screen.findByRole('button', { name })
+  await waitFor(() => expect(calls.filter((c) => c === 'GET /me/plans')).toHaveLength(1))
+  await userEvent.click(button)
+  await waitFor(() => expect(calls.filter((c) => c === 'GET /me/plans')).toHaveLength(2))
 })
