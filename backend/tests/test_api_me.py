@@ -402,6 +402,7 @@ def test_onboarding_409_before_checking_body(conn, client, login, fake_clock):
     ({"role": "alumni"}, without(NEW_ALUMNI, "name")),
     ({"role": "alumni"}, without(NEW_ALUMNI, "adm_year")),
     ({"role": "alumni"}, without(NEW_ALUMNI, "grad_year")),
+    ({"role": "alumni"}, NEW_ALUMNI | {"name": "", "referrer_id": 5}),  # 추천인보다 값 검사가 먼저다
 ])
 def test_onboarding_422_saves_nothing(conn, client, login, fake_clock, user, body):
     uid = add_user(conn, email="s15metest01@gmail.com", **user)
@@ -414,8 +415,9 @@ def test_onboarding_422_saves_nothing(conn, client, login, fake_clock, user, bod
 def test_onboarding_missing_field_is_fastapi_422(conn, client, login, fake_clock):
     uid = add_user(conn, email="s15metest01@gmail.com")
     login(uid)
-    detail = onboard(client, without(NEW_STUDENT, "semester_now"), 422)["detail"]
-    assert [(e["type"], e["loc"]) for e in detail] == [("missing", ["body", "semester_now"])]
+    # 빠진 칸마다 본문 전체를 input으로 되돌려주지 않는다(큰 칸 하나로 응답이 칸 수만큼 커진다, S15 보안 리뷰)
+    detail = onboard(client, without(NEW_STUDENT, "semester_now") | {"pad": "a" * 1000}, 422)["detail"]
+    assert detail == [{"type": "missing", "loc": ["body", "semester_now"], "msg": "Field required"}]
 
 
 def test_onboarding_referrer_rejected(conn, client, login, fake_clock):
@@ -436,6 +438,7 @@ def test_onboarding_student_referrer_not_allowed(conn, client, login, fake_clock
 @pytest.mark.parametrize(("user", "body", "consent"), [
     ({}, NEW_STUDENT | {"gpa": 3.5}, "opt_info"),
     ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER}, "alumni_share"),  # 연차·이전 경력
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER, "referrer_id": 5}, "alumni_share"),  # 추천인보다 먼저다
 ])
 def test_onboarding_403_saves_nothing(conn, client, login, fake_clock, user, body, consent):
     uid = add_user(conn, email="s15metest01@gmail.com", **user)
@@ -444,6 +447,12 @@ def test_onboarding_403_saves_nothing(conn, client, login, fake_clock, user, bod
     assert onboard(client, body, 403) == {"detail": {"code": "consent_required", "consent": consent}}
     me = get_me(client, login, uid)
     assert (me["name"], me["onboarded"]) == (None, False)  # 403은 확정되므로 쓰기 전에 검사한다
+
+
+def test_onboarding_missing_user_is_401(client, login, fake_clock):
+    login(2**62)  # 로그인을 확인한 뒤 처음부터(S17)나 탈퇴가 먼저 확정됐다
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
 
 
 def test_onboarding_response_model_in_openapi():

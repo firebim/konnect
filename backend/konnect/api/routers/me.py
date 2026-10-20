@@ -149,16 +149,20 @@ def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
     try:
         (_StudentStart if student else _AlumniStart).model_validate(body)
     except ValidationError as e:
-        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]) from None
+        # missing 오류의 input은 본문 전체라 빠진 칸 수만큼 응답에 실린다(S15 보안 리뷰)
+        errors = e.errors(include_url=False, include_input=False)
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in errors]) from None
     sent = dict(body)
+    referrer = None if student else sent.pop("referrer_id", None)
     if student:
         sent["semesters_done"] = sent.pop("semester_now") - 1  # 몇 학기 차 → 이수 학기(PLAN-528)
     else:
         sent.setdefault("grad_term", 2)  # 졸업 달은 묻지 않고 2월로 둔다(3-6절)
-        # shortcut: community의 save_referral(8절)이 없어 추천인을 모두 거절한다. 생기면 validate_patch 뒤, users를 쓰기 전에 부른다(4xx도 확정된다).
-        if sent.pop("referrer_id", None) is not None:
-            raise api_error(400, "bad_referrer")
-    _save(conn, user_id, profile.validate_patch(me, sent), onboarded_at=clock.now())
+    out = profile.validate_patch(me, sent)
+    # shortcut: community의 save_referral(8절)이 없어 추천인을 모두 거절한다. 생기면 여기서, users를 쓰기 전에 부른다(4xx도 확정된다).
+    if referrer is not None:
+        raise api_error(400, "bad_referrer")
+    _save(conn, user_id, out, onboarded_at=clock.now())
     return profile.read_me(conn, user_id)
 
 
