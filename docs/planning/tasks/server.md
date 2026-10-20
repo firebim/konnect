@@ -295,7 +295,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `mail.clean_copies`는 운영 코드에서 부르지 않고 S8 ② 시험만 부른다. `mark_copies`·`clean_marked`를 이어 부르는 모양이라 그 시험이 운영 길을 지켜 남긴다.
   - 메일이 나간 뒤 5xx로 끝나면(Gmail이 받은 뒤 답을 기다리다 시간이 지난 `MailError`, 보낸 뒤 확정 실패) 표시가 없다. 다음 발송이 성공하면 보낸편지함의 인증번호 메일을 모두 지우므로, 하루 동안 성공한 발송이 없을 때만 '늦어도 1일'을 넘긴다.
 
-### [ ] S12. 가입 중 API (6-4, 4-3)
+### [x] S12. 가입 중 API (6-4, 4-3)
 
 약관 동의를 마칠 때까지 계정을 만들지 않는다(4-3절, 2-1절).
 
@@ -308,6 +308,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `konnect/account/signup.py`, `tests/test_api_auth.py`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S10, S11
+- AI가 정함(10/20 개발자 확인, 뒤 작업이 따른다): 경로는 `konnect/api/routers/signup.py`, 시험은 `tests/test_api_signup.py`다(가입 완료 응답이 `me.py`의 `Me`이고 `me.py`가 `auth.py`의 `drop_expired`를 가져다 써서, `auth.py`에 두면 서로 불러온다). 동의 기록 함수는 `profile.record_consent(conn, user_id, kind, agreed, department)`이고 `department`(그 사람의 학과)는 `alumni_share` 줄에만 적는다(S16·S32가 쓴다). 가입 때는 동의한 [선택]만 줄을 쌓는다(동의하지 않은 것은 거두기가 아니고, 줄이 없으면 동의하지 않은 것이다). 학과는 `signup.department()`로 11/6(한국 날짜)까지 '경영정보학부', 11/7부터 `null`이다(PLAN-389 '11/6 시연까지만'). 두 번 누름은 `INSERT … ON CONFLICT (email) DO NOTHING`으로 받아 동시에 와도 500이 나지 않고, 있던 계정이면 동의 줄을 쌓지 않으며 응답은 둘 다 201이다. 모르는 동의 키도 `bad_consent`, `role`이 글자가 아니거나 동의 값이 참거짓이 아니면 422다. 졸업생도 `notify_deadline`은 참이다(4-3절, `read_me`가 졸업생에게 `null`로 준다). `/api/signup`은 지난 기록 지우기(4-2절 목록에 없다)와 가입 막기(확인에서 이미 걸렀다)를 하지 않는다.
+- 남은 것: 가입을 마친 뒤에도 가입 중 쿠키는 서명으로는 30분까지 맞다(서버에 상태가 없다, 4-3절). 브라우저는 지우지만 그 값을 가진 사람이 다시 보내면 그 계정의 세션이 하나 더 생긴다(두 번 누름과 같은 길).
 
 ### [x] S13. 값 검사 (4-5, 4-6, 6-6, 6-7)
 

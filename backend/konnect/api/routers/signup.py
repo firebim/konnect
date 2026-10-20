@@ -1,0 +1,95 @@
+"""가입 중 API(account 명세 6-4절, server.md S12). 로그인 없이 가입 중 쿠키로 부른다(4-4절).
+
+약관 동의를 마칠 때까지 계정을 만들지 않는다(4-3절). 가입 완료 응답이 me.py의 `Me`라 auth.py에 두지 않는다
+(me.py가 auth.py의 `drop_expired`를 가져다 써서 서로 불러오게 된다).
+"""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+
+from konnect.account import profile
+from konnect.account.session import drop_cookie, login, write_cookie
+from konnect.account.signup import SIGNUP, department, read_signup
+from konnect.api.deps import Conn, api_error
+from konnect.api.routers.me import Me
+from konnect.core import clock
+from konnect.core.tables.account import users
+
+router = APIRouter(prefix="/signup")
+Signup = Annotated[dict, Depends(read_signup)]
+OPTIONAL = {"student": ("opt_info",), "alumni": ("opt_career", "alumni_share")}  # 신분마다 받는 [선택](4-5절)
+
+
+class State(BaseModel):
+    sent_to: str
+    role: Literal["student", "alumni"] | None
+    department: str | None
+    expires_at: datetime
+
+
+class RoleIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    role: str  # 두 값이 아니면 422가 아니라 400 bad_role이다(6-4절)
+
+
+class SignupIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    agreements: dict[str, bool]
+
+
+def _state(data):
+    """정리한 주소(email)는 주지 않는다."""
+    expires_at = datetime.fromtimestamp(data["exp"], clock.KST)
+    return State(sent_to=data["sent_to"], role=data["role"], department=department(), expires_at=expires_at)
+
+
+@router.get("")
+def get_signup(data: Signup) -> State:
+    return _state(data)
+
+
+@router.put("")
+def choose_role(body: RoleIn, response: Response, data: Signup) -> State:
+    if body.role not in OPTIONAL:
+        raise api_error(400, "bad_role")
+    data = data | {"role": body.role}
+    write_cookie(response, SIGNUP, data)  # exp는 처음 값 그대로라 30분이 늘지 않는다
+    return _state(data)
+
+
+@router.post("", status_code=201, response_model=Me)
+def finish(body: SignupIn, response: Response, data: Signup, conn: Conn):
+    role, agreed = data["role"], body.agreements
+    # 4xx는 쓰기 전에 낸다(get_conn은 4xx에서도 확정한다).
+    if role is None:
+        raise api_error(400, "role_missing")
+    if not (agreed.get("age14") and agreed.get("service")):
+        raise api_error(400, "required_missing")
+    if agreed.keys() - {"age14", "service", *OPTIONAL[role]}:
+        raise api_error(400, "bad_consent")
+    dept = department()
+    if agreed.get("alumni_share") and dept is None:
+        raise api_error(409, "no_department")
+    now = clock.now()
+    # 두 번 누르면(동시에 와도) 새로 만들지 않고 이미 있는 계정으로 로그인한다(4-3절). 동의도 처음 것만 남는다.
+    uid = conn.scalar(
+        insert(users).values(
+            email=data["email"], role=role, department=dept, created_at=now, terms_version="2026-10-26", terms_agreed_at=now,
+            notify_deadline=True, is_intl=False, langs={}, scholarships=[], interests=[], purposes=[], alumni_share_reask=False,
+        ).on_conflict_do_nothing(index_elements=["email"]).returning(users.c.id)
+    )
+    if uid is None:
+        uid = conn.scalar(select(users.c.id).where(users.c.email == data["email"]))
+    else:
+        for kind in OPTIONAL[role]:
+            if agreed.get(kind):  # 가입 때 동의하지 않은 것은 거두기가 아니라 줄을 남기지 않는다(줄이 없으면 동의하지 않은 것)
+                profile.record_consent(conn, uid, kind, True, dept)
+    me = profile.read_me(conn, uid)
+    login(conn, response, uid)  # 맨 끝에 부른다(S9)
+    drop_cookie(response, SIGNUP)
+    return me
