@@ -542,7 +542,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
   - 넣을 때는 `ON CONFLICT (user_id, program_id) DO UPDATE SET notify = …`로 쓴다. 별을 거의 동시에 두 번 누르면 기본 키 충돌로 500이 난다.
   - 담기·체크를 넣는 거래에서 `users` 줄을 `SELECT role … FOR SHARE`로 읽어 재학생인지 본다. 졸업생으로 바꾸는 거래(`forget_student_plans`)와 겹쳐 졸업생 계정에 기록이 남지 않게 하려는 것이다.
 
-### [ ] S27. 판정 물어보기 (6-6, 4-4)
+### [x] S27. 판정 물어보기 (6-6, 4-4)
 
 - 완료 기준(시험, 10절):
   - `POST /api/programs/{id}/judge`: 보낸 값을 `validate_patch`(S13)로 검사해 저장된 내 정보 위에 얹고 판정한다. 응답 `verdict`, `reason`, `conds`, `asks`, `alt`. DB의 내 정보는 바꾸지 않는다(DEC-512).

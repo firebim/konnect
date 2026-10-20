@@ -381,3 +381,44 @@ def test_detail_shapes_in_openapi():
     # types.ts를 /openapi.json에서 만든다(base 6-3절). 재학생·졸업생 두 모양이다
     schema = app.openapi()["paths"]["/api/programs/{program_id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert [list(s) for s in schema["anyOf"]] == [["$ref"], ["$ref"]]
+
+
+def judge(client, pid, body):
+    return client.post(f"/api/programs/{pid}/judge", json=body)
+
+
+def test_judge(conn, client, login, make, fake_clock):
+    # 저장하지 않은 값으로 판정이 바뀌고 DB의 내 정보는 그대로다(6-6절, DEC-512)
+    uid = add_user(conn, email="s27apitest01@gmail.com", **READY)
+    login(uid)
+    pid, other = make(facts=GRADE, category="장학"), make(facts=ANYONE, category="장학")
+    response = judge(client, pid, {})
+    assert response.status_code == 200
+    assert response.json() == {k: v for k, v in detail(client, pid).items() if k in ("verdict", "reason", "conds", "asks", "alt")}
+    assert response.json()["alt"]["id"] == other
+    # 이수 학기 2면 2학년이다. 학년을 다시 계산하지 않으면 저장된 4학년으로 판정된다(S18 리뷰)
+    assert judge(client, pid, {"semesters_done": 2}).json() == {
+        "verdict": "ok", "reason": None, "conds": [{"label": "1~3학년", "state": "pass", "tone": "sem", "tip": "나의 학년 2학년"}],
+        "asks": [], "alt": None,
+    }
+    assert conn.scalar(select(users.c.semesters_done).where(users.c.id == uid)) == 6
+
+
+def test_judge_errors(conn, client, me, make):
+    pid = make(facts=GRADE)
+    assert judge(client, pid, {"income": 11}).status_code == 422
+    assert judge(client, pid, 5).status_code == 422  # 본문이 dict가 아니면 validate_patch 전에 422다(S13)
+    response = judge(client, pid, {"gpa": 3.5})  # opt_info에 동의하지 않았다
+    assert (response.status_code, response.json()) == (403, {"detail": {"code": "consent_required", "consent": "opt_info"}})
+    response = judge(client, pid, {"grade": 2})
+    assert (response.status_code, response.json()) == (403, {"detail": {"code": "not_allowed", "field": "grade"}})
+    for missing in (make(category="화면에서 뺌"), 2**63 - 1):
+        error(judge(client, missing, {}), 404, "program_not_found")
+    paths = app.openapi()["paths"]  # types.ts를 /openapi.json에서 만든다(base 6-3절)
+    assert "$ref" in paths["/api/programs/{program_id}/judge"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+
+
+def test_judge_alumni(conn, client, login, make):
+    # 졸업생은 값을 검사하기 전에 403이다(10절 '졸업생')
+    login(add_user(conn, email="s27apitest02@gmail.com", role="alumni"))
+    error(judge(client, make(facts=GRADE), {"income": 99}), 403, "students_only")

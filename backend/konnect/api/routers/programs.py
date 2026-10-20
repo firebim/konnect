@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Body, Path, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
@@ -96,6 +96,16 @@ class ProgramDetailBase(BaseModel):
     url: str
     needs_original: bool
     summary_table: list[tuple[str, str]]
+
+
+class Judgement(BaseModel):  # 이름은 types.ts와 같다
+    """판정 물어보기(6-6절)의 응답. 칸의 뜻은 상세(6-3절)와 같다."""
+
+    verdict: Literal["ok", "no", "need_info", "check"]
+    reason: str | None
+    conds: list[Cond]
+    asks: list[Ask]
+    alt: ProgramItem | None
 
 
 class StudentProgram(ProgramItem, ProgramDetailBase):
@@ -217,3 +227,20 @@ def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, co
     else:
         query.uncheck_task(conn, user_id, program["id"], no)
     return body
+
+
+@router.post("/programs/{program_id}/judge")
+def judge_preview(program_id: ProgramId, user_id: LoggedIn, conn: Conn, body: dict = Body()) -> Judgement:
+    """보낸 값을 저장된 내 정보 위에 얹어 이 프로그램을 판정한다(6-6절, 4-4절). DB는 바꾸지 않는다(DEC-512).
+    본문을 dict로 받아야 5·null이 validate_patch 전에 422가 된다(S13). 졸업생 403은 값을 검사하기 전이다."""
+    p = _student_program(conn, user_id, program_id)
+    me = profile.read_me(conn, user_id)
+    sent = profile.validate_patch(me, body)
+    intl = me["student"]["is_intl"]  # 보이는 프로그램은 저장된 신분으로 고른다(상세와 같다)
+    s = me["student"] | {k: v for k, v in sent.items() if k in me["student"]}
+    s["grade"] = profile.grade(s["semesters_done"])  # judge는 grade를 그대로 믿는다(S18 리뷰)
+    me = me | {k: v for k, v in sent.items() if k in me} | {"student": s}  # department·name은 바깥 칸이다
+    mine = query.my_saved(conn, user_id)
+    [(item, verdict, rows)] = _judged(conn, me, [p], mine)
+    others = _judged(conn, me, query.read(conn, intl, open_only=True), mine) if verdict == "no" else []
+    return Judgement(verdict=verdict, **judge.explain(verdict, rows, me), alt=judge.alt(item, verdict, others))
