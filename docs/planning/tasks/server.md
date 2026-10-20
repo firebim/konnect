@@ -27,7 +27,7 @@
 | 10/21 | S3. 개발 밖(개발 담당): Supabase(서울)·Vercel 프로젝트 만들기, 팀 Gmail에 2단계 인증·앱 비밀번호·IMAP 켜기, Vercel 환경변수 넣기 | account 2절 10/21 |
 | 10/22 | S4(공지 테이블, 개발 DB와 Supabase). 적재(`collect-process.md` P9)가 10/23까지 쓴다 | 아래 첫 줄, collect 1-2절 |
 | 10/23 | S5~S17(account API), S18~S20(판정 함수), S22(programs 테이블), S30·S31·S33(account 10절의 나머지 시험). Vercel에서 시험 발송(아래 '시험 발송'). 채점(P7)과 Supabase 적재(P9)도 이날까지 한다. front F42 ①이 기다린다 | account 2절, programs 2절 10/23 |
-| 10/24 | S21, S23~S29(programs API). QA(front.md 'QA'). front F42 ②가 기다린다 | programs 2절, account 2절 |
+| 10/24 | S21, S23~S29(programs API). S37(QA 전, 늦어도 10/26 0시 가입을 열기 전). QA(front.md 'QA'). front F42 ②가 기다린다 | programs 2절, account 2절 |
 | 10/25 | 시험 계정 지우기(S30으로 개발 담당이 한다). community·notify 테이블을 Supabase에 만든다(작업은 '이 목록에 넣지 않은 것') | account 2-2절, base 6-4절 |
 | 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다 | account 2-1절, programs 2절 |
 | 이사를 마치기 전(늦어도 11/5) | S32, S34 ①. 이사 뒤에는 `ops_queue`가 아니라 운영 명령으로 하므로, 그 사이에 해지·이의 결과·학과 고치기를 할 길이 비지 않게 한다 | account 2절 이사 행, 5-1절 |
@@ -48,6 +48,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
              S22 → S23 ─────────────┴→ S24 → S25 → S26 → S27 → S28 → S29
 운영 줄:     S17 뒤 S30, S31, S33(10/23) → S32 → S34 → S35. S36은 S17 뒤 아무 때나
 두 줄이 만나는 곳: S13 → S27(값 검사), S10 → S24(내 정보 읽기), S17 ↔ S22(탈퇴가 programs 지우기를 부른다)
+바닥 덧붙임: S37은 S1 뒤 아무 때나(10/24 QA 전)
 ```
 
 - DB와 API 없이 짤 수 있는 것: S6, S8 ①, S13, S18~S21. 바닥(S1·S2)을 기다리지 않고 다른 작업 폴더에서 나란히 시작한다.
@@ -140,6 +141,20 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - collect 명세의 칸이 바뀌면 새 마이그레이션으로 맞춘다. 적재를 시작한 뒤에는 이용자 데이터가 `notices.id`를 가리키므로 테이블을 지우고 다시 만들지 않는다(collect 8-1절).
 - 남은 것: 10/22 Supabase 적용(S3 뒤, 개발 담당, README '자주 쓰는 명령'의 Supabase 절차). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/notice-tables`에서 했다.
 - S4 리뷰에서 넘어온 것(P9): 새 공지는 `nextval`로 번호를 먼저 받아 `id`와 `rep_id`에 같이 넣는다(`tests/test_tables_notices.py`의 `add_notice`). 대표 공지의 `title`·`url`·`info_location`이 빈 값이 아닌 것(collect 8-1절)은 DB가 막지 않으므로 P9 시험에서 본다. `rep_id` 색인은 없다. 느리면 S23에서 더한다.
+
+### [ ] S37. 오류 응답 줄이기와 본문 크기 상한 (base 6-1절, account 6-1절)
+
+S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마다 보낸 본문 전체를 `input`으로 되돌려 줘서, 로그인 없는 `POST /api/auth/verify`도 100KB 본문에 300KB로 답한다(10/21 TestClient로 잼, `/api/auth/code`는 200KB). 10/26 0시에 가입을 열기 전에 막는다.
+
+- 완료 기준(시험):
+  - 422는 FastAPI 기본 모양(`{"detail": [{"type", "loc", "msg", ...}]}`)에서 `input`만 빼고 앞의 10개만 돌려준다. 앱 전체 처리기 하나(`api/main.py`)에서 한다. `profile.validate_patch`가 내는 `RequestValidationError`도 이 처리기를 거친다. 온보딩에서 따로 쓴 `include_input=False`(`routers/me.py`)는 이 처리기로 합친다. 시험: 빠진 칸이 여럿이고 큰 칸이 든 본문(로그인 없는 `/api/auth/verify`, 온보딩, 경력 칸이 빠진 `PATCH`)에도 응답이 본문 크기와 관계없이 작다. 오류가 11개 이상이어도 10개다.
+  - 403·422 응답은 `ensure_ascii=True`로 그린다. 시험: `PATCH {"\ud800": 1}`(403 `not_allowed`)과 `{"name": "\ud800"}`(422)이 500이 아니다.
+  - JSON 본문이 64KB를 넘으면 처리 전에 413 `too_large`다. `Content-Length`가 없는(chunked) 요청도 읽은 바이트로 센다. 사진(`PUT /api/me/photo`, S36)은 그 작업이 5MB로 따로 연다. 시험: 64KB+1바이트는 413, 정상 `PATCH` 전체는 통과.
+  - 명세: base 6-1절과 account 6-1절의 'FastAPI 기본 422 그대로'를 '`input`을 뺀 앞의 10개'로 고치고, 413 `too_large`를 공통 오류에 더한다. 프론트는 422의 `detail`을 토스트 고르기에만 쓰므로(`errors.ts`) 화면은 바뀌지 않는다.
+- 파일: `konnect/api/main.py`, `konnect/api/routers/me.py`, `tests/test_api_common.py`, `docs/planning/spec/base.md`, `docs/planning/spec/account.md`
+- 보안: 외부 입력
+- 먼저 끝나야 할 것: S1
+- 정한 것(10/21 개발자 확인): `input` 빼기, 앞의 10개, 64KB. 64KB는 account 본문 가운데 가장 큰 `PATCH` 전체가 2KB 안팎이고 community의 가장 긴 글(리뷰 2,000자·1,000자)도 10KB 안쪽이라 고른 값이다. Vercel·IIS가 따로 두는 요청 크기 상한은 확인하지 않았다.
 
 ## account 줄
 
@@ -340,7 +355,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 `consents`는 그다음 문장에서 따로 읽어(같은 문장의 조인·하위 질의는 기다리기 전 값을 본다) 검사하고 같은 거래에서 저장한다. `validate_patch`는 DB에 쓰기 전에 부른다. 403은 `get_conn`이 확정해 그 앞의 쓰기가 남고, 422(`RequestValidationError`)는 되돌려져 둘이 달라진다(S15도 같다). 본문은 `dict`로 받는다(`body: dict = Body()`). `validate_patch`는 받은 칸을 하나씩 돌므로 본문이 `5`·`null`이면 500, `"abc"`면 글자마다 403 `not_allowed`가 된다(S15·S27도 같다).
 - S14 리뷰에서 고친 것: 목록·`langs`에 길이 상한이 없어 잘못된 항목마다 422 오류가 생겼다(`["x"]` 10만 개에 응답 20MB·4.6초, 그동안 `users` 잠금과 DB 연결을 쥔다). 목록은 고를 수 있는 값 수, `langs`는 5개를 항목 검사 전에 보고, `grad_plan`·`career`·`prev` 안의 모르는 키는 오류 하나로 멈춘다(`profile._unique`·`_at_most`·`_Strict._known_keys`).
 - S14 리뷰에서 넘어온 것:
-  - 짝 없는 서로게이트 글자(`{"\ud800": 1}`, `{"name": "\ud800"}`)를 보내면 403 `field`·422 `input`에 그 글자가 그대로 실려 응답을 만들다 500이 된다(값은 바뀌지 않는다). 모든 경로에 같아 base에 넘긴다: 403·422 처리기를 `ensure_ascii=True`로 그리고, 422는 앞의 몇 개만 돌려주고, 사진(5MB) 말고는 JSON 본문 크기 상한을 둔다. 422 `input`이 보낸 목록·dict를 그대로 되돌려줘(4.5MB 목록이면 응답을 그리는 데 약 3초) 오류 수 제한만으로는 막히지 않는다.
+  - 짝 없는 서로게이트 글자(`{"\ud800": 1}`, `{"name": "\ud800"}`)를 보내면 403 `field`·422 `input`에 그 글자가 그대로 실려 응답을 만들다 500이 된다(값은 바뀌지 않는다). 모든 경로에 같아 base에 넘긴다: 403·422 처리기를 `ensure_ascii=True`로 그리고, 422는 앞의 몇 개만 돌려주고, 사진(5MB) 말고는 JSON 본문 크기 상한을 둔다. 422 `input`이 보낸 목록·dict를 그대로 되돌려줘(4.5MB 목록이면 응답을 그리는 데 약 3초) 오류 수 제한만으로는 막히지 않는다. → S37
   - 온보딩 전에도 `PATCH`로 이름·학과·이수 학기가 저장된다(6-7절이 막지 않는다). 그 이름이 `public_profile`로 보일 수 있어 막을지 명세에 넘긴다.
   - 본문을 `dict`로 받아 OpenAPI의 요청 모양이 빈 object다. gen:api의 `types.ts`에 `PATCH` 본문 형이 없다(F42 ① gen:api 때 정한다).
   - 칸 이름은 `COLUMNS`에 없으면 그대로 `users` 칸이 된다. S15가 같은 대응(`grad_year`→`alum_grad_year`, `grad_plan` 나누기)을 쓰면 함수 하나로 빼서 같이 쓴다. 입력 모델에 DB에 없는 칸을 더하면(S27) `PATCH`가 500이 된다.
