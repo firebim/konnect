@@ -225,6 +225,14 @@ def _agreed(conn, user_ids):
     return {(uid, kind): agreed for uid, kind, agreed in rows}
 
 
+def record_consent(conn, user_id, kind, agreed, department):
+    """[선택] 동의·거두기를 consents에 한 줄 쌓는다(4-5절). 가입(S12)·동의 API(S16)·운영 명령(S32)이 같이 쓴다.
+    department는 그 사람의 학과이고 동문 정보 줄에만 받는 학과 이름으로 적는다."""
+    conn.execute(consent_log.insert().values(
+        user_id=user_id, kind=kind, agreed=agreed, department=department if kind == "alumni_share" else None, at=clock.now(),
+    ))
+
+
 def read_me(conn, user_id):
     """GET /api/me 모양(6-5절). 동의하지 않은 칸은 DB에 값이 있어도 비운다(동의를 거두면 지우는 S16이 틀려도 새지 않게)."""
     r = conn.execute(select(users).where(users.c.id == user_id)).first()
