@@ -277,3 +277,17 @@ def test_empty_career_is_null_without_consent():
     me = alumni_me(alumni_share=False)
     assert validate_patch(me, {"career": WORKING}) == {"career": WORKING}
     assert validate_patch(me, {"career": {**WORKING, "prev": NO_PART}}) == {"career": WORKING}
+
+
+# 목록·dict가 길면 잘못된 항목마다 422 오류가 하나씩 생겨 응답이 수십 MB가 된다(S14 보안 리뷰). 오류 하나로 멈춘다.
+@pytest.mark.parametrize("field", ["scholarships", "interests", "purposes"])
+def test_long_list_is_one_error(field):
+    assert len(invalid(student_me(), {field: ["x"] * 1000})) == 1
+
+
+def test_many_langs_is_one_error():
+    assert len(invalid(student_me(), {"langs": {f"k{i}": "" for i in range(1000)}})) == 1
+
+
+def test_long_jobs_is_one_error():
+    assert len(invalid(alumni_me(), {"career": WORKING | {"jobs": ["x"] * 1000}})) == 1

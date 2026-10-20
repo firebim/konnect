@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_tables_account import AT, add_user
 
 from konnect.account.profile import grade, public_profile
@@ -307,3 +307,28 @@ def test_patch_422(conn, client, login, fake_clock, body):
 def test_patch_response_model_in_openapi():
     schema = app.openapi()["paths"]["/api/me"]["patch"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+def test_patch_is_intl_drops_interests(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT | {"interests": ["intl", "job"]})
+    login(uid)
+    assert patch_me(client, {"is_intl": True})["student"]["interests"] == ["job"]  # 유학생에게 없는 intl이 빠진다(4-6절)
+    assert get_me(client, login, uid)["student"]["interests"] == ["job"]
+
+
+def test_patch_empty_body_changes_nothing(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    before = get_me(client, login, uid)
+    assert patch_me(client, {}) == before
+
+
+def test_patch_locks_user_before_reading_consents(conn, client, login, fake_clock):
+    # 동의 거두기(S16)와 겹쳐도 거둔 동의를 보고 검사하게 users 줄을 먼저 잠근다(4-5절 '바로 지운다')
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    patch_me(client, {"notify_deadline": False})
+    lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
+    assert "FROM users" in sqls[lock]
+    assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)

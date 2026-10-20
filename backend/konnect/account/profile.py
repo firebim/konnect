@@ -8,10 +8,10 @@
 
 import re
 import unicodedata
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi.exceptions import RequestValidationError
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy import select
 
 from konnect.api.deps import api_error
@@ -43,8 +43,21 @@ def _lang_ok(test, score):
     return score in (IELTS if test == "IELTS" else OPIC)
 
 
-def _unique(item):
-    return Annotated[list[item], _check(lambda xs: len(set(xs)) == len(xs), "같은 값이 두 번 있다")]
+# 길이(기본은 고를 수 있는 값 수)는 항목 검사 전에 봐서 넘으면 오류 하나로 멈춘다. 보지 않으면 잘못된 항목마다
+# 422 오류가 하나씩 생겨 응답이 수십 MB가 된다(S14 보안 리뷰). Field를 _check 뒤에 두면 항목 검사 뒤에 본다.
+def _unique(item, n=None):
+    return Annotated[
+        list[item], Field(max_length=n or len(get_args(item))), _check(lambda xs: len(set(xs)) == len(xs), "같은 값이 두 번 있다"),
+    ]
+
+
+def _at_most(n):
+    """dict 크기를 항목 검사 전에 본다. Field(max_length)는 dict에서는 항목 검사 뒤에 봐서 잘못된 키마다 오류가 생긴다."""
+    def check(v):
+        if isinstance(v, dict) and len(v) > n:
+            raise ValueError(f"{n}개까지다")
+        return v
+    return BeforeValidator(check)
 
 
 # 앞뒤 공백을 뺀 1~n자. 이름과 경력의 '기타' 칸은 남에게 보이므로 제어·서식·줄 구분 문자(NUL, 줄바꿈, 글자 방향 바꾸기 U+202E,
@@ -97,7 +110,7 @@ class StudentPatch(_Strict):
     credits: Annotated[int, Field(ge=0, le=30)] | None = None
     langs: Annotated[
         dict[Literal["TOEIC", "TOEFL iBT", "IELTS", "TOEIC Speaking", "OPIc"], str],
-        _check(lambda v: all(_lang_ok(t, s) for t, s in v.items()), "어학 점수가 범위 밖이다"),
+        _check(lambda v: all(_lang_ok(t, s) for t, s in v.items()), "어학 점수가 범위 밖이다"), _at_most(5),
     ] = None
     topik: Annotated[int, Field(ge=0, le=6)] | None = None  # 0은 '아직 없어요'
     income: Annotated[int, Field(ge=1, le=10)] | None = None
@@ -130,10 +143,10 @@ class CareerPart(_Strict):
         "미디어·콘텐츠·엔터", "공공기관·공기업", "스타트업", "교육·연구", "기타",
     ] | None
     industry_etc: Etc | None
-    jobs: Annotated[_unique(Literal[
+    jobs: _unique(Literal[
         "기획", "데이터", "개발", "IT 컨설팅·시스템", "디자인", "마케팅", "영업·사업개발", "경영지원", "금융 전문직",
         "SCM·구매·물류", "기타",
-    ]), Field(max_length=2)]
+    ], 2)
     job_etc: Etc | None
 
     @model_validator(mode="after")
