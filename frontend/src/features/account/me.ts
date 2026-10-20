@@ -1,7 +1,21 @@
 import { replace, type LoaderFunctionArgs } from 'react-router'
 import { ApiError, api } from '../../api/client.ts'
+import { toastApiError } from '../../api/errors.ts'
 import type { Me, Signup } from '../../api/types.ts'
 import { toast } from '../../components/Toast.tsx'
+
+export type ConsentKind = 'opt_info' | 'opt_career' | 'alumni_share'
+
+// [선택] 동의를 저장한다(account 6-8절). 실패하면 6-8절 표의 토스트를 띄우고 그대로 던진다.
+export async function saveConsent(kind: ConsentKind, agreed: boolean) {
+  try {
+    await api('PUT', `/me/consents/${kind}`, { body: { agreed } })
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'no_department') toast('학과가 없어 동문 정보 제공에 동의할 수 없어요')
+    else toastApiError(e, e instanceof ApiError && e.code === 'bad_kind' ? '입력한 값을 확인해 주세요' : undefined)
+    throw e
+  }
+}
 
 // 한 번 옮길 때 그 주소의 loader들은 같은 request를 받는다. 맨 위 주소와 /join이 함께 돌아도 GET /api/me는 한 번이다.
 const meOf = new WeakMap<Request, Promise<Me | null>>()

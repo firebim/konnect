@@ -21,3 +21,10 @@ button.set-row:hover{background:var(--fill)}
 .set-val.none{color:var(--muted)}
 .set-row .chev{flex:none;color:var(--line);width:18px;height:18px}
 .set-row>span:first-child+.chev{margin-left:auto}
+/* 약관 및 정책 창(account 3-11절). 시안에 없어 마이페이지 줄 모양을 쓴다. 창 안이라 묶음 위 여백은 없고, 긴 [선택] 이름은 줄을 바꾼다 */
+.sheet .set-group{padding-top:0}
+.pol-row>span:first-child{flex:1;min-width:0}
+.pol-name{display:block;font-weight:500;word-break:keep-all}
+.pol-row .text-btn{flex:none;color:var(--accent);font-weight:700}
+/* 흐린 작은 버튼은 투명도 40%다(base 7-7절) */
+.pol-row .text-btn:disabled{opacity:.4;cursor:default}

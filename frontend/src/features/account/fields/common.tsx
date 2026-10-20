@@ -10,6 +10,13 @@ export const REQ = (
   </i>
 )
 
+// 누르면 창이 열리는 줄 끝의 '>'(마이페이지, 약관 및 정책 창)
+export const CHEV = (
+  <svg className="chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <path d="M9 18l6-6-6-6" />
+  </svg>
+)
+
 // 칩 묶음. 하나만 고르는 칸도 여러 개 고르는 칸도 고른 값을 picked에 넣고, 누른 값을 onPick으로 받아 연 쪽이 정한다.
 export function Chips<T extends string | number>({
   options,

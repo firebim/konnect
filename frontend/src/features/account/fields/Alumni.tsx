@@ -114,7 +114,7 @@ export function GradTermField({
 }
 
 const STATUSES: readonly CareerStatus[] = ['재직 중', '창업 또는 프리랜서', '취업 준비 중', '대학원 진학', '기타']
-const working = (s: CareerStatus | null) => s === '재직 중' || s === '창업 또는 프리랜서'
+export const working = (s: CareerStatus | null) => s === '재직 중' || s === '창업 또는 프리랜서'
 // 업종과 고르면 아래에 보일 예시
 const INDUSTRIES: Record<string, string> = {
   'IT·플랫폼': '네이버, 카카오, 토스, 배달의민족 같은 서비스 기업',
