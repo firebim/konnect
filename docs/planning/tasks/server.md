@@ -357,6 +357,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
 - S13에서 넘김: `validate_patch`는 6-7절 칸 이름만 받고 신분에 없는 칸은 403 `not_allowed`다. `semester_now`는 1~8 정수인지(`true`·`"3"`·9는 422) 먼저 본 뒤 1을 빼 `semesters_done`으로, `referrer_id`는 빼고 넘긴다. `validate_patch`는 보낸 칸만 보므로 필수 칸이 빠졌는지는 이 작업이 본다.
+- (front F33 ② 보안 리뷰) `restart`(S17)와 함께 올 수 있다. 저장할 때 S17의 잠금 규칙(같은 `users` 줄을 잠그거나 `UPDATE … WHERE onboarded = false`, 줄이 지워졌으면 401)을 따른다.
 
 ### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
@@ -380,6 +381,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `POST /api/auth/logout`: 세션이 없어도 204. 세션 줄과 로그인 쿠키 `konnect_session`만 지우고 가입 중 쿠키 `konnect_signup`은 둔다(6-9절: 가입 중에 `/join`을 새로고침하면 notify가 로그아웃을 부를 수 있다). 시험: 가입 중 쿠키를 가진 채 로그아웃해도 `GET /api/signup`이 200이다. `push_endpoint`는 받기만 하고, 구독 지우기는 notify 작업이 붙인다.
   - `POST /api/me/withdraw {"delete_reviews"}` → 204, 쿠키를 지운다. 2026-11-06 전에 `true`면 403 `not_yet`.
   - `POST /api/me/restart` → 온보딩 전에만 `delete_user(reason='처음부터', delete_reviews=False)`로 지우고 세션 쿠키를 지운 뒤 204. 마쳤으면 409 `already_onboarded`이고 지우지 않는다.
+  - (front F33 ② 보안 리뷰) 다른 창에서 온보딩을 마치는 것처럼 `restart`와 `POST /api/me/onboarding`(S15)이 함께 올 수 있다. 마친 계정을 지우지 않게 `restart`는 한 거래 안에서 `users` 줄을 잠근 뒤(`SELECT … FOR UPDATE`) `onboarded`를 보고, 온보딩 저장도 같은 줄을 잠그거나 `UPDATE … WHERE onboarded = false`로 한다. 저장할 줄이 이미 지워졌으면 온보딩 저장은 200이 아니라 401이다. 시험: 두 요청을 겹쳐 보내도 온보딩을 마친 계정이 지워지지 않고, 지운 계정이 온보딩되지 않는다.
   - 시험(10절): 온보딩 전 계정에 `restart`를 보내면 `users` 줄과 세션이 지워지고 같은 이메일로 처음부터 다시 가입된다. 온보딩을 마친 계정이면 409이고 지워지지 않는다. 탈퇴하면 `users`·`consents`·세션이 지워지고 각 모듈의 `forget_user`가 불린다(가짜 모듈로 시험). 탈퇴한 이메일은 바로 다시 가입된다(4-8절).
 - 파일: `konnect/account/delete.py`, `konnect/api/routers/auth.py`, `konnect/api/routers/me.py`, `tests/test_account_delete.py`
 - 보안: 로그인·인증, 개인정보 지우기

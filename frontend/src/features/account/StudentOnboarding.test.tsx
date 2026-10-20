@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -20,7 +20,7 @@ function serve(answers: Record<string, Answer>) {
       const key = `${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
       calls.push({ key, body: init?.body ? JSON.parse(init.body as string) : undefined })
       const a = answers[key] ?? { status: 404, body: {} }
-      return new Response(JSON.stringify(a.body ?? {}), {
+      return new Response(a.status === 204 ? null : JSON.stringify(a.body ?? {}), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -54,8 +54,21 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '입학년도' }), '2025')
 }
 
+// 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
+function record(router: ReturnType<typeof createMemoryRouter>) {
+  const moves: string[] = []
+  let key = router.state.location.key
+  router.subscribe(({ historyAction, location }) => {
+    if (location.key === key) return
+    key = location.key
+    moves.push(`${historyAction} ${location.pathname}`)
+  })
+  return moves
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조건 정보는 접혀 있다', async () => {
@@ -122,8 +135,9 @@ test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동�
   await waitFor(() => expect(document.activeElement).toBe(note))
 })
 
-test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩을 저장하고 홈으로 간다', async () => {
+test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩을 저장하고 홈과 환영 인사다', async () => {
   const { answers, calls, router, user } = open({ 'POST /me/onboarding': { body: profile } })
+  const moves = record(router)
   await screenReady()
   expect(start().disabled).toBe(true)
   await fillRequired(user)
@@ -156,9 +170,38 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
       scholarships: ['국가장학금'],
     },
   ])
-  // 처음 절차를 마치면 뒤로 온보딩에 돌아오지 않는다(시안과-다른-것 61번)
-  expect(router.state.location.pathname).toBe('/')
-  expect(router.state.historyAction).toBe('REPLACE')
+  // 첫 탭으로 옮기기가 끝난 뒤 그 위에 환영 인사 창을 연다(shell 3-2절)
+  const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
+  expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n학우님 환영합니다!')
+  // 처음 절차를 마치면 뒤로 온보딩에 돌아오지 않는다(시안과-다른-것 61번). 창은 첫 탭 위에 기록 하나를 더한다.
+  expect(moves).toEqual(['REPLACE /', 'PUSH /'])
+
+  await user.click(within(welcome).getByRole('button', { name: '시작하기' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(moves.at(-1)).toBe('POP /')
+})
+
+test.each([
+  ['터뜨리고', false, 1],
+  ['움직임 줄이기면 터뜨리지 않는다', true, 0],
+])('환영 인사 창이 열리면 폭죽을 %s', async (_, reduced, fired) => {
+  // 화면 틀(Frame)이 창 폭을 지켜보므로 addEventListener도 둔다.
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: reduced && q === '(prefers-reduced-motion: reduce)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  // jsdom에는 그리기 판이 없어 아무것도 하지 않는 판을 준다.
+  const getContext = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue(new Proxy({}, { get: () => () => {} }) as never)
+  const { answers, user } = open({ 'POST /me/onboarding': { body: profile } })
+  await screenReady()
+  await fillRequired(user)
+  answers['GET /me'] = { body: profile }
+  await user.click(start())
+  await screen.findByRole('dialog', { name: '환영 인사' })
+  expect(getContext).toHaveBeenCalledTimes(fired)
 })
 
 test('[선택] 동의를 하지 않았으면 성적·장학 칸은 빈 값으로 보낸다', async () => {
@@ -225,4 +268,155 @@ test('이미 온보딩을 마쳤으면(409) 첫 탭으로 간다', async () => {
   await user.click(start())
   expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
   expect(router.state.location.pathname).toBe('/')
+  // 다른 창에서 마친 것이라 환영 인사는 없다(6-6절)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// 처음부터(F33 ②, account 3-5절, 6-9절)
+const back = () => screen.getByRole('button', { name: '이전' })
+const restartDialog = () => screen.findByRole('dialog', { name: '처음부터 다시 할까요?' })
+
+test("'<'는 처음부터 확인 창을 열고, 취소하면 창만 닫는다", async () => {
+  const { calls, user } = open({})
+  await screenReady()
+  await user.type(screen.getByRole('textbox', { name: '이름' }), '홍길동')
+  await user.click(back())
+  const dialog = await restartDialog()
+  expect(within(dialog).getByText('지금까지 입력한 내용은 지워져요')).toBeTruthy()
+
+  await user.click(within(dialog).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect((screen.getByRole('textbox', { name: '이름' }) as HTMLInputElement).value).toBe('홍길동')
+  expect(calls.map((c) => c.key)).not.toContain('POST /me/restart')
+})
+
+test("'처음부터'면 계정을 지우고 로그인 처음 상태로 간다", async () => {
+  const { answers, calls, router, user } = open({ 'POST /me/restart': { status: 204 } })
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  // 스플래시가 아니라 아이디를 적는 로그인 단계다
+  expect(await screen.findByRole('heading', { name: /^구글 이메일로\s시작해요$/ })).toBeTruthy()
+  expect(calls.map((c) => c.key)).toContain('POST /me/restart')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // 창을 닫은 뒤 온보딩의 기록을 바꿔 쓴다. 뒤로 지운 계정의 /join(가입 시간이 지났다는 토스트)으로 오지 않는다.
+  expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
+  expect(screen.queryByText('인증 시간이 지났어요. 다시 인증해 주세요')).toBeNull()
+})
+
+test('다른 창에서 이미 온보딩을 마쳤으면(409) 첫 탭으로 간다', async () => {
+  const { answers, router, user } = open({
+    'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },
+  })
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { body: profile }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
+  expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('로그인이 풀려 처음부터가 401이면 로그인으로 가고, 뒤로 온보딩에 오지 않는다', async () => {
+  const unauthorized = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  const { answers, router, user } = open({ 'POST /me/restart': unauthorized })
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = unauthorized
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
+  // 창의 기록만 바꿔 쓰면 아래에 온보딩 기록이 남는다(shell 4-3절)
+  expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('처음부터에 실패하면 공통 토스트를 띄우고 창을 그대로 둔다', async () => {
+  const { router, user } = open({ 'POST /me/restart': { status: 500 } })
+  await screenReady()
+  await user.click(back())
+  const dialog = await restartDialog()
+  await user.click(within(dialog).getByRole('button', { name: '처음부터' }))
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: '처음부터' }).hasAttribute('disabled')).toBe(false)
+  expect(router.state.location.pathname).toBe('/join')
+})
+
+// 그 요청의 응답을 release()를 부를 때까지 늦춘다. 처리하는 동안 휴대폰 뒤로로 창을 닫은 경우를 본다(base 7-5절).
+function hold(key: string) {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    if (`${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}` === key) await gate
+    return inner(input, init)
+  })
+  return release
+}
+
+test('처리하는 동안 뒤로 닫았다가 앞으로 다시 연 창은 끝나면 닫히고, 계정 지우기는 한 번만 나간다', async () => {
+  const { answers, calls, router, user } = open({ 'POST /me/restart': { status: 204 } })
+  const release = hold('POST /me/restart')
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await act(() => router.navigate(-1))
+  await act(() => router.navigate(1))
+  await restartDialog()
+  release()
+  expect(await screen.findByRole('heading', { name: /^구글 이메일로\s시작해요$/ })).toBeTruthy()
+  expect(calls.filter((c) => c.key === 'POST /me/restart')).toHaveLength(1)
+  expect(moves.at(-1)).toBe('REPLACE /login')
+})
+
+test("처리하는 동안 뒤로 창을 닫아도 '시작하기'와 '<', '동의하기'는 잠겨 있고, 실패하면 풀린다", async () => {
+  const { router, user } = open({ 'POST /me/restart': { status: 500 } }, false)
+  const agree = () => screen.getByRole<HTMLButtonElement>('button', { name: '동의하기' })
+  const release = hold('POST /me/restart')
+  await screenReady()
+  await fillRequired(user)
+  await user.click(back())
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // 계정 지우기와 온보딩 저장이 함께 나가지 않는다
+  expect(start().disabled).toBe(true)
+  expect((back() as HTMLButtonElement).disabled).toBe(true)
+  // 동의 창이 열린 채 끝나면 창의 기록만 바뀌어 온보딩 기록이 남는다
+  expect(agree().disabled).toBe(true)
+  release()
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  await waitFor(() => expect(start().disabled).toBe(false))
+  expect((back() as HTMLButtonElement).disabled).toBe(false)
+  expect(agree().disabled).toBe(false)
+})
+
+// 시험의 라우터는 popstate를 듣지 않으므로 뒤로(POP)는 navigate(-1)로 한다.
+test('휴대폰·브라우저 뒤로는 확인 창을 띄우지 않고 기록대로 간다', async () => {
+  serve({ 'GET /me': { body: { ...before, consents: { opt_info: false } } }, 'GET /programs': { body: notices } })
+  const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await screenReady()
+  await act(() => router.navigate(-1))
+  // 온보딩 전이라 /login은 맨 위 주소가 다시 온보딩으로 보낸다(shell 4-2절 갈래 3)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/join'))
+  await screenReady()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('온보딩을 마친 사이 로그인이 풀렸으면 환영 인사를 열지 않는다', async () => {
+  const { answers, router, user } = open({ 'POST /me/onboarding': { body: profile } })
+  const moves = record(router)
+  await screenReady()
+  await fillRequired(user)
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(start())
+  // 스플래시를 그린 뒤라 Root의 효과까지 돈 뒤다. 창은 기록 하나를 더하므로, 열었다면 PUSH가 남는다.
+  await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
+  expect(moves).toEqual(['REPLACE /login'])
 })
