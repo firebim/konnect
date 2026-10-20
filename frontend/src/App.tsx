@@ -15,21 +15,23 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans } from './api/types.ts'
+import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
+import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
-import { Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
+import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
 import { entryRedirect } from './features/shell/entry.ts'
 import { Frame, refreshDots } from './features/shell/Frame.tsx'
-import { appPath, guard, shouldReload } from './features/shell/nav.ts'
+import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 
@@ -155,6 +157,51 @@ function CalendarScreen() {
   )
 }
 
+// 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받는다(졸업생은 403).
+// 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면
+// 로그인으로 바꿔 쓴다(shell 4-2절).
+async function myData({ request }: LoaderFunctionArgs): Promise<Gain | null> {
+  const me = await fetchMe(request)
+  if (!me) throw replace('/login')
+  return me.role === 'student' ? loadGain() : null
+}
+
+// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이고, 졸업생은 머리·학적·경력·맨 아래 줄이다.
+// 바로가기 칸·경험 나누기 입구·기록은 community 명세를 다시 쓴 뒤 넣는다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이
+// 바뀌었으면 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
+function MyPage() {
+  const gain = useLoaderData<typeof myData>()
+  const me = useRouteLoaderData('root') as Me
+  const refresh = useRefreshScreen()
+  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
+  if (me.role === 'alumni' && !gain)
+    return (
+      <main className="mypage">
+        <ProfileHead me={me} />
+        <AlumniAcademicGroup me={me} />
+        <AlumniCareerGroup me={me} />
+        <ProfileSheet me={me} onSaved={refresh} />
+        <PolicyRows me={me} onReload={refresh} />
+      </main>
+    )
+  if (!gain || me.role !== 'student') return blank('마이페이지')
+  return (
+    <main className="mypage">
+      <ProfileHead me={me} />
+      <InfoGroups
+        me={me}
+        gain={gain}
+        onReload={(saved) => {
+          if ('is_intl' in saved) clearHomeCats()
+          refresh()
+        }}
+      />
+      <DeadlineAlertGroup me={me} onReload={refresh} />
+      <PolicyRows me={me} onReload={refresh} />
+    </main>
+  )
+}
+
 const ProgramsError = () => <ScreenError text={LOAD_FAILED} />
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
@@ -176,7 +223,7 @@ export const routes: RouteObject[] = [
         index: true,
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
-        Component: Home,
+        element: <Home onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginSteps },
@@ -185,7 +232,7 @@ export const routes: RouteObject[] = [
         path: 'programs/:id',
         loader: guard(detailLoader),
         shouldRevalidate: shouldReload,
-        Component: Detail,
+        element: <Detail onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       {
@@ -195,7 +242,7 @@ export const routes: RouteObject[] = [
         Component: CalendarScreen,
         ErrorBoundary: ProgramsError,
       },
-      { path: 'me', element: blank('마이페이지') },
+      { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', element: blank('채팅') },

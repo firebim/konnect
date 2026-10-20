@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useLoaderData, type NonIndexRouteObject, type RouteObject } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -8,6 +8,7 @@ import App, { holdSplash, routes } from './App.tsx'
 import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
+import gain from './mocks/gain.json'
 import alumni from './mocks/profile-alumni.json'
 import notices from './mocks/notices.json'
 import plans from './mocks/plans.json'
@@ -552,4 +553,59 @@ test('401로 로그인에 오면 홈 걸러 보기를 비운다', async () => {
   await act(() => router.navigate('/'))
   await home()
   expect(screen.getByRole('tab', { name: /^전체/ }).getAttribute('aria-selected')).toBe('true')
+})
+
+test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
+  const calls = serve({ '/me': { body: { ...student, student: { ...student.student, gpa: null } } }, '/programs': { body: notices }, '/programs/gain': { body: gain } })
+  const router = open('/')
+  await home()
+  await userEvent.click(screen.getByRole('button', { name: /^장학/ }))
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByText('입력하면 12건 판정')).toBeTruthy()
+  expect(calls.filter((c) => c === '/programs/gain')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: /^신분/ }))
+  await userEvent.click(screen.getByRole('button', { name: '유학생' }))
+  await userEvent.click(screen.getByRole('button', { name: '완료' }))
+  await waitFor(() => expect(calls.filter((c) => c === '/programs/gain')).toHaveLength(2))
+  await act(() => router.navigate('/'))
+  await home()
+  expect(screen.getByRole('button', { name: /^장학/ }).getAttribute('aria-pressed')).toBe('false')
+})
+
+test('졸업생이 /me를 열면 건수를 받지 않는다', async () => {
+  const calls = serve({ '/me': { body: alumni } })
+  open('/me')
+  expect(await screen.findByText('김선배', { selector: 'b' })).toBeTruthy()
+  expect(calls).not.toContain('/programs/gain')
+})
+
+test('졸업생 마이페이지는 머리·학적·경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
+  serve({ '/me': { body: alumni } })
+  open('/me')
+  expect(await screen.findByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
+  for (const h of ['학적', '경력']) expect(screen.getByRole('heading', { name: h })).toBeTruthy()
+  for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(screen.queryByRole('switch')).toBeNull()
+})
+
+test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생으로 다시 로그인했으면 졸업생 마이페이지를 그리지 않는다', async () => {
+  const answers = { '/me': { body: alumni } as Answer, '/programs/gain': { body: gain } as Answer }
+  serve(answers)
+  const router = open('/share')
+  await heading('경험 나누기')
+  answers['/me'] = { body: student }
+  await act(() => router.navigate('/me'))
+  expect(await heading('마이페이지')).toBeTruthy()
+  expect(screen.queryByText('김선배')).toBeNull()
+})
+
+test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', async () => {
+  const answers = { '/me': { body: student } as Answer, '/programs': { body: notices } as Answer }
+  serve(answers)
+  const router = open('/')
+  await home()
+  answers['/me'] = NOT_LOGGED_IN
+  await act(() => router.navigate('/me'))
+  expect(await start()).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
 })

@@ -290,7 +290,8 @@ test('폭 1024px 이상에서는 아래 메뉴 대신 사이드 메뉴가 메뉴
   await heading('Calendar')
   expect(screen.queryByRole('complementary')).toBeNull()
   act(() => resize(true))
-  expect(within(screen.getByRole('complementary')).getByRole('navigation', { name: '메뉴' })).toBeTruthy()
+  // 창 폭 구독은 useEffect라 느린 CI에서는 늦게 붙는다. 붙은 뒤 바뀐 폭을 다시 읽어 그린다.
+  expect(within(await screen.findByRole('complementary')).getByRole('navigation', { name: '메뉴' })).toBeTruthy()
   expect(screen.getAllByRole('navigation')).toHaveLength(1)
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)

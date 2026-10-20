@@ -295,7 +295,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
   - `mail.clean_copies`는 운영 코드에서 부르지 않고 S8 ② 시험만 부른다. `mark_copies`·`clean_marked`를 이어 부르는 모양이라 그 시험이 운영 길을 지켜 남긴다.
   - 메일이 나간 뒤 5xx로 끝나면(Gmail이 받은 뒤 답을 기다리다 시간이 지난 `MailError`, 보낸 뒤 확정 실패) 표시가 없다. 다음 발송이 성공하면 보낸편지함의 인증번호 메일을 모두 지우므로, 하루 동안 성공한 발송이 없을 때만 '늦어도 1일'을 넘긴다.
 
-### [ ] S12. 가입 중 API (6-4, 4-3)
+### [x] S12. 가입 중 API (6-4, 4-3)
 
 약관 동의를 마칠 때까지 계정을 만들지 않는다(4-3절, 2-1절).
 
@@ -308,6 +308,8 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 파일: `konnect/api/routers/auth.py`, `konnect/account/signup.py`, `tests/test_api_auth.py`
 - 보안: 로그인·인증, 개인정보
 - 먼저 끝나야 할 것: S10, S11
+- AI가 정함(10/20 개발자 확인, 뒤 작업이 따른다): 경로는 `konnect/api/routers/signup.py`, 시험은 `tests/test_api_signup.py`다(가입 완료 응답이 `me.py`의 `Me`이고 `me.py`가 `auth.py`의 `drop_expired`를 가져다 써서, `auth.py`에 두면 서로 불러온다). 동의 기록 함수는 `profile.record_consent(conn, user_id, kind, agreed, department)`이고 `department`(그 사람의 학과)는 `alumni_share` 줄에만 적는다(S16·S32가 쓴다). 가입 때는 동의한 [선택]만 줄을 쌓는다(동의하지 않은 것은 거두기가 아니고, 줄이 없으면 동의하지 않은 것이다). 학과는 `signup.department()`로 11/6(한국 날짜)까지 '경영정보학부', 11/7부터 `null`이다(PLAN-389 '11/6 시연까지만'). 두 번 누름은 `INSERT … ON CONFLICT (email) DO NOTHING`으로 받아 동시에 와도 500이 나지 않고, 있던 계정이면 동의 줄을 쌓지 않으며 응답은 둘 다 201이다. 모르는 동의 키도 `bad_consent`, `role`이 글자가 아니거나 동의 값이 참거짓이 아니면 422다. 졸업생도 `notify_deadline`은 참이다(4-3절, `read_me`가 졸업생에게 `null`로 준다). `/api/signup`은 지난 기록 지우기를 하지 않는다(4-2절 목록에 없다). 가입 완료는 가입 막기(`auth.check_open`)와 해지 기록(`auth.refuse_terminated`)을 다시 본다(S12 리뷰: 가입 중 쿠키가 30분 맞아서, 10/25 시험 명단을 비운 뒤나 해지 기록이 생긴 뒤에도 계정이 생긴다). 그래서 6-4절 표에 없는 403 `signup_closed`·`terminated`가 나갈 수 있어 명세에 넘긴다.
+- 남은 것: 가입을 마친 뒤에도 가입 중 쿠키는 서명으로는 30분까지 맞다(서버에 상태가 없다, 4-3절). 브라우저는 지우지만 그 값을 가진 사람이 다시 보내면 그 계정의 세션이 하나 더 생긴다(두 번 누름과 같은 길).
 
 ### [x] S13. 값 검사 (4-5, 4-6, 6-6, 6-7)
 
@@ -327,7 +329,7 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: 없음(`core/departments.py`가 없으면 S10 줄대로 이 작업이 만든다)
 
-### [ ] S14. 내 정보 바꾸기 (6-7, 3-8 '알림 묶음')
+### [x] S14. 내 정보 바꾸기 (6-7, 3-8 '알림 묶음')
 
 - 완료 기준(시험):
   - `PATCH /api/me`: 보낸 칸만 S13으로 검사해 저장하고 `GET /api/me` 모양을 돌려준다. 선택 칸은 `null`(목록은 `[]`, `langs`는 `{}`)로 비운다. 오류는 6-7절 표 그대로다.
@@ -336,6 +338,12 @@ programs 줄: S18 → S19 → S20 → S21 ─┐
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
 - S13에서 넘김: `validate_patch`는 넘겨받은 `me`만 보고 DB를 읽지 않는다. 동의를 거두는 요청(S16)과 겹쳐 동의 없는 값이 다시 저장되지 않게, `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 `consents`는 그다음 문장에서 따로 읽어(같은 문장의 조인·하위 질의는 기다리기 전 값을 본다) 검사하고 같은 거래에서 저장한다. `validate_patch`는 DB에 쓰기 전에 부른다. 403은 `get_conn`이 확정해 그 앞의 쓰기가 남고, 422(`RequestValidationError`)는 되돌려져 둘이 달라진다(S15도 같다). 본문은 `dict`로 받는다(`body: dict = Body()`). `validate_patch`는 받은 칸을 하나씩 돌므로 본문이 `5`·`null`이면 500, `"abc"`면 글자마다 403 `not_allowed`가 된다(S15·S27도 같다).
+- S14 리뷰에서 고친 것: 목록·`langs`에 길이 상한이 없어 잘못된 항목마다 422 오류가 생겼다(`["x"]` 10만 개에 응답 20MB·4.6초, 그동안 `users` 잠금과 DB 연결을 쥔다). 목록은 고를 수 있는 값 수, `langs`는 5개를 항목 검사 전에 보고, `grad_plan`·`career`·`prev` 안의 모르는 키는 오류 하나로 멈춘다(`profile._unique`·`_at_most`·`_Strict._known_keys`).
+- S14 리뷰에서 넘어온 것:
+  - 짝 없는 서로게이트 글자(`{"\ud800": 1}`, `{"name": "\ud800"}`)를 보내면 403 `field`·422 `input`에 그 글자가 그대로 실려 응답을 만들다 500이 된다(값은 바뀌지 않는다). 모든 경로에 같아 base에 넘긴다: 403·422 처리기를 `ensure_ascii=True`로 그리고, 422는 앞의 몇 개만 돌려주고, 사진(5MB) 말고는 JSON 본문 크기 상한을 둔다. 422 `input`이 보낸 목록·dict를 그대로 되돌려줘(4.5MB 목록이면 응답을 그리는 데 약 3초) 오류 수 제한만으로는 막히지 않는다.
+  - 온보딩 전에도 `PATCH`로 이름·학과·이수 학기가 저장된다(6-7절이 막지 않는다). 그 이름이 `public_profile`로 보일 수 있어 막을지 명세에 넘긴다.
+  - 본문을 `dict`로 받아 OpenAPI의 요청 모양이 빈 object다. gen:api의 `types.ts`에 `PATCH` 본문 형이 없다(F42 ① gen:api 때 정한다).
+  - 칸 이름은 `COLUMNS`에 없으면 그대로 `users` 칸이 된다. S15가 같은 대응(`grad_year`→`alum_grad_year`, `grad_plan` 나누기)을 쓰면 함수 하나로 빼서 같이 쓴다. 입력 모델에 DB에 없는 칸을 더하면(S27) `PATCH`가 500이 된다.
 
 ### [ ] S15. 온보딩 (6-6, 3-5, 3-6)
 

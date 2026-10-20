@@ -74,8 +74,9 @@ def _open_at():
     return at.astimezone(clock.KST)
 
 
-def _check_open(email):
+def check_open(email):
     """가입 막기(2-2절). SIGNUP_OPEN_AT 전에는 시험 명단(정리한 주소로 견준다) 밖의 이메일에 403 signup_closed.
+    받기·확인과 가입 완료(S12)가 부른다.
 
     설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError(500)다. 문장에는 변수 이름만 적는다. 연 뒤에는 명단을 읽지 않는다.
     """
@@ -90,13 +91,22 @@ def _check_open(email):
         raise api_error(403, "signup_closed", open_at=open_at)
 
 
+def refuse_terminated(conn, email):
+    """해지된 날 + 6개월(expires_at)이 지나지 않았으면 403 terminated와 until(4-9절). 확인과 가입 완료(S12)가 부른다."""
+    until = conn.scalar(
+        select(func.max(ended.expires_at)).where(ended.email_hash == email_hash(email), ended.expires_at > clock.now().date())
+    )
+    if until:
+        raise api_error(403, "terminated", until=until - timedelta(days=1))
+
+
 @router.post("/code")
 def ask_code(body: CodeIn, response: Response, background: BackgroundTasks, conn: Conn) -> Sent:
     try:
         email, sent_to = normalize_email(body.email_id)
     except EmailError as e:
         raise api_error(400, e.code) from None
-    _check_open(email)
+    check_open(email)
     code, expires_at, resend_at = codes.new_code(conn, email)
     try:
         mail.send_code(sent_to, code)
@@ -118,14 +128,9 @@ def verify(body: VerifyIn, response: Response, conn: Conn) -> Member | New:
         email, sent_to = normalize_email(body.email_id)
     except EmailError:
         raise api_error(400, "code_expired") from None  # 그 주소로 보낸 번호는 없다(6-3절 '받은 번호가 없다')
-    _check_open(email)
+    check_open(email)
     codes.check_code(conn, email, body.code)
-    # 해지된 날 + 6개월(expires_at)이 지나지 않았으면 거절한다. 맞은 번호는 이미 지웠다(쓰인 번호다).
-    until = conn.scalar(
-        select(func.max(ended.expires_at)).where(ended.email_hash == email_hash(email), ended.expires_at > clock.now().date())
-    )
-    if until:
-        raise api_error(403, "terminated", until=until - timedelta(days=1))
+    refuse_terminated(conn, email)  # 맞은 번호는 이미 지웠다(쓰인 번호다)
     user = conn.execute(select(users.c.id, users.c.role, users.c.onboarded_at).where(users.c.email == email)).first()
     if user is None:
         start_signup(response, email, sent_to)

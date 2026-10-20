@@ -1,11 +1,12 @@
-"""내 정보 읽기와 학과 목록(server.md S10, account 명세 4-6·6-5·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
-로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py).
+"""내 정보 읽기·바꾸기와 학과 목록(server.md S10·S14, account 명세 4-6·6-5·6-7·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py). 값 검사 자체의 시험은 S13의 test_account_profile.py다.
 """
 
+import json
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_tables_account import AT, add_user
 
 from konnect.account.profile import grade, public_profile
@@ -214,3 +215,120 @@ def test_career_line_needs_opt_career(conn, fake_clock):
     agree(conn, other, "opt_career")  # 같이 받은 다른 사람의 동의가 섞이지 않는다
     got = public_profile(conn, [uid, other])
     assert (got[uid]["career_line"], got[other]["career_line"]) == (None, "재직 중 · IT·플랫폼 · 기획·데이터")
+
+
+def patch_me(client, body, status=200):
+    r = client.patch("/api/me", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_patch_changes_only_sent_fields(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    agree(conn, uid, "opt_info")
+    before = get_me(client, login, uid)
+    got = patch_me(client, {"interests": ["job", "intl"], "purposes": ["해외 경험"]})
+    assert got == before | {"student": before["student"] | {"interests": ["job", "intl"], "purposes": ["해외 경험"]}}
+    assert get_me(client, login, uid) == got  # 저장됐다
+
+
+def test_patch_clears_optional_fields(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT, topik=3)
+    agree(conn, uid, "opt_info")
+    login(uid)
+    fields = ("gpa", "credits", "langs", "topik", "income", "scholarships", "purposes")
+    got = patch_me(client, {"gpa": None, "credits": None, "langs": {}, "topik": None, "income": None, "scholarships": [], "purposes": []})
+    assert [got["student"][f] for f in fields] == [None, None, {}, None, None, [], []]
+    assert get_me(client, login, uid) == got
+
+
+def test_patch_notify_deadline(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    login(uid)
+    assert patch_me(client, {"notify_deadline": False})["notify_deadline"] is False
+    assert get_me(client, login, uid)["notify_deadline"] is False
+    assert patch_me(client, {"notify_deadline": True})["notify_deadline"] is True
+
+
+def test_patch_semesters_changes_grade(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)  # 6학기 4학년
+    login(uid)
+    got = patch_me(client, {"semesters_done": 3})["student"]
+    assert (got["semesters_done"], got["grade"]) == (3, 2)
+
+
+def test_patch_grad_plan(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT | {"academic_status": "재학", "grad_plan_year": None, "grad_plan_term": None})
+    login(uid)
+    got = patch_me(client, {"academic_status": "졸업예정", "grad_plan": {"year": 2028, "term": 2}})
+    assert got["student"]["grad_plan"] == {"year": 2028, "term": 2}
+    assert get_me(client, login, uid) == got
+    # 졸업예정이 아니면 grad_plan을 비운다(4-6절)
+    assert patch_me(client, {"academic_status": "휴학"})["student"]["grad_plan"] is None
+    assert get_me(client, login, uid)["student"]["grad_plan"] is None
+
+
+def test_patch_alumni(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **ALUMNI)
+    agree(conn, uid, "opt_career")
+    agree(conn, uid, "alumni_share")
+    login(uid)
+    career = CAREER | {"status": "창업 또는 프리랜서", "years": "1~3년 차", "prev": None}
+    got = patch_me(client, {"grad_year": 2020, "grad_term": 8, "career": career})["alumni"]
+    assert got == {"adm_year": 2015, "grad_year": 2020, "grad_term": 8, "career": career}
+    assert get_me(client, login, uid)["alumni"] == got
+
+
+def test_patch_403_saves_nothing(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)  # opt_info 동의 없음
+    login(uid)
+    r = client.patch("/api/me", json={"name": "새이름", "gpa": 4.0})
+    assert (r.status_code, r.json()) == (403, {"detail": {"code": "consent_required", "consent": "opt_info"}})
+    assert get_me(client, login, uid)["name"] == "홍길동"  # 403은 확정되므로 쓰기 전에 검사한다
+
+
+def test_patch_alumni_department_not_allowed(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **ALUMNI)
+    login(uid)
+    r = client.patch("/api/me", json={"department": "경영학부"})
+    assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_allowed", "field": "department"}})
+
+
+# 본문이 dict가 아니면 validate_patch까지 가지 않는다(5·null은 500, "abc"는 글자마다 not_allowed가 된다, S13)
+@pytest.mark.parametrize("body", [{"gpa": 4.6}, {"name": None}, {"notify_deadline": None}, 5, None, "abc", []])
+def test_patch_422(conn, client, login, fake_clock, body):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    agree(conn, uid, "opt_info")
+    login(uid)
+    r = client.patch("/api/me", content=json.dumps(body), headers={"content-type": "application/json"})
+    assert r.status_code == 422
+
+
+def test_patch_response_model_in_openapi():
+    schema = app.openapi()["paths"]["/api/me"]["patch"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+def test_patch_is_intl_drops_interests(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT | {"interests": ["intl", "job"]})
+    login(uid)
+    assert patch_me(client, {"is_intl": True})["student"]["interests"] == ["job"]  # 유학생에게 없는 intl이 빠진다(4-6절)
+    assert get_me(client, login, uid)["student"]["interests"] == ["job"]
+
+
+def test_patch_empty_body_changes_nothing(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    before = get_me(client, login, uid)
+    assert patch_me(client, {}) == before
+
+
+def test_patch_locks_user_before_reading_consents(conn, client, login, fake_clock):
+    # 동의 거두기(S16)와 겹쳐도 거둔 동의를 보고 검사하게 users 줄을 먼저 잠근다(4-5절 '바로 지운다')
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    patch_me(client, {"notify_deadline": False})
+    lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
+    assert "FROM users" in sqls[lock]
+    assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)

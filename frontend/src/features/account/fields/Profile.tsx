@@ -94,7 +94,7 @@ export function IntlField({ value, onChange }: { value: boolean; onChange: (v: b
 export const interestKeys = (intl: boolean): string[] =>
   CATEGORIES.filter((c) => c.key !== (intl ? 'intl' : 'kor')).map((c) => c.key)
 
-const catName = (key: string) => CATEGORIES.find((c) => c.key === key)?.name ?? key
+export const catName = (key: string) => CATEGORIES.find((c) => c.key === key)?.name ?? key
 
 export function InterestsField({
   intl,
