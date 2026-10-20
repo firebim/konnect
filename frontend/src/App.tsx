@@ -212,7 +212,7 @@ export const routes: RouteObject[] = [
         index: true,
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
-        Component: Home,
+        element: <Home onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginSteps },
@@ -221,7 +221,7 @@ export const routes: RouteObject[] = [
         path: 'programs/:id',
         loader: guard(detailLoader),
         shouldRevalidate: shouldReload,
-        Component: Detail,
+        element: <Detail onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       {
