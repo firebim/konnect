@@ -89,6 +89,14 @@ class _Strict(BaseModel):
     # (바깥의 모르는 칸은 validate_patch가 먼저 403 not_allowed로 막는다).
     model_config = ConfigDict(strict=True, extra="forbid")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _known_keys(cls, data):
+        """모르는 칸이 있으면 오류 하나로 멈춘다. extra="forbid"만 두면 모르는 키마다 422 오류가 생긴다(S14 보안 리뷰)."""
+        if isinstance(data, dict) and not data.keys() <= cls.model_fields.keys():
+            raise ValueError("모르는 칸이 있다")
+        return data
+
 
 class GradPlan(_Strict):
     year: Annotated[int, _check(lambda y: 0 <= y - clock.now().year <= 3, "올해부터 3년 뒤까지다")]

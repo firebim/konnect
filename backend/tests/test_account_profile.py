@@ -291,3 +291,15 @@ def test_many_langs_is_one_error():
 
 def test_long_jobs_is_one_error():
     assert len(invalid(alumni_me(), {"career": WORKING | {"jobs": ["x"] * 1000}})) == 1
+
+
+MANY = {f"k{i}": 1 for i in range(1000)}
+
+
+@pytest.mark.parametrize(("me", "sent"), [
+    (student_me(), {"grad_plan": {"year": 2027, "term": 2, **MANY}}),
+    (alumni_me(), {"career": WORKING | MANY}),
+    (alumni_me(), {"career": WORKING | {"prev": NO_PART | MANY}}),
+])
+def test_many_unknown_keys_inside_is_one_error(me, sent):
+    assert len(invalid(me, sent)) == 1
