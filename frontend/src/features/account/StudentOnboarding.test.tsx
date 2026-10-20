@@ -185,7 +185,12 @@ test.each([
   ['터뜨리고', false, 1],
   ['움직임 줄이기면 터뜨리지 않는다', true, 0],
 ])('환영 인사 창이 열리면 폭죽을 %s', async (_, reduced, fired) => {
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' }))
+  // 화면 틀(Frame)이 창 폭을 지켜보므로 addEventListener도 둔다.
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: reduced && q === '(prefers-reduced-motion: reduce)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
   // jsdom에는 그리기 판이 없어 아무것도 하지 않는 판을 준다.
   const getContext = vi
     .spyOn(HTMLCanvasElement.prototype, 'getContext')
