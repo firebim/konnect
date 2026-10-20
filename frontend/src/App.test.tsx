@@ -525,3 +525,14 @@ test('졸업생이 /me를 열면 건수를 받지 않는다', async () => {
   expect(await heading('마이페이지')).toBeTruthy()
   expect(calls).not.toContain('/programs/gain')
 })
+
+test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', async () => {
+  const answers = { '/me': { body: student } as Answer, '/programs': { body: notices } as Answer }
+  serve(answers)
+  const router = open('/')
+  await home()
+  answers['/me'] = NOT_LOGGED_IN
+  await act(() => router.navigate('/me'))
+  expect(await start()).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
+})

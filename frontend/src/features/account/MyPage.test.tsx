@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -77,6 +77,8 @@ test.each<[keyof Student | 'name' | 'department', Me, string]>([
   ['gpa', withStudent({ gpa: 3.5 }), '3.50 / 4.5'],
   ['credits', student, '18학점'],
   ['langs', student, 'TOEIC 850 · OPIc IM2'],
+  // 서버(JSONB)는 키 순서를 바꿔 주므로 칸의 순서대로 보인다.
+  ['langs', withStudent({ langs: { OPIc: 'IM2', TOEIC: '850' } }), 'TOEIC 850 · OPIc IM2'],
   ['langs', withStudent({ langs: {} }), ''],
   ['topik', withStudent({ topik: 3 }), '3급'],
   ['topik', withStudent({ topik: 0 }), ''],
@@ -106,9 +108,14 @@ test('유학생 머리', () => {
   expect(screen.getByText('경영정보학부 · 4학년 · 유학생')).toBeTruthy()
 })
 
+test('학과가 없으면 머리에 학과 미입력이다(INT-019, 시안)', () => {
+  setup({ ...student, department: null })
+  expect(screen.getByText('학과 미입력 · 4학년')).toBeTruthy()
+})
+
 test('내 정보 묶음 넷과 줄. 학적은 필수 별이고, 내국인은 어학 성적, 유학생은 TOPIK 줄이다', () => {
   setup()
-  const groups = ['학적', '성적', '장학', '관심'].map((h) => screen.getByRole('heading', { name: h }).parentElement!)
+  const groups = ['학적', '성적', '장학', '관심'].map((h) => screen.getByRole('heading', { name: h, level: 2 }).parentElement!)
   const rows = (g: HTMLElement) => within(g).getAllByRole('button').map((b) => b.firstElementChild!.textContent)
   expect(groups.map(rows)).toEqual([
     ['이름*', '신분*', '학과*', '학사 상태*', '이수 학기*', '입학년도*'],
@@ -161,9 +168,8 @@ test('동의하지 않았으면 성적 줄을 누를 때 동의 본문 창이 �
 test('마감 알림 스위치는 먼저 바뀌고 저장한 뒤 토스트와 onReload다', async () => {
   let release!: () => void
   const { user, onReload, patches } = setup(student, GAIN, {}, new Promise((r) => (release = r)))
-  const sw = screen.getByRole('switch', { name: '마감 알림' })
+  const sw = screen.getByRole('switch', { name: '마감 알림', description: '담은 프로그램의 마감 7일 전과 1일 전' })
   expect(sw.getAttribute('aria-checked')).toBe('true')
-  expect(screen.getByText('담은 프로그램의 마감 7일 전과 1일 전')).toBeTruthy()
   await user.click(sw)
   expect(sw.getAttribute('aria-checked')).toBe('false')
   expect(onReload).not.toHaveBeenCalled()
@@ -205,4 +211,19 @@ test('맨 아래 네 줄이 이 순서이고, 개인정보 처리방침은 처�
   expect(names).toEqual(['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기'])
   await user.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
   expect(screen.getByRole('dialog', { name: TERMS.privacy.title })).toBeTruthy()
+})
+
+test('마감 알림 스위치는 다시 받은 내 정보의 값을 따른다', async () => {
+  serve({ 'PATCH /me': { body: student } })
+  const onReload = vi.fn()
+  const { rerender } = render(<DeadlineAlertGroup me={student} onReload={onReload} />)
+  const sw = screen.getByRole('switch', { name: '마감 알림' })
+  rerender(<DeadlineAlertGroup me={{ ...student, notify_deadline: false }} onReload={onReload} />)
+  expect(sw.getAttribute('aria-checked')).toBe('false')
+  // 저장한 뒤 다시 받기가 끝나면 다시 받은 값이다.
+  await userEvent.click(sw)
+  await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
+  rerender(<DeadlineAlertGroup me={{ ...student, notify_deadline: true }} onReload={onReload} />)
+  await act(async () => {})
+  expect(sw.getAttribute('aria-checked')).toBe('true')
 })

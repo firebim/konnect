@@ -9,7 +9,7 @@
 .av-def{display:grid;place-items:center;flex:none;border-radius:50%;background:var(--tone-sem-bg);color:var(--tone-sem-fg);font-weight:800}
 .av-def svg{width:58%;height:58%}
 .set-group{margin-inline:-20px;padding:20px 20px 0}
-.set-group h3{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.set-group h2{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 .set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px 15px 34px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}
 .set-group .set-row:last-child{border-bottom:0}
 button.set-row:hover{background:var(--fill)}

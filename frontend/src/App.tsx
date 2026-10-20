@@ -154,10 +154,12 @@ function CalendarScreen() {
 }
 
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받는다(졸업생은 403).
-// 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 GET /api/me를 한 번 더 받는다.
+// 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면
+// 로그인으로 바꿔 쓴다(shell 4-2절).
 async function myData({ request }: LoaderFunctionArgs): Promise<Gain | null> {
   const me = await fetchMe(request)
-  return me?.role === 'student' ? loadGain() : null
+  if (!me) throw replace('/login')
+  return me.role === 'student' ? loadGain() : null
 }
 
 // 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이다. 바로가기 칸·경험 나누기 입구·기록은
@@ -167,7 +169,8 @@ function MyPage() {
   const gain = useLoaderData<typeof myData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
-  if (!gain) return blank('마이페이지')
+  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다.
+  if (!gain || me.role !== 'student') return blank('마이페이지')
   return (
     <main className="mypage">
       <ProfileHead me={me} />
