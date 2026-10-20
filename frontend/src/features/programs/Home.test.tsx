@@ -4,8 +4,10 @@ import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
+import { Toaster } from '../../components/Toast.tsx'
 import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './Home.tsx'
 import type { Filter } from './list.ts'
+import { clearRecentSearches } from './recent.ts'
 
 // 홈 목록·더보기·빈 화면(front.md F11 ①, programs 3-4절). 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
@@ -16,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  clearRecentSearches()
 })
 
 // 식별자 1부터 n개. 마감이 하루씩 늦어 마감순이면 식별자 순서다.
@@ -67,7 +70,7 @@ function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/' } 
       {
         id: 'root',
         path: '/',
-        loader: () => ({ student: { is_intl: intl } }),
+        loader: () => ({ id: 7, student: { is_intl: intl } }),
         children: [
           // shell 4-4절 규칙 3처럼 경로가 같으면(물음 칸 tab만 바뀌면) 다시 받지 않는다.
           { index: true, loader: homeLoader, shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname, element: <Home /> },
@@ -374,4 +377,139 @@ test('상세에 다녀오면 검색어를 지킨다(DEC-564)', async () => {
   await screen.findByRole('tablist')
   expect(search().value).toBe('프로그램 2')
   expect(titles()).toEqual(['프로그램 2'])
+})
+
+// 최근 검색어 창과 저장(front.md F23 ②, programs 3-2절). 사람 번호는 7이다.
+const KEY = 'konnect:recent:7'
+const recentBox = () => screen.queryByRole('region', { name: '최근 검색어' })
+const words = () => within(recentBox()!).queryAllByRole('listitem').map((li) => li.textContent)
+const stored = () => JSON.parse(localStorage.getItem(KEY)!)
+const button = (name: string) => screen.getByRole('button', { name })
+
+test('검색칸에 초점이 오고 검색어가 비었을 때 열리고, 치면 닫히며 어떻게 지워도 다시 열린다', async () => {
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  expect(recentBox()).toBeNull()
+  await userEvent.click(search())
+  expect(recentBox()!.textContent).toContain('최근 검색어 내역이 없습니다.')
+  await userEvent.type(search(), '프')
+  expect(recentBox()).toBeNull()
+  // Esc는 브라우저가 검색칸을 비우고 input 이벤트만 낸다(×를 거치지 않는다).
+  fireEvent.change(search(), { target: { value: '' } })
+  expect(recentBox()).not.toBeNull()
+
+  // '닫기'는 창만 닫고, 사라진 버튼 대신 검색칸에 초점을 둔다. 검색칸을 다시 누르면 열린다.
+  await userEvent.click(button('닫기'))
+  expect(recentBox()).toBeNull()
+  expect(document.activeElement).toBe(search())
+  await userEvent.click(search())
+  expect(recentBox()).not.toBeNull()
+
+  // 닫은 뒤 치고 ×로 지워도 열린다.
+  await userEvent.click(button('닫기'))
+  await userEvent.type(search(), '프')
+  await userEvent.click(clear()!)
+  expect(recentBox()).not.toBeNull()
+})
+
+test('Enter(한글 조합 중의 Enter는 빼고)를 누르면 저장하고 키보드를 내리며, 검색어를 누르면 그 검색어로 검색하고 저장한 뒤 창을 닫는다', async () => {
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  await userEvent.type(search(), ' 프로그램 2 ')
+  fireEvent.keyDown(search(), { key: 'Enter', isComposing: true })
+  // Safari는 조합을 확정하는 Enter를 조합이 끝난 뒤 keyCode 229로 보낸다.
+  fireEvent.keyDown(search(), { key: 'Enter', keyCode: 229 })
+  // 홈이 뜨기만 해서는 기기에 적지 않는다.
+  expect(localStorage.getItem(KEY)).toBeNull()
+  await userEvent.keyboard('{Enter}')
+  expect(stored().items).toEqual(['프로그램 2'])
+  expect(document.activeElement).not.toBe(search())
+  await userEvent.clear(search())
+  await userEvent.type(search(), '프로그램 3{Enter}')
+  await userEvent.clear(search())
+  expect(words()).toEqual(['프로그램 3', '프로그램 2'])
+
+  await userEvent.click(within(recentBox()!).getByRole('button', { name: '프로그램 2' }))
+  expect(search().value).toBe('프로그램 2')
+  expect(titles()).toEqual(['프로그램 2'])
+  expect(recentBox()).toBeNull()
+  expect(stored().items).toEqual(['프로그램 2', '프로그램 3'])
+  expect(document.activeElement).toBe(search())
+})
+
+test('검색어가 있는 동안 카드를 열면(가운데 클릭도) 저장한다', async () => {
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  await userEvent.type(search(), '프로그램')
+  fireEvent(card(1), new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+  expect(stored().items).toEqual(['프로그램'])
+  await userEvent.clear(search())
+  await userEvent.type(search(), '프로그램 3')
+  await userEvent.click(card(3))
+  await screen.findByText('상세 화면')
+  expect(stored().items).toEqual(['프로그램 3', '프로그램'])
+})
+
+test("줄을 지우면 토스트와 '되돌리기'이고, 되돌리면 같은 자리에 되살린다", async () => {
+  localStorage.setItem(KEY, JSON.stringify({ auto: true, items: ['가', '나', '다'] }))
+  openHome(FIVE)
+  render(<Toaster />)
+  await screen.findByRole('tablist')
+  await userEvent.click(search())
+  expect(words()).toEqual(['가', '나', '다'])
+  await userEvent.click(button('나 삭제'))
+  expect(words()).toEqual(['가', '다'])
+  expect(stored().items).toEqual(['가', '다'])
+  // 누른 ×가 없어지므로 초점을 검색칸에 둔다.
+  expect(document.activeElement).toBe(search())
+  expect(screen.getByText(/^검색어를 지웠어요/)).toBeTruthy()
+  await userEvent.click(button('되돌리기'))
+  expect(words()).toEqual(['가', '나', '다'])
+  expect(stored().items).toEqual(['가', '나', '다'])
+})
+
+test("줄을 지우고 다른 화면으로 가도 '되돌리기'로 되살린다", async () => {
+  localStorage.setItem(KEY, JSON.stringify({ auto: true, items: ['가', '나'] }))
+  const router = openHome(FIVE)
+  render(<Toaster />)
+  await screen.findByRole('tablist')
+  await userEvent.click(search())
+  await userEvent.click(button('가 삭제'))
+  await userEvent.click(card(1))
+  await screen.findByText('상세 화면')
+  await userEvent.click(button('되돌리기'))
+  expect(stored().items).toEqual(['가', '나'])
+  await act(() => router.navigate(-1))
+  await screen.findByRole('tablist')
+  await userEvent.click(search())
+  expect(words()).toEqual(['가', '나'])
+})
+
+test('자동저장을 끄면 토스트와 꺼짐 안내이고 저장하지 않으며, 켜면 다시 저장한다', async () => {
+  openHome(FIVE)
+  render(<Toaster />)
+  await screen.findByRole('tablist')
+  await userEvent.click(search())
+  await userEvent.click(button('자동저장 끄기'))
+  expect(screen.getByText('검색어 자동저장을 껐어요')).toBeTruthy()
+  expect(recentBox()!.textContent).toContain('검색어 자동저장 기능이 꺼져 있습니다.')
+  expect(stored()).toEqual({ auto: false, items: [] })
+  await userEvent.type(search(), '프로그램{Enter}')
+  expect(stored().items).toEqual([])
+
+  await userEvent.clear(search())
+  await userEvent.click(button('자동저장 켜기'))
+  expect(screen.getByText('검색어 자동저장을 켰어요')).toBeTruthy()
+  expect(recentBox()!.textContent).toContain('최근 검색어 내역이 없습니다.')
+  await userEvent.type(search(), '프로그램{Enter}')
+  expect(stored()).toEqual({ auto: true, items: ['프로그램'] })
+})
+
+test('localStorage가 막혀도 화면은 돌고, 지금 화면에서는 저장한 검색어가 보인다', async () => {
+  vi.stubGlobal('localStorage', undefined)
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  await userEvent.type(search(), '프로그램{Enter}')
+  await userEvent.clear(search())
+  expect(words()).toEqual(['프로그램'])
 })
