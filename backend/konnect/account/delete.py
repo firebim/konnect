@@ -21,7 +21,7 @@ from konnect.core.tables.account import (
 from konnect.programs import query as programs
 
 # 각 모듈의 forget_user(account 8절). users 줄을 지우기 전에 차례로 부른다. 인자가 모듈마다 달라 같은 모양으로 감싼다.
-# community·notify는 자기 작업이 여기에 더한다.
+# notify는 자기 작업이 여기에 더한다. community는 이어 두었고 남은 것은 community/forget.py에 더한다(S53).
 FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
     community.forget_user,
