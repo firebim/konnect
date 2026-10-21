@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
 from konnect.community import groups
+from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.community import reports, review_helpful, reviews
@@ -64,6 +65,16 @@ def delete(conn, user_id, review_id):
         conn.execute(update(reviews).where(reviews.c.id == r.id).values(deleted_at=clock.now()))
     else:
         conn.execute(reviews.delete().where(reviews.c.id == r.id))
+
+
+def report(conn, user_id, review_id):
+    """리뷰를 신고한다(6-7절). 메일로 알릴 신고 번호 또는 None이다(`reports.add`).
+    내 리뷰는 아무것도 하지 않는다(화면에 메뉴가 없다, 2026-10-21 개발자 정함). 보이지 않는 프로그램은 `view`와 같은 404다."""
+    r = _get(conn, user_id, review_id)
+    if r.user_id == user_id:
+        return None
+    _program(conn, user_id, r.program_id)
+    return add_report(conn, user_id, "review", review_id)
 
 
 def view(conn, viewer, review_id):

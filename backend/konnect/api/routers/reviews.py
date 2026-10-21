@@ -2,13 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, BackgroundTasks, Path
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
 from konnect.api.routers.community import Person, Program
-from konnect.community import reviews
+from konnect.community import reports, reviews
 
 router = APIRouter()
 
@@ -83,3 +83,9 @@ def edit(review_id: ReviewId, body: Edit, user_id: LoggedIn, conn: Conn) -> Revi
 @router.delete("/reviews/{review_id}", status_code=204)
 def delete(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> None:
     reviews.delete(conn, user_id, review_id)
+
+
+@router.post("/reviews/{review_id}/report", status_code=204)
+def report(review_id: ReviewId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
+    if (report_id := reviews.report(conn, user_id, review_id)) is not None:
+        background.add_task(reports.alert, "review", review_id, report_id)  # 확정한 뒤 응답 뒤에 보낸다
