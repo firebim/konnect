@@ -85,6 +85,11 @@ def test_logout_without_session_removes_endpoint(conn, client, two):
     assert endpoints(conn, two[0]) == []
 
 
+def test_logout_with_nul_endpoint(conn, client, two):
+    # DB는 NUL 글자를 받지 않는다. 500이면 로그아웃이 되돌려져 세션이 남는다(S55 보안 리뷰)
+    assert logout(client, conn, two[0], FCM + chr(0)).status_code == 204
+
+
 def test_logout_with_long_endpoint(conn, client, two):
     # 422면 세션이 남으므로 지우기만 건너뛴다(S17 리뷰, 10/21 사용자 정함)
     assert logout(client, conn, two[0], "https://fcm.googleapis.com/".ljust(5000, "a")).status_code == 204

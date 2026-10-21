@@ -12,6 +12,8 @@ import pywebpush
 import requests
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid01, b64urlencode
+from requests.adapters import HTTPAdapter
+from requests.structures import CaseInsensitiveDict
 from sqlalchemy import func, select
 from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
@@ -268,6 +270,21 @@ def test_save_keeps_five_per_person(conn, two):
     assert endpoints(conn, you) == [APPLE]
 
 
+def test_save_moved_or_saved_again_is_newest(conn, two):
+    # 다른 계정에서 옮겨 오거나 다시 저장한 구독은 방금 저장한 것이라 5개 제한에 먼저 걸리지 않는다(S55 리뷰)
+    me, you = two
+    push.save(conn, you, APPLE, **KEYS)
+    saved = [f"{FCM}-{n}" for n in range(5)]
+    for endpoint in saved:
+        push.save(conn, me, endpoint, **KEYS)
+    push.save(conn, me, APPLE, **KEYS)
+    assert endpoints(conn, me) == saved[1:] + [APPLE]
+    assert endpoints(conn, you) == []
+    push.save(conn, me, saved[1], **KEYS)  # 앱을 열 때 syncPush가 다시 저장한다(3-9절)
+    push.save(conn, me, f"{FCM}-new", **KEYS)
+    assert endpoints(conn, me) == saved[3:] + [APPLE, saved[1], f"{FCM}-new"]
+
+
 def test_remove_endpoint(conn, two):
     me, _ = two
     push.save(conn, me, FCM, **KEYS)
@@ -313,8 +330,10 @@ def test_send(conn, two, sent):
         )
 
 
-def test_send_with_real_pywebpush(conn, two, monkeypatch):
-    # 진짜 webpush가 암호화·서명하고 바깥 요청(requests.post)만 가짜다. 넘기는 인자가 라이브러리와 맞는지 본다.
+@pytest.fixture
+def wire(conn, two, monkeypatch):
+    """진짜 webpush·requests가 암호화·서명하고 맨 아래 연결(HTTPAdapter.send)만 가짜다(바깥에 요청하지 않는다).
+    two[0]의 FCM 구독 하나를 저장한다. 나간 요청을 남기고 status·headers로 답한다."""
     vapid, browser = Vapid01(), Vapid01()
     vapid.generate_keys()
     browser.generate_keys()
@@ -323,13 +342,33 @@ def test_send_with_real_pywebpush(conn, two, monkeypatch):
     monkeypatch.setenv("VAPID_SUBJECT", "mailto:team@example.com")
     p256dh = b64urlencode(browser.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
     push.save(conn, two[0], FCM, p256dh=p256dh, auth=b64urlencode(os.urandom(16)))
-    posts = []
-    monkeypatch.setattr(requests, "post", lambda url, **kw: posts.append((url, kw)) or SimpleNamespace(status_code=201, text="", headers={}))
+    w = SimpleNamespace(sent=[], status=201, headers={})
+
+    def fake(adapter, request, **kw):
+        w.sent.append((request, kw))
+        r = requests.Response()
+        r.status_code, r.headers, r.request, r.url, r._content = w.status, CaseInsensitiveDict(w.headers), request, request.url, b""
+        return r
+
+    monkeypatch.setattr(HTTPAdapter, "send", fake)
+    return w
+
+
+def test_send_with_real_pywebpush(conn, two, wire):
+    # 넘기는 인자가 라이브러리와 맞는지 본다
     push.send(conn, two[0], **NOTE)
-    [(url, kw)] = posts
-    assert (url, kw["timeout"], kw["headers"]["ttl"], kw["headers"]["content-encoding"]) == (FCM, 5, "86400", "aes128gcm")
-    assert kw["headers"]["Authorization"].startswith("vapid t=")
-    assert "김하늘".encode() not in kw["data"]  # 암호화돼 나간다(5-2절)
+    [(req, kw)] = wire.sent
+    assert (req.url, kw["timeout"], req.headers["ttl"], req.headers["content-encoding"]) == (FCM, 5, "86400", "aes128gcm")
+    assert req.headers["Authorization"].startswith("vapid t=")
+    assert "김하늘".encode() not in req.body  # 암호화돼 나간다(5-2절)
+
+
+def test_send_does_not_follow_redirects(conn, two, wire, caplog):
+    # 주소 검사(5-1절)는 첫 주소만 보므로 알림 서버가 다른 곳으로 넘겨도 따라가지 않고 실패로 남긴다(S55 보안 리뷰)
+    wire.status, wire.headers = 302, {"Location": "http://127.0.0.1/"}
+    push.send(conn, two[0], **NOTE)
+    assert [req.url for req, _ in wire.sent] == [FCM]
+    assert f"사람 {two[0]} 상태 TooManyRedirects" in caplog.text
 
 
 def test_send_failures(conn, two, sent, caplog):
