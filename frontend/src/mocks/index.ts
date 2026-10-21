@@ -127,7 +127,7 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'GET /programs/{id}/reviews':
       return empty ? reviewsEmpty : reviews
     case 'GET /programs/{id}/seniors':
-      return seniors
+      return empty ? { ...seniors, items: [] } : seniors
     case 'GET /reviews/{id}':
       return { ...(state.mock.includes('hidden') ? reviewMineHidden : review), id }
     case 'GET /me/reviews':

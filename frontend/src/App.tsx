@@ -31,6 +31,7 @@ import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
+import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
 import { loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
@@ -369,9 +370,18 @@ export const routes: RouteObject[] = [
         Component: DetailScreen,
         ErrorBoundary: ProgramsError,
       },
-      // 상세의 리뷰 한 줄·참여 경험이 가는 곳. 화면을 만드는 작업(F48, F51)이 바꾼다.
+      // 상세의 리뷰 한 줄·참여 경험이 가는 곳. 화면을 만드는 작업(F48)이 바꾼다.
       { path: 'programs/:id/reviews', element: blank('참여 리뷰') },
-      { path: 'programs/:id/seniors', element: blank('선배에게 질문하기') },
+      {
+        path: 'programs/:id/seniors',
+        handle: { title: { student: '선배에게 질문하기', alumni: '함께 경험한 사람' } },
+        loader: guard(seniorsLoader),
+        shouldRevalidate: shouldReload,
+        Component: SeniorsScreen,
+        ErrorBoundary: ScreenError,
+      },
+      // 선배 목록의 '리뷰 보기'가 가는 곳. 화면을 만드는 작업(F49)이 바꾼다.
+      { path: 'reviews/:id', element: blank('리뷰') },
       {
         path: 'calendar',
         loader: guard(loadPlans),

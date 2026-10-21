@@ -12,8 +12,8 @@ import { appPath } from './nav.ts'
 import wordmark from './konnect-wordmark.png'
 
 // 주소 표(App.tsx)의 handle. bare면 메뉴와 위쪽 줄 없이 그린다(처음 절차, 찾을 수 없는 화면). 메뉴가 아닌 화면은
-// title을 '<' 옆에 두고, '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
-type Handle = { bare?: boolean; title?: string; back?: string }
+// title을 '<' 옆에 두고(신분마다 다르면 신분별 표), '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
+type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string }
 
 // 메뉴 아이콘(시안 konnect_ui.html:2048-2056, base 7-9절). 지금 화면이면 안을 채운다.
 const HOME = () => <path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z" />
@@ -208,7 +208,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
                 <path d="M15 18l-6-6 6-6" />
               </svg>
             </button>
-            {handle.title && <h1>{handle.title}</h1>}
+            {handle.title && <h1>{typeof handle.title === 'string' ? handle.title : handle.title[me.role]}</h1>}
           </header>
         )}
         <div className={tab && !wide ? 'col enter with-tabs' : 'col enter'}>

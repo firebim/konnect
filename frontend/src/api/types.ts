@@ -166,6 +166,19 @@ export type ChatData = { rooms: ChatRow[]; received: ChatRow[]; sent: ChatRow[] 
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
 export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }
 
+// community 6-11절 GET /api/programs/{id}/seniors. 줄은 도움 받은 후배가 많은 순이다. resp의 칸은 없으면 null이고,
+// 졸업생이 보면 status·request_id가 null이다. request_id는 연결됨일 때 그 대화방이다.
+export type SeniorRow = {
+  person: Person
+  term: string | null
+  resp: { days: number | null; accept_rate: number | null } | null
+  helped: number
+  review: { id: number; score: number } | null
+  status: 'none' | 'pending' | 'declined' | 'connected' | 'blocked' | null
+  request_id: number | null
+}
+export type Seniors = { program: { id: number; title: string; category: string | null; dept: string }; items: SeniorRow[] }
+
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
 export type AlertItem = {

@@ -1,0 +1,30 @@
+/* 선배에게 질문하기·함께 경험한 사람(community 3-7절). 시안 konnect_ui.html:436-438(사진), 442-455(줄 가운데·작은 버튼·연결됨),
+   554(목록 아래 안내), 582-583(이름), 660-669(줄·리뷰 보기·상태 이름표), 855(빈 상태), 1179(줄 폭), 2861(안내)을 옮겼다.
+   줄의 좌우 -20px은 앱 틀의 좌우 여백 20px(.col)까지 선을 넓힌다. */
+.sn-lede{margin:0;color:var(--sub);font-size:15px}
+.sn-list{margin:0;padding:0;list-style:none}
+.sn-row{display:flex;align-items:center;gap:12px;margin-inline:-20px;padding:14px 20px;width:calc(100% + 40px);border-bottom:1px solid var(--line)}
+.sn-row:last-child{border-bottom:0}
+.sn-av{width:32px;height:32px;border:2px solid var(--surface)}
+.exp-s-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.exp-s-main b{font-size:15px;font-weight:700}
+.exp-s-main small{font-size:13px;color:var(--muted)}
+.exp-s-main .sn-resp{display:block;color:var(--accent);font-weight:600}
+.sn-name{display:inline-flex;align-items:center;gap:2px;align-self:flex-start}
+.sn-name .chev{width:16px;height:16px;color:var(--muted)}
+.sn-rv{display:inline-flex;align-items:center;gap:3px;align-self:flex-start;margin-top:4px;font-size:13px;font-weight:700;color:var(--accent);text-decoration:none}
+.sn-rv svg{width:13px;height:13px}
+.mini-btn{flex:none;font-size:14px;font-weight:700;color:var(--accent);background:var(--accent-weak);padding:8px 14px;border-radius:10px;white-space:nowrap;text-decoration:none}
+.mini-btn:hover{filter:brightness(.97)}
+.mini-btn.fill{background:var(--accent);color:var(--on-accent)}
+.mini-btn.line{background:none;box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+.sn-cta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.conn-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#E3F6EE;color:#0B7A53;font-size:12px;font-weight:700}
+.st-tag{flex:none;font-size:13px;font-weight:700;color:var(--muted);background:var(--fill);padding:6px 10px;border-radius:8px;white-space:nowrap}
+.st-tag.pending{color:var(--sub)}
+.st-tag.declined{color:var(--urgent);background:color-mix(in srgb, var(--urgent) 12%, transparent)}
+.st-tag.pending::before{content:"? "}
+.st-tag.declined::before{content:"✕ "}
+.rv-note{margin:0;padding:12px 0 4px;font-size:13px;line-height:1.5;color:var(--muted)}
+.sn-empty{padding:48px 0;color:var(--muted);font-size:15px;text-align:center}
+.sn-empty p{margin:0}
