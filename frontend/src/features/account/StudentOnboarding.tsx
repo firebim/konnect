@@ -34,8 +34,19 @@ const EMPTY = {
   scholarships: [] as string[],
 }
 
-// unknown은 지금 모르는 프로그램 수(/join의 처음 데이터)다. 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
-export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknown: number; onOnboarded: () => void }) {
+// unknown은 지금 모르는 프로그램 수(/join의 처음 데이터)다. home은 첫 탭 주소이고, 마치면 onOnboarded로 shell이 첫 탭으로
+// 옮긴다(account 8절).
+export function StudentOnboarding({
+  me,
+  unknown,
+  home,
+  onOnboarded,
+}: {
+  me: Me
+  unknown: number
+  home: string
+  onOnboarded: () => void
+}) {
   const terms = useSheet<TermsArgs>('terms')
   const [f, setF] = useState(EMPTY)
   const set = (patch: Partial<typeof EMPTY>) => setF((prev) => ({ ...prev, ...patch }))
@@ -90,6 +101,7 @@ export function StudentOnboarding({ me, unknown, onOnboarded }: { me: Me; unknow
         income: f.income,
         scholarships: f.scholarships,
       }}
+      home={home}
       onOnboarded={onOnboarded}
     >
       {(busy) => (

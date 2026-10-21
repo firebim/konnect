@@ -188,16 +188,36 @@ test.each([
   expect(router.state.location.pathname).toBe('/join')
 })
 
-test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 나누기)으로 간다', async () => {
-  const { answers, router, user } = open({
+test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 나누기)으로 바로 간다', async () => {
+  const { answers, calls, router, user } = open({
     'POST /me/onboarding': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
+  const moves = record(router)
   await screenReady()
   await fillRequired(user)
   answers['GET /me'] = { body: alumni }
   await user.click(start())
   await waitFor(() => expect(router.state.location.pathname).toBe('/share'))
   expect(screen.queryByRole('dialog')).toBeNull()
+  // 홈을 거치면 졸업생에게 403인 홈 목록을 받는다
+  expect(moves).toEqual(['REPLACE /share'])
+  expect(calls.map((c) => c.key)).not.toContain('GET /programs')
+})
+
+// 동의를 저장하는 동안 휴대폰 뒤로로 본문 창이 먼저 닫혀도, 저장되면 사라진 '동의하기' 대신 경력 제목에 초점을 둔다.
+test('동의 창이 먼저 닫혀도 동의가 저장되면 초점을 경력 제목으로 옮긴다', async () => {
+  const consents = { opt_career: false, alumni_share: false }
+  const { router, user } = open({ 'PUT /me/consents/opt_career': { body: { ...before, consents } } }, consents)
+  const release = hold('PUT /me/consents/opt_career')
+  await screenReady()
+  await user.click(screen.getByRole('button', { name: '동의하기' }))
+  const sheet = await screen.findByRole('dialog', { name: '졸업생 경력 정보 수집·이용 동의(선택)' })
+  await user.click(within(sheet).getByRole('button', { name: '동의' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  release()
+  expect(await screen.findByText('지금 무엇을 하고 있나요 (선택)')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: '경력' })))
 })
 
 // 처음부터는 재학생 온보딩과 같다(F33 ②). 재학생 시험이 갈래를 다 보고, 여기서는 졸업생에게도 있는지만 본다.
@@ -214,6 +234,19 @@ test("'<' → '처음부터'면 계정을 지우고 로그인 처음 상태로 �
   expect(await screen.findByRole('heading', { name: /^구글 이메일로\s시작해요$/ })).toBeTruthy()
   expect(calls.map((c) => c.key)).toContain('POST /me/restart')
   expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
+})
+
+test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 탭(경험 나누기)으로 바로 간다", async () => {
+  const { answers, calls, router, user } = open({
+    'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },
+  })
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { body: alumni }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await waitFor(() => expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /share']))
+  expect(calls.map((c) => c.key)).not.toContain('GET /programs')
 })
 
 // 그 요청의 응답을 release()를 부를 때까지 늦춘다. 처리하는 동안 휴대폰 뒤로로 창을 닫은 경우를 본다(base 7-5절).

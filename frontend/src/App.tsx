@@ -158,14 +158,15 @@ function Join() {
   if (!me) return blank('온보딩')
   // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
   // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
+  const home = firstTabPath(me.role)
   const onOnboarded = () => {
     welcomeNext = true
-    navigate(firstTabPath(me.role), { replace: true })
+    navigate(home, { replace: true })
   }
   return me.role === 'student' ? (
-    <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
+    <StudentOnboarding me={me} unknown={data.unknown} home={home} onOnboarded={onOnboarded} />
   ) : (
-    <AlumniOnboarding me={me} onOnboarded={onOnboarded} />
+    <AlumniOnboarding me={me} home={home} onOnboarded={onOnboarded} />
   )
 }
 

@@ -11,7 +11,8 @@ import { check } from './validate.ts'
 
 // 졸업생 온보딩(account 3-6절, 6-6절, 시안 konnect_ui.html:2579-2588). 칸은 빈 채로 열고, 졸업 달은 묻지 않는다(서버가
 // 2월로 둔다). 추천인 칸은 community 화면이 생기면 넣고, 그때까지 referrer_id는 null이다(front.md F34).
-export function AlumniOnboarding({ me, onOnboarded }: { me: Me; onOnboarded: () => void }) {
+// home은 첫 탭 주소이고, 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
+export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: string; onOnboarded: () => void }) {
   const terms = useSheet<TermsArgs>('terms')
   const [name, setName] = useState('')
   const [adm, setAdm] = useState<number | null>(null)
@@ -20,19 +21,20 @@ export function AlumniOnboarding({ me, onOnboarded }: { me: Me; onOnboarded: () 
   const [consents, setConsents] = useState(me.consents)
 
   // 동의하면 동의 창이 초점을 돌려줄 '동의하기'가 사라지므로, 창이 닫힌 뒤 경력 제목으로 옮긴다.
+  // 저장하는 동안 뒤로 창이 먼저 닫혔으면 저장된 때 옮긴다.
   const head = useRef<HTMLHeadingElement>(null)
-  const refocus = useRef(false)
+  const [refocus, setRefocus] = useState(false)
   useEffect(() => {
-    if (refocus.current && !terms.open) {
-      refocus.current = false
+    if (refocus && !terms.open) {
+      setRefocus(false)
       head.current?.focus()
     }
-  }, [terms.open])
+  }, [refocus, terms.open])
 
   // '동의'(본문 창)가 저장되면 그 자리에 칸을 펼친다. 실패하면 saveConsent가 토스트를 띄우고 본문 창을 그대로 둔다.
   async function agree(kind: Exclude<TermsKind, 'privacy'>) {
     await saveConsent(kind as ConsentKind, true)
-    refocus.current = true
+    setRefocus(true)
     setConsents((c) => ({ ...c, [kind]: true }))
   }
 
@@ -43,6 +45,7 @@ export function AlumniOnboarding({ me, onOnboarded }: { me: Me; onOnboarded: () 
       ready={!check.name(name) && adm !== null && grad !== null && careerOk(career)}
       // 경력은 opt_career에 동의했을 때만 칸이 있어, 동의하지 않았으면 빈 값(null)이다(6-6절).
       body={{ name: name.trim(), adm_year: adm, grad_year: grad, career: cleanCareer(career), referrer_id: null }}
+      home={home}
       onOnboarded={onOnboarded}
     >
       {(busy) => (

@@ -20,13 +20,14 @@ const BACK = (
   </svg>
 )
 
-// ready는 '시작하기'를 누를 수 있는지, body는 POST /api/me/onboarding에 보낼 값이다.
+// ready는 '시작하기'를 누를 수 있는지, body는 POST /api/me/onboarding에 보낼 값이다. home은 shell이 넘긴 첫 탭 주소다.
 // 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
 export function Onboarding({
   title,
   lede,
   ready,
   body,
+  home,
   onOnboarded,
   children,
 }: {
@@ -34,6 +35,7 @@ export function Onboarding({
   lede: string
   ready: boolean
   body: unknown
+  home: string
   onOnboarded: () => void
   children: (busy: boolean) => ReactNode
 }) {
@@ -48,9 +50,8 @@ export function Onboarding({
       await api('POST', '/me/onboarding', { body })
       onOnboarded()
     } catch (e) {
-      // 다른 창에서 이미 마쳤으면 환영 인사 없이 첫 탭이다(6-6절). 졸업생은 맨 위 주소가 경험 나누기로 보낸다(shell 4-2절 갈래 5).
-      // 옮기는 동안 잠가 둔다.
-      if (e instanceof ApiError && e.code === 'already_onboarded') return navigate('/', { replace: true })
+      // 다른 창에서 이미 마쳤으면 환영 인사 없이 첫 탭이다(6-6절). 옮기는 동안 잠가 둔다.
+      if (e instanceof ApiError && e.code === 'already_onboarded') return navigate(home, { replace: true })
       setBusy(false)
       // 동의하지 않은 칸과 범위 밖 값은 같은 토스트다(6-6절). 표에 없는 403(cross_site 등)은 저장하지 못한 것이다.
       if (e instanceof ApiError && (e.code === 'consent_required' || e.status === 422)) toast('입력한 값을 확인해 주세요')
@@ -90,7 +91,7 @@ export function Onboarding({
         toastApiError(e)
         throw e
       }
-      setLeaveTo('/')
+      setLeaveTo(home)
     }
   }
 
