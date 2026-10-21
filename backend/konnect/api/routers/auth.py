@@ -19,6 +19,7 @@ from konnect.account.signup import SIGNUP, signup_open_at, start_signup
 from konnect.api.deps import Conn, api_error
 from konnect.core import clock, db
 from konnect.core.tables.account import termination_records, users
+from konnect.notify import push
 
 log = logging.getLogger(__name__)
 ended = termination_records.c
@@ -50,7 +51,7 @@ class VerifyIn(CodeIn):
 
 class LogoutIn(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    push_endpoint: str | None = None  # 이 기기의 휴대폰 알림 구독 주소. 구독 지우기는 notify 작업이 붙인다(6-9절)
+    push_endpoint: str | None = None  # 이 기기의 휴대폰 알림 구독 주소(6-9절). 길이는 remove_endpoint가 본다
 
 
 class Sent(BaseModel):
@@ -138,6 +139,9 @@ def verify(body: VerifyIn, response: Response, conn: Conn) -> Member | New:
 def logout_route(request: Request, conn: Conn, body: LogoutIn | None = None) -> Response:
     """세션이 없어도 204(6-9절). 로그인 쿠키만 지우고 가입 중 쿠키는 둔다. 가입 중에 /join을 새로고침하면
     notify가 로그아웃을 부를 수 있어, 지우면 약관 동의를 되살리지 못한다.
-    본문이 없어도 받는다. 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰)."""
+    본문이 없어도 받는다. 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰).
+    구독 주소가 있으면 세션이 없어도 그 구독을 지운다. 로그인이 풀린 기기도 부른다(notify 3-9절, 8-2절)."""
     logout(conn, request)
+    if body and body.push_endpoint:
+        push.remove_endpoint(conn, body.push_endpoint)
     return logged_out()

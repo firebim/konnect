@@ -153,10 +153,8 @@ def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
     student = me["role"] == "student"
     try:
         (_StudentStart if student else _AlumniStart).model_validate(body)
-    except ValidationError as e:
-        # missing 오류의 input은 본문 전체라 빠진 칸 수만큼 응답에 실린다(S15 보안 리뷰)
-        errors = e.errors(include_url=False, include_input=False)
-        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in errors]) from None
+    except ValidationError as e:  # input은 앱 전체 422 처리기가 뺀다(S37)
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]) from None
     sent = dict(body)
     referrer = None if student else sent.pop("referrer_id", None)
     if student:
