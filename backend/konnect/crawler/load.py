@@ -71,6 +71,11 @@ def load(conn, boards, data_dir, posts):
 
 
 def _post(conn, log, boards, data_dir, names, post):
+    if "excluded" in post:  # 고정이 풀려 가공에서 빠졌다. 줄과 id는 이용자 기록이 가리켜 남기고 고정만 끈다(8-3절).
+        conn.execute(t.notices.update().where(
+            t.notices.c.board_key == post["key"], t.notices.c.post_no == post["no"]
+        ).values(is_pinned=False))
+        return
     folder = data_dir / "raw" / post["key"] / post["folder"]
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))  # process가 방금 읽은 파일이다
     if "mirror_of" in post:
@@ -79,6 +84,8 @@ def _post(conn, log, boards, data_dir, names, post):
     try:
         saved = json.loads((data_dir / "processed" / post["key"] / f"{post['folder']}.json").read_text(encoding="utf-8"))
     except FileNotFoundError:  # 가공 뒤에 받은 글
+        saved = None
+    if saved is None or "excluded" in saved:  # 가공 뒤에 받았거나 다시 고정된 글. 다음 가공이 가린 글을 쓴다.
         log["unprocessed"] += 1
         return
     extract, board = saved.get("extract") or {}, boards[post["key"]]

@@ -17,6 +17,8 @@ from konnect.crawler.engines import boardv2
 from konnect.crawler.files import _files_list
 from konnect.extract.notice_info import FILES_UNKNOWN, SHORT, WFILE
 
+EXCLUDED = {"before_start": "시작일 전", "test_period": "시험 기간"}  # 뺀 글 표시(8-3절)
+
 
 def process(boards, data_dir, start, test_data=False):
     """boards의 원본 글을 읽어 (게시판별 결과 목록, 읽은 글 목록)을 돌려준다.
@@ -38,7 +40,9 @@ def process(boards, data_dir, start, test_data=False):
     근거로 찾은 이름(meta.json)이고 가리기가 그 글에만 쓴다(processed/에는 쓰지 않는다). category는 분류 라벨·제목으로 규칙이 정한
     카테고리이고, 못 정하면 None이라 P6의 AI가 정한다(6-5절). info_location은 정보 위치('본문'·'이미지만'·'첨부만'·
     '링크만'·'원문 확인 필요', _info_location)다. cms 미러 글은 상세가 없어 {key, folder, no, mirror_of(본교 글번호)}만
-    넘긴다. 본교 글과 묶는 일은 적재가 한다(6-4절).
+    넘긴다. 본교 글과 묶는 일은 적재가 한다(6-4절). 뺀 글(시험 기간·시작일 전) 가운데 processed/에 옛 파일이 있는 글은 고정이
+    풀린 글이라 {key, folder, no, excluded('시험 기간'·'시작일 전')}만 넘긴다. 가리기는 옛 파일을 이것으로 바꿔 쓰고, 적재는
+    이미 넣은 공지의 고정만 끈다(8-3절).
     test_data면 시험 데이터 가공(작업 목록 P7)이라 test-raw/·test-lists/를 읽고 start는 None이다. 모든 글이 시험 글이라
     test_data 표시를 붙이고 시험 기간·시작일로 빼지 않는다.
     """
@@ -88,6 +92,8 @@ def _read_board(board, data_dir, start, result, pre):
                 result["unreadable"].append(f"{folder.name}({type(e).__name__})")
             continue
         result[kind] += 1
+        if kind in EXCLUDED and (data_dir / f"{pre}processed" / key / f"{folder.name}.json").exists():
+            posts.append({"key": key, "folder": folder.name, "no": meta["no"], "excluded": EXCLUDED[kind]})
         if post is None:
             continue
         posts.append(post)
@@ -114,7 +120,7 @@ def _read_board(board, data_dir, start, result, pre):
             if p["no"] in untitled:
                 p["title"] = titles.get(p["no"])
     for p in posts:  # 목록·RSS에서 찾은 제목까지 정해진 뒤에 정한다.
-        if "mirror_of" not in p:  # 미러 글은 제목·라벨이 없고 본교 글이 대표다(6-4절).
+        if not ("mirror_of" in p or "excluded" in p):  # 미러 글은 제목·라벨이 없고 본교 글이 대표다(6-4절).
             p["category"] = rule_category(board, p["label"], p["title"])
             p["info_location"] = _info_location(p, board["engine"])
             p.pop("inline_images", None)  # 정보 위치에만 쓰고 가공 결과(processed/)에는 남기지 않는다.

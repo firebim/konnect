@@ -2,11 +2,12 @@
 
 import calendar
 import logging
+import os
 from datetime import timedelta
 
 from sqlalchemy import exists, select
 
-from konnect.account import mail
+from konnect.account import mail, profile
 from konnect.account.email import email_hash
 from konnect.community import forget as community
 from konnect.core import clock
@@ -22,15 +23,17 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
+from konnect.notify import alerts as notify
 from konnect.programs import query as programs
 
 log = logging.getLogger(__name__)
 
 # 각 모듈의 forget_user(account 8절). users 줄을 지우기 전에 차례로 부른다. 인자가 모듈마다 달라 같은 모양으로 감싼다.
-# notify는 자기 작업이 여기에 더한다. community는 이어 두었고 남은 것은 community/forget.py에 더한다(S53).
+# community는 이어 두었고 남은 것은 community/forget.py에 더한다(S53).
 FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
     community.forget_user,
+    lambda conn, user_id, delete_reviews, hold_id: notify.forget_user(conn, user_id),
 ]
 
 TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
@@ -54,9 +57,9 @@ def delete_user(conn, user_id, reason, delete_reviews):
 
     첫 문장에서 users 줄을 잠근다. 잠그지 않으면 forget_user와 users 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이
     줄을 넣어 외래 키 오류로 되돌려진다(S22 리뷰). 연쇄 삭제가 없어 users 줄은 맨 끝에 지운다.
-    프로필 사진 파일은 S36이 더한다.
     """
-    email = conn.scalar(select(users.c.email).where(users.c.id == user_id).with_for_update())
+    row = conn.execute(select(users.c.email, users.c.photo_path).where(users.c.id == user_id).with_for_update()).first()
+    email, photo = row or (None, None)
     hold_id = None if reason == PURGE else _judge_termination(conn, user_id, email, reason)
     requested = request_destruction(conn, user_id)
     for forget in FORGET:
@@ -64,6 +67,13 @@ def delete_user(conn, user_id, reason, delete_reviews):
     # 그 사람의 제공 기록은 파기 요청 줄만 남는다(2단계). 그 줄의 사람 번호는 비운다(7절)
     conn.execute(alumni_provisions.delete().where(alumni_provisions.c.user_id == user_id))
     conn.execute(destruction_requests.update().where(destruction_requests.c.user_id == user_id).values(user_id=None))
+    # 사진 파일은 지금 사진만이 아니라 그 사람 번호의 파일을 모두 지운다. Windows에서 열려 있어 응답 뒤 지우지 못한 옛 사진이
+    # 남을 수 있다(S36 리뷰). users 줄을 잠근 뒤라 같은 사람의 올리기와 겹치지 않는다. 거래가 되돌려지면 줄만 남고 사진 GET은 404다.
+    # PHOTO_DIR 값이 있으면 사진이 없는 사람도 폴더를 보므로, 값이 틀리면 탈퇴·해지가 모두 멈춘다(앱은 켤 때 막는다).
+    # shortcut: 지금 사진이 없고 PHOTO_DIR도 비운 곳(운영 명령 설정 파일에 빠뜨림)에서는 남은 옛 사진을 지나친다. 사진이 있으면 멈춘다.
+    if photo or os.environ.get("PHOTO_DIR"):
+        for f in profile.photo_dir().glob(f"{user_id}.*"):
+            f.unlink(missing_ok=True)
     for table in (consents, sessions, account_warnings, termination_notices):
         conn.execute(table.delete().where(table.c.user_id == user_id))
     conn.execute(users.delete().where(users.c.id == user_id))

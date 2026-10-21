@@ -302,6 +302,7 @@ def _process(log, boards, data_dir, now, test_data):
     log["boards"] = results
     try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
         log.update(write_processed(data_dir, posts, test_data))
+        posts = [p for p in posts if "excluded" not in p]  # 뺀 글 표시는 쓰기만 하고 읽거나 보내지 않는다(8-3절)
         # 포스터 글자는 write_processed가 이 실행의 머리 칸 이름까지 이름 목록에 더한 뒤에 읽어 가린다(P8). 글자를 새로 넣은
         # 글만 그 글자와 함께 다시 가려 쓴다(포스터에서 찾은 이름이 제목에도 쓰인다). ponytail: 이름 목록을 모으려고 원본
         # 머리 칸을 두 번 더 읽는다. 느려지면 목록을 넘겨받게 고친다.

@@ -143,9 +143,37 @@ export type Person = {
 }
 export type PersonField = Person | { anon: true } | null
 
+// community 6-21절 GET /api/community/summary. 채팅 메뉴 점, 마이페이지 칸, 경험 나누기 입구의 값이다(3-18절).
+export type CommunitySummary = {
+  chat_dot: boolean
+  request_count: number // 채팅 요청 탭의 줄 수
+  new_request: boolean // 받은 대기 중 요청이 있음
+  waiting: number // 답을 기다리는 후배 수
+  my_reviews: number
+  activities: number // 참여한 활동 수(졸업생 칸)
+}
+
+// community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다.
+export type RankHistoryList = {
+  items: { season: string; role: 'student' | 'alumni'; rank: number; total: number; score: number }[]
+}
+
 // community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
 export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
 export type ReferrerSearch = { items: Referrer[]; left: number }
+
+// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는 재학생이 볼 때의 3-8절 버튼이고 졸업생이 보면 none이다.
+export type PersonProfile = {
+  person: Person
+  career_line: string | null
+  resp: { days: number | null; accept_rate: number | null } | null
+  stats: { reviews: number; helpful: number; satisfied: number; answers?: number; fast?: number; referred?: number }
+  score: number
+  activities: { id: number; title: string; category: string | null; dept: string }[]
+  recent_reviews: { id: number; program_title: string; score: number; body: string }[]
+  connected: boolean
+  button: { kind: 'chat'; request_id: number } | { kind: 'request' | 'request_locked' | 'pending' | 'declined' | 'blocked' | 'none' }
+}
 
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent)에만 있다.
@@ -161,6 +189,22 @@ export type ChatRow = {
 }
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
 export type ChatData = { rooms: ChatRow[]; received: ChatRow[]; sent: ChatRow[] }
+
+// community 6-15절 GET /api/chat/{id}. 숨긴 글은 text가 빈 값이다.
+export type ChatMessage = { id: number; mine: boolean; text: string; at: string; hidden: boolean }
+// after를 주면 messages에는 그 번호 뒤의 글만 오고 나머지 칸은 늘 온다. 익명으로 온 방이면 peer가 {anon: true}다.
+export type ChatRoomData = {
+  id: number
+  asker: boolean
+  status: 'pending' | 'accepted' | 'declined'
+  anon: boolean
+  peer: PersonField
+  program: ChatRow['program']
+  ended: ChatRow['ended']
+  thanked: boolean
+  can_thank: boolean
+  messages: ChatMessage[]
+}
 
 // community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.

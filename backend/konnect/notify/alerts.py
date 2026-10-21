@@ -1,5 +1,5 @@
 """알림함의 알림과 문구(notify 명세 3-2절, 4절, 9절). 지금은 재학생의 programs 셋(마감 알림·준비할 일·새 프로그램,
-server.md S57 ②)과 마감 표시 함수가 있다. 대화 셋과 읽음·30일·정렬로 목록을 합치는 것은 S57 ①이다."""
+server.md S57 ②)과 마감 표시 함수, 탈퇴 때 부르는 forget_user(S55)가 있다. 대화 셋과 읽음·30일·정렬로 목록을 합치는 것은 S57 ①이다."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -8,6 +8,7 @@ from sqlalchemy import and_, or_, select
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notices
+from konnect.core.tables.notify import alerts, chat_viewing, push_subs
 from konnect.programs import query
 
 WEEKDAYS = "월화수목금토일"  # date.weekday() 순서
@@ -69,7 +70,13 @@ def program_alerts(conn, user_id):
 
 def request_received(conn, to_user, request_id, name, anon, topic, text):
     """대화 요청을 저장한 뒤 받은 선배에게 '새 질문' 휴대폰 알림(8-1절, community S45가 부른다)."""
-    # shortcut: 휴대폰 알림(S55) 전이라 아무것도 하지 않는다, S56이 채운다
+    # shortcut: 아직 알림 줄도 휴대폰 알림도 만들지 않는다, S56이 채운다
+
+
+def forget_user(conn, user_id):
+    """탈퇴·해지 때 그 사람의 알림 줄, 구독, 보는 중 줄을 지운다(5-4절). account delete_user가 부른다."""
+    for table in (alerts, push_subs, chat_viewing):
+        conn.execute(table.delete().where(table.c.user_id == user_id))
 
 
 def _next_task(tasks, today):
