@@ -18,6 +18,7 @@ from konnect.core.tables import notices as t
 from konnect.crawler.fetch import StopCrawl
 from konnect.crawler.files import COUNTS, _files_list, _roster
 from konnect.crawler.mask import NAMES_FILE, ai_names, clean_names, text_ok
+from konnect.crawler.process import _in_test_period, _posted
 
 MAIN = "www-notice-"  # cms 미러 글의 본교 글이 있는 게시판들(6-4절)
 HIDDEN = "화면에서 뺌"
@@ -65,7 +66,7 @@ def load(conn, boards, data_dir, posts):
             if conn.invalidated:  # DB 연결이 끊겼다. 남은 글을 모두 '그 글의 파일을 보라'는 실패로 적지 않고 멈춘다.
                 raise
             _bad(log, data_dir, post, "failed", f"({type(e).__name__})")
-    _sweep(conn, names, log)
+    _sweep(conn, data_dir, names, log)
     return log
 
 
@@ -170,13 +171,17 @@ def _hide(conn, where):
     return int((row.category, row.title) != (HIDDEN, None))
 
 
-def _sweep(conn, names, log):
+def _sweep(conn, data_dir, names, log):
     """이미 넣은 공지 전부의 글자 칸을 지금의 이름 목록으로 다시 보고 걸린 것을 숨긴다. 이번 목록에 없거나(다른 게시판·읽지
     못한 원본) 이번에 실패한 글의 옛 줄도 이름 목록이 늘면 덜 가린 채 남기 때문이다(① 보안 리뷰, 10/21 사용자 정함). 글별
-    포스터·AI 이름은 그 글을 다시 가공할 때만 늘어 그때 _post가 본다."""
-    texts = {r.id: [r.title, r.dept, r.board_label] for r in conn.execute(
-        select(t.notices.c.id, t.notices.c.title, t.notices.c.dept, t.notices.c.board_label)
-    )}
+    포스터·AI 이름은 그 글을 다시 가공할 때만 늘어 그때 _post가 본다. 걸린 글은 leaked로 알린다(9절 '가리기가 놓친 글')."""
+    posts, texts = {}, {}
+    for r in conn.execute(select(
+        t.notices.c["id", "board_key", "post_no", "raw_path", "test_data", "title", "dept", "board_label"], t.boards.c.name,
+    ).join(t.boards, t.boards.c.key == t.notices.c.board_key)):
+        posts[r.id] = {"key": r.board_key, "no": r.post_no, "folder": r.raw_path.rsplit("/", 1)[-1], "test_data": r.test_data}
+        # 부서가 빈 글에 채운 게시판 이름은 가린 칸이 아니다. _post도 보지 않는다. 세 글자 이름이 그 속에서 맞으면 게시판 글이 다 숨는다.
+        texts[r.id] = [r.title, r.dept if r.dept != r.name else None, r.board_label]
     for r in conn.execute(select(t.notice_files.c.notice_id, t.notice_files.c.name).where(t.notice_files.c.name.is_not(None))):
         texts[r.notice_id].append(r.name)
     for r in conn.execute(select(t.notice_facts.c.notice_id, t.notice_facts.c.facts)):
@@ -184,6 +189,7 @@ def _sweep(conn, names, log):
     for nid, found in texts.items():
         if not text_ok("\n".join(x for x in found if x), names):
             log["hidden"] += _hide(conn, t.notices.c.id == nid)
+            _bad(log, data_dir, posts[nid], "leaked")
 
 
 def _fact_texts(facts):
@@ -306,8 +312,10 @@ def _mirror(conn, log, boards, data_dir, post, meta):
         .order_by(t.notices.c.id).limit(1)
     )
     if rep is None:  # 본교 글은 시험 기간 글이라 빠졌을 수 있어 그 글번호는 내지 않는다(DEC-021)
+        # 고정 미러는 가공이 날짜를 보지 않고 넘긴다. test-raw/가 없는 PC에서도 시험 기간 글이면 글번호를 내지 않는다.
+        test = _test_data(data_dir, post) or _in_test_period(_posted(None, meta))
         log["notes"].append(
-            f"{post['key']}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다" if _test_data(data_dir, post)
+            f"{post['key']}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다" if test
             else f"{post['key']} {post['no']}: 본교 글이 아직 없어 넣지 않았다(본교 글번호는 그 글 meta.json의 mirror_of)"
         )
         return

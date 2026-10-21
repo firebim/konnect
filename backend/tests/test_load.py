@@ -182,18 +182,23 @@ def test_posts_that_must_not_reach_the_db_are_left_out_or_hidden(data, conn):
 
 
 def test_names_found_later_hide_notices_outside_this_run(data, conn):
-    raw(data, KEY, "1001", SY.format(1001), sy_page(title="가짜 공지 1001"))
+    for no in ("1001", "1002"):
+        raw(data, KEY, no, SY.format(no), sy_page(title=f"가짜 공지 {no}"))
     assert step("process") == 0
     edit(data, "1001", facts=FACTS | {"summary": "김가명 조교 안내"}, extract=EXTRACT)
     assert step("load", now=LOAD) == 0
-    with (data / "state/names.txt").open("a", encoding="utf-8") as f:  # 다른 게시판 가공에서 찾은 이름
-        f.write("김가명\n")
+    # 다른 게시판 가공에서 찾은 이름. 세 글자 이름은 낱말 속에서도 맞아 게시판 이름('본교 교외채용')에 걸린다.
+    with (data / "state/names.txt").open("a", encoding="utf-8") as f:
+        f.write("김가명\n교외채\n")
 
-    assert step("load", CMS_KEY, now=LOAD) == 0  # 이번 목록에 없는 글도 지금 이름 목록으로 다시 본다
+    assert step("load", CMS_KEY, now=LOAD) == 1  # 이번 목록에 없는 글도 지금 이름 목록으로 다시 보고 알린다
 
     got = notice(conn, "1001")
     assert [got["category"], got["title"]] == ["화면에서 뺌", None] and rows(conn, notice_facts, got["id"]) == []
-    assert load_log(data)["load"]["hidden"] == 1
+    # 부서가 빈 글에 채운 게시판 이름은 가린 칸이 아니라 보지 않는다
+    assert notice(conn, "1002")["title"] == "가짜 공지 1002"
+    done = load_log(data)["load"]
+    assert done["hidden"] == 1 and done["leaked"] == [f"{KEY} 1001"]
 
 
 def test_roster_posts_get_no_facts(data, conn):
@@ -257,6 +262,8 @@ def test_cms_mirror_points_to_the_main_post(data, conn):
     raw(data, CMS_KEY, "6", None, mirror_of="1999")  # 본교 글을 아직 받지 않았다
     for root in ("raw", "test-raw"):  # 고정이라 화면에 남긴 시험 데이터 미러 글
         raw(data, CMS_KEY, "7", None, root=root, mirror_of="1998", pinned=True)
+    # 시험 기간 글이지만 test-raw/에는 없다(시험 데이터가 없는 PC). 고정이라 가공을 지난다.
+    raw(data, CMS_KEY, "8", None, mirror_of="1997", pinned=True, list_date="2025-09-15")
     keys = f"{KEY},{CMS_KEY}"
     assert step("process", keys) == 0
 
@@ -271,7 +278,8 @@ def test_cms_mirror_points_to_the_main_post(data, conn):
     notes = load_log(data)["load"]["notes"]
     # 본교 글번호는 시험 기간 글일 수 있어 내지 않는다(DEC-021). 시험 데이터 미러는 자기 글번호도 내지 않는다.
     assert any(note.startswith(f"{CMS_KEY} 6:") for note in notes) and not any("1999" in n or "1998" in n for n in notes)
-    assert f"{CMS_KEY}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다" in notes
+    assert notes.count(f"{CMS_KEY}: 시험 데이터 미러 글 하나는 본교 글이 아직 없어 넣지 않았다") == 2  # 7번과 8번
+    assert not any(note.startswith(f"{CMS_KEY} 8:") for note in notes)
 
     assert step("load", keys, now=LOAD) == 0  # 이미 넣은 미러 줄은 덮어쓴다
     assert [notice(conn, "5", CMS_KEY)[k] for k in ("id", "rep_id")] == [mirror["id"], main["id"]]
