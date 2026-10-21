@@ -32,7 +32,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from konnect.core.tables import metadata
 
 _HEX = "'^[0-9a-f]{64}$'"  # HMAC-SHA256 hexdigest
-# 학교 누리집에 공개된 학과 공식 주소만 받는다(DEC-245). 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
+# 받는 주소는 학교 도메인만 막는다. 학과 공식 주소인지(DEC-245)는 보내는 쪽(S35)이 본다. 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
 _KOOKMIN = r"sent_to ~ '^[a-z0-9._-]+@kookmin\.ac\.kr$'"
 
 users = Table(
@@ -204,9 +204,10 @@ alumni_provisions = Table(
     Column("sent_to", Text, nullable=False),
     Column("provided_at", DateTime(timezone=True), nullable=False),
     Column("batch_id", BigInteger, ForeignKey("alumni_provision_batches.id"), nullable=False),
-    # 준 때의 이름·학번. 파기 요청 줄에 옮긴다. 준 뒤 바꾼 값으로는 학과가 그 사람을 찾지 못한다(S33 보안 리뷰)
-    Column("name", Text),
-    Column("student_no", Text),
+    # 준 때의 이름·학번. 파기 요청 줄에 옮긴다. 준 뒤 바꾼 값으로는 학과가 그 사람을 찾지 못한다(S33 보안 리뷰).
+    # 이름·학번 없이 이메일만 주면 파기를 요청할 길이 없어 빈 값을 받지 않는다(S35는 온보딩을 마친 졸업생만 준다)
+    Column("name", Text, nullable=False),
+    Column("student_no", Text, nullable=False),
     CheckConstraint(_KOOKMIN, name="sent_to"),
 )
 
@@ -218,9 +219,9 @@ destruction_requests = Table(
     # 같은 사람·같은 학과의 줄을 겹치지 않게 하는 데만 쓰고 탈퇴하면 비운다(7절)
     Column("user_id", BigInteger, ForeignKey("users.id")),
     Column("department", Text, nullable=False),  # 정보를 준 학과(지금 학과가 아니다)
-    # 제공 기록에서 옮긴다. 값이 여럿이면 모두 적고, 온보딩 전에 준 기록이면 비어 있다
-    Column("name", Text),
-    Column("student_no", Text),  # 입학년도 끝 두 자리
+    # 제공 기록에서 옮긴다. 값이 여럿이면 모두 적는다
+    Column("name", Text, nullable=False),
+    Column("student_no", Text, nullable=False),  # 입학년도 끝 두 자리
     Column("added_at", DateTime(timezone=True), nullable=False),
     # 같은 사람·같은 학과의 처리 전 줄은 하나다(5-3절). 탈퇴해 비운 줄은 겹쳐도 된다. 사람 번호로 찾는 인덱스도 된다
     Index(

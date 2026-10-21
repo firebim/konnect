@@ -383,7 +383,7 @@ def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alert
     uid = add_user(conn, email=EMAIL, **ALUMNI)
     provide(conn, uid, name="김예전")  # 준 뒤 이름을 바꿨다. 학과가 받은 값으로 적는다
     provide(conn, uid)  # 같은 학과에 두 번 줬어도 한 줄이고, 받은 값을 모두 적는다
-    provide(conn, uid, "경영학부", name=None, student_no=None)  # 온보딩 전에 준 기록
+    provide(conn, uid, "경영학부")
     # 다른 사람의 처리 전 줄은 이 사람의 줄을 막지 않는다
     other = add_user(conn, email="s33deltest02@gmail.com", **ALUMNI)
     provide(conn, other)
@@ -393,7 +393,7 @@ def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alert
     now = fake_clock.now
     assert requests(conn) == [
         (None, "경영정보학부", "김선배, 김예전", "15", now),
-        (None, "경영학부", None, None, now),
+        (None, "경영학부", "김선배", "15", now),
         (other, "경영정보학부", "김선배", "15", AT),
     ]
     assert (count(conn, alumni_provisions, uid), count(conn, alumni_provisions, other)) == (0, 1)
@@ -402,7 +402,6 @@ def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alert
     [(subject, body)] = alerts
     assert subject == ALERT.format(2)
     assert "경영정보학부 김선배, 김예전 15학번, 올린 날 10월 26일, 기한 10월 31일" in body
-    assert "경영학부 (이름 없음) (학번 없음)" in body
 
 
 def test_withdraw_without_provisions_sends_no_alert(conn, client, fake_clock, alerts):

@@ -1,7 +1,7 @@
 """alumni destruction tables: 동문 정보 제공 기록·묶음 기록·파기 요청 목록·동문 정보 파일과 consents 인덱스(account 명세 7절, server.md S33)
 
 Revision ID: 61c14cc54de9
-Revises: 0eba8dcdae40
+Revises: d08e371dd639
 Create Date: 2026-10-21 17:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '61c14cc54de9'
-down_revision: Union[str, Sequence[str], None] = '0eba8dcdae40'
+down_revision: Union[str, Sequence[str], None] = 'd08e371dd639'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -41,8 +41,8 @@ def upgrade() -> None:
     sa.Column('id', sa.BigInteger(), sa.Identity(always=False), nullable=False),
     sa.Column('user_id', sa.BigInteger(), nullable=True),
     sa.Column('department', sa.Text(), nullable=False),
-    sa.Column('name', sa.Text(), nullable=True),
-    sa.Column('student_no', sa.Text(), nullable=True),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('student_no', sa.Text(), nullable=False),
     sa.Column('added_at', sa.DateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_destruction_requests_user_id_users')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_destruction_requests'))
@@ -55,8 +55,8 @@ def upgrade() -> None:
     sa.Column('sent_to', sa.Text(), nullable=False),
     sa.Column('provided_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('batch_id', sa.BigInteger(), nullable=False),
-    sa.Column('name', sa.Text(), nullable=True),
-    sa.Column('student_no', sa.Text(), nullable=True),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('student_no', sa.Text(), nullable=False),
     sa.CheckConstraint("sent_to ~ '^[a-z0-9._-]+@kookmin\\.ac\\.kr$'", name=op.f('ck_alumni_provisions_sent_to')),
     sa.ForeignKeyConstraint(['batch_id'], ['alumni_provision_batches.id'], name=op.f('fk_alumni_provisions_batch_id_alumni_provision_batches')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_alumni_provisions_user_id_users')),

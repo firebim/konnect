@@ -77,17 +77,13 @@ def request_destruction(conn, user_id):
         nos.add(no)
     now = clock.now()
     rows = [
-        {"user_id": user_id, "department": dep, "name": _joined(names), "student_no": _joined(nos), "added_at": now}
+        {"user_id": user_id, "department": dep, "name": ", ".join(sorted(names)), "student_no": ", ".join(sorted(nos)),
+         "added_at": now}
         for dep, (names, nos) in sorted(given.items())
     ]
     if rows:
         conn.execute(destruction_requests.insert(), rows)
     return rows
-
-
-def _joined(values):
-    """빈 값을 빼고 ', '로 잇는다. 모두 비었으면(온보딩 전에 준 기록) None."""
-    return ", ".join(sorted(filter(None, values))) or None
 
 
 def alert_destruction(rows):
@@ -99,9 +95,8 @@ def alert_destruction(rows):
     for r in rows:  # run_queue가 모은 줄은 0시를 넘겨 올렸을 수 있어 줄마다 센다
         added = r["added_at"].astimezone(KST).date()
         dues.append(due := added + timedelta(days=DESTRUCTION_DAYS))
-        no = f"{r['student_no']}학번" if r["student_no"] else "(학번 없음)"
         lines.append(
-            f"{r['department']} {r['name'] or '(이름 없음)'} {no}, "
+            f"{r['department']} {r['name']} {r['student_no']}학번, "
             f"올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
         )
     first = min(dues)

@@ -41,11 +41,11 @@ COLUMNS = {
     "termination_notices": "user_id int8, reason text, notified_at timestamptz, objection_at timestamptz?",
     "objection_holds": "id int8, email text, reason text, notified_at timestamptz, objection_at timestamptz, "
     "withdrawn_at timestamptz",
-    # 파기 요청의 이름·학번은 users에서 옮기므로 users처럼 빈 값일 수 있다. 사람 번호는 탈퇴하면 비운다(7절)
+    # 이름·학번은 준 때의 값이고 빈 값이 없다(S35는 온보딩을 마친 졸업생만 준다). 파기 요청의 사람 번호는 탈퇴하면 비운다(7절)
     "alumni_provisions": "id int8, user_id int8, department text, sent_to text, provided_at timestamptz, batch_id int8, "
-    "name text?, student_no text?",
+    "name text, student_no text",
     "alumni_provision_batches": "id int8, department text, sent_to text, provided_at timestamptz, count int4, fields _text",
-    "destruction_requests": "id int8, user_id int8?, department text, name text?, student_no text?, added_at timestamptz",
+    "destruction_requests": "id int8, user_id int8?, department text, name text, student_no text, added_at timestamptz",
     "alumni_files": "token_hash text, path text, department text, created_at timestamptz",
 }
 
@@ -126,13 +126,13 @@ def test_keys(conn):
 
 
 def test_sent_to_is_kookmin(conn):
-    # 받는 주소는 학교 누리집의 학과 공식 주소뿐이다(DEC-245). 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
+    # 받는 주소는 학교 도메인만 받는다. 학과 공식 주소인지(DEC-245)는 S35가 본다. 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
     batch = {"department": "경영정보학부", "provided_at": AT, "count": 1, "fields": ["이름"]}
     rejected(conn, alumni_provision_batches.insert().values(sent_to="mis@kookmin.ac.kr.evil.com", **batch))
     b = alumni_provision_batches
     batch_id = conn.scalar(b.insert().values(sent_to="mis@kookmin.ac.kr", **batch).returning(b.c.id))
     uid = add_user(conn, role="alumni")
-    row = {"user_id": uid, "department": "경영정보학부", "provided_at": AT, "batch_id": batch_id}
+    row = {"user_id": uid, "department": "경영정보학부", "provided_at": AT, "batch_id": batch_id, "name": "김선배", "student_no": "15"}
     rejected(conn, alumni_provisions.insert().values(sent_to="mis@gmail.com", **row))
     conn.execute(alumni_provisions.insert().values(sent_to="mis@kookmin.ac.kr", **row))
 
