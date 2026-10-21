@@ -810,9 +810,9 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 
 ### 6-10. 프로필 사진(2026-11-06부터)
 
-- `PUT /api/me/photo`: 본문은 그림 파일 그대로(`Content-Type: image/jpeg` 또는 `image/png`, 5MB 이하). 응답 200 `{"photo_url": "/api/users/1024/photo?v=1730851200"}`. (제안) `photo_url`은 주소 앞부분 없이 `/api/…`로 주고, 그림은 `api()`를 거치지 않으므로 화면이 `import.meta.env.BASE_URL`(Vercel `/`, 교수님 서버 `/konnect/`) 뒤에 앞의 `/`를 뗀 `photo_url`을 붙여 그림 주소로 쓴다. (제안) 파일 받기 라이브러리를 더 넣지 않으려고 multipart 대신 본문을 그대로 받는다. 화면은 `api('PUT', '/me/photo', {body: 그림 파일})`로 보낸다. base `client.ts`는 `Blob`·`File`·`FormData` 본문을 JSON으로 바꾸지 않고 그대로 보낸다(base 5-3절). 서버는 파일 앞 바이트로 JPEG·PNG를 확인한다.
+- `PUT /api/me/photo`: 본문은 그림 파일 그대로(`Content-Type: image/jpeg` 또는 `image/png`, 5MB 이하). 응답 200 `{"photo_url": "/api/users/1024/photo?v=k3Jx9mQ2vR7tLw0aB4nE8g"}`. (제안) `v`는 짐작할 수 없는 값(`secrets.token_urlsafe(16)`)이고 사진을 바꿀 때마다 바뀐다(결정 기록 `2026-10-22-profile-photo-handling.md`). (제안) `photo_url`은 주소 앞부분 없이 `/api/…`로 주고, 그림은 `api()`를 거치지 않으므로 화면이 `import.meta.env.BASE_URL`(Vercel `/`, 교수님 서버 `/konnect/`) 뒤에 앞의 `/`를 뗀 `photo_url`을 붙여 그림 주소로 쓴다. (제안) 파일 받기 라이브러리를 더 넣지 않으려고 multipart 대신 본문을 그대로 받는다. 화면은 `api('PUT', '/me/photo', {body: 그림 파일})`로 보낸다. base `client.ts`는 `Blob`·`File`·`FormData` 본문을 JSON으로 바꾸지 않고 그대로 보낸다(base 5-3절). 서버는 파일 앞 바이트로 JPEG·PNG를 확인한다.
 - `DELETE /api/me/photo` → 200 `{"photo_url": null}`.
-- `GET /api/users/{id}/photo` → 그림. 사진이 없으면 404이고 화면은 기본 사람 아이콘.
+- `GET /api/users/{id}/photo` → 그림. 사진이 없거나 `v`가 저장한 값과 다르면 404이고 화면은 기본 사람 아이콘. (제안) 화면은 사람 번호로 주소를 만들지 않고 받은 `photo_url`을 그대로 쓴다(결정 기록 `2026-10-22-profile-photo-handling.md`).
 
 | 상태 | `code` | 언제 |
 |---|---|---|
