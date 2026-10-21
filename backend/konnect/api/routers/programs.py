@@ -1,6 +1,6 @@
 """programs API(programs 명세 6절, server.md S24~S29). 모두 로그인이 필요하다(6-1절)."""
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Path, Request
@@ -117,6 +117,31 @@ class StudentProgram(ProgramItem, ProgramDetailBase):
     tasks: list[Task]
 
 
+class Gain(BaseModel):  # 이름은 types.ts와 같다
+    by_field: dict[str, int]
+    unknown_total: int
+
+
+class PlanProgram(BaseModel):
+    """달력(6-8절)의 담은 프로그램. 막대는 날짜만이고 마감을 모르면 둘 다 None이다."""
+
+    id: int
+    title: str | None
+    category: str | None
+    bar_start: str | None
+    bar_end: str | None
+    closed: bool
+
+
+class PlanTask(Task):
+    program_id: int
+
+
+class Plans(BaseModel):
+    programs: list[PlanProgram]
+    tasks: list[PlanTask]
+
+
 def _judged(conn, me, found, mine):
     """[(6-2절 줄, 판정, 판정 줄)]. 목록·상세·판정 물어보기·건수가 같은 순서(파일 → 원문 확인 필요 → 판정)로
     판정하게 하나로 둔다(S24 리뷰). `found`는 `query.read`의 줄, `mine`은 `query.my_saved`다.
@@ -132,6 +157,17 @@ def _judged(conn, me, found, mine):
     return out
 
 
+def _tasks(p, done):
+    """준비할 것(4-8절). 상세와 달력이 같이 쓴다. `done`은 `query.checks`다.
+    끝낸 표시의 글자가 지금 글자와 다르면 다시 추출된 것이라 끝내지 않은 것이다."""
+    end = p["apply_end"] and p["apply_end"][:10]
+    return [
+        {"no": t["ord"], "date": t["date"], "text": t["text"], "done": (t["ord"], t["text"]) in done}
+        | {"is_deadline": end is not None and t["date"] == end}
+        for t in (p["facts"] or {}).get("tasks") or []
+    ]
+
+
 @router.get("/programs")
 def programs(user_id: LoggedIn, conn: Conn) -> ProgramList:
     """홈 목록(6-2절): 마감이 지나지 않은 보이는 프로그램 전부와 내가 담은 것 전부. 순서는 정하지 않는다."""
@@ -144,6 +180,38 @@ def programs(user_id: LoggedIn, conn: Conn) -> ProgramList:
     items = [item for item, _, _ in _judged(conn, me, list(found.values()), mine)]
     ready = None not in (me["department"], s["semesters_done"], s["adm_year"])  # 이수 학기 0도 값이다
     return ProgramList(profile_ready=ready, items=items)
+
+
+@router.get("/programs/gain")  # {program_id}보다 먼저 둔다. 뒤에 두면 그쪽에 잡혀 422다
+def gain(user_id: LoggedIn, conn: Conn) -> Gain:
+    """입력하면 판정되는 건수(6-7절, 4-7절). 마감 전의 보이는 프로그램을 목록과 같은 판정 함수로 판정해 센다."""
+    me = profile.read_me(conn, user_id)
+    if me["role"] != "student":
+        raise api_error(403, "students_only")
+    found = query.read(conn, me["student"]["is_intl"], open_only=True)
+    return Gain(**judge.gain(_judged(conn, me, found, {})))  # 건수는 담았는지를 쓰지 않는다
+
+
+@router.get("/me/plans")
+def plans(user_id: LoggedIn, conn: Conn) -> Plans:
+    """달력(6-8절): 담은 프로그램 전부(마감이 지난 것 포함)와 그 준비할 일. 담은 뒤 보이지 않게 된 것은 뺀다(S26 리뷰).
+    같은 날 마감은 화면이 API 순서대로 두므로 식별자 순으로 준다(결정 기록 2026-10-19-plans-bar-end-date-only.md)."""
+    me = profile.read_me(conn, user_id)
+    if me["role"] != "student":
+        raise api_error(403, "students_only")
+    found = sorted(query.read(conn, me["student"]["is_intl"], list(query.my_saved(conn, user_id))), key=lambda p: p["id"])
+    items, tasks = [], []
+    for p in found:
+        start = end = None  # 마감을 모르면 막대가 없다
+        if p["apply_end"]:
+            end = p["apply_end"][:10]  # 시각이 있어도 날짜만(같은 결정 기록)
+            start = p["apply_start"]
+            if start is None or start > end:  # AI가 마감보다 늦게 뽑은 시작일은 없는 것으로 본다(거꾸로 된 막대는 못 그린다)
+                start = str(date.fromisoformat(end) - timedelta(days=3))
+        items.append(PlanProgram(**p, bar_start=start, bar_end=end))
+        # shortcut: 담은 프로그램마다 체크를 한 번씩 읽는다. 담은 수가 수십을 넘으면 한 문장으로 읽는다
+        tasks += [t | {"program_id": p["id"]} for t in _tasks(p, query.checks(conn, user_id, p["id"]))]
+    return Plans(programs=items, tasks=tasks)
 
 
 @router.get("/programs/{program_id}")
@@ -172,13 +240,7 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
     [(item, verdict, rows)] = _judged(conn, me, [p], mine)
     # 대신 지원은 지원 불가일 때만 고르므로 그때만 마감 전 프로그램을 모두 판정한다(4-6절)
     others = _judged(conn, me, query.read(conn, s["is_intl"], open_only=True), mine) if verdict == "no" else []
-    done = query.checks(conn, user_id, p["id"]) if item["saved"] else set()
-    end = p["apply_end"] and p["apply_end"][:10]
-    tasks = [  # 끝낸 표시의 글자가 지금 글자와 다르면 다시 추출된 것이라 끝내지 않은 것이다(4-8절)
-        {"no": t["ord"], "date": t["date"], "text": t["text"], "done": (t["ord"], t["text"]) in done}
-        | {"is_deadline": end is not None and t["date"] == end}
-        for t in facts.get("tasks") or []
-    ]
+    tasks = _tasks(p, query.checks(conn, user_id, p["id"]) if item["saved"] else set())
     return StudentProgram(**(item | judge.explain(verdict, rows, me)), alt=judge.alt(item, verdict, others), tasks=tasks, summary_table=table)
 
 
