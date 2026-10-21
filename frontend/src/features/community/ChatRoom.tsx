@@ -3,6 +3,9 @@ import { Link } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
+import { useSheet } from '../../components/Sheet.tsx'
+import { toast } from '../../components/Toast.tsx'
 import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
@@ -27,7 +30,7 @@ const day = (m: ChatMessage) => kstDate(m.at)
 type Props = { data: ChatRoomData; onBack: () => void; onCountsChanged: () => void }
 
 // 대화방(community 3-11절). 위쪽 줄과 글 목록의 스크롤을 스스로 그린다(shell 3-6절). 주소의 대화 번호가 바뀌면 shell이
-// key로 새로 그린다. 아래 줄의 수락·거절·안내와 '도움이 됐어요'는 F55 ②, '더 보기'는 F56이 더한다.
+// key로 새로 그린다. '더 보기'는 F56이 더한다.
 export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
@@ -43,6 +46,9 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   const waiting = useRef(0) // 끝나지 않은 요청 수
   const list = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
+  const declineSheet = useSheet('chat-decline')
+  // 거절했다. 확인 창이 닫힌 뒤 이전 화면으로 간다(3-11절). 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
+  const [declined, setDeclined] = useState(false)
 
   // 방을 받아 붙이고 나머지 칸으로 상태 바뀜을 따라간다. full이면 처음부터 받아 바꾼다.
   // 앞 요청이 끝나지 않았으면 새 글 묻기는 건너뛴다. 응답이 3초보다 늦을 때 늘 뒤 요청에 밀려 버려지지 않게.
@@ -92,7 +98,59 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
     }
   }, [])
 
+  const back = useEffectEvent(onBack)
+  useEffect(() => {
+    if (declined && !declineSheet.open) back()
+  }, [declined, declineSheet.open])
+
+  // 수락·거절·도움이 됐어요의 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
+  const failed = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) fetchRoom(true)
+    else toastApiError(e)
+  }
+
+  // 응답의 방으로 바꾼다. 그 전에 보낸 묻기의 응답은 대기 중인 옛 상태라 버린다.
+  const accept = () =>
+    api<ChatRoomData>('POST', `/chat/${room.id}/accept`).then((got) => {
+      asked.current++
+      setRoom(got)
+      if (got.messages.length) setSeen(got.messages.at(-1)!.id)
+      toast('요청을 수락했어요')
+      onCountsChanged()
+    }, failed)
+
+  // 확인 창이 부른다. 실패하면 창을 그대로 둔다(이미 처리된 요청이면 닫고 방을 다시 받는다).
+  const decline = async () => {
+    try {
+      await api('POST', `/chat/${room.id}/decline`)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) return fetchRoom(true)
+      toastApiError(e)
+      throw e
+    }
+    gone.current = true // 돌아가는 동안 묻지 않는다. 거절한 방의 묻기가 404여도 두 번 돌아가지 않는다.
+    onCountsChanged()
+    // 대화방은 닫혀 있으므로 되돌리면 대기 중으로 돌리기만 한다(60초 안, 4-4절).
+    const undo = () =>
+      api('POST', `/chat/${room.id}/undo-decline`).then(
+        () => onCountsChanged(),
+        (e: unknown) => (e instanceof ApiError && e.code === 'too_late' ? toast('되돌리지 못했어요') : toastApiError(e)),
+      )
+    toast('요청을 거절했어요', { label: '되돌리기', onClick: () => void undo() })
+    setDeclined(true)
+  }
+
+  // 되돌릴 수 없다(4-4절). 그 전에 보낸 묻기의 응답은 옛 상태라 버린다.
+  const thank = () =>
+    api('POST', `/chat/${room.id}/thanks`).then(() => {
+      asked.current++
+      setRoom((r) => ({ ...r, thanked: true, can_thank: false }))
+      toast('선배에게 고마움을 전했어요')
+    }, failed)
+
   const shown = [...room.messages, ...sending]
+  // 서버가 정한 can_thank에 더해, 방금 보낸 내 글이 마지막이면 바로 숨긴다(3-11절. 마지막 글이 선배 글일 때).
+  const canThank = room.can_thank && shown.at(-1)?.mine === false
   // 열면 맨 아래이고, 글이 늘면 맨 아래를 보고 있을 때만 따라간다(3-11절).
   useLayoutEffect(() => {
     const el = list.current
@@ -192,9 +250,23 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
               </Fragment>
             )
           })}
+          {room.thanked ? (
+            <p className="qa-note">{room.asker ? '도움이 됐다고 인사를 전했어요' : '후배가 도움이 됐다고 인사를 전했어요'}</p>
+          ) : (
+            canThank && (
+              <button type="button" className="qa-thanks" onClick={thank}>
+                도움이 됐어요
+              </button>
+            )
+          )}
         </div>
       </div>
-      {room.status === 'accepted' && !room.ended && (
+      {/* 아래 줄은 위에서부터 먼저 맞는 것 하나다(3-11절 ①~⑥). 닫힌 입력 칸은 쓸 수 없어 입력 칸 모양의 안내 글로 둔다. */}
+      {room.ended ? (
+        <div className="qa-composer">
+          <p className="qa-ask qa-closed">{room.ended === 'withdrawn' ? '상대가 탈퇴했어요' : '상대가 대화방을 나갔어요'}</p>
+        </div>
+      ) : room.status === 'accepted' ? (
         <div className="qa-composer">
           <form className="qa-ask" onSubmit={send}>
             <input
@@ -212,7 +284,41 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
             </button>
           </form>
         </div>
+      ) : !room.asker ? (
+        room.status === 'pending' && (
+          <div className="qa-composer qa-req">
+            <button type="button" className="cta weak" onClick={() => declineSheet.show()}>
+              거절
+            </button>
+            <button type="button" className="cta" onClick={accept}>
+              수락
+            </button>
+          </div>
+        )
+      ) : (
+        <div className="qa-composer">
+          {room.status === 'pending' ? (
+            <p className="qa-wait">선배가 수락하면 대화가 시작돼요</p>
+          ) : (
+            <p className="qa-wait">
+              선배가 요청을 받지 않았어요
+              {room.program && (
+                <Link className="text-btn" to={`/programs/${room.program.id}/seniors`}>
+                  다른 선배 보기
+                </Link>
+              )}
+            </p>
+          )}
+        </div>
       )}
+      <ConfirmDialog
+        name="chat-decline"
+        title="정말 거절하시겠습니까?"
+        message="거절하면 후배에게는 '미수락'으로 보여요"
+        confirmLabel="거절하기"
+        danger
+        onConfirm={decline}
+      />
     </div>
   )
 }
