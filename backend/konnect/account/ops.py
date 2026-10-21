@@ -11,7 +11,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from konnect.account import mail
-from konnect.account.delete import delete_user
+from konnect.account.delete import PURGE, delete_user
 from konnect.account.email import normalize_email
 from konnect.account.signup import signup_open_at
 from konnect.core import clock, db
@@ -44,7 +44,7 @@ def purge_test_accounts(conn, email, args):
         raise OpenAtChanged
     conn.execute(delete(login_codes))
     for user_id in conn.scalars(select(users.c.id).where(users.c.created_at < OPEN_AT)).all():
-        delete_user(conn, user_id, reason="시험 계정 지우기", delete_reviews=True)
+        delete_user(conn, user_id, reason=PURGE, delete_reviews=True)
 
 
 # action마다 (conn, 정리한 이메일, args). terminate·objection-result·fix-department는 S32가 더한다.
