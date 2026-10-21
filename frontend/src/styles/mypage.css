@@ -14,6 +14,21 @@
 .pf-cam{position:absolute;right:-2px;bottom:-2px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--surface);color:var(--text);border:1px solid var(--line)}
 .pf-photo-acts{display:flex;gap:12px;margin-top:4px}
 .pf-photo-acts .text-btn{padding:0;font-size:13px}
+/* 바로가기 세 칸(shell 3-9절, 시안 486-491)과 경험 나누기 입구(community 3-18절, 시안 592-596) */
+.pf-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pf-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:16px 4px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center}
+.pf-tile:hover{background:var(--fill)}
+.pf-tile b{position:relative;font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.pf-tile span{font-size:13px;color:var(--sub);white-space:nowrap}
+.pf-new{position:absolute;top:0;right:-10px;width:8px;height:8px;border-radius:50%;background:var(--urgent)}
+.sn-entry{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:16px;border-radius:14px;background:var(--accent-weak);text-align:left}
+.sn-entry>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sn-entry b{font-size:16px;font-weight:800}
+.sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
+.sn-count{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--urgent);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
+/* 받기 전의 '–'는 동그라미 없이 회색 글자다(shell 4-6절) */
+.sn-count.none{background:none;color:var(--muted)}
+.sn-entry .chev{flex:none;color:var(--line);width:18px;height:18px}
 .set-group{margin-inline:-20px;padding:20px 20px 0}
 .set-group h2{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 .set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px 15px 34px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}

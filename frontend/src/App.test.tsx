@@ -30,8 +30,9 @@ function serve(answers: Record<string, Answer>) {
     'fetch',
     vi.fn(async (input: string) => {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
-      calls.push(path)
-      const a = answers[path] ?? { status: 404, body: {} }
+      // 화면 틀이 묻는 점(front.md F60)은 loader가 부르는 것이 아니라 calls에 남기지 않는다. 마이페이지의 기록은 따로 주지 않으면 빈 기록이다.
+      if (path !== '/community/summary') calls.push(path)
+      const a = answers[path] ?? (path === '/me/rank-history' ? { body: { items: [] } } : { status: 404, body: {} })
       return new Response(JSON.stringify(a.body), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },

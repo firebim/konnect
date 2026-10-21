@@ -894,7 +894,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 
 notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 남은 것이다. 바닥(F7·F8)이 만든 화면 틀 위에 점, 마이페이지 칸, PC 채팅, 카카오톡 공유를 더한다.
 
-### [ ] F60. 채팅 점과 마이페이지 칸 (shell 3-1 '점', 3-9, 4-6, community 3-18)
+### [x] F60. 채팅 점과 마이페이지 칸 (shell 3-1 '점', 3-9, 4-6, community 3-18)
 
 - 완료 기준(시험):
   - 화면 틀이 `loadCommunitySummary()`를 shell 4-6절의 때(앱 안 화면이 처음 보일 때, 앱이 보이는 동안 30초마다, 앱이 다시 보일 때, 주소가 바뀔 때, `onCountsChanged()`)에 묻는다. 달력 점도 같은 때에 맞춘다(달력 일정은 4-6절대로 30초마다 다시 받지 않고 다시 센다). 실패하면 토스트 없이 가진 값을 둔다(DIFF-357).
@@ -903,6 +903,14 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - `SeniorEntry`(재학생 경험 나누기 입구, `waiting`)와 `RankHistory`(`/me`의 `loader`가 `loadRankHistory()`도 받는다, 빈 상태 안내).
 - 파일: `src/features/shell/Frame.tsx`, `src/features/community/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F46
+- 정한 것(2026-10-21 AI가 정함):
+  - 화면 틀이 받은 community 값과 일정은 `CountsContext`(`Frame.tsx`)로 마이페이지에 준다. 바로가기 세 칸은 shell `Shortcuts.tsx`이고, 관심 프로그램 수는 달력 점과 같은 일정의 `programs` 개수다.
+  - 주소가 바뀔 때는 community 값만 다시 묻고 일정은 받지 않는다(4-6절 '(제안)'). 다시 물으면 앞 요청의 값은 버린다.
+  - 받기 전 경험 나누기 입구의 '–'는 동그라미 없이 회색 글자다.
+  - 내 리뷰 칸이 가는 `/me/reviews`는 빈 자리(제목 '내 리뷰', 돌아갈 곳 마이페이지)이고 화면은 내 리뷰 작업이 바꾼다.
+  - `App.test.tsx`의 가짜 서버는 `/community/summary`를 부른 경로에 남기지 않고, `/me/rank-history`는 주지 않으면 빈 기록이다(사용자 확인).
+- 남은 것:
+  - 칸·입구 모양(시안 `pf-tile`·`sn-entry`를 옮김)은 화면으로 보지 못했다.
 
 ### [ ] F61. PC에서 채팅 목록과 대화방 나란히 (shell 3-6)
 
