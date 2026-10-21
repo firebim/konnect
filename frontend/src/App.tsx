@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Gain, Me, Plans } from './api/types.ts'
+import type { ChatData, Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -29,6 +29,7 @@ import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
+import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
@@ -252,6 +253,17 @@ function CalendarScreen() {
   )
 }
 
+// 채팅 목록(shell 3-6절). 줄을 누르면 대화방을 새 기록으로 쌓는다. 대화방에서 다른 대화방으로 갈 때 바꿔 쓰는 것과
+// 폭 1024px 이상에서 목록과 대화방을 나란히 두는 것은 F61이다.
+function ChatScreen() {
+  const navigate = useNavigate()
+  return (
+    <main>
+      <ChatList data={useLoaderData<ChatData>()} me={useRouteLoaderData('root') as Me} onOpenRoom={(id) => navigate(`/chat/${id}`)} />
+    </main>
+  )
+}
+
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받는다(졸업생은 403).
 // 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면
 // 로그인으로 바꿔 쓴다(shell 4-2절).
@@ -340,7 +352,8 @@ export const routes: RouteObject[] = [
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
-      { path: 'chat', element: blank('채팅') },
+      { path: 'chat', loader: guard(loadChat), shouldRevalidate: shouldReload, Component: ChatScreen, ErrorBoundary: ScreenError },
+      { path: 'chat/:id', handle: { back: '/chat' }, element: blank('대화방') },
       { path: 'ranking', element: blank('랭킹') },
       { path: 'alerts', handle: { title: '알림' }, element: blank('알림함') },
       { path: '*', handle: { bare: true }, Component: NotFound },
