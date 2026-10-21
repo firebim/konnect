@@ -12,10 +12,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select
 
-from konnect.account import codes, mail
+from konnect.account import codes, mail, ops
 from konnect.account.email import EmailError, email_hash, normalize_email
 from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout
-from konnect.account.signup import SIGNUP, start_signup
+from konnect.account.signup import SIGNUP, signup_open_at, start_signup
 from konnect.api.deps import Conn, api_error
 from konnect.core import clock, db
 from konnect.core.tables.account import termination_records, users
@@ -36,7 +36,7 @@ def drop_expired():
         s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
 
 
-router = APIRouter(prefix="/auth", dependencies=[Depends(drop_expired)])
+router = APIRouter(prefix="/auth", dependencies=[Depends(drop_expired), Depends(ops.run_queue)])
 
 
 class CodeIn(BaseModel):
@@ -69,23 +69,13 @@ class New(BaseModel):
     result: Literal["new"] = "new"
 
 
-def _open_at():
-    try:
-        at = datetime.fromisoformat(os.environ.get("SIGNUP_OPEN_AT", "").strip())
-    except ValueError:
-        at = None
-    if at is None or at.tzinfo is None:
-        raise RuntimeError("SIGNUP_OPEN_AT이 없거나 시간대(+09:00)가 없다. .env나 Vercel 환경변수를 확인한다.")
-    return at.astimezone(clock.KST)
-
-
 def check_open(email):
     """가입 막기(2-2절). SIGNUP_OPEN_AT 전에는 시험 명단(정리한 주소로 견준다) 밖의 이메일에 403 signup_closed.
     받기·확인과 가입 완료(S12)가 부른다.
 
     설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError(500)다. 문장에는 변수 이름만 적는다. 연 뒤에는 명단을 읽지 않는다.
     """
-    open_at = _open_at()
+    open_at = signup_open_at()
     if clock.now() >= open_at:
         return
     try:
