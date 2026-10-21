@@ -200,16 +200,18 @@ def plans(user_id: LoggedIn, conn: Conn) -> Plans:
     if me["role"] != "student":
         raise api_error(403, "students_only")
     found = sorted(query.read(conn, me["student"]["is_intl"], list(query.my_saved(conn, user_id))), key=lambda p: p["id"])
-    programs, tasks = [], []
+    items, tasks = [], []
     for p in found:
         start = end = None  # 마감을 모르면 막대가 없다
         if p["apply_end"]:
             end = p["apply_end"][:10]  # 시각이 있어도 날짜만(같은 결정 기록)
-            start = p["apply_start"] or str(date.fromisoformat(end) - timedelta(days=3))
-        programs.append(PlanProgram(**p, bar_start=start, bar_end=end))
+            start = p["apply_start"]
+            if start is None or start > end:  # AI가 마감보다 늦게 뽑은 시작일은 없는 것으로 본다(거꾸로 된 막대는 못 그린다)
+                start = str(date.fromisoformat(end) - timedelta(days=3))
+        items.append(PlanProgram(**p, bar_start=start, bar_end=end))
         # shortcut: 담은 프로그램마다 체크를 한 번씩 읽는다. 담은 수가 수십을 넘으면 한 문장으로 읽는다
         tasks += [t | {"program_id": p["id"]} for t in _tasks(p, query.checks(conn, user_id, p["id"]))]
-    return Plans(programs=programs, tasks=tasks)
+    return Plans(programs=items, tasks=tasks)
 
 
 @router.get("/programs/{program_id}")

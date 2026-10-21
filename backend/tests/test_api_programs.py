@@ -510,3 +510,12 @@ def test_gain_plans_alumni(conn, client, login):
         error(client.get(path), 403, "students_only")
         response = app.openapi()["paths"][path]["get"]["responses"]["200"]  # types.ts를 만든다(base 6-3절)
         assert "$ref" in response["content"]["application/json"]["schema"]
+
+
+def test_plans_start_after_end(conn, client, login, make):
+    # AI가 시작일을 마감보다 늦게 뽑았으면 시작일이 없는 것으로 본다. 거꾸로 된 막대는 달력이 그리지 못한다(S28 리뷰)
+    uid = add_user(conn, email="s28apitest06@gmail.com", **READY)
+    login(uid)
+    keep(conn, uid, make(apply_start="2026-11-05", apply_end="2026-10-30T18:00"))
+    [p] = plans(client)["programs"]
+    assert (p["bar_start"], p["bar_end"]) == ("2026-10-27", "2026-10-30")
