@@ -8,7 +8,9 @@ from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, select
 
+from konnect.account.profile import public_profile
 from konnect.community.groups import keys
+from konnect.community.share import waiting
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
 from konnect.core.tables.community import chat_messages, chat_requests, referrals, review_helpful, reviews
@@ -81,3 +83,72 @@ def _reviews(conn, shown, since, until):
         k = (uid, group[pid])
         first[k] = min(first.get(k, at), at)
     return Counter(uid for (uid, _), at in first.items() if since <= at < until)
+
+
+def ranking(conn, role, viewer, viewer_role, now):
+    """랭킹 화면 값(6-19절). 줄에는 `helped`와 `move`가 다 들고 라우터가 자리에 맞는 것만 낸다.
+    `me`는 보고 있는 탭과 관계없이 `viewer_role`의 순위다."""
+    table = _table(conn, role, viewer, now)
+    midnight = datetime.combine(now.astimezone(KST).date(), time(), KST)
+    yesterday = _ranks({uid: score(c) for uid, c in stats(conn, role, midnight).items()})
+    people = public_profile(conn, [uid for uid, *_ in table[:10]])
+    rows = [
+        {
+            "person": people[uid], "rank": place, "score": points, "title": title(counts, place), "me": uid == viewer,
+            "helped": counts["helpful"] + counts["satisfied"] if place == 1 else None,
+            "move": yesterday[uid] - place if uid in yesterday else 0,  # 어제 0점이면 '-'(4-7절)
+        }
+        for uid, counts, points, place in table[:10]
+    ]
+    mine = table if viewer_role == role else _table(conn, viewer_role, viewer, now)
+    return {
+        "role": role, "season": season(now.astimezone(KST).date()), "total": len(table), "podium": rows[:3], "list": rows[3:],
+        "me": {"role": viewer_role, **_me(mine, viewer), "waiting": waiting(conn, viewer)},
+    }
+
+
+def title(counts, place):
+    """칭호(4-7절). 1등이 아니면 점수를 가장 많이 받은 쪽으로 붙인다. 재학생은 졸업생만인 항목이 없다."""
+    if place == 1:
+        return "최고의 길잡이"
+    pts = {k: POINTS[k] * n for k, n in counts.items()}
+    review = pts["reviews"] + pts["helpful"]
+    answer = pts.get("answers", 0) + pts.get("fast", 0) + pts["satisfied"]
+    if pts.get("referred", 0) > max(review, answer):
+        return "든든한 연결고리"
+    if answer >= review:
+        return "친절한 답변왕" if counts["satisfied"] >= 5 else "성실한 답변러" if counts["satisfied"] >= 2 else "첫 답변"
+    return "꼼꼼한 리뷰어" if counts["helpful"] >= 5 else "성실한 리뷰어" if counts["reviews"] >= 2 else "첫 리뷰"
+
+
+def _table(conn, role, viewer, now):
+    """1점 이상인 사람을 자리 순서로 [(user_id, 항목 수, 점수, 등수)]. 자리는 점수가 높은 순, 같으면 보는 사람 먼저,
+    그다음 먼저 가입한 순이라 내 자리 번호는 늘 내 등수와 같다(4-7절)."""
+    counts = stats(conn, role, now)
+    scores = {uid: score(c) for uid, c in counts.items()}
+    joined = dict(conn.execute(select(users.c.id, users.c.created_at).where(users.c.id.in_(scores))).all())
+    places = _ranks(scores)
+    order = sorted(scores, key=lambda uid: (-scores[uid], uid != viewer, joined[uid], uid))
+    return [(uid, counts[uid], scores[uid], places[uid]) for uid in order]
+
+
+def _ranks(scores):
+    """{user_id: 등수}. 등수는 나보다 점수가 높은 사람 수 + 1이다."""
+    ordered = sorted(scores.values(), reverse=True)
+    return {uid: ordered.index(s) + 1 for uid, s in scores.items()}
+
+
+def _me(table, viewer):
+    """내 순위와 다음 목표(4-7절). 목표 등수는 10등 밖이면 10, 안이면 내 등수 − 1이고, 자리 그 번째 사람의 점수가 목표 점수다."""
+    row = next((r for r in table if r[0] == viewer), None)
+    if row is None:
+        return {"total": len(table), "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0}
+    _, _, points, place = row
+    if place == 1:
+        return {"total": len(table), "rank": 1, "score": points, "goal_rank": None, "goal_left": None, "progress": 100}
+    goal = 10 if place > 10 else place - 1
+    target = table[goal - 1][2]  # 앞 자리는 모두 나보다 점수가 높아서 target > points다
+    return {
+        "total": len(table), "rank": place, "score": points, "goal_rank": goal, "goal_left": target - points,
+        "progress": int(points * 100 / target + 0.5),
+    }

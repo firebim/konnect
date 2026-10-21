@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
-from konnect.api.routers.community import Program
+from konnect.api.routers.community import Person, Program
 from konnect.community import reviews
 
 router = APIRouter()
@@ -23,17 +23,6 @@ def _text(lo, hi):
 
 Term, Body, Tip = _text(1, 20), _text(1, 2000), _text(0, 1000)
 Score = Annotated[int, Field(ge=1, le=5)]
-
-
-class Person(BaseModel):
-    """사람 칸(6-1절)."""
-
-    id: int
-    name: str | None
-    role: str
-    department: str | None
-    adm_year: int | None
-    photo_url: str | None
 
 
 class Review(BaseModel):

@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import select
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_groups import ask, pick
+from test_community_rank import done
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
@@ -15,6 +16,7 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 from konnect.core.tables.community import activity_picks
 
 ACTIVITIES = "/api/me/activities"
+RANK = "/api/rank"
 
 
 def picks(conn, uid):
@@ -73,3 +75,26 @@ def test_put_invisible_is_404(conn, client, me, make, fake_clock):
 )
 def test_put_bad_body(client, me, body):
     assert client.put(ACTIVITIES, json=body).status_code == 422
+
+
+def test_rank(conn, client, me, make, fake_clock):
+    senior = add_user(conn, email="s49apitest01@gmail.com", role="alumni", name="김선배", department="경영정보학부", adm_year=2015)
+    done(conn, senior, make(), at=fake_clock.now - timedelta(days=1))
+    ask(conn, add_user(conn, email="s49apitest02@gmail.com"), me, None)  # 나에게 답을 기다리는 후배
+    response = client.get(RANK, params={"role": "alumni"})
+    assert response.status_code == 200
+    person = {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None}
+    assert response.json() == {
+        "role": "alumni",
+        "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 125, "progress": 30},
+        "total": 1,
+        "podium": [{"person": person, "rank": 1, "score": 10, "title": "최고의 길잡이", "helped": 0, "me": False}],
+        "list": [],
+        # 탭과 관계없이 내 신분(재학생)의 순위다
+        "me": {"role": "student", "total": 0, "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0, "waiting": 1},
+    }
+
+
+@pytest.mark.parametrize("query", ["", "?role=staff", "?role=Alumni"])
+def test_rank_bad_role(client, me, query):
+    assert client.get(RANK + query).status_code == 422
