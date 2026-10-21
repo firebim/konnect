@@ -644,7 +644,10 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S17
-- S30에서 넘김: 시험 계정 지우기(`ops.purge_test_accounts`)는 `delete_user(reason="시험 계정 지우기")`를 부른다. 해지 판정은 이 사유를 건너뛴다. 그러지 않으면 시험 계정에 `termination_notices`가 있을 때 팀원 Gmail로 해지 기록이나 이의 보관 줄이 생긴다(S30 보안 리뷰).
+- 10/21 사용자 정함: 이의 기간은 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지다(약관 제10조 3항 '알린 날부터 7일'). 그래서 S32의 '이의 기간이 끝난 다음 날'은 알린 날 + 8일이다. 탈퇴하지 않은 사람의 해지(`delete_user(reason=TERMINATE)`)는 이의가 있어도 해지 기록(해지된 날 = 실행한 날)을 쓴다. 이의 중 탈퇴한 사람(`objection_holds`)은 `users` 줄이 없어 S32가 직접 기록한다(해지된 날 = `withdrawn_at`의 한국 날짜). `account_warnings.warned_at`·`termination_notices.notified_at`은 SQL 편집기로 넣으므로 DB 기본값 `now()`를 둔다.
+- S31 리뷰에서 정함: `delete_user(reason=TERMINATE)`는 알림 줄이 없거나(`no_notice`), 이의 없이 이의 기간이 끝나지 않았으면(`objection_period`) `TerminateRefused`로 거래째 되돌린다(기록 없이 지워지면 바로 다시 가입된다). `objection_holds.email`에 `users.email`과 같은 CHECK를 건다(S5 '이의 기록 표의 이메일 칸').
+- 남은 것: 10/25 시험 계정 지우기(S30) 전, 늦어도 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·시험 계정 지우기가 `termination_notices`가 없어 500이다. 표만 더하는 마이그레이션이라 머지 전이나 머지 직후(Vercel 배포가 끝나기 전) 바로 적용해도 옛 코드에 해가 없다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s31-termination-check`에서 했다.
+- S30에서 넘김: 시험 계정 지우기(`ops.purge_test_accounts`)는 `delete_user(reason="시험 계정 지우기")`를 부른다. 해지 판정은 이 사유를 건너뛴다. 그러지 않으면 시험 계정에 `termination_notices`가 있을 때 팀원 Gmail로 해지 기록이나 이의 보관 줄이 생긴다(S30 보안 리뷰). S31에서 반영: `delete.PURGE` 상수로 건너뛰고 `ops.py`도 그 상수를 쓴다.
 
 ### [ ] S32. Supabase 기간의 운영 일: 해지, 이의 결과, 학과 고치기 (5-1)
 
@@ -653,6 +656,9 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 완료 기준(시험):
   - `terminate`: 알린 지 7일이 지났고 이의가 없거나 이의 검토 결과 해지면 `delete_user(reason='해지')`와 해지 기록. 이의가 없으면 운영팀이 이의 기간이 끝난 다음 날 넣는다(4-9절).
   - `objection-result`(`terminate`·`cancel`): 5-1절 표대로 탈퇴하지 않은 사람과 이의 중 탈퇴한 사람(`objection_holds`)을 나눠 처리한다.
+  - S31에서 넘김: `delete_user`는 이의가 있으면 `terminate`와 `objection-result --terminate`를 가르지 못한다. 이의를 적었는데 결과 전에 `terminate`가 오면 S32가 거절한다. 보관 줄을 해지 기록으로 옮길 때 `delete.py`의 `_six_months_later`를 공개 이름으로 바꿔 같이 쓴다.
+  - S31에서 넘김(S32 전에 개발자와 정한다, 명세 4-9절·5-1절에 없음): 이의 중 탈퇴한 사람은 해지 기록이 없어 같은 Gmail로 바로 다시 가입된다. 뒤에 `objection-result --terminate`가 나와도 새 계정은 남는다. 같은 이메일로 보관 줄이 여럿 생길 수 있어 `--email`로 하나가 정해지지 않는다. 리뷰어 안: `refuse_terminated`가 같은 이메일의 `objection_holds`도 보고 결과가 나올 때까지 거절한다.
+  - S31에서 넘김(운영 절차, README에 적는다): 이의 메일은 받은 날 답장보다 먼저 `objection_at`을 적고 바뀐 줄이 1인지 본다(0이면 이미 탈퇴해 해지 기록이 생겼을 수 있다). `notified_at`을 손으로 적으면 `+09:00`을 붙인다(없으면 UTC로 읽혀 기간이 하루 어긋날 수 있다). 알림·경고의 `reason`은 해지 기록과 보관 줄에 그대로 옮겨지므로 실명 같은 개인정보를 쓰지 않는다.
   - `fix-department`: 졸업생의 학과를 고치고, 동문 정보 제공 동의를 끄고(S12의 동의 기록 함수로 `consents`에 거둠 줄을 쌓는다), 연차·이전 경력을 지우고, `alumni_share_reask`를 켠다. 그 뒤 `GET /api/me`의 `alumni_share_reask`가 참이다.
   - `fix-department`는 파기 요청 목록(S33)에 올리지 않는다. 예전 학과에 준 제공 기록이 있으면 그 자리에서 제공 기록의 받는 주소로 파기 요청 메일(제목은 '[Konnect 파기]'로 시작)을 보내고 그 제공 기록을 지운다. 메일을 보내지 못하면 학과도 고치지 않고 멈춘다(5-1절, DEC-236).
 - 파일: `konnect/account/ops.py`, `tests/test_account_ops.py`
@@ -749,7 +755,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 7절 표의 테이블을 만든다. `career_checks`는 경력 확인(11/6 뒤)을 만들 때 더한다(3-17절). `review_proofs`는 11/6부터 쓰지만 10/26부터는 DB에 직접 접속하지 않으므로 지금 만든다('개발자 확인' 줄).
 
 - 완료 기준(시험):
-  - 칸은 7절 표대로다. `program_id`는 `notices.id`, 사람 칸은 `users.id`를 가리킨다. 계정 쪽 연쇄 삭제는 걸지 않는다(탈퇴는 S53의 `forget_user`가 `users` 줄보다 먼저 지운다, S22와 같다). `chat_messages.request_id`만 `ON DELETE CASCADE`, `reports`의 `review_id`·`request_id`는 `ON DELETE SET NULL`이다.
+  - 칸은 7절 표대로다. `program_id`는 `notices.id`, 사람 칸은 `users.id`를 가리킨다. 계정 쪽 연쇄 삭제는 걸지 않는다(탈퇴는 S53의 `forget_user`가 `users` 줄보다 먼저 지운다, S22와 같다). 리뷰·대화에 딸린 줄(`chat_messages.request_id`, `review_helpful`·`review_proofs`의 `review_id`)은 `ON DELETE CASCADE`, `reports`의 `review_id`·`request_id`는 `ON DELETE SET NULL`이다. 10/21 사용자 정함: 5절 운영 문장의 `DELETE FROM reviews`가 도움이 됐어요·인증 사진에 막히지 않게 리뷰에 딸린 둘도 함께 지운다. `reviews.hold_id`(`objection_holds.id`)와 `chat_requests`의 `*_read_id`(`chat_messages.id`)는 번호만 두고 가리키지 않는다(같은 날 정함, 결정 기록 `2026-10-21-community-delete-cascade.md`).
   - 값 검사: `reviews.score` 1~5, `chat_requests.status`·`from_state`·`to_state`, `chat_messages.side`, `reports.kind`는 7절의 값만 받는다.
   - 색인은 자주 읽는 쪽(리뷰의 `program_id`·`user_id`, 대화 요청의 `from_user`·`to_user`, 글의 `request_id`)만 둔다. 더 필요한지는 10/24 QA에서 잰다.
   - 시험(`test_tables_community.py`): 대화 요청을 지우면 그 글이 함께 지워지고, 신고 줄은 남되 번호 칸이 빈다. 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
@@ -757,6 +763,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S22
 - Supabase: 10/25까지 S40과 함께 적용하고, anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다(S22와 같다).
+- 남은 것: 위 Supabase 적용. 나머지는 `feat/s39-community-tables`에서 했다.
 
 ### [ ] S40. notify 테이블 (notify 7절)
 
@@ -819,6 +826,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/reports.py`, `konnect/api/routers/reviews.py`, `tests/test_community_reports.py`, `tests/test_api_reviews.py`
 - 보안: 바깥으로 보내는 메일(내용·이름을 넣지 않는다)
 - 먼저 끝나야 할 것: S42
+- S39에서 넘김: `reports`에 (신고한 사람, 대상) 처리 전 유일 제약이 없다. 연달아 두 번 눌러도 줄·메일이 하나이게 하려면 확인과 넣기 사이를 잠그거나 부분 유일 색인(`WHERE done_at IS NULL`)을 더한다(마이그레이션이면 '개발자 확인'). `reports.review_id`·`request_id`·`activity_picks.program_id` 색인은 10/24 QA에서 잰다(S39 리뷰 낮음).
 
 ### [ ] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
 
@@ -922,6 +930,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S48, S17
 - 10/26 0시 전에 끝나야 한다(2-1절, account 2-1절 탈퇴).
+- S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
@@ -935,6 +944,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/reviews.py`, `konnect/community/ops.py`, `konnect/community/forget.py`, `konnect/api/routers/reviews.py`, 시험, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S53, S36
+- S39에서 넘김: `review_proofs.review_id`는 `ON DELETE CASCADE`라 운영팀이 5절 문장으로 리뷰를 `DELETE`하면 줄만 사라지고 `PROOF_DIR`의 사진 파일은 남는다(줄이 없어 `proofs`로도 못 찾는다). 5절 문장 앞에 사진을 지우는 운영 명령을 두거나, `proofs`가 줄 없는 파일도 지우게 한다(S39 리뷰).
 
 ## notify 줄
 
