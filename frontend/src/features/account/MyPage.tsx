@@ -2,9 +2,11 @@ import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { Career, Gain, Me, Student } from '../../api/types.ts'
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/mypage.css'
+import { clearRecentSearches } from '../programs/recent.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { working } from './fields/Alumni.tsx'
 import { CHEV, REQ } from './fields/common.tsx'
@@ -347,16 +349,46 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
   )
 }
 
-// 맨 아래 네 줄(3-8절). 모두 같은 모양이다(DIFF-202, DEC-949). 로그아웃·탈퇴하기는 F39가 창을 잇는다.
+// 로그아웃(3-13절)·탈퇴(3-14절). 성공하면 창의 기록을 /login(시작 버튼이 보이는 스플래시)으로 바꿔 쓴다(shell 4-3절).
+// 아래 마이페이지 기록은 남지만, 뒤로 와도 로그인이 풀려 맨 위 loader가 다시 /login으로 보낸다. 실패하면 창을 둔다.
+// notify의 clearAlertSeen()(notify 8-2절)은 notify 화면을 만들 때 두 성공 자리에 잇는다.
+async function logout() {
+  try {
+    await api<null>('POST', '/auth/logout', { body: {} })
+  } catch (e) {
+    toastApiError(e, '로그아웃하지 못했어요. 다시 시도해 주세요')
+    throw e
+  }
+  return '/login'
+}
+
+// 리뷰를 함께 지우는 스위치는 2026-11-06부터다(F44). 그 전에는 직접 삭제 안내만 둔다(DIFF-242).
+// 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
+// 탈퇴하지 못하면 최근 검색어만 잃는다.
+async function withdraw() {
+  clearRecentSearches()
+  try {
+    await api<null>('POST', '/me/withdraw', { body: { delete_reviews: false } })
+  } catch (e) {
+    toastApiError(e)
+    throw e
+  }
+  toast('탈퇴했어요')
+  return '/login'
+}
+
+// 맨 아래 네 줄(3-8절). 모두 같은 모양이다(DIFF-202, DEC-949).
 // onReload는 약관 및 정책 창에서 동의를 바꾼 뒤 내 정보를 다시 받는다.
 export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }) {
   const terms = useSheet<TermsArgs>('terms')
   const policy = useSheet('policy')
-  const rows: [string, (() => void)?][] = [
+  const logoutSheet = useSheet('logout')
+  const withdrawSheet = useSheet('withdraw')
+  const rows: [string, () => void][] = [
     ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
     ['약관 및 정책', () => policy.show()],
-    ['로그아웃'],
-    ['탈퇴하기'],
+    ['로그아웃', () => logoutSheet.show()],
+    ['탈퇴하기', () => withdrawSheet.show()],
   ]
   return (
     <div className="set-group">
@@ -368,6 +400,29 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
       ))}
       <TermsSheet name="terms" />
       <PolicySheet me={me} onReload={onReload} />
+      <ConfirmDialog
+        name="logout"
+        title="로그아웃할까요?"
+        message="로그아웃하면 다시 로그인할 때까지 이 기기로 휴대폰 알림이 오지 않아요"
+        confirmLabel="로그아웃"
+        onConfirm={logout}
+      />
+      <ConfirmDialog
+        name="withdraw"
+        title="탈퇴할까요?"
+        message={
+          <>
+            <p>
+              탈퇴하면 계정과 내 정보가 바로 지워져요. 내가 쓴 리뷰는 '탈퇴한 사용자'로 남고, 탈퇴한 뒤에는 어느 리뷰가 내 것인지 찾을 수
+              없어 지워 드릴 수 없어요
+            </p>
+            <p>리뷰를 지우려면 탈퇴하기 전에 마이페이지 &gt; 내 리뷰에서 직접 삭제해 주세요</p>
+          </>
+        }
+        confirmLabel="탈퇴하기"
+        danger
+        onConfirm={withdraw}
+      />
     </div>
   )
 }
