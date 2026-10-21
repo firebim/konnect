@@ -1,0 +1,143 @@
+"""인증번호 받기·확인 API(account 명세 6-2, 6-3절, server.md S11). 로그인 없이 부른다(4-4절).
+
+10/26 전 가입 막기(2-2절)와 해지된 이메일의 다시 가입 거절(4-9절)도 여기서 한다.
+"""
+
+import logging
+import os
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete, func, select
+
+from konnect.account import codes, mail, ops
+from konnect.account.email import EmailError, email_hash, normalize_email
+from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout
+from konnect.account.signup import SIGNUP, signup_open_at, start_signup
+from konnect.api.deps import Conn, api_error
+from konnect.core import clock, db
+from konnect.core.tables.account import termination_records, users
+
+log = logging.getLogger(__name__)
+ended = termination_records.c
+
+
+def drop_expired():
+    """처리 전에 지난 인증번호·세션과 6개월 지난 해지 기록을 지운다(4-2절, 4-9절).
+
+    요청 거래와 따로 바로 확정한다. 요청 거래 안에서 지우면 지운 줄의 잠금을 메일을 보내는 동안 쥐어
+    그 줄 주인의 받기·확인이 기다린다(S7 리뷰).
+    """
+    with db.open_session() as s, s.begin():
+        codes.drop_expired_codes(s)
+        drop_expired_sessions(s)
+        s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
+
+
+router = APIRouter(prefix="/auth", dependencies=[Depends(drop_expired), Depends(ops.run_queue)])
+
+
+class CodeIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    email_id: str
+
+
+class VerifyIn(CodeIn):
+    code: Annotated[str, Field(pattern=r"^[0-9]{6}$")]  # \d는 '٤' 같은 숫자도 받는다(S7 보안 리뷰)
+
+
+class LogoutIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    push_endpoint: str | None = None  # 이 기기의 휴대폰 알림 구독 주소. 구독 지우기는 notify 작업이 붙인다(6-9절)
+
+
+class Sent(BaseModel):
+    sent_to: str
+    expires_at: datetime
+    resend_at: datetime
+
+
+class Member(BaseModel):
+    result: Literal["member"] = "member"
+    role: str
+    onboarded: bool
+
+
+class New(BaseModel):
+    result: Literal["new"] = "new"
+
+
+def check_open(email):
+    """가입 막기(2-2절). SIGNUP_OPEN_AT 전에는 시험 명단(정리한 주소로 견준다) 밖의 이메일에 403 signup_closed.
+    받기·확인과 가입 완료(S12)가 부른다.
+
+    설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError(500)다. 문장에는 변수 이름만 적는다. 연 뒤에는 명단을 읽지 않는다.
+    """
+    open_at = signup_open_at()
+    if clock.now() >= open_at:
+        return
+    try:
+        listed = {normalize_email(e)[0] for e in os.environ.get("SIGNUP_TEST_EMAILS", "").split(",") if e.strip()}
+    except EmailError:
+        raise RuntimeError("SIGNUP_TEST_EMAILS에 Gmail 주소가 아닌 항목이 있다.") from None
+    if email not in listed:
+        raise api_error(403, "signup_closed", open_at=open_at)
+
+
+def refuse_terminated(conn, email):
+    """해지된 날 + 6개월(expires_at)이 지나지 않았으면 403 terminated와 until(4-9절). 확인과 가입 완료(S12)가 부른다."""
+    until = conn.scalar(
+        select(func.max(ended.expires_at)).where(ended.email_hash == email_hash(email), ended.expires_at > clock.now().date())
+    )
+    if until:
+        raise api_error(403, "terminated", until=until - timedelta(days=1))
+
+
+@router.post("/code")
+def ask_code(body: CodeIn, response: Response, background: BackgroundTasks, conn: Conn) -> Sent:
+    try:
+        email, sent_to = normalize_email(body.email_id)
+    except EmailError as e:
+        raise api_error(400, e.code) from None
+    check_open(email)
+    code, expires_at, resend_at = codes.new_code(conn, email)
+    try:
+        mail.send_code(sent_to, code)
+    except mail.MailError as e:
+        log.error("인증번호 메일을 보내지 못했다: %s", e)  # 문장에는 실패 종류만 있다
+        # 5xx라 get_conn이 되돌려 앞 번호와 다시 받기 간격이 그대로 남는다.
+        raise api_error(502, "mail_failed") from None
+    # 보낸 뒤에는 확정만 남는다. 확정이 실패하면(DB 끊김) 받은 번호가 맞지 않아 다시 받는다(S1 리뷰).
+    # 사본 지우기 표시는 요청 거래에 적어 응답과 함께 확정하고, 지우기는 응답 뒤에 돈다. 요청 연결을 놓은 뒤라 IMAP 동안
+    # 줄 잠금과 연결을 쥐지 않는다(S8 ② 리뷰). 응답 뒤 작업이 돌지 못해도 표시가 남아 다음 요청이 다시 지운다(4-2절).
+    background.add_task(mail.clean_marked, mail.mark_copies(conn))
+    drop_cookie(response, SIGNUP)
+    return Sent(sent_to=sent_to, expires_at=expires_at, resend_at=resend_at)
+
+
+@router.post("/verify")
+def verify(body: VerifyIn, response: Response, conn: Conn) -> Member | New:
+    try:
+        email, sent_to = normalize_email(body.email_id)
+    except EmailError:
+        raise api_error(400, "code_expired") from None  # 그 주소로 보낸 번호는 없다(6-3절 '받은 번호가 없다')
+    check_open(email)
+    codes.check_code(conn, email, body.code)
+    refuse_terminated(conn, email)  # 맞은 번호는 이미 지웠다(쓰인 번호다)
+    user = conn.execute(select(users.c.id, users.c.role, users.c.onboarded_at).where(users.c.email == email)).first()
+    if user is None:
+        start_signup(response, email, sent_to)
+        return New()
+    login(conn, response, user.id)
+    return Member(role=user.role, onboarded=user.onboarded_at is not None)
+
+
+@router.post("/logout", status_code=204)
+def logout_route(request: Request, conn: Conn, body: LogoutIn | None = None) -> Response:
+    """세션이 없어도 204(6-9절). 로그인 쿠키만 지우고 가입 중 쿠키는 둔다. 가입 중에 /join을 새로고침하면
+    notify가 로그아웃을 부를 수 있어, 지우면 약관 동의를 되살리지 못한다.
+    본문이 없어도 받는다. 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰)."""
+    logout(conn, request)
+    return logged_out()

@@ -1,0 +1,228 @@
+"""내 정보와 학과 목록 API(account 명세 6-5·6-6·6-7·6-8·6-11절, server.md S10·S14·S15·S16). 모두 로그인이 필요하다(6-1절).
+
+응답 모델은 gen:api가 /openapi.json으로 types.ts를 만들게 단다(base 6-3절). 입력 검사 모델(profile.py)을 다시 쓰지 않는다.
+그 모델은 '올해부터 3년 뒤까지' 같은 검사가 있어 해가 바뀌면 저장된 값이 응답에서 걸린다.
+"""
+
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Body, Depends, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import select
+
+from konnect.account import ops, profile
+from konnect.account.delete import delete_user
+from konnect.account.session import LoggedIn, logged_out
+from konnect.api.deps import Conn, api_error
+from konnect.api.routers.auth import drop_expired
+from konnect.core import clock
+from konnect.core.departments import DEPARTMENTS
+from konnect.core.tables.account import users
+
+router = APIRouter()
+
+
+class MeGradPlan(BaseModel):
+    year: int
+    term: int
+
+
+class MeStudent(BaseModel):
+    is_intl: bool
+    academic_status: str | None
+    grad_plan: MeGradPlan | None
+    semesters_done: int | None
+    grade: int | None  # 온보딩 전(이수 학기 없음)은 None
+    adm_year: int | None
+    gpa: float | None
+    credits: int | None
+    langs: dict[str, str]
+    topik: int | None
+    income: int | None
+    scholarships: list[str]
+    interests: list[str]
+    purposes: list[str]
+
+
+class MeCareerPart(BaseModel):
+    industry: str | None
+    industry_etc: str | None
+    jobs: list[str]
+    job_etc: str | None
+
+
+class MeCareer(MeCareerPart):
+    status: str | None
+    years: str | None
+    prev: MeCareerPart | None
+
+
+class MeAlumni(BaseModel):
+    adm_year: int | None
+    grad_year: int | None
+    grad_term: int | None
+    career: MeCareer | None
+
+
+class Features(BaseModel):
+    photo: bool
+    delete_reviews: bool
+
+
+class Me(BaseModel):
+    """GET /api/me(6-5절). 가입(S12)·PATCH(S14)·온보딩(S15)·동의(S16)도 이 모양으로 돌려준다."""
+
+    id: int
+    role: Literal["student", "alumni"]
+    name: str | None
+    department: str | None
+    photo_url: str | None
+    onboarded: bool
+    consents: dict[str, bool]
+    notify_deadline: bool | None
+    alumni_share_reask: bool
+    features: Features
+    student: MeStudent | None
+    alumni: MeAlumni | None
+
+
+class College(BaseModel):
+    college: str
+    departments: list[str]
+
+
+# 정해진 때 도는 작업이 없어 GET /api/me가 올 때마다 로그인 확인보다 먼저 지난 인증 기록과 세션을 지운다(4-2절).
+# /api/auth/*와 같은 함수이고 요청 거래와 따로 확정하므로 로그아웃 상태(스플래시)의 401에서도 남는다(S11).
+# 운영 일 줄(5-1절, S30)도 같은 때 처리한다.
+@router.get("/me", response_model=Me, dependencies=[Depends(drop_expired), Depends(ops.run_queue)])
+def get_me(user_id: LoggedIn, conn: Conn):
+    return profile.read_me(conn, user_id)
+
+
+# PATCH 칸과 이름이 다른 users 칸. grad_plan은 grad_plan_year·grad_plan_term 둘로 나눈다.
+COLUMNS = {"grad_year": "alum_grad_year", "grad_term": "alum_grad_term"}
+
+
+def _save(conn, user_id, out, **more):
+    """validate_patch가 돌려준 칸을 users 칸으로 바꿔 저장한다. more는 그대로 users 칸이다."""
+    values = {COLUMNS.get(k, k): v for k, v in out.items() if k != "grad_plan"} | more
+    if "grad_plan" in out:
+        plan = out["grad_plan"] or {}
+        values |= {"grad_plan_year": plan.get("year"), "grad_plan_term": plan.get("term")}
+    if values:
+        conn.execute(users.update().where(users.c.id == user_id).values(values))
+
+
+@router.patch("/me", response_model=Me)
+def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
+    """보낸 칸만 검사해 저장한다(6-7절). 본문을 dict로 받아야 5·null·"abc"가 validate_patch 전에 422가 된다(S13)."""
+    # 동의 거두기(S16)와 겹쳐 동의 없는 값이 다시 저장되지 않게 먼저 잠근다. 그 뒤 read_me의 문장은 확정된 동의를 본다.
+    conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
+    _save(conn, user_id, profile.validate_patch(profile.read_me(conn, user_id), body))  # 403은 확정되므로 쓰기 전에 검사한다
+    return profile.read_me(conn, user_id)
+
+
+class _StudentStart(BaseModel):
+    """온보딩 필수 칸(6-6절)이 있는지와 semester_now만 본다. 나머지 값 검사는 validate_patch가 한다."""
+
+    model_config = ConfigDict(strict=True)  # true·"3"을 3으로 바꿔 주지 않는다
+    name: Any
+    academic_status: Any
+    semester_now: Annotated[int, Field(ge=1, le=8)]
+    adm_year: Any
+
+
+class _AlumniStart(BaseModel):
+    name: Any
+    adm_year: Any
+    grad_year: Any
+
+
+@router.post("/me/onboarding", response_model=Me)
+def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
+    """온보딩을 마친다(6-6절). 필수 칸 말고는 PATCH와 같은 칸·검사다(validate_patch)."""
+    # 두 번 눌러 겹쳐 와도 뒤의 요청이 앞의 온보딩을 보고 409가 되게, 동의 거두기(S16)와도 겹치지 않게 먼저 잠근다.
+    conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
+    me = profile.read_me(conn, user_id)
+    if me["onboarded"]:
+        raise api_error(409, "already_onboarded")
+    student = me["role"] == "student"
+    try:
+        (_StudentStart if student else _AlumniStart).model_validate(body)
+    except ValidationError as e:
+        # missing 오류의 input은 본문 전체라 빠진 칸 수만큼 응답에 실린다(S15 보안 리뷰)
+        errors = e.errors(include_url=False, include_input=False)
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in errors]) from None
+    sent = dict(body)
+    referrer = None if student else sent.pop("referrer_id", None)
+    if student:
+        sent["semesters_done"] = sent.pop("semester_now") - 1  # 몇 학기 차 → 이수 학기(PLAN-528)
+    else:
+        sent.setdefault("grad_term", 2)  # 졸업 달은 묻지 않고 2월로 둔다(3-6절)
+    out = profile.validate_patch(me, sent)
+    # shortcut: community의 save_referral(8절)이 없어 추천인을 모두 거절한다. 생기면 여기서, users를 쓰기 전에 부른다(4xx도 확정된다).
+    if referrer is not None:
+        raise api_error(400, "bad_referrer")
+    _save(conn, user_id, out, onboarded_at=clock.now())
+    return profile.read_me(conn, user_id)
+
+
+@router.get("/departments", response_model=list[College])
+def departments(user_id: LoggedIn):
+    return [{"college": college, "departments": names} for college, names in DEPARTMENTS.items()]
+
+
+class ConsentIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")  # "true"·1은 참거짓이 아니다(가입과 같다)
+    agreed: bool
+
+
+@router.put("/me/consents/{kind}", response_model=Me)
+def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn):
+    """[선택] 동의하기·거두기(6-8절). 바뀔 때만 한 줄 쌓고, 거두면 그 동의로 받은 값을 바로 지운다(4-5절)."""
+    # 같이 온 PATCH(S14)가 지운 값을 다시 쓰지 않게 먼저 잠근다. 오류는 쓰기 전에 낸다(get_conn은 4xx에서도 확정한다).
+    career = conn.scalar(select(users.c.career).where(users.c.id == user_id).with_for_update())
+    me = profile.read_me(conn, user_id)
+    if kind not in me["consents"]:  # 신분마다 받는 동의만 있다
+        raise api_error(404, "bad_kind")
+    if kind == "alumni_share" and body.agreed and me["department"] is None:
+        raise api_error(409, "no_department")
+    # 같은 답은 줄을 쌓지 않는다. 되풀이해 줄을 늘리지 못하고, 동의한 적 없이 거두는 것은 거두기가 아니다(가입 S12와 같다).
+    # 값 지우기와 다시 묻기 끄기는 같은 답이어도 한다.
+    if me["consents"][kind] != body.agreed:
+        profile.record_consent(conn, user_id, kind, body.agreed, me["department"])
+    values = {"alumni_share_reask": False} if kind == "alumni_share" else {}  # 답이 어느 쪽이든 다시 묻지 않는다
+    if not body.agreed and kind == "opt_info":
+        values |= dict.fromkeys(profile.OPT_INFO) | {"langs": {}, "scholarships": []}
+    elif not body.agreed and kind == "opt_career":
+        values["career"] = None
+    elif not body.agreed and kind == "alumni_share" and career:
+        # 연차·이전 경력을 지운다. 지금 상태가 없으면 남는 것이 없어 null이다(6-5절)
+        values["career"] = (career | {"years": None, "prev": None}) if career["status"] else None
+    if values:
+        conn.execute(users.update().where(users.c.id == user_id).values(values))
+    return profile.read_me(conn, user_id)
+
+
+class WithdrawIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    delete_reviews: bool
+
+
+@router.post("/me/withdraw", status_code=204)
+def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn) -> Response:
+    """탈퇴(6-9절, 4-8절). '내 리뷰도 모두 지우기'는 2026-11-06부터다(6-10절과 같다)."""
+    if body.delete_reviews and not clock.since(clock.NOV6):
+        raise api_error(403, "not_yet")
+    delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews)
+    return logged_out()
+
+
+@router.post("/me/restart", status_code=204)
+def restart(user_id: LoggedIn, conn: Conn) -> Response:
+    """온보딩을 마치기 전 '처음부터'(6-9절). 잠근 뒤 보므로 다른 창에서 막 마친 온보딩의 계정을 지우지 않는다."""
+    if conn.scalar(select(users.c.onboarded_at).where(users.c.id == user_id).with_for_update()):
+        raise api_error(409, "already_onboarded")
+    delete_user(conn, user_id, reason="처음부터", delete_reviews=False)
+    return logged_out()

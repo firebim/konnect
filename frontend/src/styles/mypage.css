@@ -1,0 +1,36 @@
+/* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)을 옮겼다. 머리 사진은 시안 950줄이 459줄을 덮어 64px이다.
+   묶음과 줄의 좌우 -20px은 앱 틀(F8)의 좌우 여백 20px(시안 .col)까지 밑줄과 누른 바탕을 넓힌다. */
+.mypage{display:flex;flex-direction:column;padding-bottom:24px}
+.pf-head{display:flex;align-items:center;gap:14px;padding:4px 0 20px}
+.pf-head .pf-av{width:64px;height:64px;font-size:20px;border:0}
+.pf-head div{display:flex;flex-direction:column;gap:2px}
+.pf-head b{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.pf-head small{font-size:14px;color:var(--sub)}
+.av-img,.av-def{display:grid;place-items:center;flex:none;border-radius:50%;object-fit:cover}
+.av-def{background:var(--tone-sem-bg);color:var(--tone-sem-fg);font-weight:800}
+.av-def svg{width:58%;height:58%}
+/* 프로필 사진(F43, 시안 948-953): 누르면 사진 고르기, 오른쪽 아래 카메라 표시 */
+.pf-photo{position:relative;flex:none;cursor:pointer}
+.pf-cam{position:absolute;right:-2px;bottom:-2px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--surface);color:var(--text);border:1px solid var(--line)}
+.pf-photo-acts{display:flex;gap:12px;margin-top:4px}
+.pf-photo-acts .text-btn{padding:0;font-size:13px}
+.set-group{margin-inline:-20px;padding:20px 20px 0}
+.set-group h2{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px 15px 34px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}
+.set-group .set-row:last-child{border-bottom:0}
+button.set-row:hover{background:var(--fill)}
+.set-row>span:first-child{flex:none;font-weight:500}
+.set-row>span:first-child small{display:block;margin-top:2px;font-size:13px;font-weight:400;color:var(--muted)}
+.set-row .switch{margin-left:auto}
+.set-val{flex:1;min-width:0;text-align:right;font-size:15px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 빈 값은 회색이다(account 3-8절 '빈 값'. 시안은 강조색) */
+.set-val.none{color:var(--muted)}
+.set-row .chev{flex:none;color:var(--line);width:18px;height:18px}
+.set-row>span:first-child+.chev{margin-left:auto}
+/* 약관 및 정책 창(account 3-11절). 시안에 없어 마이페이지 줄 모양을 쓴다. 창 안이라 묶음 위 여백은 없고, 긴 [선택] 이름은 줄을 바꾼다 */
+.sheet .set-group{padding-top:0}
+.pol-row>span:first-child{flex:1;min-width:0}
+.pol-name{display:block;font-weight:500;word-break:keep-all}
+.pol-row .text-btn{flex:none;color:var(--accent);font-weight:700}
+/* 흐린 작은 버튼은 투명도 40%다(base 7-7절) */
+.pol-row .text-btn:disabled{opacity:.4;cursor:default}

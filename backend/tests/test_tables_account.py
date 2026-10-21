@@ -7,7 +7,15 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 from konnect.core.clock import KST
-from konnect.core.tables.account import consents, login_codes, ops_queue, sessions, termination_records, users
+from konnect.core.tables.account import (
+    consents,
+    login_codes,
+    objection_holds,
+    ops_queue,
+    sessions,
+    termination_records,
+    users,
+)
 
 # account 7절 표. 자료형은 PostgreSQL udt 이름(int8=bigint, int4=integer, bool=boolean, _text=text[]), ?는 빈 값 가능.
 # 마지막 로그인 시각·IP 칸이 없고(4-4절), sessions는 세 칸뿐이며, login_codes에는 이메일 칸이 없다(4-1절).
@@ -26,6 +34,10 @@ COLUMNS = {
     "expires_at date",
     "mail_cleanup": "since timestamptz, last_try_at timestamptz, alerted bool",
     "ops_queue": "id int8, action text, email text?, args jsonb, created_at timestamptz, error text?",
+    "account_warnings": "id int8, user_id int8, reason text, warned_at timestamptz",
+    "termination_notices": "user_id int8, reason text, notified_at timestamptz, objection_at timestamptz?",
+    "objection_holds": "id int8, email text, reason text, notified_at timestamptz, objection_at timestamptz, "
+    "withdrawn_at timestamptz",
 }
 
 AT = datetime(2026, 10, 26, 9, 0, tzinfo=KST)
@@ -79,18 +91,26 @@ def test_keys(conn):
         "termination_records": ["email_hash", "terminated_at"],
         "mail_cleanup": ["since"],
         "ops_queue": ["id"],
+        "account_warnings": ["id"],
+        "termination_notices": ["user_id"],
+        "objection_holds": ["id"],
     }
     fks = {
         (t, *fk["constrained_columns"], fk["referred_table"], *fk["referred_columns"])
         for t in COLUMNS
         for fk in insp.get_foreign_keys(t)
     }
-    assert fks == {("consents", "user_id", "users", "id"), ("sessions", "user_id", "users", "id")}
+    assert fks == {
+        ("consents", "user_id", "users", "id"),
+        ("sessions", "user_id", "users", "id"),
+        ("account_warnings", "user_id", "users", "id"),
+        ("termination_notices", "user_id", "users", "id"),
+    }
     assert [u["column_names"] for u in insp.get_unique_constraints("users")] == [["email"]]
 
 
 def test_times_come_from_clock_not_db(conn):
-    # 서비스가 넣는 시각은 clock.now()로 넣는다(가짜 시계, S1). ops_queue는 사람이 SQL 편집기로 넣어 기본값을 둔다.
+    # 서비스가 넣는 시각은 clock.now()로 넣는다(가짜 시계, S1). ops_queue·경고·해지 알림은 사람이 SQL 편집기로 넣어 기본값을 둔다(5-1절).
     rows = conn.execute(
         text(
             "SELECT table_name, column_name FROM information_schema.columns"
@@ -98,7 +118,12 @@ def test_times_come_from_clock_not_db(conn):
         ),
         {"names": list(COLUMNS)},
     )
-    assert set(rows) == {("ops_queue", "created_at"), ("ops_queue", "args")}
+    assert set(rows) == {
+        ("ops_queue", "created_at"),
+        ("ops_queue", "args"),
+        ("account_warnings", "warned_at"),
+        ("termination_notices", "notified_at"),
+    }
 
 
 def test_email_is_normalized_and_unique(conn):
@@ -114,6 +139,14 @@ def test_email_is_normalized_and_unique(conn):
         "@gmail.com",
     ):
         rejected(conn, users.insert().values(**USER | {"email": bad}))
+
+
+def test_objection_hold_email_is_normalized(conn):
+    # 이의 결과(S32)는 정리한 주소로 찾는다. users.email과 같은 모양만 받는다(S6 보안 리뷰).
+    hold = {"email": "s31holdtest01@gmail.com", "reason": "사유", "notified_at": AT, "objection_at": AT, "withdrawn_at": AT}
+    conn.execute(objection_holds.insert().values(**hold))
+    for bad in ("s31hold.test01@gmail.com", "S31holdtest01@gmail.com", "s31holdtest01+x@gmail.com"):
+        rejected(conn, objection_holds.insert().values(**hold | {"email": bad}))
 
 
 def test_role_kind_action_limits(conn):

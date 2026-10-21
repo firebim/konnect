@@ -5,8 +5,9 @@
 `--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
 `processed/`에 쓰고, 받은 포스터의 글자를 읽고, 가린 글을 AI로 보내 추출한다(가공 6-1~6-3, 6-6절, 학교 사이트에 요청하지
 않는다). `--step process --test-data`는 시험 데이터(`test-raw/`)를 `test-processed/`에 가공한다(작업 목록 P7).
-적재와 다른 옵션은 아직 없다.
-수집과 가공은 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
+`--step load`는 가공 결과를 `DATABASE_URL`의 공지 테이블에 넣는다(8절, 작업 목록 P9). 시험 데이터는 넣지 않는다.
+옵션 없는 실행(수집 → 가공 → 적재)은 아직 없다.
+수집·가공·적재는 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
 
@@ -19,10 +20,12 @@ import traceback
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from konnect.core import db
 from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
 from konnect.crawler.files import download_images
+from konnect.crawler.load import load
 from konnect.crawler.mask import write_processed
 from konnect.crawler.process import process
 from konnect.extract.facts import extract
@@ -55,8 +58,9 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     parser = argparse.ArgumentParser(prog="python -m konnect.crawler.run", description="학교 공지 원본을 수집하고 읽는다.")
     parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
     parser.add_argument(
-        "--step", choices=["collect", "process"], default="collect",
-        help="한 단계만 돌린다. process는 받은 원본을 읽어 가린 결과를 쓰고 학교 사이트에 요청하지 않는다",
+        "--step", choices=["collect", "process", "load"], default="collect",
+        help="한 단계만 돌린다. process는 받은 원본을 읽어 가린 결과를 쓰고 학교 사이트에 요청하지 않는다. "
+        "load는 가린 결과를 DB에 넣는다",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
@@ -65,11 +69,15 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         help="작년 9~10월 시험 데이터를 test-raw에 받는다. --step process와 쓰면 test-processed에 가공한다",
     )
     args = parser.parse_args(argv)
-    if args.step == "process" and args.first:
+    if args.step != "collect" and args.first:
         parser.error("--first는 수집(--step collect)에만 쓴다")
+    if args.step == "load" and args.test_data:
+        parser.error("시험 데이터는 적재하지 않는다(8-3절)")
     data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
-    if not data_dir or (args.step == "collect" and not contact):  # 가공은 요청하지 않아 연락 메일이 없어도 된다.
-        need = "KONNECT_DATA_DIR" if args.step == "process" else "KONNECT_DATA_DIR와 CRAWLER_CONTACT"
+    # 가공·적재는 요청하지 않아 연락 메일이 없어도 된다.
+    if not data_dir or (args.step == "collect" and not contact) or (args.step == "load" and not os.environ.get("DATABASE_URL")):
+        need = {"collect": "KONNECT_DATA_DIR와 CRAWLER_CONTACT", "process": "KONNECT_DATA_DIR",
+                "load": "KONNECT_DATA_DIR와 DATABASE_URL"}[args.step]
         print(f"{need}가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
         return 1
     boards = {b["key"]: b for b in load_boards()}
@@ -94,6 +102,8 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
             try:
                 if args.step == "process":
                     _process(log, [boards[k] for k in keys], data_dir, now, args.test_data)
+                elif args.step == "load":
+                    _load(log, boards, [boards[k] for k in keys], data_dir, now)
                 else:
                     _collect(log, [boards[k] for k in keys], data_dir, contact, now, args, fetch_options)
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
@@ -151,6 +161,23 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
                     "(글번호는 내지 않는다, DEC-021). 가리기(P2)를 고친다"
                 )
             whys.append(facts["note"])
+    elif args.step == "load":
+        whys = []
+        if done := log.get("load"):  # 글은 게시판 key·글번호만 쓴다
+            print(
+                f"적재 {log['status']}: 공지 {done['notices']}건, 파일 {done['files']}줄, 추출 결과 {done['facts']}건, 넣지 "
+                f"않은 글(가리기가 놓친 표시 {done['unmasked']}건, 로그인·오류 화면 {done['screens']}건, 가공 결과 없음 "
+                f"{done['unprocessed']}건), 이미 넣었다가 숨긴 공지 {done['hidden']}건, 기록 {path}"
+            )
+            whys += [f"{where}: 제목이나 원문 주소를 몰라 넣지 않았다. 템플릿을 고친다(collect.md 9번)" for where in done["untitled"]]
+            whys += [
+                f"{where}: 넣을 칸에 가리기가 놓친 개인정보 모양이 있어 넣지 않았다. 이름 목록이 가공 뒤에 늘었을 수 있으니 가공을 "
+                "다시 돌리고, 그래도 나오면 가리기(P2)를 고친다" for where in done["leaked"]
+            ]
+            whys += [f"{where}: 넣지 못했다. 그 글의 processed/·meta.json을 본다" for where in done["failed"]]
+            if done["test_data_failed"]:
+                whys.append(f"시험 데이터 글 {done['test_data_failed']}건을 넣지 못했다(글번호는 내지 않는다, DEC-021)")
+            whys += done["notes"]
     else:
         new = "모름" if results is None else f"{sum(b['new'] for b in results)}건"
         print(
@@ -266,22 +293,11 @@ def _collect(log, boards, data_dir, contact, now, args, fetch_options):
 
 def _process(log, boards, data_dir, now, test_data):
     deadline = time.monotonic() + PROCESS_SECONDS
-    state = data_dir / "state"
     start = None
     if test_data:  # 기간이 정해져 있어 시작일 파일을 읽지 않고 시험 기간·시작일로 거르지도 않는다(작업 목록 P7).
         log.update(test_data=True)
-    else:
-        try:
-            if not (state / START_FILE).exists():  # 가공은 시작일을 정하지 않는다. 오늘에서 60일 전으로 짐작하면 옛 글이 섞인다.
-                raise ValueError("파일이 없다")
-            start = _start_date(state, now().date(), False)
-        except (OSError, ValueError) as e:
-            log["reason"] = (
-                f"가공을 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
-                f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
-            )
-            return
-        log["start_date"] = str(start)
+    elif not (start := _saved_start(log, data_dir, now, "가공을")):
+        return
     results, posts = process(boards, data_dir, start, test_data)
     log["boards"] = results
     try:  # 가린 결과만 쓴다(6-2절). 실행 기록에는 이름을 쓰지 않고 수(names_added, posts_with_many_names)만 남긴다.
@@ -306,6 +322,40 @@ def _process(log, boards, data_dir, now, test_data):
         log.update(status="stopped", reason=f"AI 추출을 멈췄다: {facts['stopped']}")
     else:
         log["status"] = "failed" if failed else "ok"
+
+
+def _saved_start(log, data_dir, now, what):
+    """가공·적재가 쓰는 첫 수집 범위의 시작일. 없거나 틀리면 이유를 log에 남기고 None이다."""
+    state = data_dir / "state"
+    try:
+        if not (state / START_FILE).exists():  # 가공은 시작일을 정하지 않는다. 오늘에서 60일 전으로 짐작하면 옛 글이 섞인다.
+            raise ValueError("파일이 없다")
+        start = _start_date(state, now().date(), False)
+    except (OSError, ValueError) as e:
+        log["reason"] = (
+            f"{what} 멈췄다. state/{START_FILE}은 첫 수집(--first)이 적은 날짜로, 2025-11-01부터 오늘에서 "
+            f"{FIRST_DAYS}일 전 사이 날짜 한 줄이어야 한다: {e}"
+        )
+        return None
+    log["start_date"] = str(start)
+    return start
+
+
+def _load(log, boards, chosen, data_dir, now):
+    """chosen 게시판의 이번 글 목록을 가공처럼 원본에서 다시 읽어(쓰지 않는다) 그 글의 가공 결과를 넣는다(8-3절, 10/20
+    사용자 정함). boards(key → 줄, 끈 게시판 포함)는 boards 테이블과 부서 이름에 쓴다."""
+    if not (start := _saved_start(log, data_dir, now, "적재를")):
+        return
+    _, posts = process(chosen, data_dir, start)
+    try:
+        with db.open_session() as s:
+            done = load(s.connection(), boards, data_dir, posts)
+            s.commit()
+    except StopCrawl as e:  # 이름 목록을 읽지 못하면 넣지 않는다
+        log["reason"] = str(e)
+        return
+    log["load"] = done  # 확정한 뒤에 남긴다. 확정이 실패하면 넣은 수를 적지 않는다.
+    log["status"] = "failed" if done["untitled"] or done["leaked"] or done["failed"] or done["test_data_failed"] else "ok"
 
 
 if __name__ == "__main__":

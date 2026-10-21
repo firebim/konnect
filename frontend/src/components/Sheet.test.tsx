@@ -75,7 +75,8 @@ test('back: 브라우저 뒤로는 창만 닫는다', async () => {
   const { router, onClose, user } = setup()
   await user.click(screen.getByRole('button', { name: '열기' }))
 
-  await router.navigate(-1)
+  // act로 감싸야 닫힌 뒤의 useEffect(onClose, 스크롤 잠금 풀기)까지 돈 뒤에 본다. 느린 CI에서는 늦게 돈다.
+  await act(() => router.navigate(-1))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(onClose).toHaveBeenCalledOnce()
@@ -92,7 +93,7 @@ test('locked이면 바깥·Esc로 닫히지 않고, 뒤로는 닫힌다', async 
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(onClose).not.toHaveBeenCalled()
 
-  await router.navigate(-1)
+  await act(() => router.navigate(-1))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(onClose).toHaveBeenCalledWith('back')
 })
@@ -247,7 +248,7 @@ test('swap은 기록을 더하지 않고 맨 위 창을 바꾼다', async () => 
   expect(router.state.historyAction).toBe('REPLACE')
   expect(onClose.terms).toHaveBeenCalledWith('swap')
 
-  await router.navigate(-1)
+  await act(() => router.navigate(-1))
   await waitFor(() => expect(openDialogs()).toEqual([]))
   expect(router.state.location.pathname).toBe('/b')
   expect(onClose.body).toHaveBeenCalledWith('back')
@@ -385,7 +386,7 @@ test('창 위의 창은 쌓인 순서대로 겹치고, 둘이 함께 닫혀도 �
     Number(layers.find((l) => l.querySelector(`[aria-label="${label}"]`))!.style.zIndex)
   expect(z('약관 본문')).toBeGreaterThan(z('약관 및 정책'))
 
-  await router.navigate(-2)
+  await act(() => router.navigate(-2))
   await waitFor(() => expect(openDialogs()).toEqual([]))
   expect(document.documentElement.style.overflow).toBe('')
 })

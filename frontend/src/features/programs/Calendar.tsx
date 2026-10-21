@@ -1,12 +1,12 @@
 import { useRef, useState, type CSSProperties } from 'react'
-import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import { api } from '../../api/client.ts'
 import type { PlanTask, Plans } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { today } from '../../lib/date.ts'
 import { hasCat, monthWeeks, weekBars } from './calendar.ts'
 import { DaySheet } from './DaySheet.tsx'
 import { MonthSheet } from './MonthSheet.tsx'
+import { useTaskChecks } from './tasks.ts'
 import '../../styles/calendar.css'
 
 // 달력 주소의 처음 데이터(programs 8절). shell이 그 주소의 loader에서 부른다(front.md F20 ②).
@@ -42,25 +42,10 @@ export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsC
   }
   const onThisMonth = ym === now.slice(0, 7)
 
-  // 준비할 일 체크: 화면을 먼저 바꾸고 저장한다. 토스트는 없고, 실패하면 되돌린다.
-  // 그 할 일이 다시 추출되어 없으면(task_not_found) 달력을 다시 받는다(programs 3-7절, 6-5절).
-  const toggle = (task: PlanTask) => {
-    const done = !task.done
-    const set = (value: boolean) =>
-      setPlans((p) => ({ ...p, tasks: p.tasks.map((t) => (t.program_id === task.program_id && t.no === task.no ? { ...t, done: value } : t)) }))
-    set(done)
-    api('PUT', `/programs/${task.program_id}/tasks/${task.no}`, { body: { done } }).then(() => onCountsChanged?.(), (err) => {
-      set(!done)
-      // 졸업생 전용 막힘은 토스트 없이 무시한다(programs 6-1절).
-      if (err instanceof ApiError && err.code === 'students_only') return
-      toastApiError(err, SAVE_FAILED)
-      if (err instanceof ApiError && err.code === 'task_not_found')
-        loadPlans().then((p) => {
-          setPlans(p)
-          onCountsChanged?.()
-        }, toastApiError)
-    })
-  }
+  // 준비할 일 체크(tasks.ts). 그 할 일이 다시 추출되어 없으면(task_not_found) 달력을 다시 받는다.
+  const check = useTaskChecks(() => loadPlans().then(setPlans), onCountsChanged)
+  const shown = { ...plans, tasks: plans.tasks.map((t) => check.merge(t.program_id, t)) }
+  const toggle = (task: PlanTask) => check.toggle(task.program_id, task)
 
   return (
     <>
@@ -132,12 +117,12 @@ export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsC
             ))}
           </div>
           {monthWeeks(year, month).map((week) => (
-            <Week key={week[0]} plans={plans} week={week} month={month} today={now} names={names} onOpen={(date) => daySheet.show({ date })} />
+            <Week key={week[0]} plans={shown} week={week} month={month} today={now} names={names} onOpen={(date) => daySheet.show({ date })} />
           ))}
         </div>
       </div>
-      <DaySheet plans={plans} onToggle={toggle} />
-      <MonthSheet plans={plans} ym={ym} onToggle={toggle} />
+      <DaySheet plans={shown} onToggle={toggle} />
+      <MonthSheet plans={shown} ym={ym} onToggle={toggle} />
       {plans.programs.length === 0 && (
         <div className="cal-empty">
           <p>담은 프로그램이 없어요</p>

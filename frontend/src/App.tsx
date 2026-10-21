@@ -15,20 +15,29 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans } from './api/types.ts'
+import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
+import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
+import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
-import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
+import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
+import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { Terms } from './features/account/Terms.tsx'
+import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
-import { Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
-import { entryRedirect } from './features/shell/entry.ts'
-import { Frame } from './features/shell/Frame.tsx'
-import { appPath, guard, shouldReload } from './features/shell/nav.ts'
+import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
+import { clearRecentSearches } from './features/programs/recent.ts'
+import { useGoBack } from './lib/history.ts'
+import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
+import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
+import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 
@@ -45,12 +54,19 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   // 받지 못했어도 1초를 채운 뒤 오류 화면이다(shell 4-2절).
   const me = fetchMe(request)
   await Promise.allSettled([me, splashHeld])
+  // 졸업생으로 앱을 열면 그 기기의 최근 검색어를 지운다(programs 3-2절, DIFF-268).
+  if ((await me)?.role === 'alumni') clearRecentSearches()
   const to = entryRedirect(await me, appPath(url))
   if (to) throw replace(to)
   return me
 }
 
+// 온보딩을 마치면 참이다. 첫 탭으로 옮기기가 끝나면 Root가 그 위에 환영 인사 창을 열고 지운다(shell 3-2절).
+// 옮기는 중에 열면 창의 기록이 온보딩(/join) 위에 쌓인다.
+let welcomeNext = false
+
 function Root() {
+  const me = useLoaderData<typeof rootLoader>()
   const navigate = useNavigate()
   // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
   useEffect(() => {
@@ -74,6 +90,23 @@ function Root() {
     timer.current = undefined
     setLate(false)
   }, [busy, moving])
+  const welcome = useSheet('welcome')
+  useEffect(() => {
+    if (!welcomeNext || busy) return
+    welcomeNext = false
+    // 옮기는 사이 로그인이 풀렸으면(401 뒤 /login) 열지 않는다.
+    if (me?.onboarded) welcome.show()
+  })
+  // 동문 정보 다시 묻기가 켜져 있으면 탭 화면이 처음 보일 때 창을 띄운다(account 8절). 앱을 연 동안 계정마다 한 번만
+  // 띄우고(shell 4-2절), 닫은 뒤 다시 묻지 않는 것은 서버 값이 한다. 답을 저장하면 내 정보를 다시 받는다.
+  const reask = useSheet('reask')
+  const reasked = useRef(new Set<number>())
+  const refresh = useRefreshScreen()
+  useEffect(() => {
+    if (busy || !me?.alumni_share_reask || reasked.current.has(me.id) || !isTabScreen(me.role, appPath(location))) return
+    reasked.current.add(me.id)
+    reask.show()
+  })
   return (
     <>
       <Frame loading={busy && late}>
@@ -82,6 +115,8 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
+      {me && <WelcomeDialog role={me.role} />}
+      {me && <AlumniShareReaskDialog key={me.id} me={me} onClose={refresh} />}
       <ScrollRestoration />
     </>
   )
@@ -95,20 +130,68 @@ const blank = (name: string) => (
 )
 
 // /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계이고,
-// 로그인의 뒤로는 시작 버튼이 보이는 스플래시다.
+// 로그인의 뒤로는 시작 버튼이 보이는 스플래시다. 단계는 그 /login 기록의 상태에 적어 약관 동의에서 휴대폰 뒤로·앞으로
+// 와도 그 단계다(front.md F25 리뷰). 새로고침 전에 적은 단계는 버리고 시작 버튼이다(DIFF-223). 다만 되살리기는 남겨
+// 약관 동의에서 새로고침한 뒤 뒤로 와도 인증된 상태다(시안과-다른-것 27번). Login이 GET /api/signup으로 다시 확인한다.
 function LoginSteps() {
-  const [step, setStep] = useState(useLoaderData<typeof loginLoader>())
+  const location = useLocation()
+  const navigate = useNavigate()
+  const saved =
+    (location.state as { step?: unknown } | null)?.step === 'restore' ? 'restore' : (pageState(location.state).step as LoginStep | undefined)
+  // 새로고침 전에 적은 되살리기는 이 앱에서 다시 적어 둔다. 창은 새로고침 전의 기록 상태를 버리고 쓰기 때문이다(pageState).
+  useEffect(() => {
+    if (saved === 'restore' && pageState(location.state).step !== 'restore')
+      void navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
+  }, [location, saved, navigate])
+  // joinLoader가 보낸 단계는 이 기록에 적힐 때까지 fromJoin에서 읽는다.
+  const step = fromJoin.step ?? saved ?? 'splash'
+  // 로그인 단계에 있다가 joinLoader가 보내 왔으면(가입 중 상태가 지남) 로그인을 처음 상태로 다시 그린다.
+  const firstKey = useRef(location.key)
+  const [fresh, setFresh] = useState(0)
+  useEffect(() => {
+    if (!fromJoin.step) return
+    if (saved === fromJoin.step) {
+      fromJoin.step = null
+      return
+    }
+    if (location.key !== firstKey.current) setFresh((n) => n + 1)
+    navigate(location, { replace: true, state: { step: fromJoin.step, load: LOAD } })
+  }, [location, saved, navigate])
+  // 적히기 전에 이 화면이 사라졌으면 다음 /login에 남지 않게 지운다.
+  useEffect(
+    () => () => {
+      fromJoin.step = null
+    },
+    [],
+  )
   // 로그인으로 오면(401, 로그아웃·탈퇴) 앞 사람의 홈 걸러 보기를 비운다(front.md F12 남은 것). 홈이 떠난 뒤라
   // 바뀌는 것이 보이지 않고, 로그인돼 있어 첫 탭으로 보내질 때는 이 화면을 그리지 않아 걸러 보기가 남는다.
   useEffect(() => {
     resetHomeView()
   }, [])
   // 누른 버튼이 사라지므로 초점을 화면 자리로 옮긴다. 다음 Tab이 새 단계의 첫 버튼이다.
-  const go = (next: typeof step) => {
-    setStep(next)
+  const go = (next: LoginStep) => {
+    void navigate(location, { replace: true, state: { step: next, load: LOAD } })
     document.getElementById('screen')?.focus()
   }
-  return step === 'splash' ? <Splash onStart={() => go('login')} /> : <Login onBack={() => go('splash')} />
+  // 이미 가입한 사람은 /로 바꿔 쓰고 맨 위 loader가 첫 탭이나 온보딩으로 보낸다(shell 3-2절).
+  // '다음'은 약관 동의에서 뒤로 오면 되살리라고 이 기록에 적은 뒤 /join을 새 기록으로 쌓는다(shell 4-3절, DIFF-216).
+  return step === 'splash' ? (
+    <Splash onStart={() => go('login')} />
+  ) : (
+    <Login
+      key={fresh}
+      restore={step === 'restore'}
+      onBack={() => go('splash')}
+      onLoggedIn={() => navigate('/', { replace: true })}
+      onNext={async (signup) => {
+        // 약관 동의가 뜨기 전에 이 화면이 맨 위로 튀지 않게 한다.
+        await navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
+        fromLogin.signup = signup
+        await navigate('/join')
+      }}
+    />
+  )
 }
 
 // /join의 처음 데이터(shell 4-1절). 가입 중이면 account의 약관 동의 값이다. 온보딩이면 programs의 '지금 모르는 프로그램
@@ -133,21 +216,83 @@ function Join() {
   const data = useLoaderData<typeof joinData>()
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
-  if ('signup' in data) return blank('약관 동의')
-  // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
-  const onOnboarded = () => navigate('/', { replace: true })
-  return me?.role === 'student' ? (
-    <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
+  const goBack = useGoBack()
+  // 약관 동의의 '<'는 한 칸 전의 로그인 단계이고, 첫 기록이면 되살리는 로그인 단계로 바꿔 쓴다. 마치면 한 칸 돌아가 그
+  // 로그인 기록을, 첫 기록이면 지금 기록을 /join(온보딩)으로 바꿔 쓴다. 두 길 모두 옮기기 전과 같은 /join으로 끝나
+  // 다시 받기로 감싼다(shell 4-3절, refreshWith).
+  if (data.signup)
+    return (
+      <Terms
+        signup={data.signup}
+        onBack={() => void goBack('/login', { step: 'restore', load: LOAD })}
+        onAgreed={() => refreshWith(async () => void (await goBack('/join')))}
+      />
+    )
+  if (!me) return blank('온보딩')
+  // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
+  // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
+  const home = firstTabPath(me.role)
+  const onOnboarded = () => {
+    welcomeNext = true
+    navigate(home, { replace: true })
+  }
+  return me.role === 'student' ? (
+    <StudentOnboarding me={me} unknown={data.unknown} home={home} onOnboarded={onOnboarded} />
   ) : (
-    blank('온보딩')
+    <AlumniOnboarding me={me} home={home} onOnboarded={onOnboarded} />
   )
 }
 
-// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절).
+// 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).
 function CalendarScreen() {
   return (
     <main>
-      <CalendarCard data={useLoaderData<Plans>()} />
+      <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={refreshDots} />
+    </main>
+  )
+}
+
+// 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받는다(졸업생은 403).
+// 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면
+// 로그인으로 바꿔 쓴다(shell 4-2절).
+async function myData({ request }: LoaderFunctionArgs): Promise<Gain | null> {
+  const me = await fetchMe(request)
+  if (!me) throw replace('/login')
+  return me.role === 'student' ? loadGain() : null
+}
+
+// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이고, 졸업생은 머리·학적·경력·맨 아래 줄이다.
+// 바로가기 칸·경험 나누기 입구·기록은 community 명세를 다시 쓴 뒤 넣는다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이
+// 바뀌었으면 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
+function MyPage() {
+  const gain = useLoaderData<typeof myData>()
+  const me = useRouteLoaderData('root') as Me
+  const refresh = useRefreshScreen()
+  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
+  if (me.role === 'alumni' && !gain)
+    return (
+      <main className="mypage">
+        <ProfileHead me={me} />
+        <AlumniAcademicGroup me={me} />
+        <AlumniCareerGroup me={me} />
+        <ProfileSheet me={me} onSaved={refresh} />
+        <PolicyRows me={me} onReload={refresh} />
+      </main>
+    )
+  if (!gain || me.role !== 'student') return blank('마이페이지')
+  return (
+    <main className="mypage">
+      <ProfileHead me={me} />
+      <InfoGroups
+        me={me}
+        gain={gain}
+        onReload={(saved) => {
+          if ('is_intl' in saved) clearHomeCats()
+          refresh()
+        }}
+      />
+      <DeadlineAlertGroup me={me} onReload={refresh} />
+      <PolicyRows me={me} onReload={refresh} />
     </main>
   )
 }
@@ -173,16 +318,16 @@ export const routes: RouteObject[] = [
         index: true,
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
-        Component: Home,
+        element: <Home onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
-      { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginSteps },
+      { path: 'login', handle: { bare: true }, Component: LoginSteps },
       { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
       {
         path: 'programs/:id',
         loader: guard(detailLoader),
         shouldRevalidate: shouldReload,
-        Component: Detail,
+        element: <Detail onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       {
@@ -192,7 +337,7 @@ export const routes: RouteObject[] = [
         Component: CalendarScreen,
         ErrorBoundary: ProgramsError,
       },
-      { path: 'me', element: blank('마이페이지') },
+      { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', element: blank('채팅') },

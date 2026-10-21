@@ -1,16 +1,38 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import activities from '../mocks/activities.json'
+import chatRoomAnonEnded from '../mocks/chat-room-anon-ended.json'
+import chatRoomWithdrawn from '../mocks/chat-room-withdrawn.json'
+import chatRoom from '../mocks/chat-room.json'
+import chat from '../mocks/chat.json'
 import departments from '../mocks/departments.json'
+import experienceEmpty from '../mocks/experience-empty.json'
+import experience from '../mocks/experience.json'
 import gain from '../mocks/gain.json'
 import judge from '../mocks/judge.json'
+import myReviews from '../mocks/my-reviews.json'
 import noticesLocked from '../mocks/notices-locked.json'
 import notices from '../mocks/notices.json'
+import person from '../mocks/person.json'
 import pick from '../mocks/pick.json'
 import plans from '../mocks/plans.json'
 import profileAlumni from '../mocks/profile-alumni.json'
 import profile from '../mocks/profile.json'
 import programAlumni from '../mocks/program-alumni.json'
 import program from '../mocks/program.json'
+import rankEmpty from '../mocks/rank-empty.json'
+import rankHistoryEmpty from '../mocks/rank-history-empty.json'
+import rankHistory from '../mocks/rank-history.json'
+import rank from '../mocks/rank.json'
+import referrers from '../mocks/referrers.json'
+import reviewMineHidden from '../mocks/review-mine-hidden.json'
+import review from '../mocks/review.json'
+import reviewsEmpty from '../mocks/reviews-empty.json'
+import reviews from '../mocks/reviews.json'
+import seniors from '../mocks/seniors.json'
+import share from '../mocks/share.json'
 import signup from '../mocks/signup.json'
+import summary from '../mocks/summary.json'
+import topics from '../mocks/topics.json'
 import { api, ApiError } from './client.ts'
 
 // 서버 대신 fetch가 돌려줄 응답(또는 닿지 못함)을 정한다.
@@ -273,6 +295,56 @@ test('가짜 응답: GET /programs/{id}는 주소의 식별자를 id로 돌려�
   expect(await api('GET', '/programs/41520')).toEqual({ ...program, id: 41520 })
   api = await mocked('?mock=alumni')
   expect(await api('GET', '/programs/41520')).toEqual({ ...programAlumni, id: 41520 })
+})
+
+// community 6-1절 목록. 식별자는 무엇이든 같은 파일이다.
+test.each([
+  ['GET', '/programs/41533/experience', experience],
+  ['GET', '/programs/41533/reviews', reviews],
+  ['GET', '/programs/41533/seniors', seniors],
+  ['GET', '/me/reviews', myReviews],
+  ['GET', '/me/activities', activities],
+  ['GET', '/people/2048', person],
+  ['GET', '/people/2048/topics', topics],
+  ['GET', '/chat', chat],
+  ['GET', '/share', share],
+  ['GET', '/rank', rank],
+  ['GET', '/me/rank-history', rankHistory],
+  ['GET', '/community/summary', summary],
+  ['POST', '/referrers/search', referrers],
+] as const)('가짜 응답(community): %s %s는 그 파일이다', async (method, path, file) => {
+  const api = await mocked()
+  expect(await api(method, path, { body: {} })).toEqual(file)
+})
+
+test('가짜 응답(community): 선배 목록에 다섯 상태가 다 있고 랭킹은 1점 이상 다섯 명이다', () => {
+  expect(seniors.items.map((i) => i.status).sort()).toEqual(['blocked', 'connected', 'declined', 'none', 'pending'])
+  const ranked = [...rank.podium, ...rank.list]
+  expect(ranked).toHaveLength(5)
+  expect(ranked.every((r) => r.score >= 1)).toBe(true)
+})
+
+test('가짜 응답(community): 리뷰 하나와 대화방은 주소의 번호를 id로 돌려준다', async () => {
+  const api = await mocked()
+  expect(await api('GET', '/reviews/499')).toEqual({ ...review, id: 499 })
+  expect(await api('GET', '/chat/9004')).toEqual({ ...chatRoom, id: 9004 })
+})
+
+test('상황: ?mock=empty는 리뷰 없음과 빈 랭킹·기록이다', async () => {
+  const api = await mocked('?mock=empty')
+  expect(await api('GET', '/programs/41533/experience')).toEqual(experienceEmpty)
+  expect(await api('GET', '/programs/41533/reviews')).toEqual(reviewsEmpty)
+  expect(await api('GET', '/rank')).toEqual(rankEmpty)
+  expect(await api('GET', '/me/rank-history')).toEqual(rankHistoryEmpty)
+})
+
+test.each([
+  ['hidden', '/reviews/502', reviewMineHidden],
+  ['left', '/chat/9005', chatRoomAnonEnded],
+  ['withdrawn', '/chat/9006', chatRoomWithdrawn],
+] as const)('상황: ?mock=%s는 %s에서 그 파일이다', async (mock, path, file) => {
+  const api = await mocked(`?mock=${mock}`)
+  expect(await api('GET', path)).toEqual(file)
 })
 
 test('상황: 저장된 것과 같은 ?mock=으로 새로 고치면 이어 가고, 빈 ?mock=은 처음 상태로 돌린다', async () => {

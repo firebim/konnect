@@ -407,7 +407,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | 파일 처리 상태 | `notice_files.status`, `has_text` | `status`는 '받음'·'건너뜀'·'허가 필요'·'받지 않는 위치'·'실패'(collect 4-3절), `has_text`는 뽑은 글자(가린 것)가 있는지 참거짓(collect 8-2절. 글자 자체는 DB에 없다) | 원문 확인 필요 |
 
 - (제안) 카테고리: 이미 머지된 collect 코드(`boards.yaml`의 `category_codes`, `boards.py`의 `RULE_CATEGORIES`)는 한국어 이름을 쓰므로 collect는 그대로 한국어 이름을 `notices.category`에 넣는다. API 키(`sch`·`job`·`intl`·`club`·`acad`·`kor`)로 바꾸는 것은 programs 서버의 표 하나(`backend/konnect/programs/query.py`의 `CATEGORY_KEYS`)이고, "화면에서 뺌"인 공지는 프로그램에서 빼며(4-1절), 표에 없는 이름은 빈 값처럼 다룬다. 이 표는 base 7절의 키 표와 같아야 한다.
-- 대표 공지는 `title`·`dept`·`url`·`info_location`이 빈 값이 아니다(미러 글만 비어 있고 미러 글은 대표가 아니다, collect 8-1절).
+- 대표 공지는 `title`·`dept`·`url`·`info_location`이 빈 값이 아니다(미러 글만 비어 있고 미러 글은 대표가 아니다, collect 8-1절) 적재가 숨긴 공지("화면에서 뺌")만 `title`이 빈 값이고, programs는 "화면에서 뺌"을 목록·상세에서 먼저 거른다(collect 8-3절).
 - (제안) 마감 일시: collect는 `apply_start`·`apply_end`를 글자 칸에 `YYYY-MM-DD` 또는 `YYYY-MM-DDTHH:MM`(구분자는 `T`뿐, 한국 시간, 시간대 표시 없음)으로만 넣는다(collect 6-7절. 칸이 이 모양만 받게 막는다, 8-2절). 시각이 없는 마감(그날 끝까지)과 있는 마감을 가르려고 날짜·시각 자료형으로 두지 않는다(collect 8-2절). 이 모양이 6-1절 API 모양과 같아 programs 서버는 `apply_end`를 그대로 보내고 `apply_start`는 앞의 날짜만 보낸다. programs는 시각이 있는지로 '마감 지남'을 가른다(4-2절).
 - `facts.notice_type`·`facts.program_name`(collect의 프로그램 묶기에 쓴다)과 `facts.not_for_students`는 programs가 쓰지 않는다. `not_for_students`(학생 대상 아님)는 10/27까지 collect가 기록만 하고, programs는 그 값으로 공지를 화면에서 빼지 않는다(collect 6-5절, 12절 질문 8 = C). 첫 적재 데이터 보기(11절)로 건수를 본 뒤 collect가 정한다.
 - (제안) collect 6-6절의 추출 항목과 4-3절 `type`의 대응:
@@ -679,7 +679,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 ### 6-9. `GET /api/programs/pick?q=&category=`
 
 - 참여했던 활동 고르기(community)용. 마감이 지난 것을 포함한 모든 보이는 프로그램(4-1, 4-2절의 카테고리·한국어·문화 거르기만)에서 찾는다(PLAN-294). `q`는 제목·부서에서 그대로 들어 있으면 찾고(빈칸이면 모두), `category`는 카테고리 키(없으면 모두, 키가 아니면 422)다. 게시일이 늦은 순 50개.
-- 1년치 공지와 프로그램 묶기를 마치면 해마다 올라오는 같은 프로그램을 가장 최근 공지 하나로 보인다(community PLAN-468, DEC-521). (제안) 같은 `series_key`의 대표 공지 가운데 게시일이 가장 늦은 것 하나만 준다. `series_key`가 빈 공지는 각각 하나다. 10/27에는 DB에 있는 공지에서 같은 프로그램의 올해 공지를 고른다(community DEC-516).
+- 1년치 공지와 프로그램 묶기를 마치면 해마다 올라오는 같은 프로그램을 가장 최근 공지 하나로 보인다(community PLAN-468, DEC-521). (제안) 같은 `series_key`의 대표 공지 가운데 게시일이 가장 늦은 것 하나만 준다. `series_key`가 빈 공지는 각각 하나다. 묶음마다 하나를 고르는 일은 검색어·카테고리로 거른 뒤에 한다(2026-10-21 개발자 정함, server.md S29). 10/27에는 DB에 있는 공지에서 같은 프로그램의 올해 공지를 고른다(community DEC-516).
 
 응답 200:
 
@@ -713,7 +713,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - (제안) collect: 5절의 칸을 준다. 적재가 끝나면 programs는 따로 할 일이 없다(다음 요청부터 새 공지가 보인다). 카테고리 이름을 키로 바꾸는 것은 programs다(5절).
 - (제안) base: 주소 `/`, `/programs/<프로그램 식별자>`, `/calendar`(base 4절). 공통 부품(창, 가운데 카드 창, 토스트와 그 버튼, 카테고리 이름표, D-day, 날짜 함수 `date.ts`, 빗금 잠금 안내 PLAN-875, 점)을 쓴다. 공지 카드 `NoticeCard`는 programs가 만든다. D-day 부품 `DDay`에는 API의 `apply_end`와 `closed`(6-2, 6-3절)를 넘기고, 화면에서 마감 지남을 다시 세지 않는다(base 7-3절). 마이그레이션은 7절과 5절의 칸이다.
 - (제안) community:
-  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다.
+  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다. 대표가 바뀌기 전 식별자는 지금 대표의 줄 하나로 주고 `id`는 대표다. 화면에서 뺀 공지는 프로그램이 아니라 줄이 없다(2026-10-21 개발자 정함, server.md S38).
   - 보는 사람에게 보이는지는 `visible_ids(conn, user, ids) -> list[int]`로 거른다(4-1, 4-2절의 화면에서 뺀 공지·한국어·문화). `user`는 사람 번호(`users.id`, 정수)이고, programs가 그 번호로 신분·학적 등(8절 account)을 DB에서 읽는다. 아래 `verdicts`도 같다.
   - 대표와 묶음은 `notices.rep_id`·`series_key`를 그대로 읽는다(4-1절).
   - 참여했던 활동 고르기는 `GET /api/programs/pick`(6-9절).
@@ -774,6 +774,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - 졸업생은 신분을 받지 않아 유학생 졸업생도 한국어·문화 활동을 고를 수 없다(DIFF-291). (제안) 파일럿 뒤 필요하면 졸업생 학적에 신분을 더한다.
 - 최근 검색어는 기기마다 따로 있다(DIFF-267, DIFF-268). 다른 기기의 것은 그 기기에서 졸업생 계정으로 앱을 열 때 지워지지만, 탈퇴했으면 탈퇴한 기기 밖의 다른 기기에는 남을 수 있다(DIFF-278. 그 기기는 로그인이 풀려 누구의 것인지 알 수 없다).
 - 탈퇴·해지하면 그 사람의 조회 기록을 지우므로 조회 수가 줄 수 있다(DIFF-295, 4-9절).
+- 준비할 일 완료 표시(`task_checks.task_text`)에 체크할 때의 할 일 글자 사본이 남는다(4-8절). 나중에 이름 목록이 늘거나 가리기 규칙이 보강돼 공지를 다시 가려도 사본은 그 사람이 탈퇴하거나 졸업생으로 바뀔 때까지 옛 글자 그대로다. 가리기를 거친 글자만 들어오고 할 일 문장에 사람 이름이 남는 일은 드물어 그대로 둔다(10/19 사용자 결정, S22 보안 리뷰). 글자 대신 해시를 두면 사본이 남지 않지만 실제 데이터가 생긴 뒤에는 마이그레이션이 필요하다.
 - 기존 수혜 장학금은 받지만 판정에 쓰지 않는다(PLAN-303, 12절 정한 질문 3). 그래서 account 입력 창의 안내 "같이 받을 수 없는 장학금을 가릴 때 써요"(account 3-10절, 시안 konnect_ui.html:2454)와 맞지 않는다. 11/6 뒤 질문 3의 B(collect가 장학금 이름을 뽑으면 그 이름으로 판정)를 다시 볼 때까지 그대로 둔다.
 - 명세를 쓰다가 시안과 달라지는 화면·문구는 사용자에게 보였고, 사용자가 정한 것을 `시안과-다른-것.md` 32~38번(DIFF-252부터 DIFF-278까지)과 42~44번(DIFF-289부터 DIFF-295까지)에, 뜻이 바뀌지 않는 작은 동작은 'AI가 정함'으로 39~41번(DIFF-279부터 DIFF-287까지)에 넣었다(10/18 사용자 규칙과 결정, DIFF-288).
 

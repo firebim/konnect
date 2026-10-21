@@ -1,8 +1,9 @@
-"""account 테이블(account 명세 7절) 가운데 로그인·가입·내 정보에 쓰는 일곱(server.md S5).
+"""account 테이블(account 명세 7절) 가운데 로그인·가입·내 정보에 쓰는 일곱(server.md S5)과 경고·해지 알림·이의 셋(S31).
 
-경고·해지 알림·이의(S31), 동문 정보·파기 요청(S33)은 그 작업이 이 파일에 더한다.
-시각은 DB now()가 아니라 clock.now()로 넣는다(가짜 시계, S1). ops_queue만은 사람이 SQL 편집기로 넣으므로 기본값을 둔다.
-연쇄 삭제를 걸지 않는다. delete_user(4-8절)가 동의·세션을 먼저 지우고 users 줄을 지운다.
+동문 정보·파기 요청(S33)은 그 작업이 이 파일에 더한다.
+시각은 DB now()가 아니라 clock.now()로 넣는다(가짜 시계, S1). ops_queue와 경고·해지 알림은 사람이 SQL 편집기로 넣으므로
+기본값을 둔다(5-1절).
+연쇄 삭제를 걸지 않는다. delete_user(4-8절)가 동의·세션·경고·해지 알림을 먼저 지우고 users 줄을 지운다.
 해시와 키(token_hash, email_key, code_hash, email_hash)는 16진 글자다. 원래 주소나 번호가 잘못 들어가지 않게 token_hash 밖의 셋은
 CHECK로 막는다(token_hash는 원래 토큰과 모양이 같을 수 있다).
 jsonb 칸은 none_as_null로 None을 JSON 'null'이 아니라 빈 값으로 넣는다.
@@ -140,4 +141,37 @@ ops_queue = Table(
     CheckConstraint(
         "action IN ('purge-test-accounts', 'terminate', 'objection-result', 'fix-department')", name="action"
     ),
+)
+
+# 경고(4-7절). 다시 어겼는지 보는 데 쓰고 탈퇴·해지 때 지운다.
+account_warnings = Table(
+    "account_warnings",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("user_id", BigInteger, ForeignKey("users.id"), nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("warned_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+# 해지 알림(4-7·4-9절). 이의를 받으면 objection_at을 적는다. 이 줄이 있는 사람이 지워지면 delete_user가 해지를 판정한다(S31).
+termination_notices = Table(
+    "termination_notices",
+    metadata,
+    Column("user_id", BigInteger, ForeignKey("users.id"), primary_key=True),
+    Column("reason", Text, nullable=False),
+    Column("notified_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("objection_at", DateTime(timezone=True)),
+)
+
+# 이의 검토 중 탈퇴(4-9절). 결과(objection-result, S32)가 나올 때까지 둔다. users 줄이 지워진 뒤에도 남아 외래 키가 없다.
+objection_holds = Table(
+    "objection_holds",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("email", Text, nullable=False),  # users.email(정리한 주소)을 옮긴다. 결과를 알리려고
+    Column("reason", Text, nullable=False),
+    Column("notified_at", DateTime(timezone=True), nullable=False),
+    Column("objection_at", DateTime(timezone=True), nullable=False),
+    Column("withdrawn_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint(r"email ~ '^[a-z0-9]+@gmail\.com$'", name="email"),  # users.email과 같다(S6 보안 리뷰)
 )

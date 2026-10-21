@@ -1,0 +1,428 @@
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { api, ApiError } from '../../api/client.ts'
+import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import type { Career, Gain, Me, Student } from '../../api/types.ts'
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
+import { useSheet } from '../../components/Sheet.tsx'
+import { toast } from '../../components/Toast.tsx'
+import '../../styles/mypage.css'
+import { clearRecentSearches } from '../programs/recent.ts'
+import { useRefreshScreen } from '../shell/nav.ts'
+import { working } from './fields/Alumni.tsx'
+import { CHEV, REQ } from './fields/common.tsx'
+import { LANG_TYPES } from './fields/Grades.tsx'
+import { catName } from './fields/Profile.tsx'
+import { PolicySheet } from './PolicySheet.tsx'
+import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from './ProfileSheet.tsx'
+import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
+
+// 마이페이지의 account 부분(재학생 account 3-8절, 졸업생 3-9절, 8절, 시안 konnect_ui.html:2715-2735, 2474-2490).
+// 배치와 다른 모듈의 칸은 shell 3-9절이다.
+
+const firstAnd = (list: string[]) => (list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : (list[0] ?? ''))
+
+// 줄 오른쪽의 지금 값(3-8절 '값 모양'). 비었으면 ''이다.
+const VALUES = {
+  name: (_, me) => me.name ?? '',
+  is_intl: (s) => (s.is_intl ? '유학생' : '내국인'),
+  department: (_, me) => me.department ?? '',
+  academic_status: (s) => s.academic_status ?? '',
+  semesters_done: (s) => (s.semesters_done == null ? '' : `${s.semesters_done}학기 · ${s.grade}학년`),
+  adm_year: (s) => (s.adm_year ? `${s.adm_year}학년도` : ''),
+  gpa: (s) => (s.gpa == null ? '' : `${s.gpa.toFixed(2)} / 4.5`),
+  credits: (s) => (s.credits == null ? '' : `${s.credits}학점`),
+  // 서버(JSONB)는 키 순서를 바꿔 주므로 칸의 순서대로 잇는다.
+  langs: (s) =>
+    LANG_TYPES.filter((t) => s.langs[t])
+      .map((t) => `${t} ${s.langs[t]}`)
+      .join(' · '),
+  // '아직 없어요'(0)는 시안대로 빈 값처럼 보인다.
+  topik: (s) => (s.topik ? `${s.topik}급` : ''),
+  income: (s) => (s.income ? `${s.income}분위` : ''),
+  scholarships: (s) => s.scholarships.join(', '),
+  interests: (s) => firstAnd(s.interests.map(catName)),
+  purposes: (s) => firstAnd(s.purposes),
+} satisfies Record<string, (s: Student, me: Me) => string>
+
+type Row = keyof typeof VALUES
+export const infoValue = (me: Me, row: Row) => VALUES[row](me.student!, me)
+
+// 묶음 넷(3-8절). 학적은 모두 필수다. 내국인은 어학 성적, 유학생은 TOPIK 줄이 보인다.
+const GROUPS: [name: string, rows: Row[]][] = [
+  ['학적', ['name', 'is_intl', 'department', 'academic_status', 'semesters_done', 'adm_year']],
+  ['성적', ['gpa', 'credits', 'langs', 'topik']],
+  ['장학', ['income', 'scholarships']],
+  ['관심', ['interests', 'purposes']],
+]
+// 지원 조건 판단용 정보(opt_info)로 받는 묶음. 동의하지 않았으면 빈 값 대신 '동의 안 함'이다(DIFF-233).
+const OPT_INFO = ['성적', '장학']
+
+const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
+
+// 고른 사진을 긴 변 1024px JPEG로 다시 그린다(시안과-다른-것 79번). 큰 휴대폰 사진도 15초 안에 올라가고, 찍은 위치 같은
+// EXIF가 빠진다. 투명한 PNG는 흰 바탕에 그린다. 그리지 못하는 파일이면 거부된 약속이다.
+async function shrink(file: File) {
+  const img = await createImageBitmap(file)
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.width * k)
+  c.height = Math.round(img.height * k)
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(img, 0, 0, c.width, c.height)
+  img.close()
+  return new Promise<Blob>((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('toBlob'))), 'image/jpeg', 0.85))
+}
+
+// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다.
+function photoFailed(e: unknown) {
+  if (e instanceof ApiError && (e.code === 'bad_image' || e.code === 'too_large')) toast(PHOTO_FAILED)
+  else toastApiError(e)
+}
+
+// 머리(3-8절, 3-9절). 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다. 졸업생의 학번은 입학년도 끝 두 자리다.
+// 사진은 photo_url에 주소 앞부분을 붙인 그림이고, 없거나 받지 못하면 기본 사람 아이콘이다(6-10절).
+// features.photo가 참일 때(2026-11-06부터)만 사진을 누르거나 '사진 바꾸기'로 고르고, 올린 사진이 있으면 '기본 이미지로'다.
+// 올리거나 지운 뒤에는 내 정보를 다시 받는다.
+export function ProfileHead({ me }: { me: Me }) {
+  const s = me.student
+  const a = me.alumni
+  const dept = me.department ?? '학과 미입력'
+  const sub = a
+    ? `${dept} ${String(a.adm_year).slice(2)}학번 · ${a.grad_year}년 ${a.grad_term}월 졸업`
+    : `${dept} · ${s!.grade}학년${s!.is_intl ? ' · 유학생' : ''}`
+  const refresh = useRefreshScreen()
+  const inputId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const pickBtn = useRef<HTMLButtonElement>(null)
+  const busy = useRef(false)
+  const [broken, setBroken] = useState<string>() // 받지 못한 그림 주소
+  // 2026-11-06 전에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
+  const src = me.features.photo && me.photo_url?.startsWith('/api/') ? import.meta.env.BASE_URL + me.photo_url.slice(1) : null
+  const av =
+    src && src !== broken ? (
+      <img className="av-img pf-av" src={src} alt="내 프로필 사진" onError={() => setBroken(src)} />
+    ) : (
+      <span className="av-def pf-av" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="8" r="4.5" />
+          <path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z" />
+        </svg>
+      </span>
+    )
+
+  // 올리기·지우기는 한 번에 하나다. 처리하는 동안 다시 누르거나 고른 것은 무시한다(서버에 남는 사진이 마지막 것과 어긋나지 않게).
+  async function once(job: () => Promise<void>) {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await job()
+    } finally {
+      busy.current = false
+    }
+  }
+  async function put(body: Blob) {
+    await api('PUT', '/me/photo', { body })
+    await refresh()
+  }
+  function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // 같은 파일을 다시 골라도 바뀌게
+    if (!file) return
+    return once(async () => {
+      let photo: Blob
+      try {
+        // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
+        if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error(file.type)
+        photo = await shrink(file)
+      } catch {
+        return toast(PHOTO_FAILED)
+      }
+      try {
+        await put(photo)
+        toast('프로필 사진을 바꿨어요')
+      } catch (err) {
+        photoFailed(err)
+      }
+    })
+  }
+  // 확인 창 없이 바로 지우고, '되돌리기'는 지우기 전에 받아 둔 그 그림을 다시 올린다. 받지 못했거나 그림이 아니면(주소 넘기기가
+  // 틀려 index.html이 온 것) '되돌리기' 없이 지운다. 지우면 이 버튼이 사라지므로 초점을 '사진 바꾸기'로 옮긴다.
+  // 토스트는 다시 받은 뒤에 띄운다. 먼저 띄우면 다시 받는 동안 누른 '되돌리기'가 처리 중에 걸려 버려진다.
+  function reset() {
+    return once(async () => {
+      const prev = await fetch(src!, { credentials: 'same-origin', signal: AbortSignal.timeout(15_000) })
+        .then((r) => (r.ok && r.headers.get('Content-Type')?.startsWith('image/') ? r.blob() : null))
+        .catch(() => null)
+      try {
+        await api('DELETE', '/me/photo')
+        pickBtn.current?.focus()
+        await refresh()
+        toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
+      } catch (err) {
+        toastApiError(err)
+      }
+    })
+  }
+
+  return (
+    <div className="pf-head">
+      {me.features.photo ? (
+        <label className="pf-photo" htmlFor={inputId}>
+          {av}
+          <span className="pf-cam" aria-hidden="true">
+            {CAMERA}
+          </span>
+          <input id={inputId} ref={input} type="file" accept="image/jpeg,image/png" hidden onChange={pick} />
+        </label>
+      ) : (
+        av
+      )}
+      <div>
+        <b>{me.name}</b>
+        <small>{sub}</small>
+        {me.features.photo && (
+          <span className="pf-photo-acts">
+            {/* 숨긴 파일 칸의 label은 키보드로 갈 수 없어 버튼으로 연다 */}
+            <button ref={pickBtn} type="button" className="text-btn" onClick={() => input.current?.click()}>
+              사진 바꾸기
+            </button>
+            {src && (
+              <button type="button" className="text-btn" onClick={reset}>
+                기본 이미지로
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// 시안 konnect_ui.html의 I.camera
+const CAMERA = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+    <path d="M4 7.5h3l1.6-2.5h6.8L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z" />
+    <circle cx="12" cy="13.2" r="3.6" />
+  </svg>
+)
+
+// 내 정보 묶음. 줄을 누르면 그 항목 창이고(동의하지 않은 [선택] 항목은 동의 본문 창이 먼저), 저장하거나 동의하면
+// 보낸 칸과 함께 onReload를 부른다. 연 쪽은 내 정보와 gain을 다시 받고, 신분(is_intl)이 있으면 홈 걸러 보기를 비운다.
+// 빈 값은 그 칸을 입력하면 판정되는 수이고, 0이거나 키가 없으면 '입력 안 함'이다(PLAN-895, programs 6-7절).
+export function InfoGroups({ me, gain, onReload }: { me: Me; gain: Gain; onReload: (saved: Patch) => void }) {
+  const open = useProfileSheet(me)
+  const hidden = me.student!.is_intl ? 'langs' : 'topik'
+  return (
+    <>
+      {GROUPS.map(([name, rows]) => (
+        <div key={name} className="set-group">
+          <h2>{name}</h2>
+          {rows
+            .filter((r) => r !== hidden)
+            .map((r) => {
+              const off = !me.consents.opt_info && OPT_INFO.includes(name)
+              const v = off ? '' : infoValue(me, r)
+              const n = gain.by_field[r]
+              const empty = off ? '동의 안 함' : n ? `입력하면 ${n}건 판정` : '입력 안 함'
+              return (
+                <button key={r} type="button" className="set-row" onClick={() => open(r)}>
+                  <span>
+                    {itemTitle(r)}
+                    {name === '학적' && REQ}
+                  </span>
+                  <span className={v ? 'set-val' : 'set-val none'}>{v || empty}</span>
+                  {CHEV}
+                </button>
+              )
+            })}
+        </div>
+      ))}
+      <ProfileSheet me={me} onSaved={onReload} />
+    </>
+  )
+}
+
+// 경력 한 줄(3-9절, 시안 konnect_ui.html:2147-2151): '지금 상태 · 업종 · 직무 · 연차'이고 직무가 둘이면 '·'로 잇는다. '기타'는 적은
+// 글이다. 재직 중·창업 또는 프리랜서가 아니면 지금 상태만이고, 지금 상태가 없으면 ''이다.
+function careerLine(c: Career | null) {
+  if (!c?.status || !working(c.status)) return c?.status ?? ''
+  const etc = (v: string | null, text: string | null) => (v === '기타' ? text : v)
+  return [c.status, etc(c.industry, c.industry_etc), c.jobs.map((j) => etc(j, c.job_etc)).join('·'), c.years].filter(Boolean).join(' · ')
+}
+
+// 졸업생 줄(3-9절). 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 학과는 보기만 해서 '>' 없이 값만이고
+// 눌러도 아무 일이 없다(DIFF-234). 두 묶음의 줄이 여는 항목 창(ProfileSheet)은 연 쪽이 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다).
+function AlumRow({ me, item, value, req = REQ, empty = '입력 안 함' }: { me: Me; item: ProfileItem; value: string; req?: ReactNode; empty?: string }) {
+  const open = useProfileSheet(me)
+  const inner = (
+    <>
+      <span>
+        {itemTitle(item)}
+        {req}
+      </span>
+      <span className={value ? 'set-val' : 'set-val none'}>{value || empty}</span>
+    </>
+  )
+  return item === 'department' ? (
+    <div className="set-row">{inner}</div>
+  ) : (
+    <button type="button" className="set-row" onClick={() => open(item)}>
+      {inner}
+      {CHEV}
+    </button>
+  )
+}
+
+// 졸업생 학적 넷(3-9절). 둘로 나눈 것은 학적과 경력 사이에 community의 기록이 들어가서다(shell 3-9절).
+export function AlumniAcademicGroup({ me }: { me: Me }) {
+  const a = me.alumni!
+  return (
+    <div className="set-group">
+      <h2>학적</h2>
+      <AlumRow me={me} item="name" value={me.name ?? ''} />
+      <AlumRow me={me} item="department" value={me.department ?? ''} />
+      <AlumRow me={me} item="alum_adm" value={`${a.adm_year}년`} />
+      <AlumRow me={me} item="alum_grad" value={`${a.grad_year}년 ${a.grad_term}월`} />
+    </div>
+  )
+}
+
+// 졸업생 경력 한 줄(3-9절). 경력 정보(opt_career)에 동의하지 않았으면 값이 남아 있어도 '동의 안 함'이다(DIFF-233).
+export function AlumniCareerGroup({ me }: { me: Me }) {
+  const off = !me.consents.opt_career
+  return (
+    <div className="set-group">
+      <h2>경력</h2>
+      <AlumRow
+        me={me}
+        item="career"
+        value={off ? '' : careerLine(me.alumni!.career)}
+        req={null}
+        empty={off ? '동의 안 함' : '입력 안 함'}
+      />
+    </div>
+  )
+}
+
+// 마감 알림 스위치(3-8절). 전체를 한꺼번에 막는 값이다. 화면을 먼저 바꾸고 저장하며, 저장하지 못하면 되돌린다.
+// 저장하고 다시 받는 동안은 바꾼 값을 보이고, 그 밖에는 내 정보의 값을 따른다. 저장하는 동안 다시 누른 것은 무시한다
+// (보낸 순서와 도착 순서가 달라 화면과 서버가 어긋나지 않게). 켤 때 휴대폰 알림 허락 묻기(notify askPush)는 notify
+// 화면을 만들 때 잇는다.
+export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const [saving, setSaving] = useState<boolean>()
+  const on = saving ?? me.notify_deadline === true
+  const noteId = useId()
+  async function flip() {
+    if (saving !== undefined) return
+    const next = !on
+    setSaving(next)
+    try {
+      await api('PATCH', '/me', { body: { notify_deadline: next } })
+      toast(next ? '마감 알림을 켰어요' : '마감 알림을 껐어요')
+      await onReload()
+    } catch (e) {
+      toastApiError(e, SAVE_FAILED)
+    } finally {
+      setSaving(undefined)
+    }
+  }
+  return (
+    <div className="set-group">
+      <h2>알림</h2>
+      <div className="set-row">
+        <span>
+          마감 알림<small id={noteId}>담은 프로그램의 마감 7일 전과 1일 전</small>
+        </span>
+        <button
+          type="button"
+          className="switch"
+          role="switch"
+          aria-checked={on}
+          aria-label="마감 알림"
+          aria-describedby={noteId}
+          onClick={flip}
+        />
+      </div>
+    </div>
+  )
+}
+
+// 로그아웃(3-13절)·탈퇴(3-14절). 성공하면 창의 기록을 /login(시작 버튼이 보이는 스플래시)으로 바꿔 쓴다(shell 4-3절).
+// 아래 마이페이지 기록은 남지만, 뒤로 와도 로그인이 풀려 맨 위 loader가 다시 /login으로 보낸다. 실패하면 창을 둔다.
+// notify의 clearAlertSeen()(notify 8-2절)은 notify 화면을 만들 때 두 성공 자리에 잇는다.
+async function logout() {
+  try {
+    await api<null>('POST', '/auth/logout', { body: {} })
+  } catch (e) {
+    toastApiError(e, '로그아웃하지 못했어요. 다시 시도해 주세요')
+    throw e
+  }
+  return '/login'
+}
+
+// 리뷰를 함께 지우는 스위치는 2026-11-06부터다(F44). 그 전에는 직접 삭제 안내만 둔다(DIFF-242).
+// 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
+// 탈퇴하지 못하면 최근 검색어만 잃는다.
+async function withdraw() {
+  clearRecentSearches()
+  try {
+    await api<null>('POST', '/me/withdraw', { body: { delete_reviews: false } })
+  } catch (e) {
+    toastApiError(e)
+    throw e
+  }
+  toast('탈퇴했어요')
+  return '/login'
+}
+
+// 맨 아래 네 줄(3-8절). 모두 같은 모양이다(DIFF-202, DEC-949).
+// onReload는 약관 및 정책 창에서 동의를 바꾼 뒤 내 정보를 다시 받는다.
+export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const terms = useSheet<TermsArgs>('terms')
+  const policy = useSheet('policy')
+  const logoutSheet = useSheet('logout')
+  const withdrawSheet = useSheet('withdraw')
+  const rows: [string, () => void][] = [
+    ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
+    ['약관 및 정책', () => policy.show()],
+    ['로그아웃', () => logoutSheet.show()],
+    ['탈퇴하기', () => withdrawSheet.show()],
+  ]
+  return (
+    <div className="set-group">
+      {rows.map(([name, onClick]) => (
+        <button key={name} type="button" className="set-row" onClick={onClick}>
+          <span>{name}</span>
+          {CHEV}
+        </button>
+      ))}
+      <TermsSheet name="terms" />
+      <PolicySheet me={me} onReload={onReload} />
+      <ConfirmDialog
+        name="logout"
+        title="로그아웃할까요?"
+        message="로그아웃하면 다시 로그인할 때까지 이 기기로 휴대폰 알림이 오지 않아요"
+        confirmLabel="로그아웃"
+        onConfirm={logout}
+      />
+      <ConfirmDialog
+        name="withdraw"
+        title="탈퇴할까요?"
+        message={
+          <>
+            <p>
+              탈퇴하면 계정과 내 정보가 바로 지워져요. 내가 쓴 리뷰는 '탈퇴한 사용자'로 남고, 탈퇴한 뒤에는 어느 리뷰가 내 것인지 찾을 수
+              없어 지워 드릴 수 없어요
+            </p>
+            <p>리뷰를 지우려면 탈퇴하기 전에 마이페이지 &gt; 내 리뷰에서 직접 삭제해 주세요</p>
+          </>
+        }
+        confirmLabel="탈퇴하기"
+        danger
+        onConfirm={withdraw}
+      />
+    </div>
+  )
+}
