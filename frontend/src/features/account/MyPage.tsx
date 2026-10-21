@@ -1,10 +1,11 @@
-import { useId, useState, type ReactNode } from 'react'
-import { api } from '../../api/client.ts'
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { Career, Gain, Me, Student } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/mypage.css'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { working } from './fields/Alumni.tsx'
 import { CHEV, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
@@ -54,8 +55,34 @@ const GROUPS: [name: string, rows: Row[]][] = [
 // 지원 조건 판단용 정보(opt_info)로 받는 묶음. 동의하지 않았으면 빈 값 대신 '동의 안 함'이다(DIFF-233).
 const OPT_INFO = ['성적', '장학']
 
-// 머리(3-8절, 3-9절). 사진 바꾸기는 2026-11-06부터라(F43) 기본 사람 아이콘만 둔다. 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다.
-// 졸업생의 학번은 입학년도 끝 두 자리다.
+const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
+
+// 고른 사진을 긴 변 1024px JPEG로 다시 그린다(시안과-다른-것 79번). 큰 휴대폰 사진도 15초 안에 올라가고, 찍은 위치 같은
+// EXIF가 빠진다. 투명한 PNG는 흰 바탕에 그린다. 그리지 못하는 파일이면 거부된 약속이다.
+async function shrink(file: File) {
+  const img = await createImageBitmap(file)
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.width * k)
+  c.height = Math.round(img.height * k)
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(img, 0, 0, c.width, c.height)
+  img.close()
+  return new Promise<Blob>((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('toBlob'))), 'image/jpeg', 0.85))
+}
+
+// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다.
+function photoFailed(e: unknown) {
+  if (e instanceof ApiError && (e.code === 'bad_image' || e.code === 'too_large')) toast(PHOTO_FAILED)
+  else toastApiError(e)
+}
+
+// 머리(3-8절, 3-9절). 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다. 졸업생의 학번은 입학년도 끝 두 자리다.
+// 사진은 photo_url에 주소 앞부분을 붙인 그림이고, 없거나 받지 못하면 기본 사람 아이콘이다(6-10절).
+// features.photo가 참일 때(2026-11-06부터)만 사진을 누르거나 '사진 바꾸기'로 고르고, 올린 사진이 있으면 '기본 이미지로'다.
+// 올리거나 지운 뒤에는 내 정보를 다시 받는다.
 export function ProfileHead({ me }: { me: Me }) {
   const s = me.student
   const a = me.alumni
@@ -63,21 +90,121 @@ export function ProfileHead({ me }: { me: Me }) {
   const sub = a
     ? `${dept} ${String(a.adm_year).slice(2)}학번 · ${a.grad_year}년 ${a.grad_term}월 졸업`
     : `${dept} · ${s!.grade}학년${s!.is_intl ? ' · 유학생' : ''}`
-  return (
-    <div className="pf-head">
+  const refresh = useRefreshScreen()
+  const inputId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const pickBtn = useRef<HTMLButtonElement>(null)
+  const busy = useRef(false)
+  const [broken, setBroken] = useState<string>() // 받지 못한 그림 주소
+  // 2026-11-06 전에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
+  const src = me.features.photo && me.photo_url?.startsWith('/api/') ? import.meta.env.BASE_URL + me.photo_url.slice(1) : null
+  const av =
+    src && src !== broken ? (
+      <img className="av-img pf-av" src={src} alt="내 프로필 사진" onError={() => setBroken(src)} />
+    ) : (
       <span className="av-def pf-av" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="currentColor">
           <circle cx="12" cy="8" r="4.5" />
           <path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z" />
         </svg>
       </span>
+    )
+
+  // 올리기·지우기는 한 번에 하나다. 처리하는 동안 다시 누르거나 고른 것은 무시한다(서버에 남는 사진이 마지막 것과 어긋나지 않게).
+  async function once(job: () => Promise<void>) {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await job()
+    } finally {
+      busy.current = false
+    }
+  }
+  async function put(body: Blob) {
+    await api('PUT', '/me/photo', { body })
+    await refresh()
+  }
+  function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // 같은 파일을 다시 골라도 바뀌게
+    if (!file) return
+    return once(async () => {
+      let photo: Blob
+      try {
+        // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
+        if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error(file.type)
+        photo = await shrink(file)
+      } catch {
+        return toast(PHOTO_FAILED)
+      }
+      try {
+        await put(photo)
+        toast('프로필 사진을 바꿨어요')
+      } catch (err) {
+        photoFailed(err)
+      }
+    })
+  }
+  // 확인 창 없이 바로 지우고, '되돌리기'는 지우기 전에 받아 둔 그 그림을 다시 올린다. 받지 못했거나 그림이 아니면(주소 넘기기가
+  // 틀려 index.html이 온 것) '되돌리기' 없이 지운다. 지우면 이 버튼이 사라지므로 초점을 '사진 바꾸기'로 옮긴다.
+  // 토스트는 다시 받은 뒤에 띄운다. 먼저 띄우면 다시 받는 동안 누른 '되돌리기'가 처리 중에 걸려 버려진다.
+  function reset() {
+    return once(async () => {
+      const prev = await fetch(src!, { credentials: 'same-origin', signal: AbortSignal.timeout(15_000) })
+        .then((r) => (r.ok && r.headers.get('Content-Type')?.startsWith('image/') ? r.blob() : null))
+        .catch(() => null)
+      try {
+        await api('DELETE', '/me/photo')
+        pickBtn.current?.focus()
+        await refresh()
+        toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
+      } catch (err) {
+        toastApiError(err)
+      }
+    })
+  }
+
+  return (
+    <div className="pf-head">
+      {me.features.photo ? (
+        <label className="pf-photo" htmlFor={inputId}>
+          {av}
+          <span className="pf-cam" aria-hidden="true">
+            {CAMERA}
+          </span>
+          <input id={inputId} ref={input} type="file" accept="image/jpeg,image/png" hidden onChange={pick} />
+        </label>
+      ) : (
+        av
+      )}
       <div>
         <b>{me.name}</b>
         <small>{sub}</small>
+        {me.features.photo && (
+          <span className="pf-photo-acts">
+            {/* 숨긴 파일 칸의 label은 키보드로 갈 수 없어 버튼으로 연다 */}
+            <button ref={pickBtn} type="button" className="text-btn" onClick={() => input.current?.click()}>
+              사진 바꾸기
+            </button>
+            {src && (
+              <button type="button" className="text-btn" onClick={reset}>
+                기본 이미지로
+              </button>
+            )}
+          </span>
+        )}
       </div>
     </div>
   )
 }
+
+// 시안 konnect_ui.html의 I.camera
+const CAMERA = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+    <path d="M4 7.5h3l1.6-2.5h6.8L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z" />
+    <circle cx="12" cy="13.2" r="3.6" />
+  </svg>
+)
 
 // 내 정보 묶음. 줄을 누르면 그 항목 창이고(동의하지 않은 [선택] 항목은 동의 본문 창이 먼저), 저장하거나 동의하면
 // 보낸 칸과 함께 onReload를 부른다. 연 쪽은 내 정보와 gain을 다시 받고, 신분(is_intl)이 있으면 홈 걸러 보기를 비운다.
