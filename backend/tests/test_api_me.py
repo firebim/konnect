@@ -406,7 +406,18 @@ def test_alumni_share_turns_off_reask(conn, client, login, fake_clock, agreed):
     got = put_consent(client, "alumni_share", agreed)
     assert (got["consents"]["alumni_share"], got["alumni_share_reask"]) == (agreed, False)
     assert saved(conn, uid, "alumni_share_reask") == (False,)
-    assert consent_rows(conn, uid) == [("alumni_share", agreed, "경영정보학부")]  # 그때의 받는 학과(4-5절)
+    # 동의 줄에는 그때의 받는 학과를 적는다(4-5절). 꺼진 채 '동의 안 함'(3-15절)은 줄을 쌓지 않는다
+    assert consent_rows(conn, uid) == ([("alumni_share", True, "경영정보학부")] if agreed else [])
+
+
+def test_same_answer_adds_no_row(conn, client, login, fake_clock):
+    # 상태가 바뀔 때만 쌓는다. 동의한 적 없이 거두는 것은 거두기가 아니다(가입 S12와 같다)
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    put_consent(client, "opt_info", False)
+    put_consent(client, "opt_info", True)
+    put_consent(client, "opt_info", True)
+    assert consent_rows(conn, uid) == [("opt_info", True, None)]
 
 
 @pytest.mark.parametrize("who, kind", [(STUDENT, "alumni_share"), (ALUMNI, "opt_info"), (STUDENT, "foo")])
