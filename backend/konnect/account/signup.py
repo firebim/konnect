@@ -5,7 +5,8 @@
 인증번호 받기(S11)와 가입 완료(S12)는 `drop_cookie(response, SIGNUP)`로 지운다.
 """
 
-from datetime import timedelta
+import os
+from datetime import datetime, timedelta
 
 from fastapi import Request, Response
 
@@ -29,6 +30,17 @@ def read_signup(request: Request):
     if data is None:
         raise api_error(401, "no_signup")
     return data
+
+
+def signup_open_at():
+    """SIGNUP_OPEN_AT(2-2절). 가입 막기(S11)와 시험 계정 지우기(S30)가 쓴다."""
+    try:
+        at = datetime.fromisoformat(os.environ.get("SIGNUP_OPEN_AT", "").strip())
+    except ValueError:
+        at = None
+    if at is None or at.tzinfo is None:
+        raise RuntimeError("SIGNUP_OPEN_AT이 없거나 시간대(+09:00)가 없다. .env나 Vercel 환경변수를 확인한다.")
+    return at.astimezone(clock.KST)
 
 
 def department():
