@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { chatTime, clock, daysLeft, formatDate, formatDateTime, formatRange, normDates, relDay, relTime, today } from './date.ts'
+import { chatTime, clock, daysAgo, daysLeft, formatDate, formatDateTime, formatRange, normDates, relDay, relTime, today } from './date.ts'
 
 // 지금을 한국 시각 2026-10-26(월) 12:00으로 고정한다. 경계를 보는 시험은 그 안에서 다시 정한다.
 // 기기 시간대와 관계없는지는 TZ를 바꿔 이 파일을 다시 돌려 본다(UTC 15:00 전후가 한국 날짜의 경계다).
@@ -107,6 +107,26 @@ describe('relDay', () => {
 })
 
 // 입력은 API 시각('2026-10-27T09:12:00+09:00'). 지금은 2026-10-26(월) 12:00이다.
+describe('daysAgo', () => {
+  test('온 시각의 한국 날짜가 오늘에서 며칠 앞인지다', () => {
+    expect(daysAgo('2026-10-26T00:00:00+09:00')).toBe(0)
+    expect(daysAgo('2026-10-25T23:59:59+09:00')).toBe(1)
+    expect(daysAgo('2026-10-20T08:00:00+09:00')).toBe(6)
+    expect(daysAgo('2026-10-19T23:00:00+09:00')).toBe(7)
+  })
+
+  test('다른 시간대로 적힌 시각도 한국 날짜로 센다', () => {
+    // UTC 10-25 15:30은 한국 10-26 00:30이다.
+    expect(daysAgo('2026-10-25T15:30:00Z')).toBe(0)
+    expect(daysAgo('2026-10-25T14:30:00Z')).toBe(1)
+  })
+
+  test('앞선 시각(기기 시계 차이)은 0 이하다', () => {
+    expect(daysAgo('2026-10-26T12:30:00+09:00')).toBe(0)
+    expect(daysAgo('2026-10-27T01:00:00+09:00')).toBe(-1)
+  })
+})
+
 describe('relTime', () => {
   test('1분 미만은 방금 전, 60분 미만은 N분 전, 오늘의 그 밖은 N시간 전', () => {
     expect(relTime('2026-10-26T11:59:01+09:00')).toBe('방금 전')
