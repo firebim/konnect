@@ -53,7 +53,9 @@ function linesOf({ role, department }: Signup): Line[] {
 // shell이 로그인 단계의 기록까지 비우고 온보딩을 연다(account 8절, shell 4-3절).
 export function Terms({ signup, onBack, onAgreed }: { signup: Signup; onBack: () => void; onAgreed: () => Promise<void> }) {
   const navigate = useNavigate()
-  const terms = useSheet<TermsArgs>('terms')
+  // 온보딩의 창('terms')과 이름을 달리한다. 같은 /join이라 가입한 뒤 '앞으로'로 이 화면의 창 기록에 오면 온보딩이
+  // 그 창을 그 값으로 열기 때문이다(F28 보안 리뷰).
+  const terms = useSheet<TermsArgs>('signupTerms')
   const lines = linesOf(signup)
   const [on, setOn] = useState<Partial<Record<Key, boolean>>>({})
   const [busy, setBusy] = useState(false)
@@ -83,6 +85,7 @@ export function Terms({ signup, onBack, onAgreed }: { signup: Signup; onBack: ()
       return toastApiError(e, code === 'bad_role' || code === 'bad_consent' ? '입력한 값을 확인해 주세요' : undefined)
     }
     // 옮기기가 끝날 때까지 잠가 둔다. 첫 기록이면 같은 /join으로 바꿔 써서 불러오는 중이 나오지 않는다(front.md F28).
+    // 풀지 않는다. 옮기다 데이터를 받지 못해도 React Router가 오류 화면으로 바꿔 이 화면은 사라진다.
     await onAgreed()
   }
 
@@ -143,7 +146,7 @@ export function Terms({ signup, onBack, onAgreed }: { signup: Signup; onBack: ()
         </button>
       </div>
       {/* 본문 창의 '동의'는 화면의 체크만 켠다. 저장은 '동의하고 시작하기' 때다(3-4절). */}
-      <TermsSheet name="terms" onAgree={(k) => set(k, true)} />
+      <TermsSheet name="signupTerms" onAgree={(k) => set(k, true)} />
     </main>
   )
 }

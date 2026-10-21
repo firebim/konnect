@@ -178,6 +178,24 @@ test('첫 기록이 아니면 한 칸 돌아가 로그인 단계의 기록까지
   expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
 })
 
+// 온보딩도 같은 /join이라 '앞으로'는 다시 받지 않고 온보딩 위에 그 기록의 창을 연다. 약관 동의의 창이 온보딩의 창으로
+// 열리면 서비스 이용약관 본문의 '동의'가 opt_info 동의로 저장된다(F28 보안 리뷰).
+test('가입한 뒤 앞으로 가도 약관 동의에서 열었던 창이 온보딩 위에 열리지 않는다', async () => {
+  const { user, calls, answers, router } = open({})
+  await termsReady()
+  await user.click(screen.getByRole('button', { name: '서비스 이용약관 보기' }))
+  await user.click(within(screen.getByRole('dialog', { name: '서비스 이용약관' })).getByRole('button', { name: '동의' }))
+  await user.click(box(AGE))
+  answers['POST /signup'] = { status: 201, body: { ...profile, onboarded: false } }
+  answers['GET /me'] = { body: { ...profile, name: null, onboarded: false } }
+  await user.click(submit())
+  await onboardingReady()
+  await act(() => router.navigate(1))
+  expect(router.state.location.pathname).toBe('/join')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([])
+})
+
 test('보내는 동안과 온보딩으로 옮기는 동안 시작하기를 누를 수 없다', async () => {
   let done!: (v?: unknown) => void
   const wait = new Promise((r) => (done = r))
