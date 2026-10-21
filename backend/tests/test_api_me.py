@@ -1,11 +1,12 @@
-"""내 정보 읽기와 학과 목록(server.md S10, account 명세 4-6·6-5·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
-로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py).
+"""내 정보 읽기·바꾸기와 학과 목록(server.md S10·S14, account 명세 4-6·6-5·6-7·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py). 값 검사 자체의 시험은 S13의 test_account_profile.py다.
 """
 
+import json
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_tables_account import AT, add_user
 
 from konnect.account.profile import grade, public_profile
@@ -214,3 +215,258 @@ def test_career_line_needs_opt_career(conn, fake_clock):
     agree(conn, other, "opt_career")  # 같이 받은 다른 사람의 동의가 섞이지 않는다
     got = public_profile(conn, [uid, other])
     assert (got[uid]["career_line"], got[other]["career_line"]) == (None, "재직 중 · IT·플랫폼 · 기획·데이터")
+
+
+def patch_me(client, body, status=200):
+    r = client.patch("/api/me", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_patch_changes_only_sent_fields(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    agree(conn, uid, "opt_info")
+    before = get_me(client, login, uid)
+    got = patch_me(client, {"interests": ["job", "intl"], "purposes": ["해외 경험"]})
+    assert got == before | {"student": before["student"] | {"interests": ["job", "intl"], "purposes": ["해외 경험"]}}
+    assert get_me(client, login, uid) == got  # 저장됐다
+
+
+def test_patch_clears_optional_fields(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT, topik=3)
+    agree(conn, uid, "opt_info")
+    login(uid)
+    fields = ("gpa", "credits", "langs", "topik", "income", "scholarships", "purposes")
+    got = patch_me(client, {"gpa": None, "credits": None, "langs": {}, "topik": None, "income": None, "scholarships": [], "purposes": []})
+    assert [got["student"][f] for f in fields] == [None, None, {}, None, None, [], []]
+    assert get_me(client, login, uid) == got
+
+
+def test_patch_notify_deadline(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    login(uid)
+    assert patch_me(client, {"notify_deadline": False})["notify_deadline"] is False
+    assert get_me(client, login, uid)["notify_deadline"] is False
+    assert patch_me(client, {"notify_deadline": True})["notify_deadline"] is True
+
+
+def test_patch_semesters_changes_grade(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)  # 6학기 4학년
+    login(uid)
+    got = patch_me(client, {"semesters_done": 3})["student"]
+    assert (got["semesters_done"], got["grade"]) == (3, 2)
+
+
+def test_patch_grad_plan(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT | {"academic_status": "재학", "grad_plan_year": None, "grad_plan_term": None})
+    login(uid)
+    got = patch_me(client, {"academic_status": "졸업예정", "grad_plan": {"year": 2028, "term": 2}})
+    assert got["student"]["grad_plan"] == {"year": 2028, "term": 2}
+    assert get_me(client, login, uid) == got
+    # 졸업예정이 아니면 grad_plan을 비운다(4-6절)
+    assert patch_me(client, {"academic_status": "휴학"})["student"]["grad_plan"] is None
+    assert get_me(client, login, uid)["student"]["grad_plan"] is None
+
+
+def test_patch_alumni(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **ALUMNI)
+    agree(conn, uid, "opt_career")
+    agree(conn, uid, "alumni_share")
+    login(uid)
+    career = CAREER | {"status": "창업 또는 프리랜서", "years": "1~3년 차", "prev": None}
+    got = patch_me(client, {"grad_year": 2020, "grad_term": 8, "career": career})["alumni"]
+    assert got == {"adm_year": 2015, "grad_year": 2020, "grad_term": 8, "career": career}
+    assert get_me(client, login, uid)["alumni"] == got
+
+
+def test_patch_403_saves_nothing(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)  # opt_info 동의 없음
+    login(uid)
+    r = client.patch("/api/me", json={"name": "새이름", "gpa": 4.0})
+    assert (r.status_code, r.json()) == (403, {"detail": {"code": "consent_required", "consent": "opt_info"}})
+    assert get_me(client, login, uid)["name"] == "홍길동"  # 403은 확정되므로 쓰기 전에 검사한다
+
+
+def test_patch_alumni_department_not_allowed(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **ALUMNI)
+    login(uid)
+    r = client.patch("/api/me", json={"department": "경영학부"})
+    assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_allowed", "field": "department"}})
+
+
+# 본문이 dict가 아니면 validate_patch까지 가지 않는다(5·null은 500, "abc"는 글자마다 not_allowed가 된다, S13)
+@pytest.mark.parametrize("body", [{"gpa": 4.6}, {"name": None}, {"notify_deadline": None}, 5, None, "abc", []])
+def test_patch_422(conn, client, login, fake_clock, body):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    agree(conn, uid, "opt_info")
+    login(uid)
+    r = client.patch("/api/me", content=json.dumps(body), headers={"content-type": "application/json"})
+    assert r.status_code == 422
+
+
+def test_patch_response_model_in_openapi():
+    schema = app.openapi()["paths"]["/api/me"]["patch"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+def test_patch_is_intl_drops_interests(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT | {"interests": ["intl", "job"]})
+    login(uid)
+    assert patch_me(client, {"is_intl": True})["student"]["interests"] == ["job"]  # 유학생에게 없는 intl이 빠진다(4-6절)
+    assert get_me(client, login, uid)["student"]["interests"] == ["job"]
+
+
+def test_patch_empty_body_changes_nothing(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    before = get_me(client, login, uid)
+    assert patch_me(client, {}) == before
+
+
+def test_patch_locks_user_before_reading_consents(conn, client, login, fake_clock):
+    # 동의 거두기(S16)와 겹쳐도 거둔 동의를 보고 검사하게 users 줄을 먼저 잠근다(4-5절 '바로 지운다')
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    patch_me(client, {"notify_deadline": False})
+    lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
+    assert "FROM users" in sqls[lock]
+    assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)
+
+
+def onboard(client, body, status=200):
+    r = client.post("/api/me/onboarding", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+# 6-6절 요청 예. 동의하지 않았어도 성적·장학 칸의 빈 값은 받는다.
+NEW_STUDENT = {
+    "name": "홍길동", "academic_status": "재학", "grad_plan": None, "semester_now": 3, "adm_year": 2025,
+    "interests": ["job", "club"], "purposes": ["진로 탐색"],
+    "gpa": None, "credits": None, "langs": {}, "income": None, "scholarships": [],
+}
+NEW_CAREER = {"status": "취업 준비 중", "industry": None, "industry_etc": None, "jobs": [], "job_etc": None, "years": None, "prev": None}
+NEW_ALUMNI = {"name": "김선배", "adm_year": 2015, "grad_year": 2021, "career": NEW_CAREER, "referrer_id": None}
+
+
+def without(body, field):
+    return {k: v for k, v in body.items() if k != field}
+
+
+def test_onboarding_student(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    got = onboard(client, NEW_STUDENT)
+    assert (got["name"], got["onboarded"]) == ("홍길동", True)
+    student = got["student"]
+    # 몇 학기 차 3은 이수 학기 2로 저장한다(PLAN-528)
+    assert [student[f] for f in ("academic_status", "grad_plan", "semesters_done", "grade", "adm_year", "interests", "purposes")] == [
+        "재학", None, 2, 2, 2025, ["job", "club"], ["진로 탐색"],
+    ]
+    assert get_me(client, login, uid) == got
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "already_onboarded"}})
+
+
+@pytest.mark.parametrize(("sent", "term"), [({}, 2), ({"grad_term": 8}, 8)])  # 졸업 달은 묻지 않고 2월로 둔다(3-6절)
+def test_onboarding_alumni(conn, client, login, fake_clock, sent, term):
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    got = onboard(client, NEW_ALUMNI | sent)
+    assert (got["name"], got["onboarded"]) == ("김선배", True)
+    assert got["alumni"] == {"adm_year": 2015, "grad_year": 2021, "grad_term": term, "career": NEW_CAREER}
+    assert get_me(client, login, uid) == got
+    onboard(client, NEW_ALUMNI, 409)
+
+
+def test_onboarding_409_before_checking_body(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com", **STUDENT)
+    login(uid)
+    onboard(client, {}, 409)
+
+
+@pytest.mark.parametrize(("user", "body"), [
+    ({}, without(NEW_STUDENT, "name")),
+    ({}, without(NEW_STUDENT, "academic_status")),
+    ({}, without(NEW_STUDENT, "semester_now")),
+    ({}, without(NEW_STUDENT, "adm_year")),
+    ({}, NEW_STUDENT | {"semester_now": 9}),
+    ({}, NEW_STUDENT | {"semester_now": 0}),
+    ({}, NEW_STUDENT | {"semester_now": "3"}),
+    ({}, NEW_STUDENT | {"semester_now": True}),
+    ({}, NEW_STUDENT | {"semester_now": None}),
+    ({}, NEW_STUDENT | {"name": None}),
+    ({}, NEW_STUDENT | {"academic_status": "졸업예정"}),  # 졸업예정이면 grad_plan도 필수다
+    ({"role": "alumni"}, without(NEW_ALUMNI, "name")),
+    ({"role": "alumni"}, without(NEW_ALUMNI, "adm_year")),
+    ({"role": "alumni"}, without(NEW_ALUMNI, "grad_year")),
+    ({"role": "alumni"}, NEW_ALUMNI | {"name": "", "referrer_id": 5}),  # 추천인보다 값 검사가 먼저다
+])
+def test_onboarding_422_saves_nothing(conn, client, login, fake_clock, user, body):
+    uid = add_user(conn, email="s15metest01@gmail.com", **user)
+    agree(conn, uid, "opt_career")
+    login(uid)
+    onboard(client, body, 422)
+    assert get_me(client, login, uid)["onboarded"] is False
+
+
+def test_onboarding_missing_field_is_fastapi_422(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    # 빠진 칸마다 본문 전체를 input으로 되돌려주지 않는다(큰 칸 하나로 응답이 칸 수만큼 커진다, S15 보안 리뷰)
+    detail = onboard(client, without(NEW_STUDENT, "semester_now") | {"pad": "a" * 1000}, 422)["detail"]
+    assert detail == [{"type": "missing", "loc": ["body", "semester_now"], "msg": "Field required"}]
+
+
+def test_onboarding_referrer_rejected(conn, client, login, fake_clock):
+    # community의 추천인 저장 함수가 생기기 전에는 null이 아닌 값을 모두 거절한다(server.md S15)
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    assert onboard(client, NEW_ALUMNI | {"referrer_id": 5}, 400) == {"detail": {"code": "bad_referrer"}}
+    assert get_me(client, login, uid)["onboarded"] is False
+
+
+def test_onboarding_student_referrer_not_allowed(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    assert onboard(client, NEW_STUDENT | {"referrer_id": None}, 403) == {"detail": {"code": "not_allowed", "field": "referrer_id"}}
+
+
+@pytest.mark.parametrize(("user", "body", "consent"), [
+    ({}, NEW_STUDENT | {"gpa": 3.5}, "opt_info"),
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER}, "alumni_share"),  # 연차·이전 경력
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER, "referrer_id": 5}, "alumni_share"),  # 추천인보다 먼저다
+])
+def test_onboarding_403_saves_nothing(conn, client, login, fake_clock, user, body, consent):
+    uid = add_user(conn, email="s15metest01@gmail.com", **user)
+    agree(conn, uid, "opt_career")
+    login(uid)
+    assert onboard(client, body, 403) == {"detail": {"code": "consent_required", "consent": consent}}
+    me = get_me(client, login, uid)
+    assert (me["name"], me["onboarded"]) == (None, False)  # 403은 확정되므로 쓰기 전에 검사한다
+
+
+def test_onboarding_missing_user_is_401(client, login, fake_clock):
+    login(2**62)  # 로그인을 확인한 뒤 처음부터(S17)나 탈퇴가 먼저 확정됐다
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+def test_onboarding_response_model_in_openapi():
+    schema = app.openapi()["paths"]["/api/me/onboarding"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+def test_onboarding_locks_user_before_reading(conn, client, login, fake_clock):
+    # 두 번 눌러 겹쳐 와도 뒤의 요청은 앞의 온보딩을 보고 409가 되게 users 줄을 먼저 잠근다
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    onboard(client, NEW_STUDENT)
+    lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
+    assert "FROM users" in sqls[lock]
+    assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)

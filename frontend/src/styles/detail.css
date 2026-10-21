@@ -16,6 +16,16 @@
 .kv{display:grid;grid-template-columns:80px 1fr;gap:10px 12px;font-size:16px;margin:0}
 .kv dt{color:var(--muted)}
 .kv dd{margin:0;line-height:1.5}
+/* 준비할 것(시안 konnect_ui.html:413, 466-469, 741-742): 제목 옆 완료 개수, 글자 폭만큼의 날짜 칸, 줄 끝 둥근 체크 상자.
+   끝낸 할 일은 회색 줄긋기다 */
+.h-row small{font-size:13px;font-weight:500;color:var(--muted)}
+.kv.kv-date{grid-template-columns:max-content 1fr}
+.kv.kv-date dt{white-space:nowrap}
+.kv dd.kv-flex{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kv dd.kv-flex.done>span{color:var(--muted);text-decoration:line-through}
+.kv-check{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent;flex:none;transition:all .15s}
+.kv-check svg{width:14px;height:14px}
+.kv-check[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -53,3 +63,18 @@
 
 /* 대신 지원 카드는 시안의 상세 카드 값이다(비율 없이 여백 16px, konnect_ui.html:928). 홈 목록 카드는 5:4·14px(card.css) */
 .detail .pcard{aspect-ratio:auto;padding:16px}
+
+/* 아래 버튼 줄(시안 konnect_ui.html:105, 475-479). 창이 스크롤하므로 화면 아래에 붙이고, 내용이 짧아도 위쪽 줄(56px)을 뺀
+   화면 높이만큼 늘려 아래로 민다. 열린 칩 설명(z-index 3)보다 위, 위쪽 줄(5)보다 아래다. 바탕은 앱 틀의 좌우 여백 20px까지
+   덮어 구역 사이 선이 양옆으로 비치지 않게 한다(홈의 .fbar와 같다). 버튼 줄 아래 여백으로 끝나므로 상세의 아래 여백을 뺀다 */
+.detail:has(> .foot){min-height:calc(100dvh - 56px);padding-bottom:0}
+.detail .foot{position:sticky;bottom:0;z-index:4;margin:auto -20px 0;padding:12px 20px max(16px, env(safe-area-inset-bottom));background:var(--surface)}
+/* 폭 768px 이상은 위쪽 줄이 72px이다(shell.css) */
+@media (min-width:768px){.detail:has(> .foot){min-height:calc(100dvh - 72px)}}
+/* Tab 키로 옮긴 초점이 버튼 줄에 가리지 않게 한다. 사이드 메뉴가 있는 폭(shell.css html:has(.side))에서도 둔다 */
+html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+/* 왼쪽 마감 알림(켜지면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
+.foot-row{display:flex;gap:8px}
+.cta.bell{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+.cta.bell[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
+.apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}

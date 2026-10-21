@@ -17,12 +17,15 @@ import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
+import { useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
-import { DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
@@ -54,7 +57,12 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   return me
 }
 
+// 온보딩을 마치면 참이다. 첫 탭으로 옮기기가 끝나면 Root가 그 위에 환영 인사 창을 열고 지운다(shell 3-2절).
+// 옮기는 중에 열면 창의 기록이 온보딩(/join) 위에 쌓인다.
+let welcomeNext = false
+
 function Root() {
+  const me = useLoaderData<typeof rootLoader>()
   const navigate = useNavigate()
   // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
   useEffect(() => {
@@ -78,6 +86,13 @@ function Root() {
     timer.current = undefined
     setLate(false)
   }, [busy, moving])
+  const welcome = useSheet('welcome')
+  useEffect(() => {
+    if (!welcomeNext || busy) return
+    welcomeNext = false
+    // 옮기는 사이 로그인이 풀렸으면(401 뒤 /login) 열지 않는다.
+    if (me?.onboarded) welcome.show()
+  })
   return (
     <>
       <Frame loading={busy && late}>
@@ -86,6 +101,7 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
+      {me && <WelcomeDialog role={me.role} />}
       <ScrollRestoration />
     </>
   )
@@ -138,8 +154,11 @@ function Join() {
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
   if ('signup' in data) return blank('약관 동의')
-  // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
-  const onOnboarded = () => navigate('/', { replace: true })
+  // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
+  const onOnboarded = () => {
+    welcomeNext = true
+    navigate('/', { replace: true })
+  }
   return me?.role === 'student' ? (
     <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
   ) : (
@@ -165,14 +184,24 @@ async function myData({ request }: LoaderFunctionArgs): Promise<Gain | null> {
   return me.role === 'student' ? loadGain() : null
 }
 
-// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이다. 바로가기 칸·경험 나누기 입구·기록은
-// community 명세를 다시 쓴 뒤 넣고, 졸업생은 F37에서 만든다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면
-// 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
+// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이고, 졸업생은 머리·학적·경력·맨 아래 줄이다.
+// 바로가기 칸·경험 나누기 입구·기록은 community 명세를 다시 쓴 뒤 넣는다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이
+// 바뀌었으면 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
 function MyPage() {
   const gain = useLoaderData<typeof myData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
-  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다.
+  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
+  if (me.role === 'alumni' && !gain)
+    return (
+      <main className="mypage">
+        <ProfileHead me={me} />
+        <AlumniAcademicGroup me={me} />
+        <AlumniCareerGroup me={me} />
+        <ProfileSheet me={me} onSaved={refresh} />
+        <PolicyRows me={me} onReload={refresh} />
+      </main>
+    )
   if (!gain || me.role !== 'student') return blank('마이페이지')
   return (
     <main className="mypage">
@@ -186,7 +215,7 @@ function MyPage() {
         }}
       />
       <DeadlineAlertGroup me={me} onReload={refresh} />
-      <PolicyRows />
+      <PolicyRows me={me} onReload={refresh} />
     </main>
   )
 }
@@ -212,7 +241,7 @@ export const routes: RouteObject[] = [
         index: true,
         loader: guard(homeLoader),
         shouldRevalidate: shouldReload,
-        Component: Home,
+        element: <Home onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       { path: 'login', handle: { bare: true }, loader: loginLoader, shouldRevalidate: shouldReload, Component: LoginSteps },
@@ -221,7 +250,7 @@ export const routes: RouteObject[] = [
         path: 'programs/:id',
         loader: guard(detailLoader),
         shouldRevalidate: shouldReload,
-        Component: Detail,
+        element: <Detail onCountsChanged={refreshDots} />,
         ErrorBoundary: ProgramsError,
       },
       {

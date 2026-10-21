@@ -1,4 +1,4 @@
-"""programs API(server.md S26, programs 명세 4-1·4-8·6-4·6-5·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""programs API(server.md S24~S26, programs 명세 4-1·4-8·6-2~6-5·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py).
 """
 
@@ -12,11 +12,16 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.session import current_user
 from konnect.api.main import app
-from konnect.core.tables.notices import notices
-from konnect.core.tables.programs import saved_programs, task_checks
+from konnect.core.tables.account import users
+from konnect.core.tables.notices import notice_files, notices
+from konnect.core.tables.programs import program_views, saved_programs, task_checks
 
 TASKS = FACTS | {"tasks": [{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, {"ord": 2, "date": None, "text": "서류 내기"}]}
 UNSAVED = {"saved": False, "notify": None, "saved_count": 0}
+ANYONE = FACTS | {"conds": [{"type": "none", "text": "누구나", "value": None}]}  # 판정 "ok"
+GRADE = FACTS | {"conds": [{"type": "grade", "text": "1~3학년", "value": {"min": 1, "max": 3}}]}
+# 학과·이수 학기·입학년도가 있는 4학년(이수 학기 6) 재학생
+READY = {"department": "경영정보학부", "semesters_done": 6, "adm_year": 2023}
 
 
 @pytest.fixture
@@ -147,3 +152,232 @@ def test_program_not_found(conn, client, me, make):
             error(response, 404, "program_not_found")
     assert save(client, 2**63).status_code == 422  # bigint 밖을 DB에 넘기면 500이다(S23 리뷰)
     assert client.put(f"/api/programs/{hidden}/save", json={"notify": "false"}).status_code == 422
+
+
+def listed(client):
+    response = client.get("/api/programs")
+    assert response.status_code == 200
+    body = response.json()
+    assert len({p["id"] for p in body["items"]}) == len(body["items"])  # 마감 전에 담은 것도 한 번만
+    return body["profile_ready"], {p["id"]: p for p in body["items"]}
+
+
+def keep(conn, uid, pid, notify=True):
+    conn.execute(saved_programs.insert().values(user_id=uid, program_id=pid, notify=notify, saved_at=AT))
+
+
+def test_list(conn, client, login, make, fake_clock):
+    uid = add_user(conn, email="s24apitest01@gmail.com", **READY)
+    login(uid)
+    no = make(facts=GRADE, apply_start="2026-10-20T09:00", apply_end="2026-10-30T18:00", category="장학")
+    closed, closed_kept = make(apply_end="2026-10-25"), make(apply_end="2026-10-25")
+    kept, old, rep = make(), make(), make()
+    kor, kor_kept = make(category="한국어·문화"), make(category="한국어·문화")  # 내국인에게는 담았어도 없다(4-2절)
+    keep(conn, uid, closed_kept, notify=False)
+    keep(conn, uid, kept)
+    keep(conn, uid, kor_kept)
+    keep(conn, uid, old)
+    keep(conn, uid, rep, notify=False)
+    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))  # 담은 뒤 대표가 바뀌어 rep에 두 줄
+    ready, items = listed(client)
+    assert ready is True
+    # 담지 않은 지난 것과 대표가 아닌 것은 없다. 개발 DB에 적재한 공지가 있어도 깨지지 않게 만든 것만 본다
+    assert set(items) & {no, closed, closed_kept, kept, old, rep, kor, kor_kept} == {no, closed_kept, kept, rep}
+    assert items[no] == {
+        "id": no, "title": "제목", "dept": "부서", "category": "sch", "summary": "한 줄 요약", "info": "30명",
+        "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "posted_at": None, "closed": False,
+        "views": 0, "saved_count": 0, "saved": False, "notify": None,
+        "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
+    }  # 6-2절 칸이 모두 있다
+    assert {k: items[closed_kept][k] for k in ("closed", "saved", "notify")} == {"closed": True, "saved": True, "notify": False}
+    assert {k: items[kept][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
+    # 겹친 두 줄 가운데 하나라도 알림을 켰으면 켠 것이다(S24 AI가 정함)
+    assert {k: items[rep][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
+
+
+def test_list_needs_original(conn, client, login, make, fake_clock):
+    # 정보 위치가 '이미지만'이고 글자를 읽은 받은 파일이 없으면 '원문 확인 필요'로 확인 필요다(4-3절)
+    login(add_user(conn, email="s24apitest02@gmail.com", **READY))
+    plain, picture, read_ok = make(facts=ANYONE), make(facts=ANYONE, info_location="이미지만"), make(facts=ANYONE, info_location="이미지만")
+    conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
+    _, items = listed(client)
+    assert [items[p]["verdict"] for p in (plain, picture, read_ok)] == ["ok", "check", "ok"]
+
+
+def test_profile_ready(conn, client, login):
+    uid = add_user(conn, email="s24apitest03@gmail.com", **READY | {"semesters_done": 0})
+    login(uid)
+    assert listed(client)[0] is True  # 이수 학기 0(1학기 차)도 값이 있다
+    for blank in ("department", "semesters_done", "adm_year"):
+        conn.execute(users.update().where(users.c.id == uid).values(READY | {blank: None}))
+        assert listed(client)[0] is False
+
+
+def test_list_students_only(conn, client, login):
+    login(add_user(conn, email="s24apitest04@gmail.com", role="alumni"))
+    error(client.get("/api/programs"), 403, "students_only")
+    response = app.openapi()["paths"]["/api/programs"]["get"]["responses"]["200"]  # types.ts를 만든다(base 6-3절)
+    assert "$ref" in response["content"]["application/json"]["schema"]
+
+
+def test_list_intl_sees_kor(conn, client, login, make, fake_clock):
+    # 한국어·문화는 유학생 재학생에게 보인다(4-2절, PLAN-407). 담은 지난 것도 보인다
+    uid = add_user(conn, email="s24apitest05@gmail.com", is_intl=True, **READY)
+    login(uid)
+    kor, kor_kept = make(category="한국어·문화"), make(category="한국어·문화", apply_end="2026-10-25")
+    keep(conn, uid, kor_kept)
+    _, items = listed(client)
+    assert [(items[p]["category"], items[p]["saved"]) for p in (kor, kor_kept)] == [("kor", False), ("kor", True)]
+
+
+def detail(client, pid):
+    response = client.get(f"/api/programs/{pid}")
+    assert response.status_code == 200
+    return response.json()
+
+
+def viewed(conn, uid):
+    c = program_views.c
+    return conn.execute(select(c.program_id, c.viewed_at).where(c.user_id == uid).order_by(c.program_id)).all()
+
+
+def test_detail(conn, client, login, make, fake_clock):  # 지금 2026-10-26 09:00
+    uid = add_user(conn, email="s25apitest01@gmail.com", **READY)
+    login(uid)
+    tasks = TASKS["tasks"] + [{"ord": 3, "date": "2026-10-30", "text": "포털에서 신청서 제출"}]
+    facts = GRADE | {"fields": [["모집 인원", "30명"]], "tasks": tasks}
+    pid = make(facts=facts, apply_start="2026-10-20T09:00", apply_end="2026-10-30T18:00", category="장학")
+    # 대신 지원은 같은 카테고리의 지원 가능 가운데 마감이 가장 빠른 것이다. 적재한 공지보다 빠르게 오늘 아침으로 둔다
+    sooner, later = make(facts=ANYONE, apply_end="2026-10-26T09:30", category="장학"), make(facts=ANYONE, apply_end="2026-11-03", category="장학")
+    keep(conn, uid, pid)
+    for no, text in [(1, "재학증명서 발급"), (3, "다시 추출하기 전 글자")]:
+        conn.execute(task_checks.insert().values(user_id=uid, program_id=pid, task_no=no, task_text=text, done_at=AT))
+    got = detail(client, pid)
+    _, items = listed(client)
+    assert got == items[pid] | {  # 6-2절 줄의 칸이 목록과 같다(목록도 이번 조회를 센다)
+        "views": 1, "saved": True, "notify": True, "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
+        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "summary_table": [["모집 인원", "30명"]],
+        "conds": [{"label": "1~3학년", "state": "fail", "tone": "sem", "tip": "나의 학년 4학년 · 1~3학년 대상"}],
+        "asks": [],
+        "alt": items[sooner],
+        "tasks": [  # 끝낸 표시의 글자가 지금 글자와 다르면 끝내지 않은 것이다. 마감일과 같은 날이면 is_deadline
+            {"no": 1, "date": "2026-10-28", "text": "재학증명서 발급", "done": True, "is_deadline": False},
+            {"no": 2, "date": None, "text": "서류 내기", "done": False, "is_deadline": False},
+            {"no": 3, "date": "2026-10-30", "text": "포털에서 신청서 제출", "done": False, "is_deadline": True},
+        ],
+    }
+    assert items[pid]["views"] == 1 and later in items
+    assert detail(client, sooner)["alt"] is None  # 지원 불가가 아니면 없다
+    unsave(client, pid)
+    assert [t["done"] for t in detail(client, pid)["tasks"]] == [False, False, False]  # 담았고 끝냈을 때만 참
+
+
+def test_detail_no_facts(conn, client, login, make):
+    # AI 추출 실패·명단 글(5절)도 상세가 열린다
+    login(add_user(conn, email="s25apitest02@gmail.com", **READY))
+    got = detail(client, make(facts=None))
+    assert {k: got[k] for k in ("summary", "summary_table", "tasks", "verdict", "alt")} == {
+        "summary": None, "summary_table": [], "tasks": [], "verdict": "check", "alt": None,
+    }
+    assert [c["label"] for c in got["conds"]] == ["지원 자격 확인 필요"]
+
+
+def test_detail_alumni(conn, client, login, make, fake_clock):
+    # 졸업생에게는 판정·담기·준비할 일 칸이 없다(6-3절, PLAN-402)
+    pid = make(facts=TASKS | {"fields": [["모집 인원", "30명"]]}, apply_end="2026-10-30T18:00", category="장학", info_location="이미지만")
+    uid = add_user(conn, email="s25apitest03@gmail.com", role="alumni")
+    login(uid)
+    assert detail(client, pid) == {
+        "id": pid, "title": "제목", "dept": "부서", "category": "sch", "apply_start": None, "apply_end": "2026-10-30T18:00",
+        "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "summary_table": [["모집 인원", "30명"]],
+    }
+    assert viewed(conn, uid) == [(pid, AT)]  # 졸업생도 센다
+
+
+def test_detail_views(conn, client, login, make, fake_clock):
+    pid = make()
+    conn.execute(program_views.insert().values(user_id=add_user(conn, email="s25apitest04@gmail.com"), program_id=pid, viewed_at=AT))
+    uid = add_user(conn, email="s25apitest05@gmail.com")
+    login(uid)
+    assert detail(client, pid)["views"] == 2  # 이번 조회를 센다
+    fake_clock.now += timedelta(days=1)
+    assert detail(client, pid)["views"] == 2  # 같은 사람이 두 번 열어도 1 는다
+    assert viewed(conn, uid) == [(pid, AT)]  # 처음 연 기록 그대로다
+    login(add_user(conn, email="s25apitest06@gmail.com", role="alumni"))
+    detail(client, pid)
+    login(uid)
+    assert detail(client, pid)["views"] == 3  # 졸업생도 센다
+
+
+def test_detail_rep(conn, client, login, make, fake_clock):
+    # 대표가 아닌 식별자면 대표를 돌려주고, 기록은 대표로 남긴다(4-1절, S23에서 넘김)
+    old, rep, child = make(), make(), make()
+    uid = add_user(conn, email="s25apitest07@gmail.com")
+    login(uid)
+    detail(client, old)
+    conn.execute(notices.update().where(notices.c.id.in_([old, child])).values(rep_id=rep))
+    got = detail(client, child)
+    assert (got["id"], got["views"]) == (rep, 1)  # 대표가 바뀌기 전에 연 기록이 있어 처음이 아니다
+    assert viewed(conn, uid) == [(old, AT)]
+    other = add_user(conn, email="s25apitest08@gmail.com")
+    login(other)
+    assert detail(client, child)["views"] == 2
+    assert viewed(conn, other) == [(rep, AT)]
+
+
+def test_detail_not_found(conn, client, login, make):
+    hidden, kor = make(category="화면에서 뺌"), make(category="한국어·문화")
+    local, alumni = add_user(conn, email="s25apitest09@gmail.com"), add_user(conn, email="s25apitest10@gmail.com", role="alumni")
+    for uid in (local, alumni):  # 한국어·문화는 내국인 재학생과 졸업생에게 404다(4-2절)
+        login(uid)
+        for pid in (hidden, kor, 2**63 - 1):
+            error(client.get(f"/api/programs/{pid}"), 404, "program_not_found")
+        assert viewed(conn, uid) == []  # 404에는 기록이 없다
+    assert client.get(f"/api/programs/{2**63}").status_code == 422  # bigint 밖을 DB에 넘기면 500이다(S23 리뷰)
+    login(add_user(conn, email="s25apitest11@gmail.com", is_intl=True))
+    assert detail(client, kor)["category"] == "kor"
+
+
+def test_detail_cross_site_not_viewed(conn, client, login, make):
+    # 10/28 뒤 다른 *.kookmin.ac.kr 페이지의 <img>도 SameSite=Lax 쿠키를 싣는다. 응답은 주되 기록은 남기지 않는다
+    pid = make()
+    uid = add_user(conn, email="s25apitest12@gmail.com")
+    login(uid)
+    for site in ("same-site", "cross-site", "none"):
+        response = client.get(f"/api/programs/{pid}", headers={"Sec-Fetch-Site": site})
+        assert (response.status_code, response.json()["views"]) == (200, 0)
+    assert viewed(conn, uid) == []
+    assert client.get(f"/api/programs/{pid}", headers={"Sec-Fetch-Site": "same-origin"}).json()["views"] == 1
+
+
+def test_detail_closed(conn, client, login, make, fake_clock):
+    # 마감이 지난 것도 상세는 열린다(4-2절, PLAN-294). 담지 않았어도 같다
+    pid = make(apply_end="2026-10-25")
+    for uid in (add_user(conn, email="s25apitest13@gmail.com"), add_user(conn, email="s25apitest14@gmail.com", role="alumni")):
+        login(uid)
+        assert detail(client, pid)["closed"] is True
+
+
+def test_detail_checks_after_rep_change(conn, client, login, make):
+    # 대표가 바뀌어 한 순서에 체크가 둘이면 하나만 지금 글자와 같아도 끝낸 것이다
+    uid = add_user(conn, email="s25apitest15@gmail.com", **READY)
+    login(uid)
+    tasks = [{"ord": 1, "date": "2026-10-30", "text": "재학증명서 발급"}]
+    old, rep = make(facts=TASKS), make(facts=FACTS | {"tasks": tasks}, apply_end="2026-10-30")
+    keep(conn, uid, rep)
+    for pid, text in [(old, "재학증명서 발급"), (rep, "다시 추출하기 전 글자")]:
+        conn.execute(task_checks.insert().values(user_id=uid, program_id=pid, task_no=1, task_text=text, done_at=AT))
+    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))
+    # 시각이 없는 마감도 같은 날이면 is_deadline이다
+    assert detail(client, old)["tasks"] == [{"no": 1, "date": "2026-10-30", "text": "재학증명서 발급", "done": True, "is_deadline": True}]
+
+
+def test_detail_user_gone(client, login, make):
+    login(-1)  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다
+    error(client.get(f"/api/programs/{make()}"), 401, "not_logged_in")
+
+
+def test_detail_shapes_in_openapi():
+    # types.ts를 /openapi.json에서 만든다(base 6-3절). 재학생·졸업생 두 모양이다
+    schema = app.openapi()["paths"]["/api/programs/{program_id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert [list(s) for s in schema["anyOf"]] == [["$ref"], ["$ref"]]
