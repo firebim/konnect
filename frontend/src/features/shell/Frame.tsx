@@ -50,6 +50,9 @@ const MENUS: Record<Me['role'], [path: string, name: string, icon: (on: boolean)
   ],
 }
 
+// 탭 화면(메뉴 화면과 마이페이지)인지. 동문 정보 다시 묻기 창은 탭 화면에서 띄운다(account 8절).
+export const isTabScreen = (role: Me['role'], path: string) => path === '/me' || MENUS[role].some(([to]) => to === path)
+
 const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
 // 화면 틀이 점을 묻는 동안 맡겨 두는 다시 묻기 함수
