@@ -35,6 +35,7 @@ import { ExperienceSection, loadExperience, ReviewLine } from './features/commun
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
+import { syncPush } from './features/notify/push.ts'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, loadProgram } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
@@ -79,6 +80,17 @@ function Root() {
   useEffect(() => {
     onUnauthorized(() => navigate('/login', { replace: true }))
   }, [navigate])
+  // 휴대폰 알림(notify 3-9절, shell 4-2절): 앱을 열 때 로그인돼 있으면 다시 구독하고 풀려 있으면 구독을 끊는다. 앱을 연 채
+  // 로그인(가입)하거나 온보딩을 마치면 다시 구독한다. 계정이 바뀌거나 온보딩을 마칠 때만 불러, 다시 받을 때마다 저장하지 않는다.
+  // 로그아웃은 확인 창이 구독 주소를 담아 보내므로 그 뒤 로그인 화면에서는 부르지 않는다.
+  const opened = useRef(false)
+  const meId = me?.id
+  const onboarded = me?.onboarded
+  useEffect(() => {
+    if (meId !== undefined) syncPush(true)
+    else if (!opened.current) syncPush(false)
+    opened.current = true
+  }, [meId, onboarded])
   // 앱 안에서 다른 화면으로 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를
   // 불러오는 중으로 바꾼다(shell 4-5절). 다시 받기(다시 시도, onReload)와 같은 화면 안의 옮기기(창, 다시 받는 중에
   // 창을 닫으면 모든 loader가 돈다)는 이미 그린 화면을 그대로 둔다(base 7-8절). 옮기기 시작한 뒤에는 loader가 바꿔 써
