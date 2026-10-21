@@ -15,6 +15,7 @@ from konnect.api.main import app
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_files, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
+from konnect.programs.query import verdicts
 
 TASKS = FACTS | {"tasks": [{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, {"ord": 2, "date": None, "text": "서류 내기"}]}
 UNSAVED = {"saved": False, "notify": None, "saved_count": 0}
@@ -589,3 +590,17 @@ def test_pick_limit_and_who(conn, client, login, make):
 def test_pick_user_gone(client, login):
     login(-1)  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다
     error(client.get("/api/programs/pick"), 401, "not_logged_in")
+
+
+def test_verdicts(conn, client, login, make):
+    # notify가 부르는 판정(8절)은 상세 API의 판정과 같다. 키는 brief처럼 지금 대표이고 보이지 않는 것은 없다
+    uid = add_user(conn, email="s38apitest01@gmail.com", **READY)
+    login(uid)
+    ok, no, need_info, check = make(facts=ANYONE), make(facts=GRADE), make(facts=GPA), make(facts=ANYONE, info_location="이미지만")
+    child, kor, hidden = make(), make(category="한국어·문화"), make(category="화면에서 뺌")
+    conn.execute(notices.update().where(notices.c.id == child).values(rep_id=ok))
+    got = verdicts(conn, uid, [child, no, need_info, check, kor, hidden])
+    assert got == {ok: "ok", no: "no", need_info: "need_info", check: "check"}
+    assert got == {pid: detail(client, pid)["verdict"] for pid in got}
+    alum = add_user(conn, email="s38apitest02@gmail.com", role="alumni")
+    assert verdicts(conn, alum, [ok]) == verdicts(conn, -1, [ok]) == {}  # 졸업생과 없는 사람 번호(탈퇴)는 판정하지 않는다
