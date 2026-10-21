@@ -285,6 +285,44 @@ def test_cms_mirror_points_to_the_main_post(data, conn):
     assert [notice(conn, "5", CMS_KEY)[k] for k in ("id", "rep_id")] == [mirror["id"], main["id"]]
 
 
+def test_unpinned_old_posts_keep_their_rows_with_pinned_off(data, conn):
+    # 고정 덕에 넣은 시작일 전 글(3001)과 시험 기간 글(3002). 3003은 가공한 적 없는 시작일 전 일반글이다.
+    raw(data, KEY, "3001", SY.format(3001), sy_page(title="가짜 공지 3001", posted="2026.08.01"), pinned=True)
+    for root in ("raw", "test-raw"):
+        raw(data, KEY, "3002", SY.format(3002), sy_page(title="가짜 공지 3002", posted="2025.09.15"), root=root, pinned=True)
+    raw(data, KEY, "3003", SY.format(3003), sy_page(title="가짜 공지 3003", posted="2026.08.01"))
+    assert step("process") == 0
+    edit(data, "3001", facts=FACTS, extract=EXTRACT)
+    assert step("load", now=LOAD) == 0
+    first = notice(conn, "3001")
+    assert first["is_pinned"] and notice(conn, "3002")["is_pinned"]
+
+    def pin(no, pinned):
+        path = data / f"raw/{KEY}/{no}/meta.json"
+        path.write_text(json.dumps(json.loads(path.read_text(encoding="utf-8")) | {"pinned": pinned}), encoding="utf-8")
+
+    for no in ("3001", "3002"):
+        pin(no, False)
+    (data / f"state/ai-names/{KEY}").mkdir(parents=True)  # 빠진 글의 AI 이름은 쓰지 않으므로 읽지 않는다
+    (data / f"state/ai-names/{KEY}/3002.txt").write_bytes("김가명\n".encode("cp949"))
+    assert step("process") == 0
+    # 옛 가린 글은 없애고 표시만 남긴다. 가공한 적 없는 글은 쓰지 않는다.
+    assert saved(data, "3001") == {"key": KEY, "folder": "3001", "no": "3001", "excluded": "시작일 전"}
+    assert saved(data, "3002")["excluded"] == "시험 기간"
+    assert not (data / f"processed/{KEY}/3003.json").exists()
+
+    assert step("load", now=LOAD) == 0
+    # 줄과 id는 이용자 기록이 가리켜 남기고 고정만 끈다(8-3절). 넣은 적 없는 글은 넣지 않는다.
+    got = notice(conn, "3001")
+    assert [got["id"], got["is_pinned"], got["title"]] == [first["id"], False, "가짜 공지 3001"]
+    assert len(rows(conn, notice_facts, got["id"])) == 1
+    assert notice(conn, "3002")["is_pinned"] is False and notice(conn, "3003") is None
+
+    pin("3001", True)  # 가공 뒤에 다시 고정됐다. 표시를 가린 글로 읽지 않고 다음 가공을 기다린다.
+    assert step("load", now=LOAD) == 0
+    assert load_log(data)["load"]["unprocessed"] == 1 and notice(conn, "3001")["is_pinned"] is False
+
+
 def test_run_logs_go_in_as_kinds_and_removed_boards_are_turned_off(data, conn):
     conn.execute(boards.insert().values(
         key="p9-gone", name="없어진 게시판", site="gone.kookmin.ac.kr", engine="syworks", template="syworks",

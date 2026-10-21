@@ -47,7 +47,11 @@ frontend/
 ├─ index.html               ← 화면 틀
 ├─ .env.example             ← 환경 설정 예시 (VITE_USE_MOCKS). 내 PC의 값은 .env.local에 둔다
 ├─ public/
-│  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ sw.js                 ← 휴대폰 알림 서비스 워커(받기와 누르기만, notify 3-8절)
+│  ├─ manifest.webmanifest  ← 홈 화면 앱 이름·아이콘(notify 9절)
+│  ├─ konnect-app-icon.jpg  ← 카카오톡 공유 미리 보기 그림(공유 창이 절대 주소로 넘긴다, shell 3-12절)
+│  └─ icons/                ← 앱 아이콘 180·192·512px(docs/assets/konnect-app-icon.jpg를 줄인 것)
 └─ src/
    ├─ main.tsx              ← 시작점. 브라우저 라우터를 만든다 (basename = 하위 경로)
    ├─ App.tsx               ← 주소별 화면 연결(routes)과 맨 위 주소의 loader
@@ -120,7 +124,7 @@ backend/
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
 │  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
-│  │  └─ routers/           ← health.py, me.py, programs.py, reviews.py, chat.py, community.py, auth.py, signup.py
+│  │  └─ routers/           ← health.py, me.py, programs.py, notify.py, reviews.py, chat.py, community.py, auth.py, signup.py
 │  ├─ account/              ← account 모듈의 서버 규칙. email.py(이메일 정리와 키)부터, 파일 목록은 account 명세 9절. 명세에 없는 session.py는 로그인 상태와 서명한 쿠키
 │  ├─ community/            ← 리뷰·선배·대화 규칙. groups.py(묶음과 참여한 활동), referral.py(추천인 찾기와 저장)부터, 파일 목록은 community 명세 9절. 선배 목록은 재학생도 들어 라우터는 alumni.py가 아니라 community.py
 │  ├─ crawler/
@@ -134,7 +138,8 @@ backend/
 │  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
 │  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
 │  ├─ notify/               ← 알림 규칙(notify 명세 9절)
-│  │  └─ alerts.py          ← 알림함의 알림과 문구, 마감 표시 함수
+│  │  ├─ alerts.py          ← 알림함의 알림과 문구, 마감 표시 함수, 다른 모듈이 부르는 함수(forget_user 등)
+│  │  └─ push.py            ← 휴대폰 알림 구독 저장·지우기(remove_endpoint)와 보내기
 │  └─ programs/             ← 프로그램 규칙(programs 명세 9절)
 │     ├─ judge.py           ← 지원 판정. DB를 읽지 않는 함수
 │     └─ query.py           ← 프로그램 읽기·쓰기와 다른 모듈이 부르는 함수(forget_user 등)

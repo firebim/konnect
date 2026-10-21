@@ -1,4 +1,4 @@
-"""내 정보 읽기·바꾸기, 동의하기·거두기와 학과 목록(server.md S10·S14·S16, account 명세 4-5·4-6·6-5·6-7·6-8·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""내 정보 읽기·바꾸기, 동의하기·거두기, 학과 목록과 프로필 사진(server.md S10·S14·S16·S36, account 명세 4-5·4-6·6-5·6-7·6-8·6-10·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py). 값 검사 자체의 시험은 S13의 test_account_profile.py다.
 """
 
@@ -9,8 +9,10 @@ import pytest
 from sqlalchemy import event, select
 from test_tables_account import AT, add_user
 
+from konnect.account.delete import delete_user
 from konnect.account.profile import grade, public_profile
 from konnect.account.session import current_user
+from konnect.api.deps import Conn
 from konnect.api.main import app
 from konnect.core.clock import KST
 from konnect.core.departments import DEPARTMENTS
@@ -658,3 +660,192 @@ def test_consent_locks_user_before_reading_consents(conn, client, login, fake_cl
 def test_consent_response_model_in_openapi():
     schema = app.openapi()["paths"]["/api/me/consents/{kind}"]["put"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+# 프로필 사진(S36, 6-10절). 앞 바이트만 보므로 그림 뒤는 아무 바이트다.
+JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 100
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 100
+MB5 = 5 * 1024 * 1024
+
+
+@pytest.fixture
+def photo_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("PHOTO_DIR", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture
+def photo_user(conn, login, fake_clock, photo_dir):
+    fake_clock.now = NOV6
+    uid = add_user(conn, email="s36metest01@gmail.com", **STUDENT)
+    login(uid)
+    return uid
+
+
+def put_photo(client, body):
+    return client.put("/api/me/photo", content=body, headers={"content-type": "image/jpeg"})
+
+
+def files(photo_dir):
+    return [p.read_bytes() for p in photo_dir.iterdir()]
+
+
+def test_photo_before_nov6_is_403(conn, client, login, fake_clock, photo_dir):
+    fake_clock.now = NOV6 - timedelta(seconds=1)
+    uid = add_user(conn, email="s36metest01@gmail.com", **STUDENT)
+    login(uid)
+    for r in (put_photo(client, JPEG), client.delete("/api/me/photo"), client.get(f"/api/users/{uid}/photo")):
+        assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_yet"}})
+    assert files(photo_dir) == []
+
+
+def test_photo_url_hidden_before_nov6(conn, client, login, fake_clock, photo_dir):
+    # 11/6 전에는 올릴 수 없지만, 옮기거나 되살린 DB에 값이 있어도 날짜로 가린다(S36 보안 리뷰)
+    fake_clock.now = NOV6 - timedelta(seconds=1)
+    uid = add_user(conn, email="s36metest01@gmail.com", photo_path="1.token.jpg")
+    assert get_me(client, login, uid)["photo_url"] is None
+    assert public_profile(conn, [uid])[uid]["photo_url"] is None
+
+
+def test_put_photo(conn, client, login, photo_user):
+    r = put_photo(client, JPEG)
+    url = r.json()["photo_url"]
+    assert r.status_code == 200 and url.startswith(f"/api/users/{photo_user}/photo?v=")
+    assert len(url.split("?v=")[1]) >= 16  # 짐작할 수 없는 값이라 사람 번호만으로는 사진을 받지 못한다
+    assert client.get("/api/me").json()["photo_url"] == url
+    assert public_profile(conn, [photo_user])[photo_user]["photo_url"] == url
+    login(add_user(conn, email="s36metest02@gmail.com"))  # 다른 사람도 받은 주소로 본다(community)
+    got = client.get(url)
+    assert (got.status_code, got.content, got.headers["content-type"]) == (200, JPEG, "image/jpeg")
+    assert got.headers["x-content-type-options"] == "nosniff"
+    assert got.headers["cross-origin-resource-policy"] == "same-origin"
+    assert got.headers["cache-control"] == "no-store"  # 사진도 개인정보라 캐시하지 않는다(S36 사용자 정함)
+
+
+@pytest.mark.parametrize("v", ["", "?v=", "?v=wrong", "?v=%ED%95%9C"])
+def test_get_photo_needs_v(conn, client, photo_user, v):
+    put_photo(client, JPEG)
+    r = client.get(f"/api/users/{photo_user}/photo{v}")
+    assert (r.status_code, r.json()) == (404, {"detail": {"code": "no_photo"}})
+
+
+def test_put_photo_replaces_old_file(conn, client, photo_user, photo_dir):
+    old = put_photo(client, JPEG).json()["photo_url"]
+    url = put_photo(client, PNG).json()["photo_url"]
+    assert url != old
+    assert files(photo_dir) == [PNG]  # 옛 사진은 지운다
+    got = client.get(url)
+    assert (got.content, got.headers["content-type"]) == (PNG, "image/png")
+    assert client.get(old).status_code == 404
+
+
+@pytest.mark.parametrize("body", [b"", b"<html><script>alert(1)</script>", b"GIF89a" + b"\0" * 10, JPEG[:2]])
+def test_put_photo_not_image_is_400(conn, client, photo_user, photo_dir, body):
+    r = put_photo(client, body)
+    assert (r.status_code, r.json()) == (400, {"detail": {"code": "bad_image"}})
+    assert files(photo_dir) == []
+    assert client.get("/api/me").json()["photo_url"] is None
+
+
+def test_put_photo_up_to_5mb(conn, client, photo_user, photo_dir):
+    assert put_photo(client, JPEG.ljust(MB5, b"\0")).status_code == 200
+    r = put_photo(client, PNG.ljust(MB5 + 1, b"\0"))
+    assert (r.status_code, r.json()) == (413, {"detail": {"code": "too_large"}})
+    assert [len(b) for b in files(photo_dir)] == [MB5]
+
+
+def test_put_photo_without_length_counts_bytes(conn, client, photo_user, photo_dir):
+    # 길이를 알리지 않는 본문(chunked)도 읽은 바이트로 센다. 64KB 상한(S37)에서도 빠진다
+    assert client.put("/api/me/photo", content=iter([JPEG, b"\0" * (MB5 - len(JPEG))])).status_code == 200
+    r = client.put("/api/me/photo", content=iter([PNG, b"\0" * (MB5 - len(PNG) + 1)]))
+    assert (r.status_code, r.json()) == (413, {"detail": {"code": "too_large"}})
+    assert [len(b) for b in files(photo_dir)] == [MB5]
+
+
+def test_put_photo_after_withdrawal_is_401(conn, client, photo_user, photo_dir):
+    # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다. 지운 사람의 사진을 남기지 않는다
+    conn.execute(users.delete().where(users.c.id == photo_user))
+    r = put_photo(client, JPEG)
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+    assert files(photo_dir) == []
+
+
+def test_delete_photo(conn, client, photo_user, photo_dir):
+    url = put_photo(client, JPEG).json()["photo_url"]
+    r = client.delete("/api/me/photo")
+    assert (r.status_code, r.json()) == (200, {"photo_url": None})
+    assert files(photo_dir) == []
+    assert client.get("/api/me").json()["photo_url"] is None
+    r = client.get(url)
+    assert (r.status_code, r.json()) == (404, {"detail": {"code": "no_photo"}})
+    assert client.delete("/api/me/photo").json() == {"photo_url": None}  # 없어도 된다
+
+
+def test_get_photo_without_photo_or_file_is_404(conn, client, photo_user):
+    other = add_user(conn, email="s36metest02@gmail.com")
+    lost = add_user(conn, email="s36metest03@gmail.com", photo_path="9.token.jpg")  # 파일이 없다
+    for uid in (other, lost, 2**63 - 1):
+        r = client.get(f"/api/users/{uid}/photo?v=token")
+        assert (r.status_code, r.json()) == (404, {"detail": {"code": "no_photo"}})
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "GET"])
+def test_photo_needs_login(conn, client, fake_clock, monkeypatch, method):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")
+    fake_clock.now = NOV6
+    uid = add_user(conn, email="s36metest01@gmail.com")
+    path = f"/api/users/{uid}/photo" if method == "GET" else "/api/me/photo"
+    # 로그인을 본문보다 먼저 본다. 로그인 없이 5MB를 넘게 보내도 413이 아니라 401이다
+    r = client.request(method, path, content=JPEG.ljust(MB5 + 1, b"\0") if method == "PUT" else None)
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+def test_delete_user_removes_photos(conn, client, photo_user, photo_dir):
+    put_photo(client, JPEG)
+    (photo_dir / f"{photo_user}.left.jpg").write_bytes(JPEG)  # 지우지 못하고 남은 옛 사진(Windows에서 열려 있었다)
+    (photo_dir / f"{photo_user}0.other.jpg").write_bytes(PNG)  # 번호의 앞자리만 같은 다른 사람
+    delete_user(conn, photo_user, reason="탈퇴", delete_reviews=False)
+    assert files(photo_dir) == [PNG]
+
+
+def test_delete_user_removes_left_photos_without_photo(conn, photo_user, photo_dir):
+    (photo_dir / f"{photo_user}.left.jpg").write_bytes(JPEG)
+    delete_user(conn, photo_user, reason="탈퇴", delete_reviews=False)
+    assert files(photo_dir) == []
+
+
+@pytest.mark.parametrize("folder", ["", "photos", "{tmp}/없음"])
+def test_photo_dir_must_be_absolute_folder(conn, client, photo_user, monkeypatch, tmp_path, folder):
+    # 비었거나 상대 경로면 서버를 켠 폴더(웹 폴더 안일 수 있다)에 쓰고, 없는 폴더면 지우기가 조용히 지나간다
+    monkeypatch.setenv("PHOTO_DIR", folder.format(tmp=tmp_path))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match="PHOTO_DIR"):
+        put_photo(client, JPEG)
+    conn.execute(users.update().where(users.c.id == photo_user).values(photo_path=f"{photo_user}.token.jpg"))
+    with pytest.raises(RuntimeError, match="PHOTO_DIR"):
+        delete_user(conn, photo_user, reason="탈퇴", delete_reviews=False)
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_put_photo_reads_body_after_commit(conn, client, photo_user, monkeypatch):
+    # 본문을 받는 동안 요청 거래(시험에서는 SAVEPOINT)가 닫혀 있어야 느린 업로드가 DB 연결을 붙잡지 않는다(S36 리뷰)
+    def db_login(c: Conn):  # 진짜 로그인 확인처럼 DB를 읽어 거래를 연다
+        c.execute(select(users.c.id).where(users.c.id == photo_user))
+        return photo_user
+
+    monkeypatch.setitem(app.dependency_overrides, current_user, db_login)
+    open_while_reading = []
+
+    def body():
+        open_while_reading.append(conn.in_nested_transaction())
+        yield JPEG
+
+    assert client.put("/api/me/photo", content=body()).status_code == 200
+    assert open_while_reading == [False]
+
+
+def test_photo_openapi():
+    paths = app.openapi()["paths"]
+    body = paths["/api/me/photo"]["put"]["requestBody"]["content"]
+    assert set(body) == {"image/jpeg", "image/png"}
+    assert set(paths["/api/users/{uid}/photo"]["get"]["responses"]["200"]["content"]) == {"image/jpeg", "image/png"}

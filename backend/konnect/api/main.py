@@ -16,9 +16,9 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 
-from konnect.account import mail
+from konnect.account import mail, profile
 from konnect.api.deps import api_error, db_error
-from konnect.api.routers import auth, community, health, me, programs, reviews, signup
+from konnect.api.routers import auth, community, health, me, notify, programs, reviews, signup
 
 
 def app_origin(url):
@@ -40,6 +40,8 @@ def app_origin(url):
 
 
 APP_ORIGIN = app_origin(os.environ.get("APP_URL"))
+if os.environ.get("PHOTO_DIR"):  # 틀린 값이면 사진이 없는 사람의 탈퇴·해지까지 모두 500이 되므로 켜지 않는다(S36 리뷰)
+    profile.photo_dir()
 
 
 def server_error(request: Request, e: Exception):
@@ -76,7 +78,7 @@ LIMIT = 64 * 1024  # 본문 상한(S37). account의 가장 큰 PATCH가 2KB, com
 
 
 class BodyLimit:
-    """본문이 LIMIT를 넘으면 처리 전에 413 too_large(base 6-1절). 사진(S36)은 그 작업이 5MB로 따로 연다.
+    """본문이 LIMIT를 넘으면 처리 전에 413 too_large(base 6-1절). 사진 올리기(PUT /api/me/photo)는 빼고 그 경로의 image_body가 5MB로 센다(S36).
 
     Content-Length가 넘으면 경로를 부르지 않고 바로 답한다. 없으면(chunked) 읽은 바이트를 세다가 넘는 순간 api_error를 낸다.
     FastAPI는 본문을 읽다 난 HTTPException을 그대로 다시 던지므로 http_error가 그린다.
@@ -86,7 +88,7 @@ class BodyLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http":
+        if scope["type"] != "http" or (scope["method"] == "PUT" and scope["path"].endswith("/api/me/photo")):
             return await self.app(scope, receive, send)
         length = Headers(scope=scope).get("content-length", "")
         if length.isdecimal() and int(length) > LIMIT:  # 숫자가 아니면 읽은 바이트로 센다
@@ -118,6 +120,7 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(community.router, prefix="/api")  # /api/me/…가 me.py보다 먼저다(community 9절)
 app.include_router(health.router, prefix="/api")
 app.include_router(me.router, prefix="/api")
+app.include_router(notify.router, prefix="/api")
 app.include_router(programs.router, prefix="/api")
 app.include_router(reviews.router, prefix="/api")
 app.include_router(signup.router, prefix="/api")

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import {
   Outlet,
   ScrollRestoration,
@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { ChatData, Gain, Me, Plans } from './api/types.ts'
+import type { ChatData, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -30,9 +30,12 @@ import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
+import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
+import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
+import { syncPush } from './features/notify/push.ts'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, loadProgram } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
@@ -40,10 +43,11 @@ import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './f
 import { clearRecentSearches } from './features/programs/recent.ts'
 import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
-import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
+import { CountsContext, Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
+import { Shortcuts } from './features/shell/Shortcuts.tsx'
 
 // 앱을 연 뒤 1초가 지나면 풀린다. 앱을 열 때 main.tsx가 부르고, 맨 위 loader가 이것을 기다리는 동안 스플래시가
 // 보인다(HydrateFallback, DIFF-221). 그 뒤에 도는 loader는 이미 풀려 기다리지 않는다(DIFF-350).
@@ -76,6 +80,17 @@ function Root() {
   useEffect(() => {
     onUnauthorized(() => navigate('/login', { replace: true }))
   }, [navigate])
+  // 휴대폰 알림(notify 3-9절, shell 4-2절): 앱을 열 때 로그인돼 있으면 다시 구독하고 풀려 있으면 구독을 끊는다. 앱을 연 채
+  // 로그인(가입)하거나 온보딩을 마치면 다시 구독한다. 계정이 바뀌거나 온보딩을 마칠 때만 불러, 다시 받을 때마다 저장하지 않는다.
+  // 로그아웃은 확인 창이 구독 주소를 담아 보내므로 그 뒤 로그인 화면에서는 부르지 않는다.
+  const opened = useRef(false)
+  const meId = me?.id
+  const onboarded = me?.onboarded
+  useEffect(() => {
+    if (meId !== undefined) syncPush(true)
+    else if (!opened.current) syncPush(false)
+    opened.current = true
+  }, [meId, onboarded])
   // 앱 안에서 다른 화면으로 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를
   // 불러오는 중으로 바꾼다(shell 4-5절). 다시 받기(다시 시도, onReload)와 같은 화면 안의 옮기기(창, 다시 받는 중에
   // 창을 닫으면 모든 loader가 돈다)는 이미 그린 화면을 그대로 둔다(base 7-8절). 옮기기 시작한 뒤에는 loader가 바꿔 써
@@ -290,28 +305,51 @@ function ChatScreen() {
   )
 }
 
-// 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받는다(졸업생은 403).
-// 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면
-// 로그인으로 바꿔 쓴다(shell 4-2절).
-async function myData({ request }: LoaderFunctionArgs): Promise<Gain | null> {
-  const me = await fetchMe(request)
-  if (!me) throw replace('/login')
-  return me.role === 'student' ? loadGain() : null
+// 대화방의 처음 데이터(shell 3-6절·4-1절). 폭과 관계없이 채팅 목록도 함께 받고(나란히 놓는 것은 F61), 하나라도
+// 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
+async function chatRoomData({ params }: LoaderFunctionArgs) {
+  const [room, chat] = await Promise.all([loadChatRoom(params.id ?? ''), loadChat()])
+  return { room, chat }
 }
 
-// 마이페이지(shell 3-9절). 재학생은 account의 머리·내 정보·마감 알림·맨 아래 줄이고, 졸업생은 머리·학적·경력·맨 아래 줄이다.
-// 바로가기 칸·경험 나누기 입구·기록은 community 명세를 다시 쓴 뒤 넣는다. 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이
-// 바뀌었으면 홈 걸러 보기를 비운다(front.md F35 ①에서 정한 것).
+// 대화방(shell 3-6절). 위쪽 줄은 대화방이 그리고 '<'는 첫 기록이면 채팅으로 간다(4-3절). 다른 대화방으로 오면 새로 그린다.
+function ChatRoomScreen() {
+  const { room } = useLoaderData<typeof chatRoomData>()
+  const goBack = useGoBack()
+  return (
+    <main>
+      <ChatRoom key={room.id} data={room} onBack={() => void goBack('/chat')} onCountsChanged={refreshDots} />
+    </main>
+  )
+}
+
+// 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
+// 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
+// 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
+async function myData({ request }: LoaderFunctionArgs) {
+  const me = await fetchMe(request)
+  if (!me) throw replace('/login')
+  const [gain, history] = await Promise.all([me.role === 'student' ? loadGain() : null, loadRankHistory()])
+  return { gain, history }
+}
+
+// 마이페이지(shell 3-9절). 재학생은 account의 머리, 바로가기 칸, community의 경험 나누기 입구, account의 내 정보,
+// community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 머리, 바로가기 칸, 학적, 기록, 경력, 맨 아래 줄이다.
+// 칸과 입구의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
+// 비운다(front.md F35 ①에서 정한 것).
 function MyPage() {
-  const gain = useLoaderData<typeof myData>()
+  const { gain, history } = useLoaderData<typeof myData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
+  const waiting = useContext(CountsContext).summary?.waiting ?? null
   // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
   if (me.role === 'alumni' && !gain)
     return (
       <main className="mypage">
         <ProfileHead me={me} />
+        <Shortcuts role="alumni" />
         <AlumniAcademicGroup me={me} />
+        <RankHistory data={history} />
         <AlumniCareerGroup me={me} />
         <ProfileSheet me={me} onSaved={refresh} />
         <PolicyRows me={me} onReload={refresh} />
@@ -321,6 +359,8 @@ function MyPage() {
   return (
     <main className="mypage">
       <ProfileHead me={me} />
+      <Shortcuts role="student" />
+      <SeniorEntry waiting={waiting} />
       <InfoGroups
         me={me}
         gain={gain}
@@ -329,6 +369,7 @@ function MyPage() {
           refresh()
         }}
       />
+      <RankHistory data={history} />
       <DeadlineAlertGroup me={me} onReload={refresh} />
       <PolicyRows me={me} onReload={refresh} />
     </main>
@@ -380,10 +421,19 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ProgramsError,
       },
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
+      // 마이페이지의 내 리뷰 칸이 가는 곳. 화면을 만드는 작업이 바꾼다.
+      { path: 'me/reviews', handle: { title: '내 리뷰', back: '/me' }, element: blank('내 리뷰') },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', loader: guard(loadChat), shouldRevalidate: shouldReload, Component: ChatScreen, ErrorBoundary: ScreenError },
-      { path: 'chat/:id', handle: { back: '/chat' }, element: blank('대화방') },
+      {
+        path: 'chat/:id',
+        handle: { back: '/chat', ownBar: true },
+        loader: guard(chatRoomData),
+        shouldRevalidate: shouldReload,
+        Component: ChatRoomScreen,
+        ErrorBoundary: ScreenError,
+      },
       { path: 'ranking', element: blank('랭킹') },
       {
         path: 'alerts',
