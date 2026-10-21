@@ -167,6 +167,11 @@ describe('chatTime', () => {
     expect(chatTime('2026-10-25T15:00:00Z')).toBe('오전 12:00')
     expect(chatTime('2026-10-25T14:59:00Z')).toBe('어제')
   })
+
+  test('기기 시계가 늦어 다음 날 시각이 와도 시각이다(relTime의 방금 전과 같게)', () => {
+    vi.setSystemTime(new Date('2026-10-26T23:59:50+09:00'))
+    expect(chatTime('2026-10-27T00:00:05+09:00')).toBe('오전 12:00')
+  })
 })
 
 describe('normDates', () => {

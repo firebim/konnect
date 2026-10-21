@@ -65,10 +65,10 @@ export function clock(at: string): string {
   return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }
 
-// 채팅 목록 시각. 오늘이면 clock, 어제면 '어제', 그 전은 날짜다.
+// 채팅 목록 시각. 오늘이면 clock, 어제면 '어제', 그 전은 날짜다. 앞선 날(기기 시계 차이)도 relTime처럼 오늘로 본다.
 export function chatTime(at: string): string {
   const days = -daysLeft(kstDate(at))
-  return days === 0 ? clock(at) : days === 1 ? '어제' : formatDate(kstDate(at))
+  return days <= 0 ? clock(at) : days === 1 ? '어제' : formatDate(kstDate(at))
 }
 
 // 2026.3.9, 2026.3.9., 2026. 3. 9., 2026년 3월 9일, 3월 9일과 뒤에 붙은 요일 '(월)'·'(월요일)'·'（월）'. 사이 빈칸은 줄을 넘지 않는다.
