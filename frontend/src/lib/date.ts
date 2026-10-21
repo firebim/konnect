@@ -45,7 +45,7 @@ export function relDay(date: string): string {
 
 // 아래 셋의 입력은 API 시각('2026-10-27T09:12:00+09:00')이다. 한국 시각으로 옮긴 값을 getUTC*로 읽는다.
 const kst = (at: string): Date => new Date(Date.parse(at) + 9 * 3_600_000)
-const kstDate = (at: string): string => kst(at).toISOString().slice(0, 10)
+export const kstDate = (at: string): string => kst(at).toISOString().slice(0, 10)
 
 // 온 날(한국 날짜)이 오늘에서 며칠 앞인지. 앞선 시각(기기 시계 차이)은 0 이하다. 알림함의 묶음(notify 3-1절)이 쓴다.
 export const daysAgo = (at: string): number => (utc(today()) - utc(kstDate(at))) / DAY_MS

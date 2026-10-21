@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Career, Gain, Me, Student } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import gainJson from '../../mocks/gain.json'
@@ -358,6 +358,17 @@ test('로그아웃하지 못하면 창을 그대로 두고 토스트다', async 
   const after = screen.getByRole('dialog', { name: '로그아웃할까요?' })
   expect(within(after).getByRole('button', { name: '로그아웃' }).hasAttribute('disabled')).toBe(false)
   expect(calls.filter((c) => c.key === 'POST /auth/logout').map((c) => c.body)).toEqual([{}])
+})
+
+test('이 기기가 휴대폰 알림을 구독했으면 로그아웃에 구독 주소를 담는다(front.md F64 ①, notify 3-9절)', async () => {
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/fake-endpoint-0001'
+  const getSubscription = async () => ({ endpoint })
+  Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => ({ pushManager: { getSubscription } }) }, configurable: true })
+  onTestFinished(() => void delete (navigator as { serviceWorker?: unknown }).serviceWorker)
+  const { user, calls } = setup(student, GAIN, { 'POST /auth/logout': { body: null } })
+  await user.click(screen.getByRole('button', { name: '로그아웃' }))
+  await user.click(within(screen.getByRole('dialog', { name: '로그아웃할까요?' })).getByRole('button', { name: '로그아웃' }))
+  await waitFor(() => expect(calls.filter((c) => c.key === 'POST /auth/logout').map((c) => c.body)).toEqual([{ push_endpoint: endpoint }]))
 })
 
 test('탈퇴 확인 창은 제목·본문·11/6 전 안내와 빨간 탈퇴하기이고, 리뷰를 지우지 않는다고 보낸다. 실패하면 창을 그대로 둔다', async () => {
