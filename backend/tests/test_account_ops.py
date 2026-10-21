@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from test_account_delete import GONE, forgot, left, with_rows  # noqa: F401  forgot은 시험 도구다
 from test_api_signup import fake_keys  # noqa: F401  시험 도구다
 from test_tables_account import USER
@@ -21,8 +21,9 @@ q = ops_queue.c
 
 
 @pytest.fixture(autouse=True)
-def opened(fake_keys, monkeypatch, conn):  # noqa: F811  fake_keys 뒤에 연 시각을 바꾼다
+def opened(fake_keys, monkeypatch, conn, fake_clock):  # noqa: F811  fake_keys 뒤에 연 시각을 바꾼다
     monkeypatch.setenv("SIGNUP_OPEN_AT", "2026-10-26T00:00:00+09:00")
+    fake_clock.now = OPEN - timedelta(hours=1)  # 10/25 밤. 시험 계정 지우기는 가입을 열기 전에만 돈다
     conn.execute(ops_queue.delete())
 
 
@@ -62,6 +63,29 @@ def test_purge_test_accounts(conn, client, fake_clock, alerts, forgot, send):  #
     assert rows(conn) == [] and alerts == []
 
 
+def test_purge_refuses_after_open(conn, client, fake_clock, alerts):
+    # 연 뒤에 SIGNUP_OPEN_AT이 늦은 값으로 바뀐 채 돌면 실제 계정이 지워지므로 지우지 않는다(S30 리뷰)
+    uid = with_rows(conn, email="s30opstest01@gmail.com", created_at=OPEN - timedelta(days=1))
+    fake_clock.now = OPEN
+    add_code(conn, fake_clock.now)
+    queue(conn)
+    client.get("/api/me")
+    assert rows(conn) == [("purge-test-accounts", "SignupAlreadyOpen")] and len(alerts) == 1
+    assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 1}
+    assert conn.scalar(select(func.count()).select_from(login_codes)) == 1
+
+
+def test_purge_deletes_codes_before_locking_users(conn):
+    # 인증 확인(login_codes → users)과 같은 순서로 잠가 서로 기다리다 교착하지 않는다(S30 보안 리뷰)
+    with_rows(conn, email="s30opstest01@gmail.com", created_at=OPEN - timedelta(days=1))
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    ops.purge_test_accounts(conn, None, {})
+    codes = next(i for i, sql in enumerate(sqls) if sql.startswith("DELETE FROM login_codes"))
+    lock = next(i for i, sql in enumerate(sqls) if "FROM users" in sql and "FOR UPDATE" in sql)
+    assert codes < lock
+
+
 def test_other_requests_do_not_run_queue(conn, client, fake_clock, alerts):
     queue(conn)
     client.get("/api/health")
@@ -82,6 +106,7 @@ def test_failure_keeps_row_and_alerts_once(conn, client, fake_clock, alerts, mon
     assert rows(conn) == [("purge-test-accounts", "ValueError")]
     assert conn.scalar(select(q.args)) == {}
     assert len(alerts) == 1 and f"{qid}번" in alerts[0][1] and "ValueError" in alerts[0][1]
+    assert "NULL로 비우면" in alerts[0][1]  # 빈 글자('')로 비우면 다시 처리하지 않는다(S30 보안 리뷰)
     assert "s30opstest01" not in str(alerts)
 
     client.get("/api/me")  # error가 있는 줄은 다시 처리하지 않고 알림도 다시 보내지 않는다

@@ -13,25 +13,34 @@ from konnect.account import mail
 from konnect.account.delete import delete_user
 from konnect.account.email import normalize_email
 from konnect.account.signup import signup_open_at
-from konnect.core import db
+from konnect.core import clock, db
 from konnect.core.tables.account import login_codes, ops_queue, users
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
 
 ALERT_SUBJECT = "[Konnect] 운영 일 처리 실패"
-ALERT_BODY = ("ops_queue {}번 줄({})을 처리하지 못했어요. 원인을 고친 뒤 error 칸을 비우면 다음 GET /api/me·/api/auth/* 요청 때 "
+ALERT_BODY = ("ops_queue {}번 줄({})을 처리하지 못했어요. 원인을 고친 뒤 error 칸을 NULL로 비우면 다음 GET /api/me·/api/auth/* 요청 때 "
               "다시 처리해요(account 명세 5-1절). 실패 종류: {}")
+
+
+class SignupAlreadyOpen(Exception):
+    """가입을 연 뒤의 시험 계정 지우기. error 칸에 이 이름이 적힌다."""
 
 
 def purge_test_accounts(conn, email, args):
     """10/25 시험 계정 지우기(2-2절). SIGNUP_OPEN_AT 전에 만든 계정을 모두 지우고 인증 기록을 비운다.
 
-    가입을 열기 전에는 시험 명단만 가입할 수 있어(S11) 그 전에 만든 계정이 시험 계정이다.
+    가입을 열기 전에는 시험 명단만 가입할 수 있어(S11) 그 전에 만든 계정이 시험 계정이다. 가입을 연 뒤에는 지우지 않는다.
+    SIGNUP_OPEN_AT이 늦은 값으로 바뀐 채 돌면 실제 계정이 지워지고, 예시 값(2000년)이면 아무것도 지우지 않고 줄만 사라진다(S30 리뷰).
+    인증 기록을 먼저 지워 인증 확인(login_codes → users)과 같은 순서로 잠근다. 거꾸로면 서로 기다리다 교착한다(S30 보안 리뷰).
     """
-    for user_id in conn.scalars(select(users.c.id).where(users.c.created_at < signup_open_at())).all():
-        delete_user(conn, user_id, reason="시험 계정 지우기", delete_reviews=True)
+    open_at = signup_open_at()
+    if clock.now() >= open_at:
+        raise SignupAlreadyOpen
     conn.execute(delete(login_codes))
+    for user_id in conn.scalars(select(users.c.id).where(users.c.created_at < open_at)).all():
+        delete_user(conn, user_id, reason="시험 계정 지우기", delete_reviews=True)
 
 
 # action마다 (conn, 정리한 이메일, args). terminate·objection-result·fix-department는 S32가 더한다.
