@@ -15,7 +15,7 @@ from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import delete
-from konnect.account.delete import TERMINATE, TerminateRefused, delete_user
+from konnect.account.delete import PURGE, TERMINATE, TerminateRefused, delete_user
 from konnect.account.email import email_hash
 from konnect.account.session import SESSION, current_user, login
 from konnect.api.main import app
@@ -323,3 +323,14 @@ def test_terminate_refused(conn, fake_clock, forgot, has_notice, now, code):
     with pytest.raises(TerminateRefused, match=f"^{code}$"):
         delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
     assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
+
+
+@pytest.mark.parametrize("objection_at", [None, NOTIFIED + timedelta(days=2)])
+def test_purge_skips_termination(conn, fake_clock, forgot, objection_at):
+    # 시험 계정 지우기(S30)는 판정을 건너뛴다. 팀원 Gmail로 해지 기록이나 보관 줄이 남으면 안 된다(S30 보안 리뷰)
+    uid = noticed(conn, objection_at=objection_at)
+    fake_clock.now = NOTIFIED + timedelta(days=3)
+    delete_user(conn, uid, reason=PURGE, delete_reviews=True)
+    assert (records(conn), holds(conn)) == ([], [])
+    assert forgot == [(uid, True, None, True)]
+    assert left(conn, uid) == GONE

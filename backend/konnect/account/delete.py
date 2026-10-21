@@ -26,6 +26,7 @@ FORGET = [
 ]
 
 TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
+PURGE = "시험 계정 지우기"  # 10/25 시험 계정 지우기(S30). 남김없이 지우므로 해지 판정을 건너뛴다
 OBJECTION_DAYS = 7  # 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지(약관 제10조 3항)
 
 
@@ -41,7 +42,7 @@ def delete_user(conn, user_id, reason, delete_reviews):
     파기 요청 목록(2단계)은 S33, 프로필 사진 파일은 S36이 더한다.
     """
     email = conn.scalar(select(users.c.email).where(users.c.id == user_id).with_for_update())
-    hold_id = _judge_termination(conn, user_id, email, reason)
+    hold_id = None if reason == PURGE else _judge_termination(conn, user_id, email, reason)
     for forget in FORGET:
         forget(conn, user_id, delete_reviews, hold_id)
     for table in (consents, sessions, account_warnings, termination_notices):
