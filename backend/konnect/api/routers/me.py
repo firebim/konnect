@@ -1,4 +1,4 @@
-"""내 정보와 학과 목록 API(account 명세 6-5·6-6·6-7·6-8·6-11절, server.md S10·S14·S15·S16). 모두 로그인이 필요하다(6-1절).
+"""내 정보, 학과 목록과 프로필 사진 API(account 명세 6-5~6-8·6-10·6-11절, server.md S10·S14·S15·S16·S36). 모두 로그인이 필요하다(6-1절).
 
 응답 모델은 gen:api가 /openapi.json으로 types.ts를 만들게 단다(base 6-3절). 입력 검사 모델(profile.py)을 다시 쓰지 않는다.
 그 모델은 '올해부터 3년 뒤까지' 같은 검사가 있어 해가 바뀌면 저장된 값이 응답에서 걸린다.
@@ -6,8 +6,9 @@
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
@@ -237,3 +238,76 @@ def restart(user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Respo
         raise api_error(409, "already_onboarded")
     background.add_task(alert_destruction, delete_user(conn, user_id, reason="처음부터", delete_reviews=False))
     return logged_out()
+
+
+# 프로필 사진(6-10절, 2026-11-06부터). 형식마다 파일 앞 바이트와 응답 형식이다.
+IMAGES = {"jpg": (b"\xff\xd8\xff", "image/jpeg"), "png": (b"\x89PNG\r\n\x1a\n", "image/png")}
+IMAGE_LIMIT = 5 * 1024 * 1024
+
+
+def _photo_open():
+    if not clock.since(clock.NOV6):
+        raise api_error(403, "not_yet")
+
+
+async def image_body(request: Request):
+    """그림 본문과 확장자. multipart 없이 본문을 그대로 받는다(6-10절). 참여 인증 사진(S54)도 쓴다.
+    11/6 전이면 403, 5MB를 넘으면 413(Content-Length가 없는 chunked도 읽은 바이트로 센다), 앞 바이트가 JPEG·PNG가 아니면 400.
+    EXIF는 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다(S36 사용자 정함).
+    """
+    _photo_open()
+    length = request.headers.get("content-length", "")
+    if length.isdecimal() and int(length) > IMAGE_LIMIT:
+        raise api_error(413, "too_large")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > IMAGE_LIMIT:
+            raise api_error(413, "too_large")
+    ext = next((ext for ext, (magic, _) in IMAGES.items() if body.startswith(magic)), None)
+    if ext is None:
+        raise api_error(400, "bad_image")
+    return body, ext
+
+
+class PhotoOut(BaseModel):
+    photo_url: str | None
+
+
+@router.put("/me/photo", response_model=PhotoOut)
+def put_photo(
+    user_id: LoggedIn, conn: Conn, background: BackgroundTasks, image: Annotated[tuple[bytes, str], Depends(image_body)]
+):
+    """파일 이름에 올린 시각을 넣어 주소의 v로 쓴다. 옛 파일은 거래를 확정한 뒤(응답 뒤) 지운다."""
+    body, ext = image
+    row = conn.execute(select(users.c.photo_path).where(users.c.id == user_id).with_for_update()).first()
+    if row is None:  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다. 지운 사람의 사진을 남기지 않는다
+        raise api_error(401, "not_logged_in")
+    name = f"{user_id}.{int(clock.now().timestamp())}.{ext}"
+    profile.photo_file(name).write_bytes(body)
+    conn.execute(users.update().where(users.c.id == user_id).values(photo_path=name))
+    if row.photo_path and row.photo_path != name:  # 1초 안에 다시 올리면 같은 이름에 덮어썼다
+        background.add_task(profile.photo_file(row.photo_path).unlink, missing_ok=True)
+    return {"photo_url": profile.photo_url(user_id, name)}
+
+
+@router.delete("/me/photo", response_model=PhotoOut)
+def delete_photo(user_id: LoggedIn, conn: Conn, background: BackgroundTasks):
+    _photo_open()
+    old = conn.scalar(select(users.c.photo_path).where(users.c.id == user_id).with_for_update())
+    if old:
+        conn.execute(users.update().where(users.c.id == user_id).values(photo_path=None))
+        background.add_task(profile.photo_file(old).unlink, missing_ok=True)
+    return {"photo_url": None}
+
+
+@router.get("/users/{uid}/photo", response_class=FileResponse)
+def get_photo(uid: Annotated[int, Path(ge=-(2**63), le=2**63 - 1)], user_id: LoggedIn, conn: Conn):
+    """사진 그림(community가 씀). 형식은 저장할 때 앞 바이트로 확인한 것으로 고정하고 nosniff를 붙인다.
+    앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다. 캐시는 다른 /api 응답처럼 no-store다(S36 사용자 정함)."""
+    _photo_open()
+    name = conn.scalar(select(users.c.photo_path).where(users.c.id == uid))
+    path = name and profile.photo_file(name)
+    if not path or not path.is_file():  # 탈퇴가 파일을 지운 뒤 거래가 되돌려졌을 수 있다
+        raise api_error(404, "no_photo")
+    return FileResponse(path, media_type=IMAGES[path.suffix[1:]][1], headers={"X-Content-Type-Options": "nosniff"})

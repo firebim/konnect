@@ -737,7 +737,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김(S33 보안 재리뷰): 온보딩을 마친(이름·입학년도가 있는) 졸업생만 내보낸다. 가입 때 `alumni_share`에 동의하고 온보딩 전인 사람은 이메일만 나가 파기를 요청할 길이 없다(제공 기록의 이름·학번은 NOT NULL). 그 사람·그 학과로 처리 전 `destruction_requests` 줄이 있으면 내보내지 않는다(10/21 사용자 정함, S33 DB 재리뷰. 내보내기 질의에 NOT EXISTS). `sent_to` CHECK는 학교 도메인만 막으므로, 학교 도메인의 개인 주소를 막으려면 학과마다 누리집 공식 주소와 견준다(5-2절은 끝부분만 적었다. 명세 질문).
 - S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
-### [ ] S36. 프로필 사진 (6-10, 3-8)
+### [x] S36. 프로필 사진 (6-10, 3-8)
 
 2026-11-06 0시에 켜진다(account 2절 11/5).
 
@@ -749,9 +749,11 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `.env.example`에 `PHOTO_DIR`.
   - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
   - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
-- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
+- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `konnect/account/profile.py`, `tests/test_api_me.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17
+- 정한 것(10/21 사용자 정함): EXIF는 서버에서 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다. 사진 응답도 다른 `/api` 응답처럼 `no-store`다(미들웨어를 고치지 않는다). 화면이 1024px JPEG로 줄여 올리므로 200명 규모에서는 다시 받아도 된다고 봤다.
+- 넘김: S54는 본문 받기·검사에 `routers/me.py`의 `image_body`를 쓴다. S37의 본문 상한(64KB)이 들어오면 `PUT /api/me/photo`는 그 상한에서 빼고 `image_body`가 5MB로 센다. 먼저 머지된 쪽을 합친 뒤 `test_put_photo_up_to_5mb`가 통과하는지 본다. 운영 명령 설정 파일(S34)에도 `PHOTO_DIR`이 있어야 해지가 사진을 지운다(5-1절 표). 교수님 서버에는 `PHOTO_DIR` 폴더를 웹 폴더 밖에 미리 만든다(서버가 만들지 않는다).
 
 ## community·notify 바닥
 

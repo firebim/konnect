@@ -6,8 +6,10 @@
 `validate_patch`는 DB를 읽지 않는다. '올해'는 한국 시간이다(`clock.now()`).
 """
 
+import os
 import re
 import unicodedata
+from pathlib import Path
 from typing import Annotated, Literal, get_args
 
 from fastapi.exceptions import RequestValidationError
@@ -273,7 +275,7 @@ def read_me(conn, user_id):
     on = clock.since(clock.NOV6)
     me = {
         "id": r.id, "role": r.role, "name": r.name, "department": r.department,
-        "photo_url": None,  # 사진은 S36이 붙인다(2026-11-06부터)
+        "photo_url": photo_url(r.id, r.photo_path),
         "onboarded": r.onboarded_at is not None, "consents": ok,
         "notify_deadline": r.notify_deadline if student else None, "alumni_share_reask": r.alumni_share_reask,
         "features": {"photo": on, "delete_reviews": on}, "student": None, "alumni": None,
@@ -306,13 +308,16 @@ def public_profile(conn, user_ids):
     """다른 사람에게 보이는 값만 준다(8절). {사람 번호: 값}이고 없는 사람(탈퇴)은 빠진다.
     성적·소득분위·장학금·관심 정보는 읽지도 않는다. 사진(S36)과 경력 한 줄은 2026-11-06부터다."""
     c = users.c
-    rows = conn.execute(select(c.id, c.name, c.role, c.department, c.adm_year, c.career).where(c.id.in_(user_ids)))
+    rows = conn.execute(
+        select(c.id, c.name, c.role, c.department, c.adm_year, c.career, c.photo_path).where(c.id.in_(user_ids))
+    )
     on = clock.since(clock.NOV6)
     agreed = _agreed(conn, user_ids, ["opt_career"]) if on else {}
     return {
         r.id: {
             "id": r.id, "name": r.name, "role": r.role, "department": r.department, "adm_year": r.adm_year,
-            "photo_url": None, "career_line": _career_line(r.career) if agreed.get((r.id, "opt_career")) else None,
+            "photo_url": photo_url(r.id, r.photo_path),
+            "career_line": _career_line(r.career) if agreed.get((r.id, "opt_career")) else None,
         }
         for r in rows
     }
@@ -326,3 +331,17 @@ def _career_line(career):
     industry = career["industry_etc"] if career["industry"] == "기타" else career["industry"]
     jobs = "·".join(career["job_etc"] if j == "기타" else j for j in career["jobs"])
     return " · ".join(filter(None, (career["status"], industry, jobs)))
+
+
+def photo_url(user_id, photo_path):
+    """사진 주소(6-10절). 앞부분 없이 준다. photo_path는 '{사람 번호}.{올린 시각}.{jpg|png}'이고 그 시각이 v다.
+    사진은 2026-11-06부터만 올릴 수 있어(S36) 그 전에는 늘 None이다."""
+    return f"/api/users/{user_id}/photo?v={photo_path.split('.')[1]}" if photo_path else None
+
+
+def photo_file(photo_path):
+    """사진 파일. PHOTO_DIR은 웹 폴더 밖이다(base 4절)."""
+    folder = Path(os.environ.get("PHOTO_DIR", ""))
+    if not folder.is_absolute():  # 비었거나 상대 경로면 서버를 켠 폴더(웹 폴더 안일 수 있다)에 쓰게 된다
+        raise RuntimeError("PHOTO_DIR이 비었거나 절대 경로가 아니다. .env.example의 PHOTO_DIR 줄을 본다.")
+    return folder / photo_path

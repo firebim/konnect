@@ -1,4 +1,4 @@
-"""내 정보 읽기·바꾸기, 동의하기·거두기와 학과 목록(server.md S10·S14·S16, account 명세 4-5·4-6·6-5·6-7·6-8·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""내 정보 읽기·바꾸기, 동의하기·거두기, 학과 목록과 프로필 사진(server.md S10·S14·S16·S36, account 명세 4-5·4-6·6-5·6-7·6-8·6-10·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py). 값 검사 자체의 시험은 S13의 test_account_profile.py다.
 """
 
@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import event, select
 from test_tables_account import AT, add_user
 
+from konnect.account.delete import delete_user
 from konnect.account.profile import grade, public_profile
 from konnect.account.session import current_user
 from konnect.api.main import app
@@ -658,3 +659,135 @@ def test_consent_locks_user_before_reading_consents(conn, client, login, fake_cl
 def test_consent_response_model_in_openapi():
     schema = app.openapi()["paths"]["/api/me/consents/{kind}"]["put"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+# 프로필 사진(S36, 6-10절). 앞 바이트만 보므로 그림 뒤는 아무 바이트다.
+JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 100
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 100
+MB5 = 5 * 1024 * 1024
+
+
+@pytest.fixture
+def photo_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("PHOTO_DIR", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture
+def photo_user(conn, login, fake_clock, photo_dir):
+    fake_clock.now = NOV6
+    uid = add_user(conn, email="s36metest01@gmail.com", **STUDENT)
+    login(uid)
+    return uid
+
+
+def put_photo(client, body):
+    return client.put("/api/me/photo", content=body, headers={"content-type": "image/jpeg"})
+
+
+def files(photo_dir):
+    return [p.read_bytes() for p in photo_dir.iterdir()]
+
+
+def test_photo_before_nov6_is_403(conn, client, login, fake_clock, photo_dir):
+    fake_clock.now = NOV6 - timedelta(seconds=1)
+    uid = add_user(conn, email="s36metest01@gmail.com", **STUDENT)
+    login(uid)
+    for r in (put_photo(client, JPEG), client.delete("/api/me/photo"), client.get(f"/api/users/{uid}/photo")):
+        assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_yet"}})
+    assert files(photo_dir) == []
+
+
+def test_put_photo(conn, client, photo_user):
+    r = put_photo(client, JPEG)
+    url = f"/api/users/{photo_user}/photo?v={int(NOV6.timestamp())}"
+    assert (r.status_code, r.json()) == (200, {"photo_url": url})
+    assert client.get("/api/me").json()["photo_url"] == url
+    assert public_profile(conn, [photo_user])[photo_user]["photo_url"] == url
+    got = client.get(url)
+    assert (got.status_code, got.content, got.headers["content-type"]) == (200, JPEG, "image/jpeg")
+    assert got.headers["x-content-type-options"] == "nosniff"
+    assert got.headers["cache-control"] == "no-store"  # 사진도 개인정보라 캐시하지 않는다(S36 사용자 정함)
+
+
+def test_put_photo_replaces_old_file(conn, client, photo_user, photo_dir, fake_clock):
+    put_photo(client, JPEG)
+    fake_clock.now += timedelta(seconds=1)
+    url = put_photo(client, PNG).json()["photo_url"]
+    assert url.endswith(f"?v={int(NOV6.timestamp()) + 1}")
+    assert files(photo_dir) == [PNG]  # 옛 사진은 지운다
+    got = client.get(url)
+    assert (got.content, got.headers["content-type"]) == (PNG, "image/png")
+
+
+def test_put_photo_twice_in_a_second(conn, client, photo_user, photo_dir):
+    put_photo(client, JPEG)
+    put_photo(client, JPEG + b"x")
+    assert files(photo_dir) == [JPEG + b"x"]  # 이름이 같으면 옛 파일로 보고 지우지 않는다
+
+
+@pytest.mark.parametrize("body", [b"", b"<html><script>alert(1)</script>", b"GIF89a" + b"\0" * 10, JPEG[:2]])
+def test_put_photo_not_image_is_400(conn, client, photo_user, photo_dir, body):
+    r = put_photo(client, body)
+    assert (r.status_code, r.json()) == (400, {"detail": {"code": "bad_image"}})
+    assert files(photo_dir) == []
+    assert client.get("/api/me").json()["photo_url"] is None
+
+
+def test_put_photo_up_to_5mb(conn, client, photo_user, photo_dir):
+    assert put_photo(client, JPEG.ljust(MB5, b"\0")).status_code == 200
+    r = put_photo(client, PNG.ljust(MB5 + 1, b"\0"))
+    assert (r.status_code, r.json()) == (413, {"detail": {"code": "too_large"}})
+    assert [len(b) for b in files(photo_dir)] == [MB5]
+
+
+def test_put_photo_without_length_counts_bytes(conn, client, photo_user, photo_dir):
+    # 길이를 알리지 않는 본문(chunked)도 읽은 바이트로 센다
+    r = client.put("/api/me/photo", content=iter([JPEG, b"\0" * MB5]))
+    assert (r.status_code, r.json()) == (413, {"detail": {"code": "too_large"}})
+    assert files(photo_dir) == []
+
+
+def test_delete_photo(conn, client, photo_user, photo_dir):
+    put_photo(client, JPEG)
+    r = client.delete("/api/me/photo")
+    assert (r.status_code, r.json()) == (200, {"photo_url": None})
+    assert files(photo_dir) == []
+    assert client.get("/api/me").json()["photo_url"] is None
+    r = client.get(f"/api/users/{photo_user}/photo")
+    assert (r.status_code, r.json()) == (404, {"detail": {"code": "no_photo"}})
+    assert client.delete("/api/me/photo").json() == {"photo_url": None}  # 없어도 된다
+
+
+def test_get_photo_without_photo_or_file_is_404(conn, client, photo_user):
+    other = add_user(conn, email="s36metest02@gmail.com")
+    lost = add_user(conn, email="s36metest03@gmail.com", photo_path=f"{photo_user}.1.jpg")  # 파일이 없다
+    for uid in (other, lost, 2**63 - 1):
+        r = client.get(f"/api/users/{uid}/photo")
+        assert (r.status_code, r.json()) == (404, {"detail": {"code": "no_photo"}})
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "GET"])
+def test_photo_needs_login(conn, client, fake_clock, monkeypatch, method):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")
+    fake_clock.now = NOV6
+    uid = add_user(conn, email="s36metest01@gmail.com")
+    path = f"/api/users/{uid}/photo" if method == "GET" else "/api/me/photo"
+    r = client.request(method, path, content=JPEG if method == "PUT" else None)
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+def test_delete_user_removes_photo(conn, client, photo_user, photo_dir):
+    put_photo(client, JPEG)
+    delete_user(conn, photo_user, reason="탈퇴", delete_reviews=False)
+    assert files(photo_dir) == []
+
+
+@pytest.mark.parametrize("folder", ["", "photos"])
+def test_photo_dir_must_be_absolute(conn, client, photo_user, monkeypatch, tmp_path, folder):
+    # 비었거나 상대 경로면 서버를 켠 폴더(웹 폴더 안일 수 있다)에 쓰게 되므로 멈춘다
+    monkeypatch.setenv("PHOTO_DIR", folder)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match="PHOTO_DIR"):
+        put_photo(client, JPEG)
+    assert list(tmp_path.rglob("*")) == []

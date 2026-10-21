@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from sqlalchemy import exists, select
 
-from konnect.account import mail
+from konnect.account import mail, profile
 from konnect.account.email import email_hash
 from konnect.community import forget as community
 from konnect.core import clock
@@ -54,9 +54,9 @@ def delete_user(conn, user_id, reason, delete_reviews):
 
     첫 문장에서 users 줄을 잠근다. 잠그지 않으면 forget_user와 users 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이
     줄을 넣어 외래 키 오류로 되돌려진다(S22 리뷰). 연쇄 삭제가 없어 users 줄은 맨 끝에 지운다.
-    프로필 사진 파일은 S36이 더한다.
     """
-    email = conn.scalar(select(users.c.email).where(users.c.id == user_id).with_for_update())
+    row = conn.execute(select(users.c.email, users.c.photo_path).where(users.c.id == user_id).with_for_update()).first()
+    email, photo = row or (None, None)
     hold_id = None if reason == PURGE else _judge_termination(conn, user_id, email, reason)
     requested = request_destruction(conn, user_id)
     for forget in FORGET:
@@ -64,6 +64,8 @@ def delete_user(conn, user_id, reason, delete_reviews):
     # 그 사람의 제공 기록은 파기 요청 줄만 남는다(2단계). 그 줄의 사람 번호는 비운다(7절)
     conn.execute(alumni_provisions.delete().where(alumni_provisions.c.user_id == user_id))
     conn.execute(destruction_requests.update().where(destruction_requests.c.user_id == user_id).values(user_id=None))
+    if photo:  # 거래가 되돌려지면 줄만 남고 파일은 없다. 사진 GET은 그때 404다(S36)
+        profile.photo_file(photo).unlink(missing_ok=True)
     for table in (consents, sessions, account_warnings, termination_notices):
         conn.execute(table.delete().where(table.c.user_id == user_id))
     conn.execute(users.delete().where(users.c.id == user_id))
