@@ -2,6 +2,7 @@
 
 import calendar
 import logging
+import os
 from datetime import timedelta
 
 from sqlalchemy import exists, select
@@ -64,8 +65,12 @@ def delete_user(conn, user_id, reason, delete_reviews):
     # 그 사람의 제공 기록은 파기 요청 줄만 남는다(2단계). 그 줄의 사람 번호는 비운다(7절)
     conn.execute(alumni_provisions.delete().where(alumni_provisions.c.user_id == user_id))
     conn.execute(destruction_requests.update().where(destruction_requests.c.user_id == user_id).values(user_id=None))
-    if photo:  # 거래가 되돌려지면 줄만 남고 파일은 없다. 사진 GET은 그때 404다(S36)
-        profile.photo_file(photo).unlink(missing_ok=True)
+    # 사진 파일은 지금 사진만이 아니라 그 사람 번호의 파일을 모두 지운다. Windows에서 열려 있어 응답 뒤 지우지 못한 옛 사진이
+    # 남을 수 있다(S36 리뷰). users 줄을 잠근 뒤라 같은 사람의 올리기와 겹치지 않는다. 거래가 되돌려지면 줄만 남고 사진 GET은 404다.
+    # shortcut: 지금 사진이 없고 PHOTO_DIR도 없는 곳(운영 파일에 빠뜨림)에서는 남은 옛 사진을 지나친다. 사진이 있으면 멈춘다.
+    if photo or os.environ.get("PHOTO_DIR"):
+        for f in profile.photo_dir().glob(f"{user_id}.*"):
+            f.unlink(missing_ok=True)
     for table in (consents, sessions, account_warnings, termination_notices):
         conn.execute(table.delete().where(table.c.user_id == user_id))
     conn.execute(users.delete().where(users.c.id == user_id))

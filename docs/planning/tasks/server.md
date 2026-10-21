@@ -754,7 +754,9 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `konnect/account/profile.py`, `tests/test_api_me.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17
-- 정한 것(10/21 사용자 정함): EXIF는 서버에서 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다. 사진 응답도 다른 `/api` 응답처럼 `no-store`다(미들웨어를 고치지 않는다). 화면이 1024px JPEG로 줄여 올리므로 200명 규모에서는 다시 받아도 된다고 봤다.
+- 정한 것(10/21 사용자 정함): EXIF는 서버에서 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다. 사진 응답도 다른 `/api` 응답처럼 `no-store`다(미들웨어를 고치지 않는다). 화면이 1024px JPEG로 줄여 올리므로 200명 규모에서는 다시 받아도 된다고 봤다(결정 기록 `2026-10-22-profile-photo-handling.md`).
+- 리뷰에서 고친 것(10/22 사용자 확인): 본문을 읽기 전에 로그인 확인의 거래를 확정해 DB 연결을 돌려준다(느린 업로드로 연결 묶음이 바닥나지 않게). 파일 이름 가운데 값을 짐작할 수 없게 하고 GET은 `v`가 맞을 때만 준다(사람 번호를 차례로 넣어 모든 사진을 받지 못하게). GET은 파일을 통째로 읽고 바로 닫는다(Windows는 열린 파일을 지우지 못한다). `delete_user`는 `PHOTO_DIR`의 `{사람 번호}.*`를 모두 지운다(지우지 못하고 남은 옛 사진). `PHOTO_DIR`이 없는 폴더면 멈춘다. 11/6 전 `photo_url`은 날짜로도 가린다. `Cross-Origin-Resource-Policy: same-origin`을 붙인다.
+- 알려진 한계(S36 보안 리뷰): 앞 바이트만 보므로 API를 바로 부르는 회원은 너비·높이를 아주 크게 적은 그림(압축 폭탄)이나 그림이 아닌 5MB를 올릴 수 있다. 화면은 늘 1024px로 다시 그리고 그 계정은 해지할 수 있어 막지 않았다. 막으려면 PNG IHDR·JPEG SOF의 크기를 읽어 400으로 거른다.
 - 넘김: S54는 본문 받기·검사에 `routers/me.py`의 `image_body`를 쓰고, `PUT /api/reviews/{id}/proof`도 `api/main.py` `BodyLimit`(S37, 64KB)에서 뺀다. 지금은 `PUT /api/me/photo`만 뺀다. 운영 명령 설정 파일(S34)에도 `PHOTO_DIR`이 있어야 해지가 사진을 지운다(5-1절 표). 교수님 서버에는 `PHOTO_DIR` 폴더를 웹 폴더 밖에 미리 만든다(서버가 만들지 않는다).
 
 ## community·notify 바닥

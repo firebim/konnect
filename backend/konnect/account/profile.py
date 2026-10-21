@@ -275,7 +275,7 @@ def read_me(conn, user_id):
     on = clock.since(clock.NOV6)
     me = {
         "id": r.id, "role": r.role, "name": r.name, "department": r.department,
-        "photo_url": photo_url(r.id, r.photo_path),
+        "photo_url": photo_url(r.id, r.photo_path) if on else None,
         "onboarded": r.onboarded_at is not None, "consents": ok,
         "notify_deadline": r.notify_deadline if student else None, "alumni_share_reask": r.alumni_share_reask,
         "features": {"photo": on, "delete_reviews": on}, "student": None, "alumni": None,
@@ -316,7 +316,7 @@ def public_profile(conn, user_ids):
     return {
         r.id: {
             "id": r.id, "name": r.name, "role": r.role, "department": r.department, "adm_year": r.adm_year,
-            "photo_url": photo_url(r.id, r.photo_path),
+            "photo_url": photo_url(r.id, r.photo_path) if on else None,
             "career_line": _career_line(r.career) if agreed.get((r.id, "opt_career")) else None,
         }
         for r in rows
@@ -334,14 +334,15 @@ def _career_line(career):
 
 
 def photo_url(user_id, photo_path):
-    """사진 주소(6-10절). 앞부분 없이 준다. photo_path는 '{사람 번호}.{올린 시각}.{jpg|png}'이고 그 시각이 v다.
-    사진은 2026-11-06부터만 올릴 수 있어(S36) 그 전에는 늘 None이다."""
+    """사진 주소(6-10절). 앞부분 없이 준다. photo_path는 '{사람 번호}.{짐작할 수 없는 값}.{jpg|png}'이고 가운데 값이 v다.
+    사진 GET은 v가 맞을 때만 그림을 줘서, 사람 번호를 차례로 넣어서는 받지 못한다(S36 보안 리뷰)."""
     return f"/api/users/{user_id}/photo?v={photo_path.split('.')[1]}" if photo_path else None
 
 
-def photo_file(photo_path):
-    """사진 파일. PHOTO_DIR은 웹 폴더 밖이다(base 4절)."""
+def photo_dir():
+    """사진 폴더. PHOTO_DIR은 웹 폴더 밖이다(base 4절).
+    비었거나 상대 경로면 서버를 켠 폴더(웹 폴더 안일 수 있다)에 쓰고, 없는 폴더면 지우기가 조용히 지나가므로 멈춘다."""
     folder = Path(os.environ.get("PHOTO_DIR", ""))
-    if not folder.is_absolute():  # 비었거나 상대 경로면 서버를 켠 폴더(웹 폴더 안일 수 있다)에 쓰게 된다
-        raise RuntimeError("PHOTO_DIR이 비었거나 절대 경로가 아니다. .env.example의 PHOTO_DIR 줄을 본다.")
-    return folder / photo_path
+    if not folder.is_absolute() or not folder.is_dir():
+        raise RuntimeError("PHOTO_DIR이 비었거나, 절대 경로가 아니거나, 없는 폴더다. .env.example의 PHOTO_DIR 줄을 본다.")
+    return folder
