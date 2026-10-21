@@ -1,4 +1,4 @@
-"""리뷰 API(community 명세 6-4~6-8절, server.md S42~). 모두 로그인이 필요하다(6-1절)."""
+"""리뷰 API(community 명세 6-2~6-8절, server.md S42~). 모두 로그인이 필요하다(6-1절)."""
 
 from typing import Annotated
 
@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
 from konnect.api.routers.community import Person, Program
+from konnect.api.routers.programs import ProgramId
 from konnect.community import reports, reviews
 
 router = APIRouter()
@@ -83,6 +84,77 @@ def edit(review_id: ReviewId, body: Edit, user_id: LoggedIn, conn: Conn) -> Revi
 @router.delete("/reviews/{review_id}", status_code=204)
 def delete(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> None:
     reviews.delete(conn, user_id, review_id)
+
+
+class Experience(BaseModel):
+    review_count: int
+    score_avg: float | None
+    tip: str | None
+    people_count: int
+
+
+class ReviewItem(BaseModel):
+    id: int
+    term: str
+    score: int
+    verified: bool
+    mine: bool
+    body: str
+    author: Person | None
+
+
+class ProgramReviews(BaseModel):
+    program: Program
+    review_count: int
+    score_avg: float | None
+    recommend_count: int
+    my_review_id: int | None
+    my_review_hidden: bool
+    items: list[ReviewItem]
+
+
+class MyReview(BaseModel):
+    id: int
+    program: Program
+    term: str
+    score: int
+    verified: bool
+    hidden: bool
+    body: str
+
+
+class MyReviews(BaseModel):
+    items: list[MyReview]
+
+
+class Helpful(BaseModel):
+    helpful_count: int
+    helped_by_me: bool
+
+
+@router.get("/programs/{program_id}/experience")
+def experience(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Experience:
+    return reviews.experience(conn, user_id, program_id)
+
+
+@router.get("/programs/{program_id}/reviews")
+def program_reviews(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> ProgramReviews:
+    return reviews.listing(conn, user_id, program_id)
+
+
+@router.get("/me/reviews")
+def my_reviews(user_id: LoggedIn, conn: Conn) -> MyReviews:
+    return MyReviews(items=reviews.my_reviews(conn, user_id))
+
+
+@router.put("/reviews/{review_id}/helpful")
+def helpful(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> Helpful:
+    return reviews.helpful(conn, user_id, review_id, True)
+
+
+@router.delete("/reviews/{review_id}/helpful")
+def unhelpful(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> Helpful:
+    return reviews.helpful(conn, user_id, review_id, False)
 
 
 @router.post("/reviews/{review_id}/report", status_code=204)
