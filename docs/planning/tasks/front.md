@@ -1020,7 +1020,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 
 ## 서버 API가 생긴 뒤
 
-### [ ] F42. API 자료형을 서버에서 만들고 실제 API로 보기 (base 6절)
+### [ ] F42. API 자료형을 서버에서 만들고 실제 API로 보기 (base 6절) (① 끝남)
 
 - 완료 기준:
   - ① account(10/23): `npm run gen:api`(`openapi-typescript`를 `npm install -D`로 넣음)로 `src/api/types.ts`를 만들고, 손으로 쓴 것과 다른 곳을 고친다. `npm run build`와 `npm test`가 통과한다. `VITE_USE_MOCKS=false`로 개발 PC의 FastAPI에 붙여 들어오기 확인, 로그인·가입·온보딩·마이페이지가 실제 응답으로 그려진다. 온보딩의 N·마이페이지의 n(`GET /api/programs/gain`)과 온보딩 뒤의 홈은 programs API라 ②에서 본다. 그 뒤 Vercel에서 시험 발송(account 2절 10/23)을 한다.
