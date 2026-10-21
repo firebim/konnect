@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { toast, Toaster } from '../../components/Toast.tsx'
 import { checkEmailId, Login } from './Login.tsx'
 
@@ -273,6 +274,329 @@ test('보내는 동안 화면을 떠나면 실패해도 토스트를 띄우지 �
     await new Promise((r) => setTimeout(r, 50))
   })
   expect(screen.getByText('표시')).toBeTruthy()
+})
+
+// 인증과 재학생·졸업생 고르기(front.md F27, account 3-2절·6-3절·6-4절)
+
+const NEW: Answer = { body: { result: 'new' } }
+const SIGNUP = { sent_to: 'konnect.sample01@gmail.com', role: 'alumni', department: '경영정보학부', expires_at: '2026-10-26T14:52:00+09:00' }
+const NO_SIGNUP: Answer = { status: 401, body: { detail: { code: 'no_signup' } } }
+const OK = '✓ 인증되었습니다.'
+const EXPIRED = '인증 시간이 지났어요. 다시 인증해 주세요'
+
+function setupVerify(restore = false) {
+  const onLoggedIn = vi.fn()
+  const onNext = vi.fn()
+  const element = <Login onBack={vi.fn()} onLoggedIn={onLoggedIn} onNext={onNext} restore={restore} />
+  render(
+    <>
+      <RouterProvider router={createMemoryRouter([{ path: '/', element }])} />
+      <Toaster />
+    </>,
+  )
+  return { onLoggedIn, onNext }
+}
+
+const codeBox = () => screen.getByLabelText('인증번호') as HTMLInputElement
+const nextBtn = () => screen.getByRole('button', { name: '다음' })
+const student = () => screen.getByRole('radio', { name: /^재학생/ }) as HTMLInputElement
+const alumni = () => screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement
+
+// 인증번호를 받아 칸을 연다.
+async function sendCode() {
+  await userEvent.type(idBox(), 'konnect.sample01')
+  await userEvent.click(sendBtn())
+  await screen.findByLabelText('인증번호')
+}
+
+const bodyOf = (fetch: ReturnType<typeof serve>, i: number) => JSON.parse(String(fetch.mock.calls[i][1]?.body))
+
+test('6자리를 다 넣으면 바로 확인하고, 맞으면 초록 안내와 고칠 수 없는 칸, 아무것도 고르지 않은 고르기다', async () => {
+  const fetch = serve({ body: SENT }, NEW)
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '48291')
+  expect(fetch).toHaveBeenCalledOnce()
+  await userEvent.type(codeBox(), '3')
+  expect(fetch.mock.calls[1][0]).toBe('/api/auth/verify')
+  expect(fetch.mock.calls[1][1]?.method).toBe('POST')
+  expect(bodyOf(fetch, 1)).toEqual({ email_id: 'konnect.sample01', code: '482913' })
+  expect(await screen.findByText(OK)).toBe(msgOf(codeBox()))
+  expect(codeBox().readOnly).toBe(true)
+  await userEvent.type(codeBox(), '1')
+  expect(codeBox().value).toBe('482913')
+  expect(screen.getByRole('radiogroup', { name: '재학생·졸업생' })).toBeTruthy()
+  expect(student().checked).toBe(false)
+  expect(alumni().checked).toBe(false)
+  expect(screen.getByText('휴학생·졸업예정자도 재학생이에요')).toBeTruthy()
+  expect(screen.getByText('참여했던 활동의 리뷰를 남기고 후배 질문에 답해요')).toBeTruthy()
+  expect(nextBtn().hasAttribute('disabled')).toBe(true)
+  await userEvent.click(alumni())
+  expect(nextBtn().hasAttribute('disabled')).toBe(false)
+})
+
+test('인증번호 칸은 숫자만 받고, Enter면 6자리가 아니어도 확인한다', async () => {
+  const fetch = serve({ body: SENT }, { status: 422, body: { detail: [] } })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '1a2-3{Enter}')
+  expect(codeBox().value).toBe('123')
+  expect(bodyOf(fetch, 1)).toEqual({ email_id: 'konnect.sample01', code: '123' })
+  expect(await screen.findByText('입력한 값을 확인해 주세요')).toBeTruthy()
+})
+
+test('이미 가입한 이메일이면 고르기 없이 onLoggedIn이다', async () => {
+  serve({ body: SENT }, { body: { result: 'member', role: 'student', onboarded: false } })
+  const { onLoggedIn } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await waitFor(() => expect(onLoggedIn).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+})
+
+test('틀리면 빨간 안내이고 칸의 글자를 골라 둔 채 초점을 두며, 다시 고치기 시작하면 안내를 지운다', async () => {
+  serve({ body: SENT }, { status: 400, body: { detail: { code: 'code_mismatch', wrong_count: 1 } } })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '000000')
+  expect(await screen.findByText('✕ 인증번호를 확인해주세요.')).toBe(msgOf(codeBox()))
+  expect(document.activeElement).toBe(codeBox())
+  expect([codeBox().selectionStart, codeBox().selectionEnd]).toEqual([0, 6])
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+  // 골라 둔 글자 위에 바로 친다(type은 먼저 눌러 고른 것을 푼다).
+  await userEvent.keyboard('1')
+  expect(codeBox().value).toBe('1')
+  expect(screen.queryByText('✕ 인증번호를 확인해주세요.')).toBeNull()
+})
+
+test.each([
+  [400, { code: 'code_expired' }, '인증번호가 만료됐어요. 다시 받아 주세요'],
+  // 날짜는 앱의 날짜 글(formatDate)이라 요일이 붙고, 올해가 아니면 연도도 붙는다.
+  [403, { code: 'terminated', until: '2027-04-29' }, /^이용 계약이 해지되어 (2027년 )?4월 29일\(목\)까지 다시 가입할 수 없어요$/],
+])('확인이 %i %j면 칸 아래 안내이고 고르기를 열지 않으며 다음은 흐리다', async (status, detail, text) => {
+  serve({ body: SENT }, { status, body: { detail } })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  expect(await screen.findByText(text)).toBe(msgOf(codeBox()))
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+  expect(nextBtn().hasAttribute('disabled')).toBe(true)
+})
+
+test.each([
+  [403, 'signup_closed', '아직 가입을 받지 않아요. 10월 26일부터 가입할 수 있어요'],
+  [500, '', '연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요'],
+])('확인이 %i %s면 토스트다', async (status, code, text) => {
+  serve({ body: SENT }, { status, body: { detail: code ? { code } : null } })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(screen.queryByText(OK)).toBeNull()
+})
+
+// 칸의 disabled는 그 칸에 있던 초점을 잃게 하므로 초점을 흐린 '인증번호 다시 받기'로 옮긴다(front.md F26 'F27에 넘길 것').
+test('확인하다 잠기면 칸 아래 잠금 안내, 칸과 다시 받기를 흐리고 초점은 다시 받기다', async () => {
+  serve({ body: SENT }, lockedFor)
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '000000')
+  await waitFor(() => expect(msgOf(codeBox())?.textContent).toBe(LOCKED))
+  expect(codeBox().disabled).toBe(true)
+  expect(dimmed(resendBtn())).toBe(true)
+  expect(document.activeElement).toBe(resendBtn())
+  await waitFor(() => expect(codeBox().disabled).toBe(false), { timeout: 2000 })
+})
+
+test('인증된 뒤 아이디를 고치면 인증 결과와 고르기를 닫고, 되돌려 적어도 다시 받아야 한다', async () => {
+  serve({ body: SENT }, NEW)
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^재학생/ }))
+  await userEvent.type(idBox(), 'x')
+  expect(screen.queryByText(OK)).toBeNull()
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+  await userEvent.type(idBox(), '{Backspace}')
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+  expect(sendBtn()).toBeTruthy()
+  expect(nextBtn().hasAttribute('disabled')).toBe(true)
+})
+
+test('인증된 뒤 다시 받으면 인증 결과와 고르기를 지운다', async () => {
+  serve({ body: SENT }, NEW, { body: SENT })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
+  await userEvent.click(resendBtn())
+  await waitFor(() => expect(codeBox().value).toBe(''))
+  expect(codeBox().readOnly).toBe(false)
+  expect(screen.queryByText(OK)).toBeNull()
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+})
+
+test('다음은 고른 신분을 PUT /api/signup으로 보내고 onNext다', async () => {
+  const fetch = serve({ body: SENT }, NEW, { body: SIGNUP })
+  const { onNext } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
+  await userEvent.click(nextBtn())
+  expect(fetch.mock.calls[2][0]).toBe('/api/signup')
+  expect(fetch.mock.calls[2][1]?.method).toBe('PUT')
+  expect(bodyOf(fetch, 2)).toEqual({ role: 'alumni' })
+  await waitFor(() => expect(onNext).toHaveBeenCalledOnce())
+})
+
+test('다음이 401 no_signup이면 처음 상태와 토스트다', async () => {
+  serve({ body: SENT }, NEW, NO_SIGNUP)
+  const { onNext } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^재학생/ }))
+  await userEvent.click(nextBtn())
+  expect(await screen.findByText(EXPIRED)).toBeTruthy()
+  expect((idBox() as HTMLInputElement).value).toBe('')
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+  expect(nextBtn().hasAttribute('disabled')).toBe(true)
+  expect(document.activeElement).toBe(idBox())
+  expect(onNext).not.toHaveBeenCalled()
+})
+
+test('다음이 400 bad_role이면 토스트이고 그대로다', async () => {
+  serve({ body: SENT }, NEW, { status: 400, body: { detail: { code: 'bad_role' } } })
+  const { onNext } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^재학생/ }))
+  await userEvent.click(nextBtn())
+  expect(await screen.findByText('입력한 값을 확인해 주세요')).toBeTruthy()
+  expect(screen.getByText(OK)).toBeTruthy()
+  expect(onNext).not.toHaveBeenCalled()
+})
+
+test('되살리기면 GET /api/signup으로 아이디, 인증됨, 고른 신분을 보이고 다음이 켜진다', async () => {
+  const fetch = serve({ body: SIGNUP })
+  setupVerify(true)
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(fetch.mock.calls[0][0]).toBe('/api/signup')
+  expect(fetch.mock.calls[0][1]?.method).toBe('GET')
+  expect((idBox() as HTMLInputElement).value).toBe('konnect.sample01')
+  expect(codeBox().readOnly).toBe(true)
+  expect(alumni().checked).toBe(true)
+  expect(nextBtn().hasAttribute('disabled')).toBe(false)
+  // 되살린 뒤에도 아이디를 고치면 다시 인증한다(DIFF-217).
+  await userEvent.type(idBox(), 'x')
+  expect(screen.queryByText(OK)).toBeNull()
+  expect(nextBtn().hasAttribute('disabled')).toBe(true)
+})
+
+test('되살리기가 401 no_signup이면 처음 상태와 토스트다', async () => {
+  serve(NO_SIGNUP)
+  setupVerify(true)
+  expect(await screen.findByText(EXPIRED)).toBeTruthy()
+  expect((idBox() as HTMLInputElement).value).toBe('')
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+})
+
+test('되살리기가 아니면 GET /api/signup을 부르지 않는다', async () => {
+  const fetch = serve()
+  setupVerify()
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('열린 뒤 되살리기로 바뀌어도 GET /api/signup을 부르지 않는다(다음을 누르고 약관 동의를 받는 동안)', async () => {
+  const fetch = serve()
+  let setRestore = (_: boolean) => {}
+  function Steps() {
+    const [restore, set] = useState(false)
+    setRestore = set
+    return <Login onBack={vi.fn()} restore={restore} />
+  }
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Steps /> }])} />)
+  await screen.findByLabelText('구글 이메일')
+  act(() => setRestore(true))
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('되살리기가 서버 오류면 토스트 없이 그 자리에 안내와 다시 시도이고, 다시 시도하면 다시 받는다(shell 4-5절)', async () => {
+  const fetch = serve({ status: 500, body: {} }, { body: SIGNUP })
+  setupVerify(true)
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+  expect(screen.queryByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeNull()
+  // 누른 '다시 시도'가 사라지므로 초점은 화면 자리다(ScreenError와 같다).
+  const place = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'screen', tabIndex: -1 }))
+  onTestFinished(() => place.remove())
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(document.activeElement).toBe(place)
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(fetch.mock.calls[1][0]).toBe('/api/signup')
+})
+
+test('맞으면 고르기가 보이게 스크롤한다(시안 konnect_ui.html:2501)', async () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  onTestFinished(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
+  serve({ body: SENT }, NEW)
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await screen.findByText(OK)
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' })
+  expect(scroll.mock.contexts[0]).toBe(screen.getByRole('radiogroup', { name: '재학생·졸업생' }))
+})
+
+test('확인하는 동안 다른 아이디로 다시 받으면 늦게 온 앞 아이디의 인증 결과를 버린다(DIFF-215)', async () => {
+  let release = () => {}
+  serve({ body: SENT }, () => new Promise<Answer>((r) => (release = () => r(NEW))), { body: { ...SENT, sent_to: 'konnect.sample02@gmail.com' } })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.type(idBox(), '{Backspace}2')
+  await userEvent.click(sendBtn())
+  await screen.findByLabelText('인증번호')
+  await act(async () => {
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(screen.queryByText(OK)).toBeNull()
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+})
+
+test('확인하는 동안 다시 받아도 늦게 온 응답이 이미 가입한 이메일이면 onLoggedIn이다(서버가 이미 로그인시켰다)', async () => {
+  let release = () => {}
+  const member: Answer = { body: { result: 'member', role: 'student', onboarded: true } }
+  serve({ body: SENT }, () => new Promise<Answer>((r) => (release = () => r(member))), { body: { ...SENT, sent_to: 'konnect.sample02@gmail.com' } })
+  const { onLoggedIn } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.type(idBox(), '{Backspace}2')
+  await userEvent.click(sendBtn())
+  await screen.findByLabelText('인증번호')
+  await act(async () => release())
+  await waitFor(() => expect(onLoggedIn).toHaveBeenCalledOnce())
+})
+
+test('다음을 기다리는 동안 아이디를 고치면 응답이 와도 약관 동의로 가지 않는다(DIFF-215)', async () => {
+  let release = () => {}
+  serve({ body: SENT }, NEW, () => new Promise<Answer>((r) => (release = () => r({ body: SIGNUP }))))
+  const { onNext } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
+  await userEvent.click(nextBtn())
+  await userEvent.type(idBox(), 'x')
+  await act(async () => {
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(onNext).not.toHaveBeenCalled()
 })
 
 test('개인정보 처리방침은 본문 창을 닫기로 열고, 뒤로는 연 쪽의 일을 한다', async () => {

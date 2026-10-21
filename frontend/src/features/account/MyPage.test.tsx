@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Career, Gain, Me, Student } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import gainJson from '../../mocks/gain.json'
@@ -381,4 +381,171 @@ test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. �
   await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
   await waitFor(() => expect(calls.map((c) => c.key)).toContain('POST /me/withdraw'))
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
+})
+
+// 프로필 사진(front.md F43, account 3-8·6-10절). 고른 사진은 긴 변 1024px JPEG로 줄여 올린다(시안과-다른-것 79번).
+describe('프로필 사진', () => {
+  const PHOTO = '/api/users/1024/photo?v=1730851200'
+  const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
+  const SMALL = new Blob(['small'], { type: 'image/jpeg' })
+  const OLD = new Blob(['old'], { type: 'image/jpeg' })
+  const withPhoto = (me: Partial<Me> = {}): Me => ({ ...student, features: { photo: true, delete_reviews: false }, ...me })
+  const jpeg = new File(['big'], 'a.jpg', { type: 'image/jpeg' })
+
+  // 가짜 서버(본문이 그림이라 JSON으로 읽지 않는다)와 그림 그리기. jsdom은 그림을 그리지 못하므로 4032×3024 사진을
+  // 그렸다고 보고 그린 크기만 남기며, 줄인 결과는 늘 SMALL이다. 다시 받기는 맨 위 주소의 loader가 다시 불리는 것으로 본다.
+  // hold가 있으면 바꾸는 요청(PUT·DELETE)은 그 약속이 풀릴 때까지 응답하지 않는다.
+  function setupPhoto(me: Me, answers: Record<string, Answer | 'photo'> = {}, hold?: Promise<void>) {
+    const calls: { key: string; body: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const key = `${init?.method ?? 'GET'} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
+        calls.push({ key, body: init?.body })
+        if (init?.method) await hold
+        const a = answers[key] ?? {}
+        if (a === 'photo') return { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'image/jpeg' }), blob: async () => OLD } as Response
+        return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const drawn: number[][] = []
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 4032, height: 3024, close() {} })))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect() {},
+      drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) => drawn.push([w, h]),
+    } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(SMALL))
+    const loader = vi.fn(() => null)
+    render(
+      <>
+        <RouterProvider router={createMemoryRouter([{ path: '/', loader, element: <ProfileHead me={me} /> }])} />
+        <Toaster />
+      </>,
+    )
+    const keys = () => calls.map((c) => c.key)
+    return { calls, keys, loader, drawn, user: userEvent.setup({ applyAccept: false }) }
+  }
+  const input = () => document.querySelector<HTMLInputElement>('input[type=file]')!
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test('사진 바꾸기는 features.photo가 참일 때만 있고, 기본 이미지로는 올린 사진이 있을 때만이다', async () => {
+    setupPhoto(student)
+    await screen.findByText('홍길동')
+    expect(screen.queryByRole('button', { name: '사진 바꾸기' })).toBeNull()
+    expect(document.querySelector('input[type=file]')).toBeNull()
+    cleanup()
+    const { user } = setupPhoto(withPhoto())
+    const pick = await screen.findByRole('button', { name: '사진 바꾸기' })
+    expect(screen.queryByRole('button', { name: '기본 이미지로' })).toBeNull()
+    expect(input().accept).toBe('image/jpeg,image/png')
+    const click = vi.spyOn(input(), 'click')
+    await user.click(pick)
+    expect(click).toHaveBeenCalled()
+  })
+
+  test('사진이 있으면 앞부분을 붙인 주소의 그림이고, 없거나 받지 못하면 기본 사람 아이콘이다', async () => {
+    setupPhoto(withPhoto({ photo_url: PHOTO }))
+    const img = await screen.findByRole('img', { name: '내 프로필 사진' })
+    expect(img.getAttribute('src')).toBe(import.meta.env.BASE_URL + PHOTO.slice(1))
+    fireEvent.error(img)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(document.querySelector('.av-def')).toBeTruthy()
+  })
+
+  // 2026-11-06 전(features.photo 거짓)에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
+  test.each<[string, Me]>([
+    ['2026-11-06 전', { ...student, photo_url: PHOTO }],
+    ['/api/ 밖의 주소', withPhoto({ photo_url: '//other.example/a.jpg' })],
+  ])('%s에는 사진 주소가 있어도 기본 사람 아이콘이다', async (_, me) => {
+    setupPhoto(me)
+    await screen.findByText('홍길동')
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  test('고른 사진은 긴 변 1024px JPEG로 줄여 올리고 토스트와 다시 받기다', async () => {
+    const { calls, loader, drawn, user } = setupPhoto(withPhoto(), { 'PUT /me/photo': { body: { photo_url: PHOTO } } })
+    await screen.findByText('홍길동')
+    await user.upload(input(), jpeg)
+    expect(await screen.findByText('프로필 사진을 바꿨어요')).toBeTruthy()
+    expect(calls).toEqual([{ key: 'PUT /me/photo', body: SMALL }])
+    expect(drawn).toEqual([[1024, 768]])
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
+  })
+
+  test.each<[string, File, Answer?]>([
+    ['JPEG·PNG가 아닌 파일', new File(['gif'], 'a.gif', { type: 'image/gif' })],
+    ['서버가 받지 않은 그림(400)', jpeg, { status: 400, body: { detail: { code: 'bad_image' } } }],
+    ['서버가 큰 그림이라 한 것(413)', jpeg, { status: 413, body: { detail: { code: 'too_large' } } }],
+  ])('%s은 토스트이고 다시 받지 않는다', async (_, file, answer) => {
+    const { keys, loader, user } = setupPhoto(withPhoto(), answer && { 'PUT /me/photo': answer })
+    await screen.findByText('홍길동')
+    await user.upload(input(), file)
+    expect(await screen.findByText(PHOTO_FAILED)).toBeTruthy()
+    expect(keys()).toEqual(answer ? ['PUT /me/photo'] : [])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  test('그리지 못하는 그림도 토스트다', async () => {
+    const { keys, user } = setupPhoto(withPhoto())
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => Promise.reject(new DOMException('bad', 'InvalidStateError'))))
+    await screen.findByText('홍길동')
+    await user.upload(input(), jpeg)
+    expect(await screen.findByText(PHOTO_FAILED)).toBeTruthy()
+    expect(keys()).toEqual([])
+  })
+
+  test('기본 이미지로는 확인 없이 지우고, 되돌리기는 들고 있던 그림을 다시 올린다', async () => {
+    const { calls, keys, loader, user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
+      'GET /users/1024/photo': 'photo',
+      'DELETE /me/photo': { body: { photo_url: null } },
+      'PUT /me/photo': { body: { photo_url: PHOTO } },
+    })
+    // 다시 받기를 0.2초 붙잡고, 토스트가 뜨자마자 '되돌리기'를 누른다.
+    let load!: () => void
+    loader.mockReturnValueOnce(new Promise((r) => (load = () => r(null))) as never)
+    await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
+    await waitFor(() => expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo']))
+    setTimeout(() => load(), 200)
+    expect(await screen.findByText('기본 이미지로 바꿨어요', { exact: false })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '되돌리기' }))
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(3))
+    expect(calls.at(-1)).toEqual({ key: 'PUT /me/photo', body: OLD })
+  })
+
+  // 200이어도 그림이 아니면(주소 넘기기가 틀려 index.html이 온 것) 받지 못한 것이다.
+  test.each<[string, Answer]>([
+    ['404', { status: 404 }],
+    ['그림이 아닌 200', { body: {} }],
+  ])('지우기 전에 그림을 받지 못하면(%s) 되돌리기 없이 지운다', async (_, photo) => {
+    const { keys, user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
+      'GET /users/1024/photo': photo,
+      'DELETE /me/photo': { body: { photo_url: null } },
+    })
+    await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
+    expect(await screen.findByText('기본 이미지로 바꿨어요')).toBeTruthy()
+    expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
+    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull()
+  })
+
+  // 지운 뒤 '기본 이미지로'가 사라져도 초점이 몸통으로 빠지지 않게 '사진 바꾸기'로 옮긴다.
+  test('처리하는 동안 다시 눌러도 한 번만 보내고, 지운 뒤 초점은 사진 바꾸기다', async () => {
+    let release!: () => void
+    const { keys, user } = setupPhoto(
+      withPhoto({ photo_url: PHOTO }),
+      { 'GET /users/1024/photo': 'photo', 'DELETE /me/photo': { body: { photo_url: null } } },
+      new Promise((r) => (release = r)),
+    )
+    const reset = await screen.findByRole('button', { name: '기본 이미지로' })
+    await user.click(reset)
+    await waitFor(() => expect(keys()).toContain('DELETE /me/photo'))
+    await user.click(reset)
+    await user.upload(input(), jpeg)
+    release()
+    await screen.findByText('기본 이미지로 바꿨어요', { exact: false })
+    expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '사진 바꾸기' }))
+  })
 })

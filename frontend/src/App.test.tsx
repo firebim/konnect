@@ -555,6 +555,115 @@ test('401로 로그인에 오면 홈 걸러 보기를 비운다', async () => {
   expect(screen.getByRole('tab', { name: /^전체/ }).getAttribute('aria-selected')).toBe('true')
 })
 
+// 인증과 재학생·졸업생 고르기(front.md F27). 로그인 단계는 그 /login 기록의 상태에 적는다(F25 리뷰 메모).
+const SENT: Answer = { body: { sent_to: 'konnect.sample01@gmail.com', expires_at: '2026-10-26T14:30:00+09:00', resend_at: '2026-10-26T14:21:00+09:00' } }
+const OK = '✓ 인증되었습니다.'
+const idBox = () => screen.findByLabelText('구글 이메일') as Promise<HTMLInputElement>
+
+// 시작 버튼부터 인증번호를 넣기 바로 전까지
+async function toCode() {
+  await userEvent.click(await start())
+  await userEvent.type(await idBox(), 'konnect.sample01{Enter}')
+  return (await screen.findByLabelText('인증번호')) as HTMLInputElement
+}
+
+test('이미 가입했고 온보딩 전인 이메일로 인증하면 온보딩이다', async () => {
+  const answers: Record<string, Answer> = {
+    '/me': NOT_LOGGED_IN,
+    '/auth/code': SENT,
+    '/auth/verify': { body: { result: 'member', role: 'student', onboarded: false } },
+  }
+  serve(answers)
+  const router = open('/login')
+  await userEvent.type(await toCode(), '48291')
+  answers['/me'] = { body: { ...student, onboarded: false } }
+  await userEvent.type(screen.getByLabelText('인증번호'), '3')
+  expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/join')
+})
+
+test('다음 → 약관 동의에서 뒤로 오면 인증된 로그인 단계를 되살리고, 앞으로 가면 약관 동의다', async () => {
+  const calls = serve({ '/me': NOT_LOGGED_IN, '/auth/code': SENT, '/auth/verify': { body: { result: 'new' } }, '/signup': { body: signup } })
+  const router = open('/login')
+  await userEvent.type(await toCode(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
+  // 처음 열 때는 되살리지 않는다.
+  expect(calls).not.toContain('/signup')
+  await userEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(await heading('약관 동의')).toBeTruthy()
+  expect(router.state.historyAction).toBe('PUSH')
+  await act(() => router.navigate(-1))
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect((await idBox()).value).toBe('konnect.sample01')
+  expect((screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement).checked).toBe(true)
+  await act(() => router.navigate(1))
+  expect(await heading('약관 동의')).toBeTruthy()
+})
+
+test('뒤로 온 로그인 단계에서 앞으로 갔는데 가입 중 상태가 지났으면 처음 상태이고, 그 뒤 /login은 스플래시다', async () => {
+  const answers: Record<string, Answer> = { '/me': NOT_LOGGED_IN, '/auth/code': SENT, '/auth/verify': { body: { result: 'new' } }, '/signup': { body: signup } }
+  serve(answers)
+  const router = open('/login')
+  await userEvent.type(await toCode(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
+  await userEvent.click(screen.getByRole('button', { name: '다음' }))
+  await heading('약관 동의')
+  await act(() => router.navigate(-1))
+  await screen.findByText(OK)
+  answers['/signup'] = NO_SIGNUP
+  await act(() => router.navigate(1))
+  expect(await screen.findByText('인증 시간이 지났어요. 다시 인증해 주세요')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
+  await waitFor(() => expect(screen.queryByText(OK)).toBeNull())
+  expect((await idBox()).value).toBe('')
+  // 로그아웃·401처럼 /login으로 바꿔 쓰면 시작 버튼이다(로그인 단계 표시가 남지 않는다).
+  await act(() => router.navigate('/login', { replace: true }))
+  expect(await start()).toBeTruthy()
+})
+
+test('로그인 단계에서 창을 열어도 뒤는 로그인 단계다', async () => {
+  serve({ '/me': NOT_LOGGED_IN })
+  open('/login')
+  await userEvent.click(await start())
+  await loginStep()
+  await userEvent.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
+  expect(screen.getByRole('dialog', { name: 'Konnect팀 개인정보 처리방침' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기', hidden: true })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }))
+  expect(await loginStep()).toBeTruthy()
+})
+
+test('새로고침 전에 적은 로그인 단계는 버리고 시작 버튼이다', async () => {
+  serve({ '/me': NOT_LOGGED_IN })
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname: '/login', state: { step: 'login', load: '앞' } }] })
+  render(<App router={router} />)
+  expect(await start()).toBeTruthy()
+})
+
+test('약관 동의에서 새로고침한 뒤 뒤로 와도 인증된 로그인 단계를 되살린다(시안과-다른-것 27번)', async () => {
+  const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname: '/login', state: { step: 'restore', load: '앞' } }, '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await heading('약관 동의')
+  await act(() => router.navigate(-1))
+  expect(await screen.findByText(OK)).toBeTruthy()
+  // 창을 열고 닫아도 그 로그인 단계이고 다시 받지 않는다.
+  const before = calls.filter((c) => c === '/signup').length
+  await userEvent.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
+  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기', hidden: true })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }))
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(calls.filter((c) => c === '/signup')).toHaveLength(before)
+})
+
+test('신분을 고르기 전에 /join에서 오면 인증된 상태를 되살려 신분만 고르면 된다', async () => {
+  serve({ '/me': NOT_LOGGED_IN, '/signup': { body: { ...signup, role: null } } })
+  open('/join')
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect((screen.getByRole('radio', { name: /^재학생/ }) as HTMLInputElement).checked).toBe(false)
+  expect((screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement).checked).toBe(false)
+})
+
 test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
   const calls = serve({ '/me': { body: { ...student, student: { ...student.student, gpa: null } } }, '/programs': { body: notices }, '/programs/gain': { body: gain } })
   const router = open('/')
@@ -662,4 +771,38 @@ test('탈퇴하는 동안 휴대폰 뒤로 창이 닫혀도, 끝나면 마이페
   release()
   expect(await start()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
+})
+
+// 동문 정보 제공 다시 묻기 창(front.md F40, account 3-15절·8절, shell 4-2절)
+const reask = () => screen.queryByRole('dialog', { name: /다시 동의할까요\?$/ })
+
+test('다시 묻기가 켜진 졸업생은 탭 화면이 처음 보일 때 창이 뜨고, 답하면 내 정보를 다시 받으며 앱을 연 동안 다시 띄우지 않는다', async () => {
+  const reasking = { ...alumni, alumni_share_reask: true }
+  const calls = serve({
+    '/me': { body: reasking },
+    '/programs/1': { body: { ...programAlumni, id: 1 } },
+    '/me/consents/alumni_share': { body: { ...reasking, alumni_share_reask: false } },
+  })
+  // 상세는 탭 화면이 아니다.
+  const router = open('/programs/1')
+  await heading(programAlumni.title)
+  expect(reask()).toBeNull()
+
+  await act(() => router.navigate('/share'))
+  await waitFor(() => expect(reask()).toBeTruthy())
+  await userEvent.click(screen.getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(reask()).toBeNull())
+  expect(calls.filter((c) => c === '/me')).toHaveLength(2)
+
+  // 서버가 아직 참을 주어도(저장하지 못함) 다시 띄우지 않는다.
+  await act(() => router.navigate('/chat'))
+  await heading('채팅')
+  expect(reask()).toBeNull()
+})
+
+test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
+  serve({ '/me': { body: alumni } })
+  open('/share')
+  await heading('경험 나누기')
+  expect(reask()).toBeNull()
 })

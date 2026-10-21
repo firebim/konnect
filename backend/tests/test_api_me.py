@@ -1,4 +1,4 @@
-"""내 정보 읽기·바꾸기와 학과 목록(server.md S10·S14, account 명세 4-6·6-5·6-7·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""내 정보 읽기·바꾸기, 동의하기·거두기와 학과 목록(server.md S10·S14·S16, account 명세 4-5·4-6·6-5·6-7·6-8·6-11·8·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py). 값 검사 자체의 시험은 S13의 test_account_profile.py다.
 """
 
@@ -14,7 +14,7 @@ from konnect.account.session import current_user
 from konnect.api.main import app
 from konnect.core.clock import KST
 from konnect.core.departments import DEPARTMENTS
-from konnect.core.tables.account import consents, login_codes, sessions
+from konnect.core.tables.account import consents, login_codes, sessions, users
 
 NOV6 = datetime(2026, 11, 6, tzinfo=KST)
 STUDENT = {
@@ -332,3 +332,272 @@ def test_patch_locks_user_before_reading_consents(conn, client, login, fake_cloc
     lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
     assert "FROM users" in sqls[lock]
     assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)
+
+
+def onboard(client, body, status=200):
+    r = client.post("/api/me/onboarding", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def put_consent(client, kind, agreed, status=200):
+    r = client.put(f"/api/me/consents/{kind}", json={"agreed": agreed})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+# 6-6절 요청 예. 동의하지 않았어도 성적·장학 칸의 빈 값은 받는다.
+NEW_STUDENT = {
+    "name": "홍길동", "academic_status": "재학", "grad_plan": None, "semester_now": 3, "adm_year": 2025,
+    "interests": ["job", "club"], "purposes": ["진로 탐색"],
+    "gpa": None, "credits": None, "langs": {}, "income": None, "scholarships": [],
+}
+NEW_CAREER = {"status": "취업 준비 중", "industry": None, "industry_etc": None, "jobs": [], "job_etc": None, "years": None, "prev": None}
+NEW_ALUMNI = {"name": "김선배", "adm_year": 2015, "grad_year": 2021, "career": NEW_CAREER, "referrer_id": None}
+
+
+def without(body, field):
+    return {k: v for k, v in body.items() if k != field}
+
+
+def test_onboarding_student(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    got = onboard(client, NEW_STUDENT)
+    assert (got["name"], got["onboarded"]) == ("홍길동", True)
+    student = got["student"]
+    # 몇 학기 차 3은 이수 학기 2로 저장한다(PLAN-528)
+    assert [student[f] for f in ("academic_status", "grad_plan", "semesters_done", "grade", "adm_year", "interests", "purposes")] == [
+        "재학", None, 2, 2, 2025, ["job", "club"], ["진로 탐색"],
+    ]
+    assert get_me(client, login, uid) == got
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "already_onboarded"}})
+
+
+@pytest.mark.parametrize(("sent", "term"), [({}, 2), ({"grad_term": 8}, 8)])  # 졸업 달은 묻지 않고 2월로 둔다(3-6절)
+def test_onboarding_alumni(conn, client, login, fake_clock, sent, term):
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    got = onboard(client, NEW_ALUMNI | sent)
+    assert (got["name"], got["onboarded"]) == ("김선배", True)
+    assert got["alumni"] == {"adm_year": 2015, "grad_year": 2021, "grad_term": term, "career": NEW_CAREER}
+    assert get_me(client, login, uid) == got
+    onboard(client, NEW_ALUMNI, 409)
+
+
+def test_onboarding_409_before_checking_body(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com", **STUDENT)
+    login(uid)
+    onboard(client, {}, 409)
+
+
+@pytest.mark.parametrize(("user", "body"), [
+    ({}, without(NEW_STUDENT, "name")),
+    ({}, without(NEW_STUDENT, "academic_status")),
+    ({}, without(NEW_STUDENT, "semester_now")),
+    ({}, without(NEW_STUDENT, "adm_year")),
+    ({}, NEW_STUDENT | {"semester_now": 9}),
+    ({}, NEW_STUDENT | {"semester_now": 0}),
+    ({}, NEW_STUDENT | {"semester_now": "3"}),
+    ({}, NEW_STUDENT | {"semester_now": True}),
+    ({}, NEW_STUDENT | {"semester_now": None}),
+    ({}, NEW_STUDENT | {"name": None}),
+    ({}, NEW_STUDENT | {"academic_status": "졸업예정"}),  # 졸업예정이면 grad_plan도 필수다
+    ({"role": "alumni"}, without(NEW_ALUMNI, "name")),
+    ({"role": "alumni"}, without(NEW_ALUMNI, "adm_year")),
+    ({"role": "alumni"}, without(NEW_ALUMNI, "grad_year")),
+    ({"role": "alumni"}, NEW_ALUMNI | {"name": "", "referrer_id": 5}),  # 추천인보다 값 검사가 먼저다
+])
+def test_onboarding_422_saves_nothing(conn, client, login, fake_clock, user, body):
+    uid = add_user(conn, email="s15metest01@gmail.com", **user)
+    agree(conn, uid, "opt_career")
+    login(uid)
+    onboard(client, body, 422)
+    assert get_me(client, login, uid)["onboarded"] is False
+
+
+def test_onboarding_missing_field_is_fastapi_422(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    # 빠진 칸마다 본문 전체를 input으로 되돌려주지 않는다(큰 칸 하나로 응답이 칸 수만큼 커진다, S15 보안 리뷰)
+    detail = onboard(client, without(NEW_STUDENT, "semester_now") | {"pad": "a" * 1000}, 422)["detail"]
+    assert detail == [{"type": "missing", "loc": ["body", "semester_now"], "msg": "Field required"}]
+
+
+def test_onboarding_referrer_rejected(conn, client, login, fake_clock):
+    # community의 추천인 저장 함수가 생기기 전에는 null이 아닌 값을 모두 거절한다(server.md S15)
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    assert onboard(client, NEW_ALUMNI | {"referrer_id": 5}, 400) == {"detail": {"code": "bad_referrer"}}
+    assert get_me(client, login, uid)["onboarded"] is False
+
+
+def test_onboarding_student_referrer_not_allowed(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    assert onboard(client, NEW_STUDENT | {"referrer_id": None}, 403) == {"detail": {"code": "not_allowed", "field": "referrer_id"}}
+
+
+@pytest.mark.parametrize(("user", "body", "consent"), [
+    ({}, NEW_STUDENT | {"gpa": 3.5}, "opt_info"),
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER}, "alumni_share"),  # 연차·이전 경력
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER, "referrer_id": 5}, "alumni_share"),  # 추천인보다 먼저다
+])
+def test_onboarding_403_saves_nothing(conn, client, login, fake_clock, user, body, consent):
+    uid = add_user(conn, email="s15metest01@gmail.com", **user)
+    agree(conn, uid, "opt_career")
+    login(uid)
+    assert onboard(client, body, 403) == {"detail": {"code": "consent_required", "consent": consent}}
+    me = get_me(client, login, uid)
+    assert (me["name"], me["onboarded"]) == (None, False)  # 403은 확정되므로 쓰기 전에 검사한다
+
+
+def test_onboarding_missing_user_is_401(client, login, fake_clock):
+    login(2**62)  # 로그인을 확인한 뒤 처음부터(S17)나 탈퇴가 먼저 확정됐다
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+def test_onboarding_response_model_in_openapi():
+    schema = app.openapi()["paths"]["/api/me/onboarding"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema == {"$ref": "#/components/schemas/Me"}
+
+
+def test_onboarding_locks_user_before_reading(conn, client, login, fake_clock):
+    # 두 번 눌러 겹쳐 와도 뒤의 요청은 앞의 온보딩을 보고 409가 되게 users 줄을 먼저 잠근다
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    onboard(client, NEW_STUDENT)
+    lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
+    assert "FROM users" in sqls[lock]
+    assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)
+
+
+def saved(conn, uid, *cols):
+    """DB에 남은 값. read_me는 동의하지 않은 칸을 비워 보여 주므로 지웠는지는 DB에서 본다."""
+    return tuple(conn.execute(select(*(users.c[c] for c in cols)).where(users.c.id == uid)).one())
+
+
+def consent_rows(conn, uid):
+    c = consents.c
+    return conn.execute(select(c.kind, c.agreed, c.department).where(c.user_id == uid).order_by(c.id)).all()
+
+
+def test_withdraw_opt_info_deletes_six_fields(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT, topik=3)
+    agree(conn, uid, "opt_info")
+    login(uid)
+    assert put_consent(client, "opt_info", False)["consents"] == {"opt_info": False}
+    assert saved(conn, uid, "gpa", "credits", "langs", "topik", "income", "scholarships") == (None, None, {}, None, None, [])
+    assert saved(conn, uid, "interests") == (["job", "club"],)  # 동의와 관계없는 칸은 그대로다
+    assert consent_rows(conn, uid)[-1] == ("opt_info", False, None)
+
+
+def test_withdraw_alumni_share_deletes_years_and_prev(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s16metest01@gmail.com", **ALUMNI)
+    agree(conn, uid, "opt_career")
+    agree(conn, uid, "alumni_share")
+    login(uid)
+    got = put_consent(client, "alumni_share", False)
+    assert got["consents"] == {"opt_career": True, "alumni_share": False}
+    assert saved(conn, uid, "career") == (CAREER | {"years": None, "prev": None},)
+    assert consent_rows(conn, uid)[-1] == ("alumni_share", False, "경영정보학부")
+
+
+def test_withdraw_alumni_share_empties_career_without_status(conn, client, login, fake_clock):
+    # 이전 경력만 있던 경력은 남는 것이 없어 null이다(6-5절 '비었으면 null', validate_patch와 같다)
+    career = CAREER | {"status": None, "industry": None, "jobs": [], "years": None}
+    uid = add_user(conn, email="s16metest01@gmail.com", **ALUMNI | {"career": career})
+    agree(conn, uid, "opt_career")
+    agree(conn, uid, "alumni_share")
+    login(uid)
+    put_consent(client, "alumni_share", False)
+    assert saved(conn, uid, "career") == (None,)
+
+
+def test_withdraw_opt_career_deletes_career(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s16metest01@gmail.com", **ALUMNI)
+    agree(conn, uid, "opt_career")
+    agree(conn, uid, "alumni_share")
+    login(uid)
+    assert put_consent(client, "opt_career", False)["alumni"]["career"] is None
+    assert saved(conn, uid, "career") == (None,)
+
+
+def test_agree_records_consent(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    got = put_consent(client, "opt_info", True)
+    assert (got["consents"], got["student"]["gpa"]) == ({"opt_info": True}, 3.52)
+    assert consent_rows(conn, uid) == [("opt_info", True, None)]
+
+
+@pytest.mark.parametrize("agreed", [True, False])
+def test_alumni_share_turns_off_reask(conn, client, login, fake_clock, agreed):
+    uid = add_user(conn, email="s16metest01@gmail.com", **ALUMNI | {"alumni_share_reask": True})
+    login(uid)
+    got = put_consent(client, "alumni_share", agreed)
+    assert (got["consents"]["alumni_share"], got["alumni_share_reask"]) == (agreed, False)
+    assert saved(conn, uid, "alumni_share_reask") == (False,)
+    # 동의 줄에는 그때의 받는 학과를 적는다(4-5절). 꺼진 채 '동의 안 함'(3-15절)은 줄을 쌓지 않는다
+    assert consent_rows(conn, uid) == ([("alumni_share", True, "경영정보학부")] if agreed else [])
+
+
+def test_same_answer_adds_no_row(conn, client, login, fake_clock):
+    # 상태가 바뀔 때만 쌓는다. 동의한 적 없이 거두는 것은 거두기가 아니다(가입 S12와 같다)
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    put_consent(client, "opt_info", False)
+    assert saved(conn, uid, "gpa", "langs") == (None, {})  # 값 지우기는 같은 답이어도 한다
+    put_consent(client, "opt_info", True)
+    put_consent(client, "opt_info", True)
+    assert consent_rows(conn, uid) == [("opt_info", True, None)]
+
+
+@pytest.mark.parametrize("who, kind", [(STUDENT, "alumni_share"), (ALUMNI, "opt_info"), (STUDENT, "foo")])
+def test_bad_kind(conn, client, login, fake_clock, who, kind):
+    uid = add_user(conn, email="s16metest01@gmail.com", **who)
+    login(uid)
+    r = client.put(f"/api/me/consents/{kind}", json={"agreed": True})
+    assert (r.status_code, r.json()) == (404, {"detail": {"code": "bad_kind"}})
+    assert consent_rows(conn, uid) == []  # 404는 확정되므로 쓰기 전에 낸다
+
+
+def test_alumni_share_needs_department(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s16metest01@gmail.com", **ALUMNI | {"department": None})
+    login(uid)
+    r = client.put("/api/me/consents/alumni_share", json={"agreed": True})
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "no_department"}})
+    assert consent_rows(conn, uid) == []
+    put_consent(client, "alumni_share", False)  # 거두기는 학과가 없어도 된다
+
+
+@pytest.mark.parametrize("body", [{"agreed": "true"}, {"agreed": 1}, {}, {"agreed": True, "x": 1}, None])
+def test_consent_422(conn, client, login, fake_clock, body):
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    r = client.put("/api/me/consents/opt_info", content=json.dumps(body), headers={"content-type": "application/json"})
+    assert r.status_code == 422
+    assert consent_rows(conn, uid) == []
+
+
+def test_consent_locks_user_before_reading_consents(conn, client, login, fake_clock):
+    # 같이 온 PATCH(S14)가 지운 값을 다시 쓰지 않게 users 줄을 먼저 잠근다(S13에서 넘김)
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    put_consent(client, "opt_info", False)
+    lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
+    assert "FROM users" in sqls[lock]
+    assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)
+
+
+def test_consent_response_model_in_openapi():
+    schema = app.openapi()["paths"]["/api/me/consents/{kind}"]["put"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema == {"$ref": "#/components/schemas/Me"}
