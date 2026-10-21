@@ -137,6 +137,21 @@ test('onConfirm이 주소를 돌려주면 닫는 대신 그 화면으로 가고,
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('처리하는 동안 뒤로 눌러 닫혔어도 주소를 돌려주면 지금 기록을 그 화면으로 바꿔 쓴다', async () => {
+  const { router, open, user, ok, finish } = setup()
+  await open()
+  await user.click(ok())
+  await router.navigate(-1)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+  finish().resolve('/chat')
+
+  await screen.findByText('채팅 목록')
+  expect(router.state.historyAction).toBe('REPLACE')
+  await router.navigate(-1)
+  await screen.findByText('앞 화면')
+})
+
 test('성공한 뒤 가는 화면을 불러오는 동안에도 버튼이 잠겨 있어 두 번 처리하지 않는다', async () => {
   let arrive: (() => void) | undefined
   const { open, user, ok, cancel, onConfirm, finish } = setup(
@@ -154,6 +169,29 @@ test('성공한 뒤 가는 화면을 불러오는 동안에도 버튼이 잠겨 
   expect(onConfirm).toHaveBeenCalledOnce()
   expect(ok().disabled).toBe(true)
   expect(cancel().disabled).toBe(true)
+  arrive!()
+  await screen.findByText('채팅 목록')
+})
+
+test('처리하는 동안 뒤로 닫고 다시 연 창도, 주소를 돌려주면 가는 화면을 불러오는 동안 잠겨 있다', async () => {
+  let arrive: (() => void) | undefined
+  const { router, open, user, ok, onConfirm, finish } = setup(
+    false,
+    undefined,
+    () => new Promise<null>((resolve) => (arrive = () => resolve(null))),
+  )
+  await open()
+  await user.click(ok())
+  await router.navigate(-1)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await open()
+
+  finish().resolve('/chat')
+  await waitFor(() => expect(arrive).toBeDefined())
+  await user.click(ok())
+
+  expect(onConfirm).toHaveBeenCalledOnce()
+  expect(ok().disabled).toBe(true)
   arrive!()
   await screen.findByText('채팅 목록')
 })
