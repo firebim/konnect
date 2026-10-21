@@ -143,6 +143,29 @@ export type Person = {
 }
 export type PersonField = Person | { anon: true } | null
 
+// community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
+export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
+export type ReferrerSearch = { items: Referrer[]; left: number }
+
+// community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
+// ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent)에만 있다.
+export type ChatRow = {
+  id: number
+  asker: boolean
+  peer: PersonField
+  program: { id: number; title: string; category: string | null; dept: string } | null
+  last: { text: string; mine: boolean; hidden: boolean; at: string }
+  unread: number
+  ended: 'left' | 'withdrawn' | null
+  status?: 'pending' | 'declined'
+}
+// rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
+export type ChatData = { rooms: ChatRow[]; received: ChatRow[]; sent: ChatRow[] }
+
+// community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
+// people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
+export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }
+
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
 export type AlertItem = {

@@ -7,6 +7,7 @@ import type { AlertItem } from '../../api/types.ts'
 import alertsAlumni from '../../mocks/alerts-alumni.json'
 import alertsEmpty from '../../mocks/alerts-empty.json'
 import alerts from '../../mocks/alerts.json'
+import experience from '../../mocks/experience.json'
 import notices from '../../mocks/notices.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
@@ -46,7 +47,9 @@ function serve(answers: Record<string, Reply>) {
 }
 
 const STUDENT = { 'GET /me': { body: student }, 'GET /alerts': { body: alerts } }
-const DETAIL = { 'GET /programs/41601': { body: { ...program, id: 41601 } } }
+// 상세는 프로그램과 참여 경험을 함께 받는다.
+const EXPERIENCE = { 'GET /programs/41601/experience': { body: experience } }
+const DETAIL = { 'GET /programs/41601': { body: { ...program, id: 41601 } }, ...EXPERIENCE }
 
 function open(path = '/alerts') {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -137,6 +140,7 @@ test('누르면 먼저 흰 바탕으로 바꾸고 POST /api/alerts/read를 보�
   let arrive = () => {}
   const calls = serve({
     ...STUDENT,
+    ...EXPERIENCE,
     'POST /alerts/read': () => new Promise(() => {}), // 끝내 오지 않는다
     'GET /programs/41601': () =>
       new Promise((resolve) => {
