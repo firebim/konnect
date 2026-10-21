@@ -2,7 +2,8 @@ import type { components } from './schema'
 
 type Schemas = components['schemas']
 
-// 주고받는 데이터 모양. 서버가 생기기 전에는 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절).
+// 주고받는 데이터 모양. 서버 모델에서 만든 것은 schema.ts(gen:api)에서 가져오고, 아직 서버 모델이 없는 것(programs·community·notify)은
+// 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절). F42 ②·③에서 schema.ts로 바꾼다.
 
 // programs 6-2절 GET /api/programs
 export type ProgramList = { profile_ready: boolean; items: ProgramItem[] }

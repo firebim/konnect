@@ -39,7 +39,7 @@ konnect/
 frontend/
 ├─ README.md                ← 실행·빌드·시험·서버 연결 방법
 ├─ .nvmrc                   ← Node 메이저 버전 (26)
-├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test, lint). "gen:api" 스크립트로 types.ts 재생성
+├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test, lint). "gen:api" 스크립트로 src/api/schema.ts 재생성
 ├─ package-lock.json        ← 설치한 버전 고정. package.json과 함께 커밋한다
 ├─ .oxlintrc.json           ← npm run lint(oxlint) 설정. React hooks 규칙 두 가지만 켠다
 ├─ vite.config.ts           ← 빌드 설정 (하위 경로 base는 환경변수 VITE_BASE, 개발 서버의 api/ 넘기기, 시험 환경)
