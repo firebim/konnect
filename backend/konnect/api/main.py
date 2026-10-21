@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from konnect.account import mail
 from konnect.api.deps import db_error
-from konnect.api.routers import auth, health, me, programs, signup
+from konnect.api.routers import auth, community, health, me, programs, signup
 
 
 def app_origin(url):
@@ -48,6 +48,7 @@ app = FastAPI(
     dependencies=[Depends(mail.retry_cleanup)],
 )
 app.include_router(auth.router, prefix="/api")
+app.include_router(community.router, prefix="/api")
 app.include_router(health.router, prefix="/api")
 app.include_router(me.router, prefix="/api")
 app.include_router(programs.router, prefix="/api")

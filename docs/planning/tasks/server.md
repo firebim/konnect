@@ -904,7 +904,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/share.py`, `konnect/community/rank.py`, `konnect/api/routers/community.py`, 시험
 - 먼저 끝나야 할 것: S48, S49 ②
 
-### [ ] S52. 추천인 찾기와 저장 (4-8, 6-22, 3-19, account 6-6)
+### [x] S52. 추천인 찾기와 저장 (4-8, 6-22, 3-19, account 6-6)
 
 - 완료 기준(시험):
   - `POST /api/referrers/search`(본문 `adm_year`, `name`): 온보딩을 마친 졸업생 가운데 입학년도와 이름(앞뒤 공백을 뺀 그대로)이 같은 사람, 나 자신 빼고. 졸업생만 부른다(그 밖은 403 `alumni_only`). 찾을 때마다 그날(한국 시간) 수를 1 올리고 10을 넘으면 429 `search_limit`. 응답에 `left`.
@@ -915,6 +915,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 외부 입력, 개인정보(이름으로 가입 여부와 학과·학번이 드러난다. DIFF-133은 알고 정했다)
 - 먼저 끝나야 할 것: S39, S15
 - 10/26 0시 전에 끝나야 한다(2-1절, DEC-205). community 줄과 따로 S39 뒤 아무 때나 한다.
+- 정한 것(10/21 개발자 확인): 온보딩의 400 `bad_referrer`와 200 차이로 번호가 온보딩한 졸업생인지 드러나는 것은 따로 막지 않는다(`bad_referrer`를 찾기 횟수에 합치지 않는다). 200이면 그 계정은 온보딩이 끝나 한 계정이 알아내는 '있음'이 하나이고 드러나는 것도 이름·학과 없는 한 비트라서다. 찾기 횟수는 한 문장(`ON CONFLICT DO UPDATE … WHERE count < 10`)으로 올려 요청이 겹쳐도 10을 넘지 않는다.
+- 넘김: `tests/test_api_me.py`의 `test_onboarding_referrer_rejected`(S15)는 그대로 통과하지만 주석("함수가 생기기 전에는 모두 거절")이 낡았다. 이미 있는 시험이라 이 작업에서 고치지 않았다.
 
 ### [ ] S53. 탈퇴·해지 때 community 지우기 (4-10, account 4-8, 5-1)
 
