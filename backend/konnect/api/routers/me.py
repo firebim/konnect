@@ -16,6 +16,7 @@ from konnect.account.delete import delete_user
 from konnect.account.session import LoggedIn, logged_out
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.auth import drop_expired
+from konnect.community import referral
 from konnect.core import clock
 from konnect.core.departments import DEPARTMENTS
 from konnect.core.tables.account import users
@@ -137,6 +138,8 @@ class _AlumniStart(BaseModel):
     name: Any
     adm_year: Any
     grad_year: Any
+    # true·"5"·bigint 밖은 422. 밖의 값은 DB에 넘기면 500이 난다.
+    referrer_id: Annotated[int, Field(strict=True, ge=-(2**63), le=2**63 - 1)] | None = None
 
 
 @router.post("/me/onboarding", response_model=Me)
@@ -161,9 +164,13 @@ def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
     else:
         sent.setdefault("grad_term", 2)  # 졸업 달은 묻지 않고 2월로 둔다(3-6절)
     out = profile.validate_patch(me, sent)
-    # shortcut: community의 save_referral(8절)이 없어 추천인을 모두 거절한다. 생기면 여기서, users를 쓰기 전에 부른다(4xx도 확정된다).
-    if referrer is not None:
-        raise api_error(400, "bad_referrer")
+    if referrer is not None:  # 4xx도 확정되므로 값 검사 뒤, users를 쓰기 전에 저장한다
+        # 400과 200의 차이로 그 번호가 온보딩한 졸업생인지 드러나지만 따로 막지 않는다(S52, 개발자 확인). 200이면 이 계정은
+        # 온보딩이 끝나 409가 되므로 한 계정이 알아내는 '있음'은 하나이고, 드러나는 것도 이름·학과 없는 그 한 비트다.
+        try:
+            referral.save_referral(conn, user_id, referrer)
+        except referral.BadReferrer:
+            raise api_error(400, "bad_referrer") from None
     _save(conn, user_id, out, onboarded_at=clock.now())
     return profile.read_me(conn, user_id)
 
