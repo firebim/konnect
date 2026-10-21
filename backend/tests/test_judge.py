@@ -38,7 +38,7 @@ def done(data, folder, root="processed", sent=None, ocr_names=(), **over):
     }
     text = sent or facts.user_text(post, BOARD, post["category"] is None)[0]
     post.setdefault("extract", {
-        "prompt": "facts-v1", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v4", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(text.encode()).hexdigest(), "apply_start": None, "apply_end": "2026-10-28", "net": True,
     })
     post = {k: v for k, v in post.items() if not (k in ("facts", "extract") and v is None)}
@@ -70,7 +70,7 @@ def test_batch_has_the_masked_text_and_the_answer_with_the_rule_category(data, t
     assert sorted(i["id"] for i in (one, two)) == ["0001", "0002"]  # 글번호는 넣지 않는다(DEC-021)
     assert "1001" not in json.dumps([one, two])
     made = json.loads((tmp_path / "r1/made.json").read_text(encoding="utf-8"))
-    assert made["facts"] == "facts-v1" and made["judge"] == "judge-v1" and made["test_data"] is False
+    assert made["facts"] == "facts-v4" and made["judge"] == "judge-v2" and made["test_data"] is False
     assert made["items"] == 2 and made["models"] == {"llm-x qwen3-27b": 2}
 
 
@@ -201,7 +201,7 @@ def judged(out, pick=lambda item: {}, only=None):
     for path in sorted((out / "batches").glob("*.json"))[:only]:
         batch = json.loads(path.read_text(encoding="utf-8"))["items"]
         got = [{"id": i["id"], **dict.fromkeys(FIELDS, OK), "conds": [OK] * len(i["answer"]["conds"]), **pick(i)} for i in batch]
-        (out / "answers" / path.name).write_text(json.dumps({"prompt": "judge-v1", "items": got}, ensure_ascii=False), encoding="utf-8")
+        (out / "answers" / path.name).write_text(json.dumps({"prompt": "judge-v2", "items": got}, ensure_ascii=False), encoding="utf-8")
 
 
 def scores(data):
@@ -233,7 +233,7 @@ def test_score_counts_verdicts_unknowns_and_wrongly_hidden_posts(data, tmp_path,
     assert got["verdicts"]["not_for_students"] == {"맞음": 3}
     assert got["unknown"] == {"nationality": [1, 3], "notice_type": [0, 3], "conds": [1, 3]}  # 후보 답의 "모름"
     assert "가짜 근거 문장" in json.dumps(got["answers"], ensure_ascii=False)  # 근거 문장은 원본 폴더 결과 파일에만
-    assert got["made"]["judge"] == "judge-v1"
+    assert got["made"]["judge"] == "judge-v2"
     out = capsys.readouterr().out
     assert "잘못 숨긴 공지 2건" in out and "가짜 근거 문장" not in out and "둘" not in out
 
@@ -283,6 +283,35 @@ def test_each_field_that_can_hide_a_post_is_counted_alone(data, tmp_path, field,
 
     # 요약이 틀리거나 조건을 빠뜨린 것은 공지를 숨기지 않는다(7절)
     assert scores(data)[0]["hidden"] == (narrower and field not in ("summary", "conds_missing"))
+
+
+@pytest.mark.parametrize("cond, hides", [
+    ({"type": "grade", "text": "2~3학년", "value": {"min": 2, "max": 3}}, True),
+    ({"type": "course", "text": "학부생", "value": None}, False),
+    ({"type": "history", "text": "수혜자 제외", "value": None}, False),
+    ({"type": "unresolved", "text": "졸업자", "value": None}, False),
+    ({"type": "grade", "text": "저학년", "value": "모름"}, False),
+    ({"type": "gpa", "text": "직전학기 3.0 이상", "value": {"min": 3.0, "scope": "last"}}, False),
+    ({"type": "gpa", "text": "평균 3.0 이상", "value": {"min": 3.0, "scope": "cumulative"}}, True),
+    ({"type": "major", "text": "경영정보학부", "value": {"majors": ["경영정보학부"]}}, True),
+    ({"type": "major", "text": "참여학과", "value": {"majors": ["경영정보학부", "가짜학과"]}}, False),  # 목록 밖 이름(DIFF-256)
+    ({"type": "lang", "text": "TOEIC 700점", "value": {"tests": {"TOEIC": 700}}}, True),
+    ({"type": "lang", "text": "토익스피킹 Lv.6", "value": {"tests": {"TOEIC Speaking": "Lv.6"}}}, False),  # 기준을 못 읽음
+    ({"type": "status", "text": "재학생", "value": {"allowed": ["재학"]}}, True),  # 휴학생이 떨어진다
+    ({"type": "status", "text": "재학·휴학생", "value": {"allowed": ["재학", "휴학"]}}, False),  # 졸업생은 판정하지 않는다
+])
+def test_narrower_cond_hides_only_when_programs_can_say_not_eligible(data, tmp_path, capsys, cond, hides):
+    # programs 4-3절: 판정할 수 없는 종류와 값 "모름"은 늘 확인 필요라 지원 불가가 되지 않는다(10/19 사용자 정함)
+    done(data, "1001", facts={**FACTS, "conds": [cond]})
+    judge.main(["--out", str(tmp_path / "r1")])
+    judged(tmp_path / "r1", lambda i: {"conds": [{"verdict": "틀림", "evidence": "", "narrower": True}]})
+    capsys.readouterr()
+
+    judge.main(["--score", str(tmp_path / "r1")])
+
+    [got] = scores(data)
+    assert got["hidden"] == hides and got["narrow_unknown"] == (not hides)
+    assert f"확인 필요로 보여 숨지 않는 글 {int(not hides)}건" in capsys.readouterr().out
 
 
 def test_score_refuses_a_data_folder_inside_a_repo(data, tmp_path):
