@@ -92,15 +92,15 @@ test('줄이 없는 묶음은 제목도 없다', async () => {
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['오늘'])
 })
 
-test('줄은 이름표·제목·아래 글·온 시각을 보이고 종류 이름을 그림 클래스로 단다', async () => {
+test('줄은 이름표·제목·아래 글·온 시각을 보이고 종류 이름을 al- 붙인 그림 클래스로 단다', async () => {
   serve(STUDENT)
   open()
   const msg = (await screen.findByText('김하늘 선배')).closest('button')!
   expect(within(msg).getByText('새 메시지')).toBeTruthy()
   expect(within(msg).getByText('제 경우에는 마감 일주일 전에 서류를 다 준비해 뒀어요.')).toBeTruthy()
   expect(within(msg).getByText('55분 전')).toBeTruthy()
-  expect(msg.querySelector('.al-ic')?.className).toBe('al-ic msg')
-  expect(row('2026학년도 2학기 교내 근로장학생 추가 모집 마감이 3일 남았어요').querySelector('.al-ic')?.className).toBe('al-ic due')
+  expect(msg.querySelector('.al-ic')?.className).toBe('al-ic al-msg')
+  expect(row('2026학년도 2학기 교내 근로장학생 추가 모집 마감이 3일 남았어요').querySelector('.al-ic')?.className).toBe('al-ic al-due')
   // 오래된 줄의 시각: 5일 전, 19일 전(날짜)
   expect(within(row('박나래 선배')).getByText('5일 전')).toBeTruthy()
   expect(within(row('정다은 선배')).getByText('10월 8일(목)')).toBeTruthy()

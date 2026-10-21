@@ -107,7 +107,8 @@ export function AlertsPage() {
                     <button key={a.key} type="button" className={`al-row${unread(a) ? ' new' : ''}`} onClick={() => open(a)}>
                       {/* 파란 바탕만으로는 화면 읽기 프로그램이 알 수 없어 안 읽은 줄 앞에 읽히는 글을 둔다 */}
                       {unread(a) && <span className="al-unread">읽지 않음</span>}
-                      <span className={`al-ic ${a.kind}`} aria-hidden="true">
+                      {/* 종류 이름 그대로(rec, req)는 맞춤 추천(.rec)·필수 표시(.req)의 CSS와 겹쳐 al-을 붙인다 */}
+                      <span className={`al-ic al-${a.kind}`} aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                           {ICONS[a.kind]}
                         </svg>
