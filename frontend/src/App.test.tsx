@@ -33,9 +33,16 @@ function serve(answers: Record<string, Answer>) {
     'fetch',
     vi.fn(async (input: string) => {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
-      calls.push(path)
-      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다.
-      const a = answers[path] ?? (/^\/programs\/\d+\/experience$/.test(path) ? { body: experienceEmpty } : { status: 404, body: {} })
+      // 화면 틀이 묻는 점(front.md F60)은 loader가 부르는 것이 아니라 calls에 남기지 않는다.
+      if (path !== '/community/summary') calls.push(path)
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록은 따로 주지 않으면 빈 기록이다(F60).
+      const a =
+        answers[path] ??
+        (/^\/programs\/\d+\/experience$/.test(path)
+          ? { body: experienceEmpty }
+          : path === '/me/rank-history'
+            ? { body: { items: [] } }
+            : { status: 404, body: {} })
       return new Response(JSON.stringify(a.body), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },

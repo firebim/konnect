@@ -143,6 +143,21 @@ export type Person = {
 }
 export type PersonField = Person | { anon: true } | null
 
+// community 6-21절 GET /api/community/summary. 채팅 메뉴 점, 마이페이지 칸, 경험 나누기 입구의 값이다(3-18절).
+export type CommunitySummary = {
+  chat_dot: boolean
+  request_count: number // 채팅 요청 탭의 줄 수
+  new_request: boolean // 받은 대기 중 요청이 있음
+  waiting: number // 답을 기다리는 후배 수
+  my_reviews: number
+  activities: number // 참여한 활동 수(졸업생 칸)
+}
+
+// community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다.
+export type RankHistoryList = {
+  items: { season: string; role: 'student' | 'alumni'; rank: number; total: number; score: number }[]
+}
+
 // community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
 export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
 export type ReferrerSearch = { items: Referrer[]; left: number }

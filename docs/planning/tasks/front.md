@@ -454,7 +454,7 @@ F8(아래 메뉴)과 F20 ②(달력 주소)가 머지되기 전에 시작해서 
   - ② 점 묻기와 `refreshDots`는 `features/shell/Frame.tsx`에 있다(shell 7·9절은 `nav.ts`). 점 상태를 화면 틀이 들고 있어서다. 점 모양은 base 7-9절 (제안)의 `Dot` 부품 대신 `shell.css`의 `.menu-badge`다. 채팅·종 점을 달 때 부품으로 모을지 정한다.
   - ② 담기·해제(F17)와 상세의 체크(F18)는 아직 저장하지 않아 다시 세기를 붙이지 못했다. 그 작업이 programs 부품에서 `onCountsChanged`를 받게 하고, 주소 표(`App.tsx`)가 `refreshDots`를 넘긴다(shell 1절: 다른 모듈은 shell을 불러 쓰지 않는다). F17·F18 완료 기준에 적었다(F22 ② 리뷰 중간). 담기·해제는 F17 ②, 상세의 체크는 F18에서 붙였다.
   - ② 30초마다는 가진 일정으로 다시 세기만 한다(자정이 지나면 오늘·내일이 바뀐다). 일정은 shell 4-6절 (제안)대로 앱을 열 때, 앱이 다시 보일 때, `onCountsChanged` 때만 받고 주소가 바뀔 때는 받지 않는다(F22 ② 리뷰 중간).
-  - ② 처음 데이터가 404라 `ScreenError`가 찾을 수 없는 화면을 그릴 때도 점을 묻는다(shell 4-6절은 묻지 않음). 화면 틀이 그 화면을 알아보지 못하는 F8 남은 것('<' 위쪽 줄)과 같은 까닭이라 그때 함께 고친다. 그 화면엔 아래 메뉴가 없어 점은 보이지 않고 요청만 한 번 더 나간다. 고칠 때 `Detail.test.tsx`의 '/me/plans' 걸러 내기를 지워 시험이 그 요청을 잡게 한다(F22 ② 리뷰).
+  - ② 처음 데이터가 404라 `ScreenError`가 찾을 수 없는 화면을 그릴 때도 점을 묻는다(shell 4-6절은 묻지 않음). 화면 틀이 그 화면을 알아보지 못하는 F8 남은 것('<' 위쪽 줄)과 같은 까닭이라 그때 함께 고친다. 그 화면엔 아래 메뉴가 없어 점은 보이지 않고 요청만 한 번 더 나간다. 고칠 때 `Detail.test.tsx`의 '/me/plans' 걸러 내기를 지워 시험이 그 요청을 잡게 한다(F22 ② 리뷰). F60부터 community 값(`/community/summary`)도 같이 묻어 함께 걸러 낸다(사용자 확인).
 
 ### [x] F23. 검색과 최근 검색어 (programs 3-2, 2-1) (① 끝남)
 
@@ -927,7 +927,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 
 notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 남은 것이다. 바닥(F7·F8)이 만든 화면 틀 위에 점, 마이페이지 칸, PC 채팅, 카카오톡 공유를 더한다.
 
-### [ ] F60. 채팅 점과 마이페이지 칸 (shell 3-1 '점', 3-9, 4-6, community 3-18)
+### [x] F60. 채팅 점과 마이페이지 칸 (shell 3-1 '점', 3-9, 4-6, community 3-18)
 
 - 완료 기준(시험):
   - 화면 틀이 `loadCommunitySummary()`를 shell 4-6절의 때(앱 안 화면이 처음 보일 때, 앱이 보이는 동안 30초마다, 앱이 다시 보일 때, 주소가 바뀔 때, `onCountsChanged()`)에 묻는다. 달력 점도 같은 때에 맞춘다(달력 일정은 4-6절대로 30초마다 다시 받지 않고 다시 센다). 실패하면 토스트 없이 가진 값을 둔다(DIFF-357).
@@ -936,6 +936,15 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - `SeniorEntry`(재학생 경험 나누기 입구, `waiting`)와 `RankHistory`(`/me`의 `loader`가 `loadRankHistory()`도 받는다, 빈 상태 안내).
 - 파일: `src/features/shell/Frame.tsx`, `src/features/community/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F46
+- 정한 것(2026-10-21 AI가 정함):
+  - 화면 틀이 받은 community 값과 일정은 `CountsContext`(`Frame.tsx`)로 마이페이지에 준다. 바로가기 세 칸은 shell `Shortcuts.tsx`이고, 관심 프로그램 수는 달력 점과 같은 일정의 `programs` 개수다.
+  - 주소가 바뀔 때(물음 칸만 바뀌는 채팅 탭도)는 community 값만 다시 묻고 일정은 받지 않는다(4-6절 '(제안)'). 다시 물으면 앞 요청의 값은 버린다.
+  - 받기 전 경험 나누기 입구의 '–'는 동그라미 없이 회색 글자다.
+  - 내 리뷰 칸이 가는 `/me/reviews`는 빈 자리(제목 '내 리뷰', 돌아갈 곳 마이페이지)이고 화면은 내 리뷰 작업이 바꾼다.
+  - `App.test.tsx`의 가짜 서버는 `/community/summary`를 부른 경로에 남기지 않고, `/me/rank-history`는 주지 않으면 빈 기록이다(사용자 확인).
+- 남은 것:
+  - 칸·입구 모양(시안 `pf-tile`·`sn-entry`를 옮김)은 화면으로 보지 못했다.
+  - 관심 프로그램 칸으로 `/?tab=saved`에 가면 홈이 `tab`을 떼며 주소를 한 번 더 바꿔 써서 community 값을 두 번 묻는다(첫 응답은 버린다). 4-6절 '주소가 바뀔 때'와 맞아 두었다(F60 재리뷰 낮음).
 
 ### [ ] F61. PC에서 채팅 목록과 대화방 나란히 (shell 3-6)
 
