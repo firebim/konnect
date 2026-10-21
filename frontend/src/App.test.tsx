@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useLoaderData, type NonIndexRouteObject, type RouteObject } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -606,6 +606,60 @@ test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', asy
   await home()
   answers['/me'] = NOT_LOGGED_IN
   await act(() => router.navigate('/me'))
+  expect(await start()).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
+})
+
+test('마이페이지에서 로그아웃하면 내 정보를 다시 받아 시작 버튼이 보이는 스플래시이고, 뒤로 와도 마이페이지가 아니다', async () => {
+  const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/auth/logout': { body: null } as Answer }
+  const calls = serve(answers)
+  const router = open('/me')
+  await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
+  const dialog = screen.getByRole('dialog', { name: '로그아웃할까요?' })
+  answers['/me'] = NOT_LOGGED_IN
+  await userEvent.click(within(dialog).getByRole('button', { name: '로그아웃' }))
+  expect(await start()).toBeTruthy()
+  expect(calls).toContain('/auth/logout')
+  expect(calls.filter((p) => p === '/me')).toHaveLength(2)
+  expect(router.state.historyAction).toBe('REPLACE')
+  await act(() => router.navigate(-1))
+  expect(await start()).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
+})
+
+test('마이페이지에서 탈퇴하면 그 기기의 최근 검색어를 지우고 스플래시에 탈퇴했어요다', async () => {
+  localStorage.setItem('konnect:recent:7', '{"auto":true,"items":["인턴"]}')
+  const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/me/withdraw': { body: null } as Answer }
+  const calls = serve(answers)
+  const router = open('/me')
+  await userEvent.click(await screen.findByRole('button', { name: '탈퇴하기' }))
+  const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  answers['/me'] = NOT_LOGGED_IN
+  await userEvent.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
+  expect(await start()).toBeTruthy()
+  expect(calls).toContain('/me/withdraw')
+  expect(screen.getByText('탈퇴했어요')).toBeTruthy()
+  expect(localStorage.getItem('konnect:recent:7')).toBeNull()
+  expect(router.state.historyAction).toBe('REPLACE')
+})
+
+test('탈퇴하는 동안 휴대폰 뒤로 창이 닫혀도, 끝나면 마이페이지에 남지 않고 시작 버튼이 보이는 스플래시다', async () => {
+  const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/me/withdraw': { body: null } as Answer }
+  serve(answers)
+  // 탈퇴 응답만 release()를 부를 때까지 늦춘다.
+  const inner = globalThis.fetch
+  let release!: () => void
+  const held = new Promise<void>((r) => (release = r))
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    input.includes('/me/withdraw') ? held.then(() => inner(input, init)) : inner(input, init),
+  )
+  const router = open('/me')
+  await userEvent.click(await screen.findByRole('button', { name: '탈퇴하기' }))
+  await userEvent.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  answers['/me'] = NOT_LOGGED_IN
+  release()
   expect(await start()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
 })

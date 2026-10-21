@@ -4,7 +4,8 @@ import '../styles/buttons.css'
 
 // 되돌릴 수 없는 일을 한 번 더 묻는 창(base 명세 7-5절). 성공·실패 토스트는 onConfirm 안에서 그 모듈이 띄운다.
 // 다른 화면으로 가야 하면 onConfirm 안에서 navigate하지 말고 그 주소를 돌려준다. 닫는 대신 goTo로 간다
-// (예: 대화방 나가기 뒤 채팅 목록). navigate하면 창의 기록이 남아 뒤로 오면 창이 다시 열린다.
+// (예: 대화방 나가기 뒤 채팅 목록). navigate하면 창의 기록이 남아 뒤로 오면 창이 다시 열린다. 처리하는 동안
+// 뒤로 창이 닫혔어도 그 주소로 간다.
 // 처리하는 동안 이 부품이 사라지면 창을 닫지 못해 기록이 남는다. 목록 줄마다 두지 말고 화면에 하나 두고, 대상은 show(args)로 넘긴다.
 export function ConfirmDialog({
   name,
@@ -33,11 +34,12 @@ export function ConfirmDialog({
     const at = closes.current
     try {
       const to = await onConfirm()
-      // 처리하는 동안 닫혔으면 바로 푼다(다시 연 창은 닫지 않는다).
-      if (closes.current !== at) setBusy(false)
+      // 갈 화면이 있으면 처리하는 동안 닫혔어도 간다(지금 기록을 바꿔 쓴다). 로그아웃·탈퇴 뒤 아래 화면에 남지 않게 한다.
+      if (to) goTo(to)
       // 열려 있으면 닫힐 때(onClose) 푼다. 가는 화면의 loader를 기다리는 동안 다시 누르면 두 번 처리된다.
-      else if (to) goTo(to)
-      else close()
+      else if (closes.current === at) close()
+      // 처리하는 동안 닫혔으면 바로 푼다(다시 연 창은 닫지 않는다). 갈 화면이 있으면 다시 연 창도 닫힐 때 푼다.
+      if (closes.current !== at && !to) setBusy(false)
     } catch (e) {
       // 실패하면 창을 그대로 둔다. 사용자에게 알리는 토스트는 onConfirm이 띄웠다.
       console.error(e)

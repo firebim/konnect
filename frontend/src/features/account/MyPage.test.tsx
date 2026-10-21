@@ -330,3 +330,55 @@ test('마감 알림 스위치는 다시 받은 내 정보의 값을 따른다', 
   await act(async () => {})
   expect(sw.getAttribute('aria-checked')).toBe('true')
 })
+
+// 로그아웃·탈퇴 확인 창(front.md F39, account 3-13절·3-14절). 성공 뒤 스플래시로 가는 것은 App.test.tsx가 본다.
+test('로그아웃은 확인 창을 거치고, 취소하면 보내지 않는다', async () => {
+  const { user, calls } = setup()
+  await user.click(screen.getByRole('button', { name: '로그아웃' }))
+  const dialog = screen.getByRole('dialog', { name: '로그아웃할까요?' })
+  expect(within(dialog).getByText('로그아웃하면 다시 로그인할 때까지 이 기기로 휴대폰 알림이 오지 않아요')).toBeTruthy()
+  await user.click(within(dialog).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.map((c) => c.key)).not.toContain('POST /auth/logout')
+})
+
+test('로그아웃하지 못하면 창을 그대로 두고 토스트다', async () => {
+  const { user, calls } = setup(student, GAIN, { 'POST /auth/logout': { status: 500 } })
+  await user.click(screen.getByRole('button', { name: '로그아웃' }))
+  const dialog = screen.getByRole('dialog', { name: '로그아웃할까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '로그아웃' }))
+  expect(await screen.findByText('로그아웃하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  // 누르기 전에 잡은 요소는 창이 닫혀도 남으므로 다시 찾는다.
+  const after = screen.getByRole('dialog', { name: '로그아웃할까요?' })
+  expect(within(after).getByRole('button', { name: '로그아웃' }).hasAttribute('disabled')).toBe(false)
+  expect(calls.filter((c) => c.key === 'POST /auth/logout').map((c) => c.body)).toEqual([{}])
+})
+
+test('탈퇴 확인 창은 제목·본문·11/6 전 안내와 빨간 탈퇴하기이고, 리뷰를 지우지 않는다고 보낸다. 실패하면 창을 그대로 둔다', async () => {
+  const { user, calls } = setup(student, GAIN, { 'POST /me/withdraw': { status: 500 } })
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  expect(
+    within(dialog).getByText(
+      "탈퇴하면 계정과 내 정보가 바로 지워져요. 내가 쓴 리뷰는 '탈퇴한 사용자'로 남고, 탈퇴한 뒤에는 어느 리뷰가 내 것인지 찾을 수 없어 지워 드릴 수 없어요",
+    ),
+  ).toBeTruthy()
+  expect(within(dialog).getByText('리뷰를 지우려면 탈퇴하기 전에 마이페이지 > 내 리뷰에서 직접 삭제해 주세요')).toBeTruthy()
+  const confirm = within(dialog).getByRole('button', { name: '탈퇴하기' })
+  expect(confirm.classList.contains('danger')).toBe(true)
+  await user.click(confirm)
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
+  expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ delete_reviews: false }])
+})
+
+test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않는다', async () => {
+  localStorage.setItem('konnect:recent:7', '{"auto":true,"items":["인턴"]}')
+  // 응답이 오지 않는다.
+  const { user, calls } = setup(student, GAIN, {}, new Promise(() => {}))
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  await waitFor(() => expect(calls.map((c) => c.key)).toContain('POST /me/withdraw'))
+  expect(localStorage.getItem('konnect:recent:7')).toBeNull()
+})
