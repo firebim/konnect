@@ -21,9 +21,8 @@ q = ops_queue.c
 
 
 @pytest.fixture(autouse=True)
-def opened(fake_keys, monkeypatch, conn, fake_clock):  # noqa: F811  fake_keys 뒤에 연 시각을 바꾼다
+def opened(fake_keys, monkeypatch, conn):  # noqa: F811  fake_keys 뒤에 연 시각을 바꾼다
     monkeypatch.setenv("SIGNUP_OPEN_AT", "2026-10-26T00:00:00+09:00")
-    fake_clock.now = OPEN - timedelta(hours=1)  # 10/25 밤. 시험 계정 지우기는 가입을 열기 전에만 돈다
     conn.execute(ops_queue.delete())
 
 
@@ -51,6 +50,7 @@ def add_code(conn, now):
 @pytest.mark.parametrize("send", [lambda c: c.get("/api/me"), lambda c: c.post("/api/auth/logout", json={})],
                          ids=["me", "auth"])
 def test_purge_test_accounts(conn, client, fake_clock, alerts, forgot, send):  # noqa: F811
+    # 가짜 시계는 10/26 9시다. 0시를 넘겨 처리돼도 10/26 전에 만든 시험 계정만 지운다(S30 보안 재리뷰)
     test = with_rows(conn, email="s30opstest01@gmail.com", created_at=OPEN - timedelta(seconds=1))
     real = with_rows(conn, email="s30opstest02@gmail.com", created_at=OPEN)
     add_code(conn, fake_clock.now)
@@ -63,14 +63,15 @@ def test_purge_test_accounts(conn, client, fake_clock, alerts, forgot, send):  #
     assert rows(conn) == [] and alerts == []
 
 
-def test_purge_refuses_after_open(conn, client, fake_clock, alerts):
-    # 연 뒤에 SIGNUP_OPEN_AT이 늦은 값으로 바뀐 채 돌면 실제 계정이 지워지므로 지우지 않는다(S30 리뷰)
+@pytest.mark.parametrize("value", ["2026-11-01T00:00:00+09:00", "2000-01-01T00:00:00+09:00"], ids=["late", "example"])
+def test_purge_refuses_other_open_at(conn, client, fake_clock, alerts, monkeypatch, value):
+    # 늦은 값이면 실제 계정이 지워지고, 예시 값이면 아무것도 지우지 않고 줄만 사라지므로 지우지 않는다(S30 리뷰)
+    monkeypatch.setenv("SIGNUP_OPEN_AT", value)
     uid = with_rows(conn, email="s30opstest01@gmail.com", created_at=OPEN - timedelta(days=1))
-    fake_clock.now = OPEN
     add_code(conn, fake_clock.now)
     queue(conn)
     client.get("/api/me")
-    assert rows(conn) == [("purge-test-accounts", "SignupAlreadyOpen")] and len(alerts) == 1
+    assert rows(conn) == [("purge-test-accounts", "OpenAtChanged")] and len(alerts) == 1
     assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 1}
     assert conn.scalar(select(func.count()).select_from(login_codes)) == 1
 

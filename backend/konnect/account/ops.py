@@ -5,6 +5,7 @@ error 칸과 팀 알림에는 예외 글을 넣지 않고 오류 종류·SQLSTAT
 """
 
 import logging
+from datetime import datetime
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
@@ -24,22 +25,25 @@ ALERT_BODY = ("ops_queue {}번 줄({})을 처리하지 못했어요. 원인을 �
               "다시 처리해요(account 명세 5-1절). 실패 종류: {}")
 
 
-class SignupAlreadyOpen(Exception):
-    """가입을 연 뒤의 시험 계정 지우기. error 칸에 이 이름이 적힌다."""
+OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 가입을 여는 날을 바꾸면 이 값도 바꾼다
+
+
+class OpenAtChanged(Exception):
+    """SIGNUP_OPEN_AT이 OPEN_AT과 다르다. error 칸에 이 이름이 적힌다."""
 
 
 def purge_test_accounts(conn, email, args):
-    """10/25 시험 계정 지우기(2-2절). SIGNUP_OPEN_AT 전에 만든 계정을 모두 지우고 인증 기록을 비운다.
+    """10/25 시험 계정 지우기(2-2절). 가입을 연 시각(10/26 0시) 전에 만든 계정을 모두 지우고 인증 기록을 비운다.
 
-    가입을 열기 전에는 시험 명단만 가입할 수 있어(S11) 그 전에 만든 계정이 시험 계정이다. 가입을 연 뒤에는 지우지 않는다.
-    SIGNUP_OPEN_AT이 늦은 값으로 바뀐 채 돌면 실제 계정이 지워지고, 예시 값(2000년)이면 아무것도 지우지 않고 줄만 사라진다(S30 리뷰).
+    가입을 열기 전에는 시험 명단만 가입할 수 있어(S11) 그 전에 만든 계정이 시험 계정이다. SIGNUP_OPEN_AT이 2-2절 값과 다르면
+    지우지 않는다. 늦은 값이면 실제 계정이 지워지고, 예시 값(2000년)이면 아무것도 지우지 않고 줄만 사라진다(S30 리뷰).
+    지금 시각으로는 막지 않는다. 막으면 0시를 넘겨 처리된 줄을 다시 돌리려고 SIGNUP_OPEN_AT을 미루게 된다(S30 보안 재리뷰).
     인증 기록을 먼저 지워 인증 확인(login_codes → users)과 같은 순서로 잠근다. 거꾸로면 서로 기다리다 교착한다(S30 보안 리뷰).
     """
-    open_at = signup_open_at()
-    if clock.now() >= open_at:
-        raise SignupAlreadyOpen
+    if signup_open_at() != OPEN_AT:
+        raise OpenAtChanged
     conn.execute(delete(login_codes))
-    for user_id in conn.scalars(select(users.c.id).where(users.c.created_at < open_at)).all():
+    for user_id in conn.scalars(select(users.c.id).where(users.c.created_at < OPEN_AT)).all():
         delete_user(conn, user_id, reason="시험 계정 지우기", delete_reviews=True)
 
 
