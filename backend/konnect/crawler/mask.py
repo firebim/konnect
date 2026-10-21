@@ -225,7 +225,7 @@ def write_processed(data_dir, posts, test_data=False):
         masked, too_many = _mask_post(post, names | ai, ai)
         many += too_many
         path = data_dir / f"{'test-' if test_data else ''}processed" / post["key"] / f"{post['folder']}.json"
-        if "mirror_of" not in post:  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
+        if not ("mirror_of" in post or "excluded" in post):  # AI 추출이 쓴 칸은 이어 쓰고, facts는 늘었을 수 있는 이름 목록으로 다시 가린다.
             masked |= carry(path, names | ai | clean_names(post.get("ocr_names") or ()), ai)
         text = json.dumps(masked, ensure_ascii=False, indent=2, default=str)  # 게시일은 YYYY-MM-DD
         _swap_in(path, text)
@@ -255,7 +255,7 @@ def _ai_file(data_dir, post):
 
 
 def mask_post(post, names, words=()):
-    """읽은 글 하나를 가린 새 dict. 미러 글은 글이 없어 그대로 돌려준다.
+    """읽은 글 하나를 가린 새 dict. 미러 글과 뺀 글 표시(excluded)는 글이 없어 그대로 돌려준다.
 
     칸마다 줄 규칙으로 찾은 이름은 그 자리에서 가린다. 강한 근거로 찾은 이름은 이름 목록에 더해 정규식을 한 번 만들고,
     모든 칸과 주소 검사에 같이 쓴다. 주소에 개인정보가 있으면 첨부·이미지·링크 모두 자리를 남기고 주소만 None으로 둔다.
@@ -267,7 +267,7 @@ def mask_post(post, names, words=()):
 
 def _mask_post(post, names, words=()):
     """(가린 글, 강한 근거 이름이 너무 많아 찾은 자리만 가렸는지)."""
-    if "mirror_of" in post:
+    if "mirror_of" in post or "excluded" in post:
         return post, False
     keys = ("title", "dept", "label", "body")
     found = {k: _contact_names(post[k], k == "body") for k in keys}
