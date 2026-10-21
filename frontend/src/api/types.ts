@@ -142,3 +142,7 @@ export type Person = {
   photo_url: string | null
 }
 export type PersonField = Person | { anon: true } | null
+
+// community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
+export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
+export type ReferrerSearch = { items: Referrer[]; left: number }
