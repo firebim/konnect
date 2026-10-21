@@ -538,10 +538,11 @@ def test_pick(conn, client, login, make, fake_clock):
     child = make(title="s29찾기 대표 아님", posted_at=date(2026, 9, 5))
     conn.execute(notices.update().where(notices.c.id == child).values(rep_id=closed))
     no_date = make(title="s29찾기 게시일 모름")
+    latest = make(title="s29 가장 늦은 공지", posted_at=date(2099, 1, 1))  # 적재한 공지보다 늦게 둔다
     assert pick(client, q="  S29찾기 ") == [in_dept, closed, no_date]  # 게시일이 늦은 순, 모르면 맨 뒤
     response = client.get("/api/programs/pick", params={"q": "s29찾기 지난"})
     assert response.json() == {"items": [{"id": closed, "title": "s29찾기 지난 것", "category": "sch", "dept": "부서", "posted_at": "2026-09-01"}]}
-    assert set(pick(client)) >= {in_dept, closed, no_date}  # 검색어가 비면 모두
+    assert pick(client)[0] == pick(client, q="   ")[0] == latest  # 검색어가 비면 모두
 
 
 def test_pick_literal(conn, client, login, make):

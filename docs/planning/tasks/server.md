@@ -738,6 +738,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - 파일: `konnect/programs/query.py`, `tests/test_programs_query.py`
 - 먼저 끝나야 할 것: ① S23, ② S25, S26
 - ①은 community(S41)가, ②는 notify(S57 ②)가 기다린다.
+- S29에서 넘김(보안 리뷰): `visible_ids`는 `query._shown`(S29가 `read`에서 뺀 보이는 공지 조건)을 쓰고, 신분은 pick처럼 졸업생이면 유학생이 아닌 것으로 본다. 그래야 pick 목록과 기준이 어긋나지 않는다. pick에서 거르는 것은 보여 주기일 뿐이므로 community의 `PUT /api/me/activities`는 받은 식별자를 `visible_ids`로 다시 걸러 404를 낸다(화면을 거치지 않고 아무 식별자나 보낼 수 있다).
 
 ### [ ] S39. community 테이블 (community 7절)
 
