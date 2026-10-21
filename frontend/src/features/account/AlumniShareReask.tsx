@@ -38,6 +38,8 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
 
   // 토스트는 saveConsent가 띄웠다. 창을 그대로 둔다.
   const answer = (agreed: boolean) => save(agreed).catch(console.error)
+  // 다시 묻기가 꺼졌으면 저절로 닫히기 전(브라우저의 뒤로 가기는 늦게 끝난다)에도 답하지 못하게 잠근다.
+  const noAnswer = busy || !me.alumni_share_reask
 
   return (
     <>
@@ -50,14 +52,14 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
           if (!sent.current && me.alumni_share_reask) save(false).catch(console.error)
         }}
       >
-        <button type="button" className="text-btn" disabled={busy} onClick={() => terms.show({ kind: 'alumni_share', agree: true })}>
+        <button type="button" className="text-btn" disabled={noAnswer} onClick={() => terms.show({ kind: 'alumni_share', agree: true })}>
           동의 본문 보기
         </button>
         <div className="confirm-actions">
-          <button className="cta weak" disabled={busy} onClick={() => answer(false)}>
+          <button className="cta weak" disabled={noAnswer} onClick={() => answer(false)}>
             동의 안 함
           </button>
-          <button className="cta" disabled={busy} onClick={() => answer(true)}>
+          <button className="cta" disabled={noAnswer} onClick={() => answer(true)}>
             동의
           </button>
         </div>

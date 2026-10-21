@@ -143,12 +143,16 @@ test('alumni_share_reask가 거짓이면 열려도 보내지 않고 바로 닫�
   expect(onClose).not.toHaveBeenCalled()
 })
 
-test('alumni_share_reask가 거짓이면 기록에서 열린 본문 창에 동의가 없고, 닫아도 보내지 않는다', async () => {
+// 실제 브라우저에서는 뒤로 가기가 늦게 끝나 저절로 닫히기 전에 버튼을 누를 틈이 있다. 본문 창 아래에서는 닫히지 않아 잠긴 것을 볼 수 있다.
+test('alumni_share_reask가 거짓이면 기록에서 열린 본문 창에 동의가 없고 아래 창의 버튼도 잠기며, 닫아도 보내지 않는다', async () => {
   const { user, calls, router } = setup(200, undefined, { ...me, alumni_share_reask: false })
   const sheets = [{ name: 'reask' }, { name: 'reaskTerms', args: { kind: 'alumni_share', agree: true } }]
   await act(() => router.navigate('/', { state: { sheets, load: LOAD } }))
   const body = screen.getByRole('dialog', { name: BODY })
   expect(within(body).queryByRole('button', { name: '동의' })).toBeNull()
+  const below = screen.getByRole('dialog', { name: QUESTION, hidden: true })
+  for (const name of ['동의 본문 보기', '동의 안 함', '동의'])
+    expect((within(below).getByRole('button', { name, hidden: true }) as HTMLButtonElement).disabled).toBe(true)
   await user.click(within(body).getByRole('button', { name: '닫기' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls).toEqual([])
