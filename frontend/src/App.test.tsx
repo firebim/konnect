@@ -633,12 +633,27 @@ test('로그인 단계에서 창을 열어도 뒤는 로그인 단계다', async
   expect(await loginStep()).toBeTruthy()
 })
 
-test('새로고침 전에 적은 로그인 단계는 버리고 시작 버튼이며 되살리지 않는다', async () => {
-  const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
-  const router = createMemoryRouter(routes, { initialEntries: [{ pathname: '/login', state: { step: 'restore', load: '앞' } }] })
+test('새로고침 전에 적은 로그인 단계는 버리고 시작 버튼이다', async () => {
+  serve({ '/me': NOT_LOGGED_IN })
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname: '/login', state: { step: 'login', load: '앞' } }] })
   render(<App router={router} />)
   expect(await start()).toBeTruthy()
-  expect(calls).not.toContain('/signup')
+})
+
+test('약관 동의에서 새로고침한 뒤 뒤로 와도 인증된 로그인 단계를 되살린다(시안과-다른-것 27번)', async () => {
+  const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname: '/login', state: { step: 'restore', load: '앞' } }, '/join'], initialIndex: 1 })
+  render(<App router={router} />)
+  await heading('약관 동의')
+  await act(() => router.navigate(-1))
+  expect(await screen.findByText(OK)).toBeTruthy()
+  // 창을 열고 닫아도 그 로그인 단계이고 다시 받지 않는다.
+  const before = calls.filter((c) => c === '/signup').length
+  await userEvent.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
+  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기', hidden: true })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }))
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(calls.filter((c) => c === '/signup')).toHaveLength(before)
 })
 
 test('신분을 고르기 전에 /join에서 오면 인증된 상태를 되살려 신분만 고르면 된다', async () => {

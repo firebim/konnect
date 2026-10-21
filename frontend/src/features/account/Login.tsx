@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ApiError, api } from '../../api/client.ts'
 import { toastApiError } from '../../api/errors.ts'
 import type { Signup } from '../../api/types.ts'
+import { LoadError } from '../../components/Loading.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { formatDate } from '../../lib/date.ts'
@@ -100,6 +101,13 @@ export function Login({
   const sendRef = useRef<HTMLButtonElement>(null)
   const sending = useRef(false)
   const busy = useRef(false) // 확인·다음을 기다리는 중
+  // 다시 받거나 인증을 풀면 올린다. 그 전에 보낸 확인·다음의 응답은 늦게 와도 버린다. 다른 주소로 가입되지 않게 한다(DIFF-215).
+  const round = useRef(0)
+  const rolesRef = useRef<HTMLDivElement>(null)
+  // 열릴 때의 값만 본다. '다음'은 /join으로 가기 전에 이 기록을 restore로 바꿔 쓰는데, 그때 다시 받지 않는다.
+  const [restoring] = useState(restore)
+  const [tries, setTries] = useState(0) // 되살리기의 '다시 시도'
+  const [failed, setFailed] = useState(false) // 되살릴 값을 받지 못함(서버에 닿지 못함·500대)
 
   // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
   // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다. 같은 메일함인지는 서버처럼 정리한 주소로 본다(4-1절).
@@ -118,8 +126,9 @@ export function Login({
   }, [lock])
 
   // 약관 동의에서 뒤로 오면 아이디, 인증됨, 고른 신분을 되살린다. 30분이 지났으면 처음 상태와 토스트다(DIFF-216~218).
+  // 받지 못하면 그 자리에 안내와 '다시 시도'이고 공통 토스트는 띄우지 않는다(shell 4-5절).
   useEffect(() => {
-    if (!restore) return
+    if (!restoring) return
     api<Signup>('GET', '/signup').then(
       (s) => {
         if (!idRef.current) return
@@ -132,13 +141,14 @@ export function Login({
       (e: unknown) => {
         if (!idRef.current) return
         if (e instanceof ApiError && e.code === 'no_signup') toast(EXPIRED)
-        else toastApiError(e)
+        else setFailed(true)
       },
     )
-  }, [restore])
+  }, [restoring, tries])
 
   // 보낸 아이디와 인증 결과, 고른 신분을 지운다. 다시 받아 인증해야 한다.
   function unsend() {
+    round.current++
     setSentTo('')
     setCode('')
     setResult(null)
@@ -170,6 +180,7 @@ export function Login({
     if (!idRef.current) return
     // 다시 받으면 이전 인증 결과를 지운다(PLAN-507). 열린 칸에 초점을 옮기려고 바로 그린다.
     // 기다리는 동안 아이디를 고쳤으면 칸은 닫힌 채다(위의 sent).
+    round.current++
     flushSync(() => {
       setSentTo(checked.id)
       setCode('')
@@ -184,11 +195,12 @@ export function Login({
   async function verify(value: string) {
     if (busy.current || locked || result === OK) return
     busy.current = true
+    const at = round.current
     let res: { result: 'member' | 'new' }
     try {
       res = await api('POST', '/auth/verify', { body: { email_id: sentTo, code: value } })
     } catch (e) {
-      if (!idRef.current) return
+      if (!idRef.current || at !== round.current) return
       if (e instanceof ApiError && e.code === 'locked') {
         // 칸이 흐려지며(disabled) 초점을 잃으므로 흐린 다시 받기로 옮긴다.
         flushSync(() => {
@@ -209,18 +221,24 @@ export function Login({
       busy.current = false
     }
     if (!idRef.current) return
+    // 이미 가입한 이메일이면 서버가 이미 로그인시켰으므로 다시 받은 뒤 늦게 왔어도 간다.
     if (res.result === 'member') onLoggedIn?.()
-    else setResult(OK)
+    else if (at === round.current) {
+      // 열린 고르기가 보이게 스크롤한다(시안 konnect_ui.html:2501). jsdom에는 scrollIntoView가 없다.
+      flushSync(() => setResult(OK))
+      rolesRef.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    }
   }
 
   // '다음'(3-2절, 6-4절). 고른 신분을 가입 중 상태에 적는다.
   async function next() {
     if (busy.current) return
     busy.current = true
+    const at = round.current
     try {
       await api('PUT', '/signup', { body: { role } })
     } catch (e) {
-      if (!idRef.current) return
+      if (!idRef.current || at !== round.current) return
       if (e instanceof ApiError && e.code === 'no_signup') {
         setId('')
         unsend()
@@ -233,22 +251,40 @@ export function Login({
     } finally {
       busy.current = false
     }
-    if (idRef.current) onNext?.()
+    if (idRef.current && at === round.current) onNext?.()
   }
 
   // 인증번호 칸 아래 글: 잠금, 인증 결과, 보냈다는 안내 순서다.
   const codeMsg = locked ? LOCKED : (result ?? `${sentTo}@gmail.com(으)로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요`)
   const codeMsgClass = locked ? 'code-msg no' : result === OK ? 'code-msg ok' : result ? 'code-msg no' : 'label'
 
+  const top = (
+    <div className="bar-top">
+      <button type="button" className="icon-btn back" aria-label="이전" onClick={onBack}>
+        {BACK}
+      </button>
+    </div>
+  )
+  if (failed)
+    return (
+      <main className="login">
+        {top}
+        <LoadError
+          onRetry={() => {
+            setFailed(false)
+            setTries((n) => n + 1)
+            // 누른 버튼이 사라지므로 초점을 화면 자리로 옮긴다(ScreenError와 같다).
+            document.getElementById('screen')?.focus()
+          }}
+        />
+      </main>
+    )
+
   // 안내는 화면 읽기 프로그램이 읽도록 늘 그려 둔 알림 칸에 쓰고 칸과 잇는다(fields/common.tsx의 useCheck와 같다).
   // 잠기면 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled로 흐린다.
   return (
     <main className="login">
-      <div className="bar-top">
-        <button type="button" className="icon-btn back" aria-label="이전" onClick={onBack}>
-          {BACK}
-        </button>
-      </div>
+      {top}
       <div className="ob-body">
         <div>
           <h1 className="title">{'구글 이메일로\n시작해요'}</h1>
@@ -330,7 +366,7 @@ export function Login({
           </form>
         )}
         {verified && (
-          <div className="role-checks" role="radiogroup" aria-label="재학생·졸업생">
+          <div ref={rolesRef} className="role-checks" role="radiogroup" aria-label="재학생·졸업생">
             {ROLES.map(([value, name, hint]) => (
               <label key={value} className="role-check">
                 <input type="radio" name="role" checked={role === value} onChange={() => setRole(value)} />

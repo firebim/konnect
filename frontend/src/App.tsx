@@ -102,11 +102,18 @@ const blank = (name: string) => (
 
 // /login의 두 단계(account 3-1절·3-2절). 스플래시의 시작 버튼을 누르면 주소를 바꾸지 않고 로그인 단계이고,
 // 로그인의 뒤로는 시작 버튼이 보이는 스플래시다. 단계는 그 /login 기록의 상태에 적어 약관 동의에서 휴대폰 뒤로·앞으로
-// 와도 그 단계다(front.md F25 리뷰). 새로고침 전에 적은 단계는 버리고 시작 버튼이다(DIFF-223).
+// 와도 그 단계다(front.md F25 리뷰). 새로고침 전에 적은 단계는 버리고 시작 버튼이다(DIFF-223). 다만 되살리기는 남겨
+// 약관 동의에서 새로고침한 뒤 뒤로 와도 인증된 상태다(시안과-다른-것 27번). Login이 GET /api/signup으로 다시 확인한다.
 function LoginSteps() {
   const location = useLocation()
   const navigate = useNavigate()
-  const saved = pageState(location.state).step as LoginStep | undefined
+  const saved =
+    (location.state as { step?: unknown } | null)?.step === 'restore' ? 'restore' : (pageState(location.state).step as LoginStep | undefined)
+  // 새로고침 전에 적은 되살리기는 이 앱에서 다시 적어 둔다. 창은 새로고침 전의 기록 상태를 버리고 쓰기 때문이다(pageState).
+  useEffect(() => {
+    if (saved === 'restore' && pageState(location.state).step !== 'restore')
+      void navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
+  }, [location, saved, navigate])
   // joinLoader가 보낸 단계는 이 기록에 적힐 때까지 fromJoin에서 읽는다.
   const step = fromJoin.step ?? saved ?? 'splash'
   // 로그인 단계에 있다가 joinLoader가 보내 왔으면(가입 중 상태가 지남) 로그인을 처음 상태로 다시 그린다.
@@ -149,7 +156,8 @@ function LoginSteps() {
       onBack={() => go('splash')}
       onLoggedIn={() => navigate('/', { replace: true })}
       onNext={async () => {
-        await navigate(location, { replace: true, state: { step: 'restore', load: LOAD } })
+        // 약관 동의가 뜨기 전에 이 화면이 맨 위로 튀지 않게 한다.
+        await navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
         await navigate('/join')
       }}
     />

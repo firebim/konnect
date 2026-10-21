@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { toast, Toaster } from '../../components/Toast.tsx'
 import { checkEmailId, Login } from './Login.tsx'
 
@@ -505,6 +506,97 @@ test('되살리기가 아니면 GET /api/signup을 부르지 않는다', async (
   setupVerify()
   await act(() => new Promise((r) => setTimeout(r, 50)))
   expect(fetch).not.toHaveBeenCalled()
+})
+
+test('열린 뒤 되살리기로 바뀌어도 GET /api/signup을 부르지 않는다(다음을 누르고 약관 동의를 받는 동안)', async () => {
+  const fetch = serve()
+  let setRestore = (_: boolean) => {}
+  function Steps() {
+    const [restore, set] = useState(false)
+    setRestore = set
+    return <Login onBack={vi.fn()} restore={restore} />
+  }
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Steps /> }])} />)
+  await screen.findByLabelText('구글 이메일')
+  act(() => setRestore(true))
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('되살리기가 서버 오류면 토스트 없이 그 자리에 안내와 다시 시도이고, 다시 시도하면 다시 받는다(shell 4-5절)', async () => {
+  const fetch = serve({ status: 500, body: {} }, { body: SIGNUP })
+  setupVerify(true)
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+  expect(screen.queryByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeNull()
+  // 누른 '다시 시도'가 사라지므로 초점은 화면 자리다(ScreenError와 같다).
+  const place = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'screen', tabIndex: -1 }))
+  onTestFinished(() => place.remove())
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(document.activeElement).toBe(place)
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(fetch.mock.calls[1][0]).toBe('/api/signup')
+})
+
+test('맞으면 고르기가 보이게 스크롤한다(시안 konnect_ui.html:2501)', async () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  onTestFinished(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
+  serve({ body: SENT }, NEW)
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await screen.findByText(OK)
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' })
+  expect(scroll.mock.contexts[0]).toBe(screen.getByRole('radiogroup', { name: '재학생·졸업생' }))
+})
+
+test('확인하는 동안 다른 아이디로 다시 받으면 늦게 온 앞 아이디의 인증 결과를 버린다(DIFF-215)', async () => {
+  let release = () => {}
+  serve({ body: SENT }, () => new Promise<Answer>((r) => (release = () => r(NEW))), { body: { ...SENT, sent_to: 'konnect.sample02@gmail.com' } })
+  setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.type(idBox(), '{Backspace}2')
+  await userEvent.click(sendBtn())
+  await screen.findByLabelText('인증번호')
+  await act(async () => {
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(screen.queryByText(OK)).toBeNull()
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+})
+
+test('확인하는 동안 다시 받아도 늦게 온 응답이 이미 가입한 이메일이면 onLoggedIn이다(서버가 이미 로그인시켰다)', async () => {
+  let release = () => {}
+  const member: Answer = { body: { result: 'member', role: 'student', onboarded: true } }
+  serve({ body: SENT }, () => new Promise<Answer>((r) => (release = () => r(member))), { body: { ...SENT, sent_to: 'konnect.sample02@gmail.com' } })
+  const { onLoggedIn } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.type(idBox(), '{Backspace}2')
+  await userEvent.click(sendBtn())
+  await screen.findByLabelText('인증번호')
+  await act(async () => release())
+  await waitFor(() => expect(onLoggedIn).toHaveBeenCalledOnce())
+})
+
+test('다음을 기다리는 동안 아이디를 고치면 응답이 와도 약관 동의로 가지 않는다(DIFF-215)', async () => {
+  let release = () => {}
+  serve({ body: SENT }, NEW, () => new Promise<Answer>((r) => (release = () => r({ body: SIGNUP }))))
+  const { onNext } = setupVerify()
+  await sendCode()
+  await userEvent.type(codeBox(), '482913')
+  await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
+  await userEvent.click(nextBtn())
+  await userEvent.type(idBox(), 'x')
+  await act(async () => {
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(onNext).not.toHaveBeenCalled()
 })
 
 test('개인정보 처리방침은 본문 창을 닫기로 열고, 뒤로는 연 쪽의 일을 한다', async () => {
