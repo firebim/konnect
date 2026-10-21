@@ -1,9 +1,9 @@
-"""account 테이블(account 명세 7절) 가운데 로그인·가입·내 정보에 쓰는 일곱(server.md S5)과 경고·해지 알림·이의 셋(S31).
+"""account 테이블(account 명세 7절). 로그인·가입·내 정보에 쓰는 일곱(server.md S5), 경고·해지 알림·이의 셋(S31),
+동문 정보·파기 요청 넷(S33).
 
-동문 정보·파기 요청(S33)은 그 작업이 이 파일에 더한다.
 시각은 DB now()가 아니라 clock.now()로 넣는다(가짜 시계, S1). ops_queue와 경고·해지 알림은 사람이 SQL 편집기로 넣으므로
 기본값을 둔다(5-1절).
-연쇄 삭제를 걸지 않는다. delete_user(4-8절)가 동의·세션·경고·해지 알림을 먼저 지우고 users 줄을 지운다.
+연쇄 삭제를 걸지 않는다. delete_user(4-8절)가 동의·세션·경고·해지 알림·제공 기록을 먼저 지우고 users 줄을 지운다.
 해시와 키(token_hash, email_key, code_hash, email_hash)는 16진 글자다. 원래 주소나 번호가 잘못 들어가지 않게 token_hash 밖의 셋은
 CHECK로 막는다(token_hash는 원래 토큰과 모양이 같을 수 있다).
 jsonb 칸은 none_as_null로 None을 JSON 'null'이 아니라 빈 값으로 넣는다.
@@ -19,6 +19,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     Numeric,
     Table,
@@ -81,6 +82,8 @@ consents = Table(
     Column("department", Text),  # alumni_share 줄에 그때의 받는 학과
     Column("at", DateTime(timezone=True), nullable=False),
     CheckConstraint("kind IN ('opt_info', 'opt_career', 'alumni_share')", name="kind"),
+    # 줄을 부풀려도 그 사람·kind의 마지막 줄만 읽는다(profile._agreed, S16 재리뷰)
+    Index("ix_consents_user_id_kind_id", "user_id", "kind", "id"),
 )
 
 # 요청이 와도 고쳐 쓰지 않는다. 연장은 쿠키로만 한다(4-4절).
@@ -174,4 +177,52 @@ objection_holds = Table(
     Column("objection_at", DateTime(timezone=True), nullable=False),
     Column("withdrawn_at", DateTime(timezone=True), nullable=False),
     CheckConstraint(r"email ~ '^[a-z0-9]+@gmail\.com$'", name="email"),  # users.email과 같다(S6 보안 리뷰)
+)
+
+# 동문 정보 학과 제공(4-10절, 5-2절). 교수님 서버로 옮긴 뒤에만 준다(DIFF-203). 묶음 기록은 개인을 알아볼 수 없어 계속 둔다.
+alumni_provision_batches = Table(
+    "alumni_provision_batches",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("department", Text, nullable=False),
+    Column("sent_to", Text, nullable=False),  # 학교 누리집에 공개된 학과 공식 주소(DEC-245)
+    Column("provided_at", DateTime(timezone=True), nullable=False),
+    Column("count", Integer, nullable=False),
+    Column("fields", ARRAY(Text), nullable=False),  # 준 항목
+)
+
+# 사람별 제공 기록. 파기를 요청할 학과를 찾는 데 쓴다. 탈퇴하면 파기 요청 줄만 남기고 지운다(4-8절 2단계).
+alumni_provisions = Table(
+    "alumni_provisions",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("user_id", BigInteger, ForeignKey("users.id"), nullable=False),
+    Column("department", Text, nullable=False),
+    Column("sent_to", Text, nullable=False),
+    Column("provided_at", DateTime(timezone=True), nullable=False),
+    Column("batch_id", BigInteger, ForeignKey("alumni_provision_batches.id"), nullable=False),
+)
+
+# 파기 요청 목록(5-3절). 운영팀이 학과에 요청한 뒤 지운다(S34 destruction-done).
+destruction_requests = Table(
+    "destruction_requests",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    # 같은 사람·같은 학과의 줄을 겹치지 않게 하는 데만 쓰고 탈퇴하면 비운다(7절)
+    Column("user_id", BigInteger, ForeignKey("users.id")),
+    Column("department", Text, nullable=False),  # 정보를 준 학과(지금 학과가 아니다)
+    # users에서 옮긴다. 온보딩 전 사람은 비어 있다
+    Column("name", Text),
+    Column("student_no", Text),  # 입학년도 끝 두 자리
+    Column("added_at", DateTime(timezone=True), nullable=False),
+)
+
+# 동문 정보 파일(5-2절, S35). 한 번 쓰는 링크의 토큰은 해시만 둔다.
+alumni_files = Table(
+    "alumni_files",
+    metadata,
+    Column("token_hash", Text, primary_key=True),
+    Column("path", Text, nullable=False),
+    Column("department", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
 )

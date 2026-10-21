@@ -38,6 +38,11 @@ COLUMNS = {
     "termination_notices": "user_id int8, reason text, notified_at timestamptz, objection_at timestamptz?",
     "objection_holds": "id int8, email text, reason text, notified_at timestamptz, objection_at timestamptz, "
     "withdrawn_at timestamptz",
+    # 파기 요청의 이름·학번은 users에서 옮기므로 users처럼 빈 값일 수 있다. 사람 번호는 탈퇴하면 비운다(7절)
+    "alumni_provisions": "id int8, user_id int8, department text, sent_to text, provided_at timestamptz, batch_id int8",
+    "alumni_provision_batches": "id int8, department text, sent_to text, provided_at timestamptz, count int4, fields _text",
+    "destruction_requests": "id int8, user_id int8?, department text, name text?, student_no text?, added_at timestamptz",
+    "alumni_files": "token_hash text, path text, department text, created_at timestamptz",
 }
 
 AT = datetime(2026, 10, 26, 9, 0, tzinfo=KST)
@@ -94,6 +99,10 @@ def test_keys(conn):
         "account_warnings": ["id"],
         "termination_notices": ["user_id"],
         "objection_holds": ["id"],
+        "alumni_provisions": ["id"],
+        "alumni_provision_batches": ["id"],
+        "destruction_requests": ["id"],
+        "alumni_files": ["token_hash"],
     }
     fks = {
         (t, *fk["constrained_columns"], fk["referred_table"], *fk["referred_columns"])
@@ -105,8 +114,16 @@ def test_keys(conn):
         ("sessions", "user_id", "users", "id"),
         ("account_warnings", "user_id", "users", "id"),
         ("termination_notices", "user_id", "users", "id"),
+        ("alumni_provisions", "user_id", "users", "id"),
+        ("alumni_provisions", "batch_id", "alumni_provision_batches", "id"),
+        ("destruction_requests", "user_id", "users", "id"),
     }
     assert [u["column_names"] for u in insp.get_unique_constraints("users")] == [["email"]]
+
+
+def test_consents_index(conn):
+    # 지금 동의는 kind마다 마지막 줄이다. 줄을 부풀려도 그 사람·kind의 마지막 줄만 읽게 한다(S16 재리뷰)
+    assert [i["column_names"] for i in inspect(conn).get_indexes("consents")] == [["user_id", "kind", "id"]]
 
 
 def test_times_come_from_clock_not_db(conn):

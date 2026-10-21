@@ -1,16 +1,20 @@
 """계정 지우기(account 명세 4-8절, server.md S17). 탈퇴, 처음부터, 운영 명령(S30·S32)이 같이 쓴다."""
 
 import calendar
+import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 
+from konnect.account import mail
 from konnect.account.email import email_hash
 from konnect.core import clock
 from konnect.core.clock import KST
 from konnect.core.tables.account import (
     account_warnings,
+    alumni_provisions,
     consents,
+    destruction_requests,
     objection_holds,
     sessions,
     termination_notices,
@@ -18,6 +22,8 @@ from konnect.core.tables.account import (
     users,
 )
 from konnect.programs import query as programs
+
+log = logging.getLogger(__name__)
 
 # 각 모듈의 forget_user(account 8절). users 줄을 지우기 전에 차례로 부른다. 인자가 모듈마다 달라 같은 모양으로 감싼다.
 # community·notify는 자기 작업이 여기에 더한다.
@@ -28,6 +34,7 @@ FORGET = [
 TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
 PURGE = "시험 계정 지우기"  # 10/25 시험 계정 지우기(S30). 남김없이 지우므로 해지 판정을 건너뛴다
 OBJECTION_DAYS = 7  # 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지(약관 제10조 3항)
+DESTRUCTION_DAYS = 5  # 파기 요청 줄을 올린 날부터 5일 안에 학과에 요청한다(5-3절)
 
 
 class TerminateRefused(Exception):
@@ -35,19 +42,62 @@ class TerminateRefused(Exception):
 
 
 def delete_user(conn, user_id, reason, delete_reviews):
-    """한 거래 안에서 해지 판정, 다른 모듈의 기록, 동의, 세션, users 줄을 차례로 지운다(4-8절 1·3·4단계).
+    """한 거래 안에서 해지 판정, 파기 요청 목록, 다른 모듈의 기록, 동의, 세션, users 줄을 차례로 지운다(4-8절 1~4단계).
+    올린 파기 요청 줄을 돌려준다. 부른 쪽이 거래를 확정한 뒤 alert_destruction으로 알린다.
 
     첫 문장에서 users 줄을 잠근다. 잠그지 않으면 forget_user와 users 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이
     줄을 넣어 외래 키 오류로 되돌려진다(S22 리뷰). 연쇄 삭제가 없어 users 줄은 맨 끝에 지운다.
-    파기 요청 목록(2단계)은 S33, 프로필 사진 파일은 S36이 더한다.
+    프로필 사진 파일은 S36이 더한다.
     """
     email = conn.scalar(select(users.c.email).where(users.c.id == user_id).with_for_update())
     hold_id = None if reason == PURGE else _judge_termination(conn, user_id, email, reason)
+    requested = request_destruction(conn, user_id)
     for forget in FORGET:
         forget(conn, user_id, delete_reviews, hold_id)
+    # 그 사람의 제공 기록은 파기 요청 줄만 남는다(2단계). 그 줄의 사람 번호는 비운다(7절)
+    conn.execute(alumni_provisions.delete().where(alumni_provisions.c.user_id == user_id))
+    conn.execute(destruction_requests.update().where(destruction_requests.c.user_id == user_id).values(user_id=None))
     for table in (consents, sessions, account_warnings, termination_notices):
         conn.execute(table.delete().where(table.c.user_id == user_id))
     conn.execute(users.delete().where(users.c.id == user_id))
+    return requested
+
+
+def request_destruction(conn, user_id):
+    """그 사람의 동문 정보를 준 학과마다 파기 요청 목록에 한 줄을 올리고 올린 줄을 돌려준다(5-3절).
+    탈퇴·해지와 alumni_share 거두기(S16)가 users 줄을 잠근 뒤 부른다. 같은 사람·같은 학과로 처리 전 줄이 있으면 올리지 않는다.
+    """
+    p, d = alumni_provisions.c, destruction_requests.c
+    pending = exists().where(d.user_id == user_id, d.department == p.department)
+    departments = conn.scalars(select(p.department).where(p.user_id == user_id, ~pending).distinct()).all()
+    if not departments:
+        return []
+    person = conn.execute(select(users.c.name, users.c.adm_year).where(users.c.id == user_id)).one()
+    student_no = None if person.adm_year is None else f"{person.adm_year % 100:02d}"
+    rows = [
+        {"user_id": user_id, "department": dep, "name": person.name, "student_no": student_no, "added_at": clock.now()}
+        for dep in sorted(departments)
+    ]
+    conn.execute(destruction_requests.insert(), rows)
+    return rows
+
+
+def alert_destruction(rows):
+    """올린 파기 요청 줄을 팀 Gmail로 한 통 알린다(5-3절). 거래를 확정한 뒤에 부른다(되돌려진 줄을 알리지 않게).
+    보내지 못해도 줄은 남고 책임자가 매일 destruction-list로 목록을 본다(5-3절)."""
+    if not rows:
+        return
+    added = rows[0]["added_at"].astimezone(KST).date()
+    due = added + timedelta(days=DESTRUCTION_DAYS)
+    subject = f"[Konnect 파기] 동문 정보 파기 요청 {len(rows)}건(기한 {due.month}월 {due.day}일)"
+    body = "\n".join(
+        f"{r['department']} {r['name']} {r['student_no']}학번, 올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
+        for r in rows
+    )
+    try:
+        mail.send_team(subject, body)
+    except mail.MailError as e:
+        log.error("파기 요청 알림을 보내지 못했다: %s", e)  # 글에는 실패 종류만 있다
 
 
 def _judge_termination(conn, user_id, email, reason):

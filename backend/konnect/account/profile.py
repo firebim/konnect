@@ -239,11 +239,18 @@ def grade(semesters_done):
     return None if semesters_done is None else min(4, semesters_done // 2 + 1)
 
 
-def _agreed(conn, user_ids):
-    """{(사람 번호, kind): 지금 동의}. kind마다 마지막 줄(id 순)이고, 줄이 없으면 동의하지 않은 것이다(4-5절)."""
+def _agreed(conn, user_ids, kinds):
+    """{(사람 번호, kind): 지금 동의}. kind마다 마지막 줄(id 순)이고, 줄이 없으면 동의하지 않은 것이다(4-5절).
+    사람·kind마다 인덱스(user_id, kind, id)를 거꾸로 한 줄만 읽는다. DISTINCT ON은 PostgreSQL 17에서 그 사람의 줄을 전부 읽어
+    줄을 부풀린 사람이 실린 public_profile이 느려진다(S16 재리뷰, S33)."""
     c = consent_log.c
-    rows = conn.execute(select(c.user_id, c.kind, c.agreed).where(c.user_id.in_(user_ids)).order_by(c.id))
-    return {(uid, kind): agreed for uid, kind, agreed in rows}
+
+    def last(kind):
+        latest = select(c.agreed).where(c.user_id == users.c.id, c.kind == kind).order_by(c.id.desc()).limit(1)
+        return latest.scalar_subquery().label(kind)
+
+    rows = conn.execute(select(users.c.id, *map(last, kinds)).where(users.c.id.in_(user_ids)))
+    return {(r.id, kind): bool(r._mapping[kind]) for r in rows for kind in kinds}
 
 
 def record_consent(conn, user_id, kind, agreed, department):
@@ -260,8 +267,9 @@ def read_me(conn, user_id):
     if r is None:  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
     student = r.role == "student"
-    agreed = _agreed(conn, [user_id])
-    ok = {kind: agreed.get((user_id, kind), False) for kind in (("opt_info",) if student else ("opt_career", "alumni_share"))}
+    kinds = ("opt_info",) if student else ("opt_career", "alumni_share")
+    agreed = _agreed(conn, [user_id], kinds)
+    ok = {kind: agreed[(user_id, kind)] for kind in kinds}
     on = clock.since(clock.NOV6)
     me = {
         "id": r.id, "role": r.role, "name": r.name, "department": r.department,
@@ -300,7 +308,7 @@ def public_profile(conn, user_ids):
     c = users.c
     rows = conn.execute(select(c.id, c.name, c.role, c.department, c.adm_year, c.career).where(c.id.in_(user_ids)))
     on = clock.since(clock.NOV6)
-    agreed = _agreed(conn, user_ids) if on else {}
+    agreed = _agreed(conn, user_ids, ["opt_career"]) if on else {}
     return {
         r.id: {
             "id": r.id, "name": r.name, "role": r.role, "department": r.department, "adm_year": r.adm_year,
