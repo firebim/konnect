@@ -20,28 +20,23 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
     if (saved && open && !terms.open) close()
   })
 
+  // 본문 창의 '동의'로 저장하는 동안 뒤로 본문 창만 닫혀도 이 창이 잠겨 있다.
   async function save(agreed: boolean) {
+    setBusy(true)
     sent.current = true
     try {
       await saveConsent('alumni_share', agreed)
     } catch (e) {
       sent.current = false
+      setBusy(false)
       throw e
     }
     setSaved(true)
     onClose()
   }
 
-  async function answer(agreed: boolean) {
-    setBusy(true)
-    try {
-      await save(agreed)
-    } catch (e) {
-      // 토스트는 saveConsent가 띄웠다. 창을 그대로 둔다.
-      console.error(e)
-      setBusy(false)
-    }
-  }
+  // 토스트는 saveConsent가 띄웠다. 창을 그대로 둔다.
+  const answer = (agreed: boolean) => save(agreed).catch(console.error)
 
   return (
     <>

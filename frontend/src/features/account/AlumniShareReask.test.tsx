@@ -95,6 +95,23 @@ test('본문 창의 동의 → PUT {agreed: true} 한 번, 두 창을 닫고 onC
   expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
 })
 
+test('본문 창의 동의로 저장하는 동안 뒤로 본문 창을 닫아도 이 창이 잠겨 다시 보내지 않는다', async () => {
+  const wait = deferred()
+  const { open, user, calls, onClose, router } = setup(200, wait.promise)
+  const dialog = await open()
+  await user.click(within(dialog).getByRole('button', { name: '동의 본문 보기' }))
+  await user.click(within(screen.getByRole('dialog', { name: BODY })).getByRole('button', { name: '동의' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: BODY })).toBeNull())
+  for (const name of ['동의 본문 보기', '동의 안 함', '동의'])
+    expect((within(dialog).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
+
+  await act(async () => wait.resolve())
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+})
+
 test.each([
   ['동의', true, (user: UserEvent) => user.click(screen.getByRole('button', { name: '동의' }))],
   ['동의 안 함', false, (user: UserEvent) => user.click(screen.getByRole('button', { name: '동의 안 함' }))],

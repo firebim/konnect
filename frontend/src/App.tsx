@@ -97,11 +97,11 @@ function Root() {
   // 동문 정보 다시 묻기가 켜져 있으면 탭 화면이 처음 보일 때 창을 띄운다(account 8절). 앱을 연 동안 계정마다 한 번만
   // 띄우고(shell 4-2절), 닫은 뒤 다시 묻지 않는 것은 서버 값이 한다. 답을 저장하면 내 정보를 다시 받는다.
   const reask = useSheet('reask')
-  const reasked = useRef<number>(undefined)
+  const reasked = useRef(new Set<number>())
   const refresh = useRefreshScreen()
   useEffect(() => {
-    if (busy || !me?.alumni_share_reask || reasked.current === me.id || !isTabScreen(me.role, appPath(location))) return
-    reasked.current = me.id
+    if (busy || !me?.alumni_share_reask || reasked.current.has(me.id) || !isTabScreen(me.role, appPath(location))) return
+    reasked.current.add(me.id)
     reask.show()
   })
   return (
