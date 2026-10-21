@@ -755,7 +755,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 7절 표의 테이블을 만든다. `career_checks`는 경력 확인(11/6 뒤)을 만들 때 더한다(3-17절). `review_proofs`는 11/6부터 쓰지만 10/26부터는 DB에 직접 접속하지 않으므로 지금 만든다('개발자 확인' 줄).
 
 - 완료 기준(시험):
-  - 칸은 7절 표대로다. `program_id`는 `notices.id`, 사람 칸은 `users.id`를 가리킨다. 계정 쪽 연쇄 삭제는 걸지 않는다(탈퇴는 S53의 `forget_user`가 `users` 줄보다 먼저 지운다, S22와 같다). 리뷰·대화에 딸린 줄(`chat_messages.request_id`, `review_helpful`·`review_proofs`의 `review_id`)은 `ON DELETE CASCADE`, `reports`의 `review_id`·`request_id`는 `ON DELETE SET NULL`이다. 10/21 사용자 정함: 5절 운영 문장의 `DELETE FROM reviews`가 도움이 됐어요·인증 사진에 막히지 않게 리뷰에 딸린 둘도 함께 지운다. `reviews.hold_id`(`objection_holds.id`)와 `chat_requests`의 `*_read_id`(`chat_messages.id`)는 번호만 두고 가리키지 않는다(같은 날 정함).
+  - 칸은 7절 표대로다. `program_id`는 `notices.id`, 사람 칸은 `users.id`를 가리킨다. 계정 쪽 연쇄 삭제는 걸지 않는다(탈퇴는 S53의 `forget_user`가 `users` 줄보다 먼저 지운다, S22와 같다). 리뷰·대화에 딸린 줄(`chat_messages.request_id`, `review_helpful`·`review_proofs`의 `review_id`)은 `ON DELETE CASCADE`, `reports`의 `review_id`·`request_id`는 `ON DELETE SET NULL`이다. 10/21 사용자 정함: 5절 운영 문장의 `DELETE FROM reviews`가 도움이 됐어요·인증 사진에 막히지 않게 리뷰에 딸린 둘도 함께 지운다. `reviews.hold_id`(`objection_holds.id`)와 `chat_requests`의 `*_read_id`(`chat_messages.id`)는 번호만 두고 가리키지 않는다(같은 날 정함, 결정 기록 `2026-10-21-community-delete-cascade.md`).
   - 값 검사: `reviews.score` 1~5, `chat_requests.status`·`from_state`·`to_state`, `chat_messages.side`, `reports.kind`는 7절의 값만 받는다.
   - 색인은 자주 읽는 쪽(리뷰의 `program_id`·`user_id`, 대화 요청의 `from_user`·`to_user`, 글의 `request_id`)만 둔다. 더 필요한지는 10/24 QA에서 잰다.
   - 시험(`test_tables_community.py`): 대화 요청을 지우면 그 글이 함께 지워지고, 신고 줄은 남되 번호 칸이 빈다. 개발 DB에서 `alembic upgrade head`·`check`·`downgrade`가 된다.
