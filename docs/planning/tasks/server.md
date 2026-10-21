@@ -156,7 +156,7 @@ notify 줄:    S55 → S56 → S57 ①(S46 ② 뒤) → S57 ②(S38 ② 뒤)
 - 남은 것: 10/22 Supabase 적용(S3 뒤, 개발 담당, README '자주 쓰는 명령'의 Supabase 절차). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/notice-tables`에서 했다.
 - S4 리뷰에서 넘어온 것(P9): 새 공지는 `nextval`로 번호를 먼저 받아 `id`와 `rep_id`에 같이 넣는다(`tests/test_tables_notices.py`의 `add_notice`). 대표 공지의 `title`·`url`·`info_location`이 빈 값이 아닌 것(collect 8-1절)은 DB가 막지 않으므로 P9 시험에서 본다. `rep_id` 색인은 없다. 느리면 S23에서 더한다.
 
-### [ ] S37. 오류 응답 줄이기와 본문 크기 상한 (base 6-1절, account 6-1절)
+### [x] S37. 오류 응답 줄이기와 본문 크기 상한 (base 6-1절, account 6-1절)
 
 S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마다 보낸 본문 전체를 `input`으로 되돌려 줘서, 로그인 없는 `POST /api/auth/verify`도 100KB 본문에 300KB로 답한다(10/21 TestClient로 잼, `/api/auth/code`는 200KB). 10/26 0시에 가입을 열기 전에 막는다.
 
@@ -169,6 +169,7 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
 - 보안: 외부 입력
 - 먼저 끝나야 할 것: S1
 - 정한 것(10/21 개발자 확인): `input` 빼기, 앞의 10개, 64KB. 64KB는 account 본문 가운데 가장 큰 `PATCH` 전체가 2KB 안팎이고 community의 가장 긴 글(리뷰 2,000자·1,000자)도 10KB 안쪽이라 고른 값이다. Vercel·IIS가 따로 두는 요청 크기 상한은 확인하지 않았다.
+- 남은 것(S37 리뷰): 64KB를 넘는 `Content-Length` 요청은 본문을 다 받기 전에 413으로 답한다. uvicorn에서는 413이 그대로 오는 것을 봤지만, IIS(교수님 서버, base 3-4절)가 이 413을 그대로 전하는지 502로 바꾸는지는 확인하지 않았다. 10/28 이사 때 본다.
 
 ## account 줄
 
@@ -832,7 +833,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, `konnect/api/main.py`, `tests/test_community_reviews.py`, `tests/test_api_reviews.py`
 - 먼저 끝나야 할 것: S41
 
-### [ ] S43. 참여 리뷰 목록, 상세 요약, 내 리뷰, 도움이 됐어요 (6-2, 6-3, 6-6, 6-8)
+### [x] S43. 참여 리뷰 목록, 상세 요약, 내 리뷰, 도움이 됐어요 (6-2, 6-3, 6-6, 6-8)
 
 - 완료 기준(시험):
   - `GET /api/programs/{id}/experience`(6-2절. `people_count`는 S41 묶음의 사람 수라 리뷰가 없어도 0이 아닐 수 있다. `tip`은 3-1절의 팁 한 줄), `GET /api/programs/{id}/reviews`(6-3절. 묶음의 리뷰 전부를 3-2절 순서로, `my_review_id`·`my_review_hidden`), `GET /api/me/reviews`(6-8절. 숨긴 것도 `hidden: true`).
@@ -840,7 +841,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 시험(10절 '숨김'): 숨긴 리뷰는 남의 목록·평균·수에 없다. 숨긴 리뷰뿐인 묶음에서는 `my_review_hidden`이 참이다.
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, 시험
 - 먼저 끝나야 할 것: S42
-- S42에서 넘김(리뷰): 리뷰의 프로그램이 쓴 사람에게 보이지 않게 되면(화면에서 뺀 공지, 유학생이 졸업생이 되어 한국어·문화) S42의 `GET /api/reviews/{id}`가 쓴 사람에게도 404 `program_not_found`여서, 화면에서 그 리뷰를 열어 지울 길이 없다(`DELETE`는 보이는지 보지 않는다). `GET /api/me/reviews`에 그런 리뷰를 넣을지와 함께 정한다.
+- S42에서 넘김(리뷰): 리뷰의 프로그램이 쓴 사람에게 보이지 않게 되면(화면에서 뺀 공지, 유학생이 졸업생이 되어 한국어·문화) S42의 `GET /api/reviews/{id}`가 쓴 사람에게도 404 `program_not_found`여서, 화면에서 그 리뷰를 열어 지울 길이 없다(`DELETE`는 보이는지 보지 않는다). `GET /api/me/reviews`에 그런 리뷰를 넣을지와 함께 정한다. → 넣지 않는다(10/21 사용자 결정). 4-2절대로 보이지 않는 프로그램은 빼고, 지울 길이 없는 것은 community 11절 알려진 한계에 적었다.
 
 ### [x] S44. 신고 (4-9, 6-7)
 
@@ -987,7 +988,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 
 notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더 `backend/konnect/notify/`의 `alerts.py`·`push.py`에, API는 `api/routers/notify.py`에 둔다(9절). 휴대폰 알림 보내기는 가짜 함수로 바꿔 보낸 횟수와 내용만 센다(10절).
 
-### [ ] S55. 구독과 휴대폰 알림 보내기 (5-1, 5-2, 6-4, 6-5, 8-2)
+### [x] S55. 구독과 휴대폰 알림 보내기 (5-1, 5-2, 6-4, 6-5, 8-2)
 
 - 완료 기준(시험):
   - `pywebpush`를 `uv add`로 넣기 전에 Python 3.14에서 설치되는지 본다. 안 되면 멈추고 개발자에게 넘긴다(9절).
@@ -1002,6 +1003,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 보안: 외부 입력(서버가 그 주소로 요청을 보낸다), 비밀값(VAPID 개인 키)
 - 먼저 끝나야 할 것: S40, S17
 - 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기, notify 2절, DEC-203).
+- 남은 것(S55 리뷰): ① `timeout=5`가 전체 상한이 아니고 `send`가 부른 쪽 거래 안에서 돈다 → S56에 넘김. ② `push.py`가 `requests`를 직접 불러오지만 `pyproject.toml`에는 없다. pywebpush가 꼭 깔고 `requests_session`이 그 형을 받아서 더하지 않았다(라이브러리는 pywebpush만 더한다, 머리말). ③ 같은 주소의 저장과 로그아웃이 겹칠 때 구독이 지워지는지는 줄을 그 자리에서 고치는 것으로 막았고, 연결 둘로 겹쳐 보는 시험은 없다.
 
 ### [ ] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
 
@@ -1011,6 +1013,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `message_sent`: 받는 사람의 그 대화 줄이 아직 지나지 않았으면 아무것도 하지 않는다. 아니면 `msg:{글 번호}` 줄을 만들고 모든 구독에 휴대폰 알림(S55)을 보낸다.
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
+  - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). 응답 뒤(`BackgroundTasks`)로 뺄지 정한다.
   - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
