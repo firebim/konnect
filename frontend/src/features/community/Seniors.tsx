@@ -6,7 +6,8 @@ import '../../styles/detail.css' // .detail·.detail-top
 import '../../styles/seniors.css'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { CHEV } from './Experience.tsx'
-import { Avatar, personText } from './person.tsx'
+import { Avatar, personText, respText } from './person.tsx'
+import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
 // 선배 목록 주소의 받기 함수(community 6-11절). 숫자가 아닌 식별자는 loadExperience처럼 부르지 않고 404와 같게 던진다.
 export async function seniorsLoader({ params }: LoaderFunctionArgs) {
@@ -44,19 +45,16 @@ function Status({ row, nameId }: { row: SeniorRow; nameId: string }) {
 }
 
 // 줄 하나(3-7절 모양, 시안 konnect_ui.html:2856-2873). 참여 시기·응답 정보·도움 받은 후배·리뷰는 없으면 뺀다.
-// 응답 정보는 있는 칸만 잇는다(4-5절). 이름은 사람 프로필 창을 여는 F52가 잇는다.
-function Row({ row, alum }: { row: SeniorRow; alum: boolean }) {
+// 이름을 누르면 onPerson으로 사람 프로필 창을 연다.
+function Row({ row, alum, onPerson }: { row: SeniorRow; alum: boolean; onPerson: () => void }) {
   const nameId = useId()
   const { name, info } = personText(row.person, { grad: true })
-  const { days, accept_rate } = row.resp ?? {}
-  const resp = [days != null && `보통 ${days}일 안에 답해요`, accept_rate != null && `요청 수락률 ${accept_rate}%`]
-    .filter(Boolean)
-    .join(' · ')
+  const resp = row.resp && respText(row.resp)
   return (
     <li className="sn-row">
       <Avatar person={row.person} className="sn-av" />
       <span className="exp-s-main">
-        <button type="button" className="sn-name" id={nameId}>
+        <button type="button" className="sn-name" id={nameId} onClick={onPerson}>
           <b>{name}</b>
           {CHEV}
         </button>
@@ -81,9 +79,11 @@ function Row({ row, alum }: { row: SeniorRow; alum: boolean }) {
 }
 
 // 선배에게 질문하기·함께 경험한 사람(community 3-7절). 제목은 주소 표가 신분마다 준다. 졸업생은 보기만 한다.
+// 사람 프로필 창은 이 프로그램(program_id)과 함께 연다(3-8절).
 export function SeniorsScreen() {
   const { program, items } = useLoaderData<Seniors>()
   const alum = (useRouteLoaderData('root') as Me).role === 'alumni'
+  const openPerson = usePersonSheet()
   return (
     <main className="detail">
       <div className="detail-top">
@@ -99,7 +99,7 @@ export function SeniorsScreen() {
         <>
           <ul className="sn-list">
             {items.map((row) => (
-              <Row key={row.person.id} row={row} alum={alum} />
+              <Row key={row.person.id} row={row} alum={alum} onPerson={() => openPerson(row.person.id, { program_id: program.id })} />
             ))}
           </ul>
           {!alum && <p className="rv-note">미수락은 선배가 요청을 받지 않았다는 뜻이에요. 공지와 리뷰는 선배 연결과 관계없이 볼 수 있어요.</p>}
@@ -116,6 +116,7 @@ export function SeniorsScreen() {
           )}
         </div>
       )}
+      <PersonSheet />
     </main>
   )
 }

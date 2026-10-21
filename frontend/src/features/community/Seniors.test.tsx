@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import person from '../../mocks/person.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import seniors from '../../mocks/seniors.json'
@@ -9,15 +11,15 @@ import seniors from '../../mocks/seniors.json'
 // 선배에게 질문하기·함께 경험한 사람(front.md F51, community 3-7절). 앱의 주소 표로 연다.
 afterEach(() => vi.unstubAllGlobals())
 
-// 가짜 서버. 경로마다 줄 응답이고 없는 경로는 404다. 부른 경로는 calls에 남는다.
+// 가짜 서버. 경로마다 줄 응답이고 없는 경로는 404다. 부른 경로는 물음 칸까지 calls에 남는다.
 function serve(answers: Record<string, { status?: number; body: unknown }>) {
   const calls: string[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
-      const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
-      calls.push(path)
-      const a = answers[path] ?? { status: 404, body: {} }
+      const url = /\/api(\/.*)/.exec(input)?.[1] ?? input
+      calls.push(url)
+      const a = answers[url.split('?')[0]] ?? { status: 404, body: {} }
       return new Response(JSON.stringify(a.body), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },
@@ -30,7 +32,7 @@ function serve(answers: Record<string, { status?: number; body: unknown }>) {
 const SENIORS = '/programs/41533/seniors'
 
 function open(me: unknown, body: unknown, at = SENIORS) {
-  const calls = serve({ '/me': { body: me }, [SENIORS]: { body } })
+  const calls = serve({ '/me': { body: me }, [SENIORS]: { body }, '/people/2048': { body: person } })
   render(<App router={createMemoryRouter(routes, { initialEntries: [at] })} />)
   return calls
 }
@@ -60,6 +62,13 @@ test('재학생은 제목이 선배에게 질문하기이고, 부서·프로그�
   expect(lee.textContent).not.toMatch(/답해요|수락률|도움이 됐어요|리뷰 보기/)
   // 답한 대화가 없으면 수락률만 쓴다(4-5절).
   expect(within(row('윤선배')).getByText('요청 수락률 50%')).toBeTruthy()
+})
+
+test('이름을 누르면 그 프로그램과 함께 사람 프로필 창을 연다(F52)', async () => {
+  const calls = open(student, seniors)
+  await userEvent.click(await screen.findByRole('button', { name: '김선배' }))
+  expect(await screen.findByRole('dialog', { name: '김선배 프로필' })).toBeTruthy()
+  expect(calls).toContain('/people/2048?program_id=41533')
 })
 
 test('재학생에게만 오른쪽 다섯 상태와 목록 아래 안내가 있다', async () => {
