@@ -273,9 +273,8 @@ def _found(conn, email):
 
 
 SMTP = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")
-TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL")  # 해지 기록의 이메일 값, 팀 Gmail로 가는 파기 요청 알림
+TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL", "PHOTO_DIR")  # 해지 기록의 이메일 값, 파기 요청 알림, 사진 지우기
 # 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 S32 함수를 그대로 쓴다.
-# PHOTO_DIR(사진 지우기)는 지우는 코드와 함께 S36이 더한다.
 COMMANDS = {
     "warn": (warn, ()),
     "notify-termination": (notify_termination, ()),
@@ -333,6 +332,11 @@ def main(argv=None):
     missing = [name for name in ("OPS_DATABASE_URL", *needs) if not os.environ.get(name, "").strip()]
     if missing:
         sys.exit(f"운영 파일에 {', '.join(missing)} 값이 없어 멈춘다(account 명세 5-1절).")
+    if "PHOTO_DIR" in needs:
+        try:
+            profile.photo_dir()  # 틀린 폴더면 사진이 없는 사람의 해지까지 멈추므로 DB에 붙기 전에 본다(S36에서 넘김)
+        except RuntimeError as e:
+            sys.exit(str(e))
     try:
         url = make_url(os.environ["OPS_DATABASE_URL"])
     except (ArgumentError, ValueError):

@@ -100,7 +100,7 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 |---|---|
 | `warn --email --reason`, `notify-termination --email --reason` | 없음. `--reason`은 해지 기록에 옮겨지므로 실명을 쓰지 않는다 |
 | `record-objection --email [--at 2026-11-02T23:50+09:00]` | 없음. 이의 메일을 받은 일시를 적는다(없으면 지금). 이의 기간이 지난 이의는 거절한다 |
-| `terminate --email`, `objection-result --email --terminate` | `EMAIL_HASH_KEY`(Vercel과 같은 값), `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL` |
+| `terminate --email`, `objection-result --email --terminate` | `EMAIL_HASH_KEY`(Vercel과 같은 값), `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL`, `PHOTO_DIR`(서비스와 같은 사진 폴더. 틀리면 멈춘다) |
 | `objection-result --email --cancel` | 없음 |
 | `fix-department --email --department` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM` |
 

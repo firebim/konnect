@@ -623,29 +623,33 @@ SMTP_VALUES = {"SMTP_HOST": "smtp.example.invalid", "SMTP_USER": "team@example.c
 
 
 @pytest.fixture
-def smtp(monkeypatch):
+def ops_file(monkeypatch, tmp_path):
+    """운영 파일의 필요한 값. 사진 폴더는 이 시험의 빈 폴더다."""
     for name, value in SMTP_VALUES.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("PHOTO_DIR", str(tmp_path))
 
 
-def test_cli_terminate(conn, cli, fake_clock, alerts, smtp):
+def test_cli_terminate(conn, cli, fake_clock, alerts, ops_file, tmp_path):
     uid = noticed(conn)
     provide(conn, uid)
+    (photo := tmp_path / f"{uid}.jpg").write_bytes(b"x")
     fake_clock.now = AFTER
     cli(["terminate", "--email", EMAIL])
     assert ended(conn) == [("다시 욕설", NOTIFIED, AFTER, date(2027, 5, 3))] and left(conn, uid) == GONE
+    assert not photo.exists()  # 운영 파일의 PHOTO_DIR로 사진도 지운다(5-1절 표)
     # delete_user가 올린 파기 요청 줄을 확정한 뒤 알린다(S33에서 넘김)
     assert [subject for subject, _ in alerts] == ["[Konnect 파기] 동문 정보 파기 요청 1건(기한 11월 8일)"]
 
 
-def test_cli_terminate_refused(conn, cli, fake_clock, alerts, smtp):
+def test_cli_terminate_refused(conn, cli, fake_clock, alerts, ops_file):
     uid = noticed(conn)
     with pytest.raises(SystemExit, match="TerminateRefused: objection_period"):
         cli(["terminate", "--email", EMAIL])
     assert count(conn, users, uid) == 1 and alerts == []
 
 
-def test_cli_objection_result_terminate(conn, cli, fake_clock, alerts, smtp):
+def test_cli_objection_result_terminate(conn, cli, fake_clock, alerts, ops_file):
     uid = noticed(conn, objection_at=OBJECTED)
     fake_clock.now = AFTER
     cli(["objection-result", "--email", EMAIL, "--terminate"])
@@ -654,7 +658,7 @@ def test_cli_objection_result_terminate(conn, cli, fake_clock, alerts, smtp):
 
 def test_cli_objection_cancel_needs_no_values(conn, cli, fake_clock, monkeypatch):
     # 해지를 거두면 줄만 지워 EMAIL_HASH_KEY·SMTP 값이 없어도 된다(5-1절 표, 10/22 사용자 정함)
-    for name in ("EMAIL_HASH_KEY", *SMTP_VALUES):
+    for name in ("EMAIL_HASH_KEY", "PHOTO_DIR", *SMTP_VALUES):
         monkeypatch.delenv(name, raising=False)
     uid = noticed(conn, objection_at=OBJECTED)
     cli(["objection-result", "--email", EMAIL, "--cancel"])
@@ -668,7 +672,7 @@ def test_cli_objection_result_needs_one(cli, argv):
     assert e.value.code == 2
 
 
-def test_cli_fix_department(conn, cli, fake_clock, alerts, dept_mails, smtp):
+def test_cli_fix_department(conn, cli, fake_clock, alerts, dept_mails, ops_file):
     uid = alumnus(conn)
     provide(conn, uid)
     cli(["fix-department", "--email", EMAIL, "--department", NEW])
@@ -676,7 +680,7 @@ def test_cli_fix_department(conn, cli, fake_clock, alerts, dept_mails, smtp):
     assert [to for to, _, _ in dept_mails] == [SENT_TO]
 
 
-def test_cli_fix_department_mail_failure(conn, cli, fake_clock, alerts, smtp, monkeypatch):
+def test_cli_fix_department_mail_failure(conn, cli, fake_clock, alerts, ops_file, monkeypatch):
     def fail(to, subject, body):
         raise mail.MailError("SMTPAuthenticationError 535")
 
@@ -692,18 +696,26 @@ def test_cli_fix_department_mail_failure(conn, cli, fake_clock, alerts, smtp, mo
 @pytest.mark.parametrize(
     ("argv", "named"),
     [
-        (["terminate"], "EMAIL_HASH_KEY, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, TEAM_GMAIL"),
-        (["objection-result", "--terminate"], "EMAIL_HASH_KEY, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, TEAM_GMAIL"),
+        (["terminate"], "EMAIL_HASH_KEY, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, TEAM_GMAIL, PHOTO_DIR"),
+        (["objection-result", "--terminate"], "EMAIL_HASH_KEY, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, TEAM_GMAIL, PHOTO_DIR"),
         (["fix-department", "--department", NEW], "SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM 값"),
     ],
     ids=["terminate", "objection_result", "fix_department"],
 )
 def test_needs_are_named(cli, monkeypatch, argv, named):
-    for name in ("EMAIL_HASH_KEY", *SMTP_VALUES):
+    for name in ("EMAIL_HASH_KEY", "PHOTO_DIR", *SMTP_VALUES):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
     with pytest.raises(SystemExit, match=named):
         cli([*argv, "--email", EMAIL])
+
+
+def test_bad_photo_dir_stops_before_db(cli, ops_file, monkeypatch, tmp_path):
+    # 폴더가 틀리면 사진이 없는 사람의 해지까지 멈추므로 DB에 붙기 전에 본다(S36에서 넘김)
+    monkeypatch.setenv("PHOTO_DIR", str(tmp_path / "없음"))
+    monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
+    with pytest.raises(SystemExit, match="PHOTO_DIR"):
+        cli(["terminate", "--email", EMAIL])
 
 
 def test_runs_with_ops_file_only():

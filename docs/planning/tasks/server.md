@@ -727,7 +727,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `record-objection`은 이의 기간이 지난 이의를 `objection_period_over`로 거절한다. 적으면 그 뒤 탈퇴가 해지 판정에서 보관 줄로 남는다(4-9절은 해지로 보지 않아 모두 지운다). 받은 일시는 `--at`(시간대 필수, 없으면 지금)으로 받고 기간도 그 일시로 본다(S34 리뷰).
 - ① AI가 정함(S34 리뷰): `notify-termination`은 이미 알린 사람을 거절한다(덮어쓰면 이의 기간이 다시 시작된다). `OPS_DATABASE_URL`의 사용자가 `konnect_app`·`konnect_owner`·`postgres`(Supabase 연결 묶음은 `postgres.<번호>`)이거나, 비었거나, 주소에 쿼리가 붙으면 멈춘다(psycopg는 쿼리의 `user`로 덮어쓴다, S34 재리뷰). `ops_N`만 받지 않는 것은 개발 DB와 CI의 `konnect` 계정으로도 돌게 하려는 것이다. `--reason`은 빈 글을 받지 않는다. `--email`이 PowerShell 기록 파일에 남지 않게 README에 기록 끄기를 적었다(명세가 `--email`을 정했다). 운영 파일의 `EMAIL_HASH_KEY`가 서비스 값과 같은지는 README대로 사람이 맞춰 본다.
 - ① 남은 것(S34 재리뷰): 교수님 서버에 PowerShell Transcription·ScriptBlock 기록 정책이 켜져 있으면 `--email`이 그 기록에 남는다. 이사 때 서버에서 확인한다.
-- ① 넘김: `PHOTO_DIR`는 사진을 지우는 코드가 없어 필요한 값에 넣지 않았다. S36이 `ops.TERMINATING`에 더한다.
+- S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
@@ -756,7 +756,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `PUT /api/me/photo`: 본문은 그림 그대로(multipart를 쓰지 않는다). 파일 앞 바이트로 JPEG·PNG를 확인하고(아니면 400 `bad_image`), 5MB를 넘으면 413 `too_large`. 응답 `{"photo_url": "/api/users/{id}/photo?v=…"}`(주소 앞부분 없이).
   - `DELETE /api/me/photo` → `{"photo_url": null}`. `GET /api/users/{id}/photo`는 그림, 사진이 없으면 404.
   - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
-  - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계). 운영 명령의 해지(`terminate`·`objection-result --terminate`)도 사진을 지우므로 `ops.TERMINATING`에 `PHOTO_DIR`를 더한다(5-1절 표, S34에서 넘김).
+  - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
   - `.env.example`에 `PHOTO_DIR`.
   - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
   - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
