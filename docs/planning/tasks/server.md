@@ -376,7 +376,7 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
 - 정한 것(10/20 개발자 확인): 온보딩은 필수 칸 말고는 PATCH와 같은 칸을 받는다. 6-6절에 없는 `department`·`is_intl`·`topik`·`notify_deadline`도 받고, 같이 보낸 `semesters_done`은 `semester_now`로 덮어쓴다. 졸업생의 `grad_term`은 보내지 않았을 때만 2다.
 - S15 리뷰에서 넘어온 것: community의 `save_referral`은 `validate_patch` 뒤, `users`를 쓰기 전에 부른다(4xx도 확정돼 그 앞의 쓰기가 남는다). 그때 `referrer_id`가 정수(`true` 빼고)도 `null`도 아니면 422로 바꾼다(지금은 `null`이 아니면 모두 400). 400과 200의 차이로 그 번호가 가입한 졸업생인지 드러나고 온보딩 전에는 몇 번이든 보낼 수 있으므로, 추천인 찾기의 하루 10번(PLAN-544)과 함께 정한다.
 
-### [ ] S16. [선택] 동의하기·거두기 (6-8, 4-5)
+### [x] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
 - 완료 기준(시험):
   - `PUT /api/me/consents/{kind} {"agreed"}`: 신분에 없는 `kind`는 404 `bad_kind`, 학과가 없는 졸업생의 `alumni_share` 동의는 409 `no_department`. S12의 동의 기록 함수로 `consents`에 한 줄씩 쌓고, 동문 정보 줄에는 그때의 받는 학과 이름을 적는다. 응답은 `GET /api/me` 모양.
@@ -640,6 +640,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S30, S31, S33
 - 10/18 사용자 정함: 10/26 전으로 당기지 않는다. S34 ①이 이 작업에 기대므로 이사를 마치기 전(늦어도 11/5)까지 한다. 11/6까지 학과를 '경영정보학부'로 미리 채우므로 다른 학과 졸업생이 10/26부터 학과를 고쳐 달라는 메일을 보낼 수 있다(3-3절, DIFF-164). 그 전에 온 요청은 이 작업이 머지된 뒤 처리하고, 팀 Gmail 답장으로 늦어진다고 알린다.
+- S16에서 넘김: `fix-department`도 `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 동의를 읽고 쓴다. 잠그지 않으면 같이 온 `PUT /api/me/consents/alumni_share`의 동의 줄이 거둠 줄 뒤에 쌓여 예전 학과 이름으로 켜진 채 남는다(4-10절). S16은 지금과 같은 답이면 줄을 쌓지 않는다.
 
 ### [ ] S33. 파기 요청 목록 (5-3, 4-8 2단계, 4-10)
 
@@ -654,6 +655,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S16, S17
+- S16에서 넘김(S16 리뷰, 10/21 사용자 정함): `consents`에 `user_id` 인덱스가 없어 `profile._agreed`(`read_me`·`public_profile`)가 표 전체를 훑는다. S16은 지금과 같은 답이면 줄을 쌓지 않지만, 동의·거두기를 번갈아 보내면 줄이 는다. 이 작업의 마이그레이션에 `consents (user_id, kind, id)` 인덱스를 더하고(10/26 전에 `alembic upgrade head`로 적용하려고), `_agreed`는 kind마다 마지막 줄만 읽게 바꾼다(`DISTINCT ON (user_id, kind) … ORDER BY id DESC`). 인덱스만 두면 그 사람의 줄을 전부 읽어, 줄을 부풀린 사람이 실린 `public_profile`(11/6부터 다른 사람의 화면)이 계속 느려진다(S16 재리뷰). 번갈아 보내는 횟수 제한은 명세에 없어 남는다. 거두기 갈래는 `api/routers/me.py`의 `put_consent`다.
 
 ### [ ] S34. 운영 명령 (5-1)
 

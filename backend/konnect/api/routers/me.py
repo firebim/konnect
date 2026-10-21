@@ -1,4 +1,4 @@
-"""내 정보와 학과 목록 API(account 명세 6-5·6-6·6-7·6-11절, server.md S10·S14·S15). 모두 로그인이 필요하다(6-1절).
+"""내 정보와 학과 목록 API(account 명세 6-5·6-6·6-7·6-8·6-11절, server.md S10·S14·S15·S16). 모두 로그인이 필요하다(6-1절).
 
 응답 모델은 gen:api가 /openapi.json으로 types.ts를 만들게 단다(base 6-3절). 입력 검사 모델(profile.py)을 다시 쓰지 않는다.
 그 모델은 '올해부터 3년 뒤까지' 같은 검사가 있어 해가 바뀌면 저장된 값이 응답에서 걸린다.
@@ -170,6 +170,38 @@ def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
 @router.get("/departments", response_model=list[College])
 def departments(user_id: LoggedIn):
     return [{"college": college, "departments": names} for college, names in DEPARTMENTS.items()]
+
+
+class ConsentIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")  # "true"·1은 참거짓이 아니다(가입과 같다)
+    agreed: bool
+
+
+@router.put("/me/consents/{kind}", response_model=Me)
+def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn):
+    """[선택] 동의하기·거두기(6-8절). 바뀔 때만 한 줄 쌓고, 거두면 그 동의로 받은 값을 바로 지운다(4-5절)."""
+    # 같이 온 PATCH(S14)가 지운 값을 다시 쓰지 않게 먼저 잠근다. 오류는 쓰기 전에 낸다(get_conn은 4xx에서도 확정한다).
+    career = conn.scalar(select(users.c.career).where(users.c.id == user_id).with_for_update())
+    me = profile.read_me(conn, user_id)
+    if kind not in me["consents"]:  # 신분마다 받는 동의만 있다
+        raise api_error(404, "bad_kind")
+    if kind == "alumni_share" and body.agreed and me["department"] is None:
+        raise api_error(409, "no_department")
+    # 같은 답은 줄을 쌓지 않는다. 되풀이해 줄을 늘리지 못하고, 동의한 적 없이 거두는 것은 거두기가 아니다(가입 S12와 같다).
+    # 값 지우기와 다시 묻기 끄기는 같은 답이어도 한다.
+    if me["consents"][kind] != body.agreed:
+        profile.record_consent(conn, user_id, kind, body.agreed, me["department"])
+    values = {"alumni_share_reask": False} if kind == "alumni_share" else {}  # 답이 어느 쪽이든 다시 묻지 않는다
+    if not body.agreed and kind == "opt_info":
+        values |= dict.fromkeys(profile.OPT_INFO) | {"langs": {}, "scholarships": []}
+    elif not body.agreed and kind == "opt_career":
+        values["career"] = None
+    elif not body.agreed and kind == "alumni_share" and career:
+        # 연차·이전 경력을 지운다. 지금 상태가 없으면 남는 것이 없어 null이다(6-5절)
+        values["career"] = (career | {"years": None, "prev": None}) if career["status"] else None
+    if values:
+        conn.execute(users.update().where(users.c.id == user_id).values(values))
+    return profile.read_me(conn, user_id)
 
 
 class WithdrawIn(BaseModel):
