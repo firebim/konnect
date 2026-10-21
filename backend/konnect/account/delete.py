@@ -25,6 +25,7 @@ FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
 ]
 
+TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
 OBJECTION_DAYS = 7  # 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지(약관 제10조 3항)
 
 
@@ -33,7 +34,7 @@ def delete_user(conn, user_id, reason, delete_reviews):
 
     첫 문장에서 users 줄을 잠근다. 잠그지 않으면 forget_user와 users 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이
     줄을 넣어 외래 키 오류로 되돌려진다(S22 리뷰). 연쇄 삭제가 없어 users 줄은 맨 끝에 지운다.
-    reason이 '해지'면 운영 명령의 해지(S32)다. 파기 요청 목록(2단계)은 S33, 프로필 사진 파일은 S36이 더한다.
+    파기 요청 목록(2단계)은 S33, 프로필 사진 파일은 S36이 더한다.
     """
     email = conn.scalar(select(users.c.email).where(users.c.id == user_id).with_for_update())
     hold_id = _judge_termination(conn, user_id, email, reason)
@@ -47,15 +48,23 @@ def delete_user(conn, user_id, reason, delete_reviews):
 def _judge_termination(conn, user_id, email, reason):
     """해지 알림이 있으면 해지 기록이나 이의 검토 보관 줄을 만든다(4-9절). 보관 줄을 만들면 그 id를 돌려준다.
 
-    알림 줄을 잠근다. 개발 담당이 SQL 편집기로 이의를 적는 것과 겹치면 이의를 보고 판정하게 한다.
+    알림 줄을 잠근다. SQL 편집기의 이의 UPDATE가 먼저 시작했으면 그 확정을 기다려 이의를 보고 판정한다.
+    해지(TERMINATE)할 수 없는 때는 예외로 거래째 되돌린다. 기록 없이 지워지면 바로 다시 가입된다. 오류 글에 이메일을 넣지 않는다.
     """
     notice = conn.execute(
         select(termination_notices).where(termination_notices.c.user_id == user_id).with_for_update()
     ).first()
     if not notice:
+        if reason == TERMINATE:
+            raise ValueError("해지 알림이 없다")
         return None
     now = clock.now()
-    if notice.objection_at and reason != "해지":
+    today = now.astimezone(KST).date()
+    in_period = today <= notice.notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
+    if reason == TERMINATE:
+        if in_period and not notice.objection_at:
+            raise ValueError("이의 기간이 끝나지 않았다")
+    elif notice.objection_at:
         return conn.scalar(
             objection_holds.insert()
             .values(
@@ -67,18 +76,18 @@ def _judge_termination(conn, user_id, email, reason):
             )
             .returning(objection_holds.c.id)
         )
-    last_day = notice.notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
-    # 기간이 지난 뒤의 탈퇴는 해지로 보지 않는다(12절 질문 2). 해지된 날은 탈퇴한 날이다.
-    if reason == "해지" or now.date() <= last_day:
-        conn.execute(
-            termination_records.insert().values(
-                email_hash=email_hash(email),
-                reason=notice.reason,
-                notified_at=notice.notified_at,
-                terminated_at=now,
-                expires_at=_six_months_later(now.date()),
-            )
+    elif not in_period:
+        return None  # 기간이 지난 뒤의 탈퇴는 해지로 보지 않는다(12절 질문 2)
+    # 해지된 날은 탈퇴한 날이나 해지를 실행한 날이다
+    conn.execute(
+        termination_records.insert().values(
+            email_hash=email_hash(email),
+            reason=notice.reason,
+            notified_at=notice.notified_at,
+            terminated_at=now,
+            expires_at=_six_months_later(today),
         )
+    )
     return None
 
 

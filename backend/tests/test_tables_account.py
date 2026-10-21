@@ -7,7 +7,15 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 from konnect.core.clock import KST
-from konnect.core.tables.account import consents, login_codes, ops_queue, sessions, termination_records, users
+from konnect.core.tables.account import (
+    consents,
+    login_codes,
+    objection_holds,
+    ops_queue,
+    sessions,
+    termination_records,
+    users,
+)
 
 # account 7절 표. 자료형은 PostgreSQL udt 이름(int8=bigint, int4=integer, bool=boolean, _text=text[]), ?는 빈 값 가능.
 # 마지막 로그인 시각·IP 칸이 없고(4-4절), sessions는 세 칸뿐이며, login_codes에는 이메일 칸이 없다(4-1절).
@@ -131,6 +139,14 @@ def test_email_is_normalized_and_unique(conn):
         "@gmail.com",
     ):
         rejected(conn, users.insert().values(**USER | {"email": bad}))
+
+
+def test_objection_hold_email_is_normalized(conn):
+    # 이의 결과(S32)는 정리한 주소로 찾는다. users.email과 같은 모양만 받는다(S6 보안 리뷰).
+    hold = {"email": "s31holdtest01@gmail.com", "reason": "사유", "notified_at": AT, "objection_at": AT, "withdrawn_at": AT}
+    conn.execute(objection_holds.insert().values(**hold))
+    for bad in ("s31hold.test01@gmail.com", "S31holdtest01@gmail.com", "s31holdtest01+x@gmail.com"):
+        rejected(conn, objection_holds.insert().values(**hold | {"email": bad}))
 
 
 def test_role_kind_action_limits(conn):

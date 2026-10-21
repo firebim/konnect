@@ -27,6 +27,7 @@ def upgrade() -> None:
     sa.Column('notified_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('objection_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('withdrawn_at', sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("email ~ '^[a-z0-9]+@gmail\\.com$'", name=op.f('ck_objection_holds_email')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_objection_holds'))
     )
     op.create_table('account_warnings',

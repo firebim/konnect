@@ -173,4 +173,5 @@ objection_holds = Table(
     Column("notified_at", DateTime(timezone=True), nullable=False),
     Column("objection_at", DateTime(timezone=True), nullable=False),
     Column("withdrawn_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint(r"email ~ '^[a-z0-9]+@gmail\.com$'", name="email"),  # users.email과 같다(S6 보안 리뷰)
 )

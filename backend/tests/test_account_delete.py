@@ -15,7 +15,7 @@ from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import delete
-from konnect.account.delete import delete_user
+from konnect.account.delete import TERMINATE, delete_user
 from konnect.account.email import email_hash
 from konnect.account.session import SESSION, current_user, login
 from konnect.api.main import app
@@ -89,7 +89,7 @@ def test_delete_user(conn, forgot):
     delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
     assert left(conn, uid) == GONE
     assert left(conn, other) == {"users": 1, "consents": 1, "sessions": 1}
-    # users 줄을 지우기 전에 불렀다. hold_id는 이의 검토 보관 줄(S31)이 생기기 전까지 None이다.
+    # users 줄을 지우기 전에 불렀다. hold_id는 이의 검토 보관 줄이 없으면 None이다.
     assert forgot == [(uid, False, None, True)]
 
 
@@ -298,12 +298,28 @@ def test_withdraw_during_objection_keeps_hold(conn, fake_clock, forgot):
     assert left(conn, uid) == GONE
 
 
-def test_terminate_records_even_after_objection(conn, fake_clock, forgot):
-    # 운영 명령의 해지(S32)는 이의 검토 결과가 해지일 때도 부른다. 해지된 날은 실행한 날이다
-    uid = noticed(conn, objection_at=NOTIFIED + timedelta(days=2))
-    fake_clock.now = datetime(2026, 11, 10, 9, 0, tzinfo=KST)
-    delete_user(conn, uid, reason="해지", delete_reviews=False)
-    assert [(r.terminated_at, r.expires_at) for r in records(conn)] == [(fake_clock.now, date(2027, 5, 10))]
+@pytest.mark.parametrize("objection_at", [None, NOTIFIED + timedelta(days=2)])
+def test_terminate_records(conn, fake_clock, forgot, objection_at):
+    # 운영 명령의 해지(S32): 이의 없이 기간이 끝난 다음 날(알린 날 + 8일), 또는 이의 검토 결과가 해지일 때. 해지된 날은 실행한 날이다
+    uid = noticed(conn, objection_at=objection_at)
+    fake_clock.now = datetime(2026, 11, 3, tzinfo=KST)
+    delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
+    assert [(r.terminated_at, r.expires_at) for r in records(conn)] == [(fake_clock.now, date(2027, 5, 3))]
     assert holds(conn) == []
     assert forgot == [(uid, False, None, True)]
     assert left(conn, uid) == GONE
+
+
+@pytest.mark.parametrize(
+    ("has_notice", "now"),
+    [
+        (False, datetime(2026, 11, 10, tzinfo=KST)),  # 알리지 않고 해지하면 기록 없이 지워진다
+        (True, datetime(2026, 11, 2, 23, 59, tzinfo=KST)),  # 이의 기간이 끝나기 전이다(약관 제10조 3항)
+    ],
+)
+def test_terminate_refused(conn, fake_clock, forgot, has_notice, now):
+    uid = noticed(conn) if has_notice else with_rows(conn, email=EMAIL)
+    fake_clock.now = now
+    with pytest.raises(ValueError):
+        delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
+    assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
