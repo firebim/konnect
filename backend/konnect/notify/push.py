@@ -5,7 +5,7 @@ import logging
 import os
 import re
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core.tables.notify import push_subs
@@ -13,7 +13,7 @@ from konnect.core.tables.notify import push_subs
 log = logging.getLogger(__name__)
 
 MAX_ENDPOINT = 2000  # 유일 색인 한계(약 2.7KB)보다 아래(S40 리뷰, 10/21 사용자 정함)
-MAX_SUBS = 5  # 한 사람의 구독 수. 넘으면 가장 오래전에 저장한 것부터 지운다(10/21 사용자 정함). 다시 저장하면 새것이다
+MAX_SUBS = 5  # 한 사람의 구독 수. 넘으면 가장 먼저 저장한 것부터 지운다(10/21 사용자 정함). 같은 계정이 다시 저장해도 그대로다
 TTL = 24 * 60 * 60  # 1일(5-2절)
 TIMEOUT = 5  # 구독 하나에 5초까지(5-2절)
 
@@ -35,10 +35,10 @@ def save(conn, user_id, endpoint, p256dh, auth):
     """구독을 넣는다. 같은 주소가 있으면 키를 바꾸고 지금 계정으로 옮긴다(5-1절). 주소는 부른 쪽이 valid_endpoint로 봤다."""
     c = push_subs.c
     keys = {"user_id": user_id, "p256dh": p256dh, "auth": auth}
-    # 지우고 넣어 새 번호를 받는다. 옮겨 오거나 다시 저장한 구독이 가장 최근 것이 되어 아래 5개 제한에 걸리지 않는다(S55 리뷰).
-    # ON CONFLICT는 같은 주소를 동시에 저장할 때를 받는다.
-    conn.execute(push_subs.delete().where(c.endpoint == endpoint))
-    conn.execute(insert(push_subs).values(endpoint=endpoint, **keys).on_conflict_do_update(index_elements=[c.endpoint], set_=keys))
+    # 다른 계정에서 옮겨 오면 새 번호를 받아 아래 5개 제한에 먼저 걸리지 않는다(S55 리뷰). 같은 계정이 다시 저장하면 번호를 둬
+    # 앱을 연 순서를 남기지 않는다(S55 재리뷰). 줄을 그 자리에서 고치므로 같은 때 온 로그아웃도 이 줄을 지운다.
+    new_id = case((c.user_id == user_id, c.id), else_=func.nextval(func.pg_get_serial_sequence("push_subs", "id")))
+    conn.execute(insert(push_subs).values(endpoint=endpoint, **keys).on_conflict_do_update(index_elements=[c.endpoint], set_=keys | {"id": new_id}))
     newest = select(c.id).where(c.user_id == user_id).order_by(c.id.desc()).limit(MAX_SUBS)
     conn.execute(push_subs.delete().where(c.user_id == user_id, c.id.not_in(newest)))
 

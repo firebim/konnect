@@ -270,8 +270,9 @@ def test_save_keeps_five_per_person(conn, two):
     assert endpoints(conn, you) == [APPLE]
 
 
-def test_save_moved_or_saved_again_is_newest(conn, two):
-    # 다른 계정에서 옮겨 오거나 다시 저장한 구독은 방금 저장한 것이라 5개 제한에 먼저 걸리지 않는다(S55 리뷰)
+def test_save_moved_is_newest_saved_again_keeps_order(conn, two):
+    # 다른 계정에서 옮겨 온 구독은 방금 저장한 것이라 5개 제한에 먼저 걸리지 않는다(S55 리뷰).
+    # 같은 계정이 다시 저장하면 순서가 그대로다. 앱을 연 순서를 남기지 않는다(S55 재리뷰, 10/21 '가장 먼저 저장한 것부터')
     me, you = two
     push.save(conn, you, APPLE, **KEYS)
     saved = [f"{FCM}-{n}" for n in range(5)]
@@ -282,7 +283,7 @@ def test_save_moved_or_saved_again_is_newest(conn, two):
     assert endpoints(conn, you) == []
     push.save(conn, me, saved[1], **KEYS)  # 앱을 열 때 syncPush가 다시 저장한다(3-9절)
     push.save(conn, me, f"{FCM}-new", **KEYS)
-    assert endpoints(conn, me) == saved[3:] + [APPLE, saved[1], f"{FCM}-new"]
+    assert endpoints(conn, me) == saved[2:] + [APPLE, f"{FCM}-new"]
 
 
 def test_remove_endpoint(conn, two):
