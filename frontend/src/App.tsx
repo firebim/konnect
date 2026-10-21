@@ -19,6 +19,7 @@ import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
@@ -32,7 +33,7 @@ import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
-import { entryRedirect } from './features/shell/entry.ts'
+import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
@@ -166,15 +167,18 @@ function Join() {
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
   if ('signup' in data) return blank('약관 동의')
+  if (!me) return blank('온보딩')
   // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
+  // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
+  const home = firstTabPath(me.role)
   const onOnboarded = () => {
     welcomeNext = true
-    navigate('/', { replace: true })
+    navigate(home, { replace: true })
   }
-  return me?.role === 'student' ? (
-    <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
+  return me.role === 'student' ? (
+    <StudentOnboarding me={me} unknown={data.unknown} home={home} onOnboarded={onOnboarded} />
   ) : (
-    blank('온보딩')
+    <AlumniOnboarding me={me} home={home} onOnboarded={onOnboarded} />
   )
 }
 
