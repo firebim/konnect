@@ -41,7 +41,8 @@ export function useGoRoot() {
 
 // 메뉴가 아닌 화면의 '<'(shell 4-3절). 기록 하나 전으로 가고, 앱이 쌓은 첫 기록(알림·주소로 바로 연 화면)이면
 // 돌아갈 곳(fallback)으로 바꿔 쓴다. 새로고침한 뒤 앞 기록이 옛 문서의 것이어도 그 화면을 처음부터 열 뿐 가는 곳은 맞다.
+// state는 바꿔 쓸 때 그 기록에 싣는다. 옮기기가 끝나면 풀리는 약속을 돌려준다.
 export function useGoBack() {
   const navigate = useNavigate()
-  return (fallback: string) => void (idx() ? navigate(-1) : navigate(fallback, { replace: true }))
+  return (fallback: string, state?: unknown) => (idx() ? navigate(-1) : navigate(fallback, { replace: true, state }))
 }

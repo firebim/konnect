@@ -40,10 +40,17 @@ export type LoginStep = 'splash' | 'login' | 'restore'
 // 실을 수 없어 여기에 적고, /login 화면(App.tsx의 LoginSteps)이 그 기록의 상태로 옮긴 뒤 지운다.
 export const fromJoin: { step: Exclude<LoginStep, 'splash'> | null } = { step: null }
 
+// 로그인 '다음'이 받은 PUT /api/signup 응답(6-4절). 곧이어 /join으로 옮길 때 joinLoader가 GET /api/signup 대신 한 번 쓰고
+// 지운다(front.md F28). loader는 기록 상태를 읽지 못해 fromJoin처럼 여기에 적는다.
+export const fromLogin: { signup: Signup | null } = { signup: null }
+
 // /join(account 3-1절·8절, shell 4-2절 갈래 1·3). 로그인돼 있으면 온보딩이라 GET /api/signup을 부르지 않고 null이다.
 // 로그인돼 있지 않으면 가입 중인지 묻는다. 가입 중이면 약관 동의, 30분이 지났으면 토스트와 로그인 처음 상태다.
 export async function joinLoader({ request }: LoaderFunctionArgs): Promise<Signup | null> {
+  const given = fromLogin.signup
+  fromLogin.signup = null
   if (await fetchMe(request)) return null
+  if (given) return given
   let signup: Signup
   try {
     signup = await api<Signup>('GET', '/signup')

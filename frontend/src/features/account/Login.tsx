@@ -86,7 +86,7 @@ export function Login({
 }: {
   onBack: () => void
   onLoggedIn?: () => void
-  onNext?: () => void
+  onNext?: (signup: Signup) => void
   restore?: boolean
 }) {
   const terms = useSheet<TermsArgs>('terms')
@@ -230,13 +230,14 @@ export function Login({
     }
   }
 
-  // '다음'(3-2절, 6-4절). 고른 신분을 가입 중 상태에 적는다.
+  // '다음'(3-2절, 6-4절). 고른 신분을 가입 중 상태에 적고, 받은 응답을 약관 동의에 넘긴다.
   async function next() {
     if (busy.current) return
     busy.current = true
     const at = round.current
+    let signup: Signup
     try {
-      await api('PUT', '/signup', { body: { role } })
+      signup = await api<Signup>('PUT', '/signup', { body: { role } })
     } catch (e) {
       if (!idRef.current || at !== round.current) return
       if (e instanceof ApiError && e.code === 'no_signup') {
@@ -251,7 +252,7 @@ export function Login({
     } finally {
       busy.current = false
     }
-    if (idRef.current && at === round.current) onNext?.()
+    if (idRef.current && at === round.current) onNext?.(signup)
   }
 
   // 인증번호 칸 아래 글: 잠금, 인증 결과, 보냈다는 안내 순서다.

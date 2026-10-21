@@ -88,7 +88,7 @@ test('온보딩에서 새로고침해도 온보딩이다', async () => {
 test('가입 중에 약관 동의에서 새로고침하면 약관 동의다', async () => {
   serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
   open('/join')
-  expect(await heading('약관 동의')).toBeTruthy()
+  expect(await heading('약관에\n동의해 주세요')).toBeTruthy()
 })
 
 test('가입 중인데 신분을 고르기 전이면 토스트 없이 로그인이다', async () => {
@@ -318,7 +318,7 @@ test('약관 동의 뒤 다시 받기로 /join을 바꿔 쓰면 온보딩이다'
   const answers: Record<string, Answer> = { '/me': NOT_LOGGED_IN, '/signup': { body: signup } }
   serve(answers)
   const router = open('/join')
-  await heading('약관 동의')
+  await heading('약관에\n동의해 주세요')
   answers['/me'] = { body: { ...student, onboarded: false } }
   await act(() => refreshWith(() => router.navigate('/join', { replace: true })))
   expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
@@ -353,7 +353,7 @@ test('약관 동의 뒤 다시 받기로 한 칸 돌아가도 온보딩이다', 
   serve(answers)
   const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
   render(<App router={router} />)
-  await heading('약관 동의')
+  await heading('약관에\n동의해 주세요')
   answers['/me'] = { body: { ...student, onboarded: false } }
   await act(() => refreshWith(() => router.navigate(-1)))
   expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
@@ -380,7 +380,7 @@ test('약관 동의 뒤 한 칸 돌아갈 때 0.3초가 넘으면 온보딩까�
   serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
   const router = createMemoryRouter(routes, { initialEntries: ['/login', '/join'], initialIndex: 1 })
   render(<App router={router} />)
-  await heading('약관 동의')
+  await heading('약관에\n동의해 주세요')
   // 이제 GET /api/me가 0.5초 걸린다. /login에서 한 번(0~0.5초), /join으로 바꿔 쓴 뒤 한 번(0.5~1초) 받는다.
   vi.stubGlobal('fetch', async () => {
     await sleep(500)
@@ -391,7 +391,7 @@ test('약관 동의 뒤 한 칸 돌아갈 때 0.3초가 넘으면 온보딩까�
   act(() => void refreshWith(() => router.navigate(-1)))
   await act(() => sleep(750))
   expect(screen.getByText('불러오는 중이에요')).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: '약관 동의' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: '약관에\n동의해 주세요' })).toBeNull()
   expect(await heading('기본 정보를\n알려주세요')).toBeTruthy()
 })
 
@@ -590,14 +590,14 @@ test('다음 → 약관 동의에서 뒤로 오면 인증된 로그인 단계를
   // 처음 열 때는 되살리지 않는다.
   expect(calls).not.toContain('/signup')
   await userEvent.click(screen.getByRole('button', { name: '다음' }))
-  expect(await heading('약관 동의')).toBeTruthy()
+  expect(await heading('약관에\n동의해 주세요')).toBeTruthy()
   expect(router.state.historyAction).toBe('PUSH')
   await act(() => router.navigate(-1))
   expect(await screen.findByText(OK)).toBeTruthy()
   expect((await idBox()).value).toBe('konnect.sample01')
   expect((screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement).checked).toBe(true)
   await act(() => router.navigate(1))
-  expect(await heading('약관 동의')).toBeTruthy()
+  expect(await heading('약관에\n동의해 주세요')).toBeTruthy()
 })
 
 test('뒤로 온 로그인 단계에서 앞으로 갔는데 가입 중 상태가 지났으면 처음 상태이고, 그 뒤 /login은 스플래시다', async () => {
@@ -607,7 +607,7 @@ test('뒤로 온 로그인 단계에서 앞으로 갔는데 가입 중 상태가
   await userEvent.type(await toCode(), '482913')
   await userEvent.click(await screen.findByRole('radio', { name: /^졸업생/ }))
   await userEvent.click(screen.getByRole('button', { name: '다음' }))
-  await heading('약관 동의')
+  await heading('약관에\n동의해 주세요')
   await act(() => router.navigate(-1))
   await screen.findByText(OK)
   answers['/signup'] = NO_SIGNUP
@@ -644,7 +644,7 @@ test('약관 동의에서 새로고침한 뒤 뒤로 와도 인증된 로그인 
   const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: signup } })
   const router = createMemoryRouter(routes, { initialEntries: [{ pathname: '/login', state: { step: 'restore', load: '앞' } }, '/join'], initialIndex: 1 })
   render(<App router={router} />)
-  await heading('약관 동의')
+  await heading('약관에\n동의해 주세요')
   await act(() => router.navigate(-1))
   expect(await screen.findByText(OK)).toBeTruthy()
   // 창을 열고 닫아도 그 로그인 단계이고 다시 받지 않는다.
