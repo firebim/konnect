@@ -54,6 +54,12 @@ test('제목과 프로그램, 요약(평균·별·리뷰 수·추천), 안내를
   expect(screen.getByText('리뷰는 참여자 개인의 경험이에요. 자격 요건과 일정은 공지 원문에서 확인하세요.')).toBeTruthy()
 })
 
+test('평균은 화면과 화면 읽기 모두 소수 한 자리다', async () => {
+  open({ ...reviews, score_avg: 13 / 3 })
+  const hero = await screen.findByRole('img', { name: '만족도 4.3점' })
+  expect(hero.closest('.rv-hero')!.querySelector('b')!.textContent).toBe('4.3')
+})
+
 test('카드는 참여 시기, 내 리뷰 이름표, 별, 본문, 쓴 사람이고 순서는 받은 그대로다', async () => {
   open(reviews)
   await screen.findByRole('heading', { level: 1, name: '참여 리뷰' })
