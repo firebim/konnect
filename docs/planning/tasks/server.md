@@ -628,8 +628,8 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S17
 - 10/21 사용자 정함: 이의 기간은 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지다(약관 제10조 3항 '알린 날부터 7일'). 그래서 S32의 '이의 기간이 끝난 다음 날'은 알린 날 + 8일이다. 탈퇴하지 않은 사람의 해지(`delete_user(reason=TERMINATE)`)는 이의가 있어도 해지 기록(해지된 날 = 실행한 날)을 쓴다. 이의 중 탈퇴한 사람(`objection_holds`)은 `users` 줄이 없어 S32가 직접 기록한다(해지된 날 = `withdrawn_at`의 한국 날짜). `account_warnings.warned_at`·`termination_notices.notified_at`은 SQL 편집기로 넣으므로 DB 기본값 `now()`를 둔다.
-- S31 리뷰에서 정함: `delete_user(reason=TERMINATE)`는 알림 줄이 없거나, 이의 없이 이의 기간이 끝나지 않았으면 `ValueError`로 거래째 되돌린다(기록 없이 지워지면 바로 다시 가입된다). `objection_holds.email`에 `users.email`과 같은 CHECK를 건다(S5 '이의 기록 표의 이메일 칸').
-- 남은 것: 10/25 시험 계정 지우기(S30) 전, 늦어도 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·시험 계정 지우기가 `termination_notices`가 없어 500이다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s31-termination-check`에서 했다.
+- S31 리뷰에서 정함: `delete_user(reason=TERMINATE)`는 알림 줄이 없거나(`no_notice`), 이의 없이 이의 기간이 끝나지 않았으면(`objection_period`) `TerminateRefused`로 거래째 되돌린다(기록 없이 지워지면 바로 다시 가입된다). `objection_holds.email`에 `users.email`과 같은 CHECK를 건다(S5 '이의 기록 표의 이메일 칸').
+- 남은 것: 10/25 시험 계정 지우기(S30) 전, 늦어도 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·시험 계정 지우기가 `termination_notices`가 없어 500이다. 표만 더하는 마이그레이션이라 머지 전이나 머지 직후(Vercel 배포가 끝나기 전) 바로 적용해도 옛 코드에 해가 없다. 10/25 시험 계정 지우기 전에 `termination_notices`가 비었는지 본다(시험 계정에 알림이 있으면 지울 때 팀원 Gmail로 해지 기록이나 보관 줄이 생긴다). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s31-termination-check`에서 했다.
 
 ### [ ] S32. Supabase 기간의 운영 일: 해지, 이의 결과, 학과 고치기 (5-1)
 
@@ -639,7 +639,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `terminate`: 알린 지 7일이 지났고 이의가 없거나 이의 검토 결과 해지면 `delete_user(reason='해지')`와 해지 기록. 이의가 없으면 운영팀이 이의 기간이 끝난 다음 날 넣는다(4-9절).
   - `objection-result`(`terminate`·`cancel`): 5-1절 표대로 탈퇴하지 않은 사람과 이의 중 탈퇴한 사람(`objection_holds`)을 나눠 처리한다.
   - S31에서 넘김: `delete_user`는 이의가 있으면 `terminate`와 `objection-result --terminate`를 가르지 못한다. 이의를 적었는데 결과 전에 `terminate`가 오면 S32가 거절한다. 보관 줄을 해지 기록으로 옮길 때 `delete.py`의 `_six_months_later`를 공개 이름으로 바꿔 같이 쓴다.
-  - S31에서 넘김(S32 전에 개발자와 정한다, 명세 4-9절·5-1절에 없음): 이의 중 탈퇴한 사람은 해지 기록이 없어 같은 Gmail로 바로 다시 가입된다. 뒤에 `objection-result --terminate`가 나와도 새 계정은 남는다. 같은 이메일로 보관 줄이 여럿 생길 수 있어 `--email`로 하나가 정해지지 않는다.
+  - S31에서 넘김(S32 전에 개발자와 정한다, 명세 4-9절·5-1절에 없음): 이의 중 탈퇴한 사람은 해지 기록이 없어 같은 Gmail로 바로 다시 가입된다. 뒤에 `objection-result --terminate`가 나와도 새 계정은 남는다. 같은 이메일로 보관 줄이 여럿 생길 수 있어 `--email`로 하나가 정해지지 않는다. 리뷰어 안: `refuse_terminated`가 같은 이메일의 `objection_holds`도 보고 결과가 나올 때까지 거절한다.
   - S31에서 넘김(운영 절차, README에 적는다): 이의 메일은 받은 날 답장보다 먼저 `objection_at`을 적고 바뀐 줄이 1인지 본다(0이면 이미 탈퇴해 해지 기록이 생겼을 수 있다). `notified_at`을 손으로 적으면 `+09:00`을 붙인다(없으면 UTC로 읽혀 기간이 하루 어긋날 수 있다). 알림·경고의 `reason`은 해지 기록과 보관 줄에 그대로 옮겨지므로 실명 같은 개인정보를 쓰지 않는다.
   - `fix-department`: 졸업생의 학과를 고치고, 동문 정보 제공 동의를 끄고(S12의 동의 기록 함수로 `consents`에 거둠 줄을 쌓는다), 연차·이전 경력을 지우고, `alumni_share_reask`를 켠다. 그 뒤 `GET /api/me`의 `alumni_share_reask`가 참이다.
   - `fix-department`는 파기 요청 목록(S33)에 올리지 않는다. 예전 학과에 준 제공 기록이 있으면 그 자리에서 제공 기록의 받는 주소로 파기 요청 메일(제목은 '[Konnect 파기]'로 시작)을 보내고 그 제공 기록을 지운다. 메일을 보내지 못하면 학과도 고치지 않고 멈춘다(5-1절, DEC-236).

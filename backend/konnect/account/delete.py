@@ -29,6 +29,10 @@ TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
 OBJECTION_DAYS = 7  # 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지(약관 제10조 3항)
 
 
+class TerminateRefused(Exception):
+    """해지할 수 없다. 글은 영문 코드(no_notice, objection_period)뿐이고 이메일을 넣지 않는다."""
+
+
 def delete_user(conn, user_id, reason, delete_reviews):
     """한 거래 안에서 해지 판정, 다른 모듈의 기록, 동의, 세션, users 줄을 차례로 지운다(4-8절 1·3·4단계).
 
@@ -49,21 +53,22 @@ def _judge_termination(conn, user_id, email, reason):
     """해지 알림이 있으면 해지 기록이나 이의 검토 보관 줄을 만든다(4-9절). 보관 줄을 만들면 그 id를 돌려준다.
 
     알림 줄을 잠근다. SQL 편집기의 이의 UPDATE가 먼저 시작했으면 그 확정을 기다려 이의를 보고 판정한다.
-    해지(TERMINATE)할 수 없는 때는 예외로 거래째 되돌린다. 기록 없이 지워지면 바로 다시 가입된다. 오류 글에 이메일을 넣지 않는다.
+    잠금 순서는 users → termination_notices다. 같은 사람의 두 줄을 잠그는 다른 함수(S32)도 이 순서를 따른다(거꾸로면 교착).
+    해지(TERMINATE)할 수 없는 때는 예외로 거래째 되돌린다. 기록 없이 지워지면 바로 다시 가입된다.
     """
     notice = conn.execute(
         select(termination_notices).where(termination_notices.c.user_id == user_id).with_for_update()
     ).first()
     if not notice:
         if reason == TERMINATE:
-            raise ValueError("해지 알림이 없다")
+            raise TerminateRefused("no_notice")
         return None
     now = clock.now()
     today = now.astimezone(KST).date()
     in_period = today <= notice.notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
     if reason == TERMINATE:
         if in_period and not notice.objection_at:
-            raise ValueError("이의 기간이 끝나지 않았다")
+            raise TerminateRefused("objection_period")
     elif notice.objection_at:
         return conn.scalar(
             objection_holds.insert()

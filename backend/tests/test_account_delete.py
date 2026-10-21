@@ -15,7 +15,7 @@ from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import delete
-from konnect.account.delete import TERMINATE, delete_user
+from konnect.account.delete import TERMINATE, TerminateRefused, delete_user
 from konnect.account.email import email_hash
 from konnect.account.session import SESSION, current_user, login
 from konnect.api.main import app
@@ -311,15 +311,15 @@ def test_terminate_records(conn, fake_clock, forgot, objection_at):
 
 
 @pytest.mark.parametrize(
-    ("has_notice", "now"),
+    ("has_notice", "now", "code"),
     [
-        (False, datetime(2026, 11, 10, tzinfo=KST)),  # 알리지 않고 해지하면 기록 없이 지워진다
-        (True, datetime(2026, 11, 2, 23, 59, tzinfo=KST)),  # 이의 기간이 끝나기 전이다(약관 제10조 3항)
+        (False, datetime(2026, 11, 10, tzinfo=KST), "no_notice"),  # 알리지 않고 해지하면 기록 없이 지워진다
+        (True, datetime(2026, 11, 2, 23, 59, tzinfo=KST), "objection_period"),  # 이의 기간이 끝나기 전(약관 제10조 3항)
     ],
 )
-def test_terminate_refused(conn, fake_clock, forgot, has_notice, now):
+def test_terminate_refused(conn, fake_clock, forgot, has_notice, now, code):
     uid = noticed(conn) if has_notice else with_rows(conn, email=EMAIL)
     fake_clock.now = now
-    with pytest.raises(ValueError):
+    with pytest.raises(TerminateRefused, match=f"^{code}$"):
         delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
     assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
