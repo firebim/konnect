@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { expect, test, vi } from 'vitest'
@@ -169,4 +170,34 @@ test('동의 처리를 기다리는 동안 뒤로 닫고 다시 열어도 끝날
 
 test('본문에 【확인 필요】 표시가 없다', () => {
   for (const { body } of Object.values(TERMS)) expect(body).not.toMatch(/확인 필요|【|】/)
+})
+
+// 연 화면이 동의를 저장하며 agreeable에서 그 kind를 빼도, 닫힐 때까지 잠긴 '동의'를 둔다(창이 닫히기 전에 '닫기'로 바뀌어 보이지 않게).
+test('처리 중에 agreeable에서 빠져도 닫힐 때까지 잠긴 동의를 둔다', async () => {
+  const { onAgree, finish } = pending()
+  function Screen() {
+    const terms = useSheet<TermsArgs>('terms')
+    const [agreed, setAgreed] = useState(false)
+    return (
+      <main>
+        <button onClick={() => terms.show({ kind: 'opt_info', agree: true })}>보기</button>
+        <TermsSheet
+          name="terms"
+          agreeable={agreed ? [] : ['opt_info']}
+          onAgree={() => {
+            setAgreed(true)
+            return onAgree()
+          }}
+        />
+      </main>
+    )
+  }
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Screen /> }])} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: '보기' }))
+  await user.click(screen.getByRole('button', { name: '동의' }))
+  expect(screen.queryByRole('button', { name: '닫기' })).toBeNull()
+  expect((screen.getByRole('button', { name: '동의' }) as HTMLButtonElement).disabled).toBe(true)
+  finish().resolve()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })

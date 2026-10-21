@@ -37,6 +37,7 @@ button.set-row:hover{background:var(--fill)}
 .set-row>span:first-child{flex:none;font-weight:500}
 .set-row>span:first-child small{display:block;margin-top:2px;font-size:13px;font-weight:400;color:var(--muted)}
 .set-row .switch{margin-left:auto}
+.withdraw-reviews{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:15px;font-weight:600;color:var(--text)}
 .set-val{flex:1;min-width:0;text-align:right;font-size:15px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 빈 값은 회색이다(account 3-8절 '빈 값'. 시안은 강조색) */
 .set-val.none{color:var(--muted)}

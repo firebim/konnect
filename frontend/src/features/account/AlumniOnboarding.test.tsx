@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import { LOAD } from '../../components/Sheet.tsx'
 import alumni from '../../mocks/profile-alumni.json'
 
 // 졸업생 온보딩(front.md F34, account 3-6절, 6-6절). 온보딩 전 내 정보로 /join을 열어 본다.
@@ -327,4 +328,19 @@ test.each([
   await waitFor(() => expect(start().disabled).toBe(false))
   expect(back().disabled).toBe(false)
   expect(agree().disabled).toBe(false)
+})
+
+// 같은 /join의 재학생 온보딩이 연 본문이나 이미 동의한 본문이 '앞으로'로 기록에서 열리면 '동의' 없이 '닫기'만 둔다(front.md F28 남은 것).
+test.each([
+  ['재학생 온보딩의 [선택] 동의 본문', 'opt_info', { opt_career: false, alumni_share: false }],
+  ['이미 동의한 경력 본문', 'opt_career', { opt_career: true, alumni_share: false }],
+  ['이미 동의한 동문 정보 제공 본문', 'alumni_share', { opt_career: true, alumni_share: true }],
+])('%s이 기록으로 열리면 동의 버튼 없이 닫기만 둔다', async (_, kind, consents) => {
+  const calls = serve({ 'GET /me': { body: { ...before, consents } } })
+  const state = { sheets: [{ name: 'terms', args: { kind, agree: true } }], load: LOAD }
+  render(<App router={createMemoryRouter(routes, { initialEntries: [{ pathname: '/join', state }] })} />)
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).queryByRole('button', { name: '동의' })).toBeNull()
+  expect(within(sheet).getByRole('button', { name: '닫기' })).toBeTruthy()
+  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([])
 })

@@ -853,7 +853,7 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 | `termination_notices` | 해지 알림 | `user_id`(기본 키), `reason`, `notified_at`, `objection_at` |
 | `termination_records` | 해지 기록(6개월) | `email_hash`, `reason`, `notified_at`, `terminated_at`, `expires_at` |
 | `objection_holds` | 이의 검토 중 탈퇴 | `id`, `email`(정리한 주소. 결과를 알리려고), `reason`, `notified_at`, `objection_at`, `withdrawn_at` |
-| `alumni_provisions` | 사람별 제공 기록 | `id`, `user_id`, `department`, `sent_to`, `provided_at`, `batch_id` |
+| `alumni_provisions` | 사람별 제공 기록 | `id`, `user_id`, `department`, `sent_to`, `provided_at`, `batch_id`, `name`·`student_no`(준 때의 값. 파기 요청 목록에 옮긴다, S33 리뷰) |
 | `alumni_provision_batches` | 묶음 기록(계속 둠) | `id`, `department`, `sent_to`, `provided_at`, `count`, `fields` |
 | `destruction_requests` | 파기 요청 목록 | `id`, `user_id`(탈퇴 뒤 빈 값. 같은 사람의 줄을 겹치지 않게 하는 데만 쓴다), `department`, `name`, `student_no`(입학년도 끝 두 자리), `added_at` |
 | `alumni_files` | 동문 정보 파일 | `token_hash`(기본 키), `path`, `department`, `created_at` |

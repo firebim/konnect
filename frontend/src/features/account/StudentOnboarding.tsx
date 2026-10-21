@@ -8,6 +8,7 @@ import { GpaCreditsField, IncomeField, LangField, ScholarshipsField } from './fi
 import { InterestsField, PurposesField } from './fields/Profile.tsx'
 import { Onboarding } from './Onboarding.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
+import type { TermsKind } from './terms.ts'
 import { check, checkLang } from './validate.ts'
 
 // 재학생 온보딩(account 3-5절, 6-6절, 시안 konnect_ui.html:2593-2607). 칸은 빈 채로 열고, 신분과 학과는 묻지 않는다.
@@ -71,7 +72,9 @@ export function StudentOnboarding({
   ].every((e) => e === null)
 
   // '동의'(본문 창)가 저장되면 그 자리에 칸을 펼친다. 실패하면 토스트를 띄우고 본문 창을 그대로 둔다.
-  async function agree() {
+  // 다른 kind의 본문(같은 /join의 졸업생 온보딩 창 기록)은 agreeable이 막지만, 여기서도 opt_info로 저장하지 않는다.
+  async function agree(kind: Exclude<TermsKind, 'privacy'>) {
+    if (kind !== 'opt_info') return
     try {
       await api('PUT', '/me/consents/opt_info', { body: { agreed: true } })
     } catch (e) {
@@ -165,7 +168,7 @@ export function StudentOnboarding({
               {CHEV}
             </button>
           )}
-          <TermsSheet name="terms" onAgree={agree} />
+          <TermsSheet name="terms" onAgree={agree} agreeable={agreed ? [] : ['opt_info']} />
         </>
       )}
     </Onboarding>

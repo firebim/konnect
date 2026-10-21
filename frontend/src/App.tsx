@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans } from './api/types.ts'
+import type { ChatData, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -29,9 +29,13 @@ import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
+import { ChatList, loadChat } from './features/community/ChatList.tsx'
+import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
+import { loadAlerts } from './features/notify/alerts.ts'
+import { AlertsPage } from './features/notify/Alerts.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
-import { Detail, detailLoader } from './features/programs/Detail.tsx'
+import { Detail, loadProgram } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
@@ -245,11 +249,45 @@ function Join() {
   )
 }
 
+// 상세의 처음 데이터(shell 4-1절). programs의 상세와 community의 리뷰 한 줄·참여 경험 값을 함께 받고, 하나라도
+// 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
+async function detailData({ params }: LoaderFunctionArgs) {
+  const id = params.id ?? ''
+  const [program, experience] = await Promise.all([loadProgram(id), loadExperience(id)])
+  return { program, experience }
+}
+
+// 프로그램 상세(shell 3-4절). 리뷰 한 줄과 참여 경험의 링크는 받은 프로그램(대표 공지)의 식별자로 간다.
+function DetailScreen() {
+  const { program, experience } = useLoaderData<typeof detailData>()
+  const me = useRouteLoaderData('root') as Me
+  const parts = { id: program.id, data: experience, me }
+  return (
+    <Detail
+      data={program}
+      reviewLine={<ReviewLine {...parts} />}
+      experience={<ExperienceSection {...parts} />}
+      onCountsChanged={refreshDots}
+    />
+  )
+}
+
 // 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).
 function CalendarScreen() {
   return (
     <main>
       <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={refreshDots} />
+    </main>
+  )
+}
+
+// 채팅 목록(shell 3-6절). 줄을 누르면 대화방을 새 기록으로 쌓는다. 대화방에서 다른 대화방으로 갈 때 바꿔 쓰는 것과
+// 폭 1024px 이상에서 목록과 대화방을 나란히 두는 것은 F61이다.
+function ChatScreen() {
+  const navigate = useNavigate()
+  return (
+    <main>
+      <ChatList data={useLoaderData<ChatData>()} me={useRouteLoaderData('root') as Me} onOpenRoom={(id) => navigate(`/chat/${id}`)} />
     </main>
   )
 }
@@ -308,6 +346,7 @@ function MyPage() {
 }
 
 const ProgramsError = () => <ScreenError text={LOAD_FAILED} />
+const AlertsError = () => <ScreenError text="알림을 불러오지 못했어요" />
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
 // 처음 데이터를 받는 주소는 loader: guard(그 모듈의 loader), shouldRevalidate: shouldReload,
@@ -335,11 +374,14 @@ export const routes: RouteObject[] = [
       { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
       {
         path: 'programs/:id',
-        loader: guard(detailLoader),
+        loader: guard(detailData),
         shouldRevalidate: shouldReload,
-        element: <Detail onCountsChanged={refreshDots} />,
+        Component: DetailScreen,
         ErrorBoundary: ProgramsError,
       },
+      // 상세의 리뷰 한 줄·참여 경험이 가는 곳. 화면을 만드는 작업(F48, F51)이 바꾼다.
+      { path: 'programs/:id/reviews', element: blank('참여 리뷰') },
+      { path: 'programs/:id/seniors', element: blank('선배에게 질문하기') },
       {
         path: 'calendar',
         loader: guard(loadPlans),
@@ -352,9 +394,17 @@ export const routes: RouteObject[] = [
       { path: 'me/reviews', handle: { title: '내 리뷰', back: '/me' }, element: blank('내 리뷰') },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
-      { path: 'chat', element: blank('채팅') },
+      { path: 'chat', loader: guard(loadChat), shouldRevalidate: shouldReload, Component: ChatScreen, ErrorBoundary: ScreenError },
+      { path: 'chat/:id', handle: { back: '/chat' }, element: blank('대화방') },
       { path: 'ranking', element: blank('랭킹') },
-      { path: 'alerts', handle: { title: '알림' }, element: blank('알림함') },
+      {
+        path: 'alerts',
+        handle: { title: '알림' },
+        loader: guard(loadAlerts),
+        shouldRevalidate: shouldReload,
+        Component: AlertsPage,
+        ErrorBoundary: AlertsError,
+      },
       { path: '*', handle: { bare: true }, Component: NotFound },
     ],
   },

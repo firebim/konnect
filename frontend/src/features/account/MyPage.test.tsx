@@ -57,7 +57,13 @@ function setup(me: Me = student, gain: Gain = GAIN, answers: Record<string, Answ
       <Toaster />
     </>,
   )
-  return { calls, onReload, user: userEvent.setup(), patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body) }
+  return {
+    calls,
+    onReload,
+    router,
+    user: userEvent.setup(),
+    patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body),
+  }
 }
 
 afterEach(() => {
@@ -381,6 +387,75 @@ test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. �
   await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
   await waitFor(() => expect(calls.map((c) => c.key)).toContain('POST /me/withdraw'))
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
+})
+
+// '내 리뷰도 모두 지우기'(front.md F44, account 3-14절). 거짓일 때의 11/6 전 안내는 위 시험이 본다.
+describe('내 리뷰도 모두 지우기', () => {
+  const nov6 = { ...student, features: { photo: true, delete_reviews: true } }
+
+  test('features.delete_reviews가 거짓이면 스위치가 없다', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+    expect(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).queryByRole('switch')).toBeNull()
+  })
+
+  test('참이면 11/6 전 안내 대신 꺼진 스위치이고, 켜면 리뷰도 지운다고 보낸다', async () => {
+    const { user, calls } = setup(nov6, GAIN, { 'POST /me/withdraw': { status: 204 } })
+    await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+    const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+    expect(within(dialog).queryByText('리뷰를 지우려면 탈퇴하기 전에 마이페이지 > 내 리뷰에서 직접 삭제해 주세요')).toBeNull()
+    const sw = within(dialog).getByRole('switch', { name: '내 리뷰도 모두 지우기' })
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await user.click(sw)
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
+    await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ delete_reviews: true }]))
+  })
+
+  test('켜고 취소한 창이 기록 앞으로로 다시 열려도 꺼져 있다', async () => {
+    const { user, router } = setup(nov6)
+    await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+    await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('switch'))
+    await user.click(screen.getByRole('button', { name: '취소' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await act(() => router.navigate(1))
+    const sw = within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('switch')
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+  })
+
+  test('건드리지 않으면 지우지 않는다고 보내고, 실패하면 스위치가 풀려 켠 값으로 다시 보낼 수 있다', async () => {
+    const { user, calls } = setup(nov6, GAIN, { 'POST /me/withdraw': { status: 500 } })
+    await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+    await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+    expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+    const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+    const sw = within(dialog).getByRole('switch')
+    expect(sw.hasAttribute('disabled')).toBe(false)
+    await user.click(sw)
+    await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
+    await waitFor(() =>
+      expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([
+        { delete_reviews: false },
+        { delete_reviews: true },
+      ]),
+    )
+  })
+
+  test('보내는 동안은 스위치가 잠기고, 뒤로 닫았다가 앞으로 다시 열어도 보낸 값 그대로다', async () => {
+    // 응답이 오지 않는다.
+    const { user, router } = setup(nov6, GAIN, {}, new Promise(() => {}))
+    await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+    const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+    await user.click(within(dialog).getByRole('switch'))
+    await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
+    expect(within(dialog).getByRole('switch').hasAttribute('disabled')).toBe(true)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await act(() => router.navigate(1))
+    const sw = within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('switch')
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    expect(sw.hasAttribute('disabled')).toBe(true)
+  })
 })
 
 // 프로필 사진(front.md F43, account 3-8·6-10절). 고른 사진은 긴 변 1024px JPEG로 줄여 올린다(시안과-다른-것 79번).
