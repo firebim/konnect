@@ -384,8 +384,19 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   const logoutSheet = useSheet('logout')
   const withdrawSheet = useSheet('withdraw')
   // '내 리뷰도 모두 지우기'(F44, 2026-11-06부터). 창이 닫히면 끈다. 기록 '앞으로'로 다시 열려도 꺼진 채다(처음엔 꺼짐).
+  // 보내는 동안은 잠그고 닫혀도 끄지 않는다. 지운 리뷰는 되돌릴 수 없어 보이는 값이 보낸 값과 같아야 한다.
   const [deleteReviews, setDeleteReviews] = useState(false)
-  if (!withdrawSheet.open && deleteReviews) setDeleteReviews(false)
+  const [sending, setSending] = useState(false)
+  if (!withdrawSheet.open && deleteReviews && !sending) setDeleteReviews(false)
+  async function confirmWithdraw() {
+    setSending(true)
+    try {
+      return await withdraw(deleteReviews)
+    } catch (e) {
+      setSending(false)
+      throw e
+    }
+  }
   const rows: [string, () => void][] = [
     ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
     ['약관 및 정책', () => policy.show()],
@@ -427,6 +438,7 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
                   role="switch"
                   aria-checked={deleteReviews}
                   aria-label="내 리뷰도 모두 지우기"
+                  disabled={sending}
                   onClick={() => setDeleteReviews(!deleteReviews)}
                 />
               </label>
@@ -437,7 +449,7 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
         }
         confirmLabel="탈퇴하기"
         danger
-        onConfirm={() => withdraw(deleteReviews)}
+        onConfirm={confirmWithdraw}
       />
     </div>
   )
