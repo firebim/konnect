@@ -649,7 +649,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 남은 것: 10/25 시험 계정 지우기(S30) 전, 늦어도 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·시험 계정 지우기가 `termination_notices`가 없어 500이다. 표만 더하는 마이그레이션이라 머지 전이나 머지 직후(Vercel 배포가 끝나기 전) 바로 적용해도 옛 코드에 해가 없다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s31-termination-check`에서 했다.
 - S30에서 넘김: 시험 계정 지우기(`ops.purge_test_accounts`)는 `delete_user(reason="시험 계정 지우기")`를 부른다. 해지 판정은 이 사유를 건너뛴다. 그러지 않으면 시험 계정에 `termination_notices`가 있을 때 팀원 Gmail로 해지 기록이나 이의 보관 줄이 생긴다(S30 보안 리뷰). S31에서 반영: `delete.PURGE` 상수로 건너뛰고 `ops.py`도 그 상수를 쓴다.
 
-### [ ] S32. Supabase 기간의 운영 일: 해지, 이의 결과, 학과 고치기 (5-1)
+### [x] S32. Supabase 기간의 운영 일: 해지, 이의 결과, 학과 고치기 (5-1)
 
 `ops_queue`의 `terminate`, `objection-result`, `fix-department`. 운영 명령(S34)이 같은 함수를 부른다.
 
@@ -668,6 +668,14 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S16에서 넘김: `fix-department`도 `users` 줄을 `SELECT … FOR UPDATE`로 잠근 뒤 동의를 읽고 쓴다. 잠그지 않으면 같이 온 `PUT /api/me/consents/alumni_share`의 동의 줄이 거둠 줄 뒤에 쌓여 예전 학과 이름으로 켜진 채 남는다(4-10절). S16은 지금과 같은 답이면 줄을 쌓지 않는다.
 - S33에서 넘김: `ops.ACTIONS`의 함수는 `delete_user`가 돌려준 파기 요청 줄을 돌려준다(계정을 지우지 않으면 `None`). `run_queue`가 확정한 뒤 모아 알린다. `terminate`·`objection-result --terminate`가 돌려주지 않으면 파기 요청 알림이 가지 않는다.
 - S30에서 넘김: `run_queue`는 실패한 줄마다 팀 알림을 한 통 보내고, 보내지 못하면 서버 기록에만 남기고 다시 보내지 않는다(`error`가 있는 줄은 다시 처리하지 않는다). 하루 발송 한도(account 11절)에 걸린 날 `terminate` 실패를 모르면 '이의 기간이 끝난 다음 날 해지'(4-9절)를 놓친다. 이 작업에서 알림을 다시 보낼 표시를 둘지, 한 요청의 실패를 한 통으로 묶을지 정한다(S30 보안 리뷰).
+- 정한 것(10/21 개발자 확인):
+  - 이의 중 탈퇴한 사람의 다시 가입은 막지 않는다(4-8절 PLAN-435). 막으면 공개할 약관 제4조 3·4항과 처리방침(보관 줄의 이메일은 결과를 알리는 데만 쓴다)을 어긴다(S32 리뷰). 그래서 `objection-result`는 보관 줄을 계정보다 먼저 보고, 같은 이메일의 보관 줄을 모두 같은 결과로 처리한다. 해지로 끝났는데 같은 Gmail의 새 계정이 있으면 새 계정은 해지 알림부터 다시 한다(약관 제10조 3항, README '운영 일').
+  - 이의를 냈어도 해지는 이의 기간(알린 날을 빼고 7일)이 끝난 뒤에만 한다(약관 제10조 3항, 5-1절 표). `delete_user`의 판정이 기간 안의 해지를 모두 거절한다(S32 리뷰).
+  - S30 실패 알림: 코드는 그대로 두고 README '운영 일'에 줄을 넣은 뒤 지워졌는지 보는 절차를 적었다.
+  - `fix-department`의 파기 요청 메일 문구는 `ops.FIX_BODY`다. 새 학과가 지금 학과와 같으면 거절한다(맞는 학과에 파기를 요청하지 않게, AI가 정함). 동의를 거둬 올린 같은 학과의 처리 전 파기 요청 줄은 메일이 대신하므로 지운다(S32 리뷰).
+- 한계:
+  - `fix-department`의 받는 주소가 둘 이상이고 두 번째 메일이 실패하면 거래를 되돌리므로, 다시 돌릴 때 첫 주소에 같은 요청이 한 번 더 간다.
+  - 메일을 보낸 뒤 확정이 실패하면(DB 끊김, 함수 시간 초과) `error`가 빈 채로 되돌려져 다음 요청이 같은 메일을 다시 보낸다. SMTP를 기다리는 동안(소켓 동작마다 10초) 그 사람의 `users` 줄 잠금과 처리를 일으킨 요청도 기다린다. Supabase 기간에는 제공 기록이 없어(DIFF-203) 메일이 나가지 않는다. 이사 뒤에도 `ops_queue`를 쓰면 줄마다 따로 확정할지 S34에서 정한다(S32 리뷰).
 
 ### [ ] S33. 파기 요청 목록 (5-3, 4-8 2단계, 4-10)
 
@@ -702,6 +710,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `tests/test_account_ops.py`
 - 보안: 개인정보, 비밀값
 - 먼저 끝나야 할 것: S32, S33
+- S32에서 넘김: 해지·이의 결과·학과 고치기는 `ops.terminate`·`objection_result`·`fix_department`를 그대로 부른다. `--terminate`·`--cancel`과 `--department`는 `args`의 `{"result": …}`·`{"department": …}`로 넘긴다. 거절은 `Refused`(영문 코드)다.
 - S6에서 넘김: 이사 때 Vercel과 교수님 서버에서 `email_hash("konnectsample01")` 결과가 같은지 맞춰 본다(EMAIL_HASH_KEY를 제대로 옮겼는지, S6 보안 리뷰).
 - S33에서 넘김: `destruction-done`이 지울 '그 요청에 해당하는 제공 기록'은 그 줄의 `added_at` 전에 준 그 학과 기록이다(DIFF-162). 처리 전 줄이 있는 사람·학과로는 내보내지 않으므로(S35, 10/21 사용자 정함) 그 줄을 올린 뒤에 준 기록은 없다.
 - S33에서 넘김(S33 리뷰): `destruction-done`은 줄의 `user_id`가 있으면 `users` 줄을 먼저 `FOR UPDATE`로 잠근 뒤 줄과 제공 기록을 지운다. `delete_user`는 `users` → 제공 기록 → 파기 요청 줄 순서라, 거꾸로 잠그면 같은 사람의 탈퇴와 교착한다. `terminate`·`objection-result --terminate`·`service-end`는 `delete_user`·`request_destruction`이 돌려준 줄을 거래를 확정한 뒤 `alert_destruction`으로 알린다(`delete_user`는 줄만 올린다). `service-end`도 `users` 줄을 잠근 뒤 `request_destruction`을 부른다.
@@ -943,6 +952,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/forget.py`, `konnect/account/delete.py`, `tests/test_community_forget.py`, `tests/test_account_delete.py`
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S48, S17
+- S32에서 넘김: `release_hold`를 만들면 `ops.objection_result`의 보관 줄 갈래(`terminate`·`cancel` 모두)에서 보관 줄을 지우기 전에 같은 거래로 부른다. S32는 함수가 없어 부르지 않는다.
 - 10/26 0시 전에 끝나야 한다(2-1절, account 2-1절 탈퇴).
 - S52에서 넘김: `forget.py`의 `forget_user`는 S52의 `referral.forget_user`(찾기 횟수·추천인 줄 지우기)를 이미 부른다. 이 작업은 그 호출을 그대로 두고 나머지를 더한다(추천인 지우기를 `forget.py`로 옮기려면 `referral.forget_user`를 같이 지운다. `tests/test_community_referral.py`의 탈퇴 시험은 `delete_user`와 API를 거치므로 그대로 둔다).
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).

@@ -68,6 +68,20 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
    - 같은 때 anon 키로 `https://<프로젝트 번호>.supabase.co/rest/v1/notices`를 불러 줄이 나오지 않는다(`server.md` '개발자 확인').
    - 같은 때 SQL 편집기에서 `select count(*) from notices;`를 돌리고, Logs의 Postgres 기록에서 `AUDIT`과 `-- source: dashboard`가 든 줄을 찾는다. 결과는 어느 쪽이든 처리방침 제9조의 확인 필요 칸에 적고, 남지 않으면 base 명세 11절대로 제9조를 고친다(account, base 명세 2-1절).
 
+운영 일(개발 담당만, 10/25부터 이사를 마칠 때까지. account 명세 5-1절, `server.md` S30·S32). SQL 편집기에서 하고 볼 때마다 접속 대장에 적는다:
+
+- 해지·이의 결과·학과 고치기는 `ops_queue`에 한 줄을 넣는다. 서비스가 다음 `GET /api/me`·`/api/auth/*` 요청 때 처리하고 줄을 지운다.
+  - `insert into ops_queue (action, email, args) values ('terminate', '<Gmail>', '{}');`
+  - `objection-result`의 `args`는 `{"result": "terminate"}`(해지 사유가 인정됨) 또는 `{"result": "cancel"}`(해지를 거둠)이다.
+  - `fix-department`의 `args`는 `{"department": "<새 학과>"}`이고 학과 이름은 `backend/konnect/core/departments.py` 그대로 쓴다.
+- 넣은 뒤 사이트를 한 번 열고 `select id, action, error from ops_queue;`로 줄이 지워졌는지 본다. 실패 알림 메일은 팀 Gmail 하루 발송 한도에 걸리면 가지 않는다. `error`가 있으면(예: `Refused: objection_pending`) 원인을 고친 뒤 `error`를 NULL로 비운다.
+- 해지는 이의 기간(알린 날을 빼고 7일)이 끝난 다음 날 넣는다. 이의를 적은 사람은 `terminate`가 거절하므로 `objection-result`로 하고, 이것도 이의 기간이 끝난 뒤에만 해지된다(약관 제10조 3항).
+- 이의 중 탈퇴한 사람은 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). `objection-result`는 그 보관 줄을 먼저 처리하므로, 해지로 끝났는데 새 계정이 있으면 새 계정은 해지 알림부터 다시 한다(제10조 3항).
+- 해지 알림(`termination_notices`)을 손으로 적을 때:
+  - `notified_at`에 `+09:00`을 붙인다. 없으면 UTC로 읽혀 기간이 하루 어긋날 수 있다.
+  - 알림·경고의 `reason`은 해지 기록과 보관 줄에 그대로 옮겨지므로 실명 같은 개인정보를 쓰지 않는다.
+  - 이의 메일을 받으면 답장보다 먼저 `update termination_notices set objection_at = now() where user_id = (select id from users where email = '<Gmail>');`을 돌리고 바뀐 줄이 1인지 본다. 여기서 `<Gmail>`은 소문자로 바꾸고 '+'부터 지운 뒤 점(.)을 뺀 주소다(4-1절, `users.email`). 0이면 주소를 다시 보고, `users`와 `objection_holds`에서 그 주소를 찾는다. 이미 탈퇴했으면 해지 기록이나 보관 줄이 생겼을 수 있다.
+
 ## 버전
 
 | 도구 | 버전 | 고정한 파일 |

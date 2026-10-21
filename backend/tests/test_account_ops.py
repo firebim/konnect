@@ -1,20 +1,45 @@
-"""운영 일 줄과 시험 계정 지우기(server.md S30, account 명세 5-1·2-2·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
+"""운영 일 줄과 시험 계정 지우기, 해지·이의 결과·학과 고치기(server.md S30·S32, account 명세 5-1·2-2·10절).
+개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select, text
-from test_account_delete import ALERT, GONE, forgot, left, provide, requests, with_rows  # noqa: F401  forgot은 시험 도구다
-from test_api_signup import fake_keys  # noqa: F401  시험 도구다
-from test_tables_account import USER
+from test_account_delete import (  # noqa: F401  forgot은 시험 도구다
+    ALERT,
+    GONE,
+    NOTIFIED,
+    SENT_TO,
+    count,
+    forgot,
+    holds,
+    left,
+    noticed,
+    provide,
+    records,
+    requests,
+    with_rows,
+)
+from test_api_signup import EMAIL, fake_keys  # noqa: F401  시험 도구다
+from test_tables_account import AT, USER, add_user
 
-from konnect.account import mail, ops
+from konnect.account import mail, ops, profile
 from konnect.api.deps import Conn
 from konnect.api.main import app
 from konnect.core.clock import KST
-from konnect.core.tables.account import login_codes, ops_queue, users
+from konnect.core.tables.account import (
+    account_warnings,
+    alumni_provisions,
+    consents,
+    destruction_requests,
+    login_codes,
+    objection_holds,
+    ops_queue,
+    termination_notices,
+    users,
+)
 
 OPEN = datetime(2026, 10, 26, tzinfo=KST)
 q = ops_queue.c
@@ -141,14 +166,14 @@ def test_db_error_keeps_only_kind(conn, client, fake_clock, alerts, monkeypatch,
     assert "secret" not in str(alerts) + caplog.text
 
 
-def test_email_is_normalized_and_s32_actions_wait(conn, client, fake_clock, alerts, monkeypatch):
+def test_email_is_normalized(conn, client, fake_clock, alerts, monkeypatch):
     seen = []
     monkeypatch.setitem(ops.ACTIONS, "fix-department", lambda s, email, args: seen.append((email, args)))
     queue(conn, "fix-department", email=" S30.OpsTest01+x@Gmail.com ", args={"department": "경영정보학부"})
     queue(conn, "terminate", email="s30opstest01")
     client.get("/api/me")
     assert seen == [("s30opstest01@gmail.com", {"department": "경영정보학부"})]  # 사람이 적은 주소를 정리해 넘긴다
-    assert rows(conn) == [("terminate", "NotImplementedError")]  # 해지·이의 결과·학과 고치기는 S32가 더한다
+    assert rows(conn) == [("terminate", "Refused: no_user")]
 
 
 def test_bad_email_fails_row(conn, client, fake_clock, alerts, monkeypatch):
@@ -165,7 +190,7 @@ def test_alert_failure_is_logged(conn, client, fake_clock, monkeypatch, caplog):
     monkeypatch.setattr(mail, "send_team", fail)
     queue(conn, "terminate")
     assert client.get("/api/me").status_code == 401  # 요청은 그대로 이어진다
-    assert rows(conn) == [("terminate", "NotImplementedError")] and "알림을 보내지 못했다" in caplog.text
+    assert rows(conn) == [("terminate", "Refused: no_user")] and "알림을 보내지 못했다" in caplog.text
 
 
 # 진짜 app과 같은 처리기에 운영 일 의존성만 붙인 시험용 앱. 진짜 app에 경로를 붙이지 않는다(S9).
@@ -202,3 +227,210 @@ def test_skips_row_locked_by_other_request(engine, conn, alerts, caplog):
             other.rollback()
             other.execute(ops_queue.delete().where(q.id == qid))
             other.commit()
+
+
+# 해지·이의 결과·학과 고치기(S32, 5-1절 표). 가짜 시계는 10/26 9시이고 해지 알림은 그날 8시(NOTIFIED)다.
+AFTER = datetime(2026, 11, 3, tzinfo=KST)  # 이의 기간(알린 날을 빼고 7일)이 끝난 다음 날
+OBJECTED = NOTIFIED + timedelta(days=2)
+WITHDRAWN = datetime(2026, 10, 29, 9, 0, tzinfo=KST)
+
+
+def run(conn, client, action, **values):
+    queue(conn, action, email=EMAIL, **values)
+    client.get("/api/me")
+
+
+def ended(conn):
+    return [(r.reason, r.notified_at, r.terminated_at, r.expires_at) for r in records(conn)]
+
+
+def test_terminate(conn, client, fake_clock, alerts):
+    uid = noticed(conn)
+    fake_clock.now = AFTER
+    run(conn, client, "terminate")
+    assert rows(conn) == []
+    assert ended(conn) == [("다시 욕설", NOTIFIED, AFTER, date(2027, 5, 3))]  # 해지된 날은 실행한 날이다
+    assert left(conn, uid) == GONE
+
+
+@pytest.mark.parametrize(
+    ("make", "now", "error"),
+    [
+        (lambda conn: None, AFTER, "Refused: no_user"),
+        (lambda conn: with_rows(conn, email=EMAIL), AFTER, "TerminateRefused: no_notice"),
+        (noticed, datetime(2026, 11, 2, 23, 59, tzinfo=KST), "TerminateRefused: objection_period"),
+        # 이의를 적었으면 결과(objection-result)로만 해지한다. delete_user는 둘을 가르지 못한다(S31에서 넘김)
+        (lambda conn: noticed(conn, objection_at=OBJECTED), AFTER, "Refused: objection_pending"),
+    ],
+    ids=["no_user", "no_notice", "objection_period", "objection_pending"],
+)
+def test_terminate_refused(conn, client, fake_clock, alerts, make, now, error):
+    uid = make(conn)
+    fake_clock.now = now
+    run(conn, client, "terminate")
+    assert rows(conn) == [("terminate", error)]  # 거절 이유는 영문 코드라 그대로 적는다
+    assert ended(conn) == []
+    assert uid is None or count(conn, users, uid) == 1
+
+
+def test_objection_result_terminate(conn, client, fake_clock, alerts):
+    uid = noticed(conn, objection_at=OBJECTED)
+    fake_clock.now = AFTER
+    run(conn, client, "objection-result", args={"result": "terminate"})
+    assert rows(conn) == []
+    assert ended(conn) == [("다시 욕설", NOTIFIED, AFTER, date(2027, 5, 3))]
+    assert left(conn, uid) == GONE
+
+
+def test_objection_result_cancel(conn, client, fake_clock, alerts):
+    uid = noticed(conn, objection_at=OBJECTED)
+    run(conn, client, "objection-result", args={"result": "cancel"})
+    assert rows(conn) == []
+    assert (count(conn, termination_notices, uid), ended(conn)) == (0, [])
+    # 계정과 경고는 남는다. 경고는 다시 어겼는지 보는 데 쓴다(4-7절)
+    assert count(conn, account_warnings, uid) == 1
+    assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 1}
+
+
+AGAIN = datetime(2026, 11, 20, 9, 0, tzinfo=KST)  # 다시 가입해 또 알림·이의·탈퇴한 때
+
+
+@pytest.mark.parametrize(
+    ("result", "expected"),
+    [
+        # 해지된 날은 탈퇴한 날이다(4-9절)
+        ("terminate", [("다시 욕설", NOTIFIED, WITHDRAWN, date(2027, 4, 29)), ("다시 욕설", AGAIN, AGAIN, date(2027, 5, 20))]),
+        ("cancel", []),
+    ],
+)
+def test_objection_result_after_withdrawal(conn, client, fake_clock, alerts, result, expected):
+    # 탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있어(약관 제4조 4항) 보관 줄이 여럿이고 새 계정도 있을 수 있다
+    for notified_at, withdrawn_at in ((NOTIFIED, WITHDRAWN), (AGAIN, AGAIN)):
+        conn.execute(objection_holds.insert().values(
+            email=EMAIL, reason="다시 욕설", notified_at=notified_at, objection_at=notified_at, withdrawn_at=withdrawn_at,
+        ))
+    again = with_rows(conn, email=EMAIL)
+    fake_clock.now = datetime(2026, 11, 25, tzinfo=KST)
+    run(conn, client, "objection-result", args={"result": result})
+    assert rows(conn) == []
+    assert (sorted(ended(conn), key=lambda r: r[2]), holds(conn)) == (expected, [])
+    assert count(conn, users, again) == 1  # 새 계정은 해지 알림 절차를 따로 밟는다(약관 제10조 3항)
+
+
+@pytest.mark.parametrize(
+    ("make", "args", "error"),
+    [
+        (lambda conn: noticed(conn, objection_at=OBJECTED), {"result": "terminated"}, "Refused: bad_result"),
+        (lambda conn: noticed(conn, objection_at=OBJECTED), {}, "Refused: bad_result"),
+        (noticed, {"result": "terminate"}, "Refused: no_objection"),
+        (lambda conn: None, {"result": "cancel"}, "Refused: no_user"),
+        # 이의를 냈어도 기간(알린 날을 빼고 7일)이 끝나야 해지한다(약관 제10조 3항). 가짜 시계는 알린 날이다
+        (lambda conn: noticed(conn, objection_at=OBJECTED), {"result": "terminate"}, "TerminateRefused: objection_period"),
+    ],
+    ids=["bad_result", "no_result", "no_objection", "no_user", "objection_period"],
+)
+def test_objection_result_refused(conn, client, fake_clock, alerts, make, args, error):
+    uid = make(conn)
+    run(conn, client, "objection-result", args=args)
+    assert rows(conn) == [("objection-result", error)]
+    assert ended(conn) == []
+    assert uid is None or count(conn, termination_notices, uid) == 1
+
+
+PREV = {"industry": "금융", "industry_etc": None, "jobs": ["기획"], "job_etc": None}
+CAREER = {"status": "재직 중", "industry": "IT·플랫폼", "industry_etc": None, "jobs": ["개발"], "job_etc": None,
+          "years": "4~7년 차", "prev": PREV}
+NO_STATUS = {"status": None, "industry": None, "industry_etc": None, "jobs": [], "job_etc": None, "years": None, "prev": PREV}
+NEW = "경제학과"
+OTHER_TO = "mis.office@kookmin.ac.kr"
+
+
+@pytest.fixture
+def dept_mails(monkeypatch):
+    sent = []
+    monkeypatch.setattr(mail, "send_department", lambda to, subject, body: sent.append((to, subject, body)))
+    return sent
+
+
+def alumnus(conn, agreed=True, career=CAREER):
+    uid = add_user(conn, email=EMAIL, role="alumni", department="경영정보학부", career=career)
+    if agreed:
+        conn.execute(consents.insert().values(user_id=uid, kind="alumni_share", agreed=True, department="경영정보학부", at=AT))
+    return uid
+
+
+def shares(conn, uid):
+    c = consents.c
+    return conn.execute(select(c.agreed, c.department).where(c.user_id == uid, c.kind == "alumni_share").order_by(c.id)).all()
+
+
+def given(conn, uid):
+    return count(conn, alumni_provisions, uid)
+
+
+def test_fix_department(conn, client, fake_clock, alerts, dept_mails):
+    uid = alumnus(conn)
+    provide(conn, uid)
+    provide(conn, uid, name="김바꿈")
+    conn.execute(alumni_provisions.update().where(alumni_provisions.c.name == "김바꿈").values(sent_to=OTHER_TO))
+    provide(conn, uid, department="행정학과")  # 다른 학과에 준 기록은 이 일과 관계없다
+    # 동의를 거둬 올린 처리 전 줄은 아래 메일이 대신한다
+    conn.execute(destruction_requests.insert().values(
+        user_id=uid, department="경영정보학부", name="김선배", student_no="15", added_at=AT,
+    ))
+    run(conn, client, "fix-department", args={"department": NEW})
+    assert rows(conn) == []
+    # 예전 학과에 준 기록은 그 자리에서 받는 주소마다 파기를 요청하고 지운다. 파기 요청 목록에는 올리지 않는다(DEC-236)
+    subject = "[Konnect 파기] 동문 정보 파기 요청 (경영정보학부)"
+    assert [(to, s) for to, s, _ in dept_mails] == [(OTHER_TO, subject), (SENT_TO, subject)]
+    assert "- 김바꿈 (15학번)" in dept_mails[0][2] and "- 김선배 (15학번)" in dept_mails[1][2]
+    assert "경영정보학부에 드린 동문 정보" in dept_mails[1][2] and "김바꿈" not in dept_mails[1][2]
+    assert (given(conn, uid), requests(conn), alerts) == (1, [], [])
+    me = profile.read_me(conn, uid)
+    assert (me["department"], me["consents"]["alumni_share"], me["alumni_share_reask"]) == (NEW, False, True)
+    assert shares(conn, uid) == [(True, "경영정보학부"), (False, "경영정보학부")]  # 거둠 줄은 예전 학과 이름이다
+    assert conn.scalar(select(users.c.career).where(users.c.id == uid)) == CAREER | {"years": None, "prev": None}
+
+
+def test_fix_department_without_consent(conn, client, fake_clock, alerts, dept_mails):
+    uid = alumnus(conn, agreed=False, career=NO_STATUS)
+    run(conn, client, "fix-department", args={"department": NEW})
+    assert (rows(conn), dept_mails) == ([], [])
+    me = profile.read_me(conn, uid)
+    assert (me["department"], me["alumni_share_reask"]) == (NEW, True)
+    assert shares(conn, uid) == []  # 동의한 적 없이 거두기 줄을 쌓지 않는다(S16과 같다)
+    # 이전 경력을 지우면 지금 상태가 없어 남는 것이 없다(S16과 같다)
+    assert conn.scalar(select(users.c.career).where(users.c.id == uid)) is None
+
+
+def test_fix_department_stops_when_mail_fails(conn, client, fake_clock, alerts, monkeypatch):
+    def fail(to, subject, body):
+        raise mail.MailError("SMTPServerDisconnected")
+
+    monkeypatch.setattr(mail, "send_department", fail)
+    uid = alumnus(conn)
+    provide(conn, uid)
+    run(conn, client, "fix-department", args={"department": NEW})
+    assert rows(conn) == [("fix-department", "MailError")]
+    # 메일을 보내지 못하면 학과도 고치지 않는다(5-1절)
+    me = profile.read_me(conn, uid)
+    assert (me["department"], me["consents"]["alumni_share"], me["alumni_share_reask"]) == ("경영정보학부", True, False)
+    assert (given(conn, uid), shares(conn, uid)) == (1, [(True, "경영정보학부")])
+
+
+@pytest.mark.parametrize(
+    ("role", "args", "error"),
+    [
+        ("alumni", {"department": "없는학과"}, "Refused: bad_department"),
+        ("alumni", {}, "Refused: bad_department"),
+        ("alumni", {"department": "경영정보학부"}, "Refused: same_department"),  # 맞는 학과에 파기를 요청하지 않게
+        ("student", {"department": NEW}, "Refused: not_alumni"),
+        (None, {"department": NEW}, "Refused: no_user"),
+    ],
+    ids=["bad_department", "no_department", "same_department", "not_alumni", "no_user"],
+)
+def test_fix_department_refused(conn, client, fake_clock, alerts, dept_mails, role, args, error):
+    uid = role and add_user(conn, email=EMAIL, role=role, department="경영정보학부")
+    run(conn, client, "fix-department", args=args)
+    assert (rows(conn), dept_mails) == ([("fix-department", error)], [])
+    assert uid is None or conn.scalar(select(users.c.department).where(users.c.id == uid)) == "경영정보학부"

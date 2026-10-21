@@ -128,7 +128,7 @@ def _judge_termination(conn, user_id, email, reason):
     today = now.astimezone(KST).date()
     in_period = today <= notice.notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
     if reason == TERMINATE:
-        if in_period and not notice.objection_at:
+        if in_period:  # 이의를 냈어도 기간이 끝나야 해지한다(약관 제10조 3항, S32 개발자 정함)
             raise TerminateRefused("objection_period")
     elif notice.objection_at:
         return conn.scalar(
@@ -151,13 +151,13 @@ def _judge_termination(conn, user_id, email, reason):
             reason=notice.reason,
             notified_at=notice.notified_at,
             terminated_at=now,
-            expires_at=_six_months_later(today),
+            expires_at=six_months_later(today),
         )
     )
     return None
 
 
-def _six_months_later(day):
+def six_months_later(day):
     """해지된 날 + 6개월. 그 달에 같은 날이 없으면 말일이다(8/31 → 2/28)."""
     year, month = divmod(day.month + 5, 12)
     year, month = day.year + year, month + 1

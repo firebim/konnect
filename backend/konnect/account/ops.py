@@ -1,4 +1,4 @@
-"""운영 일(account 명세 5-1절, server.md S30). Supabase 기간에는 개발 담당이 SQL 편집기에서 ops_queue에 한 줄을 넣고,
+"""운영 일(account 명세 5-1절, server.md S30·S32). Supabase 기간에는 개발 담당이 SQL 편집기에서 ops_queue에 한 줄을 넣고,
 서비스가 GET /api/me·/api/auth/* 요청 때 운영 명령(S34)과 같은 함수로 처리한다.
 
 error 칸과 팀 알림에는 예외 글을 넣지 않고 오류 종류·SQLSTATE·제약 이름만 넣는다. DB 오류의 DETAIL에 이메일·이름이 있다(S5 리뷰).
@@ -10,12 +10,21 @@ from datetime import datetime
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from konnect.account import mail
-from konnect.account.delete import PURGE, alert_destruction, delete_user
-from konnect.account.email import normalize_email
+from konnect.account import mail, profile
+from konnect.account.delete import PURGE, TERMINATE, TerminateRefused, alert_destruction, delete_user, six_months_later
+from konnect.account.email import email_hash, normalize_email
 from konnect.account.signup import signup_open_at
 from konnect.core import clock, db
-from konnect.core.tables.account import login_codes, ops_queue, users
+from konnect.core.tables.account import (
+    alumni_provisions,
+    destruction_requests,
+    login_codes,
+    objection_holds,
+    ops_queue,
+    termination_notices,
+    termination_records,
+    users,
+)
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -23,6 +32,9 @@ q = ops_queue.c
 ALERT_SUBJECT = "[Konnect] 운영 일 처리 실패"
 ALERT_BODY = ("ops_queue {}번 줄({})을 처리하지 못했어요. 원인을 고친 뒤 error 칸을 NULL로 비우면 다음 GET /api/me·/api/auth/* 요청 때 "
               "다시 처리해요(account 명세 5-1절). 실패 종류: {}")
+FIX_SUBJECT = "[Konnect 파기] 동문 정보 파기 요청 ({})"
+FIX_BODY = ("안녕하세요, Konnect 운영팀입니다.\nKonnect에서 {}에 드린 동문 정보 가운데 아래 분의 정보를 지워 주세요.\n"
+            "학과가 잘못 적혀 있어 바로잡았습니다.\n\n{}\n\n지우신 뒤 이 메일에 답장으로 알려 주시면 감사하겠습니다.")
 
 
 OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 가입을 여는 날을 바꾸면 이 값도 바꾼다
@@ -30,6 +42,10 @@ OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 
 
 class OpenAtChanged(Exception):
     """SIGNUP_OPEN_AT이 OPEN_AT과 다르다. error 칸에 이 이름이 적힌다."""
+
+
+class Refused(Exception):
+    """운영 일을 할 수 없다. 글은 영문 코드뿐이고 이메일을 넣지 않아 error 칸에 그대로 적는다."""
 
 
 def purge_test_accounts(conn, email, args):
@@ -47,8 +63,101 @@ def purge_test_accounts(conn, email, args):
     return [row for user_id in ids for row in delete_user(conn, user_id, reason=PURGE, delete_reviews=True)]
 
 
-# action마다 (conn, 정리한 이메일, args) → 올린 파기 요청 줄(delete_user, 계정을 지우지 않으면 None). terminate·objection-result·fix-department는 S32가 더한다.
-ACTIONS = {"purge-test-accounts": purge_test_accounts}
+def terminate(conn, email, args):
+    """해지 실행(5-1절, 4-9절). 이의 없이 이의 기간이 끝난 다음 날 넣는다. 알림이 없거나 기간 안이면 delete_user가 거절한다.
+    이의를 적었으면 결과(objection-result)로만 해지한다. delete_user는 이의가 있으면 둘을 가르지 못한다(S31에서 넘김)."""
+    user_id = _locked(conn, email)
+    if user_id is None:
+        raise Refused("no_user")
+    if _objection_at(conn, user_id):
+        raise Refused("objection_pending")
+    return delete_user(conn, user_id, reason=TERMINATE, delete_reviews=False)
+
+
+def objection_result(conn, email, args):
+    """이의 검토 결과(5-1절 표). args의 result가 terminate면 해지하고 cancel이면 해지를 거둔다.
+    이의 중 탈퇴한 사람의 보관 줄을 먼저 본다. 탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있어(약관 제4조 4항) 계정이 있어도
+    보관 줄이 결과를 기다릴 수 있다. 같은 이메일의 보관 줄은 모두 같은 결과로 처리한다. 보관 줄이 없으면 해지 알림 줄로 처리하고,
+    해지는 이의 기간이 끝난 뒤에만 한다(delete_user). 둔 리뷰를 지우는 community release_hold는 S53이 잇는다."""
+    result = args.get("result")
+    if result not in ("terminate", "cancel"):
+        raise Refused("bad_result")
+    h = objection_holds.c
+    held = conn.execute(select(objection_holds).where(h.email == email).with_for_update()).all()
+    if held:
+        if result == "terminate":  # 해지된 날은 탈퇴한 날이다(4-9절)
+            conn.execute(termination_records.insert(), [
+                {"email_hash": email_hash(email), "reason": r.reason, "notified_at": r.notified_at, "terminated_at": r.withdrawn_at,
+                 "expires_at": six_months_later(r.withdrawn_at.astimezone(clock.KST).date())}
+                for r in held
+            ])
+        conn.execute(objection_holds.delete().where(h.id.in_([r.id for r in held])))
+        return None
+    user_id = _locked(conn, email)
+    if user_id is None:
+        raise Refused("no_user")
+    if not _objection_at(conn, user_id):
+        raise Refused("no_objection")
+    if result == "terminate":
+        return delete_user(conn, user_id, reason=TERMINATE, delete_reviews=False)
+    conn.execute(termination_notices.delete().where(termination_notices.c.user_id == user_id))
+    return None
+
+
+def fix_department(conn, email, args):
+    """졸업생 학과 고치기(5-1절, 4-10절). 동문 정보 제공 동의를 끄고 연차·이전 경력을 지우고 다음 접속 때 새 학과로 다시 묻는다.
+    예전 학과에 준 제공 기록은 파기 요청 목록에 올리지 않고 그 자리에서 받는 주소로 파기를 요청한 뒤 지운다(DEC-236).
+    메일은 DB를 고친 뒤 맨 끝에 보낸다. 보내지 못하면 예외로 거래째 되돌려 학과도 고치지 않는다.
+    users 줄을 먼저 잠근다. 같이 온 동의 API의 동의 줄이 거둠 줄 뒤에 쌓여 예전 학과로 켜진 채 남지 않게 한다(S16에서 넘김)."""
+    new = args.get("department")
+    if new not in profile.DEPARTMENT_NAMES:
+        raise Refused("bad_department")
+    user_id = _locked(conn, email)
+    if user_id is None:
+        raise Refused("no_user")
+    me = profile.read_me(conn, user_id)
+    if me["role"] != "alumni":
+        raise Refused("not_alumni")
+    old = me["department"]
+    if new == old:
+        raise Refused("same_department")  # 맞는 학과에 파기를 요청하지 않게
+    if me["consents"]["alumni_share"]:  # 동의한 적 없이 거두기 줄을 쌓지 않는다(S16과 같다)
+        profile.record_consent(conn, user_id, "alumni_share", False, old)
+    career = conn.scalar(select(users.c.career).where(users.c.id == user_id))
+    if career:  # 지금 상태가 없으면 남는 것이 없어 null이다(S16과 같다)
+        career = (career | {"years": None, "prev": None}) if career["status"] else None
+    conn.execute(users.update().where(users.c.id == user_id).values(department=new, career=career, alumni_share_reask=True))
+    p = alumni_provisions.c
+    to_old = (p.user_id == user_id) & (p.department == old)
+    given = conn.execute(select(p.sent_to, p.name, p.student_no).where(to_old)).all()
+    conn.execute(alumni_provisions.delete().where(to_old))
+    if given:  # 동의를 거둬 올린 처리 전 줄도 아래 메일이 대신한다. 남기면 같은 요청이 한 번 더 간다
+        d = destruction_requests.c
+        conn.execute(destruction_requests.delete().where(d.user_id == user_id, d.department == old))
+    for to in sorted({g.sent_to for g in given}):
+        people = "\n".join(sorted({f"- {g.name} ({g.student_no}학번)" for g in given if g.sent_to == to}))
+        mail.send_department(to, FIX_SUBJECT.format(old), FIX_BODY.format(old, people))
+    return None
+
+
+def _locked(conn, email):
+    """그 이메일의 users 줄을 잠그고 사람 번호를 돌려준다(없으면 None). 잠금 순서는 users → termination_notices다(delete.py)."""
+    return conn.scalar(select(users.c.id).where(users.c.email == email).with_for_update())
+
+
+def _objection_at(conn, user_id):
+    """해지 알림 줄을 잠그고 이의를 받은 일시를 돌려준다(줄이 없거나 이의가 없으면 None)."""
+    n = termination_notices.c
+    return conn.scalar(select(n.objection_at).where(n.user_id == user_id).with_for_update())
+
+
+# action마다 (conn, 정리한 이메일, args) → 올린 파기 요청 줄(delete_user, 계정을 지우지 않으면 None). 운영 명령(S34)도 같은 함수를 부른다.
+ACTIONS = {
+    "purge-test-accounts": purge_test_accounts,
+    "terminate": terminate,
+    "objection-result": objection_result,
+    "fix-department": fix_department,
+}
 
 
 def run_queue():
@@ -89,6 +198,8 @@ def run_queue():
 
 def _kind(e):
     """오류 종류. DB 오류는 log_db_error와 같게 SQLSTATE·제약 이름을 붙인다."""
+    if isinstance(e, (Refused, TerminateRefused)):
+        return f"{type(e).__name__}: {e}"  # 글은 영문 코드뿐이다
     if isinstance(e, DBAPIError):
         orig = e.orig
         constraint = getattr(getattr(orig, "diag", None), "constraint_name", None)
