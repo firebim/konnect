@@ -581,10 +581,18 @@ def test_missing_value_stops_before_db(cli, monkeypatch):
         cli(["warn", "--email", ME, "--reason", "욕설"])
 
 
-@pytest.mark.parametrize("user", ["konnect_app", "konnect_owner", "postgres", "postgres.abcdefghij"])
-def test_service_account_stops(cli, monkeypatch, user):
+@pytest.mark.parametrize(
+    "account",
+    [
+        "konnect_app:", "konnect_owner:", "postgres:", "postgres.abcdefghij:",
+        ":",  # 비우면 PGUSER나 OS 계정 이름으로 붙는다
+        "ops_1:konnect?user=konnect_app",  # psycopg는 쿼리의 user로 덮어쓴다(재리뷰)
+    ],
+)
+def test_service_account_stops(cli, monkeypatch, account):
     # 서비스·소유 계정으로 돌면 접속기록이 사람마다 남지 않는다. Supabase는 postgres·postgres.<번호>다(5-1절, base 6절)
-    monkeypatch.setenv("OPS_DATABASE_URL", f"postgresql+psycopg://{user}:fake-pw-x@127.0.0.1:5432/konnect")
+    user, query = account.split(":")
+    monkeypatch.setenv("OPS_DATABASE_URL", f"postgresql+psycopg://{user}:fake-pw-x@127.0.0.1:5432/{query or 'konnect'}")
     monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
     with pytest.raises(SystemExit, match="사람 계정") as e:
         cli(["warn", "--email", ME, "--reason", "욕설"])

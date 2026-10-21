@@ -725,7 +725,8 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `objection-result --hold-id`는 만들지 않는다. `ambiguous`는 README '운영 일' 순서로 손으로 푼다.
   - `objection-result --cancel`은 줄만 지워 필요한 값이 없다(5-1절 표의 '(`--terminate`일 때)'가 세 값 모두에 걸린다고 읽었다).
   - `record-objection`은 이의 기간이 지난 이의를 `objection_period_over`로 거절한다. 적으면 그 뒤 탈퇴가 해지 판정에서 보관 줄로 남는다(4-9절은 해지로 보지 않아 모두 지운다). 받은 일시는 `--at`(시간대 필수, 없으면 지금)으로 받고 기간도 그 일시로 본다(S34 리뷰).
-- ① AI가 정함(S34 리뷰): `notify-termination`은 이미 알린 사람을 거절한다(덮어쓰면 이의 기간이 다시 시작된다). `OPS_DATABASE_URL`의 사용자가 `konnect_app`·`konnect_owner`·`postgres`(Supabase 연결 묶음은 `postgres.<번호>`)면 멈춘다. `--reason`은 빈 글을 받지 않는다. `--email`이 PowerShell 기록 파일에 남지 않게 README에 기록 끄기를 적었다(명세가 `--email`을 정했다).
+- ① AI가 정함(S34 리뷰): `notify-termination`은 이미 알린 사람을 거절한다(덮어쓰면 이의 기간이 다시 시작된다). `OPS_DATABASE_URL`의 사용자가 `konnect_app`·`konnect_owner`·`postgres`(Supabase 연결 묶음은 `postgres.<번호>`)이거나, 비었거나, 주소에 쿼리가 붙으면 멈춘다(psycopg는 쿼리의 `user`로 덮어쓴다, S34 재리뷰). `ops_N`만 받지 않는 것은 개발 DB와 CI의 `konnect` 계정으로도 돌게 하려는 것이다. `--reason`은 빈 글을 받지 않는다. `--email`이 PowerShell 기록 파일에 남지 않게 README에 기록 끄기를 적었다(명세가 `--email`을 정했다). 운영 파일의 `EMAIL_HASH_KEY`가 서비스 값과 같은지는 README대로 사람이 맞춰 본다.
+- ① 남은 것(S34 재리뷰): 교수님 서버에 PowerShell Transcription·ScriptBlock 기록 정책이 켜져 있으면 `--email`이 그 기록에 남는다. 이사 때 서버에서 확인한다.
 - ① 넘김: `PHOTO_DIR`는 사진을 지우는 코드가 없어 필요한 값에 넣지 않았다. S36이 `ops.TERMINATING`에 더한다.
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 

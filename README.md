@@ -91,9 +91,10 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 
 운영 명령(이사 뒤 교수님 서버, 팀원 각자. account 명세 5-1절, `server.md` S34). 이사 뒤에는 `ops_queue`를 쓰지 않는다:
 
-- 운영 파일은 저장소 밖(예: `~/konnect-ops.env`)에 자기 것만 두고 `OPS_DATABASE_URL=postgresql+psycopg://ops_<번호>:<비밀번호>@<DB 주소>/konnect`와 아래 표의 필요한 값만 넣는다. 서비스 `.env`·`AUTH_SECRET`·서비스 계정(`konnect_app`)은 쓰지 않는다(서비스 계정이면 명령이 멈춘다).
+- 운영 파일은 저장소 밖(예: `$HOME\konnect-ops.env`)에 자기 것만 두고 `OPS_DATABASE_URL=postgresql+psycopg://ops_<번호>:<비밀번호>@<DB 주소>/konnect`(뒤에 `?`를 붙이지 않는다)와 아래 표의 필요한 값만 넣는다. 서비스 `.env`·`AUTH_SECRET`·서비스 계정(`konnect_app`)은 쓰지 않는다(서비스 계정이면 명령이 멈춘다).
+- `EMAIL_HASH_KEY`를 넣으면 `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -c "from konnect.account.email import email_hash; print(email_hash('konnectsample01'))"`의 결과가 서비스(Vercel)에서 돌린 결과와 같은지 본다. 다르면 해지 기록이 맞지 않아 6개월 다시 가입 거절이 걸리지 않는다(4-9절).
 - 그 PowerShell 창에서 먼저 `Set-PSReadLineOption -HistorySaveStyle SaveNothing`을 돌린다. 끄지 않으면 `--email`의 주소가 명령 기록 파일에 기한 없이 남는다.
-- `backend` 폴더에서 `uv run --env-file ~/konnect-ops.env python -m konnect.account.ops <명령>`. 인자는 `<명령> --help`로 본다. 필요한 값이 없거나 거절되면(`하지 않았다: Refused: <코드>`) 아무것도 바꾸지 않고 멈춘다. 코드의 뜻과 푸는 순서는 위 '운영 일'과 같다.
+- `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -m konnect.account.ops <명령>`(Windows PowerShell은 `~`를 풀지 않는다). 인자는 `<명령> --help`로 본다. 필요한 값이 없거나 거절되면(`하지 않았다: Refused: <코드>`) 아무것도 바꾸지 않고 멈춘다. 코드의 뜻과 푸는 순서는 위 '운영 일'과 같다.
 
 | 명령 | 필요한 값(`OPS_DATABASE_URL` 밖) |
 |---|---|

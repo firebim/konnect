@@ -334,10 +334,11 @@ def main(argv=None):
     if missing:
         sys.exit(f"운영 파일에 {', '.join(missing)} 값이 없어 멈춘다(account 명세 5-1절).")
     try:
-        user = make_url(os.environ["OPS_DATABASE_URL"]).username or ""
+        url = make_url(os.environ["OPS_DATABASE_URL"])
     except (ArgumentError, ValueError):
         sys.exit("OPS_DATABASE_URL의 모양이 맞지 않다.")  # 값에는 비밀번호가 있어 글에 넣지 않는다
-    if user.split(".")[0] in SERVICE_USERS:
+    # 이름을 비우면 PGUSER·OS 계정 이름으로, 쿼리에 user가 있으면 그 이름으로 붙어 아래 검사를 비켜 간다(S34 재리뷰)
+    if not url.username or url.query or url.username.split(".")[0] in SERVICE_USERS:
         sys.exit("OPS_DATABASE_URL에는 자기 사람 계정(ops_N)을 쓴다. 서비스·소유 계정이나 Supabase로는 돌지 않는다(5-1절).")
     try:
         email = normalize_email(args.pop("email"))[0]
