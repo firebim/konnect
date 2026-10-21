@@ -43,6 +43,11 @@ class TerminateRefused(Exception):
     """해지할 수 없다. 글은 영문 코드(no_notice, objection_period)뿐이고 이메일을 넣지 않는다."""
 
 
+def in_objection_period(notified_at):
+    """지금이 이의 기간 안인가. 이의 중 탈퇴한 사람의 결과(ops)도 같은 기간을 본다."""
+    return clock.now().astimezone(KST).date() <= notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
+
+
 def delete_user(conn, user_id, reason, delete_reviews):
     """한 거래 안에서 해지 판정, 파기 요청 목록, 다른 모듈의 기록, 동의, 세션, users 줄을 차례로 지운다(4-8절 1~4단계).
     올린 파기 요청 줄을 돌려준다. 부른 쪽이 거래를 확정한 뒤 alert_destruction으로 알린다.
@@ -125,8 +130,7 @@ def _judge_termination(conn, user_id, email, reason):
             raise TerminateRefused("no_notice")
         return None
     now = clock.now()
-    today = now.astimezone(KST).date()
-    in_period = today <= notice.notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
+    in_period = in_objection_period(notice.notified_at)
     if reason == TERMINATE:
         if in_period:  # 이의를 냈어도 기간이 끝나야 해지한다(약관 제10조 3항, S32 개발자 정함)
             raise TerminateRefused("objection_period")
@@ -151,7 +155,7 @@ def _judge_termination(conn, user_id, email, reason):
             reason=notice.reason,
             notified_at=notice.notified_at,
             terminated_at=now,
-            expires_at=six_months_later(today),
+            expires_at=six_months_later(now.astimezone(KST).date()),
         )
     )
     return None

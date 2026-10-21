@@ -246,11 +246,14 @@ def ended(conn):
 
 def test_terminate(conn, client, fake_clock, alerts):
     uid = noticed(conn)
+    provide(conn, uid)
     fake_clock.now = AFTER
     run(conn, client, "terminate")
     assert rows(conn) == []
     assert ended(conn) == [("다시 욕설", NOTIFIED, AFTER, date(2027, 5, 3))]  # 해지된 날은 실행한 날이다
     assert left(conn, uid) == GONE
+    # delete_user가 올린 파기 요청 줄을 돌려줘야 run_queue가 확정한 뒤 알린다(S33에서 넘김)
+    assert (len(requests(conn)), [subject for subject, _ in alerts]) == (1, ["[Konnect 파기] 동문 정보 파기 요청 1건(기한 11월 8일)"])
 
 
 @pytest.mark.parametrize(
@@ -295,26 +298,43 @@ def test_objection_result_cancel(conn, client, fake_clock, alerts):
 AGAIN = datetime(2026, 11, 20, 9, 0, tzinfo=KST)  # 다시 가입해 또 알림·이의·탈퇴한 때
 
 
-@pytest.mark.parametrize(
-    ("result", "expected"),
-    [
-        # 해지된 날은 탈퇴한 날이다(4-9절)
-        ("terminate", [("다시 욕설", NOTIFIED, WITHDRAWN, date(2027, 4, 29)), ("다시 욕설", AGAIN, AGAIN, date(2027, 5, 20))]),
-        ("cancel", []),
-    ],
-)
+def hold(conn, notified_at=NOTIFIED, withdrawn_at=WITHDRAWN):
+    conn.execute(objection_holds.insert().values(
+        email=EMAIL, reason="다시 욕설", notified_at=notified_at, objection_at=notified_at, withdrawn_at=withdrawn_at,
+    ))
+
+
+# 해지된 날은 탈퇴한 날이다(4-9절)
+@pytest.mark.parametrize(("result", "expected"), [("terminate", [("다시 욕설", NOTIFIED, WITHDRAWN, date(2027, 4, 29))]),
+                                                  ("cancel", [])])
 def test_objection_result_after_withdrawal(conn, client, fake_clock, alerts, result, expected):
-    # 탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있어(약관 제4조 4항) 보관 줄이 여럿이고 새 계정도 있을 수 있다
-    for notified_at, withdrawn_at in ((NOTIFIED, WITHDRAWN), (AGAIN, AGAIN)):
-        conn.execute(objection_holds.insert().values(
-            email=EMAIL, reason="다시 욕설", notified_at=notified_at, objection_at=notified_at, withdrawn_at=withdrawn_at,
-        ))
-    again = with_rows(conn, email=EMAIL)
-    fake_clock.now = datetime(2026, 11, 25, tzinfo=KST)
+    hold(conn)
+    fake_clock.now = AFTER
     run(conn, client, "objection-result", args={"result": result})
     assert rows(conn) == []
-    assert (sorted(ended(conn), key=lambda r: r[2]), holds(conn)) == (expected, [])
-    assert count(conn, users, again) == 1  # 새 계정은 해지 알림 절차를 따로 밟는다(약관 제10조 3항)
+    assert (ended(conn), holds(conn)) == (expected, [])
+
+
+@pytest.mark.parametrize(
+    ("make", "now", "result", "error"),
+    [
+        # 탈퇴했어도 이의 기간이 끝나야 해지한다(약관 제10조 3항)
+        (lambda conn: None, datetime(2026, 11, 2, 23, 59, tzinfo=KST), "terminate", "TerminateRefused: objection_period"),
+        # 같은 Gmail로 다시 가입해 또 탈퇴하면(약관 제4조 4항) 어느 건의 결과인지 이메일로 가르지 못한다(S32 리뷰, 개발자 정함)
+        (lambda conn: hold(conn, AGAIN, AGAIN), datetime(2026, 11, 30, tzinfo=KST), "cancel", "Refused: ambiguous"),
+        # 다시 만든 계정이 있으면 해지 기록이 그 계정의 로그인과 탈퇴를 막는다(S32 리뷰, 개발자 정함)
+        (lambda conn: with_rows(conn, email=EMAIL), AFTER, "terminate", "Refused: ambiguous"),
+    ],
+    ids=["objection_period", "two_holds", "new_account"],
+)
+def test_objection_result_after_withdrawal_refused(conn, client, fake_clock, alerts, make, now, result, error):
+    hold(conn)
+    make(conn)
+    before = holds(conn)
+    fake_clock.now = now
+    run(conn, client, "objection-result", args={"result": result})
+    assert rows(conn) == [("objection-result", error)]
+    assert (ended(conn), holds(conn)) == ([], before)
 
 
 @pytest.mark.parametrize(
@@ -373,19 +393,23 @@ def test_fix_department(conn, client, fake_clock, alerts, dept_mails):
     provide(conn, uid)
     provide(conn, uid, name="김바꿈")
     conn.execute(alumni_provisions.update().where(alumni_provisions.c.name == "김바꿈").values(sent_to=OTHER_TO))
-    provide(conn, uid, department="행정학과")  # 다른 학과에 준 기록은 이 일과 관계없다
+    provide(conn, uid, department="행정학과")  # 다른 학과에 준 기록도 동의가 꺼지면 파기를 요청한다(처리방침 제5조)
     # 동의를 거둬 올린 처리 전 줄은 아래 메일이 대신한다
-    conn.execute(destruction_requests.insert().values(
-        user_id=uid, department="경영정보학부", name="김선배", student_no="15", added_at=AT,
-    ))
+    # 제공 기록이 없는 학과의 줄은 메일이 대신하지 않으므로 남긴다(S32 재리뷰)
+    conn.execute(destruction_requests.insert(), [
+        {"user_id": uid, "department": d, "name": "김선배", "student_no": "15", "added_at": AT} for d in ("경영정보학부", "법학부")
+    ])
     run(conn, client, "fix-department", args={"department": NEW})
     assert rows(conn) == []
-    # 예전 학과에 준 기록은 그 자리에서 받는 주소마다 파기를 요청하고 지운다. 파기 요청 목록에는 올리지 않는다(DEC-236)
-    subject = "[Konnect 파기] 동문 정보 파기 요청 (경영정보학부)"
-    assert [(to, s) for to, s, _ in dept_mails] == [(OTHER_TO, subject), (SENT_TO, subject)]
+    # 학과에 준 기록은 그 자리에서 학과·받는 주소마다 파기를 요청하고 지운다. 파기 요청 목록에는 올리지 않는다(DEC-236)
+    subject = "[Konnect 파기] 동문 정보 파기 요청 ({})"
+    assert [(to, s) for to, s, _ in dept_mails] == [
+        (OTHER_TO, subject.format("경영정보학부")), (SENT_TO, subject.format("경영정보학부")), (SENT_TO, subject.format("행정학과")),
+    ]
     assert "- 김바꿈 (15학번)" in dept_mails[0][2] and "- 김선배 (15학번)" in dept_mails[1][2]
     assert "경영정보학부에 드린 동문 정보" in dept_mails[1][2] and "김바꿈" not in dept_mails[1][2]
-    assert (given(conn, uid), requests(conn), alerts) == (1, [], [])
+    assert "행정학과에 드린 동문 정보" in dept_mails[2][2]
+    assert (given(conn, uid), [r.department for r in requests(conn)], alerts) == (0, ["법학부"], [])
     me = profile.read_me(conn, uid)
     assert (me["department"], me["consents"]["alumni_share"], me["alumni_share_reask"]) == (NEW, False, True)
     assert shares(conn, uid) == [(True, "경영정보학부"), (False, "경영정보학부")]  # 거둠 줄은 예전 학과 이름이다
@@ -401,6 +425,16 @@ def test_fix_department_without_consent(conn, client, fake_clock, alerts, dept_m
     assert shares(conn, uid) == []  # 동의한 적 없이 거두기 줄을 쌓지 않는다(S16과 같다)
     # 이전 경력을 지우면 지금 상태가 없어 남는 것이 없다(S16과 같다)
     assert conn.scalar(select(users.c.career).where(users.c.id == uid)) is None
+
+
+def test_fix_department_locks_before_reading_consent(conn, fake_clock, dept_mails):
+    # 같이 온 동의 API의 동의 줄이 거둠 줄 뒤에 쌓이게 users 줄을 먼저 잠근다(S16에서 넘김)
+    alumnus(conn)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    ops.fix_department(conn, EMAIL, {"department": NEW})
+    first = next(sql for sql in sqls if "FROM users" in sql or "FROM consents" in sql)
+    assert "FROM users" in first and "FOR UPDATE" in first
 
 
 def test_fix_department_stops_when_mail_fails(conn, client, fake_clock, alerts, monkeypatch):

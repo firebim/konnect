@@ -74,13 +74,20 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
   - `insert into ops_queue (action, email, args) values ('terminate', '<Gmail>', '{}');`
   - `objection-result`의 `args`는 `{"result": "terminate"}`(해지 사유가 인정됨) 또는 `{"result": "cancel"}`(해지를 거둠)이다.
   - `fix-department`의 `args`는 `{"department": "<새 학과>"}`이고 학과 이름은 `backend/konnect/core/departments.py` 그대로 쓴다.
-- 넣은 뒤 사이트를 한 번 열고 `select id, action, error from ops_queue;`로 줄이 지워졌는지 본다. 실패 알림 메일은 팀 Gmail 하루 발송 한도에 걸리면 가지 않는다. `error`가 있으면(예: `Refused: objection_pending`) 원인을 고친 뒤 `error`를 NULL로 비운다.
-- 해지는 이의 기간(알린 날을 빼고 7일)이 끝난 다음 날 넣는다. 이의를 적은 사람은 `terminate`가 거절하므로 `objection-result`로 하고, 이것도 이의 기간이 끝난 뒤에만 해지된다(약관 제10조 3항).
-- 이의 중 탈퇴한 사람은 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). `objection-result`는 그 보관 줄을 먼저 처리하므로, 해지로 끝났는데 새 계정이 있으면 새 계정은 해지 알림부터 다시 한다(제10조 3항).
+- 요청·이의 메일은 보낸 주소를 아래 `<Gmail>`처럼 정리한 값이 넣을 주소와 같은지 본다. 다르면 본인인지 먼저 확인한다(처리방침 제8조).
+- 넣은 뒤 사이트를 한 번 열고 `select id, action, error from ops_queue;`로 줄이 지워졌는지 본다. 실패 알림 메일은 팀 Gmail 하루 발송 한도에 걸리면 가지 않는다. `error`가 있으면(예: `Refused: objection_pending`) 원인을 고친 뒤 `error`를 NULL로 비운다. 할 일이 없어진 줄은 이메일이 남지 않게 `delete from ops_queue where id = <번호>;`로 지운다.
+- 해지는 이의 기간(알린 날을 빼고 7일)이 끝난 다음 날 넣는다. 넣기 전에 팀 Gmail에 아직 적지 않은 이의 메일이 없는지 본다. 이의를 적은 사람은 `terminate`가 거절하므로 `objection-result`로 하고, 이것도 이의 기간이 끝난 뒤에만 해지된다(약관 제10조 3항).
+- `objection-result`를 넣기 전에 결과를 그 Gmail로 알린다(약관 제10조 4항). 탈퇴한 사람의 보관 줄은 처리하면 지워져 주소가 남지 않는다.
+- `error`가 `Refused: no_user`면 주소를 다시 보고, `objection_holds`에서 그 주소를 찾는다. 처리하는 사이에 탈퇴했을 수 있다.
+- 이의 중 탈퇴한 사람은 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). `objection-result`는 그 보관 줄(`objection_holds`)을 먼저 처리하고, 보관 줄이 둘 이상이거나 같은 Gmail의 계정이 있으면 `Refused: ambiguous`로 멈춘다. 이때:
+  - 해지 기록(`termination_records`)과 계정(`users`)은 SQL로 넣거나 지우지 않는다. 해지 기록의 이메일 칸은 서버 비밀 키로 만들어 SQL 편집기에서 만들 수 없고, 키를 SQL에 넣으면 감사 기록에 남는다. 계정은 서비스의 탈퇴·해지로만 지운다.
+  - 거두는 결과는 SQL로 지운다. 보관 줄은 `delete from objection_holds where id = <번호>;`, 계정의 해지 알림은 `delete from termination_notices where user_id = <번호>;`이다.
+  - 보관 줄의 결과가 해지면 같은 Gmail의 계정에 해지 알림부터 하고(약관 제4조 3항, 제10조 3항), 그 계정이 해지되거나 탈퇴한 뒤 `objection-result`를 다시 넣는다. 계정 쪽도 이의 결과가 해지라 서로 막히면 보관 줄을 지우고 계정 쪽을 처리한다. 계정 해지 기록의 6개월이 더 늦게 끝난다.
+  - 해지할 보관 줄이 둘이면 먼저 탈퇴한 줄을 지우고 남은 줄을 처리한다. 나중 줄의 6개월이 더 늦게 끝난다.
 - 해지 알림(`termination_notices`)을 손으로 적을 때:
   - `notified_at`에 `+09:00`을 붙인다. 없으면 UTC로 읽혀 기간이 하루 어긋날 수 있다.
   - 알림·경고의 `reason`은 해지 기록과 보관 줄에 그대로 옮겨지므로 실명 같은 개인정보를 쓰지 않는다.
-  - 이의 메일을 받으면 답장보다 먼저 `update termination_notices set objection_at = now() where user_id = (select id from users where email = '<Gmail>');`을 돌리고 바뀐 줄이 1인지 본다. 여기서 `<Gmail>`은 소문자로 바꾸고 '+'부터 지운 뒤 점(.)을 뺀 주소다(4-1절, `users.email`). 0이면 주소를 다시 보고, `users`와 `objection_holds`에서 그 주소를 찾는다. 이미 탈퇴했으면 해지 기록이나 보관 줄이 생겼을 수 있다.
+  - 이의 메일을 받으면 답장보다 먼저 `update termination_notices set objection_at = now() where user_id = (select id from users where email = '<Gmail>');`을 돌리고 바뀐 줄이 1인지 본다. 여기서 `<Gmail>`은 @ 앞부분을 소문자로 바꾸고 '+'부터 지운 뒤 점(.)을 빼고 `@gmail.com`을 붙인 주소다(예: `Hong.Gil+a@gmail.com` → `honggil@gmail.com`, 4-1절, `users.email`). 0이면 주소를 다시 보고, `users`와 `objection_holds`에서 그 주소를 찾는다. 이미 탈퇴했으면 해지 기록이나 보관 줄이 생겼을 수 있다.
 
 ## 버전
 

@@ -11,7 +11,15 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from konnect.account import mail, profile
-from konnect.account.delete import PURGE, TERMINATE, TerminateRefused, alert_destruction, delete_user, six_months_later
+from konnect.account.delete import (
+    PURGE,
+    TERMINATE,
+    TerminateRefused,
+    alert_destruction,
+    delete_user,
+    in_objection_period,
+    six_months_later,
+)
 from konnect.account.email import email_hash, normalize_email
 from konnect.account.signup import signup_open_at
 from konnect.core import clock, db
@@ -76,22 +84,27 @@ def terminate(conn, email, args):
 
 def objection_result(conn, email, args):
     """이의 검토 결과(5-1절 표). args의 result가 terminate면 해지하고 cancel이면 해지를 거둔다.
-    이의 중 탈퇴한 사람의 보관 줄을 먼저 본다. 탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있어(약관 제4조 4항) 계정이 있어도
-    보관 줄이 결과를 기다릴 수 있다. 같은 이메일의 보관 줄은 모두 같은 결과로 처리한다. 보관 줄이 없으면 해지 알림 줄로 처리하고,
-    해지는 이의 기간이 끝난 뒤에만 한다(delete_user). 둔 리뷰를 지우는 community release_hold는 S53이 잇는다."""
+    이의 중 탈퇴한 사람의 보관 줄을 먼저 본다. 보관 줄이 없으면 해지 알림 줄로 처리한다. 해지는 어느 쪽이든 이의 기간이 끝난 뒤에만 한다.
+    탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). 보관 줄이 둘 이상이거나 같은 이메일의 계정이 있으면 거절해
+    개발 담당이 정한다. 어느 건의 결과인지 이메일로 가르지 못하고, 해지 기록이 다시 만든 계정의 로그인과 탈퇴를 막는다(S32 리뷰).
+    둔 리뷰를 지우는 community release_hold는 S53이 잇는다."""
     result = args.get("result")
     if result not in ("terminate", "cancel"):
         raise Refused("bad_result")
     h = objection_holds.c
     held = conn.execute(select(objection_holds).where(h.email == email).with_for_update()).all()
     if held:
-        if result == "terminate":  # 해지된 날은 탈퇴한 날이다(4-9절)
-            conn.execute(termination_records.insert(), [
-                {"email_hash": email_hash(email), "reason": r.reason, "notified_at": r.notified_at, "terminated_at": r.withdrawn_at,
-                 "expires_at": six_months_later(r.withdrawn_at.astimezone(clock.KST).date())}
-                for r in held
-            ])
-        conn.execute(objection_holds.delete().where(h.id.in_([r.id for r in held])))
+        if len(held) > 1 or _locked(conn, email) is not None:
+            raise Refused("ambiguous")
+        hold = held[0]
+        if result == "terminate":
+            if in_objection_period(hold.notified_at):
+                raise TerminateRefused("objection_period")
+            conn.execute(termination_records.insert().values(  # 해지된 날은 탈퇴한 날이다(4-9절)
+                email_hash=email_hash(email), reason=hold.reason, notified_at=hold.notified_at, terminated_at=hold.withdrawn_at,
+                expires_at=six_months_later(hold.withdrawn_at.astimezone(clock.KST).date()),
+            ))
+        conn.execute(objection_holds.delete().where(h.id == hold.id))
         return None
     user_id = _locked(conn, email)
     if user_id is None:
@@ -106,7 +119,8 @@ def objection_result(conn, email, args):
 
 def fix_department(conn, email, args):
     """졸업생 학과 고치기(5-1절, 4-10절). 동문 정보 제공 동의를 끄고 연차·이전 경력을 지우고 다음 접속 때 새 학과로 다시 묻는다.
-    예전 학과에 준 제공 기록은 파기 요청 목록에 올리지 않고 그 자리에서 받는 주소로 파기를 요청한 뒤 지운다(DEC-236).
+    학과에 준 제공 기록은 파기 요청 목록에 올리지 않고 그 자리에서 받는 주소로 파기를 요청한 뒤 지운다(DEC-236).
+    예전 학과 밖의 기록도 동의가 꺼지므로 함께 요청한다(처리방침 제5조).
     메일은 DB를 고친 뒤 맨 끝에 보낸다. 보내지 못하면 예외로 거래째 되돌려 학과도 고치지 않는다.
     users 줄을 먼저 잠근다. 같이 온 동의 API의 동의 줄이 거둠 줄 뒤에 쌓여 예전 학과로 켜진 채 남지 않게 한다(S16에서 넘김)."""
     new = args.get("department")
@@ -128,15 +142,14 @@ def fix_department(conn, email, args):
         career = (career | {"years": None, "prev": None}) if career["status"] else None
     conn.execute(users.update().where(users.c.id == user_id).values(department=new, career=career, alumni_share_reask=True))
     p = alumni_provisions.c
-    to_old = (p.user_id == user_id) & (p.department == old)
-    given = conn.execute(select(p.sent_to, p.name, p.student_no).where(to_old)).all()
-    conn.execute(alumni_provisions.delete().where(to_old))
-    if given:  # 동의를 거둬 올린 처리 전 줄도 아래 메일이 대신한다. 남기면 같은 요청이 한 번 더 간다
-        d = destruction_requests.c
-        conn.execute(destruction_requests.delete().where(d.user_id == user_id, d.department == old))
-    for to in sorted({g.sent_to for g in given}):
-        people = "\n".join(sorted({f"- {g.name} ({g.student_no}학번)" for g in given if g.sent_to == to}))
-        mail.send_department(to, FIX_SUBJECT.format(old), FIX_BODY.format(old, people))
+    given = conn.execute(select(p.department, p.sent_to, p.name, p.student_no).where(p.user_id == user_id)).all()
+    conn.execute(alumni_provisions.delete().where(p.user_id == user_id))
+    # 동의를 거둬 올린 처리 전 줄도 메일을 보내는 학과 것은 아래 메일이 대신한다. 남기면 같은 요청이 한 번 더 간다
+    d = destruction_requests.c
+    conn.execute(destruction_requests.delete().where(d.user_id == user_id, d.department.in_({g.department for g in given})))
+    for dept, to in sorted({(g.department, g.sent_to) for g in given}):
+        people = "\n".join(sorted({f"- {g.name} ({g.student_no}학번)" for g in given if (g.department, g.sent_to) == (dept, to)}))
+        mail.send_department(to, FIX_SUBJECT.format(dept), FIX_BODY.format(dept, people))
     return None
 
 
