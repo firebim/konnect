@@ -15,7 +15,7 @@ from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_facts, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 from konnect.extract.facts import CATEGORIES
-from konnect.programs.query import CATEGORY_KEYS, _maybe_open, forget_student_plans, forget_user, read
+from konnect.programs.query import CATEGORY_KEYS, _maybe_open, brief, forget_student_plans, forget_user, read, visible_ids
 
 ALL = {"saved_programs": 1, "program_views": 1, "task_checks": 1}
 
@@ -161,3 +161,30 @@ def test_read_dates_and_no_facts(conn, make, fake_clock):
     p = got[bare]  # 마감 모름으로 목록에 있다(5절)
     assert (p["apply_start"], p["apply_end"], p["summary"], p["info"], p["facts"]) == (None,) * 5
     assert (p["closed"], p["views"], p["saved_count"]) == (False, 0, 0)
+
+
+def test_visible_ids(conn, make):
+    sch, kor, hidden, none = make(category="장학"), make(category="한국어·문화"), make(category="화면에서 뺌"), make(category=None)
+    old, child = make(apply_end="2026-01-05"), make()
+    conn.execute(notices.update().where(notices.c.id == child).values(rep_id=sch))
+    intl = add_user(conn, is_intl=True)
+    local = add_user(conn, email="s38querytest02@gmail.com")
+    alum = add_user(conn, email="s38querytest03@gmail.com", role="alumni", is_intl=True)  # 졸업생은 신분을 받지 않는다(4-2절)
+    ids = [child, kor, hidden, none, old, sch, 0]  # 0은 없는 공지
+    # 지금 대표가 보이면 옛 식별자도 남고(4-1절), 마감이 지난 것도 남는다. 순서는 받은 그대로다
+    assert visible_ids(conn, intl, ids) == [child, kor, none, old, sch]
+    assert visible_ids(conn, local, ids) == visible_ids(conn, alum, ids) == [child, none, old, sch]
+
+
+def test_brief(conn, make, fake_clock):  # 지금 2026-10-26 09:00(한국 시간)
+    rep = make(category="장학", posted_at=date(2026, 10, 1), apply_end="2026-10-26T08:00")
+    kor, hidden, child = make(facts=None, category="한국어·문화"), make(category="화면에서 뺌"), make()
+    conn.execute(notices.update().where(notices.c.id == child).values(rep_id=rep))
+    conn.execute(saved_programs.insert().values(user_id=add_user(conn), program_id=child, notify=True, saved_at=AT))
+    got = sorted(brief(conn, [child, kor, hidden]), key=lambda p: p["id"])
+    # 옛 식별자는 지금 대표로 나오고 화면에서 뺀 공지는 프로그램이 아니다(4-1절). 사람마다 보이는지는 visible_ids가 거른다
+    base = {"title": "제목", "dept": "부서"}
+    assert got == [
+        base | {"id": rep, "category": "sch", "posted_at": date(2026, 10, 1), "apply_end": "2026-10-26T08:00", "closed": True, "saved_count": 1},
+        base | {"id": kor, "category": "kor", "posted_at": None, "apply_end": None, "closed": False, "saved_count": 0},
+    ]

@@ -729,7 +729,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 community·notify가 쓰는 programs 함수와 두 모듈의 테이블이다. 테이블은 개발 DB에 10/23, Supabase에 10/25까지 만든다(base 6-4절, community 7절, notify 7절). 10/26 0시 전이라 Supabase 적용은 '개발자 확인' 줄의 첫 방법(개발 담당이 직접 `alembic upgrade head`)이다.
 
-### [ ] S38. programs가 다른 모듈에 주는 함수 (programs 8절)
+### [ ] S38. programs가 다른 모듈에 주는 함수 (programs 8절) (① 끝남)
 
 community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_at` 말고는 programs 테이블을 직접 읽지 않고 이 함수로 받는다(programs 8절).
 
