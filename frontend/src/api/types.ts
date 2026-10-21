@@ -166,6 +166,19 @@ export type ChatData = { rooms: ChatRow[]; received: ChatRow[]; sent: ChatRow[] 
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
 export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }
 
+// community 6-3절 GET /api/programs/{id}/reviews. items는 처음 쓴 때가 늦은 순이고 숨긴 리뷰는 없다. author가 null이면 탈퇴한 사람이다.
+// my_review_id는 그 묶음의 내 리뷰(숨기지 않은 것 가운데 가장 최근, 없으면 숨긴 것)이고, my_review_hidden은 그것이 숨긴 리뷰인지다.
+export type ReviewItem = { id: number; term: string; score: number; verified: boolean; mine: boolean; body: string; author: Person | null }
+export type Reviews = {
+  program: { id: number; title: string; category: string | null; dept: string }
+  review_count: number
+  score_avg: number | null
+  recommend_count: number
+  my_review_id: number | null
+  my_review_hidden: boolean
+  items: ReviewItem[]
+}
+
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
 export type AlertItem = {

@@ -775,6 +775,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
   - 카드를 누르면 `/reviews/<번호>`.
 - 파일: `src/features/community/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F47
+- 정한 것(AI, ①): '리뷰 쓰기'는 받은 프로그램(`program.id`)으로 간다. 화면 읽기는 요약의 평균을 별 그림 이름 '만족도 {평균}점'으로 읽는다. 카드와 아래 버튼이 가는 `/reviews/<번호>`·`/reviews/<번호>/edit`(`/reviews/new`도)는 F49·F50 전까지 빈 자리 화면이다.
 
 ### [ ] F49. 리뷰 화면, 도움이 됐어요, 신고, 삭제 (community 3-3, 3-4, 3-6 '리뷰 삭제 창')
 
