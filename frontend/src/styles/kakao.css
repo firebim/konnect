@@ -2,7 +2,8 @@
    아래 메뉴 바로 위 14px에 떠 있고, 아래 메뉴가 없는 폭 1024px 이상은 화면 아래 14px이다 */
 .kakao-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 14px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:#FEE500;color:#191919;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
 .kakao-fab svg,.kakao-send svg{width:28px;height:28px;fill:currentColor}
-@media (min-width:1024px){.kakao-fab{bottom:14px}}
+/* 사이드 메뉴(240px)가 있으면 내용 열은 남은 폭의 가운데에 온다 */
+@media (min-width:1024px){.kakao-fab{bottom:14px;right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
 .kakao-card{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:14px}
 .kakao-card img{width:48px;height:48px;border-radius:12px;flex-shrink:0}
 .kakao-card b{font-size:15px}
