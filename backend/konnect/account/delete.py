@@ -22,15 +22,17 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
+from konnect.notify import alerts as notify
 from konnect.programs import query as programs
 
 log = logging.getLogger(__name__)
 
 # 각 모듈의 forget_user(account 8절). users 줄을 지우기 전에 차례로 부른다. 인자가 모듈마다 달라 같은 모양으로 감싼다.
-# notify는 자기 작업이 여기에 더한다. community는 이어 두었고 남은 것은 community/forget.py에 더한다(S53).
+# community는 이어 두었고 남은 것은 community/forget.py에 더한다(S53).
 FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
     community.forget_user,
+    lambda conn, user_id, delete_reviews, hold_id: notify.forget_user(conn, user_id),
 ]
 
 TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
@@ -41,6 +43,11 @@ DESTRUCTION_DAYS = 5  # 파기 요청 줄을 올린 날부터 5일 안에 학과
 
 class TerminateRefused(Exception):
     """해지할 수 없다. 글은 영문 코드(no_notice, objection_period)뿐이고 이메일을 넣지 않는다."""
+
+
+def in_objection_period(notified_at):
+    """지금이 이의 기간 안인가. 이의 중 탈퇴한 사람의 결과(ops)도 같은 기간을 본다."""
+    return clock.now().astimezone(KST).date() <= notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
 
 
 def delete_user(conn, user_id, reason, delete_reviews):
@@ -125,10 +132,9 @@ def _judge_termination(conn, user_id, email, reason):
             raise TerminateRefused("no_notice")
         return None
     now = clock.now()
-    today = now.astimezone(KST).date()
-    in_period = today <= notice.notified_at.astimezone(KST).date() + timedelta(days=OBJECTION_DAYS)
+    in_period = in_objection_period(notice.notified_at)
     if reason == TERMINATE:
-        if in_period and not notice.objection_at:
+        if in_period:  # 이의를 냈어도 기간이 끝나야 해지한다(약관 제10조 3항, S32 개발자 정함)
             raise TerminateRefused("objection_period")
     elif notice.objection_at:
         return conn.scalar(
@@ -151,13 +157,13 @@ def _judge_termination(conn, user_id, email, reason):
             reason=notice.reason,
             notified_at=notice.notified_at,
             terminated_at=now,
-            expires_at=_six_months_later(today),
+            expires_at=six_months_later(now.astimezone(KST).date()),
         )
     )
     return None
 
 
-def _six_months_later(day):
+def six_months_later(day):
     """해지된 날 + 6개월. 그 달에 같은 날이 없으면 말일이다(8/31 → 2/28)."""
     year, month = divmod(day.month + 5, 12)
     year, month = day.year + year, month + 1

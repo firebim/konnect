@@ -1,14 +1,19 @@
-"""리뷰 쓰기·고치기·지우기와 리뷰 하나(community 명세 4-3절, 6-4·6-5절, server.md S42).
+"""리뷰 쓰기·고치기·지우기, 리뷰 하나, 참여 리뷰·참여 경험·내 리뷰, 도움이 됐어요
+(community 명세 4-3절, 6-2~6-6·6-8절, server.md S42·S43).
 
 한 묶음(4-2절)에 한 사람 하나다. 지우기를 미룬 리뷰(`deleted_at`)는 쓴 사람을 포함한 모두에게 없는 리뷰다.
-남이 쓴 숨긴 리뷰도 없는 리뷰로 다뤄, 고치기·지우기도 404다(있는지 드러내지 않게, AI가 정함).
+남이 쓴 숨긴 리뷰도 없는 리뷰로 다뤄, 고치기·지우기·도움이 됐어요도 404다(있는지 드러내지 않게, AI가 정함).
 """
 
+import math
+
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
 from konnect.community import groups
+from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.community import reports, review_helpful, reviews
@@ -18,12 +23,73 @@ from konnect.programs.query import visible_ids
 
 def mine_in_group(conn, user_id, program_id):
     """`program_id`의 묶음에 있는 내 리뷰(`id`, `hidden`). 숨기지 않은 것 가운데 가장 최근, 없으면 숨긴 것이다(6-3절 `my_review_id`)."""
-    key = groups.keys(conn, [program_id])[program_id]
-    ids = select(notices.c.id).where(notices.c.rep_id.in_(groups.reps(conn, [key])[key]))
+    ids = _group_ids(conn, program_id)
     r = reviews.c
     hidden = r.hidden_at.is_not(None)
     query = select(r.id, hidden.label("hidden")).where(r.user_id == user_id, r.program_id.in_(ids), r.deleted_at.is_(None))
     return conn.execute(query.order_by(hidden, r.created_at.desc(), r.id.desc()).limit(1)).first()
+
+
+def listing(conn, viewer, program_id):
+    """참여 리뷰(6-3절). 묶음의 숨기지 않은 리뷰 전부다."""
+    program, rows = _shown(conn, viewer, program_id)
+    authors = public_profile(conn, {r.user_id for r in rows})
+    mine = mine_in_group(conn, viewer, program_id)
+    return _summary(rows) | {
+        "program": program,
+        "recommend_count": sum(r.recommend for r in rows),
+        "my_review_id": mine.id if mine else None,
+        "my_review_hidden": bool(mine and mine.hidden),
+        "items": [
+            {"id": r.id, "term": r.term, "score": r.score, "verified": r.verified, "mine": r.user_id == viewer, "body": r.body,
+             "author": authors.get(r.user_id)}  # 탈퇴한 사람은 None이다(6-1절)
+            for r in rows
+        ],
+    }
+
+
+def experience(conn, viewer, program_id):
+    """상세의 리뷰 한 줄과 참여 경험(6-2절). 팁은 참여 리뷰 순서에서 팁이 있는 첫 리뷰의 것이다(3-1절)."""
+    _, rows = _shown(conn, viewer, program_id)
+    tip = next((r.tip for r in rows if r.tip), None)
+    return _summary(rows) | {"tip": tip, "people_count": len(groups.people(conn, program_id, viewer))}
+
+
+def my_reviews(conn, user_id):
+    """내 리뷰(6-8절). 숨긴 것도 `hidden`으로 주고, 처음 쓴 때가 늦은 순이다(3-6절).
+    나에게 보이지 않게 된 프로그램의 리뷰는 뺀다(`view`처럼 404라 열 수 없다, 10/21 사용자 결정, server.md S43)."""
+    r = reviews.c
+    rows = conn.execute(select(reviews).where(r.user_id == user_id, r.deleted_at.is_(None)).order_by(r.created_at.desc(), r.id.desc())).all()
+    key = groups.keys(conn, [x.program_id for x in rows])
+    shown = groups.names(conn, user_id, set(key.values()))
+    return [
+        {"id": x.id, "program": shown[key[x.program_id]], "term": x.term, "score": x.score, "verified": x.verified,
+         "hidden": x.hidden_at is not None, "body": x.body}
+        for x in rows
+        if key[x.program_id] in shown
+    ]
+
+
+def helpful(conn, user_id, review_id, on):
+    """도움이 됐어요를 누르거나(`on`) 취소한다(6-6절). 이미 그 상태여도 같은 응답이다."""
+    # 탈퇴(forget_user)와 겹쳐 줄이 들어가 users 삭제가 막히지 않게 users 줄을 FOR SHARE로 읽는다(programs.py와 같다)
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id).with_for_update(read=True)) is None:
+        raise api_error(401, "not_logged_in")
+    # 리뷰 줄은 지우기만 막는다(FOR KEY SHARE, reports.add와 같다). 쓴 사람이 그새 지웠으면 아래 _get이 404다
+    conn.execute(select(reviews.c.id).where(reviews.c.id == review_id).with_for_update(read=True, key_share=True))
+    r = _get(conn, user_id, review_id)
+    if r.hidden_at is not None:
+        raise api_error(403, "hidden_review")
+    if r.user_id == user_id:
+        raise api_error(403, "own_review")
+    _program(conn, user_id, r.program_id)
+    h = review_helpful.c
+    if on:
+        conn.execute(insert(review_helpful).values(review_id=r.id, user_id=user_id, created_at=clock.now()).on_conflict_do_nothing())
+    else:
+        conn.execute(review_helpful.delete().where(h.review_id == r.id, h.user_id == user_id))
+    count, helped = _helpful(conn, user_id, r.id)
+    return {"helpful_count": count, "helped_by_me": helped}
 
 
 def write(conn, user_id, values):
@@ -66,6 +132,16 @@ def delete(conn, user_id, review_id):
         conn.execute(reviews.delete().where(reviews.c.id == r.id))
 
 
+def report(conn, user_id, review_id):
+    """리뷰를 신고한다(6-7절). 메일로 알릴 신고 번호 또는 None이다(`reports.add`).
+    내 리뷰는 아무것도 하지 않는다(화면에 메뉴가 없다, 2026-10-21 개발자 정함). 보이지 않는 프로그램은 `view`와 같은 404다."""
+    r = _get(conn, user_id, review_id)
+    if r.user_id == user_id:
+        return None
+    _program(conn, user_id, r.program_id)
+    return add_report(conn, user_id, "review", review_id)
+
+
 def view(conn, viewer, review_id):
     """리뷰 하나(6-4절). 남이 열 때마다 조회수가 1 늘고, 누가 열었는지는 남기지 않는다(4-3절)."""
     r = _get(conn, viewer, review_id)
@@ -73,8 +149,7 @@ def view(conn, viewer, review_id):
     mine = r.user_id == viewer
     if not mine:
         conn.execute(update(reviews).where(reviews.c.id == r.id).values(view_count=reviews.c.view_count + 1))
-    h = review_helpful.c
-    helpful, helped = conn.execute(select(func.count(), func.bool_or(h.user_id == viewer)).where(h.review_id == r.id)).one()
+    helpful, helped = _helpful(conn, viewer, r.id)
     return {
         "id": r.id,
         "program": program,
@@ -84,9 +159,38 @@ def view(conn, viewer, review_id):
         "complete": r.tip != "",
         "hidden": r.hidden_at is not None,
         "helpful_count": helpful,
-        "helped_by_me": bool(helped),
+        "helped_by_me": helped,
         "views": r.view_count if mine else None,
     }
+
+
+def _helpful(conn, viewer, review_id):
+    """(도움이 됐어요 수, 보는 사람이 눌렀는지)."""
+    h = review_helpful.c
+    count, helped = conn.execute(select(func.count(), func.bool_or(h.user_id == viewer)).where(h.review_id == review_id)).one()
+    return count, bool(helped)
+
+
+def _group_ids(conn, program_id):
+    """`program_id`의 묶음에 든 공지 식별자(대표가 아닌 옛 식별자도)를 고르는 문장(4-2절)."""
+    key = groups.keys(conn, [program_id])[program_id]
+    return select(notices.c.id).where(notices.c.rep_id.in_(groups.reps(conn, [key])[key]))
+
+
+def _shown(conn, viewer, program_id):
+    """(보일 묶음 이름, 묶음의 숨기지 않은 리뷰). 리뷰는 처음 쓴 때가 늦은 순이다(3-2절. 고쳐도 자리는 그대로).
+    `program_id`가 보는 사람에게 보이지 않으면 404다(4-2절, programs 상세와 같다)."""
+    if not visible_ids(conn, viewer, [program_id]):
+        raise api_error(404, "program_not_found")
+    r = reviews.c
+    query = select(reviews).where(r.program_id.in_(_group_ids(conn, program_id)), r.deleted_at.is_(None), r.hidden_at.is_(None))
+    return _program(conn, viewer, program_id), conn.execute(query.order_by(r.created_at.desc(), r.id.desc())).all()
+
+
+def _summary(rows):
+    """리뷰 수와 만족도 평균. 평균은 소수 한 자리로 반올림한다(4.25 → 4.3. round()는 짝수 쪽인 4.2다)."""
+    n = len(rows)
+    return {"review_count": n, "score_avg": math.floor(sum(r.score for r in rows) * 10 / n + 0.5) / 10 if n else None}
 
 
 def _get(conn, viewer, review_id, lock=False):
