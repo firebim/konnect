@@ -1,18 +1,41 @@
-// 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs 명세 6-1절의 예시다.
+// 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community 명세 6-1절의 예시다.
 // 주소 뒤 ?mock=으로 고른 상황과 바꾼 값은 sessionStorage에 두어 그 탭이 열려 있는 동안 기억한다.
+// 요청의 query(?role=, ?after=)는 받지 않아 늘 같은 파일이다.
 import { ApiError } from '../api/client.ts'
+import activities from './activities.json'
+import chatRoomAnonEnded from './chat-room-anon-ended.json'
+import chatRoomWithdrawn from './chat-room-withdrawn.json'
+import chatRoom from './chat-room.json'
+import chat from './chat.json'
 import departments from './departments.json'
+import experienceEmpty from './experience-empty.json'
+import experience from './experience.json'
 import gain from './gain.json'
 import judge from './judge.json'
+import myReviews from './my-reviews.json'
 import noticesLocked from './notices-locked.json'
 import notices from './notices.json'
+import person from './person.json'
 import pick from './pick.json'
 import plans from './plans.json'
 import profileAlumni from './profile-alumni.json'
 import profile from './profile.json'
 import programAlumni from './program-alumni.json'
 import program from './program.json'
+import rankEmpty from './rank-empty.json'
+import rankHistoryEmpty from './rank-history-empty.json'
+import rankHistory from './rank-history.json'
+import rank from './rank.json'
+import referrers from './referrers.json'
+import reviewMineHidden from './review-mine-hidden.json'
+import review from './review.json'
+import reviewsEmpty from './reviews-empty.json'
+import reviews from './reviews.json'
+import seniors from './seniors.json'
+import share from './share.json'
 import signup from './signup.json'
+import summary from './summary.json'
+import topics from './topics.json'
 
 // 가짜 응답은 모양을 검사하지 않고 칸 이름으로 바로 고친다.
 type Obj = Record<string, any>
@@ -22,7 +45,8 @@ const KEY = 'konnect-mock'
 
 // 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
 // noprefs(관심 분야·참여 목적 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
-// photo(2026-11-06 뒤: 사진 바꾸기 켜짐)
+// photo(2026-11-06 뒤: 사진 바꾸기 켜짐),
+// empty(리뷰 없음, 빈 랭킹·기록), hidden(연 리뷰가 내 숨긴 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
@@ -72,6 +96,8 @@ function respond(method: string, path: string, body: Obj): unknown {
     return state.me
   }
   // 식별자는 무엇이든 같은 파일이고, 상세의 id만 주소의 것으로 바꾼다.
+  const id = Number(path.split('/')[2])
+  const empty = state.mock.includes('empty')
   switch (`${method} ${path.replace(/\/\d+/g, '/{id}')}`) {
     case 'GET /me':
       return state.me
@@ -82,7 +108,7 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'GET /programs':
       return state.mock.includes('locked') ? noticesLocked : notices
     case 'GET /programs/{id}':
-      return { ...(state.me.role === 'alumni' ? programAlumni : program), id: Number(path.split('/')[2]) }
+      return { ...(state.me.role === 'alumni' ? programAlumni : program), id }
     case 'GET /programs/gain':
       return gain
     case 'GET /programs/pick':
@@ -91,6 +117,39 @@ function respond(method: string, path: string, body: Obj): unknown {
       return plans
     case 'POST /programs/{id}/judge':
       return judge
+    // community 6-1절. 리뷰 하나와 대화방도 상세처럼 id만 주소의 것으로 바꾼다.
+    case 'GET /programs/{id}/experience':
+      return empty ? experienceEmpty : experience
+    case 'GET /programs/{id}/reviews':
+      return empty ? reviewsEmpty : reviews
+    case 'GET /programs/{id}/seniors':
+      return seniors
+    case 'GET /reviews/{id}':
+      return { ...(state.mock.includes('hidden') ? reviewMineHidden : review), id }
+    case 'GET /me/reviews':
+      return myReviews
+    case 'GET /me/activities':
+      return activities
+    case 'GET /people/{id}':
+      return person
+    case 'GET /people/{id}/topics':
+      return topics
+    case 'GET /chat':
+      return chat
+    case 'GET /chat/{id}': {
+      const room = state.mock.includes('left') ? chatRoomAnonEnded : state.mock.includes('withdrawn') ? chatRoomWithdrawn : chatRoom
+      return { ...room, id }
+    }
+    case 'GET /share':
+      return share
+    case 'GET /rank':
+      return empty ? rankEmpty : rank
+    case 'GET /me/rank-history':
+      return empty ? rankHistoryEmpty : rankHistory
+    case 'GET /community/summary':
+      return summary
+    case 'POST /referrers/search':
+      return referrers
     // 내 정보와 가입 중 상태를 바꾸는 요청은 보낸 값을 얹어 기억한다.
     case 'PATCH /me':
       merge(body)
