@@ -1,13 +1,14 @@
-"""내 정보와 학과 목록 API(account 명세 6-5·6-7·6-11절, server.md S10·S14). 모두 로그인이 필요하다(6-1절).
+"""내 정보와 학과 목록 API(account 명세 6-5·6-6·6-7·6-11절, server.md S10·S14·S15). 모두 로그인이 필요하다(6-1절).
 
 응답 모델은 gen:api가 /openapi.json으로 types.ts를 만들게 단다(base 6-3절). 입력 검사 모델(profile.py)을 다시 쓰지 않는다.
 그 모델은 '올해부터 3년 뒤까지' 같은 검사가 있어 해가 바뀌면 저장된 값이 응답에서 걸린다.
 """
 
-from typing import Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Response
-from pydantic import BaseModel, ConfigDict
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from konnect.account import profile
@@ -102,18 +103,67 @@ def get_me(user_id: LoggedIn, conn: Conn):
 COLUMNS = {"grad_year": "alum_grad_year", "grad_term": "alum_grad_term"}
 
 
-@router.patch("/me", response_model=Me)
-def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
-    """보낸 칸만 검사해 저장한다(6-7절). 본문을 dict로 받아야 5·null·"abc"가 validate_patch 전에 422가 된다(S13)."""
-    # 동의 거두기(S16)와 겹쳐 동의 없는 값이 다시 저장되지 않게 먼저 잠근다. 그 뒤 read_me의 문장은 확정된 동의를 본다.
-    conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
-    out = profile.validate_patch(profile.read_me(conn, user_id), body)  # 403은 확정되므로 쓰기 전에 검사한다
-    values = {COLUMNS.get(k, k): v for k, v in out.items() if k != "grad_plan"}
+def _save(conn, user_id, out, **more):
+    """validate_patch가 돌려준 칸을 users 칸으로 바꿔 저장한다. more는 그대로 users 칸이다."""
+    values = {COLUMNS.get(k, k): v for k, v in out.items() if k != "grad_plan"} | more
     if "grad_plan" in out:
         plan = out["grad_plan"] or {}
         values |= {"grad_plan_year": plan.get("year"), "grad_plan_term": plan.get("term")}
     if values:
         conn.execute(users.update().where(users.c.id == user_id).values(values))
+
+
+@router.patch("/me", response_model=Me)
+def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
+    """보낸 칸만 검사해 저장한다(6-7절). 본문을 dict로 받아야 5·null·"abc"가 validate_patch 전에 422가 된다(S13)."""
+    # 동의 거두기(S16)와 겹쳐 동의 없는 값이 다시 저장되지 않게 먼저 잠근다. 그 뒤 read_me의 문장은 확정된 동의를 본다.
+    conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
+    _save(conn, user_id, profile.validate_patch(profile.read_me(conn, user_id), body))  # 403은 확정되므로 쓰기 전에 검사한다
+    return profile.read_me(conn, user_id)
+
+
+class _StudentStart(BaseModel):
+    """온보딩 필수 칸(6-6절)이 있는지와 semester_now만 본다. 나머지 값 검사는 validate_patch가 한다."""
+
+    model_config = ConfigDict(strict=True)  # true·"3"을 3으로 바꿔 주지 않는다
+    name: Any
+    academic_status: Any
+    semester_now: Annotated[int, Field(ge=1, le=8)]
+    adm_year: Any
+
+
+class _AlumniStart(BaseModel):
+    name: Any
+    adm_year: Any
+    grad_year: Any
+
+
+@router.post("/me/onboarding", response_model=Me)
+def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
+    """온보딩을 마친다(6-6절). 필수 칸 말고는 PATCH와 같은 칸·검사다(validate_patch)."""
+    # 두 번 눌러 겹쳐 와도 뒤의 요청이 앞의 온보딩을 보고 409가 되게, 동의 거두기(S16)와도 겹치지 않게 먼저 잠근다.
+    conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
+    me = profile.read_me(conn, user_id)
+    if me["onboarded"]:
+        raise api_error(409, "already_onboarded")
+    student = me["role"] == "student"
+    try:
+        (_StudentStart if student else _AlumniStart).model_validate(body)
+    except ValidationError as e:
+        # missing 오류의 input은 본문 전체라 빠진 칸 수만큼 응답에 실린다(S15 보안 리뷰)
+        errors = e.errors(include_url=False, include_input=False)
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in errors]) from None
+    sent = dict(body)
+    referrer = None if student else sent.pop("referrer_id", None)
+    if student:
+        sent["semesters_done"] = sent.pop("semester_now") - 1  # 몇 학기 차 → 이수 학기(PLAN-528)
+    else:
+        sent.setdefault("grad_term", 2)  # 졸업 달은 묻지 않고 2월로 둔다(3-6절)
+    out = profile.validate_patch(me, sent)
+    # shortcut: community의 save_referral(8절)이 없어 추천인을 모두 거절한다. 생기면 여기서, users를 쓰기 전에 부른다(4xx도 확정된다).
+    if referrer is not None:
+        raise api_error(400, "bad_referrer")
+    _save(conn, user_id, out, onboarded_at=clock.now())
     return profile.read_me(conn, user_id)
 
 
