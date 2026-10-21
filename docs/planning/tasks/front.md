@@ -926,6 +926,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - `App.test.tsx`의 가짜 서버는 `/community/summary`를 부른 경로에 남기지 않고, `/me/rank-history`는 주지 않으면 빈 기록이다(사용자 확인).
 - 남은 것:
   - 칸·입구 모양(시안 `pf-tile`·`sn-entry`를 옮김)은 화면으로 보지 못했다.
+  - 관심 프로그램 칸으로 `/?tab=saved`에 가면 홈이 `tab`을 떼며 주소를 한 번 더 바꿔 써서 community 값을 두 번 묻는다(첫 응답은 버린다). 4-6절 '주소가 바뀔 때'와 맞아 두었다(F60 재리뷰 낮음).
 
 ### [ ] F61. PC에서 채팅 목록과 대화방 나란히 (shell 3-6)
 

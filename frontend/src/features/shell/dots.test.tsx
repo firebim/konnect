@@ -136,7 +136,7 @@ test('물음 칸만 바뀌어도(채팅 탭) 묻는다', async () => {
   await waitFor(() => expect(asked(calls)).toBe(2))
 })
 
-test('같은 주소에서 다시 받아 신분만 바뀌어도 가진 값을 버리지 않고 다시 묻는다', async () => {
+test('같은 주소에서 다시 받아 신분만 바뀌어도 community 값을 다시 묻는다', async () => {
   const answers = base()
   const calls = serve(answers)
   open('/ranking')
