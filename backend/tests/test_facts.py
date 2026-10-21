@@ -165,8 +165,11 @@ def test_roster_post_is_not_made_into_text():
         ("admission_year", "2024년 이후 입학한 졸업예정자", {"min": 2024, "max": None}, False),
         ("major", "전공 무관, 휴학생 포함", {"majors": ["전공 무관"]}, True),
         ("major", "경영정보학부 학생", {"majors": ["경영정보학부"]}, False),
-        ("status", "기졸업자 및 '27년 2월 졸업예정자", {"allowed": ["졸업예정"]}, True),  # 졸업생에게서 숨는다
+        ("status", "기졸업자 및 '27년 2월 졸업예정자", {"allowed": ["졸업예정"]}, True),  # 10/19 사용자 정함
         ("status", "2027년 2월 졸업예정자", {"allowed": ["졸업예정"]}, False),
+        ("major", "전공 무관", "모름", False),  # 값이 "모름"이면 모양을 보지 않는다(가공이 멈추지 않게)
+        ("lang", "토익스피킹 160점", "모름", False),
+        ("lang", "토익스피킹 Lv.6 이상", {"tests": {"TOEIC Speaking": "Lv.6"}}, False),  # 공지가 등급으로 썼다
         ("lang", "토익스피킹 160점 이상", {"tests": {"TOEIC Speaking": "Lv.6"}}, True),  # 점수를 등급으로 바꿔 더 좁아짐
         ("lang", "토익스피킹 160점 이상", {"tests": {"TOEIC Speaking": 160}}, False),
         ("lang", "OPIc IH 이상", {"tests": {"OPIc": "IH"}}, False),

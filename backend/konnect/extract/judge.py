@@ -25,6 +25,7 @@ from konnect.crawler.fetch import StopCrawl
 from konnect.crawler.files import _roster
 from konnect.crawler.mask import NAMES_FILE, ai_names, clean_names, text_ok
 from konnect.extract import facts
+from konnect.programs.judge import DEPARTMENT_NAMES, STATUSES, _score
 
 PROMPT = "judge-v2"  # 심판 지시문 버전 = prompts/ 파일 이름. 고치면 새 파일을 만든다.
 BATCH = 10  # 묶음 하나의 글 수. 구독 사용량 한도에 걸려도 묶음 단위로 이어 한다(DEC-938).
@@ -172,7 +173,9 @@ def score(folder, data):
     """채점 폴더의 심판 답을 모아 칸별 판정 수(맞음 비율), "모름" 비율, 잘못 숨긴 공지 수를 낸다(7절, ETL-092).
 
     답이 있는 묶음만 센다(다듬기는 앞 묶음 몇 개만 채점한다). "모름" 비율은 후보 답이 "모름"으로 둔 값(국적, 공지 유형,
-    조건 값)의 비율이다. 잘못 숨긴 공지는 HIDES 칸이나 조건 하나가 틀림이고 narrower인 글이다. 이미지·첨부에 기대는 글
+    조건 값)의 비율이다. 잘못 숨긴 공지는 HIDES 칸이 틀림이고 narrower이거나, programs가 지원 불가로 판정할 수 있는
+    조건(_can_fail) 하나가 그런 글이다. 나머지 조건만 좁게 틀린 글은 늘 확인 필요로 보여 숨지 않으므로 narrow_unknown으로
+    따로 센다. 이미지·첨부에 기대는 글
     (정보 위치가 '본문'이 아닌 글)은 심판이 그 내용을 판단 불가로 두므로 따로 센다. 답이 지시문 모양과 다르면 아무것도 쓰지
     않는다. 결과(근거 문장 포함)는 원본 폴더 scores/에 쓰고, 화면에는 숫자만 낸다(시험 글을 보지 않는다).
     """
@@ -251,10 +254,23 @@ def _narrower(v):
 
 
 def _can_fail(cond):
-    """후보 조건이 programs에서 지원 불가가 될 수 있는가. 값이 "모름"이거나 직전 학기 평점이면 늘 확인 필요다(4-3절)."""
-    value = cond.get("value")
-    last = cond["type"] == "gpa" and isinstance(value, dict) and value.get("scope") == "last"
-    return cond["type"] not in NO_FAIL and value != "모름" and not last
+    """후보 조건이 programs에서 누군가에게 지원 불가가 될 수 있는가(4-3절, programs.judge.cond_state). 값이 "모름"이거나
+    직전 학기 평점, 학과 목록 밖 이름이 든 학과(DIFF-256), 기준 값을 읽지 못하는 어학은 늘 확인 필요다. 학적은 판정받는
+    학적(재학·휴학·졸업예정, 졸업생은 판정하지 않는다 PLAN-402) 가운데 떨어지는 것이 있어야 한다."""
+    kind, value = cond["type"], cond.get("value")
+    if kind in NO_FAIL or not isinstance(value, dict):  # 값이 "모름"인 조건
+        return False
+    match kind:
+        case "gpa":
+            return value.get("scope") != "last"
+        case "major":
+            return all(m in DEPARTMENT_NAMES for m in value["majors"])
+        case "lang":
+            return all(_score(t, x) is not None for t, x in value["tests"].items())
+        case "status":
+            ok = value["allowed"]
+            return any(s not in ok and not (s == "졸업예정" and "재학" in ok) for s in STATUSES)
+    return True
 
 
 def _left(left):

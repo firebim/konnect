@@ -99,7 +99,7 @@ def test_answer_made_from_another_text_or_prompt_is_left_out(data, tmp_path, mon
     done(data, "1001", sent="옛 본문으로 보낸 글")  # 다시 부르지 못해 옛 결과가 남은 글
     done(data, "1002")
     done(data, "1003")
-    monkeypatch.setattr(facts, "PROMPT", "facts-v5")  # 지시문을 올린 뒤 아직 다시 추출하지 않았다
+    monkeypatch.setattr(facts, "PROMPT", "facts-v2")  # 지시문을 올린 뒤 아직 다시 추출하지 않았다
 
     judge.main(["--out", str(tmp_path / "r1")])
 
@@ -292,6 +292,13 @@ def test_each_field_that_can_hide_a_post_is_counted_alone(data, tmp_path, field,
     ({"type": "unresolved", "text": "졸업자", "value": None}, False),
     ({"type": "grade", "text": "저학년", "value": "모름"}, False),
     ({"type": "gpa", "text": "직전학기 3.0 이상", "value": {"min": 3.0, "scope": "last"}}, False),
+    ({"type": "gpa", "text": "평균 3.0 이상", "value": {"min": 3.0, "scope": "cumulative"}}, True),
+    ({"type": "major", "text": "경영정보학부", "value": {"majors": ["경영정보학부"]}}, True),
+    ({"type": "major", "text": "참여학과", "value": {"majors": ["경영정보학부", "가짜학과"]}}, False),  # 목록 밖 이름(DIFF-256)
+    ({"type": "lang", "text": "TOEIC 700점", "value": {"tests": {"TOEIC": 700}}}, True),
+    ({"type": "lang", "text": "토익스피킹 Lv.6", "value": {"tests": {"TOEIC Speaking": "Lv.6"}}}, False),  # 기준을 못 읽음
+    ({"type": "status", "text": "재학생", "value": {"allowed": ["재학"]}}, True),  # 휴학생이 떨어진다
+    ({"type": "status", "text": "재학·휴학생", "value": {"allowed": ["재학", "휴학"]}}, False),  # 졸업생은 판정하지 않는다
 ])
 def test_narrower_cond_hides_only_when_programs_can_say_not_eligible(data, tmp_path, capsys, cond, hides):
     # programs 4-3절: 판정할 수 없는 종류와 값 "모름"은 늘 확인 필요라 지원 불가가 되지 않는다(10/19 사용자 정함)

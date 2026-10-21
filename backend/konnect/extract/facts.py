@@ -438,7 +438,9 @@ def _too_narrow(kind, text, value):
     return (
         kind == "admission_year" and "졸업" in text and not any(w in text for w in ("입학", "학번"))  # 졸업 시기를 입학년도로
         or kind == "major" and isinstance(value, dict) and any("무관" in m for m in value["majors"])  # '전공 무관'을 학과로
-        or kind == "status" and "졸업자" in text  # 졸업자도 받는 공지를 졸업예정·재학만으로. 졸업생에게서 숨는다
+        # 졸업자도 받는 공지를 졸업예정만으로 뽑은 모양(심판이 좁다고 봄). programs는 졸업생을 판정하지 않아(PLAN-402)
+        # 숨기지는 않고 재학·휴학의 지원 불가를 확인 필요로 바꿀 뿐이다. facts-v4 결과에 들어 있어 둔다(P7 ④ 리뷰, 작업 목록)
+        or kind == "status" and "졸업자" in text
         # 점수(160점)를 등급(Lv.6)으로 바꾸다 한 단계 높게 잡는다
         or kind == "lang" and isinstance(value, dict) and isinstance(value["tests"].get("TOEIC Speaking"), str) and "점" in text
     )
