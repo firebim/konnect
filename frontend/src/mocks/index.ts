@@ -21,10 +21,12 @@ type State = { mock: string[]; loggedIn: boolean; signingUp: boolean; me: Obj; s
 const KEY = 'konnect-mock'
 
 // 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
-// noprefs(관심 분야·참여 목적 안 고름), photo(2026-11-06 뒤: 사진 바꾸기 켜짐)
+// noprefs(관심 분야·참여 목적 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
+// photo(2026-11-06 뒤: 사진 바꾸기 켜짐)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
+  if (mock.includes('reask')) Object.assign(me, { department: '소프트웨어학부', alumni_share_reask: true })
   if (mock.includes('noconsent')) for (const k in me.consents) me.consents[k] = false
   if (mock.includes('noprefs') && me.student) Object.assign(me.student, { interests: [], purposes: [] })
   if (mock.includes('photo')) me.features.photo = true
@@ -66,6 +68,7 @@ function respond(method: string, path: string, body: Obj): unknown {
   const kind = /^\/me\/consents\/(\w+)$/.exec(path)?.[1]
   if (method === 'PUT' && kind) {
     state.me.consents[kind] = body.agreed
+    if (kind === 'alumni_share') state.me.alumni_share_reask = false
     return state.me
   }
   // 식별자는 무엇이든 같은 파일이고, 상세의 id만 주소의 것으로 바꾼다.

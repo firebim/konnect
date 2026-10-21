@@ -202,18 +202,28 @@ const partOk = (p: CareerPart) =>
   (p.industry !== '기타' || !check.etc(p.industry_etc ?? '')) && (!p.jobs.includes('기타') || !check.etc(p.job_etc ?? ''))
 export const careerOk = (c: Career | null): boolean => !c || (partOk(c) && (!c.prev || partOk(c.prev)))
 
+// 경력의 '기타' 글은 앞뒤 공백을 빼고, 빈 이전 경력과 빈 경력은 null로 보낸다(4-6절, 6-5절).
+const trimEtc = <P extends CareerPart>(p: P): P => ({ ...p, industry_etc: p.industry_etc?.trim() ?? null, job_etc: p.job_etc?.trim() ?? null })
+export function cleanCareer(c: Career | null): Career | null {
+  const prev = c?.prev && (c.prev.industry || c.prev.jobs.length) ? trimEtc(c.prev) : null
+  return c && (c.status || prev) ? { ...trimEtc(c), prev } : null
+}
+
 // 경력 칸(온보딩과 경력 항목 창이 같이 쓴다). share는 alumni_share 동의다. 연차·이전 경력은 그때만 받고,
 // 아니면 그 자리에 안내와 '동의하기'를 둔다(4-5절, DIFF-231). '동의하기'로 동문 정보 제공 본문 창을 여는 것은 연 쪽이 한다.
+// locked면 '동의하기'를 잠근다(온보딩이 처음부터를 처리하는 동안).
 export function CareerField({
   value,
   share,
   onChange,
   onAgreeShare,
+  locked,
 }: {
   value: Career | null
   share: boolean
   onChange: (v: Career | null) => void
   onAgreeShare: () => void
+  locked?: boolean
 }) {
   const c: Career = value ?? { ...NO_PART, status: null, years: null, prev: null }
   // 지금 상태도 이전 경력도 없으면 다른 칸도 비어 있다. 빈 경력은 null이다(6-5절).
@@ -251,7 +261,7 @@ export function CareerField({
       {!share ? (
         <div className="opt-off">
           <p>연차·이전 경력은 동문 정보 학과 제공에도 동의하면 입력할 수 있어요</p>
-          <button type="button" className="text-btn" onClick={onAgreeShare}>
+          <button type="button" className="text-btn" disabled={locked} onClick={onAgreeShare}>
             동의하기
           </button>
         </div>

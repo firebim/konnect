@@ -1,5 +1,5 @@
 """programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23),
-담기·준비할 일 체크(4-8절, S26), 다른 모듈이 부르는 지우기 둘(4-9절, S22)이 있다."""
+담기·준비할 일 체크(4-8절, S26), 조회 기록(4-8절, S25), 다른 모듈이 부르는 지우기 둘(4-9절, S22)이 있다."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -122,6 +122,26 @@ def files(conn, ids):
 
 def is_saved(conn, user_id, rep_id):
     return conn.scalar(select(exists().where(_mine(saved_programs, user_id, rep_id))))
+
+
+def views(conn, rep_id):
+    """이 대표를 열어 본 사람 수(4-8절). `read`와 같게 센다."""
+    v = _counts(program_views)
+    return conn.scalar(select(v.c.users).where(v.c.rep_id == rep_id)) or 0
+
+
+def view(conn, user_id, rep_id):
+    """상세를 처음 열면 조회 기록을 남긴다(4-8절). 대표가 바뀌기 전 식별자로 남긴 줄이 있으면 처음이 아니다(4-1절).
+    거의 동시에 두 번 열면 둘 다 줄이 없다고 보므로 ON CONFLICT로 넣는다(기본 키 충돌 500, S22 리뷰)."""
+    if not conn.scalar(select(exists().where(_mine(program_views, user_id, rep_id)))):
+        row = {"user_id": user_id, "program_id": rep_id, "viewed_at": clock.now()}
+        conn.execute(insert(program_views).values(row).on_conflict_do_nothing())
+
+
+def checks(conn, user_id, rep_id):
+    """{(할 일 순서, 끝냈을 때의 할 일 글자)}. 대표가 바뀌기 전 식별자로 남긴 줄도 들어 한 순서에 둘일 수 있다(4-1절)."""
+    query = select(task_checks.c.task_no, task_checks.c.task_text).where(_mine(task_checks, user_id, rep_id))
+    return {tuple(row) for row in conn.execute(query)}
 
 
 def save(conn, user_id, rep_id, notify):
