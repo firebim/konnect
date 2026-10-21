@@ -47,7 +47,7 @@ def ask(conn, sender, to_user, program_id, anon, question):
     if to_user == sender:
         raise api_error(400, "self")
     # 두 사람 줄을 번호 순으로 잠근다. 같은 사람이 연달아 보내도 한 건이고, 탈퇴와 겹쳐 외래 키 오류(500)가 나지 않으며,
-    # A→B와 B→A가 겹쳐도 서로 기다리다 멈추지 않는다. NO KEY UPDATE라 그동안 선배의 로그인·리뷰 쓰기(외래 키 검사)는 막지 않는다
+    # A→B와 B→A가 겹쳐도 서로 기다리다 멈추지 않는다. NO KEY UPDATE라 그동안 선배의 로그인 같은 외래 키 검사(KEY SHARE)는 막지 않는다
     query = select(users.c.id, users.c.role).where(users.c.id.in_([sender, to_user])).order_by(users.c.id).with_for_update(key_share=True)
     roles = dict(conn.execute(query).all())
     if sender not in roles:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
