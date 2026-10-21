@@ -1,7 +1,7 @@
 """community tables: 활동·리뷰·대화·신고·추천인·랭킹 기록 테이블(community 명세 7절, server.md S39)
 
 Revision ID: 0eba8dcdae40
-Revises: 801edb898260
+Revises: b7c41e9a2d53
 Create Date: 2026-10-21 12:16:52.565557
 
 """
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '0eba8dcdae40'
-down_revision: Union[str, Sequence[str], None] = '801edb898260'
+down_revision: Union[str, Sequence[str], None] = 'b7c41e9a2d53'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
