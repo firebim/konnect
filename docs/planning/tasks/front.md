@@ -754,7 +754,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 - 파일: `src/mocks/`, `src/lib/date.ts`, `src/features/community/`, 시험
 - 먼저 끝나야 할 것: 없음
 
-### [ ] F47. 상세의 리뷰 한 줄과 참여 경험 (community 3-1, shell 3-4)
+### [x] F47. 상세의 리뷰 한 줄과 참여 경험 (community 3-1, shell 3-4)
 
 - 완료 기준(시험):
   - 상세 `loader`가 programs `loadProgram(id)`와 community `loadExperience(id)`를 함께 받는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-1, 4-5절).
@@ -762,6 +762,8 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
   - 리뷰 한 줄·'리뷰 모두 보기'·'리뷰 쓰기'는 `/programs/<식별자>/reviews`, '질문하기'·'보기'는 `/programs/<식별자>/seniors`로 새 기록을 쌓는다. 그 화면이 생기기 전에는 빈 자리 화면이다.
 - 파일: `src/features/community/`, `src/features/programs/Detail.tsx`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F46
+- 상세를 여는 기존 시험 6개 파일(Detail·tasks·save·fill·App·Frame)의 가짜 서버에 참여 경험 응답(따로 주지 않으면 `experience-empty.json`)을 더하고, Detail 시험의 부른 경로 기대값에 `/programs/41231/experience`를 더했다(2026-10-21 사용자 결정).
+- 정한 것(AI): 참여 경험 응답에 프로그램 식별자가 없어 두 부품은 `data`·`me`에 더해 `id`(받은 프로그램의 식별자)를 받는다. programs가 community를 부르지 않게 `Detail`은 상세 값(`data`)과 두 부품(`reviewLine`·`experience`)을 주소 표(`App.tsx`)에서 받는다. 팁은 명세대로 한 줄이고 넘치면 '…'다(시안은 두 줄). 화면 읽기는 리뷰 한 줄을 '만족도 {평균} · …'으로 읽고, '질문하기'·'보기'는 그 줄의 수를 설명으로 읽는다. 빈 자리 두 주소는 위쪽 줄 제목을 두지 않는다(선배 화면 제목이 신분마다 달라 F51이 정한다).
 
 ### [ ] F48. 참여 리뷰와 내 리뷰 (community 3-2, 3-6 '내 리뷰')
 

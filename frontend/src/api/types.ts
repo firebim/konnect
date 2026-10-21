@@ -142,3 +142,7 @@ export type Person = {
   photo_url: string | null
 }
 export type PersonField = Person | { anon: true } | null
+
+// community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
+// people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
+export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }

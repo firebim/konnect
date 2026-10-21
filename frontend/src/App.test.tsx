@@ -8,6 +8,7 @@ import App, { holdSplash, routes } from './App.tsx'
 import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
+import experienceEmpty from './mocks/experience-empty.json'
 import gain from './mocks/gain.json'
 import alumni from './mocks/profile-alumni.json'
 import notices from './mocks/notices.json'
@@ -31,7 +32,8 @@ function serve(answers: Record<string, Answer>) {
     vi.fn(async (input: string) => {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
       calls.push(path)
-      const a = answers[path] ?? { status: 404, body: {} }
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다.
+      const a = answers[path] ?? (/^\/programs\/\d+\/experience$/.test(path) ? { body: experienceEmpty } : { status: 404, body: {} })
       return new Response(JSON.stringify(a.body), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },
