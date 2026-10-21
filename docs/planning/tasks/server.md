@@ -720,6 +720,14 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김: `destruction-done`이 지울 '그 요청에 해당하는 제공 기록'은 그 줄의 `added_at` 전에 준 그 학과 기록이다(DIFF-162). 처리 전 줄이 있는 사람·학과로는 내보내지 않으므로(S35, 10/21 사용자 정함) 그 줄을 올린 뒤에 준 기록은 없다.
 - S33에서 넘김(S33 리뷰): `destruction-done`은 줄의 `user_id`가 있으면 `users` 줄을 먼저 `FOR UPDATE`로 잠근 뒤 줄과 제공 기록을 지운다. `delete_user`는 `users` → 제공 기록 → 파기 요청 줄 순서라, 거꾸로 잠그면 같은 사람의 탈퇴와 교착한다. `terminate`·`objection-result --terminate`·`service-end`는 `delete_user`·`request_destruction`이 돌려준 줄을 거래를 확정한 뒤 `alert_destruction`으로 알린다(`delete_user`는 줄만 올린다). `service-end`도 `users` 줄을 잠근 뒤 `request_destruction`을 부른다.
 - S30에서 넘김: 이사 뒤에도 `GET /api/me`·`/api/auth/*`가 `ops_queue`를 서비스 권한으로 처리한다(끄는 설정이 없다). `ops_*` 계정에 `ops_queue` 쓰기 권한이 있으면 자기 운영 파일에 없는 값(`EMAIL_HASH_KEY`, SMTP)이 드는 일까지 서비스가 대신해 '명령마다 필요한 값만'(5-1절)을 비켜 간다. 이사 때 `ops_queue` 처리를 끌지, `ops_*` 계정에서 쓰기 권한을 뺄지 정한다. `error`가 남은 줄의 이메일도 pg_dump로 함께 옮겨지므로 옮기기 전에 지운다(S30 보안 리뷰).
+- ① 정한 것(10/22 사용자 정함):
+  - 이사 뒤 `ops_queue`: 처리를 끄는 설정은 만들지 않고, 이사 작업이 `ops_*` 계정에 `ops_queue` 권한을 주지 않는다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다. 이사 뒤에는 줄이 들어오지 않으므로 줄마다 따로 확정할지(S32 한계)도 다루지 않는다. '이 목록에 넣지 않은 것'의 base 행에 넘겼다.
+  - `objection-result --hold-id`는 만들지 않는다. `ambiguous`는 README '운영 일' 순서로 손으로 푼다.
+  - `objection-result --cancel`은 줄만 지워 필요한 값이 없다(5-1절 표의 '(`--terminate`일 때)'가 세 값 모두에 걸린다고 읽었다).
+  - `record-objection`은 이의 기간이 지난 이의를 `objection_period_over`로 거절한다. 적으면 그 뒤 탈퇴가 해지 판정에서 보관 줄로 남는다(4-9절은 해지로 보지 않아 모두 지운다). 받은 일시는 `--at`(시간대 필수, 없으면 지금)으로 받고 기간도 그 일시로 본다(S34 리뷰).
+- ① AI가 정함(S34 리뷰): `notify-termination`은 이미 알린 사람을 거절한다(덮어쓰면 이의 기간이 다시 시작된다). `OPS_DATABASE_URL`의 사용자가 `konnect_app`·`konnect_owner`·`postgres`(Supabase 연결 묶음은 `postgres.<번호>`)면 멈춘다. `--reason`은 빈 글을 받지 않는다. `--email`이 PowerShell 기록 파일에 남지 않게 README에 기록 끄기를 적었다(명세가 `--email`을 정했다).
+- ① 넘김: `PHOTO_DIR`는 사진을 지우는 코드가 없어 필요한 값에 넣지 않았다. S36이 `ops.TERMINATING`에 더한다.
+- ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
@@ -747,7 +755,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `PUT /api/me/photo`: 본문은 그림 그대로(multipart를 쓰지 않는다). 파일 앞 바이트로 JPEG·PNG를 확인하고(아니면 400 `bad_image`), 5MB를 넘으면 413 `too_large`. 응답 `{"photo_url": "/api/users/{id}/photo?v=…"}`(주소 앞부분 없이).
   - `DELETE /api/me/photo` → `{"photo_url": null}`. `GET /api/users/{id}/photo`는 그림, 사진이 없으면 404.
   - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
-  - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
+  - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계). 운영 명령의 해지(`terminate`·`objection-result --terminate`)도 사진을 지우므로 `ops.TERMINATING`에 `PHOTO_DIR`를 더한다(5-1절 표, S34에서 넘김).
   - `.env.example`에 `PHOTO_DIR`.
   - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
   - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
@@ -1050,7 +1058,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
+| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절). `ops_*`에는 `ops_queue` 권한을 주지 않고, 운영 명령이 쓰는 표의 권한(`delete_user`가 지우는 표 모두, `users`를 `FOR UPDATE`로 잠그는 UPDATE)을 준다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다(S34, 10/22 사용자 정함) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
 | 졸업생 경력 확인(`career_checks`, `POST /api/me/career-check`) | 11/6 뒤 만들 때 정한다(community 3-17절) |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳). 같은 거래에서 역할을 바꾸는 UPDATE를 `forget_student_plans`보다 먼저 한다(S26의 `FOR SHARE`와 짝, S22 리뷰). community 몫(보낸 대기 중 요청과 후배로 있는 대화방, 그 시즌의 점수, 추천인, 지난 학기 기록 표시)도 그때 정한다 | 2027년 2월 졸업 전(account 3-16절, community 2절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |

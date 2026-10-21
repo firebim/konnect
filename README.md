@@ -89,6 +89,20 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
   - 알림·경고의 `reason`은 해지 기록과 보관 줄에 그대로 옮겨지므로 실명 같은 개인정보를 쓰지 않는다.
   - 이의 메일을 받으면 답장보다 먼저 `update termination_notices set objection_at = now() where user_id = (select id from users where email = '<Gmail>');`을 돌리고 바뀐 줄이 1인지 본다. 여기서 `<Gmail>`은 @ 앞부분을 소문자로 바꾸고 '+'부터 지운 뒤 점(.)을 빼고 `@gmail.com`을 붙인 주소다(예: `Hong.Gil+a@gmail.com` → `honggil@gmail.com`, 4-1절, `users.email`). 0이면 주소를 다시 보고, `users`와 `objection_holds`에서 그 주소를 찾는다. 이미 탈퇴했으면 해지 기록이나 보관 줄이 생겼을 수 있다.
 
+운영 명령(이사 뒤 교수님 서버, 팀원 각자. account 명세 5-1절, `server.md` S34). 이사 뒤에는 `ops_queue`를 쓰지 않는다:
+
+- 운영 파일은 저장소 밖(예: `~/konnect-ops.env`)에 자기 것만 두고 `OPS_DATABASE_URL=postgresql+psycopg://ops_<번호>:<비밀번호>@<DB 주소>/konnect`와 아래 표의 필요한 값만 넣는다. 서비스 `.env`·`AUTH_SECRET`·서비스 계정(`konnect_app`)은 쓰지 않는다(서비스 계정이면 명령이 멈춘다).
+- 그 PowerShell 창에서 먼저 `Set-PSReadLineOption -HistorySaveStyle SaveNothing`을 돌린다. 끄지 않으면 `--email`의 주소가 명령 기록 파일에 기한 없이 남는다.
+- `backend` 폴더에서 `uv run --env-file ~/konnect-ops.env python -m konnect.account.ops <명령>`. 인자는 `<명령> --help`로 본다. 필요한 값이 없거나 거절되면(`하지 않았다: Refused: <코드>`) 아무것도 바꾸지 않고 멈춘다. 코드의 뜻과 푸는 순서는 위 '운영 일'과 같다.
+
+| 명령 | 필요한 값(`OPS_DATABASE_URL` 밖) |
+|---|---|
+| `warn --email --reason`, `notify-termination --email --reason` | 없음. `--reason`은 해지 기록에 옮겨지므로 실명을 쓰지 않는다 |
+| `record-objection --email [--at 2026-11-02T23:50+09:00]` | 없음. 이의 메일을 받은 일시를 적는다(없으면 지금). 이의 기간이 지난 이의는 거절한다 |
+| `terminate --email`, `objection-result --email --terminate` | `EMAIL_HASH_KEY`(Vercel과 같은 값), `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL` |
+| `objection-result --email --cancel` | 없음 |
+| `fix-department --email --department` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM` |
+
 ## 버전
 
 | 도구 | 버전 | 고정한 파일 |

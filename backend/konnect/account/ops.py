@@ -9,14 +9,15 @@ import argparse
 import logging
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy import delete, func, make_url, select, update
+from sqlalchemy.exc import ArgumentError, DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from konnect.account import mail, profile
 from konnect.account.delete import (
+    OBJECTION_DAYS,
     PURGE,
     TERMINATE,
     TerminateRefused,
@@ -246,15 +247,23 @@ def notify_termination(conn, email, args):
 
 
 def record_objection(conn, email, args):
-    """이의를 받은 일시(지금)를 적는다. 해지 알림이 없거나 이미 적었으면 거절한다(처음 받은 일시를 남긴다)."""
+    """이의를 받은 일시(--at, 없으면 지금)를 적는다. 해지 알림이 없거나 이미 적었으면 거절한다(처음 받은 일시를 남긴다).
+    이의 기간(4-9절)이 지난 이의도 거절한다. 적으면 그 뒤 탈퇴가 해지 판정에서 보관 줄로 남는다(S34 리뷰).
+    기간은 받은 일시로 본다. 마지막 날 밤에 받은 메일을 다음 날 적어도 기간 안이다."""
     user_id = _found(conn, email)
     n = termination_notices.c
-    notice = conn.execute(select(n.objection_at).where(n.user_id == user_id).with_for_update()).first()
+    notice = conn.execute(select(n.notified_at, n.objection_at).where(n.user_id == user_id).with_for_update()).first()
     if notice is None:
         raise Refused("no_notice")
     if notice.objection_at:
         raise Refused("already_objected")
-    conn.execute(termination_notices.update().where(n.user_id == user_id).values(objection_at=clock.now()))
+    at = args.get("at") or clock.now()
+    if not notice.notified_at <= at <= clock.now():
+        raise Refused("bad_at")
+    last = notice.notified_at.astimezone(clock.KST).date() + timedelta(days=OBJECTION_DAYS)
+    if at.astimezone(clock.KST).date() > last:
+        raise Refused("objection_period_over")
+    conn.execute(termination_notices.update().where(n.user_id == user_id).values(objection_at=at))
 
 
 def _found(conn, email):
@@ -263,12 +272,19 @@ def _found(conn, email):
     return user_id
 
 
-# 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 ACTIONS 함수를 그대로 쓴다.
+SMTP = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")
+TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL")  # 해지 기록의 이메일 값, 팀 Gmail로 가는 파기 요청 알림
+# 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 S32 함수를 그대로 쓴다.
+# PHOTO_DIR(사진 지우기)는 지우는 코드와 함께 S36이 더한다.
 COMMANDS = {
     "warn": (warn, ()),
     "notify-termination": (notify_termination, ()),
     "record-objection": (record_objection, ()),
+    "terminate": (terminate, TERMINATING),
+    "objection-result": (objection_result, TERMINATING),  # --cancel은 줄만 지워 필요 없다(main, 10/22 사용자 정함)
+    "fix-department": (fix_department, SMTP),  # 학과 공식 주소로 보낸다
 }
+SERVICE_USERS = ("konnect_app", "konnect_owner", "postgres")  # base 6절의 서비스·소유 계정. Supabase 연결 묶음은 postgres.<번호>다
 
 
 def ops_session():
@@ -276,13 +292,35 @@ def ops_session():
     return Session(db.make_engine(os.environ["OPS_DATABASE_URL"]))
 
 
+def _reason(text):
+    if not text.strip():
+        raise argparse.ArgumentTypeError("비어 있다")
+    return text.strip()
+
+
+def _at(text):
+    try:
+        at = datetime.fromisoformat(text)
+    except ValueError:
+        at = None
+    if at is None or at.tzinfo is None:  # 시간대가 없으면 기간이 하루 어긋날 수 있다
+        raise argparse.ArgumentTypeError("2026-11-02T23:50+09:00처럼 시간대까지 적는다")
+    return at
+
+
 def _parser():
     p = argparse.ArgumentParser(prog="python -m konnect.account.ops", description="운영 명령(account 명세 5-1절)")
     sub = p.add_subparsers(dest="command", required=True)
     for name in COMMANDS:
-        sub.add_parser(name).add_argument("--email", required=True)
+        sub.add_parser(name).add_argument("--email", required=True, help="Gmail 주소나 아이디. 4-1절대로 정리해 찾는다")
     for name in ("warn", "notify-termination"):
-        sub.choices[name].add_argument("--reason", required=True)  # 해지 기록과 보관 줄에 옮겨지므로 실명을 쓰지 않는다
+        sub.choices[name].add_argument("--reason", required=True, type=_reason,
+                                       help="해지 기록과 보관 줄에 그대로 옮겨진다. 실명 같은 개인정보를 쓰지 않는다")
+    sub.choices["record-objection"].add_argument("--at", type=_at, help="이의를 받은 일시(예: 2026-11-02T23:50+09:00). 없으면 지금")
+    result = sub.choices["objection-result"].add_mutually_exclusive_group(required=True)
+    result.add_argument("--terminate", dest="result", action="store_const", const="terminate", help="해지 사유가 인정됨")
+    result.add_argument("--cancel", dest="result", action="store_const", const="cancel", help="해지를 거둠")
+    sub.choices["fix-department"].add_argument("--department", required=True, help="core/departments.py의 학과 이름 그대로")
     return p
 
 
@@ -290,9 +328,17 @@ def main(argv=None):
     """명령 하나를 한 거래로 돌린다. 필요한 값이 없거나 거절되면 까닭을 말하고 1로 끝난다(바꾼 것은 되돌린다)."""
     args = vars(_parser().parse_args(argv))
     run, needs = COMMANDS[args.pop("command")]
+    if args.get("result") == "cancel":
+        needs = ()
     missing = [name for name in ("OPS_DATABASE_URL", *needs) if not os.environ.get(name, "").strip()]
     if missing:
         sys.exit(f"운영 파일에 {', '.join(missing)} 값이 없어 멈춘다(account 명세 5-1절).")
+    try:
+        user = make_url(os.environ["OPS_DATABASE_URL"]).username or ""
+    except (ArgumentError, ValueError):
+        sys.exit("OPS_DATABASE_URL의 모양이 맞지 않다.")  # 값에는 비밀번호가 있어 글에 넣지 않는다
+    if user.split(".")[0] in SERVICE_USERS:
+        sys.exit("OPS_DATABASE_URL에는 자기 사람 계정(ops_N)을 쓴다. 서비스·소유 계정이나 Supabase로는 돌지 않는다(5-1절).")
     try:
         email = normalize_email(args.pop("email"))[0]
     except EmailError as e:
@@ -300,8 +346,8 @@ def main(argv=None):
     try:
         with ops_session() as s, s.begin():
             done = run(s, email, args)
-    except Refused as e:
-        sys.exit(f"하지 않았다: {e}")
+    except (Refused, TerminateRefused, mail.MailError) as e:
+        sys.exit(f"하지 않았다: {type(e).__name__}: {e}")  # 글은 영문 코드나 실패 종류뿐이다
     except SQLAlchemyError as e:
         sys.exit(f"DB 오류로 되돌렸다: {_kind(e)}")
     alert_destruction(done)  # 확정한 뒤에 보낸다
