@@ -1,11 +1,12 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import notices from '../../mocks/notices.json'
 import student from '../../mocks/profile.json'
 import { resetHomeView } from '../programs/Home.tsx'
 import { refreshWith } from '../shell/nav.ts'
+import { pushEndpoint, syncPush } from './push.ts'
 
 // 휴대폰 알림 다시 구독과 구독 끊기(front.md F64 ①, notify 3-9절, shell 4-2절). 앱의 주소 표로 연다.
 // jsdom에는 서비스 워커·PushManager·Notification이 없어 가짜로 둔다.
@@ -189,4 +190,44 @@ test('앱을 연 채 로그인하면 다시 저장하고, 다시 받기에는 �
   await act(() => refreshWith(() => router.revalidate()))
   await settle()
   expect(sent(calls, 'PUT /push/subs')).toHaveLength(1)
+})
+
+// 로그인 직후 로그아웃하면 아직 끝나지 않은 다시 구독이 로그아웃 뒤에 서버 줄을 남길 수 있다(F64 ① 리뷰).
+// 아래 두 시험은 끝나지 않은 syncPush를 남기므로 맨 뒤에 둔다.
+function slowSubscribe() {
+  const { reg, made } = device({ sub: null })
+  let current: typeof SUB | null = null
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  reg.pushManager.getSubscription.mockImplementation(async () => current)
+  reg.pushManager.subscribe.mockImplementation(async () => {
+    await held
+    current = made
+    return made
+  })
+  return { made, release }
+}
+
+test('다시 구독하는 중에 구독 주소를 물으면 끝날 때까지 기다려 막 만든 주소를 준다', async () => {
+  const { made, release } = slowSubscribe()
+  serve(STUDENT)
+  syncPush(true)
+  const endpoint = pushEndpoint()
+  await settle()
+  release()
+  expect(await endpoint).toBe(made.endpoint)
+})
+
+test('다시 구독이 5초 안에 끝나지 않으면 더 기다리지 않고 지금 주소를 준다', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  slowSubscribe()
+  serve(STUDENT)
+  syncPush(true)
+  let endpoint: string | null | undefined
+  void pushEndpoint().then((e) => (endpoint = e))
+  await vi.advanceTimersByTimeAsync(4900)
+  expect(endpoint).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(endpoint).toBeNull()
 })
