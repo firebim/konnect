@@ -155,7 +155,7 @@ notify 줄:    S55 → S56 → S57 ①(S46 ② 뒤) → S57 ②(S38 ② 뒤)
 - 남은 것: 10/22 Supabase 적용(S3 뒤, 개발 담당, README '자주 쓰는 명령'의 Supabase 절차). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/notice-tables`에서 했다.
 - S4 리뷰에서 넘어온 것(P9): 새 공지는 `nextval`로 번호를 먼저 받아 `id`와 `rep_id`에 같이 넣는다(`tests/test_tables_notices.py`의 `add_notice`). 대표 공지의 `title`·`url`·`info_location`이 빈 값이 아닌 것(collect 8-1절)은 DB가 막지 않으므로 P9 시험에서 본다. `rep_id` 색인은 없다. 느리면 S23에서 더한다.
 
-### [ ] S37. 오류 응답 줄이기와 본문 크기 상한 (base 6-1절, account 6-1절)
+### [x] S37. 오류 응답 줄이기와 본문 크기 상한 (base 6-1절, account 6-1절)
 
 S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마다 보낸 본문 전체를 `input`으로 되돌려 줘서, 로그인 없는 `POST /api/auth/verify`도 100KB 본문에 300KB로 답한다(10/21 TestClient로 잼, `/api/auth/code`는 200KB). 10/26 0시에 가입을 열기 전에 막는다.
 

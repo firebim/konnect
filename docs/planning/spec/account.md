@@ -530,7 +530,7 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 
 - (제안) 주소는 모두 `{앞부분}/api/...`이다. 앞부분은 Vercel `/`, 교수님 서버 `/konnect`(base 4절, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`). 아래는 `/api/...`로 적는다.
 - (제안) 요청·응답은 JSON(UTF-8). 시각은 `2026-10-26T14:20:00+09:00`, 날짜는 `2026-10-26`.
-- (제안) 오류는 상태 코드와 `{"detail": {"code": "<영문 코드>", ...}}`이다. 화면은 `code`로 문구를 고른다(아래 표). 값 형식 오류는 FastAPI 기본 422(`{"detail": [...]}`)이고 화면은 토스트 "입력한 값을 확인해 주세요". 로그인이 필요한 API는 401 `not_logged_in`을 돌려줄 수 있고 화면은 `/login`으로 간다.
+- (제안) 오류는 상태 코드와 `{"detail": {"code": "<영문 코드>", ...}}`이다. 화면은 `code`로 문구를 고른다(아래 표). 값 형식 오류는 422(`{"detail": [...]}`, `input`을 뺀 앞의 10개, base 6-1절)이고 화면은 토스트 "입력한 값을 확인해 주세요". 본문이 64KB를 넘으면 413 `too_large`(base 6-1절, 사진은 6-10절)이고 화면은 그 밖의 4xx 공통 토스트다. 로그인이 필요한 API는 401 `not_logged_in`을 돌려줄 수 있고 화면은 `/login`으로 간다.
 - (제안) 화면은 모든 요청을 base `client.ts`의 `api(방법, 경로, {body, query})`로 보낸다(base 5-3절). 경로는 `/api` 뒤를 `/`로 시작해 쓴다(예: `api('POST', '/auth/verify', {body})`, `api('PATCH', '/me', {body})`). 401이면 `api()`는 늘 `ApiError`만 던진다. 401 `not_logged_in`일 때 로그인 화면으로 보내는 일은 shell(`loader`를 감싸는 함수)과 base `toastApiError`가 하고, `fetchMe()`만 이 오류를 받아 `null`로 바꾼다(8절). `no_signup` 같은 다른 401은 account가 `ApiError`로 받아 아래 표대로 처리한다.
 - 6-2~6-12절의 요청·응답 모양과 오류 코드는 번호가 붙지 않았으면 모두 (제안)이다.
 - (제안) 가짜 응답(`frontend/src/mocks/`): `profile.json`(`GET /api/me` 재학생), `profile-alumni.json`(졸업생), `signup.json`(`GET /api/signup`), `departments.json`. 아래 예시 값을 그대로 쓴다. 이름·이메일은 가짜다.

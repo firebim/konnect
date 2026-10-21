@@ -1,16 +1,20 @@
 # API 공통(server.md S1, base 6-1절) 시험: 다른 출처에서 온 요청 막기, 모든 응답의 Cache-Control: no-store, APP_URL 없으면 켜지지 않기.
+# S37: 422는 input을 뺀 앞의 10개, 오류 응답은 ASCII JSON, 64KB를 넘는 본문은 413 too_large.
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import Body, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import DBAPIError
+from test_tables_account import AT, add_user
 
+from konnect.account.session import current_user
 from konnect.api import main
 from konnect.api.main import app
+from konnect.core.tables.account import consents
 
 BACKEND = Path(__file__).parents[1]
 
@@ -41,6 +45,16 @@ def boom():
 @probe.post("/db-boom")
 def db_boom():
     raise DBAPIError("SELECT 1", {}, Exception("DB 오류"))
+
+
+@probe.post("/numbers")
+def numbers(body: list[int]):
+    return {}
+
+
+@probe.post("/json")
+def json_body(body: dict = Body()):
+    return {}
 
 
 @pytest.fixture
@@ -127,3 +141,95 @@ def test_app_does_not_start_without_app_url():
     r = subprocess.run([sys.executable, "-c", "import konnect.api.main"], cwd=BACKEND, env=env, capture_output=True)
     assert r.returncode != 0
     assert b"APP_URL" in r.stderr
+
+
+# --- S37: 오류 응답 줄이기와 본문 크기 상한(base 6-1절) ---
+
+LIMIT = 64 * 1024
+BIG = "x" * 60000  # 상한 안에서 가장 큰 칸 하나
+
+
+@pytest.fixture
+def login(monkeypatch):
+    """login(사람 번호) 뒤의 요청은 그 사람이 보낸 것이다(test_api_me.py와 같다)."""
+    return lambda uid: monkeypatch.setitem(app.dependency_overrides, current_user, lambda: uid)
+
+
+def test_422_drops_input_and_keeps_first_ten(api):
+    r = api.post("/numbers", json=["x"] * 11)
+    assert r.status_code == 422
+    msg = "Input should be a valid integer, unable to parse string as an integer"
+    assert r.json()["detail"] == [{"type": "int_parsing", "loc": ["body", i], "msg": msg} for i in range(10)]
+
+
+# FastAPI 기본 422는 빠진 칸마다 보낸 본문 전체를 input으로 되돌려 줘 응답이 본문의 몇 배였다(로그인 없는 verify도).
+@pytest.mark.parametrize(
+    ("role", "method", "path", "body"),
+    [
+        (None, "POST", "/api/auth/verify", {"big": BIG}),
+        ("student", "POST", "/api/me/onboarding", {"big": BIG}),
+        ("alumni", "PATCH", "/api/me", {"career": {"industry_etc": BIG}}),  # 경력 칸이 빠졌다
+    ],
+)
+def test_422_is_small_for_big_body(conn, client, login, fake_clock, role, method, path, body):
+    if role:
+        login(add_user(conn, email="s37commontest01@gmail.com", role=role))
+    r = client.request(method, path, json=body)
+    assert r.status_code == 422
+    assert len(r.content) < 2000
+
+
+# 짝 없는 서로게이트 글자가 오류 응답에 실리면 UTF-8로 바꾸다 500이 됐다(S14 리뷰). 본문은 JSON 글 그대로 보낸다.
+@pytest.mark.parametrize(
+    ("sent", "status", "detail"),
+    [
+        (rb'{"\ud800": 1}', 403, {"code": "not_allowed", "field": "\ud800"}),
+        (rb'{"name": "\ud800"}', 422, [{
+            "type": "string_unicode", "loc": ["body", "name"],
+            "msg": "Input should be a valid string, unable to parse raw data as a unicode string",
+        }]),
+    ],
+)
+def test_lone_surrogate_is_not_500(conn, client, login, fake_clock, sent, status, detail):
+    login(add_user(conn, email="s37commontest01@gmail.com"))
+    r = client.patch("/api/me", content=sent, headers={"content-type": "application/json"})
+    assert (r.status_code, r.json()["detail"]) == (status, detail)
+
+
+def sized(n):
+    """꼭 n바이트인 JSON 본문."""
+    return b'{"a":"' + b"x" * (n - 8) + b'"}'
+
+
+def chunked(data):
+    """httpx는 제너레이터 본문을 Content-Length 없이(chunked) 보낸다."""
+    yield data
+
+
+@pytest.mark.parametrize("send", [bytes, chunked])
+def test_body_over_64kb_is_413(api, send):
+    for size, status in ((LIMIT, 200), (LIMIT + 1, 413)):
+        r = api.post("/json", content=send(sized(size)), headers={"content-type": "application/json"})
+        assert ("content-length" in r.request.headers) == (send is bytes)
+        assert r.status_code == status
+    assert r.json() == {"detail": {"code": "too_large"}}
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_body_over_64kb_is_413_before_route(api):
+    r = api.post("/boom", content=b"x" * (LIMIT + 1))  # 경로가 돌면 500이다
+    assert (r.status_code, r.json()) == (413, {"detail": {"code": "too_large"}})
+
+
+def test_full_patch_passes(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s37commontest01@gmail.com")
+    conn.execute(consents.insert().values(user_id=uid, kind="opt_info", agreed=True, at=AT))
+    login(uid)
+    full = {
+        "name": "홍길동", "department": "경영정보학부", "is_intl": False, "academic_status": "졸업예정",
+        "grad_plan": {"year": 2027, "term": 2}, "semesters_done": 6, "adm_year": 2023, "gpa": 3.52, "credits": 18,
+        "langs": {"TOEIC": "850", "OPIc": "IM2"}, "topik": None, "income": 3, "scholarships": ["국가장학금"],
+        "interests": ["job", "club"], "purposes": ["진로 탐색", "프로젝트 경험"], "notify_deadline": True,
+    }
+    r = client.patch("/api/me", json=full)
+    assert r.status_code == 200, r.text
