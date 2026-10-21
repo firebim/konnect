@@ -1,10 +1,10 @@
-"""programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23),
+"""programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23), 활동 고르기 찾기(6-9절, S29),
 담기·준비할 일 체크(4-8절, S26), 조회 기록(4-8절, S25), 다른 모듈이 부르는 지우기 둘(4-9절, S22)이 있다."""
 
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import and_, distinct, exists, func, or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import and_, case, distinct, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from konnect.core import clock
 from konnect.core.tables.notices import notice_facts, notice_files, notices
@@ -22,7 +22,6 @@ def read(conn, intl, ids=None, open_only=False):
     """
     now = clock.now()
     views, saved = _counts(program_views), _counts(saved_programs)
-    hidden = ["화면에서 뺌"] if intl else ["화면에서 뺌", "한국어·문화"]
     query = (
         select(
             *notices.c["id", "title", "dept", "category", "posted_at", "fetched_at", "is_pinned", "url"],
@@ -36,7 +35,7 @@ def read(conn, intl, ids=None, open_only=False):
             .outerjoin(views, views.c.rep_id == notices.c.id)
             .outerjoin(saved, saved.c.rep_id == notices.c.id)
         )
-        .where(notices.c.id == notices.c.rep_id, or_(notices.c.category.is_(None), notices.c.category.not_in(hidden)))
+        .where(_shown(intl))
     )
     if ids is not None:
         n = notices.alias("n")
@@ -45,6 +44,32 @@ def read(conn, intl, ids=None, open_only=False):
         query = query.where(_maybe_open(now))
     rows = [_program(dict(row), now) for row in conn.execute(query).mappings()]
     return [p for p in rows if not p["closed"]] if open_only else rows
+
+
+def _shown(intl):
+    """보이는 프로그램: 대표 공지 가운데 화면에서 뺀 것과 보이지 않는 한국어·문화(유학생 재학생에게만)를 뺀다(4-1·4-2절)."""
+    hidden = ["화면에서 뺌"] if intl else ["화면에서 뺌", "한국어·문화"]
+    return and_(notices.c.id == notices.c.rep_id, or_(notices.c.category.is_(None), notices.c.category.not_in(hidden)))
+
+
+def pick(conn, intl, q, category):
+    """활동 고르기(6-9절): 마감이 지난 것을 포함한 보이는 프로그램 가운데 `q`가 제목·부서에 들어 있는 것을 게시일이 늦은 순
+    50개 준다. 영문 대소문자는 가리지 않는다(홈 검색과 같다, 3-2절). LIKE가 아니라 strpos로 찾아 `%`·`_`도 글자 그대로다.
+    `category`는 API 키나 None이다. 같은 `series_key`는 거른 뒤 게시일이 가장 늦은 것 하나만 준다(2026-10-21 개발자 정함)."""
+    has_q = [func.strpos(func.lower(col), func.lower(q)) > 0 for col in (notices.c.title, notices.c.dept)]
+    query = select(*notices.c["id", "title", "category", "dept", "posted_at"]).where(_shown(intl), or_(*has_q))
+    if category is not None:
+        query = query.where(notices.c.category == {v: k for k, v in CATEGORY_KEYS.items()}[category])
+    key = func.nullif(notices.c.series_key, "")  # 묶지 못한 공지(빈 값)는 각각 하나다
+    alone = case((key.is_(None), notices.c.id))
+    latest = query.ext(distinct_on(key, alone)).order_by(key, alone, *_newest(notices)).subquery()
+    rows = conn.execute(select(latest).order_by(*_newest(latest)).limit(50)).mappings()
+    return [dict(p) | {"category": CATEGORY_KEYS.get(p["category"])} for p in rows]
+
+
+def _newest(t):
+    """게시일이 늦은 순. 게시일을 모르면 맨 뒤, 같으면 나중에 넣은 공지가 앞이다(AI가 정함)."""
+    return t.c.posted_at.desc().nulls_last(), t.c.id.desc()
 
 
 def _counts(table):

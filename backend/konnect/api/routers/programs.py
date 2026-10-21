@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, Path, Request
+from fastapi import APIRouter, Body, Path, Query, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
@@ -142,6 +142,18 @@ class Plans(BaseModel):
     tasks: list[PlanTask]
 
 
+class PickItem(BaseModel):
+    id: int
+    title: str | None
+    category: str | None
+    dept: str
+    posted_at: date | None
+
+
+class PickList(BaseModel):
+    items: list[PickItem]
+
+
 def _judged(conn, me, found, mine):
     """[(6-2절 줄, 판정, 판정 줄)]. 목록·상세·판정 물어보기·건수가 같은 순서(파일 → 원문 확인 필요 → 판정)로
     판정하게 하나로 둔다(S24 리뷰). `found`는 `query.read`의 줄, `mine`은 `query.my_saved`다.
@@ -212,6 +224,19 @@ def plans(user_id: LoggedIn, conn: Conn) -> Plans:
         # shortcut: 담은 프로그램마다 체크를 한 번씩 읽는다. 담은 수가 수십을 넘으면 한 문장으로 읽는다
         tasks += [t | {"program_id": p["id"]} for t in _tasks(p, query.checks(conn, user_id, p["id"]))]
     return Plans(programs=items, tasks=tasks)
+
+
+@router.get("/programs/pick")  # {program_id}보다 먼저 둔다. 뒤에 두면 그쪽에 잡혀 422다
+def pick(
+    user_id: LoggedIn,
+    conn: Conn,
+    q: Annotated[str, Query(pattern=r"^[^\x00]*$")] = "",  # NUL은 PostgreSQL이 받지 않아 500이 된다
+    category: Literal[*query.CATEGORY_KEYS.values()] | None = None,
+) -> PickList:
+    """참여했던 활동 고르기(6-9절, 모두). 검색어는 홈 검색처럼 앞뒤 빈칸을 뺀다(3-2절).
+    졸업생은 신분을 받지 않아 유학생 졸업생도 한국어·문화를 고를 수 없다(4-2절)."""
+    s = profile.read_me(conn, user_id)["student"]
+    return PickList(items=query.pick(conn, s is not None and s["is_intl"], q.strip(), category))
 
 
 @router.get("/programs/{program_id}")

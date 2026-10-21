@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
-from konnect.account import profile
+from konnect.account import ops, profile
 from konnect.account.delete import delete_user
 from konnect.account.session import LoggedIn, logged_out
 from konnect.api.deps import Conn, api_error
@@ -94,7 +94,8 @@ class College(BaseModel):
 
 # 정해진 때 도는 작업이 없어 GET /api/me가 올 때마다 로그인 확인보다 먼저 지난 인증 기록과 세션을 지운다(4-2절).
 # /api/auth/*와 같은 함수이고 요청 거래와 따로 확정하므로 로그아웃 상태(스플래시)의 401에서도 남는다(S11).
-@router.get("/me", response_model=Me, dependencies=[Depends(drop_expired)])
+# 운영 일 줄(5-1절, S30)도 같은 때 처리한다.
+@router.get("/me", response_model=Me, dependencies=[Depends(drop_expired), Depends(ops.run_queue)])
 def get_me(user_id: LoggedIn, conn: Conn):
     return profile.read_me(conn, user_id)
 
