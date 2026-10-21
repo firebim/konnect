@@ -833,7 +833,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, `konnect/api/main.py`, `tests/test_community_reviews.py`, `tests/test_api_reviews.py`
 - 먼저 끝나야 할 것: S41
 
-### [ ] S43. 참여 리뷰 목록, 상세 요약, 내 리뷰, 도움이 됐어요 (6-2, 6-3, 6-6, 6-8)
+### [x] S43. 참여 리뷰 목록, 상세 요약, 내 리뷰, 도움이 됐어요 (6-2, 6-3, 6-6, 6-8)
 
 - 완료 기준(시험):
   - `GET /api/programs/{id}/experience`(6-2절. `people_count`는 S41 묶음의 사람 수라 리뷰가 없어도 0이 아닐 수 있다. `tip`은 3-1절의 팁 한 줄), `GET /api/programs/{id}/reviews`(6-3절. 묶음의 리뷰 전부를 3-2절 순서로, `my_review_id`·`my_review_hidden`), `GET /api/me/reviews`(6-8절. 숨긴 것도 `hidden: true`).
@@ -841,7 +841,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 시험(10절 '숨김'): 숨긴 리뷰는 남의 목록·평균·수에 없다. 숨긴 리뷰뿐인 묶음에서는 `my_review_hidden`이 참이다.
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, 시험
 - 먼저 끝나야 할 것: S42
-- S42에서 넘김(리뷰): 리뷰의 프로그램이 쓴 사람에게 보이지 않게 되면(화면에서 뺀 공지, 유학생이 졸업생이 되어 한국어·문화) S42의 `GET /api/reviews/{id}`가 쓴 사람에게도 404 `program_not_found`여서, 화면에서 그 리뷰를 열어 지울 길이 없다(`DELETE`는 보이는지 보지 않는다). `GET /api/me/reviews`에 그런 리뷰를 넣을지와 함께 정한다.
+- S42에서 넘김(리뷰): 리뷰의 프로그램이 쓴 사람에게 보이지 않게 되면(화면에서 뺀 공지, 유학생이 졸업생이 되어 한국어·문화) S42의 `GET /api/reviews/{id}`가 쓴 사람에게도 404 `program_not_found`여서, 화면에서 그 리뷰를 열어 지울 길이 없다(`DELETE`는 보이는지 보지 않는다). `GET /api/me/reviews`에 그런 리뷰를 넣을지와 함께 정한다. → 넣지 않는다(10/21 사용자 결정). 4-2절대로 보이지 않는 프로그램은 빼고, 지울 길이 없는 것은 community 11절 알려진 한계에 적었다.
 
 ### [x] S44. 신고 (4-9, 6-7)
 
