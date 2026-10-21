@@ -802,6 +802,32 @@ test('다시 묻기가 켜진 졸업생은 탭 화면이 처음 보일 때 창�
   expect(reask()).toBeNull()
 })
 
+test('답한 뒤 401로 로그인에 왔다가 다시 로그인하고 앞으로 가도 창을 다시 띄우지 않고 보내지 않는다', async () => {
+  const reasking = { ...alumni, alumni_share_reask: true }
+  const answers: Record<string, Answer> = {
+    '/me': { body: reasking },
+    '/me/consents/alumni_share': { body: { ...reasking, alumni_share_reask: false } },
+  }
+  const calls = serve(answers)
+  const router = open('/share')
+  await waitFor(() => expect(reask()).toBeTruthy())
+  await userEvent.click(screen.getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(reask()).toBeNull())
+
+  answers['/me'] = NOT_LOGGED_IN
+  act(() => toastApiError(new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })))
+  await start()
+  // 다시 로그인하면 /를 바꿔 쓴다. 앞으로 쪽에 다시 묻기 창의 기록이 남아 있다.
+  answers['/me'] = { body: alumni }
+  await act(() => router.navigate('/', { replace: true }))
+  await heading('경험 나누기')
+
+  await act(() => router.navigate(1))
+  await waitFor(() => expect(reask()).toBeNull())
+  expect(screen.getByRole('heading', { name: '경험 나누기' })).toBeTruthy()
+  expect(calls.filter((c) => c === '/me/consents/alumni_share')).toHaveLength(1)
+})
+
 test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
   serve({ '/me': { body: alumni } })
   open('/share')

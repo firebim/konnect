@@ -7,6 +7,7 @@ import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 동문 정보 제공 다시 묻기 창(account 3-15절). 운영팀이 학과를 고친 졸업생에게 shell이 탭 화면에서 useSheet('reask')로 연다.
 // 어느 답이든 PUT하고, 바깥·Esc·뒤로 닫으면 '동의 안 함'과 같다(DIFF-246). onClose는 PUT이 끝난 뒤 한 번 부른다.
+// 다시 묻기가 꺼진 계정에 기록('앞으로')으로 열리면 보내지 않고 닫는다(401 뒤 다시 로그인하면 창이 새로 그려진다).
 // '동의 본문 보기'는 아직 동의하지 않은 본문이라 '동의'가 있다(3-4절).
 export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () => void }) {
   const { open, close } = useSheet('reask')
@@ -17,7 +18,7 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
   // 저장했으면 참이다. 본문 창의 '동의'로 저장했으면 본문 창이 닫힌 뒤 이 창을 닫는다.
   const [saved, setSaved] = useState(false)
   useEffect(() => {
-    if (saved && open && !terms.open) close()
+    if ((saved || !me.alumni_share_reask) && open && !terms.open) close()
   })
 
   // 본문 창의 '동의'로 저장하는 동안 뒤로 본문 창만 닫혀도 이 창이 잠겨 있다.
@@ -45,7 +46,7 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
         title={`${me.department ?? '학과'} 행사·동문 초청 안내를 위한 동문 정보 제공에 다시 동의할까요?`}
         locked={busy}
         onClose={() => {
-          // 401 뒤 다시 로그인하고 '앞으로'로 새로 그려진 창은 이미 답한 계정일 수 있다. 닫기만으로 동의를 거두지 않는다.
+          // 다시 묻기가 꺼졌으면 위에서 저절로 닫는 것이라 동의를 거두지 않는다.
           if (!sent.current && me.alumni_share_reask) save(false).catch(console.error)
         }}
       >
@@ -61,7 +62,7 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
           </button>
         </div>
       </Sheet>
-      <TermsSheet name="reaskTerms" onAgree={() => save(true)} />
+      <TermsSheet name="reaskTerms" onAgree={() => save(true)} agreeable={me.alumni_share_reask ? ['alumni_share'] : []} />
     </>
   )
 }
