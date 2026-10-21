@@ -784,7 +784,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 ```json
 {
   "role": "alumni",
-  "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 124, "progress": 30},
+  "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 124, "progress": 31},
   "total": 5,
   "podium": [
     {"person": {"id": 2051, "name": "박졸업", "role": "alumni", "department": "경영정보학부", "adm_year": 2014, "photo_url": null}, "rank": 1, "score": 86, "title": "최고의 길잡이", "helped": 23, "me": false},
@@ -801,6 +801,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 
 - `podium`은 자리 1~3번째, `list`는 자리 4~10번째다(1점 이상만). 자리 순서는 4-7절이라 등수 10 이하인 보는 사람은 늘 둘 가운데 한쪽에 있다. `helped`는 등수 1인 사람만 숫자이고, 등수 1이면 모두 `title`이 '최고의 길잡이'다(4-7절). `move`는 양수 ▲, 음수 ▼, 0 '-'(4-7절). `me`는 탭과 관계없이 내 신분이고, 0점이면 `rank`·`goal_rank`·`goal_left`가 `null`, `progress` 0. 1등이면 `goal_rank`·`goal_left`가 `null`이고 `progress` 100(화면은 '지금 1등이에요'). `waiting`은 답을 기다리는 후배 수(4-6절).
 - `role`이 둘이 아니면 422.
+- (제안) `days_left`는 시즌 끝 날 − 오늘(한국 날짜), `progress`는 (오늘 − 시즌 첫날) ÷ 시즌 날 수 × 100을 반올림한 것이다(시안 konnect_ui.html:1751, 2026-10-21 AI가 정함, server.md S49).
 
 ### 6-20. `GET /api/me/rank-history`
 
