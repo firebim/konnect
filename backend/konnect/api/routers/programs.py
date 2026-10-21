@@ -154,32 +154,6 @@ class PickList(BaseModel):
     items: list[PickItem]
 
 
-def _judged(conn, me, found, mine):
-    """[(6-2절 줄, 판정, 판정 줄)]. 목록·상세·판정 물어보기·건수가 같은 순서(파일 → 원문 확인 필요 → 판정)로
-    판정하게 하나로 둔다(S24 리뷰). `found`는 `query.read`의 줄, `mine`은 `query.my_saved`다.
-    줄에는 상세가 쓰는 `needs_original`도 있다."""
-    files = query.files(conn, [p["id"] for p in found])
-    out = []
-    for p in found:
-        original = judge.needs_original(p["info_location"], files.get(p["id"], []))
-        verdict, rows = judge.judge(p["facts"], me, original)
-        reason = judge.explain(verdict, rows, me)["reason"]
-        item = p | {"needs_original": original, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
-        out.append((item, verdict, rows))
-    return out
-
-
-def _tasks(p, done):
-    """준비할 것(4-8절). 상세와 달력이 같이 쓴다. `done`은 `query.checks`다.
-    끝낸 표시의 글자가 지금 글자와 다르면 다시 추출된 것이라 끝내지 않은 것이다."""
-    end = p["apply_end"] and p["apply_end"][:10]
-    return [
-        {"no": t["ord"], "date": t["date"], "text": t["text"], "done": (t["ord"], t["text"]) in done}
-        | {"is_deadline": end is not None and t["date"] == end}
-        for t in (p["facts"] or {}).get("tasks") or []
-    ]
-
-
 @router.get("/programs")
 def programs(user_id: LoggedIn, conn: Conn) -> ProgramList:
     """홈 목록(6-2절): 마감이 지나지 않은 보이는 프로그램 전부와 내가 담은 것 전부. 순서는 정하지 않는다."""
@@ -189,7 +163,7 @@ def programs(user_id: LoggedIn, conn: Conn) -> ProgramList:
     s, mine = me["student"], query.my_saved(conn, user_id)
     # 마감 전에 담은 것은 두 쪽에 다 있어 id로 겹친 줄을 뺀다
     found = {p["id"]: p for p in query.read(conn, s["is_intl"], open_only=True) + query.read(conn, s["is_intl"], list(mine))}
-    items = [item for item, _, _ in _judged(conn, me, list(found.values()), mine)]
+    items = [item for item, _, _ in query.judged(conn, me, list(found.values()), mine)]
     ready = None not in (me["department"], s["semesters_done"], s["adm_year"])  # 이수 학기 0도 값이다
     return ProgramList(profile_ready=ready, items=items)
 
@@ -201,7 +175,7 @@ def gain(user_id: LoggedIn, conn: Conn) -> Gain:
     if me["role"] != "student":
         raise api_error(403, "students_only")
     found = query.read(conn, me["student"]["is_intl"], open_only=True)
-    return Gain(**judge.gain(_judged(conn, me, found, {})))  # 건수는 담았는지를 쓰지 않는다
+    return Gain(**judge.gain(query.judged(conn, me, found, {})))  # 건수는 담았는지를 쓰지 않는다
 
 
 @router.get("/me/plans")
@@ -222,7 +196,7 @@ def plans(user_id: LoggedIn, conn: Conn) -> Plans:
                 start = str(date.fromisoformat(end) - timedelta(days=3))
         items.append(PlanProgram(**p, bar_start=start, bar_end=end))
         # shortcut: 담은 프로그램마다 체크를 한 번씩 읽는다. 담은 수가 수십을 넘으면 한 문장으로 읽는다
-        tasks += [t | {"program_id": p["id"]} for t in _tasks(p, query.checks(conn, user_id, p["id"]))]
+        tasks += [t | {"program_id": p["id"]} for t in query.tasks(p, query.checks(conn, user_id, p["id"]))]
     return Plans(programs=items, tasks=tasks)
 
 
@@ -262,10 +236,10 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
         return ProgramDetailBase(**p, needs_original=original, summary_table=table)
     p["views"] = query.views(conn, p["id"])  # 이번 조회와, 거의 동시에 먼저 확정된 같은 사람의 조회를 센다
     mine = query.my_saved(conn, user_id)
-    [(item, verdict, rows)] = _judged(conn, me, [p], mine)
+    [(item, verdict, rows)] = query.judged(conn, me, [p], mine)
     # 대신 지원은 지원 불가일 때만 고르므로 그때만 마감 전 프로그램을 모두 판정한다(4-6절)
-    others = _judged(conn, me, query.read(conn, s["is_intl"], open_only=True), mine) if verdict == "no" else []
-    tasks = _tasks(p, query.checks(conn, user_id, p["id"]) if item["saved"] else set())
+    others = query.judged(conn, me, query.read(conn, s["is_intl"], open_only=True), mine) if verdict == "no" else []
+    tasks = query.tasks(p, query.checks(conn, user_id, p["id"]) if item["saved"] else set())
     return StudentProgram(**(item | judge.explain(verdict, rows, me)), alt=judge.alt(item, verdict, others), tasks=tasks, summary_table=table)
 
 
@@ -328,6 +302,6 @@ def judge_preview(program_id: ProgramId, user_id: LoggedIn, conn: Conn, body: di
     s["grade"] = profile.grade(s["semesters_done"])  # judge는 grade를 그대로 믿는다(S18 리뷰)
     me = me | {k: v for k, v in sent.items() if k in me} | {"student": s}  # department·name은 바깥 칸이다
     mine = query.my_saved(conn, user_id)
-    [(item, verdict, rows)] = _judged(conn, me, [p], mine)
-    others = _judged(conn, me, query.read(conn, intl, open_only=True), mine) if verdict == "no" else []
+    [(item, verdict, rows)] = query.judged(conn, me, [p], mine)
+    others = query.judged(conn, me, query.read(conn, intl, open_only=True), mine) if verdict == "no" else []
     return Judgement(verdict=verdict, **judge.explain(verdict, rows, me), alt=judge.alt(item, verdict, others))

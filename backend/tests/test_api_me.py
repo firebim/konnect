@@ -15,6 +15,7 @@ from konnect.api.main import app
 from konnect.core.clock import KST
 from konnect.core.departments import DEPARTMENTS
 from konnect.core.tables.account import consents, login_codes, sessions, users
+from konnect.core.tables.community import referrals
 
 NOV6 = datetime(2026, 11, 6, tzinfo=KST)
 STUDENT = {
@@ -439,6 +440,62 @@ def test_onboarding_student_referrer_not_allowed(conn, client, login, fake_clock
     uid = add_user(conn, email="s15metest01@gmail.com")
     login(uid)
     assert onboard(client, NEW_STUDENT | {"referrer_id": None}, 403) == {"detail": {"code": "not_allowed", "field": "referrer_id"}}
+
+
+def referrer_user(conn, n, **values):
+    return add_user(conn, email=f"s52metest{n:02d}@gmail.com", **ALUMNI | values)
+
+
+def test_onboarding_saves_referrer(conn, client, login, fake_clock):
+    referrer = referrer_user(conn, 1)
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    assert onboard(client, NEW_ALUMNI | {"referrer_id": referrer})["onboarded"] is True
+    assert conn.execute(select(referrals)).one() == (uid, referrer, fake_clock.now)
+
+
+def test_onboarding_without_referrer_saves_none(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    assert onboard(client, NEW_ALUMNI)["onboarded"] is True
+    assert conn.execute(select(referrals)).all() == []
+
+
+def test_onboarding_bad_referrer_is_400_and_can_retry(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    others = {
+        "student": add_user(conn, email="s52metest01@gmail.com", **STUDENT),
+        "not_onboarded": referrer_user(conn, 2, onboarded_at=None),
+        "me": uid,
+        "absent": 2**62,
+    }
+    agree(conn, uid, "opt_career")
+    login(uid)
+    for referrer in others.values():
+        assert onboard(client, NEW_ALUMNI | {"referrer_id": referrer}, 400) == {"detail": {"code": "bad_referrer"}}
+    assert (get_me(client, login, uid)["onboarded"], conn.execute(select(referrals)).all()) == (False, [])
+    assert onboard(client, NEW_ALUMNI | {"referrer_id": referrer_user(conn, 3)})["onboarded"] is True
+
+
+@pytest.mark.parametrize("referrer", [True, "5", 5.0, [5], {"id": 5}, 2**63, -(2**63) - 1])
+def test_onboarding_referrer_not_an_integer_is_422(conn, client, login, fake_clock, referrer):
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    onboard(client, NEW_ALUMNI | {"referrer_id": referrer}, 422)
+    assert (get_me(client, login, uid)["onboarded"], conn.execute(select(referrals)).all()) == (False, [])
+
+
+def test_onboarding_403_does_not_save_referrer(conn, client, login, fake_clock):
+    # 4xx도 확정되므로 추천인은 값 검사(403) 뒤에 저장한다
+    referrer = referrer_user(conn, 1)
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    onboard(client, NEW_ALUMNI | {"career": CAREER, "referrer_id": referrer}, 403)
+    assert conn.execute(select(referrals)).all() == []
 
 
 @pytest.mark.parametrize(("user", "body", "consent"), [

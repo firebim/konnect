@@ -1,0 +1,154 @@
+"""랭킹의 시즌과 점수(community 명세 4-7절, server.md S49).
+
+점수는 저장하지 않고 읽을 때 센다(7절). 항목마다 그 일이 생긴 때가 시즌 안이면 센다. 신분은 지금의 users.role이다.
+"""
+
+from collections import Counter
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy import func, select
+
+from konnect.account.profile import public_profile
+from konnect.community.groups import keys
+from konnect.community.share import waiting
+from konnect.core.clock import KST
+from konnect.core.tables.account import users
+from konnect.core.tables.community import chat_messages, chat_requests, referrals, review_helpful, reviews
+
+# 항목 이름은 사람 프로필의 stats 칸이다(6-12절). answers·fast·referred는 졸업생만이다.
+POINTS = {"reviews": 10, "helpful": 5, "answers": 3, "fast": 2, "satisfied": 3, "referred": 5}
+
+
+def season(day):
+    """한국 날짜 `day`가 든 시즌. 3~8월은 1학기, 9~2월은 2학기다. 남은 날·진행은 시안 식이다(AI가 정함)."""
+    if 3 <= day.month <= 8:
+        name, start, end = f"{day.year}-1학기", date(day.year, 3, 1), date(day.year, 8, 31)
+    else:
+        y = day.year if day.month >= 9 else day.year - 1
+        name, start, end = f"{y}-2학기", date(y, 9, 1), date(y + 1, 3, 1) - timedelta(days=1)
+    total = (end - start).days + 1
+    progress = int((day - start).days * 100 / total + 0.5)  # 시안의 Math.round(round는 .5를 짝수 쪽으로 보낸다)
+    return {"name": name, "start": start, "end": end, "days_left": (end - day).days, "progress": progress}
+
+
+def score(counts):
+    return sum(POINTS[k] * n for k, n in counts.items())
+
+
+def stats(conn, role, until):
+    """`role`인 사람마다 `until` 전까지의 이번 시즌 항목 수 {user_id: {항목: 수}}. 1점 이상인 사람만 든다.
+
+    `until`이 든 시즌의 첫날 0시(한국 시간)부터 센다. 어제 점수는 `until`에 오늘 0시를 넣어 다시 센다(4-7절 '어제보다').
+    숨긴 리뷰·메시지와 지운 리뷰는 세지 않는다(4-7절 '숨긴 게시물과 점수').
+    """
+    since = datetime.combine(season(until.astimezone(KST).date())["start"], time(), KST)
+
+    def within(col):
+        return (col >= since) & (col < until)
+
+    def per_user(who, query):
+        return dict(conn.execute(query.add_columns(func.count()).group_by(who)).all())
+
+    r, h, c, m, f = reviews.c, review_helpful.c, chat_requests.c, chat_messages.c, referrals.c
+    shown = r.hidden_at.is_(None) & r.deleted_at.is_(None)
+    counts = {
+        "reviews": _reviews(conn, shown, since, until),
+        "helpful": per_user(r.user_id, select(r.user_id).join_from(review_helpful, reviews).where(shown, within(h.created_at))),
+        "satisfied": per_user(c.to_user, select(c.to_user).where(within(c.thanked_at))),
+    }
+    if role == "alumni":
+        # 응답은 받은 쪽의 숨기지 않은 첫 글이 있는 대화, 빠른 응답은 그 첫 글이 첫 질문 + 24시간보다 앞인 대화다(fast_until과 같은 경계)
+        first = select(m.request_id, func.min(m.created_at).label("at")).where(m.side == "to", m.hidden_at.is_(None))
+        first = first.group_by(m.request_id).subquery()
+        answered = select(c.to_user, first.c.at < c.created_at + timedelta(hours=24)).join(first, first.c.request_id == c.id)
+        answered = conn.execute(answered.where(within(first.c.at))).all()
+        counts["answers"] = Counter(uid for uid, _ in answered)
+        counts["fast"] = Counter(uid for uid, fast in answered if fast)
+        counts["referred"] = per_user(f.referrer_id, select(f.referrer_id).where(within(f.created_at)))
+    members = set(conn.scalars(select(users.c.id).where(users.c.role == role)))
+    found = members & {uid for v in counts.values() for uid in v}
+    return {uid: {k: v.get(uid, 0) for k, v in counts.items()} for uid in found}
+
+
+def _reviews(conn, shown, since, until):
+    """{user_id: 다 채운 리뷰 수}. 한 묶음에 다 채운 리뷰가 둘 이상이면 `completed_at`이 가장 이른 하나만 센다(4-7절).
+    다 채운 리뷰는 지금 팁이 있는 리뷰다(4-3절. 다른 칸은 늘 차 있다)."""
+    r = reviews.c
+    # completed_at이 빈 줄은 S42가 만들지 않지만, DB에서 손으로 넣은 한 줄로 랭킹 전체가 500이 되지 않게 거른다(리뷰)
+    query = select(r.user_id, r.program_id, r.completed_at)
+    rows = conn.execute(query.where(shown, r.tip != "", r.completed_at.is_not(None), r.user_id.is_not(None))).all()
+    group = keys(conn, [pid for _, pid, _ in rows])
+    first = {}
+    for uid, pid, at in rows:
+        k = (uid, group[pid])
+        first[k] = min(first.get(k, at), at)
+    return Counter(uid for (uid, _), at in first.items() if since <= at < until)
+
+
+def ranking(conn, role, viewer, viewer_role, now):
+    """랭킹 화면 값(6-19절). 줄에는 `helped`와 `move`가 다 들고 라우터가 자리에 맞는 것만 낸다.
+    `me`는 보고 있는 탭과 관계없이 `viewer_role`의 순위다."""
+    table = _table(conn, role, viewer, now)
+    midnight = datetime.combine(now.astimezone(KST).date(), time(), KST)
+    yesterday = _ranks({uid: score(c) for uid, c in stats(conn, role, midnight).items()})
+    people = public_profile(conn, [uid for uid, *_ in table[:10]])
+    rows = [
+        {
+            "person": people[uid], "rank": place, "score": points, "title": title(counts, place), "me": uid == viewer,
+            "helped": counts["helpful"] + counts["satisfied"] if place == 1 else None,
+            "move": yesterday[uid] - place if uid in yesterday else 0,  # 어제 0점이면 '-'(4-7절)
+        }
+        for uid, counts, points, place in table[:10]
+    ]
+    mine = table if viewer_role == role else _table(conn, viewer_role, viewer, now)
+    return {
+        "role": role, "season": season(now.astimezone(KST).date()), "total": len(table), "podium": rows[:3], "list": rows[3:],
+        "me": {"role": viewer_role, **_me(mine, viewer), "waiting": waiting(conn, viewer)},
+    }
+
+
+def title(counts, place):
+    """칭호(4-7절). 1등이 아니면 점수를 가장 많이 받은 쪽으로 붙인다. 재학생은 졸업생만인 항목이 없다."""
+    if place == 1:
+        return "최고의 길잡이"
+    pts = {k: POINTS[k] * n for k, n in counts.items()}
+    review = pts["reviews"] + pts["helpful"]
+    answer = pts.get("answers", 0) + pts.get("fast", 0) + pts["satisfied"]
+    if pts.get("referred", 0) > max(review, answer):
+        return "든든한 연결고리"
+    if answer >= review:
+        return "친절한 답변왕" if counts["satisfied"] >= 5 else "성실한 답변러" if counts["satisfied"] >= 2 else "첫 답변"
+    return "꼼꼼한 리뷰어" if counts["helpful"] >= 5 else "성실한 리뷰어" if counts["reviews"] >= 2 else "첫 리뷰"
+
+
+def _table(conn, role, viewer, now):
+    """1점 이상인 사람을 자리 순서로 [(user_id, 항목 수, 점수, 등수)]. 자리는 점수가 높은 순, 같으면 보는 사람 먼저,
+    그다음 먼저 가입한 순이라 내 자리 번호는 늘 내 등수와 같다(4-7절)."""
+    counts = stats(conn, role, now)
+    scores = {uid: score(c) for uid, c in counts.items()}
+    joined = dict(conn.execute(select(users.c.id, users.c.created_at).where(users.c.id.in_(scores))).all())
+    places = _ranks(scores)
+    order = sorted(scores, key=lambda uid: (-scores[uid], uid != viewer, joined[uid], uid))
+    return [(uid, counts[uid], scores[uid], places[uid]) for uid in order]
+
+
+def _ranks(scores):
+    """{user_id: 등수}. 등수는 나보다 점수가 높은 사람 수 + 1이다."""
+    ordered = sorted(scores.values(), reverse=True)
+    return {uid: ordered.index(s) + 1 for uid, s in scores.items()}
+
+
+def _me(table, viewer):
+    """내 순위와 다음 목표(4-7절). 목표 등수는 10등 밖이면 10, 안이면 내 등수 − 1이고, 자리 그 번째 사람의 점수가 목표 점수다."""
+    row = next((r for r in table if r[0] == viewer), None)
+    if row is None:
+        return {"total": len(table), "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0}
+    _, _, points, place = row
+    if place == 1:
+        return {"total": len(table), "rank": 1, "score": points, "goal_rank": None, "goal_left": None, "progress": 100}
+    goal = 10 if place > 10 else place - 1
+    target = table[goal - 1][2]  # 앞 자리는 모두 나보다 점수가 높아서 target > points다
+    return {
+        "total": len(table), "rank": place, "score": points, "goal_rank": goal, "goal_left": target - points,
+        "progress": points * 100 // target,  # 내림이다. 반올림이면 1등이 아닌데 100이 될 수 있다(리뷰)
+    }

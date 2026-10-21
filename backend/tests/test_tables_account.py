@@ -8,7 +8,10 @@ from sqlalchemy.exc import IntegrityError
 
 from konnect.core.clock import KST
 from konnect.core.tables.account import (
+    alumni_provision_batches,
+    alumni_provisions,
     consents,
+    destruction_requests,
     login_codes,
     objection_holds,
     ops_queue,
@@ -38,6 +41,12 @@ COLUMNS = {
     "termination_notices": "user_id int8, reason text, notified_at timestamptz, objection_at timestamptz?",
     "objection_holds": "id int8, email text, reason text, notified_at timestamptz, objection_at timestamptz, "
     "withdrawn_at timestamptz",
+    # 이름·학번은 준 때의 값이고 빈 값이 없다(S35는 온보딩을 마친 졸업생만 준다). 파기 요청의 사람 번호는 탈퇴하면 비운다(7절)
+    "alumni_provisions": "id int8, user_id int8, department text, sent_to text, provided_at timestamptz, batch_id int8, "
+    "name text, student_no text",
+    "alumni_provision_batches": "id int8, department text, sent_to text, provided_at timestamptz, count int4, fields _text",
+    "destruction_requests": "id int8, user_id int8?, department text, name text, student_no text, added_at timestamptz",
+    "alumni_files": "token_hash text, path text, department text, created_at timestamptz",
 }
 
 AT = datetime(2026, 10, 26, 9, 0, tzinfo=KST)
@@ -94,6 +103,10 @@ def test_keys(conn):
         "account_warnings": ["id"],
         "termination_notices": ["user_id"],
         "objection_holds": ["id"],
+        "alumni_provisions": ["id"],
+        "alumni_provision_batches": ["id"],
+        "destruction_requests": ["id"],
+        "alumni_files": ["token_hash"],
     }
     fks = {
         (t, *fk["constrained_columns"], fk["referred_table"], *fk["referred_columns"])
@@ -105,8 +118,38 @@ def test_keys(conn):
         ("sessions", "user_id", "users", "id"),
         ("account_warnings", "user_id", "users", "id"),
         ("termination_notices", "user_id", "users", "id"),
+        ("alumni_provisions", "user_id", "users", "id"),
+        ("alumni_provisions", "batch_id", "alumni_provision_batches", "id"),
+        ("destruction_requests", "user_id", "users", "id"),
     }
     assert [u["column_names"] for u in insp.get_unique_constraints("users")] == [["email"]]
+
+
+def test_sent_to_is_kookmin(conn):
+    # 받는 주소는 학교 도메인만 받는다. 학과 공식 주소인지(DEC-245)는 S35가 본다. 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
+    batch = {"department": "경영정보학부", "provided_at": AT, "count": 1, "fields": ["이름"]}
+    rejected(conn, alumni_provision_batches.insert().values(sent_to="mis@kookmin.ac.kr.evil.com", **batch))
+    b = alumni_provision_batches
+    batch_id = conn.scalar(b.insert().values(sent_to="mis@kookmin.ac.kr", **batch).returning(b.c.id))
+    uid = add_user(conn, role="alumni")
+    row = {"user_id": uid, "department": "경영정보학부", "provided_at": AT, "batch_id": batch_id, "name": "김선배", "student_no": "15"}
+    rejected(conn, alumni_provisions.insert().values(sent_to="mis@gmail.com", **row))
+    conn.execute(alumni_provisions.insert().values(sent_to="mis@kookmin.ac.kr", **row))
+
+
+def test_one_pending_request_per_person_and_department(conn):
+    # 같은 사람·같은 학과의 처리 전 줄은 하나다(5-3절). 탈퇴해 사람 번호를 비운 줄은 겹쳐도 된다
+    uid = add_user(conn, role="alumni")
+    row = {"department": "경영정보학부", "name": "김선배", "student_no": "15", "added_at": AT}
+    conn.execute(destruction_requests.insert().values(user_id=uid, **row))
+    rejected(conn, destruction_requests.insert().values(user_id=uid, **row))
+    conn.execute(destruction_requests.insert().values(user_id=None, **row))
+    conn.execute(destruction_requests.insert().values(user_id=None, **row))
+
+
+def test_consents_index(conn):
+    # 지금 동의는 kind마다 마지막 줄이다. 줄을 부풀려도 그 사람·kind의 마지막 줄만 읽게 한다(S16 재리뷰)
+    assert [i["column_names"] for i in inspect(conn).get_indexes("consents")] == [["user_id", "kind", "id"]]
 
 
 def test_times_come_from_clock_not_db(conn):

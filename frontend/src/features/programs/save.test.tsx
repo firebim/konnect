@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import experienceEmpty from '../../mocks/experience-empty.json'
 import notices from '../../mocks/notices.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
@@ -32,7 +33,8 @@ function serve(answers: Record<string, Reply>) {
     vi.fn(async (input: string, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
       calls.push(init?.body ? `${key} ${init.body}` : key)
-      const a = answers[key]
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다.
+      const a = answers[key] ?? (/^GET \/programs\/\d+\/experience$/.test(key) ? { body: experienceEmpty } : undefined)
       const { status = 200, body } = typeof a === 'function' ? await a(init?.body && JSON.parse(init.body as string)) : (a ?? { status: 404, body: {} })
       return Response.json(body, { status })
     }),
