@@ -22,20 +22,22 @@ import { Toaster } from './components/Toast.tsx'
 import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
-import { fetchMe, fromJoin, joinLoader, type LoginStep } from './features/account/me.ts'
+import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
+import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
-import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
+import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 
@@ -182,9 +184,10 @@ function LoginSteps() {
       restore={step === 'restore'}
       onBack={() => go('splash')}
       onLoggedIn={() => navigate('/', { replace: true })}
-      onNext={async () => {
+      onNext={async (signup) => {
         // 약관 동의가 뜨기 전에 이 화면이 맨 위로 튀지 않게 한다.
         await navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
+        fromLogin.signup = signup
         await navigate('/join')
       }}
     />
@@ -213,7 +216,18 @@ function Join() {
   const data = useLoaderData<typeof joinData>()
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
-  if ('signup' in data) return blank('약관 동의')
+  const goBack = useGoBack()
+  // 약관 동의의 '<'는 한 칸 전의 로그인 단계이고, 첫 기록이면 되살리는 로그인 단계로 바꿔 쓴다. 마치면 한 칸 돌아가 그
+  // 로그인 기록을, 첫 기록이면 지금 기록을 /join(온보딩)으로 바꿔 쓴다. 두 길 모두 옮기기 전과 같은 /join으로 끝나
+  // 다시 받기로 감싼다(shell 4-3절, refreshWith).
+  if (data.signup)
+    return (
+      <Terms
+        signup={data.signup}
+        onBack={() => void goBack('/login', { step: 'restore', load: LOAD })}
+        onAgreed={() => refreshWith(async () => void (await goBack('/join')))}
+      />
+    )
   if (!me) return blank('온보딩')
   // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
   // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
