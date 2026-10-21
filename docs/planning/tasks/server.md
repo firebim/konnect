@@ -775,6 +775,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S39
 - Supabase: S39와 같다.
+- 남은 것: 위 Supabase 적용. 나머지는 `feat/s40-notify-tables`에서 했다.
 
 ## community 줄
 
@@ -958,6 +959,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `push.py`의 보내기(5-2절): TTL 1일, 구독 하나에 5초까지, 내용 `{"title", "body", "path", "tag"}`. 404·410이면 그 구독을 지우고, 그 밖의 실패는 받는 사람 번호와 상태 코드만 기록한다(알림 글을 남기지 않는다).
   - account에 잇기: 로그아웃(S17)이 받은 `push_endpoint`로 `remove_endpoint`를 부른다. `forget_user(conn, user_id)`(5-4절)를 `account/delete.py`의 `FORGET`에 더한다.
   - S17 리뷰에서 넘어온 것: `push_endpoint`의 길이 상한을 정한다. 세션이 있을 때 그 사람의 줄로 좁히자는 리뷰와 명세 8-2절('누구의 것이든 지운다', 로그인이 풀린 기기의 `syncPush(false)`가 세션 없이 부른다)이 다르므로 코드를 쓰기 전에 개발자와 정한다.
+  - S40에서 넘김(DB 리뷰): `push_subs.endpoint`는 길이 제한 없는 글에 유일 색인이 있어, 아주 긴 주소(약 2.7KB 넘음)는 400이 아니라 500이 된다. `PUT /api/push/subs`의 `endpoint`에도 위 길이 상한을 둔다.
   - 시험(10절 '구독', '보내기', '`remove_endpoint`', '`GET /api/push/key`', '지우기'의 앞 문장).
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/notify/push.py`, `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `konnect/api/routers/auth.py`, `konnect/api/main.py`, `konnect/account/delete.py`, `tests/test_notify.py`, `tests/test_api_notify.py`, `.env.example`, `docs/repo-structure.md`(`notify/` 폴더, 라우터 목록)
 - 보안: 외부 입력(서버가 그 주소로 요청을 보낸다), 비밀값(VAPID 개인 키)
@@ -972,6 +974,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `message_sent`: 받는 사람의 그 대화 줄이 아직 지나지 않았으면 아무것도 하지 않는다. 아니면 `msg:{글 번호}` 줄을 만들고 모든 구독에 휴대폰 알림(S55)을 보낸다.
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
+  - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S55
@@ -985,6 +988,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 시험(10절 '종류', '마감 알림', '준비할 일', '새 프로그램', '대화', '정렬', '읽음').
 - 파일: `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `tests/test_notify.py`, `tests/test_api_notify.py`
 - 먼저 끝나야 할 것: ① S56, S46 ②, ② S38 ②
+- S40에서 넘김(DB 리뷰): `alerts.key`는 길이 제한 없는 글이고 기본 키다. 6-3절의 `key` 모양 검사는 숫자 자릿수를 제한해 아주 긴 값이 422로 끝나게 한다(500이 되지 않게).
 
 ### [ ] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
