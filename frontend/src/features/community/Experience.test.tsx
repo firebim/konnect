@@ -211,6 +211,8 @@ test.each([
   expect(router.state.historyAction).toBe('PUSH')
   // 참여 리뷰 화면이나 빈 자리 화면이 그려져 상세가 사라진다.
   await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: program.title })).toBeNull())
+  // 위쪽 줄 제목은 찾을 수 없는 화면에서도 남아, 참여 리뷰 화면 안의 프로그램 제목으로 본다.
+  if (to === REVIEWS) expect(screen.getByRole('heading', { level: 2, name: reviews.program.title })).toBeTruthy()
   await act(() => router.navigate(-1))
   expect(await title()).toBeTruthy()
 })
