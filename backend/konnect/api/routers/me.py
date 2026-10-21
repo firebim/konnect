@@ -6,13 +6,14 @@
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from konnect.account import profile
-from konnect.account.session import LoggedIn
+from konnect.account.delete import delete_user
+from konnect.account.session import LoggedIn, logged_out
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.auth import drop_expired
 from konnect.core import clock
@@ -169,3 +170,26 @@ def onboarding(user_id: LoggedIn, conn: Conn, body: dict = Body()):
 @router.get("/departments", response_model=list[College])
 def departments(user_id: LoggedIn):
     return [{"college": college, "departments": names} for college, names in DEPARTMENTS.items()]
+
+
+class WithdrawIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    delete_reviews: bool
+
+
+@router.post("/me/withdraw", status_code=204)
+def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn) -> Response:
+    """탈퇴(6-9절, 4-8절). '내 리뷰도 모두 지우기'는 2026-11-06부터다(6-10절과 같다)."""
+    if body.delete_reviews and not clock.since(clock.NOV6):
+        raise api_error(403, "not_yet")
+    delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews)
+    return logged_out()
+
+
+@router.post("/me/restart", status_code=204)
+def restart(user_id: LoggedIn, conn: Conn) -> Response:
+    """온보딩을 마치기 전 '처음부터'(6-9절). 잠근 뒤 보므로 다른 창에서 막 마친 온보딩의 계정을 지우지 않는다."""
+    if conn.scalar(select(users.c.onboarded_at).where(users.c.id == user_id).with_for_update()):
+        raise api_error(409, "already_onboarded")
+    delete_user(conn, user_id, reason="처음부터", delete_reviews=False)
+    return logged_out()

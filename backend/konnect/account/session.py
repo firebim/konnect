@@ -92,6 +92,21 @@ def current_user(request: Request, response: Response, conn: Conn):
 LoggedIn = Annotated[int, Depends(current_user)]
 
 
+def logout(conn, request: Request):
+    """이 쿠키의 세션 줄만 지운다(6-9절). 다른 기기의 세션은 둔다. 쿠키가 없거나 틀리거나 지났으면 할 일이 없다."""
+    data = read_cookie(request, SESSION)
+    if data:
+        conn.execute(sessions.delete().where(sessions.c.token_hash == _hash(data["token"])))
+
+
+def logged_out():
+    """로그인 쿠키를 지운 204 응답(로그아웃·탈퇴·처음부터, 6-9절). 응답을 새로 만들어 돌려주므로 current_user가 늘려 붙인
+    쿠키는 실리지 않고 Set-Cookie가 한 줄만 나간다(S9 리뷰, RFC 6265 4.1.1). 가입 중 쿠키는 지우지 않는다."""
+    response = Response(status_code=204)
+    drop_cookie(response, SESSION)
+    return response
+
+
 def drop_expired_sessions(conn):
     """최대 만료가 지난 세션 줄을 지운다. 두면 max_expires_at − 1년으로 로그인 날짜가 남는다(S5 리뷰, DEC-257).
     S7의 지난 인증 기록 지우기와 같은 때(/api/auth/*, GET /api/me) 부른다."""
