@@ -1,7 +1,9 @@
 import { act, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { onUnauthorized } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import anonEnded from '../../mocks/chat-room-anon-ended.json'
@@ -247,4 +249,85 @@ test('열면 글 목록의 맨 아래이고, 새 글은 맨 아래를 보고 있
   await tick(3_000)
   await vi.waitFor(() => expect(screen.getAllByText('새 글')).toHaveLength(2))
   expect(set).toHaveBeenLastCalledWith(1000)
+})
+
+test('앞 묻기가 끝나지 않았으면 다음 묻기를 건너뛰고, 늦게 온 응답도 붙인다', async () => {
+  pollTimers()
+  let reply!: (r: Response) => void
+  const calls = serve(() => new Promise((resolve) => (reply = resolve)))
+  open()
+  await tick(3_000)
+  await tick(3_000)
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105'])
+  await act(async () => reply(json({ ...ROOM, messages: [msg(70106, false, '늦게 온 글', '2026-10-27T11:59:00+09:00')] })))
+  expect(await screen.findByText('늦게 온 글')).toBeTruthy()
+  await tick(3_000)
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105', '/chat/9001?after=70106'])
+})
+
+test('묻다가 404면 찾을 수 없는 화면으로 바꾸고 더 묻지 않는다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ detail: { code: 'room_not_found' } }, 404))
+  open()
+  await tick(3_000)
+  expect(await screen.findByRole('heading', { name: '찾을 수 없는 화면이에요' })).toBeTruthy()
+  await tick(9_000)
+  expect(calls).toHaveLength(1)
+})
+
+test('묻다가 401 not_logged_in이면 로그인으로 보낸다', async () => {
+  pollTimers()
+  const toLogin = vi.fn()
+  onUnauthorized(toLogin)
+  serve(() => json({ detail: { code: 'not_logged_in' } }, 401))
+  open()
+  await tick(3_000)
+  await vi.waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
+})
+
+test('보내지 못했을 때 그 사이 입력 칸에 쓴 글이 있으면 실패한 글을 그 앞에 붙인다', async () => {
+  let reply!: (r: Response) => void
+  serve(() => new Promise((resolve) => (reply = resolve)))
+  open()
+  await userEvent.type(input(), '첫 글{Enter}')
+  await userEvent.type(input(), '둘째')
+  await act(async () => reply(json({}, 503)))
+  expect(input().value).toBe('첫 글 둘째')
+})
+
+test('위로 올려 보고 있어도 내가 보낸 글은 맨 아래로 따라간다', async () => {
+  serve(() => new Promise(() => {}))
+  let top = 0
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1000)
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(() => top)
+  const set = vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation((v: number) => void (top = v))
+  open()
+  top = 100
+  document.querySelector('.qa-scroll')!.dispatchEvent(new Event('scroll'))
+  set.mockClear()
+  await userEvent.type(input(), '고마워요{Enter}')
+  expect(set).toHaveBeenLastCalledWith(1000)
+})
+
+test('글 목록은 키보드로 닿는 대화 기록(log)이다', () => {
+  open()
+  expect(screen.getByRole('log', { name: '대화' }).tabIndex).toBe(0)
+})
+
+test('화면이 다시 그려져 onCountsChanged가 다른 함수가 되어도 열 때 한 번만 부른다', async () => {
+  const counted = vi.fn()
+  function Host() {
+    const [n, setN] = useState(0)
+    return (
+      <>
+        <button type="button" onClick={() => setN(n + 1)}>다시 그리기</button>
+        <ChatRoom data={ROOM} onBack={() => {}} onCountsChanged={() => counted(n)} />
+      </>
+    )
+  }
+  const router = createMemoryRouter([{ path: '/', element: <Host /> }])
+  render(<RouterProvider router={router} />)
+  await userEvent.click(screen.getByRole('button', { name: '다시 그리기' }))
+  expect(counted.mock.calls).toEqual([[0]])
 })

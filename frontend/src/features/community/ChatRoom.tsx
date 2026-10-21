@@ -6,6 +6,7 @@ import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { NotFound } from '../shell/NotFound.tsx'
 import { Avatar, personText } from './person.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
@@ -35,37 +36,49 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   // 보내는 중인 글(0 아래 번호). 저장하면 받은 글로 바뀌고, 못 하면 지우고 입력 칸에 되돌린다(DIFF-310).
   const [sending, setSending] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  // 내가 나갔거나 지워진 방이라 묻기가 404를 받았다. 찾을 수 없는 화면으로 바꾸고 더 묻지 않는다(3절 '없는 화면').
+  const [gone, setGone] = useState(false)
   const temp = useRef(0)
   const asked = useRef(0)
+  const waiting = useRef(0) // 끝나지 않은 요청 수
   const list = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
 
   // 방을 받아 붙이고 나머지 칸으로 상태 바뀜을 따라간다. full이면 처음부터 받아 바꾼다.
-  // 늦게 끝난 앞 요청이 뒤 요청의 값을 덮지 않게 마지막에 보낸 것만 쓴다. 받지 못하면 토스트 없이 가진 값을 둔다(채팅 목록과 같다).
+  // 앞 요청이 끝나지 않았으면 새 글 묻기는 건너뛴다. 응답이 3초보다 늦을 때 늘 뒤 요청에 밀려 버려지지 않게.
+  // 처음부터 받기는 끝나지 않은 묻기의 값을 버린다. 받지 못하면 토스트 없이 가진 값을 두고(채팅 목록과 같다),
+  // 401이면 로그인으로 간다(shell 4-2절).
   const fetchRoom = (full: boolean) => {
+    if (!full && waiting.current) return
     const mine = ++asked.current
-    api<ChatRoomData>('GET', `/chat/${room.id}`, { query: { after: full ? null : seen } }).then(
-      (got) => {
-        if (mine !== asked.current) return
-        setRoom((r) => ({ ...got, messages: full ? got.messages : merge(r.messages, got.messages) }))
-        if (got.messages.length) setSeen(got.messages.at(-1)!.id)
-        // 받은 상대 글은 서버가 읽음으로 옮겼다.
-        if (got.messages.some((m) => !m.mine)) onCountsChanged()
-      },
-      (e: unknown) => {
-        if (!(e instanceof ApiError)) throw e
-      },
-    )
+    waiting.current++
+    api<ChatRoomData>('GET', `/chat/${room.id}`, { query: { after: full ? null : seen } })
+      .then(
+        (got) => {
+          if (mine !== asked.current) return
+          setRoom((r) => ({ ...got, messages: full ? got.messages : merge(r.messages, got.messages) }))
+          if (got.messages.length) setSeen(got.messages.at(-1)!.id)
+          // 받은 상대 글은 서버가 읽음으로 옮겼다.
+          if (got.messages.some((m) => !m.mine)) onCountsChanged()
+        },
+        (e: unknown) => {
+          if (!(e instanceof ApiError)) throw e
+          if (e.status === 404) setGone(true)
+          if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
+        },
+      )
+      .finally(() => waiting.current--)
   }
 
-  // 열면 서버가 읽음을 옮겼다(8-2절).
+  // 열면 서버가 읽음을 옮겼다(8-2절). 부른 쪽이 그릴 때마다 새 함수를 넘겨도 한 번만 부른다.
+  const counted = useEffectEvent(onCountsChanged)
   useEffect(() => {
-    onCountsChanged()
-  }, [onCountsChanged])
+    counted()
+  }, [])
 
   // 앱이 보이는 동안 3초마다 새 글만 묻고, 보이지 않으면 묻지 않으며, 다시 보이면 바로 묻는다(4-11절).
   const ask = useEffectEvent(() => {
-    if (!document.hidden) fetchRoom(false)
+    if (!document.hidden && !gone) fetchRoom(false)
   })
   useEffect(() => {
     const timer = setInterval(ask, EVERY)
@@ -105,6 +118,7 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
     }
   }
 
+  if (gone) return <NotFound />
   const { name } = personText(room.peer)
   const topic = (
     <>
@@ -133,8 +147,12 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
       ) : (
         <div className="qa-topic">{topic}</div>
       )}
+      {/* 안에서 스크롤하는 칸이라 키보드로 닿게 하고, 새 글이 붙으면 화면 읽기가 알린다(log). */}
       <div
         className="qa-scroll"
+        role="log"
+        aria-label="대화"
+        tabIndex={0}
         ref={list}
         // 소수점 스크롤 값을 견디게 몇 픽셀 둔다.
         onScroll={(e) => {
