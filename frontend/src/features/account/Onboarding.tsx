@@ -3,12 +3,11 @@ import { useNavigate } from 'react-router'
 import { ApiError, api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
-import { useSheet } from '../../components/Sheet.tsx'
+import { LOAD, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
 import '../../styles/onboarding.css'
 import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
-import { openLoginStep } from './me.ts'
 
 // 재학생·졸업생 온보딩이 같이 쓰는 틀(account 3-5절·3-6절, 6-6절, 6-9절): '<'와 처음부터 확인 창, 진행 막대, 제목,
 // '시작하기'. 칸은 children이 그리고, 처리하는 동안(busy)에는 동의 창을 여는 버튼을 잠근다.
@@ -64,15 +63,15 @@ export function Onboarding({
   // 휴대폰·브라우저 뒤로는 이 창을 띄우지 않고 기록대로 간다(DIFF-349).
   // 창을 닫은 뒤 온보딩의 기록을 갈 곳으로 바꿔 쓴다. 창의 기록만 바꿔 쓰면 아래에 온보딩 기록이 남아, 뒤로 오면
   // 지운 계정의 /join이 열린다(shell 4-3절). 처리하는 동안 뒤로 닫혔다가 앞으로 다시 열린 창도 여기서 닫는다.
-  // 옮기기는 한 번만 한다. 다시 옮기면 loginLoader가 로그인 단계 표시를 다 쓴 뒤라 스플래시가 열린다.
-  const [leaveTo, setLeaveTo] = useState<string>()
+  // 옮기기는 한 번만 한다. '처음부터'의 로그인 단계는 그 /login 기록의 상태에 실어 보낸다(App.tsx의 LoginSteps).
+  const [leaveTo, setLeaveTo] = useState<{ to: string; state?: object }>()
   const left = useRef(false)
   useEffect(() => {
     if (!leaveTo || left.current) return
     if (restart.open) restart.close()
     else {
       left.current = true
-      navigate(leaveTo, { replace: true })
+      navigate(leaveTo.to, { replace: true, state: leaveTo.state })
     }
   })
   // 처리하는 동안 뒤로 창이 닫혀도 '<'와 '시작하기', '동의하기'를 잠가 둔다. 계정 지우기가 두 번 나가거나 온보딩 저장과
@@ -81,17 +80,16 @@ export function Onboarding({
     setBusy(true)
     try {
       await api<null>('POST', '/me/restart')
-      openLoginStep()
-      setLeaveTo('/login')
+      setLeaveTo({ to: '/login', state: { step: 'login', load: LOAD } })
     } catch (e) {
       // 로그인이 풀렸으면(401) 다른 401처럼 로그인이지만, toastApiError에 맡기면 창의 기록만 바꿔 쓴다.
-      if (e instanceof ApiError && e.status === 401 && e.code === 'not_logged_in') return setLeaveTo('/login')
+      if (e instanceof ApiError && e.status === 401 && e.code === 'not_logged_in') return setLeaveTo({ to: '/login' })
       if (!(e instanceof ApiError && e.code === 'already_onboarded')) {
         setBusy(false)
         toastApiError(e)
         throw e
       }
-      setLeaveTo(home)
+      setLeaveTo({ to: home })
     }
   }
 
