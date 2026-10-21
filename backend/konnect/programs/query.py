@@ -1,15 +1,18 @@
 """programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23), 활동 고르기 찾기(6-9절, S29),
-담기·준비할 일 체크(4-8절, S26), 조회 기록(4-8절, S25), 다른 모듈이 부르는 지우기 둘(4-9절, S22)과 이름 등·보이는지 거르기(8절, S38)가 있다."""
+담기·준비할 일 체크(4-8절, S26), 조회 기록(4-8절, S25), 판정 순서(`judged`, S24·S25), 다른 모듈이 부르는 지우기 둘(4-9절, S22)과
+이름 등·보이는지 거르기·판정·담은 것(8절, S38)이 있다."""
 
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import and_, case, distinct, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
+from konnect.account import profile
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
+from konnect.programs import judge
 
 # collect가 낸 한국어 카테고리 이름 → API 키(5절). base 7절의 키 표와 같다. "화면에서 뺌"은 프로그램이 아니다(4-1절).
 CATEGORY_KEYS = {"장학": "sch", "취업·인턴": "job", "국제교류": "intl", "교내활동": "club", "학사·전공": "acad", "한국어·문화": "kor"}
@@ -141,16 +144,44 @@ def saved_count(conn, rep_id):
 
 
 def my_saved(conn, user_id):
-    """{지금 대표: 알림 값} 내가 담은 것 전부(6-2절). 옛 식별자로 남긴 줄도 지금 대표로 맞추고(4-1절),
-    한 대표로 줄이 겹치면 하나로 보고 하나라도 알림을 켰으면 켠 것으로 본다(AI가 정함)."""
+    """{지금 대표: 알림 값} 내가 담은 것 전부(6-2절). 옛 식별자로 남긴 줄과 겹친 줄을 맞추는 규칙은 `_saved`다."""
+    return {rep: notify for rep, (notify, _) in _saved(conn, user_id).items()}
+
+
+def _saved(conn, user_id):
+    """{지금 대표: (알림 값, 담은 시각)}. 옛 식별자로 남긴 줄도 지금 대표로 맞추고(4-1절), 한 대표로 줄이 겹치면
+    하나로 보고 하나라도 알림을 켰으면 켠 것, 담은 시각은 먼저 담은 때로 본다(AI가 정함)."""
     n = notices.alias("n")
     query = (
-        select(n.c.rep_id, func.bool_or(saved_programs.c.notify))
+        select(n.c.rep_id, func.bool_or(saved_programs.c.notify), func.min(saved_programs.c.saved_at))
         .join_from(saved_programs, n, n.c.id == saved_programs.c.program_id)
         .where(saved_programs.c.user_id == user_id)
         .group_by(n.c.rep_id)
     )
-    return dict(conn.execute(query).all())
+    return {rep: (notify, at) for rep, notify, at in conn.execute(query)}
+
+
+def saved_plans(conn, user_id):
+    """notify가 부르는 담은 것 전부(8절). 마감이 지난 것도 있고, 담은 뒤 보이지 않게 된 것은 없다(plans와 같다, S26 리뷰).
+    대표 찾기·마감 지남·할 일 글자 맞추기는 `_saved`·`read`·`tasks`로 목록·달력과 같게 한다. 순서는 정하지 않는다."""
+    mine = _saved(conn, user_id)
+    intl = conn.scalar(select(users.c.is_intl).where(users.c.id == user_id, users.c.role == "student"))
+    out = []
+    for p in read(conn, intl, list(mine)):
+        notify, saved_at = mine[p["id"]]
+        # shortcut: 담은 프로그램마다 체크를 한 번씩 읽는다(plans와 같다). 담은 수가 수십을 넘으면 한 문장으로 읽는다
+        todo = [{k: t[k] for k in ("no", "date", "text", "done")} for t in tasks(p, checks(conn, user_id, p["id"]))]
+        out.append({k: p[k] for k in ("id", "title", "apply_end", "closed")} | {"notify": notify, "saved_at": saved_at, "tasks": todo})
+    return out
+
+
+def verdicts(conn, user, ids):
+    """{지금 대표: 6-2절 `verdict`}(8절). 목록과 같은 `judged`로 판정하고, `brief`처럼 지금 대표마다 하나이며
+    보이지 않는 것(`read`)은 없다. 졸업생과 없는 사람 번호(탈퇴)는 판정 함수가 받지 않아 빈 dict다."""
+    if conn.scalar(select(users.c.role).where(users.c.id == user)) != "student":
+        return {}
+    me = profile.read_me(conn, user)
+    return {item["id"]: verdict for item, verdict, _ in judged(conn, me, read(conn, me["student"]["is_intl"], ids), {})}
 
 
 def files(conn, ids):
@@ -159,6 +190,21 @@ def files(conn, ids):
     query = select(*notice_files.c["notice_id", "status", "has_text"]).where(notice_files.c.notice_id.in_(ids))
     for f in conn.execute(query).mappings():
         out.setdefault(f["notice_id"], []).append(f)
+    return out
+
+
+def judged(conn, me, found, mine):
+    """[(6-2절 줄, 판정, 판정 줄)]. 목록·상세·판정 물어보기·건수·`verdicts`가 같은 순서(파일 → 원문 확인 필요 → 판정)로
+    판정하게 하나로 둔다(S24 리뷰). `me`는 `profile.read_me`, `found`는 `read`의 줄, `mine`은 `my_saved`다.
+    줄에는 상세가 쓰는 `needs_original`도 있다."""
+    got = files(conn, [p["id"] for p in found])
+    out = []
+    for p in found:
+        original = judge.needs_original(p["info_location"], got.get(p["id"], []))
+        verdict, rows = judge.judge(p["facts"], me, original)
+        reason = judge.explain(verdict, rows, me)["reason"]
+        item = p | {"needs_original": original, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
+        out.append((item, verdict, rows))
     return out
 
 
@@ -184,6 +230,17 @@ def checks(conn, user_id, rep_id):
     """{(할 일 순서, 끝냈을 때의 할 일 글자)}. 대표가 바뀌기 전 식별자로 남긴 줄도 들어 한 순서에 둘일 수 있다(4-1절)."""
     query = select(task_checks.c.task_no, task_checks.c.task_text).where(_mine(task_checks, user_id, rep_id))
     return {tuple(row) for row in conn.execute(query)}
+
+
+def tasks(p, done):
+    """준비할 것(4-8절). 상세·달력·`saved_plans`가 같이 쓴다. `p`는 `read`의 줄, `done`은 `checks`다.
+    끝낸 표시의 글자가 지금 글자와 다르면 다시 추출된 것이라 끝내지 않은 것이다."""
+    end = p["apply_end"] and p["apply_end"][:10]
+    return [
+        {"no": t["ord"], "date": t["date"], "text": t["text"], "done": (t["ord"], t["text"]) in done}
+        | {"is_deadline": end is not None and t["date"] == end}
+        for t in (p["facts"] or {}).get("tasks") or []
+    ]
 
 
 def save(conn, user_id, rep_id, notify):

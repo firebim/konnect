@@ -11,7 +11,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from konnect.account import mail
-from konnect.account.delete import PURGE, delete_user
+from konnect.account.delete import PURGE, alert_destruction, delete_user
 from konnect.account.email import normalize_email
 from konnect.account.signup import signup_open_at
 from konnect.core import clock, db
@@ -43,11 +43,11 @@ def purge_test_accounts(conn, email, args):
     if signup_open_at() != OPEN_AT:
         raise OpenAtChanged
     conn.execute(delete(login_codes))
-    for user_id in conn.scalars(select(users.c.id).where(users.c.created_at < OPEN_AT)).all():
-        delete_user(conn, user_id, reason=PURGE, delete_reviews=True)
+    ids = conn.scalars(select(users.c.id).where(users.c.created_at < OPEN_AT)).all()
+    return [row for user_id in ids for row in delete_user(conn, user_id, reason=PURGE, delete_reviews=True)]
 
 
-# action마다 (conn, 정리한 이메일, args). terminate·objection-result·fix-department는 S32가 더한다.
+# action마다 (conn, 정리한 이메일, args) → 올린 파기 요청 줄(delete_user, 계정을 지우지 않으면 None). terminate·objection-result·fix-department는 S32가 더한다.
 ACTIONS = {"purge-test-accounts": purge_test_accounts}
 
 
@@ -58,7 +58,7 @@ def run_queue():
     건너뛰어 두 번 처리하지 않는다. 줄마다 SAVEPOINT에서 처리하고, 실패하면 처리만 되돌린 뒤 줄을 잠근 채 error를 적는다.
     error가 있는 줄은 개발 담당이 원인을 고치고 비울 때까지 다시 처리하지 않아 알림도 한 번이다(팀 Gmail 하루 발송 한도, 11절).
     """
-    failed = []
+    failed, requested = [], []
     try:
         with db.open_session() as s, s.begin():
             todo = s.execute(select(ops_queue).where(q.error.is_(None)).order_by(q.id).with_for_update(skip_locked=True))
@@ -69,15 +69,17 @@ def run_queue():
                             raise NotImplementedError
                         # 사람이 SQL 편집기로 적은 주소라 다시 정리한다(S6 보안 리뷰)
                         email = normalize_email(row.email)[0] if row.email is not None else None
-                        ACTIONS[row.action](s, email, row.args)
+                        done = ACTIONS[row.action](s, email, row.args)
                         s.execute(delete(ops_queue).where(q.id == row.id))
+                    requested += done or []  # 되돌린 줄의 파기 요청은 알리지 않는다
                 except Exception as e:
                     failed.append((row.id, row.action, _kind(e)))
                     s.execute(update(ops_queue).where(q.id == row.id).values(error=failed[-1][2]))
     except SQLAlchemyError as e:
         log.error("DB 오류 ops_queue: %s", _kind(e))
         return
-    for row_id, action, kind in failed:  # 확정한 뒤에 보낸다
+    alert_destruction(requested)  # 확정한 뒤에 보낸다
+    for row_id, action, kind in failed:
         log.error("운영 일 처리 실패: %s번 %s %s", row_id, action, kind)
         try:
             mail.send_team(ALERT_SUBJECT, ALERT_BODY.format(row_id, action, kind))

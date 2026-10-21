@@ -345,6 +345,20 @@ test('인증번호 칸은 숫자만 받고, Enter면 6자리가 아니어도 확
   expect(await screen.findByText('입력한 값을 확인해 주세요')).toBeTruthy()
 })
 
+test('붙여 넣은 번호는 빈칸을 빼고 확인하고, 6자리 뒤에 친 글자는 받지 않는다', async () => {
+  const fetch = serve({ body: SENT }, { status: 400, body: { detail: { code: 'code_mismatch', wrong_count: 1 } } })
+  setupVerify()
+  await sendCode()
+  await userEvent.click(codeBox())
+  await userEvent.paste(' 482 913')
+  expect(bodyOf(fetch, 1)).toEqual({ email_id: 'konnect.sample01', code: '482913' })
+  await screen.findByText('✕ 인증번호를 확인해주세요.')
+  // 틀린 번호 끝에 친 숫자·빈칸은 받지 않아 같은 번호를 다시 확인하지 않는다(5번 틀리면 잠긴다).
+  await userEvent.type(codeBox(), '7 ', { initialSelectionStart: 6, initialSelectionEnd: 6 })
+  expect(codeBox().value).toBe('482913')
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
 test('이미 가입한 이메일이면 고르기 없이 onLoggedIn이다', async () => {
   serve({ body: SENT }, { body: { result: 'member', role: 'student', onboarded: false } })
   const { onLoggedIn } = setupVerify()
