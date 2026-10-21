@@ -144,6 +144,38 @@ test('로그인이 풀려 있어도 이 기기가 구독하지 않았으면 로�
   expect(calls.map((c) => c.key)).not.toContain('POST /auth/logout')
 })
 
+test('온보딩을 마치고 첫 탭으로 나오면 다시 저장한다', async () => {
+  device()
+  const answers = { ...STUDENT, 'GET /me': { body: { ...student, onboarded: false } } }
+  const calls = serve(answers)
+  const router = open('/')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/join'))
+  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toHaveLength(1))
+  answers['GET /me'] = { body: student }
+  await act(() => router.navigate('/'))
+  await home()
+  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toHaveLength(2))
+})
+
+test('로그아웃 뒤 로그인 화면에서는 로그아웃을 다시 보내지 않고, 같은 창에서 다시 로그인하면 다시 저장한다', async () => {
+  device()
+  const answers = { ...STUDENT }
+  const calls = serve(answers)
+  const router = open('/')
+  await home()
+  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toHaveLength(1))
+  // 로그아웃은 확인 창이 구독 주소를 담아 보낸다(MyPage.test.tsx). 그 뒤 /login으로 가면 맨 위 loader가 401을 받는다.
+  answers['GET /me'] = NOT_LOGGED_IN
+  await act(() => router.navigate('/login', { replace: true }))
+  await start()
+  await settle()
+  expect(calls.map((c) => c.key)).not.toContain('POST /auth/logout')
+  answers['GET /me'] = { body: student }
+  await act(() => router.navigate('/'))
+  await home()
+  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toHaveLength(2))
+})
+
 test('앱을 연 채 로그인하면 다시 저장하고, 다시 받기에는 다시 저장하지 않는다', async () => {
   device()
   const answers = { ...STUDENT, 'GET /me': NOT_LOGGED_IN, 'POST /auth/logout': { status: 204 } }
