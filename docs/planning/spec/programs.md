@@ -407,7 +407,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | 파일 처리 상태 | `notice_files.status`, `has_text` | `status`는 '받음'·'건너뜀'·'허가 필요'·'받지 않는 위치'·'실패'(collect 4-3절), `has_text`는 뽑은 글자(가린 것)가 있는지 참거짓(collect 8-2절. 글자 자체는 DB에 없다) | 원문 확인 필요 |
 
 - (제안) 카테고리: 이미 머지된 collect 코드(`boards.yaml`의 `category_codes`, `boards.py`의 `RULE_CATEGORIES`)는 한국어 이름을 쓰므로 collect는 그대로 한국어 이름을 `notices.category`에 넣는다. API 키(`sch`·`job`·`intl`·`club`·`acad`·`kor`)로 바꾸는 것은 programs 서버의 표 하나(`backend/konnect/programs/query.py`의 `CATEGORY_KEYS`)이고, "화면에서 뺌"인 공지는 프로그램에서 빼며(4-1절), 표에 없는 이름은 빈 값처럼 다룬다. 이 표는 base 7절의 키 표와 같아야 한다.
-- 대표 공지는 `title`·`dept`·`url`·`info_location`이 빈 값이 아니다(미러 글만 비어 있고 미러 글은 대표가 아니다, collect 8-1절).
+- 대표 공지는 `title`·`dept`·`url`·`info_location`이 빈 값이 아니다(미러 글만 비어 있고 미러 글은 대표가 아니다, collect 8-1절) 적재가 숨긴 공지("화면에서 뺌")만 `title`이 빈 값이고, programs는 "화면에서 뺌"을 목록·상세에서 먼저 거른다(collect 8-3절).
 - (제안) 마감 일시: collect는 `apply_start`·`apply_end`를 글자 칸에 `YYYY-MM-DD` 또는 `YYYY-MM-DDTHH:MM`(구분자는 `T`뿐, 한국 시간, 시간대 표시 없음)으로만 넣는다(collect 6-7절. 칸이 이 모양만 받게 막는다, 8-2절). 시각이 없는 마감(그날 끝까지)과 있는 마감을 가르려고 날짜·시각 자료형으로 두지 않는다(collect 8-2절). 이 모양이 6-1절 API 모양과 같아 programs 서버는 `apply_end`를 그대로 보내고 `apply_start`는 앞의 날짜만 보낸다. programs는 시각이 있는지로 '마감 지남'을 가른다(4-2절).
 - `facts.notice_type`·`facts.program_name`(collect의 프로그램 묶기에 쓴다)과 `facts.not_for_students`는 programs가 쓰지 않는다. `not_for_students`(학생 대상 아님)는 10/27까지 collect가 기록만 하고, programs는 그 값으로 공지를 화면에서 빼지 않는다(collect 6-5절, 12절 질문 8 = C). 첫 적재 데이터 보기(11절)로 건수를 본 뒤 collect가 정한다.
 - (제안) collect 6-6절의 추출 항목과 4-3절 `type`의 대응:

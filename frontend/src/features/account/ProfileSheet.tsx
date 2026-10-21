@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { AcademicStatus, Career, CareerPart, College, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
+import type { AcademicStatus, Career, College, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
 import { AdmYearField, NameField, SemesterStepper, StatusField } from './fields/Academic.tsx'
-import { AlumAdmField, CareerField, careerOk, GradTermField } from './fields/Alumni.tsx'
+import { AlumAdmField, CareerField, careerOk, cleanCareer, GradTermField } from './fields/Alumni.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField, TopikField } from './fields/Grades.tsx'
 import { DeptField, interestKeys, IntlField, InterestsField, PurposesField } from './fields/Profile.tsx'
 import { saveConsent, type ConsentKind } from './me.ts'
@@ -65,13 +65,6 @@ function draftOf(me: Me): Draft {
     grad_term: a?.grad_term ?? 2,
     career: a?.career ?? null,
   }
-}
-
-// 경력의 '기타' 글은 앞뒤 공백을 빼고, 빈 이전 경력과 빈 경력은 null로 보낸다(4-6절, 6-5절).
-const trimEtc = <P extends CareerPart>(p: P): P => ({ ...p, industry_etc: p.industry_etc?.trim() ?? null, job_etc: p.job_etc?.trim() ?? null })
-function cleanCareer(c: Career | null): Career | null {
-  const prev = c?.prev && (c.prev.industry || c.prev.jobs.length) ? trimEtc(c.prev) : null
-  return c && (c.status || prev) ? { ...trimEtc(c), prev } : null
 }
 
 // 6-7절의 보내는 모양. 비운 학점·이수학점은 null이다.

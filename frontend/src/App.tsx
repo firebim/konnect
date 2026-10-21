@@ -17,21 +17,24 @@ import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
 import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
-import { LOAD, pageState } from './components/Sheet.tsx'
+import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
+import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, fromJoin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
-import { entryRedirect } from './features/shell/entry.ts'
-import { Frame, refreshDots } from './features/shell/Frame.tsx'
+import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
+import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -56,7 +59,12 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   return me
 }
 
+// 온보딩을 마치면 참이다. 첫 탭으로 옮기기가 끝나면 Root가 그 위에 환영 인사 창을 열고 지운다(shell 3-2절).
+// 옮기는 중에 열면 창의 기록이 온보딩(/join) 위에 쌓인다.
+let welcomeNext = false
+
 function Root() {
+  const me = useLoaderData<typeof rootLoader>()
   const navigate = useNavigate()
   // 화면에서 누른 일의 401(toastApiError)도 로그인으로 바꿔 쓴다(shell 4-2절). loader 안의 401은 guard가 한다.
   useEffect(() => {
@@ -80,6 +88,23 @@ function Root() {
     timer.current = undefined
     setLate(false)
   }, [busy, moving])
+  const welcome = useSheet('welcome')
+  useEffect(() => {
+    if (!welcomeNext || busy) return
+    welcomeNext = false
+    // 옮기는 사이 로그인이 풀렸으면(401 뒤 /login) 열지 않는다.
+    if (me?.onboarded) welcome.show()
+  })
+  // 동문 정보 다시 묻기가 켜져 있으면 탭 화면이 처음 보일 때 창을 띄운다(account 8절). 앱을 연 동안 계정마다 한 번만
+  // 띄우고(shell 4-2절), 닫은 뒤 다시 묻지 않는 것은 서버 값이 한다. 답을 저장하면 내 정보를 다시 받는다.
+  const reask = useSheet('reask')
+  const reasked = useRef(new Set<number>())
+  const refresh = useRefreshScreen()
+  useEffect(() => {
+    if (busy || !me?.alumni_share_reask || reasked.current.has(me.id) || !isTabScreen(me.role, appPath(location))) return
+    reasked.current.add(me.id)
+    reask.show()
+  })
   return (
     <>
       <Frame loading={busy && late}>
@@ -88,6 +113,8 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
+      {me && <WelcomeDialog role={me.role} />}
+      {me && <AlumniShareReaskDialog key={me.id} me={me} onClose={refresh} />}
       <ScrollRestoration />
     </>
   )
@@ -187,12 +214,18 @@ function Join() {
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
   if ('signup' in data) return blank('약관 동의')
-  // 온보딩을 마치면 첫 탭이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절). 환영 인사 창은 F33 ②에서 띄운다.
-  const onOnboarded = () => navigate('/', { replace: true })
-  return me?.role === 'student' ? (
-    <StudentOnboarding me={me} unknown={data.unknown} onOnboarded={onOnboarded} />
+  if (!me) return blank('온보딩')
+  // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
+  // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
+  const home = firstTabPath(me.role)
+  const onOnboarded = () => {
+    welcomeNext = true
+    navigate(home, { replace: true })
+  }
+  return me.role === 'student' ? (
+    <StudentOnboarding me={me} unknown={data.unknown} home={home} onOnboarded={onOnboarded} />
   ) : (
-    blank('온보딩')
+    <AlumniOnboarding me={me} home={home} onOnboarded={onOnboarded} />
   )
 }
 
