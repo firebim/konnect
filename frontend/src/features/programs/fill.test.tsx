@@ -145,6 +145,14 @@ test('판정을 물을 때 로그인이 풀렸으면 로그인으로 보낸다(b
   await undo(user)
 })
 
+test('판정을 물을 때 로그인 풀림이 아닌 401이면 토스트도 없다(DIFF-285)', async () => {
+  const { sent, user } = await askIncome(noIncome, { status: 401 })
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
+  expect(document.querySelector('.toast')).toBeNull()
+  await undo(user)
+})
+
 test("고른 값으로 '입력하기' 줄이 없어지면 창을 닫을 때 초점은 상세 위로 간다(DIFF-304)", async () => {
   const { user } = await askIncome(noIncome)
   await user.selectOptions(income(), '5')

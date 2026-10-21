@@ -295,6 +295,12 @@ test('학과 목록이 401이면 다시 시도 대신 로그인으로 보낸다'
   await waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
 })
 
+test('학과 목록의 401이 로그인 풀림이 아니면 그 자리에 다시 시도를 둔다', async () => {
+  const { open } = setup(student, { 'GET /departments': { status: 401 } })
+  const dialog = await open('department')
+  expect(await within(dialog).findByRole('button', { name: '다시 시도' })).toBeTruthy()
+})
+
 test('졸업생 졸업 시기는 연도와 달을 함께 저장한다', async () => {
   const { open, user, done, patches, closed } = setup(alumni)
   const dialog = await open('alum_grad')
