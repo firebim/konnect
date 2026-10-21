@@ -23,7 +23,7 @@ from konnect.crawler.mask import (
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
-PROMPT = "facts-v1"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+PROMPT = "facts-v4"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")
@@ -316,6 +316,10 @@ def read_reply(text, ask_category, post, board):
     }
     if ask_category:
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
+        if facts["category"] == "화면에서 뺌" and post.get("info_location", "본문") != "본문":
+            # 이미지·첨부 속 내용을 못 본 채 화면에서 빼면 모집 글이 숨는다(P7 ④ 채점). 빈 값은 빠지지 않는다(6-5절).
+            notes.append("category 이미지·첨부 글을 화면에서 뺌으로 둠, 빈 값으로 바꿈")
+            facts["category"] = None
     names = take("names", lambda v: v if isinstance(v, list) else _BAD, None)
     result = {"apply_start": take("apply_start", _when, None), "apply_end": take("apply_end", _when, None),
               "net": names is not None}
@@ -422,8 +426,24 @@ def _conds(value, notes):
             if got is None:
                 notes.append(f"conds[{i}].value 모양이 틀림")
                 got = "모름"
+        if _too_narrow(kind, text or "", got):
+            notes.append(f"conds[{i}] 좁게 읽기 쉬운 조건이라 해석 못 함으로 둠")
+            kind, got = "unresolved", None
         conds.append({"type": kind, "text": text, "value": got})
     return conds
+
+
+def _too_narrow(kind, text, value):
+    """지시문이 일러도 모델이 좁게 읽어 공지를 숨긴 모양(P7 ④ 다듬기 채점). '해석 못 함'은 늘 확인 필요라 숨지 않는다."""
+    return (
+        kind == "admission_year" and "졸업" in text and not any(w in text for w in ("입학", "학번"))  # 졸업 시기를 입학년도로
+        or kind == "major" and isinstance(value, dict) and any("무관" in m for m in value["majors"])  # '전공 무관'을 학과로
+        # 졸업자도 받는 공지를 졸업예정만으로 뽑은 모양(심판이 좁다고 봄). programs는 졸업생을 판정하지 않아(PLAN-402)
+        # 숨기지는 않고 재학·휴학의 지원 불가를 확인 필요로 바꿀 뿐이다. facts-v4 결과에 들어 있어 둔다(P7 ④ 리뷰, 작업 목록)
+        or kind == "status" and "졸업자" in text
+        # 점수(160점)를 등급(Lv.6)으로 바꾸다 한 단계 높게 잡는다
+        or kind == "lang" and isinstance(value, dict) and isinstance(value["tests"].get("TOEIC Speaking"), str) and "점" in text
+    )
 
 
 def _int(value, low, high):

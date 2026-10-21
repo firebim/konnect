@@ -3,15 +3,21 @@
 실행: backend 폴더에서 `uv run --env-file ../.env uvicorn konnect.api.main:app --reload --host 127.0.0.1`
 """
 
+import json
 import os
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy.exc import DBAPIError
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
 
 from konnect.account import mail
-from konnect.api.deps import db_error
+from konnect.api.deps import api_error, db_error
 from konnect.api.routers import auth, chat, community, health, me, programs, reviews, signup
 
 
@@ -41,10 +47,71 @@ def server_error(request: Request, e: Exception):
     return PlainTextResponse("Internal Server Error", status_code=500, headers={"Cache-Control": "no-store"})
 
 
+class AsciiJSON(JSONResponse):
+    """오류 응답(S37). 글자를 \\uXXXX로 적어, 보낸 짝 없는 서로게이트(\\ud800)가 실려도 UTF-8로 바꾸다 500이 되지 않는다."""
+
+    def render(self, content):
+        return json.dumps(content, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode()
+
+
+def http_error(request: Request, e: HTTPException):
+    """api_error와 Starlette의 404·405. 모양은 FastAPI 기본 {"detail": ...}과 같다."""
+    return AsciiJSON({"detail": e.detail}, status_code=e.status_code, headers=e.headers)
+
+
+def validation_error(request: Request, e: RequestValidationError):
+    """값 형식 오류 422(base 6-1절). FastAPI 기본 모양에서 input을 빼고 앞의 10개만 돌려준다(S37).
+
+    input은 보낸 값이고, 빠진 칸이면 본문 전체라 칸 수만큼 응답에 실린다. 화면은 422의 detail을 읽지 않는다.
+    loc의 키는 앞 40자만 둔다. 모르는 키(extra_forbidden)와 dict 칸의 키는 보낸 그대로라 길 수 있다.
+    """
+    errors = [
+        {**{k: v for k, v in err.items() if k != "input"}, "loc": [p[:40] if isinstance(p, str) else p for p in err["loc"]]}
+        for err in e.errors()[:10]
+    ]
+    return AsciiJSON({"detail": jsonable_encoder(errors)}, status_code=422)
+
+
+LIMIT = 64 * 1024  # 본문 상한(S37). account의 가장 큰 PATCH가 2KB, community의 가장 긴 글이 10KB 안쪽이다
+
+
+class BodyLimit:
+    """본문이 LIMIT를 넘으면 처리 전에 413 too_large(base 6-1절). 사진(S36)은 그 작업이 5MB로 따로 연다.
+
+    Content-Length가 넘으면 경로를 부르지 않고 바로 답한다. 없으면(chunked) 읽은 바이트를 세다가 넘는 순간 api_error를 낸다.
+    FastAPI는 본문을 읽다 난 HTTPException을 그대로 다시 던지므로 http_error가 그린다.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        length = Headers(scope=scope).get("content-length", "")
+        if length.isdecimal() and int(length) > LIMIT:  # 숫자가 아니면 읽은 바이트로 센다
+            return await http_error(None, api_error(413, "too_large"))(scope, receive, send)
+        read = 0
+
+        async def counted():
+            nonlocal read
+            message = await receive()
+            read += len(message.get("body", b""))
+            if read > LIMIT:
+                raise api_error(413, "too_large")
+            return message
+
+        await self.app(scope, counted, send)
+
+
 # 앱 전체 의존성: 인증번호 메일 사본 지우기가 남아 있으면 다시 해 본다(S8 ②). 미들웨어로 만들지 않는다(DB 오류 기록, 이벤트 루프).
+# BodyLimit는 아래 same_origin_no_store 안쪽에 돈다. 다른 출처 요청은 본문을 읽기 전에 막고, 413에도 no-store가 붙는다.
 app = FastAPI(
     title="konnect",
-    exception_handlers={DBAPIError: db_error, Exception: server_error},
+    exception_handlers={
+        HTTPException: http_error, RequestValidationError: validation_error, DBAPIError: db_error, Exception: server_error,
+    },
+    middleware=[Middleware(BodyLimit)],
     dependencies=[Depends(mail.retry_cleanup)],
 )
 app.include_router(auth.router, prefix="/api")
