@@ -553,6 +553,7 @@ def test_same_answer_adds_no_row(conn, client, login, fake_clock):
     uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
     login(uid)
     put_consent(client, "opt_info", False)
+    assert saved(conn, uid, "gpa", "langs") == (None, {})  # 값 지우기는 같은 답이어도 한다
     put_consent(client, "opt_info", True)
     put_consent(client, "opt_info", True)
     assert consent_rows(conn, uid) == [("opt_info", True, None)]

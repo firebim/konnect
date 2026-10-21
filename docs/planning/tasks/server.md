@@ -655,7 +655,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보
 - 먼저 끝나야 할 것: S16, S17
-- S16에서 넘김(S16 리뷰, 10/21 사용자 정함): `consents`에 `user_id` 인덱스가 없어 `profile._agreed`(`read_me`·`public_profile`)가 표 전체를 훑는다. S16은 지금과 같은 답이면 줄을 쌓지 않지만, 동의·거두기를 번갈아 보내면 줄이 는다. 이 작업의 마이그레이션에 `consents.user_id` 인덱스를 더한다(10/26 전에 `alembic upgrade head`로 적용하려고). 거두기 갈래는 `api/routers/me.py`의 `put_consent`다.
+- S16에서 넘김(S16 리뷰, 10/21 사용자 정함): `consents`에 `user_id` 인덱스가 없어 `profile._agreed`(`read_me`·`public_profile`)가 표 전체를 훑는다. S16은 지금과 같은 답이면 줄을 쌓지 않지만, 동의·거두기를 번갈아 보내면 줄이 는다. 이 작업의 마이그레이션에 `consents (user_id, kind, id)` 인덱스를 더하고(10/26 전에 `alembic upgrade head`로 적용하려고), `_agreed`는 kind마다 마지막 줄만 읽게 바꾼다(`DISTINCT ON (user_id, kind) … ORDER BY id DESC`). 인덱스만 두면 그 사람의 줄을 전부 읽어, 줄을 부풀린 사람이 실린 `public_profile`(11/6부터 다른 사람의 화면)이 계속 느려진다(S16 재리뷰). 번갈아 보내는 횟수 제한은 명세에 없어 남는다. 거두기 갈래는 `api/routers/me.py`의 `put_consent`다.
 
 ### [ ] S34. 운영 명령 (5-1)
 
