@@ -5,12 +5,14 @@
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from test_api_me import ALUMNI, STUDENT, login  # noqa: F401  login은 시험 도구다
 from test_tables_account import add_user
 
+from konnect.account.delete import PURGE, delete_user
 from konnect.community import referral
 from konnect.core.clock import KST
+from konnect.core.tables.account import users
 from konnect.core.tables.community import referrals, referrer_searches
 
 
@@ -82,6 +84,7 @@ def test_search_limit_is_per_person(conn, client, login, fake_clock):
 @pytest.mark.parametrize("body", [
     {"adm_year": 201}, {"adm_year": 20150}, {"adm_year": "2015"}, {"adm_year": 2015.0}, {"adm_year": True},
     {"adm_year": None}, {"name": ""}, {"name": "   "}, {"name": "가" * 21}, {"name": None}, {"name": 5},
+    {"name": "김" + chr(0)},  # NUL은 PostgreSQL이 거절해 500이 된다
 ])
 def test_search_422_is_not_counted(conn, client, login, fake_clock, body):
     me = alum(conn, 1, name="나")
@@ -124,3 +127,35 @@ def test_save_referral_rejects_everyone_else(conn, fake_clock):
         with pytest.raises(referral.BadReferrer):
             referral.save_referral(conn, me, referrer)
     assert conn.execute(select(referrals)).all() == []
+
+
+@pytest.mark.parametrize("reason", ["탈퇴", "처음부터", PURGE])
+def test_delete_user_forgets_searches_and_referrals(conn, fake_clock, reason):
+    # 진짜 community 모듈로 지운다. 찾기 횟수와 추천인(내가 적은 것·나를 적은 것)이 남으면 외래 키 때문에 막힌다(S52 리뷰).
+    me, referrer = alum(conn, 1), alum(conn, 2)
+    fan, writer, written = alum(conn, 3, onboarded_at=None), alum(conn, 4, onboarded_at=None), alum(conn, 5)
+    referral.search(conn, me, 2015, "김선배")
+    referral.save_referral(conn, me, referrer)
+    referral.save_referral(conn, fan, me)
+    referral.save_referral(conn, writer, written)  # 남의 추천인은 그대로다
+    delete_user(conn, me, reason, delete_reviews=False)
+    assert conn.scalar(select(users.c.id).where(users.c.id == me)) is None
+    assert conn.scalar(select(func.count()).select_from(referrer_searches)) == 0
+    assert conn.execute(select(referrals.c.user_id, referrals.c.referrer_id)).all() == [(writer, written)]
+
+
+def test_restart_after_search(conn, client, login, fake_clock):
+    uid = alum(conn, 1, onboarded_at=None)
+    login(uid)
+    search(client)
+    assert client.post("/api/me/restart").status_code == 204
+    assert conn.scalar(select(users.c.id).where(users.c.id == uid)) is None
+
+
+def test_withdraw_as_referrer(conn, client, login, fake_clock):
+    me, fan = alum(conn, 1), alum(conn, 2, onboarded_at=None)
+    referral.save_referral(conn, fan, me)
+    login(me)
+    assert client.post("/api/me/withdraw", json={"delete_reviews": False}).status_code == 204
+    assert conn.execute(select(referrals)).all() == []
+    assert conn.scalar(select(users.c.id).where(users.c.id == fan)) == fan

@@ -6,6 +6,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from konnect.account.email import email_hash
+from konnect.community import referral
 from konnect.core import clock
 from konnect.core.clock import KST
 from konnect.core.tables.account import (
@@ -23,6 +24,7 @@ from konnect.programs import query as programs
 # community·notify는 자기 작업이 여기에 더한다.
 FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
+    lambda conn, user_id, delete_reviews, hold_id: referral.forget_user(conn, user_id),  # S53의 community forget_user가 대신한다
 ]
 
 TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason

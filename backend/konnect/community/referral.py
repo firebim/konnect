@@ -47,6 +47,15 @@ def search(conn, user_id, adm_year, name):
     return [dict(r) for r in rows], DAILY_LIMIT - count
 
 
+def forget_user(conn, user_id):
+    """탈퇴·'처음부터'·해지(account delete_user)가 부른다. 찾기 횟수와 추천인(내가 적은 것·나를 적은 것)을 지운다(4-10절).
+
+    users 줄을 FOR UPDATE로 잠근 거래 안에서 부른다. S53의 community `forget_user`가 생기면 그쪽이 대신한다.
+    """
+    conn.execute(referrer_searches.delete().where(referrer_searches.c.user_id == user_id))
+    conn.execute(referrals.delete().where((referrals.c.user_id == user_id) | (referrals.c.referrer_id == user_id)))
+
+
 def save_referral(conn, user_id, referrer_id):
     """추천인을 저장한다. 한 사람은 한 번만이라 두 번째부터는 첫 줄이 남는다(온보딩이 409로 막아 API로는 닿지 않는다).
 

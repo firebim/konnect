@@ -911,7 +911,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `referral.save_referral(conn, user_id, referrer_id)`: 온보딩을 마친 졸업생이 아니거나 나 자신이면 `BadReferrer`. 한 사람에 한 번이다.
   - S15에 잇기: 온보딩이 `validate_patch` 뒤, `users`를 쓰기 전에 `save_referral`을 부르고 `BadReferrer`면 400 `bad_referrer`. `referrer_id`가 정수(`true` 빼고)도 `null`도 아니면 422다(S15 리뷰에서 넘어온 것). 지금의 'null이 아니면 모두 400'을 바꾸므로, 이미 있는 S15 시험을 고쳐야 하면 AGENTS.md '멈추고 개발자에게 넘길 때'대로 한다.
   - 시험(10절 '추천인'): 졸업생이 아닌 사람·온보딩 전 사람·나 자신은 찾기에 없다. 하루 11번째는 429이고 다음 날 다시 된다.
-- 파일: `konnect/community/referral.py`, `konnect/api/routers/community.py`, `konnect/api/routers/me.py`, `tests/test_community_referral.py`, `tests/test_api_me.py`
+  - 리뷰에서 더함: 찾기 횟수·추천인 줄이 생기므로 탈퇴·'처음부터'·시험 계정 지우기가 외래 키 오류(500)로 막히지 않게 `referral.forget_user(conn, user_id)`(찾기 횟수, 내가 적은·나를 적은 추천인)를 `account/delete.py`의 `FORGET`에 이었다. S53의 `forget.py`가 생기면 이 줄을 `forget_user`가 대신한다(S53에서 지운다).
+- 파일: `konnect/community/referral.py`, `konnect/api/routers/community.py`, `konnect/api/routers/me.py`, `konnect/account/delete.py`, `docs/repo-structure.md`, `tests/test_community_referral.py`, `tests/test_api_me.py`
 - 보안: 외부 입력, 개인정보(이름으로 가입 여부와 학과·학번이 드러난다. DIFF-133은 알고 정했다)
 - 먼저 끝나야 할 것: S39, S15
 - 10/26 0시 전에 끝나야 한다(2-1절, DEC-205). community 줄과 따로 S39 뒤 아무 때나 한다.
@@ -932,6 +933,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S48, S17
 - 10/26 0시 전에 끝나야 한다(2-1절, account 2-1절 탈퇴).
+- S52에서 넘김: `FORGET`에는 S52가 이은 `referral.forget_user`(찾기 횟수·추천인 줄 지우기)가 이미 있다. `forget.py`의 `forget_user`가 이 일을 하게 되면 그 줄을 `FORGET`에서 빼고 `referral.forget_user`도 지운다(`tests/test_community_referral.py`의 탈퇴 시험은 `forget_user` 시험으로 옮긴다).
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
