@@ -8,6 +8,7 @@ import App, { holdSplash, routes } from './App.tsx'
 import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
+import chat from './mocks/chat.json'
 import gain from './mocks/gain.json'
 import alumni from './mocks/profile-alumni.json'
 import notices from './mocks/notices.json'
@@ -782,6 +783,7 @@ test('다시 묻기가 켜진 졸업생은 탭 화면이 처음 보일 때 창�
     '/me': { body: reasking },
     '/programs/1': { body: { ...programAlumni, id: 1 } },
     '/me/consents/alumni_share': { body: { ...reasking, alumni_share_reask: false } },
+    '/chat': { body: chat },
   })
   // 상세는 탭 화면이 아니다.
   const router = open('/programs/1')
@@ -796,7 +798,7 @@ test('다시 묻기가 켜진 졸업생은 탭 화면이 처음 보일 때 창�
 
   // 서버가 아직 참을 주어도(저장하지 못함) 다시 띄우지 않는다.
   await act(() => router.navigate('/chat'))
-  await heading('채팅')
+  await heading('Chat')
   expect(reask()).toBeNull()
 })
 
@@ -805,4 +807,26 @@ test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
   open('/share')
   await heading('경험 나누기')
   expect(reask()).toBeNull()
+})
+
+
+// 채팅 목록 주소(front.md F54, shell 3-6절·4-1절·4-4절)
+test('/chat?tab=req로 열면 요청 탭이고, 탭만 바꾸면 다시 받지 않으며, 줄을 누르면 대화방을 새 기록으로 연다', async () => {
+  const calls = serve({ '/me': { body: student }, '/chat': { body: chat } })
+  const router = open('/chat?tab=req')
+  expect(await heading('Chat')).toBeTruthy()
+  expect(screen.getByRole('tab', { name: '요청 2' }).getAttribute('aria-selected')).toBe('true')
+  await userEvent.click(screen.getByRole('tab', { name: '전체' }))
+  expect(router.state.location.search).toBe('')
+  expect(calls.filter((c) => c === '/chat')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: /^김선배/ }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/chat/9001'))
+  expect(router.state.historyAction).toBe('PUSH')
+})
+
+test('채팅 목록을 받지 못하면 그 자리에 불러오지 못했어요와 다시 시도다', async () => {
+  serve({ '/me': { body: student }, '/chat': { status: 503, body: {} } })
+  open('/chat')
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
 })
