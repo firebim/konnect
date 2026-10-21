@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, Fragment, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useRouteLoaderData } from 'react-router'
 import { ApiError } from '../../api/client.ts'
-import type { Me, Plans } from '../../api/types.ts'
+import type { CommunitySummary, Me, Plans } from '../../api/types.ts'
 import { useGoBack, useGoRoot } from '../../lib/history.ts'
+import { loadCommunitySummary } from '../community/summary.ts'
 import { loadPlans } from '../programs/Calendar.tsx'
 import { calendarDot } from '../programs/calendar.ts'
 import '../../styles/shell.css'
@@ -13,7 +14,8 @@ import wordmark from './konnect-wordmark.png'
 
 // 주소 표(App.tsx)의 handle. bare면 메뉴와 위쪽 줄 없이 그린다(처음 절차, 찾을 수 없는 화면). 메뉴가 아닌 화면은
 // title을 '<' 옆에 두고(신분마다 다르면 신분별 표), '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
-type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string }
+// ownBar면 위쪽 줄을 그 화면이 그린다(대화방, shell 3-6절). 처음 데이터를 받지 못해 실패 안내일 때는 '<'를 둔다.
+type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string; ownBar?: boolean }
 
 // 메뉴 아이콘(시안 konnect_ui.html:2048-2056, base 7-9절). 지금 화면이면 안을 채운다.
 const HOME = () => <path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z" />
@@ -61,40 +63,62 @@ let recount: (() => void) | undefined
 // 점을 바로 다시 묻는다(shell 7절). 부품의 onCountsChanged가 이것이다. 부른 쪽에 오류를 던지지 않는다.
 export const refreshDots = () => recount?.()
 
-// 달력 메뉴 점(shell 4-6절). on인 동안 처음, 앱이 다시 보일 때, refreshDots 때 일정을 받아 programs의 calendarDot으로 센다.
-// 자정이 지나면 오늘·내일이 바뀌므로 30초마다 가진 일정으로 다시 센다(일정은 다시 받지 않는다).
-// 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357). 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 꺼진 점이다.
-function useCalendarDot(on: boolean) {
+// 화면 틀이 받은 점·칸 수(shell 4-6절). 받기 전과 받지 못했으면 비어 있다. 마이페이지 칸과 경험 나누기 입구가 읽는다.
+export type Counts = { summary?: CommunitySummary; plans?: Plans }
+export const CountsContext = createContext<Counts>({})
+
+// 받기 실패(ApiError)는 삼키고, 코드 실수는 감추지 않고 처리되지 않은 오류로 남긴다(api/errors.ts와 같다).
+const keep = (e: unknown) => {
+  if (!(e instanceof ApiError)) throw e
+}
+
+// 점·칸 수를 묻는다(shell 4-6절). on인 동안 community 값은 처음, 30초마다, 앱이 다시 보일 때, 주소가 바뀔 때, refreshDots 때
+// 받는다. 재학생의 일정은 처음, 앱이 다시 보일 때, refreshDots 때만 받고, 30초마다는 가진 일정으로 달력 점을 다시 센다
+// (자정이 지나면 오늘·내일이 바뀐다). 앱이 보이지 않으면 묻지 않는다. 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357).
+// 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 비어 있다.
+function useCounts(on: boolean, student: boolean, where: string): Counts {
+  const [summary, setSummary] = useState<CommunitySummary>()
   const [plans, setPlans] = useState<Plans>()
-  const [, recalc] = useReducer((n: number) => n + 1, 0)
+  // 늘면 다시 그려 달력 점을 다시 세고 community 값을 다시 묻는다.
+  const [tick, again] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
     if (!on) return
     let last = 0
-    const load = () => {
-      if (document.hidden) return
+    const getPlans = () => {
+      if (!student || document.hidden) return
       // 늦게 끝난 앞 요청이 뒤 요청의 값을 덮지 않게 마지막에 보낸 것만 쓴다.
       const mine = ++last
-      loadPlans().then(
-        (p) => mine === last && setPlans(p),
-        // 받기 실패(ApiError)는 삼키고, 코드 실수는 감추지 않고 처리되지 않은 오류로 남긴다(api/errors.ts와 같다).
-        (e: unknown) => {
-          if (!(e instanceof ApiError)) throw e
-        },
-      )
+      loadPlans().then((p) => mine === last && setPlans(p), keep)
+    }
+    const load = () => {
+      if (document.hidden) return
+      again()
+      getPlans()
     }
     recount = load
-    load()
+    getPlans()
     document.addEventListener('visibilitychange', load)
-    const timer = setInterval(recalc, 30_000)
+    const timer = setInterval(again, 30_000)
     return () => {
       last++ // 끝나지 않은 요청의 값은 버린다
       recount = undefined
       document.removeEventListener('visibilitychange', load)
       clearInterval(timer)
       setPlans(undefined)
+      setSummary(undefined)
     }
-  }, [on])
-  return plans ? calendarDot(plans) : false
+  }, [on, student])
+  // community 값. 위 effect가 다시 돌며 지운 값도 다시 받는다(신분만 바뀔 때). 다시 물으면 앞 요청의 값은 버린다.
+  useEffect(() => {
+    if (!on || document.hidden) return
+    let alive = true
+    loadCommunitySummary().then((s) => alive && setSummary(s), keep)
+    return () => {
+      alive = false
+    }
+  }, [on, student, where, tick])
+  // 값이 그대로면 Context를 읽는 화면을 다시 그리지 않는다.
+  return useMemo(() => ({ summary, plans }), [summary, plans])
 }
 
 // 로고(홈 위쪽 줄과 사이드 메뉴 맨 위). 어두운 화면에서는 가로형 로고의 회색 글자가 묻혀 앱 아이콘과 글자로 바꾼다(base 7절).
@@ -122,13 +146,15 @@ const isWide = () => !!window.matchMedia?.(WIDE).matches
 // loading이면 화면 자리(children)가 불러오는 중이라 떠나는 화면의 위쪽 줄도 거둔다. 메뉴는 둔다(shell 4-5절).
 export function Frame({ loading, children }: { loading: boolean; children: ReactNode }) {
   const me = useRouteLoaderData('root') as Me | null
-  const path = appPath(useLocation())
-  const handle = (useMatches().at(-1)?.handle ?? {}) as Handle
+  const location = useLocation()
+  const path = appPath(location)
+  const match = useMatches().at(-1)
+  const handle = (match?.handle ?? {}) as Handle
   const navigate = useNavigate()
   const goRoot = useGoRoot()
   const goBack = useGoBack()
-  // 졸업생은 달력 메뉴가 없다.
-  const calendarLit = useCalendarDot(me?.role === 'student' && !handle.bare)
+  // 졸업생은 달력 메뉴가 없어 일정을 받지 않는다. 물음 칸만 바뀌어도(채팅 탭) 주소가 바뀐 것이다.
+  const counts = useCounts(!!me && !handle.bare, me?.role === 'student', path + location.search)
   const wide = useSyncExternalStore(watchWide, isWide)
   // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다. 로그아웃해도 남지만, 로그인하면 늘 첫 탭을
   // 먼저 열어(entryRedirect 갈래 4) 다른 사람의 값이 남지 않는다.
@@ -140,24 +166,28 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   if (tab && path !== lastRoot) setLastRoot(path)
   // 켜진 메뉴. 메뉴가 아닌 화면은 마지막으로 연 상위 화면이고, 연 적이 없으면 돌아갈 메뉴다. 마이페이지면 켜진 줄이 없다(shell 3-1절).
   const at = tab ? path : (lastRoot ?? handle.back ?? firstTabPath(me.role))
+  // 메뉴 점(shell 3-1절 '점'). 켜졌으면 화면 읽기 이름 뒤 괄호에 붙일 말이다. 개수는 읽지 않는다(DIFF-358).
+  const dots: Record<string, string | false> = {
+    '/chat': !!counts.summary?.chat_dot && '새 글·요청 있음',
+    '/calendar': !!counts.plans && calendarDot(counts.plans) && '오늘·내일 할 일 있음',
+  }
   const items = (className: string) =>
     menus.map(([to, name, draw]) => {
-      const lit = to === '/calendar' && calendarLit
+      const dot = dots[to]
       return (
         <button
           key={to}
           type="button"
           className={className}
           aria-current={to !== at ? undefined : tab ? 'page' : 'true'}
-          // 점은 개수 없이 이름 뒤 괄호로 읽는다(shell 3-1절, DIFF-358).
-          aria-label={lit ? `${name} (오늘·내일 할 일 있음)` : undefined}
+          aria-label={dot ? `${name} (${dot})` : undefined}
           onClick={() => goRoot(to)}
         >
           <span className="menu-ic">
             <svg {...svg} fill={to === at ? 'currentColor' : 'none'} strokeWidth={1.8}>
               {draw(to === at)}
             </svg>
-            {lit && <i className="menu-badge" aria-hidden="true" />}
+            {dot && <i className="menu-badge" aria-hidden="true" />}
           </span>
           {name}
         </button>
@@ -201,7 +231,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
               </button>
             </div>
           </header>
-        ) : (
+        ) : handle.ownBar && match?.loaderData ? null : (
           <header className="col bar-top sub enter">
             <button type="button" className="icon-btn back" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
               <svg {...svg} strokeWidth={2}>
@@ -212,7 +242,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
           </header>
         )}
         <div className={tab && !wide ? 'col enter with-tabs' : 'col enter'}>
-          {children}
+          <CountsContext value={counts}>{children}</CountsContext>
         </div>
       </Fragment>
       {tab && !wide && (

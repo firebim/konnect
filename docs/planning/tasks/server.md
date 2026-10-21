@@ -739,7 +739,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김(S33 보안 재리뷰): 온보딩을 마친(이름·입학년도가 있는) 졸업생만 내보낸다. 가입 때 `alumni_share`에 동의하고 온보딩 전인 사람은 이메일만 나가 파기를 요청할 길이 없다(제공 기록의 이름·학번은 NOT NULL). 그 사람·그 학과로 처리 전 `destruction_requests` 줄이 있으면 내보내지 않는다(10/21 사용자 정함, S33 DB 재리뷰. 내보내기 질의에 NOT EXISTS). `sent_to` CHECK는 학교 도메인만 막으므로, 학교 도메인의 개인 주소를 막으려면 학과마다 누리집 공식 주소와 견준다(5-2절은 끝부분만 적었다. 명세 질문).
 - S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
-### [ ] S36. 프로필 사진 (6-10, 3-8)
+### [x] S36. 프로필 사진 (6-10, 3-8)
 
 2026-11-06 0시에 켜진다(account 2절 11/5).
 
@@ -751,9 +751,13 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `.env.example`에 `PHOTO_DIR`.
   - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
   - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
-- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
+- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `konnect/account/profile.py`, `konnect/api/main.py`, `tests/test_api_me.py`, `tests/test_api_common.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17
+- 정한 것(10/21 사용자 정함): EXIF는 서버에서 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다. 사진 응답도 다른 `/api` 응답처럼 `no-store`다(미들웨어를 고치지 않는다). 화면이 1024px JPEG로 줄여 올리므로 200명 규모에서는 다시 받아도 된다고 봤다(결정 기록 `2026-10-22-profile-photo-handling.md`).
+- 리뷰에서 고친 것(10/22 사용자 확인): 본문을 읽기 전에 로그인 확인의 거래를 확정해 DB 연결을 돌려준다(느린 업로드로 연결 묶음이 바닥나지 않게). 파일 이름 가운데 값을 짐작할 수 없게 하고 GET은 `v`가 맞을 때만 준다(사람 번호를 차례로 넣어 모든 사진을 받지 못하게). GET은 파일을 통째로 읽고 바로 닫는다(Windows는 열린 파일을 지우지 못한다). `delete_user`는 `PHOTO_DIR`의 `{사람 번호}.*`를 모두 지운다(지우지 못하고 남은 옛 사진). `PHOTO_DIR`이 없는 폴더면 멈춘다. 11/6 전 `photo_url`은 날짜로도 가린다. `Cross-Origin-Resource-Policy: same-origin`을 붙인다. 재리뷰: `PHOTO_DIR` 값이 있으면 앱을 켤 때 폴더를 본다(틀리면 사진이 없는 사람의 탈퇴·해지까지 모두 500이다). 본문 전에 확정하는 줄을 시험으로 지킨다.
+- 알려진 한계(S36 보안 리뷰): 앞 바이트만 보므로 API를 바로 부르는 회원은 너비·높이를 아주 크게 적은 그림(압축 폭탄)이나 그림이 아닌 5MB를 올릴 수 있다. 그런 사진을 보는 사람의 브라우저가 느려지거나 멈출 수 있지만, 올리려면 회원이 API를 바로 불러야 하고 그 계정은 해지할 수 있어 막지 않았다. 막으려면 PNG IHDR·JPEG SOF의 크기를 읽어 400으로 거른다. 본문 읽기에는 시간 상한이 없다. 느린 업로드는 DB 연결을 쥐지 않고 소켓 하나와 메모리 5MB까지만 쥔다(막으려면 오류 코드를 새로 정한다). 사진 GET은 파일을 통째로 메모리에 올린다(화면이 올리는 사진은 100~300KB, 200명 규모).
+- 넘김: S54는 본문 받기·검사에 `routers/me.py`의 `image_body`를 쓰고, `PUT /api/reviews/{id}/proof`도 `api/main.py` `BodyLimit`(S37, 64KB)에서 뺀다. 지금은 `PUT /api/me/photo`만 뺀다. `image_body`는 본문을 받기 전에 그때까지의 거래를 확정하므로, S54는 리뷰 줄 잠금과 `not_mine`·`already_verified` 검사를 본문을 받은 뒤 경로 안에서 한다. 운영 명령 설정 파일(S34)에도 `PHOTO_DIR`이 있어야 해지가 사진을 지운다(5-1절 표). 운영 명령도 시작할 때 `PHOTO_DIR` 값이 있으면 `profile.photo_dir()`로 폴더를 본다(틀리면 해지가 모두 멈춘다). 교수님 서버에는 `PHOTO_DIR` 폴더를 웹 폴더 밖에 미리 만든다(서버가 만들지 않는다).
 
 ## community·notify 바닥
 
@@ -988,7 +992,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 
 notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더 `backend/konnect/notify/`의 `alerts.py`·`push.py`에, API는 `api/routers/notify.py`에 둔다(9절). 휴대폰 알림 보내기는 가짜 함수로 바꿔 보낸 횟수와 내용만 센다(10절).
 
-### [ ] S55. 구독과 휴대폰 알림 보내기 (5-1, 5-2, 6-4, 6-5, 8-2)
+### [x] S55. 구독과 휴대폰 알림 보내기 (5-1, 5-2, 6-4, 6-5, 8-2)
 
 - 완료 기준(시험):
   - `pywebpush`를 `uv add`로 넣기 전에 Python 3.14에서 설치되는지 본다. 안 되면 멈추고 개발자에게 넘긴다(9절).
@@ -1003,6 +1007,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 보안: 외부 입력(서버가 그 주소로 요청을 보낸다), 비밀값(VAPID 개인 키)
 - 먼저 끝나야 할 것: S40, S17
 - 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기, notify 2절, DEC-203).
+- 남은 것(S55 리뷰): ① `timeout=5`가 전체 상한이 아니고 `send`가 부른 쪽 거래 안에서 돈다 → S56에 넘김. ② `push.py`가 `requests`를 직접 불러오지만 `pyproject.toml`에는 없다. pywebpush가 꼭 깔고 `requests_session`이 그 형을 받아서 더하지 않았다(라이브러리는 pywebpush만 더한다, 머리말). ③ 같은 주소의 저장과 로그아웃이 겹칠 때 구독이 지워지는지는 줄을 그 자리에서 고치는 것으로 막았고, 연결 둘로 겹쳐 보는 시험은 없다.
 
 ### [ ] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
 
@@ -1012,6 +1017,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `message_sent`: 받는 사람의 그 대화 줄이 아직 지나지 않았으면 아무것도 하지 않는다. 아니면 `msg:{글 번호}` 줄을 만들고 모든 구독에 휴대폰 알림(S55)을 보낸다.
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
+  - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). 응답 뒤(`BackgroundTasks`)로 뺄지 정한다.
   - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
