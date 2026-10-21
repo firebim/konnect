@@ -159,6 +159,8 @@ function respond(method: string, path: string, body: Obj): unknown {
       return empty ? alertsEmpty : state.me.role === 'alumni' ? alertsAlumni : alerts
     case 'GET /push/key':
       return pushKey
+    case 'PUT /push/subs':
+      return null
     // 내 정보와 가입 중 상태를 바꾸는 요청은 보낸 값을 얹어 기억한다.
     case 'PATCH /me':
       merge(body)

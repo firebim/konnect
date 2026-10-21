@@ -47,7 +47,10 @@ frontend/
 ├─ index.html               ← 화면 틀
 ├─ .env.example             ← 환경 설정 예시 (VITE_USE_MOCKS). 내 PC의 값은 .env.local에 둔다
 ├─ public/
-│  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ sw.js                 ← 휴대폰 알림 서비스 워커(받기와 누르기만, notify 3-8절)
+│  ├─ manifest.webmanifest  ← 홈 화면 앱 이름·아이콘(notify 9절)
+│  └─ icons/                ← 앱 아이콘 180·192·512px(docs/assets/konnect-app-icon.jpg를 줄인 것)
 └─ src/
    ├─ main.tsx              ← 시작점. 브라우저 라우터를 만든다 (basename = 하위 경로)
    ├─ App.tsx               ← 주소별 화면 연결(routes)과 맨 위 주소의 loader

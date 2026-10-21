@@ -946,7 +946,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - ① `AlertsPage`·`loadAlerts()`(`/alerts`, '<' '알림'). 가짜 응답 `alerts.json`·`alerts-alumni.json`·`alerts-empty.json`·`push-key.json`(6-1절). 묶음 '오늘'·'이번 주'·'지난 알림'(줄이 없는 묶음은 제목도 없음), 줄 모양(종류별 그림과 색, 이름표, 제목, 아래 글 두 줄까지 '…', 새 프로그램은 카테고리 색 글자, 상대 시각), 안 읽은 줄은 파란 바탕. 누르면 먼저 흰 바탕으로 바꾸고 `POST /api/alerts/read`를 기다리지 않고 `link`로 간다(실패해도 토스트 없음). 빈 화면(재학생·졸업생 문구), 불러오는 중, "알림을 불러오지 못했어요"와 '다시 시도'.
   - ① 재학생이고 `notify_deadline`이 거짓이면 '마감 알림이 꺼져 있어요 [켜기]' → `PATCH /api/me {"notify_deadline": true}` → 토스트 "마감 알림을 켰어요", 상자가 사라지고 목록을 다시 받는다. 실패하면 상자를 두고 저장 실패 토스트. 허락 묻기는 F64 ②가 앞에 붙인다.
   - ② `loadAlertDot()`과 종 점(3-4절): `loadAlerts()`가 받은 목록의 가장 늦은 온 시각을 기기 저장소에 하나 적고, 그보다 늦게 온 안 읽은 줄이 있으면 점이다. 저장소를 못 쓰면 앱을 연 동안만 기억한다. 종 이름 '알림 (새 알림 있음)'. F60의 묻는 때에 함께 묻는다.
-  - ② `clearAlertSeen()`을 부르는 곳: 로그아웃에 성공했을 때와 탈퇴를 보내기 전(최근 검색어를 지우는 자리, `MyPage.tsx`의 `logout`·`withdraw`, account 3-13·3-14절, F39는 머지됨), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것).
+  - ② `clearAlertSeen()`을 부르는 곳: 로그아웃에 성공했을 때와 탈퇴를 보내기 전(최근 검색어를 지우는 자리, `MyPage.tsx`의 `logout`·`withdraw`, account 3-13·3-14절, F39는 머지됨), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것), 앱을 열었는데 401일 때의 `syncPush(false)`(`push.ts`의 `syncPush`, notify 8-2절. F64 ①이 이 함수보다 먼저 만들어 남겼다).
 - 파일: `src/features/notify/`, `src/mocks/`, `src/App.tsx`, `src/features/shell/`, `src/features/account/`, 시험
 - 먼저 끝나야 할 것: ① F46, ② F60
 - 정한 것(①):
@@ -959,7 +959,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - '켜기'가 휴대폰 알림 허락 묻기(`askPush('deadline')`)를 아직 부르지 않는다. F64 ②가 앞에 붙인다.
   - 대화방 화면(F55 ①)이 생기기 전에는 새 메시지·새 질문·대화 연결 줄을 누르면 빈 '대화방' 자리(`/chat/:id`)로 간다.
 
-### [ ] F64. 휴대폰 알림 켜기와 구독 (notify 3-5, 3-7, 3-8 '누르면', 3-9)
+### [ ] F64. 휴대폰 알림 켜기와 구독 (notify 3-5, 3-7, 3-8 '누르면', 3-9) (① 끝남)
 
 - 완료 기준(시험):
   - ① `frontend/public/sw.js`(알림을 띄우고, 누르면 열린 Konnect 창을 그 주소로 옮겨 앞으로, 없으면 새 창. 화면 파일을 저장해 두지 않는다), `manifest.webmanifest`(이름 'Konnect', `start_url`·`scope` `./`, `display: standalone`), `public/icons/`(앱 아이콘 180·192·512px), `index.html`의 manifest·`apple-touch-icon` 링크.
@@ -973,6 +973,16 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 먼저 끝나야 할 것: F63 ①
 - ①은 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기와 다시 로그인 때 다시 구독, notify 2절). ②도 10/26에 미리 가입한 사람이 쓰므로 함께 켠다(notify 2절).
 - 개발 밖: VAPID 서버 키(server.md S55, 10/23 전), 시험할 iOS 16.4 이상 아이폰이 팀에 있는지(notify 11절, 10/21까지).
+- 정한 것(①, 2026-10-21 AI가 정함):
+  - `syncPush`는 맨 위 `loader`가 아니라 맨 위 화면(`App.tsx`의 `Root`)이 내 정보의 `id`가 바뀔 때 부른다. 앱을 열 때(로그인돼 있으면 `true`, 401이면 `false`), 앱을 연 채 로그인하거나 가입할 때(`true`)다. 다시 받기마다 `loader`가 돌아 `PUT`을 다시 보내지 않게 하려는 것이다. 온보딩을 마칠 때는 같은 계정이라 가입 때 이미 저장해 다시 부르지 않는다. 로그아웃은 확인 창이 구독 주소를 담으므로 그 뒤 `/login`에서는 부르지 않는다.
+  - `clearAlertSeen()`은 아직 없어(F63 ②) `syncPush(false)`는 로그아웃 보내기만 한다. F63 ②의 부르는 곳에 적어 두었다.
+  - 휴대폰 알림을 받을 수 없는 기기(서비스 워커·`PushManager`·`Notification` 가운데 하나라도 없음, 3-5절 1~3번)에서는 `syncPush(true)`가 서비스 워커도 등록하지 않는다.
+  - 구독은 동작 중인 서비스 워커가 있어야 만들 수 있어 `navigator.serviceWorker.ready`로 받는다. 공개 키는 URL용 base64를 바이트로 바꿔 넘긴다.
+  - `sw.js`는 설치되면 바로 바꾸고(`skipWaiting`) 열린 창을 맡는다(`clients.claim`). 맡지 않은 창은 누를 때 그 주소로 옮길 수 없다. `fetch`를 다루지 않아 화면은 그대로다. 머리 그림은 192px 아이콘이다.
+- 남은 것(①):
+  - 같은 `tag`의 알림이 앞의 것을 바꿀 때 안드로이드 Chrome은 소리·진동 없이 바꾼다(`renotify`를 두지 않음). 같은 대화의 두 번째 글부터 조용히 바뀌는데, 명세(DIFF-346)에 정함이 없어 그대로 두었다.
+  - 이미 있는 구독은 공개 키를 견주지 않고 다시 저장한다. 서버 키는 바꾸지 않는다고 정해(DEC-587) 그대로 두었다.
+  - 실제 기기(안드로이드 Chrome, 홈 화면에 추가한 아이폰)는 QA(notify 2절 10/24)에서 본다.
 
 ## 서버 API가 생긴 뒤
 
