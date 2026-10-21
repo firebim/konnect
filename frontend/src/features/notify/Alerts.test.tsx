@@ -237,6 +237,28 @@ test("'켜기'는 PATCH /api/me 뒤 \"마감 알림을 켰어요\"이고, 상자
   expect(document.activeElement).toBe(document.getElementById('screen'))
 })
 
+test("'켜기'를 저장하는 동안 초점을 다른 곳으로 옮겼으면 성공해도 끌어오지 않는다", async () => {
+  const me = { ...student, notify_deadline: false }
+  let finish = () => {}
+  serve({
+    ...STUDENT,
+    'GET /me': () => ({ body: me }),
+    'PATCH /me': (b) =>
+      new Promise<Answer>((resolve) => {
+        finish = () => {
+          Object.assign(me, b)
+          resolve({ body: me })
+        }
+      }),
+  })
+  open()
+  await userEvent.click(await screen.findByRole('button', { name: '켜기' }))
+  row('김하늘 선배').focus()
+  finish()
+  await waitFor(() => expect(screen.queryByText(OFF)).toBeNull())
+  expect(document.activeElement).toBe(row('김하늘 선배'))
+})
+
 test("'켜기'를 저장하는 동안 다시 눌러도 한 번만 보낸다", async () => {
   const me = { ...student, notify_deadline: false }
   let finish = () => {}

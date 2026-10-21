@@ -64,14 +64,14 @@ export function AlertsPage() {
   }
 
   // 마이페이지 마감 알림 스위치를 켠다(3-6절). 휴대폰 알림 허락 묻기(askPush)는 F64 ②가 앞에 붙인다.
-  async function turnOn() {
+  async function turnOn(button: HTMLElement) {
     if (saving.current) return
     saving.current = true
     try {
       await api('PATCH', '/me', { body: { notify_deadline: true } })
       toast('마감 알림을 켰어요')
-      // 누른 버튼이 사라지므로 초점을 화면 자리로 옮긴다.
-      document.getElementById('screen')?.focus()
+      // 누른 버튼이 사라지므로 초점이 아직 거기 있으면 화면 자리로 옮긴다. 그 사이 다른 곳으로 옮겼으면 두고 본다.
+      if (document.activeElement === button) document.getElementById('screen')?.focus()
       await refresh()
     } catch (e) {
       toastApiError(e, SAVE_FAILED)
@@ -85,7 +85,7 @@ export function AlertsPage() {
       {me.role === 'student' && me.notify_deadline === false && (
         <div className="al-off">
           <span id={noteId}>마감 알림이 꺼져 있어요</span>
-          <button type="button" className="text-btn" aria-describedby={noteId} onClick={turnOn}>
+          <button type="button" className="text-btn" aria-describedby={noteId} onClick={(e) => turnOn(e.currentTarget)}>
             켜기
           </button>
         </div>
