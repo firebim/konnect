@@ -147,13 +147,12 @@ export type PersonField = Person | { anon: true } | null
 export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
 export type ReferrerSearch = { items: Referrer[]; left: number }
 
-// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 재학생이면 reviews·helpful·satisfied만,
-// 졸업생이면 answers·fast·referred까지 여섯 칸이다. button.kind는 재학생이 볼 때의 3-8절 버튼이고 졸업생이 보면 none이다.
+// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는 재학생이 볼 때의 3-8절 버튼이고 졸업생이 보면 none이다.
 export type PersonProfile = {
   person: Person
   career_line: string | null
   resp: { days: number | null; accept_rate: number | null } | null
-  stats: Record<string, number>
+  stats: { reviews: number; helpful: number; satisfied: number; answers?: number; fast?: number; referred?: number }
   score: number
   activities: { id: number; title: string; category: string | null; dept: string }[]
   recent_reviews: { id: number; program_title: string; score: number; body: string }[]

@@ -1,7 +1,10 @@
+import { useEffect, useEffectEvent, useState } from 'react'
+import { useLocation } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { toastApiError } from '../../api/errors.ts'
 import type { PersonProfile } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
+import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/person.css'
@@ -23,27 +26,63 @@ const CHEV = (
   </svg>
 )
 
-// 사람 프로필을 받아 창을 연다. 선배 목록은 from에 program_id, 내가 요청한 대화방은 request_id를 주고 랭킹은 주지 않는다.
-// 받지 못하면 창을 열지 않는다. 404(탈퇴함 등)는 "찾을 수 없는 사람이에요"(DIFF-309), 그 밖은 공통 토스트다.
+// 창의 기록에는 누구를 어디서 열었는지만 둔다. 프로필은 열 때마다 창 안에서 받는다.
+type Args = { id: number; program_id: number | null; request_id: number | null }
+
+// 사람 프로필 창을 연다. 선배 목록은 from에 program_id, 내가 요청한 대화방은 request_id를 주고 랭킹은 주지 않는다.
 export function usePersonSheet() {
-  const { show } = useSheet<PersonProfile>('person')
-  return async (userId: number, from?: { program_id?: number; request_id?: number }) => {
-    try {
-      show(await api<PersonProfile>('GET', `/people/${userId}`, { query: from }))
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) toast('찾을 수 없는 사람이에요')
-      else toastApiError(e)
-    }
-  }
+  const { show } = useSheet<Args>('person')
+  return (id: number, from?: { program_id?: number; request_id?: number }) =>
+    show({ id, program_id: from?.program_id ?? null, request_id: from?.request_id ?? null })
 }
 
 // 사람 프로필 창(community 3-8절, 시안 konnect_ui.html:3037-3049). 여는 화면이 하나 그려 두고 usePersonSheet()로 연다.
+// 받는 동안과 받지 못했을 때는 창 안에 불러오는 중·다시 시도를 둔다(3절). 404(탈퇴함 등)면 창을 닫고 토스트다(DIFF-309).
 // 창 제목(h2)은 화면 읽기용이고 보이는 것은 사진 옆 이름이다. '대화 요청'은 대화 요청 창(F53)이 잇는다.
 export function PersonSheet() {
-  const { args: p, close, goTo } = useSheet<PersonProfile>('person')
+  const { args, close, goTo } = useSheet<Args>('person')
+  const at = useLocation().pathname
+  // undefined는 받는 중, null은 실패. 창을 닫으면 버려서 다시 열 때 새로 받는다.
+  const [p, setP] = useState<PersonProfile | null>()
+  const [tries, setTries] = useState(0)
+  const gone = useEffectEvent(() => {
+    toast('찾을 수 없는 사람이에요')
+    close()
+  })
+  const { id, program_id, request_id } = args ?? {}
+  useEffect(() => {
+    if (id === undefined) return
+    let live = true
+    api<PersonProfile>('GET', `/people/${id}`, { query: { program_id, request_id } }).then(
+      (v) => live && setP(v),
+      (e: unknown) => {
+        if (!(e instanceof ApiError)) throw e
+        // 로그인이 풀렸으면 다시 시도 대신 로그인으로 보낸다(base 5-3절).
+        if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
+        else if (live) {
+          if (e.status === 404) gone()
+          else setP(null)
+        }
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [id, program_id, request_id, tries])
   const button = p?.button
+  // 그 대화방에서 열었으면 창만 닫는다. 같은 방으로 기록을 바꿔 쓰면 뒤로 가도 그 방이다.
+  const chat = (room: number) => (at === `/chat/${room}` ? close() : goTo(`/chat/${room}`))
   return (
-    <Sheet name="person" title={p ? `${p.person.name} 프로필` : ''}>
+    <Sheet name="person" title={p ? `${p.person.name} 프로필` : '사람 프로필'} onClose={() => setP(undefined)}>
+      {p === undefined && <Loading />}
+      {p === null && (
+        <LoadError
+          onRetry={() => {
+            setP(undefined)
+            setTries((t) => t + 1)
+          }}
+        />
+      )}
       {p && (
         <>
           <div className="rp-head">
@@ -59,7 +98,7 @@ export function PersonSheet() {
               {p.resp && <small className="sn-resp">{respText(p.resp)}</small>}
             </div>
           </div>
-          <ul className="rp-stats">
+          <ul className={p.person.role === 'alumni' ? 'rp-stats six' : 'rp-stats'}>
             {STATS[p.person.role].map(([key, label]) => (
               <li key={key}>
                 <b>{p.stats[key]}</b> {label}
@@ -75,8 +114,7 @@ export function PersonSheet() {
               {/* 창의 기록을 상세 주소로 바꿔 쓴다. 상세에서 뒤로 오면 창은 닫혀 있다(base DEC-571) */}
               {p.activities.map((a) => (
                 <button type="button" key={a.id} className="rp-act" onClick={() => goTo(`/programs/${a.id}`)}>
-                  <CategoryTag category={a.category} />
-                  <span>{a.title}</span>
+                  <CategoryTag category={a.category} /> <span>{a.title}</span>
                   {CHEV}
                 </button>
               ))}
@@ -105,7 +143,7 @@ export function PersonSheet() {
                 type="button"
                 className={button.kind === 'request' ? 'cta line' : 'cta'}
                 disabled={button.kind !== 'chat' && button.kind !== 'request'}
-                onClick={button.kind === 'chat' ? () => goTo(`/chat/${button.request_id}`) : undefined}
+                onClick={button.kind === 'chat' ? () => chat(button.request_id) : undefined}
               >
                 {BUTTON[button.kind]}
               </button>
