@@ -19,6 +19,7 @@ import type { Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
+import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
 import { fetchMe, joinLoader, loginLoader } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
@@ -32,7 +33,7 @@ import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
 import { entryRedirect } from './features/shell/entry.ts'
-import { Frame, refreshDots } from './features/shell/Frame.tsx'
+import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
 import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -93,6 +94,16 @@ function Root() {
     // 옮기는 사이 로그인이 풀렸으면(401 뒤 /login) 열지 않는다.
     if (me?.onboarded) welcome.show()
   })
+  // 동문 정보 다시 묻기가 켜져 있으면 탭 화면이 처음 보일 때 창을 띄운다(account 8절). 앱을 연 동안 계정마다 한 번만
+  // 띄우고(shell 4-2절), 닫은 뒤 다시 묻지 않는 것은 서버 값이 한다. 답을 저장하면 내 정보를 다시 받는다.
+  const reask = useSheet('reask')
+  const reasked = useRef(new Set<number>())
+  const refresh = useRefreshScreen()
+  useEffect(() => {
+    if (busy || !me?.alumni_share_reask || reasked.current.has(me.id) || !isTabScreen(me.role, appPath(location))) return
+    reasked.current.add(me.id)
+    reask.show()
+  })
   return (
     <>
       <Frame loading={busy && late}>
@@ -102,6 +113,7 @@ function Root() {
         </div>
       </Frame>
       {me && <WelcomeDialog role={me.role} />}
+      {me && <AlumniShareReaskDialog key={me.id} me={me} onClose={refresh} />}
       <ScrollRestoration />
     </>
   )
