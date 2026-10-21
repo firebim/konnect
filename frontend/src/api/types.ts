@@ -143,6 +143,9 @@ export type Person = {
 }
 export type PersonField = Person | { anon: true } | null
 
+// community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
+export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
+export type ReferrerSearch = { items: Referrer[]; left: number }
 
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent)에만 있다.

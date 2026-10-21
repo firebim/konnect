@@ -590,7 +590,7 @@ F8(아래 메뉴)과 F20 ②(달력 주소)가 머지되기 전에 시작해서 
   - 이름·입학년도·졸업년도(필수), 경력(선택. `opt_career`에 동의하지 않았으면 안내와 '동의하기', DIFF-230).
   - '시작하기' → `POST /api/me/onboarding`(졸업 달은 묻지 않음) → 졸업생 첫 탭과 환영 인사('선배님'). 오류 코드는 6-6절 표대로다.
   - '<'와 '처음부터'는 F33과 같다.
-  - 추천인 칸은 community 화면이 생기면 넣는다(F59). 그때까지 `referrer_id`는 `null`이다.
+  - 추천인 칸은 community 화면이 생기면 넣는다(F59). 그때까지 `referrer_id`는 `null`이다. → F59에서 넣었다.
 - 파일: `src/features/account/`, 시험
 - 먼저 끝나야 할 것: F32, F33
 - 정한 것(2026-10-20 AI가 정함):
@@ -881,7 +881,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 - 파일: `src/features/community/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F52
 
-### [ ] F59. 졸업생 온보딩의 추천인 칸 (community 3-19)
+### [x] F59. 졸업생 온보딩의 추천인 칸 (community 3-19)
 
 - 완료 기준(시험):
   - `ReferrerField({onPick})`: 입학년도 네 자리와 이름 20자. 둘 다 차면 '찾기' → `POST /api/referrers/search`. 한 명이면 바로 '✓ {이름} · {학과} {nn}학번 졸업', 여럿이면 목록에서 고르고, 고른 뒤 '다시 찾기'. 없으면 빨간 "가입한 졸업생 중에서 찾을 수 없어요". 429면 "오늘은 더 찾을 수 없어요. 추천인 없이 시작할 수 있어요"와 흐린 '찾기'. 칸을 고치면 고른 추천인을 지운다.
@@ -889,6 +889,17 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 - 파일: `src/features/community/`, `src/features/account/AlumniOnboarding.tsx`, 시험
 - 먼저 끝나야 할 것: F46
 - 10/26 0시 전에 끝나야 한다(community 2-1절).
+- 정한 것(2026-10-21 AI가 정함):
+  - `ReferrerField`가 구역 제목 '추천인 (선택)'까지 그린다. 제목은 온보딩의 '경력'과 같은 `h2`다(시안은 `h3`). 칸은 경력 칸 아래, '시작하기' 위다.
+  - '찾기'는 두 칸이 차기 전에는 `disabled`다. 찾는 동안과 429 뒤에는 누른 버튼의 초점을 지키려고 `aria-disabled`로 흐린다. 429는 그 화면을 떠날 때까지 그대로이고, 칸을 고쳐도 다시 찾지 않는다.
+  - 입학년도 칸은 숫자만 받는다. 이름은 앞뒤 빈칸을 빼고 보내며(4-8절), 빈칸만 있으면 빈 칸이다.
+  - 칸을 고치거나 '다시 찾기'를 누르면 고른 사람과 찾은 결과를 지운다. 그 전에 보낸 찾기의 응답은 늦게 와도 버린다. 찾는 동안 칸을 고치면 바로 다시 찾을 수 있다.
+  - 여럿 가운데 고르면 목록을 닫고 초점을 '다시 찾기'로 옮긴다(누른 줄이 사라지므로). 목록 모양은 학과 목록(`.combo-list`)과 같다.
+  - 결과 글('✓ …', 찾을 수 없음, 429 안내)은 늘 그려 둔 알림 칸(`role="status"`)에 쓴다. 학과가 없는 사람은 사람 표시(`personText`)대로 '{nn}학번 졸업'이다.
+  - 서버에 닿지 못함·500대·401은 공통 처리(`toastApiError`)다. 6-22절 표에 없다. 응답의 `left`(남은 횟수)는 명세에 보이라는 말이 없어 쓰지 않는다.
+- 남은 것:
+  - account(`AlumniOnboarding.tsx`)가 community 부품을 불러 쓴다. 명세(community 8-2절, account 3-6절)가 정한 대로지만, 모듈 지도의 방향(community가 account를 쓴다)과 반대인 화면 import다. `MyPage.tsx`의 programs `clearRecentSearches`와 같은 종류라 명세 쪽에서 정한다.
+  - 가짜 응답의 찾기는 늘 한 명(`referrers.json`)이라 개발 서버에서는 여럿·없음·429를 볼 수 없다. 이 셋은 시험(`ReferrerField.test.tsx`)으로만 봤다.
 
 ## notify·shell 줄
 
