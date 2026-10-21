@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import experienceEmpty from '../../mocks/experience-empty.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import programAlumni from '../../mocks/program-alumni.json'
@@ -28,7 +29,8 @@ function serve(answers: Record<string, Answer>) {
     vi.fn(async (input: string) => {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
       calls.push(path)
-      const a = answers[path] ?? { status: 404, body: {} }
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다.
+      const a = answers[path] ?? (/^\/programs\/\d+\/experience$/.test(path) ? { body: experienceEmpty } : { status: 404, body: {} })
       return new Response(JSON.stringify(a.body), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },
@@ -126,7 +128,7 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe('/programs/41230'))
   expect(router.state.historyAction).toBe('REPLACE')
   expect(screen.getByRole('heading', { level: 1, name: program.title })).toBeTruthy()
-  expect(calls.filter((p) => p.startsWith('/programs'))).toEqual(['/programs/41231'])
+  expect(calls.filter((p) => p.startsWith('/programs'))).toEqual(['/programs/41231', '/programs/41231/experience'])
   await act(() => router.navigate(-1))
   expect(await screen.findByRole('heading', { name: '랭킹' })).toBeTruthy()
 })

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, type DataRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import experienceEmpty from '../../mocks/experience-empty.json'
 import alumni from '../../mocks/profile-alumni.json'
 import notices from '../../mocks/notices.json'
 import plans from '../../mocks/plans.json'
@@ -25,6 +26,8 @@ function serve(me: unknown, programs: () => Promise<unknown> = async () => notic
       if (path === '/me') return json(me)
       if (path === '/programs') return json(await programs())
       if (path === '/programs/1') return json({ ...program, id: 1 })
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 리뷰가 없는 값이다.
+      if (path === '/programs/1/experience') return json(experienceEmpty)
       if (path === '/me/plans') return json(plans)
       return json({}, 404)
     }),

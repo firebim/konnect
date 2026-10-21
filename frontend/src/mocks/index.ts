@@ -1,8 +1,11 @@
-// 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community 명세 6-1절의 예시다.
+// 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community·notify 명세 6-1절의 예시다.
 // 주소 뒤 ?mock=으로 고른 상황과 바꾼 값은 sessionStorage에 두어 그 탭이 열려 있는 동안 기억한다.
 // 요청의 query(?role=, ?after=)는 받지 않아 늘 같은 파일이다.
 import { ApiError } from '../api/client.ts'
 import activities from './activities.json'
+import alertsAlumni from './alerts-alumni.json'
+import alertsEmpty from './alerts-empty.json'
+import alerts from './alerts.json'
 import chatRoomAnonEnded from './chat-room-anon-ended.json'
 import chatRoomWithdrawn from './chat-room-withdrawn.json'
 import chatRoom from './chat-room.json'
@@ -22,6 +25,7 @@ import profileAlumni from './profile-alumni.json'
 import profile from './profile.json'
 import programAlumni from './program-alumni.json'
 import program from './program.json'
+import pushKey from './push-key.json'
 import rankEmpty from './rank-empty.json'
 import rankHistoryEmpty from './rank-history-empty.json'
 import rankHistory from './rank-history.json'
@@ -46,7 +50,7 @@ const KEY = 'konnect-mock'
 // 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
 // noprefs(관심 분야·참여 목적 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
 // photo(2026-11-06 뒤: 사진 바꾸기 켜짐),
-// empty(리뷰 없음, 빈 랭킹·기록), hidden(연 리뷰가 내 숨긴 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함)
+// empty(리뷰 없음, 빈 랭킹·기록·알림함), hidden(연 리뷰가 내 숨긴 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
@@ -150,6 +154,11 @@ function respond(method: string, path: string, body: Obj): unknown {
       return summary
     case 'POST /referrers/search':
       return referrers
+    // notify 6-1절. 알림함의 신분은 내 정보를 따른다.
+    case 'GET /alerts':
+      return empty ? alertsEmpty : state.me.role === 'alumni' ? alertsAlumni : alerts
+    case 'GET /push/key':
+      return pushKey
     // 내 정보와 가입 중 상태를 바꾸는 요청은 보낸 값을 얹어 기억한다.
     case 'PATCH /me':
       merge(body)
@@ -193,6 +202,8 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { saved: false, notify: null, saved_count: 14 }
     case 'PUT /programs/{id}/tasks/{id}':
       return { done: body.done }
+    case 'POST /alerts/read':
+      return null
     // 그림 주소(GET /api/users/{id}/photo)는 가짜 응답이 없어 화면에는 기본 사람 아이콘이 보인다.
     case 'PUT /me/photo':
       state.me.photo_url = '/api/users/1024/photo?v=1730851200'
