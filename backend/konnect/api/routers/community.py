@@ -51,8 +51,9 @@ def activities(user_id: LoggedIn, conn: Conn) -> Activities:
 def put_activities(body: Picks, user_id: LoggedIn, conn: Conn) -> Activities:
     """직접 고른 것 전부를 바꾼다(6-10절). 보이지 않는 프로그램이 하나라도 있으면 바꾸지 않고 404다.
     pick 목록의 거르기는 보여 주기일 뿐이라 받은 식별자를 다시 거른다(S29 보안 리뷰)."""
-    # 탈퇴가 고른 것을 지운 뒤 새 줄이 들어가 users 삭제가 막히지 않게 users 줄을 FOR SHARE로 읽는다(programs 담기와 같다)
-    if conn.scalar(select(users.c.id).where(users.c.id == user_id).with_for_update(read=True)) is None:
+    # users 줄을 배타 잠금으로 읽는다. 탈퇴(forget_user)가 고른 것을 지운 뒤 새 줄이 들어가 users 삭제가 막히지 않게 하고,
+    # 같은 사람의 PUT 둘이 겹쳐 두 목록이 합쳐지거나 서로 지운 줄을 기다려 교착되지 않게 차례로 한다(리뷰)
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id).with_for_update()) is None:
         raise api_error(401, "not_logged_in")
     if len(visible_ids(conn, user_id, body.program_ids)) != len(body.program_ids):
         raise api_error(404, "program_not_found")

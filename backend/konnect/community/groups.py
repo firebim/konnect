@@ -72,7 +72,7 @@ def activities(conn, user_id):
     key = keys(conn, picked + auto)
     picked, auto = {key[i] for i in picked}, {key[i] for i in auto}
     items = [{"program": p, "picked": k in picked, "auto": k in auto} for k, p in names(conn, user_id, picked | auto).items()]
-    return sorted(items, key=lambda a: _newest(a["program"]), reverse=True)
+    return sorted(items, key=lambda item: _newest(item["program"]), reverse=True)
 
 
 def people(conn, program_id, viewer):
@@ -81,13 +81,15 @@ def people(conn, program_id, viewer):
     key = keys(conn, [program_id]).get(program_id)
     if key is None:
         return set()
-    ids, a = select(notices.c.id).where(notices.c.rep_id.in_(reps(conn, [key])[key])), _auto()
+    ids = select(notices.c.id).where(notices.c.rep_id.in_(reps(conn, [key])[key]))
+    a = _auto()
     picked = select(activity_picks.c.user_id).where(activity_picks.c.program_id.in_(ids))
     return set(conn.scalars(union(picked, select(a.c.user_id).where(a.c.program_id.in_(ids))))) - {None, viewer}
 
 
 def set_picks(conn, user_id, ids):
-    """직접 고른 것을 `ids`로 바꾼다(6-10절). 남는 것의 고른 때(`added_at`)는 둔다. 보이는지는 부르는 쪽이 거른다."""
+    """직접 고른 것을 `ids`로 바꾼다(6-10절). 같은 식별자로 남는 줄만 고른 때(`added_at`)를 둔다.
+    옛 식별자로 남긴 줄은 화면이 묶음의 이름 대표로 보내면 지우고 새로 넣는다(`added_at`은 읽는 곳이 없다). 보이는지는 부르는 쪽이 거른다."""
     c = activity_picks.c
     conn.execute(activity_picks.delete().where(c.user_id == user_id, c.program_id.not_in(ids)))
     if ids:
