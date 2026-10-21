@@ -6,6 +6,6 @@
     {"key": "due:41230:3", "kind": "due", "label": "마감 알림", "title": "2026학년도 2학기 교내 근로장학생 추가 모집 마감이 3일 남았어요", "sub": "다음 준비: 재학증명서 발급 · 내일까지", "category": null, "at": "2026-10-27T00:00:00+09:00", "read": false, "link": "/programs/41230"},
     {"key": "task:41230:1", "kind": "task", "label": "준비할 일", "title": "재학증명서 발급 · 내일까지", "sub": "2026학년도 2학기 교내 근로장학생 추가 모집", "category": null, "at": "2026-10-27T00:00:00+09:00", "read": false, "link": "/programs/41230"},
     {"key": "msg:244", "kind": "msg", "label": "새 메시지", "title": "박나래 선배", "sub": "면접은 15분 정도였고 지원 동기를 가장 많이 물어봤어요.", "category": null, "at": "2026-10-22T20:11:00+09:00", "read": true, "link": "/chat/5"},
-    {"key": "msg:198", "kind": "msg", "label": "새 메시지", "title": "정다은 선배", "sub": "서류 전형 결과는 보통 일주일 안에 문자로 알려 줘요.", "category": null, "at": "2026-10-15T18:30:00+09:00", "read": true, "link": "/chat/3"}
+    {"key": "msg:198", "kind": "msg", "label": "새 메시지", "title": "정다은 선배", "sub": "서류 전형 결과는 보통 일주일 안에 문자로 알려 줘요.", "category": null, "at": "2026-10-08T18:30:00+09:00", "read": true, "link": "/chat/3"}
   ]
 }

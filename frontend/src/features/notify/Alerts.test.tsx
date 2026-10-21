@@ -7,6 +7,7 @@ import type { AlertItem } from '../../api/types.ts'
 import alertsAlumni from '../../mocks/alerts-alumni.json'
 import alertsEmpty from '../../mocks/alerts-empty.json'
 import alerts from '../../mocks/alerts.json'
+import notices from '../../mocks/notices.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
@@ -18,7 +19,9 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-10-27T15:00:00+09:00'))
   resetHomeView()
 })
-afterEach(() => {
+afterEach(async () => {
+  // 토스트는 모듈 전역이라 남으면 다음 시험의 화면에 다시 보인다. 시험이 띄운 토스트(1.8초)가 닫히기를 기다린다.
+  await waitFor(() => expect(toastText()).toBeUndefined(), { timeout: 3000 })
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -66,8 +69,6 @@ const item = (key: string, at: string): AlertItem => ({
 const row = (title: string) => screen.getByText(title).closest('button')!
 const isNew = (title: string) => row(title).classList.contains('new')
 const toastText = () => document.querySelector('.toast')?.textContent
-// 토스트는 앞 시험에서 띄운 것이 1.8초 남아 있어 화면을 그리면 다시 보일 수 있다. 토스트가 없다고 볼 시험은 그리고 나서 비워질 때까지 기다린다.
-const quiet = () => waitFor(() => expect(toastText()).toBeUndefined(), { timeout: 3000 })
 const OFF = '마감 알림이 꺼져 있어요'
 
 test('묶음은 오늘·이번 주(오늘을 뺀 지난 6일)·지난 알림 순이고 줄은 받은 순서 그대로다', async () => {
@@ -100,9 +101,9 @@ test('줄은 이름표·제목·아래 글·온 시각을 보이고 종류 이�
   expect(within(msg).getByText('55분 전')).toBeTruthy()
   expect(msg.querySelector('.al-ic')?.className).toBe('al-ic msg')
   expect(row('2026학년도 2학기 교내 근로장학생 추가 모집 마감이 3일 남았어요').querySelector('.al-ic')?.className).toBe('al-ic due')
-  // 오래된 줄의 시각: 5일 전, 12일 전(날짜)
+  // 오래된 줄의 시각: 5일 전, 19일 전(날짜)
   expect(within(row('박나래 선배')).getByText('5일 전')).toBeTruthy()
-  expect(within(row('정다은 선배')).getByText('10월 15일(목)')).toBeTruthy()
+  expect(within(row('정다은 선배')).getByText('10월 8일(목)')).toBeTruthy()
 })
 
 test('새 프로그램의 아래 글은 카테고리 이름이 그 색 글자로 앞에 붙고, 다른 종류는 붙지 않는다', async () => {
@@ -122,12 +123,14 @@ test('카테고리 표에 없는 키면 이름도 구분점도 붙이지 않는�
   expect(await screen.findByText('교수학습지원센터 · 11월 6일(금)까지')).toBeTruthy()
 })
 
-test('안 읽은 줄만 파란 바탕(new)이다', async () => {
+test('안 읽은 줄만 파란 바탕(new)이고, 화면 읽기 프로그램에는 "읽지 않음"으로 읽힌다', async () => {
   serve(STUDENT)
   open()
   await screen.findByText('김하늘 선배')
   expect(isNew('김하늘 선배')).toBe(true)
   expect(isNew('김하늘 선배가 대화 요청을 수락했어요')).toBe(false)
+  expect(within(row('김하늘 선배')).getByText('읽지 않음')).toBeTruthy()
+  expect(within(row('김하늘 선배가 대화 요청을 수락했어요')).queryByText('읽지 않음')).toBeNull()
 })
 
 test('누르면 먼저 흰 바탕으로 바꾸고 POST /api/alerts/read를 보내며, 그 응답을 기다리지 않고 link로 간다', async () => {
@@ -143,6 +146,7 @@ test('누르면 먼저 흰 바탕으로 바꾸고 POST /api/alerts/read를 보�
   const router = open()
   await userEvent.click(await screen.findByText('겨울 계절학기 학습 튜터 모집'))
   expect(isNew('겨울 계절학기 학습 튜터 모집')).toBe(false)
+  expect(within(row('겨울 계절학기 학습 튜터 모집')).queryByText('읽지 않음')).toBeNull()
   expect(calls).toContain('POST /alerts/read {"key":"rec:41601"}')
   // 가는 곳의 데이터를 받는 중이라 아직 알림함이다.
   expect(router.state.location.pathname).toBe('/alerts')
@@ -161,7 +165,6 @@ test('읽음을 적지 못해도 토스트 없이 간다', async () => {
     },
   })
   const router = open()
-  await quiet()
   await userEvent.click(await screen.findByText('겨울 계절학기 학습 튜터 모집'))
   await waitFor(() => expect(posted).toBe(true))
   // 실패 응답을 다 받아 처리할 때까지 잠시 기다린 뒤에도 토스트가 없어야 한다.
@@ -230,6 +233,31 @@ test("'켜기'는 PATCH /api/me 뒤 \"마감 알림을 켰어요\"이고, 상자
   expect(calls).toContain('PATCH /me {"notify_deadline":true}')
   expect(toastText()).toBe('마감 알림을 켰어요')
   expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(2)
+  // 누른 버튼이 사라져도 초점이 body로 떨어지지 않고 화면 자리에 있다.
+  expect(document.activeElement).toBe(document.getElementById('screen'))
+})
+
+test("'켜기'를 저장하는 동안 다시 눌러도 한 번만 보낸다", async () => {
+  const me = { ...student, notify_deadline: false }
+  let finish = () => {}
+  const calls = serve({
+    ...STUDENT,
+    'GET /me': () => ({ body: me }),
+    'PATCH /me': (b) =>
+      new Promise<Answer>((resolve) => {
+        finish = () => {
+          Object.assign(me, b)
+          resolve({ body: me })
+        }
+      }),
+  })
+  open()
+  const on = await screen.findByRole('button', { name: '켜기' })
+  await userEvent.click(on)
+  await userEvent.click(on)
+  finish()
+  await waitFor(() => expect(screen.queryByText(OFF)).toBeNull())
+  expect(calls.filter((c) => c.startsWith('PATCH /me'))).toHaveLength(1)
 })
 
 test("'켜기'를 저장하지 못하면 상자를 두고 저장 실패 토스트를 띄운다", async () => {
@@ -245,11 +273,30 @@ test("'켜기'를 저장하지 못하면 상자를 두고 저장 실패 토스�
   expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(1)
 })
 
+test('다른 화면에서 알림함으로 옮길 때 0.3초가 넘게 걸리면 화면 자리가 "불러오는 중이에요"다', async () => {
+  let arrive = () => {}
+  serve({
+    ...STUDENT,
+    'GET /programs': { body: notices },
+    'GET /alerts': () =>
+      new Promise<Answer>((resolve) => {
+        arrive = () => resolve({ body: alerts })
+      }),
+  })
+  const router = open('/')
+  await screen.findByText(notices.items[0].title)
+  act(() => {
+    void router.navigate('/alerts')
+  })
+  expect(await screen.findByText('불러오는 중이에요')).toBeTruthy()
+  arrive()
+  expect(await screen.findByText('김하늘 선배')).toBeTruthy()
+})
+
 test('처음 받기가 실패하면 "알림을 불러오지 못했어요"와 다시 시도이고, 토스트는 없다', async () => {
   let ok = false
   serve({ ...STUDENT, 'GET /alerts': () => (ok ? { body: alerts } : { status: 500, body: {} }) })
   open()
-  await quiet()
   expect(await screen.findByText('알림을 불러오지 못했어요')).toBeTruthy()
   expect(toastText()).toBeUndefined()
   ok = true

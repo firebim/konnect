@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useLoaderData, useNavigate, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
@@ -49,7 +49,10 @@ export function AlertsPage() {
   const refresh = useRefreshScreen()
   // 눌러서 읽음으로 바꾼 줄. 서버에 적기 전에 먼저 흰 바탕으로 바꾼다.
   const [opened, setOpened] = useState<string[]>([])
+  const unread = (a: AlertItem) => !a.read && !opened.includes(a.key)
   const noteId = useId()
+  // 저장하는 동안 다시 누른 것은 무시한다(마이페이지 스위치와 같다).
+  const saving = useRef(false)
 
   // 읽음 적기는 기다리지 않고, 못 적어도 토스트 없이 간다(3-3절). ApiError가 아닌 것은 코드 실수라 감추지 않는다.
   function open(a: AlertItem) {
@@ -62,12 +65,18 @@ export function AlertsPage() {
 
   // 마이페이지 마감 알림 스위치를 켠다(3-6절). 휴대폰 알림 허락 묻기(askPush)는 F64 ②가 앞에 붙인다.
   async function turnOn() {
+    if (saving.current) return
+    saving.current = true
     try {
       await api('PATCH', '/me', { body: { notify_deadline: true } })
       toast('마감 알림을 켰어요')
+      // 누른 버튼이 사라지므로 초점을 화면 자리로 옮긴다.
+      document.getElementById('screen')?.focus()
       await refresh()
     } catch (e) {
       toastApiError(e, SAVE_FAILED)
+    } finally {
+      saving.current = false
     }
   }
 
@@ -95,7 +104,9 @@ export function AlertsPage() {
                 <h2 className="al-group">{name}</h2>
                 <div className="al-list">
                   {list.map((a) => (
-                    <button key={a.key} type="button" className={`al-row${a.read || opened.includes(a.key) ? '' : ' new'}`} onClick={() => open(a)}>
+                    <button key={a.key} type="button" className={`al-row${unread(a) ? ' new' : ''}`} onClick={() => open(a)}>
+                      {/* 파란 바탕만으로는 화면 읽기 프로그램이 알 수 없어 안 읽은 줄 앞에 읽히는 글을 둔다 */}
+                      {unread(a) && <span className="al-unread">읽지 않음</span>}
                       <span className={`al-ic ${a.kind}`} aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                           {ICONS[a.kind]}
