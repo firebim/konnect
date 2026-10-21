@@ -303,6 +303,8 @@ def test_unpinned_old_posts_keep_their_rows_with_pinned_off(data, conn):
 
     for no in ("3001", "3002"):
         pin(no, False)
+    (data / f"state/ai-names/{KEY}").mkdir(parents=True)  # 빠진 글의 AI 이름은 쓰지 않으므로 읽지 않는다
+    (data / f"state/ai-names/{KEY}/3002.txt").write_bytes("김가명\n".encode("cp949"))
     assert step("process") == 0
     # 옛 가린 글은 없애고 표시만 남긴다. 가공한 적 없는 글은 쓰지 않는다.
     assert saved(data, "3001") == {"key": KEY, "folder": "3001", "no": "3001", "excluded": "시작일 전"}

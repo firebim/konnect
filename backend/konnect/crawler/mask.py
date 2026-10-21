@@ -219,7 +219,8 @@ def write_processed(data_dir, posts, test_data=False):
     data_dir = Path(data_dir)
     check_data_dir(data_dir)
     names, added = _names(data_dir, test_data)
-    own = [ai_names(data_dir, p) for p in posts]  # 쓰기 전에 다 읽는다(못 읽으면 아무것도 쓰지 않는다)
+    # 쓰기 전에 다 읽는다(못 읽으면 아무것도 쓰지 않는다). 뺀 글 표시는 이름을 쓰지 않으므로 읽지 않는다.
+    own = [set() if "excluded" in p else ai_names(data_dir, p) for p in posts]
     many = 0
     for post, ai in zip(posts, own):
         masked, too_many = _mask_post(post, names | ai, ai)
