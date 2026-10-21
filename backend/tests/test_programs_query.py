@@ -1,6 +1,6 @@
 """programs DB 함수(server.md S22·S23, programs 명세 4-1·4-2·4-9·5절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from itertools import count
 
 import pytest
@@ -15,7 +15,7 @@ from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_facts, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 from konnect.extract.facts import CATEGORIES
-from konnect.programs.query import CATEGORY_KEYS, _maybe_open, forget_student_plans, forget_user, read
+from konnect.programs.query import CATEGORY_KEYS, _maybe_open, brief, forget_student_plans, forget_user, read, saved_plans, visible_ids
 
 ALL = {"saved_programs": 1, "program_views": 1, "task_checks": 1}
 
@@ -161,3 +161,57 @@ def test_read_dates_and_no_facts(conn, make, fake_clock):
     p = got[bare]  # 마감 모름으로 목록에 있다(5절)
     assert (p["apply_start"], p["apply_end"], p["summary"], p["info"], p["facts"]) == (None,) * 5
     assert (p["closed"], p["views"], p["saved_count"]) == (False, 0, 0)
+
+
+def test_visible_ids(conn, make):
+    sch, kor, hidden, none = make(category="장학"), make(category="한국어·문화"), make(category="화면에서 뺌"), make(category=None)
+    old, child, kor_child = make(apply_end="2026-01-05"), make(), make(category="장학")
+    conn.execute(notices.update().where(notices.c.id == child).values(rep_id=sch))
+    conn.execute(notices.update().where(notices.c.id == kor_child).values(rep_id=kor))  # 자기 카테고리가 아니라 대표로 거른다
+    intl = add_user(conn, is_intl=True)
+    local = add_user(conn, email="s38querytest02@gmail.com")
+    alum = add_user(conn, email="s38querytest03@gmail.com", role="alumni", is_intl=True)  # 졸업생은 신분을 받지 않는다(4-2절)
+    ids = [child, kor, kor_child, hidden, none, old, sch, 0]  # 0은 없는 공지
+    # 지금 대표가 보이면 옛 식별자도 남고(4-1절), 마감이 지난 것도 남는다. 순서는 받은 그대로다
+    assert visible_ids(conn, intl, ids) == [child, kor, kor_child, none, old, sch]
+    assert visible_ids(conn, local, ids) == visible_ids(conn, alum, ids) == [child, none, old, sch]
+
+
+def test_brief(conn, make, fake_clock):  # 지금 2026-10-26 09:00(한국 시간)
+    rep = make(category="장학", posted_at=date(2026, 10, 1), apply_end="2026-10-26T08:00")
+    kor, hidden, child = make(facts=None, category="한국어·문화"), make(category="화면에서 뺌"), make()
+    conn.execute(notices.update().where(notices.c.id == child).values(rep_id=rep))
+    conn.execute(saved_programs.insert().values(user_id=add_user(conn), program_id=child, notify=True, saved_at=AT))
+    got = sorted(brief(conn, [child, kor, hidden]), key=lambda p: p["id"])
+    # 옛 식별자는 지금 대표로 나오고 화면에서 뺀 공지는 프로그램이 아니다(4-1절). 사람마다 보이는지는 visible_ids가 거른다
+    base = {"title": "제목", "dept": "부서"}
+    assert got == [
+        base | {"id": rep, "category": "sch", "posted_at": date(2026, 10, 1), "apply_end": "2026-10-26T08:00", "closed": True, "saved_count": 1},
+        base | {"id": kor, "category": "kor", "posted_at": None, "apply_end": None, "closed": False, "saved_count": 0},
+    ]
+
+
+def test_saved_plans(conn, make, fake_clock):  # 지금 2026-10-26 09:00(한국 시간)
+    # notify가 부르는 담은 것(8절): 마감이 지난 것도 있고, 담은 뒤 보이지 않게 된 것(내국인의 한국어·문화, 화면에서 뺀 공지)은 없다
+    local, intl = add_user(conn), add_user(conn, email="s38querytest04@gmail.com", is_intl=True)
+    tasks = [{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, {"ord": 2, "date": "2026-10-30", "text": "포털에서 신청서 제출"}]
+    timed, closed = make(facts=FACTS | {"tasks": tasks}, apply_end="2026-10-30T18:00"), make(apply_end="2026-10-15")
+    old, rep, kor = make(), make(), make(category="한국어·문화")
+    saves = [(timed, True, AT), (closed, False, AT), (old, False, AT - timedelta(days=1)), (rep, True, AT), (kor, True, AT)]
+    for pid, notify, at in saves + [(make(category="화면에서 뺌"), True, AT)]:
+        conn.execute(saved_programs.insert().values(user_id=local, program_id=pid, notify=notify, saved_at=at))
+    conn.execute(saved_programs.insert().values(user_id=intl, program_id=kor, notify=True, saved_at=AT))
+    for no, text in [(1, "재학증명서 발급"), (2, "다시 추출하기 전 글자")]:
+        conn.execute(task_checks.insert().values(user_id=local, program_id=timed, task_no=no, task_text=text, done_at=AT))
+    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))  # 담은 뒤 대표가 바뀌어 rep에 두 줄
+    base = {"title": "제목", "apply_end": None, "closed": False, "notify": True, "saved_at": AT, "tasks": []}
+    assert sorted(saved_plans(conn, local), key=lambda p: p["id"]) == [
+        base | {"id": timed, "apply_end": "2026-10-30T18:00", "tasks": [  # 끝낸 표시의 글자가 지금 글자와 다르면 끝내지 않은 것이다
+            {"no": 1, "date": "2026-10-28", "text": "재학증명서 발급", "done": True},
+            {"no": 2, "date": "2026-10-30", "text": "포털에서 신청서 제출", "done": False},
+        ]},
+        base | {"id": closed, "apply_end": "2026-10-15", "closed": True, "notify": False},
+        # 지금 대표 하나로 나온다. 하나라도 알림을 켰으면 켠 것이고(my_saved), 담은 시각은 먼저 담은 때다
+        base | {"id": rep, "saved_at": AT - timedelta(days=1)},
+    ]
+    assert [p["id"] for p in saved_plans(conn, intl)] == [kor]

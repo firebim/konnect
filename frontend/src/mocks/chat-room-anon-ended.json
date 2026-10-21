@@ -1,0 +1,15 @@
+{
+  "id": 9005,
+  "asker": false,
+  "status": "accepted",
+  "anon": true,
+  "peer": {"anon": true},
+  "program": null,
+  "ended": "left",
+  "thanked": false,
+  "can_thank": false,
+  "messages": [
+    {"id": 70201, "mine": false, "text": "졸업 전에 해 두면 좋은 일이 있을까요?", "at": "2026-10-24T19:30:00+09:00", "hidden": false},
+    {"id": 70202, "mine": true, "text": "관심 있는 직무로 짧은 인턴을 한 번 해 보길 권해요.", "at": "2026-10-24T20:05:00+09:00", "hidden": false}
+  ]
+}

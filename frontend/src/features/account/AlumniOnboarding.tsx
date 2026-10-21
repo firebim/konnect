@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Career, Me } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
+import { ReferrerField } from '../community/ReferrerField.tsx'
 import { NameField } from './fields/Academic.tsx'
 import { AlumAdmField, AlumGradField, CareerField, careerOk, cleanCareer } from './fields/Alumni.tsx'
 import { saveConsent, type ConsentKind } from './me.ts'
@@ -9,8 +10,10 @@ import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
 import { check } from './validate.ts'
 
+const OPT = ['opt_career', 'alumni_share'] as const
+
 // 졸업생 온보딩(account 3-6절, 6-6절, 시안 konnect_ui.html:2579-2588). 칸은 빈 채로 열고, 졸업 달은 묻지 않는다(서버가
-// 2월로 둔다). 추천인 칸은 community 화면이 생기면 넣고, 그때까지 referrer_id는 null이다(front.md F34).
+// 2월로 둔다). 맨 아래 추천인 칸은 community의 ReferrerField이고, 고른 사람 번호를 referrer_id로 보낸다(고르지 않으면 null).
 // home은 첫 탭 주소이고, 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
 export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: string; onOnboarded: () => void }) {
   const terms = useSheet<TermsArgs>('terms')
@@ -18,6 +21,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
   const [adm, setAdm] = useState<number | null>(null)
   const [grad, setGrad] = useState<number | null>(null)
   const [career, setCareer] = useState<Career | null>(null)
+  const [referrer, setReferrer] = useState<number | null>(null)
   const [consents, setConsents] = useState(me.consents)
 
   // 동의하면 동의 창이 초점을 돌려줄 '동의하기'가 사라지므로, 창이 닫힌 뒤 경력 제목으로 옮긴다.
@@ -44,7 +48,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
       lede="후배에게 '경영정보학부 22학번'처럼 보여요"
       ready={!check.name(name) && adm !== null && grad !== null && careerOk(career)}
       // 경력은 opt_career에 동의했을 때만 칸이 있어, 동의하지 않았으면 빈 값(null)이다(6-6절).
-      body={{ name: name.trim(), adm_year: adm, grad_year: grad, career: cleanCareer(career), referrer_id: null }}
+      body={{ name: name.trim(), adm_year: adm, grad_year: grad, career: cleanCareer(career), referrer_id: referrer }}
       home={home}
       onOnboarded={onOnboarded}
     >
@@ -77,7 +81,8 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
               </button>
             </div>
           )}
-          <TermsSheet name="terms" onAgree={agree} />
+          <ReferrerField onPick={setReferrer} />
+          <TermsSheet name="terms" onAgree={agree} agreeable={OPT.filter((k) => !consents[k])} />
         </>
       )}
     </Onboarding>

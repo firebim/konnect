@@ -2,25 +2,37 @@
 로그인은 진짜 세션 쿠키로 한다. 늘린 쿠키와 지우는 쿠키가 한 응답에 같이 실리는지 보려는 것이다(S9 리뷰).
 """
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 
 import pytest
 from fastapi import Response
 from sqlalchemy import event, func, select
-from test_api_me import NEW_STUDENT
+from test_api_me import ALUMNI, NEW_STUDENT
 from test_api_signup import EMAIL, REQUIRED, chose, fake_keys, send, started  # noqa: F401  fake_keys는 시험 도구다
 from test_programs_query import ALL, record, rows
 from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
-from konnect.account import delete
-from konnect.account.delete import delete_user
+from konnect.account import delete, mail
+from konnect.account.delete import PURGE, TERMINATE, TerminateRefused, delete_user
+from konnect.account.email import email_hash
 from konnect.account.session import SESSION, current_user, login
 from konnect.api.main import app
 from konnect.account.signup import SIGNUP
 from konnect.core.clock import KST
-from konnect.core.tables.account import consents, sessions, users
+from konnect.core.tables.account import (
+    account_warnings,
+    alumni_provision_batches,
+    alumni_provisions,
+    consents,
+    destruction_requests,
+    objection_holds,
+    sessions,
+    termination_notices,
+    termination_records,
+    users,
+)
 
 NOV6 = datetime(2026, 11, 6, tzinfo=KST)
 
@@ -80,7 +92,7 @@ def test_delete_user(conn, forgot):
     delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
     assert left(conn, uid) == GONE
     assert left(conn, other) == {"users": 1, "consents": 1, "sessions": 1}
-    # users 줄을 지우기 전에 불렀다. hold_id는 이의 검토 보관 줄(S31)이 생기기 전까지 None이다.
+    # users 줄을 지우기 전에 불렀다. hold_id는 이의 검토 보관 줄이 없으면 None이다.
     assert forgot == [(uid, False, None, True)]
 
 
@@ -207,3 +219,242 @@ def test_onboarding_after_restart_is_401(conn, client, fake_clock, monkeypatch):
     r = client.post("/api/me/onboarding", json=NEW_STUDENT)
     assert (r.status_code, r.json()["detail"]) == (401, {"code": "not_logged_in"})
     assert count(conn, users, uid) == 0
+
+
+# 해지 판정(4-8절 1단계, 4-9절, S31). 한국 시각 8시는 UTC로 전날이라, 날짜를 한국 시간으로 세는지 함께 본다.
+NOTIFIED = datetime(2026, 10, 26, 8, 0, tzinfo=KST)
+
+
+def noticed(conn, notified_at=NOTIFIED, objection_at=None):
+    """경고 한 줄과 해지 알림이 있는 계정. 두 줄이 지워지지 않으면 users 줄도 외래 키에 막힌다."""
+    uid = with_rows(conn, email=EMAIL)
+    conn.execute(account_warnings.insert().values(user_id=uid, reason="욕설", warned_at=notified_at))
+    conn.execute(
+        termination_notices.insert().values(user_id=uid, reason="다시 욕설", notified_at=notified_at, objection_at=objection_at)
+    )
+    return uid
+
+
+def records(conn):
+    return conn.execute(select(termination_records).where(termination_records.c.email_hash == email_hash(EMAIL))).all()
+
+
+def holds(conn):
+    return conn.execute(select(objection_holds).where(objection_holds.c.email == EMAIL)).all()
+
+
+@pytest.mark.parametrize(
+    ("notified_at", "withdrawn_at", "expires_at"),
+    [
+        # 알린 날을 빼고 7일째(11/2)가 끝날 때까지가 이의 기간이다(약관 제10조 3항)
+        (NOTIFIED, datetime(2026, 11, 2, 23, 59, tzinfo=KST), date(2027, 5, 2)),
+        # 6개월 뒤에 같은 날이 없으면 그 달 말일이다
+        (datetime(2026, 12, 29, 9, 0, tzinfo=KST), datetime(2026, 12, 31, 9, 0, tzinfo=KST), date(2027, 6, 30)),
+    ],
+)
+def test_withdraw_in_objection_period_is_termination(conn, fake_clock, forgot, notified_at, withdrawn_at, expires_at):
+    uid = noticed(conn, notified_at)
+    fake_clock.now = withdrawn_at
+    delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    # 해지된 날은 탈퇴한 날이다(4-9절)
+    assert [r._asdict() for r in records(conn)] == [
+        {
+            "email_hash": email_hash(EMAIL),
+            "reason": "다시 욕설",
+            "notified_at": notified_at,
+            "terminated_at": withdrawn_at,
+            "expires_at": expires_at,
+        }
+    ]
+    assert holds(conn) == []
+    assert forgot == [(uid, False, None, True)]
+    assert left(conn, uid) == GONE
+
+
+def test_withdraw_after_objection_period_is_not_termination(conn, fake_clock, forgot):
+    # 기간이 지났는데 아직 해지하지 않은 사이의 탈퇴는 해지로 보지 않는다(12절 질문 2)
+    uid = noticed(conn)
+    fake_clock.now = datetime(2026, 11, 3, tzinfo=KST)
+    delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    assert (records(conn), holds(conn)) == ([], [])
+    assert forgot == [(uid, False, None, True)]
+    assert left(conn, uid) == GONE
+
+
+def test_withdraw_during_objection_keeps_hold(conn, fake_clock, forgot):
+    # 이의 기간이 지나도 결과가 나오기 전이면 보관한다(4-9절)
+    objection_at = NOTIFIED + timedelta(days=2)
+    uid = noticed(conn, objection_at=objection_at)
+    fake_clock.now = datetime(2026, 11, 5, 9, 0, tzinfo=KST)
+    delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    [hold] = holds(conn)
+    assert hold._asdict() == {
+        "id": hold.id,
+        "email": EMAIL,
+        "reason": "다시 욕설",
+        "notified_at": NOTIFIED,
+        "objection_at": objection_at,
+        "withdrawn_at": fake_clock.now,
+    }
+    assert records(conn) == []
+    assert forgot == [(uid, False, hold.id, True)]  # 관련 게시물을 결과가 나올 때까지 두라고 넘긴다
+    assert left(conn, uid) == GONE
+
+
+@pytest.mark.parametrize("objection_at", [None, NOTIFIED + timedelta(days=2)])
+def test_terminate_records(conn, fake_clock, forgot, objection_at):
+    # 운영 명령의 해지(S32): 이의 없이 기간이 끝난 다음 날(알린 날 + 8일), 또는 이의 검토 결과가 해지일 때. 해지된 날은 실행한 날이다
+    uid = noticed(conn, objection_at=objection_at)
+    fake_clock.now = datetime(2026, 11, 3, tzinfo=KST)
+    delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
+    assert [(r.terminated_at, r.expires_at) for r in records(conn)] == [(fake_clock.now, date(2027, 5, 3))]
+    assert holds(conn) == []
+    assert forgot == [(uid, False, None, True)]
+    assert left(conn, uid) == GONE
+
+
+@pytest.mark.parametrize(
+    ("has_notice", "now", "code"),
+    [
+        (False, datetime(2026, 11, 10, tzinfo=KST), "no_notice"),  # 알리지 않고 해지하면 기록 없이 지워진다
+        (True, datetime(2026, 11, 2, 23, 59, tzinfo=KST), "objection_period"),  # 이의 기간이 끝나기 전(약관 제10조 3항)
+    ],
+)
+def test_terminate_refused(conn, fake_clock, forgot, has_notice, now, code):
+    uid = noticed(conn) if has_notice else with_rows(conn, email=EMAIL)
+    fake_clock.now = now
+    with pytest.raises(TerminateRefused, match=f"^{code}$"):
+        delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
+    assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
+
+
+def test_terminate_refused_in_period_with_objection(conn, fake_clock, forgot):
+    # 이의를 냈어도 이의 기간이 끝나야 해지한다(약관 제10조 3항, S32 개발자 정함)
+    uid = noticed(conn, objection_at=NOTIFIED + timedelta(days=2))
+    fake_clock.now = datetime(2026, 11, 2, 23, 59, tzinfo=KST)
+    with pytest.raises(TerminateRefused, match="^objection_period$"):
+        delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
+    assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
+
+
+@pytest.mark.parametrize("objection_at", [None, NOTIFIED + timedelta(days=2)])
+def test_purge_skips_termination(conn, fake_clock, forgot, objection_at):
+    # 시험 계정 지우기(S30)는 판정을 건너뛴다. 팀원 Gmail로 해지 기록이나 보관 줄이 남으면 안 된다(S30 보안 리뷰)
+    uid = noticed(conn, objection_at=objection_at)
+    fake_clock.now = NOTIFIED + timedelta(days=3)
+    delete_user(conn, uid, reason=PURGE, delete_reviews=True)
+    assert (records(conn), holds(conn)) == ([], [])
+    assert forgot == [(uid, True, None, True)]
+    assert left(conn, uid) == GONE
+
+
+# 파기 요청 목록(4-8절 2단계, 5-3절, S33). 가짜 시계는 10/26 9시라 기한(올린 날 + 5일)은 10/31이다.
+SENT_TO = "mis@kookmin.ac.kr"
+ALERT = "[Konnect 파기] 동문 정보 파기 요청 {}건(기한 10월 31일)"
+
+
+@pytest.fixture
+def alerts(monkeypatch):
+    sent = []
+    monkeypatch.setattr(mail, "send_team", lambda subject, body: sent.append((subject, body)))
+    return sent
+
+
+def provide(conn, uid, department="경영정보학부", name="김선배", student_no="15"):
+    """그 학과에 준 제공 기록 한 줄과 그 묶음 기록(4-10절). 이름·학번은 준 때의 값이다."""
+    b = alumni_provision_batches
+    batch = conn.scalar(
+        b.insert().values(department=department, sent_to=SENT_TO, provided_at=AT, count=1, fields=["이름"]).returning(b.c.id)
+    )
+    conn.execute(
+        alumni_provisions.insert().values(
+            user_id=uid, department=department, sent_to=SENT_TO, provided_at=AT, batch_id=batch, name=name, student_no=student_no
+        )
+    )
+
+
+def requests(conn):
+    d = destruction_requests.c
+    got = conn.execute(select(d.user_id, d.department, d.name, d.student_no, d.added_at)).all()
+    return sorted(got, key=lambda r: (r.user_id or 0, r.department))  # 비운 사람 번호가 앞이다
+
+
+def withdraw(client, conn, uid):
+    return post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"delete_reviews": False})
+
+
+def put_share(client, conn, uid, agreed):
+    cookie = f"{SESSION}={session_of(conn, uid)}"
+    return client.put("/api/me/consents/alumni_share", json={"agreed": agreed}, headers={"cookie": cookie})
+
+
+def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alerts):
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    provide(conn, uid, name="김예전")  # 준 뒤 이름을 바꿨다. 학과가 받은 값으로 적는다
+    provide(conn, uid)  # 같은 학과에 두 번 줬어도 한 줄이고, 받은 값을 모두 적는다
+    provide(conn, uid, "경영학부")
+    # 다른 사람의 처리 전 줄은 이 사람의 줄을 막지 않는다
+    other = add_user(conn, email="s33deltest02@gmail.com", **ALUMNI)
+    provide(conn, other)
+    conn.execute(destruction_requests.insert().values(user_id=other, department="경영정보학부", name="김선배", student_no="15", added_at=AT))
+    assert withdraw(client, conn, uid).status_code == 204
+    # 학과마다 한 줄(학과, 이름, 학번, 올린 날)이고, 그 사람의 제공 기록은 이 줄만 남는다. 사람 번호는 비운다(7절)
+    now = fake_clock.now
+    assert requests(conn) == [
+        (None, "경영정보학부", "김선배, 김예전", "15", now),
+        (None, "경영학부", "김선배", "15", now),
+        (other, "경영정보학부", "김선배", "15", AT),
+    ]
+    assert (count(conn, alumni_provisions, uid), count(conn, alumni_provisions, other)) == (0, 1)
+    assert conn.scalar(select(func.count()).select_from(alumni_provision_batches)) == 4  # 묶음 기록은 계속 둔다
+    # 거래가 끝난 뒤 한 통이다(5-3절)
+    [(subject, body)] = alerts
+    assert subject == ALERT.format(2)
+    assert "경영정보학부 김선배, 김예전 15학번, 올린 날 10월 26일, 기한 10월 31일" in body
+
+
+def test_withdraw_without_provisions_sends_no_alert(conn, client, fake_clock, alerts):
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    assert withdraw(client, conn, uid).status_code == 204
+    assert (requests(conn), alerts) == ([], [])
+
+
+def test_withdraw_alumni_share_requests_destruction(conn, client, fake_clock, alerts):
+    # 동의를 거둘 때도 같은 목록에 올린다(DIFF-161). 제공 기록은 학과에 요청한 뒤 지운다(destruction-done, S34)
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    conn.execute(consents.insert().values(user_id=uid, kind="alumni_share", agreed=True, department="경영정보학부", at=AT))
+    provide(conn, uid)
+    assert put_share(client, conn, uid, False).status_code == 200
+    assert requests(conn) == [(uid, "경영정보학부", "김선배", "15", fake_clock.now)]
+    assert count(conn, alumni_provisions, uid) == 1
+    assert [subject for subject, _ in alerts] == [ALERT.format(1)]
+    # 같은 답은 거두기가 아니고, 처리 전 줄이 있으면 탈퇴해도 더 올리지 않는다
+    assert put_share(client, conn, uid, False).status_code == 200
+    assert withdraw(client, conn, uid).status_code == 204
+    assert requests(conn) == [(None, "경영정보학부", "김선배", "15", fake_clock.now)]
+    assert len(alerts) == 1
+
+
+def test_rolled_back_withdrawal_sends_no_alert(conn, client, fake_clock, alerts, monkeypatch):
+    # 확정하지 못한 거래가 올린 줄은 알리지 않는다(응답 뒤 작업은 Conn을 확정한 뒤에만 돈다)
+    def boom(conn, user_id, delete_reviews, hold_id):
+        raise RuntimeError("forget_user 실패")
+
+    monkeypatch.setattr(delete, "FORGET", [boom])
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    provide(conn, uid)
+    with pytest.raises(RuntimeError):
+        withdraw(client, conn, uid)
+    assert (count(conn, users, uid), requests(conn), alerts) == (1, [], [])
+
+
+def test_alert_failure_keeps_withdrawal(conn, client, fake_clock, monkeypatch):
+    def fail(subject, body):
+        raise mail.MailError("SMTP_HOST가 비었다")
+
+    monkeypatch.setattr(mail, "send_team", fail)
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    provide(conn, uid)
+    assert withdraw(client, conn, uid).status_code == 204
+    # 줄은 남아 책임자가 매일 destruction-list로 본다(5-3절)
+    assert (count(conn, users, uid), len(requests(conn))) == (0, 1)

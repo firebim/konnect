@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
-import { useLoaderData, useNavigate, useParams, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useNavigate, useParams, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { toastApiError } from '../../api/errors.ts'
 import type { Judgement, Me, ProgramDetail, StudentProgram } from '../../api/types.ts'
@@ -21,9 +21,6 @@ export async function loadProgram(id: string) {
   if (!/^\d+$/.test(id)) throw new ApiError(404, 'program_not_found', null)
   return api<ProgramDetail>('GET', `/programs/${id}`)
 }
-
-// 상세 주소의 loader. 앱의 주소 표가 guard로 감싸 붙인다.
-export const detailLoader = ({ params }: LoaderFunctionArgs) => loadProgram(params.id ?? '')
 
 // 첫 줄(이름표 · 부서, 큰 D-day)과 제목(programs 3-5절). 리뷰 한 줄(community)이 이 아래, 모집 기간 위에 온다.
 export function ProgramHead({ data }: { data: ProgramDetail }) {
@@ -221,10 +218,20 @@ export function ProgramActions({ data, onBell }: { data: StudentProgram; onBell:
   )
 }
 
-// 프로그램 상세(programs 3-5·3-6절).
+// 프로그램 상세(programs 3-5·3-6절). data는 loadProgram(id)의 값이고 주소 표(shell)가 상세 loader로 받아 넘긴다.
+// reviewLine·experience는 community가 그리는 리뷰 한 줄과 참여 경험이다. 자리는 제목과 모집 기간 사이, 준비할 것 아래다(shell 3-4절).
 // onCountsChanged: 담기·알림·준비할 일 체크가 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
-export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
-  const got = useLoaderData<typeof detailLoader>()
+export function Detail({
+  data: got,
+  reviewLine,
+  experience,
+  onCountsChanged,
+}: {
+  data: ProgramDetail
+  reviewLine?: ReactNode
+  experience?: ReactNode
+  onCountsChanged?: () => void
+}) {
   const { id } = useParams()
   const navigate = useNavigate()
   const refresh = useRefreshScreen()
@@ -260,7 +267,7 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
       // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 로그인으로 보낸다(base 5-3절).
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e
-        if (e.status === 401) toastApiError(e)
+        if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
       },
     )
   }
@@ -270,6 +277,7 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
       {/* '입력하기' 줄이 고른 값으로 지워지면 창을 닫을 때 초점이 여기로 온다 */}
       <div className="detail-top" data-focus-back tabIndex={-1}>
         <ProgramHead data={data} />
+        {reviewLine}
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
         {j && <ProgramVerdict key={data.id} data={j} onAsk={(f) => ask(f as ProfileItem)} />}
@@ -293,6 +301,12 @@ export function Detail({ onCountsChanged }: { onCountsChanged?: () => void }) {
         <>
           <hr className="band" />
           <ProgramTasks data={{ ...got, tasks: got.tasks.map((t) => check.merge(got.id, t)) }} onCheck={(t) => check.toggle(got.id, t)} />
+        </>
+      )}
+      {experience && (
+        <>
+          <hr className="band" />
+          {experience}
         </>
       )}
       {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}

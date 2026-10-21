@@ -1,0 +1,16 @@
+{
+  "id": 9001,
+  "asker": true,
+  "status": "accepted",
+  "anon": false,
+  "peer": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null},
+  "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"},
+  "ended": null,
+  "thanked": false,
+  "can_thank": true,
+  "messages": [
+    {"id": 70101, "mine": true, "text": "직무 경험이 없어도 참가할 수 있을까요?", "at": "2026-10-26T21:14:00+09:00", "hidden": false},
+    {"id": 70102, "mine": false, "text": "네, 저도 처음이었어요. 기획 직무로 참가했어요.", "at": "2026-10-26T21:40:00+09:00", "hidden": false},
+    {"id": 70105, "mine": false, "text": "", "at": "2026-10-27T09:12:00+09:00", "hidden": true}
+  ]
+}

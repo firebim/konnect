@@ -43,6 +43,37 @@ export function relDay(date: string): string {
   return n > 0 ? `${n}일 뒤` : `${-n}일 전`
 }
 
+// 아래 셋의 입력은 API 시각('2026-10-27T09:12:00+09:00')이다. 한국 시각으로 옮긴 값을 getUTC*로 읽는다.
+const kst = (at: string): Date => new Date(Date.parse(at) + 9 * 3_600_000)
+const kstDate = (at: string): string => kst(at).toISOString().slice(0, 10)
+
+// 온 날(한국 날짜)이 오늘에서 며칠 앞인지. 앞선 시각(기기 시계 차이)은 0 이하다. 알림함의 묶음(notify 3-1절)이 쓴다.
+export const daysAgo = (at: string): number => (utc(today()) - utc(kstDate(at))) / DAY_MS
+
+// 알림·받은 시각(base 7-3절, PLAN-874). 오늘이면 지난 분으로, 그 전은 한국 날짜로 센다. 앞선 시각(기기 시계 차이)은 '방금 전'이다.
+export function relTime(at: string): string {
+  const days = -daysLeft(kstDate(at))
+  if (days <= 0) {
+    const m = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60_000))
+    return m < 1 ? '방금 전' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`
+  }
+  if (days === 1) return '어제'
+  return days < 7 ? `${days}일 전` : formatDate(kstDate(at))
+}
+
+// 대화 시각 '오전 9:05'. 정오는 '오후 12:05', 자정은 '오전 12:05'다.
+export function clock(at: string): string {
+  const d = kst(at)
+  const h = d.getUTCHours()
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+}
+
+// 채팅 목록 시각. 오늘이면 clock, 어제면 '어제', 그 전은 날짜다. 앞선 날(기기 시계 차이)도 relTime처럼 오늘로 본다.
+export function chatTime(at: string): string {
+  const days = -daysLeft(kstDate(at))
+  return days <= 0 ? clock(at) : days === 1 ? '어제' : formatDate(kstDate(at))
+}
+
 // 2026.3.9, 2026.3.9., 2026. 3. 9., 2026년 3월 9일, 3월 9일과 뒤에 붙은 요일 '(월)'·'(월요일)'·'（월）'. 사이 빈칸은 줄을 넘지 않는다.
 // 앞뒤에 숫자가 붙은 것(12026.3.9, 2026.10.123, 2024.1.1.5)과 괄호 안 요일 뒤에 글이 더 있는 것('3월 9일(월 오후 2시)', '2026.3.9.(월 14:00)', '(월, 14:00)', '(월·화)')은 바꾸지 않는다.
 // 요일 글자 바로 뒤에 한글이 오는 괄호('(수정)', '(토익 성적 제출)')는 요일이 아니므로 날짜만 바꾼다.

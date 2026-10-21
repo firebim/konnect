@@ -1,0 +1,17 @@
+{
+  "id": 502,
+  "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"},
+  "author": {"id": 1024, "name": "홍길동", "role": "student", "department": "경영정보학부", "adm_year": 2023, "photo_url": null},
+  "mine": true,
+  "term": "2025 겨울방학 참가",
+  "score": 4,
+  "recommend": true,
+  "body": "기업 과제를 팀으로 풀었어요. 중간 발표가 두 번 있었어요.",
+  "tip": "중간 발표 자료는 팀원과 미리 나눠 준비하세요.",
+  "verified": false,
+  "complete": true,
+  "hidden": true,
+  "helpful_count": 0,
+  "helped_by_me": false,
+  "views": 12
+}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import { LOAD } from '../../components/Sheet.tsx'
 import alumni from '../../mocks/profile-alumni.json'
 
 // 졸업생 온보딩(front.md F34, account 3-6절, 6-6절). 온보딩 전 내 정보로 /join을 열어 본다.
@@ -65,7 +66,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('이름·입학년도·졸업년도와 경력이 있고, 졸업 달과 추천인은 묻지 않는다', async () => {
+test('이름·입학년도·졸업년도와 경력, 맨 아래 추천인이 있고, 졸업 달은 묻지 않는다', async () => {
   open({})
   await screenReady()
   expect(screen.getByText("후배에게 '경영정보학부 22학번'처럼 보여요")).toBeTruthy()
@@ -77,7 +78,7 @@ test('이름·입학년도·졸업년도와 경력이 있고, 졸업 달과 추�
   expect(screen.getByText('지금 무엇을 하고 있나요 (선택)')).toBeTruthy()
   // 동문 정보 제공에 동의하지 않았으면 연차·이전 경력 자리에 안내다
   expect(screen.getByText('연차·이전 경력은 동문 정보 학과 제공에도 동의하면 입력할 수 있어요')).toBeTruthy()
-  expect(screen.queryByText(/추천인/)).toBeNull()
+  expect(screen.getByRole('heading', { name: '추천인 (선택)' })).toBeTruthy()
 })
 
 test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있고, 누르면 경험 나누기와 환영 인사(선배님)다', async () => {
@@ -100,7 +101,7 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
   await user.click(start())
   const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
   expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n선배님 환영합니다!')
-  // 졸업 달은 보내지 않고, 추천인은 community 화면이 생길 때까지 null이다
+  // 졸업 달은 보내지 않고, 추천인을 고르지 않았으면 null이다
   expect(posted(calls).map((c) => c.body)).toEqual([
     {
       name: '김선배',
@@ -140,6 +141,50 @@ test('경력 정보 수집에 동의하지 않았으면 경력은 null로 보낸
   await user.click(start())
   await screen.findByRole('dialog', { name: '환영 인사' })
   expect(posted(calls)[0].body).toMatchObject({ career: null, referrer_id: null })
+})
+
+// 추천인 칸(front.md F59, community 3-19절). 고른 사람 번호를 referrer_id로 보낸다.
+const REF = { id: 3001, name: '김선배', department: '경영정보학부', adm_year: 2012 }
+
+async function findReferrer(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByRole('textbox', { name: '추천인 입학년도' }), '2012')
+  await user.type(screen.getByRole('textbox', { name: '추천인 이름' }), '김선배')
+  await user.click(screen.getByRole('button', { name: '찾기' }))
+}
+
+test('추천인을 찾아 한 명이면 그 사람 번호를 referrer_id로 보낸다', async () => {
+  const { answers, calls, user } = open({
+    'POST /referrers/search': { body: { items: [REF], left: 9 } },
+    'POST /me/onboarding': { body: alumni },
+  })
+  await screenReady()
+  await fillRequired(user)
+  await findReferrer(user)
+  await screen.findByText('✓ 김선배 · 경영정보학부 12학번 졸업')
+  answers['GET /me'] = { body: alumni }
+  await user.click(start())
+  await screen.findByRole('dialog', { name: '환영 인사' })
+  expect(posted(calls)[0].body).toMatchObject({ referrer_id: 3001 })
+})
+
+test('여럿을 찾고 고르지 않았거나 고른 뒤 칸을 고쳤으면 referrer_id는 null이다', async () => {
+  const { answers, calls, user } = open({
+    'POST /referrers/search': { body: { items: [REF, { ...REF, id: 3002, department: '경영학부' }], left: 8 } },
+    'POST /me/onboarding': { body: alumni },
+  })
+  await screenReady()
+  await fillRequired(user)
+  await findReferrer(user)
+  await user.click(await screen.findByRole('button', { name: '김선배 · 경영학부 12학번 졸업' }))
+  expect(screen.getByText('✓ 김선배 · 경영학부 12학번 졸업')).toBeTruthy()
+  // 고른 뒤 칸을 고치면 고른 사람이 지워진다. 다시 찾되 고르지 않는다
+  await user.type(screen.getByRole('textbox', { name: '추천인 이름' }), '님')
+  await user.click(screen.getByRole('button', { name: '찾기' }))
+  await screen.findByRole('button', { name: '김선배 · 경영정보학부 12학번 졸업' })
+  answers['GET /me'] = { body: alumni }
+  await user.click(start())
+  await screen.findByRole('dialog', { name: '환영 인사' })
+  expect(posted(calls)[0].body).toMatchObject({ referrer_id: null })
 })
 
 test('동문 정보 제공에도 동의하면 연차와 이전 경력을 받는다', async () => {
@@ -283,4 +328,19 @@ test.each([
   await waitFor(() => expect(start().disabled).toBe(false))
   expect(back().disabled).toBe(false)
   expect(agree().disabled).toBe(false)
+})
+
+// 같은 /join의 재학생 온보딩이 연 본문이나 이미 동의한 본문이 '앞으로'로 기록에서 열리면 '동의' 없이 '닫기'만 둔다(front.md F28 남은 것).
+test.each([
+  ['재학생 온보딩의 [선택] 동의 본문', 'opt_info', { opt_career: false, alumni_share: false }],
+  ['이미 동의한 경력 본문', 'opt_career', { opt_career: true, alumni_share: false }],
+  ['이미 동의한 동문 정보 제공 본문', 'alumni_share', { opt_career: true, alumni_share: true }],
+])('%s이 기록으로 열리면 동의 버튼 없이 닫기만 둔다', async (_, kind, consents) => {
+  const calls = serve({ 'GET /me': { body: { ...before, consents } } })
+  const state = { sheets: [{ name: 'terms', args: { kind, agree: true } }], load: LOAD }
+  render(<App router={createMemoryRouter(routes, { initialEntries: [{ pathname: '/join', state }] })} />)
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).queryByRole('button', { name: '동의' })).toBeNull()
+  expect(within(sheet).getByRole('button', { name: '닫기' })).toBeTruthy()
+  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([])
 })

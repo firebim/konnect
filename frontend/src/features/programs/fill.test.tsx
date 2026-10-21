@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { Judgement, Me, ProgramItem } from '../../api/types.ts'
+import experienceEmpty from '../../mocks/experience-empty.json'
 import profile from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
 
@@ -31,7 +32,8 @@ function serve(answers: Record<string, Answer | (() => Answer | Promise<Answer>)
     vi.fn(async (input: string, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
       calls.push({ key, body: init?.body ? JSON.parse(init.body as string) : undefined })
-      const got = answers[key]
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다.
+      const got = answers[key] ?? (/^GET \/programs\/\d+\/experience$/.test(key) ? { body: experienceEmpty } : undefined)
       const a = (typeof got === 'function' ? await got() : got) ?? { status: 404, body: {} }
       return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
@@ -140,6 +142,14 @@ test('판정을 물을 때 로그인이 풀렸으면 로그인으로 보낸다(b
   onUnauthorized(toLogin)
   await user.selectOptions(income(), '5')
   await waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
+  await undo(user)
+})
+
+test('판정을 물을 때 로그인 풀림이 아닌 401이면 토스트도 없다(DIFF-285)', async () => {
+  const { sent, user } = await askIncome(noIncome, { status: 401 })
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
+  expect(document.querySelector('.toast')).toBeNull()
   await undo(user)
 })
 

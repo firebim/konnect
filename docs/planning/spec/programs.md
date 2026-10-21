@@ -679,7 +679,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 ### 6-9. `GET /api/programs/pick?q=&category=`
 
 - 참여했던 활동 고르기(community)용. 마감이 지난 것을 포함한 모든 보이는 프로그램(4-1, 4-2절의 카테고리·한국어·문화 거르기만)에서 찾는다(PLAN-294). `q`는 제목·부서에서 그대로 들어 있으면 찾고(빈칸이면 모두), `category`는 카테고리 키(없으면 모두, 키가 아니면 422)다. 게시일이 늦은 순 50개.
-- 1년치 공지와 프로그램 묶기를 마치면 해마다 올라오는 같은 프로그램을 가장 최근 공지 하나로 보인다(community PLAN-468, DEC-521). (제안) 같은 `series_key`의 대표 공지 가운데 게시일이 가장 늦은 것 하나만 준다. `series_key`가 빈 공지는 각각 하나다. 10/27에는 DB에 있는 공지에서 같은 프로그램의 올해 공지를 고른다(community DEC-516).
+- 1년치 공지와 프로그램 묶기를 마치면 해마다 올라오는 같은 프로그램을 가장 최근 공지 하나로 보인다(community PLAN-468, DEC-521). (제안) 같은 `series_key`의 대표 공지 가운데 게시일이 가장 늦은 것 하나만 준다. `series_key`가 빈 공지는 각각 하나다. 묶음마다 하나를 고르는 일은 검색어·카테고리로 거른 뒤에 한다(2026-10-21 개발자 정함, server.md S29). 10/27에는 DB에 있는 공지에서 같은 프로그램의 올해 공지를 고른다(community DEC-516).
 
 응답 200:
 
@@ -713,13 +713,13 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - (제안) collect: 5절의 칸을 준다. 적재가 끝나면 programs는 따로 할 일이 없다(다음 요청부터 새 공지가 보인다). 카테고리 이름을 키로 바꾸는 것은 programs다(5절).
 - (제안) base: 주소 `/`, `/programs/<프로그램 식별자>`, `/calendar`(base 4절). 공통 부품(창, 가운데 카드 창, 토스트와 그 버튼, 카테고리 이름표, D-day, 날짜 함수 `date.ts`, 빗금 잠금 안내 PLAN-875, 점)을 쓴다. 공지 카드 `NoticeCard`는 programs가 만든다. D-day 부품 `DDay`에는 API의 `apply_end`와 `closed`(6-2, 6-3절)를 넘기고, 화면에서 마감 지남을 다시 세지 않는다(base 7-3절). 마이그레이션은 7절과 5절의 칸이다.
 - (제안) community:
-  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다.
+  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다. 대표가 바뀌기 전 식별자는 지금 대표의 줄 하나로 주고 `id`는 대표다. 화면에서 뺀 공지는 프로그램이 아니라 줄이 없다(2026-10-21 개발자 정함, server.md S38).
   - 보는 사람에게 보이는지는 `visible_ids(conn, user, ids) -> list[int]`로 거른다(4-1, 4-2절의 화면에서 뺀 공지·한국어·문화). `user`는 사람 번호(`users.id`, 정수)이고, programs가 그 번호로 신분·학적 등(8절 account)을 DB에서 읽는다. 아래 `verdicts`도 같다.
   - 대표와 묶음은 `notices.rep_id`·`series_key`를 그대로 읽는다(4-1절).
   - 참여했던 활동 고르기는 `GET /api/programs/pick`(6-9절).
   - 상세의 리뷰 한 줄과 참여 경험은 community가 자기 API로 그리고, 자리는 shell이 정한다.
 - (제안) notify:
-  - `saved_plans(conn, user_id) -> list[dict]`: 그 사람이 담은 프로그램 전부(마감이 지난 것 포함, 지금의 대표 식별자). 줄 모양 `{"id", "title", "apply_end", "closed", "notify", "saved_at", "tasks": [{"no", "date", "text", "done"}]}`. `apply_end`는 6-1절 모양(모르면 `None`), `closed`는 4-2절, `notify`는 프로그램별 알림 값, `saved_at`은 담은 시각, `tasks`는 6-3절 준비할 것의 `no`·`date`·`text`·`done`이다. 대표 찾기(4-1절)·마감 지남(4-2절)·다시 추출한 할 일 글자 맞추기(4-8절)를 programs가 이 함수에서 한 번만 하고, notify는 `saved_programs`·`task_checks`를 직접 읽지 않는다.
+  - `saved_plans(conn, user_id) -> list[dict]`: 그 사람이 담은 프로그램 전부(마감이 지난 것 포함, 지금의 대표 식별자). 담은 뒤 보이지 않게 된 것(4-1·4-2절의 화면에서 뺀 공지·한국어·문화)은 `GET /api/me/plans`처럼 없다(server.md S26 리뷰). 줄 모양 `{"id", "title", "apply_end", "closed", "notify", "saved_at", "tasks": [{"no", "date", "text", "done"}]}`. `apply_end`는 6-1절 모양(모르면 `None`), `closed`는 4-2절, `notify`는 프로그램별 알림 값, `saved_at`은 담은 시각, `tasks`는 6-3절 준비할 것의 `no`·`date`·`text`·`done`이다. 대표 찾기(4-1절)·마감 지남(4-2절)·다시 추출한 할 일 글자 맞추기(4-8절)를 programs가 이 함수에서 한 번만 하고, notify는 `saved_programs`·`task_checks`를 직접 읽지 않는다.
   - 마감 알림: `saved_plans`의 줄 가운데 `notify`가 참이고 `users.notify_deadline`이 참인 사람에게, 그 프로그램의 마감(`apply_end`, 시각이 있으면 시각까지)으로 보낸다. 그날 담았는지는 `saved_at`이다. '다음 준비할 일'은 `tasks`에서 끝내지 않은(`done`이 거짓) 가장 빠른 할 일이다.
   - 새로 올라온 지원 가능 프로그램(PLAN-325): '새로'는 notify가 `posted_at`으로 정한다. 판정은 Python 함수 `verdicts(conn, user, ids) -> dict[int, str]`(4-3절)를, 보이는지는 `visible_ids`를, 이름과 마감 표시는 `brief`를 쓴다. `verdicts`는 식별자마다 6-2절 `verdict`와 같은 값(`"ok"` 지원 가능, `"no"` 지원 불가, `"need_info"` 정보 입력 필요, `"check"` 확인 필요)을 준다. `user`는 `visible_ids`와 같은 사람 번호다.
   - programs 화면은 notify의 `askPush(reason)`를 누른 처리 안에서 요청을 보내기 전에 부른다(3-7절, notify 3-7절): 상세 '마감 알림'을 켤 때와 '켜기'를 누를 때 `askPush('deadline')`, 별로 담을 때 `askPush('save')`(PLAN-834, DIFF-067, DIFF-069, DIFF-115). `'save'`는 2026-11-06 전에는 아무것도 하지 않는다. 날짜를 세는 것은 notify다.

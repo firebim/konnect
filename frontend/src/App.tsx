@@ -15,27 +15,33 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Gain, Me, Plans } from './api/types.ts'
+import type { ChatData, Gain, Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login } from './features/account/Login.tsx'
-import { fetchMe, fromJoin, joinLoader, type LoginStep } from './features/account/me.ts'
+import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
+import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
+import { ChatList, loadChat } from './features/community/ChatList.tsx'
+import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
+import { loadAlerts } from './features/notify/alerts.ts'
+import { AlertsPage } from './features/notify/Alerts.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
-import { Detail, detailLoader } from './features/programs/Detail.tsx'
+import { Detail, loadProgram } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
 import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './features/programs/Home.tsx'
 import { clearRecentSearches } from './features/programs/recent.ts'
+import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
-import { appPath, guard, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
+import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 
@@ -182,9 +188,10 @@ function LoginSteps() {
       restore={step === 'restore'}
       onBack={() => go('splash')}
       onLoggedIn={() => navigate('/', { replace: true })}
-      onNext={async () => {
+      onNext={async (signup) => {
         // 약관 동의가 뜨기 전에 이 화면이 맨 위로 튀지 않게 한다.
         await navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
+        fromLogin.signup = signup
         await navigate('/join')
       }}
     />
@@ -213,7 +220,18 @@ function Join() {
   const data = useLoaderData<typeof joinData>()
   const me = useRouteLoaderData('root') as Me | null
   const navigate = useNavigate()
-  if ('signup' in data) return blank('약관 동의')
+  const goBack = useGoBack()
+  // 약관 동의의 '<'는 한 칸 전의 로그인 단계이고, 첫 기록이면 되살리는 로그인 단계로 바꿔 쓴다. 마치면 한 칸 돌아가 그
+  // 로그인 기록을, 첫 기록이면 지금 기록을 /join(온보딩)으로 바꿔 쓴다. 두 길 모두 옮기기 전과 같은 /join으로 끝나
+  // 다시 받기로 감싼다(shell 4-3절, refreshWith).
+  if (data.signup)
+    return (
+      <Terms
+        signup={data.signup}
+        onBack={() => void goBack('/login', { step: 'restore', load: LOAD })}
+        onAgreed={() => refreshWith(async () => void (await goBack('/join')))}
+      />
+    )
   if (!me) return blank('온보딩')
   // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
   // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
@@ -229,11 +247,45 @@ function Join() {
   )
 }
 
+// 상세의 처음 데이터(shell 4-1절). programs의 상세와 community의 리뷰 한 줄·참여 경험 값을 함께 받고, 하나라도
+// 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
+async function detailData({ params }: LoaderFunctionArgs) {
+  const id = params.id ?? ''
+  const [program, experience] = await Promise.all([loadProgram(id), loadExperience(id)])
+  return { program, experience }
+}
+
+// 프로그램 상세(shell 3-4절). 리뷰 한 줄과 참여 경험의 링크는 받은 프로그램(대표 공지)의 식별자로 간다.
+function DetailScreen() {
+  const { program, experience } = useLoaderData<typeof detailData>()
+  const me = useRouteLoaderData('root') as Me
+  const parts = { id: program.id, data: experience, me }
+  return (
+    <Detail
+      data={program}
+      reviewLine={<ReviewLine {...parts} />}
+      experience={<ExperienceSection {...parts} />}
+      onCountsChanged={refreshDots}
+    />
+  )
+}
+
 // 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).
 function CalendarScreen() {
   return (
     <main>
       <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={refreshDots} />
+    </main>
+  )
+}
+
+// 채팅 목록(shell 3-6절). 줄을 누르면 대화방을 새 기록으로 쌓는다. 대화방에서 다른 대화방으로 갈 때 바꿔 쓰는 것과
+// 폭 1024px 이상에서 목록과 대화방을 나란히 두는 것은 F61이다.
+function ChatScreen() {
+  const navigate = useNavigate()
+  return (
+    <main>
+      <ChatList data={useLoaderData<ChatData>()} me={useRouteLoaderData('root') as Me} onOpenRoom={(id) => navigate(`/chat/${id}`)} />
     </main>
   )
 }
@@ -284,6 +336,7 @@ function MyPage() {
 }
 
 const ProgramsError = () => <ScreenError text={LOAD_FAILED} />
+const AlertsError = () => <ScreenError text="알림을 불러오지 못했어요" />
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
 // 처음 데이터를 받는 주소는 loader: guard(그 모듈의 loader), shouldRevalidate: shouldReload,
@@ -311,11 +364,14 @@ export const routes: RouteObject[] = [
       { path: 'join', handle: { bare: true }, loader: guard(joinData), shouldRevalidate: shouldReload, Component: Join },
       {
         path: 'programs/:id',
-        loader: guard(detailLoader),
+        loader: guard(detailData),
         shouldRevalidate: shouldReload,
-        element: <Detail onCountsChanged={refreshDots} />,
+        Component: DetailScreen,
         ErrorBoundary: ProgramsError,
       },
+      // 상세의 리뷰 한 줄·참여 경험이 가는 곳. 화면을 만드는 작업(F48, F51)이 바꾼다.
+      { path: 'programs/:id/reviews', element: blank('참여 리뷰') },
+      { path: 'programs/:id/seniors', element: blank('선배에게 질문하기') },
       {
         path: 'calendar',
         loader: guard(loadPlans),
@@ -326,9 +382,17 @@ export const routes: RouteObject[] = [
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
-      { path: 'chat', element: blank('채팅') },
+      { path: 'chat', loader: guard(loadChat), shouldRevalidate: shouldReload, Component: ChatScreen, ErrorBoundary: ScreenError },
+      { path: 'chat/:id', handle: { back: '/chat' }, element: blank('대화방') },
       { path: 'ranking', element: blank('랭킹') },
-      { path: 'alerts', handle: { title: '알림' }, element: blank('알림함') },
+      {
+        path: 'alerts',
+        handle: { title: '알림' },
+        loader: guard(loadAlerts),
+        shouldRevalidate: shouldReload,
+        Component: AlertsPage,
+        ErrorBoundary: AlertsError,
+      },
       { path: '*', handle: { bare: true }, Component: NotFound },
     ],
   },
