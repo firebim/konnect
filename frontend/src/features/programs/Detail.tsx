@@ -267,7 +267,7 @@ export function Detail({
       // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 로그인으로 보낸다(base 5-3절).
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e
-        if (e.status === 401) toastApiError(e)
+        if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
       },
     )
   }

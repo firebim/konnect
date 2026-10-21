@@ -278,7 +278,7 @@ function DeptItem({ value, onChange }: { value: string | null; onChange: (v: str
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e
         // 로그인이 풀렸으면 다시 시도 대신 로그인으로 보낸다(base 5-3절).
-        if (e.status === 401) toastApiError(e)
+        if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
         else if (live) setColleges(null)
       },
     )
