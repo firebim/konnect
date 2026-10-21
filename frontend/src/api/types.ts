@@ -177,6 +177,22 @@ export type ChatRow = {
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
 export type ChatData = { rooms: ChatRow[]; received: ChatRow[]; sent: ChatRow[] }
 
+// community 6-15절 GET /api/chat/{id}. 숨긴 글은 text가 빈 값이다.
+export type ChatMessage = { id: number; mine: boolean; text: string; at: string; hidden: boolean }
+// after를 주면 messages에는 그 번호 뒤의 글만 오고 나머지 칸은 늘 온다. 익명으로 온 방이면 peer가 {anon: true}다.
+export type ChatRoomData = {
+  id: number
+  asker: boolean
+  status: 'pending' | 'accepted' | 'declined'
+  anon: boolean
+  peer: PersonField
+  program: ChatRow['program']
+  ended: ChatRow['ended']
+  thanked: boolean
+  can_thank: boolean
+  messages: ChatMessage[]
+}
+
 // community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
 export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }

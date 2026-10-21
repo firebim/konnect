@@ -14,7 +14,8 @@ import wordmark from './konnect-wordmark.png'
 
 // 주소 표(App.tsx)의 handle. bare면 메뉴와 위쪽 줄 없이 그린다(처음 절차, 찾을 수 없는 화면). 메뉴가 아닌 화면은
 // title을 '<' 옆에 두고, '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
-type Handle = { bare?: boolean; title?: string; back?: string }
+// ownBar면 위쪽 줄을 그 화면이 그린다(대화방, shell 3-6절). 처음 데이터를 받지 못해 실패 안내일 때는 '<'를 둔다.
+type Handle = { bare?: boolean; title?: string; back?: string; ownBar?: boolean }
 
 // 메뉴 아이콘(시안 konnect_ui.html:2048-2056, base 7-9절). 지금 화면이면 안을 채운다.
 const HOME = () => <path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z" />
@@ -147,7 +148,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   const me = useRouteLoaderData('root') as Me | null
   const location = useLocation()
   const path = appPath(location)
-  const handle = (useMatches().at(-1)?.handle ?? {}) as Handle
+  const match = useMatches().at(-1)
+  const handle = (match?.handle ?? {}) as Handle
   const navigate = useNavigate()
   const goRoot = useGoRoot()
   const goBack = useGoBack()
@@ -229,7 +231,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
               </button>
             </div>
           </header>
-        ) : (
+        ) : handle.ownBar && match?.loaderData ? null : (
           <header className="col bar-top sub enter">
             <button type="button" className="icon-btn back" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
               <svg {...svg} strokeWidth={2}>
