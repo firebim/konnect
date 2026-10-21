@@ -41,7 +41,7 @@ community·notify·shell(F46 뒤 세 줄을 나란히):
   채팅 줄:      F54 → F55 → F56 → F61 → F57(F50, F55 ② 뒤)
   알림·틀 줄:   F59 → F60 → F63 → F64 → F62
 줄이 만나는 곳: F52 → F55(대화방의 선배 이름), F52 → F58(랭킹의 사람), F53 ↔ F64(askPush('chat')),
-               F63 ② ↔ F39(clearAlertSeen), F64 ① ↔ F39(push_endpoint), F64 ② → F17·F36(askPush('deadline'))
+               F63 ② → F39(clearAlertSeen), F64 ① → F39(push_endpoint), F64 ② → F17·F36(askPush('deadline'))
 ```
 
 - F46(가짜 응답, 사람 표시, 시각 글)을 세 줄이 모두 쓴다. 가장 먼저 한다.
@@ -691,13 +691,17 @@ F8(아래 메뉴)과 F20 ②(달력 주소)가 머지되기 전에 시작해서 
   - 학과가 없는 졸업생의 동문 정보 줄 이름은 '{학과}' 자리에 '학과'를 넣는다('[선택] 학과 행사·…').
   - 동의 저장과 6-8절 오류 토스트는 `me.ts`의 `saveConsent(kind, agreed)` 하나다. 항목 창의 동의(F35 ②)도 이것을 쓰고, F40의 다시 묻기 창도 쓴다. 줄 끝 '>'(`CHEV`)는 두 화면이 같이 쓰도록 `fields/common.tsx`로 옮겼다.
 
-### [ ] F39. 로그아웃과 탈퇴 (account 3-13, 3-14, 6-9)
+### [x] F39. 로그아웃과 탈퇴 (account 3-13, 3-14, 6-9)
 
 - 완료 기준(시험):
   - 로그아웃 확인 창 → `POST /api/auth/logout`(그 전에는 `{}`. 휴대폰 알림 구독을 만드는 notify 작업(F64 ①)이 이 본문에 구독 주소를 넣는다. 이 작업과 F64 ① 가운데 나중에 하는 쪽이 잇는다) → 시작 버튼이 보이는 스플래시. 실패하면 창을 두고 토스트.
   - 탈퇴 확인 창(제목, 본문, 11/6 전 안내 한 줄, 빨간 '탈퇴하기') → `POST /api/me/withdraw {"delete_reviews": false}` → 이 기기의 최근 검색어 지우기(F23) → 스플래시와 "탈퇴했어요".
 - 파일: `src/features/account/`, 시험
 - 먼저 끝나야 할 것: F37, F23
+- 정한 것(2026-10-21 AI가 정함): 성공하면 확인 창의 `goTo('/login')`로 창의 기록만 바꿔 쓴다. 아래 마이페이지 기록은 남지만 뒤로 와도 로그인이 풀려 맨 위 loader가 다시 `/login`으로 보낸다(F33 ②처럼 창을 닫고 아래 기록을 바꿔 쓰지 않는다). 탈퇴 실패 토스트는 명세에 문구가 없어 공통 토스트다(`toastApiError`).
+- (F39 리뷰) 처리하는 동안 휴대폰 뒤로 창이 닫혀도 성공하면 `/login`으로 간다. `ConfirmDialog`가 돌려받은 주소로는 창이 닫혔어도 가고(지금 기록을 바꿔 쓴다), 갈 주소가 있으면 다시 연 창도 옮기는 동안 잠가 둔다.
+- (F39 리뷰) 탈퇴는 그 기기의 최근 검색어를 요청을 보내기 전에 지운다. account 3-14절 (제안)은 '성공하면 지운다'지만, 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫히거나 응답을 잃으면 지울 때가 없어 DIFF-268을 어긴다. 탈퇴하지 못하면 최근 검색어만 잃는다(AI가 정함, 2026-10-21 사용자 확인).
+- 남은 것(F39 리뷰 낮음): 성공한 뒤 `/login`의 loader를 기다리는 사이 뒤로를 누르면 옮기기가 끊겨 창 없는 `/me`로 돌아오고, 같은 주소라 loader가 돌지 않아(`shouldReload` 3번) 다음 요청의 401까지 마이페이지가 남는다. 뒤로를 두 번 눌러 마이페이지를 떠났으면 창이 사라져 옮기지 못하고, 그 화면 loader의 401이 `/login`으로 보낸다. 막으려면 로그아웃·탈퇴에 성공할 때 표시를 세워 다음 로그인(가입)에 성공할 때까지 `shouldReload`가 참을 돌려주게 한다(내 정보 `null`을 받을 때 내리면, 그 뒤에 끊긴 옮기기를 막지 못한다).
 
 ### [x] F40. 동문 정보 다시 묻기 창 (account 3-15)
 
@@ -911,7 +915,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - ① `AlertsPage`·`loadAlerts()`(`/alerts`, '<' '알림'). 가짜 응답 `alerts.json`·`alerts-alumni.json`·`alerts-empty.json`·`push-key.json`(6-1절). 묶음 '오늘'·'이번 주'·'지난 알림'(줄이 없는 묶음은 제목도 없음), 줄 모양(종류별 그림과 색, 이름표, 제목, 아래 글 두 줄까지 '…', 새 프로그램은 카테고리 색 글자, 상대 시각), 안 읽은 줄은 파란 바탕. 누르면 먼저 흰 바탕으로 바꾸고 `POST /api/alerts/read`를 기다리지 않고 `link`로 간다(실패해도 토스트 없음). 빈 화면(재학생·졸업생 문구), 불러오는 중, "알림을 불러오지 못했어요"와 '다시 시도'.
   - ① 재학생이고 `notify_deadline`이 거짓이면 '마감 알림이 꺼져 있어요 [켜기]' → `PATCH /api/me {"notify_deadline": true}` → 토스트 "마감 알림을 켰어요", 상자가 사라지고 목록을 다시 받는다. 실패하면 상자를 두고 저장 실패 토스트. 허락 묻기는 F64 ②가 앞에 붙인다.
   - ② `loadAlertDot()`과 종 점(3-4절): `loadAlerts()`가 받은 목록의 가장 늦은 온 시각을 기기 저장소에 하나 적고, 그보다 늦게 온 안 읽은 줄이 있으면 점이다. 저장소를 못 쓰면 앱을 연 동안만 기억한다. 종 이름 '알림 (새 알림 있음)'. F60의 묻는 때에 함께 묻는다.
-  - ② `clearAlertSeen()`을 부르는 곳: 로그아웃·탈퇴 성공 뒤(F39와 나중에 하는 쪽이 잇는다), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것).
+  - ② `clearAlertSeen()`을 부르는 곳: 로그아웃에 성공했을 때와 탈퇴를 보내기 전(최근 검색어를 지우는 자리, `MyPage.tsx`의 `logout`·`withdraw`, account 3-13·3-14절, F39는 머지됨), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것).
 - 파일: `src/features/notify/`, `src/mocks/`, `src/App.tsx`, `src/features/shell/`, `src/features/account/`, 시험
 - 먼저 끝나야 할 것: ① F46, ② F60
 
@@ -920,7 +924,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 완료 기준(시험):
   - ① `frontend/public/sw.js`(알림을 띄우고, 누르면 열린 Konnect 창을 그 주소로 옮겨 앞으로, 없으면 새 창. 화면 파일을 저장해 두지 않는다), `manifest.webmanifest`(이름 'Konnect', `start_url`·`scope` `./`, `display: standalone`), `public/icons/`(앱 아이콘 180·192·512px), `index.html`의 manifest·`apple-touch-icon` 링크.
   - ① `syncPush(loggedIn)`: 맨 위 `loader`가 `GET /api/me`를 받으면 `true`, 401이면 `false`로 부르고, 처음 절차를 마쳐 첫 탭으로 나올 때도 `true`. `true`면 서비스 워커를 등록(`updateViaCache: 'none'`)하고 공개 키를 받아 두고, 허락이 `granted`면 구독을 `PUT /api/push/subs`로 다시 저장한다. `false`면 `clearAlertSeen()`과, 구독 주소가 있으면 `POST /api/auth/logout {"push_endpoint"}`. 실패해도 아무것도 띄우지 않는다.
-  - ① `pushEndpoint()`를 F39 로그아웃 본문에 넣는다(F39와 나중에 하는 쪽이 잇는다. 그 전에는 `{}`).
+  - ① `pushEndpoint()`를 F39(머지됨)의 로그아웃 본문에 넣는다. 지금은 `{}`다.
   - ② `askPush(reason)`(3-7절): 3-5절 1~4번 기기면 아무것도 하지 않고, `'save'`는 `deadline_push`가 참일 때만 한다. `default`면 허락 창, `granted`면 구독하고 저장한다. 상자의 '켜기'(`'box'`)는 늘, 그 밖에는 까닭마다 그 기기에서 처음 한 번. 원래 일을 막거나 기다리게 하지 않는다.
   - ② 휴대폰 알림 상자(3-5절 1~6번과 가르는 법, 문구). '켜기' → "휴대폰 알림을 켰어요" 또는 "휴대폰 알림을 켜지 못했어요. 다시 시도해 주세요". 가짜 응답 모드에서만 `?push=ios|old_ios|unsupported|denied|default`로 고른다.
   - ② `askPush`를 잇는다: F63 ①의 '켜기'와 F36 마감 알림 스위치, F17 상세 '마감 알림'과 '켜기'(`'deadline'`, 누름 처리의 첫 `await`보다 먼저), 별로 담기(`'save'`), F53 '대화 요청 보내기'(`'chat'`, 나중에 하는 쪽이 잇는다).
