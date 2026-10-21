@@ -53,3 +53,10 @@ select.input{appearance:none;cursor:pointer}
    읽어 주는 이름으로는 남긴다. 맞춤 추천 기준처럼 칸이 둘이면 이름을 보인다 */
 .pf-body{display:flex;flex-direction:column;gap:16px}
 .pf-body>.field:only-child>:is(label,.label):first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* 졸업생 온보딩의 추천인 칸(community 3-19절). '찾기'는 이름 칸 오른쪽 글자 버튼이고, 흐린 모양은 .pol-row와 같다.
+   찾은 사람이 여럿이면 학과 목록(.combo-list)과 같은 모양으로 고른다 */
+.ref-find{flex:none;align-self:center;color:var(--accent);font-weight:700}
+.ref-find:disabled,.ref-find[aria-disabled="true"]{opacity:.4;cursor:default}
+.ref-msg{margin:0;font-size:14px;font-weight:600;color:var(--sub)}
+.ref-msg:empty{position:absolute}
+.ref-list{list-style:none;margin:0}

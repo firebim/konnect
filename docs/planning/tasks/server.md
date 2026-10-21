@@ -735,7 +735,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 community·notify가 쓰는 programs 함수와 두 모듈의 테이블이다. 테이블은 개발 DB에 10/23, Supabase에 10/25까지 만든다(base 6-4절, community 7절, notify 7절). 10/26 0시 전이라 Supabase 적용은 '개발자 확인' 줄의 첫 방법(개발 담당이 직접 `alembic upgrade head`)이다.
 
-### [ ] S38. programs가 다른 모듈에 주는 함수 (programs 8절) (① 끝남)
+### [x] S38. programs가 다른 모듈에 주는 함수 (programs 8절)
 
 community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_at` 말고는 programs 테이블을 직접 읽지 않고 이 함수로 받는다(programs 8절).
 
@@ -775,6 +775,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S39
 - Supabase: S39와 같다.
+- 남은 것: 위 Supabase 적용. 나머지는 `feat/s40-notify-tables`에서 했다.
 
 ## community 줄
 
@@ -786,7 +787,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `/api/me/…` 경로는 account `me.py`보다 먼저 등록하고, `/api/programs/{id}/…`는 programs 라우터와 겹치지 않게 `{id}`를 정수로 받는다(9절).
   - 수(점수, 리뷰 수, 평균, 응답 정보)는 저장하지 않고 읽을 때 센다(7절).
 
-### [ ] S41. 묶음과 참여한 활동 (4-2, 6-10)
+### [x] S41. 묶음과 참여한 활동 (4-2, 6-10)
 
 - 완료 기준(시험):
   - `groups.py`: 프로그램 식별자로 지금의 대표(`rep_id`)를, 대표의 `series_key`로 묶음을 찾는다. 묶음을 이름으로 보일 때는 보는 사람의 `visible_ids`로 거른 대표 가운데 게시일이 가장 늦은 것이다(4-2절, pick과 같은 순서, 2026-10-21 개발자 정함). `series_key`를 처음부터 읽으므로 11/4 묶기(collect) 뒤에 따로 할 일이 없다(2절 11/4).
@@ -931,6 +932,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S48, S17
 - 10/26 0시 전에 끝나야 한다(2-1절, account 2-1절 탈퇴).
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
+- S41에서 넘김(리뷰): S41의 `PUT /api/me/activities`가 `activity_picks`를 쓰기 시작해, 고른 사람의 탈퇴가 FK 오류로 막히지 않게 `forget.py`의 `forget_user`를 먼저 만들고 `FORGET`에 이었다. 지금은 고른 활동만 지운다. 이 작업은 나머지를 그 함수에 더한다(시험은 `test_community_forget.py`).
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
@@ -959,6 +961,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `push.py`의 보내기(5-2절): TTL 1일, 구독 하나에 5초까지, 내용 `{"title", "body", "path", "tag"}`. 404·410이면 그 구독을 지우고, 그 밖의 실패는 받는 사람 번호와 상태 코드만 기록한다(알림 글을 남기지 않는다).
   - account에 잇기: 로그아웃(S17)이 받은 `push_endpoint`로 `remove_endpoint`를 부른다. `forget_user(conn, user_id)`(5-4절)를 `account/delete.py`의 `FORGET`에 더한다.
   - S17 리뷰에서 넘어온 것: `push_endpoint`의 길이 상한을 정한다. 세션이 있을 때 그 사람의 줄로 좁히자는 리뷰와 명세 8-2절('누구의 것이든 지운다', 로그인이 풀린 기기의 `syncPush(false)`가 세션 없이 부른다)이 다르므로 코드를 쓰기 전에 개발자와 정한다.
+  - S40에서 넘김(DB 리뷰): `push_subs.endpoint`는 길이 제한 없는 글에 유일 색인이 있어, 아주 긴 주소(약 2.7KB 넘음)는 400이 아니라 500이 된다. `PUT /api/push/subs`의 `endpoint`에도 위 길이 상한을 둔다.
   - 시험(10절 '구독', '보내기', '`remove_endpoint`', '`GET /api/push/key`', '지우기'의 앞 문장).
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/notify/push.py`, `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `konnect/api/routers/auth.py`, `konnect/api/main.py`, `konnect/account/delete.py`, `tests/test_notify.py`, `tests/test_api_notify.py`, `.env.example`, `docs/repo-structure.md`(`notify/` 폴더, 라우터 목록)
 - 보안: 외부 입력(서버가 그 주소로 요청을 보낸다), 비밀값(VAPID 개인 키)
@@ -973,6 +976,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `message_sent`: 받는 사람의 그 대화 줄이 아직 지나지 않았으면 아무것도 하지 않는다. 아니면 `msg:{글 번호}` 줄을 만들고 모든 구독에 휴대폰 알림(S55)을 보낸다.
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
+  - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S55
@@ -986,6 +990,8 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 시험(10절 '종류', '마감 알림', '준비할 일', '새 프로그램', '대화', '정렬', '읽음').
 - 파일: `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `tests/test_notify.py`, `tests/test_api_notify.py`
 - 먼저 끝나야 할 것: ① S56, S46 ②, ② S38 ②
+- S40에서 넘김(DB 리뷰): `alerts.key`는 길이 제한 없는 글이고 기본 키다. 6-3절의 `key` 모양 검사는 숫자 자릿수를 제한해 아주 긴 값이 422로 끝나게 한다(500이 되지 않게).
+- S38에서 넘김: `verdicts`의 키와 `saved_plans`의 `id`는 `brief`처럼 지금 대표이고, 보이지 않는 것은 없다. 졸업생과 없는 사람 번호(탈퇴)는 `verdicts`가 빈 dict다. 한 대표로 담은 줄이 겹치면 `notify`는 하나라도 켰으면 참, `saved_at`은 먼저 담은 때다(AI가 정함).
 
 ### [ ] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
