@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
 from konnect.community import groups
+from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.community import reports, review_helpful, reviews
@@ -64,6 +65,13 @@ def delete(conn, user_id, review_id):
         conn.execute(update(reviews).where(reviews.c.id == r.id).values(deleted_at=clock.now()))
     else:
         conn.execute(reviews.delete().where(reviews.c.id == r.id))
+
+
+def report(conn, user_id, review_id):
+    """리뷰를 신고한다(6-7절). 새 신고 번호, 처리 전 신고가 이미 있으면 None이다. 줄을 잠가 읽어
+    지우기(`_mine`)가 확인을 마친 뒤 신고 줄이 들어가 외래 키 오류가 나지 않게 한다(지운 리뷰면 404)."""
+    _get(conn, user_id, review_id, lock=True)
+    return add_report(conn, user_id, "review", review_id)
 
 
 def view(conn, viewer, review_id):

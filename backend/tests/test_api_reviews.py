@@ -5,14 +5,15 @@
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_groups import review
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
-from konnect.core.tables.community import review_helpful, reviews
+from konnect.account import mail
+from konnect.core.tables.community import reports, review_helpful, reviews
 
 BODY = {"term": "2024 겨울방학 참가", "score": 5, "recommend": True, "body": "실무 데이터를\n다뤄 봤어요.", "tip": ""}
 
@@ -175,3 +176,54 @@ def test_edge_lengths(conn, client, me, make):
     long = {"term": " " + "가" * 20 + " ", "body": "가" * 2000, "tip": "가" * 1000}
     got = write(client, make(), **long).json()
     assert (got["term"], len(got["body"]), len(got["tip"])) == ("가" * 20, 2000, 1000)
+
+
+def report(client, rid):
+    return client.post(f"/api/reviews/{rid}/report")
+
+
+def reported(conn, uid):
+    return conn.scalar(select(func.count()).where(reports.c.reporter_id == uid))
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    got = []
+    monkeypatch.setattr(mail, "send_team", lambda subject, body: got.append((subject, body)))
+    return got
+
+
+def test_report(conn, client, me, make, sent):
+    writer = add_user(conn, email="s44apitest01@gmail.com")
+    review(conn, writer, make())
+    [rid] = mine(conn, writer)
+    for _ in range(2):
+        got = report(client, rid)
+        assert (got.status_code, got.content) == (204, b"")
+    # 같은 사람의 두 번째 신고는 줄·메일을 더 만들지 않는다(6-7절)
+    [row] = conn.execute(select(reports).where(reports.c.reporter_id == me)).all()
+    assert (row.kind, row.review_id, row.request_id, row.done_at) == ("review", rid, None, None)
+    # 제목·본문은 번호뿐이라 리뷰 내용과 이름이 없다(4-9절, 10절 '신고')
+    assert sent == [(f"[Konnect] 리뷰 {rid}번 신고 접수", f"신고 번호 {row.id}. 내용은 DB에서 확인해 주세요.")]
+
+
+def test_report_mail_fails(conn, client, me, make, monkeypatch):
+    def fail(subject, body):
+        raise mail.MailError("SMTPServerDisconnected")
+
+    monkeypatch.setattr(mail, "send_team", fail)
+    writer = add_user(conn, email="s44apitest01@gmail.com")
+    review(conn, writer, make())
+    [rid] = mine(conn, writer)
+    assert report(client, rid).status_code == 204  # 메일을 보내지 못해도 접수된다(4-9절)
+    assert reported(conn, me) == 1
+
+
+def test_report_not_found(conn, client, me, make, sent):
+    writer = add_user(conn, email="s44apitest01@gmail.com")
+    review(conn, writer, make(), hidden_at=AT)
+    review(conn, writer, make(), deleted_at=AT)
+    # 남이 쓴 숨긴 리뷰, 지우기를 미룬 리뷰, 없는 리뷰(6-1절)
+    for rid in [*mine(conn, writer), 2**62]:
+        error(report(client, rid), 404, "review_not_found")
+    assert (reported(conn, me), sent) == (0, [])
