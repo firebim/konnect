@@ -183,7 +183,7 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
 
 
 def _student_program(conn, user_id, program_id):
-    """재학생이 담기·체크할 프로그램(지금의 대표 줄). 졸업생은 403, 보이지 않으면 404(6-1절).
+    """재학생이 담기·체크하거나 판정을 물을 프로그램(지금의 대표 줄). 졸업생은 403, 보이지 않으면 404(6-1절).
 
     users 줄을 FOR SHARE로 읽는다. 졸업생으로 바꾸는 거래(forget_student_plans)와 겹쳐 졸업생 계정에
     담기·체크가 남지 않게 하려는 것이다(S22 리뷰). 그 거래는 역할을 바꾸는 UPDATE를 먼저 한다.
@@ -232,7 +232,7 @@ def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, co
 @router.post("/programs/{program_id}/judge")
 def judge_preview(program_id: ProgramId, user_id: LoggedIn, conn: Conn, body: dict = Body()) -> Judgement:
     """보낸 값을 저장된 내 정보 위에 얹어 이 프로그램을 판정한다(6-6절, 4-4절). DB는 바꾸지 않는다(DEC-512).
-    본문을 dict로 받아야 5·null이 validate_patch 전에 422가 된다(S13). 졸업생 403은 값을 검사하기 전이다."""
+    본문을 dict로 받아야 5·null이 validate_patch 전에 422가 된다(S13). 본문이 dict면 졸업생 403은 값을 검사하기 전이다."""
     p = _student_program(conn, user_id, program_id)
     me = profile.read_me(conn, user_id)
     sent = profile.validate_patch(me, body)

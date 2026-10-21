@@ -402,12 +402,16 @@ def test_judge(conn, client, login, make, fake_clock):
         "asks": [], "alt": None,
     }
     assert conn.scalar(select(users.c.semesters_done).where(users.c.id == uid)) == 6
+    # 학과는 student 밖의 칸이다. student 안에 얹으면 저장된 학과로 판정된다
+    major = make(facts=FACTS | {"conds": [{"type": "major", "text": "경영정보학부", "value": {"majors": ["경영정보학부"]}}]})
+    assert [judge(client, major, body).json()["verdict"] for body in ({}, {"department": "경영학부"})] == ["ok", "no"]
 
 
 def test_judge_errors(conn, client, me, make):
     pid = make(facts=GRADE)
     assert judge(client, pid, {"income": 11}).status_code == 422
-    assert judge(client, pid, 5).status_code == 422  # 본문이 dict가 아니면 validate_patch 전에 422다(S13)
+    for bad in ("5", "null"):  # 본문이 dict가 아니면 validate_patch 전에 422다(S13)
+        assert client.post(f"/api/programs/{pid}/judge", content=bad, headers={"content-type": "application/json"}).status_code == 422
     response = judge(client, pid, {"gpa": 3.5})  # opt_info에 동의하지 않았다
     assert (response.status_code, response.json()) == (403, {"detail": {"code": "consent_required", "consent": "opt_info"}})
     response = judge(client, pid, {"grade": 2})
