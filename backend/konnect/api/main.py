@@ -63,8 +63,12 @@ def validation_error(request: Request, e: RequestValidationError):
     """값 형식 오류 422(base 6-1절). FastAPI 기본 모양에서 input을 빼고 앞의 10개만 돌려준다(S37).
 
     input은 보낸 값이고, 빠진 칸이면 본문 전체라 칸 수만큼 응답에 실린다. 화면은 422의 detail을 읽지 않는다.
+    loc의 키는 앞 40자만 둔다. 모르는 키(extra_forbidden)와 dict 칸의 키는 보낸 그대로라 길 수 있다.
     """
-    errors = [{k: v for k, v in err.items() if k != "input"} for err in e.errors()[:10]]
+    errors = [
+        {**{k: v for k, v in err.items() if k != "input"}, "loc": [p[:40] if isinstance(p, str) else p for p in err["loc"]]}
+        for err in e.errors()[:10]
+    ]
     return AsciiJSON({"detail": jsonable_encoder(errors)}, status_code=422)
 
 

@@ -163,19 +163,22 @@ def test_422_drops_input_and_keeps_first_ten(api):
 
 
 # FastAPI 기본 422는 빠진 칸마다 보낸 본문 전체를 input으로 되돌려 줘 응답이 본문의 몇 배였다(로그인 없는 verify도).
+# 모르는 키는 422 loc·403 field에 그대로 실려, 키가 길면 같은 일이 생겼다(S37 리뷰).
 @pytest.mark.parametrize(
-    ("role", "method", "path", "body"),
+    ("role", "method", "path", "body", "status"),
     [
-        (None, "POST", "/api/auth/verify", {"big": BIG}),
-        ("student", "POST", "/api/me/onboarding", {"big": BIG}),
-        ("alumni", "PATCH", "/api/me", {"career": {"industry_etc": BIG}}),  # 경력 칸이 빠졌다
+        (None, "POST", "/api/auth/verify", {"big": BIG}, 422),
+        (None, "POST", "/api/auth/verify", {BIG: 1}, 422),
+        ("student", "POST", "/api/me/onboarding", {"big": BIG}, 422),
+        ("alumni", "PATCH", "/api/me", {"career": {"industry_etc": BIG}}, 422),  # 경력 칸이 빠졌다
+        ("student", "PATCH", "/api/me", {BIG: 1}, 403),
     ],
 )
-def test_422_is_small_for_big_body(conn, client, login, fake_clock, role, method, path, body):
+def test_error_is_small_for_big_body(conn, client, login, fake_clock, role, method, path, body, status):
     if role:
         login(add_user(conn, email="s37commontest01@gmail.com", role=role))
     r = client.request(method, path, json=body)
-    assert r.status_code == 422
+    assert r.status_code == status
     assert len(r.content) < 2000
 
 
