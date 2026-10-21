@@ -362,13 +362,12 @@ async function logout() {
   return '/login'
 }
 
-// 리뷰를 함께 지우는 스위치는 2026-11-06부터다(F44). 그 전에는 직접 삭제 안내만 둔다(DIFF-242).
 // 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
 // 탈퇴하지 못하면 최근 검색어만 잃는다.
-async function withdraw() {
+async function withdraw(deleteReviews: boolean) {
   clearRecentSearches()
   try {
-    await api<null>('POST', '/me/withdraw', { body: { delete_reviews: false } })
+    await api<null>('POST', '/me/withdraw', { body: { delete_reviews: deleteReviews } })
   } catch (e) {
     toastApiError(e)
     throw e
@@ -384,6 +383,20 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   const policy = useSheet('policy')
   const logoutSheet = useSheet('logout')
   const withdrawSheet = useSheet('withdraw')
+  // '내 리뷰도 모두 지우기'(F44, 2026-11-06부터). 창이 닫히면 끈다. 기록 '앞으로'로 다시 열려도 꺼진 채다(처음엔 꺼짐).
+  // 보내는 동안은 잠그고 닫혀도 끄지 않는다. 지운 리뷰는 되돌릴 수 없어 보이는 값이 보낸 값과 같아야 한다.
+  const [deleteReviews, setDeleteReviews] = useState(false)
+  const [sending, setSending] = useState(false)
+  if (!withdrawSheet.open && deleteReviews && !sending) setDeleteReviews(false)
+  async function confirmWithdraw() {
+    setSending(true)
+    try {
+      return await withdraw(deleteReviews)
+    } catch (e) {
+      setSending(false)
+      throw e
+    }
+  }
   const rows: [string, () => void][] = [
     ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
     ['약관 및 정책', () => policy.show()],
@@ -416,12 +429,27 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
               탈퇴하면 계정과 내 정보가 바로 지워져요. 내가 쓴 리뷰는 '탈퇴한 사용자'로 남고, 탈퇴한 뒤에는 어느 리뷰가 내 것인지 찾을 수
               없어 지워 드릴 수 없어요
             </p>
-            <p>리뷰를 지우려면 탈퇴하기 전에 마이페이지 &gt; 내 리뷰에서 직접 삭제해 주세요</p>
+            {me.features.delete_reviews ? (
+              <label className="withdraw-reviews">
+                내 리뷰도 모두 지우기
+                <button
+                  type="button"
+                  className="switch"
+                  role="switch"
+                  aria-checked={deleteReviews}
+                  aria-label="내 리뷰도 모두 지우기"
+                  disabled={sending}
+                  onClick={() => setDeleteReviews(!deleteReviews)}
+                />
+              </label>
+            ) : (
+              <p>리뷰를 지우려면 탈퇴하기 전에 마이페이지 &gt; 내 리뷰에서 직접 삭제해 주세요</p>
+            )}
           </>
         }
         confirmLabel="탈퇴하기"
         danger
-        onConfirm={withdraw}
+        onConfirm={confirmWithdraw}
       />
     </div>
   )
