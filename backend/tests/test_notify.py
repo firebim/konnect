@@ -1,7 +1,7 @@
 """알림함의 programs 셋(server.md S57 ②, notify 명세 3-2절·4-2절·10절). programs 함수는 가짜로 바꾼다(10절).
 새 프로그램은 notices를 직접 읽으므로 시험 안에서 만든 가짜 공지를 쓴다. 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -122,9 +122,10 @@ def test_due_next_task(conn, fake, tasks, sub):
 
 def test_due_key_and_at(conn, fake, fake_clock):
     me = add_user(conn)
-    saved_today = datetime(2026, 10, 27, 10, 30, tzinfo=KST)
+    saved_today = datetime(2026, 10, 27, 1, 30, tzinfo=timezone.utc)  # 한국 10:30. DB 시각은 UTC로 온다
     fake.plans += [plan(), plan(41231, saved_at=saved_today)]
     assert [(a["key"], a["at"]) for a in kinds(conn, me, "due")] == [("due:41230:3", MIDNIGHT), ("due:41231:3", saved_today)]
+    assert {a["at"].utcoffset() for a in kinds(conn, me, "due")} == {timedelta(hours=9)}  # 6-1절 시각은 +09:00
     fake_clock.now += timedelta(days=1)  # 남은 날이 바뀌면 다른 알림이다(3-3절)
     tomorrow = MIDNIGHT + timedelta(days=1)
     assert [(a["key"], a["at"]) for a in kinds(conn, me, "due")] == [("due:41230:2", tomorrow), ("due:41231:2", tomorrow)]
@@ -133,7 +134,7 @@ def test_due_key_and_at(conn, fake, fake_clock):
 def test_tasks(conn, fake):
     me = add_user(conn, notify_deadline=False)  # 마이페이지 스위치와 관계없다
     done, later = task(3, "2026-10-28", "면접 준비", done=True), task(4, "2026-10-29", "면접")
-    fake.plans.append(plan(notify=False, tasks=[task(1, "2026-10-27", "추천서"), task(2, "2026-10-28"), done, later, task(5, None)]))
+    fake.plans.append(plan(closed=True, notify=False, tasks=[task(1, "2026-10-27", "추천서"), task(2, "2026-10-28"), done, later, task(5, None)]))
     common = {"kind": "task", "label": "준비할 일", "sub": "근로장학생 모집", "category": None, "at": MIDNIGHT, "link": "/programs/41230"}
     assert kinds(conn, me, "task") == [
         {"key": "task:41230:1", "title": "추천서 · 오늘까지"} | common,
@@ -173,6 +174,7 @@ def test_new_programs(conn, fake, board):
         "at": fetched,
         "link": f"/programs/{new}",
     }
+    assert got[f"rec:{new}"]["at"].utcoffset() == timedelta(hours=9)  # DB가 UTC로 준 시각을 한국 시간으로
     assert got[f"rec:{yday}"]["sub"] == "교수학습지원센터"  # 마감을 모르면 ' · {마감 표시}'를 뺀다
 
 

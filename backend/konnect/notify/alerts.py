@@ -74,7 +74,7 @@ def _next_task(tasks, today):
     todo = [t for t in tasks if not t["done"]]
     if not todo:
         return "준비할 일을 모두 마쳤어요"
-    t = min(todo, key=lambda t: (t["date"] is None, t["date"] or ""))  # min은 같은 값이면 앞의 것이다
+    t = min(todo, key=lambda x: (x["date"] is None, x["date"] or ""))  # min은 같은 값이면 앞의 것이다
     return f"다음 준비: {t['text']} · {until_text(t['date'], today)}" if t["date"] else f"다음 준비: {t['text']}"
 
 
