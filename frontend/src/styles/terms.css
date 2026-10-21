@@ -13,3 +13,19 @@
 .terms-text th{background:var(--fill);font-weight:700;color:var(--text)}
 .sheet .terms-text{font-size:14px;line-height:1.7}
 .sheet .terms-text h3{margin:20px 0 6px;font-size:16px}
+/* 약관 동의(account 3-3절, 시안 konnect_ui.html:150-162, 165-166): 전체 동의 아래 선, 항목 줄마다 체크 상자와 오른쪽 '보기 >'.
+   [필수]는 로고 파랑, [선택]은 회색 */
+.check-box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;color:transparent}
+.check-box svg{width:14px;height:14px}
+[aria-checked="true"]>.check-box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.agree-box{display:flex;flex-direction:column}
+.agree-hit{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;padding:10px 0;font-size:15px;line-height:1.5;color:var(--text);text-align:left;word-break:keep-all}
+.agree-hit small{display:block;font-size:13px;color:var(--muted)}
+.agree-all{align-items:center;font-size:17px;font-weight:800}
+.agree-hr{width:100%;margin:6px 0;border:0;border-top:1px solid var(--line)}
+.agree-line{display:flex;align-items:flex-start;gap:8px}
+.view-link{flex:none;display:inline-flex;align-items:center;gap:2px;padding:10px 0;font-size:14px;color:var(--sub)}
+.view-link .chev{width:16px;height:16px;color:currentColor}
+.priv-link{align-self:flex-start;margin-top:6px;padding-left:32px}
+.req-tag{color:var(--accent);font-weight:800}
+.opt-tag{color:var(--muted);font-weight:800}

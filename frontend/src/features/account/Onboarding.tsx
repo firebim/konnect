@@ -13,7 +13,7 @@ import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
 // '시작하기'. 칸은 children이 그리고, 처리하는 동안(busy)에는 동의 창을 여는 버튼을 잠근다.
 
 // 그림은 시안의 것이다(konnect_ui.html:1954).
-const BACK = (
+export const BACK = (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M15 18l-6-6 6-6" />
   </svg>

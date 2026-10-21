@@ -131,3 +131,14 @@ export type Signup = {
 
 // account 6-11절 GET /api/departments. 단과대학마다 학과 이름 목록이다.
 export type College = { college: string; departments: string[] }
+
+// community 6-1절 사람 칸. 익명이면 {anon: true}, 탈퇴한 사람이면 null이다. photo_url은 2026-11-06 전에는 늘 null이다.
+export type Person = {
+  id: number
+  name: string
+  role: 'student' | 'alumni'
+  department: string | null
+  adm_year: number
+  photo_url: string | null
+}
+export type PersonField = Person | { anon: true } | null
