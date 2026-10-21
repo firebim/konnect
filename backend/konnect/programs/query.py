@@ -144,7 +144,7 @@ def saved_count(conn, rep_id):
 
 
 def my_saved(conn, user_id):
-    """{지금 대표: 알림 값} 내가 담은 것 전부(6-2절)."""
+    """{지금 대표: 알림 값} 내가 담은 것 전부(6-2절). 옛 식별자로 남긴 줄과 겹친 줄을 맞추는 규칙은 `_saved`다."""
     return {rep: notify for rep, (notify, _) in _saved(conn, user_id).items()}
 
 
