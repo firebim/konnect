@@ -345,7 +345,6 @@ export function Login({
                 className="input"
                 id="mailCode"
                 inputMode="numeric"
-                maxLength={6}
                 autoComplete="one-time-code"
                 placeholder="6자리 숫자"
                 aria-describedby="mailCodeMsg"
@@ -354,7 +353,9 @@ export function Login({
                 readOnly={result === OK}
                 onChange={(e) => {
                   // 숫자만 남기고 6자리가 되면 바로 확인한다. 고치기 시작하면 앞 결과 글을 지운다(시안 konnect_ui.html:3410-3413).
+                  // 6자리는 숫자로 센다(maxLength는 붙여 넣은 '123 456'을 자른다). 숫자가 그대로면 같은 번호를 다시 확인하지 않는다.
                   const v = e.target.value.replace(/\D/g, '')
+                  if (v.length > 6 || v === code) return
                   setCode(v)
                   setResult(null)
                   if (v.length === 6) void verify(v)

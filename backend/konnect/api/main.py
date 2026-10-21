@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from konnect.account import mail
 from konnect.api.deps import db_error
-from konnect.api.routers import auth, community, health, me, programs, signup
+from konnect.api.routers import auth, community, health, me, programs, reviews, signup
 
 
 def app_origin(url):
@@ -52,6 +52,7 @@ app.include_router(community.router, prefix="/api")  # /api/me/…가 me.py보�
 app.include_router(health.router, prefix="/api")
 app.include_router(me.router, prefix="/api")
 app.include_router(programs.router, prefix="/api")
+app.include_router(reviews.router, prefix="/api")
 app.include_router(signup.router, prefix="/api")
 
 

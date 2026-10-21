@@ -1,7 +1,8 @@
 """community API(community 명세 6절, server.md S41~). 모두 로그인이 필요하다(6-1절).
 `/api/me/…`는 account `me.py`보다 먼저 등록한다(9절)."""
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,7 +11,8 @@ from sqlalchemy import select
 from konnect.account.profile import Name
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
-from konnect.community import groups, referral
+from konnect.community import groups, rank, referral
+from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.programs.query import visible_ids
 
@@ -24,6 +26,17 @@ class Program(BaseModel):
     title: str | None
     category: str | None
     dept: str
+
+
+class Person(BaseModel):
+    """사람 칸(6-1절)."""
+
+    id: int
+    name: str | None
+    role: str
+    department: str | None
+    adm_year: int | None
+    photo_url: str | None
 
 
 class Activity(BaseModel):
@@ -95,3 +108,56 @@ def search_referrers(user_id: LoggedIn, conn: Conn, body: ReferrerSearch):
     except referral.SearchLimit:
         raise api_error(429, "search_limit") from None
     return {"items": items, "left": left}
+
+
+class Season(BaseModel):
+    name: str
+    start: date
+    end: date
+    days_left: int
+    progress: int
+
+
+class Ranked(BaseModel):
+    person: Person
+    rank: int
+    score: int
+    title: str
+    me: bool
+
+
+class Podium(Ranked):
+    helped: int | None
+
+
+class Listed(Ranked):
+    move: int
+
+
+class MyRank(BaseModel):
+    role: str
+    total: int
+    rank: int | None
+    score: int
+    goal_rank: int | None
+    goal_left: int | None
+    progress: int
+    waiting: int
+
+
+class Rank(BaseModel):
+    role: str
+    season: Season
+    total: int
+    podium: list[Podium]
+    list: list[Listed]
+    me: MyRank
+
+
+@router.get("/rank")
+def ranking(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -> Rank:
+    """랭킹(6-19절). `me`는 보고 있는 탭과 관계없이 내 신분의 순위다."""
+    mine = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+    if mine is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    return rank.ranking(conn, role, user_id, mine, clock.now())

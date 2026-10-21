@@ -1,0 +1,85 @@
+"""리뷰 API(community 명세 6-4~6-8절, server.md S42~). 모두 로그인이 필요하다(6-1절)."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Path
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from konnect.account.session import LoggedIn
+from konnect.api.deps import Conn
+from konnect.api.routers.community import Person, Program
+from konnect.community import reviews
+
+router = APIRouter()
+
+BIGINT = {"ge": -(2**63), "le": 2**63 - 1}  # bigint 밖은 PostgreSQL에서 500이다(ProgramId와 같다)
+ReviewId = Annotated[int, Path(**BIGINT)]
+
+
+def _text(lo, hi):
+    """앞뒤 공백을 뺀 lo~hi자(4-3절). 줄바꿈은 받는다. NUL은 PostgreSQL이 받지 않아 500이 된다."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=lo, max_length=hi, pattern=r"^[^\x00]*$")]
+
+
+Term, Body, Tip = _text(1, 20), _text(1, 2000), _text(0, 1000)
+Score = Annotated[int, Field(ge=1, le=5)]
+
+
+class Review(BaseModel):
+    id: int
+    program: Program
+    author: Person | None
+    mine: bool
+    term: str
+    score: int
+    recommend: bool
+    body: str
+    tip: str
+    verified: bool
+    complete: bool
+    hidden: bool
+    helpful_count: int
+    helped_by_me: bool
+    views: int | None
+
+
+class New(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    program_id: Annotated[int, Field(**BIGINT)]
+    term: Term
+    score: Score
+    recommend: bool
+    body: Body
+    tip: Tip = ""
+
+
+class Edit(BaseModel):
+    """보낸 칸만 바꾼다. 기본값은 검사하지 않으므로 빈 값(null)을 보내면 422다. `program_id`는 바꿀 수 없다(6-5절)."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    term: Term = None
+    score: Score = None
+    recommend: bool = None
+    body: Body = None
+    tip: Tip = None
+
+
+@router.post("/reviews", status_code=201)
+def write(body: New, user_id: LoggedIn, conn: Conn) -> Review:
+    return reviews.view(conn, user_id, reviews.write(conn, user_id, body.model_dump()))
+
+
+@router.get("/reviews/{review_id}")
+def review(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> Review:
+    return reviews.view(conn, user_id, review_id)
+
+
+@router.patch("/reviews/{review_id}")
+def edit(review_id: ReviewId, body: Edit, user_id: LoggedIn, conn: Conn) -> Review:
+    reviews.edit(conn, user_id, review_id, body.model_dump(exclude_unset=True))
+    return reviews.view(conn, user_id, review_id)
+
+
+@router.delete("/reviews/{review_id}", status_code=204)
+def delete(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> None:
+    reviews.delete(conn, user_id, review_id)
