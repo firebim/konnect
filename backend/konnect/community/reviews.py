@@ -89,19 +89,19 @@ def view(conn, viewer, review_id):
     }
 
 
-def _get(conn, viewer, review_id):
-    """없는 리뷰, 지운 리뷰, 남이 쓴 숨긴 리뷰는 404다(6-1절).
-    줄을 잠가 읽는다. 확인과 쓰기 사이에 신고 넣기(S44)나 운영팀의 숨김이 끼어, 처리 전 신고가 있는 리뷰를 지우거나
-    숨긴 리뷰를 고치지 않게 한다(S42 리뷰). 남이 여는 GET은 어차피 조회수를 고치며 줄을 잠근다."""
+def _get(conn, viewer, review_id, lock=False):
+    """없는 리뷰, 지운 리뷰, 남이 쓴 숨긴 리뷰는 404다(6-1절)."""
     query = select(reviews).where(reviews.c.id == review_id, reviews.c.deleted_at.is_(None))
-    r = conn.execute(query.with_for_update()).first()
+    r = conn.execute(query.with_for_update() if lock else query).first()
     if r is None or (r.hidden_at is not None and r.user_id != viewer):
         raise api_error(404, "review_not_found")
     return r
 
 
 def _mine(conn, user_id, review_id):
-    r = _get(conn, user_id, review_id)
+    """고치기·지우기. 줄을 잠가 읽어, 확인과 쓰기 사이에 신고 넣기(S44)나 운영팀의 숨김이 끼어 처리 전 신고가 있는 리뷰를
+    지우거나 숨긴 리뷰를 고치지 않게 한다. GET은 잠그지 않는다. 잠그면 그동안 도움이 됐어요·신고 넣기가 기다린다(S42 리뷰)."""
+    r = _get(conn, user_id, review_id, lock=True)
     if r.user_id != user_id:
         raise api_error(403, "not_mine")
     return r

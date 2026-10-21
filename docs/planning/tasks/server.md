@@ -935,7 +935,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/26 0시 전에 끝나야 한다(2-1절, account 2-1절 탈퇴).
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 - S41에서 넘김(리뷰): S41의 `PUT /api/me/activities`가 `activity_picks`를 쓰기 시작해, 고른 사람의 탈퇴가 FK 오류로 막히지 않게 `forget.py`의 `forget_user`를 먼저 만들고 `FORGET`에 이었다. 지금은 고른 활동만 지운다. 이 작업은 나머지를 그 함수에 더한다(시험은 `test_community_forget.py`).
-- S42에서 넘김(리뷰): S42부터 리뷰가 생겨, 이 작업 전에는 리뷰를 쓴 사람의 탈퇴와 10/25 시험 계정 지우기(`purge-test-accounts`)가 FK 오류(500)로 막힌다. 10/25 시험 계정 지우기 전에 머지한다.
+- S42에서 넘김(리뷰): S42부터 리뷰가 생겨, 이 작업 전에는 리뷰를 쓴 사람의 탈퇴와 처음부터(`POST /api/me/restart`)가 FK 오류로 500이다. 10/25 시험 계정 지우기(`purge-test-accounts`)는 `ops_queue` 줄 하나로 모두 되돌려, 리뷰를 쓴 시험 계정이 하나만 있어도 한 계정도 지우지 못하고 `error`를 적는다. 10/25 시험 계정 지우기 전에 머지한다.
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
