@@ -13,6 +13,7 @@ from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import mail
+from konnect.core.tables.account import users
 from konnect.core.tables.community import reports, review_helpful, reviews
 
 BODY = {"term": "2024 겨울방학 참가", "score": 5, "recommend": True, "body": "실무 데이터를\n다뤄 봤어요.", "tip": ""}
@@ -340,6 +341,19 @@ def test_my_reviews(conn, client, me, make):
         "id": shown, "program": {"id": new, "title": "s43 새 공지", "category": "sch", "dept": "학생처"},
         "term": REVIEW["term"], "score": 5, "verified": False, "hidden": False, "body": REVIEW["body"],
     }
+
+
+def test_after_graduation(conn, client, login, make):
+    """유학생이 졸업생이 되면 한국어·문화는 보이지 않아, 그 리뷰는 내 리뷰에 없고 참여 리뷰는 404다(10/21 사용자 결정)."""
+    uid = add_user(conn, email="s43apitest05@gmail.com", is_intl=True)
+    login(uid)
+    pid = make(category="한국어·문화")
+    rid = add(conn, uid, pid)
+    assert [i["id"] for i in client.get("/api/me/reviews").json()["items"]] == [rid]
+    conn.execute(users.update().where(users.c.id == uid).values(role="alumni"))
+    assert client.get("/api/me/reviews").json()["items"] == []
+    error(client.get(f"/api/programs/{pid}/reviews"), 404, "program_not_found")
+    assert client.get(f"/api/programs/{make()}/experience").status_code == 200  # 다른 프로그램은 졸업생도 같은 모양이다(6-2절)
 
 
 def helpful(client, rid, on=True):
