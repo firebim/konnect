@@ -347,9 +347,11 @@ test("내가 보낸 요청이면 상대 이름이 글자 버튼이고, 누르면
   expect(router.state.location.pathname).toBe('/chat/9001')
 })
 
-test('받은 요청이면 이름은 글자만이다', () => {
-  open(ANON)
-  expect(within(screen.getByRole('heading', { level: 1 })).queryByRole('button')).toBeNull()
+test('실명으로 받은 요청이어도 이름은 글자만이다', () => {
+  open({ ...ROOM, asker: false })
+  const h1 = screen.getByRole('heading', { level: 1 })
+  expect(h1.textContent).toBe('김선배')
+  expect(within(h1).queryByRole('button')).toBeNull()
 })
 
 test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름은 글자만이다", () => {
