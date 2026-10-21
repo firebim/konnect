@@ -227,3 +227,27 @@ def test_report_not_found(conn, client, me, make, sent):
     for rid in [*mine(conn, writer), 2**62]:
         error(report(client, rid), 404, "review_not_found")
     assert (reported(conn, me), sent) == (0, [])
+
+
+def test_report_skipped(conn, client, me, make, sent):
+    # 내 리뷰(숨긴 것도)는 아무것도 하지 않는다(화면에 메뉴가 없다, 2026-10-21 개발자 정함)
+    review(conn, me, make())
+    review(conn, me, make(), hidden_at=AT)
+    for rid in mine(conn, me):
+        assert report(client, rid).status_code == 204
+    # 내국인에게 보이지 않는 프로그램의 리뷰는 리뷰 하나 보기와 같은 404다(6-1절)
+    kor = make(category="한국어·문화")
+    review(conn, add_user(conn, email="s44apitest01@gmail.com", is_intl=True), kor)
+    [rid] = conn.scalars(select(reviews.c.id).where(reviews.c.program_id == kor)).all()
+    error(report(client, rid), 404, "program_not_found")
+    assert (reported(conn, me), sent) == (0, [])
+
+
+def test_report_again_after_done(conn, client, me, make, sent):
+    writer = add_user(conn, email="s44apitest01@gmail.com")
+    review(conn, writer, make())
+    [rid] = mine(conn, writer)
+    report(client, rid)
+    conn.execute(reports.update().where(reports.c.reporter_id == me).values(done_at=AT))
+    assert report(client, rid).status_code == 204
+    assert (reported(conn, me), len(sent)) == (2, 2)

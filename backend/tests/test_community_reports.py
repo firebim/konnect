@@ -1,5 +1,7 @@
 """신고(server.md S44, community 명세 4-9·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다. 메일은 가짜다."""
 
+from datetime import timedelta
+
 from sqlalchemy import select, update
 from test_community_groups import ask, review
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
@@ -60,3 +62,22 @@ def test_alert_mail_fails(monkeypatch, caplog):
     monkeypatch.setattr(mail, "send_team", fail)
     alert("review", 7, 3)  # 보내지 못해도 신고는 접수돼 있다(4-9절)
     assert "신고 메일을 보내지 못했다" in caplog.text
+
+
+def test_daily_mail_limit(conn, make, fake_clock):
+    a, writer = people(conn, 2)
+    for _ in range(7):
+        review(conn, writer, make())
+    rids = conn.scalars(select(reviews.c.id).where(reviews.c.user_id == writer).order_by(reviews.c.id)).all()
+    # 24시간에 5건까지만 메일로 알리고, 넘으면 줄만 넣는다(팀 Gmail 하루 한도, 2026-10-21 개발자 정함)
+    got = [add(conn, a, "review", rid) for rid in rids[:6]]
+    assert [g is not None for g in got] == [True] * 5 + [False]
+    assert len(rows(conn, a)) == 6
+    fake_clock.now += timedelta(days=1)
+    assert add(conn, a, "review", rids[6]) is not None
+
+
+def test_gone_target(conn):
+    [a] = people(conn, 1)
+    assert (add(conn, a, "review", 2**62), add(conn, a, "chat", 2**62)) == (None, None)
+    assert rows(conn, a) == []

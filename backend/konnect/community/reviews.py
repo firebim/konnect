@@ -68,9 +68,12 @@ def delete(conn, user_id, review_id):
 
 
 def report(conn, user_id, review_id):
-    """리뷰를 신고한다(6-7절). 새 신고 번호, 처리 전 신고가 이미 있으면 None이다. 줄을 잠가 읽어
-    지우기(`_mine`)가 확인을 마친 뒤 신고 줄이 들어가 외래 키 오류가 나지 않게 한다(지운 리뷰면 404)."""
-    _get(conn, user_id, review_id, lock=True)
+    """리뷰를 신고한다(6-7절). 메일로 알릴 신고 번호 또는 None이다(`reports.add`).
+    내 리뷰는 아무것도 하지 않는다(화면에 메뉴가 없다, 2026-10-21 개발자 정함). 보이지 않는 프로그램은 `view`와 같은 404다."""
+    r = _get(conn, user_id, review_id)
+    if r.user_id == user_id:
+        return None
+    _program(conn, user_id, r.program_id)
     return add_report(conn, user_id, "review", review_id)
 
 
