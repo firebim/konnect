@@ -8,13 +8,13 @@ import os
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select
 
 from konnect.account import codes, mail
 from konnect.account.email import EmailError, email_hash, normalize_email
-from konnect.account.session import drop_cookie, drop_expired_sessions, login
+from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout
 from konnect.account.signup import SIGNUP, start_signup
 from konnect.api.deps import Conn, api_error
 from konnect.core import clock, db
@@ -46,6 +46,11 @@ class CodeIn(BaseModel):
 
 class VerifyIn(CodeIn):
     code: Annotated[str, Field(pattern=r"^[0-9]{6}$")]  # \d는 '٤' 같은 숫자도 받는다(S7 보안 리뷰)
+
+
+class LogoutIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    push_endpoint: str | None = None  # 이 기기의 휴대폰 알림 구독 주소. 구독 지우기는 notify 작업이 붙인다(6-9절)
 
 
 class Sent(BaseModel):
@@ -137,3 +142,12 @@ def verify(body: VerifyIn, response: Response, conn: Conn) -> Member | New:
         return New()
     login(conn, response, user.id)
     return Member(role=user.role, onboarded=user.onboarded_at is not None)
+
+
+@router.post("/logout", status_code=204)
+def logout_route(request: Request, conn: Conn, body: LogoutIn | None = None) -> Response:
+    """세션이 없어도 204(6-9절). 로그인 쿠키만 지우고 가입 중 쿠키는 둔다. 가입 중에 /join을 새로고침하면
+    notify가 로그아웃을 부를 수 있어, 지우면 약관 동의를 되살리지 못한다.
+    본문이 없어도 받는다. 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰)."""
+    logout(conn, request)
+    return logged_out()

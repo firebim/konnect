@@ -1,0 +1,170 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Me } from '../../api/types.ts'
+import { useSheet } from '../../components/Sheet.tsx'
+import { Toaster } from '../../components/Toast.tsx'
+import alumniJson from '../../mocks/profile-alumni.json'
+import { AlumniShareReaskDialog } from './AlumniShareReask.tsx'
+import { TERMS } from './terms.ts'
+
+// 동문 정보 제공 다시 묻기 창(front.md F40, account 3-15절, DIFF-246).
+const me = { ...(alumniJson as Me), department: '소프트웨어학부', alumni_share_reask: true }
+const QUESTION = '소프트웨어학부 행사·동문 초청 안내를 위한 동문 정보 제공에 다시 동의할까요?'
+const BODY = TERMS.alumni_share.title
+
+// shell이 여는 대신 버튼으로 연다.
+function Opener() {
+  const { show } = useSheet('reask')
+  return <button onClick={() => show()}>열기</button>
+}
+
+// 가짜 서버. status를 주면 그 상태로 답하고, hold를 주면 풀릴 때까지 답하지 않는다.
+function setup(status = 200, hold?: Promise<void>) {
+  const calls: { key: string; body: unknown }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init?: RequestInit) => {
+      calls.push({ key: `${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`, body: init?.body && JSON.parse(init.body as string) })
+      await hold
+      return new Response(JSON.stringify(status === 200 ? me : {}), { status, headers: { 'Content-Type': 'application/json' } })
+    }),
+  )
+  const onClose = vi.fn()
+  const router = createMemoryRouter([
+    {
+      path: '/',
+      element: (
+        <>
+          <Opener />
+          <AlumniShareReaskDialog me={me} onClose={onClose} />
+        </>
+      ),
+    },
+  ])
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  const user = userEvent.setup()
+  const open = async () => {
+    await user.click(screen.getByRole('button', { name: '열기' }))
+    return screen.getByRole('dialog', { name: QUESTION })
+  }
+  return { calls, onClose, user, open, router }
+}
+
+// 풀 때까지 기다리는 약속
+function deferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+test('새 학과 이름이 든 문장, 동의 본문 보기, 동의 안 함·동의', async () => {
+  const { open, user, calls } = setup()
+  const dialog = await open()
+  expect(within(dialog).getByRole('button', { name: '동의 안 함' })).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: '동의' })).toBeTruthy()
+
+  // 본문 창을 동의하지 않고 닫으면 다시 묻기 창이다.
+  await user.click(within(dialog).getByRole('button', { name: '동의 본문 보기' }))
+  expect(screen.getByRole('dialog', { name: BODY })).toBeTruthy()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: BODY })).toBeNull())
+  expect(screen.getByRole('dialog', { name: QUESTION })).toBeTruthy()
+  expect(calls).toEqual([])
+})
+
+// account 3-4절: 가입한 뒤 동의하지 않은 [선택] 본문에는 '동의'가 있고 바로 저장한다(PLAN-733, DIFF-225).
+test('본문 창의 동의 → PUT {agreed: true} 한 번, 두 창을 닫고 onClose', async () => {
+  const { open, user, calls, onClose } = setup()
+  const dialog = await open()
+  await user.click(within(dialog).getByRole('button', { name: '동의 본문 보기' }))
+  await user.click(within(screen.getByRole('dialog', { name: BODY })).getByRole('button', { name: '동의' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+})
+
+test('본문 창의 동의로 저장하는 동안 뒤로 본문 창을 닫아도 이 창이 잠겨 다시 보내지 않는다', async () => {
+  const wait = deferred()
+  const { open, user, calls, onClose, router } = setup(200, wait.promise)
+  const dialog = await open()
+  await user.click(within(dialog).getByRole('button', { name: '동의 본문 보기' }))
+  await user.click(within(screen.getByRole('dialog', { name: BODY })).getByRole('button', { name: '동의' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: BODY })).toBeNull())
+  for (const name of ['동의 본문 보기', '동의 안 함', '동의'])
+    expect((within(dialog).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
+
+  await act(async () => wait.resolve())
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+})
+
+test.each([
+  ['동의', true, (user: UserEvent) => user.click(screen.getByRole('button', { name: '동의' }))],
+  ['동의 안 함', false, (user: UserEvent) => user.click(screen.getByRole('button', { name: '동의 안 함' }))],
+  ['바깥', false, (user: UserEvent) => user.click(document.querySelector<HTMLElement>('.scrim')!)],
+  ['Esc', false, (user: UserEvent) => user.keyboard('{Escape}')],
+])('%s → PUT alumni_share {agreed: %s} 한 번, 창을 닫고 onClose', async (_, agreed, act) => {
+  const { open, user, calls, onClose } = setup()
+  await open()
+  await act(user)
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed } }])
+})
+
+test('뒤로 닫으면 동의 안 함과 같다', async () => {
+  const { open, calls, onClose, router } = setup()
+  await open()
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: false } }])
+})
+
+test('저장하는 동안 뒤로 닫아도 다시 보내지 않고, 저장이 끝난 뒤 onClose', async () => {
+  const wait = deferred()
+  const { open, user, calls, onClose, router } = setup(200, wait.promise)
+  await open()
+  await user.click(screen.getByRole('button', { name: '동의' }))
+  await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onClose).not.toHaveBeenCalled()
+
+  await act(async () => wait.resolve())
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+})
+
+test('저장하는 동안 동의 본문 보기도 잠기고, 저장하면 창을 닫는다', async () => {
+  const wait = deferred()
+  const { open, user, onClose } = setup(200, wait.promise)
+  const dialog = await open()
+  await user.click(within(dialog).getByRole('button', { name: '동의' }))
+  expect((within(dialog).getByRole('button', { name: '동의 본문 보기' }) as HTMLButtonElement).disabled).toBe(true)
+
+  await act(async () => wait.resolve())
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+test('저장하지 못하면 토스트와 창을 그대로 둔다', async () => {
+  const { open, user, onClose } = setup(500)
+  await open()
+  await user.click(screen.getByRole('button', { name: '동의' }))
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: QUESTION })).toBeTruthy()
+  expect(onClose).not.toHaveBeenCalled()
+})
