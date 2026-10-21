@@ -204,6 +204,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { done: body.done }
     case 'POST /alerts/read':
       return null
+    // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
+    case 'POST /chat/{id}/messages':
+      return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
     // 그림 주소(GET /api/users/{id}/photo)는 가짜 응답이 없어 화면에는 기본 사람 아이콘이 보인다.
     case 'PUT /me/photo':
       state.me.photo_url = '/api/users/1024/photo?v=1730851200'
