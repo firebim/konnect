@@ -933,7 +933,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S48, S17
 - 10/26 0시 전에 끝나야 한다(2-1절, account 2-1절 탈퇴).
-- S52에서 넘김: `FORGET`에는 S52가 이은 `referral.forget_user`(찾기 횟수·추천인 줄 지우기)가 이미 있다. `forget.py`의 `forget_user`가 이 일을 하게 되면 그 줄을 `FORGET`에서 빼고 `referral.forget_user`도 지운다(`tests/test_community_referral.py`의 탈퇴 시험은 `forget_user` 시험으로 옮긴다).
+- S52에서 넘김: `FORGET`에는 S52가 이은 `referral.forget_user`(찾기 횟수·추천인 줄 지우기)가 이미 있다. `forget.py`의 `forget_user`가 이 일을 하게 되면 그 줄을 `FORGET`에서 빼고 `referral.forget_user`도 지운다(`tests/test_community_referral.py`의 탈퇴 시험은 `delete_user`와 API를 거치므로 그대로 둔다).
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)

@@ -60,6 +60,11 @@ def test_search_student_is_403_and_not_counted(conn, client, login, fake_clock):
     assert searches(conn, uid) is None
 
 
+def test_search_missing_user_is_401(conn, client, login, fake_clock):
+    login(2**62)  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    assert search(client, 401) == {"detail": {"code": "not_logged_in"}}
+
+
 def test_search_limit_is_10_a_day_by_korean_date(conn, client, login, fake_clock):
     me = alum(conn, 1, name="나")
     login(me)
