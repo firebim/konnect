@@ -735,7 +735,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 community·notify가 쓰는 programs 함수와 두 모듈의 테이블이다. 테이블은 개발 DB에 10/23, Supabase에 10/25까지 만든다(base 6-4절, community 7절, notify 7절). 10/26 0시 전이라 Supabase 적용은 '개발자 확인' 줄의 첫 방법(개발 담당이 직접 `alembic upgrade head`)이다.
 
-### [ ] S38. programs가 다른 모듈에 주는 함수 (programs 8절) (① 끝남)
+### [x] S38. programs가 다른 모듈에 주는 함수 (programs 8절)
 
 community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_at` 말고는 programs 테이블을 직접 읽지 않고 이 함수로 받는다(programs 8절).
 
@@ -990,6 +990,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `tests/test_notify.py`, `tests/test_api_notify.py`
 - 먼저 끝나야 할 것: ① S56, S46 ②, ② S38 ②
 - S40에서 넘김(DB 리뷰): `alerts.key`는 길이 제한 없는 글이고 기본 키다. 6-3절의 `key` 모양 검사는 숫자 자릿수를 제한해 아주 긴 값이 422로 끝나게 한다(500이 되지 않게).
+- S38에서 넘김: `verdicts`의 키와 `saved_plans`의 `id`는 `brief`처럼 지금 대표이고, 보이지 않는 것은 없다. 졸업생과 없는 사람 번호(탈퇴)는 `verdicts`가 빈 dict다. 한 대표로 담은 줄이 겹치면 `notify`는 하나라도 켰으면 참, `saved_at`은 먼저 담은 때다(AI가 정함).
 
 ### [ ] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
