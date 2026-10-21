@@ -1005,7 +1005,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기, notify 2절, DEC-203).
 - 남은 것(S55 리뷰): ① `timeout=5`가 전체 상한이 아니고 `send`가 부른 쪽 거래 안에서 돈다 → S56에 넘김. ② `push.py`가 `requests`를 직접 불러오지만 `pyproject.toml`에는 없다. pywebpush가 꼭 깔고 `requests_session`이 그 형을 받아서 더하지 않았다(라이브러리는 pywebpush만 더한다, 머리말). ③ 같은 주소의 저장과 로그아웃이 겹칠 때 구독이 지워지는지는 줄을 그 자리에서 고치는 것으로 막았고, 연결 둘로 겹쳐 보는 시험은 없다.
 
-### [ ] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
+### [x] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
 
 - 완료 기준(시험):
   - `alerts.py`의 `request_received`, `request_accepted`, `message_sent`, `chat_viewing`(8-1절 모양). community(S45~S47)가 부른다.

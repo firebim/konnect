@@ -1,18 +1,24 @@
 """알림함의 알림과 문구(notify 명세 3-2절, 4절, 9절). 지금은 재학생의 programs 셋(마감 알림·준비할 일·새 프로그램,
-server.md S57 ②)과 마감 표시 함수, 탈퇴 때 부르는 forget_user(S55)가 있다. 대화 셋과 읽음·30일·정렬로 목록을 합치는 것은 S57 ①이다."""
+server.md S57 ②)과 마감 표시 함수, 탈퇴 때 부르는 forget_user(S55), community가 부르는 대화 휴대폰 알림·보는 중 네 함수(S56, 8-1절)가 있다.
+대화 셋과 읽음·30일·정렬로 목록을 합치는 것은 S57 ①이다."""
 
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, exists, or_, select, tuple_
+from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notices
-from konnect.core.tables.notify import alerts, chat_viewing, push_subs
+from konnect.core.tables.notify import alerts, push_subs
+from konnect.core.tables.notify import chat_viewing as viewing  # 함수 chat_viewing(8-1절)과 이름이 겹친다
+from konnect.notify import push
 from konnect.programs import query
 
 WEEKDAYS = "월화수목금토일"  # date.weekday() 순서
 LABELS = {"due": "마감 알림", "task": "준비할 일", "rec": "새로 올라온 지원 가능 프로그램"}
+VIEWING = timedelta(seconds=8)  # 대화방이 묻는 간격(3초, community 4-11절)보다 넉넉하게. 간격이 바뀌면 맞춘다(4-3절)
+BODY_MAX = 100  # 휴대폰 알림 내용은 100자까지, 넘치면 '…'(3-8절)
 
 
 def until_text(day, today):
@@ -70,8 +76,64 @@ def program_alerts(conn, user_id):
 
 def forget_user(conn, user_id):
     """탈퇴·해지 때 그 사람의 알림 줄, 구독, 보는 중 줄을 지운다(5-4절). account delete_user가 부른다."""
-    for table in (alerts, push_subs, chat_viewing):
+    for table in (alerts, push_subs, viewing):
         conn.execute(table.delete().where(table.c.user_id == user_id))
+
+
+def request_received(conn, to_user, request_id, name, anon, topic, text):
+    """대화 요청을 저장한 뒤 받은 선배에게 '새 질문' 휴대폰 알림(3-8절). 알림함의 새 질문은 chat_alert_items로 만든다(4-2절)."""
+    title = "익명 후배가 질문을 보냈어요" if anon else f"{name} 님이 질문을 보냈어요"
+    _push(conn, to_user, request_id, title, f"{topic} · {text}")
+
+
+def request_accepted(conn, to_user, request_id, name, topic):
+    """수락한 뒤 보낸 후배에게 '대화 요청 수락' 휴대폰 알림(3-8절)."""
+    _push(conn, to_user, request_id, f"{_senior(name)}가 대화 요청을 수락했어요", f"{topic} · 곧 답변이 올 거예요")
+
+
+def message_sent(conn, to_user, request_id, msg_id, name, anon, from_senior, text):
+    """수락된 대화에 글을 저장한 뒤 상대에게. 상대가 그 대화방을 보고 있으면 아무것도 하지 않고, 아니면 새 메시지 줄을
+    만들고 모든 기기에 휴대폰 알림을 보낸다(4-3절). 지난 보는 중 줄은 같은 문장에서 지운다."""
+    now = clock.now()
+    c = viewing.c
+    seen = exists().where(c.user_id == to_user, c.request_id == request_id, c.until > now)
+    if conn.scalar(select(seen).add_cte(_expired(now))):  # 지우기 전의 줄을 보지만 지난 줄은 조건에서 빠진다
+        return
+    conn.execute(alerts.insert().values(user_id=to_user, key=f"msg:{msg_id}", msg_id=msg_id, at=now, read=False, pushed=False))
+    if from_senior:
+        title = f"{_senior(name)}가 답변했어요"
+    else:
+        title = "익명 후배가 메시지를 보냈어요" if anon else f"{name} 님이 메시지를 보냈어요"
+    _push(conn, to_user, request_id, title, text)
+
+
+def chat_viewing(conn, user_id, request_id):
+    """대화방을 열 때와 새 글을 물을 때마다 community가 부른다(4-11절). (그 사람, 그 대화) 줄 하나를 '지금 + 8초'로
+    덮어쓰고, 같은 문장에서 시각이 지난 줄을 누구 것이든 지운다(4-3절)."""
+    now = clock.now()
+    c = viewing.c
+    until = now + VIEWING
+    stmt = insert(viewing).values(user_id=user_id, request_id=request_id, until=until)
+    stmt = stmt.on_conflict_do_update(index_elements=[c.user_id, c.request_id], set_={"until": until})
+    # 한 문장에서 같은 줄을 두 번 바꾸면 어느 쪽이 남을지 PostgreSQL이 정하지 않으므로 덮어쓸 자기 줄은 지우는 데서 뺀다
+    conn.execute(stmt.add_cte(_expired(now, tuple_(c.user_id, c.request_id) != tuple_(user_id, request_id))))
+
+
+def _expired(now, *where):
+    """시각이 지난 보는 중 줄을 지우는 CTE. 본 문장이 읽지 않아도 PostgreSQL은 끝까지 돌린다."""
+    return viewing.delete().where(viewing.c.until <= now, *where).cte("expired")
+
+
+def _senior(name):
+    """'{이름} 선배'. '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다(3-2절, DIFF-342)."""
+    return name if name == "탈퇴한 사용자" else f"{name} 선배"
+
+
+def _push(conn, to_user, request_id, title, body):
+    """대화 휴대폰 알림. 누르면 그 대화방이고 같은 대화의 앞 알림을 바꾼다(3-8절). 보내기는 실패해도 예외를 내지 않는다(5-2절)."""
+    if len(body) > BODY_MAX:
+        body = body[:BODY_MAX] + "…"
+    push.send(conn, to_user, title, body, f"chat/{request_id}", f"chat:{request_id}")
 
 
 def _next_task(tasks, today):
