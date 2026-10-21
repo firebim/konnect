@@ -9,6 +9,7 @@ import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { ProfileSheet, type Patch, type ProfileArgs } from '../account/ProfileSheet.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
+import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
 import { addRecent, changeRecent, getRecent, restoreRecent, subscribeRecent, type Recent } from './recent.ts'
@@ -126,6 +127,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
           )}
         </div>
         {me && <ProfileSheet me={me} onPreview={setPrefs} onSaved={refresh} />}
+        <KakaoShare />
       </main>
     </StarContext>
   )

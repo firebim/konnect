@@ -49,7 +49,7 @@ const KEY = 'konnect-mock'
 
 // 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
 // noprefs(관심 분야·참여 목적 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
-// photo(2026-11-06 뒤: 사진 바꾸기 켜짐),
+// photo(2026-11-06 뒤: 사진 바꾸기와 '내 리뷰도 모두 지우기' 켜짐),
 // empty(리뷰 없음, 빈 랭킹·기록·알림함), hidden(연 리뷰가 내 숨긴 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
@@ -57,7 +57,7 @@ function fresh(mock: string[]): State {
   if (mock.includes('reask')) Object.assign(me, { department: '소프트웨어학부', alumni_share_reask: true })
   if (mock.includes('noconsent')) for (const k in me.consents) me.consents[k] = false
   if (mock.includes('noprefs') && me.student) Object.assign(me.student, { interests: [], purposes: [] })
-  if (mock.includes('photo')) me.features.photo = true
+  if (mock.includes('photo')) me.features = { photo: true, delete_reviews: true }
   const loggedIn = !mock.includes('out') && !mock.includes('new')
   return { mock, loggedIn, signingUp: false, me, signup: structuredClone(signup) }
 }
@@ -159,6 +159,8 @@ function respond(method: string, path: string, body: Obj): unknown {
       return empty ? alertsEmpty : state.me.role === 'alumni' ? alertsAlumni : alerts
     case 'GET /push/key':
       return pushKey
+    case 'PUT /push/subs':
+      return null
     // 내 정보와 가입 중 상태를 바꾸는 요청은 보낸 값을 얹어 기억한다.
     case 'PATCH /me':
       merge(body)
@@ -204,6 +206,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { done: body.done }
     case 'POST /alerts/read':
       return null
+    // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
+    case 'POST /chat/{id}/messages':
+      return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
     // 그림 주소(GET /api/users/{id}/photo)는 가짜 응답이 없어 화면에는 기본 사람 아이콘이 보인다.
     case 'PUT /me/photo':
       state.me.photo_url = '/api/users/1024/photo?v=1730851200'
