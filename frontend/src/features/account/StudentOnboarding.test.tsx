@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import { LOAD } from '../../components/Sheet.tsx'
 import notices from '../../mocks/notices.json'
 import profile from '../../mocks/profile.json'
 import { nextGradPlan } from './fields/Academic.tsx'
@@ -419,4 +420,22 @@ test('온보딩을 마친 사이 로그인이 풀렸으면 환영 인사를 열�
   // 스플래시를 그린 뒤라 Root의 효과까지 돈 뒤다. 창은 기록 하나를 더하므로, 열었다면 PUSH가 남는다.
   await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
   expect(moves).toEqual(['REPLACE /login'])
+})
+
+// 같은 /join의 졸업생 온보딩이 연 본문이나 이미 동의한 본문이 '앞으로'로 기록에서 열리면 '동의' 없이 '닫기'만 둔다(front.md F28 남은 것).
+test.each([
+  ['졸업생 온보딩의 경력 동의 본문', 'opt_career', false],
+  ['이미 동의한 본문', 'opt_info', true],
+])('%s이 기록으로 열리면 동의 버튼 없이 닫기만 둔다', async (_, kind, consent) => {
+  const calls = serve({
+    'GET /me': { body: { ...before, consents: { opt_info: consent } } },
+    'GET /programs/gain': { body: { by_field: {}, unknown_total: 15 } },
+    'GET /programs': { body: notices },
+  })
+  const state = { sheets: [{ name: 'terms', args: { kind, agree: true } }], load: LOAD }
+  render(<App router={createMemoryRouter(routes, { initialEntries: [{ pathname: '/join', state }] })} />)
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).queryByRole('button', { name: '동의' })).toBeNull()
+  expect(within(sheet).getByRole('button', { name: '닫기' })).toBeTruthy()
+  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([])
 })
