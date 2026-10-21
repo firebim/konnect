@@ -756,7 +756,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 - 파일: `src/mocks/`, `src/lib/date.ts`, `src/features/community/`, 시험
 - 먼저 끝나야 할 것: 없음
 
-### [ ] F47. 상세의 리뷰 한 줄과 참여 경험 (community 3-1, shell 3-4)
+### [x] F47. 상세의 리뷰 한 줄과 참여 경험 (community 3-1, shell 3-4)
 
 - 완료 기준(시험):
   - 상세 `loader`가 programs `loadProgram(id)`와 community `loadExperience(id)`를 함께 받는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-1, 4-5절).
@@ -764,6 +764,8 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
   - 리뷰 한 줄·'리뷰 모두 보기'·'리뷰 쓰기'는 `/programs/<식별자>/reviews`, '질문하기'·'보기'는 `/programs/<식별자>/seniors`로 새 기록을 쌓는다. 그 화면이 생기기 전에는 빈 자리 화면이다.
 - 파일: `src/features/community/`, `src/features/programs/Detail.tsx`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F46
+- 상세를 여는 기존 시험 6개 파일(Detail·tasks·save·fill·App·Frame)의 가짜 서버에 참여 경험 응답(따로 주지 않으면 `experience-empty.json`)을 더하고, Detail 시험의 부른 경로 기대값에 `/programs/41231/experience`를 더했다(2026-10-21 사용자 결정).
+- 정한 것(AI): 참여 경험 응답에 프로그램 식별자가 없어 두 부품은 `data`·`me`에 더해 `id`(받은 프로그램의 식별자)를 받는다. programs가 community를 부르지 않게 `Detail`은 상세 값(`data`)과 두 부품(`reviewLine`·`experience`)을 주소 표(`App.tsx`)에서 받는다. 팁은 명세대로 한 줄이고 넘치면 '…'다(시안은 두 줄). 화면 읽기는 리뷰 한 줄을 '만족도 {평균} · …'으로 읽고, '질문하기'·'보기'는 그 줄의 수를 설명으로 읽는다. 빈 자리 두 주소는 위쪽 줄 제목을 두지 않는다(선배 화면 제목이 신분마다 달라 F51이 정한다).
 
 ### [ ] F48. 참여 리뷰와 내 리뷰 (community 3-2, 3-6 '내 리뷰')
 
@@ -938,7 +940,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 먼저 끝나야 할 것: 없음
 - 개발 밖(개발 담당): 10/24 QA 전에 카카오 개발자 앱을 팀 Gmail로 만들고 Vercel 도메인을 등록하고 JavaScript 키를 Vercel 환경변수에 넣는다. 교수님 서버 도메인은 10/28 이사 때 더한다(shell 2절). 처음 실제 가입 전에 처리방침 제10조 3항과 맞는지, 처리방침에 카카오를 적어야 하는지 확인한다(shell 11절).
 
-### [ ] F63. 알림함과 종 점 (notify 3-1~3-4, 3-6, 6-2, 6-3)
+### [ ] F63. 알림함과 종 점 (notify 3-1~3-4, 3-6, 6-2, 6-3) (① 끝남)
 
 - 완료 기준(시험):
   - ① `AlertsPage`·`loadAlerts()`(`/alerts`, '<' '알림'). 가짜 응답 `alerts.json`·`alerts-alumni.json`·`alerts-empty.json`·`push-key.json`(6-1절). 묶음 '오늘'·'이번 주'·'지난 알림'(줄이 없는 묶음은 제목도 없음), 줄 모양(종류별 그림과 색, 이름표, 제목, 아래 글 두 줄까지 '…', 새 프로그램은 카테고리 색 글자, 상대 시각), 안 읽은 줄은 파란 바탕. 누르면 먼저 흰 바탕으로 바꾸고 `POST /api/alerts/read`를 기다리지 않고 `link`로 간다(실패해도 토스트 없음). 빈 화면(재학생·졸업생 문구), 불러오는 중, "알림을 불러오지 못했어요"와 '다시 시도'.
@@ -947,6 +949,15 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - ② `clearAlertSeen()`을 부르는 곳: 로그아웃에 성공했을 때와 탈퇴를 보내기 전(최근 검색어를 지우는 자리, `MyPage.tsx`의 `logout`·`withdraw`, account 3-13·3-14절, F39는 머지됨), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것).
 - 파일: `src/features/notify/`, `src/mocks/`, `src/App.tsx`, `src/features/shell/`, `src/features/account/`, 시험
 - 먼저 끝나야 할 것: ① F46, ② F60
+- 정한 것(①):
+  - 처음 받기가 실패하면 `/alerts`의 `ErrorBoundary`(`ScreenError`)가 화면 전체를 "알림을 불러오지 못했어요"와 '다시 시도'로 바꾼다. 홈·달력과 같은 모양이라 휴대폰 알림 상자(F64 ②)와 '마감 알림이 꺼져 있어요'도 그동안은 보이지 않는다.
+  - 읽음은 이미 읽은 줄도 누르면 `POST /api/alerts/read`를 보낸다(명세 3-3절 그대로. 서버는 이미 읽은 `key`도 204).
+  - 가짜 응답 `alerts.json`에는 명세 6-2절 예시에 없는 `msg:198`(2026-10-08) 한 줄을 더했다. 명세 2절의 10/21 기준이 '지난 알림' 묶음이 보이는 것이라서다(날짜는 이 PC에서 열어도 7일 넘게 앞서도록 골랐다).
+  - 안 읽은 줄은 파란 바탕 말고도 화면 읽기 프로그램에 "읽지 않음"으로 읽힌다(색만으로 알리지 않기). '켜기'는 저장하는 동안 다시 눌러도 한 번만 보내고, 성공하면 초점을 화면 자리로 옮긴다.
+- 남은 것(①):
+  - 가짜 응답의 알림 시각이 2026-10-27이라, 다른 날짜의 PC에서 `VITE_USE_MOCKS`로 열면 묶음과 상대 시각이 예시와 다르게 보인다. 예를 들어 10/21에는 '이번 주' 묶음이 비어 명세 2절의 10/21 기준('오늘'·'이번 주'·'지난 알림'이 모두 보임)을 화면으로는 못 맞춘다. 고정된 JSON으로는 날짜마다 맞출 수 없어, 묶음은 시계를 고정한 시험으로 본다.
+  - '켜기'가 휴대폰 알림 허락 묻기(`askPush('deadline')`)를 아직 부르지 않는다. F64 ②가 앞에 붙인다.
+  - 대화방 화면(F55 ①)이 생기기 전에는 새 메시지·새 질문·대화 연결 줄을 누르면 빈 '대화방' 자리(`/chat/:id`)로 간다.
 
 ### [ ] F64. 휴대폰 알림 켜기와 구독 (notify 3-5, 3-7, 3-8 '누르면', 3-9)
 

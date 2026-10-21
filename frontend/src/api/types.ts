@@ -161,3 +161,22 @@ export type ChatRow = {
 }
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
 export type ChatData = { rooms: ChatRow[]; received: ChatRow[]; sent: ChatRow[] }
+
+// community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
+// people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
+export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }
+
+// notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
+export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
+export type AlertItem = {
+  key: string
+  kind: AlertKind
+  label: string
+  title: string
+  sub: string
+  category: string | null // 새 프로그램만. 카테고리 키
+  at: string
+  read: boolean
+  link: string // 갈 주소(앞부분 없이)
+}
+export type Alerts = { items: AlertItem[] }

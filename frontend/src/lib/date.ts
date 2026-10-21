@@ -47,6 +47,9 @@ export function relDay(date: string): string {
 const kst = (at: string): Date => new Date(Date.parse(at) + 9 * 3_600_000)
 const kstDate = (at: string): string => kst(at).toISOString().slice(0, 10)
 
+// 온 날(한국 날짜)이 오늘에서 며칠 앞인지. 앞선 시각(기기 시계 차이)은 0 이하다. 알림함의 묶음(notify 3-1절)이 쓴다.
+export const daysAgo = (at: string): number => (utc(today()) - utc(kstDate(at))) / DAY_MS
+
 // 알림·받은 시각(base 7-3절, PLAN-874). 오늘이면 지난 분으로, 그 전은 한국 날짜로 센다. 앞선 시각(기기 시계 차이)은 '방금 전'이다.
 export function relTime(at: string): string {
   const days = -daysLeft(kstDate(at))

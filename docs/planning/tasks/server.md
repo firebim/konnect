@@ -808,7 +808,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S38 ①, S39
 - S38에서 넘김(리뷰): `brief`는 받은 식별자마다가 아니라 지금 대표마다 한 줄이고(`id`는 대표), 화면에서 뺀 공지는 줄이 없다. 그래서 적어 둔 옛 식별자로 결과를 찾지 말고 대표로 맞춘 뒤 찾고, 줄이 없는 프로그램은 보이지 않는 것으로 다룬다. `PUT /api/me/activities` 본문의 식별자는 `ProgramId`와 같은 범위와 개수 상한을 둔다(PostgreSQL bigint 밖의 정수는 `visible_ids`에서 500).
 
-### [ ] S42. 리뷰 쓰기·고치기·지우기와 리뷰 하나 (4-3, 6-4, 6-5)
+### [x] S42. 리뷰 쓰기·고치기·지우기와 리뷰 하나 (4-3, 6-4, 6-5)
 
 - 완료 기준(시험):
   - `POST /api/reviews`, `PATCH /api/reviews/{id}`, `DELETE /api/reviews/{id}`, `GET /api/reviews/{id}`(6-4·6-5절 모양과 오류 표).
@@ -827,6 +827,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 시험(10절 '숨김'): 숨긴 리뷰는 남의 목록·평균·수에 없다. 숨긴 리뷰뿐인 묶음에서는 `my_review_hidden`이 참이다.
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, 시험
 - 먼저 끝나야 할 것: S42
+- S42에서 넘김(리뷰): 리뷰의 프로그램이 쓴 사람에게 보이지 않게 되면(화면에서 뺀 공지, 유학생이 졸업생이 되어 한국어·문화) S42의 `GET /api/reviews/{id}`가 쓴 사람에게도 404 `program_not_found`여서, 화면에서 그 리뷰를 열어 지울 길이 없다(`DELETE`는 보이는지 보지 않는다). `GET /api/me/reviews`에 그런 리뷰를 넣을지와 함께 정한다.
 
 ### [ ] S44. 신고 (4-9, 6-7)
 
@@ -885,7 +886,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S47
 - 10/26 0시 전에 끝나야 한다(2-1절).
 
-### [ ] S49. 점수와 랭킹 (4-7, 6-19)
+### [ ] S49. 점수와 랭킹 (4-7, 6-19) (① 끝남)
 
 - 완료 기준(시험):
   - ① `rank.py`: 시즌(한국 시간, 이름 '2026-2학기', 남은 날·진행)과 사람마다 이번 시즌 여섯 항목의 수와 점수(4-7절 '점수'·'시즌'·'숨긴 게시물과 점수'). 졸업생만인 항목은 지금 졸업생에게만 센다. 한 묶음에 다 채운 리뷰가 둘이면 가장 이른 하나만, 빠른 응답은 첫 질문 뒤 24시간 안의 첫 답만 센다. 숨긴 리뷰·메시지는 세지 않고 숨김을 풀면 다시 센다. 지난 시즌의 일은 세지 않는다.
@@ -893,6 +894,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 시험(10절 '랭킹'): 같은 점수인 사람이 많아도 등수 10 이하인 내 줄은 `podium`이나 `list`에 있다. 0점은 시상대·목록·인원에 없다.
 - 파일: `konnect/community/rank.py`, `konnect/api/routers/community.py`, `tests/test_community_rank.py`, `tests/test_api_community.py`
 - 먼저 끝나야 할 것: S41(점수는 테이블 줄로 세므로 리뷰·대화 API를 기다리지 않는다. 시험은 줄을 직접 넣는다)
+- S42에서 넘김(리뷰): 다 채운 리뷰를 지우고 같은 묶음에 다시 쓰면 `completed_at`이 새로 생겨 새 시즌에 리뷰 점수를 다시 받는다(4-3절 '새 시즌에 또 점수를 받지 않게'를 비켜 간다). 쓴 리뷰와 받은 도움이 됐어요를 잃는 일이라 S42에서는 막지 않았다. 막을지 여기서 정한다.
 
 ### [ ] S50. 선배 목록과 사람 프로필 (4-5, 6-11, 6-12)
 
@@ -947,6 +949,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - S52에서 넘김: `forget.py`의 `forget_user`는 S52의 `referral.forget_user`(찾기 횟수·추천인 줄 지우기)를 이미 부른다. 이 작업은 그 호출을 그대로 두고 나머지를 더한다(추천인 지우기를 `forget.py`로 옮기려면 `referral.forget_user`를 같이 지운다. `tests/test_community_referral.py`의 탈퇴 시험은 `delete_user`와 API를 거치므로 그대로 둔다).
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 - S41에서 넘김(리뷰): S41의 `PUT /api/me/activities`가 `activity_picks`를 쓰기 시작해, 고른 사람의 탈퇴가 FK 오류로 막히지 않게 `forget.py`의 `forget_user`를 먼저 만들고 `FORGET`에 이었다. 지금은 고른 활동만 지운다. 이 작업은 나머지를 그 함수에 더한다(시험은 `test_community_forget.py`).
+- S42에서 넘김(리뷰): S42부터 리뷰가 생겨, 이 작업 전에는 리뷰를 쓴 사람의 탈퇴와 처음부터(`POST /api/me/restart`)가 FK 오류로 500이다. 10/25 시험 계정 지우기(`purge-test-accounts`)는 `ops_queue` 줄 하나로 모두 되돌려, 리뷰를 쓴 시험 계정이 하나만 있어도 한 계정도 지우지 못하고 `error`를 적는다. 10/25 시험 계정 지우기 전에 머지한다.
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
