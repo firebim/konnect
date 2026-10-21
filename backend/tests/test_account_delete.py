@@ -7,7 +7,8 @@ from http.cookies import SimpleCookie
 
 import pytest
 from fastapi import Response
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from test_api_me import NEW_STUDENT
 from test_api_signup import EMAIL, REQUIRED, chose, fake_keys, send, started  # noqa: F401  fake_keys는 시험 도구다
 from test_programs_query import ALL, record, rows
 from test_tables_account import AT, add_user
@@ -15,7 +16,8 @@ from test_tables_notices import add_notice, board  # noqa: F401  board는 시험
 
 from konnect.account import delete
 from konnect.account.delete import delete_user
-from konnect.account.session import SESSION, login
+from konnect.account.session import SESSION, current_user, login
+from konnect.api.main import app
 from konnect.account.signup import SIGNUP
 from konnect.core.clock import KST
 from konnect.core.tables.account import consents, sessions, users
@@ -184,3 +186,24 @@ def test_restart_after_onboarding(conn, client, fake_clock, forgot):
     assert (r.status_code, r.json()["detail"]) == (409, {"code": "already_onboarded"})
     assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 2}
     assert forgot == []
+
+
+def test_restart_locks_before_reading_onboarded(conn, client, fake_clock):
+    # 다른 창의 온보딩(S15)과 겹쳐도 마친 계정을 지우지 않게, users 줄을 잠그는 문장에서 onboarded를 본다(F33 ② 보안 리뷰)
+    uid = add_user(conn, email="s17deltest01@gmail.com")
+    cookie = f"{SESSION}={session_of(conn, uid)}"
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    assert post(client, "/api/me/restart", cookie).status_code == 204
+    first = next(sql for sql in sqls if "FROM users" in sql)
+    assert "onboarded_at" in first and "FOR UPDATE" in first
+
+
+def test_onboarding_after_restart_is_401(conn, client, fake_clock, monkeypatch):
+    # 로그인 확인을 지난 다른 창의 온보딩이 처음부터 뒤에 와도 지운 계정을 되살리지 않는다(F33 ② 보안 리뷰)
+    uid = add_user(conn, email="s17deltest01@gmail.com")
+    assert post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}").status_code == 204
+    monkeypatch.setitem(app.dependency_overrides, current_user, lambda: uid)
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    assert (r.status_code, r.json()["detail"]) == (401, {"code": "not_logged_in"})
+    assert count(conn, users, uid) == 0
