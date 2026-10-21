@@ -1,4 +1,4 @@
-import { createContext, Fragment, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, Fragment, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useRouteLoaderData } from 'react-router'
 import { ApiError } from '../../api/client.ts'
 import type { CommunitySummary, Me, Plans } from '../../api/types.ts'
@@ -75,7 +75,7 @@ const keep = (e: unknown) => {
 // 받는다. 재학생의 일정은 처음, 앱이 다시 보일 때, refreshDots 때만 받고, 30초마다는 가진 일정으로 달력 점을 다시 센다
 // (자정이 지나면 오늘·내일이 바뀐다). 앱이 보이지 않으면 묻지 않는다. 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357).
 // 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 비어 있다.
-function useCounts(on: boolean, student: boolean, path: string): Counts {
+function useCounts(on: boolean, student: boolean, where: string): Counts {
   const [summary, setSummary] = useState<CommunitySummary>()
   const [plans, setPlans] = useState<Plans>()
   // 늘면 다시 그려 달력 점을 다시 세고 community 값을 다시 묻는다.
@@ -107,7 +107,7 @@ function useCounts(on: boolean, student: boolean, path: string): Counts {
       setSummary(undefined)
     }
   }, [on, student])
-  // community 값. 다시 물으면 앞 요청의 값은 버린다.
+  // community 값. 위 effect가 다시 돌며 지운 값도 다시 받는다(신분만 바뀔 때). 다시 물으면 앞 요청의 값은 버린다.
   useEffect(() => {
     if (!on || document.hidden) return
     let alive = true
@@ -115,8 +115,9 @@ function useCounts(on: boolean, student: boolean, path: string): Counts {
     return () => {
       alive = false
     }
-  }, [on, path, tick])
-  return { summary, plans }
+  }, [on, student, where, tick])
+  // 값이 그대로면 Context를 읽는 화면을 다시 그리지 않는다.
+  return useMemo(() => ({ summary, plans }), [summary, plans])
 }
 
 // 로고(홈 위쪽 줄과 사이드 메뉴 맨 위). 어두운 화면에서는 가로형 로고의 회색 글자가 묻혀 앱 아이콘과 글자로 바꾼다(base 7절).
@@ -144,13 +145,14 @@ const isWide = () => !!window.matchMedia?.(WIDE).matches
 // loading이면 화면 자리(children)가 불러오는 중이라 떠나는 화면의 위쪽 줄도 거둔다. 메뉴는 둔다(shell 4-5절).
 export function Frame({ loading, children }: { loading: boolean; children: ReactNode }) {
   const me = useRouteLoaderData('root') as Me | null
-  const path = appPath(useLocation())
+  const location = useLocation()
+  const path = appPath(location)
   const handle = (useMatches().at(-1)?.handle ?? {}) as Handle
   const navigate = useNavigate()
   const goRoot = useGoRoot()
   const goBack = useGoBack()
-  // 졸업생은 달력 메뉴가 없어 일정을 받지 않는다.
-  const counts = useCounts(!!me && !handle.bare, me?.role === 'student', path)
+  // 졸업생은 달력 메뉴가 없어 일정을 받지 않는다. 물음 칸만 바뀌어도(채팅 탭) 주소가 바뀐 것이다.
+  const counts = useCounts(!!me && !handle.bare, me?.role === 'student', path + location.search)
   const wide = useSyncExternalStore(watchWide, isWide)
   // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다. 로그아웃해도 남지만, 로그인하면 늘 첫 탭을
   // 먼저 열어(entryRedirect 갈래 4) 다른 사람의 값이 남지 않는다.

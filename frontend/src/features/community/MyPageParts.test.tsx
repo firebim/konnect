@@ -43,6 +43,14 @@ test('받기 전(null)이면 수 자리가 –다', () => {
   expect(entry().textContent).toContain('참여한 활동의 리뷰와 후배 질문을 모아 봐요')
 })
 
+test.each([
+  [2, '2'],
+  [null, '–'],
+])('수 자리(%s)는 글에 이미 있거나 값이 아니라 화면 읽기에서 뺀다', (waiting, shown) => {
+  at(<SeniorEntry waiting={waiting} />)
+  expect(screen.getByText(shown).getAttribute('aria-hidden')).toBe('true')
+})
+
 test('입구를 누르면 경험 나누기를 기록에 쌓는다', async () => {
   const router = at(<SeniorEntry waiting={1} />)
   await userEvent.click(entry())

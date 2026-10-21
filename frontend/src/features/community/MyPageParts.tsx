@@ -19,7 +19,18 @@ export function SeniorEntry({ waiting }: { waiting: number | null }) {
         <b>경험 나누기</b>
         <small>{waiting ? `답을 기다리는 후배가 ${waiting}명 있어요` : '참여한 활동의 리뷰와 후배 질문을 모아 봐요'}</small>
       </span>
-      {waiting === null ? <i className="sn-count none">–</i> : waiting > 0 && <i className="sn-count">{waiting}</i>}
+      {/* 수는 글에 이미 있고 '–'는 값이 아니라 화면 읽기에서 뺀다 */}
+      {waiting === null ? (
+        <i className="sn-count none" aria-hidden="true">
+          –
+        </i>
+      ) : (
+        waiting > 0 && (
+          <i className="sn-count" aria-hidden="true">
+            {waiting}
+          </i>
+        )
+      )}
       {CHEV}
     </button>
   )

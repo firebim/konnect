@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, type DataRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import chat from '../../mocks/chat.json'
 import gain from '../../mocks/gain.json'
 import notices from '../../mocks/notices.json'
 import plans from '../../mocks/plans.json'
@@ -11,6 +12,7 @@ import student from '../../mocks/profile.json'
 import rankHistory from '../../mocks/rank-history.json'
 import summary from '../../mocks/summary.json'
 import { refreshDots } from './Frame.tsx'
+import { refreshWith } from './nav.ts'
 
 // 채팅 점과 마이페이지 칸(front.md F60, shell 3-1절 '점', 3-9절, 4-6절). 화면 틀이 community 값(GET /api/community/summary)을
 // 묻는 때와, 받은 값을 Chat 메뉴·마이페이지 칸·경험 나누기 입구에 다는 것을 본다. 가짜 summary는 chat_dot·new_request가 참이고
@@ -43,6 +45,7 @@ const base = (me: unknown = student): Record<string, Answer> => ({
   '/me/plans': { body: plans },
   '/me/rank-history': { body: rankHistory },
   '/community/summary': { body: summary },
+  '/chat': { body: chat },
 })
 
 // 시험이 풀 때까지 기다리게 한 응답
@@ -122,6 +125,25 @@ test('앱이 다시 보일 때 묻고, 숨을 때는 묻지 않는다', async ()
   expect(asked(calls)).toBe(1)
   hidden(false)
   shown()
+  expect(asked(calls)).toBe(2)
+})
+
+test('물음 칸만 바뀌어도(채팅 탭) 묻는다', async () => {
+  const calls = serve(base())
+  open('/chat')
+  await chatLit()
+  await act(() => router!.navigate('/chat?tab=req'))
+  await waitFor(() => expect(asked(calls)).toBe(2))
+})
+
+test('같은 주소에서 다시 받아 신분만 바뀌어도 가진 값을 버리지 않고 다시 묻는다', async () => {
+  const answers = base()
+  const calls = serve(answers)
+  open('/ranking')
+  await chatLit()
+  answers['/me'] = { body: alumni }
+  await act(() => refreshWith(async () => void (await router!.revalidate())))
+  expect(await chatLit()).toBeTruthy()
   expect(asked(calls)).toBe(2)
 })
 
