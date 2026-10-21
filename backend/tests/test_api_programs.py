@@ -1,8 +1,8 @@
-"""programs API(server.md S24~S26, programs 명세 4-1·4-8·6-2~6-5·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""programs API(server.md S24~S29, programs 명세 4-1·4-8·6-2~6-5·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py).
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -519,3 +519,72 @@ def test_plans_start_after_end(conn, client, login, make):
     keep(conn, uid, make(apply_start="2026-11-05", apply_end="2026-10-30T18:00"))
     [p] = plans(client)["programs"]
     assert (p["bar_start"], p["bar_end"]) == ("2026-10-27", "2026-10-30")
+
+
+def pick(client, **params):
+    response = client.get("/api/programs/pick", params=params)  # {id}로 잡히면 422다
+    assert response.status_code == 200
+    return [p["id"] for p in response.json()["items"]]
+
+
+def test_pick(conn, client, login, make, fake_clock):
+    # 마감이 지난 것을 포함한 보이는 프로그램에서 제목·부서로 찾는다(6-9절). 검색어는 홈 검색처럼 앞뒤 빈칸을 빼고
+    # 영문 대소문자를 가리지 않는다(3-2절). 적재한 공지가 있어도 깨지지 않게 겹치지 않는 글자로 찾는다
+    login(add_user(conn, email="s29apitest01@gmail.com"))  # 내국인 재학생
+    closed = make(title="s29찾기 지난 것", apply_end="2026-10-01", posted_at=date(2026, 9, 1), category="장학")
+    in_dept = make(title="다른 제목", dept="s29찾기 부서", posted_at=date(2026, 9, 2))
+    make(title="s29찾기 뺌", category="화면에서 뺌", posted_at=date(2026, 9, 3))
+    make(title="s29찾기 한국어", category="한국어·문화", posted_at=date(2026, 9, 4))  # 내국인에게 보이지 않는다
+    child = make(title="s29찾기 대표 아님", posted_at=date(2026, 9, 5))
+    conn.execute(notices.update().where(notices.c.id == child).values(rep_id=closed))
+    no_date = make(title="s29찾기 게시일 모름")
+    assert pick(client, q="  S29찾기 ") == [in_dept, closed, no_date]  # 게시일이 늦은 순, 모르면 맨 뒤
+    response = client.get("/api/programs/pick", params={"q": "s29찾기 지난"})
+    assert response.json() == {"items": [{"id": closed, "title": "s29찾기 지난 것", "category": "sch", "dept": "부서", "posted_at": "2026-09-01"}]}
+    assert set(pick(client)) >= {in_dept, closed, no_date}  # 검색어가 비면 모두
+
+
+def test_pick_literal(conn, client, login, make):
+    # %·_도 글자 그대로 찾는다. LIKE로 찾으면 "100%"가 "1000"에, "a_b"가 "axb"에 걸리고 "%"는 모두에 걸린다
+    login(add_user(conn, email="s29apitest02@gmail.com"))
+    pct, under, plain, axb = make(title="s29 참가비 100% 지원"), make(title="s29 a_b"), make(title="s29 참가비 1000 지원"), make(title="s29 axb")
+    made = {pct, under, plain, axb}
+    assert [set(pick(client, q=q)) & made for q in ("100%", "a_b", "%", "_")] == [{pct}, {under}, {pct}, {under}]
+
+
+def test_pick_category(conn, client, login, make):
+    login(add_user(conn, email="s29apitest03@gmail.com"))
+    sch = make(title="s29분류", category="장학")
+    make(title="s29분류", category="취업·인턴")
+    make(title="s29분류")  # 카테고리를 못 정한 공지
+    assert pick(client, q="s29분류", category="sch") == [sch]
+    for bad in ({"category": "장학"}, {"category": "SCH"}, {"category": ""}, {"q": "s29\x00"}):  # NUL은 PostgreSQL이 받지 않아 500이 된다
+        assert client.get("/api/programs/pick", params=bad).status_code == 422
+
+
+def test_pick_series(conn, client, login, make):
+    # 같은 series_key는 게시일이 가장 늦은 것 하나, 빈 series_key는 각각 하나다. 검색어로 거른 뒤 고른다(2026-10-21 개발자 정함)
+    login(add_user(conn, email="s29apitest04@gmail.com"))
+    old = make(title="s29묶음 2025 하계", series_key="s29-summer", posted_at=date(2025, 6, 1))
+    new = make(title="s29묶음 2026 하계", series_key="s29-summer", posted_at=date(2026, 6, 1))
+    make(title="s29묶음 2027 하계", series_key="s29-summer", posted_at=date(2027, 6, 1), category="화면에서 뺌")  # 보이지 않으면 후보가 아니다
+    a, b = make(title="s29묶음 겨울", posted_at=date(2026, 1, 1)), make(title="s29묶음 겨울", posted_at=date(2026, 1, 1), series_key="")
+    assert pick(client, q="s29묶음") == [new, b, a]  # 게시일이 같으면 나중에 넣은 것이 앞이다
+    assert pick(client, q="s29묶음 2025") == [old]
+
+
+def test_pick_limit_and_who(conn, client, login, make):
+    # 게시일이 늦은 순 50개. 졸업생도 쓰고(6-1절 표) 한국어·문화는 유학생 재학생에게만 보인다(4-2절)
+    made = [make(title="s29많이", posted_at=date(2026, 9, 1)) for _ in range(51)]
+    kor = make(title="s29많이 한국어", category="한국어·문화", posted_at=date(2026, 9, 2))
+    login(add_user(conn, email="s29apitest05@gmail.com", role="alumni"))
+    assert pick(client, q="s29많이") == sorted(made, reverse=True)[:50]
+    login(add_user(conn, email="s29apitest06@gmail.com", is_intl=True))
+    assert pick(client, q="s29많이")[0] == kor
+    response = app.openapi()["paths"]["/api/programs/pick"]["get"]["responses"]["200"]  # types.ts를 만든다(base 6-3절)
+    assert "$ref" in response["content"]["application/json"]["schema"]
+
+
+def test_pick_user_gone(client, login):
+    login(-1)  # 로그인을 확인한 뒤 같은 사람의 탈퇴가 먼저 확정됐다
+    error(client.get("/api/programs/pick"), 401, "not_logged_in")
