@@ -210,7 +210,7 @@ def validate_patch(me, sent):
     model, saved = (StudentPatch, me["student"]) if student else (AlumniPatch, me["alumni"])
     for field in sent:
         if field not in model.model_fields:
-            raise api_error(403, "not_allowed", field=field)
+            raise api_error(403, "not_allowed", field=field[:40])  # 보낸 키라 길 수 있다(422 loc과 같이 자른다, S37)
     try:
         out = model.model_validate(sent, context=saved).model_dump(exclude_unset=True)
     except ValidationError as e:
