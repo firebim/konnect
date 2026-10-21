@@ -162,6 +162,19 @@ export type RankHistoryList = {
 export type Referrer = { id: number; name: string; department: string | null; adm_year: number }
 export type ReferrerSearch = { items: Referrer[]; left: number }
 
+// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는 재학생이 볼 때의 3-8절 버튼이고 졸업생이 보면 none이다.
+export type PersonProfile = {
+  person: Person
+  career_line: string | null
+  resp: { days: number | null; accept_rate: number | null } | null
+  stats: { reviews: number; helpful: number; satisfied: number; answers?: number; fast?: number; referred?: number }
+  score: number
+  activities: { id: number; title: string; category: string | null; dept: string }[]
+  recent_reviews: { id: number; program_title: string; score: number; body: string }[]
+  connected: boolean
+  button: { kind: 'chat'; request_id: number } | { kind: 'request' | 'request_locked' | 'pending' | 'declined' | 'blocked' | 'none' }
+}
+
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent)에만 있다.
 export type ChatRow = {
