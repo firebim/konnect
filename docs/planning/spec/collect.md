@@ -57,8 +57,8 @@
 - 코드 위치: `crawler/engines/`(엔진 4종: syworks 본교, boardv2 board-v2 RSS, kmucms cms 계열, lincrise linc/rise 사업단), `crawler/boards.yaml`(수집할 게시판 목록, 코드가 아니라 데이터), `crawler/run.py`(작업 스케줄러가 실행하는 진입점), `extract/`(AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출), `tests/fixtures/`(파서 테스트용 학교 페이지 샘플, 개인정보를 가짜로 바꾼 것, 출처는 README.md)(STR-016). 이미 있는 파일: `fetch.py`(요청), `collect.py`(새 글 판단과 원본 저장), `files.py`(포스터 받기), `process.py`(가공), `mask.py`(개인정보 가리기), `extract/llm.py`(AI 호출), `extract/notice_info.py`(이미지·첨부 의존도 분석). (제안) 적재는 `crawler/load.py`, AI 추출은 `extract/facts.py`와 지시문 폴더 `extract/prompts/`에 둔다(작업 목록 `collect-process.md` P6, P9). 폴더가 늘면 `docs/repo-structure.md`를 같은 PR에서 고친다(AGT-019).
 - 엔진은 4개다. 파서는 사이트별이 아니라 엔진별이고, 정찰 결과 게시판의 96%가 엔진 3개로 처리되며, 목록·상세 모양이 다른 linc/rise는 작은 네 번째 엔진으로 읽는다(STR-018). 크롤러가 읽는 칸과 엔진 넷(본교, board-v2, cms, linc/rise)도 같다(DEC-617). 그래서 `모듈-지도.md`의 '엔진 수' 질문은 원문으로 정해졌다.
 - `run`의 옵션(있는 것은 작업 목록대로, 나머지는 (제안)):
-  - 옵션 없음: 켜진 게시판 모두를 수집 → 가공 → 적재(작업 스케줄러가 부르는 것, 작업 목록 `collect-process.md` P9에서 만든다)
-  - `--boards <키,...>`: 고른 게시판만. 지금은 늘 써야 하고, P9에서 빼도 되게 바꾼다
+  - 옵션 없음: 켜진 게시판 모두를 수집 → 가공 → 적재(작업 스케줄러가 부르는 것, 작업 목록 `collect-process.md` P9 ②). 단계마다 실행 기록을 따로 남기고, 가공·적재는 수집이 멈추거나 실패해도 돈다. `--first`·`--test-data`는 `--step` 없이도 수집만 한다
+  - `--boards <키,...>`: 고른 게시판만. 없으면 켜진 게시판 모두다(`--step`과 함께 써도 같다)
   - `--step collect|process|load`: 한 단계만. `collect`·`process`는 있고 `load`는 P9에서 더한다. `process`·`load`는 학교 사이트에 요청하지 않는다
   - `--first`: 첫 수집 범위(4-4절)로 받는다(있음)
   - `--test-data`: 작년 9~10월 시험 데이터(4-4절)를 받는다(있음). `--step process --test-data`는 시험 데이터를 `test-processed/`로 가공한다(P7에서 더한다)
@@ -546,7 +546,7 @@
 ## 10. 서버 단계와 Airflow 실습
 
 - 크롤러를 IIS 안에서 돌리지 않는다(DEC-071). IIS는 접속이 없으면 앱을 멈추고 주기적으로 재시작한다(STR-024).
-- `deploy/crawler-task.xml`에 크롤러의 작업 스케줄러 등록 설정(하루 N회)을 둔다(STR-036). (제안) N은 4이고 시각은 7·12·17·22시다(ETL-005). '다음 시간 이상 실행되면 작업 중지'(예: 3시간)를 넣어 끝나지 않는 요청 하나가 잠금을 쥐고 다음 실행을 막는 것을 받친다. 10/27까지는 같은 파일로 수집 PC에 등록하고, 10/28에 서버에 등록한다(작업 목록 `collect-process.md` P9). `deploy/`를 바꿀 때는 개발자 확인이 필요하다(AGT-010).
+- `deploy/crawler-task.xml`에 크롤러의 작업 스케줄러 등록 설정(하루 N회)을 둔다(STR-036). (제안) N은 4이고 시각은 7·12·17·22시다(ETL-005). 하루 1회 규칙(2절)이 생기기 전에는 7시 한 번이다(10/22 사용자 정함). '다음 시간 이상 실행되면 작업 중지'(4시간: 수집 2시간, 가공 1시간, 적재 1시간)를 넣어 끝나지 않는 요청 하나가 잠금을 쥐고 다음 실행을 막는 것을 받친다. 10/27까지는 같은 파일로 수집 PC에 등록하고, 10/28에 서버에 등록한다(작업 목록 `collect-process.md` P9). `deploy/`를 바꿀 때는 개발자 확인이 필요하다(AGT-010).
 - 작업 목록의 시험 실행은 수집 PC에서 하고, 서버 준비(배포 키, git·uv, 저장소, `.env`, 원본 폴더)는 10/28 이사 전까지 한다. 서버에서 Supabase로 접속되는지(학교 방화벽)는 아직 확인하지 못했다(DEC-707). 서버 작업 전에 서버 기본 틀 배포가 먼저 필요하다(ETL-111, base).
 - Airflow 실습은 개발 PC에서 선택이다. 각자 노트북에서 Docker로 Airflow를 띄워 수집·가공·적재 함수를 감싼 DAG를 돌려 볼 수 있고, Airflow가 없어도 개발할 수 있어야 하며 `setup.ps1`에 넣지 않는다(DEC-004). DAG는 이 함수를 순서대로 부르는 얇은 껍데기다(DEC-007). (제안) 실습은 fixtures로 하고 학교 사이트에 요청하지 않는다(정기 수집과 같은 시간에 돌면 요청 규칙이 깨진다, DEC-925).
 - Airflow 실습 파일을 저장소에 넣을 때는 위치를 정하고 `docs/repo-structure.md`를 같은 PR에서 고친다(DEC-008).

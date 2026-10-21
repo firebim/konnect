@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from konnect.crawler import run
+from konnect.crawler.boards import load_boards
 from konnect.crawler.fetch import KST
 from test_collect import FIXTURES, Site, sy_list
 from test_files import sy_detail, www_post
@@ -24,11 +25,11 @@ def data(tmp_path, monkeypatch):
 
 
 def start(boards, pages=None, flags=(), now=NOW):
-    """run --boards를 가짜 사이트로 돌린다. (돌려준 값, 가짜 사이트, 실행 기록)"""
+    """run --step collect --boards를 가짜 사이트로 돌린다. (돌려준 값, 가짜 사이트, 실행 기록)"""
     site = Site({SY_LIST: (FIXTURES / "syworks/list-notice7.html").read_bytes(), **(pages or {})})
     t = [0.0]
     code = run.main(
-        ["--boards", boards, *flags], now=lambda: now, transport=httpx.MockTransport(site),
+        ["--step", "collect", "--boards", boards, *flags], now=lambda: now, transport=httpx.MockTransport(site),
         clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s),
     )
     logs = list((Path(os.environ["KONNECT_DATA_DIR"]) / "logs").glob("*.json"))
@@ -95,6 +96,52 @@ def test_first_and_test_data_together_are_refused(data):
     with pytest.raises(SystemExit):
         run.main(["--boards", "www-notice-7", "--first", "--test-data"])
     assert not (data / "logs").exists()
+
+
+@pytest.mark.parametrize("flags, steps", [
+    ([], ["collect", "process", "load"]),  # 작업 스케줄러가 부르는 실행(2절)
+    (["--first"], ["collect"]),  # 첫 수집·시험 데이터는 수집만이다
+    (["--test-data"], ["collect"]),
+    (["--step", "load"], ["load"]),
+])
+def test_run_without_step_chains_collect_process_and_load(data, monkeypatch, flags, steps):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://x@127.0.0.1/x")  # 단계를 가짜로 바꿔 DB에 붙지 않는다
+    called, t = [], [0.0]
+
+    def fake(step):
+        def run_step(log, *args):
+            called.append(step)
+            log["status"] = "failed" if step == "process" else "ok"
+        return run_step
+
+    for step in ("collect", "process", "load"):
+        monkeypatch.setattr(run, f"_{step}", fake(step))
+    monkeypatch.setattr(run.time, "sleep", lambda s: t.__setitem__(0, t[0] + s))  # 기다린 만큼만 시각이 간다
+
+    code = run.main(["--boards", "www-notice-7", *flags], now=lambda: NOW + timedelta(seconds=t[0]))
+
+    logs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((data / "logs").glob("*.json"))]
+    assert called == steps == [log["step"] for log in logs]
+    assert len({log["started_at"] for log in logs}) == len(steps)  # 시작 초가 기록 파일 이름이고 crawl_runs 기본 키다
+    assert code == (1 if "process" in steps else 0)  # 가공이 실패해도 적재까지 돌고 1을 돌려준다
+
+
+def test_chain_needs_database_url_before_collecting(data, monkeypatch, capsys):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(run, "_collect", lambda *args: pytest.fail("수집하면 안 된다"))  # 학교 사이트에 요청하지 않게
+
+    assert run.main(["--boards", "www-notice-7"]) == 1
+    assert capsys.readouterr().out.startswith("KONNECT_DATA_DIR와 CRAWLER_CONTACT와 DATABASE_URL가 없다.")
+    assert not (data / "logs").exists()
+
+
+def test_without_boards_runs_every_enabled_board(data, monkeypatch):
+    seen = []
+    monkeypatch.setattr(run, "_process", lambda log, boards, *args: seen.extend(b["key"] for b in boards))
+
+    run.main(["--step", "process"], now=lambda: NOW)
+
+    assert seen == [b["key"] for b in load_boards() if b["enabled"]]
 
 
 # 오늘(2026-11-09)에서 60일 전은 2026-09-10이다. 그보다 늦거나 2025-11-01보다 이르면 멈춘다.

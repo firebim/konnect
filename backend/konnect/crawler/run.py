@@ -1,12 +1,13 @@
 """작업 스케줄러가 실행하는 수집 진입점(collect 명세 2, 4-2, 9절).
 
-`python -m konnect.crawler.run --boards <키,...>`로 고른 게시판만 수집하고, 새 글 상세 다음에 그 게시판들의 저장된 원본에서
-이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
+`python -m konnect.crawler.run`은 켜진 게시판 모두를 수집 → 가공 → 적재한다(2절, 작업 스케줄러가 부른다). 가공·적재는
+수집이 멈추거나 실패해도 돈다(학교 사이트에 요청하지 않는다). `--boards <키,...>`는 고른 게시판만, `--step`은 한 단계만이다.
+`--step collect`는 새 글 상세 다음에 그 게시판들의 저장된 원본에서 이미지(포스터)를 받는다(4-3절). `--first`를 더하면 첫 수집(4-4절),
 `--test-data`를 더하면 작년 9~10월 시험 데이터(4-4절)다. `--step process`는 받은 원본을 읽어 개인정보를 가린 결과를
 `processed/`에 쓰고, 받은 포스터의 글자를 읽고, 가린 글을 AI로 보내 추출한다(가공 6-1~6-3, 6-6절, 학교 사이트에 요청하지
 않는다). `--step process --test-data`는 시험 데이터(`test-raw/`)를 `test-processed/`에 가공한다(작업 목록 P7).
 `--step load`는 가공 결과를 `DATABASE_URL`의 공지 테이블에 넣는다(8절, 작업 목록 P9). 시험 데이터는 넣지 않는다.
-옵션 없는 실행(수집 → 가공 → 적재)은 아직 없다.
+`--first`·`--test-data`는 `--step` 없이도 수집만 한다.
 수집·가공·적재는 같은 잠금 파일로 동시 실행을 막고(ETL-048), 실행마다 `<KONNECT_DATA_DIR>/logs/`에 JSON 기록을 남긴다(9절).
 정상이면 0, 멈춤·실패면 1을 돌려주고 이유를 화면에 쓴다. 알림 수단은 아직 없다(13절 열린 질문).
 """
@@ -51,16 +52,19 @@ TEST = (4000, 4 * 3600, 200)
 PROCESS_SECONDS = 3600
 OCR_SECONDS = 1800  # 포스터 글자 읽기가 먼저 쓰는 시간 상한. 남은 시간은 AI 추출이 쓴다(10/18 사용자 정함).
 START_FILE = "start-date.txt"  # 첫 수집 범위의 시작일. --first가 처음 돌 때 적는다.
+NEEDS = {  # 단계마다 .env에 있어야 하는 것
+    "collect": ("KONNECT_DATA_DIR", "CRAWLER_CONTACT"), "process": ("KONNECT_DATA_DIR",), "load": ("KONNECT_DATA_DIR", "DATABASE_URL"),
+}
 
 
 def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
     """fetch_options: 시험에서 Fetcher에 넘기는 가짜 transport·clock·sleep."""
     parser = argparse.ArgumentParser(prog="python -m konnect.crawler.run", description="학교 공지 원본을 수집하고 읽는다.")
-    parser.add_argument("--boards", required=True, help="수집할 게시판 key를 쉼표로 나눠 쓴다(boards.yaml)")
+    parser.add_argument("--boards", help="게시판 key를 쉼표로 나눠 쓴다(boards.yaml). 없으면 켜진 게시판 모두다")
     parser.add_argument(
-        "--step", choices=["collect", "process", "load"], default="collect",
-        help="한 단계만 돌린다. process는 받은 원본을 읽어 가린 결과를 쓰고 학교 사이트에 요청하지 않는다. "
-        "load는 가린 결과를 DB에 넣는다",
+        "--step", choices=["collect", "process", "load"],
+        help="한 단계만 돌린다. 없으면 수집 → 가공 → 적재를 잇는다(--first·--test-data는 수집만). process는 받은 원본을 "
+        "읽어 가린 결과를 쓰고 학교 사이트에 요청하지 않는다. load는 가린 결과를 DB에 넣는다",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--first", action="store_true", help="첫 수집: 최근 60일과 고정공지, 시작일을 state에 적는다")
@@ -69,43 +73,55 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         help="작년 9~10월 시험 데이터를 test-raw에 받는다. --step process와 쓰면 test-processed에 가공한다",
     )
     args = parser.parse_args(argv)
-    if args.step != "collect" and args.first:
+    steps = [args.step] if args.step else ["collect"] if args.first or args.test_data else ["collect", "process", "load"]
+    if args.first and steps != ["collect"]:
         parser.error("--first는 수집(--step collect)에만 쓴다")
-    if args.step == "load" and args.test_data:
+    if args.test_data and "load" in steps:
         parser.error("시험 데이터는 적재하지 않는다(8-3절)")
-    data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
-    # 가공·적재는 요청하지 않아 연락 메일이 없어도 된다.
-    if not data_dir or (args.step == "collect" and not contact) or (args.step == "load" and not os.environ.get("DATABASE_URL")):
-        need = {"collect": "KONNECT_DATA_DIR와 CRAWLER_CONTACT", "process": "KONNECT_DATA_DIR",
-                "load": "KONNECT_DATA_DIR와 DATABASE_URL"}[args.step]
-        print(f"{need}가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
+    # 가공·적재는 요청하지 않아 연락 메일이 없어도 된다. 이을 때는 수집 전에 모두 본다.
+    need = list(dict.fromkeys(name for step in steps for name in NEEDS[step]))
+    if not all(os.environ.get(name) for name in need):
+        print(f"{'와 '.join(need)}가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
         return 1
     boards = {b["key"]: b for b in load_boards()}
-    keys = list(dict.fromkeys(k.strip() for k in args.boards.split(",")))
-    if bad := [k for k in keys if not boards.get(k, {}).get("enabled")]:
-        print(f"boards.yaml에 없거나 끈(enabled: false) 게시판: {', '.join(bad)}")
-        return 1
-    data_dir = Path(data_dir)
+    if args.boards is None:
+        keys = [k for k, b in boards.items() if b["enabled"]]
+    else:
+        keys = list(dict.fromkeys(k.strip() for k in args.boards.split(",")))
+        if bad := [k for k in keys if not boards.get(k, {}).get("enabled")]:
+            print(f"boards.yaml에 없거나 끈(enabled: false) 게시판: {', '.join(bad)}")
+            return 1
+    data_dir = Path(os.environ["KONNECT_DATA_DIR"])
     try:
         check_data_dir(data_dir)  # 기록도 원본 폴더에 쓰므로 잠금·기록보다 먼저 본다.
     except StopCrawl as e:
         print(e)
         return 1
 
-    started = now()
+    code, last = 0, None
+    for step in steps:
+        while (started := now().replace(microsecond=0)) == last:  # 시작 초가 기록 파일 이름이고 crawl_runs 기본 키다
+            time.sleep(0.1)
+        last = started
+        code = max(code, _step(step, started, args, boards, [boards[k] for k in keys], data_dir, now, fetch_options))
+    return code
+
+
+def _step(step, started, args, boards, chosen, data_dir, now, fetch_options):
+    """한 단계를 잠금 안에서 돌리고 실행 기록을 남긴다. 0 또는 1."""
     # 칸 이름은 적재 때 넣을 crawl_runs 표(8절)를 따른다. status는 ok(정상)·stopped(멈춤)·failed(실패)다.
     # step은 잠금에 막혀 단계를 시작하지 못한 실행도 어느 단계였는지 남긴다.
-    log = {"started_at": started.isoformat(timespec="seconds"), "step": args.step, "status": "stopped", "reason": None}
+    log = {"started_at": started.isoformat(timespec="seconds"), "step": step, "status": "stopped", "reason": None}
     lock, log["reason"] = _lock(data_dir / "state" / "run.lock")
     if lock:
         with lock:  # 닫으면 잠금이 풀린다.
             try:
-                if args.step == "process":
-                    _process(log, [boards[k] for k in keys], data_dir, now, args.test_data)
-                elif args.step == "load":
-                    _load(log, boards, [boards[k] for k in keys], data_dir, now)
+                if step == "process":
+                    _process(log, chosen, data_dir, now, args.test_data)
+                elif step == "load":
+                    _load(log, boards, chosen, data_dir, now)
                 else:
-                    _collect(log, [boards[k] for k in keys], data_dir, contact, now, args, fetch_options)
+                    _collect(log, chosen, data_dir, os.environ["CRAWLER_CONTACT"], now, args, fetch_options)
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
                 log.update(status="failed", reason="뜻밖의 오류\n" + traceback.format_exc())
     log["finished_at"] = now().isoformat(timespec="seconds")
@@ -118,7 +134,7 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         path = None
         print(f"실행 기록을 쓰지 못했다: {e}")
     results = log.get("boards")
-    if args.step == "process":
+    if step == "process":
         counts = ("read", "date_unknown", "test_data", "test_period", "before_start", "skipped", "mirrors")
         n = {k: sum(b[k] for b in results or []) for k in counts}
         unknown = sum(len(b["template_unknown"]) for b in results or [])
@@ -161,7 +177,7 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
                     "(글번호는 내지 않는다, DEC-021). 가리기(P2)를 고친다"
                 )
             whys.append(facts["note"])
-    elif args.step == "load":
+    elif step == "load":
         whys = []
         if done := log.get("load"):  # 글은 게시판 key·글번호만 쓴다
             print(

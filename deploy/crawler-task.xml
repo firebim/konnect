@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  크롤러 정기 실행(collect 명세 2·10절, 작업 목록 collect-process.md P9 ②). 수집 → 가공 → 적재를 하루 한 번 7시에 돈다.
+  하루 1회 규칙(board-v2 목록 1쪽·linc/rise·60일 동안 새 글 없는 게시판은 그날 첫 실행에만)이 생기면 12·17·22시를 더한다
+  (collect.md 8번, 10/22 사용자 정함).
+
+  등록(수집 PC는 10/27까지, 교수님 서버는 10/28 이사 때. 그 PC의 .env에 KONNECT_DATA_DIR·CRAWLER_CONTACT·DATABASE_URL·LLM_*가 있어야 한다):
+    1. 저장소가 %USERPROFILE%\konnect가 아니면 아래 WorkingDirectory를 그 PC의 backend 폴더로 고친다. uv는 PATH에서 찾는다.
+    2. 관리자 PowerShell에서
+       Register-ScheduledTask -TaskName konnect-crawler -Xml (Get-Content deploy\crawler-task.xml -Raw -Encoding UTF8) -User <Windows 계정>
+    3. 작업 스케줄러에서 한 번 '실행'하고, <KONNECT_DATA_DIR>\logs\에 collect·process·load 기록 셋이 생기는지 본다.
+  S4U는 로그인하지 않아도 돌고 비밀번호를 저장하지 않는다. 그 계정에 '일괄 작업으로 로그온' 권한이 있어야 한다.
+
+  ExecutionTimeLimit 4시간: 수집 2시간(run.MAX_SECONDS)과 가공 1시간(run.PROCESS_SECONDS) 뒤 적재에 1시간을 남긴다.
+  끝나지 않는 요청 하나가 잠금을 쥐고 다음 실행을 막는 것과 llm.py의 시간 상한이 막지 못하는 AI 호출의 첫 조각 전 단계를 받친다.
+  적재 중에 멈추면 거래가 확정되지 않아 DB는 그 전 상태로 남는다.
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>konnect crawler: collect, process, load (python -m konnect.crawler.run)</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-10-23T07:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>S4U</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <!-- 앞 실행이 아직 돌면 새로 시작하지 않는다. 잠금 파일(state/run.lock)도 막지만 기록만 늘어난다. -->
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <!-- 7시에 PC가 꺼져 있었으면 켜진 뒤 돈다. -->
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT4H</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>uv.exe</Command>
+      <Arguments>run --env-file ..\.env python -m konnect.crawler.run</Arguments>
+      <WorkingDirectory>%USERPROFILE%\konnect\backend</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
