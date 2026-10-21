@@ -874,7 +874,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, 시험
 - 먼저 끝나야 할 것: S46 ①, S44
 - 10/26 0시 전에 끝나야 한다(2-1절).
-- S44에서 넘김: `…/report`는 방을 확인한 뒤 `reports.add(conn, user_id, "chat", 대화 번호)`를 부르고, 새 번호가 오면 `background.add_task(reports.alert, "chat", 대화 번호, 신고 번호)`로 확정한 뒤 메일을 보낸다(리뷰 신고 `routers/reviews.py`와 같다). 같은 사람의 처리 전 신고와 하루 5건을 넘은 신고는 `add`가 `None`을 준다. `add`가 `users` 줄 → 방 줄(FOR KEY SHARE) 순서로 잠근다. 나가기·차단은 방 줄을 `FOR UPDATE`로 잠근 뒤 처리 전 신고를 보고, `users` 줄도 잠근다면 그것을 먼저 잠근다(S44 리뷰).
+- S44에서 넘김: `…/report`는 방을 확인한 뒤 `reports.add(conn, user_id, "chat", 대화 번호)`를 부르고, 새 번호가 오면 `background.add_task(reports.alert, "chat", 대화 번호, 신고 번호)`로 확정한 뒤 메일을 보낸다(리뷰 신고 `routers/reviews.py`와 같다). 같은 사람의 처리 전 신고와 하루 5건을 넘은 신고는 `add`가 `None`을 준다. `add`가 `users` 줄 → 방 줄(FOR KEY SHARE) 순서로 잠그므로, 방 확인은 잠그지 않고 읽는다(방을 먼저 잠그면 `users` 줄과 순서가 엇갈려 교착이 난다). 나가기·차단은 방 줄을 `FOR UPDATE`로 잠근 뒤 처리 전 신고를 보고, `users` 줄도 잠근다면 그것을 먼저 잠근다(S44 리뷰).
 
 ### [ ] S48. 차단 (4-4 '차단', 12절 질문 3·4)
 
