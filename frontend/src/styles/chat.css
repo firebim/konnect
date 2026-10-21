@@ -19,3 +19,38 @@
 .rq-h{margin:14px 0 2px;font-size:13px;font-weight:600;color:var(--muted)}
 .ch-empty{padding:48px 0;color:var(--muted);font-size:15px;text-align:center}
 .ch-empty p{margin:0}
+
+/* 대화방(community 3-11절). 시안 konnect_ui.html:578-581(문의한 활동), 584(이름), 670·677-692·702(글), 720-724(입력 칸)를 옮겼다.
+   창 대신 글 목록만 안에서 스크롤하도록 화면 높이를 채운다(DEC-570). 글 목록의 바탕은 앱 틀의 좌우 여백 20px(.col)까지 넓힌다.
+   사진은 명세대로 동그라미다(시안은 둥근 네모). 숨긴 글은 회색 가운데 글이다(DIFF-330).
+   시안은 입력 칸의 초점 테두리를 지웠지만 키보드 초점이 보이게 칸 전체에 둔다 */
+.qa-room{display:flex;flex-direction:column;height:100dvh}
+.bar-top.sub.qa-bar h1{padding-left:4px;text-align:left}
+.qa-topic{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--fill);color:inherit;text-align:left;text-decoration:none}
+.qa-topic small{flex:none;font-size:12px;color:var(--muted)}
+.qa-topic b{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qa-topic .chev{width:16px;height:16px;color:var(--muted)}
+.qa-scroll{flex:1;min-height:0;overflow-y:auto;margin-inline:-20px;padding-inline:20px;background:color-mix(in srgb, var(--accent) 12%, var(--surface))}
+.qa{display:flex;flex-direction:column;gap:10px;padding-block:8px 20px}
+.qa-line{display:flex;align-items:flex-start;gap:8px;margin-top:4px}
+.qa-line.first{margin-top:12px}
+.qa-line.me{justify-content:flex-end}
+.qa-av,.qa-gap{flex:none;width:38px;height:38px}
+.qa-body{min-width:0;max-width:78%;display:flex;flex-direction:column;gap:4px}
+.qa-name{font-size:13px;color:var(--sub)}
+.qa-bub{display:flex;align-items:flex-end;gap:6px}
+.qa-line.me .qa-bub{flex-direction:row-reverse}
+.qa-bub time{flex:none;padding-bottom:1px;font-size:11px;color:var(--muted)}
+.qa-msg{min-width:0;padding:9px 12px;border-radius:14px;background:var(--surface);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.qa-line.first .qa-msg{border-top-left-radius:4px}
+.qa-line.me .qa-msg{background:var(--accent);color:var(--on-accent)}
+.qa-line.me.first .qa-msg{border-top-left-radius:14px;border-top-right-radius:4px}
+.qa-day,.qa-note{width:fit-content;margin:16px auto 4px;padding:4px 12px;border-radius:999px;background:color-mix(in srgb, var(--text) 10%, transparent);font-size:12px;color:var(--sub)}
+.qa-hidden{margin:4px 0;font-size:13px;color:var(--muted);text-align:center}
+.qa-composer{flex:none;padding-block:8px max(12px, env(safe-area-inset-bottom));background:var(--surface)}
+.qa-ask{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 16px;border-radius:16px;background:var(--fill)}
+.qa-ask:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.qa-ask input{flex:1;min-width:0;padding:10px 0;border:0;background:transparent;font-size:16px}
+.qa-ask input:focus-visible{outline:none}
+.qa-send{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
+.qa-send svg{width:20px;height:20px}

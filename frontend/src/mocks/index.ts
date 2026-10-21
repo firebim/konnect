@@ -159,6 +159,8 @@ function respond(method: string, path: string, body: Obj): unknown {
       return empty ? alertsEmpty : state.me.role === 'alumni' ? alertsAlumni : alerts
     case 'GET /push/key':
       return pushKey
+    case 'PUT /push/subs':
+      return null
     // 내 정보와 가입 중 상태를 바꾸는 요청은 보낸 값을 얹어 기억한다.
     case 'PATCH /me':
       merge(body)
@@ -204,6 +206,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { done: body.done }
     case 'POST /alerts/read':
       return null
+    // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
+    case 'POST /chat/{id}/messages':
+      return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
     // 그림 주소(GET /api/users/{id}/photo)는 가짜 응답이 없어 화면에는 기본 사람 아이콘이 보인다.
     case 'PUT /me/photo':
       state.me.photo_url = '/api/users/1024/photo?v=1730851200'
