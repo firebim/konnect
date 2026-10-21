@@ -66,7 +66,8 @@ test('재학생에게만 오른쪽 다섯 상태와 목록 아래 안내가 있�
   open(student, seniors)
   await screen.findByRole('heading', { level: 1, name: '선배에게 질문하기' })
   const kim = within(row('김선배'))
-  expect(kim.getByText('✓ 연결됨')).toBeTruthy()
+  // '✓'·'? '·'✕ '는 CSS가 붙이고 화면 읽기는 읽지 않는다.
+  expect(kim.getByText('연결됨')).toBeTruthy()
   expect(kim.getByRole('link', { name: '대화하기' }).getAttribute('href')).toBe('/chat/9001')
   expect(within(row('이선배')).getByRole('button', { name: '대화 요청' })).toBeTruthy()
   expect(within(row('오선배')).getByText('수락 대기 중')).toBeTruthy()
@@ -82,7 +83,7 @@ test('졸업생은 제목이 함께 경험한 사람이고 상태·안내 없이
   expect(screen.getByRole('link', { name: '만족도 5.0 · 이 사람의 리뷰 보기' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: '대화 요청' })).toBeNull()
   expect(screen.queryByRole('link', { name: '대화하기' })).toBeNull()
-  expect(screen.queryByText('✓ 연결됨')).toBeNull()
+  expect(screen.queryByText('연결됨')).toBeNull()
   expect(screen.queryByText(/미수락/)).toBeNull()
 })
 

@@ -23,8 +23,10 @@
 .st-tag{flex:none;font-size:13px;font-weight:700;color:var(--muted);background:var(--fill);padding:6px 10px;border-radius:8px;white-space:nowrap}
 .st-tag.pending{color:var(--sub)}
 .st-tag.declined{color:var(--urgent);background:color-mix(in srgb, var(--urgent) 12%, transparent)}
-.st-tag.pending::before{content:"? "}
-.st-tag.declined::before{content:"✕ "}
+/* 이름표 앞 기호는 화면 읽기가 읽지 않게 대체 글자를 비운다(card.css .fpill과 같다) */
+.conn-tag::before{content:"✓ ";content:"✓ " / ""}
+.st-tag.pending::before{content:"? ";content:"? " / ""}
+.st-tag.declined::before{content:"✕ ";content:"✕ " / ""}
 .rv-note{margin:0;padding:12px 0 4px;font-size:13px;line-height:1.5;color:var(--muted)}
 .sn-empty{padding:48px 0;color:var(--muted);font-size:15px;text-align:center}
 .sn-empty p{margin:0}

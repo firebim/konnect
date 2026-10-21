@@ -32,7 +32,7 @@ function Status({ row, nameId }: { row: SeniorRow; nameId: string }) {
     case 'connected':
       return (
         <span className="sn-cta">
-          <span className="conn-tag">✓ 연결됨</span>
+          <span className="conn-tag">연결됨</span>
           <Link className="mini-btn fill" to={`/chat/${row.request_id}`} aria-describedby={nameId}>
             대화하기
           </Link>
