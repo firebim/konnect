@@ -798,7 +798,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S38 ①, S39
 - S38에서 넘김(리뷰): `brief`는 받은 식별자마다가 아니라 지금 대표마다 한 줄이고(`id`는 대표), 화면에서 뺀 공지는 줄이 없다. 그래서 적어 둔 옛 식별자로 결과를 찾지 말고 대표로 맞춘 뒤 찾고, 줄이 없는 프로그램은 보이지 않는 것으로 다룬다. `PUT /api/me/activities` 본문의 식별자는 `ProgramId`와 같은 범위와 개수 상한을 둔다(PostgreSQL bigint 밖의 정수는 `visible_ids`에서 500).
 
-### [ ] S42. 리뷰 쓰기·고치기·지우기와 리뷰 하나 (4-3, 6-4, 6-5)
+### [x] S42. 리뷰 쓰기·고치기·지우기와 리뷰 하나 (4-3, 6-4, 6-5)
 
 - 완료 기준(시험):
   - `POST /api/reviews`, `PATCH /api/reviews/{id}`, `DELETE /api/reviews/{id}`, `GET /api/reviews/{id}`(6-4·6-5절 모양과 오류 표).
