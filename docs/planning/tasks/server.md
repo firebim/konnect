@@ -782,12 +782,13 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 ### [ ] S41. 묶음과 참여한 활동 (4-2, 6-10)
 
 - 완료 기준(시험):
-  - `groups.py`: 프로그램 식별자로 지금의 대표(`rep_id`)를, 대표의 `series_key`로 묶음을 찾는다. 묶음을 이름으로 보일 때는 게시일이 가장 늦은 대표다(4-2절). `series_key`를 처음부터 읽으므로 11/4 묶기(collect) 뒤에 따로 할 일이 없다(2절 11/4).
+  - `groups.py`: 프로그램 식별자로 지금의 대표(`rep_id`)를, 대표의 `series_key`로 묶음을 찾는다. 묶음을 이름으로 보일 때는 보는 사람의 `visible_ids`로 거른 대표 가운데 게시일이 가장 늦은 것이다(4-2절, pick과 같은 순서, 2026-10-21 개발자 정함). `series_key`를 처음부터 읽으므로 11/4 묶기(collect) 뒤에 따로 할 일이 없다(2절 11/4).
   - 참여한 활동 = 고른 것(`activity_picks`) + 리뷰를 쓴 것(숨긴 리뷰 포함) + 받은 대화 요청(기타 질문과 차단으로 숨긴 요청 빼고)이고 같은 묶음은 하나다(4-2절). 묶음의 사람(3-7절 목록의 줄, 6-2절 `people_count`)도 여기서 고른다. 보는 사람 자신과 탈퇴한 사람은 없다.
   - `GET /api/me/activities`, `PUT /api/me/activities`(6-10절). 보이지 않는 프로그램이 있으면 404.
-  - 시험(10절 '참여한 활동'): 셋이 합쳐지고 같은 묶음은 하나다. 같은 `series_key`의 다른 해 공지는 같은 묶음이다.
+  - 시험(10절 '참여한 활동'): 셋이 합쳐지고 같은 묶음은 하나다. 같은 `series_key`의 다른 해 공지는 같은 묶음이다. 같은 묶음에 더 늦은 한국어·문화 대표가 있어도 내국인에게는 보이는 대표의 이름이 나온다.
 - 파일: `konnect/community/groups.py`, `konnect/api/routers/community.py`, `konnect/api/main.py`, `tests/test_community_groups.py`, `tests/test_api_community.py`, `docs/repo-structure.md`(`community/` 폴더, 라우터 목록)
 - 먼저 끝나야 할 것: S38 ①, S39
+- S38에서 넘김(리뷰): `brief`는 받은 식별자마다가 아니라 지금 대표마다 한 줄이고(`id`는 대표), 화면에서 뺀 공지는 줄이 없다. 그래서 적어 둔 옛 식별자로 결과를 찾지 말고 대표로 맞춘 뒤 찾고, 줄이 없는 프로그램은 보이지 않는 것으로 다룬다. `PUT /api/me/activities` 본문의 식별자는 `ProgramId`와 같은 범위와 개수 상한을 둔다(PostgreSQL bigint 밖의 정수는 `visible_ids`에서 500).
 
 ### [ ] S42. 리뷰 쓰기·고치기·지우기와 리뷰 하나 (4-3, 6-4, 6-5)
 

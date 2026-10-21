@@ -165,14 +165,15 @@ def test_read_dates_and_no_facts(conn, make, fake_clock):
 
 def test_visible_ids(conn, make):
     sch, kor, hidden, none = make(category="장학"), make(category="한국어·문화"), make(category="화면에서 뺌"), make(category=None)
-    old, child = make(apply_end="2026-01-05"), make()
+    old, child, kor_child = make(apply_end="2026-01-05"), make(), make(category="장학")
     conn.execute(notices.update().where(notices.c.id == child).values(rep_id=sch))
+    conn.execute(notices.update().where(notices.c.id == kor_child).values(rep_id=kor))  # 자기 카테고리가 아니라 대표로 거른다
     intl = add_user(conn, is_intl=True)
     local = add_user(conn, email="s38querytest02@gmail.com")
     alum = add_user(conn, email="s38querytest03@gmail.com", role="alumni", is_intl=True)  # 졸업생은 신분을 받지 않는다(4-2절)
-    ids = [child, kor, hidden, none, old, sch, 0]  # 0은 없는 공지
+    ids = [child, kor, kor_child, hidden, none, old, sch, 0]  # 0은 없는 공지
     # 지금 대표가 보이면 옛 식별자도 남고(4-1절), 마감이 지난 것도 남는다. 순서는 받은 그대로다
-    assert visible_ids(conn, intl, ids) == [child, kor, none, old, sch]
+    assert visible_ids(conn, intl, ids) == [child, kor, kor_child, none, old, sch]
     assert visible_ids(conn, local, ids) == visible_ids(conn, alum, ids) == [child, none, old, sch]
 
 

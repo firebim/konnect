@@ -62,7 +62,7 @@ def brief(conn, ids):
 
 def visible_ids(conn, user, ids):
     """`ids` 가운데 사람 번호 `user`에게 보이는 것(8절). 지금 대표가 `read`처럼 보이면 남고, 마감이 지난 것도 남는다.
-    신분은 pick처럼 졸업생이면 유학생이 아닌 것으로 본다(S29). 순서는 받은 그대로다."""
+    신분은 pick처럼 졸업생이면 유학생이 아닌 것으로 본다(S29). 없는 사람 번호(탈퇴)도 같다. 순서는 받은 그대로다."""
     intl = conn.scalar(select(users.c.is_intl).where(users.c.id == user, users.c.role == "student"))
     n = notices.alias("n")
     shown = set(conn.scalars(select(n.c.id).where(n.c.id.in_(ids), n.c.rep_id.in_(select(notices.c.id).where(_shown(intl))))))
