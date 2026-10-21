@@ -855,7 +855,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/21 개발자 정함(리뷰): 같은 사람이 24시간에 5건을 넘게 신고하면 줄만 넣고 메일은 보내지 않는다(팀 Gmail 하루 한도). 내 리뷰 신고는 줄·메일 없이 204. 연달아 누름은 `users` 줄 잠금으로 막는다(마이그레이션 없음). AI가 정함: 보이지 않는 프로그램의 리뷰는 404 `program_not_found`.
 - S39에서 넘김: `reports`에 (신고한 사람, 대상) 처리 전 유일 제약이 없다. 연달아 두 번 눌러도 줄·메일이 하나이게 하려면 확인과 넣기 사이를 잠그거나 부분 유일 색인(`WHERE done_at IS NULL`)을 더한다(마이그레이션이면 '개발자 확인'). `reports.review_id`·`request_id`·`activity_picks.program_id` 색인은 10/24 QA에서 잰다(S39 리뷰 낮음).
 
-### [ ] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
+### [x] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
 
 - 완료 기준(시험):
   - `chat.py`의 건 상태 함수 하나(보내는 사람, 받는 사람, 묶음 또는 기타 질문 → `none`·`pending`·`declined`·`connected`·`blocked`)를 선배 목록·사람 프로필·대화 요청 창의 칩·채팅이 같이 쓴다(4-4절).
@@ -922,6 +922,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/share.py`, `konnect/api/routers/community.py`, 시험
 - 보안: 개인정보(번호를 바꿔 가며 다른 이용자 정보를 모으지 못하게, 익명)
 - 먼저 끝나야 할 것: S45, S49 ①
+- S45에서 넘김(10/21 사용자 정함): `POST /api/chat`의 기타 질문(익명 포함)은 지금 아무 이용자 번호에나 보낼 수 있다. ②의 '열 수 있는 사람' 함수를 만들면 `chat.ask`에도 같은 제한을 걸고, 그 밖은 404 `person_not_found`로 답한다. 수락률은 `silent` 요청을 빼고 센다(DB에는 `status='declined'`로 들어 있다, 4-5절).
 
 ### [ ] S51. 경험 나누기, summary, 지난 학기 기록 (4-6, 4-7 '지난 학기 기록', 6-18, 6-20, 6-21)
 
@@ -1017,6 +1018,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S55
 - S55가 `pywebpush` 설치 때문에 막히면, 이 작업을 보내기 없이(알림 줄과 보는 중만) 먼저 하고 보내기는 S55가 붙인다. community S45가 이 함수를 기다리기 때문이다.
+- S45에서 넘김(10/21 사용자 정함): S45는 `alerts.py`에 빈 `request_received(conn, to_user, request_id, name, anon, topic, text)`(`shortcut:` 주석)를 두고 부른다. 이 작업은 본문을 채우고 주석을 지운다. `name`은 익명이면 '익명 후배'이고 `topic`은 묶음 이름 또는 '기타 질문'이다.
 
 ### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
 
