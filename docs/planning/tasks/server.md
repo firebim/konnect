@@ -755,7 +755,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17
 - 정한 것(10/21 사용자 정함): EXIF는 서버에서 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다. 사진 응답도 다른 `/api` 응답처럼 `no-store`다(미들웨어를 고치지 않는다). 화면이 1024px JPEG로 줄여 올리므로 200명 규모에서는 다시 받아도 된다고 봤다.
-- 넘김: S54는 본문 받기·검사에 `routers/me.py`의 `image_body`를 쓴다. S37의 본문 상한(64KB)이 들어오면 `PUT /api/me/photo`는 그 상한에서 빼고 `image_body`가 5MB로 센다. 먼저 머지된 쪽을 합친 뒤 `test_put_photo_up_to_5mb`가 통과하는지 본다. 운영 명령 설정 파일(S34)에도 `PHOTO_DIR`이 있어야 해지가 사진을 지운다(5-1절 표). 교수님 서버에는 `PHOTO_DIR` 폴더를 웹 폴더 밖에 미리 만든다(서버가 만들지 않는다).
+- 넘김: S54는 본문 받기·검사에 `routers/me.py`의 `image_body`를 쓰고, `PUT /api/reviews/{id}/proof`도 `api/main.py` `BodyLimit`(S37, 64KB)에서 뺀다. 지금은 `PUT /api/me/photo`만 뺀다. 운영 명령 설정 파일(S34)에도 `PHOTO_DIR`이 있어야 해지가 사진을 지운다(5-1절 표). 교수님 서버에는 `PHOTO_DIR` 폴더를 웹 폴더 밖에 미리 만든다(서버가 만들지 않는다).
 
 ## community·notify 바닥
 
