@@ -30,6 +30,7 @@ import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
+import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
@@ -290,6 +291,24 @@ function ChatScreen() {
   )
 }
 
+// 대화방의 처음 데이터(shell 3-6절·4-1절). 폭과 관계없이 채팅 목록도 함께 받고(나란히 놓는 것은 F61), 하나라도
+// 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
+async function chatRoomData({ params }: LoaderFunctionArgs) {
+  const [room, chat] = await Promise.all([loadChatRoom(params.id ?? ''), loadChat()])
+  return { room, chat }
+}
+
+// 대화방(shell 3-6절). 위쪽 줄은 대화방이 그리고 '<'는 첫 기록이면 채팅으로 간다(4-3절). 다른 대화방으로 오면 새로 그린다.
+function ChatRoomScreen() {
+  const { room } = useLoaderData<typeof chatRoomData>()
+  const goBack = useGoBack()
+  return (
+    <main>
+      <ChatRoom key={room.id} data={room} onBack={() => void goBack('/chat')} onCountsChanged={refreshDots} />
+    </main>
+  )
+}
+
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받는다(졸업생은 403).
 // 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면
 // 로그인으로 바꿔 쓴다(shell 4-2절).
@@ -383,7 +402,14 @@ export const routes: RouteObject[] = [
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', loader: guard(loadChat), shouldRevalidate: shouldReload, Component: ChatScreen, ErrorBoundary: ScreenError },
-      { path: 'chat/:id', handle: { back: '/chat' }, element: blank('대화방') },
+      {
+        path: 'chat/:id',
+        handle: { back: '/chat', ownBar: true },
+        loader: guard(chatRoomData),
+        shouldRevalidate: shouldReload,
+        Component: ChatRoomScreen,
+        ErrorBoundary: ScreenError,
+      },
       { path: 'ranking', element: blank('랭킹') },
       {
         path: 'alerts',

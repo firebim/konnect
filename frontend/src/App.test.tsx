@@ -8,6 +8,7 @@ import App, { holdSplash, routes } from './App.tsx'
 import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
+import chatRoom from './mocks/chat-room.json'
 import chat from './mocks/chat.json'
 import experienceEmpty from './mocks/experience-empty.json'
 import gain from './mocks/gain.json'
@@ -857,4 +858,29 @@ test('채팅 목록을 받지 못하면 그 자리에 불러오지 못했어요�
   open('/chat')
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+})
+
+// 대화방 주소(front.md F55 ①, shell 3-6절·4-1절)
+test('/chat/:id는 대화방과 채팅 목록을 함께 받고, 위쪽 줄은 대화방이 그리며 첫 기록의 뒤로는 채팅이다', async () => {
+  const calls = serve({ '/me': { body: student }, '/chat/9001': { body: chatRoom }, '/chat': { body: chat } })
+  const router = open('/chat/9001')
+  expect(await heading('김선배')).toBeTruthy()
+  expect(calls).toContain('/chat')
+  expect(screen.getAllByRole('button', { name: '뒤로' })).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: '뒤로' }))
+  expect(await heading('Chat')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/chat')
+})
+
+test('없는 대화방이면 찾을 수 없는 화면이다', async () => {
+  serve({ '/me': { body: student }, '/chat': { body: chat } })
+  open('/chat/1')
+  expect(await heading('찾을 수 없는 화면이에요')).toBeTruthy()
+})
+
+test('대화방을 받지 못하면 그 자리에 다시 시도이고, 위쪽 줄은 화면 틀의 뒤로다', async () => {
+  serve({ '/me': { body: student }, '/chat/9001': { status: 503, body: {} }, '/chat': { body: chat } })
+  open('/chat/9001')
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
 })
