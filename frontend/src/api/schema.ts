@@ -52,6 +52,7 @@ export interface paths {
          * @description 세션이 없어도 204(6-9절). 로그인 쿠키만 지우고 가입 중 쿠키는 둔다. 가입 중에 /join을 새로고침하면
          *     notify가 로그아웃을 부를 수 있어, 지우면 약관 동의를 되살리지 못한다.
          *     본문이 없어도 받는다. 본문 모양 때문에 422가 나면 세션이 남는다(S17 리뷰).
+         *     구독 주소가 있으면 세션이 없어도 그 구독을 지운다. 로그인이 풀린 기기도 부른다(notify 3-9절, 8-2절).
          */
         post: operations["logout_route_api_auth_logout_post"];
         delete?: never;
@@ -256,6 +257,91 @@ export interface paths {
          * @description 온보딩을 마치기 전 '처음부터'(6-9절). 잠근 뒤 보므로 다른 창에서 막 마친 온보딩의 계정을 지우지 않는다.
          */
         post: operations["restart_api_me_restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Photo
+         * @description 파일 이름 가운데에 짐작할 수 없는 값을 넣어 주소의 v로 쓴다. 옛 파일은 거래를 확정한 뒤(응답 뒤) 지운다.
+         */
+        put: operations["put_photo_api_me_photo_put"];
+        post?: never;
+        /** Delete Photo */
+        delete: operations["delete_photo_api_me_photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{uid}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Photo
+         * @description 사진 그림(community가 씀). v가 저장한 값과 같을 때만 준다. 형식은 저장할 때 앞 바이트로 확인한 것으로 고정하고
+         *     nosniff를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다). 다른 사이트의 <img>로는 받지 못하게 CORP를 붙인다.
+         *     캐시는 다른 /api 응답처럼 no-store다(S36 사용자 정함).
+         *
+         *     파일을 통째로 읽고 바로 닫는다. Windows는 열린 파일을 지우지 못해, 보내는 동안 열어 두면 사진 바꾸기·탈퇴의 지우기가 실패한다.
+         */
+        get: operations["get_photo_api_users__uid__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push Key
+         * @description VAPID 공개 키와 마감 휴대폰 알림을 보내는 날인지(6-4절).
+         */
+        get: operations["push_key_api_push_key_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/subs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Sub
+         * @description 이 기기의 구독을 저장한다(6-5절, 5-1절).
+         */
+        put: operations["save_sub_api_push_subs_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -707,6 +793,13 @@ export interface components {
             asks: components["schemas"]["Ask"][];
             alt: components["schemas"]["ProgramItem"] | null;
         };
+        /** Keys */
+        Keys: {
+            /** P256Dh */
+            p256dh: string;
+            /** Auth */
+            auth: string;
+        };
         /** Listed */
         Listed: {
             person: components["schemas"]["Person"];
@@ -935,6 +1028,11 @@ export interface components {
             /** Photo Url */
             photo_url: string | null;
         };
+        /** PhotoOut */
+        PhotoOut: {
+            /** Photo Url */
+            photo_url: string | null;
+        };
         /** PickItem */
         PickItem: {
             /** Id */
@@ -1118,6 +1216,13 @@ export interface components {
             my_review_hidden: boolean;
             /** Items */
             items: components["schemas"]["ReviewItem"][];
+        };
+        /** PushKey */
+        PushKey: {
+            /** Public Key */
+            public_key: string;
+            /** Deadline Push */
+            deadline_push: boolean;
         };
         /** Rank */
         Rank: {
@@ -1334,6 +1439,17 @@ export interface components {
             alt: components["schemas"]["ProgramItem"] | null;
             /** Tasks */
             tasks: components["schemas"]["Task"][];
+        };
+        /**
+         * SubIn
+         * @description 브라우저의 PushSubscription.toJSON() 그대로(6-5절).
+         */
+        SubIn: {
+            /** Endpoint */
+            endpoint: string;
+            keys: components["schemas"]["Keys"];
+            /** Expirationtime */
+            expirationTime?: number | null;
         };
         /** Task */
         Task: {
@@ -1807,6 +1923,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    put_photo_api_me_photo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoOut"];
+                };
+            };
+        };
+    };
+    delete_photo_api_me_photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoOut"];
+                };
+            };
+        };
+    };
+    get_photo_api_users__uid__photo_get: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    push_key_api_push_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushKey"];
+                };
+            };
+        };
+    };
+    save_sub_api_push_subs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
