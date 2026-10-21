@@ -265,14 +265,15 @@ test('앞 묻기가 끝나지 않았으면 다음 묻기를 건너뛰고, 늦게
   expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105', '/chat/9001?after=70106'])
 })
 
-test('묻다가 404면 찾을 수 없는 화면으로 바꾸고 더 묻지 않는다', async () => {
+test('묻다가 404면(다른 기기에서 나감 등) 나가기처럼 채팅 목록으로 돌아가고 더 묻지 않는다', async () => {
   pollTimers()
   const calls = serve(() => json({ detail: { code: 'room_not_found' } }, 404))
-  open()
+  const { onBack } = open()
   await tick(3_000)
-  expect(await screen.findByRole('heading', { name: '찾을 수 없는 화면이에요' })).toBeTruthy()
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
   await tick(9_000)
   expect(calls).toHaveLength(1)
+  expect(onBack).toHaveBeenCalledOnce()
 })
 
 test('묻다가 401 not_logged_in이면 로그인으로 보낸다', async () => {
@@ -310,9 +311,9 @@ test('위로 올려 보고 있어도 내가 보낸 글은 맨 아래로 따라�
   expect(set).toHaveBeenLastCalledWith(1000)
 })
 
-test('글 목록은 키보드로 닿는 대화 기록(log)이다', () => {
+test('글 목록은 키보드로 닿는 영역이다', () => {
   open()
-  expect(screen.getByRole('log', { name: '대화' }).tabIndex).toBe(0)
+  expect(screen.getByRole('region', { name: '대화' }).tabIndex).toBe(0)
 })
 
 test('화면이 다시 그려져 onCountsChanged가 다른 함수가 되어도 열 때 한 번만 부른다', async () => {

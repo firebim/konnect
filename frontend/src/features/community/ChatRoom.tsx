@@ -6,7 +6,6 @@ import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
-import { NotFound } from '../shell/NotFound.tsx'
 import { Avatar, personText } from './person.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
@@ -36,8 +35,9 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   // 보내는 중인 글(0 아래 번호). 저장하면 받은 글로 바뀌고, 못 하면 지우고 입력 칸에 되돌린다(DIFF-310).
   const [sending, setSending] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
-  // 내가 나갔거나 지워진 방이라 묻기가 404를 받았다. 찾을 수 없는 화면으로 바꾸고 더 묻지 않는다(3절 '없는 화면').
-  const [gone, setGone] = useState(false)
+  // 다른 기기에서 나갔거나 지워진 방이라 묻기가 404를 받았다. 나가기처럼 채팅 목록으로 돌아가고(3-12절) 더 묻지 않는다.
+  // 돌아가는 동안 또 404를 받아 두 번 돌아가지 않게 한 번만 부른다.
+  const gone = useRef(false)
   const temp = useRef(0)
   const asked = useRef(0)
   const waiting = useRef(0) // 끝나지 않은 요청 수
@@ -63,7 +63,10 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
         },
         (e: unknown) => {
           if (!(e instanceof ApiError)) throw e
-          if (e.status === 404) setGone(true)
+          if (e.status === 404 && !gone.current) {
+            gone.current = true
+            onBack()
+          }
           if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
         },
       )
@@ -78,7 +81,7 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
 
   // 앱이 보이는 동안 3초마다 새 글만 묻고, 보이지 않으면 묻지 않으며, 다시 보이면 바로 묻는다(4-11절).
   const ask = useEffectEvent(() => {
-    if (!document.hidden && !gone) fetchRoom(false)
+    if (!document.hidden && !gone.current) fetchRoom(false)
   })
   useEffect(() => {
     const timer = setInterval(ask, EVERY)
@@ -118,7 +121,6 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
     }
   }
 
-  if (gone) return <NotFound />
   const { name } = personText(room.peer)
   const topic = (
     <>
@@ -147,10 +149,10 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
       ) : (
         <div className="qa-topic">{topic}</div>
       )}
-      {/* 안에서 스크롤하는 칸이라 키보드로 닿게 하고, 새 글이 붙으면 화면 읽기가 알린다(log). */}
+      {/* 안에서 스크롤하는 칸을 Safari가 초점에 넣지 않아 키보드로 닿게 한다. */}
       <div
         className="qa-scroll"
-        role="log"
+        role="region"
         aria-label="대화"
         tabIndex={0}
         ref={list}
