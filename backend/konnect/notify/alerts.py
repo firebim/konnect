@@ -67,6 +67,11 @@ def program_alerts(conn, user_id):
     return out
 
 
+def request_received(conn, to_user, request_id, name, anon, topic, text):
+    """대화 요청을 저장한 뒤 받은 선배에게 '새 질문' 휴대폰 알림(8-1절, community S45가 부른다)."""
+    # shortcut: 휴대폰 알림(S55) 전이라 아무것도 하지 않는다, S56이 채운다
+
+
 def _next_task(tasks, today):
     """마감 알림의 아래 글. '다음 준비'는 끝내지 않은 가장 빠른 할 일이고, 날짜를 모르면 뒤, 같으면 collect 순서다(3-2절)."""
     if not tasks:
