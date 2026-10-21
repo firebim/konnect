@@ -2,13 +2,14 @@
 
 from datetime import date, datetime, timedelta
 
+import pytest
 from sqlalchemy import update
 from test_community_groups import REVIEW, review
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
-from test_tables_account import add_user
+from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
-from konnect.community.rank import score, season, stats
+from konnect.community.rank import _me, ranking, score, season, stats, title
 from konnect.core.clock import KST
 from konnect.core.tables.community import chat_messages, chat_requests, referrals, review_helpful, reviews
 
@@ -17,8 +18,8 @@ IN = datetime(2026, 10, 1, 12, 0, tzinfo=KST)  # 이번 시즌(2026-2학기)
 LAST = datetime(2026, 8, 31, 23, 0, tzinfo=KST)  # 지난 시즌(2026-1학기)
 
 
-def person(conn, n, role="alumni"):
-    return add_user(conn, email=f"s49rank{n:02}@gmail.com", role=role)
+def person(conn, n, role="alumni", **values):
+    return add_user(conn, email=f"s49rank{n:02}@gmail.com", role=role, **values)
 
 
 def done(conn, uid, pid, at=IN, **values):
@@ -41,6 +42,7 @@ def chat(conn, junior, senior, asked=IN, answers=(), thanked_at=None):
     for after, hidden in answers:
         at = asked + after
         conn.execute(chat_messages.insert().values(request_id=rid, side="to", text="답", created_at=at, hidden_at=at if hidden else None))
+    return rid
 
 
 def refer(conn, uid, referrer, at=IN):
@@ -130,3 +132,119 @@ def test_only_this_season_and_until(conn, make):
     assert stats(conn, "alumni", NOW)[me]["helpful"] == 1
     helpful(conn, rid, person(conn, 5, "student"), at=NOW)
     assert stats(conn, "alumni", NOW)[me]["helpful"] == 1
+
+
+
+def points(conn, make, uid, n, at=IN):
+    """다 채운 리뷰 n개(10n점)."""
+    for _ in range(n):
+        done(conn, uid, make(), at=at)
+
+
+def ids(rows):
+    return [(r["person"]["id"], r["rank"]) for r in rows]
+
+
+def test_ties_and_order(conn, make):
+    a, b, me, top = (person(conn, n, created_at=AT + timedelta(days=n)) for n in range(1, 5))
+    for uid in (a, b, me):
+        points(conn, make, uid, 1)
+    points(conn, make, top, 2)
+    person(conn, 5)  # 0점은 줄·인원에 없다
+    got = ranking(conn, "alumni", me, "alumni", NOW)
+    assert got["total"] == 4
+    # 같은 점수는 같은 등수, 자리는 보는 사람 먼저, 그다음 먼저 가입한 순
+    assert (ids(got["podium"]), ids(got["list"])) == ([(top, 1), (me, 2), (a, 2)], [(b, 2)])
+    assert [r["me"] for r in got["podium"]] == [False, True, False]
+    assert got["me"] == {
+        "role": "alumni", "total": 4, "rank": 2, "score": 10, "goal_rank": 1, "goal_left": 10, "progress": 50, "waiting": 0,
+    }
+
+
+def test_my_row_within_ten_and_top_ties(conn, make):
+    people = [person(conn, n) for n in range(1, 13)]
+    me = people[-1]  # 가장 늦게 가입했어도 같은 점수에서는 맨 앞이다
+    for uid in people:
+        points(conn, make, uid, 1)
+    got = ranking(conn, "alumni", me, "alumni", NOW)
+    assert got["total"] == 12 and len(got["list"]) == 7
+    assert got["podium"][0]["person"]["id"] == me
+    # 등수 1이 여럿이면 모두 칭호와 도움 받은 후배 수를 받는다
+    a, b = person(conn, 20), person(conn, 21)
+    points(conn, make, a, 1)
+    rid = done(conn, a, make())
+    helpful(conn, rid, person(conn, 22, "student"))
+    helpful(conn, rid, person(conn, 23, "student"))
+    points(conn, make, b, 3)
+    got = ranking(conn, "alumni", me, "alumni", NOW)
+    assert [(r["person"]["id"], r["rank"], r["title"], r["helped"]) for r in got["podium"]] == [
+        (a, 1, "최고의 길잡이", 2), (b, 1, "최고의 길잡이", 0), (me, 3, "첫 리뷰", None),
+    ]
+
+
+def test_goal(conn, make):
+    people = [person(conn, n) for n in range(1, 12)]
+    me = people[-1]
+    for i, uid in enumerate(people[:-1]):
+        points(conn, make, uid, 3 if i < 2 else 2)
+    points(conn, make, me, 1)
+    # 10등 밖이면 자리 10번째 사람의 점수가 목표다
+    got = ranking(conn, "alumni", me, "alumni", NOW)
+    assert me not in [r["person"]["id"] for r in got["podium"] + got["list"]]
+    assert {k: got["me"][k] for k in ("rank", "goal_rank", "goal_left", "progress")} == {
+        "rank": 11, "goal_rank": 10, "goal_left": 10, "progress": 50,
+    }
+    # 1등이면 목표가 없고 막대는 100
+    points(conn, make, me, 3)
+    got = ranking(conn, "alumni", me, "alumni", NOW)["me"]
+    assert (got["rank"], got["goal_rank"], got["goal_left"], got["progress"]) == (1, None, None, 100)
+
+
+def test_progress_below_100_unless_first():
+    # 995 ÷ 1000을 반올림하면 100이 되어 1등이 아닌데 막대가 찬다(리뷰)
+    assert _me([(1, {}, 1000, 1), (2, {}, 995, 2)], 2)["progress"] == 99
+
+
+def test_zero_point_me_and_other_tab(conn, make):
+    points(conn, make, person(conn, 1), 1)
+    me = person(conn, 2, "student")
+    got = ranking(conn, "alumni", me, "student", NOW)
+    assert got["total"] == 1
+    assert got["me"] == {
+        "role": "student", "total": 0, "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0, "waiting": 0,
+    }
+
+
+def test_move(conn, make):
+    viewer = person(conn, 9)
+    x, y, z, a, b, c = (person(conn, n, created_at=AT + timedelta(days=n)) for n in range(1, 7))
+    today = NOW - timedelta(hours=1)
+    for uid in (x, y, z):
+        points(conn, make, uid, 3)
+    points(conn, make, a, 2)
+    points(conn, make, b, 1)
+    points(conn, make, b, 2, at=today)
+    points(conn, make, c, 1, at=today)
+    got = ranking(conn, "alumni", viewer, "alumni", NOW)["list"]
+    # 어제(오늘 0시 전) a 4등·b 5등, 오늘 b 1등·a 5등. 어제 0점이면 0이다
+    assert [(r["person"]["id"], r["rank"], r["move"]) for r in got] == [(b, 1, 4), (a, 5, -1), (c, 6, 0)]
+
+
+@pytest.mark.parametrize(
+    ("counts", "place", "want"),
+    [
+        ({"reviews": 1, "helpful": 0, "satisfied": 0}, 1, "최고의 길잡이"),
+        ({"reviews": 1, "helpful": 5, "satisfied": 0}, 2, "꼼꼼한 리뷰어"),
+        ({"reviews": 2, "helpful": 4, "satisfied": 0}, 2, "성실한 리뷰어"),
+        ({"reviews": 1, "helpful": 4, "satisfied": 0}, 2, "첫 리뷰"),
+        ({"reviews": 1, "helpful": 0, "satisfied": 5}, 2, "친절한 답변왕"),
+        ({"reviews": 0, "helpful": 0, "satisfied": 2}, 2, "성실한 답변러"),
+        # 응답 쪽(6 + 4)이 리뷰 쪽(10) 이상이면 응답 쪽이다
+        ({"reviews": 1, "helpful": 0, "answers": 2, "fast": 2, "satisfied": 0, "referred": 0}, 2, "첫 답변"),
+        # 추천인은 두 쪽보다 클 때만이다
+        ({"reviews": 1, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 2}, 2, "첫 리뷰"),
+        ({"reviews": 1, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 3}, 2, "든든한 연결고리"),
+    ],
+)
+def test_title(counts, place, want):
+    assert title(counts, place) == want
