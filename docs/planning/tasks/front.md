@@ -928,7 +928,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 파일: `src/features/shell/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F55 ①
 
-### [ ] F62. 카카오톡 공유 (shell 3-12)
+### [x] F62. 카카오톡 공유 (shell 3-12)
 
 - 완료 기준(시험):
   - 홈에만 떠 있는 56px 노란 버튼('카카오톡으로 공유'). 아래 메뉴 바로 위 14px, 폭 1024px 이상은 화면 아래 14px.
