@@ -65,21 +65,29 @@ def delete_user(conn, user_id, reason, delete_reviews):
 
 def request_destruction(conn, user_id):
     """그 사람의 동문 정보를 준 학과마다 파기 요청 목록에 한 줄을 올리고 올린 줄을 돌려준다(5-3절).
+    이름·학번은 그 학과에 준 때의 값이고, 준 사이에 바꿔 값이 여럿이면 모두 적는다(학과가 받은 명단에서 찾게).
     탈퇴·해지와 alumni_share 거두기(S16)가 users 줄을 잠근 뒤 부른다. 같은 사람·같은 학과로 처리 전 줄이 있으면 올리지 않는다.
     """
     p, d = alumni_provisions.c, destruction_requests.c
     pending = exists().where(d.user_id == user_id, d.department == p.department)
-    departments = conn.scalars(select(p.department).where(p.user_id == user_id, ~pending).distinct()).all()
-    if not departments:
-        return []
-    person = conn.execute(select(users.c.name, users.c.adm_year).where(users.c.id == user_id)).one()
-    student_no = None if person.adm_year is None else f"{person.adm_year % 100:02d}"
+    given = {}
+    for dep, name, no in conn.execute(select(p.department, p.name, p.student_no).where(p.user_id == user_id, ~pending)):
+        names, nos = given.setdefault(dep, (set(), set()))
+        names.add(name)
+        nos.add(no)
+    now = clock.now()
     rows = [
-        {"user_id": user_id, "department": dep, "name": person.name, "student_no": student_no, "added_at": clock.now()}
-        for dep in sorted(departments)
+        {"user_id": user_id, "department": dep, "name": _joined(names), "student_no": _joined(nos), "added_at": now}
+        for dep, (names, nos) in sorted(given.items())
     ]
-    conn.execute(destruction_requests.insert(), rows)
+    if rows:
+        conn.execute(destruction_requests.insert(), rows)
     return rows
+
+
+def _joined(values):
+    """빈 값을 빼고 ', '로 잇는다. 모두 비었으면(온보딩 전에 준 기록) None."""
+    return ", ".join(sorted(filter(None, values))) or None
 
 
 def alert_destruction(rows):
@@ -87,13 +95,18 @@ def alert_destruction(rows):
     보내지 못해도 줄은 남고 책임자가 매일 destruction-list로 목록을 본다(5-3절)."""
     if not rows:
         return
-    added = rows[0]["added_at"].astimezone(KST).date()
-    due = added + timedelta(days=DESTRUCTION_DAYS)
-    subject = f"[Konnect 파기] 동문 정보 파기 요청 {len(rows)}건(기한 {due.month}월 {due.day}일)"
-    body = "\n".join(
-        f"{r['department']} {r['name']} {r['student_no']}학번, 올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
-        for r in rows
-    )
+    lines, dues = [], []
+    for r in rows:  # run_queue가 모은 줄은 0시를 넘겨 올렸을 수 있어 줄마다 센다
+        added = r["added_at"].astimezone(KST).date()
+        dues.append(due := added + timedelta(days=DESTRUCTION_DAYS))
+        no = f"{r['student_no']}학번" if r["student_no"] else "(학번 없음)"
+        lines.append(
+            f"{r['department']} {r['name'] or '(이름 없음)'} {no}, "
+            f"올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
+        )
+    first = min(dues)
+    subject = f"[Konnect 파기] 동문 정보 파기 요청 {len(rows)}건(기한 {first.month}월 {first.day}일)"
+    body = "\n".join(lines)
     try:
         mail.send_team(subject, body)
     except mail.MailError as e:

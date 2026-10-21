@@ -684,8 +684,9 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 먼저 끝나야 할 것: S16, S17
 - S16에서 넘김(S16 리뷰, 10/21 사용자 정함): `consents`에 `user_id` 인덱스가 없어 `profile._agreed`(`read_me`·`public_profile`)가 표 전체를 훑는다. S16은 지금과 같은 답이면 줄을 쌓지 않지만, 동의·거두기를 번갈아 보내면 줄이 는다. 이 작업의 마이그레이션에 `consents (user_id, kind, id)` 인덱스를 더하고(10/26 전에 `alembic upgrade head`로 적용하려고), `_agreed`는 kind마다 마지막 줄만 읽게 바꾼다(`DISTINCT ON (user_id, kind) … ORDER BY id DESC`). 인덱스만 두면 그 사람의 줄을 전부 읽어, 줄을 부풀린 사람이 실린 `public_profile`(11/6부터 다른 사람의 화면)이 계속 느려진다(S16 재리뷰). 번갈아 보내는 횟수 제한은 명세에 없어 남는다. 거두기 갈래는 `api/routers/me.py`의 `put_consent`다.
 - 10/21 사용자 정함(S33): `_agreed`는 `DISTINCT ON`이 아니라 사람·kind마다 마지막 줄 하나를 읽는 하위 질의(`ORDER BY id DESC LIMIT 1`)로 읽는다. PostgreSQL 17에는 인덱스를 건너뛰며 읽는 기능(skip scan)이 없어 `DISTINCT ON`도 그 사람의 줄을 전부 읽는다.
-- AI가 정함(S33. 5-3절은 '거래가 끝난 뒤'만 적었다): `delete_user`와 `request_destruction`은 올린 파기 요청 줄을 돌려주고, 부른 쪽이 확정한 뒤 `alert_destruction`으로 한 통 보낸다. API(탈퇴·처음부터·`alumni_share` 거두기)는 응답 뒤 작업(`BackgroundTasks`)으로, `run_queue`는 자기 거래를 확정한 뒤 보낸다. 제목의 'N건'은 그 요청에서 올린 줄 수다. 보내지 못하면 서버 기록에만 남긴다(줄은 남고 책임자가 매일 `destruction-list`로 본다). `destruction_requests`의 이름·학번은 `users`처럼 빈 값일 수 있고(온보딩 전), `user_id`는 탈퇴할 때 비운다.
-- 남은 것: S31과 같이 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·`alumni_share` 거두기·시험 계정 지우기가 `alumni_provisions`가 없어 500이다. 표와 인덱스만 더하는 마이그레이션이라 머지 전에 적용해도 옛 코드에 해가 없다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s33-destruction-requests`에서 했다.
+- 10/21 사용자 정함(S33 리뷰. 5-3절은 '거래가 끝난 뒤'만 적었다): `delete_user`와 `request_destruction`은 올린 파기 요청 줄을 돌려주고, 부른 쪽이 확정한 뒤 `alert_destruction`으로 한 통 보낸다. API(탈퇴·처음부터·`alumni_share` 거두기)는 응답 뒤 작업(`BackgroundTasks`)으로, `run_queue`는 자기 거래를 확정한 뒤 보낸다. 제목의 'N건'은 그 요청에서 올린 줄 수다. 보내지 못하면 서버 기록에만 남긴다(줄은 남고 책임자가 매일 `destruction-list`로 본다). `destruction_requests`의 `user_id`는 탈퇴할 때 비운다.
+- 10/21 사용자 정함(S33 리뷰): 파기 요청의 이름·학번은 탈퇴 때의 값이 아니라 그 학과에 준 때의 값이다. 준 뒤 이름·입학년도를 바꾸면 학과가 받은 명단에서 그 사람을 찾지 못한다. 그래서 `alumni_provisions`에 `name`·`student_no`를 두고(account 7절에 더함) 파기 요청 줄에 옮긴다. 준 사이에 바꿔 값이 여럿이면 모두 적고, 온보딩 전에 준 기록이면 비어 있다. 받는 주소(`sent_to`)는 두 표 모두 '@kookmin.ac.kr' CHECK를 걸고(DEC-245), 같은 사람·같은 학과의 처리 전 줄은 부분 고유 인덱스(`user_id`가 있을 때)로 DB도 하나로 막는다.
+- 남은 것: S31과 같이 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 앞 판은 S39(`0eba8dcdae40`)다. 이 판을 다른 앞 판으로 먼저 올리면 `alembic_version`이 이 판이 되어 S39 community 표가 끝내 생기지 않으므로, 머지한 main에서 `alembic upgrade head` 한 번으로 올린다(S33 리뷰). 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·`alumni_share` 거두기·시험 계정 지우기가 `alumni_provisions`가 없어 500이다. 표와 인덱스만 더하는 마이그레이션이라 머지 전에 적용해도 옛 코드에 해가 없다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s33-destruction-requests`에서 했다.
 
 ### [ ] S34. 운영 명령 (5-1)
 
@@ -702,6 +703,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 먼저 끝나야 할 것: S32, S33
 - S6에서 넘김: 이사 때 Vercel과 교수님 서버에서 `email_hash("konnectsample01")` 결과가 같은지 맞춰 본다(EMAIL_HASH_KEY를 제대로 옮겼는지, S6 보안 리뷰).
 - S33에서 넘김: `destruction-done`이 지울 '그 요청에 해당하는 제공 기록'은 그 줄의 `added_at` 전에 준 그 학과 기록이다(DIFF-162). 처리 전 줄이 있는 동안 다시 동의해 새로 받고 또 거두면, 같은 사람·같은 학과의 처리 전 줄이 있어 새 줄을 올리지 않는다(5-3절). 그 줄만 처리하면 새 기록이 파기 요청 없이 남으므로, 처리할 때 그 사람이 지금 `alumni_share`에 동의하지 않았고 그 뒤에 준 기록이 있으면 함께 요청하거나 줄을 새로 올린다.
+- S33에서 넘김(S33 리뷰): `destruction-done`은 줄의 `user_id`가 있으면 `users` 줄을 먼저 `FOR UPDATE`로 잠근 뒤 줄과 제공 기록을 지운다. `delete_user`는 `users` → 제공 기록 → 파기 요청 줄 순서라, 거꾸로 잠그면 같은 사람의 탈퇴와 교착한다. `terminate`·`objection-result --terminate`·`service-end`는 `delete_user`·`request_destruction`이 돌려준 줄을 거래를 확정한 뒤 `alert_destruction`으로 알린다(`delete_user`는 줄만 올린다). `service-end`도 `users` 줄을 잠근 뒤 `request_destruction`을 부른다.
 - S30에서 넘김: 이사 뒤에도 `GET /api/me`·`/api/auth/*`가 `ops_queue`를 서비스 권한으로 처리한다(끄는 설정이 없다). `ops_*` 계정에 `ops_queue` 쓰기 권한이 있으면 자기 운영 파일에 없는 값(`EMAIL_HASH_KEY`, SMTP)이 드는 일까지 서비스가 대신해 '명령마다 필요한 값만'(5-1절)을 비켜 간다. 이사 때 `ops_queue` 처리를 끌지, `ops_*` 계정에서 쓰기 권한을 뺄지 정한다. `error`가 남은 줄의 이메일도 pg_dump로 함께 옮겨지므로 옮기기 전에 지운다(S30 보안 리뷰).
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
@@ -718,6 +720,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 파일: `konnect/account/ops.py`, `konnect/api/routers/`(내려받기), `tests/test_account_alumni_files.py`, `.env.example`
 - 보안: 개인정보, 로그인 없는 경로
 - 먼저 끝나야 할 것: S33, S34
+- S33에서 넘김(S33 리뷰): 한 거래에서 대상 졸업생의 `users` 줄을 먼저 `FOR SHARE`로 잠근 뒤 `alumni_share` 동의를 다시 읽고 제공 기록을 넣는다. 잠그지 않으면 동의를 읽은 뒤 확정된 거두기가 제공 기록을 보지 못해, 거둔 사람의 정보가 파기 요청 없이 학과에 남는다(4-10절 DEC-224). `alumni_provisions.name`·`student_no`에 준 값(학번은 입학년도 끝 두 자리)을 넣고, `sent_to`는 소문자로 넣는다(CHECK).
 - S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
 ### [ ] S36. 프로필 사진 (6-10, 3-8)

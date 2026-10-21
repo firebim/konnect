@@ -269,7 +269,7 @@ def read_me(conn, user_id):
     student = r.role == "student"
     kinds = ("opt_info",) if student else ("opt_career", "alumni_share")
     agreed = _agreed(conn, [user_id], kinds)
-    ok = {kind: agreed[(user_id, kind)] for kind in kinds}
+    ok = {kind: agreed.get((user_id, kind), False) for kind in kinds}  # 그 사이 탈퇴가 확정되면 줄이 없다
     on = clock.since(clock.NOV6)
     me = {
         "id": r.id, "role": r.role, "name": r.name, "department": r.department,

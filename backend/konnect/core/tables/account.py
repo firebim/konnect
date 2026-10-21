@@ -32,6 +32,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from konnect.core.tables import metadata
 
 _HEX = "'^[0-9a-f]{64}$'"  # HMAC-SHA256 hexdigest
+# 학교 누리집에 공개된 학과 공식 주소만 받는다(DEC-245). 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
+_KOOKMIN = r"sent_to ~ '^[a-z0-9._-]+@kookmin\.ac\.kr$'"
 
 users = Table(
     "users",
@@ -185,10 +187,11 @@ alumni_provision_batches = Table(
     metadata,
     Column("id", BigInteger, Identity(), primary_key=True),
     Column("department", Text, nullable=False),
-    Column("sent_to", Text, nullable=False),  # 학교 누리집에 공개된 학과 공식 주소(DEC-245)
+    Column("sent_to", Text, nullable=False),
     Column("provided_at", DateTime(timezone=True), nullable=False),
     Column("count", Integer, nullable=False),
     Column("fields", ARRAY(Text), nullable=False),  # 준 항목
+    CheckConstraint(_KOOKMIN, name="sent_to"),
 )
 
 # 사람별 제공 기록. 파기를 요청할 학과를 찾는 데 쓴다. 탈퇴하면 파기 요청 줄만 남기고 지운다(4-8절 2단계).
@@ -196,11 +199,15 @@ alumni_provisions = Table(
     "alumni_provisions",
     metadata,
     Column("id", BigInteger, Identity(), primary_key=True),
-    Column("user_id", BigInteger, ForeignKey("users.id"), nullable=False),
+    Column("user_id", BigInteger, ForeignKey("users.id"), nullable=False, index=True),
     Column("department", Text, nullable=False),
     Column("sent_to", Text, nullable=False),
     Column("provided_at", DateTime(timezone=True), nullable=False),
     Column("batch_id", BigInteger, ForeignKey("alumni_provision_batches.id"), nullable=False),
+    # 준 때의 이름·학번. 파기 요청 줄에 옮긴다. 준 뒤 바꾼 값으로는 학과가 그 사람을 찾지 못한다(S33 보안 리뷰)
+    Column("name", Text),
+    Column("student_no", Text),
+    CheckConstraint(_KOOKMIN, name="sent_to"),
 )
 
 # 파기 요청 목록(5-3절). 운영팀이 학과에 요청한 뒤 지운다(S34 destruction-done).
@@ -211,10 +218,18 @@ destruction_requests = Table(
     # 같은 사람·같은 학과의 줄을 겹치지 않게 하는 데만 쓰고 탈퇴하면 비운다(7절)
     Column("user_id", BigInteger, ForeignKey("users.id")),
     Column("department", Text, nullable=False),  # 정보를 준 학과(지금 학과가 아니다)
-    # users에서 옮긴다. 온보딩 전 사람은 비어 있다
+    # 제공 기록에서 옮긴다. 값이 여럿이면 모두 적고, 온보딩 전에 준 기록이면 비어 있다
     Column("name", Text),
     Column("student_no", Text),  # 입학년도 끝 두 자리
     Column("added_at", DateTime(timezone=True), nullable=False),
+    # 같은 사람·같은 학과의 처리 전 줄은 하나다(5-3절). 탈퇴해 비운 줄은 겹쳐도 된다. 사람 번호로 찾는 인덱스도 된다
+    Index(
+        "uq_destruction_requests_user_id_department",
+        "user_id",
+        "department",
+        unique=True,
+        postgresql_where=text("user_id IS NOT NULL"),
+    ),
 )
 
 # 동문 정보 파일(5-2절, S35). 한 번 쓰는 링크의 토큰은 해시만 둔다.

@@ -351,14 +351,16 @@ def alerts(monkeypatch):
     return sent
 
 
-def provide(conn, uid, department="경영정보학부"):
-    """그 학과에 준 제공 기록 한 줄과 그 묶음 기록(4-10절)."""
+def provide(conn, uid, department="경영정보학부", name="김선배", student_no="15"):
+    """그 학과에 준 제공 기록 한 줄과 그 묶음 기록(4-10절). 이름·학번은 준 때의 값이다."""
     b = alumni_provision_batches
     batch = conn.scalar(
         b.insert().values(department=department, sent_to=SENT_TO, provided_at=AT, count=1, fields=["이름"]).returning(b.c.id)
     )
     conn.execute(
-        alumni_provisions.insert().values(user_id=uid, department=department, sent_to=SENT_TO, provided_at=AT, batch_id=batch)
+        alumni_provisions.insert().values(
+            user_id=uid, department=department, sent_to=SENT_TO, provided_at=AT, batch_id=batch, name=name, student_no=student_no
+        )
     )
 
 
@@ -379,9 +381,9 @@ def put_share(client, conn, uid, agreed):
 
 def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alerts):
     uid = add_user(conn, email=EMAIL, **ALUMNI)
-    provide(conn, uid)
-    provide(conn, uid)  # 같은 학과에 두 번 줬어도 한 줄이다
-    provide(conn, uid, "경영학부")
+    provide(conn, uid, name="김예전")  # 준 뒤 이름을 바꿨다. 학과가 받은 값으로 적는다
+    provide(conn, uid)  # 같은 학과에 두 번 줬어도 한 줄이고, 받은 값을 모두 적는다
+    provide(conn, uid, "경영학부", name=None, student_no=None)  # 온보딩 전에 준 기록
     # 다른 사람의 처리 전 줄은 이 사람의 줄을 막지 않는다
     other = add_user(conn, email="s33deltest02@gmail.com", **ALUMNI)
     provide(conn, other)
@@ -390,8 +392,8 @@ def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alert
     # 학과마다 한 줄(학과, 이름, 학번, 올린 날)이고, 그 사람의 제공 기록은 이 줄만 남는다. 사람 번호는 비운다(7절)
     now = fake_clock.now
     assert requests(conn) == [
-        (None, "경영정보학부", "김선배", "15", now),
-        (None, "경영학부", "김선배", "15", now),
+        (None, "경영정보학부", "김선배, 김예전", "15", now),
+        (None, "경영학부", None, None, now),
         (other, "경영정보학부", "김선배", "15", AT),
     ]
     assert (count(conn, alumni_provisions, uid), count(conn, alumni_provisions, other)) == (0, 1)
@@ -399,7 +401,8 @@ def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alert
     # 거래가 끝난 뒤 한 통이다(5-3절)
     [(subject, body)] = alerts
     assert subject == ALERT.format(2)
-    assert "경영학부 김선배 15학번" in body
+    assert "경영정보학부 김선배, 김예전 15학번, 올린 날 10월 26일, 기한 10월 31일" in body
+    assert "경영학부 (이름 없음) (학번 없음)" in body
 
 
 def test_withdraw_without_provisions_sends_no_alert(conn, client, fake_clock, alerts):
@@ -422,6 +425,19 @@ def test_withdraw_alumni_share_requests_destruction(conn, client, fake_clock, al
     assert withdraw(client, conn, uid).status_code == 204
     assert requests(conn) == [(None, "경영정보학부", "김선배", "15", fake_clock.now)]
     assert len(alerts) == 1
+
+
+def test_rolled_back_withdrawal_sends_no_alert(conn, client, fake_clock, alerts, monkeypatch):
+    # 확정하지 못한 거래가 올린 줄은 알리지 않는다(응답 뒤 작업은 Conn을 확정한 뒤에만 돈다)
+    def boom(conn, user_id, delete_reviews, hold_id):
+        raise RuntimeError("forget_user 실패")
+
+    monkeypatch.setattr(delete, "FORGET", [boom])
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    provide(conn, uid)
+    with pytest.raises(RuntimeError):
+        withdraw(client, conn, uid)
+    assert (count(conn, users, uid), requests(conn), alerts) == (1, [], [])
 
 
 def test_alert_failure_keeps_withdrawal(conn, client, fake_clock, monkeypatch):
