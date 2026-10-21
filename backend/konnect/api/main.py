@@ -16,7 +16,7 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 
-from konnect.account import mail
+from konnect.account import mail, profile
 from konnect.api.deps import api_error, db_error
 from konnect.api.routers import auth, community, health, me, programs, reviews, signup
 
@@ -40,6 +40,8 @@ def app_origin(url):
 
 
 APP_ORIGIN = app_origin(os.environ.get("APP_URL"))
+if os.environ.get("PHOTO_DIR"):  # 틀린 값이면 사진이 없는 사람의 탈퇴·해지까지 모두 500이 되므로 켜지 않는다(S36 리뷰)
+    profile.photo_dir()
 
 
 def server_error(request: Request, e: Exception):

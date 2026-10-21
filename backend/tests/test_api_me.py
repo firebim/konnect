@@ -12,6 +12,7 @@ from test_tables_account import AT, add_user
 from konnect.account.delete import delete_user
 from konnect.account.profile import grade, public_profile
 from konnect.account.session import current_user
+from konnect.api.deps import Conn
 from konnect.api.main import app
 from konnect.core.clock import KST
 from konnect.core.departments import DEPARTMENTS
@@ -824,6 +825,23 @@ def test_photo_dir_must_be_absolute_folder(conn, client, photo_user, monkeypatch
     with pytest.raises(RuntimeError, match="PHOTO_DIR"):
         delete_user(conn, photo_user, reason="탈퇴", delete_reviews=False)
     assert list(tmp_path.rglob("*")) == []
+
+
+def test_put_photo_reads_body_after_commit(conn, client, photo_user, monkeypatch):
+    # 본문을 받는 동안 요청 거래(시험에서는 SAVEPOINT)가 닫혀 있어야 느린 업로드가 DB 연결을 붙잡지 않는다(S36 리뷰)
+    def db_login(c: Conn):  # 진짜 로그인 확인처럼 DB를 읽어 거래를 연다
+        c.execute(select(users.c.id).where(users.c.id == photo_user))
+        return photo_user
+
+    monkeypatch.setitem(app.dependency_overrides, current_user, db_login)
+    open_while_reading = []
+
+    def body():
+        open_while_reading.append(conn.in_nested_transaction())
+        yield JPEG
+
+    assert client.put("/api/me/photo", content=body()).status_code == 200
+    assert open_while_reading == [False]
 
 
 def test_photo_openapi():
