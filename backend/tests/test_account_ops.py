@@ -1,11 +1,16 @@
 """운영 일 줄과 시험 계정 지우기(server.md S30, account 명세 5-1·2-2·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
+import os
+import subprocess
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select, text
+from sqlalchemy.orm import Session
 from test_account_delete import ALERT, GONE, forgot, left, provide, requests, with_rows  # noqa: F401  forgot은 시험 도구다
 from test_api_signup import fake_keys  # noqa: F401  시험 도구다
 from test_tables_account import USER
@@ -14,7 +19,7 @@ from konnect.account import mail, ops
 from konnect.api.deps import Conn
 from konnect.api.main import app
 from konnect.core.clock import KST
-from konnect.core.tables.account import login_codes, ops_queue, users
+from konnect.core.tables.account import account_warnings, login_codes, ops_queue, termination_notices, users
 
 OPEN = datetime(2026, 10, 26, tzinfo=KST)
 q = ops_queue.c
@@ -202,3 +207,80 @@ def test_skips_row_locked_by_other_request(engine, conn, alerts, caplog):
             other.rollback()
             other.execute(ops_queue.delete().where(q.id == qid))
             other.commit()
+
+
+# 운영 명령(S34). 이사 뒤 교수님 서버에서 자기 운영 파일로 `python -m konnect.account.ops <명령>`을 돌린다(5-1절).
+BACKEND = Path(__file__).parents[1]
+EMAIL = "s34opstest01@gmail.com"
+w, n = account_warnings.c, termination_notices.c
+
+
+@pytest.fixture
+def cli(conn, monkeypatch):
+    """운영 명령을 이 시험의 거래에서 돌린다. 명령이 확정해도 SAVEPOINT라 시험이 끝나면 남지 않는다."""
+    monkeypatch.setenv("OPS_DATABASE_URL", os.environ["DATABASE_URL"])
+    monkeypatch.setattr(ops, "ops_session", lambda: Session(bind=conn, join_transaction_mode="create_savepoint"))
+    return ops.main
+
+
+def test_warn_shows_earlier_count(conn, cli, capsys, fake_clock):
+    uid = with_rows(conn, email=EMAIL)
+    cli(["warn", "--email", " S34.OpsTest01+x@Gmail.com ", "--reason", "욕설"])  # 4-1절대로 정리해 찾는다
+    assert "앞 경고 0번" in capsys.readouterr().out
+    cli(["warn", "--email", "s34opstest01", "--reason", "다시 욕설"])
+    assert "앞 경고 1번" in capsys.readouterr().out
+    assert conn.execute(select(w.reason, w.warned_at).where(w.user_id == uid).order_by(w.id)).all() == [
+        ("욕설", fake_clock.now), ("다시 욕설", fake_clock.now)]
+
+
+def test_notify_termination(conn, cli, fake_clock):
+    uid = with_rows(conn, email=EMAIL)
+    cli(["notify-termination", "--email", EMAIL, "--reason", "다시 욕설"])
+    fake_clock.now += timedelta(days=1)
+    with pytest.raises(SystemExit, match="already_notified"):  # 덮어쓰면 이의 기간이 다시 시작된다
+        cli(["notify-termination", "--email", EMAIL, "--reason", "또 욕설"])
+    assert conn.execute(select(n.reason, n.notified_at, n.objection_at).where(n.user_id == uid)).all() == [
+        ("다시 욕설", fake_clock.now - timedelta(days=1), None)]
+
+
+def test_record_objection(conn, cli, fake_clock):
+    uid = with_rows(conn, email=EMAIL)
+    with pytest.raises(SystemExit, match="no_notice"):
+        cli(["record-objection", "--email", EMAIL])
+    cli(["notify-termination", "--email", EMAIL, "--reason", "다시 욕설"])
+    fake_clock.now += timedelta(days=2)
+    cli(["record-objection", "--email", EMAIL])
+    first = fake_clock.now
+    fake_clock.now += timedelta(days=1)
+    with pytest.raises(SystemExit, match="already_objected"):  # 처음 받은 일시를 남긴다
+        cli(["record-objection", "--email", EMAIL])
+    assert conn.scalar(select(n.objection_at).where(n.user_id == uid)) == first
+
+
+@pytest.mark.parametrize("argv", [["warn", "--reason", "욕설"], ["notify-termination", "--reason", "욕설"], ["record-objection"]])
+def test_no_user_writes_nothing(conn, cli, fake_clock, argv):
+    with pytest.raises(SystemExit, match="no_user"):
+        cli([*argv, "--email", EMAIL])
+    assert conn.scalar(select(func.count()).select_from(account_warnings).where(w.reason == "욕설")) == 0
+
+
+def test_bad_email_stops(cli, fake_clock):
+    with pytest.raises(SystemExit, match="email_kookmin"):
+        cli(["warn", "--email", "s34opstest01@kookmin.ac.kr", "--reason", "욕설"])
+
+
+def test_missing_value_stops_before_db(cli, monkeypatch):
+    monkeypatch.delenv("OPS_DATABASE_URL")
+    monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
+    with pytest.raises(SystemExit, match="OPS_DATABASE_URL"):
+        cli(["warn", "--email", EMAIL, "--reason", "욕설"])
+
+
+def test_runs_without_service_values():
+    # 운영 파일에는 자기 DB 계정만 있다. 서비스 키와 서비스 DATABASE_URL 없이 DB까지 가서 '없는 사람'으로 멈추는지 본다
+    service = {"DATABASE_URL", "AUTH_SECRET", "EMAIL_HASH_KEY", "APP_URL", "SMTP_HOST", "SMTP_PASSWORD", "TEAM_GMAIL"}
+    env = {k: v for k, v in os.environ.items() if k not in service}
+    env |= {"OPS_DATABASE_URL": os.environ["DATABASE_URL"], "PYTHONIOENCODING": "utf-8"}  # 자식의 오류 글을 UTF-8로 읽는다
+    cmd = [sys.executable, "-m", "konnect.account.ops", "warn", "--email", "s34nobody01", "--reason", "욕설"]
+    r = subprocess.run(cmd, cwd=BACKEND, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 1 and "no_user" in r.stderr, r.stderr

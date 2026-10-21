@@ -1,21 +1,26 @@
 """운영 일(account 명세 5-1절, server.md S30). Supabase 기간에는 개발 담당이 SQL 편집기에서 ops_queue에 한 줄을 넣고,
 서비스가 GET /api/me·/api/auth/* 요청 때 운영 명령(S34)과 같은 함수로 처리한다.
+이사 뒤에는 교수님 서버에서 `uv run --env-file <자기 운영 파일> python -m konnect.account.ops <명령>`으로 한다(S34).
 
 error 칸과 팀 알림에는 예외 글을 넣지 않고 오류 종류·SQLSTATE·제약 이름만 넣는다. DB 오류의 DETAIL에 이메일·이름이 있다(S5 리뷰).
 """
 
+import argparse
 import logging
+import os
+import sys
 from datetime import datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from konnect.account import mail
 from konnect.account.delete import PURGE, alert_destruction, delete_user
-from konnect.account.email import normalize_email
+from konnect.account.email import EmailError, normalize_email
 from konnect.account.signup import signup_open_at
 from konnect.core import clock, db
-from konnect.core.tables.account import login_codes, ops_queue, users
+from konnect.core.tables.account import account_warnings, login_codes, ops_queue, termination_notices, users
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -30,6 +35,10 @@ OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 
 
 class OpenAtChanged(Exception):
     """SIGNUP_OPEN_AT이 OPEN_AT과 다르다. error 칸에 이 이름이 적힌다."""
+
+
+class Refused(Exception):
+    """운영 일을 할 수 없다. 글은 영문 코드뿐이고 이메일을 넣지 않아 error 칸에 그대로 적는다."""
 
 
 def purge_test_accounts(conn, email, args):
@@ -94,3 +103,94 @@ def _kind(e):
         constraint = getattr(getattr(orig, "diag", None), "constraint_name", None)
         return f"{type(orig).__name__} sqlstate={getattr(orig, 'sqlstate', None)} 제약={constraint}"
     return type(e).__name__
+
+
+# 운영 명령(S34, 5-1절 표). 이사 뒤 교수님 서버에서 자기 운영 파일(OPS_DATABASE_URL과 명령마다 필요한 값)로 돌린다.
+# 서비스의 .env·DATABASE_URL·AUTH_SECRET은 쓰지 않아 팀원 접속기록이 사람마다 남는다(INT-064).
+def warn(conn, email, args):
+    """경고 한 줄을 넣고 그 사람의 앞 경고 수를 보여 준다. 경고 메일은 운영팀이 팀 Gmail로 보낸다."""
+    user_id = _found(conn, email)
+    before = conn.scalar(select(func.count()).where(account_warnings.c.user_id == user_id))
+    conn.execute(account_warnings.insert().values(user_id=user_id, reason=args["reason"], warned_at=clock.now()))
+    print(f"앞 경고 {before}번")  # 확정은 main이 한다
+
+
+def notify_termination(conn, email, args):
+    """해지 알림 줄에 알린 일시(지금)와 사유를 넣는다. 이의 기간(4-9절)은 이 일시부터 센다."""
+    user_id = _found(conn, email)
+    n = termination_notices.c
+    if conn.scalar(select(n.user_id).where(n.user_id == user_id)) is not None:
+        raise Refused("already_notified")  # 덮어쓰면 이의 기간이 다시 시작된다
+    conn.execute(termination_notices.insert().values(user_id=user_id, reason=args["reason"], notified_at=clock.now()))
+
+
+def record_objection(conn, email, args):
+    """이의를 받은 일시(지금)를 적는다. 해지 알림이 없거나 이미 적었으면 거절한다(처음 받은 일시를 남긴다)."""
+    user_id = _found(conn, email)
+    n = termination_notices.c
+    notice = conn.execute(select(n.objection_at).where(n.user_id == user_id).with_for_update()).first()
+    if notice is None:
+        raise Refused("no_notice")
+    if notice.objection_at:
+        raise Refused("already_objected")
+    conn.execute(termination_notices.update().where(n.user_id == user_id).values(objection_at=clock.now()))
+
+
+def _locked(conn, email):
+    """그 이메일의 users 줄을 잠그고 사람 번호를 돌려준다(없으면 None). 잠금 순서는 users → termination_notices다(delete.py)."""
+    return conn.scalar(select(users.c.id).where(users.c.email == email).with_for_update())
+
+
+def _found(conn, email):
+    if (user_id := _locked(conn, email)) is None:
+        raise Refused("no_user")
+    return user_id
+
+
+# 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 ACTIONS 함수를 그대로 쓴다.
+COMMANDS = {
+    "warn": (warn, ()),
+    "notify-termination": (notify_termination, ()),
+    "record-objection": (record_objection, ()),
+}
+
+
+def ops_session():
+    """운영 명령의 DB 거래. 서비스 DATABASE_URL이 아니라 자기 DB 계정(OPS_DATABASE_URL)으로 연다. 시험이 바꿔 끼운다."""
+    return Session(db.make_engine(os.environ["OPS_DATABASE_URL"]))
+
+
+def _parser():
+    p = argparse.ArgumentParser(prog="python -m konnect.account.ops", description="운영 명령(account 명세 5-1절)")
+    sub = p.add_subparsers(dest="command", required=True)
+    for name in COMMANDS:
+        sub.add_parser(name).add_argument("--email", required=True)
+    for name in ("warn", "notify-termination"):
+        sub.choices[name].add_argument("--reason", required=True)  # 해지 기록과 보관 줄에 옮겨지므로 실명을 쓰지 않는다
+    return p
+
+
+def main(argv=None):
+    """명령 하나를 한 거래로 돌린다. 필요한 값이 없거나 거절되면 까닭을 말하고 1로 끝난다(바꾼 것은 되돌린다)."""
+    args = vars(_parser().parse_args(argv))
+    run, needs = COMMANDS[args.pop("command")]
+    missing = [name for name in ("OPS_DATABASE_URL", *needs) if not os.environ.get(name, "").strip()]
+    if missing:
+        sys.exit(f"운영 파일에 {', '.join(missing)} 값이 없어 멈춘다(account 명세 5-1절).")
+    try:
+        email = normalize_email(args.pop("email"))[0]
+    except EmailError as e:
+        sys.exit(f"--email이 맞지 않다: {e}")
+    try:
+        with ops_session() as s, s.begin():
+            done = run(s, email, args)
+    except Refused as e:
+        sys.exit(f"하지 않았다: {e}")
+    except SQLAlchemyError as e:
+        sys.exit(f"DB 오류로 되돌렸다: {_kind(e)}")
+    alert_destruction(done)  # 확정한 뒤에 보낸다
+    print("끝났다.")
+
+
+if __name__ == "__main__":
+    main()
