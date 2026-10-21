@@ -1,0 +1,15 @@
+{
+  "role": "alumni",
+  "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 124, "progress": 30},
+  "total": 5,
+  "podium": [
+    {"person": {"id": 2051, "name": "박졸업", "role": "alumni", "department": "경영정보학부", "adm_year": 2014, "photo_url": null}, "rank": 1, "score": 86, "title": "최고의 길잡이", "helped": 23, "me": false},
+    {"person": {"id": 2052, "name": "최동문", "role": "alumni", "department": "경영정보학부", "adm_year": 2016, "photo_url": null}, "rank": 2, "score": 55, "title": "친절한 답변왕", "helped": null, "me": false},
+    {"person": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}, "rank": 3, "score": 49, "title": "성실한 답변러", "helped": null, "me": true}
+  ],
+  "list": [
+    {"person": {"id": 2053, "name": "정동문", "role": "alumni", "department": "경영학부", "adm_year": 2017, "photo_url": null}, "rank": 4, "score": 20, "title": "첫 리뷰", "move": 1, "me": false},
+    {"person": {"id": 2054, "name": "한동문", "role": "alumni", "department": "경영정보학부", "adm_year": 2012, "photo_url": null}, "rank": 4, "score": 20, "title": "든든한 연결고리", "move": -1, "me": false}
+  ],
+  "me": {"role": "alumni", "total": 5, "rank": 3, "score": 49, "goal_rank": 2, "goal_left": 6, "progress": 89, "waiting": 1}
+}

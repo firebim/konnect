@@ -1,0 +1,10 @@
+{
+  "waiting": [
+    {"id": 9003, "status": "pending", "program": null, "from_review": false, "question": "진로를 어떻게 정하셨나요?", "asked_at": "2026-10-27T08:47:00+09:00", "peer": {"anon": true}, "fast_until": "2026-10-28T08:47:00+09:00"}
+  ],
+  "todo": [{"program": {"id": 30122, "title": "2026 하계 해외 단기 연수 참가자 모집", "category": "intl", "dept": "국제교류팀"}, "saved_count": 14, "review_count": 3}],
+  "done": [{"review_id": 501, "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"}, "score": 5, "views": 41, "helpful": 1, "asked": 2}],
+  "has_activities": true,
+  "my_rank": {"role": "alumni", "total": 5, "rank": 3, "score": 49, "goal_rank": 2, "goal_left": 6, "progress": 89, "waiting": 1},
+  "career_check": false
+}

@@ -1,0 +1,11 @@
+{
+  "person": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null},
+  "career_line": null,
+  "resp": {"days": 1, "accept_rate": 92},
+  "stats": {"reviews": 1, "helpful": 1, "answers": 3, "fast": 2, "satisfied": 2, "referred": 3},
+  "score": 49,
+  "activities": [{"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"}],
+  "recent_reviews": [{"id": 501, "program_title": "겨울방학 IT 기업 현장실습생 모집", "score": 5, "body": "실무 데이터를 다뤄 본 경험이 취업 준비에 도움이 됐어요."}],
+  "connected": true,
+  "button": {"kind": "chat", "request_id": 9001}
+}
