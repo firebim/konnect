@@ -988,7 +988,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 
 notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더 `backend/konnect/notify/`의 `alerts.py`·`push.py`에, API는 `api/routers/notify.py`에 둔다(9절). 휴대폰 알림 보내기는 가짜 함수로 바꿔 보낸 횟수와 내용만 센다(10절).
 
-### [ ] S55. 구독과 휴대폰 알림 보내기 (5-1, 5-2, 6-4, 6-5, 8-2)
+### [x] S55. 구독과 휴대폰 알림 보내기 (5-1, 5-2, 6-4, 6-5, 8-2)
 
 - 완료 기준(시험):
   - `pywebpush`를 `uv add`로 넣기 전에 Python 3.14에서 설치되는지 본다. 안 되면 멈추고 개발자에게 넘긴다(9절).
@@ -1003,6 +1003,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 보안: 외부 입력(서버가 그 주소로 요청을 보낸다), 비밀값(VAPID 개인 키)
 - 먼저 끝나야 할 것: S40, S17
 - 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기, notify 2절, DEC-203).
+- 남은 것(S55 리뷰): ① `timeout=5`가 전체 상한이 아니고 `send`가 부른 쪽 거래 안에서 돈다 → S56에 넘김. ② `push.py`가 `requests`를 직접 불러오지만 `pyproject.toml`에는 없다. pywebpush가 꼭 깔고 `requests_session`이 그 형을 받아서 더하지 않았다(라이브러리는 pywebpush만 더한다, 머리말). ③ 같은 주소의 저장과 로그아웃이 겹칠 때 구독이 지워지는지는 줄을 그 자리에서 고치는 것으로 막았고, 연결 둘로 겹쳐 보는 시험은 없다.
 
 ### [ ] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
 
@@ -1012,6 +1013,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `message_sent`: 받는 사람의 그 대화 줄이 아직 지나지 않았으면 아무것도 하지 않는다. 아니면 `msg:{글 번호}` 줄을 만들고 모든 구독에 휴대폰 알림(S55)을 보낸다.
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
+  - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). 응답 뒤(`BackgroundTasks`)로 뺄지 정한다.
   - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`

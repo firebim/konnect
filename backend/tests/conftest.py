@@ -82,3 +82,11 @@ def no_llm_keys(request, monkeypatch):
 def no_mail_servers(monkeypatch):
     for name in ("SMTP_HOST", "IMAP_HOST"):
         monkeypatch.delenv(name, raising=False)
+
+
+# 휴대폰 알림 서버에 보내지 않게 VAPID 키를 지운다(notify 10절). 키가 없으면 보내기는 기록만 하고 끝난다.
+# 보내기 시험은 webpush를 가짜로 바꾸고 가짜 키를 다시 넣는다.
+@pytest.fixture(autouse=True)
+def no_push_keys(monkeypatch):
+    for name in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"):
+        monkeypatch.delenv(name, raising=False)
