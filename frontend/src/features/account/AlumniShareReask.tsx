@@ -45,7 +45,8 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
         title={`${me.department ?? '학과'} 행사·동문 초청 안내를 위한 동문 정보 제공에 다시 동의할까요?`}
         locked={busy}
         onClose={() => {
-          if (!sent.current) save(false).catch(console.error)
+          // 401 뒤 다시 로그인하고 '앞으로'로 새로 그려진 창은 이미 답한 계정일 수 있다. 닫기만으로 동의를 거두지 않는다.
+          if (!sent.current && me.alumni_share_reask) save(false).catch(console.error)
         }}
       >
         <button type="button" className="text-btn" disabled={busy} onClick={() => terms.show({ kind: 'alumni_share', agree: true })}>

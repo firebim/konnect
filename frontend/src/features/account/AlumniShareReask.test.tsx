@@ -21,8 +21,8 @@ function Opener() {
   return <button onClick={() => show()}>열기</button>
 }
 
-// 가짜 서버. status를 주면 그 상태로 답하고, hold를 주면 풀릴 때까지 답하지 않는다.
-function setup(status = 200, hold?: Promise<void>) {
+// 가짜 서버. status를 주면 그 상태로 답하고, hold를 주면 풀릴 때까지 답하지 않는다. who는 창에 주는 내 정보다.
+function setup(status = 200, hold?: Promise<void>, who = me) {
   const calls: { key: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -39,7 +39,7 @@ function setup(status = 200, hold?: Promise<void>) {
       element: (
         <>
           <Opener />
-          <AlumniShareReaskDialog me={me} onClose={onClose} />
+          <AlumniShareReaskDialog me={who} onClose={onClose} />
         </>
       ),
     },
@@ -132,6 +132,20 @@ test('뒤로 닫으면 동의 안 함과 같다', async () => {
   await act(() => router.navigate(-1))
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: false } }])
+})
+
+// 401 뒤 다시 로그인하고 '앞으로'로 새로 그려진 창은 이미 답한 계정일 수 있다. 닫기만으로 동의를 거두지 않는다.
+test.each([
+  ['바깥', (user: UserEvent) => user.click(document.querySelector<HTMLElement>('.scrim')!)],
+  ['Esc', (user: UserEvent) => user.keyboard('{Escape}')],
+  ['뒤로', (_: UserEvent, router: ReturnType<typeof createMemoryRouter>) => act(() => router.navigate(-1))],
+])('alumni_share_reask가 거짓이면 닫아도(%s) 보내지 않는다', async (_, close) => {
+  const { open, user, calls, onClose, router } = setup(200, undefined, { ...me, alumni_share_reask: false })
+  await open()
+  await close(user, router)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls).toEqual([])
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 test('저장하는 동안 뒤로 닫아도 다시 보내지 않고, 저장이 끝난 뒤 onClose', async () => {
