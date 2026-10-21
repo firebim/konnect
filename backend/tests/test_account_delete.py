@@ -328,6 +328,15 @@ def test_terminate_refused(conn, fake_clock, forgot, has_notice, now, code):
     assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
 
 
+def test_terminate_refused_in_period_with_objection(conn, fake_clock, forgot):
+    # 이의를 냈어도 이의 기간이 끝나야 해지한다(약관 제10조 3항, S32 개발자 정함)
+    uid = noticed(conn, objection_at=NOTIFIED + timedelta(days=2))
+    fake_clock.now = datetime(2026, 11, 2, 23, 59, tzinfo=KST)
+    with pytest.raises(TerminateRefused, match="^objection_period$"):
+        delete_user(conn, uid, reason=TERMINATE, delete_reviews=False)
+    assert (count(conn, users, uid), records(conn), forgot) == (1, [], [])
+
+
 @pytest.mark.parametrize("objection_at", [None, NOTIFIED + timedelta(days=2)])
 def test_purge_skips_termination(conn, fake_clock, forgot, objection_at):
     # 시험 계정 지우기(S30)는 판정을 건너뛴다. 팀원 Gmail로 해지 기록이나 보관 줄이 남으면 안 된다(S30 보안 리뷰)
