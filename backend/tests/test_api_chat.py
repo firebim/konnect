@@ -77,6 +77,19 @@ def test_topic_is_group_name(conn, client, junior, senior, make, calls):
     assert calls[0][5] == "2026 캠프"  # 묶음의 이름(4-2절)
 
 
+def test_topic_is_what_senior_sees(conn, client, login, senior, make, calls):
+    login(person(conn, 3, is_intl=True))
+    club = make(series_key="s45-kor", title="s45 동아리", posted_at=date(2026, 7, 1))
+    make(series_key="s45-kor", title="s45 한국어", posted_at=date(2026, 9, 1), category="한국어·문화")
+    kor = make(title="s45 한국어 캠프", category="한국어·문화")
+    pick(conn, senior, club)
+    pick(conn, senior, kor)
+    assert send(client, senior, club, anon=True).status_code == 201
+    assert calls[0][5] == "s45 동아리"  # 알림을 보는 선배에게 보이는 이름. 익명이어도 유학생인지 드러나지 않는다
+    assert send(client, senior, kor, anon=True).status_code == 201
+    assert calls[1][5] == "s45 한국어 캠프"  # 선배에게 보이는 대표가 없으면 보낸 쪽 이름
+
+
 def test_errors(conn, client, login, junior, senior, make, calls):
     pid = make()
     pick(conn, senior, pid)

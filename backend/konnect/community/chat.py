@@ -28,7 +28,9 @@ def status(conn, sender, to_user, program_id):
     if program_id is None:
         query = query.where(c.program_id.is_(None))
     else:
-        key = groups.keys(conn, [program_id])[program_id]
+        key = groups.keys(conn, [program_id]).get(program_id)
+        if key is None:  # 없는 공지
+            return "none", None
         query = query.where(c.program_id.in_(select(notices.c.id).where(notices.c.rep_id.in_(groups.reps(conn, [key])[key]))))
     r = conn.execute(query.order_by(c.id.desc()).limit(1)).first()  # 내가 나가지 않은 가장 최근 요청
     if r is None:
@@ -45,8 +47,8 @@ def ask(conn, sender, to_user, program_id, anon, question):
     if to_user == sender:
         raise api_error(400, "self")
     # 두 사람 줄을 번호 순으로 잠근다. 같은 사람이 연달아 보내도 한 건이고, 탈퇴와 겹쳐 외래 키 오류(500)가 나지 않으며,
-    # A→B와 B→A가 겹쳐도 서로 기다리다 멈추지 않는다
-    query = select(users.c.id, users.c.role).where(users.c.id.in_([sender, to_user])).order_by(users.c.id).with_for_update()
+    # A→B와 B→A가 겹쳐도 서로 기다리다 멈추지 않는다. NO KEY UPDATE라 그동안 선배의 로그인·리뷰 쓰기(외래 키 검사)는 막지 않는다
+    query = select(users.c.id, users.c.role).where(users.c.id.in_([sender, to_user])).order_by(users.c.id).with_for_update(key_share=True)
     roles = dict(conn.execute(query).all())
     if sender not in roles:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
@@ -61,7 +63,8 @@ def ask(conn, sender, to_user, program_id, anon, question):
         shown = key is not None and to_user in groups.people(conn, program_id, sender) and groups.names(conn, sender, [key]).get(key)
         if not shown:
             raise api_error(400, "bad_topic")
-        topic = shown["title"]
+        # 알림은 선배가 보므로 선배에게 보이는 이름이다(4-2절). 보이는 대표가 없으면(유학생 때 고른 한국어·문화) 보낸 쪽 이름
+        topic = (groups.names(conn, to_user, [key]).get(key) or shown)["title"]
     state, _ = status(conn, sender, to_user, program_id)
     if state == "blocked":
         raise api_error(409, "blocked_by_me")

@@ -56,6 +56,7 @@ def test_same_group_is_same_case(conn, make):
     ask(conn, v, s, None, status="declined")
     assert status(conn, v, s, None) == ("declined", None)
     assert status(conn, person(conn, 3), s, new) == ("none", None)  # 남이 보낸 요청은 상관없다
+    assert status(conn, v, s, 2**62) == ("none", None)  # 없는 공지는 없는 것처럼(6-12절)
 
 
 def test_newest_room_i_did_not_leave(conn, make):
