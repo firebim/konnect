@@ -916,7 +916,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 시험(10절 '답을 기다리는 후배', 'summary', '기록'): 차단으로 숨긴 요청은 경험 나누기·summary에 없다.
 - 파일: `konnect/community/share.py`, `konnect/community/rank.py`, `konnect/api/routers/community.py`, 시험
 - 먼저 끝나야 할 것: S48, S49 ②
-- S49에서 넘김: 랭킹 `me.waiting`은 `community/share.py`의 `waiting(conn, user_id)`(4-6절 조건의 수)다. 답을 기다리는 후배 목록은 같은 조건으로 만들어 두 수가 같게 한다(10/21 사용자 결정).
+- S49에서 넘김: 랭킹 `me.waiting`은 `community/share.py`의 `waiting(conn, user_id)`(4-6절 조건의 수)다. 답을 기다리는 후배 목록은 같은 조건으로 만들어 두 수가 같게 한다(10/21 사용자 결정). 지금은 숨긴 글도 마지막 글로 본다. 4-6절이 정하지 않았으니 목록을 만들 때 정하고 `waiting`도 같이 고친다(S49 리뷰).
 
 ### [x] S52. 추천인 찾기와 저장 (4-8, 6-22, 3-19, account 6-6)
 

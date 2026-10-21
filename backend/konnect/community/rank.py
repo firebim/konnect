@@ -150,5 +150,5 @@ def _me(table, viewer):
     target = table[goal - 1][2]  # 앞 자리는 모두 나보다 점수가 높아서 target > points다
     return {
         "total": len(table), "rank": place, "score": points, "goal_rank": goal, "goal_left": target - points,
-        "progress": int(points * 100 / target + 0.5),
+        "progress": points * 100 // target,  # 내림이다. 반올림이면 1등이 아닌데 100이 될 수 있다(리뷰)
     }

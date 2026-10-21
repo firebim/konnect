@@ -9,7 +9,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
-from konnect.community.rank import ranking, score, season, stats, title
+from konnect.community.rank import _me, ranking, score, season, stats, title
 from konnect.core.clock import KST
 from konnect.core.tables.community import chat_messages, chat_requests, referrals, review_helpful, reviews
 
@@ -198,6 +198,11 @@ def test_goal(conn, make):
     points(conn, make, me, 3)
     got = ranking(conn, "alumni", me, "alumni", NOW)["me"]
     assert (got["rank"], got["goal_rank"], got["goal_left"], got["progress"]) == (1, None, None, 100)
+
+
+def test_progress_below_100_unless_first():
+    # 995 ÷ 1000을 반올림하면 100이 되어 1등이 아닌데 막대가 찬다(리뷰)
+    assert _me([(1, {}, 1000, 1), (2, {}, 995, 2)], 2)["progress"] == 99
 
 
 def test_zero_point_me_and_other_tab(conn, make):
