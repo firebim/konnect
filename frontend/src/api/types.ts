@@ -142,3 +142,18 @@ export type Person = {
   photo_url: string | null
 }
 export type PersonField = Person | { anon: true } | null
+
+// notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
+export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
+export type AlertItem = {
+  key: string
+  kind: AlertKind
+  label: string
+  title: string
+  sub: string
+  category: string | null // 새 프로그램만. 카테고리 키
+  at: string
+  read: boolean
+  link: string // 갈 주소(앞부분 없이)
+}
+export type Alerts = { items: AlertItem[] }

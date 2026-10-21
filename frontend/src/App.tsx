@@ -29,6 +29,8 @@ import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
+import { loadAlerts } from './features/notify/alerts.ts'
+import { AlertsPage } from './features/notify/Alerts.tsx'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
 import { Detail, detailLoader } from './features/programs/Detail.tsx'
 import { loadGain } from './features/programs/gain.ts'
@@ -298,6 +300,7 @@ function MyPage() {
 }
 
 const ProgramsError = () => <ScreenError text={LOAD_FAILED} />
+const AlertsError = () => <ScreenError text="알림을 불러오지 못했어요" />
 
 // 주소 표(shell 4-1절). 시험은 이 표로 createMemoryRouter를 만든다.
 // 처음 데이터를 받는 주소는 loader: guard(그 모듈의 loader), shouldRevalidate: shouldReload,
@@ -342,7 +345,14 @@ export const routes: RouteObject[] = [
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       { path: 'chat', element: blank('채팅') },
       { path: 'ranking', element: blank('랭킹') },
-      { path: 'alerts', handle: { title: '알림' }, element: blank('알림함') },
+      {
+        path: 'alerts',
+        handle: { title: '알림' },
+        loader: guard(loadAlerts),
+        shouldRevalidate: shouldReload,
+        Component: AlertsPage,
+        ErrorBoundary: AlertsError,
+      },
       { path: '*', handle: { bare: true }, Component: NotFound },
     ],
   },
