@@ -1,0 +1,90 @@
+"""휴대폰 알림 API(server.md S55, notify 명세 6-4·6-5절)와 로그아웃 때 구독 지우기(account 6-9절, notify 8-2절).
+개발 DB에 `alembic upgrade head`를 한 뒤 돈다. 로그인은 의존성을 바꿔 끼우고(test_api_me.py), 로그아웃은 진짜 세션 쿠키로 한다.
+"""
+
+from datetime import datetime, timedelta
+
+import pytest
+from test_account_delete import session_of
+from test_api_me import login  # noqa: F401  시험 도구
+from test_api_signup import fake_keys  # noqa: F401  세션 쿠키 서명 키
+from test_notify import APPLE, BAD, FCM, KEYS, endpoints, two  # noqa: F401  two는 시험 도구다
+
+from konnect.account.session import SESSION
+from konnect.core.clock import KST
+from konnect.notify import push
+
+NOV6 = datetime(2026, 11, 6, tzinfo=KST)
+PUBLIC_KEY = "BFakePublicKeyForTestsOnly_0000"
+
+
+def test_push_key(client, login, two, fake_clock, monkeypatch):
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", PUBLIC_KEY)
+    login(two[0])
+    fake_clock.now = NOV6 - timedelta(seconds=1)
+    assert client.get("/api/push/key").json() == {"public_key": PUBLIC_KEY, "deadline_push": False}
+    fake_clock.now = NOV6
+    assert client.get("/api/push/key").json() == {"public_key": PUBLIC_KEY, "deadline_push": True}
+
+
+def put(client, endpoint=FCM, **extra):
+    return client.put("/api/push/subs", json={"endpoint": endpoint, "keys": KEYS, **extra})
+
+
+def test_put_subs(conn, client, login, two):
+    me, you = two
+    login(me)
+    assert put(client, expirationTime=None).status_code == 204  # 브라우저 toJSON()에 있는 칸
+    assert endpoints(conn, me) == [FCM]
+    login(you)
+    assert put(client).status_code == 204  # 같은 주소면 지금 계정으로 옮긴다
+    assert (endpoints(conn, me), endpoints(conn, you)) == ([], [FCM])
+
+
+@pytest.mark.parametrize("endpoint", BAD)
+def test_put_subs_bad_endpoint(conn, client, login, two, endpoint):
+    login(two[0])
+    r = put(client, endpoint)
+    assert (r.status_code, r.json()) == (400, {"detail": {"code": "bad_endpoint"}})
+    assert endpoints(conn, two[0]) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"endpoint": FCM},
+        {"endpoint": FCM, "keys": {"p256dh": KEYS["p256dh"]}},
+        {"endpoint": FCM, "keys": {**KEYS, "auth": "a b"}},  # base64url 글자가 아니다
+        {"endpoint": FCM, "keys": {**KEYS, "auth": ""}},
+        {"endpoint": FCM, "keys": {**KEYS, "p256dh": "A" * 201}},
+    ],
+)
+def test_put_subs_bad_body(client, login, two, body):
+    login(two[0])
+    assert client.put("/api/push/subs", json=body).status_code == 422
+
+
+def logout(client, conn, uid, endpoint):
+    headers = {"cookie": f"{SESSION}={session_of(conn, uid)}"} if uid else {}
+    return client.post("/api/auth/logout", json={"push_endpoint": endpoint}, headers=headers)
+
+
+def test_logout_removes_endpoint_of_anyone(conn, client, two):
+    # 그 주소는 그 기기에서만 알 수 있어 누구의 것이든 지운다(8-2절, 10/21 사용자 정함)
+    me, you = two
+    push.save(conn, you, FCM, **KEYS)
+    push.save(conn, you, APPLE, **KEYS)
+    assert logout(client, conn, me, FCM).status_code == 204
+    assert endpoints(conn, you) == [APPLE]
+
+
+def test_logout_without_session_removes_endpoint(conn, client, two):
+    # 로그인이 풀린 기기의 syncPush(false)가 세션 없이 부른다(notify 3-9절)
+    push.save(conn, two[0], FCM, **KEYS)
+    assert logout(client, conn, None, FCM).status_code == 204
+    assert endpoints(conn, two[0]) == []
+
+
+def test_logout_with_long_endpoint(conn, client, two):
+    # 422면 세션이 남으므로 지우기만 건너뛴다(S17 리뷰, 10/21 사용자 정함)
+    assert logout(client, conn, two[0], "https://fcm.googleapis.com/".ljust(5000, "a")).status_code == 204

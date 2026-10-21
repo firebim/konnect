@@ -17,12 +17,14 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
+from konnect.notify import alerts as notify
 from konnect.programs import query as programs
 
 # 각 모듈의 forget_user(account 8절). users 줄을 지우기 전에 차례로 부른다. 인자가 모듈마다 달라 같은 모양으로 감싼다.
-# community·notify는 자기 작업이 여기에 더한다.
+# community는 자기 작업이 여기에 더한다.
 FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
+    lambda conn, user_id, delete_reviews, hold_id: notify.forget_user(conn, user_id),
 ]
 
 TERMINATE = "해지"  # 운영 명령의 해지(S32)가 넘기는 reason
