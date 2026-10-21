@@ -50,6 +50,7 @@ frontend/
 │  ├─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
 │  ├─ sw.js                 ← 휴대폰 알림 서비스 워커(받기와 누르기만, notify 3-8절)
 │  ├─ manifest.webmanifest  ← 홈 화면 앱 이름·아이콘(notify 9절)
+│  ├─ konnect-app-icon.jpg  ← 카카오톡 공유 미리 보기 그림(공유 창이 절대 주소로 넘긴다, shell 3-12절)
 │  └─ icons/                ← 앱 아이콘 180·192·512px(docs/assets/konnect-app-icon.jpg를 줄인 것)
 └─ src/
    ├─ main.tsx              ← 시작점. 브라우저 라우터를 만든다 (basename = 하위 경로)
