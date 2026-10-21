@@ -1,0 +1,10 @@
+{
+  "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"},
+  "items": [
+    {"person": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}, "term": "2024 겨울방학 참가", "resp": {"days": 1, "accept_rate": 92}, "helped": 2, "review": {"id": 501, "score": 5}, "status": "connected", "request_id": 9001},
+    {"person": {"id": 1503, "name": "이선배", "role": "student", "department": "경영학부", "adm_year": 2021, "photo_url": null}, "term": null, "resp": null, "helped": 0, "review": null, "status": "none", "request_id": null},
+    {"person": {"id": 2055, "name": "오선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2013, "photo_url": null}, "term": "2023 겨울방학 참가", "resp": {"days": 2, "accept_rate": 75}, "helped": 1, "review": null, "status": "pending", "request_id": null},
+    {"person": {"id": 1507, "name": "윤선배", "role": "student", "department": "경영정보학부", "adm_year": 2020, "photo_url": null}, "term": "2024 겨울방학 참가", "resp": {"days": null, "accept_rate": 50}, "helped": 0, "review": null, "status": "declined", "request_id": null},
+    {"person": {"id": 2056, "name": "장선배", "role": "alumni", "department": "경영학부", "adm_year": 2016, "photo_url": null}, "term": "2023 겨울방학 참가", "resp": null, "helped": 0, "review": null, "status": "blocked", "request_id": null}
+  ]
+}

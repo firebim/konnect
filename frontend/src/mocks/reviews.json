@@ -1,0 +1,13 @@
+{
+  "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"},
+  "review_count": 3,
+  "score_avg": 4.3,
+  "recommend_count": 2,
+  "my_review_id": 502,
+  "my_review_hidden": false,
+  "items": [
+    {"id": 502, "term": "2025 겨울방학 참가", "score": 4, "verified": false, "mine": true, "body": "기업 과제를 팀으로 풀었어요. 중간 발표가 두 번 있었어요.", "author": {"id": 1024, "name": "홍길동", "role": "student", "department": "경영정보학부", "adm_year": 2023, "photo_url": null}},
+    {"id": 501, "term": "2024 겨울방학 참가", "score": 5, "verified": false, "mine": false, "body": "실무 데이터를 다뤄 본 경험이 취업 준비에 도움이 됐어요.", "author": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}},
+    {"id": 499, "term": "2024 여름방학 참가", "score": 4, "verified": false, "mine": false, "body": "과제가 많았지만 현업 멘토의 피드백이 좋았어요.", "author": null}
+  ]
+}

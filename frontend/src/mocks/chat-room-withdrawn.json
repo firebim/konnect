@@ -1,0 +1,15 @@
+{
+  "id": 9006,
+  "asker": true,
+  "status": "accepted",
+  "anon": false,
+  "peer": null,
+  "program": {"id": 30122, "title": "2026 하계 해외 단기 연수 참가자 모집", "category": "intl", "dept": "국제교류팀"},
+  "ended": "withdrawn",
+  "thanked": false,
+  "can_thank": false,
+  "messages": [
+    {"id": 70301, "mine": true, "text": "연수 전에 어학 성적이 꼭 필요한가요?", "at": "2026-10-20T13:02:00+09:00", "hidden": false},
+    {"id": 70302, "mine": false, "text": "제가 갔을 때는 성적 없이 면접만 봤어요.", "at": "2026-10-20T18:40:00+09:00", "hidden": false}
+  ]
+}

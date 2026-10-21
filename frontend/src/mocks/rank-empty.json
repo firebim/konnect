@@ -1,0 +1,8 @@
+{
+  "role": "alumni",
+  "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 124, "progress": 30},
+  "total": 0,
+  "podium": [],
+  "list": [],
+  "me": {"role": "alumni", "total": 0, "rank": null, "score": 0, "goal_rank": null, "goal_left": null, "progress": 0, "waiting": 0}
+}

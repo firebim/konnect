@@ -713,7 +713,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 - (제안) collect: 5절의 칸을 준다. 적재가 끝나면 programs는 따로 할 일이 없다(다음 요청부터 새 공지가 보인다). 카테고리 이름을 키로 바꾸는 것은 programs다(5절).
 - (제안) base: 주소 `/`, `/programs/<프로그램 식별자>`, `/calendar`(base 4절). 공통 부품(창, 가운데 카드 창, 토스트와 그 버튼, 카테고리 이름표, D-day, 날짜 함수 `date.ts`, 빗금 잠금 안내 PLAN-875, 점)을 쓴다. 공지 카드 `NoticeCard`는 programs가 만든다. D-day 부품 `DDay`에는 API의 `apply_end`와 `closed`(6-2, 6-3절)를 넘기고, 화면에서 마감 지남을 다시 세지 않는다(base 7-3절). 마이그레이션은 7절과 5절의 칸이다.
 - (제안) community:
-  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다.
+  - 리뷰·대화·참여 활동은 프로그램 식별자로 프로그램을 가리킨다. 이름 등이 필요하면 Python 함수 `brief(conn, ids) -> list[dict]`를 부른다: 식별자마다 `id`, `title`, `category`(키), `dept`, `posted_at`, `apply_end`(6-1절 모양, 모르면 `None`), `closed`, `saved_count`(리뷰를 기다리는 활동의 '후배 n명', PLAN-587). `apply_end`는 notify의 새 프로그램 알림이 마감 표시에 쓴다. 대표가 바뀌기 전 식별자는 지금 대표의 줄 하나로 주고 `id`는 대표다. 화면에서 뺀 공지는 프로그램이 아니라 줄이 없다(2026-10-21 개발자 정함, server.md S38).
   - 보는 사람에게 보이는지는 `visible_ids(conn, user, ids) -> list[int]`로 거른다(4-1, 4-2절의 화면에서 뺀 공지·한국어·문화). `user`는 사람 번호(`users.id`, 정수)이고, programs가 그 번호로 신분·학적 등(8절 account)을 DB에서 읽는다. 아래 `verdicts`도 같다.
   - 대표와 묶음은 `notices.rep_id`·`series_key`를 그대로 읽는다(4-1절).
   - 참여했던 활동 고르기는 `GET /api/programs/pick`(6-9절).

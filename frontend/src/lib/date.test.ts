@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { daysLeft, formatDate, formatDateTime, formatRange, normDates, relDay, today } from './date.ts'
+import { chatTime, clock, daysLeft, formatDate, formatDateTime, formatRange, normDates, relDay, relTime, today } from './date.ts'
 
 // 지금을 한국 시각 2026-10-26(월) 12:00으로 고정한다. 경계를 보는 시험은 그 안에서 다시 정한다.
 // 기기 시간대와 관계없는지는 TZ를 바꿔 이 파일을 다시 돌려 본다(UTC 15:00 전후가 한국 날짜의 경계다).
@@ -103,6 +103,74 @@ describe('relDay', () => {
     expect(relDay('2026-10-29')).toBe('3일 뒤')
     expect(relDay('2026-10-25')).toBe('1일 전')
     expect(relDay('2026-10-21')).toBe('5일 전')
+  })
+})
+
+// 입력은 API 시각('2026-10-27T09:12:00+09:00'). 지금은 2026-10-26(월) 12:00이다.
+describe('relTime', () => {
+  test('1분 미만은 방금 전, 60분 미만은 N분 전, 오늘의 그 밖은 N시간 전', () => {
+    expect(relTime('2026-10-26T11:59:01+09:00')).toBe('방금 전')
+    expect(relTime('2026-10-26T11:59:00+09:00')).toBe('1분 전')
+    expect(relTime('2026-10-26T11:00:01+09:00')).toBe('59분 전')
+    expect(relTime('2026-10-26T11:00:00+09:00')).toBe('1시간 전')
+    expect(relTime('2026-10-26T00:00:00+09:00')).toBe('12시간 전')
+  })
+
+  test('자정을 넘으면 몇 분 전이어도 어제다', () => {
+    vi.setSystemTime(new Date('2026-10-26T00:10:00+09:00'))
+    expect(relTime('2026-10-26T00:00:00+09:00')).toBe('10분 전')
+    expect(relTime('2026-10-25T23:59:00+09:00')).toBe('어제')
+  })
+
+  test('어제, 7일 미만은 N일 전, 그보다 오래되면 날짜', () => {
+    expect(relTime('2026-10-25T00:00:00+09:00')).toBe('어제')
+    expect(relTime('2026-10-24T23:59:00+09:00')).toBe('2일 전')
+    expect(relTime('2026-10-20T09:00:00+09:00')).toBe('6일 전')
+    expect(relTime('2026-10-19T23:59:00+09:00')).toBe('10월 19일(월)')
+    expect(relTime('2025-12-31T09:00:00+09:00')).toBe('2025년 12월 31일(수)')
+  })
+
+  test('다른 시간대로 와도 한국 날짜로 센다', () => {
+    // UTC 15:00은 한국 다음 날 0시다.
+    expect(relTime('2026-10-25T15:00:00Z')).toBe('12시간 전')
+    expect(relTime('2026-10-25T14:59:59Z')).toBe('어제')
+  })
+
+  test('기기 시계가 늦어 앞선 시각이면 방금 전', () => {
+    expect(relTime('2026-10-26T12:05:00+09:00')).toBe('방금 전')
+  })
+})
+
+describe('clock', () => {
+  test('오전·오후 12시간제, 정오는 오후 12시, 자정은 오전 12시', () => {
+    expect(clock('2026-10-27T09:05:00+09:00')).toBe('오전 9:05')
+    expect(clock('2026-10-27T11:59:00+09:00')).toBe('오전 11:59')
+    expect(clock('2026-10-27T12:05:00+09:00')).toBe('오후 12:05')
+    expect(clock('2026-10-27T00:05:00+09:00')).toBe('오전 12:05')
+    expect(clock('2026-10-27T23:59:00+09:00')).toBe('오후 11:59')
+  })
+
+  test('한국 시각이다', () => {
+    expect(clock('2026-10-27T00:05:00Z')).toBe('오전 9:05')
+  })
+})
+
+describe('chatTime', () => {
+  test('오늘이면 시각, 어제면 어제, 그 전은 날짜', () => {
+    expect(chatTime('2026-10-26T00:00:00+09:00')).toBe('오전 12:00')
+    expect(chatTime('2026-10-25T23:59:00+09:00')).toBe('어제')
+    expect(chatTime('2026-10-25T00:00:00+09:00')).toBe('어제')
+    expect(chatTime('2026-10-24T23:59:00+09:00')).toBe('10월 24일(토)')
+  })
+
+  test('한국 날짜로 센다', () => {
+    expect(chatTime('2026-10-25T15:00:00Z')).toBe('오전 12:00')
+    expect(chatTime('2026-10-25T14:59:00Z')).toBe('어제')
+  })
+
+  test('기기 시계가 늦어 다음 날 시각이 와도 시각이다(relTime의 방금 전과 같게)', () => {
+    vi.setSystemTime(new Date('2026-10-26T23:59:50+09:00'))
+    expect(chatTime('2026-10-27T00:00:05+09:00')).toBe('오전 12:00')
   })
 })
 

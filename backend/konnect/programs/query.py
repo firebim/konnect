@@ -1,5 +1,5 @@
 """programs DB 읽기·쓰기(programs 명세 9절). 보이는 프로그램 읽기(4-1·4-2·5절, server.md S23), 활동 고르기 찾기(6-9절, S29),
-담기·준비할 일 체크(4-8절, S26), 조회 기록(4-8절, S25), 다른 모듈이 부르는 지우기 둘(4-9절, S22)이 있다."""
+담기·준비할 일 체크(4-8절, S26), 조회 기록(4-8절, S25), 다른 모듈이 부르는 지우기 둘(4-9절, S22)과 이름 등·보이는지 거르기(8절, S38)가 있다."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -7,6 +7,7 @@ from sqlalchemy import and_, case, distinct, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from konnect.core import clock
+from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 
@@ -50,6 +51,22 @@ def _shown(intl):
     """보이는 프로그램: 대표 공지 가운데 화면에서 뺀 것과 보이지 않는 한국어·문화(유학생 재학생에게만)를 뺀다(4-1·4-2절)."""
     hidden = ["화면에서 뺌"] if intl else ["화면에서 뺌", "한국어·문화"]
     return and_(notices.c.id == notices.c.rep_id, or_(notices.c.category.is_(None), notices.c.category.not_in(hidden)))
+
+
+def brief(conn, ids):
+    """community·notify가 부르는 이름 등(8절). `ids`의 지금 대표마다 한 줄이고 `id`는 대표다(4-1절).
+    사람마다 보이는지는 거르지 않는다(`visible_ids`). 화면에서 뺀 공지는 프로그램이 아니라 없다."""
+    keys = ["id", "title", "category", "dept", "posted_at", "apply_end", "closed", "saved_count"]
+    return [{k: p[k] for k in keys} for p in read(conn, True, ids)]  # True: 한국어·문화도 거르지 않는다
+
+
+def visible_ids(conn, user, ids):
+    """`ids` 가운데 사람 번호 `user`에게 보이는 것(8절). 지금 대표가 `read`처럼 보이면 남고, 마감이 지난 것도 남는다.
+    신분은 pick처럼 졸업생이면 유학생이 아닌 것으로 본다(S29). 없는 사람 번호(탈퇴)도 같다. 순서는 받은 그대로다."""
+    intl = conn.scalar(select(users.c.is_intl).where(users.c.id == user, users.c.role == "student"))
+    n = notices.alias("n")
+    shown = set(conn.scalars(select(n.c.id).where(n.c.id.in_(ids), n.c.rep_id.in_(select(notices.c.id).where(_shown(intl))))))
+    return [i for i in ids if i in shown]
 
 
 def pick(conn, intl, q, category):

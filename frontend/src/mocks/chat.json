@@ -1,0 +1,11 @@
+{
+  "rooms": [
+    {"id": 9001, "asker": true, "peer": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}, "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"}, "last": {"text": "팀은 주최 측에서 짜 주니 혼자 신청해도 괜찮아요.", "mine": false, "hidden": false, "at": "2026-10-27T09:12:00+09:00"}, "unread": 1, "ended": null}
+  ],
+  "received": [
+    {"id": 9003, "asker": false, "peer": {"anon": true}, "program": null, "last": {"text": "진로를 어떻게 정하셨나요?", "mine": false, "hidden": false, "at": "2026-10-27T08:47:00+09:00"}, "unread": 1, "ended": null}
+  ],
+  "sent": [
+    {"id": 9004, "asker": true, "peer": {"id": 1503, "name": "이선배", "role": "student", "department": "경영학부", "adm_year": 2021, "photo_url": null}, "program": {"id": 30122, "title": "2026 하계 해외 단기 연수 참가자 모집", "category": "intl", "dept": "국제교류팀"}, "last": {"text": "연수 기간에 수업을 같이 들을 수 있나요?", "mine": true, "hidden": false, "at": "2026-10-22T16:02:00+09:00"}, "unread": 0, "ended": null, "status": "declined"}
+  ]
+}
