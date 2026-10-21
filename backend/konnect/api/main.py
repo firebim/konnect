@@ -48,7 +48,7 @@ app = FastAPI(
     dependencies=[Depends(mail.retry_cleanup)],
 )
 app.include_router(auth.router, prefix="/api")
-app.include_router(community.router, prefix="/api")
+app.include_router(community.router, prefix="/api")  # /api/me/…가 me.py보다 먼저다(community 9절)
 app.include_router(health.router, prefix="/api")
 app.include_router(me.router, prefix="/api")
 app.include_router(programs.router, prefix="/api")
