@@ -165,7 +165,7 @@ export function StudentOnboarding({
               {CHEV}
             </button>
           )}
-          <TermsSheet name="terms" onAgree={agree} />
+          <TermsSheet name="terms" onAgree={agree} agreeable={agreed ? [] : ['opt_info']} />
         </>
       )}
     </Onboarding>

@@ -9,6 +9,8 @@ import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
 import { check } from './validate.ts'
 
+const OPT = ['opt_career', 'alumni_share'] as const
+
 // 졸업생 온보딩(account 3-6절, 6-6절, 시안 konnect_ui.html:2579-2588). 칸은 빈 채로 열고, 졸업 달은 묻지 않는다(서버가
 // 2월로 둔다). 추천인 칸은 community 화면이 생기면 넣고, 그때까지 referrer_id는 null이다(front.md F34).
 // home은 첫 탭 주소이고, 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
@@ -77,7 +79,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
               </button>
             </div>
           )}
-          <TermsSheet name="terms" onAgree={agree} />
+          <TermsSheet name="terms" onAgree={agree} agreeable={OPT.filter((k) => !consents[k])} />
         </>
       )}
     </Onboarding>
