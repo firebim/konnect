@@ -981,7 +981,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 먼저 끝나야 할 것: S55
 - S55가 `pywebpush` 설치 때문에 막히면, 이 작업을 보내기 없이(알림 줄과 보는 중만) 먼저 하고 보내기는 S55가 붙인다. community S45가 이 함수를 기다리기 때문이다.
 
-### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3)
+### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
 
 - 완료 기준(시험):
   - ① `GET /api/alerts`의 대화 셋(새 메시지·새 질문·대화 연결)과 `POST /api/alerts/read`(6-3절). 대화 셋은 community `chat_alert_items`(S46 ②)가 준 그대로이고 문구는 3-2절 표다. 졸업생은 새 메시지·새 질문만. 온 시각이 30일 안인 것만, 늦은 순, 같으면 표의 순서, 그다음 `key` 순. 읽음은 `alerts` 줄의 `read`이고, 새 메시지는 community가 준 `read`도 본다. `key` 모양이 틀리면 422, 줄이 없는 `msg:` 키는 204이고 줄을 만들지 않는다. 누른 시각을 남기지 않는다.
@@ -991,6 +991,8 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 먼저 끝나야 할 것: ① S56, S46 ②, ② S38 ②
 - S40에서 넘김(DB 리뷰): `alerts.key`는 길이 제한 없는 글이고 기본 키다. 6-3절의 `key` 모양 검사는 숫자 자릿수를 제한해 아주 긴 값이 422로 끝나게 한다(500이 되지 않게).
 - S38에서 넘김: `verdicts`의 키와 `saved_plans`의 `id`는 `brief`처럼 지금 대표이고, 보이지 않는 것은 없다. 졸업생과 없는 사람 번호(탈퇴)는 `verdicts`가 빈 dict다. 한 대표로 담은 줄이 겹치면 `notify`는 하나라도 켰으면 참, `saved_at`은 먼저 담은 때다(AI가 정함).
+- 10/21 사용자 정함: ②를 ①보다 먼저 하므로 ②는 `alerts.py`의 함수만 만든다. `program_alerts(conn, user_id)`는 6-2절 줄에서 `read`만 뺀 목록이고(졸업생과 없는 사람은 빈 목록, 순서는 정하지 않음), 마감 표시는 `until_text(day, today)`다. S55도 `notify/` 새 파일들을 만들고 있어 겹치는 파일을 줄이려는 것이다.
+- 남은 것(①): `GET /api/alerts`는 `program_alerts`와 대화 셋을 합친 뒤 `alerts` 줄로 `read`를 달고, 30일·정렬을 한다. `routers/notify.py`·`main.py`·`test_api_notify.py`도 ①이다.
 
 ### [ ] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
