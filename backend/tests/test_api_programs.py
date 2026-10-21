@@ -426,3 +426,87 @@ def test_judge_alumni(conn, client, login, make):
     # 졸업생은 값을 검사하기 전에 403이다(10절 '졸업생')
     login(add_user(conn, email="s27apitest02@gmail.com", role="alumni"))
     error(judge(client, make(facts=GRADE), {"income": 99}), 403, "students_only")
+
+
+GPA = FACTS | {"conds": [{"type": "gpa", "text": "평균 학점 2.5 이상", "value": {"min": 2.5, "scope": "cumulative"}}]}
+
+
+def gain(client):
+    response = client.get("/api/programs/gain")  # {id}로 잡히면 422다
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_gain(conn, client, login, make, fake_clock):
+    # 4-2절로 거른 프로그램(마감 전, 한국어·문화는 유학생에게만)만 센다(4-7절).
+    # 개발 DB에 적재한 공지가 있어도 깨지지 않게 만들기 전과 견준다. 둘 다 opt_info에 동의하지 않아 평균 학점이 빈 값이다
+    local = add_user(conn, email="s28apitest01@gmail.com", **READY)
+    intl = add_user(conn, email="s28apitest02@gmail.com", is_intl=True, **READY)
+    before = {}
+    for uid in (local, intl):
+        login(uid)
+        before[uid] = gain(client)
+    make(facts=GPA)
+    make(facts=GPA, apply_end="2026-10-25")  # 마감이 지났다
+    make(facts=GPA, category="한국어·문화")
+    make(facts=GPA | {"conds": GPA["conds"] + GRADE["conds"]})  # 4학년이라 이미 지원 불가(DIFF-293)
+    for uid, n in ((local, 1), (intl, 2)):
+        login(uid)
+        was = before[uid]
+        assert gain(client) == {"by_field": was["by_field"] | {"gpa": was["by_field"]["gpa"] + n}, "unknown_total": was["unknown_total"] + n}
+
+
+def plans(client):
+    response = client.get("/api/me/plans")
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_plans(conn, client, login, make, fake_clock):  # 지금 2026-10-26 09:00
+    uid = add_user(conn, email="s28apitest03@gmail.com", **READY)
+    login(uid)
+    assert plans(client) == {"programs": [], "tasks": []}
+    tasks = TASKS["tasks"] + [{"ord": 3, "date": "2026-10-30", "text": "포털에서 신청서 제출"}]
+    timed = make(facts=FACTS | {"tasks": tasks}, apply_start="2026-10-20T09:00", apply_end="2026-10-30T18:00", category="장학")
+    closed = make(apply_end="2026-10-15", category="국제교류")
+    unknown = make(apply_start="2026-10-20")  # 마감을 모른다
+    make()  # 담지 않았다
+    # 담은 뒤 보이지 않게 된 것(내국인의 한국어·문화, 화면에서 뺀 공지)은 없다(S26에서 넘김)
+    for pid in (timed, closed, unknown, make(category="한국어·문화"), make(category="화면에서 뺌")):
+        keep(conn, uid, pid)
+    for no, text in [(1, "재학증명서 발급"), (3, "다시 추출하기 전 글자")]:
+        conn.execute(task_checks.insert().values(user_id=uid, program_id=timed, task_no=no, task_text=text, done_at=AT))
+    assert plans(client) == {
+        "programs": [  # 막대는 날짜만이다(결정 기록 2026-10-19-plans-bar-end-date-only.md)
+            {"id": timed, "title": "제목", "category": "sch", "bar_start": "2026-10-20", "bar_end": "2026-10-30", "closed": False},
+            {"id": closed, "title": "제목", "category": "intl", "bar_start": "2026-10-12", "bar_end": "2026-10-15", "closed": True},
+            {"id": unknown, "title": "제목", "category": None, "bar_start": None, "bar_end": None, "closed": False},
+        ],
+        "tasks": [  # 상세의 준비할 것과 같다
+            {"program_id": timed, "no": 1, "date": "2026-10-28", "text": "재학증명서 발급", "done": True, "is_deadline": False},
+            {"program_id": timed, "no": 2, "date": None, "text": "서류 내기", "done": False, "is_deadline": False},
+            {"program_id": timed, "no": 3, "date": "2026-10-30", "text": "포털에서 신청서 제출", "done": False, "is_deadline": True},
+        ],
+    }
+
+
+def test_plans_rep_changed(conn, client, login, make):
+    # 대표가 바뀌기 전 식별자로 담고 끝낸 것도 지금의 대표로 한 번만 나온다(4-1절)
+    uid = add_user(conn, email="s28apitest04@gmail.com", **READY)
+    login(uid)
+    old, rep = make(facts=TASKS), make(facts=TASKS)
+    keep(conn, uid, old)
+    keep(conn, uid, rep)
+    conn.execute(task_checks.insert().values(user_id=uid, program_id=old, task_no=1, task_text="재학증명서 발급", done_at=AT))
+    conn.execute(notices.update().where(notices.c.id == old).values(rep_id=rep))
+    got = plans(client)
+    assert [p["id"] for p in got["programs"]] == [rep]
+    assert [(t["program_id"], t["no"], t["done"]) for t in got["tasks"]] == [(rep, 1, True), (rep, 2, False)]
+
+
+def test_gain_plans_alumni(conn, client, login):
+    login(add_user(conn, email="s28apitest05@gmail.com", role="alumni"))
+    for path in ("/api/programs/gain", "/api/me/plans"):
+        error(client.get(path), 403, "students_only")
+        response = app.openapi()["paths"][path]["get"]["responses"]["200"]  # types.ts를 만든다(base 6-3절)
+        assert "$ref" in response["content"]["application/json"]["schema"]
