@@ -6,7 +6,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select, text
-from test_account_delete import GONE, forgot, left, with_rows  # noqa: F401  forgot은 시험 도구다
+from test_account_delete import ALERT, GONE, forgot, left, provide, requests, with_rows  # noqa: F401  forgot은 시험 도구다
 from test_api_signup import fake_keys  # noqa: F401  시험 도구다
 from test_tables_account import USER
 
@@ -85,6 +85,16 @@ def test_purge_deletes_codes_before_locking_users(conn):
     codes = next(i for i, sql in enumerate(sqls) if sql.startswith("DELETE FROM login_codes"))
     lock = next(i for i, sql in enumerate(sqls) if "FROM users" in sql and "FOR UPDATE" in sql)
     assert codes < lock
+
+
+def test_purge_alerts_destruction_after_commit(conn, client, fake_clock, alerts):
+    # 운영 일이 올린 파기 요청도 거래를 확정한 뒤 알린다(5-3절). 해지(S32)도 같은 길이다
+    uid = with_rows(conn, email="s30opstest01@gmail.com", created_at=OPEN - timedelta(seconds=1), role="alumni", name="김선배", adm_year=2015)
+    provide(conn, uid)
+    queue(conn)
+    client.get("/api/me")
+    assert rows(conn) == [] and len(requests(conn)) == 1
+    assert [subject for subject, _ in alerts] == [ALERT.format(1)]
 
 
 def test_other_requests_do_not_run_queue(conn, client, fake_clock, alerts):

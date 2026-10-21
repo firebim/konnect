@@ -6,13 +6,13 @@
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from konnect.account import ops, profile
-from konnect.account.delete import delete_user
+from konnect.account.delete import alert_destruction, delete_user, request_destruction
 from konnect.account.session import LoggedIn, logged_out
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.auth import drop_expired
@@ -186,8 +186,9 @@ class ConsentIn(BaseModel):
 
 
 @router.put("/me/consents/{kind}", response_model=Me)
-def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn):
-    """[선택] 동의하기·거두기(6-8절). 바뀔 때만 한 줄 쌓고, 거두면 그 동의로 받은 값을 바로 지운다(4-5절)."""
+def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn, background: BackgroundTasks):
+    """[선택] 동의하기·거두기(6-8절). 바뀔 때만 한 줄 쌓고, 거두면 그 동의로 받은 값을 바로 지운다(4-5절).
+    alumni_share를 거두면 정보를 준 학과를 파기 요청 목록에 올리고 응답 뒤(확정한 뒤) 알린다(5-3절, S33)."""
     # 같이 온 PATCH(S14)가 지운 값을 다시 쓰지 않게 먼저 잠근다. 오류는 쓰기 전에 낸다(get_conn은 4xx에서도 확정한다).
     career = conn.scalar(select(users.c.career).where(users.c.id == user_id).with_for_update())
     me = profile.read_me(conn, user_id)
@@ -199,6 +200,8 @@ def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn):
     # 값 지우기와 다시 묻기 끄기는 같은 답이어도 한다.
     if me["consents"][kind] != body.agreed:
         profile.record_consent(conn, user_id, kind, body.agreed, me["department"])
+        if kind == "alumni_share" and not body.agreed:
+            background.add_task(alert_destruction, request_destruction(conn, user_id))
     values = {"alumni_share_reask": False} if kind == "alumni_share" else {}  # 답이 어느 쪽이든 다시 묻지 않는다
     if not body.agreed and kind == "opt_info":
         values |= dict.fromkeys(profile.OPT_INFO) | {"langs": {}, "scholarships": []}
@@ -218,18 +221,19 @@ class WithdrawIn(BaseModel):
 
 
 @router.post("/me/withdraw", status_code=204)
-def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn) -> Response:
-    """탈퇴(6-9절, 4-8절). '내 리뷰도 모두 지우기'는 2026-11-06부터다(6-10절과 같다)."""
+def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Response:
+    """탈퇴(6-9절, 4-8절). '내 리뷰도 모두 지우기'는 2026-11-06부터다(6-10절과 같다).
+    파기 요청 알림은 응답 뒤에 보낸다. 요청 거래는 응답 전에 확정되므로(Conn) 되돌려진 줄을 알리지 않는다."""
     if body.delete_reviews and not clock.since(clock.NOV6):
         raise api_error(403, "not_yet")
-    delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews)
+    background.add_task(alert_destruction, delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews))
     return logged_out()
 
 
 @router.post("/me/restart", status_code=204)
-def restart(user_id: LoggedIn, conn: Conn) -> Response:
+def restart(user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Response:
     """온보딩을 마치기 전 '처음부터'(6-9절). 잠근 뒤 보므로 다른 창에서 막 마친 온보딩의 계정을 지우지 않는다."""
     if conn.scalar(select(users.c.onboarded_at).where(users.c.id == user_id).with_for_update()):
         raise api_error(409, "already_onboarded")
-    delete_user(conn, user_id, reason="처음부터", delete_reviews=False)
+    background.add_task(alert_destruction, delete_user(conn, user_id, reason="처음부터", delete_reviews=False))
     return logged_out()
