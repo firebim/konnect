@@ -1,11 +1,14 @@
-"""리뷰 쓰기·고치기·지우기, 리뷰 하나, 참여 리뷰·참여 경험·내 리뷰, 도움이 됐어요
-(community 명세 4-3절, 6-2~6-6·6-8절, server.md S42·S43).
+"""리뷰 쓰기·고치기·지우기, 리뷰 하나, 참여 리뷰·참여 경험·내 리뷰, 도움이 됐어요, 참여 인증 사진
+(community 명세 4-3절, 6-2~6-6·6-8·6-9절, server.md S42·S43·S54).
 
 한 묶음(4-2절)에 한 사람 하나다. 지우기를 미룬 리뷰(`deleted_at`)는 쓴 사람을 포함한 모두에게 없는 리뷰다.
 남이 쓴 숨긴 리뷰도 없는 리뷰로 다뤄, 고치기·지우기·도움이 됐어요도 404다(있는지 드러내지 않게, AI가 정함).
 """
 
 import math
+import os
+import secrets
+from pathlib import Path
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -16,7 +19,7 @@ from konnect.community import groups
 from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import reports, review_helpful, reviews
+from konnect.core.tables.community import reports, review_helpful, review_proofs, reviews
 from konnect.core.tables.notices import notices
 from konnect.programs.query import visible_ids
 
@@ -123,13 +126,46 @@ def edit(conn, user_id, review_id, values):
 def delete(conn, user_id, review_id):
     """지운다(4-3절). 도움이 됐어요는 함께 지워지고 신고 줄은 리뷰 번호만 빈다(테이블의 ON DELETE).
     처리 전 신고가 있으면 `deleted_at`만 적고, 운영팀이 처리 끝남을 적은 뒤 5절 문장으로 지운다.
-    프로그램이 보이지 않게 됐어도 쓴 사람은 지울 수 있다(AI가 정함)."""
+    프로그램이 보이지 않게 됐어도 쓴 사람은 지울 수 있다(AI가 정함).
+    참여 인증 사진은 어느 쪽이든 바로 지운다. 확정한 뒤 지울 사진 파일 이름(없으면 None)을 준다."""
     r = _mine(conn, user_id, review_id)
+    photo = drop_proof(conn, r.id)
     pending = select(reports.c.id).where(reports.c.review_id == r.id, reports.c.done_at.is_(None)).exists()
     if conn.scalar(select(pending)):
         conn.execute(update(reviews).where(reviews.c.id == r.id).values(deleted_at=clock.now()))
     else:
         conn.execute(reviews.delete().where(reviews.c.id == r.id))
+    return photo
+
+
+def proof_dir():
+    """참여 인증 사진 폴더. PROOF_DIR은 웹 폴더 밖이다(4-3절). 확인은 프로필 사진의 photo_dir과 같다."""
+    folder = Path(os.environ.get("PROOF_DIR", ""))
+    if not folder.is_absolute() or not folder.is_dir():
+        raise RuntimeError("PROOF_DIR이 비었거나, 절대 경로가 아니거나, 없는 폴더다. .env.example의 PROOF_DIR 줄을 본다.")
+    return folder
+
+
+def put_proof(conn, user_id, review_id, body, ext):
+    """참여 인증 사진을 둔다(6-9절). 다시 올리면 바꾸고, 확정한 뒤 지울 옛 파일 이름(없으면 None)을 준다.
+    본문을 받은 뒤에 부른다(image_body가 그 전 거래를 확정한다). 리뷰 줄을 먼저 잠가 운영 명령 verify와 겹치지 않는다.
+    파일은 줄보다 먼저 쓴다. 거래가 되돌려져 남은 파일은 운영 명령 proofs가 거둔다."""
+    r = _mine(conn, user_id, review_id)
+    if r.hidden_at is not None:
+        raise api_error(403, "hidden_review")
+    if r.verified:
+        raise api_error(409, "already_verified")
+    _program(conn, user_id, r.program_id)  # 고치기와 같다
+    name = f"{r.id}.{secrets.token_urlsafe(16)}.{ext}"  # 덮어쓰지 않고 새 파일을 쓴다
+    (proof_dir() / name).write_bytes(body)
+    old = drop_proof(conn, r.id)
+    conn.execute(review_proofs.insert().values(review_id=r.id, path=name, uploaded_at=clock.now()))
+    return old
+
+
+def drop_proof(conn, review_id):
+    """사진 줄을 지우고 파일 이름을 준다(없으면 None). 리뷰 줄을 잠근 뒤 부른다(잠금 순서 reviews → review_proofs)."""
+    return conn.scalar(review_proofs.delete().where(review_proofs.c.review_id == review_id).returning(review_proofs.c.path))
 
 
 def report(conn, user_id, review_id):

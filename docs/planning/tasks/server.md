@@ -1066,7 +1066,15 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/reviews.py`, `konnect/community/ops.py`, `konnect/community/forget.py`, `konnect/api/routers/reviews.py`, 시험, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S53, S36
+- 10/22 S53이 머지 전이라 둘로 나눔(사용자 정함): ①은 탈퇴를 뺀 전부(올리기, 리뷰 지우기, 운영 명령, `.env.example`), ②는 S53 뒤 `forget.py`에서 탈퇴 때 남은 사진 줄과 파일을 지운다(이름을 지운 리뷰에 사진이 남지 않게).
 - S39에서 넘김: `review_proofs.review_id`는 `ON DELETE CASCADE`라 운영팀이 5절 문장으로 리뷰를 `DELETE`하면 줄만 사라지고 `PROOF_DIR`의 사진 파일은 남는다(줄이 없어 `proofs`로도 못 찾는다). 5절 문장 앞에 사진을 지우는 운영 명령을 두거나, `proofs`가 줄 없는 파일도 지우게 한다(S39 리뷰).
+  - ①에서 10/22 사용자 정함: `proofs`가 줄 없는 파일 가운데 1시간 지난 것을 지운다(올리는 중인 파일은 두려고). 열려 있어 지우지 못한 파일, 되돌려진 올리기의 파일도 같이 거둔다. 운영 명령의 운영 파일 검사는 `account/ops.py`의 `check_env`를 같이 쓴다.
+- 10/22 ①에서 문서에 없어 AI가 정함:
+  - 숨긴 리뷰는 403 `hidden_review`, 보이지 않게 된 프로그램의 리뷰는 404 `program_not_found`(리뷰 고치기와 같다).
+  - 지우기를 미룬 리뷰(처리 전 신고)도 사진은 그때 바로 지운다.
+  - 파일 이름은 `{리뷰 번호}.{짐작할 수 없는 값}.{jpg|png}`이고, 다시 올리면 새 파일을 쓰고 옛 파일은 확정한 뒤 지운다(덮어쓰다 실패하지 않게).
+  - 사진이 없는 리뷰의 `verify`·`reject-proof`는 `no_proof`로 거절한다(번호를 잘못 적어 다른 리뷰에 배지를 붙이지 않게).
+  - 이사 작업에 넘김: 사람 계정(`ops_N`)에 `reviews` 읽기·고치기와 `review_proofs` 읽기·지우기 권한이 있어야 운영 명령이 돈다.
 
 ## notify 줄
 
