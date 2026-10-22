@@ -1,0 +1,168 @@
+import { useEffect, useEffectEvent, useId, useState } from 'react'
+import { useLocation, useNavigate, type LoaderFunctionArgs } from 'react-router'
+import { api, ApiError } from '../../api/client.ts'
+import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import type { ReviewDetail, Reviews } from '../../api/types.ts'
+import { toast } from '../../components/Toast.tsx'
+import '../../styles/detail.css' // .detail·.foot
+import '../../styles/person.css' // .area
+import '../../styles/reviews.css'
+import { Chips } from '../account/fields/common.tsx'
+import { STAR } from '../programs/NoticeCard.tsx'
+import { useRefreshScreen } from '../shell/nav.ts'
+import { isGone } from './Review.tsx'
+
+// 쓰기면 review가 null이고, mine은 그 묶음의 내 리뷰다(6-3절 my_review_id·my_review_hidden).
+export type ReviewEditData = {
+  program: ReviewDetail['program']
+  review: ReviewDetail | null
+  mine: { id: number; hidden: boolean } | null
+}
+
+// 리뷰 쓰기(/reviews/new?program=)·수정(/reviews/:id/edit) 주소의 받기 함수(community 8-2절, 3-5절).
+// 숫자가 아닌 식별자는 reviewLoader처럼 부르지 않고 404와 같게 던진다.
+export async function reviewEditLoader({ params, request }: LoaderFunctionArgs): Promise<ReviewEditData> {
+  if (params.id !== undefined) {
+    if (!/^\d+$/.test(params.id)) throw new ApiError(404, 'review_not_found', null)
+    const review = await api<ReviewDetail>('GET', `/reviews/${params.id}`)
+    return { program: review.program, review, mine: null }
+  }
+  const id = new URL(request.url).searchParams.get('program') ?? ''
+  if (!/^\d+$/.test(id)) throw new ApiError(404, 'program_not_found', null)
+  const r = await api<Reviews>('GET', `/programs/${id}/reviews`)
+  return { program: r.program, review: null, mine: r.my_review_id === null ? null : { id: r.my_review_id, hidden: r.my_review_hidden } }
+}
+
+const REC = ['네', '아니요'] as const
+
+type Props = { data: ReviewEditData; onCountsChanged: () => void }
+
+// 리뷰 쓰기·수정(community 3-5절, 시안 konnect_ui.html:2786-2805). 위의 뒤로·제목 틀은 shell이다. 참여 인증 칸은 F65(11/6)다.
+export function ReviewEditScreen({ data, onCountsChanged }: Props) {
+  const r = data.review
+  const navigate = useNavigate()
+  const refresh = useRefreshScreen()
+  // 리뷰 화면의 '수정'으로 왔다(Review.tsx가 state에 싣는다).
+  const fromReview = (useLocation().state as { fromReview?: boolean } | null)?.fromReview === true
+  const [term, setTerm] = useState(r?.term ?? '')
+  const [score, setScore] = useState(r?.score ?? 0)
+  const [body, setBody] = useState(r?.body ?? '')
+  const [tip, setTip] = useState(r?.tip ?? '')
+  const [recommend, setRecommend] = useState<boolean | null>(r?.recommend ?? null)
+  const [busy, setBusy] = useState(false)
+  const id = useId()
+
+  // 그 리뷰의 수정(토스트와 함께) 또는 리뷰 화면으로 지금 기록을 바꿔 쓴다(3-5절).
+  const moveTo = (to: number, edit: boolean) => {
+    if (edit) toast('이 활동에는 이미 리뷰를 썼어요. 쓴 리뷰를 고칠 수 있어요')
+    void navigate(edit ? `/reviews/${to}/edit` : `/reviews/${to}`, { replace: true })
+  }
+  // 쓰기인데 그 묶음에 내 리뷰가 있거나(숨긴 리뷰뿐이면 리뷰 화면), 고칠 수 없는 리뷰(숨긴 리뷰, 남의 리뷰)의 수정 주소면
+  // 바꿔 연다. loader의 replace는 앞 화면의 기록을 바꿔 쓰므로, 화면에 들어온 뒤 이 기록을 바꿔 쓴다.
+  const away = data.mine ? { to: data.mine.id, edit: !data.mine.hidden } : r && (r.hidden || !r.mine) ? { to: r.id, edit: false } : null
+  const leave = useEffectEvent(() => away && moveTo(away.to, away.edit))
+  useEffect(() => {
+    leave()
+  }, [])
+
+  async function save() {
+    setBusy(true)
+    const sent = { term, score, recommend, body, tip }
+    let saved: ReviewDetail
+    try {
+      saved = r
+        ? await api<ReviewDetail>('PATCH', `/reviews/${r.id}`, { body: sent })
+        : await api<ReviewDetail>('POST', '/reviews', { body: { program_id: data.program.id, ...sent } })
+    } catch (e) {
+      setBusy(false)
+      if (e instanceof ApiError && e.code === 'review_exists') {
+        const d = e.detail as { review_id: number; hidden: boolean }
+        return moveTo(d.review_id, !d.hidden)
+      }
+      // 다른 곳에서 지운 리뷰면 화면을 다시 받아 찾을 수 없는 화면이다(6-1절 표).
+      if (isGone(e)) return void refresh()
+      return toastApiError(e, SAVE_FAILED)
+    }
+    toast(r ? '리뷰를 수정했어요' : '리뷰를 등록했어요')
+    onCountsChanged()
+    // 리뷰 화면에서 연 수정이면 그 기록으로 돌아간다. 바꿔 쓰면 기록에 같은 리뷰가 둘이 되어, 지운 뒤 지운 리뷰로 돌아간다.
+    if (fromReview) void navigate(-1)
+    else void navigate(`/reviews/${saved.id}`, { replace: true })
+  }
+
+  if (away) return null
+  const ok = term.trim() && score && body.trim() && recommend !== null
+  return (
+    <main className="detail rv-edit">
+      <div className="detail-top">
+        <p className="label">{data.program.dept}</p>
+        <h2 className="title rv-title">{data.program.title}</h2>
+        <p className="rv-pts">참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 10점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요</p>
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}t`}>참여 시기</label>
+        <input
+          className="input"
+          id={`${id}t`}
+          autoComplete="off"
+          maxLength={20}
+          placeholder="예: 2026-1학기"
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <span className="label">만족도{score > 0 && ` · ${score}점`}</span>
+        {/* 브라우저의 라디오라 방향키로 고른다. 동그라미는 숨기고 별을 그린다 */}
+        <div className="star-input" role="radiogroup" aria-label="만족도">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <label key={n} className={n <= score ? 'on' : undefined}>
+              <input type="radio" name={`${id}s`} aria-label={`${n}점`} checked={n === score} onChange={() => setScore(n)} />
+              {STAR}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}b`}>실제 활동 내용</label>
+        <textarea
+          className="area"
+          id={`${id}b`}
+          rows={5}
+          maxLength={2000}
+          placeholder="무엇을 했는지, 기대와 달랐던 점은 무엇인지 적어 주세요"
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}p`}>지원서·면접 준비 팁</label>
+        <textarea
+          className="area"
+          id={`${id}p`}
+          rows={4}
+          maxLength={1000}
+          placeholder="지원을 준비하는 후배에게 도움이 될 내용을 적어 주세요"
+          value={tip}
+          onChange={(e) => setTip(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <span className="label" id={`${id}r`}>
+          후배에게 추천해요
+        </span>
+        <Chips
+          options={REC}
+          picked={recommend === null ? [] : [recommend ? '네' : '아니요']}
+          onPick={(v) => setRecommend(v === '네')}
+          labelledBy={`${id}r`}
+        />
+      </div>
+      <div className="foot">
+        <button type="button" className="cta" disabled={!ok || busy} onClick={save}>
+          {r ? '수정 완료' : '리뷰 등록'}
+        </button>
+      </div>
+    </main>
+  )
+}
