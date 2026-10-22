@@ -353,7 +353,7 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
 
 // 로그아웃(3-13절)·탈퇴(3-14절). 성공하면 창의 기록을 /login(시작 버튼이 보이는 스플래시)으로 바꿔 쓴다(shell 4-3절).
 // 아래 마이페이지 기록은 남지만, 뒤로 와도 로그인이 풀려 맨 위 loader가 다시 /login으로 보낸다. 실패하면 창을 둔다.
-// notify의 clearAlertSeen()(notify 8-2절)은 notify 화면을 만들 때 두 성공 자리에 잇는다.
+// notify의 '마지막으로 연 알림함' 값(notify 8-2절 clearAlertSeen)은 /login에서 맨 위 loader가 지운다(front.md F63 ②).
 // 이 기기의 휴대폰 알림 구독 주소를 담아 서버가 그 줄을 지운다(notify 3-9절). 구독하지 않았으면 {}다.
 async function logout() {
   const endpoint = await pushEndpoint()
