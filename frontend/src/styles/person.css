@@ -1,0 +1,26 @@
+/* 사람 프로필 창(community 3-8절). 시안 konnect_ui.html:453-455, 1070-1088을 옮겼다.
+   연결됨 이름표의 색은 시안 값 그대로다. */
+/* 창 제목(h2)은 화면 읽기에만 남기고(alerts.css .al-unread와 같은 방식), 보이는 것은 사진 옆 이름이다 */
+.sheet:has(>.rp-head)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rp-head{display:flex;align-items:center;gap:12px}
+.rp-av{width:48px;height:48px}
+.rp-head b{display:block;font-size:18px}
+.rp-head small{display:block;font-size:13px;color:var(--muted)}
+.rp-head .sn-resp{color:var(--accent);font-weight:600}
+.conn-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#E3F6EE;color:#0B7A53;font-size:12px;font-weight:700}
+.rp-head .conn-tag{margin-left:6px;vertical-align:2px}
+.rp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0;padding:12px 0;list-style:none;border-radius:12px;background:var(--fill);text-align:center}
+.rp-stats li{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted);word-break:keep-all}
+.rp-stats b{font-size:17px;color:var(--text)}
+/* 졸업생은 칸이 많아 시안대로 세 칸씩 줄을 바꾼다 */
+.rp-stats.six{grid-template-columns:repeat(3,1fr);row-gap:10px}
+.rp-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+.rp-act{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;font-size:14px;text-align:left}
+.rp-act>span:not(.cat-word){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-act .chev{flex:none;width:16px;height:16px;color:var(--muted)}
+.rp-rv{padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.rp-rv+.rp-rv{margin-top:8px}
+.rp-rv small{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--muted)}
+.rp-rv small svg{width:13px;height:13px;color:var(--brand-yellow)}
+/* 실제 활동 내용은 두 줄까지 */
+.rp-rv p{margin:4px 0 0;font-size:14px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

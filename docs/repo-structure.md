@@ -39,7 +39,7 @@ konnect/
 frontend/
 ├─ README.md                ← 실행·빌드·시험·서버 연결 방법
 ├─ .nvmrc                   ← Node 메이저 버전 (26)
-├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test, lint). "gen:api" 스크립트로 types.ts 재생성
+├─ package.json             ← 필요한 도구 목록과 명령(dev, build, test, lint). "gen:api" 스크립트로 src/api/schema.ts 재생성
 ├─ package-lock.json        ← 설치한 버전 고정. package.json과 함께 커밋한다
 ├─ .oxlintrc.json           ← npm run lint(oxlint) 설정. React hooks 규칙 두 가지만 켠다
 ├─ vite.config.ts           ← 빌드 설정 (하위 경로 base는 환경변수 VITE_BASE, 개발 서버의 api/ 넘기기, 시험 환경)
@@ -47,7 +47,11 @@ frontend/
 ├─ index.html               ← 화면 틀
 ├─ .env.example             ← 환경 설정 예시 (VITE_USE_MOCKS). 내 PC의 값은 .env.local에 둔다
 ├─ public/
-│  └─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ sw.js                 ← 휴대폰 알림 서비스 워커(받기와 누르기만, notify 3-8절)
+│  ├─ manifest.webmanifest  ← 홈 화면 앱 이름·아이콘(notify 9절)
+│  ├─ konnect-app-icon.jpg  ← 카카오톡 공유 미리 보기 그림(공유 창이 절대 주소로 넘긴다, shell 3-12절)
+│  └─ icons/                ← 앱 아이콘 180·192·512px(docs/assets/konnect-app-icon.jpg를 줄인 것)
 └─ src/
    ├─ main.tsx              ← 시작점. 브라우저 라우터를 만든다 (basename = 하위 경로)
    ├─ App.tsx               ← 주소별 화면 연결(routes)과 맨 위 주소의 loader
