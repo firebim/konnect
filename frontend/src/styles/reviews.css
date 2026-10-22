@@ -1,0 +1,25 @@
+/* 참여 리뷰(community 3-2절). 값은 시안을 따른다(konnect_ui.html:427, 432-433, 519-521, 528-533, 545, 554-556, 669, 855, 1179). */
+.rv-hero{display:flex;align-items:center;gap:14px;padding:4px 0 8px}
+.rv-hero>b{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.rv-hero>div{display:flex;flex-direction:column;gap:5px}
+.rv-hero small{font-size:13px;color:var(--muted)}
+.stars{display:inline-flex;gap:1px;color:var(--line)}
+.stars .on{color:var(--text)}
+.stars svg{width:14px;height:14px;display:block}
+.rv-hero .stars svg{width:18px;height:18px}
+.rv-note{margin:0;padding:12px 0 4px;font-size:13px;line-height:1.5;color:var(--muted)}
+/* 카드의 좌우 -20px은 앱 틀(F8)의 좌우 여백 20px(시안 .col)까지 밑줄을 넓힌다 */
+.rv-card{display:flex;flex-direction:column;gap:6px;margin-inline:-20px;padding:16px 20px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.rv-card:last-child{border-bottom:0}
+.exp-head{display:flex;align-items:center;gap:8px}
+.exp-head .stars{margin-left:auto}
+.rv-term{font-size:15px;font-weight:700}
+.vf-tag{flex:none;display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#E3F6EE;color:#0B7A53;font-size:12px;font-weight:700;white-space:nowrap}
+.rv-mine{flex:none;font-size:13px;font-weight:700;color:var(--accent);background:var(--accent-weak);padding:6px 10px;border-radius:8px;white-space:nowrap}
+/* 실제 활동 내용은 세 줄까지다(명세 3-2절. 시안은 두 줄) */
+.exp-quote{font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.exp-by{font-size:13px;color:var(--muted)}
+.rv-empty{padding:48px 0;color:var(--muted);font-size:15px;text-align:center}
+.rv-empty p{margin:0}
+/* 아래 버튼은 링크라 글자를 가운데에 둔다 */
+.rv-cta{display:flex;align-items:center;justify-content:center;text-decoration:none}
