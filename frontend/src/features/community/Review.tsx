@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { ReviewDetail } from '../../api/types.ts'
+import type { Helpful, ReviewDetail } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
@@ -71,7 +71,7 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
     const was = helped
     setHelped({ on: !was.on, count: was.count + (was.on ? -1 : 1) })
     try {
-      const got = await api<{ helpful_count: number; helped_by_me: boolean }>(was.on ? 'DELETE' : 'PUT', `/reviews/${r.id}/helpful`)
+      const got = await api<Helpful>(was.on ? 'DELETE' : 'PUT', `/reviews/${r.id}/helpful`)
       setHelped({ on: got.helped_by_me, count: got.helpful_count })
     } catch (e) {
       setHelped(was)

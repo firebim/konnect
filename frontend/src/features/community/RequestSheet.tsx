@@ -13,7 +13,7 @@ import '../../styles/person.css'
 // 추천 질문(시안 konnect_ui.html:3194-3196). 기타 질문이면 진로·학교생활 질문이다.
 const TIPS = ['준비 기간은 얼마나 걸렸나요?', '선발에서 가장 중요했던 건 뭔가요?', '참여해서 가장 좋았던 점은요?', '다시 한다면 뭘 다르게 하시겠어요?']
 const TIPS_ETC = ['진로를 어떻게 정하셨나요?', '학교 다닐 때 가장 도움이 된 활동은 뭔가요?', '취업 준비는 언제부터 하셨나요?', '시간 관리는 어떻게 하셨나요?']
-const STATUS = { pending: '수락 대기 중', declined: '미수락', connected: '연결됨' }
+const STATUS = { pending: '수락 대기 중', declined: '미수락', connected: '연결됨', blocked: '차단함' }
 
 // program_id는 선배 목록에서 미리 고를 프로그램이고, 사람 프로필에서 열면 null이다(기타 질문과 다르다).
 type Args = { id: number; name: string; program_id: number | null }

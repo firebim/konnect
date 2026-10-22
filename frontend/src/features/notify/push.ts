@@ -1,6 +1,6 @@
 import { api } from '../../api/client.ts'
 
-type PushKey = { public_key: string; deadline_push: boolean }
+import type { PushKey } from '../../api/types.ts'
 
 // 앱을 열 때 받아 두는 공개 키(notify 3-9절, 6-4절). 허락 묻기(askPush)가 누름 처리 안에서 기다리지 않고 쓴다(3-7절).
 let pushKey: PushKey | null = null
