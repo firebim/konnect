@@ -27,6 +27,23 @@ def test_health(client):
     assert r.json() == {"status": "ok", "db": 1}
 
 
+def _has_shape(content):
+    # JSON 응답은 모양(schema)이 있어야 하고, 사진 같은 이미지 응답은 형식(image/jpeg 등)만 적혀 있다.
+    return bool(content) and ("application/json" not in content or bool(content["application/json"].get("schema")))
+
+
+def test_openapi_every_response_has_schema():
+    # gen:api가 응답 자료형을 만들 수 있게 204 말고 2xx 응답마다 모양이 있어야 한다(base 6-3절).
+    missing = [
+        f"{method.upper()} {path} {code}"
+        for path, ops in app.openapi()["paths"].items()
+        for method, op in ops.items()
+        for code, r in op["responses"].items()
+        if code.startswith("2") and code != "204" and not _has_shape(r.get("content", {}))
+    ]
+    assert missing == []
+
+
 def test_health_db_unreachable(monkeypatch, caplog):
     # psycopg는 연결 대기가 기본 130초이고, Windows에서는 닫힌 포트도 그때까지 기다린다. 시험만 2초(최소값)로 줄인다.
     unreachable = db.make_engine("postgresql+psycopg://konnect@127.0.0.1:1/konnect?connect_timeout=2")
