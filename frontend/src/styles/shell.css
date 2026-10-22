@@ -58,6 +58,16 @@ body:has(.side){padding-left:240px}
 .nav-item:hover{background:var(--fill)}
 .nav-item[aria-current]{background:var(--fill);color:var(--text);font-weight:700}
 
+/* 폭 1024px 이상의 채팅(shell 3-6절, 시안 konnect_ui.html:699, 717-719, 1235-1238). App.tsx의 ChatScreen이 그 폭에서만 그린다.
+   화면 높이를 채우고 왼쪽 목록(340px, 위에 'Chat' 줄)과 오른쪽 대화방이 저마다 안에서 스크롤한다. 목록의 탭은 위에 붙인다 */
+.split{display:flex;height:100dvh}
+.sp-side{flex:none;width:340px;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.sp-list{flex:1;min-height:0;overflow-y:auto}
+.sp-list .ch-tabs{position:sticky;top:0;z-index:1;background:var(--surface)}
+.sp-list .ch-row[aria-current="true"]{background:var(--fill)}
+.sp-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.sp-empty{margin:auto;color:var(--muted);font-size:15px}
+
 /* 새 화면이 0.2초 동안 6px 아래에서 또렷해진다(shell 4-3절 끝, base 7-10절, 시안 konnect_ui.html:72-73).
    시안의 transform 대신 내용 열의 top으로 옮긴다. transform은 그동안 내용 열 안의 position:fixed(아래 버튼 줄 등)를 화면이
    아니라 내용 열에 붙인다. 위쪽 줄은 또렷해지기만 한다. sticky의 top을 옮기면 스크롤을 되돌린 화면에서 줄이 6px 떨어져 붙는다 */

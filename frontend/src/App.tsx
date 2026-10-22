@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { ChatData, Me, Plans } from './api/types.ts'
+import type { Me, Plans } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -45,7 +45,7 @@ import { clearHomeCats, Home, homeLoader, LOAD_FAILED, resetHomeView } from './f
 import { clearRecentSearches } from './features/programs/recent.ts'
 import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
-import { CountsContext, Frame, isTabScreen, refreshDots } from './features/shell/Frame.tsx'
+import { CountsContext, Frame, isTabScreen, refreshDots, TabBar, useWide } from './features/shell/Frame.tsx'
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
@@ -299,31 +299,49 @@ function CalendarScreen() {
   )
 }
 
-// 채팅 목록(shell 3-6절). 줄을 누르면 대화방을 새 기록으로 쌓는다. 대화방에서 다른 대화방으로 갈 때 바꿔 쓰는 것과
-// 폭 1024px 이상에서 목록과 대화방을 나란히 두는 것은 F61이다.
-function ChatScreen() {
-  const navigate = useNavigate()
-  return (
-    <main>
-      <ChatList data={useLoaderData<ChatData>()} me={useRouteLoaderData('root') as Me} onOpenRoom={(id) => navigate(`/chat/${id}`)} />
-    </main>
-  )
-}
-
-// 대화방의 처음 데이터(shell 3-6절·4-1절). 폭과 관계없이 채팅 목록도 함께 받고(나란히 놓는 것은 F61), 하나라도
-// 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
-async function chatRoomData({ params }: LoaderFunctionArgs) {
-  const [room, chat] = await Promise.all([loadChatRoom(params.id ?? ''), loadChat()])
+// 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
+// 좁게 열었다 넓혀도 다시 받지 않고 나란히 놓는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
+async function chatData({ params }: LoaderFunctionArgs) {
+  const [room, chat] = await Promise.all([params.id === undefined ? null : loadChatRoom(params.id), loadChat()])
   return { room, chat }
 }
 
-// 대화방(shell 3-6절). 위쪽 줄은 대화방이 그리고 '<'는 첫 기록이면 채팅으로 간다(4-3절). 다른 대화방으로 오면 새로 그린다.
-function ChatRoomScreen() {
-  const { room } = useLoaderData<typeof chatRoomData>()
+// 채팅 목록과 대화방(shell 3-6절). 폭 1024px 미만은 목록이나 대화방 하나이고, 이상이면 왼쪽 목록(위에 'Chat' 줄)과
+// 오른쪽 대화방(없으면 "대화를 선택하세요")이다. 두 주소가 이 화면 하나를 써서(화면 틀도 같은 key) 대화방을 열거나 바꿔도
+// 목록을 새로 그리지 않아 스크롤이 남는다. 줄을 누르면 대화방에서는 지금 기록을 바꿔 쓰고 목록에서는 쌓는다(4-3절).
+// 목록의 탭(물음 칸)은 대화방 주소에도 달고 가서 나란히 놓인 목록이 그 탭 그대로다. 대화방의 '<'는 첫 기록이면 채팅으로 간다.
+function ChatScreen() {
+  const { room, chat } = useLoaderData<typeof chatData>()
+  const me = useRouteLoaderData('root') as Me
+  const wide = useWide()
+  const navigate = useNavigate()
+  const { search } = useLocation()
   const goBack = useGoBack()
+  const list = (
+    <ChatList
+      data={chat}
+      me={me}
+      roomId={room?.id ?? null}
+      onOpenRoom={(id) => navigate({ pathname: `/chat/${id}`, search }, { replace: !!room })}
+    />
+  )
+  const talk = room && <ChatRoom key={room.id} data={room} wide={wide} onBack={() => void goBack('/chat')} onCountsChanged={refreshDots} />
+  if (!wide) return <main>{talk ?? list}</main>
   return (
-    <main>
-      <ChatRoom key={room.id} data={room} onBack={() => void goBack('/chat')} onCountsChanged={refreshDots} />
+    <main className="split">
+      <div className="sp-side">
+        <TabBar name="Chat" />
+        <div className="col sp-list">{list}</div>
+      </div>
+      <div className="sp-main">
+        {room ? (
+          <div key={room.id} className="col enter">
+            {talk}
+          </div>
+        ) : (
+          <p className="sp-empty">대화를 선택하세요</p>
+        )}
+      </div>
     </main>
   )
 }
@@ -446,13 +464,20 @@ export const routes: RouteObject[] = [
       { path: 'me/reviews', handle: { title: '내 리뷰', back: '/me' }, element: blank('내 리뷰') },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
-      { path: 'chat', loader: guard(loadChat), shouldRevalidate: shouldReload, Component: ChatScreen, ErrorBoundary: ScreenError },
+      {
+        path: 'chat',
+        handle: { split: true },
+        loader: guard(chatData),
+        shouldRevalidate: shouldReload,
+        Component: ChatScreen,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'chat/:id',
-        handle: { back: '/chat', ownBar: true },
-        loader: guard(chatRoomData),
+        handle: { back: '/chat', ownBar: true, split: true },
+        loader: guard(chatData),
         shouldRevalidate: shouldReload,
-        Component: ChatRoomScreen,
+        Component: ChatScreen,
         ErrorBoundary: ScreenError,
       },
       { path: 'ranking', element: blank('랭킹') },
