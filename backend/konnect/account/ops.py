@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, make_url, or_, select, update
 from sqlalchemy.exc import ArgumentError, DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from konnect.account import mail, profile
+from konnect.account import alumni, mail, profile
 from konnect.account.delete import (
     OBJECTION_DAYS,
     PURGE,
@@ -167,6 +167,9 @@ def fix_department(conn, email, args):
     # 동의를 거둬 올린 처리 전 줄도 메일을 보내는 학과 것은 아래 메일이 대신한다. 남기면 같은 요청이 한 번 더 간다
     d = destruction_requests.c
     conn.execute(destruction_requests.delete().where(d.user_id == user_id, d.department.in_({g.department for g in given})))
+    # 파기 메일을 보낸 학과가 받기 전 파일을 나중에 받지 않게 한다(5-2절, S35). 다시 내보내기는 운영자가 한다
+    for dept in sorted(alumni.drop_pending(conn, {g.department for g in given})):
+        log.warning("%s의 받기 전 동문 파일을 지웠다. 다시 내보낸다", dept)
     for dept, to in sorted({(g.department, g.sent_to) for g in given}):
         people = "\n".join(sorted({f"- {g.name} ({g.student_no}학번)" for g in given if (g.department, g.sent_to) == (dept, to)}))
         mail.send_department(to, FIX_SUBJECT.format(dept), FIX_BODY.format(dept, people))
