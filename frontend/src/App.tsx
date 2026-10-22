@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { ChatData, Me, Plans, Rank } from './api/types.ts'
+import type { ChatData, Me, Plans, Rank, ReviewDetail } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -34,6 +34,7 @@ import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
+import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
 import { ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
@@ -344,6 +345,15 @@ function ChatRoomScreen() {
   )
 }
 
+// 리뷰(community 3-3절). 지우면 이전 화면으로 가고(3-6절), 앱이 쌓은 첫 기록이면 '<'처럼 첫 탭으로 바꿔 쓴다(shell 4-1절 표).
+function ReviewRoute() {
+  const me = useRouteLoaderData('root') as Me
+  const goBack = useGoBack()
+  return (
+    <ReviewScreen data={useLoaderData<ReviewDetail>()} onBack={() => void goBack(firstTabPath(me.role))} onCountsChanged={refreshDots} />
+  )
+}
+
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
 // 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
 // 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
@@ -447,8 +457,17 @@ export const routes: RouteObject[] = [
         Component: SeniorsScreen,
         ErrorBoundary: ScreenError,
       },
-      // 참여 리뷰의 카드와 아래 버튼, 선배 목록의 '리뷰 보기'가 가는 곳(/reviews/new도 첫 줄에 든다). 화면을 만드는 작업(F49, F50)이 바꾼다.
-      { path: 'reviews/:id', element: blank('리뷰') },
+      // 참여 리뷰의 '리뷰 쓰기'가 가는 곳. 화면을 만드는 작업(F50)이 바꾼다.
+      { path: 'reviews/new', element: blank('리뷰 쓰기') },
+      {
+        path: 'reviews/:id',
+        handle: { title: '리뷰' },
+        loader: guard(reviewLoader),
+        shouldRevalidate: shouldReload,
+        Component: ReviewRoute,
+        ErrorBoundary: ScreenError,
+      },
+      // 리뷰 화면의 '수정'과 참여 리뷰의 아래 버튼이 가는 곳. 화면을 만드는 작업(F50)이 바꾼다.
       { path: 'reviews/:id/edit', element: blank('리뷰 수정') },
       {
         path: 'calendar',

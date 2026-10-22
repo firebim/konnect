@@ -1,0 +1,268 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+import App, { routes } from '../../App.tsx'
+import type { ReviewDetail } from '../../api/types.ts'
+import { Toaster } from '../../components/Toast.tsx'
+import student from '../../mocks/profile.json'
+import mineHidden from '../../mocks/review-mine-hidden.json'
+import other from '../../mocks/review.json'
+import { ReviewScreen } from './Review.tsx'
+
+// 리뷰(front.md F49, community 3-3·3-4·3-6절, 6-4·6-6·6-7절).
+// 가짜 응답: 501은 김선배(졸업생)의 남의 리뷰, 502는 내 숨긴 리뷰다.
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const OTHER = other as ReviewDetail
+const MINE: ReviewDetail = { ...(mineHidden as ReviewDetail), hidden: false }
+
+// 화면 틀(Frame) 없이 그린다. 링크가 가는 곳을 보려고 메모리 라우터에 둔다.
+function open(data: ReviewDetail = OTHER) {
+  const onBack = vi.fn()
+  const onCountsChanged = vi.fn()
+  const router = createMemoryRouter(
+    [
+      { path: '/reviews/:id', element: <ReviewScreen data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
+      { path: '/reviews/:id/edit', element: <p>리뷰 수정</p> },
+      { path: '/programs/:id', element: <p>상세</p> },
+    ],
+    { initialEntries: [`/reviews/${data.id}`] },
+  )
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  return { router, onBack, onCountsChanged }
+}
+
+// 가짜 서버. 부른 요청을 'METHOD 경로'로 남긴다.
+function serve(answer: (method: string, path: string) => Response | Promise<Response>) {
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
+      calls.push(`${method} ${path}`)
+      return answer(method, path)
+    }),
+  )
+  return calls
+}
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+const noContent = () => new Response(null, { status: 204 })
+
+const helpful = () => screen.getByRole('button', { name: /^도움이 됐어요/ })
+
+test('남의 리뷰는 프로그램 제목, 쓴 사람의 경험, 만족도와 추천, 활동 내용, 팁, 안내와 도움이 됐어요·더보기다', () => {
+  open()
+  expect(screen.getByRole('link', { name: '겨울방학 IT 기업 현장실습생 모집' }).getAttribute('href')).toBe('/programs/41533')
+  expect(screen.getByRole('heading', { level: 2, name: '김선배 님의 경험' })).toBeTruthy()
+  expect(screen.getByText('2024 겨울방학 참가 · 경영정보학부 15학번 졸업')).toBeTruthy()
+  // 화면 읽기는 별 그림의 이름으로 만족도를 읽는다.
+  const hero = document.querySelector('.rv-hero')!
+  expect(hero.textContent).toBe('5.0후배에게 추천해요')
+  expect(within(hero as HTMLElement).getByRole('img', { name: '만족도 5점' }).querySelectorAll('.on')).toHaveLength(5)
+  expect(screen.getByRole('heading', { level: 3, name: '실제 활동 내용' })).toBeTruthy()
+  expect(screen.getByText('실무 데이터를 다뤄 본 경험이 취업 준비에 도움이 됐어요.')).toBeTruthy()
+  expect(screen.getByText('지원서·면접 준비 팁')).toBeTruthy()
+  expect(screen.getByText('면접에서 프로젝트에서 맡은 역할을 많이 물어봐요.')).toBeTruthy()
+  expect(screen.getByText('2024 겨울방학 참가 기준 개인의 경험이에요. 올해 요건과 일정은 공지 원문에서 확인하세요.')).toBeTruthy()
+  expect(helpful().textContent).toBe('도움이 됐어요 · 1')
+  expect(helpful().getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: '더보기' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '삭제' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '수정' })).toBeNull()
+  // 참여 인증은 11/6 전까지 없다.
+  expect(screen.queryByText('✓ 참여 인증')).toBeNull()
+})
+
+test('프로그램 제목을 누르면 프로그램 상세다', async () => {
+  const { router } = open()
+  await userEvent.click(screen.getByRole('link', { name: '겨울방학 IT 기업 현장실습생 모집' }))
+  expect(router.state.location.pathname).toBe('/programs/41533')
+})
+
+test("추천하지 않으면 '후배에게 추천하지 않아요'이고, 팁이 없으면 팁 상자가 없다", () => {
+  open({ ...OTHER, recommend: false, tip: '' })
+  expect(document.querySelector('.rv-hero')!.textContent).toBe('5.0후배에게 추천하지 않아요')
+  expect(screen.queryByText('지원서·면접 준비 팁')).toBeNull()
+})
+
+test("탈퇴한 사람의 리뷰는 '탈퇴한 사용자의 경험'이고 그 아래는 참여 시기만이다", () => {
+  open({ ...OTHER, author: null })
+  expect(screen.getByRole('heading', { level: 2, name: '탈퇴한 사용자의 경험' })).toBeTruthy()
+  expect(screen.getByText('2024 겨울방학 참가')).toBeTruthy()
+})
+
+test("참여 인증을 받은 리뷰는 제목 옆에 '✓ 참여 인증'이다", () => {
+  open({ ...OTHER, verified: true })
+  expect(screen.getByText('✓ 참여 인증')).toBeTruthy()
+})
+
+test("본인 리뷰는 '내가 남긴 리뷰'와 아래 '삭제'·'수정'(→ 리뷰 수정)이고 도움이 됐어요·더보기가 없다", async () => {
+  const { router } = open(MINE)
+  expect(screen.getByRole('heading', { level: 2, name: '내가 남긴 리뷰' })).toBeTruthy()
+  expect(screen.getByText('2025 겨울방학 참가 · 경영정보학부 23학번')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^도움이 됐어요/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: '더보기' })).toBeNull()
+  expect(screen.getByRole('button', { name: '삭제' }).className).toContain('danger')
+  // 다 채운 리뷰에는 점수 안내가 없다.
+  expect(screen.queryByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요')).toBeNull()
+  await userEvent.click(screen.getByRole('link', { name: '수정' }))
+  expect(router.state.location.pathname).toBe('/reviews/502/edit')
+})
+
+test('본인 리뷰를 다 채우지 않았으면 팁까지 채우면 점수를 받는다는 안내다', () => {
+  open({ ...MINE, tip: '', complete: false })
+  expect(screen.getByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요')).toBeTruthy()
+})
+
+test("숨긴 본인 리뷰는 제목 아래 숨김 이름표와 '삭제'만이고 점수 안내가 없다", () => {
+  open({ ...MINE, hidden: true, tip: '', complete: false })
+  expect(screen.getByText('운영팀이 숨긴 리뷰예요 · 다른 사람에게 보이지 않아요')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '삭제' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '수정' })).toBeNull()
+  expect(screen.queryByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요')).toBeNull()
+})
+
+test('도움이 됐어요를 누르면 화면을 먼저 바꾸고 PUT으로 저장하며, 다시 누르면 DELETE로 취소한다. 토스트는 없다', async () => {
+  let release!: () => void
+  const calls = serve(async (method) => {
+    if (method === 'PUT') await new Promise<void>((r) => (release = r))
+    return json(method === 'PUT' ? { helpful_count: 2, helped_by_me: true } : { helpful_count: 1, helped_by_me: false })
+  })
+  open()
+  await userEvent.click(helpful())
+  // 저장이 끝나기 전에 이미 바뀌어 있다.
+  expect(helpful().textContent).toBe('도움이 됐어요 · 2')
+  expect(helpful().getAttribute('aria-pressed')).toBe('true')
+  release()
+  await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful']))
+  await userEvent.click(helpful())
+  await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful', 'DELETE /reviews/501/helpful']))
+  expect(helpful().textContent).toBe('도움이 됐어요 · 1')
+  expect(helpful().getAttribute('aria-pressed')).toBe('false')
+  expect(screen.queryByRole('status')?.textContent ?? '').toBe('')
+})
+
+test('도움이 됐어요는 받은 응답의 수로 맞춘다(그 사이 다른 사람이 누름)', async () => {
+  serve(() => json({ helpful_count: 5, helped_by_me: true }))
+  open()
+  await userEvent.click(helpful())
+  await vi.waitFor(() => expect(helpful().textContent).toBe('도움이 됐어요 · 5'))
+})
+
+test('도움이 됐어요를 저장하지 못하면 되돌리고 공통 저장 실패 토스트다', async () => {
+  serve(() => json({}, 503))
+  open()
+  await userEvent.click(helpful())
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  expect(helpful().textContent).toBe('도움이 됐어요 · 1')
+  expect(helpful().getAttribute('aria-pressed')).toBe('false')
+})
+
+test('저장하는 동안 다시 누른 도움이 됐어요는 무시한다', async () => {
+  let release!: () => void
+  const calls = serve(async () => {
+    await new Promise<void>((r) => (release = r))
+    return json({ helpful_count: 2, helped_by_me: true })
+  })
+  open()
+  await userEvent.click(helpful())
+  await userEvent.click(helpful())
+  expect(helpful().getAttribute('aria-pressed')).toBe('true')
+  release()
+  await vi.waitFor(() => expect(helpful().textContent).toBe('도움이 됐어요 · 2'))
+  expect(calls).toEqual(['PUT /reviews/501/helpful'])
+})
+
+test("'더보기' → 리뷰 메뉴 창(빨간 '신고하기', '닫기')이다", async () => {
+  open()
+  await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+  const dialog = screen.getByRole('dialog', { name: '리뷰 메뉴' })
+  expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['신고하기', '닫기'])
+  expect(within(dialog).getByRole('button', { name: '신고하기' }).className).toContain('danger')
+  await userEvent.click(within(dialog).getByRole('button', { name: '닫기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test("'신고하기' → POST …/report, 창을 닫고 토스트 '신고를 접수했어요. 운영팀이 확인할게요'이며 그 화면에 머문다", async () => {
+  const calls = serve(noContent)
+  const { router, onBack } = open()
+  await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls).toEqual(['POST /reviews/501/report'])
+  expect(router.state.location.pathname).toBe('/reviews/501')
+  expect(onBack).not.toHaveBeenCalled()
+})
+
+test('신고하지 못하면 공통 저장 실패 토스트다', async () => {
+  serve(() => json({}, 503))
+  open()
+  await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+})
+
+test("'삭제' → 삭제 확인 창 → DELETE, 창을 닫고 이전 화면(onBack)으로 가며 토스트 '리뷰를 삭제했어요'와 onCountsChanged다", async () => {
+  const calls = serve(noContent)
+  const { onBack, onCountsChanged } = open(MINE)
+  await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+  const dialog = screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })
+  expect(dialog.textContent).toContain('삭제한 리뷰는 되돌릴 수 없어요')
+  expect(within(dialog).getByRole('button', { name: '취소' })).toBeTruthy()
+  await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('리뷰를 삭제했어요')
+  expect(onCountsChanged).toHaveBeenCalledOnce()
+  expect(calls).toEqual(['DELETE /reviews/502'])
+})
+
+test('삭제하지 못하면 공통 저장 실패 토스트이고 창은 그대로이며 돌아가지 않는다', async () => {
+  serve(() => json({}, 503))
+  const { onBack, onCountsChanged } = open(MINE)
+  await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+  const dialog = screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: '삭제' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('status').textContent).toBe('저장하지 못했어요. 다시 시도해 주세요')
+  expect(screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })).toBeTruthy()
+  expect(onBack).not.toHaveBeenCalled()
+  expect(onCountsChanged).not.toHaveBeenCalled()
+})
+
+// 앱의 주소 표로 연다(받기 함수와 위쪽 줄).
+function openApp(path: string, review: { status?: number; body: unknown }) {
+  const calls = serve((_, p) =>
+    p === '/me' ? json(student) : p === '/reviews/501' ? json(review.body, review.status ?? 200) : json({}, 404),
+  )
+  render(<App router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+  return calls
+}
+
+test("주소 /reviews/<번호>는 GET /api/reviews/<번호>를 받아 위쪽 줄 '리뷰' 아래에 그린다", async () => {
+  const calls = openApp('/reviews/501', { body: OTHER })
+  expect(await screen.findByRole('heading', { level: 1, name: '리뷰' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: '김선배 님의 경험' })).toBeTruthy()
+  expect(calls).toContain('GET /reviews/501')
+})
+
+test('없는 리뷰(404)는 찾을 수 없는 화면이다', async () => {
+  openApp('/reviews/501', { status: 404, body: { detail: { code: 'review_not_found' } } })
+  expect(await screen.findByText('찾을 수 없는 화면이에요')).toBeTruthy()
+})
+
+test('숫자가 아닌 번호는 부르지 않고 찾을 수 없는 화면이다', async () => {
+  const calls = openApp('/reviews/abc', { body: OTHER })
+  expect(await screen.findByText('찾을 수 없는 화면이에요')).toBeTruthy()
+  expect(calls.filter((c) => c.includes('/reviews'))).toEqual([])
+})

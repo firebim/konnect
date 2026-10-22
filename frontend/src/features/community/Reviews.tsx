@@ -14,7 +14,7 @@ export async function reviewsLoader({ params }: LoaderFunctionArgs) {
 }
 
 // 별 5개(시안 konnect_ui.html:2936). n을 반올림한 수만큼 채우고, 이름은 화면의 평균처럼 소수 한 자리까지 읽는다.
-function Stars({ n }: { n: number }) {
+export function Stars({ n }: { n: number }) {
   return (
     <span className="stars" role="img" aria-label={`만족도 ${Number(n.toFixed(1))}점`}>
       {[1, 2, 3, 4, 5].map((i) => (

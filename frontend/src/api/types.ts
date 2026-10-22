@@ -221,6 +221,25 @@ export type Reviews = {
   items: ReviewItem[]
 }
 
+// community 6-4절 GET /api/reviews/{id}. tip은 비었으면 빈 글이고, complete는 팁까지 채웠는지다. hidden이 참인 리뷰는 본인에게만 온다.
+export type ReviewDetail = {
+  id: number
+  program: { id: number; title: string; category: string | null; dept: string }
+  author: Person | null
+  mine: boolean
+  term: string
+  score: number
+  recommend: boolean
+  body: string
+  tip: string
+  verified: boolean
+  complete: boolean
+  hidden: boolean
+  helpful_count: number
+  helped_by_me: boolean
+  views: number | null
+}
+
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
 export type AlertItem = {
