@@ -60,7 +60,7 @@
 .rk-pd2 .rk-block{height:108px;--body:linear-gradient(90deg,#6E6D68,#BDBCB5 20%,#F1F0EA 42%,#C9C8C1 62%,#8C8B85 85%,#5E5D58);--top:radial-gradient(ellipse at 50% 35%,#FFFFFF,#E2E1DA 55%,#AFAEA7)}
 .rk-pd3 .rk-block{height:92px;--body:linear-gradient(90deg,#5C3018,#A8653C 20%,#E0A378 42%,#C07D50 62%,#86492A 85%,#4E2814);--top:radial-gradient(ellipse at 50% 35%,#FADBC4,#D99A6E 55%,#A9673E)}
 .rk-pd:hover .rk-pav{transform:scale(1.04)}
-.rk-list{padding-top:18px;padding-bottom:12px}
+.rk-list{position:relative;z-index:1;padding-top:18px;padding-bottom:260px} /* 아래 260px은 떠 있는 내 순위 카드 높이만큼 비운다 */
 .rk-list-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
 .rk-list-head h3{margin:0;font-size:16px;font-weight:800}
 .rk-list-head small{font-size:12px;color:var(--muted)}
@@ -85,10 +85,9 @@
 .rk-pav,.rk-av{object-fit:cover}
 .rk-pav svg,.rk-av svg{width:60%;height:60%}
 .rk-empty{padding:28px 0 20px;text-align:center;font-size:14px;color:#D9C29A}
-.rk-list{position:relative;z-index:1}
 .rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
 .rk-me-top{display:flex;align-items:center;gap:10px}
-.rk-me-av{width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
+.rk-me-av{flex:none;width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
 .rk-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .rk-me-main small{font-size:12px;color:var(--sub)}
 .rk-me-main b{font-size:20px;font-weight:900}
@@ -109,6 +108,4 @@
 @media (min-width:1024px){.rk-me{bottom:0;left:240px}}
 @media (prefers-reduced-motion: reduce){.rk-me{transition:opacity .2s ease}.rk-me.is-hidden{transform:none}}
 .rk-sentinel{height:1px;margin-top:-1px}
-.rk-list{position:relative;z-index:1;padding-bottom:260px}
-.rk-me-av{flex:none}
 .rk-rule-note{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--sub)}

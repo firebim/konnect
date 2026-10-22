@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
@@ -74,7 +75,7 @@ test('재학생은 재학생 탭이 앞이다', () => {
 test('시상대는 2등·1등·3등 순서이고 1등만 후배 수를 보인다', () => {
   open(DATA, alumni as Me)
   const pods = screen.getAllByRole('button', { name: /^[123]등 / })
-  expect(pods.map((b) => b.getAttribute('aria-label'))).toEqual(['2등 최동문 프로필 보기', '1등 박졸업 프로필 보기', '3등 김선배(나)'])
+  expect(pods.map((b) => b.getAttribute('aria-label'))).toEqual(['2등 최동문 프로필 보기, 55점, 친절한 답변왕', '1등 박졸업 프로필 보기, 86점, 최고의 길잡이', '3등 김선배(나), 49점, 성실한 답변러'])
   expect(within(pods[1]).getByText('후배 23명이 도움 받음')).toBeTruthy()
   expect(within(pods[1]).getByText('86점')).toBeTruthy()
   expect(within(pods[0]).queryByText(/도움 받음/)).toBeNull()
@@ -111,6 +112,16 @@ test('탭을 바꾸면 그 신분으로 다시 받는다', async () => {
   expect(calls[0]).toContain('/api/rank?role=student')
   expect(await screen.findByText('아직 랭킹에 오른 사람이 없어요')).toBeTruthy()
 })
+
+function Host() {
+  const [data, setData] = useState(DATA)
+  return (
+    <>
+      <button onClick={() => setData(rankEmpty as Rank)}>다시 받음</button>
+      <RankingBoard data={data} me={alumni as Me} />
+    </>
+  )
+}
 
 const dock = () => screen.getByTestId('rank-dock')
 
@@ -180,4 +191,12 @@ test('점수 기준 창은 점수표와 안내를 보이고 닫기로 닫는다'
   expect(w.getByText(/마이페이지의 기록에 남아요/)).toBeTruthy()
   await userEvent.click(w.getByRole('button', { name: '닫기' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '점수 기준' })).toBeNull())
+})
+
+test('다시 받은 값이 오면(다시 받기) 목록이 그 값으로 바뀐다', async () => {
+  stubObserver()
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Host /> }])} />)
+  expect(screen.getByText('4위부터')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: '다시 받음' }))
+  expect(screen.queryByText('4위부터')).toBeNull()
 })

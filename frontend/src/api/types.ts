@@ -126,7 +126,9 @@ export type CommunitySummary = {
 }
 
 // community 6-19절 GET /api/rank?role=
-export type Rank = Omit<Schemas['Rank'], 'podium' | 'list'> & {
+export type Rank = Omit<Schemas['Rank'], 'role' | 'podium' | 'list' | 'me'> & {
+  role: 'student' | 'alumni'
+  me: Omit<Schemas['MyRank'], 'role'> & { role: 'student' | 'alumni' }
   podium: (Omit<Schemas['Podium'], 'person'> & { person: Person })[]
   list: (Omit<Schemas['Listed'], 'person'> & { person: Person })[]
 }

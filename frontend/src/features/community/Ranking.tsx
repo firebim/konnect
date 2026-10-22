@@ -83,12 +83,12 @@ function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel
     if (!el || !mark) return
     // 카드가 놓인 높이(탭바 위)까지 뺀 영역 안에 감지용 요소가 있으면 시상대가 카드 위에 있다.
     const lift = parseFloat(getComputedStyle(el).bottom) || 0
-    const io = new IntersectionObserver(([e]) => setHidden(!e.isIntersecting && e.boundingClientRect.top >= e.rootBounds!.bottom - 1), {
+    const io = new IntersectionObserver(([e]) => setHidden(!e.isIntersecting && e.rootBounds != null && e.boundingClientRect.top >= e.rootBounds.bottom - 1), {
       rootMargin: `0px 0px -${el.offsetHeight + lift}px 0px`,
     })
     io.observe(mark)
     return () => io.disconnect()
-  }, [sentinel])
+  }, [sentinel, mine])
 
   const first = mine.rank === 1
   const goal = first ? '지금 1등이에요' : mine.goal_rank != null && `${mine.goal_rank}등까지 ${mine.goal_left}점`
@@ -101,7 +101,7 @@ function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel
           <div className="rk-me-top">
             <Avatar person={self} className="rk-me-av" />
             <div className="rk-me-main">
-              <small>{`내 순위 · ${ROLE_NAME[mine.role as Me['role']]} ${mine.total}명 중`}</small>
+              <small>{`내 순위 · ${ROLE_NAME[mine.role]} ${mine.total}명 중`}</small>
               {mine.rank == null ? (
                 <b>리뷰를 쓰면 랭킹에 올라요</b>
               ) : (
@@ -136,8 +136,15 @@ export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
   const openPerson = usePersonSheet()
   const rule = useSheet('rankRule')
   const sentinel = useRef<HTMLDivElement>(null)
-  const [role, setRole] = useState(data.role as Me['role'])
+  const [role, setRole] = useState(data.role)
   const [shown, setShown] = useState(data)
+  // 다시 받기로 새 값이 오면 탭과 목록을 그 값으로 바꾼다(렌더 중에 맞추는 방식).
+  const [from, setFrom] = useState(data)
+  if (from !== data) {
+    setFrom(data)
+    setShown(data)
+    setRole(data.role)
+  }
 
   // 처음 받은 값은 내 신분이다. 다른 탭을 고르면 그 신분의 값을 받고, 받는 동안과 실패하면 앞의 값을 그대로 둔다.
   useEffect(() => {
@@ -147,7 +154,7 @@ export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
       (next) => !stale && setShown(next),
       (err) => {
         if (stale) return
-        setRole(shown.role as Me['role'])
+        setRole(shown.role)
         toastApiError(err)
       },
     )
@@ -203,9 +210,9 @@ export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
                 const t = personText(p.person, { grad: true })
                 return (
                   <button
-                    key={p.rank + p.person.id}
+                    key={p.person.id}
                     className={`rk-pd rk-pd${p.rank}`}
-                    aria-label={`${p.rank}등 ${t.name}${p.me ? '(나)' : ' 프로필 보기'}`}
+                    aria-label={`${p.rank}등 ${t.name}${p.me ? '(나)' : ' 프로필 보기'}, ${p.score}점, ${p.title}`}
                     onClick={() => go(p)}
                   >
                     {p.rank === 1 && CROWN}
@@ -236,7 +243,7 @@ export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
             {shown.list.map((p) => {
               const t = personText(p.person, { grad: true })
               return (
-                <button key={p.person.id} className={`rk-row${p.me ? ' me' : ''}`} aria-label={`${p.rank}등 ${t.name}`} onClick={() => go(p)}>
+                <button key={p.person.id} className={`rk-row${p.me ? ' me' : ''}`} aria-label={`${p.rank}등 ${t.name}${p.me ? '(나)' : ''}, ${p.score}점, ${p.title}`} onClick={() => go(p)}>
                   <span className="rk-no">{p.rank}</span>
                   <Avatar person={p.person} className="rk-av" />
                   <span className="rk-who">
