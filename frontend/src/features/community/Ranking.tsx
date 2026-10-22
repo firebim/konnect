@@ -83,9 +83,10 @@ function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel
     if (!el || !mark) return
     // 카드가 놓인 높이(탭바 위)까지 뺀 영역 안에 감지용 요소가 있으면 시상대가 카드 위에 있다.
     const lift = parseFloat(getComputedStyle(el).bottom) || 0
-    const io = new IntersectionObserver(([e]) => setHidden(!e.isIntersecting && e.rootBounds != null && e.boundingClientRect.top >= e.rootBounds.bottom - 1), {
-      rootMargin: `0px 0px -${el.offsetHeight + lift}px 0px`,
-    })
+    const io = new IntersectionObserver((entries) => {
+      const e = entries.at(-1)!
+      setHidden(!e.isIntersecting && e.rootBounds != null && e.boundingClientRect.top >= e.rootBounds.bottom - 1)
+    }, { rootMargin: `0px 0px -${el.offsetHeight + lift}px 0px` })
     io.observe(mark)
     return () => io.disconnect()
   }, [sentinel, mine])
@@ -243,7 +244,7 @@ export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
             {shown.list.map((p) => {
               const t = personText(p.person, { grad: true })
               return (
-                <button key={p.person.id} className={`rk-row${p.me ? ' me' : ''}`} aria-label={`${p.rank}등 ${t.name}${p.me ? '(나)' : ''}, ${p.score}점, ${p.title}`} onClick={() => go(p)}>
+                <button key={p.person.id} className={`rk-row${p.me ? ' me' : ''}`} onClick={() => go(p)}>
                   <span className="rk-no">{p.rank}</span>
                   <Avatar person={p.person} className="rk-av" />
                   <span className="rk-who">

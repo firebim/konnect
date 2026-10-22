@@ -84,18 +84,21 @@ test('시상대는 2등·1등·3등 순서이고 1등만 후배 수를 보인다
 test('4위부터 목록은 칭호와 등수 변화(▲ 오름, ▼ 내림)를 보인다', () => {
   open(DATA, alumni as Me)
   expect(screen.getByText('4위부터')).toBeTruthy()
-  const rows = screen.getAllByRole('button', { name: /^4등 / })
+  const rows = screen.getAllByRole('button', { name: /^4/ })
   expect(rows).toHaveLength(2)
   expect(within(rows[0]).getByText('첫 리뷰')).toBeTruthy()
   expect(within(rows[0]).getByText('▲ 1')).toBeTruthy()
   expect(within(rows[1]).getByText('▼ 1')).toBeTruthy()
+  // 줄 안의 글자(등수 변화 포함)를 그대로 읽는다
+  expect(rows[0].getAttribute('aria-label')).toBeNull()
+  expect(rows[0].textContent).toContain('▲ 1')
 })
 
 test('내 줄이 목록에 있으면 (나)를 붙이고 누르면 마이페이지로 간다', async () => {
   const mine = { ...DATA.list[0], me: true }
   open({ ...DATA, list: [mine] }, alumni as Me)
   expect(screen.getByText('정동문 (나)')).toBeTruthy()
-  await userEvent.click(screen.getByRole('button', { name: /^4등 / }))
+  await userEvent.click(screen.getByRole('button', { name: /^4/ }))
   expect(await screen.findByText('마이페이지')).toBeTruthy()
 })
 
