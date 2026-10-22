@@ -1,9 +1,10 @@
-import { useEffect, useEffectEvent, useId, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ReviewDetail, Reviews } from '../../api/types.ts'
 import { toast } from '../../components/Toast.tsx'
+import { canGoBack } from '../../lib/history.ts'
 import '../../styles/detail.css' // .detail·.foot
 import '../../styles/person.css' // .area
 import '../../styles/reviews.css'
@@ -52,16 +53,25 @@ export function ReviewEditScreen({ data, onCountsChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const id = useId()
 
-  // 그 리뷰의 수정(토스트와 함께) 또는 리뷰 화면으로 지금 기록을 바꿔 쓴다(3-5절).
+  // 리뷰 화면으로 지금 기록을 바꿔 쓴다(3-5절). 그 리뷰 화면의 '수정'으로 왔고 그 기록이 이 문서의 것이면 그 기록으로
+  // 돌아간다. 바꿔 쓰면 기록에 같은 리뷰가 둘이 되어, 지운 뒤 지운 리뷰로 돌아간다(F49).
+  const toReview = (to: number) =>
+    void (fromReview && to === r?.id && canGoBack() ? navigate(-1) : navigate(`/reviews/${to}`, { replace: true }))
+  // 그 묶음의 내 리뷰로 바꿔 연다. 숨기지 않았으면 그 수정(토스트와 함께), 숨긴 리뷰뿐이면 리뷰 화면이다(3-5절).
   const moveTo = (to: number, edit: boolean) => {
-    if (edit) toast('이 활동에는 이미 리뷰를 썼어요. 쓴 리뷰를 고칠 수 있어요')
-    void navigate(edit ? `/reviews/${to}/edit` : `/reviews/${to}`, { replace: true })
+    if (!edit) return toReview(to)
+    toast('이 활동에는 이미 리뷰를 썼어요. 쓴 리뷰를 고칠 수 있어요')
+    void navigate(`/reviews/${to}/edit`, { replace: true })
   }
-  // 쓰기인데 그 묶음에 내 리뷰가 있거나(숨긴 리뷰뿐이면 리뷰 화면), 고칠 수 없는 리뷰(숨긴 리뷰, 남의 리뷰)의 수정 주소면
-  // 바꿔 연다. loader의 replace는 앞 화면의 기록을 바꿔 쓰므로, 화면에 들어온 뒤 이 기록을 바꿔 쓴다.
+  // 쓰기인데 그 묶음에 내 리뷰가 있거나, 고칠 수 없는 리뷰(숨긴 리뷰, 남의 리뷰)의 수정 주소면 바꿔 연다.
+  // loader의 replace는 앞 화면의 기록을 바꿔 쓰므로, 화면에 들어온 뒤 옮긴다.
   const away = data.mine ? { to: data.mine.id, edit: !data.mine.hidden } : r && (r.hidden || !r.mine) ? { to: r.id, edit: false } : null
   const leave = useEffectEvent(() => away && moveTo(away.to, away.edit))
+  // 개발 모드(StrictMode)는 이 효과를 두 번 돌린다. 두 번 돌아가거나 토스트가 두 번 뜨지 않게 한 번만 옮긴다.
+  const moved = useRef(false)
   useEffect(() => {
+    if (moved.current) return
+    moved.current = true
     leave()
   }, [])
 
@@ -85,9 +95,7 @@ export function ReviewEditScreen({ data, onCountsChanged }: Props) {
     }
     toast(r ? '리뷰를 수정했어요' : '리뷰를 등록했어요')
     onCountsChanged()
-    // 리뷰 화면에서 연 수정이면 그 기록으로 돌아간다. 바꿔 쓰면 기록에 같은 리뷰가 둘이 되어, 지운 뒤 지운 리뷰로 돌아간다.
-    if (fromReview) void navigate(-1)
-    else void navigate(`/reviews/${saved.id}`, { replace: true })
+    toReview(saved.id)
   }
 
   if (away) return null

@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
@@ -15,7 +16,11 @@ import { ReviewEditScreen, type ReviewEditData } from './ReviewEdit.tsx'
 // 가짜 응답: 502는 내 리뷰(review-mine-hidden.json의 숨김을 푼 것), 501은 김선배의 남의 리뷰다.
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.history.replaceState(null, '')
 })
+
+// 메모리 라우터는 브라우저 기록에 자리(idx)를 두지 않아 늘 첫 기록으로 보인다(lib/history.ts). 앞 기록이 이 문서의 것인 척한다.
+const inDocument = () => window.history.replaceState({ idx: 1 }, '')
 
 const MINE: ReviewDetail = { ...(mineHidden as ReviewDetail), hidden: false }
 const PROGRAM = reviewsEmpty.program
@@ -37,11 +42,12 @@ function open(data: ReviewEditData, entries: InitialEntry[] = ['/programs/41533/
     ],
     { initialEntries: entries, initialIndex: entries.length - 1 },
   )
+  // 개발 모드(main.tsx)처럼 화면에 들어온 뒤의 효과를 두 번 돌린다.
   render(
-    <>
+    <StrictMode>
       <RouterProvider router={router} />
       <Toaster />
-    </>,
+    </StrictMode>,
   )
   return { router, onCountsChanged }
 }
@@ -248,6 +254,7 @@ test.each(['/reviews/new?program=abc', '/reviews/new', '/reviews/abc/edit'])('%s
 })
 
 test('리뷰 화면에서 연 수정은 저장 뒤 그 리뷰 기록으로 돌아가 다시 받는다(기록에 리뷰가 두 번 쌓이지 않는다)', async () => {
+  inDocument()
   const { calls, router } = openApp('/reviews/502', (_, p) => (p === '/reviews/502' ? json(MINE) : undefined))
   await userEvent.click(await screen.findByRole('link', { name: '수정' }))
   await userEvent.click(await screen.findByRole('button', { name: '수정 완료' }))
@@ -266,4 +273,24 @@ test('수정이 404 review_not_found면(다른 곳에서 지움) 화면을 다�
   })
   await userEvent.click(await screen.findByRole('button', { name: '수정 완료' }))
   expect(await screen.findByText('찾을 수 없는 화면이에요')).toBeTruthy()
+})
+
+test('리뷰 화면에서 연 수정이라도 새로고침해 앞 기록이 이 문서의 것이 아니면 돌아가지 않고 리뷰로 바꿔 쓴다', async () => {
+  serve(() => json(MINE))
+  const { router } = open(EDIT, ['/reviews/502', { pathname: '/reviews/502/edit', state: { fromReview: true } }])
+  await userEvent.click(submit('수정 완료'))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/502'))
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(status()).toBe('리뷰를 수정했어요')
+})
+
+test('리뷰 화면에서 연 수정인데 그사이 숨긴 리뷰가 됐으면 그 리뷰 기록으로 한 번만 돌아간다(개발 모드에서 두 번 돌아도)', async () => {
+  inDocument()
+  const { router } = open({ ...EDIT, review: { ...MINE, hidden: true } }, [
+    '/me/reviews',
+    '/reviews/502',
+    { pathname: '/reviews/502/edit', state: { fromReview: true } },
+  ])
+  await vi.waitFor(() => expect(router.state.historyAction).toBe('POP'))
+  expect(router.state.location.pathname).toBe('/reviews/502')
 })
