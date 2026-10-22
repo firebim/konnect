@@ -161,7 +161,28 @@ def ranking(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -
     mine = conn.scalar(select(users.c.role).where(users.c.id == user_id))
     if mine is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return rank.ranking(conn, role, user_id, mine, clock.now())
+    now = clock.now()
+    rank.close_last(conn, now)
+    return rank.ranking(conn, role, user_id, mine, now)
+
+
+class RankRecord(BaseModel):
+    season: str
+    role: str
+    rank: int
+    total: int
+    score: int
+
+
+class RankHistory(BaseModel):
+    items: list[RankRecord]
+
+
+@router.get("/me/rank-history")
+def rank_history(user_id: LoggedIn, conn: Conn) -> RankHistory:
+    """지난 학기 기록(6-20절). 새 시즌 첫 요청이면 지난 시즌을 먼저 닫는다(4-7절)."""
+    rank.close_last(conn, clock.now())
+    return RankHistory(items=rank.history(conn, user_id))
 
 
 class Resp(BaseModel):

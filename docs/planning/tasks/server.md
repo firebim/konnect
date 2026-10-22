@@ -1007,6 +1007,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - S49에서 넘김: 랭킹 `me.waiting`은 `community/share.py`의 `waiting(conn, user_id)`(4-6절 조건의 수)다. 답을 기다리는 후배 목록은 같은 조건으로 만들어 두 수가 같게 한다(10/21 사용자 결정). 지금은 숨긴 글도 마지막 글로 본다. 4-6절이 정하지 않았으니 목록을 만들 때 정하고 `waiting`도 같이 고친다(S49 리뷰).
 
 - S48에서 넘김: 차단으로 지운 거절된 요청(내가 보낸 미수락)은 받은 쪽 '받은 질문' 수에서 빠진다(community 11절 한계). 같은 수를 세는 경험 나누기도 그대로 둔다.
+- 10/22 ②에서 한 것: `rank.close_last(conn, now)`가 바로 앞 시즌을 닫고 `GET /api/rank`·`GET /api/me/rank-history`가 부른다. ①의 `GET /api/share`·`GET /api/community/summary`도 앞에서 `rank.close_last(conn, clock.now())`를 불러야 한다(4-7절 '랭킹·경험 나누기·기록·summary 요청'). ①·② 가운데 나중에 머지하는 쪽이 잇는다. 문서에 없어 AI가 정함: 바로 앞 시즌만 닫아서 한 시즌 내내 요청이 없으면 그 앞 시즌 기록은 빠진다(코드 주석). 신분은 기록할 때의 `users.role`이다. community 자료형(`schema.ts`)은 F42 ③에서 다시 만든다.
 ### [x] S52. 추천인 찾기와 저장 (4-8, 6-22, 3-19, account 6-6)
 
 - 완료 기준(시험):
