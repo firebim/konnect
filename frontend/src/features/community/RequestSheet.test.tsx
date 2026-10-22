@@ -11,7 +11,7 @@ import { useRequestSheet } from './RequestSheet.tsx'
 // 대화 요청 창(front.md F53, community 3-9절, 6-12절, 6-13절).
 afterEach(() => vi.unstubAllGlobals())
 
-type Answer = { status?: number; body?: unknown }
+type Answer = { status?: number; body?: unknown; hold?: Promise<void> }
 type Call = { method: string; url: string; body?: unknown }
 
 const topics = {
@@ -25,15 +25,20 @@ const topics = {
 }
 const profile = { ...person, connected: false, button: { kind: 'request' } }
 
-// 가짜 서버: 프로필은 profiles를 차례로(마지막 것은 계속), 칩은 topics, 보내기는 post를 준다. 부른 것은 calls에 남는다.
-function setup({ post = { status: 201, body: { id: 9010, status: 'pending' } }, profiles = [profile] }: { post?: Answer; profiles?: unknown[] } = {}) {
+// 가짜 서버: 프로필은 profiles, 칩은 chips를 차례로(마지막 것은 계속), 보내기는 post를 준다. 부른 것은 calls에 남는다.
+function setup({
+  post = { status: 201, body: { id: 9010, status: 'pending' } },
+  profiles = [{ body: profile }],
+  chips = [{ body: topics }],
+}: { post?: Answer; profiles?: Answer[]; chips?: Answer[] } = {}) {
   const calls: Call[] = []
+  const next = (list: Answer[]) => (list.length > 1 ? list.shift()! : list[0])
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ method: init.method!, url, body: init.body && JSON.parse(init.body as string) })
-      const a: Answer =
-        init.method === 'POST' ? post : url.includes('/topics') ? { body: topics } : { body: profiles.length > 1 ? profiles.shift() : profiles[0] }
+      const a = init.method === 'POST' ? post : url.includes('/topics') ? next(chips) : next(profiles)
+      await a.hold
       return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -65,12 +70,19 @@ function setup({ post = { status: 201, body: { id: 9010, status: 'pending' } }, 
     fromList: () => user.click(screen.getByRole('button', { name: '목록에서 요청' })),
     // 사람 프로필 창을 열고 '대화 요청'을 누른다.
     fromProfile: async () => {
-      await user.click(screen.getByRole('button', { name: '프로필 열기' }))
-      await user.click(await within(await screen.findByRole('dialog', { name: '김선배 프로필' })).findByRole('button', { name: '대화 요청' }))
+      await clickRequest()
       return within(await dialog())
     },
+    clickRequest,
+  }
+  async function clickRequest() {
+    await user.click(screen.getByRole('button', { name: '프로필 열기' }))
+    await user.click(await within(await screen.findByRole('dialog', { name: '김선배 프로필' })).findByRole('button', { name: '대화 요청' }))
   }
 }
+
+const NOT_FOUND = { status: 404, body: { detail: { code: 'person_not_found' } } }
+const sendButton = (sheet: ReturnType<typeof within>) => sheet.getByRole('button', { name: '대화 요청 보내기' })
 
 const chips = (sheet: ReturnType<typeof within>) =>
   within(sheet.getByRole('group', { name: '어떤 활동에 대한 질문인가요' }))
@@ -80,8 +92,10 @@ const chips = (sheet: ReturnType<typeof within>) =>
 test('선배 목록에서 열면 그 프로그램이 골라져 있고, 이미 요청한 칩은 상태를 붙여 누를 수 없다', async () => {
   const s = setup()
   await s.fromList()
-  const sheet = within(await s.dialog())
-  sheet.getByText('선배가 질문을 보고 수락하면 대화가 시작돼요')
+  const dialog = await s.dialog()
+  const sheet = within(dialog)
+  // 안내는 창을 열 때 제목 다음에 읽힌다.
+  expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toBe('선배가 질문을 보고 수락하면 대화가 시작돼요')
   await waitFor(() => expect(s.calls.map((c) => c.url)).toEqual(['/api/people/2048/topics']))
   expect(chips(sheet)).toEqual([
     ['겨울방학 IT 기업 현장실습생 모집', 'true', false],
@@ -133,7 +147,7 @@ test("활동을 고르지 않았으면 토스트, 질문이 비었으면 그 칸
 })
 
 test("보내면 창을 닫고 '질문을 보냈어요', 프로필을 다시 받아 그 자리가 '수락 대기 중'이다", async () => {
-  const s = setup({ profiles: [profile, { ...profile, button: { kind: 'pending' } }] })
+  const s = setup({ profiles: [{ body: profile }, { body: { ...profile, button: { kind: 'pending' } } }] })
   const sheet = await s.fromProfile()
   await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '준비는 언제 시작하셨나요?')
   await s.user.click(await sheet.findByRole('button', { name: '겨울방학 IT 기업 현장실습생 모집' }))
@@ -177,16 +191,67 @@ test("409 already_requested면 '이미 이 활동으로 요청했어요', 창을
   await waitFor(() => expect(s.calls.filter((c) => c.url === '/api/people/2048')).toHaveLength(2))
 })
 
-test('그 밖의 실패는 창을 그대로 두고 공통 토스트다', async () => {
-  const s = setup({ post: { status: 500 } })
+test.each([
+  [500, '저장하지 못했어요. 다시 시도해 주세요'],
+  [400, '입력한 값을 확인해 주세요'],
+])('보내기가 %s이면 창을 그대로 두고 토스트 %s. 보내는 동안은 버튼을 흐리되 초점은 그대로다', async (status, text) => {
+  let done!: () => void
+  const s = setup({ post: { status, body: { detail: { code: 'bad_topic' } }, hold: new Promise((r) => (done = r)) } })
   await s.fromList()
   const sheet = within(await s.dialog())
   await sheet.findByRole('button', { name: '기타 질문' })
   await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
-  await s.user.click(sheet.getByRole('button', { name: '대화 요청 보내기' }))
-  await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')
+  await s.user.click(sendButton(sheet))
+  expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('true')
+  // 흐린 동안 다시 눌러도 두 번 보내지 않는다.
+  await s.user.click(sendButton(sheet))
+  done()
+  await screen.findByText(text)
+  expect(s.calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   expect(sheet.getByRole('textbox', { name: '첫 질문' })).toHaveProperty('value', '질문')
-  expect(sheet.getByRole<HTMLButtonElement>('button', { name: '대화 요청 보내기' }).disabled).toBe(false)
+  expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(sendButton(sheet))
+})
+
+test('칩을 받기 전에는 보내기를 흐리고, 눌러도 고르라는 토스트를 띄우지 않는다', async () => {
+  let done!: () => void
+  const s = setup({ chips: [{ body: topics, hold: new Promise((r) => (done = r)) }] })
+  await s.fromList()
+  const sheet = within(await s.dialog())
+  sheet.getByText('불러오는 중이에요')
+  await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
+  expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('true')
+  await s.user.click(sendButton(sheet))
+  expect(screen.queryByText('어떤 활동에 대한 질문인지 골라 주세요')).toBeNull()
+  done()
+  await waitFor(() => expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('false'))
+})
+
+test("칩을 받지 못하면 그 자리에 '다시 시도'를 두고, 누르면 다시 받는다", async () => {
+  const s = setup({ chips: [{ status: 500 }, { body: topics }] })
+  await s.fromList()
+  const sheet = within(await s.dialog())
+  await s.user.click(await sheet.findByRole('button', { name: '다시 시도' }))
+  await sheet.findByRole('button', { name: '기타 질문' })
+  expect(s.calls.filter((c) => c.url === '/api/people/2048/topics')).toHaveLength(2)
+})
+
+test.each([
+  ['칩', { chips: [NOT_FOUND] }],
+  ['보내기', { post: NOT_FOUND }],
+])("%s에서 404면 토스트 '찾을 수 없는 사람이에요', 창을 닫고 프로필을 다시 받아 프로필 창도 닫는다", async (_, opts) => {
+  const s = setup({ ...opts, profiles: [{ body: profile }, NOT_FOUND] })
+  // 칩이 404면 창이 바로 닫혀 찾을 틈이 없다.
+  if (!('post' in opts)) await s.clickRequest()
+  else {
+    const sheet = await s.fromProfile()
+    await s.user.click(await sheet.findByRole('button', { name: '기타 질문' }))
+    await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
+    await s.user.click(sendButton(sheet))
+  }
+  await screen.findByText('찾을 수 없는 사람이에요')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(s.calls.filter((c) => c.url === '/api/people/2048')).toHaveLength(2)
 })
 
 test("'취소'는 창만 닫는다", async () => {

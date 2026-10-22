@@ -6,6 +6,8 @@
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:10px 16px;border-radius:12px;background:var(--fill);font-size:15px;font-weight:500;color:var(--sub)}
 .chip[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent);font-weight:700}
+/* 고를 수 없는 칩(대화 요청 창의 이미 요청한 활동, community 3-9절) */
+.chip:disabled{opacity:.5;cursor:default}
 .input{border:0;border-bottom:2px solid var(--line);padding:8px 0;font-size:22px;font-weight:700;background:transparent;width:100%;border-radius:0}
 .input:focus{outline:none;border-color:var(--accent)}
 .input::placeholder{color:var(--faint);font-weight:400}

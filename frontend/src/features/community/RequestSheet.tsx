@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client.ts'
-import { toastApiError } from '../../api/errors.ts'
+import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ChatTopics } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
@@ -24,18 +24,33 @@ export function useRequestSheet() {
 }
 
 // 대화 요청 창(community 3-9절, 시안 konnect_ui.html:3028-3036). 사람 프로필 창(PersonSheet)이 그려 두고, 선배 목록도 useRequestSheet()로 같은 창을 연다.
-// 보냈거나 이미 요청한 건(409)이면 창을 닫고 onSent로 연 곳의 상태를 다시 받게 한다. 칸은 창 안에만 있어 열 때마다 비어 있다(익명도 꺼짐).
+// 보냈거나 이미 요청한 건(409)·없는 사람(404)이면 창을 닫고 onSent로 연 곳의 상태를 다시 받게 한다. 칸은 창 안에만 있어 열 때마다 비어 있다(익명도 꺼짐).
 export function RequestSheet({ onSent }: { onSent: () => void }) {
   const { args, close } = useSheet<Args>('chat-request')
+  const noteId = useId()
+  // 연 곳은 이 창이 닫힌 뒤에 다시 받는다. 이 창이 위에 있는 동안 받은 404로는 아래 프로필 창이 닫히지 못한다(맨 위 창만 닫힌다).
+  // 보내는 동안 뒤로 닫았으면 그때는 다시 받지 않고, 다음에 이 창이 닫힐 때 받는다.
+  const sent = useRef(false)
   return (
-    <Sheet name="chat-request" title={`${args?.name} 선배에게 무엇을 물어볼까요?`}>
+    <Sheet
+      name="chat-request"
+      title={`${args?.name} 선배에게 무엇을 물어볼까요?`}
+      describedBy={noteId}
+      onClose={() => {
+        if (sent.current) onSent()
+        sent.current = false
+      }}
+    >
+      <p className="label" id={noteId}>
+        선배가 질문을 보고 수락하면 대화가 시작돼요
+      </p>
       {args && (
         <Form
           args={args}
           close={close}
           onDone={() => {
+            sent.current = true
             close()
-            onSent()
           }}
         />
       )}
@@ -55,9 +70,12 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
   const area = useRef<HTMLTextAreaElement>(null)
   const chipsId = useId()
   const anonId = useId()
+  // 칩을 받기 전과 보내는 동안은 보내기를 흐린다. 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled다.
+  const locked = busy || topics === undefined
+  // 아래 프로필도 다시 받아 404면 닫히게 한다(DIFF-309). 토스트는 하나씩이라 같은 글이 겹쳐 보이지 않는다.
   const gone = useEffectEvent(() => {
     toast('찾을 수 없는 사람이에요')
-    close()
+    onDone()
   })
   // 받는 법은 사람 프로필 창과 같다(6-12절 '/topics도 같다').
   useEffect(() => {
@@ -79,6 +97,7 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
   }, [id, tries])
 
   async function send() {
+    if (locked) return
     const picked = topics?.find((t) => t.status === 'none' && t.program_id === topic)
     if (!picked) return toast('어떤 활동에 대한 질문인지 골라 주세요')
     if (!text.trim()) {
@@ -92,15 +111,17 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
       toast(anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요')
     } catch (e) {
       setBusy(false)
-      if (!(e instanceof ApiError && e.status === 409 && e.code === 'already_requested')) return toastApiError(e)
-      toast('이미 이 활동으로 요청했어요')
+      if (!(e instanceof ApiError)) throw e
+      if (e.status === 404) toast('찾을 수 없는 사람이에요')
+      else if (e.status === 409 && e.code === 'already_requested') toast('이미 이 활동으로 요청했어요')
+      // 400 bad_topic·self(6-13절). 그 밖은 저장 실패 공통 문구다(3절).
+      else return toastApiError(e, e.status === 400 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
     }
     onDone()
   }
 
   return (
     <>
-      <p className="label">선배가 질문을 보고 수락하면 대화가 시작돼요</p>
       <div className="field">
         <span className="label" id={chipsId}>
           어떤 활동에 대한 질문인가요
@@ -173,7 +194,7 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
         <button type="button" className="cta weak" onClick={close}>
           취소
         </button>
-        <button type="button" className="cta" disabled={busy} onClick={send}>
+        <button type="button" className="cta" aria-disabled={locked} onClick={send}>
           대화 요청 보내기
         </button>
       </div>
