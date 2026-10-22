@@ -34,6 +34,7 @@ import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
+import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
 import { loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
@@ -419,9 +420,15 @@ export const routes: RouteObject[] = [
         Component: ReviewsScreen,
         ErrorBoundary: ScreenError,
       },
-      // 상세의 참여 경험이 가는 곳. 화면을 만드는 작업(F51)이 바꾼다.
-      { path: 'programs/:id/seniors', element: blank('선배에게 질문하기') },
-      // 참여 리뷰의 카드와 아래 버튼이 가는 곳(/reviews/new도 첫 줄에 든다). 화면을 만드는 작업(F49, F50)이 바꾼다.
+      {
+        path: 'programs/:id/seniors',
+        handle: { title: { student: '선배에게 질문하기', alumni: '함께 경험한 사람' } },
+        loader: guard(seniorsLoader),
+        shouldRevalidate: shouldReload,
+        Component: SeniorsScreen,
+        ErrorBoundary: ScreenError,
+      },
+      // 참여 리뷰의 카드와 아래 버튼, 선배 목록의 '리뷰 보기'가 가는 곳(/reviews/new도 첫 줄에 든다). 화면을 만드는 작업(F49, F50)이 바꾼다.
       { path: 'reviews/:id', element: blank('리뷰') },
       { path: 'reviews/:id/edit', element: blank('리뷰 수정') },
       {
