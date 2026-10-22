@@ -967,6 +967,17 @@ test('폭 1024px 이상의 대화방에서 다른 줄을 누르면 지금 기록
   expect(row(/^이선배/).getAttribute('aria-current')).toBe('true')
 })
 
+test('폭 1024px 이상의 안읽음 탭에서 연 방은 안 읽은 수만 빼고 목록에 남는다', async () => {
+  wide()
+  serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })
+  open('/chat?tab=unread')
+  await userEvent.click(await screen.findByRole('button', { name: /^김선배/ }))
+  expect(await heading('김선배')).toBeTruthy()
+  expect(row(/^김선배/).getAttribute('aria-current')).toBe('true')
+  expect(within(row(/^김선배/)).queryByRole('img')).toBeNull()
+  expect(screen.queryByText('안 읽은 글이 없어요')).toBeNull()
+})
+
 test('좁게 연 대화방을 넓히면 다시 받지 않고 목록 옆에 놓는다', async () => {
   const resize = wide(false)
   const calls = serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })

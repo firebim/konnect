@@ -61,7 +61,9 @@ body:has(.side){padding-left:240px}
 /* 폭 1024px 이상의 채팅(shell 3-6절, 시안 konnect_ui.html:699, 717-719, 1235-1238). App.tsx의 ChatScreen이 그 폭에서만 그린다.
    왼쪽 목록(340px, 위에 'Chat' 줄)은 다른 화면처럼 창이 스크롤해 뒤로 오면 위치가 돌아온다(shell 4-3절·4-4절. 시안은 칸 안에서 스크롤).
    오른쪽 대화방은 창 높이로 붙어 있고 글 목록만 안에서 스크롤한다(DEC-570). 목록의 탭은 'Chat' 줄(72px) 아래에 붙이고,
-   줄처럼 좌우 여백까지 덮어 그 밑을 지나는 줄의 바탕이 비치지 않게 한다 */
+   줄처럼 좌우 여백까지 덮어 그 밑을 지나는 줄의 바탕이 비치지 않게 한다. Tab 키로 옮긴 초점이 두 줄에 가리지 않게
+   위쪽 스크롤 여백도 두 줄 높이(72px + 탭 줄 약 50px)로 늘린다 */
+html:has(.sp-list){scroll-padding-top:124px}
 .split{display:flex;align-items:flex-start}
 .sp-side{flex:none;width:340px;min-height:100dvh;border-right:1px solid var(--line)}
 .sp-list .ch-tabs{position:sticky;top:72px;z-index:4;margin-inline:-20px;padding-inline:20px;background:var(--surface)}

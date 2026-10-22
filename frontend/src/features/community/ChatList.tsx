@@ -161,7 +161,8 @@ export function ChatList({
       empty('기다리는 요청이 없어요')
     )
   else {
-    const list = tab === 'unread' ? rooms.filter((r) => r.unread > 0) : rooms
+    // 나란히 놓인 지금 방은 다 읽었어도 안읽음 탭에 남긴다. 누른 줄이 사라지면 초점과 자리를 잃는다.
+    const list = tab === 'unread' ? rooms.filter((r) => r.unread > 0 || r.id === roomId) : rooms
     body = list.length
       ? list.map(conv)
       : tab === 'unread'
