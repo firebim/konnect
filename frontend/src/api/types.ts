@@ -155,6 +155,11 @@ export type PersonProfile = {
   button: { kind: 'chat'; request_id: number } | { kind: 'request' | 'request_locked' | 'pending' | 'declined' | 'blocked' | 'none' }
 }
 
+// community 6-12절 GET /api/people/{user_id}/topics. 대화 요청 창의 칩이고 program_id null이 기타 질문이다. status가 none인 것만 고를 수 있다.
+export type ChatTopics = {
+  items: { program_id: number | null; title: string; status: 'none' | 'pending' | 'declined' | 'connected' }[]
+}
+
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent)에만 있다.
 export type ChatRow = {

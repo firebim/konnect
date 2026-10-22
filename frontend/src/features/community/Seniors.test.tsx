@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -69,6 +69,26 @@ test('이름을 누르면 그 프로그램과 함께 사람 프로필 창을 연
   await userEvent.click(await screen.findByRole('button', { name: '김선배' }))
   expect(await screen.findByRole('dialog', { name: '김선배 프로필' })).toBeTruthy()
   expect(calls).toContain('/people/2048?program_id=41533')
+})
+
+test("'대화 요청'을 누르면 그 프로그램을 골라 둔 대화 요청 창을 열고, 보내면 선배 목록을 다시 받는다(F53)", async () => {
+  const topics = { items: [{ program_id: 41533, title: seniors.program.title, status: 'none' }, { program_id: null, title: '기타 질문', status: 'none' }] }
+  const calls = serve({
+    '/me': { body: student },
+    [SENIORS]: { body: seniors },
+    '/people/1503/topics': { body: topics },
+    '/chat': { status: 201, body: { id: 9010, status: 'pending' } },
+  })
+  render(<App router={createMemoryRouter(routes, { initialEntries: [SENIORS] })} />)
+  const user = userEvent.setup()
+  await screen.findByRole('heading', { level: 1, name: '선배에게 질문하기' })
+  await user.click(within(row('이선배')).getByRole('button', { name: '대화 요청' }))
+  const sheet = within(await screen.findByRole('dialog', { name: '이선배 선배에게 무엇을 물어볼까요?' }))
+  expect((await sheet.findByRole('button', { name: seniors.program.title })).getAttribute('aria-pressed')).toBe('true')
+  await user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '준비 기간이 궁금해요')
+  await user.click(sheet.getByRole('button', { name: '대화 요청 보내기' }))
+  await screen.findByText('질문을 보냈어요')
+  await waitFor(() => expect(calls.filter((c) => c === SENIORS)).toHaveLength(2))
 })
 
 test('재학생에게만 오른쪽 다섯 상태와 목록 아래 안내가 있다', async () => {

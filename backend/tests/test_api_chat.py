@@ -1,4 +1,4 @@
-"""대화 요청 API(server.md S45, community 명세 6-13·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""대화 요청과 채팅 목록 API(server.md S45·S46, community 명세 6-13·6-14·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다. notify 호출은 가짜 함수로 센다(10절).
 """
 
@@ -7,13 +7,14 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 from test_api_programs import error, login  # noqa: F401  login은 시험 도구다
-from test_community_chat import ask, block, person
+from test_community_chat import ask, block, person, read_to, say
 from test_community_groups import pick
 from test_notify import FCM, KEYS, sent, sent_to  # noqa: F401  sent는 시험 도구다
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.community.chat import status
+from konnect.core import clock
 from konnect.core.tables.community import chat_messages, chat_requests
 from konnect.notify import alerts, push
 
@@ -188,3 +189,276 @@ def test_needs_onboarding(conn, client, login, senior, calls):
         error(send(client, senior, None, anon=anon), 403, "onboarding_required")
     assert conn.scalar(select(chat_requests.c.id).where(chat_requests.c.to_user == senior)) is None
     assert calls == []
+
+
+PERSON = {"id", "name", "role", "department", "adm_year", "photo_url"}  # 사람 칸(6-1절). 경력 한 줄은 없다
+
+
+def test_chat_list(conn, client, junior, senior, make, fake_clock):
+    pid = make(title="s46 현장실습")
+    other = person(conn, 3, name="이선배")
+    room = ask(conn, junior, senior, pid, status="accepted")
+    say(conn, room, "from", QUESTION)
+    first = say(conn, room, "to", "답 1", minutes=2)
+    say(conn, room, "to", "답 2", minutes=3)
+    read_to(conn, room, from_read_id=first)
+    left = ask(conn, junior, other, None, status="accepted", to_state="left")  # 상대가 나갔거나 나를 차단했다
+    say(conn, left, "to", "숨긴 글", minutes=1, hidden_at=clock.now())
+    gone = ask(conn, junior, None, None, status="accepted", to_state="withdrawn")  # 상대가 탈퇴했다
+    say(conn, gone, "from", "잘 지내세요", minutes=4)
+    say(conn, ask(conn, junior, senior, None, status="accepted", from_state="left"), "from", minutes=9)  # 내가 나간 방은 없다
+    pending = ask(conn, junior, other, pid)
+    say(conn, pending, "from", QUESTION, minutes=5)
+    declined = ask(conn, junior, other, None, status="declined")
+    say(conn, declined, "from", QUESTION, minutes=6)
+    silent = ask(conn, junior, senior, make(), status="declined", silent=True)  # 차단당해 숨긴 요청
+    say(conn, silent, "from", QUESTION, minutes=7)
+
+    got = client.get("/api/chat").json()
+    assert [r["id"] for r in got["rooms"]] == [gone, room, left]  # 마지막 글이 최근인 순
+    assert got["received"] == []
+    assert [(r["id"], r["status"]) for r in got["sent"]] == [(silent, "pending"), (declined, "declined"), (pending, "pending")]
+    r = got["rooms"][1]
+    assert (r["asker"], r["peer"]["id"], r["peer"]["name"], set(r["peer"])) == (True, senior, "박선배", PERSON)
+    assert (r["program"]["id"], r["program"]["title"], set(r["program"])) == (pid, "s46 현장실습", {"id", "title", "category", "dept"})
+    assert r["last"] == {"text": "답 2", "mine": False, "hidden": False, "at": "2026-10-26T09:03:00+09:00"}
+    assert (r["unread"], r["ended"]) == (1, None)  # 읽은 위치 뒤의 상대 글
+    r = got["rooms"][2]
+    assert (r["program"], r["last"]["text"], r["last"]["hidden"], r["unread"], r["ended"]) == (None, "", True, 1, "left")
+    r = got["rooms"][0]
+    assert (r["peer"], r["last"]["mine"], r["unread"], r["ended"]) == (None, True, 0, "withdrawn")
+    r = got["sent"][2]
+    assert (r["peer"]["id"], r["program"]["id"], r["unread"], r["ended"]) == (other, pid, 0, None)
+
+    fake_clock.now += timedelta(hours=24)
+    assert client.get("/api/chat").json()["sent"][0]["status"] == "declined"  # 숨긴 요청은 24시간 뒤 미수락(12절 질문 4)
+
+
+def test_chat_list_received(conn, client, login, junior, senior, make):
+    pid = make(title="s46 현장실습")
+    anon = ask(conn, junior, senior, None, anon=True)
+    say(conn, anon, "from", "익명 질문", minutes=2)
+    talk = ask(conn, junior, senior, pid, anon=True, status="accepted")
+    say(conn, talk, "from", "익명 대화", minutes=1)
+    named = ask(conn, person(conn, 3, name="이후배"), senior, pid)
+    say(conn, named, "from", QUESTION)
+    for values in ({"status": "declined"}, {"status": "declined", "silent": True}):  # 거절한 것과 차단당한 사람이 보낸 것은 없다
+        say(conn, ask(conn, junior, senior, pid, **values), "from", minutes=3)
+    login(senior)
+    got = client.get("/api/chat")
+    body = got.json()
+    assert ([r["id"] for r in body["rooms"]], [r["id"] for r in body["received"]], body["sent"]) == ([talk], [anon, named], [])
+    assert body["rooms"][0]["peer"] == body["received"][0]["peer"] == {"anon": True}
+    assert (body["received"][0]["asker"], body["received"][0]["unread"]) == (False, 1)
+    assert body["received"][1]["peer"]["name"] == "이후배"
+    assert "김후배" not in got.text  # 익명으로 보낸 사람이 드러나지 않는다(10절 '익명')
+
+
+def test_chat_list_topic(conn, client, login, senior, make):
+    login(senior)
+    assert client.get("/api/chat").json() == {"rooms": [], "received": [], "sent": []}
+    intl = person(conn, 3, is_intl=True)
+    old = make(series_key="s46-camp", title="2025 캠프", posted_at=date(2025, 7, 1))
+    make(series_key="s46-camp", title="2026 캠프", posted_at=date(2026, 7, 1))
+    kor = make(title="s46 한국어 캠프", category="한국어·문화")
+    say(conn, ask(conn, intl, senior, old), "from")
+    say(conn, ask(conn, intl, senior, kor), "from", minutes=1)
+    got = client.get("/api/chat").json()["received"]
+    assert [r["program"]["title"] for r in got] == ["s46 한국어 캠프", "2026 캠프"]  # 보이는 대표가 없으면 적힌 공지, 있으면 묶음의 이름
+
+
+@pytest.fixture
+def viewed(monkeypatch):
+    """notify `chat_viewing`에 넘긴 (사람, 대화) 번호(4-11절)."""
+    got = []
+    monkeypatch.setattr(alerts, "chat_viewing", lambda conn, *args: got.append(args))
+    return got
+
+
+def read_ids(conn, rid):
+    c = chat_requests.c
+    return tuple(conn.execute(select(c.from_read_id, c.to_read_id).where(c.id == rid)).one())
+
+
+def test_room(conn, client, junior, senior, make, fake_clock, viewed):
+    pid = make(title="s46 현장실습")
+    room = ask(conn, junior, senior, pid, status="accepted")
+    q = say(conn, room, "from", QUESTION)
+    a = say(conn, room, "to", "답 1", minutes=2)
+    h = say(conn, room, "to", "숨긴 답", minutes=3, hidden_at=clock.now())
+
+    body = client.get(f"/api/chat/{room}").json()
+    assert {k: body[k] for k in ("id", "asker", "status", "anon", "ended", "thanked", "can_thank")} == {
+        "id": room, "asker": True, "status": "accepted", "anon": False, "ended": None, "thanked": False, "can_thank": True,
+    }
+    assert (body["peer"]["id"], body["peer"]["name"], set(body["peer"])) == (senior, "박선배", PERSON)
+    assert (body["program"]["id"], body["program"]["title"]) == (pid, "s46 현장실습")
+    assert body["messages"] == [
+        {"id": q, "mine": True, "text": QUESTION, "at": "2026-10-26T09:00:00+09:00", "hidden": False},
+        {"id": a, "mine": False, "text": "답 1", "at": "2026-10-26T09:02:00+09:00", "hidden": False},
+        {"id": h, "mine": False, "text": "", "at": "2026-10-26T09:03:00+09:00", "hidden": True},  # 숨긴 글은 빈 값
+    ]
+    assert read_ids(conn, room) == (h, None)  # 받을 때마다 내 읽은 위치를 마지막 글로 옮긴다
+
+    n = say(conn, room, "to", "답 2", minutes=4)
+    body = client.get(f"/api/chat/{room}", params={"after": a}).json()
+    assert [m["id"] for m in body["messages"]] == [h, n]  # after 뒤 글만, 나머지 칸은 늘 준다
+    assert (body["status"], body["peer"]["id"], body["can_thank"]) == ("accepted", senior, True)
+    assert read_ids(conn, room) == (n, None)
+    assert client.get(f"/api/chat/{room}", params={"after": n}).json()["messages"] == []
+    assert read_ids(conn, room) == (n, None)
+    assert viewed == [(junior, room)] * 3  # 열 때와 after로 물을 때마다
+
+
+def test_room_received_anon(conn, client, login, junior, senior, viewed):
+    rid = ask(conn, junior, senior, None, anon=True)
+    q = say(conn, rid, "from", "익명 질문")
+    login(senior)
+    got = client.get(f"/api/chat/{rid}")
+    body = got.json()
+    # 받은 요청의 첫 질문은 수락 전에도 보인다(3-11절)
+    assert {k: body[k] for k in ("asker", "status", "anon", "peer", "program", "ended", "can_thank")} == {
+        "asker": False, "status": "pending", "anon": True, "peer": {"anon": True}, "program": None, "ended": None, "can_thank": False,
+    }
+    assert body["messages"][0]["mine"] is False
+    assert "김후배" not in got.text  # 익명으로 보낸 사람이 드러나지 않는다(10절 '익명')
+    assert read_ids(conn, rid) == (None, q)
+    assert viewed == [(senior, rid)]
+
+
+@pytest.mark.parametrize(
+    ("values", "ended", "thanked", "can_thank"),
+    [
+        ({"to_state": "left"}, "left", False, False),  # 상대가 나갔다
+        ({"to_state": "blocked"}, "left", False, False),  # 상대가 나를 차단했다. 차단을 드러내지 않는다(3-11절)
+        ({"to_state": "withdrawn"}, "withdrawn", False, False),  # 상대가 탈퇴했다
+        ({"thanked_at": clock.now()}, None, True, False),  # 한 번만
+    ],
+)
+def test_room_ended_and_thanks(conn, client, junior, senior, viewed, values, ended, thanked, can_thank):
+    rid = ask(conn, junior, None if ended == "withdrawn" else senior, None, status="accepted", **values)
+    say(conn, rid, "from", QUESTION)
+    say(conn, rid, "to", "답", minutes=1)
+    body = client.get(f"/api/chat/{rid}").json()
+    assert (body["ended"], body["thanked"], body["can_thank"]) == (ended, thanked, can_thank)
+    if ended == "withdrawn":
+        assert body["peer"] is None
+
+
+def test_room_silent_is_pending_for_a_day(conn, client, junior, senior, fake_clock, viewed):
+    # 차단당해 숨긴 요청은 보낸 쪽 어디에서나 처음 24시간 대기 중, 그 뒤 미수락이다(10절 '대화 요청', 12절 질문 4)
+    rid = ask(conn, junior, senior, None, status="declined", silent=True)
+    say(conn, rid, "from", QUESTION)
+    assert client.get(f"/api/chat/{rid}").json()["status"] == "pending"
+    fake_clock.now += timedelta(hours=24)
+    assert client.get(f"/api/chat/{rid}").json()["status"] == "declined"
+
+
+def test_can_thank_only_after_peer(conn, client, login, junior, senior, viewed):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    say(conn, rid, "to", "답")
+    say(conn, rid, "from", "고마워요", minutes=1)
+    assert client.get(f"/api/chat/{rid}").json()["can_thank"] is False  # 마지막 글이 내 글
+    pending = ask(conn, junior, senior, None)
+    say(conn, pending, "to", "답")
+    assert client.get(f"/api/chat/{pending}").json()["can_thank"] is False  # 수락 전
+    login(senior)
+    assert client.get(f"/api/chat/{rid}").json()["can_thank"] is False  # 받은 쪽은 누르지 않는다
+
+
+def test_room_not_found(conn, client, junior, senior, viewed, calls):
+    other = person(conn, 3, name="이후배")
+    rooms = [
+        ask(conn, other, senior, None, status="accepted"),  # 남의 방
+        ask(conn, junior, senior, None, status="accepted", from_state="left"),  # 내가 나간 방
+        ask(conn, junior, senior, None, status="accepted", from_state="blocked"),  # 내가 차단한 방
+        ask(conn, senior, junior, None, status="declined"),  # 내가 거절한 받은 요청(3-10절 '어디에도 없다')
+        ask(conn, senior, junior, None, status="declined", silent=True),  # 차단당한 사람이 보낸 요청
+    ]
+    for rid in rooms:
+        say(conn, rid, "from")
+    for rid in [*rooms, 2**62]:
+        error(client.get(f"/api/chat/{rid}"), 404, "room_not_found")
+        error(client.post(f"/api/chat/{rid}/messages", json={"text": "글"}), 404, "room_not_found")
+    assert (viewed, calls) == ([], [])
+    assert client.get(f"/api/chat/{2**63}").status_code == 422  # bigint 밖은 500이 아니라 422
+    assert client.get(f"/api/chat/{rooms[0]}", params={"after": 2**63}).status_code == 422
+
+
+def test_send_message(conn, client, login, junior, senior, fake_clock, calls):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    say(conn, rid, "from", QUESTION)
+    got = client.post(f"/api/chat/{rid}/messages", json={"text": "  서류는 언제 준비하셨어요?\n"})
+    assert got.status_code == 201
+    mid = got.json()["id"]
+    assert got.json() == {"id": mid, "mine": True, "text": "서류는 언제 준비하셨어요?", "at": "2026-10-26T09:00:00+09:00", "hidden": False}
+    m = chat_messages.c
+    assert tuple(conn.execute(select(m.side, m.text).where(m.id == mid)).one()) == ("from", "서류는 언제 준비하셨어요?")
+    login(senior)
+    sid = client.post(f"/api/chat/{rid}/messages", json={"text": "마감 일주일 전에요."}).json()["id"]
+    assert calls == [
+        ("message_sent", senior, rid, mid, "김후배", False, False, "서류는 언제 준비하셨어요?"),
+        ("message_sent", junior, rid, sid, "박선배", False, True, "마감 일주일 전에요."),  # from_senior는 글쓴이가 받은 쪽인지
+    ]
+
+
+def test_send_message_anon(conn, client, login, junior, senior, calls):
+    rid = ask(conn, junior, senior, None, anon=True, status="accepted")
+    client.post(f"/api/chat/{rid}/messages", json={"text": "글"})
+    login(senior)
+    client.post(f"/api/chat/{rid}/messages", json={"text": "답"})
+    # notify에 넘기는 이름에도 익명으로 보낸 사람이 없다(10절 '익명')
+    assert [c[4:6] for c in calls] == [("익명 후배", True), ("박선배", True)]
+
+
+@pytest.mark.parametrize("text", ["", "   ", pytest.param("가" * 1001, id="1001자"), pytest.param("글" + chr(0), id="NUL")])
+def test_send_message_bad_text(conn, client, junior, senior, calls, text):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    assert client.post(f"/api/chat/{rid}/messages", json={"text": text}).status_code == 422
+    assert client.post(f"/api/chat/{rid}/messages", json={"text": "가" * 1000}).status_code == 201
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {},  # 대기 중
+        {"status": "declined"},
+        {"status": "declined", "silent": True},
+        {"status": "accepted", "to_state": "left"},
+        {"status": "accepted", "to_state": "blocked"},
+        {"status": "accepted", "to_state": "withdrawn"},
+    ],
+)
+def test_send_message_room_closed(conn, client, junior, senior, calls, values):
+    rid = ask(conn, junior, None if values.get("to_state") == "withdrawn" else senior, None, **values)
+    say(conn, rid, "from", QUESTION)
+    error(client.post(f"/api/chat/{rid}/messages", json={"text": "글"}), 409, "room_closed")
+    assert conn.scalar(select(chat_messages.c.id).where(chat_messages.c.request_id == rid, chat_messages.c.text == "글")) is None
+    assert calls == []
+
+
+def test_pending_receiver_cannot_send(conn, client, login, junior, senior, calls):
+    rid = ask(conn, junior, senior, None)
+    login(senior)
+    error(client.post(f"/api/chat/{rid}/messages", json={"text": "글"}), 409, "room_closed")  # 대기 중에는 받은 쪽도 못 보낸다(4-4절)
+
+
+def test_send_message_pushes(conn, client, login, junior, senior, sent, fake_clock):
+    # 글 휴대폰 알림은 확정·응답 뒤 BackgroundTasks가 보낸다. 상대가 그 대화방을 보고 있으면 보내지 않는다(S46 'S56에서 넘김')
+    rid = ask(conn, junior, senior, None, status="accepted")
+    push.save(conn, senior, FCM, **KEYS)
+    client.post(f"/api/chat/{rid}/messages", json={"text": "첫 글"})
+    note = {"title": "김후배 님이 메시지를 보냈어요", "body": "첫 글", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
+    assert sent_to(sent) == [(FCM, note)]
+    login(senior)
+    client.get(f"/api/chat/{rid}")  # 선배가 대화방을 연다
+    login(junior)
+    client.post(f"/api/chat/{rid}/messages", json={"text": "둘째 글"})
+    assert len(sent.calls) == 1
+
+
+def test_chat_list_room_without_messages(conn, client, junior, senior, fake_clock):
+    # 운영팀이 글을 지웠거나(5절 3번) 탈퇴 때 숨긴 글을 옮겨(4-10절) 글이 없는 방이 있어도 목록이 열린다
+    ask(conn, junior, senior, None)
+    want = {"text": "", "mine": False, "hidden": True, "at": "2026-10-26T09:00:00+09:00"}
+    assert [r["last"] for r in client.get("/api/chat").json()["sent"]] == [want]
