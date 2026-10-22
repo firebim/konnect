@@ -1037,7 +1037,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 10/21 사용자 정함: ②를 ①보다 먼저 하므로 ②는 `alerts.py`의 함수만 만든다. `program_alerts(conn, user_id)`는 6-2절 줄에서 `read`만 뺀 목록이고(졸업생과 없는 사람은 빈 목록, 순서는 정하지 않음), 마감 표시는 `until_text(day, today)`다. S55도 `notify/` 새 파일들을 만들고 있어 겹치는 파일을 줄이려는 것이다.
 - 남은 것(①): `GET /api/alerts`는 `program_alerts`와 대화 셋을 합친 뒤 `alerts` 줄로 `read`를 달고, 30일·정렬을 한다. `routers/notify.py`·`main.py`·`test_api_notify.py`도 ①이다.
 
-### [ ] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
+### [x] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
 마감 휴대폰 알림은 2026-11-06부터 보낸다(2절 11/5). 반복 작업은 교수님 서버(10/28 이사 뒤)에서만 돈다.
 
@@ -1049,6 +1049,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/notify/push.py`, `konnect/api/main.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S57 ②
 - 교수님 서버 `.env`의 `NOTIFY_JOBS=true`·같은 VAPID 키와 이사 때 `push_subs` 비우기는 base 이사 작업이다(notify 5-4절, '이 목록에 넣지 않은 것').
+- 남은 것(S58): ① 마감 휴대폰 알림은 9시 뒤 프로세스마다 하루 한 번 훑는다(AI가 정함, 1분마다 재학생 모두의 `program_alerts`를 만들면 무겁다). 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없고, 서버를 다시 켜면 그때 받는다. ② S56에 넘김: S56이 `alerts.py`에 `BODY_MAX`(100자)를 둔다. 둘 중 나중에 머지하는 쪽이 `push.BODY_MAX` 하나로 합친다. S56의 `alerts.py`가 `push`를 불러오고 `push.py`도 `alerts`를 불러오므로 둘 다 `from konnect.notify import <모듈>` 모양을 지킨다(함수를 바로 불러오면 순환 import 오류).
 
 ## 이 목록에 넣지 않은 것
 
