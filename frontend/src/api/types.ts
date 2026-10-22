@@ -125,6 +125,12 @@ export type CommunitySummary = {
   activities: number // 참여한 활동 수(졸업생 칸)
 }
 
+// community 6-19절 GET /api/rank?role=
+export type Rank = Omit<Schemas['Rank'], 'podium' | 'list'> & {
+  podium: (Omit<Schemas['Podium'], 'person'> & { person: Person })[]
+  list: (Omit<Schemas['Listed'], 'person'> & { person: Person })[]
+}
+
 // community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다.
 export type RankHistoryList = {
   items: { season: string; role: 'student' | 'alumni'; rank: number; total: number; score: number }[]
