@@ -10,7 +10,7 @@ from test_api_programs import error, login, me  # noqa: F401  login·me는 시�
 from test_community_chat import ask as send
 from test_community_chat import block
 from test_community_groups import ask, pick
-from test_community_rank import done
+from test_community_rank import LAST, done, refer
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
@@ -20,6 +20,8 @@ from konnect.core.tables.community import activity_picks
 ACTIVITIES = "/api/me/activities"
 RANK = "/api/rank"
 SENIORS = "/api/programs/{}/seniors"
+PEOPLE = "/api/people/{}"
+TOPICS = "/api/people/{}/topics"
 
 
 def picks(conn, uid):
@@ -154,3 +156,137 @@ def test_seniors_not_found(conn, client, me, make):
     assert client.get(SENIORS.format(make())).json()["items"] == []
     error(client.get(SENIORS.format(make(category="화면에서 뺌"))), 404, "program_not_found")
     error(client.get(SENIORS.format(2**62)), 404, "program_not_found")
+
+
+def alumni(conn, n, **values):
+    return add_user(conn, email=f"s50people{n:02}@gmail.com", role="alumni", **values)
+
+
+def test_people_only_openable(conn, client, me, make, fake_clock):
+    # 열 수 있는 사람(6-12절): 보이는 프로그램의 선배 목록, 이번 시즌 랭킹 화면(두 신분, 자리 10번째까지, 10/22 사용자 결정),
+    # 내가 보낸 요청의 받는 사람(보이는 리뷰를 쓴 사람은 선배 목록에 든다)
+    pid, hidden = make(), make(category="화면에서 뺌")
+    picked, eleventh, asked, only_hidden, last_season, asker, stranger = (alumni(conn, n) for n in range(1, 8))
+    student, ranked_student = (add_user(conn, email=f"s50people{n:02}@gmail.com") for n in (8, 30))
+    pick(conn, picked, pid)
+    pick(conn, student, pid)
+    top = [alumni(conn, n) for n in range(20, 30)]
+    for uid in [*top, ranked_student]:
+        done(conn, uid, hidden)  # 이번 시즌 10점. 보이지 않는 프로그램이라 선배 목록에는 없다
+    refer(conn, alumni(conn, 9), eleventh)  # 이번 시즌 5점이지만 졸업생 랭킹 자리 11번째라 화면에 없다
+    send(conn, me, asked, None, anon=True)  # 내가 익명으로 보낸 기타 질문
+    pick(conn, only_hidden, hidden)
+    refer(conn, alumni(conn, 10), last_season, at=LAST)  # 지난 시즌 점수뿐
+    send(conn, asker, me, None)  # 나에게 보낸 요청의 보낸 사람은 들지 않는다
+    for uid in (picked, asked, student, ranked_student, *top):
+        assert client.get(PEOPLE.format(uid)).status_code == 200
+        assert client.get(TOPICS.format(uid)).status_code == 200
+    for uid in (eleventh, only_hidden, last_season, asker, stranger, me, 2**62):  # 가입만 한 사람과 나 자신
+        error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
+        error(client.get(TOPICS.format(uid)), 404, "person_not_found")
+    assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "helpful": 0, "satisfied": 0}  # 재학생은 세 칸
+
+
+def test_person(conn, client, me, make, fake_clock):
+    senior = alumni(conn, 11, name="김선배", department="경영정보학부", adm_year=2015)
+    a = make(title="s50 가", category="취업·인턴", dept="경영대학", posted_at=date(2026, 9, 1))
+    b, c, hid = (make(title=f"s50 {t}", posted_at=date(2026, m, 1)) for t, m in (("나", 8), ("다", 7), ("숨김", 6)))
+    gone = make(title="s50 뺀 것", category="화면에서 뺌", posted_at=date(2026, 10, 1))
+    pick(conn, senior, a)
+    rb = done(conn, senior, b, created_at=AT - timedelta(days=2))
+    rc = done(conn, senior, c, created_at=AT - timedelta(days=1), score=4, body="둘째")
+    done(conn, senior, gone, created_at=AT)  # 보이지 않는 프로그램은 활동·최근 리뷰에서 빠진다(점수에는 든다)
+    done(conn, senior, hid, created_at=AT, hidden_at=AT)  # 숨긴 리뷰는 최근 리뷰·점수에 없고 참여한 활동에는 있다(4-2절)
+    refer(conn, alumni(conn, 12), senior)
+    got = client.get(PEOPLE.format(senior)).json()
+    assert [(p["id"], p["title"]) for p in got.pop("activities")] == [(a, "s50 가"), (b, "s50 나"), (c, "s50 다"), (hid, "s50 숨김")]
+    assert got == {
+        "person": {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None},
+        "career_line": None,
+        "resp": None,
+        "stats": {"reviews": 3, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 1},
+        "score": 35,
+        "recent_reviews": [  # 처음 쓴 때가 늦은 2개
+            {"id": rc, "program_title": "s50 다", "score": 4, "body": "둘째"},
+            {"id": rb, "program_title": "s50 나", "score": 5, "body": "좋았어요"},
+        ],
+        "connected": False,
+        "button": {"kind": "request", "request_id": None},
+    }
+
+
+def test_person_button(conn, client, me, login, make, fake_clock):
+    senior = alumni(conn, 13)
+    pid, other, hidden = make(), make(), make(category="화면에서 뺌")
+    pick(conn, senior, pid)
+    pick(conn, senior, other)
+    room = send(conn, me, senior, pid, status="accepted")
+
+    def button(query=""):
+        got = client.get(PEOPLE.format(senior) + query).json()
+        return got["connected"], got["button"]
+
+    ranking = (False, {"kind": "request", "request_id": None})
+    assert button() == ranking  # 랭킹에서 열면 연결됐어도 '대화 요청'(3-8절)
+    assert button(f"?program_id={pid}") == button(f"?request_id={room}") == (True, {"kind": "chat", "request_id": room})
+    assert button(f"?program_id={other}") == ranking
+    for query in (f"?program_id={hidden}", f"?program_id={2**62}", f"?request_id={2**62}"):
+        assert button(query) == ranking  # 조건에 맞지 않으면 없는 것처럼(6-12절)
+    assert button(f"?program_id={other}&request_id={room}")[0] is True  # 둘 다 오면 request_id(AI가 정함)
+
+    send(conn, me, senior, other, status="declined")
+    asked = send(conn, me, senior, None)
+    assert button() == (False, {"kind": "request_locked", "request_id": None})  # 고를 활동이 하나도 남지 않았다
+    assert button(f"?program_id={other}") == (False, {"kind": "declined", "request_id": None})
+    assert button(f"?request_id={asked}") == (False, {"kind": "pending", "request_id": None})
+
+    block(conn, me, senior)
+    for query in ("", f"?program_id={pid}", f"?request_id={room}"):
+        assert button(query) == (False, {"kind": "blocked", "request_id": None})  # 어디서 열든 차단함
+
+    login(alumni(conn, 14))
+    assert button(f"?program_id={pid}") == (False, {"kind": "none", "request_id": None})  # 졸업생에게는 버튼이 없다
+
+
+def test_topics(conn, client, me, make, fake_clock):
+    senior = alumni(conn, 15)
+    new, old = make(title="s50 새", posted_at=date(2026, 9, 1)), make(title="s50 옛", posted_at=date(2026, 3, 1))
+    for p in (old, new, make(category="화면에서 뺌")):
+        pick(conn, senior, p)
+    send(conn, me, senior, old, status="accepted")
+    assert client.get(TOPICS.format(senior)).json() == {
+        "items": [
+            {"program_id": new, "title": "s50 새", "status": "none"},
+            {"program_id": old, "title": "s50 옛", "status": "connected"},
+            {"program_id": None, "title": "기타 질문", "status": "none"},
+        ]
+    }
+
+
+def test_anon_room_request_id_is_ignored(conn, client, me, make, fake_clock):
+    # 받은 쪽이 익명 방 번호에 user_id를 바꿔 넣어도 답이 request_id 없이 부른 것과 같다(10절 '익명')
+    pid = make()
+    junior, other, stranger = (add_user(conn, email=f"s50people{n:02}@gmail.com") for n in (16, 17, 18))
+    pick(conn, junior, pid)
+    pick(conn, other, pid)
+    room = send(conn, junior, me, None, anon=True, status="accepted")
+    for uid in (junior, other, stranger):
+        for path in (PEOPLE, TOPICS):
+            plain, guessed = client.get(path.format(uid)), client.get(path.format(uid) + f"?request_id={room}")
+            assert (guessed.status_code, guessed.json()) == (plain.status_code, plain.json())
+
+
+@pytest.mark.parametrize("query", ["?program_id=x", f"?request_id={2**63}"])
+def test_person_bad_query(client, me, query):
+    assert client.get(PEOPLE.format(1) + query).status_code == 422
+
+
+def test_topics_chip_is_seniors_program(conn, client, me, make, fake_clock):
+    # 선배 목록의 program.id와 칩의 program_id는 같은 묶음 대표 번호다. 지난 공지 상세에서 들어와도 칩이 미리 골라진다(server.md S50 'F53에서 넘김')
+    old = make(series_key="s50-camp", title="2025 캠프", posted_at=date(2025, 7, 1))
+    new = make(series_key="s50-camp", title="2026 캠프", posted_at=date(2026, 7, 1))
+    senior = alumni(conn, 31)
+    pick(conn, senior, old)  # 옛 번호로 고른 활동
+    program = client.get(SENIORS.format(old)).json()["program"]
+    chips = client.get(TOPICS.format(senior)).json()["items"]
+    assert program["id"] == chips[0]["program_id"] == new

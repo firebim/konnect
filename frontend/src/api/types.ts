@@ -2,80 +2,30 @@ import type { components } from './schema'
 
 type Schemas = components['schemas']
 
-// 주고받는 데이터 모양. 서버 모델에서 만든 것은 schema.ts(gen:api)에서 가져오고, 아직 서버 모델이 없는 것(programs·community·notify)은
-// 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절). F42 ②·③에서 schema.ts로 바꾼다.
+// 주고받는 데이터 모양. 서버 모델에서 만든 것은 schema.ts(gen:api)에서 가져온다. community·notify는 아직 각 모듈 명세 6절의
+// 칸 이름대로 손으로 쓴 것이 남아 있다(base 6-3절). F42 ③에서 schema.ts로 바꾼다.
 
-// programs 6-2절 GET /api/programs
-export type ProgramList = { profile_ready: boolean; items: ProgramItem[] }
+// programs 6-2절 GET /api/programs와 그 items 한 줄. 서버 모델에서 만든 자료형이다(gen:api).
+// category는 카테고리 키(sch 등), apply_start는 'YYYY-MM-DD', apply_end는 'YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:MM'(한국 시각)이다.
+export type ProgramList = Schemas['ProgramList']
+export type ProgramItem = Schemas['ProgramItem']
 
-// programs 6-2절 GET /api/programs의 items 한 줄
-export type ProgramItem = {
-  id: number
-  title: string
-  dept: string
-  category: string | null // 카테고리 키(sch 등). 아직 못 정했으면 null
-  summary: string | null
-  info: string | null
-  apply_start: string | null // 'YYYY-MM-DD'
-  apply_end: string | null // 'YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:MM'(한국 시각)
-  posted_at: string | null
-  closed: boolean
-  views: number
-  saved_count: number
-  saved: boolean
-  notify: boolean | null
-  verdict: 'ok' | 'no' | 'need_info' | 'check'
-  reason: string | null
-}
+// programs 6-3절 GET /api/programs/{id}. 졸업생 응답(ProgramDetailBase)에는 판정·담기·준비할 일 칸이 없다(PLAN-402).
+// summary_table은 공지 요약 표 [항목, 내용]이고 글 속 날짜는 화면이 바꾼다.
+export type StudentProgram = Schemas['StudentProgram']
+export type ProgramDetail = StudentProgram | Schemas['ProgramDetailBase']
 
-// programs 6-3절 GET /api/programs/{id}. 졸업생 응답에는 판정·담기·준비할 일 칸이 없다(PLAN-402).
-type ProgramDetailBase = Pick<ProgramItem, 'id' | 'title' | 'dept' | 'category' | 'apply_start' | 'apply_end' | 'closed'> & {
-  url: string // 공지 원문 주소
-  needs_original: boolean // 원문 확인 필요(programs 4-3절)
-  summary_table: [string, string][] // 공지 요약 표 [항목, 내용]. 글 속 날짜는 화면이 바꾼다
-}
+// 판정과 그 줄들. 상세(6-3절)와 판정 물어보기(6-6절) 응답이 같은 칸이다. asks의 field는 GET /api/me 칸 이름이다.
+export type Judgement = Schemas['Judgement']
+export type Cond = Schemas['Cond']
 
-// 판정 줄의 조건 칩 하나(programs 4-3절)
-export type Cond = {
-  label: string
-  state: 'pass' | 'fail' | 'missing' | 'unknown'
-  tone: 'sem' | 'gpa' | 'lang' | 'major' | 'any' // 충족 칩을 채우는 색
-  tip: string // 누르면 뜨는 설명
-}
-
-// 판정과 그 줄들. 상세(6-3절)와 판정 물어보기(6-6절) 응답이 같은 칸이다.
-export type Judgement = Pick<ProgramItem, 'verdict' | 'reason'> & {
-  conds: Cond[]
-  asks: { field: string; text: string }[] // 비어 있는 내 정보 줄. field는 GET /api/me 칸 이름
-  alt: ProgramItem | null // 대신 지원할 프로그램(programs 4-6절)
-}
-// 준비할 것(tasks)은 달력의 할 일 줄에서 프로그램 식별자만 뺀 모양이다. done은 담았고 끝냈으면 참이다.
-export type StudentProgram = ProgramItem & ProgramDetailBase & Judgement & { tasks: Omit<PlanTask, 'program_id'>[] }
-export type ProgramDetail = StudentProgram | ProgramDetailBase
-
-// programs 6-8절 GET /api/me/plans. 마감을 모르면 bar_start·bar_end가 둘 다 null이다.
-export type PlanProgram = {
-  id: number
-  title: string
-  category: string | null
-  bar_start: string | null // 모집 시작일, 없으면 마감 3일 전('YYYY-MM-DD')
-  bar_end: string | null // 마감일('YYYY-MM-DD'. 마감에 시각이 있어도 날짜만 온다)
-  closed: boolean
-}
-
-export type PlanTask = {
-  program_id: number
-  no: number
-  date: string | null
-  text: string
-  done: boolean
-  is_deadline: boolean
-}
-
-export type Plans = { programs: PlanProgram[]; tasks: PlanTask[] }
+// programs 6-8절 GET /api/me/plans. bar_start·bar_end는 날짜만('YYYY-MM-DD')이고 마감을 모르면 둘 다 null이다.
+export type Plans = Schemas['Plans']
+export type PlanProgram = Schemas['PlanProgram']
+export type PlanTask = Schemas['PlanTask']
 
 // programs 6-7절 GET /api/programs/gain. 칸 이름은 GET /api/me의 칸 이름이다.
-export type Gain = { by_field: Record<string, number>; unknown_total: number }
+export type Gain = Schemas['Gain']
 
 // account 6-5절 GET /api/me의 student·alumni. 칸과 범위는 4-6절이고, 동의하지 않았거나 비었으면(온보딩 전의 학적 칸도) null
 // (langs는 {}, 목록은 [])이다.
@@ -219,6 +169,25 @@ export type Reviews = {
   my_review_id: number | null
   my_review_hidden: boolean
   items: ReviewItem[]
+}
+
+// community 6-4절 GET /api/reviews/{id}. tip은 비었으면 빈 글이고, complete는 팁까지 채웠는지다. hidden이 참인 리뷰는 본인에게만 온다.
+export type ReviewDetail = {
+  id: number
+  program: { id: number; title: string; category: string | null; dept: string }
+  author: Person | null
+  mine: boolean
+  term: string
+  score: number
+  recommend: boolean
+  body: string
+  tip: string
+  verified: boolean
+  complete: boolean
+  hidden: boolean
+  helpful_count: number
+  helped_by_me: boolean
+  views: number | null
 }
 
 // community 6-8절 GET /api/me/reviews. 숨긴 리뷰도 hidden: true로 온다.

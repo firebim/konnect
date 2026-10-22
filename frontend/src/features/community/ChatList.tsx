@@ -47,11 +47,12 @@ type Tab = 'all' | 'unread' | 'req'
 const TABS: Tab[] = ['all', 'unread', 'req']
 
 // 줄 하나(3-10절 모양). 숨긴 글은 내 글이어도 '나: '를 붙이지 않는다. 사진은 익명·탈퇴면 기본 사람 아이콘이다(person.tsx).
-function Row({ row, meta, onOpen }: { row: ChatRow; meta: ReactNode; onOpen: (id: number) => void }) {
+// 나란히 놓인 목록(shell 3-6절)에서는 지금 연 대화방의 줄을 알린다(current).
+function Row({ row, meta, current, onOpen }: { row: ChatRow; meta: ReactNode; current: boolean; onOpen: (id: number) => void }) {
   const cat = CATEGORIES.find((c) => c.key === row.program?.category)?.key
   const text = row.last.hidden ? '운영팀이 숨긴 메시지예요' : `${row.last.mine ? '나: ' : ''}${row.last.text}`
   return (
-    <button type="button" className="ch-row" onClick={() => onOpen(row.id)}>
+    <button type="button" className="ch-row" aria-current={current ? 'true' : undefined} onClick={() => onOpen(row.id)}>
       <Avatar person={row.peer} className="ch-av" />
       <span className="ch-main">
         <span className="ch-who">
@@ -77,9 +78,25 @@ const empty = (...lines: string[]) => (
 
 // 채팅 목록(community 3-10절, shell 3-6절). 탭은 주소의 물음 칸(전체는 없음, ?tab=unread, ?tab=req)이라 대화방에서
 // 뒤로 오면 그 탭이다. 탭만 바뀌면 shell이 다시 받지 않는다(shell 4-4절 규칙 3). 줄을 누르면 스스로 옮기지 않고
-// shell이 넘긴 onOpenRoom을 부른다(community 8-2절).
-export function ChatList({ data, me, onOpenRoom }: { data: ChatData; me: Me; onOpenRoom: (id: number) => void }) {
-  const { rooms, received, sent } = useLatest(data)
+// shell이 넘긴 onOpenRoom을 부른다(community 8-2절). roomId는 나란히 놓였을 때 지금 연 대화방이다.
+export function ChatList({
+  data,
+  me,
+  roomId = null,
+  onOpenRoom,
+}: {
+  data: ChatData
+  me: Me
+  roomId?: number | null
+  onOpenRoom: (id: number) => void
+}) {
+  const latest = useLatest(data)
+  // 나란히 놓인 대화방은 열려 있는 동안 받은 글을 바로 읽는다(3-11절). 함께 받은 목록이나 다음 묻기 전의 목록에 남은
+  // 그 방의 안 읽은 수는 옛 값이라 두지 않는다.
+  const read = (r: ChatRow) => (r.id === roomId ? { ...r, unread: 0 } : r)
+  const rooms = latest.rooms.map(read)
+  const received = latest.received.map(read)
+  const { sent } = latest
   const [params, setParams] = useSearchParams()
   const tab = TABS.find((t) => t !== 'all' && t === params.get('tab')) ?? 'all'
   // 탭을 바꿔도 기록을 쌓지 않고 스크롤도 그대로다.
@@ -107,6 +124,7 @@ export function ChatList({ data, me, onOpenRoom }: { data: ChatData; me: Me; onO
     <Row
       key={row.id}
       row={row}
+      current={row.id === roomId}
       onOpen={onOpenRoom}
       meta={
         <>
@@ -126,18 +144,25 @@ export function ChatList({ data, me, onOpenRoom }: { data: ChatData; me: Me; onO
       <>
         {received.length > 0 && <h2 className="rq-h">받은 요청</h2>}
         {received.map((row) => (
-          <Row key={row.id} row={row} onOpen={onOpenRoom} meta={time(row)} />
+          <Row key={row.id} row={row} current={row.id === roomId} onOpen={onOpenRoom} meta={time(row)} />
         ))}
         {sent.length > 0 && <h2 className="rq-h">보낸 요청</h2>}
         {sent.map((row) => (
-          <Row key={row.id} row={row} onOpen={onOpenRoom} meta={row.status === 'declined' ? '미수락' : '대기 중'} />
+          <Row
+            key={row.id}
+            row={row}
+            current={row.id === roomId}
+            onOpen={onOpenRoom}
+            meta={row.status === 'declined' ? '미수락' : '대기 중'}
+          />
         ))}
       </>
     ) : (
       empty('기다리는 요청이 없어요')
     )
   else {
-    const list = tab === 'unread' ? rooms.filter((r) => r.unread > 0) : rooms
+    // 나란히 놓인 지금 방은 다 읽었어도 안읽음 탭에 남긴다. 누른 줄이 사라지면 초점과 자리를 잃는다.
+    const list = tab === 'unread' ? rooms.filter((r) => r.unread > 0 || r.id === roomId) : rooms
     body = list.length
       ? list.map(conv)
       : tab === 'unread'
