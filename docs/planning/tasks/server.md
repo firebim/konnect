@@ -881,6 +881,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S41, S56
 - S56에서 넘김: notify의 대화 함수는 보내지 않고 보낼 알림(dict)을 돌려준다(10/22 사용자 정함, 8-1절의 `-> None`과 다르다). 경로는 `background.add_task(push.deliver, alerts.request_received(...))`로 확정·응답 뒤에 보낸다(리뷰 신고 메일과 같다). 거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 요청의 알림이 나간다(S56 리뷰).
+  - → S45가 먼저 머지돼 S56 PR에서 이었다: `chat.ask`가 (번호, 알림)을 주고 `POST /api/chat`이 `background.add_task(push.deliver, …)`로 보낸다. S45의 자리 함수(`request_received`가 아무것도 하지 않음)는 지웠다.
 
 ### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
 

@@ -9,12 +9,13 @@ from sqlalchemy import select
 from test_api_programs import error, login  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask, block, person
 from test_community_groups import pick
+from test_notify import FCM, KEYS, pushed, sent  # noqa: F401  sent는 시험 도구다
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.community.chat import status
 from konnect.core.tables.community import chat_messages, chat_requests
-from konnect.notify import alerts
+from konnect.notify import alerts, push
 
 QUESTION = "준비 기간은 얼마나 걸렸나요?"
 
@@ -170,3 +171,11 @@ def test_silent_is_declined_after_a_day(conn, client, junior, senior, make, call
     assert status(conn, junior, senior, pid) == ("declined", None)
     error(send(client, senior, pid), 409, "already_requested")
     assert calls == []
+
+
+def test_send_pushes_after_commit(conn, client, junior, senior, sent):
+    # 새 질문 휴대폰 알림은 확정·응답 뒤 BackgroundTasks가 선배 기기로 보낸다(server.md S45 'S56에서 넘김', 10/22 사용자 정함)
+    push.save(conn, senior, FCM, **KEYS)
+    rid = send(client, senior, None).json()["id"]
+    note = {"title": "김후배 님이 질문을 보냈어요", "body": f"기타 질문 · {QUESTION}", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
+    assert pushed(sent) == [(FCM, note)]

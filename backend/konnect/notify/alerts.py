@@ -74,11 +74,6 @@ def program_alerts(conn, user_id):
     return out
 
 
-def request_received(conn, to_user, request_id, name, anon, topic, text):
-    """대화 요청을 저장한 뒤 받은 선배에게 '새 질문' 휴대폰 알림(8-1절, community S45가 부른다)."""
-    # shortcut: 아직 알림 줄도 휴대폰 알림도 만들지 않는다, S56이 채운다
-
-
 def forget_user(conn, user_id):
     """탈퇴·해지 때 그 사람의 알림 줄, 구독, 보는 중 줄을 지운다(5-4절). account delete_user가 부른다."""
     for table in (alerts, push_subs, viewing):
