@@ -53,7 +53,8 @@ def in_objection_period(notified_at):
 
 def delete_user(conn, user_id, reason, delete_reviews):
     """한 거래 안에서 해지 판정, 파기 요청 목록, 다른 모듈의 기록, 동의, 세션, users 줄을 차례로 지운다(4-8절 1~4단계).
-    올린 파기 요청 줄을 돌려준다. 부른 쪽이 거래를 확정한 뒤 alert_destruction으로 알린다.
+    (올린 파기 요청 줄, 지울 참여 인증 사진 파일 이름)을 돌려준다. 부른 쪽이 거래를 확정한 뒤 alert_destruction으로 알리고
+    community unlink_proofs로 지운다(S54 ②). 확정 전에 지우면 되돌려진 사진 줄이 없는 파일을 가리킨다.
 
     첫 문장에서 users 줄을 잠근다. 잠그지 않으면 forget_user와 users 삭제 사이에 같은 사람의 다른 요청(상세 열기·담기)이
     줄을 넣어 외래 키 오류로 되돌려진다(S22 리뷰). 연쇄 삭제가 없어 users 줄은 맨 끝에 지운다.
@@ -62,8 +63,9 @@ def delete_user(conn, user_id, reason, delete_reviews):
     email, photo = row or (None, None)
     hold_id = None if reason == PURGE else _judge_termination(conn, user_id, email, reason)
     requested = request_destruction(conn, user_id)
+    proofs = []
     for forget in FORGET:
-        forget(conn, user_id, delete_reviews, hold_id)
+        proofs += forget(conn, user_id, delete_reviews, hold_id) or []  # 사진 파일 이름은 community만 준다
     # 그 사람의 제공 기록은 파기 요청 줄만 남는다(2단계). 그 줄의 사람 번호는 비운다(7절)
     conn.execute(alumni_provisions.delete().where(alumni_provisions.c.user_id == user_id))
     conn.execute(destruction_requests.update().where(destruction_requests.c.user_id == user_id).values(user_id=None))
@@ -77,7 +79,7 @@ def delete_user(conn, user_id, reason, delete_reviews):
     for table in (consents, sessions, account_warnings, termination_notices):
         conn.execute(table.delete().where(table.c.user_id == user_id))
     conn.execute(users.delete().where(users.c.id == user_id))
-    return requested
+    return requested, proofs
 
 
 def request_destruction(conn, user_id):

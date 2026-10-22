@@ -49,7 +49,7 @@ from konnect.core.tables.account import (
     termination_notices,
     users,
 )
-from konnect.core.tables.community import chat_requests, report_holds, reports, reviews
+from konnect.core.tables.community import chat_requests, report_holds, reports, review_proofs, reviews
 
 OPEN = datetime(2026, 10, 26, tzinfo=KST)
 q = ops_queue.c
@@ -682,10 +682,11 @@ SMTP_VALUES = {"SMTP_HOST": "smtp.example.invalid", "SMTP_USER": "team@example.c
 
 @pytest.fixture
 def ops_file(monkeypatch, tmp_path):
-    """운영 파일의 필요한 값. 사진 폴더는 이 시험의 빈 폴더다."""
+    """운영 파일의 필요한 값. 사진 폴더는 이 시험의 빈 폴더다(프로필 사진과 참여 인증 사진은 이름 모양이 달라 겹치지 않는다)."""
     for name, value in SMTP_VALUES.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("PHOTO_DIR", str(tmp_path))
+    monkeypatch.setenv("PROOF_DIR", str(tmp_path))
 
 
 def test_cli_terminate(conn, cli, fake_clock, alerts, ops_file, tmp_path):
@@ -712,6 +713,41 @@ def test_cli_objection_result_terminate(conn, cli, fake_clock, alerts, ops_file)
     fake_clock.now = AFTER
     cli(["objection-result", "--email", EMAIL, "--terminate"])
     assert ended(conn) == [("다시 욕설", NOTIFIED, AFTER, date(2027, 5, 3))] and left(conn, uid) == GONE
+
+
+def proof_of(conn, uid, folder):
+    """그 사람의 리뷰 하나에 올린 참여 인증 사진 파일."""
+    rid = conn.scalar(reviews.insert().values(REVIEW | {"user_id": uid, "program_id": add_notice(conn)}).returning(reviews.c.id))
+    (path := folder / f"proof-{rid}.{'a' * 22}.jpg").write_bytes(b"x")
+    conn.execute(review_proofs.insert().values(review_id=rid, path=path.name, uploaded_at=AT))
+    return path
+
+
+def test_terminate_removes_proof(conn, client, fake_clock, alerts, board, monkeypatch, tmp_path):
+    # 서비스의 ops_queue도 확정한 뒤 참여 인증 사진을 지운다(S54 ②)
+    monkeypatch.setenv("PROOF_DIR", str(tmp_path))
+    photo = proof_of(conn, noticed(conn), tmp_path)
+    fake_clock.now = AFTER
+    run(conn, client, "terminate")
+    assert rows(conn) == [] and not photo.exists()
+
+
+def test_cli_terminate_removes_proof(conn, cli, fake_clock, alerts, board, ops_file, tmp_path):
+    photo = proof_of(conn, noticed(conn), tmp_path)
+    fake_clock.now = AFTER
+    cli(["terminate", "--email", EMAIL])
+    assert not photo.exists()  # 운영 파일의 PROOF_DIR로 지운다(5-1절 표)
+
+
+@pytest.mark.parametrize("argv", [["terminate"], ["objection-result", "--terminate"]], ids=["terminate", "objection_result"])
+def test_cli_needs_proof_dir(cli, monkeypatch, ops_file, tmp_path, argv):
+    monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
+    monkeypatch.delenv("PROOF_DIR", raising=False)
+    with pytest.raises(SystemExit, match="운영 파일에 PROOF_DIR 값이 없어"):
+        cli([*argv, "--email", EMAIL])
+    monkeypatch.setenv("PROOF_DIR", str(tmp_path / "없음"))  # 틀린 폴더면 사진이 남으므로 DB에 붙기 전에 멈춘다
+    with pytest.raises(SystemExit, match="PROOF_DIR"):
+        cli([*argv, "--email", EMAIL])
 
 
 def test_cli_objection_cancel_needs_no_values(conn, cli, fake_clock, monkeypatch):

@@ -15,7 +15,7 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.delete import delete_user
 from konnect.community.chat import room
-from konnect.community.forget import forget_user, purge_expired, release_hold
+from konnect.community.forget import forget_user, purge_expired, release_hold, unlink_proofs
 from konnect.community.share import waiting
 from konnect.core import clock
 from konnect.core.tables.account import users
@@ -28,6 +28,7 @@ from konnect.core.tables.community import (
     report_holds,
     reports,
     review_helpful,
+    review_proofs,
     reviews,
 )
 
@@ -119,6 +120,62 @@ def test_hold_keeps_hidden_reviews_until_release(conn, make):
     assert left_reviews(conn, [hidden, hidden_reported, shown]) == {hidden: (None, 7, False), hidden_reported: (None, 7, False)}
     release_hold(conn, 7)
     assert left_reviews(conn, [hidden, hidden_reported, shown]) == {hidden_reported: (None, None, True)}
+
+
+def add_proof(conn, rid):
+    """사진 줄 하나. 파일 이름을 돌려준다."""
+    name = f"proof-{rid}.{'a' * 22}.jpg"
+    conn.execute(review_proofs.insert().values(review_id=rid, path=name, uploaded_at=AT))
+    return name
+
+
+def proof_rows(conn, ids):
+    return conn.scalars(select(review_proofs.c.review_id).where(review_proofs.c.review_id.in_(ids))).all()
+
+
+@pytest.mark.parametrize("delete_reviews", [False, True])
+def test_withdrawal_drops_proofs(conn, make, delete_reviews):
+    me, other = people_ids(conn, 2)
+    pids = [make() for _ in range(3)]
+    shown = review(conn, me, pids[0])
+    hidden = review(conn, me, pids[1], hidden_at=AT)
+    reported = review(conn, me, pids[2])
+    report(conn, other, review_id=reported)
+    theirs = review(conn, other, pids[0])
+    names = [add_proof(conn, rid) for rid in (shown, hidden, reported)]
+    add_proof(conn, theirs)
+    _, proofs = delete_user(conn, me, reason="탈퇴", delete_reviews=delete_reviews)
+    # '탈퇴한 사용자'로 남는 리뷰, 지우는 리뷰, 지우기를 미룬 리뷰 모두 사진 줄을 지우고 확정한 뒤 지울 파일 이름을 준다(4-10절)
+    assert sorted(proofs) == sorted(names)
+    assert proof_rows(conn, [shown, hidden, reported, theirs]) == [theirs]
+
+
+def test_hold_drops_proofs_now(conn, make):
+    [me] = people_ids(conn, 1)
+    hidden = review(conn, me, make(), hidden_at=AT)
+    name = add_proof(conn, hidden)
+    # 이의 검토 중 탈퇴로 남겨 두는 숨긴 리뷰도 사진은 지금 지운다. 그래서 release_hold에는 지울 사진이 없다
+    assert forget_user(conn, me, delete_reviews=False, hold_id=7) == [name]
+    assert proof_rows(conn, [hidden]) == []
+
+
+def test_proof_file_is_removed_after_commit(conn, make, tmp_path, monkeypatch):
+    monkeypatch.setenv("PROOF_DIR", str(tmp_path))
+    [me] = people_ids(conn, 1)
+    name = add_proof(conn, review(conn, me, make()))
+    (tmp_path / name).write_bytes(b"x")
+    _, proofs = delete_user(conn, me, reason="탈퇴", delete_reviews=False)
+    # 거래 안에서는 파일을 둔다. 되돌려지면 줄이 남아 파일을 가리켜야 한다(S54 ① 리뷰)
+    assert (tmp_path / name).exists()
+    unlink_proofs(proofs)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_unlink_proofs_does_not_raise(monkeypatch, tmp_path, caplog):
+    # 응답 뒤와 run_queue(예외를 내지 않는다)에서 부른다. 남은 파일은 운영 명령 proofs가 거둔다
+    monkeypatch.setenv("PROOF_DIR", str(tmp_path / "없음"))
+    unlink_proofs([f"proof-1.{'a' * 22}.jpg"])
+    assert "지우지 못했다" in caplog.text
 
 
 def test_chats(conn, make):
