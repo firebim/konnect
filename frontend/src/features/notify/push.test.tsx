@@ -347,6 +347,15 @@ test('별로 담기는 공개 키의 deadline_push가 참일 때(2026-11-06부�
   expect(note.requestPermission).toHaveBeenCalledTimes(1)
 })
 
+test('알림함의 마감 알림 켜기로 허락하면 휴대폰 알림 상자도 사라진다', async () => {
+  device({ permission: 'default', sub: null })
+  serve({ ...ALERTS, 'GET /me': { body: { ...student, notify_deadline: false } }, 'PATCH /me': { body: student } })
+  open('/alerts')
+  await pushOn()
+  await userEvent.click(await screen.findByRole('button', { name: '켜기', description: '마감 알림이 꺼져 있어요' }))
+  await waitFor(() => expect(screen.queryByText(NOTE.off)).toBeNull())
+})
+
 test('알림함의 마감 알림 켜기는 저장보다 먼저 허락을 묻는다', async () => {
   const { note } = device({ permission: 'default', answer: 'default' })
   const calls = serve({ ...ALERTS, 'GET /me': { body: { ...student, notify_deadline: false } }, 'PATCH /me': { body: student } })
@@ -431,6 +440,25 @@ function slowSubscribe() {
   })
   return { made, release }
 }
+
+test('허락 묻기가 구독하는 중에 구독 주소를 물으면 끝날 때까지 기다려 막 만든 주소를 준다', async () => {
+  const { made, release } = slowSubscribe()
+  serve(STUDENT)
+  void askPush('deadline')
+  const endpoint = pushEndpoint()
+  await settle()
+  release()
+  expect(await endpoint).toBe(made.endpoint)
+})
+
+test('허락 창이 떠 있는 동안에는 구독 주소를 물어도 기다리지 않는다', async () => {
+  const { note } = device({ permission: 'default' })
+  note.requestPermission.mockReturnValue(new Promise(() => {}))
+  serve(STUDENT)
+  void askPush('box')
+  const waited = new Promise((r) => setTimeout(() => r('기다림'), 1000))
+  expect(await Promise.race([pushEndpoint(), waited])).toBe(SUB.endpoint)
+})
 
 test('다시 구독하는 중에 구독 주소를 물으면 끝날 때까지 기다려 막 만든 주소를 준다', async () => {
   const { made, release } = slowSubscribe()

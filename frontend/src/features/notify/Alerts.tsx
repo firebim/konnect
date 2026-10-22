@@ -97,6 +97,8 @@ export function AlertsPage() {
   const noteId = useId()
   // 저장하는 동안 다시 누른 것은 무시한다(마이페이지 스위치와 같다).
   const saving = useRef(false)
+  // 마감 알림 '켜기'의 허락 묻기가 끝나면 휴대폰 알림 상자를 새로 그려 기기 상태를 다시 읽는다.
+  const [pushBox, setPushBox] = useState(0)
 
   // 읽음 적기는 기다리지 않고, 못 적어도 토스트 없이 간다(3-3절). ApiError가 아닌 것은 코드 실수라 감추지 않는다.
   function open(a: AlertItem) {
@@ -111,7 +113,7 @@ export function AlertsPage() {
   async function turnOn(button: HTMLElement) {
     if (saving.current) return
     saving.current = true
-    void askPush('deadline')
+    void askPush('deadline').then(() => setPushBox((n) => n + 1))
     try {
       await api('PATCH', '/me', { body: { notify_deadline: true } })
       toast('마감 알림을 켰어요')
@@ -127,7 +129,7 @@ export function AlertsPage() {
 
   return (
     <main>
-      <PushBox />
+      <PushBox key={pushBox} />
       {me.role === 'student' && me.notify_deadline === false && (
         <div className="al-off">
           <span id={noteId}>마감 알림이 꺼져 있어요</span>

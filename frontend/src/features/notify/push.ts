@@ -11,11 +11,11 @@ const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window &&
 // URL용 base64(6-4절)를 pushManager.subscribe가 받는 바이트로 바꾼다.
 const keyBytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 
-// 마지막으로 시작한 syncPush. 로그아웃이 구독 주소를 읽기 전에 기다린다.
+// 마지막으로 시작한 syncPush와 그 뒤 허락 묻기의 구독 저장. 로그아웃이 구독 주소를 읽기 전에 기다린다.
 let syncing: Promise<void> = Promise.resolve()
 
 // 이 기기의 구독 주소. 없거나 알 수 없으면 null이다(notify 8-2절). 로그아웃 확인 창이 POST /api/auth/logout에 담는다.
-// 진행 중인 다시 구독이 막 만든 구독도 로그아웃이 지울 수 있게 끝나기를 기다리되, 끝나지 않는 일(서비스 워커가 켜지지
+// 진행 중인 다시 구독·허락 묻기가 막 만든 구독도 로그아웃이 지울 수 있게 끝나기를 기다리되, 끝나지 않는 일(서비스 워커가 켜지지
 // 않음 등)에 로그아웃이 묶이지 않게 5초까지만 기다린다.
 export async function pushEndpoint(): Promise<string | null> {
   await Promise.race([syncing, new Promise((resolve) => setTimeout(resolve, 5000))])
@@ -103,9 +103,10 @@ export async function askPush(reason: 'box' | 'deadline' | 'chat' | 'save'): Pro
   if (state === 'default' && reason !== 'box' && !firstAsk(reason)) return
   try {
     if (state === 'default' && (await Notification.requestPermission()) !== 'granted') return
-    // 앱을 열 때의 등록이 실패했어도 여기서 다시 한다.
-    await register()
-    await subscribe()
+    // 앱을 열 때의 등록이 실패했어도 여기서 다시 한다. 로그아웃은 이 저장을 기다리고, 허락 창을 기다리지는 않는다.
+    const saving = register().then(subscribe)
+    syncing = Promise.all([syncing, saving.catch(() => {})]).then(() => {})
+    await saving
     return true
   } catch {
     return false
