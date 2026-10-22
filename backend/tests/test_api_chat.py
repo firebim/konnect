@@ -15,7 +15,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import mail
-from konnect.community.chat import status
+from konnect.community.chat import chat_alert_items, status
 from konnect.community.share import resp
 from konnect.core import clock
 from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests, reports
@@ -701,7 +701,8 @@ def test_block_person(conn, client, login, junior, senior, make, calls):
     assert blocks(conn, senior) == [(junior, False)]
     mine = client.get("/api/chat").json()
     assert ([r["id"] for r in mine["rooms"]], [r["id"] for r in mine["received"]]) == ([rooms["anon_room"]], [rooms["anon_pending"]])
-    rows = {k: room_row(conn, rid) for k, rid in rooms.items()}
+    assert [a["request_id"] for a in chat_alert_items(conn, senior, [])["asks"]] == [rooms["anon_pending"]]  # 알림함
+    rows ={k: room_row(conn, rid) for k, rid in rooms.items()}
     assert {k: (r.status, r.silent, r.from_state, r.to_state) for k, r in rows.items()} == {
         "clicked": ("accepted", False, None, "blocked"),
         "other": ("accepted", False, None, "blocked"),
@@ -724,25 +725,33 @@ def test_block_person(conn, client, login, junior, senior, make, calls):
 
 
 def test_block_from_my_request(conn, client, login, junior, sent, fake_clock):
-    # 내가 보낸 요청의 방(익명이어도)에서 한 차단도 사람 단위다. 내가 보낸 실명 대기 중·미수락 요청은 내 쪽만 닫는다.
-    # 상대에게는 받은 대기 중 요청으로 남고 수락률에 들지 않으며, 수락해도 나에게 알리지 않는다(S48 ②, 10/22 사용자 정함)
+    # 내가 보낸 요청의 방(익명이어도)에서 한 차단도 사람 단위다. 내가 보낸 실명 대기 중 요청은 내 쪽만 닫는다. 상대에게는
+    # 받은 대기 중 요청으로 남고(나감이 아니다) 수락률에 들지 않으며, 수락해도 나에게 알리지 않는다(S48 ②, 10/22 사용자 정함).
+    # 거절된 요청은 두 사람 모두에게 보이지 않게 되어 줄째 지운다(4-4절 '지우기', S48 리뷰 10/22 사용자 정함)
     peer = person(conn, 3, name="이후배")
     clicked = ask(conn, junior, peer, None, anon=True, status="accepted")
-    pending = ask(conn, junior, peer, None)
+    pending, later = ask(conn, junior, peer, None), ask(conn, junior, peer, None)
     declined = ask(conn, junior, peer, None, status="declined")
+    anon = ask(conn, junior, peer, None, anon=True)  # 내가 그 사람에게 보낸 다른 익명 요청은 그대로다(12절 질문 3)
     say(conn, pending, "from", QUESTION)
     push.save(conn, junior, FCM, **KEYS)
     assert act(client, clicked, "block").status_code == 204
     assert blocks(conn, junior) == [(peer, False)]
-    assert client.get("/api/chat").json() == {"rooms": [], "received": [], "sent": []}
-    assert [(room_row(conn, i).status, room_row(conn, i).from_state) for i in (pending, declined)] == [("pending", "blocked"), ("declined", "blocked")]
+    mine = client.get("/api/chat").json()
+    assert (mine["rooms"], mine["received"], [r["id"] for r in mine["sent"]]) == ([], [], [anon])
+    assert [room_row(conn, i).from_state for i in (pending, later)] == ["blocked", "blocked"]
+    assert room_row(conn, declined) is None
     login(peer)
-    assert [r["id"] for r in client.get("/api/chat").json()["received"]] == [pending]
+    assert {r["id"]: r["ended"] for r in client.get("/api/chat").json()["received"]} == {pending: None, later: None, anon: None}
+    assert client.get(f"/api/chat/{pending}").json()["ended"] is None
     fake_clock.now += timedelta(hours=25)
-    assert resp(conn, [peer])[peer]["accept_rate"] == 50  # 수락 하나와 거절 하나뿐이다. 대기 중 요청은 세지 않는다
+    assert resp(conn, [peer])[peer]["accept_rate"] == 100  # 수락 하나뿐이다. 대기 중 요청은 세지 않는다
     got = act(client, pending, "accept")
     assert (got.status_code, got.json()["ended"]) == (200, "left")  # 상대가 나간 방과 같다
     assert sent.calls == []
+    assert act(client, later, "decline").status_code == 200
+    assert room_row(conn, later) is None  # 거절하면 두 사람 모두에게 보이지 않는다
+    error(act(client, later, "undo-decline"), 404, "room_not_found")
 
 
 def test_block_anon_room(conn, client, login, junior, senior, make, calls):
@@ -792,20 +801,35 @@ def test_block_not_allowed(conn, client, login, junior, senior, values):
 
 
 @pytest.mark.parametrize("reported", [False, True])
-def test_block_deletes_ended_rooms(conn, client, login, junior, senior, mails, reported):
-    # 상대가 이미 나간 실명 방은 차단으로 두 쪽이 다 차서 방과 글을 지운다. 처리 전 신고가 있으면 둔다(4-4절 '지우기', S47과 같다)
+def test_block_deletes_unseen_rooms(conn, client, login, junior, senior, mails, reported):
+    # 차단으로 두 사람 모두에게 보이지 않게 된 방은 방과 글을 지운다: 상대가 이미 나간 실명 방, 내가 보낸 거절된 요청(받은 쪽에는
+    # 거절한 요청이 어디에도 없다, 3-10절). 처리 전 신고가 있으면 둔다(4-4절 '지우기', S47과 같다, S48 리뷰 10/22 사용자 정함)
     rid = ask(conn, junior, senior, None, status="accepted")
     ended = ask(conn, junior, senior, None, status="accepted", from_state="left")
+    refused = ask(conn, senior, junior, None, status="declined")
     say(conn, ended, "from", QUESTION)
     login(senior)
     if reported:
-        act(client, ended, "report")
+        for i in (ended, refused):
+            act(client, i, "report")
     assert act(client, rid, "block").status_code == 204
-    r = room_row(conn, ended)
     if reported:
-        assert (r.from_state, r.to_state) == ("left", "blocked")
+        assert [(room_row(conn, i).from_state, room_row(conn, i).to_state) for i in (ended, refused)] == [("left", "blocked"), ("blocked", None)]
     else:
-        assert r is None
+        assert (room_row(conn, ended), room_row(conn, refused)) == (None, None)
+
+
+def test_no_undo_after_block(conn, client, login, junior, senior):
+    # 거절한 뒤 그 사람을 차단했으면 실명 요청의 거절은 되돌릴 수 없다. 되돌리면 차단한 사람과의 실명 방이 다시 열린다(S48 리뷰).
+    # 익명 요청은 사람 단위 차단이 건드리지 않으므로 되돌릴 수 있다(12절 질문 3)
+    real, anon = ask(conn, junior, senior, None), ask(conn, junior, senior, None, anon=True)
+    rid = ask(conn, junior, senior, None, status="accepted")
+    login(senior)
+    for i in (real, anon):
+        act(client, i, "decline")
+    assert act(client, rid, "block").status_code == 204
+    error(act(client, real, "undo-decline"), 409, "too_late")
+    assert act(client, anon, "undo-decline").json() == {"status": "pending"}
 
 
 def test_block_keeps_rank(conn, client, login, junior, senior, make, fake_clock):
