@@ -775,6 +775,11 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
   - 카드를 누르면 `/reviews/<번호>`.
 - 파일: `src/features/community/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F47
+- 정한 것(AI, ①): '리뷰 쓰기'는 받은 프로그램(`program.id`)으로 간다. 화면 읽기는 요약의 평균을 별 그림 이름 '만족도 {평균}점'으로 읽는다. 카드와 아래 버튼이 가는 `/reviews/<번호>`·`/reviews/<번호>/edit`(`/reviews/new`도)는 F49·F50 전까지 빈 자리 화면이다.
+- 상세의 참여 경험 이동 시험(Experience)의 가짜 서버에 참여 리뷰 응답을 더하고 주석을 고쳤다. 참여 리뷰 주소에 받기 함수가 생겨 응답이 없으면 찾을 수 없는 화면 덕에 통과했기 때문이다(2026-10-21 사용자 결정).
+- 남은 것:
+  - (F48 ① 리뷰 낮음) 카드 링크의 이름에 본문 전체(2,000자까지)가 들어가, 화면 읽기는 카드마다 본문을 끝까지 읽는다. 화면은 CSS로 세 줄만 보인다. 읽기용 요약을 따로 정할 때 다시 본다.
+  - (F48 ① 확인하지 못한 것) 브라우저로 보지 않았다(PR #236은 시험만): 아래에 붙는 버튼, 휴대폰 폭(360px쯤)에서 카드 위 줄(참여 시기·이름표·별)이 넘치는지, 어두운 화면의 채운 별·빈 별 색, 빈 상태(`?mock=empty`), 상세 → 참여 리뷰 → 뒤로. '내 리뷰 보기'(숨긴 리뷰뿐)는 가짜 응답에 그 상황이 없어 시험으로만 봤다.
 
 ### [ ] F49. 리뷰 화면, 도움이 됐어요, 신고, 삭제 (community 3-3, 3-4, 3-6 '리뷰 삭제 창')
 
@@ -972,7 +977,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 파일: `src/features/shell/`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F55 ①
 
-### [ ] F62. 카카오톡 공유 (shell 3-12)
+### [x] F62. 카카오톡 공유 (shell 3-12)
 
 - 완료 기준(시험):
   - 홈에만 떠 있는 56px 노란 버튼('카카오톡으로 공유'). 아래 메뉴 바로 위 14px, 폭 1024px 이상은 화면 아래 14px.
@@ -1037,7 +1042,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 
 ## 서버 API가 생긴 뒤
 
-### [ ] F42. API 자료형을 서버에서 만들고 실제 API로 보기 (base 6절)
+### [ ] F42. API 자료형을 서버에서 만들고 실제 API로 보기 (base 6절) (① 끝남)
 
 - 완료 기준:
   - ① account(10/23): `npm run gen:api`(`openapi-typescript`를 `npm install -D`로 넣음)로 `src/api/types.ts`를 만들고, 손으로 쓴 것과 다른 곳을 고친다. `npm run build`와 `npm test`가 통과한다. `VITE_USE_MOCKS=false`로 개발 PC의 FastAPI에 붙여 들어오기 확인, 로그인·가입·온보딩·마이페이지가 실제 응답으로 그려진다. 온보딩의 N·마이페이지의 n(`GET /api/programs/gain`)과 온보딩 뒤의 홈은 programs API라 ②에서 본다. 그 뒤 Vercel에서 시험 발송(account 2절 10/23)을 한다.

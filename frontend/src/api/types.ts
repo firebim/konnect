@@ -1,4 +1,9 @@
-// 주고받는 데이터 모양. 서버가 생기기 전에는 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절).
+import type { components } from './schema'
+
+type Schemas = components['schemas']
+
+// 주고받는 데이터 모양. 서버 모델에서 만든 것은 schema.ts(gen:api)에서 가져오고, 아직 서버 모델이 없는 것(programs·community·notify)은
+// 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절). F42 ②·③에서 schema.ts로 바꾼다.
 
 // programs 6-2절 GET /api/programs
 export type ProgramList = { profile_ready: boolean; items: ProgramItem[] }
@@ -74,39 +79,11 @@ export type Gain = { by_field: Record<string, number>; unknown_total: number }
 
 // account 6-5절 GET /api/me의 student·alumni. 칸과 범위는 4-6절이고, 동의하지 않았거나 비었으면(온보딩 전의 학적 칸도) null
 // (langs는 {}, 목록은 [])이다.
-export type Student = {
-  is_intl: boolean
-  academic_status: AcademicStatus | null
-  grad_plan: GradPlan | null
-  semesters_done: number | null
-  grade: number | null
-  adm_year: number | null
-  gpa: number | null
-  credits: number | null
-  langs: Langs
-  topik: number | null
-  income: number | null
-  scholarships: string[]
-  interests: string[]
-  purposes: string[]
-}
-export type Alumni = { adm_year: number; grad_year: number; grad_term: 2 | 8; career: Career | null }
+export type Student = NonNullable<Me['student']>
+export type Alumni = NonNullable<Me['alumni']>
 
-// account 6-5절 GET /api/me
-export type Me = {
-  id: number
-  role: 'student' | 'alumni'
-  name: string | null // 온보딩 전 null
-  department: string | null
-  photo_url: string | null
-  onboarded: boolean
-  consents: Record<string, boolean> // 재학생 {opt_info}, 졸업생 {opt_career, alumni_share}
-  notify_deadline: boolean | null // 졸업생 null
-  alumni_share_reask: boolean
-  features: { photo: boolean; delete_reviews: boolean }
-  student: Student | null
-  alumni: Alumni | null
-}
+// account 6-5절 GET /api/me. 서버 모델에서 만든 자료형이다(gen:api).
+export type Me = Schemas['Me']
 
 // account 4-6절 student.academic_status, student.grad_plan
 export type AcademicStatus = '재학' | '휴학' | '졸업예정'
@@ -114,23 +91,18 @@ export type GradPlan = { year: number; term: 2 | 8 }
 
 // account 4-6절 alumni.career. 업종·직무·연차는 '재직 중'·'창업 또는 프리랜서'일 때만, 연차·prev는 alumni_share 동의 때만 있다.
 export type CareerStatus = '재직 중' | '창업 또는 프리랜서' | '취업 준비 중' | '대학원 진학' | '기타'
-export type CareerPart = { industry: string | null; industry_etc: string | null; jobs: string[]; job_etc: string | null }
-export type Career = CareerPart & { status: CareerStatus | null; years: string | null; prev: CareerPart | null }
+export type Career = NonNullable<Alumni['career']>
+export type CareerPart = Schemas['MeCareerPart']
 
 // account 4-6절 student.langs. 값은 점수·밴드·등급 글자다(예: {"TOEIC": "850"}).
 export type LangType = 'TOEIC' | 'TOEFL iBT' | 'IELTS' | 'TOEIC Speaking' | 'OPIc'
 export type Langs = Partial<Record<LangType, string>>
 
 // account 6-4절 GET /api/signup(가입 중)
-export type Signup = {
-  sent_to: string
-  role: 'student' | 'alumni' | null // 아직 안 골랐으면 null
-  department: string | null
-  expires_at: string
-}
+export type Signup = Schemas['State']
 
 // account 6-11절 GET /api/departments. 단과대학마다 학과 이름 목록이다.
-export type College = { college: string; departments: string[] }
+export type College = Schemas['College']
 
 // community 6-1절 사람 칸. 익명이면 {anon: true}, 탈퇴한 사람이면 null이다. photo_url은 2026-11-06 전에는 늘 null이다.
 export type Person = {
@@ -222,6 +194,19 @@ export type SeniorRow = {
   request_id: number | null
 }
 export type Seniors = { program: { id: number; title: string; category: string | null; dept: string }; items: SeniorRow[] }
+
+// community 6-3절 GET /api/programs/{id}/reviews. items는 처음 쓴 때가 늦은 순이고 숨긴 리뷰는 없다. author가 null이면 탈퇴한 사람이다.
+// my_review_id는 그 묶음의 내 리뷰(숨기지 않은 것 가운데 가장 최근, 없으면 숨긴 것)이고, my_review_hidden은 그것이 숨긴 리뷰인지다.
+export type ReviewItem = { id: number; term: string; score: number; verified: boolean; mine: boolean; body: string; author: Person | null }
+export type Reviews = {
+  program: { id: number; title: string; category: string | null; dept: string }
+  review_count: number
+  score_avg: number | null
+  recommend_count: number
+  my_review_id: number | null
+  my_review_hidden: boolean
+  items: ReviewItem[]
+}
 
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
