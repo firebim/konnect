@@ -295,9 +295,11 @@ test('종 점은 community 값과 같은 때에 묻고, 새 알림이 있으면 
   expect(alertsAsked(calls)).toBe(2)
 })
 
-test('알림함에 들어갔다 나오면 종 점이 꺼진다', async () => {
+test('알림함에 들어갔다 나오면 다시 묻기를 기다리지 않고 종 점이 꺼져 있다', async () => {
   clearAlertSeen()
-  serve({ ...base(), '/alerts': { body: alerts } })
+  // 처음 종 점과 알림함 loader만 받고, 그 뒤 다시 묻기는 모두 실패한다.
+  let n = 0
+  serve({ ...base(), '/alerts': async () => Response.json(++n <= 2 ? alerts : {}, { status: n <= 2 ? 200 : 500 }) })
   open('/ranking')
   await userEvent.click(await bell('알림 (새 알림 있음)'))
   await waitFor(() => expect(where()).toBe('/alerts'))

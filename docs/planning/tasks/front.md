@@ -661,7 +661,7 @@ F8(아래 메뉴)과 F20 ②(달력 주소)가 머지되기 전에 시작해서 
   - 앱 안에서 `/me`로 옮기면 `GET /api/me`와 건수를 차례로 받아 0.3초를 넘기기 쉽다(불러오는 중이 보인다).
   - lint가 접근성 실수를 잡도록 oxlint의 `jsx-a11y` 플러그인을 켜자는 제안이 있었다. 도구 설정이라 따로 정한다.
   - 마감 알림을 저장하고 다시 받기가 끝날 때 스위치가 한 프레임 옛 값으로 돌아갔다 온다. React Router가 상태를 `startTransition`으로 바꾸는데 `setSaving(undefined)`는 일반 갱신이라서다(재리뷰 낮음, `startTransition`으로 감싸면 된다는 제안).
-  - `myData`의 `throw replace('/login')`는 `guard`를 거치지 않는다. notify의 `clearAlertSeen()`을 `guard`에 이을 때 이 길도 같이 고친다(재리뷰 낮음). → F63 ②.
+  - `myData`의 `throw replace('/login')`는 `guard`를 거치지 않는다. notify의 `clearAlertSeen()`을 `guard`에 이을 때 이 길도 같이 고친다(재리뷰 낮음). → F63 ②. (F63 ②: `/login`의 맨 위 `loader`가 지워 따로 잇지 않음)
   - 다른 탭에서 같은 신분의 다른 계정으로 다시 로그인하면, 마이페이지가 맨 위 주소의 옛 내 정보와 새 계정의 건수로 그려진다. 맨 위 주소의 내 정보를 쓰는 모든 화면이 같아 F36에서 따로 막지 않는다(재리뷰 낮음).
 
 ### [x] F37. 마이페이지(졸업생) (account 3-9)
@@ -988,7 +988,9 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 정한 것(②, 2026-10-22):
   - `clearAlertSeen()`은 위 완료 기준의 일곱 곳에 따로 잇지 않고, 맨 위 `loader`가 내 정보 `null`을 받을 때 한 곳에서 부른다(사용자 결정). 일곱 곳은 모두 `/login`으로 가고, `/login`에 들어가면 맨 위 `loader`가 `GET /api/me`를 다시 받기 때문이다(`shouldReload` 규칙 2). F36 남은 것의 `myData` `replace('/login')`도 여기서 지워진다. 명세(notify 8-2절, shell 4-2절, account 3-13·3-14절의 (제안))와 다른 점: 탈퇴에 실패하면 값이 남고, 로그아웃·탈퇴 뒤 응답 전에 앱이 닫혀도 다음에 앱을 열 때 401이라 지워진다.
   - 기기 저장소의 이름은 `konnect:alert-seen`이고 값은 밀리초다. 알림 시각은 시간대가 달라도 시각으로 견준다. 빈 알림함을 열면 적은 값을 그대로 둔다. 적은 값이 없으면 안 읽은 줄은 모두 새 알림이다.
-  - 종 점은 `Counts`의 `bell`로 받아 community 값과 같은 effect에서 묻는다. 알림함(`/alerts`)에 있는 동안에도 물어, 알림함에서 돌아오면 이미 꺼져 있다.
+  - 종 점은 `Counts`의 `bell`로 받아 community 값과 같은 effect에서 묻는다. 알림함(`/alerts`)을 받아 그리면 다시 묻기를 기다리지 않고 끈다(리뷰).
+  - (리뷰) 알림함 목록을 받는 동안 이동이 취소됐으면 시각을 적지 않는다. 저장소에 쓰기만 막혀도 앱을 연 동안 기억한다.
+  - (리뷰) 명세의 일곱 곳 글은 고치지 않았다. 다른 작업이 명세대로 그 자리에서 또 불러도 같은 값을 지울 뿐이다.
   - (사용자 확인) 화면 틀이 `GET /api/alerts`를 묻게 되어 `App.test.tsx`의 가짜 서버는 `/alerts`를 부른 경로에 남기지 않고, `Detail.test.tsx`의 걸러 내기에 `/alerts`를 더하고, `Alerts.test.tsx`의 '켜기' 시험 둘은 `GET /alerts` 수를 하나씩 올렸다.
 - 남은 것(②):
   - 종 점 모양(시안 `al-dot`을 옮긴 `.bell-dot`)은 화면으로 보지 못했다.

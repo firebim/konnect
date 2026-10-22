@@ -3,31 +3,33 @@ import type { Alerts } from '../../api/types.ts'
 
 // 이 기기에서 마지막으로 연 알림함 목록의 가장 늦은 온 시각(밀리초)이다(notify 3-4절). 사람 번호로 나누지 않는다.
 const SEEN = 'konnect:alert-seen'
-// 기기 저장소를 쓸 수 없으면(비공개 창 등) 앱을 연 동안만 기억한다.
-let memo: string | null = null
+// 기기 저장소에 적지 못했으면(비공개 창, 저장 공간이 꽉 참 등) 앱을 연 동안만 기억한다. undefined면 저장소를 읽는다.
+let memo: string | null | undefined
 
 function readSeen() {
+  if (memo !== undefined) return memo
   try {
     return localStorage.getItem(SEEN)
   } catch {
-    return memo
+    return null
   }
 }
 
 function writeSeen(value: string | null) {
-  memo = value
   try {
     if (value === null) localStorage.removeItem(SEEN)
     else localStorage.setItem(SEEN, value)
+    memo = undefined
   } catch {
-    // 막혔으면 memo에만 남는다.
+    memo = value
   }
 }
 
 // 알림함 목록(notify 6-2절). /alerts의 loader이고 받은 그대로 돌려준다. 받은 목록의 가장 늦은 온 시각을 적어 종 점을 끈다.
-export async function loadAlerts() {
+// 받는 동안 이동이 취소됐으면(다른 메뉴를 누름, 로그아웃) 보지 않은 목록이라 적지 않는다.
+export async function loadAlerts(args?: { request: Request }) {
   const alerts = await api<Alerts>('GET', '/alerts')
-  if (alerts.items.length) writeSeen(String(Math.max(...alerts.items.map((a) => Date.parse(a.at)))))
+  if (alerts.items.length && !args?.request.signal.aborted) writeSeen(String(Math.max(...alerts.items.map((a) => Date.parse(a.at)))))
   return alerts
 }
 

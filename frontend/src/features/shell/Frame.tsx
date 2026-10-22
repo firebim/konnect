@@ -77,11 +77,13 @@ const keep = (e: unknown) => {
 // 점·칸 수를 묻는다(shell 4-6절). on인 동안 community 값과 종 점은 처음, 30초마다, 앱이 다시 보일 때, 주소가 바뀔 때, refreshDots 때
 // 받는다. 재학생의 일정은 처음, 앱이 다시 보일 때, refreshDots 때만 받고, 30초마다는 가진 일정으로 달력 점을 다시 센다
 // (자정이 지나면 오늘·내일이 바뀐다). 앱이 보이지 않으면 묻지 않는다. 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357).
-// 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 비어 있다.
-function useCounts(on: boolean, student: boolean, where: string): Counts {
+// 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 비어 있다. 알림함을 받아 그렸으면(opened) 종 점을 바로 끈다.
+function useCounts(on: boolean, student: boolean, where: string, opened: boolean): Counts {
   const [summary, setSummary] = useState<CommunitySummary>()
   const [plans, setPlans] = useState<Plans>()
   const [bell, setBell] = useState<boolean>()
+  // 알림함에 들어가면 사라진다(notify 3-4절). 다시 묻기가 실패하거나 늦어도 돌아온 화면에 옛 점이 남지 않는다.
+  if (opened && bell) setBell(false)
   // 늘면 다시 그려 달력 점을 다시 세고 community 값과 종 점을 다시 묻는다.
   const [tick, again] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
@@ -159,7 +161,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   const goRoot = useGoRoot()
   const goBack = useGoBack()
   // 졸업생은 달력 메뉴가 없어 일정을 받지 않는다. 물음 칸만 바뀌어도(채팅 탭) 주소가 바뀐 것이다.
-  const counts = useCounts(!!me && !handle.bare, me?.role === 'student', path + location.search)
+  const counts = useCounts(!!me && !handle.bare, me?.role === 'student', path + location.search, path === '/alerts' && !!match?.loaderData)
   const wide = useSyncExternalStore(watchWide, isWide)
   // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다. 로그아웃해도 남지만, 로그인하면 늘 첫 탭을
   // 먼저 열어(entryRedirect 갈래 4) 다른 사람의 값이 남지 않는다.

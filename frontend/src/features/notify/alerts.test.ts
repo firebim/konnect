@@ -79,6 +79,23 @@ test('기기 저장소를 쓸 수 없으면 앱을 연 동안만 기억한다', 
   expect(await loadAlertDot()).toBe(false)
 })
 
+test('저장소에 쓰기만 막혀도 앱을 연 동안 기억한다', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('full')
+  })
+  items = [row('msg:1', '2026-10-20T10:00:00+09:00')]
+  await loadAlerts()
+  expect(await loadAlertDot()).toBe(false)
+})
+
+test('알림함으로 가는 이동이 취소됐으면 받은 목록의 시각을 적지 않는다', async () => {
+  const moving = new AbortController()
+  moving.abort()
+  items = [row('msg:1', '2026-10-20T10:00:00+09:00')]
+  await loadAlerts({ request: new Request('http://localhost/alerts', { signal: moving.signal }) })
+  expect(await loadAlertDot()).toBe(true)
+})
+
 test('받지 못하면 거부한다', async () => {
   vi.stubGlobal(
     'fetch',
