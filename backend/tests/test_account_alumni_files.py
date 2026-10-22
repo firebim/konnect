@@ -10,10 +10,12 @@ from sqlalchemy import func, select
 
 from konnect.account import alumni
 from konnect.core.tables.account import alumni_files
+from konnect.notify import push
 
 GONE = "이미 내려받았거나 기한이 지난 링크예요"
 SEVEN_Z = b"7z\xbc\xaf\x27\x1c fake"  # 7z 파일의 앞 바이트를 흉내 낸 가짜 내용
 A, OLD, NEW = (c * 32 + ".7z" for c in "abc")  # alumni-export가 만드는 이름 모양(secrets.token_hex(16))
+TOKENS = ("tok", "old", "new")
 
 
 @pytest.fixture
@@ -41,7 +43,9 @@ def add_row(conn, token, name, created_at):
 
 
 def left(conn):
-    return conn.scalar(select(func.count()).select_from(alumni_files))
+    """이 시험이 넣은 줄 수. 같이 쓰는 개발 DB에 확정된 다른 줄은 세지 않는다."""
+    mine = alumni_files.c.token_hash.in_([alumni.token_hash(t) for t in TOKENS])
+    return conn.scalar(select(func.count()).select_from(alumni_files).where(mine))
 
 
 def download(client, token, site=None):
@@ -62,6 +66,7 @@ def test_page_does_not_use_link(conn, client, folder, fake_clock):
     r = client.get("/api/alumni-files/tok")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
+    assert "버튼을 누르면 파일을 한 번 내려받아요. 받은 뒤에는 이 링크를 다시 쓸 수 없어요." in r.text  # 6-12절 문구
     assert '<form method="post"' in r.text and "onsubmit" in r.text  # 두 번 눌러 두 번째 404가 첫 다운로드를 덮지 않게
     assert left(conn) == 1 and (folder / A).exists()
     assert download(client, "tok").status_code == 200
@@ -72,6 +77,7 @@ def test_page_of_gone_link_is_404_text(conn, client, folder, fake_clock):
     for token in ("nope", "old"):
         r = client.get(f"/api/alumni-files/{token}")
         assert (r.status_code, r.text) == (404, GONE)
+        assert r.headers["content-type"].startswith("text/plain")
 
 
 def test_download_once_then_gone(conn, client, folder, fake_clock):
@@ -130,6 +136,28 @@ def test_drop_expired_removes_files_without_row(conn, folder, fake_clock):
     assert sorted(p.name for p in folder.iterdir()) == [NEW, "other.7z"]
 
 
+def test_drop_expired_keeps_file_of_live_row(conn, client, folder, fake_clock):
+    # 줄이 있는 파일은 수정 시각(옛 파일을 복사해 넣음, 7z를 만든 뒤 잡은 created_at)이 아니라 줄의 created_at으로 본다
+    add_file(conn, folder, "tok", A, fake_clock.now)
+    put(folder / A, fake_clock.now - timedelta(days=8))
+    alumni.drop_expired(conn)
+    assert download(client, "tok").status_code == 200
+
+
+def test_drop_expired_without_folder_setting_does_nothing(conn, fake_clock):
+    # Vercel·개발 PC에는 파일이 없다. 같이 쓰는 개발 DB에 7일 지난 줄이 확정돼 있어도 반복 작업 시험이 멈추지 않는다
+    add_row(conn, "old", OLD, fake_clock.now - timedelta(days=8))
+    alumni.drop_expired(conn)
+    assert left(conn) == 1
+
+
+def test_tick_drops_expired_files(conn, folder, fake_clock):
+    # 교수님 서버의 1분 반복 작업이 자기 거래로 줄과 파일을 지운다(account 5-2절)
+    add_file(conn, folder, "old", OLD, fake_clock.now - timedelta(days=7))
+    push.tick({"day": fake_clock.now.date(), "tries": 0, "due": True, "purge": True})  # 알림·하루 지우기는 이미 했다
+    assert left(conn) == 0 and list(folder.iterdir()) == []
+
+
 def test_expired_file_left_undeleted_is_not_given(conn, client, folder, fake_clock, monkeypatch):
     # 지우지 못한 파일은 줄을 남겨 다음에 다시 지운다. 그 줄도 7일이 지났으니 내주지 않는다
     add_file(conn, folder, "old", OLD, fake_clock.now - timedelta(days=8))
@@ -148,14 +176,20 @@ def test_failed_delete_after_read_keeps_link(conn, client, folder, fake_clock, m
     assert left(conn) == 1 and (folder / A).exists()
 
 
-def test_missing_file_is_404_and_logged(conn, client, folder, fake_clock, caplog):
-    # 운영 파일과 서비스의 ALUMNI_FILE_DIR이 다르면 생긴다. 학과에는 404, 운영팀은 기록으로 안다
+def test_missing_file_keeps_link(conn, client, folder, fake_clock):
+    # 운영 파일과 서비스의 ALUMNI_FILE_DIR이 다르면 생긴다. 500으로 되돌려 설정을 고친 뒤 같은 링크로 받는다
     add_file(conn, folder, "tok", A, fake_clock.now)
     (folder / A).unlink()
-    r = download(client, "tok")
-    assert (r.status_code, r.text) == (404, GONE)
+    with pytest.raises(FileNotFoundError):
+        download(client, "tok")
+    assert left(conn) == 1
+
+
+def test_expired_row_without_file_is_logged_as_error(conn, folder, fake_clock, caplog):
+    add_row(conn, "old", OLD, fake_clock.now - timedelta(days=7))
+    alumni.drop_expired(conn)
     assert left(conn) == 0
-    assert "폴더에 없다" in caplog.text
+    assert [r.levelname for r in caplog.records if "폴더에 없다" in r.message] == ["ERROR"]
 
 
 @pytest.mark.parametrize("name", ["../secret.env", "../x.7z", "{tmp}/x.7z", "a.txt", "CON.7z", "a.7z"])
@@ -169,9 +203,9 @@ def test_name_outside_folder_is_not_read(conn, client, folder, tmp_path, fake_cl
     add_row(conn, "old", name.format(tmp=tmp_path), fake_clock.now - timedelta(days=8))
     with pytest.raises(ValueError):
         download(client, "tok")
-    alumni.drop_expired(conn)  # 7일 지난 줄도 폴더 밖 파일을 지우지 않는다
+    alumni.drop_expired(conn)  # 7일 지난 줄도 폴더 밖 파일을 지우지 않는다. 줄만 지워 1분마다 기록이 쌓이지 않게 한다
     assert outside.read_text() == "AUTH_SECRET=leak" and (tmp_path / "x.7z").exists() and (folder / "a.txt").exists()
-    assert left(conn) == 2
+    assert left(conn) == 1
 
 
 @pytest.mark.parametrize("value", ["", "files", "{tmp}/없음"])

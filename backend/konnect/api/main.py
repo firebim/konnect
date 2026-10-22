@@ -45,7 +45,8 @@ def app_origin(url):
 APP_ORIGIN = app_origin(os.environ.get("APP_URL"))
 if os.environ.get("PHOTO_DIR"):  # 틀린 값이면 사진이 없는 사람의 탈퇴·해지까지 모두 500이 되므로 켜지 않는다(S36 리뷰)
     profile.photo_dir()
-if os.environ.get("ALUMNI_FILE_DIR"):  # 틀린 값이면 내려받기가 모두 500이 되므로 켜지 않는다
+# 틀린 값이면 내려받기가 모두 500이 된다. 반복 작업이 도는 곳(교수님 서버)에서 비면 7일 지우기도 돌지 않는다(S35 재리뷰)
+if os.environ.get("ALUMNI_FILE_DIR") or os.environ.get("NOTIFY_JOBS") == "true":
     alumni.file_dir()
 
 

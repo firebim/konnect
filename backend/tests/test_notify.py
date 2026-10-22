@@ -761,6 +761,22 @@ def test_tick_drops_expired_alumni_files_every_minute(conn, fake_clock, monkeypa
     assert calls == ["due", "purge", "alumni", "alumni"]  # 알림·지우기 뒤라 실패해도 그것들을 막지 않는다
 
 
+def test_tick_drops_alumni_files_even_if_purge_fails(conn, fake_clock, monkeypatch):
+    # 하루 지우기가 날마다 실패해도 동문 정보 파일은 7일에 지운다(S35 재리뷰)
+    calls = []
+
+    def purge(c):
+        raise RuntimeError("지우기가 시간 초과로 끊겼다")
+
+    monkeypatch.setattr(push, "purge", purge)
+    monkeypatch.setattr(push, "push_deadlines", lambda: True)
+    monkeypatch.setattr(alumni, "drop_expired", lambda c: calls.append("alumni"))
+    fake_clock.now = datetime(2026, 11, 6, 9, 0, tzinfo=KST)
+    with pytest.raises(RuntimeError):
+        push.tick({})
+    assert calls == ["alumni"]
+
+
 class Stop(BaseException):
     pass
 
