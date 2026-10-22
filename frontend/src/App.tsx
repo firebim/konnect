@@ -323,8 +323,9 @@ async function chatData({ params }: LoaderFunctionArgs) {
 }
 
 // 채팅 목록과 대화방(shell 3-6절). 폭 1024px 미만은 목록이나 대화방 하나이고, 이상이면 왼쪽 목록(위에 'Chat' 줄)과
-// 오른쪽 대화방(없으면 "대화를 선택하세요")이다. 두 주소가 이 화면 하나를 써서(화면 틀도 같은 key) 대화방을 열거나 바꿔도
-// 목록을 새로 그리지 않아 스크롤이 남는다. 줄을 누르면 대화방에서는 지금 기록을 바꿔 쓰고 목록에서는 쌓는다(4-3절).
+// 오른쪽 대화방(없으면 "대화를 선택하세요")이다. 목록은 다른 화면처럼 창이 스크롤하고(4-4절) 대화방은 창 높이로 붙어 있다.
+// 두 주소가 이 화면 하나를 써서(화면 틀도 같은 key) 대화방을 열거나 바꿔도 목록을 새로 그리지 않고, 그때는 창 스크롤도
+// 처음으로 돌리지 않아 목록 위치가 남는다. 줄을 누르면 대화방에서는 지금 기록을 바꿔 쓰고 목록에서는 쌓는다(4-3절).
 // 목록의 탭(물음 칸)은 대화방 주소에도 달고 가서 나란히 놓인 목록이 그 탭 그대로다. 대화방의 '<'는 첫 기록이면 채팅으로 간다.
 function ChatScreen() {
   const { room, chat } = useLoaderData<typeof chatData>()
@@ -338,7 +339,7 @@ function ChatScreen() {
       data={chat}
       me={me}
       roomId={room?.id ?? null}
-      onOpenRoom={(id) => navigate({ pathname: `/chat/${id}`, search }, { replace: !!room })}
+      onOpenRoom={(id) => navigate({ pathname: `/chat/${id}`, search }, { replace: !!room, preventScrollReset: wide })}
     />
   )
   const talk = room && <ChatRoom key={room.id} data={room} wide={wide} onBack={() => void goBack('/chat')} onCountsChanged={refreshDots} />

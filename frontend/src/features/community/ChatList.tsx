@@ -90,7 +90,13 @@ export function ChatList({
   roomId?: number | null
   onOpenRoom: (id: number) => void
 }) {
-  const { rooms, received, sent } = useLatest(data)
+  const latest = useLatest(data)
+  // 나란히 놓인 대화방은 열려 있는 동안 받은 글을 바로 읽는다(3-11절). 함께 받은 목록이나 다음 묻기 전의 목록에 남은
+  // 그 방의 안 읽은 수는 옛 값이라 두지 않는다.
+  const read = (r: ChatRow) => (r.id === roomId ? { ...r, unread: 0 } : r)
+  const rooms = latest.rooms.map(read)
+  const received = latest.received.map(read)
+  const { sent } = latest
   const [params, setParams] = useSearchParams()
   const tab = TABS.find((t) => t !== 'all' && t === params.get('tab')) ?? 'all'
   // 탭을 바꿔도 기록을 쌓지 않고 스크롤도 그대로다.

@@ -927,19 +927,26 @@ const row = (name: RegExp) => within(screen.getByRole('tabpanel')).getByRole('bu
 
 test('폭 1024px 이상이면 /chat은 목록 위의 Chat 줄과 "대화를 선택하세요"이고, 줄을 누르면 대화방을 쌓아 목록 옆에 연다', async () => {
   wide()
+  const scroll = vi.fn()
+  vi.stubGlobal('scrollTo', scroll)
   serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })
   const router = open('/chat')
   expect(await heading('Chat')).toBeTruthy()
   expect(screen.getByText('대화를 선택하세요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '알림' })).toBeTruthy()
+  expect(within(row(/^김선배/)).getByRole('img', { name: '안 읽은 글 1개' })).toBeTruthy()
   const tabs = screen.getByRole('tablist')
+  scroll.mockClear()
   await userEvent.click(row(/^김선배/))
   expect(await heading('김선배')).toBeTruthy()
   expect(router.state.historyAction).toBe('PUSH')
-  // 목록은 새로 그리지 않고(스크롤이 남는다) 지금 방의 줄을 알린다. 대화방의 뒤로는 보이지 않는다.
+  // 목록은 새로 그리지 않고 창 스크롤도 처음으로 돌리지 않는다(목록 위치가 남는다). 지금 방의 줄을 알리고, 열린 방은
+  // 받은 글을 바로 읽으므로 안 읽은 수를 두지 않는다. 대화방의 뒤로는 보이지 않는다.
   expect(screen.getByRole('tablist')).toBe(tabs)
+  expect(scroll).not.toHaveBeenCalled()
   expect(screen.getByRole('heading', { name: 'Chat' })).toBeTruthy()
   expect(row(/^김선배/).getAttribute('aria-current')).toBe('true')
+  expect(within(row(/^김선배/)).queryByRole('img')).toBeNull()
   expect(screen.queryByRole('button', { name: '뒤로' })).toBeNull()
   expect(screen.queryByText('대화를 선택하세요')).toBeNull()
 })
