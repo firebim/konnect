@@ -1,4 +1,4 @@
-"""휴대폰 알림 구독과 보내기(notify 명세 5-1·5-2절, 8-2절, server.md S55)."""
+"""휴대폰 알림 구독과 보내기(notify 명세 5-1·5-2절, 8-2절, server.md S55), 확정 뒤 대화 휴대폰 알림 보내기(S56)."""
 
 import json
 import logging
@@ -8,6 +8,7 @@ import re
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from konnect.core import db
 from konnect.core.tables.notify import push_subs
 
 log = logging.getLogger(__name__)
@@ -87,3 +88,12 @@ def send(conn, user_id, title, body, path, tag):
                     log.warning("휴대폰 알림을 보내지 못했다: 사람 %s 상태 %s", user_id, e.status_code)
             except Exception as e:  # 연결 실패, 브라우저가 준 키가 틀림, 다른 곳으로 넘김 등
                 log.warning("휴대폰 알림을 보내지 못했다: 사람 %s 상태 %s", user_id, type(e).__name__)
+
+
+def deliver(note):
+    """대화 휴대폰 알림을 보낸다. 요청 거래를 확정한 뒤 BackgroundTasks로 부른다(10/22 사용자 정함, S56 리뷰).
+    거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 글의 알림이 나간다.
+    note는 alerts의 대화 함수가 돌려준 값이고 None(보고 있는 대화)이면 보내지 않는다. 구독은 따로 연 거래로 읽고 지운다."""
+    if note is not None:
+        with db.open_session() as s, s.begin():
+            send(s, **note)

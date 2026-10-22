@@ -434,6 +434,7 @@ def test_delete_user_calls_forget_user(conn, two, monkeypatch):
 
 
 # 대화 휴대폰 알림과 보는 중(S56). community(S45~S47)가 저장을 마친 뒤 부르는 네 함수다(8-1절).
+# 네 함수는 보낼 알림을 돌려주기만 하고, 부른 경로가 확정 뒤 BackgroundTasks로 push.deliver에 넘긴다(10/22 사용자 정함).
 
 
 @pytest.fixture
@@ -468,8 +469,8 @@ def pushed(sent):
     return [(c["subscription_info"]["endpoint"], c["data"]) for c in sent.calls]
 
 
-def note(rid, title, body):
-    return {"title": title, "body": body, "path": f"chat/{rid}", "tag": f"chat:{rid}"}
+def note(uid, rid, title, body):
+    return {"user_id": uid, "title": title, "body": body, "path": f"chat/{rid}", "tag": f"chat:{rid}"}
 
 
 def viewing(conn, room):
@@ -482,50 +483,49 @@ def viewing(conn, room):
     "name, anon, from_senior, title",
     [
         ("김하늘", False, True, "김하늘 선배가 답변했어요"),
-        ("탈퇴한 사용자", False, True, "탈퇴한 사용자가 답변했어요"),  # ' 선배'를 붙이지 않는다(DIFF-342)
+        (alerts.WITHDRAWN, False, True, "탈퇴한 사용자가 답변했어요"),  # ' 선배'를 붙이지 않는다(DIFF-342)
         ("이도윤", False, False, "이도윤 님이 메시지를 보냈어요"),
         ("익명 후배", True, False, "익명 후배가 메시지를 보냈어요"),
     ],
 )
 def test_message_sent(conn, room, name, anon, from_senior, title):
     mid = write(conn, room.rid)
-    alerts.message_sent(conn, room.junior, room.rid, mid, name, anon, from_senior, NOTE["body"])
+    got = alerts.message_sent(conn, room.junior, room.rid, mid, name, anon, from_senior, NOTE["body"])
+    assert got == note(room.junior, room.rid, title, NOTE["body"])
     # 받는 사람에게 msg: 줄 하나. msg_id가 그 글 번호여야 글이 지워질 때 줄도 지워진다(5-4절, S40 리뷰)
     assert msg_rows(conn, room.junior) == [(f"msg:{mid}", mid, NOW, False, False)]
     assert msg_rows(conn, room.senior) == []
-    assert pushed(room.sent) == [(FCM, note(room.rid, title, NOTE["body"]))]
+    assert room.sent.calls == []  # 거래 안에서는 보내지 않는다
 
 
 @pytest.mark.parametrize("n", [100, 101])
 def test_long_body(conn, room, n):
     # 내용은 100자까지 보이고 넘치면 '…'(3-8절). 새 질문은 주제를 붙인 내용으로 센다('기타 질문 · '은 8자)
     text = "가" * n
-    alerts.message_sent(conn, room.junior, room.rid, write(conn, room.rid), "김하늘", False, True, text)
-    alerts.request_received(conn, room.senior, room.rid, "이도윤", False, "기타 질문", text[8:])
     cut = text if n == 100 else text[:100] + "…"
-    assert [c["data"]["body"] for c in room.sent.calls] == [cut, "기타 질문 · " + cut[8:]]
+    assert alerts.message_sent(conn, room.junior, room.rid, write(conn, room.rid), "김하늘", False, True, text)["body"] == cut
+    assert alerts.request_received(conn, room.senior, room.rid, "이도윤", False, "기타 질문", text[8:])["body"] == "기타 질문 · " + cut[8:]
 
 
 def test_viewing_room_gets_nothing(conn, room):
     # 받는 사람이 8초 안에 그 대화방을 물었으면 msg: 줄도 휴대폰 알림도 없다. 구독이 아이폰이어도 같다(4-3절, DIFF-348)
     alerts.chat_viewing(conn, room.senior, room.rid)
     room.clock.now = NOW + timedelta(seconds=7)
-    alerts.message_sent(conn, room.senior, room.rid, write(conn, room.rid, "from"), "이도윤", False, False, "질문 하나 더요")
-    assert (msg_rows(conn, room.senior), room.sent.calls) == ([], [])
+    assert alerts.message_sent(conn, room.senior, room.rid, write(conn, room.rid, "from"), "이도윤", False, False, "질문 하나 더요") is None
+    assert msg_rows(conn, room.senior) == []
     # 8초가 지나면 보고 있지 않다
     room.clock.now = NOW + timedelta(seconds=8)
     mid = write(conn, room.rid, "from")
-    alerts.message_sent(conn, room.senior, room.rid, mid, "이도윤", False, False, "질문 하나 더요")
+    got = alerts.message_sent(conn, room.senior, room.rid, mid, "이도윤", False, False, "질문 하나 더요")
+    assert got == note(room.senior, room.rid, "이도윤 님이 메시지를 보냈어요", "질문 하나 더요")
     assert msg_rows(conn, room.senior) == [(f"msg:{mid}", mid, room.clock.now, False, False)]
-    assert pushed(room.sent) == [(APPLE, note(room.rid, "이도윤 님이 메시지를 보냈어요", "질문 하나 더요"))]
 
 
 def test_viewing_other_room(conn, room):
     alerts.chat_viewing(conn, room.senior, room.other)
     mid = write(conn, room.rid, "from")
-    alerts.message_sent(conn, room.senior, room.rid, mid, "이도윤", False, False, "질문")
+    assert alerts.message_sent(conn, room.senior, room.rid, mid, "이도윤", False, False, "질문") is not None
     assert [r[0] for r in msg_rows(conn, room.senior)] == [f"msg:{mid}"]
-    assert len(room.sent.calls) == 1
 
 
 def test_chat_viewing_overwrites(conn, room):
@@ -549,27 +549,26 @@ def test_expired_rows_dropped(conn, room, call):
         left[room.senior, room.rid] = NOW + 8 * second
     else:
         # 후배 줄은 지금 지났다(지금까지 보던 것은 보고 있지 않다)
-        alerts.message_sent(conn, room.junior, room.rid, write(conn, room.rid), "김하늘", False, True, "답")
-        assert len(room.sent.calls) == 1
+        assert alerts.message_sent(conn, room.junior, room.rid, write(conn, room.rid), "김하늘", False, True, "답") is not None
     assert viewing(conn, room) == left
 
 
 @pytest.mark.parametrize("name, anon, title", [("이도윤", False, "이도윤 님이 질문을 보냈어요"), ("익명 후배", True, "익명 후배가 질문을 보냈어요")])
 def test_request_received(conn, room, name, anon, title):
-    alerts.request_received(conn, room.senior, room.rid, name, anon, "근로장학생 모집", "기부처별 제출 서류는 어디서 확인하나요?")
-    assert pushed(room.sent) == [(APPLE, note(room.rid, title, "근로장학생 모집 · 기부처별 제출 서류는 어디서 확인하나요?"))]
+    got = alerts.request_received(conn, room.senior, room.rid, name, anon, "근로장학생 모집", "기부처별 제출 서류는 어디서 확인하나요?")
+    assert got == note(room.senior, room.rid, title, "근로장학생 모집 · 기부처별 제출 서류는 어디서 확인하나요?")
     assert msg_rows(conn, room.senior) == []  # 새 질문은 알림함이 chat_alert_items로 만든다(4-2절)
 
 
 def test_request_accepted(conn, room):
-    alerts.request_accepted(conn, room.junior, room.rid, "김하늘", "근로장학생 모집")
-    assert pushed(room.sent) == [(FCM, note(room.rid, "김하늘 선배가 대화 요청을 수락했어요", "근로장학생 모집 · 곧 답변이 올 거예요"))]
+    got = alerts.request_accepted(conn, room.junior, room.rid, "김하늘", "근로장학생 모집")
+    assert got == note(room.junior, room.rid, "김하늘 선배가 대화 요청을 수락했어요", "근로장학생 모집 · 곧 답변이 올 거예요")
     assert msg_rows(conn, room.junior) == []
 
 
-def test_send_failure_keeps_message(conn, room):
-    # 보내기가 실패해도 부른 쪽 요청은 성공이다(5-2절)
-    room.sent.fail[FCM] = requests.ConnectionError("연결 실패")
-    mid = write(conn, room.rid)
-    alerts.message_sent(conn, room.junior, room.rid, mid, "김하늘", False, True, "답")
-    assert [r[0] for r in msg_rows(conn, room.junior)] == [f"msg:{mid}"]
+def test_deliver(conn, room):
+    # 확정한 뒤 따로 연 거래에서 그 사람의 구독마다 보낸다. 보고 있는 대화(None)는 보내지 않는다
+    push.deliver(alerts.request_accepted(conn, room.junior, room.rid, "김하늘", "근로장학생 모집"))
+    push.deliver(None)
+    body = {"title": "김하늘 선배가 대화 요청을 수락했어요", "body": "근로장학생 모집 · 곧 답변이 올 거예요"}
+    assert pushed(room.sent) == [(FCM, body | {"path": f"chat/{room.rid}", "tag": f"chat:{room.rid}"})]

@@ -866,6 +866,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, `konnect/api/main.py`, `tests/test_community_chat.py`, `tests/test_api_chat.py`
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S41, S56
+- S56에서 넘김: notify의 대화 함수는 보내지 않고 보낼 알림(dict)을 돌려준다(10/22 사용자 정함, 8-1절의 `-> None`과 다르다). 경로는 `background.add_task(push.deliver, alerts.request_received(...))`로 확정·응답 뒤에 보낸다(리뷰 신고 메일과 같다). 거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 요청의 알림이 나간다(S56 리뷰).
 
 ### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
 
@@ -878,6 +879,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, 시험
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S45
+- S56에서 넘김: `message_sent`도 보낼 알림을 돌려주고, 받는 사람이 그 대화방을 보고 있으면 `None`이다. 경로가 `background.add_task(push.deliver, …)`로 보낸다(`deliver`는 `None`이면 아무것도 하지 않는다). `GET /api/chat/{id}`는 `chat_viewing`을 다른 쓰기(읽은 위치 옮기기)보다 먼저 부른다. 덮어쓰기가 다른 요청이 지우려고 잡은 자기 지난 줄을 기다릴 수 있어, 그 전에 방 줄을 잡고 있으면 순서가 엇갈려 교착이 날 수 있다. 탈퇴한 사람의 이름은 `alerts.WITHDRAWN`을 쓴다(notify가 이 이름에는 ' 선배'를 붙이지 않는다).
 
 ### [ ] S47. 수락·거절·도움이 됐어요·나가기와 대화 지우기 (6-17, 4-4)
 
@@ -889,6 +891,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S46 ①, S44
 - 10/26 0시 전에 끝나야 한다(2-1절).
 - S44에서 넘김: `…/report`는 방을 확인한 뒤 `reports.add(conn, user_id, "chat", 대화 번호)`를 부르고, 새 번호가 오면 `background.add_task(reports.alert, "chat", 대화 번호, 신고 번호)`로 확정한 뒤 메일을 보낸다(리뷰 신고 `routers/reviews.py`와 같다). 같은 사람의 처리 전 신고와 하루 5건을 넘은 신고는 `add`가 `None`을 준다. `add`가 `users` 줄 → 방 줄(FOR KEY SHARE) 순서로 잠그므로, 방 확인은 잠그지 않고 읽는다(방을 먼저 잠그면 `users` 줄과 순서가 엇갈려 교착이 난다). 나가기·차단은 방 줄을 `FOR UPDATE`로 잠근 뒤 처리 전 신고를 보고, `users` 줄도 잠근다면 그것을 먼저 잠근다(S44 리뷰).
+- S56에서 넘김: `request_accepted`도 보낼 알림을 돌려주므로 `background.add_task(push.deliver, …)`로 보낸다(S45 'S56에서 넘김'). 방과 글을 지우면 `alerts.msg_id`의 연쇄 삭제가 `alerts`를 훑는다(그 칸에 색인이 없다). `alerts`는 30일치라 작아 두었다. 느려지면 색인을 더한다(마이그레이션이라 개발자 확인, S56 DB 리뷰).
 
 ### [ ] S48. 차단 (4-4 '차단', 12절 질문 3·4)
 
@@ -1014,6 +1017,8 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
   - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). 응답 뒤(`BackgroundTasks`)로 뺄지 정한다.
+    - → 응답 뒤로 뺀다(10/22 사용자 정함, S56 리뷰). 네 함수 가운데 셋은 보낼 알림을 돌려주고(`message_sent`는 보고 있으면 `None`), 부른 경로가 `background.add_task(push.deliver, …)`로 확정 뒤에 보낸다. `push.deliver`는 따로 연 거래로 구독을 읽고 404·410 구독을 지운다. 구독 하나에 5초를 넘을 수 있는 것은 그대로지만 응답과 잡은 줄을 붙잡지 않는다.
+  - 정한 것(S56 리뷰, AI가 정함): 지난 보는 중 줄 지우기는 '같은 문장'이 아니라 덮어쓰기 뒤의 문장이고, 다른 요청이 잡은 줄은 `FOR UPDATE SKIP LOCKED`로 건너뛴다(S7 `_free`와 같다). 한 문장(CTE)이면 PostgreSQL이 순서를 정하지 않아 두 사람이 서로의 지난 줄을 잡고 기다려 교착이 났다(실험 스키마에서 30번 중 6번, 고친 뒤 0번).
   - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
