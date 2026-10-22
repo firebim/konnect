@@ -731,7 +731,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 - S35에서 넘김: `destruction-list`는 `konnect.account.alumni.drop_expired(conn)`를 불러 7일 지난 동문 파일을 지운다(필요한 값 `ALUMNI_FILE_DIR`, 시작할 때 `alumni.file_dir()`로 본다. 값이 비면 `drop_expired`는 아무것도 하지 않는다). `drop_expired`는 `SELECT … FOR UPDATE`를 쓰므로 운영 계정에 `alumni_files`의 SELECT·DELETE와 함께 UPDATE 권한도 준다(S35 재리뷰).
-- S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). 운영 계정에 `report_holds`·`chat_requests`의 SELECT·DELETE와 `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`는 `reviews`를 `FOR UPDATE`로 잠그고 고치거나 지우므로 `reviews`의 SELECT·UPDATE·DELETE도 준다. `terminate`·`objection-result`의 해지가 부르는 `forget_user`는 `report_holds` INSERT, `chat_requests` UPDATE(`FOR UPDATE` 포함), `chat_messages` SELECT도 쓴다. 빠지면 해지가 권한 오류로 되돌려진다(S53 DB 리뷰).
+- S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). `purge_expired`는 줄을 `FOR UPDATE`로 잠근 뒤 지우므로 운영 계정에 `report_holds`의 SELECT·DELETE, `chat_requests`·`reviews`의 SELECT·UPDATE·DELETE, `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`도 같은 `reviews` 권한을 쓴다. `terminate`·`objection-result`의 해지가 부르는 `forget_user`는 `report_holds` INSERT, `chat_messages`의 SELECT·UPDATE(`FOR UPDATE`)도 쓴다. 빠지면 그 명령이 권한 오류로 되돌려진다(S53 DB 리뷰·재리뷰).
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
@@ -1072,6 +1072,11 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 이 경로가 쓰는 외래 키 칸(`reports.reporter_id`·`review_id`·`request_id`, `chat_blocks.user_id`·`blocked_id`, `review_helpful.user_id`, `rank_history.user_id`, `reviews.hold_id`, `alerts.msg_id`)에 인덱스가 없다. 파일럿 규모에서는 문제없고 마이그레이션이 필요해 개발자가 정한다.
   - 신고만 되고 숨기기 전에 탈퇴한 사람의 이메일은 보관하지 않는다(community 11절, 10/22 사용자 정함).
   - `hold_id`만 남은 리뷰를 지우는 안전망은 두지 않는다. README '운영 일'의 SQL 순서로 갈음한다.
+- 재리뷰(python·database·security Opus)에서 고침(10/22 사용자 정함):
+  - 신고 때문에 남긴 대기 중 요청이 받은 사람의 답을 기다리는 후배(`share._waiting`, S51)에 계속 셈해졌다 → 대기 중 조건에 `to_state`가 빈 것을 더했다(채팅 목록과 같은 기준).
+  - 시험 계정 지우기 전에 탈퇴해 본 시험 계정의 리뷰·대화·보관 줄이 남았다 → 지우기가 끝에 가입을 연 시각 전에 생긴 `reviews`·`chat_requests`와, 그 전에 만든 `report_holds`(만료가 연 날의 6개월 뒤보다 이른 줄)를 지운다(account 5-1절 '남김없이').
+  - 내 처리 전 신고 때문에 지우기를 미룬 남의 리뷰는 탈퇴 때 바로 지운다(처리방침 제7조 '지체 없이'). 리뷰 잠금을 신고 지우기 앞으로 옮겨 `purge_expired`와 같은 순서(방 → 리뷰 → 신고)로 잠근다.
+  - 숨긴 메시지를 읽기 전에 내가 쓴 글을 모두 `FOR UPDATE`로 잠근다(그사이 운영팀이 숨긴 글이 보관에서 빠지지 않게).
 - 남은 것: `purge_expired`는 S34 ②가 잇는다(S34에 넘김). 그 전(Supabase 기간)에는 README '운영 일'대로 5절 문장을 손으로 돌린다.
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
@@ -1086,6 +1091,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S53, S36
 - S39에서 넘김: `review_proofs.review_id`는 `ON DELETE CASCADE`라 운영팀이 5절 문장으로 리뷰를 `DELETE`하면 줄만 사라지고 `PROOF_DIR`의 사진 파일은 남는다(줄이 없어 `proofs`로도 못 찾는다). 5절 문장 앞에 사진을 지우는 운영 명령을 두거나, `proofs`가 줄 없는 파일도 지우게 한다(S39 리뷰).
+- S53에서 넘김(보안 재리뷰): 리뷰를 지우는 `forget.py`의 세 경로(`forget_user`·`release_hold`·`purge_expired`)는 모두 `_delete_unreported`를 거친다. 사진 파일 지우기는 그 함수와 '탈퇴한 사용자'로 남는 리뷰 쪽 둘 다에 둔다. `objection-result --cancel`·`destruction-list`의 필요한 값에 `PROOF_DIR`를 넣는다(지금은 `--cancel`이 필요한 값 없이 돈다).
 
 ## notify 줄
 

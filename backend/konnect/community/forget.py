@@ -23,18 +23,23 @@ from konnect.core.tables.community import (
 
 def forget_user(conn, user_id, delete_reviews, hold_id):
     """4-10절. `hold_id`가 있으면 이의 검토 중 탈퇴다(account 4-9절)."""
-    c, r = chat_requests.c, reviews.c
+    c, r, p = chat_requests.c, reviews.c, reports.c
     # 방 줄을 번호 순으로 맨 먼저(신고 줄 지우기보다도 먼저) 잠근다. 나가기(방 줄 → 신고의 SET NULL 연쇄)·대화방 보기와
     # 같은 순서라 교착하지 않고, 잠근 뒤 본 처리 전 신고가 전부다(S44·S47)
     rooms = conn.scalars(select(c.id).where(or_(c.from_user == user_id, c.to_user == user_id)).order_by(c.id).with_for_update()).all()
+    mine = r.user_id == user_id
+    # 내 처리 전 신고 때문에 지우기를 미룬 남의 리뷰는 신고를 지운 뒤 바로 지운다(처리방침 제7조 '지체 없이', S53 재리뷰)
+    reported = conn.scalars(select(p.review_id).where(p.reporter_id == user_id, p.review_id.is_not(None), p.done_at.is_(None))).all()
+    deferred = and_(r.id.in_(reported), r.deleted_at.is_not(None))
+    # 리뷰는 신고 줄보다 먼저 모두 잠근다. 미룬 리뷰를 지우며 신고를 고치는 purge_expired와 같은 순서이고, 지울 것만 잠그면
+    # 그사이 운영팀이 숨긴 리뷰가 맨 끝 줄에서 사람만 비고 남는다(S53 리뷰·재리뷰)
+    conn.execute(select(r.id).where(or_(mine, deferred)).order_by(r.id).with_for_update())
     # 내가 한 신고는 처리 전 것도 지운다(4-10절). 그래서 아래에서 보관하거나 남길지 볼 신고는 남의 것뿐이다
-    conn.execute(reports.delete().where(reports.c.reporter_id == user_id))
+    conn.execute(reports.delete().where(p.reporter_id == user_id))
+    _delete_unreported(conn, deferred)
     _hold_messages(conn, user_id)
     _forget_chats(conn, user_id, c.id.in_(rooms))
 
-    mine = r.user_id == user_id
-    # 내 리뷰를 모두 먼저 잠근다. 지울 것만 잠그면 그사이 운영팀이 숨긴 리뷰가 맨 끝 줄에서 사람만 비고 남는다(S53 리뷰)
-    conn.execute(select(r.id).where(mine).order_by(r.id).with_for_update())
     if hold_id is not None:
         # 이의 검토 중 탈퇴: 숨긴 리뷰는 결과가 나올 때까지 사람만 비우고 둔다. release_hold가 지운다
         conn.execute(reviews.update().where(mine, r.hidden_at.is_not(None), r.deleted_at.is_(None)).values(user_id=None, hold_id=hold_id))
@@ -70,6 +75,8 @@ def _hold_messages(conn, user_id):
 
     c, m, p = chat_requests.c, chat_messages.c, reports.c
     wrote = or_(and_(c.from_user == user_id, m.side == "from"), and_(c.to_user == user_id, m.side == "to"))
+    # 내가 쓴 글을 숨김과 관계없이 모두 먼저 잠근다. 숨긴 글만 읽으면 그사이 운영팀이 숨긴 글이 보관에서 빠진다(S53 재리뷰)
+    conn.execute(select(m.id).join_from(chat_messages, chat_requests).where(wrote).order_by(m.id).with_for_update(of=chat_messages))
     query = select(m.request_id, m.id, m.text, m.created_at).join_from(chat_messages, chat_requests)
     held = {}
     for x in conn.execute(query.where(wrote, m.hidden_at.is_not(None)).order_by(m.id)):

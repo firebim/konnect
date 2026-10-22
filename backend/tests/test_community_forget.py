@@ -16,6 +16,7 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 from konnect.account.delete import delete_user
 from konnect.community.chat import room
 from konnect.community.forget import forget_user, purge_expired, release_hold
+from konnect.community.share import waiting
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.community import (
@@ -93,6 +94,19 @@ def test_reviews(conn, make, delete_reviews):
     assert count(conn, review_helpful, me) == 0
 
 
+def test_drops_reviews_deferred_by_my_reports(conn, make):
+    me, other, third = people_ids(conn, 3)
+    pids = [make() for _ in range(2)]
+    only_mine = review(conn, other, pids[0], deleted_at=AT)
+    report(conn, me, review_id=only_mine)
+    also_theirs = review(conn, other, pids[1], deleted_at=AT)
+    report(conn, me, review_id=also_theirs)
+    report(conn, third, review_id=also_theirs)
+    delete_user(conn, me, reason="탈퇴", delete_reviews=False)
+    # 내 처리 전 신고 때문에 지우기를 미룬 남의 리뷰는 신고와 함께 바로 지운다. 남의 처리 전 신고도 있으면 둔다(S53 재리뷰)
+    assert left_reviews(conn, [only_mine, also_theirs]) == {also_theirs: (other, None, True)}
+
+
 def test_hold_keeps_hidden_reviews_until_release(conn, make):
     me, other = people_ids(conn, 2)
     pids = [make() for _ in range(3)]
@@ -139,6 +153,7 @@ def test_chats(conn, make):
     assert sorted(rows) == sorted([
         (live, None, a, "withdrawn", None), (kept, c, None, "left", "withdrawn"), (asked, None, c, "withdrawn", "left"),
     ])
+    assert waiting(conn, c) == 0  # 남긴 요청은 받은 사람의 답을 기다리는 후배에도 없다(S53 재리뷰)
     assert conn.scalar(select(func.count()).where(chat_messages.c.request_id == live)) == 2
     seen = room(conn, a, live)
     assert (seen["ended"], seen["peer"]) == ("withdrawn", None)

@@ -11,7 +11,7 @@ import os
 import sys
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, make_url, select, update
+from sqlalchemy import delete, func, make_url, or_, select, update
 from sqlalchemy.exc import ArgumentError, DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -41,7 +41,7 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
-from konnect.core.tables.community import report_holds
+from konnect.core.tables.community import chat_requests, report_holds, reviews
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -78,8 +78,14 @@ def purge_test_accounts(conn, email, args):
     conn.execute(delete(login_codes))
     accounts = conn.execute(select(users.c.id, users.c.email).where(users.c.created_at < OPEN_AT)).all()
     requested = [row for x in accounts for row in delete_user(conn, x.id, reason=PURGE, delete_reviews=True)]
-    # 탈퇴로 6개월 두는 숨긴 메시지 보관 줄(community 4-10절)도 시험 계정 것은 남기지 않는다(S53 리뷰)
-    conn.execute(report_holds.delete().where(report_holds.c.writer_email.in_([x.email for x in accounts])))
+    # 그 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')·대화도 남기지 않는다. 연 시각 전에 생긴 줄은 모두 시험 것이다(S53 재리뷰)
+    for table in (reviews, chat_requests):
+        conn.execute(table.delete().where(table.c.created_at < OPEN_AT))
+    # 탈퇴로 6개월 두는 숨긴 메시지 보관 줄(community 4-10절)도 남기지 않는다. 연 시각 전에 탈퇴했으면 만료가 연 날의 6개월 뒤보다 이르다
+    h = report_holds.c
+    conn.execute(report_holds.delete().where(or_(
+        h.writer_email.in_([x.email for x in accounts]), h.expires_at < six_months_later(OPEN_AT.date()),
+    )))
     return requested
 
 

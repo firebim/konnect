@@ -127,6 +127,20 @@ def test_purge_leaves_no_community_rows(conn, fake_clock, board):
     assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge01@gmail.com")) == 0
 
 
+def test_purge_leaves_rows_of_earlier_withdrawn_test_accounts(conn, fake_clock, board):
+    # 시험 계정 지우기 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')와 숨긴 메시지 보관 줄도 남지 않는다(5-1절 '남김없이', S53 재리뷰)
+    a, b = (with_rows(conn, email=f"s53purge0{n}@gmail.com", created_at=OPEN - timedelta(days=1)) for n in (3, 4))
+    fake_clock.now = OPEN - timedelta(hours=1)
+    row = REVIEW | {"user_id": a, "program_id": add_notice(conn), "created_at": fake_clock.now}
+    rid = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
+    say(conn, ask(conn, a, b, None, status="accepted"), "from", "질문", hidden_at=AT)
+    delete_user(conn, a, reason="탈퇴", delete_reviews=False)
+    fake_clock.now = AT
+    ops.purge_test_accounts(conn, None, {})
+    assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
+    assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge03@gmail.com")) == 0
+
+
 def test_purge_deletes_codes_before_locking_users(conn):
     # 인증 확인(login_codes → users)과 같은 순서로 잠가 서로 기다리다 교착하지 않는다(S30 보안 리뷰)
     with_rows(conn, email="s30opstest01@gmail.com", created_at=OPEN - timedelta(days=1))
