@@ -190,6 +190,19 @@ export type ChatRoomData = {
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
 export type Experience = { review_count: number; score_avg: number | null; tip: string | null; people_count: number }
 
+// community 6-11절 GET /api/programs/{id}/seniors. 줄은 도움 받은 후배가 많은 순이다. resp의 칸은 없으면 null이고,
+// 졸업생이 보면 status·request_id가 null이다. request_id는 연결됨일 때 그 대화방이다.
+export type SeniorRow = {
+  person: Person
+  term: string | null
+  resp: { days: number | null; accept_rate: number | null } | null
+  helped: number
+  review: { id: number; score: number } | null
+  status: 'none' | 'pending' | 'declined' | 'connected' | 'blocked' | null
+  request_id: number | null
+}
+export type Seniors = { program: { id: number; title: string; category: string | null; dept: string }; items: SeniorRow[] }
+
 // community 6-3절 GET /api/programs/{id}/reviews. items는 처음 쓴 때가 늦은 순이고 숨긴 리뷰는 없다. author가 null이면 탈퇴한 사람이다.
 // my_review_id는 그 묶음의 내 리뷰(숨기지 않은 것 가운데 가장 최근, 없으면 숨긴 것)이고, my_review_hidden은 그것이 숨긴 리뷰인지다.
 export type ReviewItem = { id: number; term: string; score: number; verified: boolean; mine: boolean; body: string; author: Person | null }

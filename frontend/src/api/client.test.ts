@@ -432,3 +432,19 @@ test('상황: ?mock=noconsent는 [선택]에 동의하지 않은 재학생이다
   const api = await mocked('?mock=noconsent')
   expect(await api('GET', '/me')).toMatchObject({ role: 'student', consents: { opt_info: false } })
 })
+
+test('상황: ?mock=received·sent·declined는 첫 질문 하나뿐인 받은 대기 중·보낸 대기 중·보낸 미수락 방이고, 수락하면 기억한다', async () => {
+  const api = await mocked('?mock=received')
+  const ask = chatRoom.messages[0]
+  expect(await api('GET', '/chat/9001')).toEqual({
+    ...chatRoom,
+    asker: false,
+    status: 'pending',
+    can_thank: false,
+    messages: [{ ...ask, mine: false }],
+  })
+  expect(await api('POST', '/chat/9001/accept')).toMatchObject({ status: 'accepted' })
+  expect(await api('GET', '/chat/9001')).toMatchObject({ status: 'accepted' })
+  expect(await (await mocked('?mock=sent'))('GET', '/chat/9001')).toMatchObject({ asker: true, status: 'pending', messages: [ask] })
+  expect(await (await mocked('?mock=declined'))('GET', '/chat/9001')).toMatchObject({ status: 'declined', messages: [ask] })
+})
