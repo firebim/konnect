@@ -4,6 +4,7 @@
 - 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). S38~S58은 community 명세(`community.md`)와 notify 명세(`notify.md`)다. 제목 옆 괄호는 그 명세의 절 번호다(S38~S58은 그 줄의 명세). 규칙·문구·값·오류 코드는 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
 - 바닥(S1~S4): account·programs API에 꼭 필요한 base·collect 일만 최소로 넣었다. 근거는 base 명세 3-3절·5-2절·6절·9절, collect 명세 8절, `collect-process.md` P9, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`다. 다시 쓴 base·collect 명세(#94)와 그 뒤 고친 account·programs 명세에 S1~S4와 테이블 작업(S5, S22, S31, S33)을 맞췄다(10/19).
   - base 5-2절·8절의 백엔드 이름은 S1 코드(#115)와 다르다. 코드를 따른다(base 명세를 고치는 것은 명세 작업이다): 지금 시각은 `core/clock.py`(base는 `core/time.py`), `api_error`는 `api/deps.py`(base는 `api/errors.py`), 엔진은 불러올 때 만들지 않고 `make_engine(url)`·`open_session()`으로 연다(운영 명령은 `DATABASE_URL` 없이 돈다, S34). `get_conn`은 SQLAlchemy `Session`을 주고 4xx에서도 확정한다(base의 '오류 없이 끝나면 확정'이면 S7의 틀린 횟수가 4xx 응답과 함께 사라진다). 다른 모듈 함수가 받는 `conn`도 이 `Session`이다.
+  - notify 8-1절·4-3절과 S56 코드가 다르다. 코드를 따른다(10/22 사용자 정함, S56 리뷰): `request_received`·`request_accepted`·`message_sent`는 `None`이 아니라 보낼 알림을 돌려주고(`message_sent`는 보고 있으면 `None`), 부른 경로가 `background.add_task(push.deliver, …)`로 확정·응답 뒤에 보낸다. 돌려받은 값을 버리면 오류 없이 대화 휴대폰 알림이 하나도 나가지 않는다. 지난 보는 중 줄은 '같은 문장'이 아니라 덮어쓰기 뒤의 문장에서 지운다(S56 '정한 것').
 - 범위: `backend/`의 API·테이블·운영 명령과 Vercel 설정(`vercel.json`). 화면은 `front.md`, 가공·적재는 `collect-process.md`다. base의 교수님 서버 배포·백업·이사는 다음 PR에서 이 파일에 이어 붙인다('이 목록에 넣지 않은 것').
 - 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 학과 목록, 메일 문구 같은 데이터와 Alembic이 만든 마이그레이션 파일은 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
 - 테스트: `backend` 폴더에서 `uv run --env-file ../.env pytest tests/test_<이름>.py`(AGENTS.md '테스트 먼저'). 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다. DB를 쓰는 시험은 개발용 DB(`docker compose up -d`)에서 돌고 시험마다 거래를 되돌린다(S1이 시험 도구를 만든다). 메일 서버(SMTP·IMAP)와 7-Zip, 휴대폰 알림 보내기는 가짜로 바꿔 바깥에 요청하지 않는다(account 10절, notify 10절). 10분·30분·90일·1년 같은 시간은 가짜 시계로 넘긴다. 공지는 시험 안에서 만든 가짜 공지를 쓴다(programs 10절).
@@ -1049,6 +1050,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 시험(10절 '반복 작업', '마감 반복 작업', '지우기'의 뒤 문장).
 - 파일: `konnect/notify/push.py`, `konnect/api/main.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S57 ②
+- S56에서 넘김(S56 재리뷰): `push.deliver`는 거래 하나를 연 채 구독마다 보내, 그동안 연결이 'idle in transaction'으로 잡히고 404·410으로 지운 구독 줄도 잠긴 채다. 대화 알림은 한 사람의 구독(5개까지)이라 두었다. 마감 휴대폰 알림은 여러 사람에게 보내므로 구독을 읽는 거래를 닫은 뒤 보내고, 404·410 지우기만 짧은 거래로 따로 한다(`deliver`도 같이 고친다).
 - 교수님 서버 `.env`의 `NOTIFY_JOBS=true`·같은 VAPID 키와 이사 때 `push_subs` 비우기는 base 이사 작업이다(notify 5-4절, '이 목록에 넣지 않은 것').
 
 ## 이 목록에 넣지 않은 것
