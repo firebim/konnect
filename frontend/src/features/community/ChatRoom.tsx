@@ -4,7 +4,7 @@ import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
-import { useSheet } from '../../components/Sheet.tsx'
+import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
@@ -28,10 +28,35 @@ const merge = (list: ChatMessage[], more: ChatMessage[]) =>
 
 const day = (m: ChatMessage) => kstDate(m.at)
 
+// 차단·나가기 확인 창(3-12절). 익명으로 온 질문의 방에서 한 차단은 그 방만이다(4-4절).
+const END = {
+  block: {
+    path: 'block',
+    title: '이 사람을 차단할까요?',
+    message: '차단하면 이 사람과의 대화방이 모두 지워지고 어느 활동으로도 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요',
+    label: '차단하기',
+    done: '차단했어요',
+  },
+  anonBlock: {
+    path: 'block',
+    title: '이 대화방을 차단할까요?',
+    message: '차단하면 이 대화방만 지워지고, 이 질문을 보낸 사람은 익명으로 다시 요청할 수 없어요. 되돌릴 수 없어요',
+    label: '차단하기',
+    done: '차단했어요',
+  },
+  leave: {
+    path: 'leave',
+    title: '대화방에서 나갈까요?',
+    message: '나가면 내 화면에서 대화가 지워져요. 상대의 대화방에는 남아요. 되돌릴 수 없어요',
+    label: '나가기',
+    done: '대화방에서 나갔어요',
+  },
+}
+
 type Props = { data: ChatRoomData; onBack: () => void; onCountsChanged: () => void }
 
 // 대화방(community 3-11절). 위쪽 줄과 글 목록의 스크롤을 스스로 그린다(shell 3-6절). 주소의 대화 번호가 바뀌면 shell이
-// key로 새로 그린다. '더 보기'는 F56이 더한다.
+// key로 새로 그린다.
 export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
@@ -46,8 +71,10 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
   const declineSheet = useSheet('chat-decline')
   const personSheet = useSheet('person')
-  // 거절 창이나 사람 프로필 창(그 위에 연 창 포함)이 열려 있다.
-  const sheetOpen = declineSheet.open || personSheet.open
+  const menu = useSheet('chat-menu')
+  const endSheet = useSheet<'block' | 'leave'>('chat-end')
+  // 거절 창, 사람 프로필 창(그 위에 연 창 포함), 대화방 메뉴 창이나 차단·나가기 확인 창이 열려 있다.
+  const sheetOpen = declineSheet.open || personSheet.open || menu.open || endSheet.open
   // 거절했거나, 다른 기기에서 나갔거나 지워진 방이라 404를 받았다. 이전 화면으로 한 번 돌아가고(3-11·3-12절) 더 묻지 않는다.
   // 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
   const [leaving, setLeaving] = useState(false)
@@ -104,10 +131,11 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
     if (leaving && !sheetOpen) back()
   }, [leaving, sheetOpen])
 
-  // 수락·거절·도움이 됐어요의 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
+  // 대화방 동작이 실패했다. 404는 지워진 방이라 돌아가고, 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
   // 그 밖은 공통 저장 실패 문구다(3절 첫머리).
   const failed = (e: unknown) => {
-    if (e instanceof ApiError && e.status === 409) fetchRoom(true)
+    if (e instanceof ApiError && e.status === 404) setLeaving(true)
+    else if (e instanceof ApiError && e.status === 409) fetchRoom(true)
     else toastApiError(e, SAVE_FAILED)
   }
 
@@ -123,17 +151,21 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
       onCountsChanged()
     }, failed)
 
-  // 확인 창이 부른다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이면 창을 닫고 방을 다시 받고,
-  // 지워진 방이면 창을 닫고 돌아간다.
-  const decline = async () => {
+  // 거절·차단·나가기 확인 창이 부른다. 해냈으면 참이다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이거나
+  // 대기 중·미수락 방이면(409) 창을 닫고 방을 다시 받고, 지워진 방이면 창을 닫고 돌아간다.
+  const confirmed = async (path: string) => {
     try {
-      await api('POST', `/chat/${room.id}/decline`)
+      await api('POST', `/chat/${room.id}/${path}`)
+      return true
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return setLeaving(true)
-      if (e instanceof ApiError && e.status === 409) return fetchRoom(true)
-      toastApiError(e, SAVE_FAILED)
+      failed(e)
+      if (e instanceof ApiError && (e.status === 404 || e.status === 409)) return false
       throw e
     }
+  }
+
+  const decline = async () => {
+    if (!(await confirmed('decline'))) return
     onCountsChanged()
     // 대화방은 닫혀 있으므로 되돌리면 대기 중으로 돌리기만 한다(60초 안, 4-4절).
     const undo = () =>
@@ -154,6 +186,21 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
       list.current?.focus()
       toast('선배에게 고마움을 전했어요')
     }, failed)
+
+  // 메뉴 창을 닫고 신고한다. 대화는 그대로다(3-12절).
+  const report = () => {
+    menu.close()
+    api('POST', `/chat/${room.id}/report`).then(() => toast('신고를 접수했어요'), failed)
+  }
+
+  // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다). 상위 화면이라 지나온 기록을 비운다(shell 4-3절).
+  const end = END[endSheet.args === 'leave' ? 'leave' : room.anon && !room.asker ? 'anonBlock' : 'block']
+  const finish = async () => {
+    if (!(await confirmed(end.path))) return
+    onCountsChanged()
+    toast(end.done)
+    return { root: '/chat' }
+  }
 
   const shown = [...room.messages, ...sending]
   // 서버가 정한 can_thank에 더해, 방금 보낸 내 글이 마지막이면 바로 숨긴다(3-11절. 마지막 글이 선배 글일 때).
@@ -212,8 +259,18 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
             name
           )}
         </h1>
-        {/* '더 보기' 자리(F56) */}
-        <span />
+        {/* 대기 중·미수락 요청에는 없다(3-11절). */}
+        {room.ended || room.status === 'accepted' ? (
+          <button type="button" className="icon-btn more" aria-label="더 보기" onClick={() => menu.show()}>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
+          </button>
+        ) : (
+          <span />
+        )}
       </header>
       {room.program ? (
         <Link className="qa-topic" to={`/programs/${room.program.id}`}>
@@ -335,6 +392,26 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
         danger
         onConfirm={decline}
       />
+      {/* 차단·나가기는 메뉴 창을 확인 창으로 바꿔 연다. 취소하면 대화방이다. 끝난 대화에는 차단이 없다(DIFF-046). */}
+      <Sheet name="chat-menu" title="대화방 메뉴">
+        <div className="sheet-menu">
+          <button type="button" className="sheet-item" onClick={report}>
+            신고하기
+          </button>
+          {!room.ended && (
+            <button type="button" className="sheet-item" onClick={() => menu.swap('chat-end', 'block')}>
+              차단하기
+            </button>
+          )}
+          <button type="button" className="sheet-item danger" onClick={() => menu.swap('chat-end', 'leave')}>
+            대화방 나가기
+          </button>
+        </div>
+        <button type="button" className="cta weak" onClick={menu.close}>
+          닫기
+        </button>
+      </Sheet>
+      <ConfirmDialog name="chat-end" title={end.title} message={end.message} confirmLabel={end.label} danger onConfirm={finish} />
       <PersonSheet />
     </div>
   )

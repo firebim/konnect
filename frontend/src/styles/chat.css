@@ -70,3 +70,11 @@
 .qa-wait .text-btn{margin-block:-8px;padding:8px 0 8px 6px;font-size:14px;color:var(--accent);font-weight:700}
 .qa-thanks{align-self:center;margin-top:16px;padding:9px 16px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:700;color:var(--accent)}
 .qa-thanks:hover{background:var(--fill)}
+
+/* 대화방 메뉴 창(community 3-12절). 시안 konnect_ui.html:714-716(.sheet-item), 2897(더 보기), 3050(창)을 옮겼다.
+   시안처럼 창 제목은 보이지 않고 화면 읽기만 읽는다(사람 프로필 창과 같다) */
+.icon-btn.more{margin-right:-10px}
+.sheet:has(>.sheet-menu)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sheet-item{display:block;width:100%;text-align:left;padding:14px 0;font-size:16px;border-bottom:1px solid var(--line)}
+.sheet-item:last-child{border-bottom:0}
+.sheet-item.danger{color:var(--urgent)}

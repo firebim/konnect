@@ -7,9 +7,11 @@ import '../../styles/person.css' // .conn-tag
 import '../../styles/reviews.css' // .rv-note
 import '../../styles/seniors.css'
 import { STAR } from '../programs/NoticeCard.tsx'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { CHEV } from './Experience.tsx'
 import { Avatar, personText, respText } from './person.tsx'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
+import { useRequestSheet } from './RequestSheet.tsx'
 
 // 선배 목록 주소의 받기 함수(community 6-11절). 숫자가 아닌 식별자는 loadExperience처럼 부르지 않고 404와 같게 던진다.
 export async function seniorsLoader({ params }: LoaderFunctionArgs) {
@@ -21,14 +23,14 @@ export async function seniorsLoader({ params }: LoaderFunctionArgs) {
 const TAGS = { pending: '수락 대기 중', declined: '미수락', blocked: '차단함' } as const
 
 // 오른쪽(재학생에게만, 4-4절의 건 상태). 화면 읽기는 버튼마다 그 줄의 이름을 설명으로 읽는다.
-// '대화 요청'은 대화 요청 창을 여는 F53이 잇는다.
-function Status({ row, nameId }: { row: SeniorRow; nameId: string }) {
+// '대화 요청'은 onRequest로 이 프로그램을 골라 둔 대화 요청 창을 연다(3-9절).
+function Status({ row, nameId, onRequest }: { row: SeniorRow; nameId: string; onRequest: () => void }) {
   switch (row.status) {
     case null:
       return null
     case 'none':
       return (
-        <button type="button" className="mini-btn line" aria-describedby={nameId}>
+        <button type="button" className="mini-btn line" aria-describedby={nameId} onClick={onRequest}>
           대화 요청
         </button>
       )
@@ -47,8 +49,8 @@ function Status({ row, nameId }: { row: SeniorRow; nameId: string }) {
 }
 
 // 줄 하나(3-7절 모양, 시안 konnect_ui.html:2856-2873). 참여 시기·응답 정보·도움 받은 후배·리뷰는 없으면 뺀다.
-// 이름을 누르면 onPerson으로 사람 프로필 창을 연다.
-function Row({ row, alum, onPerson }: { row: SeniorRow; alum: boolean; onPerson: () => void }) {
+// 이름을 누르면 onPerson으로 사람 프로필 창을, '대화 요청'을 누르면 onRequest로 대화 요청 창을 연다.
+function Row({ row, alum, onPerson, onRequest }: { row: SeniorRow; alum: boolean; onPerson: () => void; onRequest: () => void }) {
   const nameId = useId()
   const { name, info } = personText(row.person, { grad: true })
   const resp = row.resp && respText(row.resp)
@@ -75,17 +77,19 @@ function Row({ row, alum, onPerson }: { row: SeniorRow; alum: boolean; onPerson:
           </Link>
         )}
       </span>
-      {!alum && <Status row={row} nameId={nameId} />}
+      {!alum && <Status row={row} nameId={nameId} onRequest={onRequest} />}
     </li>
   )
 }
 
 // 선배에게 질문하기·함께 경험한 사람(community 3-7절). 제목은 주소 표가 신분마다 준다. 졸업생은 보기만 한다.
-// 사람 프로필 창은 이 프로그램(program_id)과 함께 연다(3-8절).
+// 사람 프로필 창은 이 프로그램(program_id)과 함께 연다(3-8절). 대화 요청을 보내면 목록을 다시 받아 그 줄이 '수락 대기 중'이 된다.
 export function SeniorsScreen() {
   const { program, items } = useLoaderData<Seniors>()
   const alum = (useRouteLoaderData('root') as Me).role === 'alumni'
   const openPerson = usePersonSheet()
+  const openRequest = useRequestSheet()
+  const refresh = useRefreshScreen()
   return (
     <main className="detail">
       <div className="detail-top">
@@ -101,7 +105,13 @@ export function SeniorsScreen() {
         <>
           <ul className="sn-list">
             {items.map((row) => (
-              <Row key={row.person.id} row={row} alum={alum} onPerson={() => openPerson(row.person.id, { program_id: program.id })} />
+              <Row
+                key={row.person.id}
+                row={row}
+                alum={alum}
+                onPerson={() => openPerson(row.person.id, { program_id: program.id })}
+                onRequest={() => openRequest(row.person, program.id)}
+              />
             ))}
           </ul>
           {!alum && <p className="rv-note">미수락은 선배가 요청을 받지 않았다는 뜻이에요. 공지와 리뷰는 선배 연결과 관계없이 볼 수 있어요.</p>}
@@ -118,7 +128,7 @@ export function SeniorsScreen() {
           )}
         </div>
       )}
-      <PersonSheet />
+      <PersonSheet onSent={() => void refresh()} />
     </main>
   )
 }

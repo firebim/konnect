@@ -279,3 +279,14 @@ def test_anon_room_request_id_is_ignored(conn, client, me, make, fake_clock):
 @pytest.mark.parametrize("query", ["?program_id=x", f"?request_id={2**63}"])
 def test_person_bad_query(client, me, query):
     assert client.get(PEOPLE.format(1) + query).status_code == 422
+
+
+def test_topics_chip_is_seniors_program(conn, client, me, make, fake_clock):
+    # 선배 목록의 program.id와 칩의 program_id는 같은 묶음 대표 번호다. 지난 공지 상세에서 들어와도 칩이 미리 골라진다(server.md S50 'F53에서 넘김')
+    old = make(series_key="s50-camp", title="2025 캠프", posted_at=date(2025, 7, 1))
+    new = make(series_key="s50-camp", title="2026 캠프", posted_at=date(2026, 7, 1))
+    senior = alumni(conn, 31)
+    pick(conn, senior, old)  # 옛 번호로 고른 활동
+    program = client.get(SENIORS.format(old)).json()["program"]
+    chips = client.get(TOPICS.format(senior)).json()["items"]
+    assert program["id"] == chips[0]["program_id"] == new

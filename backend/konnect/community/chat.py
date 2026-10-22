@@ -1,4 +1,4 @@
-"""대화 요청과 건 상태(community 명세 4-4절, server.md S45~). 요청 하나가 대화방 하나다.
+"""대화 요청과 건 상태, 채팅 목록과 대화방(community 명세 4-4절, server.md S45~). 요청 하나가 대화방 하나다.
 
 차단당한 사람이 보낸 요청은 `status='declined'`, `silent`로 넣는다(4-4절). 받는 쪽 목록·집계·알림에서 빠지고
 (수락률만 24시간 뒤부터 거절로 센다, 4-5절), 보낸 쪽에는 처음 24시간 대기 중으로 보인다(12절 질문 4).
@@ -6,8 +6,10 @@
 """
 
 from datetime import timedelta
+from types import SimpleNamespace
 
-from sqlalchemy import exists, select
+from sqlalchemy import and_, case, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
@@ -17,6 +19,9 @@ from konnect.core.tables.account import users
 from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests
 from konnect.core.tables.notices import notices
 from konnect.notify import alerts
+from konnect.programs.query import brief
+
+ANON = {"anon": True}  # 익명으로 온 질문의 보낸 사람(4-1절)
 
 
 def status(conn, sender, to_user, program_id):
@@ -37,7 +42,7 @@ def status(conn, sender, to_user, program_id):
     if r is None:
         return "none", None
     if r.silent:
-        return ("pending" if clock.now() < r.created_at + timedelta(hours=24) else "declined"), None
+        return _seen(r), None
     if r.status == "accepted":
         return ("connected", r.id) if r.to_state is None else ("none", None)  # 상대가 나갔거나 나를 차단해 끝난 방
     return r.status, None
@@ -97,3 +102,207 @@ def _blocked(conn, user_id, other):
     """`user_id`가 `other`를 사람 단위로 차단했는지. 익명 방에서 한 차단은 그 방에만 적용한다(4-4절)."""
     b = chat_blocks.c
     return conn.scalar(select(exists().where(b.user_id == user_id, b.blocked_id == other, ~b.anon_only)))
+
+
+def listing(conn, user_id):
+    """채팅 목록(6-14절): 수락된 방 `rooms`, 받은 대기 중 `received`, 보낸 대기 중·미수락 `sent`. 묶음마다 마지막 글이 최근인 순이다.
+    화면이 주기적으로 묻는다(4-11절). 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다."""
+    c, m = chat_requests.c, chat_messages.c
+    # 거절한 받은 요청은 어디에도 없다(3-10절)
+    rows = conn.execute(select(chat_requests).where(_mine(user_id), or_(c.status != "declined", c.from_user == user_id))).all()
+    ids = [r.id for r in rows]
+    query = select(chat_messages).where(m.request_id.in_(ids)).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id.desc())
+    last = {x.request_id: x for x in conn.execute(query)}
+    # 글이 모두 지워진 방(운영팀이 지운 글 5절, 탈퇴한 사람의 숨긴 글 4-10절)은 요청 시각의 숨긴 빈 글로 보인다(AI가 정함)
+    for r in rows:
+        last.setdefault(r.id, SimpleNamespace(id=0, side=None, text="", hidden_at=r.created_at, created_at=r.created_at))
+    # 안 읽은 수는 내 읽은 위치 뒤의 상대 글 수다(4-4절 '읽음')
+    peer_side = case((c.from_user == user_id, "to"), else_="from")
+    read = case((c.from_user == user_id, c.from_read_id), else_=c.to_read_id)
+    query = (
+        select(m.request_id, func.count())
+        .join_from(chat_messages, chat_requests)
+        .where(m.request_id.in_(ids), m.side == peer_side, m.id > func.coalesce(read, 0))
+        .group_by(m.request_id)
+    )
+    unread = dict(conn.execute(query).all())
+    people = _people(conn, user_id, rows)
+    topics = _topics(conn, user_id, {r.program_id for r in rows} - {None})
+
+    out = {"rooms": [], "received": [], "sent": []}
+    for r in sorted(rows, key=lambda r: (last[r.id].created_at, last[r.id].id), reverse=True):
+        asker, peer, state = _peer(r, user_id)
+        x = last[r.id]
+        item = {
+            "id": r.id,
+            "asker": asker,
+            "peer": people[r.id],
+            "program": topics.get(r.program_id),
+            "last": {"text": _text(x), "mine": x.side == ("from" if asker else "to"), "hidden": x.hidden_at is not None,
+                     "at": x.created_at.astimezone(clock.KST)},
+            "unread": unread.get(r.id, 0),
+            # 상대가 나갔거나 나를 차단했으면 '나감'이다. 차단을 드러내지 않는다(3-11절)
+            "ended": "withdrawn" if peer is None else "left" if state else None,
+        }
+        if r.status == "accepted":
+            out["rooms"].append(item)
+        elif asker:
+            out["sent"].append(item | {"status": _seen(r)})
+        else:
+            out["received"].append(item)
+    return out
+
+
+def chat_alert_items(conn, user_id, msg_ids):
+    """알림함의 대화 셋(8-2절, notify가 부른다): 나에게 온 수락 대기 중 `asks`, 내가 보낸 요청 가운데 수락된 `accepted`,
+    `msg_ids` 가운데 지금 낄 수 있는 방의 상대 글 `messages`. 이름은 익명 규칙(4-1절)을 지키고 탈퇴한 사람은 '탈퇴한 사용자'다.
+    notify는 대화 테이블을 직접 읽지 않는다."""
+    c, m = chat_requests.c, chat_messages.c
+    is_ask = and_(c.to_user == user_id, c.status == "pending")
+    is_accepted = and_(c.from_user == user_id, c.status == "accepted")
+    has_msg = c.id.in_(select(m.request_id).where(m.id.in_(msg_ids)))
+    rows = conn.execute(select(chat_requests).where(_mine(user_id), or_(is_ask, is_accepted, has_msg)).order_by(c.id)).all()
+    by_id = {r.id: r for r in rows}
+    asks = [r for r in rows if r.to_user == user_id and r.status == "pending"]
+    query = select(chat_messages).where(m.request_id.in_([r.id for r in asks])).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id)
+    first = {x.request_id: x for x in conn.execute(query)}  # 첫 질문
+    msgs = conn.execute(select(chat_messages).where(m.id.in_(msg_ids), m.request_id.in_(list(by_id))).order_by(m.id)).all()
+    people = _people(conn, user_id, rows)
+    name = {i: alerts.WITHDRAWN if p is None else "익명 후배" if p is ANON else p["name"] for i, p in people.items()}
+    topics = _topics(conn, user_id, {r.program_id for r in rows} - {None})
+    topic = {r.id: t["title"] if (t := topics.get(r.program_id)) else "기타 질문" for r in rows}
+
+    out = {"asks": [], "accepted": [], "messages": []}
+    for r in asks:
+        text = _text(x) if (x := first.get(r.id)) else ""  # 운영팀이 첫 질문을 지웠으면 빈 값(5절)
+        out["asks"].append({"request_id": r.id, "name": name[r.id], "topic": topic[r.id], "text": text, "at": r.created_at.astimezone(clock.KST)})
+    for r in rows:
+        if r.from_user == user_id and r.status == "accepted":
+            out["accepted"].append({"request_id": r.id, "name": name[r.id], "topic": topic[r.id], "at": r.decided_at.astimezone(clock.KST)})
+    for x in msgs:
+        r = by_id[x.request_id]
+        asker = r.from_user == user_id
+        if x.side == ("from" if asker else "to"):  # 내가 쓴 글
+            continue
+        read = r.from_read_id if asker else r.to_read_id
+        out["messages"].append({
+            "msg_id": x.id, "request_id": r.id, "name": name[r.id], "from_senior": x.side == "to", "text": _text(x),
+            "at": x.created_at.astimezone(clock.KST), "read": read is not None and read >= x.id,
+        })
+    return out
+
+
+def room(conn, user_id, rid, after=None):
+    """대화방(6-15절). `after`를 주면 그 번호 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다(4-4절 '읽음').
+    화면이 3초마다 묻는다(4-11절). 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다."""
+    _lock_people(conn, user_id, [user_id])
+    r = _room_row(conn, user_id, rid)
+    # 보는 중을 다른 쓰기보다 먼저 적는다. 방 줄을 잡은 채 부르면 순서가 엇갈려 교착이 날 수 있다(S46 'S56에서 넘김')
+    alerts.chat_viewing(conn, user_id, rid)
+    c, m = chat_requests.c, chat_messages.c
+    query = select(chat_messages).where(m.request_id == rid, m.id > (after or 0)).order_by(m.id)
+    msgs = conn.execute(query).all()
+    asker, peer, state = _peer(r, user_id)
+    if msgs:
+        read = c.from_read_id if asker else c.to_read_id
+        # 두 요청이 겹쳐도 읽은 위치가 뒤로 가지 않는다
+        conn.execute(chat_requests.update().where(c.id == rid).values({read: func.greatest(func.coalesce(read, 0), msgs[-1].id)}))
+    ended = "withdrawn" if peer is None else "left" if state else None  # listing과 같다
+    last = conn.scalar(select(m.side).where(m.request_id == rid).order_by(m.id.desc()).limit(1))
+    return {
+        "id": rid,
+        "asker": asker,
+        "status": _seen(r),
+        "anon": r.anon,
+        "peer": _people(conn, user_id, [r])[rid],
+        "program": _topics(conn, user_id, {r.program_id})[r.program_id] if r.program_id else None,
+        "ended": ended,
+        "thanked": r.thanked_at is not None,
+        # 보낸 쪽만, 수락된 끝나지 않은 대화에서 마지막 글이 상대 글일 때 한 번(4-4절 '도움이 됐어요')
+        "can_thank": asker and r.status == "accepted" and ended is None and r.thanked_at is None and last == "to",
+        "messages": [_message(x, asker) for x in msgs],
+    }
+
+
+def write(conn, user_id, rid, text):
+    """수락됐고 두 사람 모두 방에 있을 때만 글을 넣는다(4-4절 '글'). (글, 보낼 휴대폰 알림)을 주고, 상대가 그 방을 보고 있으면
+    알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S46 'S56에서 넘김')."""
+    r = _room_row(conn, user_id, rid)
+    # 두 사람 줄 → 방 줄 순서로 잠근다(S44·S47과 같다). 탈퇴(users 줄 FOR UPDATE 뒤 방)와 엇갈려 교착이 나지 않고,
+    # 그새 상대가 나가거나 탈퇴했으면 아래에서 409다
+    _lock_people(conn, user_id, [i for i in (r.from_user, r.to_user) if i is not None])
+    # 방 줄을 FOR NO KEY UPDATE로 잡아 같은 방의 글이 줄을 서서 글 번호 순서대로 확정된다.
+    # 어긋나면 `after`로 묻는 화면이 늦게 확정된 앞 번호 글을 건너뛰고 읽은 위치도 그 글을 넘는다(S46 리뷰)
+    r = _room_row(conn, user_id, rid, lock=True)
+    if r.status != "accepted" or r.from_state or r.to_state:
+        raise api_error(409, "room_closed")
+    asker, peer, _ = _peer(r, user_id)
+    row = {"request_id": rid, "side": "from" if asker else "to", "text": text, "created_at": clock.now()}
+    x = conn.execute(chat_messages.insert().values(row).returning(chat_messages)).one()
+    name = "익명 후배" if asker and r.anon else public_profile(conn, [user_id])[user_id]["name"]
+    return _message(x, asker), alerts.message_sent(conn, peer, rid, x.id, name, r.anon, not asker, text)
+
+
+def _lock_people(conn, user_id, ids):
+    """사람 줄을 번호 순으로 잠근다. FOR KEY SHARE라 이름 바꾸기 같은 쓰기는 막지 않고 탈퇴만 기다리게 한다.
+    로그인을 확인한 뒤 내 탈퇴가 먼저 확정됐으면 외래 키 오류(500) 대신 401이다."""
+    query = select(users.c.id).where(users.c.id.in_(ids)).order_by(users.c.id).with_for_update(read=True, key_share=True)
+    if user_id not in conn.scalars(query).all():
+        raise api_error(401, "not_logged_in")
+
+
+def _room_row(conn, user_id, rid, lock=False):
+    """내가 낄 수 있는 방 줄(`lock`이면 FOR NO KEY UPDATE로 잠근다). 거절한 받은 요청은 어디에도 없다(3-10절). 없으면 404(6-1절)."""
+    c = chat_requests.c
+    query = select(chat_requests).where(c.id == rid, _mine(user_id), or_(c.status != "declined", c.from_user == user_id))
+    r = conn.execute(query.with_for_update(key_share=True) if lock else query).first()
+    if r is None:
+        raise api_error(404, "room_not_found")
+    return r
+
+
+def _message(x, asker):
+    """대화방의 글 하나(6-15절)."""
+    mine = x.side == ("from" if asker else "to")
+    return {"id": x.id, "mine": mine, "text": _text(x), "at": x.created_at.astimezone(clock.KST), "hidden": x.hidden_at is not None}
+
+
+def _mine(user_id):
+    """`user_id`가 낄 수 있는 방: 내가 나가거나 차단하지 않았고, 받은 쪽이면 차단으로 숨긴 요청이 아니다(4-4절)."""
+    c = chat_requests.c
+    return or_(and_(c.from_user == user_id, c.from_state.is_(None)), and_(c.to_user == user_id, c.to_state.is_(None), ~c.silent))
+
+
+def _peer(r, user_id):
+    """(내가 보낸 요청인지, 상대 번호, 상대 쪽 state). 상대가 탈퇴했으면 번호가 빈 값이다(4-10절)."""
+    return (True, r.to_user, r.to_state) if r.from_user == user_id else (False, r.from_user, r.from_state)
+
+
+def _people(conn, user_id, rows):
+    """{대화 번호: 상대 사람 칸}(6-1절). 탈퇴한 상대는 None이고, 익명으로 온 질문의 보낸 사람은 ANON이며 읽지도 않는다(4-1절)."""
+    peers = {}
+    for r in rows:
+        asker, peer, _ = _peer(r, user_id)
+        peers[r.id] = ANON if peer is not None and r.anon and not asker else peer
+    shown = public_profile(conn, [p for p in peers.values() if isinstance(p, int)])
+    return {i: p if p is ANON else shown.get(p) for i, p in peers.items()}
+
+
+def _topics(conn, viewer, ids):
+    """{프로그램 식별자: 보일 프로그램(`brief` 줄)}. 묶음의 이름(4-2절)이고, 보는 사람에게 보이는 대표가 없으면
+    (유학생 때 받은 한국어·문화 질문) 적힌 공지의 지금 대표다(AI가 정함). 화면에서 뺀 공지뿐이면 None이다."""
+    key = groups.keys(conn, ids)
+    named = groups.names(conn, viewer, set(key.values()))
+    return {i: named.get(key.get(i)) or (brief(conn, [i]) or [None])[0] for i in ids}
+
+
+def _seen(r):
+    """보낸 쪽에 보이는 요청 상태. 차단으로 숨긴 요청은 처음 24시간 대기 중, 그 뒤 미수락이다(12절 질문 4)."""
+    if r.silent:
+        return "pending" if clock.now() < r.created_at + timedelta(hours=24) else "declined"
+    return r.status
+
+
+def _text(x):
+    """글. 운영팀이 숨긴 글은 빈 값이다(6-15절)."""
+    return "" if x.hidden_at else x.text
