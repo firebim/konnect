@@ -50,7 +50,8 @@ const KEY = 'konnect-mock'
 // 상황: alumni(졸업생), locked(본인정보 입력 전), out·new(로그인 안 됨), onboarding(온보딩 전), noconsent([선택] 동의 안 함),
 // noprefs(관심 분야·참여 목적 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
 // photo(2026-11-06 뒤: 사진 바꾸기와 '내 리뷰도 모두 지우기' 켜짐),
-// empty(리뷰 없음, 빈 랭킹·기록·알림함), hidden(연 리뷰가 내 숨긴 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함)
+// empty(리뷰 없음, 빈 랭킹·기록·알림함), hidden(연 리뷰가 내 숨긴 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함),
+// received·sent·declined(대화방이 받은 대기 중·보낸 대기 중·보낸 미수락 요청)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
@@ -91,15 +92,15 @@ function merge(body: Obj) {
 const accepted = new Set<number>()
 const thanked = new Set<number>()
 
-// 대화방. 채팅 목록의 받은·보낸 요청 줄을 열면 그 줄의 글 하나로 대기 중·미수락 방을 만든다.
+// 대화방. received·sent·declined는 첫 질문 하나뿐인 받은 대기 중·보낸 대기 중·보낸 미수락 요청이다(받은 요청이면 그 질문이 상대 글).
 function chatRoomOf(id: number): Obj {
-  const row = [...chat.received, ...chat.sent].find((r) => r.id === id)
-  if (row) {
-    const status = accepted.has(id) ? 'accepted' : 'status' in row ? row.status : 'pending'
-    const messages = [{ id: 70001, mine: row.last.mine, text: row.last.text, at: row.last.at, hidden: false }]
-    return { ...chatRoom, id, asker: row.asker, status, anon: 'anon' in row.peer, peer: row.peer, program: row.program, can_thank: false, messages }
+  const m = state.mock
+  const asker = !m.includes('received')
+  if (!asker || m.includes('sent') || m.includes('declined')) {
+    const status = accepted.has(id) ? 'accepted' : m.includes('declined') ? 'declined' : 'pending'
+    return { ...chatRoom, id, asker, status, can_thank: false, messages: [{ ...chatRoom.messages[0], mine: asker }] }
   }
-  const room = state.mock.includes('left') ? chatRoomAnonEnded : state.mock.includes('withdrawn') ? chatRoomWithdrawn : chatRoom
+  const room = m.includes('left') ? chatRoomAnonEnded : m.includes('withdrawn') ? chatRoomWithdrawn : chatRoom
   return thanked.has(id) ? { ...room, id, thanked: true, can_thank: false } : { ...room, id }
 }
 

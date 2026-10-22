@@ -55,11 +55,12 @@
 .qa-send{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
 .qa-send svg{width:20px;height:20px}
 /* 아래 줄(community 3-11절 ①~⑥). 닫힌 입력 칸은 입력 칸 모양의 안내 글, 받은 요청은 흐린 거절과 수락이다 */
-.qa-closed{margin:0;min-height:48px;padding-inline:16px;color:var(--muted);font-size:15px}
+.qa-closed{margin:0;min-height:48px;padding-inline:16px;color:var(--sub);font-size:15px}
 .qa-req{display:flex;gap:8px}
 .qa-req .cta{height:44px;font-size:15px;border-radius:12px}
-/* 수락은 시안처럼 흰 글자가 잘 읽히는 진한 초록이다. 거절은 명세대로 흐린 색이다(시안은 빨강) */
-.qa-req .cta:not(.weak),.qa-req .cta:not(.weak):hover{background:#0B8A5E;color:#fff}
+/* 수락은 시안처럼 초록이다. 시안의 #0B8A5E는 흰 글자와 4.37:1이라 login.css의 짙은 초록(4.9:1)을 쓴다.
+   거절은 명세대로 흐린 색이다(시안은 빨강) */
+.qa-req .cta:not(.weak),.qa-req .cta:not(.weak):hover{background:#08805C;color:#fff}
 .qa-wait{margin:0;padding:10px 0;text-align:center;font-size:14px;color:var(--muted)}
 /* 누르는 영역은 위아래 여백으로 24px을 넘기고, 줄 높이는 바깥 여백을 당겨 그대로 둔다 */
 .qa-wait .text-btn{margin-block:-8px;padding:8px 0 8px 6px;font-size:14px;color:var(--accent);font-weight:700}

@@ -473,3 +473,75 @@ test("받은 쪽에는 '도움이 됐어요'가 없고, 인사를 받았으면 '
   expect(screen.queryByRole('button', { name: '도움이 됐어요' })).toBeNull()
   expect(screen.getByText('후배가 도움이 됐다고 인사를 전했어요')).toBeTruthy()
 })
+
+// 리뷰 뒤(F55 ②): 실패 문구, 창이 열린 동안의 묻기와 404, 초점.
+test('수락·거절·도움이 됐어요가 실패하면(503) 공통 저장 실패 토스트이고 거절 창은 그대로다', async () => {
+  serve(() => json({}, 503))
+  open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '수락' }))
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: '거절하기' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: '정말 거절하시겠습니까?' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('저장하지 못했어요. 다시 시도해 주세요')
+})
+
+test('되돌리기가 too_late 말고 실패하면 공통 저장 실패 토스트다', async () => {
+  serve((_, path) => (path.endsWith('/undo-decline') ? json({}, 503) : json({ status: 'declined' })))
+  open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+})
+
+test('거절 창이 열린 동안은 묻지 않는다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ ...RECEIVED, messages: [] }))
+  open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await tick(9_000)
+  expect(calls).toEqual([])
+})
+
+test('묻는 중에 거절 창을 열었고 그 묻기가 404면, 창이 닫힌 뒤 한 번만 돌아간다', async () => {
+  pollTimers()
+  let reply!: (r: Response) => void
+  serve(() => new Promise((resolve) => (reply = resolve)))
+  const { onBack } = open(RECEIVED)
+  await tick(3_000)
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await act(async () => reply(json({ detail: { code: 'room_not_found' } }, 404)))
+  expect(onBack).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: '취소' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  await tick(9_000)
+  expect(onBack).toHaveBeenCalledOnce()
+})
+
+test('거절이 404면(지워진 방) 창을 닫은 뒤 돌아가고 거절 토스트는 없다', async () => {
+  serve(() => json({ detail: { code: 'room_not_found' } }, 404))
+  const { onBack } = open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByText(/요청을 거절했어요/)).toBeNull()
+})
+
+test("'수락'을 누르면 버튼이 사라지므로 초점을 글 목록으로 옮긴다", async () => {
+  serve(() => json({ ...RECEIVED, status: 'accepted' }))
+  open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '수락' }))
+  await screen.findByText('요청을 수락했어요')
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: '대화' }))
+})
+
+test("'도움이 됐어요'를 누르면 초점을 글 목록으로 옮긴다", async () => {
+  serve(() => json({ thanked: true }))
+  open()
+  await userEvent.click(screen.getByRole('button', { name: '도움이 됐어요' }))
+  await screen.findByText('선배에게 고마움을 전했어요')
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: '대화' }))
+})
