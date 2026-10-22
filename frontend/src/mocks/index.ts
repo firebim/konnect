@@ -231,6 +231,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { saved: false, notify: null, saved_count: 14 }
     case 'PUT /programs/{id}/tasks/{id}':
       return { done: body.done }
+    // 고른 활동은 기억하지 않아 다시 열면 activities.json 그대로다.
+    case 'PUT /me/activities':
+      return activities
     case 'POST /alerts/read':
       return null
     // 도움이 됐어요·신고·삭제도 기억하지 않아 다시 열면 가짜 리뷰 그대로다. 도움이 됐어요의 수는 review.json(1)에서 센다.
