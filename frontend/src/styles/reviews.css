@@ -26,3 +26,25 @@
 .rv-empty p{margin:0}
 /* 아래 버튼은 링크라 글자를 가운데에 둔다 */
 .rv-cta{display:flex;align-items:center;justify-content:center;text-decoration:none}
+
+/* 리뷰(community 3-3절). 값은 시안을 따른다(konnect_ui.html:400, 535-537, 546-552, 557, 1089, 2772-2781의 style) */
+/* 숨긴 리뷰 이름표는 내 리뷰의 .rv-hidden을 그대로 쓴다 */
+.rv-to-prog{padding:0;align-self:flex-start;display:inline-flex;align-items:center}
+.rv-to-prog .chev{width:16px;height:16px}
+.detail-top .rv-title{font-size:22px}
+.detail-top .vf-tag{align-self:flex-start}
+.rv-who{margin:0;font-size:15px;color:var(--sub)}
+.rv-sec{padding-top:12px}
+.rv-sec h3{margin:0;font-size:18px;font-weight:800}
+.rv-body{margin:0;font-size:16px;line-height:1.7;white-space:pre-line}
+.rv-tip{background:var(--accent-weak);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.rv-tip b{font-size:14px;font-weight:800;color:var(--accent)}
+.rv-tip p{margin:0;font-size:15px;line-height:1.65;white-space:pre-line}
+.rv-pts{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--accent);word-break:keep-all}
+.rv-sec .rv-note{padding:0}
+.rv-acts{display:flex;align-items:center;justify-content:space-between;margin-top:16px}
+/* 도움이 됐어요: 분홍 테두리에 하트, 누르면 분홍으로 채워지고 글씨·하트는 흰색 */
+.rv-help{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px;border:1.5px solid #F06292;border-radius:999px;font-size:14px;font-weight:600;color:#D81B60;background:var(--surface);transition:background .15s,color .15s}
+.rv-heart{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.rv-help[aria-pressed="true"]{background:#F06292;color:#fff}
+.rv-help[aria-pressed="true"] .rv-heart{fill:currentColor}
