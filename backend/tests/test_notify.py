@@ -392,6 +392,27 @@ def test_send_failures(conn, two, sent, caplog):
     assert not any(s in caplog.text for s in ("김하늘", "서류", "fcm", "apple", "응답"))
 
 
+def test_send_time_cap(conn, two, sent, monkeypatch, caplog):
+    # 한 번 부를 때 전체 5초를 넘으면 남은 구독은 건너뛰고 기록만 남긴다(10/22 사용자 정함, PR #243)
+    me, _ = two
+    for endpoint in (FCM, APPLE, f"{FCM}-3"):
+        push.save(conn, me, endpoint, **KEYS)
+    now = [100.0]
+    monkeypatch.setattr(push, "monotonic", lambda: now[0])
+    fake = pywebpush.webpush  # sent가 넣은 가짜
+
+    def slow(*a, **kw):
+        fake(*a, **kw)
+        now[0] += 3
+
+    monkeypatch.setattr(pywebpush, "webpush", slow)
+    push.send(conn, me, **NOTE)
+    assert len(sent.calls) == 2  # 0초·3초에 보내고 6초에는 건너뛴다
+    assert len(endpoints(conn, me)) == 3  # 건너뛴 구독은 지우지 않는다
+    [record] = [r for r in caplog.records if r.name == push.__name__]
+    assert record.args == (me, 1)
+
+
 def test_send_without_keys(conn, two, monkeypatch, caplog):
     me, _ = two
     push.save(conn, me, FCM, **KEYS)

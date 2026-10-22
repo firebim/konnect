@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+from time import monotonic
 
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -17,6 +18,9 @@ MAX_ENDPOINT = 2000  # 유일 색인 한계(약 2.7KB)보다 아래(S40 리뷰, 
 MAX_SUBS = 5  # 한 사람의 구독 수. 넘으면 가장 먼저 저장한 것부터 지운다(10/21 사용자 정함). 같은 계정이 다시 저장해도 그대로다
 TTL = 24 * 60 * 60  # 1일(5-2절)
 TIMEOUT = 5  # 구독 하나에 5초까지(5-2절)
+# 한 번 부를 때 전체 5초. 넘으면 남은 구독은 건너뛰고 기록만 남긴다(10/22 사용자 정함, PR #243)
+# ponytail: 구독 사이에만 재서 보내는 중인 구독 하나만큼 넘을 수 있다. 꼭 5초에 끊어야 하면 스레드로 끊는다
+TOTAL = 5
 
 # 서버가 이 주소로 요청을 보내므로 알려진 브라우저 알림 서버만 받는다(5-1절). URL을 나눠 호스트를 보지 않고 전체를 맞춘다.
 # 나눠 보면 'x@호스트', '호스트\@다른 곳', 포트처럼 검사와 실제 요청이 다르게 읽는 주소가 생긴다.
@@ -70,7 +74,12 @@ def send(conn, user_id, title, body, path, tag):
     with requests.Session() as session:
         # 주소 검사(5-1절)는 첫 주소만 보므로 알림 서버가 다른 곳으로 넘겨도 따라가지 않는다(TooManyRedirects, S55 보안 리뷰)
         session.max_redirects = 0
-        for sub in conn.execute(select(push_subs).where(push_subs.c.user_id == user_id)).all():
+        subs = conn.execute(select(push_subs).where(push_subs.c.user_id == user_id)).all()
+        deadline = monotonic() + TOTAL
+        for n, sub in enumerate(subs):
+            if monotonic() >= deadline:
+                log.warning("휴대폰 알림 전체 상한을 넘어 남은 구독을 건너뛰었다: 사람 %s 구독 %s개", user_id, len(subs) - n)
+                break
             try:
                 pywebpush.webpush(
                     {"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
