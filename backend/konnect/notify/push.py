@@ -1,4 +1,5 @@
-"""휴대폰 알림 구독과 보내기(notify 명세 5-1·5-2절, 8-2절, server.md S55), 반복 작업과 마감 휴대폰 알림(5-3절, S58)."""
+"""휴대폰 알림 구독과 보내기(notify 명세 5-1·5-2절, 8-2절, server.md S55), 확정 뒤 대화 휴대폰 알림 보내기(S56),
+반복 작업과 마감 휴대폰 알림(5-3절, S58)."""
 
 import asyncio
 import json
@@ -6,6 +7,7 @@ import logging
 import os
 import re
 from datetime import datetime, time, timedelta
+from time import monotonic
 
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -22,6 +24,9 @@ MAX_ENDPOINT = 2000  # 유일 색인 한계(약 2.7KB)보다 아래(S40 리뷰, 
 MAX_SUBS = 5  # 한 사람의 구독 수. 넘으면 가장 먼저 저장한 것부터 지운다(10/21 사용자 정함). 같은 계정이 다시 저장해도 그대로다
 TTL = 24 * 60 * 60  # 1일(5-2절)
 TIMEOUT = 5  # 구독 하나에 5초까지(5-2절)
+# 한 번 부를 때 전체 5초. 넘으면 남은 구독은 건너뛰고 기록만 남긴다(10/22 사용자 정함, PR #243)
+# ponytail: 구독 사이에만 재서 보내는 중인 구독 하나만큼 넘을 수 있다. 꼭 5초에 끊어야 하면 스레드로 끊는다
+TOTAL = 5
 EVERY = 60  # 반복 작업은 1분마다 깬다(5-3절)
 PUSH_HOUR = 9  # 마감 휴대폰 알림은 한국 시간 오전 9시 뒤(5-3절)
 DEADLINE_DAYS = (7, 1)  # 휴대폰으로는 마감 D-7·D-1(PLAN-396). 오늘 마감은 알림함에만 있다
@@ -81,7 +86,12 @@ def send(conn, user_id, title, body, path, tag):
     with requests.Session() as session:
         # 주소 검사(5-1절)는 첫 주소만 보므로 알림 서버가 다른 곳으로 넘겨도 따라가지 않는다(TooManyRedirects, S55 보안 리뷰)
         session.max_redirects = 0
-        for sub in conn.execute(select(push_subs).where(push_subs.c.user_id == user_id)).all():
+        subs = conn.execute(select(push_subs).where(push_subs.c.user_id == user_id)).all()
+        deadline = monotonic() + TOTAL
+        for n, sub in enumerate(subs):
+            if monotonic() >= deadline:
+                log.warning("휴대폰 알림 전체 상한을 넘어 남은 구독을 건너뛰었다: 사람 %s 구독 %s개", user_id, len(subs) - n)
+                break
             try:
                 pywebpush.webpush(
                     {"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
@@ -99,6 +109,15 @@ def send(conn, user_id, title, body, path, tag):
                     log.warning("휴대폰 알림을 보내지 못했다: 사람 %s 상태 %s", user_id, e.status_code)
             except Exception as e:  # 연결 실패, 브라우저가 준 키가 틀림, 다른 곳으로 넘김 등
                 log.warning("휴대폰 알림을 보내지 못했다: 사람 %s 상태 %s", user_id, type(e).__name__)
+
+
+def deliver(note):
+    """대화 휴대폰 알림을 보낸다. 요청 거래를 확정한 뒤 BackgroundTasks로 부른다(10/22 사용자 정함, S56 리뷰).
+    거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 글의 알림이 나간다.
+    note는 alerts의 대화 함수가 돌려준 값이고 None(보고 있는 대화)이면 보내지 않는다. 구독은 따로 연 거래로 읽고 지운다."""
+    if note is not None:
+        with db.open_session() as s, s.begin():
+            send(s, **note)
 
 
 async def jobs():

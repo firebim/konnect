@@ -44,7 +44,8 @@ def status(conn, sender, to_user, program_id):
 
 
 def ask(conn, sender, to_user, program_id, anon, question):
-    """대화 요청을 넣고 번호를 준다(6-13절). 받는 사람이 나를 차단했으면 똑같이 넣되 `silent`로 둔다."""
+    """대화 요청을 넣고 번호와 보낼 '새 질문' 휴대폰 알림을 준다(6-13절). 받는 사람이 나를 차단했으면 똑같이 넣되
+    `silent`로 두고 알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S56에서 넘김)."""
     if to_user == sender:
         raise api_error(400, "self")
     # 두 사람 줄을 번호 순으로 잠근다. 같은 사람이 연달아 보내도 한 건이고, 탈퇴와 겹쳐 외래 키 오류(500)가 나지 않으며,
@@ -55,6 +56,9 @@ def ask(conn, sender, to_user, program_id, anon, question):
         raise api_error(401, "not_logged_in")
     if roles[sender] == "alumni":
         raise api_error(403, "alumni_cannot_request")
+    if conn.scalar(select(users.c.name).where(users.c.id == sender)) is None:
+        # 온보딩 전(이름 없음)에는 받지 않는다. 화면은 온보딩을 마쳐야 쓰고, 알림 제목에 넣을 이름이 없다(10/22 사용자 정함, S56 리뷰)
+        raise api_error(403, "onboarding_required")
     if to_user not in roles:
         raise api_error(404, "person_not_found")
     topic = "기타 질문"
@@ -79,10 +83,11 @@ def ask(conn, sender, to_user, program_id, anon, question):
     row = {"from_user": sender, "to_user": to_user, "program_id": program_id, "anon": anon, "silent": silent, "created_at": now}
     rid = conn.scalar(chat_requests.insert().values(row | {"status": "declined" if silent else "pending"}).returning(chat_requests.c.id))
     conn.execute(chat_messages.insert().values(request_id=rid, side="from", text=question, created_at=now))
+    note = None
     if not silent:
         name = "익명 후배" if anon else public_profile(conn, [sender])[sender]["name"]
-        alerts.request_received(conn, to_user, rid, name, anon, topic, question)
-    return rid
+        note = alerts.request_received(conn, to_user, rid, name, anon, topic, question)
+    return rid, note
 
 
 def _blocked(conn, user_id, other):
