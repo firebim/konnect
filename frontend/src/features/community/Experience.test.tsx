@@ -9,6 +9,7 @@ import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import programAlumni from '../../mocks/program-alumni.json'
 import program from '../../mocks/program.json'
+import reviews from '../../mocks/reviews.json'
 
 // 상세의 리뷰 한 줄과 참여 경험(front.md F47, community 3-1절, shell 3-4절). 앱의 주소 표로 연다.
 beforeEach(() => {
@@ -50,8 +51,12 @@ function open(answers: Record<string, Answer>) {
   return { calls, router }
 }
 
-const asStudent = (exp: unknown) => open({ '/me': { body: student }, [PROGRAM]: { body: program }, [EXPERIENCE]: { body: exp } })
-const asAlumni = (exp: unknown) => open({ '/me': { body: alumni }, [PROGRAM]: { body: programAlumni }, [EXPERIENCE]: { body: exp } })
+// 참여 리뷰로 옮기는 시험이 그 화면을 그리도록 참여 리뷰 응답도 둔다.
+const REVIEWS_ANSWER = { '/programs/41230/reviews': { body: reviews } }
+const asStudent = (exp: unknown) =>
+  open({ '/me': { body: student }, [PROGRAM]: { body: program }, [EXPERIENCE]: { body: exp }, ...REVIEWS_ANSWER })
+const asAlumni = (exp: unknown) =>
+  open({ '/me': { body: alumni }, [PROGRAM]: { body: programAlumni }, [EXPERIENCE]: { body: exp }, ...REVIEWS_ANSWER })
 const title = () => screen.findByRole('heading', { level: 1, name: program.title })
 const section = () => screen.getByRole('heading', { level: 2, name: '참여 경험' }).closest('section')!
 const line = () => document.querySelector<HTMLElement>('.rev-line')!
@@ -185,7 +190,7 @@ test('졸업생 참여 경험이 비면 두 칸 모두 아직 없어요이고 �
   expect(box.queryByRole('link', { name: '보기' })).toBeNull()
 })
 
-// 이동(shell 3-4절): 새 기록을 쌓고, 뒤로 가면 상세다. 그 화면이 생기기 전에는 빈 자리다.
+// 이동(shell 3-4절): 새 기록을 쌓고, 뒤로 가면 상세다. 선배 화면은 생기기 전이라 빈 자리다.
 const REVIEWS = '/programs/41230/reviews'
 const SENIORS = '/programs/41230/seniors'
 
@@ -204,8 +209,10 @@ test.each([
   await userEvent.click(target())
   await waitFor(() => expect(router.state.location.pathname).toBe(to))
   expect(router.state.historyAction).toBe('PUSH')
-  // 빈 자리 화면이 그려져 상세가 사라진다.
+  // 참여 리뷰 화면이나 빈 자리 화면이 그려져 상세가 사라진다.
   await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: program.title })).toBeNull())
+  // 위쪽 줄 제목은 찾을 수 없는 화면에서도 남아, 참여 리뷰 화면 안의 프로그램 제목으로 본다.
+  if (to === REVIEWS) expect(screen.getByRole('heading', { level: 2, name: reviews.program.title })).toBeTruthy()
   await act(() => router.navigate(-1))
   expect(await title()).toBeTruthy()
 })

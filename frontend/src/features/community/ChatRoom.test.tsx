@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -8,6 +8,7 @@ import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
+import person from '../../mocks/person.json'
 import { ChatRoom } from './ChatRoom.tsx'
 
 // 대화방(front.md F55 ①, community 3-11절, 4-11절, 6-15·6-16절). 오늘은 한국 날짜 2026-10-27이다.
@@ -331,4 +332,31 @@ test('화면이 다시 그려져 onCountsChanged가 다른 함수가 되어도 �
   render(<RouterProvider router={router} />)
   await userEvent.click(screen.getByRole('button', { name: '다시 그리기' }))
   expect(counted.mock.calls).toEqual([[0]])
+})
+
+test("내가 보낸 요청이면 상대 이름이 글자 버튼이고, 누르면 request_id와 함께 사람 프로필 창이 열린다(F52)", async () => {
+  const calls = serve(() => json(person))
+  const { router } = open()
+  const name = within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배' })
+  await userEvent.click(name)
+  await screen.findByRole('dialog', { name: '김선배 프로필' })
+  expect(calls.map((c) => c.path)).toEqual(['/people/2048?request_id=9001'])
+  // 이 방의 '대화하기'는 창만 닫는다.
+  await userEvent.click(screen.getByRole('button', { name: '대화하기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(router.state.location.pathname).toBe('/chat/9001')
+})
+
+test('실명으로 받은 요청이어도 이름은 글자만이다', () => {
+  open({ ...ROOM, asker: false })
+  const h1 = screen.getByRole('heading', { level: 1 })
+  expect(h1.textContent).toBe('김선배')
+  expect(within(h1).queryByRole('button')).toBeNull()
+})
+
+test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름은 글자만이다", () => {
+  open({ ...ROOM, peer: null, ended: 'withdrawn' })
+  const h1 = screen.getByRole('heading', { level: 1 })
+  expect(h1.textContent).toBe('탈퇴한 사용자')
+  expect(within(h1).queryByRole('button')).toBeNull()
 })

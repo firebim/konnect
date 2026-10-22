@@ -1,4 +1,4 @@
-# API 공통(server.md S1, base 6-1절) 시험: 다른 출처에서 온 요청 막기, 모든 응답의 Cache-Control: no-store, APP_URL 없으면 켜지지 않기.
+# API 공통(server.md S1, base 6-1절) 시험: 다른 출처에서 온 요청 막기, 모든 응답의 Cache-Control: no-store, APP_URL 없으면 켜지지 않기(S36: PHOTO_DIR가 틀려도).
 # S37: 422는 input을 뺀 앞의 10개, 오류 응답은 ASCII JSON, 64KB를 넘는 본문은 413 too_large.
 import os
 import subprocess
@@ -141,6 +141,14 @@ def test_app_does_not_start_without_app_url():
     r = subprocess.run([sys.executable, "-c", "import konnect.api.main"], cwd=BACKEND, env=env, capture_output=True)
     assert r.returncode != 0
     assert b"APP_URL" in r.stderr
+
+
+def test_app_does_not_start_with_bad_photo_dir(tmp_path):
+    # 사진 폴더가 틀리면 사진이 없는 사람의 탈퇴·해지까지 모두 멈추므로 켤 때 본다(S36 리뷰)
+    env = {**os.environ, "PHOTO_DIR": str(tmp_path / "없음")}
+    r = subprocess.run([sys.executable, "-c", "import konnect.api.main"], cwd=BACKEND, env=env, capture_output=True)
+    assert r.returncode != 0
+    assert b"PHOTO_DIR" in r.stderr
 
 
 # --- S37: 오류 응답 줄이기와 본문 크기 상한(base 6-1절) ---
