@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent } from 'react'
 import { useLocation, useNavigate, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ReviewDetail, Reviews } from '../../api/types.ts'
 import { toast } from '../../components/Toast.tsx'
 import { canGoBack } from '../../lib/history.ts'
+import { shrink } from '../../lib/image.ts'
 import '../../styles/detail.css' // .detail·.foot
 import '../../styles/person.css' // .area
 import '../../styles/reviews.css'
@@ -36,10 +37,11 @@ export async function reviewEditLoader({ params, request }: LoaderFunctionArgs):
 
 const REC = ['네', '아니요'] as const
 
-type Props = { data: ReviewEditData; onCountsChanged: () => void }
+// photo는 내 정보의 features.photo다(2026-11-06부터 참이고 그때만 참여 인증 칸이 보인다, 3-5절).
+type Props = { data: ReviewEditData; photo: boolean; onCountsChanged: () => void }
 
-// 리뷰 쓰기·수정(community 3-5절, 시안 konnect_ui.html:2786-2805). 위의 뒤로·제목 틀은 shell이다. 참여 인증 칸은 F65(11/6)다.
-export function ReviewEditScreen({ data, onCountsChanged }: Props) {
+// 리뷰 쓰기·수정(community 3-5절, 시안 konnect_ui.html:2786-2805). 위의 뒤로·제목 틀은 shell이다.
+export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
   const r = data.review
   const navigate = useNavigate()
   const refresh = useRefreshScreen()
@@ -50,7 +52,9 @@ export function ReviewEditScreen({ data, onCountsChanged }: Props) {
   const [body, setBody] = useState(r?.body ?? '')
   const [tip, setTip] = useState(r?.tip ?? '')
   const [recommend, setRecommend] = useState<boolean | null>(r?.recommend ?? null)
+  const [proof, setProof] = useState<File>() // 고른 참여 인증 사진. 리뷰를 저장한 뒤 올린다
   const [busy, setBusy] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const id = useId()
 
   // 리뷰 화면으로 지금 기록을 바꿔 쓴다(3-5절). 그 리뷰 화면의 '수정'으로 왔고 그 기록이 이 문서의 것이면 그 기록으로
@@ -93,12 +97,32 @@ export function ReviewEditScreen({ data, onCountsChanged }: Props) {
       if (isGone(e)) return void refresh()
       return toastApiError(e, SAVE_FAILED)
     }
-    toast(r ? '리뷰를 수정했어요' : '리뷰를 등록했어요')
+    const did = r ? '수정했어요' : '등록했어요'
+    toast((await putProof(saved.id)) ? `리뷰를 ${did}` : `리뷰는 ${did}. 인증 사진은 올리지 못했어요. 리뷰 수정에서 다시 올려 주세요`)
     onCountsChanged()
     toReview(saved.id)
   }
 
+  // 고른 사진을 긴 변 2048px JPEG로 다시 그려 올린다(6-9절, 시안과-다른-것 82번). 수료증 글자가 읽히는 크기다.
+  // 고르지 않았으면 참이고, 어떤 오류든 거짓이다(리뷰는 이미 저장됐다, DIFF-327).
+  async function putProof(review: number) {
+    if (!proof) return true
+    try {
+      // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
+      if (proof.type !== 'image/jpeg' && proof.type !== 'image/png') return false
+      await api<null>('PUT', `/reviews/${review}/proof`, { body: await shrink(proof, 2048) })
+      return true
+    } catch {
+      return false
+    }
+  }
+
   if (away) return null
+  function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // 같은 파일을 다시 골라도 바뀌게
+    if (file) setProof(file)
+  }
   const ok = term.trim() && score && body.trim() && recommend !== null
   return (
     <main className="detail rv-edit">
@@ -166,6 +190,24 @@ export function ReviewEditScreen({ data, onCountsChanged }: Props) {
           labelledBy={`${id}r`}
         />
       </div>
+      {/* 이미 배지를 받은 리뷰는 칸 대신 배지만 보인다. 숨긴 파일 칸은 키보드로 갈 수 없어 버튼으로 연다 */}
+      {photo &&
+        (r?.verified ? (
+          <div>
+            <span className="vf-tag">✓ 참여 인증</span>
+          </div>
+        ) : (
+          <div className="field">
+            <span className="label">참여 인증 (선택)</span>
+            <button type="button" className="proof-btn" aria-describedby={`${id}n`} onClick={() => fileInput.current?.click()}>
+              {proof ? '✓ 인증 사진을 올렸어요 · 다시 고르기' : '수료증이나 합격 메일 사진 올리기'}
+            </button>
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png" hidden onChange={pick} />
+            <p className="label" id={`${id}n`}>
+              인증하면 리뷰에 ‘✓ 참여 인증’ 배지가 붙어요. 사진은 확인한 뒤 바로 지워요
+            </p>
+          </div>
+        ))}
       <div className="foot">
         <button type="button" className="cta" disabled={!ok || busy} onClick={save}>
           {r ? '수정 완료' : '리뷰 등록'}

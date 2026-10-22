@@ -60,3 +60,5 @@
 .rv-edit .star-input label:has(:focus-visible){outline:2px solid var(--accent)}
 .rv-edit .star-input input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
 .rv-edit .star-input svg{width:36px;height:36px;display:block}
+/* 참여 인증 사진 버튼(시안 konnect_ui.html:553) */
+.rv-edit .proof-btn{width:100%;padding:16px;border:1.5px dashed var(--line);border-radius:14px;background:var(--fill);font-size:15px;font-weight:600;color:var(--accent)}
