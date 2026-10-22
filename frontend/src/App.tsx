@@ -35,6 +35,7 @@ import { ExperienceSection, loadExperience, ReviewLine } from './features/commun
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
+import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
 import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
@@ -373,6 +374,9 @@ function ReviewRoute() {
   )
 }
 
+// 리뷰 쓰기·수정(community 3-5절). 쓰기에서 수정으로 바꿔 열면 주소 표의 다른 줄이라 화면을 새로 그린다.
+const ReviewEditRoute = () => <ReviewEditScreen data={useLoaderData<ReviewEditData>()} onCountsChanged={refreshDots} />
+
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
 // 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
 // 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
@@ -476,8 +480,14 @@ export const routes: RouteObject[] = [
         Component: SeniorsScreen,
         ErrorBoundary: ScreenError,
       },
-      // 참여 리뷰의 '리뷰 쓰기'가 가는 곳. 화면을 만드는 작업(F50)이 바꾼다.
-      { path: 'reviews/new', element: blank('리뷰 쓰기') },
+      {
+        path: 'reviews/new',
+        handle: { title: '리뷰 쓰기' },
+        loader: guard(reviewEditLoader),
+        shouldRevalidate: shouldReload,
+        Component: ReviewEditRoute,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'reviews/:id',
         handle: { title: '리뷰' },
@@ -486,8 +496,14 @@ export const routes: RouteObject[] = [
         Component: ReviewRoute,
         ErrorBoundary: ScreenError,
       },
-      // 리뷰 화면의 '수정'과 참여 리뷰의 아래 버튼이 가는 곳. 화면을 만드는 작업(F50)이 바꾼다.
-      { path: 'reviews/:id/edit', element: blank('리뷰 수정') },
+      {
+        path: 'reviews/:id/edit',
+        handle: { title: '리뷰 수정' },
+        loader: guard(reviewEditLoader),
+        shouldRevalidate: shouldReload,
+        Component: ReviewEditRoute,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'calendar',
         loader: guard(loadPlans),

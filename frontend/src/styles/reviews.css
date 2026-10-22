@@ -48,3 +48,15 @@
 .rv-heart{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .rv-help[aria-pressed="true"]{background:#F06292;color:#fff}
 .rv-help[aria-pressed="true"] .rv-heart{fill:currentColor}
+
+/* 리뷰 쓰기·수정(community 3-5절). 값은 시안을 따른다(konnect_ui.html:539-543, 2790의 .ob-body). 별은 브라우저 라디오를 숨기고 그린다.
+   .field label(fields.css)보다 앞서려고 .rv-edit을 붙인다 */
+.rv-edit{gap:22px}
+.rv-edit .detail-top{padding-bottom:0}
+.rv-edit .star-input{display:flex;gap:6px}
+.rv-edit .star-input label{position:relative;color:var(--line);padding:2px;border-radius:8px;cursor:pointer;transition:color .12s,transform .1s}
+.rv-edit .star-input .on{color:var(--text)}
+.rv-edit .star-input label:active{transform:scale(.9)}
+.rv-edit .star-input label:has(:focus-visible){outline:2px solid var(--accent)}
+.rv-edit .star-input input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.rv-edit .star-input svg{width:36px;height:36px;display:block}
