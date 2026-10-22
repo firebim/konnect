@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
+import { createBrowserRouter, createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { expect, test, vi } from 'vitest'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
@@ -13,9 +13,9 @@ function setup(
   message: ReactNode = '나가면 대화 내용이 지워지고 되돌릴 수 없어요',
   chatLoader?: () => Promise<null>,
 ) {
-  let finish!: { resolve: (to?: string) => void; reject: (e: Error) => void }
+  let finish!: { resolve: (to?: string | { root: string }) => void; reject: (e: Error) => void }
   const onConfirm = vi.fn(
-    () => new Promise<void | string>((resolve, reject) => (finish = { resolve, reject })),
+    () => new Promise<void | string | { root: string }>((resolve, reject) => (finish = { resolve, reject })),
   )
   function Screen() {
     const sheet = useSheet('leave')
@@ -196,6 +196,32 @@ test('처리하는 동안 뒤로 닫고 다시 연 창도, 주소를 돌려주�
   await screen.findByText('채팅 목록')
 })
 
+test('onConfirm이 { root }를 돌려주면 지나온 기록을 비우고 그 상위 화면으로 간다(shell 4-3절)', async () => {
+  window.history.replaceState(null, '', '/a')
+  function Screen() {
+    const sheet = useSheet('leave')
+    return (
+      <main>
+        <button onClick={() => sheet.show()}>나가기 묻기</button>
+        <ConfirmDialog name="leave" title="대화방에서 나갈까요?" message="" confirmLabel="나가기" onConfirm={async () => ({ root: '/chat' })} />
+      </main>
+    )
+  }
+  const router = createBrowserRouter([
+    { path: '/a', element: <p>앞 화면</p> },
+    { path: '/', element: <Screen /> },
+    { path: '/chat', element: <p>채팅 목록</p> },
+  ])
+  render(<RouterProvider router={router} />)
+  await act(() => router.navigate('/'))
+  await userEvent.click(screen.getByRole('button', { name: '나가기 묻기' }))
+  await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+  await screen.findByText('채팅 목록')
+  expect((window.history.state as { idx: number }).idx).toBe(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  router.dispose()
+})
+
 test('성공해서 닫힌 뒤 다시 열면 버튼이 풀려 있다', async () => {
   const { open, user, ok, cancel, finish } = setup()
   await open()
@@ -250,6 +276,19 @@ test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, 성공한 
   finish().resolve()
 
   await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toBeUndefined())
+  expect(router.state.location.pathname).toBe('/chat')
+})
+
+test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, { root }를 돌려줘도 그 화면으로 가지 않는다', async () => {
+  const { router, open, user, ok, onConfirm, finish } = setup()
+  await open()
+  await user.click(ok())
+
+  await router.navigate('/chat')
+  await screen.findByText('채팅 목록')
+  finish().resolve({ root: '/a' })
+
+  await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toEqual({ root: '/a' }))
   expect(router.state.location.pathname).toBe('/chat')
 })
 
