@@ -159,6 +159,12 @@ def leave(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
     chat.leave(conn, user_id, chat_id)
 
 
+@router.post("/chat/{chat_id}/block", status_code=204)
+def block(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
+    """차단(6-17절). 되돌릴 수 없다. 화면은 채팅 목록으로 간다."""
+    chat.block(conn, user_id, chat_id)
+
+
 @router.post("/chat/{chat_id}/report", status_code=204)
 def report(chat_id: ChatId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
     """대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다."""

@@ -145,8 +145,7 @@ def listing(conn, user_id):
             "last": {"text": _text(x), "mine": x.side == ("from" if asker else "to"), "hidden": x.hidden_at is not None,
                      "at": x.created_at.astimezone(clock.KST)},
             "unread": unread.get(r.id, 0),
-            # 상대가 나갔거나 나를 차단했으면 '나감'이다. 차단을 드러내지 않는다(3-11절)
-            "ended": "withdrawn" if peer is None else "left" if state else None,
+            "ended": _ended(r, peer, state),
         }
         if r.status == "accepted":
             out["rooms"].append(item)
@@ -219,7 +218,7 @@ def _view(conn, user_id, r, after=None):
         read = c.from_read_id if asker else c.to_read_id
         # 두 요청이 겹쳐도 읽은 위치가 뒤로 가지 않는다
         conn.execute(chat_requests.update().where(c.id == rid).values({read: func.greatest(func.coalesce(read, 0), msgs[-1].id)}))
-    ended = "withdrawn" if peer is None else "left" if state else None  # listing과 같다
+    ended = _ended(r, peer, state)
     return {
         "id": rid,
         "asker": asker,
@@ -244,6 +243,8 @@ def accept(conn, user_id, rid):
     # decided_at은 알림함의 '수락' 시각이다(chat_alert_items)
     query = chat_requests.update().where(chat_requests.c.id == rid).values(status="accepted", decided_at=clock.now())
     r = conn.execute(query.returning(chat_requests)).one()
+    if r.from_state:  # 보낸 쪽이 나를 차단해 닫은 요청이다. 나에게는 나간 방으로 보이고 알리지 않는다(block)
+        return _view(conn, user_id, r), None
     name = public_profile(conn, [user_id])[user_id]["name"]
     # 알림은 후배가 보므로 후배에게 보이는 이름이다(chat_alert_items와 같다)
     topic = t["title"] if (t := _topics(conn, r.from_user, {r.program_id} - {None}).get(r.program_id)) else "기타 질문"
@@ -259,11 +260,12 @@ def decline(conn, user_id, rid):
 
 
 def undo_decline(conn, user_id, rid):
-    """거절한 지 60초 안이면 대기 중으로 되돌린다(4-4절 '거절'). 이미 대기 중이면 그대로 둔다(두 번 누름, AI가 정함)."""
+    """거절한 지 60초 안이면 대기 중으로 되돌린다(4-4절 '거절'). 이미 대기 중이면 그대로 둔다(두 번 누름, AI가 정함).
+    그새 보낸 사람을 사람 단위로 차단했으면 실명 요청은 되돌리지 않는다. 차단한 사람과의 실명 방이 다시 열린다(S48 리뷰)."""
     r = _received(conn, user_id, rid)
     if r.status == "pending":
         return
-    if r.status != "declined" or clock.now() >= r.decided_at + UNDO:
+    if r.status != "declined" or clock.now() >= r.decided_at + UNDO or (not r.anon and _blocked(conn, user_id, r.from_user)):
         raise api_error(409, "too_late")
     _set(conn, rid, status="pending", decided_at=None)
 
@@ -295,6 +297,48 @@ def leave(conn, user_id, rid):
         # 글·보는 중·새 메시지 알림 줄은 외래 키로 함께 지워진다. 그 대화의 수락·첫 답·도움이 됐어요도 사라져
         # 점수·응답 정보가 준다(community 11절, 10/22 사용자 정함)
         conn.execute(chat_requests.delete().where(chat_requests.c.id == rid))
+
+
+def block(conn, user_id, rid):
+    """대화방에서 차단한다(4-4절 '차단'). 수락됐고 끝나지 않은 방만 된다(끝난 방은 메뉴에 차단이 없다, DIFF-046).
+    익명으로 온 질문의 방이면 그 방만, 아니면 사람 단위로 두 사람 사이의 실명 방(과 누른 방)을 내 쪽에서 닫는다.
+    상대가 보낸 실명 대기 중 요청은 숨긴 요청으로 바꾸고, 상대가 보낸 미수락·내가 보낸 요청의 상대 쪽·익명 요청과 방은 그대로 둔다.
+    지우거나 상태를 되돌리면 상대 화면에서 요청이 사라지거나 바뀌어 차단이 드러난다(S48, 10/22 사용자 정함)."""
+    _, peer, _ = _peer(_room_row(conn, user_id, rid), user_id)
+    # 두 사람 줄 → 방 줄 순서로 잠근다. ask와 같은 세기라 그새 온 요청은 이 차단을 보고 숨긴 요청으로 들어가거나,
+    # 먼저 확정돼 아래에서 바뀐다(S45 리뷰). 신고(users 줄 → 방 줄)와도 순서가 같다
+    query = select(users.c.id).where(users.c.id.in_([user_id, peer])).order_by(users.c.id).with_for_update(key_share=True)
+    if user_id not in conn.scalars(query).all():
+        raise api_error(401, "not_logged_in")
+    r = _room_row(conn, user_id, rid, lock="update")
+    asker, peer, state = _peer(r, user_id)
+    if r.status != "accepted" or state or peer is None:
+        raise api_error(409, "not_allowed")
+    anon_only = r.anon and not asker
+    conn.execute(chat_blocks.insert().values(user_id=user_id, blocked_id=peer, anon_only=anon_only, created_at=clock.now()))
+    c = chat_requests.c
+    between = or_(and_(c.from_user == user_id, c.to_user == peer), and_(c.from_user == peer, c.to_user == user_id))
+    # 지울 수 있어 FOR UPDATE로 잠근다(leave와 같다). 번호 순이라 같은 방들을 잠그는 다른 차단과 엇갈리지 않는다
+    query = select(c.id).where(c.id == rid if anon_only else or_(c.id == rid, and_(between, ~c.anon))).order_by(c.id)
+    ids = c.id.in_(conn.scalars(query.with_for_update()).all())
+    conn.execute(chat_requests.update().where(ids, c.from_user == user_id, c.from_state.is_(None)).values(from_state="blocked"))
+    received = and_(ids, c.to_user == user_id)
+    conn.execute(chat_requests.update().where(received, c.status == "accepted", c.to_state.is_(None)).values(to_state="blocked"))
+    conn.execute(chat_requests.update().where(received, c.status == "pending", ~c.silent).values(status="declined", silent=True))
+    _drop_unseen(conn, ids)
+
+
+def _drop_unseen(conn, where):
+    """`where`의 방 가운데 두 사람 모두에게 보이지 않는 것을 방과 글째 지운다(4-4절 '지우기'): 두 쪽이 다 나갔거나 차단했거나
+    탈퇴한 방, 그리고 보낸 쪽이 차단해 닫은 거절된 요청(받은 쪽에는 거절한 요청이 어디에도 없다, 3-10절. S48 리뷰 10/22 사용자 정함).
+    거절한 지 60초 안이면 받은 쪽이 되돌릴 수 있게 둔다. 되돌리기가 실패하면 차단이 드러난다(S48 재리뷰).
+    처리 전 신고가 있으면 두었다가 운영팀이 처리 끝남을 적은 뒤 5절 문장으로 지운다(DEC-208)."""
+    c, p = chat_requests.c, reports.c
+    # decided_at이 빈 거절은 숨긴 요청(silent)이다. 받은 쪽이 찾지 못해(_received) 되돌릴 수 없으므로 지워도 드러나지 않는다
+    refused = (c.status == "declined") & (c.decided_at.is_(None) | (c.decided_at <= clock.now() - UNDO))
+    unseen = c.from_state.is_not(None) & (c.to_state.is_not(None) | refused)
+    reported = exists().where(p.request_id == c.id, p.done_at.is_(None))
+    conn.execute(chat_requests.delete().where(where, unseen, ~reported))
 
 
 def report(conn, user_id, rid):
@@ -398,6 +442,14 @@ def _topics(conn, viewer, ids):
     key = groups.keys(conn, ids)
     named = groups.names(conn, viewer, set(key.values()))
     return {i: named.get(key.get(i)) or (brief(conn, [i]) or [None])[0] for i in ids}
+
+
+def _ended(r, peer, state):
+    """끝난 방 표시(6-14·6-15절). 상대가 나갔거나 나를 차단했으면 '나감'이다. 차단을 드러내지 않는다(3-11절).
+    수락 전 요청은 늘 None이다. 차단한 사람이 보낸 대기 중 요청은 상대에게 받은 대기 중 요청으로 보여야 한다(S48 리뷰)."""
+    if r.status != "accepted":
+        return None
+    return "withdrawn" if peer is None else "left" if state else None
 
 
 def _seen(r):

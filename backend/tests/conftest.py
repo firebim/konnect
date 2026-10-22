@@ -90,3 +90,10 @@ def no_mail_servers(monkeypatch):
 def no_push_keys(monkeypatch):
     for name in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"):
         monkeypatch.delenv(name, raising=False)
+
+
+# 가짜 시계로 7일 지우기가 돌 때 실제 동문 정보 파일 폴더를 지우지 않게 지운다(account 5-2절).
+# 내려받기 시험은 임시 폴더를 다시 넣는다.
+@pytest.fixture(autouse=True)
+def no_alumni_file_dir(monkeypatch):
+    monkeypatch.delenv("ALUMNI_FILE_DIR", raising=False)
