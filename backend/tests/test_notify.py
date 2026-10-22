@@ -1,4 +1,5 @@
 """알림함의 programs 셋(server.md S57 ②, notify 명세 3-2절·4-2절·10절)과 휴대폰 알림 구독·보내기·지우기(S55, 5-1·5-2·5-4·8-2·10절),
+대화 휴대폰 알림과 보는 중(S56, 3-8·4-3·8-1·10절),
 반복 작업과 마감 휴대폰 알림(S58, 5-3절).
 programs 함수는 가짜로 바꾼다(10절). 새 프로그램은 notices를 직접 읽으므로 시험 안에서 만든 가짜 공지를 쓴다.
 보내기는 pywebpush.webpush를 가짜로 바꿔 받은 인자만 본다(10절, 바깥에 요청하지 않는다). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
@@ -25,7 +26,7 @@ from konnect.account.delete import delete_user
 from konnect.core.clock import KST
 from konnect.core.tables import notify as t
 from konnect.core.tables.account import users
-from konnect.core.tables.community import chat_requests
+from konnect.core.tables.community import chat_messages, chat_requests
 from konnect.core.tables.notices import notices
 from konnect.notify import alerts, push
 from konnect.programs import query
@@ -394,6 +395,27 @@ def test_send_failures(conn, two, sent, caplog):
     assert not any(s in caplog.text for s in ("김하늘", "서류", "fcm", "apple", "응답"))
 
 
+def test_send_time_cap(conn, two, sent, monkeypatch, caplog):
+    # 한 번 부를 때 전체 5초를 넘으면 남은 구독은 건너뛰고 기록만 남긴다(10/22 사용자 정함, PR #243)
+    me, _ = two
+    for endpoint in (FCM, APPLE, f"{FCM}-3"):
+        push.save(conn, me, endpoint, **KEYS)
+    now = [100.0]
+    monkeypatch.setattr(push, "monotonic", lambda: now[0])
+    fake = pywebpush.webpush  # sent가 넣은 가짜
+
+    def slow(*a, **kw):
+        fake(*a, **kw)
+        now[0] += 3
+
+    monkeypatch.setattr(pywebpush, "webpush", slow)
+    push.send(conn, me, **NOTE)
+    assert len(sent.calls) == 2  # 0초·3초에 보내고 6초에는 건너뛴다
+    assert len(endpoints(conn, me)) == 3  # 건너뛴 구독은 지우지 않는다
+    [record] = [r for r in caplog.records if r.name == push.__name__]
+    assert record.args == (me, 1)
+
+
 def test_send_without_keys(conn, two, monkeypatch, caplog):
     me, _ = two
     push.save(conn, me, FCM, **KEYS)
@@ -433,6 +455,147 @@ def test_delete_user_calls_forget_user(conn, two, monkeypatch):
     monkeypatch.setattr(alerts, "forget_user", lambda c, uid: seen.append((uid, alive(c, uid))))
     delete_user(conn, me, reason="탈퇴", delete_reviews=False)
     assert seen == [(me, True)]  # users 줄을 지우기 전에 부른다
+
+
+# 대화 휴대폰 알림과 보는 중(S56). community(S45~S47)가 저장을 마친 뒤 부르는 네 함수다(8-1절).
+# 네 함수는 보낼 알림을 돌려주기만 하고, 부른 경로가 확정 뒤 BackgroundTasks로 push.deliver에 넘긴다(10/22 사용자 정함).
+
+
+@pytest.fixture
+def room(conn, two, sent, fake_clock):
+    """two[0](후배)이 two[1](선배)에게 보내 수락된 대화 rid와 다른 대화 other. 후배는 FCM, 선배는 아이폰 구독이 있다."""
+    fake_clock.now = NOW
+    junior, senior = two
+    rid, other = [
+        conn.scalar(
+            chat_requests.insert()
+            .values(from_user=junior, to_user=senior, anon=False, status="accepted", silent=False, created_at=AT)
+            .returning(chat_requests.c.id)
+        )
+        for _ in range(2)
+    ]
+    push.save(conn, junior, FCM, **KEYS)
+    push.save(conn, senior, APPLE, **KEYS)
+    return SimpleNamespace(junior=junior, senior=senior, rid=rid, other=other, clock=fake_clock, sent=sent)
+
+
+def write(conn, rid, side="to"):
+    """community가 저장한 글 하나. 번호를 준다."""
+    return conn.scalar(chat_messages.insert().values(request_id=rid, side=side, text="글", created_at=AT).returning(chat_messages.c.id))
+
+
+def msg_rows(conn, uid):
+    c = t.alerts.c
+    return [tuple(r) for r in conn.execute(select(c.key, c.msg_id, c.at, c.read, c.pushed).where(c.user_id == uid))]
+
+
+def sent_to(sent):
+    return [(c["subscription_info"]["endpoint"], c["data"]) for c in sent.calls]
+
+
+def chat_note(uid, rid, title, body):
+    return {"user_id": uid, "title": title, "body": body, "path": f"chat/{rid}", "tag": f"chat:{rid}"}
+
+
+def viewing(conn, room):
+    c = t.chat_viewing.c
+    rows = conn.execute(select(c.user_id, c.request_id, c.until).where(c.user_id.in_([room.junior, room.senior])))
+    return {(r.user_id, r.request_id): r.until for r in rows}
+
+
+@pytest.mark.parametrize(
+    "name, anon, from_senior, title",
+    [
+        ("김하늘", False, True, "김하늘 선배가 답변했어요"),
+        (alerts.WITHDRAWN, False, True, "탈퇴한 사용자가 답변했어요"),  # ' 선배'를 붙이지 않는다(DIFF-342)
+        ("이도윤", False, False, "이도윤 님이 메시지를 보냈어요"),
+        ("익명 후배", True, False, "익명 후배가 메시지를 보냈어요"),
+    ],
+)
+def test_message_sent(conn, room, name, anon, from_senior, title):
+    mid = write(conn, room.rid)
+    got = alerts.message_sent(conn, room.junior, room.rid, mid, name, anon, from_senior, NOTE["body"])
+    assert got == chat_note(room.junior, room.rid, title, NOTE["body"])
+    # 받는 사람에게 msg: 줄 하나. msg_id가 그 글 번호여야 글이 지워질 때 줄도 지워진다(5-4절, S40 리뷰)
+    assert msg_rows(conn, room.junior) == [(f"msg:{mid}", mid, NOW, False, False)]
+    assert msg_rows(conn, room.senior) == []
+    assert room.sent.calls == []  # 거래 안에서는 보내지 않는다
+
+
+@pytest.mark.parametrize("n", [100, 101])
+def test_long_body(conn, room, n):
+    # 내용은 100자까지 보이고 넘치면 '…'(3-8절). 새 질문은 주제를 붙인 내용으로 센다('기타 질문 · '은 8자)
+    text = "가" * n
+    cut = text if n == 100 else text[:100] + "…"
+    assert alerts.message_sent(conn, room.junior, room.rid, write(conn, room.rid), "김하늘", False, True, text)["body"] == cut
+    assert alerts.request_received(conn, room.senior, room.rid, "이도윤", False, "기타 질문", text[8:])["body"] == "기타 질문 · " + cut[8:]
+
+
+def test_viewing_room_gets_nothing(conn, room):
+    # 받는 사람이 8초 안에 그 대화방을 물었으면 msg: 줄도 휴대폰 알림도 없다. 구독이 아이폰이어도 같다(4-3절, DIFF-348)
+    alerts.chat_viewing(conn, room.senior, room.rid)
+    room.clock.now = NOW + timedelta(seconds=7)
+    assert alerts.message_sent(conn, room.senior, room.rid, write(conn, room.rid, "from"), "이도윤", False, False, "질문 하나 더요") is None
+    assert msg_rows(conn, room.senior) == []
+    # 8초가 지나면 보고 있지 않다
+    room.clock.now = NOW + timedelta(seconds=8)
+    mid = write(conn, room.rid, "from")
+    got = alerts.message_sent(conn, room.senior, room.rid, mid, "이도윤", False, False, "질문 하나 더요")
+    assert got == chat_note(room.senior, room.rid, "이도윤 님이 메시지를 보냈어요", "질문 하나 더요")
+    assert msg_rows(conn, room.senior) == [(f"msg:{mid}", mid, room.clock.now, False, False)]
+
+
+def test_viewing_other_room(conn, room):
+    alerts.chat_viewing(conn, room.senior, room.other)
+    mid = write(conn, room.rid, "from")
+    assert alerts.message_sent(conn, room.senior, room.rid, mid, "이도윤", False, False, "질문") is not None
+    assert [r[0] for r in msg_rows(conn, room.senior)] == [f"msg:{mid}"]
+
+
+def test_chat_viewing_overwrites(conn, room):
+    # 기록으로 쌓지 않고 (그 사람, 그 대화) 줄 하나를 '지금 + 8초'로 덮어쓴다(4-3절)
+    alerts.chat_viewing(conn, room.senior, room.rid)
+    room.clock.now = NOW + timedelta(seconds=3)
+    alerts.chat_viewing(conn, room.senior, room.rid)
+    assert viewing(conn, room) == {(room.senior, room.rid): NOW + timedelta(seconds=11)}
+
+
+@pytest.mark.parametrize("call", ["chat_viewing", "message_sent"])
+def test_expired_rows_dropped(conn, room, call):
+    # 시각이 지난 줄은 누구 것이든 다음 chat_viewing·message_sent 뒤 없다(4-3절)
+    second = timedelta(seconds=1)
+    rows = [(room.junior, room.rid, NOW), (room.junior, room.other, NOW + second), (room.senior, room.rid, NOW - second)]
+    for uid, rid, until in rows:
+        conn.execute(t.chat_viewing.insert().values(user_id=uid, request_id=rid, until=until))
+    left = {(room.junior, room.other): NOW + second}
+    if call == "chat_viewing":
+        alerts.chat_viewing(conn, room.senior, room.rid)  # 자기 줄이 지났어도 덮어쓴다
+        left[room.senior, room.rid] = NOW + 8 * second
+    else:
+        # 후배 줄은 지금 지났다(지금까지 보던 것은 보고 있지 않다)
+        assert alerts.message_sent(conn, room.junior, room.rid, write(conn, room.rid), "김하늘", False, True, "답") is not None
+    assert viewing(conn, room) == left
+
+
+@pytest.mark.parametrize("name, anon, title", [("이도윤", False, "이도윤 님이 질문을 보냈어요"), ("익명 후배", True, "익명 후배가 질문을 보냈어요")])
+def test_request_received(conn, room, name, anon, title):
+    got = alerts.request_received(conn, room.senior, room.rid, name, anon, "근로장학생 모집", "기부처별 제출 서류는 어디서 확인하나요?")
+    assert got == chat_note(room.senior, room.rid, title, "근로장학생 모집 · 기부처별 제출 서류는 어디서 확인하나요?")
+    assert msg_rows(conn, room.senior) == []  # 새 질문은 알림함이 chat_alert_items로 만든다(4-2절)
+
+
+def test_request_accepted(conn, room):
+    got = alerts.request_accepted(conn, room.junior, room.rid, "김하늘", "근로장학생 모집")
+    assert got == chat_note(room.junior, room.rid, "김하늘 선배가 대화 요청을 수락했어요", "근로장학생 모집 · 곧 답변이 올 거예요")
+    assert msg_rows(conn, room.junior) == []
+
+
+def test_deliver(conn, room):
+    # 확정한 뒤 따로 연 거래에서 그 사람의 구독마다 보낸다. 보고 있는 대화(None)는 보내지 않는다
+    push.deliver(alerts.request_accepted(conn, room.junior, room.rid, "김하늘", "근로장학생 모집"))
+    push.deliver(None)
+    body = {"title": "김하늘 선배가 대화 요청을 수락했어요", "body": "근로장학생 모집 · 곧 답변이 올 거예요"}
+    assert sent_to(room.sent) == [(FCM, body | {"path": f"chat/{room.rid}", "tag": f"chat:{room.rid}"})]
 
 
 # 반복 작업(S58, 5-3절, 10절 '반복 작업'·'마감 반복 작업'·'지우기'의 뒤 문장)

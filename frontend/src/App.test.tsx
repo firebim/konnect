@@ -5,9 +5,11 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from './api/client.ts'
 import { toastApiError } from './api/errors.ts'
 import App, { holdSplash, routes } from './App.tsx'
+import { loadAlertDot, loadAlerts } from './features/notify/alerts.ts'
 import { resetHomeView } from './features/programs/Home.tsx'
 import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
+import alerts from './mocks/alerts.json'
 import chatRoom from './mocks/chat-room.json'
 import chat from './mocks/chat.json'
 import experienceEmpty from './mocks/experience-empty.json'
@@ -33,8 +35,8 @@ function serve(answers: Record<string, Answer>) {
     'fetch',
     vi.fn(async (input: string) => {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
-      // 화면 틀이 묻는 점(front.md F60)은 loader가 부르는 것이 아니라 calls에 남기지 않는다.
-      if (path !== '/community/summary') calls.push(path)
+      // 화면 틀이 묻는 점(front.md F60, F63 ②)은 loader가 부르는 것이 아니라 calls에 남기지 않는다.
+      if (path !== '/community/summary' && path !== '/alerts') calls.push(path)
       // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록은 따로 주지 않으면 빈 기록이다(F60).
       const a =
         answers[path] ??
@@ -745,6 +747,20 @@ test('마이페이지에서 로그아웃하면 내 정보를 다시 받아 시�
   await act(() => router.navigate(-1))
   expect(await start()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
+})
+
+test('로그아웃하면 이 기기의 마지막으로 연 알림함 값을 지워 다음 사람은 종 점을 처음부터 센다(F63 ②)', async () => {
+  const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/auth/logout': { body: null } as Answer, '/alerts': { body: alerts } as Answer }
+  serve(answers)
+  await loadAlerts()
+  open('/me')
+  await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
+  // 로그인돼 있는 동안은 그대로다.
+  expect(await loadAlertDot()).toBe(false)
+  answers['/me'] = NOT_LOGGED_IN
+  await userEvent.click(within(screen.getByRole('dialog', { name: '로그아웃할까요?' })).getByRole('button', { name: '로그아웃' }))
+  expect(await start()).toBeTruthy()
+  expect(await loadAlertDot()).toBe(true)
 })
 
 test('마이페이지에서 탈퇴하면 그 기기의 최근 검색어를 지우고 스플래시에 탈퇴했어요다', async () => {

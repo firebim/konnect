@@ -236,7 +236,8 @@ test("'켜기'는 PATCH /api/me 뒤 \"마감 알림을 켰어요\"이고, 상자
   await waitFor(() => expect(screen.queryByText(OFF)).toBeNull())
   expect(calls).toContain('PATCH /me {"notify_deadline":true}')
   expect(toastText()).toBe('마감 알림을 켰어요')
-  expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(2)
+  // 화면 틀의 종 점(F63 ②)도 처음에 한 번 GET /alerts를 묻는다.
+  expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(3)
   // 누른 버튼이 사라져도 초점이 body로 떨어지지 않고 화면 자리에 있다.
   expect(document.activeElement).toBe(document.getElementById('screen'))
 })
@@ -296,7 +297,8 @@ test("'켜기'를 저장하지 못하면 상자를 두고 저장 실패 토스�
   await userEvent.click(await screen.findByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
   expect(screen.getByText(OFF)).toBeTruthy()
-  expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(1)
+  // 화면 틀의 종 점(F63 ②)도 처음에 한 번 GET /alerts를 묻는다.
+  expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(2)
 })
 
 test('다른 화면에서 알림함으로 옮길 때 0.3초가 넘게 걸리면 화면 자리가 "불러오는 중이에요"다', async () => {
