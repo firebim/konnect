@@ -36,7 +36,7 @@ const MORE = (
 )
 
 // 없는 리뷰, 지운 리뷰, 남이 쓴 숨긴 리뷰(6-1절 표). 보이지 않게 된 프로그램의 리뷰는 program_not_found라 들지 않는다.
-const isGone = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'review_not_found'
+export const isGone = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'review_not_found'
 
 type Props = { data: ReviewDetail; onBack: () => void; onCountsChanged: () => void }
 
@@ -155,7 +155,8 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
             삭제
           </button>
           {!r.hidden && (
-            <Link className="cta rv-cta" to={`/reviews/${r.id}/edit`}>
+            // 저장하면 수정 화면이 이 기록으로 돌아온다(ReviewEdit.tsx)
+            <Link className="cta rv-cta" to={`/reviews/${r.id}/edit`} state={{ fromReview: true }}>
               수정
             </Link>
           )}

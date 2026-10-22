@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
-from konnect.api.routers.community import Person, Program
+from konnect.api.routers.community import Anon, Person, Program
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat, reports
 from konnect.notify import push
@@ -36,12 +36,6 @@ def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTask
     rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Asked(id=rid, status="pending")
-
-
-class Anon(BaseModel):
-    """익명으로 온 질문의 보낸 사람(4-1절)."""
-
-    anon: Literal[True]
 
 
 class Last(BaseModel):

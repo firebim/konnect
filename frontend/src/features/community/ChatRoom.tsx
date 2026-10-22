@@ -53,6 +53,30 @@ const END = {
   },
 }
 
+// 요청 거절 확인 창(3-12절). 대화방의 거절과 경험 나누기의 다른 선배에게 넘기기가 연다(PLAN-782).
+export function DeclineDialog({ onConfirm }: { onConfirm: () => Promise<void> }) {
+  return (
+    <ConfirmDialog
+      name="chat-decline"
+      title="정말 거절하시겠습니까?"
+      message="거절하면 후배에게는 '미수락'으로 보여요"
+      confirmLabel="거절하기"
+      danger
+      onConfirm={onConfirm}
+    />
+  )
+}
+
+// 거절한 뒤의 토스트. '되돌리기'는 60초 안에만 대기 중으로 돌린다(4-4절). 되돌리면 onChanged다.
+export function toastDeclined(id: number, onChanged: () => void) {
+  const undo = () =>
+    api('POST', `/chat/${id}/undo-decline`).then(
+      () => onChanged(),
+      (e: unknown) => (e instanceof ApiError && e.code === 'too_late' ? toast('되돌리지 못했어요') : toastApiError(e, SAVE_FAILED)),
+    )
+  toast('요청을 거절했어요', { label: '되돌리기', onClick: () => void undo() })
+}
+
 type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsChanged: () => void }
 
 // 대화방(community 3-11절). 위쪽 줄과 글 목록의 스크롤을 스스로 그린다(shell 3-6절). 주소의 대화 번호가 바뀌면 shell이
@@ -167,14 +191,8 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const decline = async () => {
     if (!(await confirmed('decline'))) return
     onCountsChanged()
-    // 대화방은 닫혀 있으므로 되돌리면 대기 중으로 돌리기만 한다(60초 안, 4-4절).
-    const undo = () =>
-      api('POST', `/chat/${room.id}/undo-decline`).then(
-        () => onCountsChanged(),
-        (e: unknown) =>
-          e instanceof ApiError && e.code === 'too_late' ? toast('되돌리지 못했어요') : toastApiError(e, SAVE_FAILED),
-      )
-    toast('요청을 거절했어요', { label: '되돌리기', onClick: () => void undo() })
+    // 대화방은 닫혀 있으므로 되돌리면 대기 중으로 돌리기만 한다.
+    toastDeclined(room.id, onCountsChanged)
     setLeaving(true)
   }
 
@@ -388,14 +406,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
           )}
         </div>
       )}
-      <ConfirmDialog
-        name="chat-decline"
-        title="정말 거절하시겠습니까?"
-        message="거절하면 후배에게는 '미수락'으로 보여요"
-        confirmLabel="거절하기"
-        danger
-        onConfirm={decline}
-      />
+      <DeclineDialog onConfirm={decline} />
       {/* 차단·나가기는 메뉴 창을 확인 창으로 바꿔 연다. 취소하면 대화방이다. 끝난 대화에는 차단이 없다(DIFF-046). */}
       <Sheet name="chat-menu" title="대화방 메뉴">
         <div className="sheet-menu">

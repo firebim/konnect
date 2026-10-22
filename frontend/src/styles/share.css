@@ -1,0 +1,70 @@
+/* 경험 나누기(community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-entry·.sn-count는 mypage.css). 시안의 화면 바탕(.screen.sn-page)은
+   위쪽 줄과 아래 메뉴 뒤까지 회색이라 body와 두 줄에 둔다. */
+body:has(.sn-page),body:has(.sn-page) .bar-top,body:has(.sn-page) .tabwrap{background:var(--fill)}
+.sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
+/* 섹션 제목 옆 개수: 회색 배지(답을 기다리는 후배·리뷰를 기다리는 활동·내가 쓴 리뷰 모두 같은 모양) */
+.sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
+.sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
+/* 졸업생 Home(경험 나누기): 회색 바탕에 흰 카드 */
+.sn-card{display:block;width:100%;padding:18px 18px 16px;border-radius:20px;background:var(--surface);text-align:left;box-shadow:0 1px 2px rgba(25,31,40,.04)}
+.sn-card+.sn-card{margin-top:12px}
+.sn-h.first{margin-top:12px}
+/* 후배 카드: 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
+.sn-wait{display:flex;flex-direction:column;gap:12px}
+.sn-wait-hit{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left}
+.sn-tags{display:flex;flex-wrap:wrap;gap:6px}
+.sn-tag{max-width:100%;padding:5px 9px;border-radius:8px;background:var(--fill);font-size:12px;font-weight:600;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn-tag.blue{background:var(--accent-weak);color:var(--accent);font-weight:700}
+.sn-wait-q{font-size:17px;font-weight:800;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+.sn-wait-from .lock{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
+.sn-fast{padding:12px 14px;border-radius:12px;background:var(--fill)}
+.sn-fast-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:600}
+.sn-fast-top b{color:var(--accent)}
+.sn-fast-top small{flex:none;font-size:13px;font-weight:500;color:var(--sub)}
+.sn-fast-bar{height:6px;margin-top:10px;border-radius:3px;background:var(--line);overflow:hidden}
+.sn-fast-bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:4px;height:52px;font-size:16px}
+.cta.sn-answer .chev{width:18px;height:18px}
+.sn-pass{align-self:center;padding:2px 0;font-size:14px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+/* 리뷰를 기다리는 활동: 한 카드 안에 활동 줄들과 맨 아래 '참여했던 활동 추가하기' */
+.sn-todos{padding:4px 18px}
+.sn-todo{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.sn-todo-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.sn-todo-main b{font-size:16px;font-weight:800;line-height:1.4}
+.sn-todo-main small{font-size:13px;color:var(--sub)}
+.sn-todo-main em{font-style:normal;font-weight:800;color:var(--accent)}
+.sn-write{flex:none;display:flex;flex-direction:column;align-items:center;padding:7px 14px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:15px;font-weight:800;line-height:1.2}
+.sn-write small{font-size:11px;font-weight:600}
+.sn-todos .sn-none{padding:14px 0;border-bottom:1px solid var(--line)}
+.sn-add{display:flex;align-items:center;gap:8px;width:100%;padding:14px 0;font-size:15px;font-weight:600;color:var(--sub);text-align:left}
+.sn-add .plus-c{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
+/* 내가 쓴 리뷰: 머리(활동 이름·내가 준 별점)와 세 칸(조회수·도움돼요·받은 질문) */
+.sn-done-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sn-done-head>b{min-width:0;font-size:16px;font-weight:800;line-height:1.4}
+.sn-done-head small{flex:none;font-size:13px;color:var(--sub)}
+.sn-done-head small b{color:var(--text)}
+.sn-done-body{display:flex;align-items:center;gap:8px;margin-top:12px}
+.sn-done-body>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.sn-tiles{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sn-tiles>span{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px;border-radius:12px;background:var(--fill)}
+.sn-tiles b{font-size:18px;font-weight:800}
+.sn-tiles svg{width:18px;height:18px;margin-bottom:2px;color:var(--sub)}
+.sn-tiles .heart,.sn-tiles .ask-ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sn-tiles .pink b,.sn-tiles .pink svg{color:#E0457B}
+.sn-tiles small{font-size:12px;color:var(--sub)}
+/* 맨 아래 내 순위: 한 줄(등수·점수·다음 목표)과 진행 막대. 누르면 랭킹 탭 */
+.sn-rank{margin-top:28px}
+.sn-rank-top{display:flex;align-items:center;gap:8px}
+.sn-rank-top>span:first-child{font-size:14px;color:var(--sub)}
+.sn-rank-top>b{font-size:20px;font-weight:900}
+.sn-rank-top>small{flex:1;font-size:14px;color:var(--sub)}
+.sn-rank-top>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.sn-rank .rk-bar{display:block;margin-top:12px}
+/* 0점이면 등수 자리의 안내(시안에 없음). 굵은 20px 등수보다 작게 둔다 */
+.sn-rank-top>.sn-rank-none{flex:1;font-size:15px;font-weight:800}
+/* 시안의 버튼을 링크(a)로 그려 글자색과 밑줄을 지운다(.sn-write는 위에서 파란 글자) */
+.sn-wait-hit,a.sn-card{color:inherit;text-decoration:none}
+.sn-write{text-decoration:none}
+/* 숨긴 글의 안내(시안에 없음). 질문처럼 굵게 두지 않고 흐리게 둔다 */
+.sn-wait-q.sn-hidden{font-size:15px;font-weight:500;color:var(--muted)}

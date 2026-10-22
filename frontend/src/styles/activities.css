@@ -1,0 +1,14 @@
+/* 참여한 활동 추가 창(community 3-14절). 값은 시안 konnect_ui.html:203-213, 855, 2526을 옮겼다. 검색 칸은 card.css의 .search, 칩은 fields.css의 .chip이다 */
+.past-pick{display:flex;flex-direction:column;gap:12px}
+/* 간격은 .past-pick의 gap이 준다 */
+.past-pick .search{margin-bottom:0}
+.past-cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.past-cats::-webkit-scrollbar{display:none}
+.past-cats .chip{flex:none;white-space:nowrap}
+.past-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 0;border-bottom:1px solid var(--line);text-align:left}
+.past-row b{display:block;font-size:16px;font-weight:600;word-break:keep-all}
+.past-row small{display:block;margin-top:2px;font-size:13px;color:var(--muted)}
+.past-row .box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
+.past-row .box svg{width:14px;height:14px}
+.past-row[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.past-empty{margin:0;padding:24px 0;color:var(--muted);font-size:15px;text-align:center}

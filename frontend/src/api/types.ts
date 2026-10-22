@@ -27,6 +27,9 @@ export type PlanTask = Schemas['PlanTask']
 // programs 6-7절 GET /api/programs/gain. 칸 이름은 GET /api/me의 칸 이름이다.
 export type Gain = Schemas['Gain']
 
+// programs 6-9절 GET /api/programs/pick. 참여했던 활동 고르기(community)용이고 게시일이 늦은 순 50개다. 서버 모델에서 만든 자료형이다(gen:api).
+export type PickList = Schemas['PickList']
+
 // account 6-5절 GET /api/me의 student·alumni. 칸과 범위는 4-6절이고, 동의하지 않았거나 비었으면(온보딩 전의 학적 칸도) null
 // (langs는 {}, 목록은 [])이다.
 export type Student = NonNullable<Me['student']>
@@ -79,6 +82,27 @@ export type Rank = Omit<NarrowPerson<Schemas['Rank']>, 'role' | 'me'> & {
   me: Omit<Schemas['MyRank'], 'role'> & { role: Role }
 }
 
+// community 6-18절 GET /api/share. waiting은 오래 기다린 순이고 question은 후배의 가장 최근 글(숨긴 글이면 빈 값), asked_at은 그 글의 시각이다.
+// fast_until은 빠른 응답 안내가 없으면 null이다. todo·done의 program은 programs brief의 칸이다. career_check는 11/6 뒤에 쓴다.
+type Brief = { id: number; title: string; category: string | null; dept: string }
+export type Share = {
+  waiting: {
+    id: number
+    status: 'pending' | 'accepted'
+    program: Brief | null
+    from_review: boolean
+    question: string
+    asked_at: string
+    peer: PersonField
+    fast_until: string | null
+  }[]
+  todo: { program: Brief; saved_count: number; review_count: number }[]
+  done: { review_id: number; program: Brief; score: number; views: number; helpful: number; asked: number }[]
+  has_activities: boolean
+  my_rank: Rank['me']
+  career_check: boolean
+}
+
 // community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다.
 export type RankHistoryList = {
   items: { season: string; role: 'student' | 'alumni'; rank: number; total: number; score: number }[]
@@ -129,6 +153,12 @@ export type Helpful = Schemas['Helpful']
 
 // community 6-8절 GET /api/me/reviews. 숨긴 리뷰도 hidden: true로 온다.
 export type MyReviews = Schemas['MyReviews']
+
+// community 6-10절 GET·PUT /api/me/activities. picked는 직접 고른 것, auto는 리뷰·질문으로 들어온 것이다(둘 다 참일 수 있다).
+// 묶음마다 한 줄이고 program은 programs brief의 칸이다.
+export type Activities = {
+  items: { program: { id: number; title: string; category: string | null; dept: string }; picked: boolean; auto: boolean }[]
+}
 
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다. category는 새 프로그램만 카테고리 키이고,
 // link는 갈 주소(앞부분 없이)다.

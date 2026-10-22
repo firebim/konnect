@@ -2,13 +2,13 @@
 로그인은 의존성을 바꿔 끼워 건너뛴다(로그인 시험은 S9의 test_account_session.py).
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_chat import ask as send
-from test_community_chat import block
+from test_community_chat import block, say
 from test_community_groups import ask, pick
 from test_community_rank import LAST, done, refer
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
@@ -16,10 +16,12 @@ from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.api.main import app
-from konnect.core.tables.community import activity_picks
+from konnect.core.clock import KST
+from konnect.core.tables.community import activity_picks, rank_history
 
 ACTIVITIES = "/api/me/activities"
 RANK = "/api/rank"
+HISTORY = "/api/me/rank-history"
 SENIORS = "/api/programs/{}/seniors"
 PEOPLE = "/api/people/{}"
 TOPICS = "/api/people/{}/topics"
@@ -104,6 +106,43 @@ def test_rank(conn, client, me, make, fake_clock):
 @pytest.mark.parametrize("query", ["", "?role=staff", "?role=Alumni"])
 def test_rank_bad_role(client, me, query):
     assert client.get(RANK + query).status_code == 422
+
+
+def test_rank_history(conn, client, me, make, fake_clock):
+    # 지난 학기 기록(6-20절). 새 시즌 첫 요청이 지난 시즌을 닫고, 최근 시즌이 먼저이며 내 기록만 나온다
+    assert client.get(HISTORY).json() == {"items": []}
+    other = add_user(conn, email="s51apitest01@gmail.com")
+    done(conn, me, make(), at=fake_clock.now)
+    done(conn, other, make(), at=fake_clock.now)
+    done(conn, other, make(), at=fake_clock.now)
+    fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
+    autumn = {"season": "2026-2학기", "role": "student", "rank": 2, "total": 2, "score": 10}
+    assert client.get(HISTORY).json() == {"items": [autumn]}
+    done(conn, me, make(), at=fake_clock.now)
+    fake_clock.now = datetime(2027, 9, 1, 9, 0, tzinfo=KST)
+    spring = {"season": "2027-1학기", "role": "student", "rank": 1, "total": 1, "score": 10}
+    assert client.get(HISTORY).json() == {"items": [spring, autumn]}
+
+
+def test_rank_history_needs_login(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    error(client.get(HISTORY), 401, "not_logged_in")
+
+
+def test_rank_closes_last_season(conn, client, me, make, fake_clock):
+    done(conn, me, make(), at=fake_clock.now)
+    fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
+    assert client.get(RANK, params={"role": "alumni"}).status_code == 200
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
+
+
+@pytest.mark.parametrize("path", ["/api/share", "/api/community/summary"])
+def test_share_and_summary_close_last_season(conn, client, me, make, fake_clock, path):
+    # 경험 나누기·summary 요청도 새 시즌 첫 요청이면 지난 시즌을 닫는다(4-7절)
+    done(conn, me, make(), at=fake_clock.now)
+    fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
+    assert client.get(path).status_code == 200
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
 
 
 def test_seniors(conn, client, me, login, make):
@@ -291,6 +330,35 @@ def test_topics_chip_is_seniors_program(conn, client, me, make, fake_clock):
     program = client.get(SENIORS.format(old)).json()["program"]
     chips = client.get(TOPICS.format(senior)).json()["items"]
     assert program["id"] == chips[0]["program_id"] == new
+
+
+def test_share(conn, client, me, make, fake_clock):
+    pid = make(title="s51 현장실습", category="취업·인턴", dept="경영대학")
+    pick(conn, me, pid)
+    junior = add_user(conn, email="s51apitest01@gmail.com")
+    asked = fake_clock.now - timedelta(hours=1)
+    rid = send(conn, junior, me, None, anon=True, created_at=asked)
+    say(conn, rid, "from", "진로를 어떻게 정하셨나요?", created_at=asked)
+    response = client.get("/api/share")
+    assert response.status_code == 200
+    assert response.json() == {
+        "waiting": [{  # 재학생에게는 빠른 응답 안내가 없다
+            "id": rid, "status": "pending", "program": None, "from_review": False, "question": "진로를 어떻게 정하셨나요?",
+            "asked_at": "2026-10-26T08:00:00+09:00", "peer": {"anon": True}, "fast_until": None,
+        }],
+        "todo": [{"program": {"id": pid, "title": "s51 현장실습", "category": "job", "dept": "경영대학"}, "saved_count": 0, "review_count": 0}],
+        "done": [],
+        "has_activities": True,
+        "my_rank": {"role": "student", "total": 0, "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0, "waiting": 1},
+        "career_check": False,
+    }
+
+
+def test_summary(conn, client, me):
+    send(conn, add_user(conn, email="s51apitest02@gmail.com"), me, None)
+    response = client.get("/api/community/summary")
+    assert response.status_code == 200
+    assert response.json() == {"chat_dot": True, "request_count": 1, "new_request": True, "waiting": 1, "my_reviews": 0, "activities": 0}
 
 
 def test_program_title_is_str_in_openapi():

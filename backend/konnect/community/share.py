@@ -1,31 +1,107 @@
-"""경험 나누기 집계, 응답 정보, 선배 목록과 사람 프로필(community 명세 4-5·4-6절, 6-11·6-12절, server.md S49 ②~·S50)."""
+"""경험 나누기, summary, 응답 정보, 선배 목록과 사람 프로필(community 명세 4-5·4-6절, 6-11·6-12·6-18·6-21절, server.md S49 ②~·S50·S51)."""
 
 import math
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 
 from sqlalchemy import exists, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
 from konnect.community import chat, groups
-from konnect.community.reviews import _group_ids, _shown
+from konnect.community.reviews import _group_ids, _shown, my_reviews
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import chat_messages, chat_requests, reviews
+from konnect.core.tables.community import chat_messages, chat_requests, review_helpful, reviews
 from konnect.programs.query import visible_ids
 
 
-def waiting(conn, user_id):
-    """답을 기다리는 후배 수(4-6절). 받은 요청 가운데 (대기 중이고 숨기지 않음) 또는
-    (수락됐고, 두 사람 모두 방에 있고, 마지막 글이 상대 글이고, 도움이 됐어요가 없음)인 것이다.
-    S51의 목록도 같은 조건이다."""
+def _waiting(user_id):
+    """답을 기다리는 후배(4-6절): 받은 요청 가운데 (대기 중이고 숨기지 않음) 또는
+    (수락됐고, 두 사람 모두 방에 있고, 마지막 글이 상대 글이고, 도움이 됐어요가 없음)인 것.
+    마지막 글은 숨긴 글도 본다. 도움이 됐어요(`chat._can_thank`)와 같은 기준이라 끝나지 않은 방은 둘 가운데 하나다(AI가 정함, S51)."""
     c, m = chat_requests.c, chat_messages.c
     last = select(m.side).where(m.request_id == c.id).order_by(m.id.desc()).limit(1).scalar_subquery()
     pending = (c.status == "pending") & ~c.silent
     open_ = (c.status == "accepted") & c.from_state.is_(None) & c.to_state.is_(None) & (last == "from") & c.thanked_at.is_(None)
-    return conn.scalar(select(func.count()).where(c.to_user == user_id, pending | open_))
+    return (c.to_user == user_id) & (pending | open_)
+
+
+def waiting(conn, user_id):
+    """답을 기다리는 후배 수(4-6절). 경험 나누기의 목록과 같은 조건이다."""
+    return conn.scalar(select(func.count()).where(_waiting(user_id)))
+
+
+def share(conn, user_id, role, now):
+    """경험 나누기(6-18절). `role`은 보는 사람의 신분이다."""
+    from konnect.community import rank  # rank가 이 파일을 가져오므로 위에서 가져오지 못한다
+
+    c, m, r = chat_requests.c, chat_messages.c, reviews.c
+    rows = conn.execute(select(chat_requests).where(_waiting(user_id))).all()
+    ids = [x.id for x in rows]
+    query = select(chat_messages).where(m.request_id.in_(ids)).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id.desc())
+    last = {x.request_id: x for x in conn.execute(query)}  # 기다리는 방의 마지막 글은 후배의 가장 최근 글이다
+    # 빠른 응답의 '답'은 랭킹의 응답처럼 숨기지 않은 내 글이다(AI가 정함)
+    answered = set(conn.scalars(select(m.request_id).where(m.request_id.in_(ids), m.side == "to", m.hidden_at.is_(None))))
+    written = my_reviews(conn, user_id)
+    acts = [a["program"] for a in groups.activities(conn, user_id)]
+    mine_pids = conn.scalars(select(r.program_id).where(r.user_id == user_id, r.deleted_at.is_(None))).all()  # 숨긴 리뷰도 든다
+    got = conn.scalars(select(c.program_id).where(c.to_user == user_id, c.program_id.is_not(None), ~c.silent)).all()
+    asked_pids = [x.program_id for x in rows if x.program_id is not None]
+    key = groups.keys(conn, asked_pids + [p["id"] for p in acts] + [w["program"]["id"] for w in written] + mine_pids + got)
+    reviewed, asked = {key[p] for p in mine_pids}, Counter(key[p] for p in got)
+    people, topics = chat._people(conn, user_id, rows), chat._topics(conn, user_id, set(asked_pids))
+
+    items = []
+    for x in rows:
+        msg = last.get(x.id)  # 운영팀이 글을 모두 지웠으면 요청 시각의 빈 글이다(채팅 목록과 같다)
+        fast = x.created_at + timedelta(hours=24)
+        items.append({
+            "id": x.id, "status": x.status, "program": topics.get(x.program_id),
+            "from_review": x.program_id is not None and key[x.program_id] in reviewed,
+            "question": chat._text(msg) if msg else "", "asked_at": (msg or x).created_at.astimezone(clock.KST),
+            "peer": people[x.id],
+            "fast_until": fast.astimezone(clock.KST) if role == "alumni" and x.id not in answered and now < fast else None,
+        })
+    items.sort(key=lambda w: (w["asked_at"], w["id"]))  # 오래 기다린 순(4-6절)
+
+    # shortcut: 활동마다 묶음의 리뷰를 따로 읽는다(seniors와 같다), 참여한 활동이 수십 개를 넘으면 한 번에 세게 바꾼다
+    todo = [
+        {"program": p, "saved_count": p["saved_count"], "review_count": len(_shown(conn, user_id, p["id"])[1])}
+        for p in acts
+        if key[p["id"]] not in reviewed
+    ]
+    h = review_helpful.c
+    rids = [w["id"] for w in written]
+    views = dict(conn.execute(select(r.id, r.view_count).where(r.id.in_(rids))).all())
+    helpful = dict(conn.execute(select(h.review_id, func.count()).where(h.review_id.in_(rids)).group_by(h.review_id)).all())
+    done = [
+        {"review_id": w["id"], "program": w["program"], "score": w["score"], "views": views[w["id"]],
+         "helpful": helpful.get(w["id"], 0), "asked": asked[key[w["program"]["id"]]]}
+        for w in written  # 내 리뷰(6-8절)와 같은 줄이라 summary의 my_reviews와 수가 같다(AI가 정함)
+        if w["id"] in views  # 두 문장 사이에 지워진 리뷰는 뺀다(KeyError로 500이 나지 않게, 리뷰)
+    ]
+    return {
+        "waiting": items, "todo": todo, "done": done, "has_activities": bool(acts),
+        "my_rank": {"role": role, **rank._me(rank._table(conn, role, user_id, now), user_id), "waiting": len(items)},
+        "career_check": False,  # 경력 확인 창은 11/6 뒤다(3-17절)
+    }
+
+
+def summary(conn, user_id):
+    """메뉴 점과 마이페이지 칸의 수(6-21절, 3-18절). 대화 수는 채팅 목록에서 세어 채팅 요청 탭의 줄 수와 같다."""
+    # shortcut: 30초마다 채팅 목록을 통째로 만들어 센다(4-11절), 사용자가 수천 명이 되면 수만 세는 문장으로 바꾼다
+    chats = chat.listing(conn, user_id)
+    return {
+        "chat_dot": bool(chats["received"]) or any(x["unread"] for x in chats["rooms"]),
+        "request_count": len(chats["received"]) + len(chats["sent"]),
+        "new_request": bool(chats["received"]),
+        "waiting": waiting(conn, user_id),
+        "my_reviews": len(my_reviews(conn, user_id)),
+        "activities": len(groups.activities(conn, user_id)),
+    }
 
 
 def resp(conn, user_ids):
