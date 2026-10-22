@@ -1,6 +1,6 @@
-import { Link, useLoaderData, type LoaderFunctionArgs } from 'react-router'
+import { Link, useLoaderData, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import type { ReviewItem, Reviews } from '../../api/types.ts'
+import type { Me, MyReviews, Person, ReviewItem, Reviews } from '../../api/types.ts'
 import '../../styles/detail.css' // .detail·.detail-top·.foot
 import '../../styles/reviews.css'
 import { STAR } from '../programs/NoticeCard.tsx'
@@ -27,14 +27,17 @@ export function Stars({ n }: { n: number }) {
 }
 
 // 리뷰 카드(3-2절, 시안 konnect_ui.html:2951-2956). 내 리뷰는 이름 자리에 '내가 작성'이고, 탈퇴한 사람은 '탈퇴한 사용자'만이다.
-function ReviewCard({ r }: { r: ReviewItem }) {
+// 내 리뷰 목록(3-6절)은 맨 위에 프로그램 제목을 더하고 '내 리뷰' 이름표를 빼며, 숨긴 리뷰에 이름표를 붙인다.
+function ReviewCard({ r, program, hidden }: { r: ReviewItem; program?: string; hidden?: boolean }) {
   const who = personText(r.author, { grad: true })
   return (
     <Link className="rv-card" to={`/reviews/${r.id}`}>
+      {program !== undefined && <b className="rv-prog">{program}</b>}
+      {hidden && <span className="rv-hidden">운영팀이 숨긴 리뷰예요 · 다른 사람에게 보이지 않아요</span>}
       <span className="exp-head">
         <b className="rv-term">{r.term}</b>
         {r.verified && <span className="vf-tag">✓ 참여 인증</span>}
-        {r.mine && <span className="rv-mine">내 리뷰</span>}
+        {r.mine && program === undefined && <span className="rv-mine">내 리뷰</span>}
         <Stars n={r.score} />
       </span>
       <span className="exp-quote">{r.body}</span>
@@ -89,6 +92,28 @@ export function ReviewsScreen() {
           {label}
         </Link>
       </div>
+    </main>
+  )
+}
+
+export const myReviewsLoader = () => api<MyReviews>('GET', '/me/reviews')
+
+// 내 리뷰(community 3-6절, 시안 konnect_ui.html:2846-2852). 순서는 받은 그대로이고, 위의 뒤로·제목 틀은 shell이다.
+export function MyReviewsScreen() {
+  const { items } = useLoaderData<MyReviews>()
+  const me = useRouteLoaderData('root') as Me
+  // 응답에 쓴 사람이 없어 '내가 작성 · {사람 정보}'를 내 정보로 만든다. 입학년도는 온보딩에서 받아 늘 있다.
+  const self: Person = { id: me.id, name: '', role: me.role, department: me.department, adm_year: (me.student ?? me.alumni)?.adm_year ?? 0, photo_url: null }
+  return (
+    <main className="detail">
+      {items.length === 0 ? (
+        <div className="rv-empty">
+          <p>아직 작성한 리뷰가 없어요</p>
+          <p>참여한 프로그램의 상세 화면에서 리뷰를 남길 수 있어요</p>
+        </div>
+      ) : (
+        items.map((r) => <ReviewCard key={r.id} r={{ ...r, mine: true, author: self }} program={r.program.title ?? ''} hidden={r.hidden} />)
+      )}
     </main>
   )
 }

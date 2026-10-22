@@ -107,13 +107,13 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   return (
     <main className="detail">
       <div className="detail-top">
-        <Link className="text-btn rv-prog" to={`/programs/${r.program.id}`}>
+        <Link className="text-btn rv-to-prog" to={`/programs/${r.program.id}`}>
           {r.program.title}
           {CHEV}
         </Link>
         <h2 className="title rv-title">{title}</h2>
         {r.verified && <span className="vf-tag">✓ 참여 인증</span>}
-        {r.hidden && <p className="rv-hidden">운영팀이 숨긴 리뷰예요 · 다른 사람에게 보이지 않아요</p>}
+        {r.hidden && <span className="rv-hidden">운영팀이 숨긴 리뷰예요 · 다른 사람에게 보이지 않아요</span>}
         {/* 탈퇴한 사람이면 참여 시기만이다 */}
         <p className="rv-who">{[r.term, who.info].filter(Boolean).join(' · ')}</p>
       </div>

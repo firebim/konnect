@@ -907,3 +907,97 @@ test('대화방을 받지 못하면 그 자리에 다시 시도이고, 위쪽 �
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
 })
+
+// PC에서 채팅 목록과 대화방 나란히(front.md F61, shell 3-6절). jsdom에는 matchMedia가 없어 다른 시험은 폰 폭이다.
+// 돌려준 함수로 창 폭을 바꾼다.
+function wide(on = true) {
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: q === '(min-width: 1024px)' && on,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  return (next: boolean) => {
+    on = next
+    for (const f of listeners) f()
+  }
+}
+const room9004 = { ...chatRoom, id: 9004, peer: { ...chatRoom.peer, id: 1503, name: '이선배' } }
+const row = (name: RegExp) => within(screen.getByRole('tabpanel')).getByRole('button', { name })
+
+test('폭 1024px 이상이면 /chat은 목록 위의 Chat 줄과 "대화를 선택하세요"이고, 줄을 누르면 대화방을 쌓아 목록 옆에 연다', async () => {
+  wide()
+  const scroll = vi.fn()
+  vi.stubGlobal('scrollTo', scroll)
+  serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })
+  const router = open('/chat')
+  expect(await heading('Chat')).toBeTruthy()
+  expect(screen.getByText('대화를 선택하세요')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '알림' })).toBeTruthy()
+  expect(within(row(/^김선배/)).getByRole('img', { name: '안 읽은 글 1개' })).toBeTruthy()
+  const tabs = screen.getByRole('tablist')
+  scroll.mockClear()
+  await userEvent.click(row(/^김선배/))
+  expect(await heading('김선배')).toBeTruthy()
+  expect(router.state.historyAction).toBe('PUSH')
+  // 목록은 새로 그리지 않고 창 스크롤도 처음으로 돌리지 않는다(목록 위치가 남는다). 지금 방의 줄을 알리고, 열린 방은
+  // 받은 글을 바로 읽으므로 안 읽은 수를 두지 않는다. 대화방의 뒤로는 보이지 않는다.
+  expect(screen.getByRole('tablist')).toBe(tabs)
+  expect(scroll).not.toHaveBeenCalled()
+  expect(screen.getByRole('heading', { name: 'Chat' })).toBeTruthy()
+  expect(row(/^김선배/).getAttribute('aria-current')).toBe('true')
+  expect(within(row(/^김선배/)).queryByRole('img')).toBeNull()
+  expect(screen.queryByRole('button', { name: '뒤로' })).toBeNull()
+  expect(screen.queryByText('대화를 선택하세요')).toBeNull()
+})
+
+test('폭 1024px 이상의 대화방에서 다른 줄을 누르면 지금 기록을 바꿔 쓰고, 목록은 고른 탭 그대로다', async () => {
+  wide()
+  serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom }, '/chat/9004': { body: room9004 } })
+  const router = open('/chat/9001')
+  await heading('김선배')
+  await userEvent.click(screen.getByRole('tab', { name: '요청 2' }))
+  const tabs = screen.getByRole('tablist')
+  await userEvent.click(row(/^이선배/))
+  expect(await heading('이선배')).toBeTruthy()
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(router.state.location.pathname).toBe('/chat/9004')
+  expect(screen.getByRole('tablist')).toBe(tabs)
+  expect(screen.getByRole('tab', { name: '요청 2' }).getAttribute('aria-selected')).toBe('true')
+  expect(row(/^이선배/).getAttribute('aria-current')).toBe('true')
+})
+
+test('폭 1024px 이상의 안읽음 탭에서 연 방은 안 읽은 수만 빼고 목록에 남는다', async () => {
+  wide()
+  serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })
+  open('/chat?tab=unread')
+  await userEvent.click(await screen.findByRole('button', { name: /^김선배/ }))
+  expect(await heading('김선배')).toBeTruthy()
+  expect(row(/^김선배/).getAttribute('aria-current')).toBe('true')
+  expect(within(row(/^김선배/)).queryByRole('img')).toBeNull()
+  expect(screen.queryByText('안 읽은 글이 없어요')).toBeNull()
+})
+
+test('좁게 연 대화방을 넓히면 다시 받지 않고 목록 옆에 놓는다', async () => {
+  const resize = wide(false)
+  const calls = serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })
+  open('/chat/9001')
+  await heading('김선배')
+  expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
+  act(() => resize(true))
+  expect(await heading('Chat')).toBeTruthy()
+  expect(row(/^김선배/).getAttribute('aria-current')).toBe('true')
+  expect(screen.queryByRole('button', { name: '뒤로' })).toBeNull()
+  expect(calls.filter((c) => c.startsWith('/chat'))).toEqual(['/chat/9001', '/chat'])
+})
+
+test('대화방끼리 옮기다 받지 못하면 실패 안내 위에 화면 틀의 뒤로가 있다', async () => {
+  wide()
+  serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom }, '/chat/9004': { status: 503, body: {} } })
+  open('/chat/9001')
+  await heading('김선배')
+  await userEvent.click(screen.getByRole('tab', { name: '요청 2' }))
+  await userEvent.click(row(/^이선배/))
+  expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
+})

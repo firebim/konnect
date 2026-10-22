@@ -19,18 +19,20 @@
 /* 실제 활동 내용은 세 줄까지다(명세 3-2절. 시안은 두 줄) */
 .exp-quote{font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .exp-by{font-size:13px;color:var(--muted)}
+/* 내 리뷰(3-6절)의 프로그램 제목(시안 .row-title 16px)과 숨긴 리뷰 이름표. 이름표는 위 줄을 밀지 않게 따로 한 줄이고, 360px 폭에서 거의 꽉 차 더 좁으면 두 줄로 넘긴다 */
+.rv-prog{font-size:16px;font-weight:700;line-height:1.4}
+.rv-hidden{align-self:flex-start;padding:3px 8px;border-radius:8px;background:var(--fill);color:var(--sub);font-size:12px;font-weight:700;line-height:1.4}
 .rv-empty{padding:48px 0;color:var(--muted);font-size:15px;text-align:center}
 .rv-empty p{margin:0}
 /* 아래 버튼은 링크라 글자를 가운데에 둔다 */
 .rv-cta{display:flex;align-items:center;justify-content:center;text-decoration:none}
 
 /* 리뷰(community 3-3절). 값은 시안을 따른다(konnect_ui.html:400, 535-537, 546-552, 557, 1089, 2772-2781의 style) */
-.rv-prog{padding:0;align-self:flex-start;display:inline-flex;align-items:center}
-.rv-prog .chev{width:16px;height:16px}
+/* 숨긴 리뷰 이름표는 내 리뷰의 .rv-hidden을 그대로 쓴다 */
+.rv-to-prog{padding:0;align-self:flex-start;display:inline-flex;align-items:center}
+.rv-to-prog .chev{width:16px;height:16px}
 .detail-top .rv-title{font-size:22px}
 .detail-top .vf-tag{align-self:flex-start}
-/* 숨긴 리뷰 이름표(DIFF-329). 시안에 없어 내 리뷰 이름표(.rv-mine)의 모양을 회색으로 쓴다 */
-.rv-hidden{align-self:flex-start;margin:0;padding:6px 10px;border-radius:8px;background:var(--fill);color:var(--sub);font-size:13px;font-weight:700}
 .rv-who{margin:0;font-size:15px;color:var(--sub)}
 .rv-sec{padding-top:12px}
 .rv-sec h3{margin:0;font-size:18px;font-weight:800}

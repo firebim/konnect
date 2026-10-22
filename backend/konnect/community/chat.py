@@ -14,14 +14,18 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
 from konnect.community import groups
+from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests
+from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests, reports
 from konnect.core.tables.notices import notices
 from konnect.notify import alerts
 from konnect.programs.query import brief
 
 ANON = {"anon": True}  # 익명으로 온 질문의 보낸 사람(4-1절)
+UNDO = timedelta(seconds=60)  # 거절을 되돌릴 수 있는 시간(4-4절 '거절'). 화면의 '되돌리기'는 4초다
+# 방 줄 잠금 세기(with_for_update 인자). 지우기만 막기, 칸 바꾸기, 지우기
+LOCKS = {"key share": {"read": True, "key_share": True}, "no key update": {"key_share": True}, "update": {}}
 
 
 def status(conn, sender, to_user, program_id):
@@ -64,7 +68,10 @@ def ask(conn, sender, to_user, program_id, anon, question):
     if conn.scalar(select(users.c.name).where(users.c.id == sender)) is None:
         # 온보딩 전(이름 없음)에는 받지 않는다. 화면은 온보딩을 마쳐야 쓰고, 알림 제목에 넣을 이름이 없다(10/22 사용자 정함, S56 리뷰)
         raise api_error(403, "onboarding_required")
-    if to_user not in roles:
+    from konnect.community.share import openable  # share가 이 파일을 가져오므로 위에서 가져오지 못한다
+
+    # 사람 프로필을 열 수 있는 사람에게만 보낸다. 번호를 바꿔 가며 201·404로 가입자를 알아내지 못하게 한다(6-12절, server.md S45에서 넘김)
+    if to_user not in roles or not openable(conn, sender, to_user):
         raise api_error(404, "person_not_found")
     topic = "기타 질문"
     if program_id is not None:
@@ -193,9 +200,17 @@ def room(conn, user_id, rid, after=None):
     """대화방(6-15절). `after`를 주면 그 번호 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다(4-4절 '읽음').
     화면이 3초마다 묻는다(4-11절). 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다."""
     _lock_people(conn, user_id, [user_id])
-    r = _room_row(conn, user_id, rid)
-    # 보는 중을 다른 쓰기보다 먼저 적는다. 방 줄을 잡은 채 부르면 순서가 엇갈려 교착이 날 수 있다(S46 'S56에서 넘김')
+    # 방 줄은 지우기만 막는다. 두 쪽이 다 나가 방을 지우는 나가기(FOR UPDATE, 보는 중 줄도 연쇄로 지운다)와 겹쳐도
+    # 둘 다 방 줄 → 보는 중 줄 순서라 교착이 나지 않고, 보는 중 줄이 지워진 방을 가리켜 500이 나지 않는다(S47)
+    r = _room_row(conn, user_id, rid, lock="key share")
+    # 보는 중을 다른 쓰기보다 먼저 적는다. 방 줄을 바꾸려고 잡은 채 부르면 순서가 엇갈려 교착이 날 수 있다(S46 'S56에서 넘김')
     alerts.chat_viewing(conn, user_id, rid)
+    return _view(conn, user_id, r, after)
+
+
+def _view(conn, user_id, r, after=None):
+    """대화방 모양(6-15절). 준 글까지 내 읽은 위치를 옮긴다(4-4절 '읽음')."""
+    rid = r.id
     c, m = chat_requests.c, chat_messages.c
     query = select(chat_messages).where(m.request_id == rid, m.id > (after or 0)).order_by(m.id)
     msgs = conn.execute(query).all()
@@ -205,7 +220,6 @@ def room(conn, user_id, rid, after=None):
         # 두 요청이 겹쳐도 읽은 위치가 뒤로 가지 않는다
         conn.execute(chat_requests.update().where(c.id == rid).values({read: func.greatest(func.coalesce(read, 0), msgs[-1].id)}))
     ended = "withdrawn" if peer is None else "left" if state else None  # listing과 같다
-    last = conn.scalar(select(m.side).where(m.request_id == rid).order_by(m.id.desc()).limit(1))
     return {
         "id": rid,
         "asker": asker,
@@ -215,10 +229,79 @@ def room(conn, user_id, rid, after=None):
         "program": _topics(conn, user_id, {r.program_id})[r.program_id] if r.program_id else None,
         "ended": ended,
         "thanked": r.thanked_at is not None,
-        # 보낸 쪽만, 수락된 끝나지 않은 대화에서 마지막 글이 상대 글일 때 한 번(4-4절 '도움이 됐어요')
-        "can_thank": asker and r.status == "accepted" and ended is None and r.thanked_at is None and last == "to",
+        "can_thank": asker and _can_thank(conn, r),
         "messages": [_message(x, asker) for x in msgs],
     }
+
+
+def accept(conn, user_id, rid):
+    """받은 요청을 수락한다(6-17절). (대화방, 보낸 후배에게 보낼 '대화 요청 수락' 휴대폰 알림)을 준다.
+    알림은 경로가 확정 뒤에 push.deliver로 보낸다(S47 'S56에서 넘김'). 방 줄을 잡은 채라 보는 중(chat_viewing)은
+    부르지 않는다(S47 'S46에서 넘김'). 화면이 3초 뒤 새 글을 물을 때 적힌다."""
+    r = _received(conn, user_id, rid)
+    if r.status != "pending":
+        raise api_error(409, "not_pending")
+    # decided_at은 알림함의 '수락' 시각이다(chat_alert_items)
+    query = chat_requests.update().where(chat_requests.c.id == rid).values(status="accepted", decided_at=clock.now())
+    r = conn.execute(query.returning(chat_requests)).one()
+    name = public_profile(conn, [user_id])[user_id]["name"]
+    # 알림은 후배가 보므로 후배에게 보이는 이름이다(chat_alert_items와 같다)
+    topic = t["title"] if (t := _topics(conn, r.from_user, {r.program_id} - {None}).get(r.program_id)) else "기타 질문"
+    return _view(conn, user_id, r), alerts.request_accepted(conn, r.from_user, rid, name, topic)
+
+
+def decline(conn, user_id, rid):
+    """받은 요청을 거절한다(4-4절 '거절'). 보낸 쪽에는 미수락으로 보이고 알림은 만들지 않는다."""
+    r = _received(conn, user_id, rid)
+    if r.status != "pending":
+        raise api_error(409, "not_pending")
+    _set(conn, rid, status="declined", decided_at=clock.now())
+
+
+def undo_decline(conn, user_id, rid):
+    """거절한 지 60초 안이면 대기 중으로 되돌린다(4-4절 '거절'). 이미 대기 중이면 그대로 둔다(두 번 누름, AI가 정함)."""
+    r = _received(conn, user_id, rid)
+    if r.status == "pending":
+        return
+    if r.status != "declined" or clock.now() >= r.decided_at + UNDO:
+        raise api_error(409, "too_late")
+    _set(conn, rid, status="pending", decided_at=None)
+
+
+def thank(conn, user_id, rid):
+    """도움이 됐어요(4-4절): 보낸 쪽만(받은 쪽은 404), 대화마다 한 번이고 되돌릴 수 없다. 누를 수 없으면 409 `cannot_thank`."""
+    # 상대의 글·나가기와 줄을 세운다. 그새 끝났거나 두 번 누른 것은 아래에서 409다
+    r = _room_row(conn, user_id, rid, lock="no key update")
+    if r.from_user != user_id:
+        raise api_error(404, "room_not_found")
+    if not _can_thank(conn, r):
+        raise api_error(409, "cannot_thank")
+    _set(conn, rid, thanked_at=clock.now())
+
+
+def leave(conn, user_id, rid):
+    """대화방을 나간다(4-4절 '나가기'). 수락된 방만 된다. 나간 쪽 `*_state`를 `left`로 적고, 두 쪽이 다 차면 방과 글을
+    그 자리에서 지운다. 처리 전 신고가 있으면 두었다가 운영팀이 처리 끝남을 적은 뒤 5절 문장으로 지운다(DEC-208)."""
+    # 지울 수 있어 FOR UPDATE로 잠근다. 신고(reports.add)는 이 줄을 FOR KEY SHARE로 잡고 넣으므로 잠근 뒤 본 처리 전 신고가 전부다
+    r = _room_row(conn, user_id, rid, lock="update")
+    if r.status != "accepted":
+        # 대기 중·미수락(차단으로 숨긴 요청 포함)은 나갈 수 없다. 나갈 수 있으면 차단당한 사람이 나가고 다시 요청하기를
+        # 되풀이해 선배의 수락률을 깎는다(S47 'S50 보안 재리뷰에서 넘김')
+        raise api_error(409, "not_allowed")
+    asker, _, state = _peer(r, user_id)
+    _set(conn, rid, **{"from_state" if asker else "to_state": "left"})
+    p = reports.c
+    if state and not conn.scalar(select(exists().where(p.request_id == rid, p.done_at.is_(None)))):
+        # 글·보는 중·새 메시지 알림 줄은 외래 키로 함께 지워진다. 그 대화의 수락·첫 답·도움이 됐어요도 사라져
+        # 점수·응답 정보가 준다(community 11절, 10/22 사용자 정함)
+        conn.execute(chat_requests.delete().where(chat_requests.c.id == rid))
+
+
+def report(conn, user_id, rid):
+    """대화를 신고한다(6-17절). 메일로 알릴 신고 번호 또는 None이다(`reports.add`). 대화는 그대로다(3-12절).
+    방은 잠그지 않고 확인한다. `add`가 users 줄 → 방 줄 순서로 잠그므로 방을 먼저 잠그면 교착이 난다(S47 'S44에서 넘김')."""
+    _room_row(conn, user_id, rid)
+    return add_report(conn, user_id, "chat", rid)
 
 
 def write(conn, user_id, rid, text):
@@ -230,7 +313,7 @@ def write(conn, user_id, rid, text):
     _lock_people(conn, user_id, [i for i in (r.from_user, r.to_user) if i is not None])
     # 방 줄을 FOR NO KEY UPDATE로 잡아 같은 방의 글이 줄을 서서 글 번호 순서대로 확정된다.
     # 어긋나면 `after`로 묻는 화면이 늦게 확정된 앞 번호 글을 건너뛰고 읽은 위치도 그 글을 넘는다(S46 리뷰)
-    r = _room_row(conn, user_id, rid, lock=True)
+    r = _room_row(conn, user_id, rid, lock="no key update")
     if r.status != "accepted" or r.from_state or r.to_state:
         raise api_error(409, "room_closed")
     asker, peer, _ = _peer(r, user_id)
@@ -248,14 +331,38 @@ def _lock_people(conn, user_id, ids):
         raise api_error(401, "not_logged_in")
 
 
-def _room_row(conn, user_id, rid, lock=False):
-    """내가 낄 수 있는 방 줄(`lock`이면 FOR NO KEY UPDATE로 잠근다). 거절한 받은 요청은 어디에도 없다(3-10절). 없으면 404(6-1절)."""
+def _room_row(conn, user_id, rid, lock=None):
+    """내가 낄 수 있는 방 줄(`lock`이면 그 세기로 잠근다, LOCKS). 거절한 받은 요청은 어디에도 없다(3-10절). 없으면 404(6-1절)."""
     c = chat_requests.c
     query = select(chat_requests).where(c.id == rid, _mine(user_id), or_(c.status != "declined", c.from_user == user_id))
-    r = conn.execute(query.with_for_update(key_share=True) if lock else query).first()
+    r = conn.execute(query if lock is None else query.with_for_update(**LOCKS[lock])).first()
     if r is None:
         raise api_error(404, "room_not_found")
     return r
+
+
+def _received(conn, user_id, rid):
+    """받은 쪽만 되는 동작(수락·거절·되돌리기)의 방 줄을 FOR NO KEY UPDATE로 잠근다. 거절한 방도 찾는다(`_room_row`는 못 찾는다).
+    보낸 쪽, 차단으로 숨긴 요청, 내가 끝낸 방이면 404다(6-17절)."""
+    c = chat_requests.c
+    query = select(chat_requests).where(c.id == rid, c.to_user == user_id, c.to_state.is_(None), ~c.silent)
+    r = conn.execute(query.with_for_update(**LOCKS["no key update"])).first()
+    if r is None:
+        raise api_error(404, "room_not_found")
+    return r
+
+
+def _set(conn, rid, **values):
+    """방 줄의 칸을 바꾼다."""
+    conn.execute(chat_requests.update().where(chat_requests.c.id == rid).values(**values))
+
+
+def _can_thank(conn, r):
+    """보낸 쪽이 지금 도움이 됐어요를 누를 수 있는지: 수락된 끝나지 않은 대화에서 마지막 글(숨긴 글도)이 상대 글이고
+    아직 누르지 않았다(4-4절 '도움이 됐어요')."""
+    m = chat_messages.c
+    last = conn.scalar(select(m.side).where(m.request_id == r.id).order_by(m.id.desc()).limit(1))
+    return r.status == "accepted" and r.to_user is not None and not r.to_state and r.thanked_at is None and last == "to"
 
 
 def _message(x, asker):
