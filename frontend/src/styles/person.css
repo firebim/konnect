@@ -24,3 +24,12 @@
 .rp-rv small svg{width:13px;height:13px;color:var(--brand-yellow)}
 /* 실제 활동 내용은 두 줄까지 */
 .rp-rv p{margin:4px 0 0;font-size:14px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 대화 요청 창(community 3-9절). 시안 konnect_ui.html:558-560, 671-674를 옮겼다. 익명 줄(.ask-row)은 detail.css다 */
+.area{border:0;background:var(--fill);border-radius:14px;padding:14px;font:inherit;font-size:16px;line-height:1.6;color:var(--text);width:100%;resize:vertical}
+.area:focus{outline:2px solid var(--accent);outline-offset:0}
+.area::placeholder{color:var(--faint);font-weight:400}
+.suggest{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -20px;padding-inline:20px}
+.suggest::-webkit-scrollbar{display:none}
+.suggest button{flex:none;white-space:nowrap;padding:8px 14px;border-radius:999px;background:var(--fill);font-size:14px;color:var(--sub)}
+.suggest button:hover{background:var(--line)}
+.ask-row small{display:block;color:var(--muted)}
