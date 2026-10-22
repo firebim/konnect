@@ -1,3 +1,4 @@
+import { useEffect, useReducer } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
@@ -48,10 +49,15 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const msLeft = (until: string) => Date.parse(until) - Date.now()
 
-// 빠른 응답 안내(3-13절, 시안 konnect_ui.html:2814). fast_until까지 남은 시간과 첫 질문부터 지난 시간 막대이고, 지났으면 숨긴다.
-// ponytail: 그릴 때만 센다. 화면을 오래 열어 두면 남은 시간이 그대로다. 매분 다시 그려야 하면 타이머를 단다.
+// 빠른 응답 안내(3-13절, 시안 konnect_ui.html:2814). fast_until까지 남은 시간과 첫 질문부터 지난 시간 막대이고, 지났으면 숨긴다(DEC-338).
+// 열어 둔 동안 1분마다 다시 센다. 기기 시계가 늦어도 남은 시간은 24시간을 넘지 않는다.
 function FastBox({ until }: { until: string }) {
-  const left = msLeft(until)
+  const [, tick] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const timer = setInterval(tick, 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  const left = Math.min(msLeft(until), DAY)
   if (left <= 0) return null
   const text = left >= HOUR ? `${Math.floor(left / HOUR)}시간` : `${Math.max(1, Math.ceil(left / 60_000))}분`
   return (
@@ -122,7 +128,8 @@ export function ShareWaiting({ data, onCountsChanged }: Parts) {
                 <span className="sn-tag blue">{w.program?.title ?? '기타 질문'}</span>
                 {w.from_review && <span className="sn-tag">내 리뷰를 보고 질문했어요</span>}
               </span>
-              <span className="sn-wait-q">{w.question}</span>
+              {/* 숨긴 글이면 서버가 빈 값을 준다. 대화방과 같은 문구다(AI가 정함). */}
+              {w.question ? <span className="sn-wait-q">{w.question}</span> : <span className="sn-wait-q sn-hidden">운영팀이 숨긴 메시지예요</span>}
               <span className="sn-wait-from">
                 {from}
                 {` · ${relTime(w.asked_at)}`}

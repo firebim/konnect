@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -93,7 +93,7 @@ const loads = (calls: string[]) => calls.filter((c) => c === 'GET /share').lengt
 const card = (text: string) => screen.getByText(text).closest<HTMLElement>('.sn-wait')!
 const heading = (text: string) => screen.getAllByRole('heading').find((h) => h.textContent!.startsWith(text))
 
-test('졸업생은 아래 메뉴가 있는 첫 탭이고 재학생은 뒤로와 제목이며 아래 메뉴가 없다', async () => {
+test('졸업생은 아래 메뉴가 있는 첫 탭이고 뒤로가 없다', async () => {
   serve(SHARE, (_, path) => (path === '/me' ? json(alumni) : undefined))
   render(<App router={createMemoryRouter(routes, { initialEntries: ['/share'] })} />)
   await screen.findByText('진로를 어떻게 정하셨나요?')
@@ -142,6 +142,30 @@ test('1시간 안 남았으면 분으로 세고, 지났으면 안내를 숨긴�
   await screen.findByText('질문 1')
   expect(card('질문 1').querySelector('.sn-fast-top small')!.textContent).toBe('30분 남음')
   expect(card('질문 2').querySelector('.sn-fast')).toBeNull()
+})
+
+test('기기 시계가 늦어 24시간보다 많이 남으면 24시간 남음이고 막대는 비어 있다', async () => {
+  open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], fast_until: '2026-10-28T12:30:00+09:00' }] })
+  await screen.findByText('진로를 어떻게 정하셨나요?')
+  const anon = card('진로를 어떻게 정하셨나요?')
+  expect(anon.querySelector('.sn-fast-top small')!.textContent).toBe('24시간 남음')
+  expect(anon.querySelector<HTMLElement>('.sn-fast-bar i')!.style.width).toBe('0%')
+})
+
+test('화면을 열어 둔 동안 1분마다 다시 세고, 지나면 안내를 숨긴다', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
+  open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], fast_until: '2026-10-27T12:01:30+09:00' }] })
+  await screen.findByText('2분 남음')
+  await act(async () => void vi.advanceTimersByTime(60_000))
+  expect(screen.getByText('1분 남음')).toBeTruthy()
+  await act(async () => void vi.advanceTimersByTime(60_000))
+  expect(document.querySelector('.sn-fast')).toBeNull()
+})
+
+test('숨긴 글이면 질문 자리에 흐린 운영팀이 숨긴 메시지예요다', async () => {
+  open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], question: '' }] })
+  expect((await screen.findByText('운영팀이 숨긴 메시지예요')).className).toBe('sn-wait-q sn-hidden')
 })
 
 test('후배가 없으면 회색 안내이고 제목 옆 수가 없다', async () => {
@@ -280,6 +304,6 @@ test('1등이면 목표 자리에 지금 1등이에요이다', async () => {
 })
 
 test('0점이면 등수 자리에 리뷰를 쓰면 랭킹에 올라요이고 점수가 없다', async () => {
-  open({ ...SHARE, my_rank: { ...SHARE.my_rank, rank: null, score: 0, goal_rank: 10, goal_left: 1, progress: 0 } })
-  expect((await screen.findByText('내 순위')).parentElement!.textContent).toBe('내 순위리뷰를 쓰면 랭킹에 올라요10등까지 1점')
+  open({ ...SHARE, my_rank: { ...SHARE.my_rank, rank: null, score: 0, goal_rank: null, goal_left: null, progress: 0 } })
+  expect((await screen.findByText('내 순위')).parentElement!.textContent).toBe('내 순위리뷰를 쓰면 랭킹에 올라요')
 })

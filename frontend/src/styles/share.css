@@ -1,6 +1,6 @@
 /* 경험 나누기(community 3-13절). 시안 konnect_ui.html:597-652를 옮겼다(.sn-entry·.sn-count는 mypage.css). 시안의 화면 바탕(.screen.sn-page)은
-   위쪽 줄까지 회색이라 body와 위쪽 줄에 둔다. */
-body:has(.sn-page),body:has(.sn-page) .bar-top{background:var(--fill)}
+   위쪽 줄과 아래 메뉴 뒤까지 회색이라 body와 두 줄에 둔다. */
+body:has(.sn-page),body:has(.sn-page) .bar-top,body:has(.sn-page) .tabwrap{background:var(--fill)}
 .sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
 /* 섹션 제목 옆 개수: 회색 배지(답을 기다리는 후배·리뷰를 기다리는 활동·내가 쓴 리뷰 모두 같은 모양) */
 .sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
@@ -56,8 +56,15 @@ body:has(.sn-page),body:has(.sn-page) .bar-top{background:var(--fill)}
 /* 맨 아래 내 순위: 한 줄(등수·점수·다음 목표)과 진행 막대. 누르면 랭킹 탭 */
 .sn-rank{margin-top:28px}
 .sn-rank-top{display:flex;align-items:center;gap:8px}
+.sn-rank-top>span:first-child{font-size:14px;color:var(--sub)}
+.sn-rank-top>b{font-size:20px;font-weight:900}
+.sn-rank-top>small{flex:1;font-size:14px;color:var(--sub)}
+.sn-rank-top>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.sn-rank .rk-bar{display:block;margin-top:12px}
 /* 0점이면 등수 자리의 안내(시안에 없음). 굵은 20px 등수보다 작게 둔다 */
 .sn-rank-top>.sn-rank-none{flex:1;font-size:15px;font-weight:800}
 /* 시안의 버튼을 링크(a)로 그려 글자색과 밑줄을 지운다(.sn-write는 위에서 파란 글자) */
 .sn-wait-hit,a.sn-card{color:inherit;text-decoration:none}
 .sn-write{text-decoration:none}
+/* 숨긴 글의 안내(시안에 없음). 질문처럼 굵게 두지 않고 흐리게 둔다 */
+.sn-wait-q.sn-hidden{font-size:15px;font-weight:500;color:var(--muted)}
