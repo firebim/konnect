@@ -27,15 +27,21 @@ def proofs(conn, args):
     for r in rows:
         f = proof_file(r.path)
         print(f"리뷰 {r.review_id}  {r.uploaded_at.astimezone(clock.KST):%Y-%m-%d %H:%M}  {f}{'' if f.exists() else NO_FILE}")
-    kept, old, gone = {r.path for r in rows}, time.time() - ORPHAN_AGE, 0
+    kept, old, gone, young = {r.path for r in rows}, time.time() - ORPHAN_AGE, 0, 0
     for f in proof_dir().iterdir():
         try:
-            if PROOF_NAME.fullmatch(f.name) and f.name not in kept and f.stat().st_mtime < old:
-                f.unlink()
-                gone += 1
+            if not PROOF_NAME.fullmatch(f.name) or f.name in kept:
+                continue
+            if f.stat().st_mtime >= old:
+                young += 1
+                continue
+            f.unlink()
+            gone += 1
         except OSError:  # Windows에서 열려 있는 파일은 지우지 못한다
             print(f"지우지 못했다(사진 창을 닫고 다시 돌린다): {f}")
     print(f"사진 {len(rows)}장. 줄 없는 파일 {gone}개를 지웠다.")
+    if young:  # 방금 DELETE한 리뷰의 사진일 수 있다. 다시 돌리지 않으면 남는다
+        print(f"1시간 안이라 둔 파일 {young}개. 1시간 뒤 proofs를 다시 돌린다.")
 
 
 def verify(conn, args):

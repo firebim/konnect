@@ -66,6 +66,7 @@ def test_proofs_lists_and_removes_orphans(conn, cli, proof, folder, capsys):
     out = capsys.readouterr().out
     assert f"리뷰 {rid}" in out and str(path) in out and "파일 없음" not in out
     assert "줄 없는 파일 1개를 지웠다" in out
+    assert "1시간 안이라 둔 파일 1개" in out  # 운영자가 1시간 뒤 다시 돌려야 한다는 것을 안다
     assert sorted(p.name for p in folder.iterdir()) == sorted([path.name, f"proof-8.{TOKEN}.jpg", *(p.name for p in others)])
 
 

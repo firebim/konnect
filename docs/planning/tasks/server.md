@@ -1085,6 +1085,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 숨긴 리뷰, `hold_id`로 남기는 리뷰, `deleted_at` 리뷰, `delete_reviews`로 지우는 리뷰의 사진도 지운다(CASCADE는 줄만 지운다).
   - 파일은 확정 뒤에 지운다. `delete_user`는 확정 뒤 지울 파일을 돌려주는 길이 없다(부르는 곳: withdraw, restart, ops_queue, 운영 명령 `terminate`·`objection-result`, `purge-test-accounts`).
   - 운영 명령: `account/ops.py` `TERMINATING`과 README 표에 `PROOF_DIR`. `objection-result --cancel`도 S53 뒤 `release_hold`가 리뷰를 지우면 PROOF_DIR가 필요하다.
+- 10/22 ① 재리뷰(security Opus)에서 고침(사용자 정함): `proofs`가 1시간 안이라 둔 줄 없는 파일 수를 알린다(README에 '1시간 뒤 다시'). `IMAGE_PUT`은 `\Z`, `PROOF_NAME`은 `[0-9]`. 11절 한계에 다시 올리기를 더했다. ② 빠짐을 막는 xfail 시험은 두지 않는다(시험으로는 공개를 막지 못한다. 이 작업을 [ ]로 두고 11/5 줄에서 본다).
 
 ## notify 줄
 

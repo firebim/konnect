@@ -149,7 +149,7 @@ def proof_dir():
 
 # put_proof가 짓는 이름 모양. 프로필 사진({사람 번호}.…)과 겹치지 않아 PROOF_DIR를 PHOTO_DIR 같은 폴더로 잘못 적어도
 # 운영 명령 proofs나 탈퇴가 서로의 파일을 지우지 않는다. 폴더 밖(../, 절대 경로)도 가리키지 못한다(S54 보안 리뷰)
-PROOF_NAME = re.compile(r"proof-\d+\.[A-Za-z0-9_-]{22}\.(jpg|png)")
+PROOF_NAME = re.compile(r"proof-[0-9]+\.[A-Za-z0-9_-]{22}\.(jpg|png)")
 
 
 def proof_file(name):

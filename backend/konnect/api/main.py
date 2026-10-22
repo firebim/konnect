@@ -87,7 +87,7 @@ def validation_error(request: Request, e: RequestValidationError):
 LIMIT = 64 * 1024  # 본문 상한(S37). account의 가장 큰 PATCH가 2KB, community의 가장 긴 글이 10KB 안쪽이다
 
 
-IMAGE_PUT = re.compile(r"/api/(me/photo|reviews/[^/]+/proof)$")
+IMAGE_PUT = re.compile(r"/api/(me/photo|reviews/[^/]+/proof)\Z")  # $는 끝 줄바꿈 앞에서도 맞는다
 
 
 class BodyLimit:
