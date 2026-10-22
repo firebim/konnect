@@ -1,12 +1,12 @@
-"""알림함의 알림과 문구(notify 명세 3-2절, 4절, 9절). 지금은 재학생의 programs 셋(마감 알림·준비할 일·새 프로그램,
-server.md S57 ②)과 마감 표시 함수, 탈퇴 때 부르는 forget_user(S55), community가 부르는 대화 휴대폰 알림·보는 중 네 함수(S56, 8-1절)가 있다.
-대화 셋과 읽음·30일·정렬로 목록을 합치는 것은 S57 ①이다."""
+"""알림함의 알림과 문구(notify 명세 3-2절, 4절, 9절). 알림함 목록과 읽음(S57 ①), 재학생의 programs 셋(마감 알림·준비할 일·새 프로그램,
+S57 ②)과 마감 표시 함수, 탈퇴 때 부르는 forget_user(S55), community가 부르는 대화 휴대폰 알림·보는 중 네 함수(S56, 8-1절)가 있다."""
 
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import and_, exists, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
+from konnect.community import chat  # chat도 이 모듈을 불러온다. 함수를 바로 불러오면 순환 import 오류다
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notices
@@ -15,7 +15,11 @@ from konnect.core.tables.notify import chat_viewing as viewing  # 함수 chat_vi
 from konnect.programs import query
 
 WEEKDAYS = "월화수목금토일"  # date.weekday() 순서
-LABELS = {"due": "마감 알림", "task": "준비할 일", "rec": "새로 올라온 지원 가능 프로그램"}
+LABELS = {  # 3-2절 표의 순서. 같은 시각이면 이 순서다
+    "msg": "새 메시지", "req": "새 질문", "acc": "대화 연결",
+    "due": "마감 알림", "task": "준비할 일", "rec": "새로 올라온 지원 가능 프로그램",
+}
+KEEP = timedelta(days=30)  # 알림함은 온 시각이 30일 안인 것만 보인다(DIFF-336). 반복 작업도 이보다 오래된 줄을 지운다(5-3절)
 VIEWING = timedelta(seconds=8)  # 대화방이 묻는 간격(3초, community 4-11절)보다 넉넉하게. 간격이 바뀌면 맞춘다(4-3절)
 BODY_MAX = 100  # 휴대폰 알림 내용은 100자까지, 넘치면 '…'(3-8절)
 WITHDRAWN = "탈퇴한 사용자"  # 탈퇴한 사람의 이름(community가 준다). community도 이 값을 쓴다
@@ -50,11 +54,11 @@ def program_alerts(conn, user_id):
         n = end and (date.fromisoformat(end[:10]) - today).days
         if p["notify"] and me.notify_deadline and end and not p["closed"] and 0 <= n <= 7:
             title = f"{p['title']} 오늘 마감이에요" if n == 0 else f"{p['title']} 마감이 {n}일 남았어요"
-            out.append(_item("due", f"{p['id']}:{n}", title, _next_task(p["tasks"], today), at, p["id"]))
+            out.append(_item("due", f"{p['id']}:{n}", title, _next_task(p["tasks"], today), at, f"/programs/{p['id']}"))
         for t in p["tasks"]:
             if not t["done"] and t["date"] and 0 <= (date.fromisoformat(t["date"]) - today).days <= 1:
                 title = f"{t['text']} · {until_text(t['date'], today)}"
-                out.append(_item("task", f"{p['id']}:{t['no']}", title, p["title"], at, p["id"]))
+                out.append(_item("task", f"{p['id']}:{t['no']}", title, p["title"], at, f"/programs/{p['id']}"))
 
     # 새 프로그램: 대표 공지 가운데 게시일(모르면 처음 받은 날)이 오늘·어제인 것(4-2절)
     start = midnight - timedelta(days=1)
@@ -70,8 +74,45 @@ def program_alerts(conn, user_id):
         if not b["closed"]:
             sub = " · ".join([b["dept"]] + ([until_text(b["apply_end"], today)] if b["apply_end"] else []))
             at = fetched[b["id"]].astimezone(clock.KST)
-            out.append(_item("rec", b["id"], b["title"], sub, at, b["id"]) | {"category": b["category"]})
+            out.append(_item("rec", b["id"], b["title"], sub, at, f"/programs/{b['id']}") | {"category": b["category"]})
     return out
+
+
+def alert_list(conn, user_id):
+    """알림함 목록(4-1절, 6-2절). programs 셋과 community 대화 셋(8-2절)을 합쳐 `alerts` 줄로 `read`를 달고, 온 시각이
+    30일 안인 것만 늦은 순, 같으면 3-2절 표의 순서, 그다음 `key` 순으로 준다. 졸업생은 새 메시지·새 질문만이다(PLAN-654)."""
+    c = alerts.c
+    rows = conn.execute(select(c.key, c.msg_id, c.read).where(c.user_id == user_id)).all()
+    got = chat.chat_alert_items(conn, user_id, [r.msg_id for r in rows if r.msg_id is not None])
+    out = program_alerts(conn, user_id)
+    for a in got["asks"]:
+        out.append(_item("req", a["request_id"], f"{a['name']} · {a['topic']}", a["text"], a["at"], f"/chat/{a['request_id']}"))
+    if conn.scalar(select(users.c.role).where(users.c.id == user_id)) == "student":  # 재학생 때 보낸 요청도 졸업 뒤엔 뺀다
+        for a in got["accepted"]:
+            title, sub = f"{_senior(a['name'])}가 대화 요청을 수락했어요", f"{a['topic']} · 지금 대화를 시작할 수 있어요"
+            out.append(_item("acc", a["request_id"], title, sub, a["at"], f"/chat/{a['request_id']}"))
+    for m in got["messages"]:
+        title = _senior(m["name"]) if m["from_senior"] else m["name"]
+        # 새 메시지는 대화방에서 그 글을 읽어도 읽음이다(3-3절, DIFF-337)
+        out.append(_item("msg", m["msg_id"], title, m["text"], m["at"], f"/chat/{m['request_id']}") | {"read": m["read"]})
+    read = {r.key for r in rows if r.read}
+    since = clock.now() - KEEP
+    out = [a | {"read": a.get("read", False) or a["key"] in read} for a in out if a["at"] >= since]
+    kinds = list(LABELS)
+    return sorted(out, key=lambda a: (-a["at"].timestamp(), kinds.index(a["kind"]), a["key"]))
+
+
+def mark_read(conn, user_id, key):
+    """알림 하나를 읽음으로 적는다(6-3절). `msg:` 키는 그 줄이 있을 때만 적는다. 다른 키는 지금 목록에 있을 때만 그 온 시각으로
+    줄을 만들고, 없으면 온 시각을 몰라 아무것도 하지 않는다(AI가 정함). 누른 시각은 남기지 않는다(7절)."""
+    c = alerts.c
+    if key.startswith("msg:"):
+        conn.execute(alerts.update().where(c.user_id == user_id, c.key == key).values(read=True))
+        return
+    item = next((a for a in alert_list(conn, user_id) if a["key"] == key), None)
+    if item:
+        stmt = insert(alerts).values(user_id=user_id, key=key, at=item["at"], read=True, pushed=False)
+        conn.execute(stmt.on_conflict_do_update(index_elements=[c.user_id, c.key], set_={"read": True}))
 
 
 def forget_user(conn, user_id):
@@ -152,5 +193,5 @@ def _next_task(tasks, today):
     return f"다음 준비: {t['text']} · {until_text(t['date'], today)}" if t["date"] else f"다음 준비: {t['text']}"
 
 
-def _item(kind, key, title, sub, at, pid):
-    return {"key": f"{kind}:{key}", "kind": kind, "label": LABELS[kind], "title": title, "sub": sub, "category": None, "at": at, "link": f"/programs/{pid}"}
+def _item(kind, key, title, sub, at, link):
+    return {"key": f"{kind}:{key}", "kind": kind, "label": LABELS[kind], "title": title, "sub": sub, "category": None, "at": at, "link": link}

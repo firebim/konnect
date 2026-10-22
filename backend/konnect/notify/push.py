@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import re
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 from time import monotonic
 
 from sqlalchemy import case, func, select
@@ -30,8 +30,6 @@ TOTAL = 5
 EVERY = 60  # 반복 작업은 1분마다 깬다(5-3절)
 PUSH_HOUR = 9  # 마감 휴대폰 알림은 한국 시간 오전 9시 뒤(5-3절)
 DEADLINE_DAYS = (7, 1)  # 휴대폰으로는 마감 D-7·D-1(PLAN-396). 오늘 마감은 알림함에만 있다
-KEEP = timedelta(days=30)  # 알림함은 온 시각이 30일 안인 것만 보인다(DIFF-336)
-BODY_MAX = 100  # 휴대폰 알림 내용은 100자까지, 넘치면 '…'(3-8절)
 MAX_TRIES = 5  # 실패한 사람이 있으면 다음 분에 다시 훑되 하루 5번까지. 계속 실패하는 사람 때문에 매분 모두를 훑지 않는다(S58 재리뷰)
 
 # 서버가 이 주소로 요청을 보내므로 알려진 브라우저 알림 서버만 받는다(5-1절). URL을 나눠 호스트를 보지 않고 전체를 맞춘다.
@@ -155,7 +153,7 @@ def tick(done):
 def purge(conn):
     """온 시각이 30일 지난 알림 줄과 시각이 지난 보는 중 줄을 지운다(5-3절)."""
     now = clock.now()
-    conn.execute(alert_rows.delete().where(alert_rows.c.at < now - KEEP))
+    conn.execute(alert_rows.delete().where(alert_rows.c.at < now - alerts.KEEP))
     conn.execute(chat_viewing.delete().where(chat_viewing.c.until < now))
 
 
@@ -190,8 +188,8 @@ def push_deadlines():
                 for a in claimed:
                     # 알림함의 아래 글(3-2절)과 같고, 할 일을 다 끝냈으면 3-8절의 한 문장을 더한다
                     body = a["sub"] + (". 공식 경로로 지원하세요" if a["sub"] == "준비할 일을 모두 마쳤어요" else "")
-                    if len(body) > BODY_MAX:
-                        body = body[:BODY_MAX] + "…"
+                    if len(body) > alerts.BODY_MAX:
+                        body = body[:alerts.BODY_MAX] + "…"
                     send(s, uid, a["title"], body, a["link"].removeprefix("/"), a["key"].rsplit(":", 1)[0])
                 s.commit()  # 404·410 구독 지우기
         except Exception:

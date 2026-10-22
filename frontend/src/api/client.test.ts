@@ -338,6 +338,12 @@ test('상황: ?mock=empty는 리뷰 없음과 빈 랭킹·기록이다', async (
   expect(await api('GET', '/me/rank-history')).toEqual(rankHistoryEmpty)
 })
 
+test('상황: 내 리뷰는 ?mock=empty면 빈 목록, ?mock=hidden이면 모두 숨긴 리뷰다', async () => {
+  expect(await (await mocked('?mock=empty'))('GET', '/me/reviews')).toEqual({ items: [] })
+  const hidden = { items: myReviews.items.map((r) => ({ ...r, hidden: true })) }
+  expect(await (await mocked('?mock=hidden'))('GET', '/me/reviews')).toEqual(hidden)
+})
+
 test.each([
   ['hidden', '/reviews/502', reviewMineHidden],
   ['left', '/chat/9005', chatRoomAnonEnded],

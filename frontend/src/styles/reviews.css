@@ -19,6 +19,9 @@
 /* 실제 활동 내용은 세 줄까지다(명세 3-2절. 시안은 두 줄) */
 .exp-quote{font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .exp-by{font-size:13px;color:var(--muted)}
+/* 내 리뷰(3-6절)의 프로그램 제목(시안 .row-title 16px)과 숨긴 리뷰 이름표. 이름표는 위 줄을 밀지 않게 따로 한 줄이고, 360px 폭에서 거의 꽉 차 더 좁으면 두 줄로 넘긴다 */
+.rv-prog{font-size:16px;font-weight:700;line-height:1.4}
+.rv-hidden{align-self:flex-start;padding:3px 8px;border-radius:8px;background:var(--fill);color:var(--sub);font-size:12px;font-weight:700;line-height:1.4}
 .rv-empty{padding:48px 0;color:var(--muted);font-size:15px;text-align:center}
 .rv-empty p{margin:0}
 /* 아래 버튼은 링크라 글자를 가운데에 둔다 */
