@@ -151,6 +151,22 @@ def test_app_does_not_start_with_bad_photo_dir(tmp_path):
     assert b"PHOTO_DIR" in r.stderr
 
 
+def test_app_does_not_start_with_bad_alumni_file_dir(tmp_path):
+    # 동문 정보 파일 폴더가 틀리면 내려받기가 모두 500이 되므로 켤 때 본다(S35 리뷰)
+    env = {**os.environ, "ALUMNI_FILE_DIR": str(tmp_path / "없음")}
+    r = subprocess.run([sys.executable, "-c", "import konnect.api.main"], cwd=BACKEND, env=env, capture_output=True)
+    assert r.returncode != 0
+    assert b"ALUMNI_FILE_DIR" in r.stderr
+
+
+def test_jobs_server_does_not_start_without_alumni_file_dir():
+    # 반복 작업이 도는 곳(교수님 서버)에서 이 값이 비면 7일 지우기가 돌지 않는다(S35 재리뷰)
+    env = {k: v for k, v in os.environ.items() if k != "ALUMNI_FILE_DIR"} | {"NOTIFY_JOBS": "true"}
+    r = subprocess.run([sys.executable, "-c", "import konnect.api.main"], cwd=BACKEND, env=env, capture_output=True)
+    assert r.returncode != 0
+    assert b"ALUMNI_FILE_DIR" in r.stderr
+
+
 # --- S37: 오류 응답 줄이기와 본문 크기 상한(base 6-1절) ---
 
 LIMIT = 64 * 1024

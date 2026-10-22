@@ -18,9 +18,9 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 
-from konnect.account import mail, profile
+from konnect.account import alumni, mail, profile
 from konnect.api.deps import api_error, db_error
-from konnect.api.routers import auth, chat, community, health, me, notify, programs, reviews, signup
+from konnect.api.routers import alumni_files, auth, chat, community, health, me, notify, programs, reviews, signup
 from konnect.notify import push
 
 
@@ -45,6 +45,9 @@ def app_origin(url):
 APP_ORIGIN = app_origin(os.environ.get("APP_URL"))
 if os.environ.get("PHOTO_DIR"):  # 틀린 값이면 사진이 없는 사람의 탈퇴·해지까지 모두 500이 되므로 켜지 않는다(S36 리뷰)
     profile.photo_dir()
+# 틀린 값이면 내려받기가 모두 500이 된다. 반복 작업이 도는 곳(교수님 서버)에서 비면 7일 지우기도 돌지 않는다(S35 재리뷰)
+if os.environ.get("ALUMNI_FILE_DIR") or os.environ.get("NOTIFY_JOBS") == "true":
+    alumni.file_dir()
 
 
 def server_error(request: Request, e: Exception):
@@ -129,6 +132,7 @@ app = FastAPI(
     dependencies=[Depends(mail.retry_cleanup)],
     lifespan=lifespan,
 )
+app.include_router(alumni_files.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(community.router, prefix="/api")  # /api/me/…가 me.py보다 먼저다(community 9절)
