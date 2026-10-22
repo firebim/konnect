@@ -1,4 +1,4 @@
-"""대화 요청과 건 상태, 채팅 목록(community 명세 4-4절, server.md S45~). 요청 하나가 대화방 하나다.
+"""대화 요청과 건 상태, 채팅 목록과 대화방(community 명세 4-4절, server.md S45~). 요청 하나가 대화방 하나다.
 
 차단당한 사람이 보낸 요청은 `status='declined'`, `silent`로 넣는다(4-4절). 받는 쪽 목록·집계·알림에서 빠지고,
 보낸 쪽에는 처음 24시간 대기 중으로 보인다(12절 질문 4). 보내자마자 미수락이면 차단이 드러나기 때문이다.
@@ -183,6 +183,73 @@ def chat_alert_items(conn, user_id, msg_ids):
             "at": x.created_at.astimezone(clock.KST), "read": read is not None and read >= x.id,
         })
     return out
+
+
+def room(conn, user_id, rid, after=None):
+    """대화방(6-15절). `after`를 주면 그 번호 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다(4-4절 '읽음').
+    화면이 3초마다 묻는다(4-11절). 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다."""
+    r = _room_row(conn, user_id, rid)
+    # 보는 중을 다른 쓰기보다 먼저 적는다. 방 줄을 잡은 채 부르면 순서가 엇갈려 교착이 날 수 있다(S46 'S56에서 넘김')
+    alerts.chat_viewing(conn, user_id, rid)
+    c, m = chat_requests.c, chat_messages.c
+    query = select(chat_messages).where(m.request_id == rid, m.id > (after or 0)).order_by(m.id)
+    msgs = conn.execute(query).all()
+    asker, peer, state = _peer(r, user_id)
+    if msgs:
+        read = c.from_read_id if asker else c.to_read_id
+        # 두 요청이 겹쳐도 읽은 위치가 뒤로 가지 않는다
+        conn.execute(chat_requests.update().where(c.id == rid).values({read: func.greatest(func.coalesce(read, 0), msgs[-1].id)}))
+    ended = "withdrawn" if peer is None else "left" if state else None  # listing과 같다
+    last = conn.scalar(select(m.side).where(m.request_id == rid).order_by(m.id.desc()).limit(1))
+    return {
+        "id": rid,
+        "asker": asker,
+        "status": _seen(r),
+        "anon": r.anon,
+        "peer": _people(conn, user_id, [r])[rid],
+        "program": _topics(conn, user_id, {r.program_id})[r.program_id] if r.program_id else None,
+        "ended": ended,
+        "thanked": r.thanked_at is not None,
+        # 보낸 쪽만, 수락된 끝나지 않은 대화에서 마지막 글이 상대 글일 때 한 번(4-4절 '도움이 됐어요')
+        "can_thank": asker and r.status == "accepted" and ended is None and r.thanked_at is None and last == "to",
+        "messages": [_message(x, asker) for x in msgs],
+    }
+
+
+def write(conn, user_id, rid, text):
+    """수락됐고 두 사람 모두 방에 있을 때만 글을 넣는다(4-4절 '글'). (글, 보낼 휴대폰 알림)을 주고, 상대가 그 방을 보고 있으면
+    알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S46 'S56에서 넘김')."""
+    r = _room_row(conn, user_id, rid)
+    # 두 사람 줄 → 방 줄 순서로 잠근다(S44·S47과 같다). 탈퇴(users 줄 FOR UPDATE 뒤 방)와 엇갈려 교착이 나지 않고,
+    # 그새 상대가 나가거나 탈퇴했으면 아래에서 409다. FOR KEY SHARE라 이름 바꾸기 같은 쓰기는 막지 않는다
+    ids = [i for i in (r.from_user, r.to_user) if i is not None]
+    query = select(users.c.id).where(users.c.id.in_(ids)).order_by(users.c.id).with_for_update(read=True, key_share=True)
+    if user_id not in conn.scalars(query).all():  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    r = _room_row(conn, user_id, rid, lock=True)
+    if r.status != "accepted" or r.from_state or r.to_state:
+        raise api_error(409, "room_closed")
+    asker, peer, _ = _peer(r, user_id)
+    row = {"request_id": rid, "side": "from" if asker else "to", "text": text, "created_at": clock.now()}
+    x = conn.execute(chat_messages.insert().values(row).returning(chat_messages)).one()
+    name = "익명 후배" if asker and r.anon else public_profile(conn, [user_id])[user_id]["name"]
+    return _message(x, asker), alerts.message_sent(conn, peer, rid, x.id, name, r.anon, not asker, text)
+
+
+def _room_row(conn, user_id, rid, lock=False):
+    """내가 낄 수 있는 방 줄(`lock`이면 FOR SHARE로 잠근다). 거절한 받은 요청은 어디에도 없다(3-10절). 없으면 404(6-1절)."""
+    c = chat_requests.c
+    query = select(chat_requests).where(c.id == rid, _mine(user_id), or_(c.status != "declined", c.from_user == user_id))
+    r = conn.execute(query.with_for_update(read=True) if lock else query).first()
+    if r is None:
+        raise api_error(404, "room_not_found")
+    return r
+
+
+def _message(x, asker):
+    """대화방의 글 하나(6-15절)."""
+    mine = x.side == ("from" if asker else "to")
+    return {"id": x.id, "mine": mine, "text": _text(x), "at": x.created_at.astimezone(clock.KST), "hidden": x.hidden_at is not None}
 
 
 def _mine(user_id):

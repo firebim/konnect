@@ -883,7 +883,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - S56에서 넘김: notify의 대화 함수는 보내지 않고 보낼 알림(dict)을 돌려준다(10/22 사용자 정함, 8-1절의 `-> None`과 다르다). 경로는 `background.add_task(push.deliver, alerts.request_received(...))`로 확정·응답 뒤에 보낸다(리뷰 신고 메일과 같다). 거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 요청의 알림이 나간다(S56 리뷰).
   - → S45가 먼저 머지돼 S56 PR에서 이었다: `chat.ask`가 (번호, 알림)을 주고 `POST /api/chat`이 `background.add_task(push.deliver, …)`로 보낸다. S45의 자리 함수(`request_received`가 아무것도 하지 않음)는 지웠다.
 
-### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11) (② 끝남)
+### [x] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
 
 - 완료 기준(시험):
   - ① `GET /api/chat/{id}?after=`(6-15절): `after` 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다. 숨긴 글은 `text`가 빈 값이다. 내가 나간 방·낄 수 없는 방은 404 `room_not_found`. 열 때와 `after`로 물을 때마다 notify `chat_viewing`을 부른다(4-11절).
@@ -901,6 +901,12 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 상대가 탈퇴했으면 익명으로 온 질문이어도 `peer`는 `null`, 이름은 '탈퇴한 사용자'다(10절 '탈퇴'). `ended`는 탈퇴가 나감보다 먼저다(3-11절 아래 줄 ①·②).
   - `chat_alert_items`: `asks`의 첫 질문이 숨긴 글이면 `text`가 빈 값이고, `messages`에서 내가 쓴 글은 뺀다. 세 줄의 `at`은 한국 시간이고 순서는 대화 번호·글 번호 순이다(정렬은 S57 ①).
   - '탈퇴한 사용자'를 `chat.WITHDRAWN`에 두었다. S56의 `alerts.WITHDRAWN`과 같은 값이라 나중에 머지하는 쪽이 하나로 합친다(S56 주석대로 community가 notify 것을 쓴다).
+- 10/22 ①에서 문서에 없어 AI가 정함:
+  - 내가 거절한 받은 요청의 방은 404 `room_not_found`다(3-10절 '어디에도 없다', 채팅 목록과 같다). 되돌리기(`undo-decline`)는 S47이 따로 찾는다.
+  - 읽은 위치는 이번에 준 글 가운데 마지막 번호로 옮기고 줄이지 않는다(두 요청이 겹쳐도). 준 글이 없으면 그대로다.
+  - `can_thank`의 '마지막 글'은 숨긴 글도 센다. 받은 쪽은 늘 거짓이다.
+  - 글은 앞뒤 공백을 빼고 1~1,000자이고 NUL은 422다(`POST /api/chat`의 질문과 같다).
+  - 글 보내기는 두 사람 `users` 줄(FOR KEY SHARE, 번호 순) → 방 줄(FOR SHARE) 순서로 잠근다. 그새 상대가 나가거나 탈퇴했으면 409 `room_closed`이고 알림이 가지 않는다.
 
 ### [ ] S47. 수락·거절·도움이 됐어요·나가기와 대화 지우기 (6-17, 4-4)
 
@@ -913,6 +919,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/26 0시 전에 끝나야 한다(2-1절).
 - S44에서 넘김: `…/report`는 방을 확인한 뒤 `reports.add(conn, user_id, "chat", 대화 번호)`를 부르고, 새 번호가 오면 `background.add_task(reports.alert, "chat", 대화 번호, 신고 번호)`로 확정한 뒤 메일을 보낸다(리뷰 신고 `routers/reviews.py`와 같다). 같은 사람의 처리 전 신고와 하루 5건을 넘은 신고는 `add`가 `None`을 준다. `add`가 `users` 줄 → 방 줄(FOR KEY SHARE) 순서로 잠그므로, 방 확인은 잠그지 않고 읽는다(방을 먼저 잠그면 `users` 줄과 순서가 엇갈려 교착이 난다). 나가기·차단은 방 줄을 `FOR UPDATE`로 잠근 뒤 처리 전 신고를 보고, `users` 줄도 잠근다면 그것을 먼저 잠근다(S44 리뷰).
 - S56에서 넘김: `request_accepted`도 보낼 알림을 돌려주므로 `background.add_task(push.deliver, …)`로 보낸다(S45 'S56에서 넘김'). 방과 글을 지우면 `alerts.msg_id`의 연쇄 삭제가 `alerts`를 훑는다(그 칸에 색인이 없다). `alerts`는 30일치라 작아 두었다. 느려지면 색인을 더한다(마이그레이션이라 개발자 확인, S56 DB 리뷰).
+- S46에서 넘김: `accept`의 6-15절 응답에 `chat.room`을 쓰면 그 안에서 `chat_viewing`을 부른다. 방 줄을 `FOR UPDATE`로 잡은 채 부르면 S46 'S56에서 넘김'의 교착이 날 수 있으므로, 방 줄을 잡기 전에 `chat_viewing`을 부르거나 방 모양만 만드는 갈래를 둔다. 방 찾기는 `_room_row`(거절한 받은 요청은 404)라 `undo-decline`은 따로 찾는다.
 
 ### [ ] S48. 차단 (4-4 '차단', 12절 질문 3·4)
 
