@@ -731,6 +731,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 - S35에서 넘김: `destruction-list`는 `konnect.account.alumni.drop_expired(conn)`를 불러 7일 지난 동문 파일을 지운다(필요한 값 `ALUMNI_FILE_DIR`, 시작할 때 `alumni.file_dir()`로 본다. 값이 비면 `drop_expired`는 아무것도 하지 않는다). `drop_expired`는 `SELECT … FOR UPDATE`를 쓰므로 운영 계정에 `alumni_files`의 SELECT·DELETE와 함께 UPDATE 권한도 준다(S35 재리뷰).
+- S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). 운영 계정에 `report_holds`·`chat_requests`의 SELECT·DELETE와 `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`는 `reviews`를 `FOR UPDATE`로 잠그고 고치거나 지우므로 `reviews`의 SELECT·UPDATE·DELETE도 준다.
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
@@ -909,6 +910,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `chat_alert_items`: `asks`의 첫 질문이 숨긴 글이면 `text`가 빈 값이고, `messages`에서 내가 쓴 글은 뺀다. 세 줄의 `at`은 한국 시간이고 순서는 대화 번호·글 번호 순이다(정렬은 S57 ①).
   - '탈퇴한 사용자'는 S56의 `alerts.WITHDRAWN`을 쓴다(S56 주석대로 community가 notify 것을 쓴다).
   - 글이 모두 지워진 방(운영팀이 글을 `DELETE`로 지움 5절 3번, 탈퇴 때 숨긴 글을 `report_holds`로 옮김 4-10절)은 마지막 글이 요청 시각의 숨긴 빈 글로 보이고 방은 그대로 있다. `asks`의 첫 질문도 빈 값이다(S46 리뷰, 그 전에는 목록·알림함이 500).
+    - → S53에서 바뀜(10/22 사용자 정함): 탈퇴 때 숨긴 글은 `report_holds`에 옮겨 적기만 하고 방의 글은 그대로 둔다. 글이 모두 지워진 방은 운영팀의 `DELETE`로만 생긴다.
 - S46 리뷰에서 넘김(10/22 사용자 정함): `GET /api/chat`의 `sent`가 받는 사람의 이름·학과·학번을 준다. 그래서 S50 ②의 '열 수 있는 사람' 제한이 `chat.ask`에 걸리기 전에는 아무 번호로 기타 질문을 보내 가입자 정보를 모을 수 있다(S50 'S45 리뷰에서 넘김'이 실제가 된다). 그대로 머지하고 S50 ②를 10/26 0시 전에 끝낸다.
 - 10/22 ①에서 문서에 없어 AI가 정함:
   - 내가 거절한 받은 요청의 방은 404 `room_not_found`다(3-10절 '어디에도 없다', 채팅 목록과 같다). 되돌리기(`undo-decline`)는 S47이 따로 찾는다.
@@ -1022,7 +1024,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 정한 것(10/21 개발자 확인): 온보딩의 400 `bad_referrer`와 200 차이로 번호가 온보딩한 졸업생인지 드러나는 것은 따로 막지 않는다(`bad_referrer`를 찾기 횟수에 합치지 않는다). 200이면 그 계정은 온보딩이 끝나 한 계정이 알아내는 '있음'이 하나이고 드러나는 것도 이름·학과 없는 한 비트라서다. 찾기 횟수는 한 문장(`ON CONFLICT DO UPDATE … WHERE count < 10`)으로 올려 요청이 겹쳐도 10을 넘지 않는다.
 - 넘김: `tests/test_api_me.py`의 `test_onboarding_referrer_rejected`(S15)는 그대로 통과하지만 주석("함수가 생기기 전에는 모두 거절")이 낡았다. 이미 있는 시험이라 이 작업에서 고치지 않았다.
 
-### [ ] S53. 탈퇴·해지 때 community 지우기 (4-10, account 4-8, 5-1)
+### [x] S53. 탈퇴·해지 때 community 지우기 (4-10, account 4-8, 5-1)
 
 - 완료 기준(시험):
   - `forget.py`의 `forget_user(conn, user_id, delete_reviews, hold_id)`(4-10절):
@@ -1047,6 +1049,15 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - → S47에서 바뀜(DB 리뷰): 위 순서는 쓰지 않는다. 대화방 보기는 이제 방 줄(FOR KEY SHARE) → 보는 중 줄 → 방 줄 UPDATE 순서이고, 나가기는 방 줄(FOR UPDATE) → 보는 중 줄(방을 지울 때 연쇄) 순서다. notify를 먼저 부르면 '보는 중 줄 → 방 줄'이 되어 나가기와 엇갈리고, community를 먼저 불러도 방 줄을 UPDATE(FOR NO KEY UPDATE)만 하면 대화방 보기의 FOR KEY SHARE와 부딪히지 않아 엇갈린다. 그래서 `forget_user`는 그 사람의 방 줄을 번호 순으로 `FOR UPDATE`로 맨 먼저(그 사람의 신고 줄 지우기보다도 먼저. 나가기는 방 줄 → 방 지우기의 `reports.request_id` SET NULL 연쇄 순서다) 잠근 뒤 고치거나 지우고, `FORGET`은 지금 순서(community → notify, 마지막에 users 연쇄)를 둔다.
 
 - S48에서 넘김(10/22 사용자 정함): `purge_expired`가 community 5절의 대화 지우기 문장(두 사람 모두에게 없는 대화, 거절한 지 60초 지난 것)을 같이 돌린다. 차단 뒤 상대가 거절한 요청은 되돌리기 때문에 바로 지우지 않아, 이것이 없으면 처리방침 제4조와 달리 계속 남는다(community 11절). 탈퇴 때 '상대가 이미 나갔으면 지운다'의 나감에는 `blocked`도 들고, `from_state`가 찬 거절 줄(차단한 사람이 보낸 미수락)도 지운다.
+  - → 반영: `purge_expired`와 탈퇴의 방 지우기는 S48의 `chat._drop_unseen`을 같이 쓴다.
+- 10/22 사용자 정함: 숨긴 메시지를 `report_holds`로 '옮긴다'는 옮겨 적는 것이다. 방이 남으면 상대에게 계속 숨긴 메시지로 보인다(4-10절에 적음, S46 'AI가 정함'의 '글이 모두 지워진 방'도 고침).
+- 10/22 문서에 없어 AI가 정함:
+  - 보관 줄은 대화마다 하나이고 `data`는 `{request_id, messages: [{id, text, at}], reports: [{id, reporter_id, created_at, done_at}]}`다. 내가 한 신고는 먼저 지워 들어가지 않는다.
+  - 대기 중·미수락 요청은 처리 전 신고가 있어도 4-10절 문장대로 지운다(신고 줄은 대화 번호가 빈 채 남는다). 남기면 받은 쪽에 탈퇴한 사람의 대기 중 요청이 보여 4-4절 '탈퇴'와 어긋난다.
+  - 남기는 방은 내 쪽이 이미 `left`·`blocked`였어도 `withdrawn`으로 적는다(상대 화면은 사람이 비면 어차피 '탈퇴').
+  - `release_hold`도 처리 전 신고가 있는 리뷰는 `deleted_at`만 적는다(4-3절). `purge_expired`는 `expires_at`이 오늘(한국 날짜) 이하인 줄을 지운다(해지 기록과 같다).
+  - S30 시험은 고치지 않고 진짜 모듈로 시험 계정 지우기를 보는 시험(`test_purge_leaves_no_community_rows`)을 더했다. README '운영 일'의 `ambiguous` 순서에 보관 줄을 SQL로 지우기 전 그 리뷰를 지우는 두 문장을 더했다.
+- 남은 것: 10/25 시험 계정끼리의 숨긴 메시지가 있으면 `report_holds`에 6개월 남는다(시험 계정 지우기도 같은 `delete_user`를 거친다). `purge_expired`는 S34 ②가 잇는다(S34에 넘김).
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
 2026-11-06 0시에 켜진다(2절 11/5).

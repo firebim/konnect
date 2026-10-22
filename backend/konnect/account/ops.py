@@ -28,6 +28,7 @@ from konnect.account.delete import (
 )
 from konnect.account.email import EmailError, email_hash, normalize_email
 from konnect.account.signup import signup_open_at
+from konnect.community import forget
 from konnect.core import clock, db
 from konnect.core.tables.account import (
     account_warnings,
@@ -94,7 +95,7 @@ def objection_result(conn, email, args):
     이의 중 탈퇴한 사람의 보관 줄을 먼저 본다. 보관 줄이 없으면 해지 알림 줄로 처리한다. 해지는 어느 쪽이든 이의 기간이 끝난 뒤에만 한다.
     탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). 보관 줄이 둘 이상이거나 같은 이메일의 계정이 있으면 거절해
     개발 담당이 정한다. 어느 건의 결과인지 이메일로 가르지 못하고, 해지 기록이 다시 만든 계정의 로그인과 탈퇴를 막는다(S32 리뷰).
-    둔 리뷰를 지우는 community release_hold는 S53이 잇는다."""
+    보관 줄을 지울 때는 두 갈래 모두 같은 거래에서 그 줄로 둔 리뷰를 지운다(community 4-10절)."""
     result = args.get("result")
     if result not in ("terminate", "cancel"):
         raise Refused("bad_result")
@@ -111,6 +112,7 @@ def objection_result(conn, email, args):
                 email_hash=email_hash(email), reason=hold.reason, notified_at=hold.notified_at, terminated_at=hold.withdrawn_at,
                 expires_at=six_months_later(hold.withdrawn_at.astimezone(clock.KST).date()),
             ))
+        forget.release_hold(conn, hold.id)
         conn.execute(objection_holds.delete().where(h.id == hold.id))
         return None
     user_id = _locked(conn, email)
