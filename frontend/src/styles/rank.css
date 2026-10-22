@@ -85,3 +85,30 @@
 .rk-pav,.rk-av{object-fit:cover}
 .rk-pav svg,.rk-av svg{width:60%;height:60%}
 .rk-empty{padding:28px 0 20px;text-align:center;font-size:14px;color:#D9C29A}
+.rk-list{position:relative;z-index:1}
+.rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
+.rk-me-top{display:flex;align-items:center;gap:10px}
+.rk-me-av{width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
+.rk-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.rk-me-main small{font-size:12px;color:var(--sub)}
+.rk-me-main b{font-size:20px;font-weight:900}
+.rk-me-main b span{margin-left:2px;font-size:14px;font-weight:600;color:var(--sub)}
+.rk-goal{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
+.rk-me-card .rk-bar{margin:12px 0}
+.rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rk-me-btns .cta{height:46px;font-size:14px}
+.cta.rk-write,.cta.rk-write:hover{background:#FFF1C7;color:#191F28}
+.cta.rk-wait,.cta.rk-wait:hover{background:#4A2E16;color:#fff}
+.rk-rules{margin:0 0 12px;padding:0;list-style:none}
+.rk-rules li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rk-rules small{margin-left:4px;font-size:12px;color:var(--muted)}
+/* 내 순위 카드는 탭바 바로 위에 떠 있다. 폭 1024px 이상에는 아래 탭바가 없어 바닥에 붙는다. 시안은 따로 있는 스크롤 영역을 쓰지만 여기는 창이 스크롤한다. */
+.rk-me{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2;padding:8px 0 10px;background:linear-gradient(to bottom,transparent,var(--surface) 30%);
+  transform:translateY(0);opacity:1;transition:transform .25s ease,opacity .2s ease}
+.rk-me.is-hidden{transform:translateY(calc(100% + 100px));opacity:0;pointer-events:none}
+@media (min-width:1024px){.rk-me{bottom:0;left:240px}}
+@media (prefers-reduced-motion: reduce){.rk-me{transition:opacity .2s ease}.rk-me.is-hidden{transform:none}}
+.rk-sentinel{height:1px;margin-top:-1px}
+.rk-list{position:relative;z-index:1;padding-bottom:260px}
+.rk-me-av{flex:none}
+.rk-rule-note{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--sub)}

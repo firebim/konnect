@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -16,8 +16,26 @@ afterEach(() => vi.unstubAllGlobals())
 const DATA = rank as Rank
 const STUDENT_DATA: Rank = { ...DATA, role: 'student', podium: [], list: [], total: 0 }
 
+// jsdom에는 IntersectionObserver가 없다. 시험이 만든 관찰자를 잡아 두고 callback으로 겹침을 흉내 낸다.
+let observer: { cb: (e: unknown[]) => void } | undefined
+function stubObserver() {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(cb: (e: unknown[]) => void) {
+        observer = { cb }
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+}
+const overlap = (below: boolean) =>
+  act(() => observer!.cb([{ isIntersecting: !below, boundingClientRect: { top: below ? 900 : 100 }, rootBounds: { bottom: 800 } }]))
+
 function open(data: Rank, me: Me, fetchBody: unknown = STUDENT_DATA) {
   const calls: string[] = []
+  stubObserver()
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
@@ -29,6 +47,7 @@ function open(data: Rank, me: Me, fetchBody: unknown = STUDENT_DATA) {
     [
       { path: '/ranking', element: <RankingBoard data={data} me={me} /> },
       { path: '/me', element: <p>마이페이지</p> },
+      { path: '/share', element: <p>경험 나누기</p> },
     ],
     { initialEntries: ['/ranking'] },
   )
@@ -91,4 +110,74 @@ test('탭을 바꾸면 그 신분으로 다시 받는다', async () => {
   await waitFor(() => expect(screen.getByRole('tab', { name: '재학생' }).getAttribute('aria-selected')).toBe('true'))
   expect(calls[0]).toContain('/api/rank?role=student')
   expect(await screen.findByText('아직 랭킹에 오른 사람이 없어요')).toBeTruthy()
+})
+
+const dock = () => screen.getByTestId('rank-dock')
+
+test('내 순위 카드: 신분, 인원, 등수와 점수, 다음 목표를 보인다', () => {
+  open(DATA, alumni as Me)
+  const d = within(dock())
+  expect(d.getByText('내 순위 · 졸업생 5명 중')).toBeTruthy()
+  expect(d.getByText('3등')).toBeTruthy()
+  expect(d.getByText('49점')).toBeTruthy()
+  expect(d.getByText('2등까지 6점')).toBeTruthy()
+  expect(d.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('89')
+})
+
+test('1등이면 지금 1등이에요, 0점이면 안내만 있고 목표 글은 없다', () => {
+  const first = { ...DATA.me, rank: 1, goal_rank: null, goal_left: null, progress: 100 }
+  open({ ...DATA, me: first }, alumni as Me)
+  expect(within(dock()).getByText('지금 1등이에요')).toBeTruthy()
+})
+
+test('0점이면 등수 자리에 안내를 보인다', () => {
+  open(rankEmpty as Rank, alumni as Me)
+  const d = within(dock())
+  expect(d.getByText('리뷰를 쓰면 랭킹에 올라요')).toBeTruthy()
+  expect(d.queryByText(/등까지/)).toBeNull()
+  expect(d.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0')
+})
+
+test('버튼은 답 기다리는 후배가 있으면 그 수를, 없으면 경험 나누기를 보이고 둘 다 경험 나누기로 간다', async () => {
+  open(DATA, alumni as Me)
+  expect(within(dock()).getByRole('button', { name: '답 기다리는 후배 1명' })).toBeTruthy()
+  await userEvent.click(within(dock()).getByRole('button', { name: '리뷰 쓰기 +10점' }))
+  expect(await screen.findByText('경험 나누기')).toBeTruthy()
+})
+
+test('후배가 없으면 두 번째 버튼은 경험 나누기다', () => {
+  open({ ...DATA, me: { ...DATA.me, waiting: 0 } }, alumni as Me)
+  expect(within(dock()).getByRole('button', { name: '경험 나누기' })).toBeTruthy()
+})
+
+test('내 순위는 보고 있는 탭과 관계없이 내 신분이다', async () => {
+  open(DATA, alumni as Me)
+  await userEvent.click(screen.getByRole('tab', { name: '재학생' }))
+  await screen.findByText('아직 랭킹에 오른 사람이 없어요')
+  expect(within(dock()).getByText('내 순위 · 졸업생 5명 중')).toBeTruthy()
+})
+
+test('시상대와 겹치는 동안 카드가 숨고 지나면 다시 보인다', () => {
+  open(DATA, alumni as Me)
+  overlap(true)
+  expect(dock().hasAttribute('inert')).toBe(true)
+  overlap(false)
+  expect(dock().hasAttribute('inert')).toBe(false)
+})
+
+test('점수 기준 창은 점수표와 안내를 보이고 닫기로 닫는다', async () => {
+  open(DATA, alumni as Me)
+  await userEvent.click(screen.getByRole('button', { name: /점수 기준/ }))
+  const w = within(await screen.findByRole('dialog', { name: '점수 기준' }))
+  expect(w.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    '리뷰10점',
+    "리뷰의 '도움이 됐어요'5점",
+    '응답 졸업생만3점',
+    '24시간 안 응답 졸업생만2점',
+    '응답 만족3점',
+    '추천인 졸업생만5점',
+  ])
+  expect(w.getByText(/마이페이지의 기록에 남아요/)).toBeTruthy()
+  await userEvent.click(w.getByRole('button', { name: '닫기' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '점수 기준' })).toBeNull())
 })
