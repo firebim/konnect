@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client.ts'
 import type { CommunitySummary, Me, Plans } from '../../api/types.ts'
 import { useGoBack, useGoRoot } from '../../lib/history.ts'
 import { loadCommunitySummary } from '../community/summary.ts'
+import { loadAlertDot } from '../notify/alerts.ts'
 import { loadPlans } from '../programs/Calendar.tsx'
 import { calendarDot } from '../programs/calendar.ts'
 import '../../styles/shell.css'
@@ -64,7 +65,8 @@ let recount: (() => void) | undefined
 export const refreshDots = () => recount?.()
 
 // 화면 틀이 받은 점·칸 수(shell 4-6절). 받기 전과 받지 못했으면 비어 있다. 마이페이지 칸과 경험 나누기 입구가 읽는다.
-export type Counts = { summary?: CommunitySummary; plans?: Plans }
+// bell은 종 점(notify 3-4절)이다.
+export type Counts = { summary?: CommunitySummary; plans?: Plans; bell?: boolean }
 export const CountsContext = createContext<Counts>({})
 
 // 받기 실패(ApiError)는 삼키고, 코드 실수는 감추지 않고 처리되지 않은 오류로 남긴다(api/errors.ts와 같다).
@@ -72,14 +74,15 @@ const keep = (e: unknown) => {
   if (!(e instanceof ApiError)) throw e
 }
 
-// 점·칸 수를 묻는다(shell 4-6절). on인 동안 community 값은 처음, 30초마다, 앱이 다시 보일 때, 주소가 바뀔 때, refreshDots 때
+// 점·칸 수를 묻는다(shell 4-6절). on인 동안 community 값과 종 점은 처음, 30초마다, 앱이 다시 보일 때, 주소가 바뀔 때, refreshDots 때
 // 받는다. 재학생의 일정은 처음, 앱이 다시 보일 때, refreshDots 때만 받고, 30초마다는 가진 일정으로 달력 점을 다시 센다
 // (자정이 지나면 오늘·내일이 바뀐다). 앱이 보이지 않으면 묻지 않는다. 받지 못하면 토스트 없이 가진 값을 둔다(DIFF-357).
 // 받기 전과 on이 꺼진 뒤(처음 절차, 찾을 수 없는 화면)는 비어 있다.
 function useCounts(on: boolean, student: boolean, where: string): Counts {
   const [summary, setSummary] = useState<CommunitySummary>()
   const [plans, setPlans] = useState<Plans>()
-  // 늘면 다시 그려 달력 점을 다시 세고 community 값을 다시 묻는다.
+  const [bell, setBell] = useState<boolean>()
+  // 늘면 다시 그려 달력 점을 다시 세고 community 값과 종 점을 다시 묻는다.
   const [tick, again] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
     if (!on) return
@@ -106,19 +109,21 @@ function useCounts(on: boolean, student: boolean, where: string): Counts {
       clearInterval(timer)
       setPlans(undefined)
       setSummary(undefined)
+      setBell(undefined)
     }
   }, [on, student])
-  // community 값. 위 effect가 다시 돌며 지운 값도 다시 받는다(신분만 바뀔 때). 다시 물으면 앞 요청의 값은 버린다.
+  // community 값과 종 점. 위 effect가 다시 돌며 지운 값도 다시 받는다(신분만 바뀔 때). 다시 물으면 앞 요청의 값은 버린다.
   useEffect(() => {
     if (!on || document.hidden) return
     let alive = true
     loadCommunitySummary().then((s) => alive && setSummary(s), keep)
+    loadAlertDot().then((b) => alive && setBell(b), keep)
     return () => {
       alive = false
     }
   }, [on, student, where, tick])
   // 값이 그대로면 Context를 읽는 화면을 다시 그리지 않는다.
-  return useMemo(() => ({ summary, plans }), [summary, plans])
+  return useMemo(() => ({ summary, plans, bell }), [summary, plans, bell])
 }
 
 // 로고(홈 위쪽 줄과 사이드 메뉴 맨 위). 어두운 화면에서는 가로형 로고의 회색 글자가 묻혀 앱 아이콘과 글자로 바꾼다(base 7절).
@@ -217,11 +222,17 @@ export function Frame({ loading, children }: { loading: boolean; children: React
             )}
             {path === '/' ? <span /> : <h1>{tab}</h1>}
             <div className="bar-actions">
-              <button type="button" className="icon-btn bell" aria-label="알림" onClick={() => navigate('/alerts')}>
+              <button
+                type="button"
+                className="icon-btn bell"
+                aria-label={counts.bell ? '알림 (새 알림 있음)' : '알림'}
+                onClick={() => navigate('/alerts')}
+              >
                 <svg {...svg} strokeWidth={2}>
                   <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
                   <path d="M10 19a2 2 0 004 0" />
                 </svg>
+                {counts.bell && <i className="bell-dot" aria-hidden="true" />}
               </button>
               <button type="button" className="icon-btn" aria-label="마이페이지" onClick={() => goRoot('/me')}>
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
