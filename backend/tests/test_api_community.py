@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_chat import ask as send
-from test_community_chat import block
+from test_community_chat import block, say
 from test_community_groups import ask, pick
 from test_community_rank import LAST, done, refer
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
@@ -320,3 +320,32 @@ def test_topics_chip_is_seniors_program(conn, client, me, make, fake_clock):
     program = client.get(SENIORS.format(old)).json()["program"]
     chips = client.get(TOPICS.format(senior)).json()["items"]
     assert program["id"] == chips[0]["program_id"] == new
+
+
+def test_share(conn, client, me, make, fake_clock):
+    pid = make(title="s51 현장실습", category="취업·인턴", dept="경영대학")
+    pick(conn, me, pid)
+    junior = add_user(conn, email="s51apitest01@gmail.com")
+    asked = fake_clock.now - timedelta(hours=1)
+    rid = send(conn, junior, me, None, anon=True, created_at=asked)
+    say(conn, rid, "from", "진로를 어떻게 정하셨나요?", created_at=asked)
+    response = client.get("/api/share")
+    assert response.status_code == 200
+    assert response.json() == {
+        "waiting": [{  # 재학생에게는 빠른 응답 안내가 없다
+            "id": rid, "status": "pending", "program": None, "from_review": False, "question": "진로를 어떻게 정하셨나요?",
+            "asked_at": "2026-10-26T08:00:00+09:00", "peer": {"anon": True}, "fast_until": None,
+        }],
+        "todo": [{"program": {"id": pid, "title": "s51 현장실습", "category": "job", "dept": "경영대학"}, "saved_count": 0, "review_count": 0}],
+        "done": [],
+        "has_activities": True,
+        "my_rank": {"role": "student", "total": 0, "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0, "waiting": 1},
+        "career_check": False,
+    }
+
+
+def test_summary(conn, client, me):
+    send(conn, add_user(conn, email="s51apitest02@gmail.com"), me, None)
+    response = client.get("/api/community/summary")
+    assert response.status_code == 200
+    assert response.json() == {"chat_dot": True, "request_count": 1, "new_request": True, "waiting": 1, "my_reviews": 0, "activities": 0}
