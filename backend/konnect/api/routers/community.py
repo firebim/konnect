@@ -234,7 +234,9 @@ def share_page(user_id: LoggedIn, conn: Conn) -> Share:
     role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
     if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return share.share(conn, user_id, role, clock.now())
+    now = clock.now()
+    rank.close_last(conn, now)
+    return share.share(conn, user_id, role, now)
 
 
 class Summary(BaseModel):
@@ -251,6 +253,7 @@ def summary(user_id: LoggedIn, conn: Conn) -> Summary:
     """메뉴 점과 마이페이지 칸의 수(6-21절). 언제 물을지는 shell이 정한다(4-11절)."""
     if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
+    rank.close_last(conn, clock.now())
     return share.summary(conn, user_id)
 
 

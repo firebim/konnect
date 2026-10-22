@@ -135,6 +135,15 @@ def test_rank_closes_last_season(conn, client, me, make, fake_clock):
     assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
 
 
+@pytest.mark.parametrize("path", ["/api/share", "/api/community/summary"])
+def test_share_and_summary_close_last_season(conn, client, me, make, fake_clock, path):
+    # 경험 나누기·summary 요청도 새 시즌 첫 요청이면 지난 시즌을 닫는다(4-7절)
+    done(conn, me, make(), at=fake_clock.now)
+    fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
+    assert client.get(path).status_code == 200
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
+
+
 def test_seniors(conn, client, me, login, make):
     intern = {"title": "s50 현장실습", "category": "취업·인턴", "dept": "경영대학", "series_key": "s50-intern"}
     old, pid = make(**intern, posted_at=date(2025, 6, 1)), make(**intern, posted_at=date(2026, 6, 1))
