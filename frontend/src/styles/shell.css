@@ -20,6 +20,7 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
 .icon-btn{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--sub)}
 .icon-btn:hover{background:var(--fill)}
 .icon-btn svg{width:22px;height:22px}
+.icon-btn.bell{position:relative}
 .icon-btn.bell svg{width:21px;height:21px}
 .icon-btn.back{margin-left:-10px}
 .icon-btn.back svg{width:24px;height:24px}
@@ -38,6 +39,8 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
 /* 메뉴 아이콘 점(base 7-9절, 시안 konnect_ui.html:561-563). 아이콘을 가리지 않게 오른쪽 위 모서리에 둔다 */
 .menu-ic{position:relative;display:grid;place-items:center}
 .menu-badge{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
+/* 종 점(base 7-9절, 시안 konnect_ui.html:260) */
+.bell-dot{position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
 @media (min-width:768px){
   .bar-top{height:72px}
   .tabwrap{padding-bottom:20px}

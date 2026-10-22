@@ -3,6 +3,8 @@ import { Link, useLoaderData, useRouteLoaderData, type LoaderFunctionArgs } from
 import { api, ApiError } from '../../api/client.ts'
 import type { Me, SeniorRow, Seniors } from '../../api/types.ts'
 import '../../styles/detail.css' // .detail·.detail-top
+import '../../styles/person.css' // .conn-tag
+import '../../styles/reviews.css' // .rv-note
 import '../../styles/seniors.css'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { CHEV } from './Experience.tsx'

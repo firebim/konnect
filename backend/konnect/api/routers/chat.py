@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
@@ -11,6 +11,7 @@ from konnect.api.deps import Conn
 from konnect.api.routers.community import Person, Program
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat
+from konnect.notify import push
 
 router = APIRouter()
 
@@ -30,9 +31,11 @@ class Sent(BaseModel):
 
 
 @router.post("/chat", status_code=201)
-def ask(body: NewChat, user_id: LoggedIn, conn: Conn) -> Sent:
+def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Sent:
     """대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절)."""
-    return Sent(id=chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question), status="pending")
+    rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question)
+    background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
+    return Sent(id=rid, status="pending")
 
 
 class Anon(BaseModel):
