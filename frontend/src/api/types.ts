@@ -125,6 +125,14 @@ export type CommunitySummary = {
   activities: number // 참여한 활동 수(졸업생 칸)
 }
 
+// community 6-19절 GET /api/rank?role=
+export type Rank = Omit<Schemas['Rank'], 'role' | 'podium' | 'list' | 'me'> & {
+  role: 'student' | 'alumni'
+  me: Omit<Schemas['MyRank'], 'role'> & { role: 'student' | 'alumni' }
+  podium: (Omit<Schemas['Podium'], 'person'> & { person: Person })[]
+  list: (Omit<Schemas['Listed'], 'person'> & { person: Person })[]
+}
+
 // community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다.
 export type RankHistoryList = {
   items: { season: string; role: 'student' | 'alumni'; rank: number; total: number; score: number }[]
@@ -145,6 +153,11 @@ export type PersonProfile = {
   recent_reviews: { id: number; program_title: string; score: number; body: string }[]
   connected: boolean
   button: { kind: 'chat'; request_id: number } | { kind: 'request' | 'request_locked' | 'pending' | 'declined' | 'blocked' | 'none' }
+}
+
+// community 6-12절 GET /api/people/{user_id}/topics. 대화 요청 창의 칩이고 program_id null이 기타 질문이다. status가 none인 것만 고를 수 있다.
+export type ChatTopics = {
+  items: { program_id: number | null; title: string; status: 'none' | 'pending' | 'declined' | 'connected' }[]
 }
 
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.

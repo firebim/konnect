@@ -11,7 +11,8 @@ from sqlalchemy import select
 from konnect.account.profile import Name
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
-from konnect.community import groups, rank, referral
+from konnect.api.routers.programs import ProgramId
+from konnect.community import groups, rank, referral, share
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.programs.query import visible_ids
@@ -161,3 +162,37 @@ def ranking(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -
     if mine is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
     return rank.ranking(conn, role, user_id, mine, clock.now())
+
+
+class Resp(BaseModel):
+    days: int | None
+    accept_rate: int | None
+
+
+class ReviewLink(BaseModel):
+    id: int
+    score: int
+
+
+class Senior(BaseModel):
+    person: Person
+    term: str | None
+    resp: Resp | None
+    helped: int
+    review: ReviewLink | None
+    status: Literal["none", "pending", "declined", "connected", "blocked"] | None
+    request_id: int | None
+
+
+class Seniors(BaseModel):
+    program: Program
+    items: list[Senior]
+
+
+@router.get("/programs/{program_id}/seniors")
+def seniors(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Seniors:
+    """선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 보면 `status`·`request_id`가 `null`이다."""
+    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    return share.seniors(conn, user_id, role, program_id)

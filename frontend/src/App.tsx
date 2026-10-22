@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans } from './api/types.ts'
+import type { Me, Plans, Rank } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -33,6 +33,7 @@ import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
+import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
@@ -299,6 +300,21 @@ function CalendarScreen() {
   )
 }
 
+// 랭킹의 처음 데이터(community 6-19절). 처음은 내 신분의 랭킹이라 신분을 알려고 GET /api/me를 한 번 더 받는다(myData와 같다).
+async function rankingData({ request }: LoaderFunctionArgs) {
+  const me = await fetchMe(request)
+  if (!me) throw replace('/login')
+  return loadRanking(me.role)
+}
+
+function RankingScreen() {
+  return (
+    <main>
+      <RankingBoard data={useLoaderData<Rank>()} me={useRouteLoaderData('root') as Me} />
+    </main>
+  )
+}
+
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
 // 좁게 열었다 넓혀도 다시 받지 않고 나란히 놓는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
 async function chatData({ params }: LoaderFunctionArgs) {
@@ -480,7 +496,7 @@ export const routes: RouteObject[] = [
         Component: ChatScreen,
         ErrorBoundary: ScreenError,
       },
-      { path: 'ranking', element: blank('랭킹') },
+      { path: 'ranking', loader: guard(rankingData), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },
       {
         path: 'alerts',
         handle: { title: '알림' },

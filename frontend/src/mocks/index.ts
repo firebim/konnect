@@ -224,6 +224,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return { done: body.done }
     case 'POST /alerts/read':
       return null
+    // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다.
+    case 'POST /chat':
+      return { id: 9010, status: 'pending' }
     // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
     case 'POST /chat/{id}/messages':
       return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
@@ -237,6 +240,11 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'POST /chat/{id}/thanks':
       thanked.add(id)
       return { thanked: true }
+    // 나가거나 차단한 방을 기억하지 않아 채팅 목록에 남는다.
+    case 'POST /chat/{id}/report':
+    case 'POST /chat/{id}/block':
+    case 'POST /chat/{id}/leave':
+      return null
     // 그림 주소(GET /api/users/{id}/photo)는 가짜 응답이 없어 화면에는 기본 사람 아이콘이 보인다.
     case 'PUT /me/photo':
       state.me.photo_url = '/api/users/1024/photo?v=1730851200'
