@@ -4,10 +4,11 @@
 import hashlib
 import logging
 import os
+import re
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 
 from konnect.core import clock
 from konnect.core.tables.account import alumni_files
@@ -15,6 +16,7 @@ from konnect.core.tables.account import alumni_files
 log = logging.getLogger(__name__)
 f = alumni_files.c
 KEEP = timedelta(days=7)  # 내려받지 않아도 만든 지 7일이 지나면 지운다(4-10절 DIFF-205)
+NAME = re.compile(r"[A-Za-z0-9_-]+\.7z")  # alumni-export가 만드는 이름 모양. 폴더 밖(../, 절대 경로, \\공유)을 가리키지 못한다
 
 
 def file_dir():
@@ -25,9 +27,27 @@ def file_dir():
     return folder
 
 
+def _file(name):
+    """줄의 path(폴더 안 파일 이름)를 폴더에 붙인다. 이름 모양이 아니면 읽지도 지우지도 않는다.
+    줄을 잘못 넣어도 로그인 없는 경로가 서비스 .env 같은 폴더 밖 파일을 내주지 않게 한다(S35 보안 리뷰)."""
+    if not NAME.fullmatch(name):
+        raise ValueError("alumni_files.path가 폴더 안 .7z 파일 이름이 아니다")
+    return file_dir() / name
+
+
 def token_hash(token):
     """링크 토큰은 해시만 둔다(7절). 무작위 토큰이라 세션(session.py)처럼 소금 없는 SHA-256이다."""
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _live(token):
+    return (f.token_hash == token_hash(token)) & (f.created_at > clock.now() - KEEP)
+
+
+def is_live(conn, token):
+    """링크를 아직 쓸 수 있는가. 내려받기 쪽을 보여 줄 때(GET) 쓰고 링크를 쓰지 않는다."""
+    drop_expired(conn)
+    return conn.scalar(select(exists().where(_live(token))))
 
 
 def take(conn, token):
@@ -35,12 +55,10 @@ def take(conn, token):
     파일은 확정 전에 지운다. 확정이 실패하면 줄만 남아 404이고 drop_expired가 거둔다. 줄 없는 파일은 아무도 찾지 못한다."""
     drop_expired(conn)
     # 지우지 못해 남은 7일 지난 줄은 내주지 않는다. 같은 링크를 함께 열면 뒤 요청은 줄 잠금을 기다린 뒤 None이다
-    name = conn.scalar(
-        alumni_files.delete().where(f.token_hash == token_hash(token), f.created_at > clock.now() - KEEP).returning(f.path)
-    )
+    name = conn.scalar(alumni_files.delete().where(_live(token)).returning(f.path))
     if name is None:
         return None
-    path = file_dir() / name
+    path = _file(name)
     try:
         data = path.read_bytes()  # 통째로 읽고 바로 닫는다(Windows는 열린 파일을 지우지 못한다)
     except FileNotFoundError:
@@ -51,12 +69,12 @@ def take(conn, token):
 
 def drop_expired(conn):
     """7일 지난 파일과 그 줄을 지운다. 내려받기 요청과 destruction-list(S34 ②)가 부른다(5-2절).
-    지우지 못한 파일은 줄을 남겨 다음에 다시 지운다. 다른 요청이 잠근 줄은 기다리지 않는다."""
+    지우지 못한 파일과 이름 모양이 아닌 줄은 줄을 남겨 기록한다. 다른 요청이 잠근 줄은 기다리지 않는다."""
     old = select(f.token_hash, f.path).where(f.created_at <= clock.now() - KEEP).with_for_update(skip_locked=True)
-    for token, name in conn.execute(old).all():
+    for h, name in conn.execute(old).all():
         try:
-            (file_dir() / name).unlink(missing_ok=True)
-        except OSError as e:
-            log.error("7일 지난 동문 정보 파일을 지우지 못했다: %s", type(e).__name__)
+            _file(name).unlink(missing_ok=True)
+        except (OSError, ValueError) as e:
+            log.error("7일 지난 동문 정보 파일 %r을 지우지 못했다: %s", name, type(e).__name__)
             continue
-        conn.execute(alumni_files.delete().where(f.token_hash == token))
+        conn.execute(alumni_files.delete().where(f.token_hash == h))

@@ -552,7 +552,7 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 | `PUT /api/me/photo`, `DELETE /api/me/photo` | 예 | 프로필 사진 올리기·지우기(2026-11-06부터) |
 | `GET /api/users/{id}/photo` | 예 | 프로필 사진 그림(community가 씀) |
 | `GET /api/departments` | 예 | 학과 목록 |
-| `GET /api/alumni-files/{token}` | 아니오 | 동문 정보 파일 내려받기(교수님 서버) |
+| `GET`·`POST /api/alumni-files/{token}` | 아니오 | 동문 정보 파일 내려받기(교수님 서버). `GET`은 버튼, `POST`가 파일 |
 
 ### 6-2. `POST /api/auth/code`
 
@@ -833,9 +833,9 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 
 - (제안) 목록은 `backend/konnect/core/departments.py` 한 곳에 두고 programs·collect도 같은 목록을 쓴다. 처음 값은 시안의 목록(시안 konnect_ui.html:1302-1319)이다. 시안 목록의 출처는 나무위키라 학교 누리집과 대조한다(11절).
 
-### 6-12. `GET /api/alumni-files/{token}`
+### 6-12. `GET`·`POST /api/alumni-files/{token}`
 
-- 교수님 서버에서만, 로그인 없이. 200이면 `.7z` 파일을 내려주고(`Content-Disposition: attachment`) 파일과 링크를 지운다. 이미 내려받았거나 7일이 지났으면 404와 글 "이미 내려받았거나 기한이 지난 링크예요"(DIFF-247).
+- 교수님 서버에서만, 로그인 없이. `GET`은 "버튼을 누르면 파일을 한 번 내려받아요. 받은 뒤에는 이 링크를 다시 쓸 수 없어요."와 '내려받기' 버튼 하나가 있는 HTML을 주고 링크를 쓰지 않는다. 버튼은 같은 주소로 `POST`를 보내고, `POST`가 200이면 `.7z` 파일을 내려주고(`Content-Disposition: attachment`) 파일과 링크를 지운다. 메일 보안 검사·메신저 미리보기는 링크를 `GET`으로만 먼저 열어 학과가 받기 전에 링크를 쓰지 않게 하려는 것이다(10/22 사용자 정함, S35 리뷰). 이미 내려받았거나 7일이 지났으면 둘 다 404와 글 "이미 내려받았거나 기한이 지난 링크예요"(DIFF-247).
 
 ## 7. 테이블
 

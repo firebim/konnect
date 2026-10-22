@@ -738,7 +738,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 
 - 완료 기준(시험, 가짜 7-Zip):
   - `alumni-export --department --to`: `--to`가 '@kookmin.ac.kr'로 끝나지 않으면 아무것도 하지 않고 거절한다. 한 DB 거래에서 그 학과로 `alumni_share`에 동의한 졸업생의 4-10절 항목을 읽어, CSV를 표준 입력으로 7-Zip에 넘겨 AES 256비트 `.7z`를 `ALUMNI_FILE_DIR`에 만든다. 암호 없는 파일은 디스크에 생기지 않는다. 사람별 제공 기록과 묶음 기록을 받는 주소와 함께 남기고, 한 번 쓰는 링크와 무작위 12자 암호를 화면에 한 번 보인다.
-  - `GET /api/alumni-files/{token}`: 로그인 없이. 200이면 `.7z`를 내려주고(`Content-Disposition: attachment`) 파일과 링크를 지운다. 이미 내려받았거나 7일이 지났으면 404와 "이미 내려받았거나 기한이 지난 링크예요".
+  - `GET`·`POST /api/alumni-files/{token}`: 로그인 없이. `GET`은 내려받기 버튼만 주고, `POST`가 200이면 `.7z`를 내려주고(`Content-Disposition: attachment`) 파일과 링크를 지운다(6-12절, 10/22 바뀜). 이미 내려받았거나 7일이 지났으면 404와 "이미 내려받았거나 기한이 지난 링크예요".
   - 7일 지난 파일은 내려받기 요청 때와 `destruction-list` 때 지운다.
   - 첫 `alumni-export` 전에 밀린 학과 고치기 요청(S32)을 모두 처리한다. 학과가 잘못 적힌 졸업생의 정보가 다른 학과로 나가지 않게 하려는 것이다(4-10절 '받는 곳은 그 졸업생의 학과 하나', DEC-173). 이 순서를 `README.md`의 운영 순서에 적는다.
   - `.env.example`에 `ALUMNI_FILE_DIR`, `SEVEN_ZIP`.
@@ -750,8 +750,10 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김(S33 보안 재리뷰): 온보딩을 마친(이름·입학년도가 있는) 졸업생만 내보낸다. 가입 때 `alumni_share`에 동의하고 온보딩 전인 사람은 이메일만 나가 파기를 요청할 길이 없다(제공 기록의 이름·학번은 NOT NULL). 그 사람·그 학과로 처리 전 `destruction_requests` 줄이 있으면 내보내지 않는다(10/21 사용자 정함, S33 DB 재리뷰. 내보내기 질의에 NOT EXISTS). `sent_to` CHECK는 학교 도메인만 막으므로, 학교 도메인의 개인 주소를 막으려면 학과마다 누리집 공식 주소와 견준다(5-2절은 끝부분만 적었다. 명세 질문).
 - S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 - 10/22 사용자 정함: ①(내려받기)과 ②(만들기, `alumni-export`)로 나눈다. ②는 `ops.py`의 `main()`에 `--email` 없는 명령 갈래가 필요해 같은 곳을 고치는 S34 ② 머지를 본 뒤 한다. 링크 앞부분은 운영 파일의 `APP_URL`이다(5-1절 표의 '필요한 값'에 더한다). `--to`는 '@kookmin.ac.kr' 끝만 보고, 학과 공식 주소인지는 운영자가 누리집에서 본다(README 운영 순서에 적는다).
-- ①에서 한 것: `konnect/account/alumni.py`의 `take`·`drop_expired`·`file_dir`·`token_hash`와 `api/routers/alumni_files.py`. 줄의 `path`는 `ALUMNI_FILE_DIR` 안의 파일 이름이다(서비스도 그 폴더를 본다, `.env.example`). 내려받으면 확정 전에 파일을 지운다. 7일은 `created_at`부터 7×24시간이다. 404는 JSON이 아니라 글이다(학과 직원이 브라우저로 연다). 지우지 못한 7일 지난 파일은 줄을 남겨 다음에 다시 지운다. `ALUMNI_FILE_DIR` 값이 틀리면 앱이 켜지지 않는다.
-- ②로 넘김: 파일 이름은 짐작할 수 없게 만들고 `alumni_files.path`에 이름만 넣는다. 토큰 해시는 `alumni.token_hash`, 폴더는 `alumni.file_dir()`이다. 운영 명령도 시작할 때 `file_dir()`로 폴더를 본다.
+- ①에서 한 것: `konnect/account/alumni.py`의 `is_live`·`take`·`drop_expired`·`file_dir`·`token_hash`와 `api/routers/alumni_files.py`. 줄의 `path`는 `ALUMNI_FILE_DIR` 안의 파일 이름이고 `[A-Za-z0-9_-]+\.7z` 모양이 아니면 읽지도 지우지도 않는다(서비스 `.env` 같은 폴더 밖 파일을 내주지 않게, S35 보안 리뷰). 서비스도 그 폴더를 본다(`.env.example`). 내려받으면 확정 전에 파일을 지우고, 읽은 뒤 지우지 못하면 500으로 되돌려 링크가 남는다. 7일은 `created_at`부터 7×24시간이다. 404는 JSON이 아니라 글이다(학과 직원이 브라우저로 연다). 지우지 못한 7일 지난 파일은 줄을 남겨 다음에 다시 지우고 그 줄은 내주지 않는다. `ALUMNI_FILE_DIR` 값이 틀리면 앱이 켜지지 않는다.
+- (10/22 사용자 정함, S35 리뷰) `GET`은 내려받기 버튼만 주고 `POST`가 파일을 준다(6-12절). 메일 보안 검사(Safe Links 등)·메신저 미리보기가 `GET`으로 먼저 열면 학과가 받기 전에 링크가 사라졌다. 7일 지우기는 명세대로 내려받기 요청과 `destruction-list`(책임자가 매일)에만 두고 반복 작업에 넣지 않는다.
+- 알려진 한계(S35 리뷰): 토큰이 주소에 있어 IIS·uvicorn 접속 기록에 남는다(파일에는 암호가 있다). 다운로드 관리자(IDM 등)가 브라우저 요청을 끊고 `POST`를 다시 보내면 두 번째는 404일 수 있다(확인하지 못함). 요청 횟수 제한이 없어 토큰의 무작위성만이 막는다.
+- ②로 넘김: 토큰은 `secrets.token_urlsafe(32)`(128비트 이상)로 만들고 해시는 `alumni.token_hash`, 폴더는 `alumni.file_dir()`이다. 파일 이름은 `alumni.NAME` 모양의 짐작할 수 없는 값(예: `secrets.token_hex(16) + ".7z"`)으로 만들고 `alumni_files.path`에 이름만 넣는다. 7z를 만든 뒤 DB 거래가 실패하면 그 파일을 지운다(줄 없는 파일은 `drop_expired`가 찾지 못해 7일 뒤에도 남는다). 운영 명령도 시작할 때 `file_dir()`로 폴더를 본다. README 운영 순서에 적을 것: `ALUMNI_FILE_DIR`에 서비스 계정(IIS·uvicorn)과 운영자 Windows 계정 모두 '수정' 권한을 주고 하위 파일이 물려받게 한다(아니면 내려받기가 늘 500). 교수님 서버 서비스 `.env`에도 같은 `ALUMNI_FILE_DIR`이 있는지 이사 때 본다(비면 앱은 켜지고 내려받기만 500이다). 링크 메일에 '링크를 다른 곳에 붙여 넣지 마세요'를 적는다.
 
 ### [x] S36. 프로필 사진 (6-10, 3-8)
 
