@@ -34,7 +34,7 @@ async function endpoint() {
 // 로그인돼 있으면 서비스 워커를 등록하고 공개 키를 받아 두며, 허락된 기기면 구독을 다시 저장한다. 같은 주소면 바뀌는 것이
 // 없고 다른 계정의 줄이면 지금 계정으로 옮겨져, 다시 로그인하면 허락 창 없이 다시 받는다. 로그인이 풀려 있으면 이 기기의
 // 구독 주소로 서버의 줄을 지운다(notify 3-9절). 실패해도 아무것도 띄우지 않고 다음 때 다시 한다.
-// shortcut: 3-4절의 '마지막으로 연 알림함' 값 지우기(clearAlertSeen)는 F63 ②가 그 값을 만들 때 false 쪽에 잇는다.
+// 3-4절의 '마지막으로 연 알림함' 값은 같은 때 맨 위 loader가 지운다(clearAlertSeen, App.tsx).
 export function syncPush(loggedIn: boolean) {
   syncing = (loggedIn ? resubscribe() : forget()).catch(() => {})
 }

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, type DataRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import alerts from '../../mocks/alerts.json'
 import chat from '../../mocks/chat.json'
 import gain from '../../mocks/gain.json'
 import notices from '../../mocks/notices.json'
@@ -11,6 +12,7 @@ import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import rankHistory from '../../mocks/rank-history.json'
 import summary from '../../mocks/summary.json'
+import { clearAlertSeen } from '../notify/alerts.ts'
 import { refreshDots } from './Frame.tsx'
 import { refreshWith } from './nav.ts'
 
@@ -277,4 +279,46 @@ test('내 리뷰는 제목이 있는 메뉴가 아닌 화면이고 뒤로면 마
   expect(within(screen.getByRole('banner')).getByRole('heading', { name: '내 리뷰' })).toBeTruthy()
   await userEvent.click(screen.getByRole('button', { name: '뒤로' }))
   expect(await myPage()).toBeTruthy()
+})
+
+// 종 점(front.md F63 ②, notify 3-4절). 가짜 alerts.json에는 안 읽은 줄이 있고, 시험마다 이 기기의 값을 지우고 시작한다.
+const bell = (name: string) => screen.findByRole('button', { name })
+const alertsAsked = (calls: string[]) => calls.filter((p) => p === '/alerts').length
+
+test('종 점은 community 값과 같은 때에 묻고, 새 알림이 있으면 점과 이름을 단다', async () => {
+  clearAlertSeen()
+  const calls = serve({ ...base(), '/alerts': { body: alerts } })
+  open('/ranking')
+  expect((await bell('알림 (새 알림 있음)')).querySelector('.bell-dot')).toBeTruthy()
+  await act(() => router!.navigate('/chat'))
+  await waitFor(() => expect(asked(calls)).toBe(2))
+  expect(alertsAsked(calls)).toBe(2)
+})
+
+test('알림함에 들어갔다 나오면 다시 묻기를 기다리지 않고 종 점이 꺼져 있다', async () => {
+  clearAlertSeen()
+  // 처음 종 점과 알림함 loader만 받고, 그 뒤 다시 묻기는 모두 실패한다.
+  let n = 0
+  serve({ ...base(), '/alerts': async () => Response.json(++n <= 2 ? alerts : {}, { status: n <= 2 ? 200 : 500 }) })
+  open('/ranking')
+  await userEvent.click(await bell('알림 (새 알림 있음)'))
+  // 라우터 상태가 아니라 알림함이 그려진 것을 기다린다(라우터는 화면을 transition으로 바꾼다).
+  await screen.findByRole('heading', { name: '알림' })
+  await act(() => router!.navigate(-1))
+  const off = await bell('알림')
+  expect(off.querySelector('.bell-dot')).toBeNull()
+})
+
+test('종 점을 묻다가 실패하면 토스트 없이 가진 값을 둔다', async () => {
+  clearAlertSeen()
+  const answers = { ...base(), '/alerts': { body: alerts } as Answer }
+  const calls = serve(answers)
+  open('/ranking')
+  await bell('알림 (새 알림 있음)')
+  answers['/alerts'] = { status: 500, body: {} }
+  act(() => refreshDots())
+  await waitFor(() => expect(alertsAsked(calls)).toBe(2))
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  expect(screen.getByRole('button', { name: '알림 (새 알림 있음)' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('')
 })

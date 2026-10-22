@@ -35,7 +35,7 @@ import { ExperienceSection, loadExperience, ReviewLine } from './features/commun
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
-import { loadAlerts } from './features/notify/alerts.ts'
+import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
@@ -66,6 +66,9 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   await Promise.allSettled([me, splashHeld])
   // 졸업생으로 앱을 열면 그 기기의 최근 검색어를 지운다(programs 3-2절, DIFF-268).
   if ((await me)?.role === 'alumni') clearRecentSearches()
+  // 로그인이 풀려 있으면 이 기기의 '마지막으로 연 알림함' 값을 지워 다음 사람이 종 점을 처음부터 센다(notify 3-4절).
+  // 로그아웃·탈퇴·401로 /login에 가면 이 loader가 다시 돌아(shouldReload 규칙 2) 모두 여기서 지운다(front.md F63 ②).
+  if (!(await me)) clearAlertSeen()
   const to = entryRedirect(await me, appPath(url))
   if (to) throw replace(to)
   return me
