@@ -1,0 +1,62 @@
+"""동문 정보 파일(account 명세 5-2·6-12절, server.md S35). 운영 명령 alumni-export(S35 ②)가 만들고, 학과가 한 번 쓰는 링크로 받는다.
+교수님 서버에서만 쓴다. Vercel에는 alumni_files 줄이 없어 내려받기가 늘 404다."""
+
+import hashlib
+import logging
+import os
+from datetime import timedelta
+from pathlib import Path
+
+from sqlalchemy import select
+
+from konnect.core import clock
+from konnect.core.tables.account import alumni_files
+
+log = logging.getLogger(__name__)
+f = alumni_files.c
+KEEP = timedelta(days=7)  # 내려받지 않아도 만든 지 7일이 지나면 지운다(4-10절 DIFF-205)
+
+
+def file_dir():
+    """파일 폴더. ALUMNI_FILE_DIR은 웹 폴더 밖이다(5-2절). photo_dir처럼 비었거나 상대 경로거나 없는 폴더면 멈춘다."""
+    folder = Path(os.environ.get("ALUMNI_FILE_DIR", ""))
+    if not folder.is_absolute() or not folder.is_dir():
+        raise RuntimeError("ALUMNI_FILE_DIR이 비었거나, 절대 경로가 아니거나, 없는 폴더다. .env.example의 ALUMNI_FILE_DIR 줄을 본다.")
+    return folder
+
+
+def token_hash(token):
+    """링크 토큰은 해시만 둔다(7절). 무작위 토큰이라 세션(session.py)처럼 소금 없는 SHA-256이다."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def take(conn, token):
+    """한 번 쓰는 링크의 파일 내용을 돌려주고 줄과 파일을 지운다. 없거나 7일이 지났으면 None(6-12절).
+    파일은 확정 전에 지운다. 확정이 실패하면 줄만 남아 404이고 drop_expired가 거둔다. 줄 없는 파일은 아무도 찾지 못한다."""
+    drop_expired(conn)
+    # 지우지 못해 남은 7일 지난 줄은 내주지 않는다. 같은 링크를 함께 열면 뒤 요청은 줄 잠금을 기다린 뒤 None이다
+    name = conn.scalar(
+        alumni_files.delete().where(f.token_hash == token_hash(token), f.created_at > clock.now() - KEEP).returning(f.path)
+    )
+    if name is None:
+        return None
+    path = file_dir() / name
+    try:
+        data = path.read_bytes()  # 통째로 읽고 바로 닫는다(Windows는 열린 파일을 지우지 못한다)
+    except FileNotFoundError:
+        return None
+    path.unlink()
+    return data
+
+
+def drop_expired(conn):
+    """7일 지난 파일과 그 줄을 지운다. 내려받기 요청과 destruction-list(S34 ②)가 부른다(5-2절).
+    지우지 못한 파일은 줄을 남겨 다음에 다시 지운다. 다른 요청이 잠근 줄은 기다리지 않는다."""
+    old = select(f.token_hash, f.path).where(f.created_at <= clock.now() - KEEP).with_for_update(skip_locked=True)
+    for token, name in conn.execute(old).all():
+        try:
+            (file_dir() / name).unlink(missing_ok=True)
+        except OSError as e:
+            log.error("7일 지난 동문 정보 파일을 지우지 못했다: %s", type(e).__name__)
+            continue
+        conn.execute(alumni_files.delete().where(f.token_hash == token))

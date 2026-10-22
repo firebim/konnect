@@ -730,6 +730,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - ① 남은 것(S34 재리뷰): 교수님 서버에 PowerShell Transcription·ScriptBlock 기록 정책이 켜져 있으면 `--email`이 그 기록에 남는다. 이사 때 서버에서 확인한다.
 - S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
+- S35에서 넘김: `destruction-list`는 `konnect.account.alumni.drop_expired(conn)`를 불러 7일 지난 동문 파일을 지운다(필요한 값 `ALUMNI_FILE_DIR`, 시작할 때 `alumni.file_dir()`로 본다).
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
@@ -748,6 +749,9 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김(S33 리뷰): 한 거래에서 대상 졸업생의 `users` 줄을 먼저 `FOR SHARE`로 잠근 뒤 `alumni_share` 동의를 다시 읽고 제공 기록을 넣는다. 잠그지 않으면 동의를 읽은 뒤 확정된 거두기가 제공 기록을 보지 못해, 거둔 사람의 정보가 파기 요청 없이 학과에 남는다(4-10절 DEC-224). `alumni_provisions.name`·`student_no`에 준 값(학번은 입학년도 끝 두 자리)을 넣고, `sent_to`는 소문자로 넣는다(CHECK).
 - S33에서 넘김(S33 보안 재리뷰): 온보딩을 마친(이름·입학년도가 있는) 졸업생만 내보낸다. 가입 때 `alumni_share`에 동의하고 온보딩 전인 사람은 이메일만 나가 파기를 요청할 길이 없다(제공 기록의 이름·학번은 NOT NULL). 그 사람·그 학과로 처리 전 `destruction_requests` 줄이 있으면 내보내지 않는다(10/21 사용자 정함, S33 DB 재리뷰. 내보내기 질의에 NOT EXISTS). `sent_to` CHECK는 학교 도메인만 막으므로, 학교 도메인의 개인 주소를 막으려면 학과마다 누리집 공식 주소와 견준다(5-2절은 끝부분만 적었다. 명세 질문).
 - S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
+- 10/22 사용자 정함: ①(내려받기)과 ②(만들기, `alumni-export`)로 나눈다. ②는 `ops.py`의 `main()`에 `--email` 없는 명령 갈래가 필요해 같은 곳을 고치는 S34 ② 머지를 본 뒤 한다. 링크 앞부분은 운영 파일의 `APP_URL`이다(5-1절 표의 '필요한 값'에 더한다). `--to`는 '@kookmin.ac.kr' 끝만 보고, 학과 공식 주소인지는 운영자가 누리집에서 본다(README 운영 순서에 적는다).
+- ①에서 한 것: `konnect/account/alumni.py`의 `take`·`drop_expired`·`file_dir`·`token_hash`와 `api/routers/alumni_files.py`. 줄의 `path`는 `ALUMNI_FILE_DIR` 안의 파일 이름이다(서비스도 그 폴더를 본다, `.env.example`). 내려받으면 확정 전에 파일을 지운다. 7일은 `created_at`부터 7×24시간이다. 404는 JSON이 아니라 글이다(학과 직원이 브라우저로 연다). 지우지 못한 7일 지난 파일은 줄을 남겨 다음에 다시 지운다. `ALUMNI_FILE_DIR` 값이 틀리면 앱이 켜지지 않는다.
+- ②로 넘김: 파일 이름은 짐작할 수 없게 만들고 `alumni_files.path`에 이름만 넣는다. 토큰 해시는 `alumni.token_hash`, 폴더는 `alumni.file_dir()`이다. 운영 명령도 시작할 때 `file_dir()`로 폴더를 본다.
 
 ### [x] S36. 프로필 사진 (6-10, 3-8)
 
