@@ -302,7 +302,8 @@ test('알림함에 들어갔다 나오면 다시 묻기를 기다리지 않고 �
   serve({ ...base(), '/alerts': async () => Response.json(++n <= 2 ? alerts : {}, { status: n <= 2 ? 200 : 500 }) })
   open('/ranking')
   await userEvent.click(await bell('알림 (새 알림 있음)'))
-  await waitFor(() => expect(where()).toBe('/alerts'))
+  // 라우터 상태가 아니라 알림함이 그려진 것을 기다린다(라우터는 화면을 transition으로 바꾼다).
+  await screen.findByRole('heading', { name: '알림' })
   await act(() => router!.navigate(-1))
   const off = await bell('알림')
   expect(off.querySelector('.bell-dot')).toBeNull()
