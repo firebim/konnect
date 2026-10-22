@@ -5,6 +5,7 @@ import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { Me, ProgramItem } from '../../api/types.ts'
 import { toast } from '../../components/Toast.tsx'
+import { askPush } from '../notify/push.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 
 type Saved = Pick<ProgramItem, 'saved' | 'notify' | 'saved_count'>
@@ -49,19 +50,22 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
     )
   }
 
-  // '켜기'(DIFF-114, DIFF-115): 마이페이지 마감 알림 스위치를 켠다. 휴대폰 알림 허락 묻기(notify의 askPush('deadline'))는
-  // notify 작업이 요청 앞에 넣는다. 켠 뒤 내 정보를 다시 받아 그다음부터는 '켜기'를 붙이지 않는다.
-  const turnOn = () =>
-    api('PATCH', '/me', { body: { notify_deadline: true } }).then(
+  // '켜기'(DIFF-114, DIFF-115): 마이페이지 마감 알림 스위치를 켠다. 휴대폰 알림 허락은 저장보다 먼저 묻고 기다리지 않는다
+  // (notify 3-7절). 켠 뒤 내 정보를 다시 받아 그다음부터는 '켜기'를 붙이지 않는다.
+  const turnOn = () => {
+    void askPush('deadline')
+    return api('PATCH', '/me', { body: { notify_deadline: true } }).then(
       () => {
         toast('마감 알림을 켰어요')
         void refresh()
       },
       (err) => toastApiError(err, SAVE_FAILED),
     )
+  }
 
   // 별(목록·맞춤 추천·대신 지원 카드). 별로 담으면 늘 알림 켜짐이다(DIFF-112).
   const star = (p: ProgramItem, el: HTMLElement) => {
+    if (!p.saved) void askPush('save')
     // 관심 탭에서 해제하거나 맞춤 추천에서 담으면 그 카드가 없어진다. 초점은 목록이면 그 자리에 오는 별(별이 없으면 빈 안내)로,
     // 맞춤 추천이면 첫 장부터 다시 보이므로(DIFF-279) 첫 장의 별로 옮긴다. 마지막 장을 담아 추천 칸이 통째로 없어지면
     // 고른 탭으로 옮긴다. 바로 아래 검색칸은 휴대폰에서 자판이 올라오므로 건너뛴다.
@@ -94,6 +98,7 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
       save(p, false)
       return toast('마감 알림을 껐어요')
     }
+    void askPush('deadline')
     save(p, true)
     const text = `마감 7일 전과 1일 전에 알려드려요${p.saved ? '' : ' · 관심 프로그램에도 담았어요'}`
     if (me?.notify_deadline === false) toast(`${text} · 마이페이지에서 마감 알림을 켜야 받아요`, { label: '켜기', onClick: turnOn })

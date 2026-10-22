@@ -26,6 +26,10 @@
    시안은 입력 칸의 초점 테두리를 지웠지만 키보드 초점이 보이게 칸 전체에 둔다 */
 .qa-room{display:flex;flex-direction:column;height:100dvh}
 .bar-top.sub.qa-bar h1{padding-left:4px;text-align:left}
+/* 내가 보낸 요청의 상대 이름(사람 프로필 창). 긴 이름도 제목처럼 말줄임한다(시안 .qa-head) */
+.qa-bar h1 button{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* 제목(h1)이 넘친 것을 잘라 바깥 초점 테두리가 가려지므로 안쪽에 그린다(.rc-hit와 같다) */
+.qa-bar h1 button:focus-visible{outline-offset:-2px}
 .qa-topic{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--fill);color:inherit;text-align:left;text-decoration:none}
 .qa-topic small{flex:none;font-size:12px;color:var(--muted)}
 .qa-topic b{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -54,3 +58,15 @@
 .qa-ask input:focus-visible{outline:none}
 .qa-send{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
 .qa-send svg{width:20px;height:20px}
+/* 아래 줄(community 3-11절 ①~⑥). 닫힌 입력 칸은 입력 칸 모양의 안내 글, 받은 요청은 흐린 거절과 수락이다 */
+.qa-closed{margin:0;min-height:48px;padding-inline:16px;color:var(--sub);font-size:15px}
+.qa-req{display:flex;gap:8px}
+.qa-req .cta{height:44px;font-size:15px;border-radius:12px}
+/* 수락은 시안처럼 초록이다. 시안의 #0B8A5E는 흰 글자와 4.37:1이라 login.css의 짙은 초록(4.9:1)을 쓴다.
+   거절은 명세대로 흐린 색이다(시안은 빨강) */
+.qa-req .cta:not(.weak),.qa-req .cta:not(.weak):hover{background:#08805C;color:#fff}
+.qa-wait{margin:0;padding:10px 0;text-align:center;font-size:14px;color:var(--muted)}
+/* 누르는 영역은 위아래 여백으로 24px을 넘기고, 줄 높이는 바깥 여백을 당겨 그대로 둔다 */
+.qa-wait .text-btn{margin-block:-8px;padding:8px 0 8px 6px;font-size:14px;color:var(--accent);font-weight:700}
+.qa-thanks{align-self:center;margin-top:16px;padding:9px 16px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:700;color:var(--accent)}
+.qa-thanks:hover{background:var(--fill)}

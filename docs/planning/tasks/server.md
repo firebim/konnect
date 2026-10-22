@@ -4,6 +4,7 @@
 - 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). S38~S58은 community 명세(`community.md`)와 notify 명세(`notify.md`)다. 제목 옆 괄호는 그 명세의 절 번호다(S38~S58은 그 줄의 명세). 규칙·문구·값·오류 코드는 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
 - 바닥(S1~S4): account·programs API에 꼭 필요한 base·collect 일만 최소로 넣었다. 근거는 base 명세 3-3절·5-2절·6절·9절, collect 명세 8절, `collect-process.md` P9, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`다. 다시 쓴 base·collect 명세(#94)와 그 뒤 고친 account·programs 명세에 S1~S4와 테이블 작업(S5, S22, S31, S33)을 맞췄다(10/19).
   - base 5-2절·8절의 백엔드 이름은 S1 코드(#115)와 다르다. 코드를 따른다(base 명세를 고치는 것은 명세 작업이다): 지금 시각은 `core/clock.py`(base는 `core/time.py`), `api_error`는 `api/deps.py`(base는 `api/errors.py`), 엔진은 불러올 때 만들지 않고 `make_engine(url)`·`open_session()`으로 연다(운영 명령은 `DATABASE_URL` 없이 돈다, S34). `get_conn`은 SQLAlchemy `Session`을 주고 4xx에서도 확정한다(base의 '오류 없이 끝나면 확정'이면 S7의 틀린 횟수가 4xx 응답과 함께 사라진다). 다른 모듈 함수가 받는 `conn`도 이 `Session`이다.
+  - notify 8-1절·4-3절과 S56 코드가 다르다. 코드를 따른다(10/22 사용자 정함, S56 리뷰): `request_received`·`request_accepted`·`message_sent`는 `None`이 아니라 보낼 알림을 돌려주고(`message_sent`는 보고 있으면 `None`), 부른 경로가 `background.add_task(push.deliver, …)`로 확정·응답 뒤에 보낸다. 돌려받은 값을 버리면 오류 없이 대화 휴대폰 알림이 하나도 나가지 않는다. 지난 보는 중 줄은 '같은 문장'이 아니라 덮어쓰기 뒤의 문장에서 지운다(S56 '정한 것').
 - 범위: `backend/`의 API·테이블·운영 명령과 Vercel 설정(`vercel.json`). 화면은 `front.md`, 가공·적재는 `collect-process.md`다. base의 교수님 서버 배포·백업·이사는 다음 PR에서 이 파일에 이어 붙인다('이 목록에 넣지 않은 것').
 - 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 학과 목록, 메일 문구 같은 데이터와 Alembic이 만든 마이그레이션 파일은 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
 - 테스트: `backend` 폴더에서 `uv run --env-file ../.env pytest tests/test_<이름>.py`(AGENTS.md '테스트 먼저'). 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다. DB를 쓰는 시험은 개발용 DB(`docker compose up -d`)에서 돌고 시험마다 거래를 되돌린다(S1이 시험 도구를 만든다). 메일 서버(SMTP·IMAP)와 7-Zip, 휴대폰 알림 보내기는 가짜로 바꿔 바깥에 요청하지 않는다(account 10절, notify 10절). 10분·30분·90일·1년 같은 시간은 가짜 시계로 넘긴다. 공지는 시험 안에서 만든 가짜 공지를 쓴다(programs 10절).
@@ -29,7 +30,7 @@
 | 10/23 | S5~S17(account API), S18~S20(판정 함수), S22(programs 테이블), S30·S31·S33(account 10절의 나머지 시험). S38 ①, S39·S40(community·notify 테이블, 개발 DB). Vercel에서 시험 발송(아래 '시험 발송'). 채점(P7)과 Supabase 적재(P9)도 이날까지 한다. front F42 ①이 기다린다. 개발 밖(개발 담당): VAPID 서버 키 한 쌍을 만들어 Vercel 환경변수와 개발 담당 `.env`에 넣는다(notify 11절) | account 2절, programs 2절, community 2절, notify 2절 10/23 |
 | 10/24 | S21, S23~S29(programs API). S37(QA 전, 늦어도 10/26 0시 가입을 열기 전). S38 ②, S41~S51(community API), S55~S57(notify API). QA(front.md 'QA'). front F42 ②·③이 기다린다 | programs 2절, account 2절, community 2절, notify 2절 |
 | 10/25 | 시험 계정 지우기(S30으로 개발 담당이 한다). S39·S40을 Supabase에 적용한다(개발 담당, '개발자 확인' 줄의 10/26 0시 전 방법) | account 2-2절, base 6-4절 |
-| 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다. 그 전에 S47·S48(나가기·차단과 대화 지우기), S52(추천인), S53(탈퇴 때 community 지우기), S55(로그아웃 때 구독 끊기)가 끝나 있다 | account 2-1절, programs 2절, community 2-1절, notify 2절 |
+| 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다. 그 전에 S47·S48(나가기·차단과 대화 지우기), S50 ②(열 수 있는 사람만 프로필·대화 요청), S52(추천인), S53(탈퇴 때 community 지우기), S55(로그아웃 때 구독 끊기)가 끝나 있다 | account 2-1절, programs 2절, community 2-1절, notify 2절 |
 | 이사를 마치기 전(늦어도 11/5) | S32, S34 ①. 이사 뒤에는 `ops_queue`가 아니라 운영 명령으로 하므로, 그 사이에 해지·이의 결과·학과 고치기를 할 길이 비지 않게 한다 | account 2절 이사 행, 5-1절 |
 | 11/5 | S34 ②, S35, S36, S54(참여 인증 사진), S58(마감 휴대폰 알림). S34·S35·S58은 10/28 이사 뒤 교수님 서버에서 돈다 | account 2절, 5절, community 2절, notify 2절 |
 
@@ -720,6 +721,15 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김: `destruction-done`이 지울 '그 요청에 해당하는 제공 기록'은 그 줄의 `added_at` 전에 준 그 학과 기록이다(DIFF-162). 처리 전 줄이 있는 사람·학과로는 내보내지 않으므로(S35, 10/21 사용자 정함) 그 줄을 올린 뒤에 준 기록은 없다.
 - S33에서 넘김(S33 리뷰): `destruction-done`은 줄의 `user_id`가 있으면 `users` 줄을 먼저 `FOR UPDATE`로 잠근 뒤 줄과 제공 기록을 지운다. `delete_user`는 `users` → 제공 기록 → 파기 요청 줄 순서라, 거꾸로 잠그면 같은 사람의 탈퇴와 교착한다. `terminate`·`objection-result --terminate`·`service-end`는 `delete_user`·`request_destruction`이 돌려준 줄을 거래를 확정한 뒤 `alert_destruction`으로 알린다(`delete_user`는 줄만 올린다). `service-end`도 `users` 줄을 잠근 뒤 `request_destruction`을 부른다.
 - S30에서 넘김: 이사 뒤에도 `GET /api/me`·`/api/auth/*`가 `ops_queue`를 서비스 권한으로 처리한다(끄는 설정이 없다). `ops_*` 계정에 `ops_queue` 쓰기 권한이 있으면 자기 운영 파일에 없는 값(`EMAIL_HASH_KEY`, SMTP)이 드는 일까지 서비스가 대신해 '명령마다 필요한 값만'(5-1절)을 비켜 간다. 이사 때 `ops_queue` 처리를 끌지, `ops_*` 계정에서 쓰기 권한을 뺄지 정한다. `error`가 남은 줄의 이메일도 pg_dump로 함께 옮겨지므로 옮기기 전에 지운다(S30 보안 리뷰).
+- ① 정한 것(10/22 사용자 정함):
+  - 이사 뒤 `ops_queue`: 처리를 끄는 설정은 만들지 않고, 이사 작업이 `ops_*` 계정에 `ops_queue` 권한을 주지 않는다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다. 이사 뒤에는 줄이 들어오지 않으므로 줄마다 따로 확정할지(S32 한계)도 다루지 않는다. '이 목록에 넣지 않은 것'의 base 행에 넘겼다.
+  - `objection-result --hold-id`는 만들지 않는다. `ambiguous`는 README '운영 일' 순서로 손으로 푼다.
+  - `objection-result --cancel`은 줄만 지워 필요한 값이 없다(5-1절 표의 '(`--terminate`일 때)'가 세 값 모두에 걸린다고 읽었다).
+  - `record-objection`은 이의 기간이 지난 이의를 `objection_period_over`로 거절한다. 적으면 그 뒤 탈퇴가 해지 판정에서 보관 줄로 남는다(4-9절은 해지로 보지 않아 모두 지운다). 받은 일시는 `--at`(시간대 필수, 없으면 지금)으로 받고 기간도 그 일시로 본다(S34 리뷰).
+- ① AI가 정함(S34 리뷰): `notify-termination`은 이미 알린 사람을 거절한다(덮어쓰면 이의 기간이 다시 시작된다). `OPS_DATABASE_URL`의 사용자가 `konnect_app`·`konnect_owner`·`postgres`(Supabase 연결 묶음은 `postgres.<번호>`)이거나, 비었거나, 주소에 쿼리가 붙으면 멈춘다(psycopg는 쿼리의 `user`로 덮어쓴다, S34 재리뷰). `ops_N`만 받지 않는 것은 개발 DB와 CI의 `konnect` 계정으로도 돌게 하려는 것이다. `--reason`은 빈 글을 받지 않는다. `--email`이 PowerShell 기록 파일에 남지 않게 README에 기록 끄기를 적었다(명세가 `--email`을 정했다). 운영 파일의 `EMAIL_HASH_KEY`가 서비스 값과 같은지는 README대로 사람이 맞춰 본다.
+- ① 남은 것(S34 재리뷰): 교수님 서버에 PowerShell Transcription·ScriptBlock 기록 정책이 켜져 있으면 `--email`이 그 기록에 남는다. 이사 때 서버에서 확인한다.
+- S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
+- ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
@@ -739,7 +749,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S33에서 넘김(S33 보안 재리뷰): 온보딩을 마친(이름·입학년도가 있는) 졸업생만 내보낸다. 가입 때 `alumni_share`에 동의하고 온보딩 전인 사람은 이메일만 나가 파기를 요청할 길이 없다(제공 기록의 이름·학번은 NOT NULL). 그 사람·그 학과로 처리 전 `destruction_requests` 줄이 있으면 내보내지 않는다(10/21 사용자 정함, S33 DB 재리뷰. 내보내기 질의에 NOT EXISTS). `sent_to` CHECK는 학교 도메인만 막으므로, 학교 도메인의 개인 주소를 막으려면 학과마다 누리집 공식 주소와 견준다(5-2절은 끝부분만 적었다. 명세 질문).
 - S13에서 넘김: 이름과 경력의 '기타' 칸은 `=`·`+`·`-`·`@`로 시작할 수 있다. CSV에 넣을 때 그런 값과 탭·CR로 시작하는 값 앞에 `'`를 붙여 학과 직원이 엑셀로 열 때 수식으로 실행되지 않게 한다.
 
-### [ ] S36. 프로필 사진 (6-10, 3-8)
+### [x] S36. 프로필 사진 (6-10, 3-8)
 
 2026-11-06 0시에 켜진다(account 2절 11/5).
 
@@ -751,9 +761,13 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `.env.example`에 `PHOTO_DIR`.
   - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
   - 사진 응답의 캐시를 정한다. S1은 `/api` 응답에 모두 `Cache-Control: no-store`를 붙이므로, `?v=`로 주소가 바뀌는 사진을 캐시하려면 이 응답만 따로 정한다(사진도 개인정보다). S1 미들웨어(`api/main.py`)는 경로가 붙인 `Cache-Control`도 덮어쓰므로 미들웨어부터 고친다(S1 리뷰).
-- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `tests/test_api_me.py`, `.env.example`
+- 파일: `konnect/api/routers/me.py`, `konnect/account/delete.py`, `konnect/account/profile.py`, `konnect/api/main.py`, `tests/test_api_me.py`, `tests/test_api_common.py`, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S17
+- 정한 것(10/21 사용자 정함): EXIF는 서버에서 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다. 사진 응답도 다른 `/api` 응답처럼 `no-store`다(미들웨어를 고치지 않는다). 화면이 1024px JPEG로 줄여 올리므로 200명 규모에서는 다시 받아도 된다고 봤다(결정 기록 `2026-10-22-profile-photo-handling.md`).
+- 리뷰에서 고친 것(10/22 사용자 확인): 본문을 읽기 전에 로그인 확인의 거래를 확정해 DB 연결을 돌려준다(느린 업로드로 연결 묶음이 바닥나지 않게). 파일 이름 가운데 값을 짐작할 수 없게 하고 GET은 `v`가 맞을 때만 준다(사람 번호를 차례로 넣어 모든 사진을 받지 못하게). GET은 파일을 통째로 읽고 바로 닫는다(Windows는 열린 파일을 지우지 못한다). `delete_user`는 `PHOTO_DIR`의 `{사람 번호}.*`를 모두 지운다(지우지 못하고 남은 옛 사진). `PHOTO_DIR`이 없는 폴더면 멈춘다. 11/6 전 `photo_url`은 날짜로도 가린다. `Cross-Origin-Resource-Policy: same-origin`을 붙인다. 재리뷰: `PHOTO_DIR` 값이 있으면 앱을 켤 때 폴더를 본다(틀리면 사진이 없는 사람의 탈퇴·해지까지 모두 500이다). 본문 전에 확정하는 줄을 시험으로 지킨다.
+- 알려진 한계(S36 보안 리뷰): 앞 바이트만 보므로 API를 바로 부르는 회원은 너비·높이를 아주 크게 적은 그림(압축 폭탄)이나 그림이 아닌 5MB를 올릴 수 있다. 그런 사진을 보는 사람의 브라우저가 느려지거나 멈출 수 있지만, 올리려면 회원이 API를 바로 불러야 하고 그 계정은 해지할 수 있어 막지 않았다. 막으려면 PNG IHDR·JPEG SOF의 크기를 읽어 400으로 거른다. 본문 읽기에는 시간 상한이 없다. 느린 업로드는 DB 연결을 쥐지 않고 소켓 하나와 메모리 5MB까지만 쥔다(막으려면 오류 코드를 새로 정한다). 사진 GET은 파일을 통째로 메모리에 올린다(화면이 올리는 사진은 100~300KB, 200명 규모).
+- 넘김: S54는 본문 받기·검사에 `routers/me.py`의 `image_body`를 쓰고, `PUT /api/reviews/{id}/proof`도 `api/main.py` `BodyLimit`(S37, 64KB)에서 뺀다. 지금은 `PUT /api/me/photo`만 뺀다. `image_body`는 본문을 받기 전에 그때까지의 거래를 확정하므로, S54는 리뷰 줄 잠금과 `not_mine`·`already_verified` 검사를 본문을 받은 뒤 경로 안에서 한다. 운영 명령 설정 파일(S34)에도 `PHOTO_DIR`이 있어야 해지가 사진을 지운다(5-1절 표). 운영 명령도 시작할 때 `PHOTO_DIR` 값이 있으면 `profile.photo_dir()`로 폴더를 본다(틀리면 해지가 모두 멈춘다). 교수님 서버에는 `PHOTO_DIR` 폴더를 웹 폴더 밖에 미리 만든다(서버가 만들지 않는다).
 
 ## community·notify 바닥
 
@@ -855,7 +869,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/21 개발자 정함(리뷰): 같은 사람이 24시간에 5건을 넘게 신고하면 줄만 넣고 메일은 보내지 않는다(팀 Gmail 하루 한도). 내 리뷰 신고는 줄·메일 없이 204. 연달아 누름은 `users` 줄 잠금으로 막는다(마이그레이션 없음). AI가 정함: 보이지 않는 프로그램의 리뷰는 404 `program_not_found`.
 - S39에서 넘김: `reports`에 (신고한 사람, 대상) 처리 전 유일 제약이 없다. 연달아 두 번 눌러도 줄·메일이 하나이게 하려면 확인과 넣기 사이를 잠그거나 부분 유일 색인(`WHERE done_at IS NULL`)을 더한다(마이그레이션이면 '개발자 확인'). `reports.review_id`·`request_id`·`activity_picks.program_id` 색인은 10/24 QA에서 잰다(S39 리뷰 낮음).
 
-### [ ] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
+### [x] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
 
 - 완료 기준(시험):
   - `chat.py`의 건 상태 함수 하나(보내는 사람, 받는 사람, 묶음 또는 기타 질문 → `none`·`pending`·`declined`·`connected`·`blocked`)를 선배 목록·사람 프로필·대화 요청 창의 칩·채팅이 같이 쓴다(4-4절).
@@ -866,6 +880,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, `konnect/api/main.py`, `tests/test_community_chat.py`, `tests/test_api_chat.py`
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S41, S56
+- S56에서 넘김: notify의 대화 함수는 보내지 않고 보낼 알림(dict)을 돌려준다(10/22 사용자 정함, 8-1절의 `-> None`과 다르다). 경로는 `background.add_task(push.deliver, alerts.request_received(...))`로 확정·응답 뒤에 보낸다(리뷰 신고 메일과 같다). 거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 요청의 알림이 나간다(S56 리뷰).
+  - → S45가 먼저 머지돼 S56 PR에서 이었다: `chat.ask`가 (번호, 알림)을 주고 `POST /api/chat`이 `background.add_task(push.deliver, …)`로 보낸다. S45의 자리 함수(`request_received`가 아무것도 하지 않음)는 지웠다.
 
 ### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
 
@@ -878,6 +894,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, 시험
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S45
+- S56에서 넘김: `message_sent`도 보낼 알림을 돌려주고, 받는 사람이 그 대화방을 보고 있으면 `None`이다. 경로가 `background.add_task(push.deliver, …)`로 보낸다(`deliver`는 `None`이면 아무것도 하지 않는다). `GET /api/chat/{id}`는 `chat_viewing`을 다른 쓰기(읽은 위치 옮기기)보다 먼저 부른다. 덮어쓰기가 다른 요청이 지우려고 잡은 자기 지난 줄을 기다릴 수 있어, 그 전에 방 줄을 잡고 있으면 순서가 엇갈려 교착이 날 수 있다. 탈퇴한 사람의 이름은 `alerts.WITHDRAWN`을 쓴다(notify가 이 이름에는 ' 선배'를 붙이지 않는다).
 
 ### [ ] S47. 수락·거절·도움이 됐어요·나가기와 대화 지우기 (6-17, 4-4)
 
@@ -889,6 +906,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S46 ①, S44
 - 10/26 0시 전에 끝나야 한다(2-1절).
 - S44에서 넘김: `…/report`는 방을 확인한 뒤 `reports.add(conn, user_id, "chat", 대화 번호)`를 부르고, 새 번호가 오면 `background.add_task(reports.alert, "chat", 대화 번호, 신고 번호)`로 확정한 뒤 메일을 보낸다(리뷰 신고 `routers/reviews.py`와 같다). 같은 사람의 처리 전 신고와 하루 5건을 넘은 신고는 `add`가 `None`을 준다. `add`가 `users` 줄 → 방 줄(FOR KEY SHARE) 순서로 잠그므로, 방 확인은 잠그지 않고 읽는다(방을 먼저 잠그면 `users` 줄과 순서가 엇갈려 교착이 난다). 나가기·차단은 방 줄을 `FOR UPDATE`로 잠근 뒤 처리 전 신고를 보고, `users` 줄도 잠근다면 그것을 먼저 잠근다(S44 리뷰).
+- S56에서 넘김: `request_accepted`도 보낼 알림을 돌려주므로 `background.add_task(push.deliver, …)`로 보낸다(S45 'S56에서 넘김'). 방과 글을 지우면 `alerts.msg_id`의 연쇄 삭제가 `alerts`를 훑는다(그 칸에 색인이 없다). `alerts`는 30일치라 작아 두었다. 느려지면 색인을 더한다(마이그레이션이라 개발자 확인, S56 DB 리뷰).
 
 ### [ ] S48. 차단 (4-4 '차단', 12절 질문 3·4)
 
@@ -901,6 +919,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보(익명으로 보낸 사람이 드러나지 않게)
 - 먼저 끝나야 할 것: S47
 - 10/26 0시 전에 끝나야 한다(2-1절).
+- S45 리뷰에서 넘김: `chat.ask`는 두 사람의 `users` 줄을 번호 순으로 잠근 뒤 `chat_blocks`를 잠그지 않고 읽어 `silent`를 정한다. 차단도 두 사람 줄을 같은 순서로 잠근 뒤 `chat_blocks`에 넣는다. 그러지 않으면 차단과 동시에 온 요청이 `silent` 없이 들어가 알림까지 간다(4-4절).
 
 ### [x] S49. 점수와 랭킹 (4-7, 6-19)
 
@@ -922,6 +941,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/share.py`, `konnect/api/routers/community.py`, 시험
 - 보안: 개인정보(번호를 바꿔 가며 다른 이용자 정보를 모으지 못하게, 익명)
 - 먼저 끝나야 할 것: S45, S49 ①
+- S45에서 넘김(10/21 사용자 정함): `POST /api/chat`의 기타 질문(익명 포함)은 지금 아무 이용자 번호에나 보낼 수 있다. ②의 '열 수 있는 사람' 함수를 만들면 `chat.ask`에도 같은 제한을 걸고, 그 밖은 404 `person_not_found`로 답한다. 수락률은 `silent` 요청을 빼고 센다(DB에는 `status='declined'`로 들어 있다, 4-5절).
+- S45 리뷰에서 넘김(10/22 사용자 정함): 위 제한이 없으면 번호를 바꿔 가며 201·404로 가입자를 알아내고, S46 `GET /api/chat`의 `sent`로 받는 사람의 이름·학과·학번을 모을 수 있다(6-12절). 그래서 ②는 10/26 0시 전에 끝나야 한다(위 날짜 표).
 
 ### [ ] S51. 경험 나누기, summary, 지난 학기 기록 (4-6, 4-7 '지난 학기 기록', 6-18, 6-20, 6-21)
 
@@ -969,6 +990,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 - S41에서 넘김(리뷰): S41의 `PUT /api/me/activities`가 `activity_picks`를 쓰기 시작해, 고른 사람의 탈퇴가 FK 오류로 막히지 않게 `forget.py`의 `forget_user`를 먼저 만들고 `FORGET`에 이었다. 지금은 고른 활동만 지운다. 이 작업은 나머지를 그 함수에 더한다(시험은 `test_community_forget.py`).
 - S42에서 넘김(리뷰): S42부터 리뷰가 생겨, 이 작업 전에는 리뷰를 쓴 사람의 탈퇴와 처음부터(`POST /api/me/restart`)가 FK 오류로 500이다. 10/25 시험 계정 지우기(`purge-test-accounts`)는 `ops_queue` 줄 하나로 모두 되돌려, 리뷰를 쓴 시험 계정이 하나만 있어도 한 계정도 지우지 못하고 `error`를 적는다. 10/25 시험 계정 지우기 전에 머지한다.
+- S45에서 넘김(리뷰): S45부터 대화 요청이 생겨, 이 작업 전에는 요청을 보냈거나 받은 사람의 탈퇴·처음부터·10/25 시험 계정 지우기가 `chat_requests.from_user`·`to_user` 외래 키 오류로 500이다(S42의 리뷰와 같다). 처음부터(온보딩 전)는 남이 기타 질문을 보낸 것만으로도 막힌다.
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
@@ -1005,7 +1027,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기, notify 2절, DEC-203).
 - 남은 것(S55 리뷰): ① `timeout=5`가 전체 상한이 아니고 `send`가 부른 쪽 거래 안에서 돈다 → S56에 넘김. ② `push.py`가 `requests`를 직접 불러오지만 `pyproject.toml`에는 없다. pywebpush가 꼭 깔고 `requests_session`이 그 형을 받아서 더하지 않았다(라이브러리는 pywebpush만 더한다, 머리말). ③ 같은 주소의 저장과 로그아웃이 겹칠 때 구독이 지워지는지는 줄을 그 자리에서 고치는 것으로 막았고, 연결 둘로 겹쳐 보는 시험은 없다.
 
-### [ ] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
+### [x] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
 
 - 완료 기준(시험):
   - `alerts.py`의 `request_received`, `request_accepted`, `message_sent`, `chat_viewing`(8-1절 모양). community(S45~S47)가 부른다.
@@ -1014,11 +1036,17 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
   - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). 응답 뒤(`BackgroundTasks`)로 뺄지 정한다.
+    - → 응답 뒤로 뺀다(10/22 사용자 정함, S56 리뷰). 네 함수 가운데 셋은 보낼 알림을 돌려주고(`message_sent`는 보고 있으면 `None`), 부른 경로가 `background.add_task(push.deliver, …)`로 확정 뒤에 보낸다. `push.deliver`는 따로 연 거래로 구독을 읽고 404·410 구독을 지운다. 구독 하나에 5초를 넘을 수 있는 것은 그대로지만 응답과 잡은 줄을 붙잡지 않는다.
+    - → 한 번 부를 때 전체 시간에도 상한(5초)을 두고, 넘으면 남은 구독은 건너뛰고 기록만 남긴다(10/22 사용자 정함, PR #243). #243은 '응답 뒤로 빼지 않고 요청 안에서, 함수 모양과 S45는 그대로'라고 적었지만 위 결정을 모르고 쓴 것이라, 10/22 사용자가 응답 뒤 보내기는 두고 상한만 더하기로 다시 정했다. 구독을 보내기 전마다 지난 시간을 보고, 보내는 중인 구독은 끊지 않는다(구독 하나의 `timeout=5`는 그대로, AI가 정함). 그래서 마지막 구독 하나만큼 상한을 넘을 수 있다.
+  - 정한 것(S56 리뷰, AI가 정함): 지난 보는 중 줄 지우기는 '같은 문장'이 아니라 덮어쓰기 뒤의 문장이고, 다른 요청이 잡은 줄은 `FOR UPDATE SKIP LOCKED`로 건너뛴다(S7 `_free`와 같다). 한 문장(CTE)이면 PostgreSQL이 순서를 정하지 않아 두 사람이 서로의 지난 줄을 잡고 기다려 교착이 났다(실험 스키마에서 30번 중 6번, 고친 뒤 0번).
   - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S55
 - S55가 `pywebpush` 설치 때문에 막히면, 이 작업을 보내기 없이(알림 줄과 보는 중만) 먼저 하고 보내기는 S55가 붙인다. community S45가 이 함수를 기다리기 때문이다.
+- S45에서 넘김(10/21 사용자 정함): S45는 `alerts.py`에 빈 `request_received(conn, to_user, request_id, name, anon, topic, text)`(`shortcut:` 주석)를 두고 부른다. 이 작업은 본문을 채우고 주석을 지운다. `name`은 익명이면 '익명 후배'이고 `topic`은 묶음 이름 또는 '기타 질문'이다. 온보딩 전 사람이 API로 직접 보내면 `name`이 `None`일 수 있다(API가 온보딩을 마쳤는지 보지 않는다, S45 리뷰).
+  - → 온보딩 전(이름 없음)에는 `POST /api/chat`을 403 `onboarding_required`로 받지 않는다(10/22 사용자 정함, S56 리뷰). 익명도 같다. 화면은 온보딩을 마쳐야 쓰므로 보통 쓰는 사람에게는 달라지는 것이 없다. community 6-13절의 오류 목록에 없는 코드라 명세에 넘긴다. 이름이 온보딩 때 채워지므로 `onboarded_at`이 아니라 `name`으로 본다(시험 도구의 사람은 `onboarded_at`이 비어 있다).
+- 남은 것(S56 재리뷰): ① 전체 5초 상한은 구독을 보내기 전에만 재서, 보내는 중인 구독 하나만큼 넘을 수 있다(requests의 `timeout=5`는 연결·읽기에 따로 걸려 최악 15초 넘게). 그동안 `deliver`의 거래가 DB 연결과 404·410으로 지운 줄을 잡는다. 줄이려면 `timeout=min(TIMEOUT, 남은 시간)`을 주고 `timeout == 5`를 보는 기존 시험 둘(`test_send`, `test_send_with_real_pywebpush`)을 고쳐야 해서 두었다. ② `send`가 구독을 순서 없이 읽어, 상한에 걸리면 어느 기기가 빠질지 정해져 있지 않다. 한 사람에 5개까지라 걸리는 일이 드물고 `id` 순서도 최근에 쓴 순이 아니라 두었다.
 
 ### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
 
@@ -1033,7 +1061,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 10/21 사용자 정함: ②를 ①보다 먼저 하므로 ②는 `alerts.py`의 함수만 만든다. `program_alerts(conn, user_id)`는 6-2절 줄에서 `read`만 뺀 목록이고(졸업생과 없는 사람은 빈 목록, 순서는 정하지 않음), 마감 표시는 `until_text(day, today)`다. S55도 `notify/` 새 파일들을 만들고 있어 겹치는 파일을 줄이려는 것이다.
 - 남은 것(①): `GET /api/alerts`는 `program_alerts`와 대화 셋을 합친 뒤 `alerts` 줄로 `read`를 달고, 30일·정렬을 한다. `routers/notify.py`·`main.py`·`test_api_notify.py`도 ①이다.
 
-### [ ] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
+### [x] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
 마감 휴대폰 알림은 2026-11-06부터 보낸다(2절 11/5). 반복 작업은 교수님 서버(10/28 이사 뒤)에서만 돈다.
 
@@ -1044,7 +1072,9 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 시험(10절 '반복 작업', '마감 반복 작업', '지우기'의 뒤 문장).
 - 파일: `konnect/notify/push.py`, `konnect/api/main.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S57 ②
+- S56에서 넘김(S56 재리뷰): `push.deliver`는 거래 하나를 연 채 구독마다 보내, 그동안 연결이 'idle in transaction'으로 잡히고 404·410으로 지운 구독 줄도 잠긴 채다. 대화 알림은 한 사람의 구독(5개까지)이라 두었다. 마감 휴대폰 알림은 여러 사람에게 보내므로 구독을 읽는 거래를 닫은 뒤 보내고, 404·410 지우기만 짧은 거래로 따로 한다(`deliver`도 같이 고친다).
 - 교수님 서버 `.env`의 `NOTIFY_JOBS=true`·같은 VAPID 키와 이사 때 `push_subs` 비우기는 base 이사 작업이다(notify 5-4절, '이 목록에 넣지 않은 것').
+- 남은 것(S58): ① 마감 휴대폰 알림은 9시 뒤 프로세스마다 하루 한 번 훑는다(AI가 정함, 1분마다 재학생 모두의 `program_alerts`를 만들면 무겁다). 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없고, 서버를 다시 켜면 그때 받는다. ② S56에 넘김: S56이 `alerts.py`에 `BODY_MAX`(100자)를 둔다. 둘 중 나중에 머지하는 쪽이 `push.BODY_MAX` 하나로 합친다. S56의 `alerts.py`가 `push`를 불러오고 `push.py`도 `alerts`를 불러오므로 둘 다 `from konnect.notify import <모듈>` 모양을 지킨다(함수를 바로 불러오면 순환 import 오류). ③ base 이사 작업에 넘김: 교수님 서버의 FastAPI를 프로세스 여럿으로 띄우면 `NOTIFY_JOBS=true`는 하나에만 둔다. 둘 이상이어도 `pushed`로 한 번만 가지만 훑기·지우기가 프로세스 수만큼 돈다(S58 FastAPI 리뷰). ④ 사람별로 실패하면 1분 뒤 다시 훑되 하루 5번까지다(S58 재리뷰, 계속 실패하는 사람 때문에 매분 모두를 훑지 않게). 그래서 사람별 실패가 5분 넘게 이어지면 그 사람은 그날 휴대폰 알림이 없다. DB에 아예 못 붙으면 횟수에 세지 않아 DB가 돌아온 뒤 그날 안에 보낸다. ⑤ FastAPI를 끌 때 훑는 중이면 스레드가 끝날 때까지 기다리고, 그사이 강제로 끄면 보냄 표시만 하고 못 보낸 알림은 다시 가지 않는다(11절, 리뷰에서 `threading.Event`로 멈추는 안이 나왔으나 훑기는 하루 한 번 9시 몇 초라 넣지 않음).
 
 ## 이 목록에 넣지 않은 것
 
@@ -1052,7 +1082,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
+| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절). `ops_*`에는 `ops_queue` 권한을 주지 않고, 운영 명령이 쓰는 표의 권한(`delete_user`가 지우는 표 모두, `users`를 `FOR UPDATE`로 잠그는 UPDATE)을 준다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다(S34, 10/22 사용자 정함) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
 | 졸업생 경력 확인(`career_checks`, `POST /api/me/career-check`) | 11/6 뒤 만들 때 정한다(community 3-17절) |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳). 같은 거래에서 역할을 바꾸는 UPDATE를 `forget_student_plans`보다 먼저 한다(S26의 `FOR SHARE`와 짝, S22 리뷰). community 몫(보낸 대기 중 요청과 후배로 있는 대화방, 그 시즌의 점수, 추천인, 지난 학기 기록 표시)도 그때 정한다 | 2027년 2월 졸업 전(account 3-16절, community 2절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |

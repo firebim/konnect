@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/mypage.css'
-import { pushEndpoint } from '../notify/push.ts'
+import { askPush, pushEndpoint } from '../notify/push.ts'
 import { clearRecentSearches } from '../programs/recent.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { working } from './fields/Alumni.tsx'
@@ -309,8 +309,8 @@ export function AlumniCareerGroup({ me }: { me: Me }) {
 
 // 마감 알림 스위치(3-8절). 전체를 한꺼번에 막는 값이다. 화면을 먼저 바꾸고 저장하며, 저장하지 못하면 되돌린다.
 // 저장하고 다시 받는 동안은 바꾼 값을 보이고, 그 밖에는 내 정보의 값을 따른다. 저장하는 동안 다시 누른 것은 무시한다
-// (보낸 순서와 도착 순서가 달라 화면과 서버가 어긋나지 않게). 켤 때 휴대폰 알림 허락 묻기(notify askPush)는 notify
-// 화면을 만들 때 잇는다.
+// (보낸 순서와 도착 순서가 달라 화면과 서버가 어긋나지 않게). 켤 때는 휴대폰 알림 허락을 저장보다 먼저 묻고 기다리지 않는다
+// (notify 3-7절).
 export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => unknown }) {
   const [saving, setSaving] = useState<boolean>()
   const on = saving ?? me.notify_deadline === true
@@ -318,6 +318,7 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
   async function flip() {
     if (saving !== undefined) return
     const next = !on
+    if (next) void askPush('deadline')
     setSaving(next)
     try {
       await api('PATCH', '/me', { body: { notify_deadline: next } })
