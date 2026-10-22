@@ -1,4 +1,4 @@
-"""휴대폰 알림 API(server.md S55, notify 명세 6-4·6-5절)와 로그아웃 때 구독 지우기(account 6-9절, notify 8-2절).
+"""알림함 API(server.md S57 ①, notify 명세 6-2·6-3절)와 휴대폰 알림 API(server.md S55, notify 명세 6-4·6-5절)와 로그아웃 때 구독 지우기(account 6-9절, notify 8-2절).
 개발 DB에 `alembic upgrade head`를 한 뒤 돈다. 로그인은 의존성을 바꿔 끼우고(test_api_me.py), 로그아웃은 진짜 세션 쿠키로 한다.
 """
 
@@ -8,7 +8,7 @@ import pytest
 from test_account_delete import session_of
 from test_api_me import login  # noqa: F401  시험 도구
 from test_api_signup import fake_keys  # noqa: F401  세션 쿠키 서명 키
-from test_notify import APPLE, BAD, FCM, KEYS, endpoints, two  # noqa: F401  two는 시험 도구다
+from test_notify import APPLE, BAD, FCM, KEYS, ask, box, endpoints, fake, msg_rows, two  # noqa: F401  box·fake·two는 시험 도구다
 
 from konnect.account.session import SESSION
 from konnect.core.clock import KST
@@ -93,3 +93,42 @@ def test_logout_with_nul_endpoint(conn, client, two):
 def test_logout_with_long_endpoint(conn, client, two):
     # 422면 세션이 남으므로 지우기만 건너뛴다(S17 리뷰, 10/21 사용자 정함)
     assert logout(client, conn, two[0], "https://fcm.googleapis.com/".ljust(5000, "a")).status_code == 204
+
+
+def test_get_alerts_and_read(client, login, two, box):
+    box.asks = [ask(12, at=datetime(2026, 10, 27, 8, 47, tzinfo=KST))]
+    login(two[0])
+    item = {
+        "key": "req:12", "kind": "req", "label": "새 질문", "title": "익명 후배 · 기타 질문", "sub": "기부처별 제출 서류는 어디서 확인하나요?",
+        "category": None, "at": "2026-10-27T08:47:00+09:00", "read": False, "link": "/chat/12",
+    }
+    assert client.get("/api/alerts").json() == {"items": [item]}
+    r = client.post("/api/alerts/read", json={"key": "req:12"})
+    assert (r.status_code, r.content) == (204, b"")
+    assert client.get("/api/alerts").json() == {"items": [item | {"read": True}]}
+
+
+def test_read_msg_without_row(conn, client, login, two):
+    login(two[0])
+    assert client.post("/api/alerts/read", json={"key": "msg:301"}).status_code == 204
+    assert msg_rows(conn, two[0]) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"key": "x:1"},
+        {"key": "msg:abc"},
+        {"key": "msg:1:2"},
+        {"key": "due:41230"},
+        {"key": "task:41230:"},
+        {"key": "msg:" + "9" * 19},  # 아주 긴 값은 500이 아니라 422(S40 DB 리뷰)
+        {"key": "msg:٣"},  # 아라비아 숫자가 아닌 숫자 글자
+        {"key": 301},
+        {},
+        {"key": "req:12", "at": "2026-10-27"},
+    ],
+)
+def test_read_bad_key(client, login, two, body):
+    login(two[0])
+    assert client.post("/api/alerts/read", json=body).status_code == 422

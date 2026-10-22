@@ -221,6 +221,9 @@ export type Reviews = {
   items: ReviewItem[]
 }
 
+// community 6-8절 GET /api/me/reviews. 숨긴 리뷰도 hidden: true로 온다.
+export type MyReviews = Schemas['MyReviews']
+
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'
 export type AlertItem = {

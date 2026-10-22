@@ -34,7 +34,7 @@ import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
-import { ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
+import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
@@ -477,8 +477,14 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ProgramsError,
       },
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
-      // 마이페이지의 내 리뷰 칸이 가는 곳. 화면을 만드는 작업이 바꾼다.
-      { path: 'me/reviews', handle: { title: '내 리뷰', back: '/me' }, element: blank('내 리뷰') },
+      {
+        path: 'me/reviews',
+        handle: { title: '내 리뷰', back: '/me' },
+        loader: guard(myReviewsLoader),
+        shouldRevalidate: shouldReload,
+        Component: MyReviewsScreen,
+        ErrorBoundary: ScreenError,
+      },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
       {
