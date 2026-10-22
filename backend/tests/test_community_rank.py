@@ -1,17 +1,21 @@
 """랭킹의 시즌과 점수(server.md S49 ①, community 명세 4-7·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, text, update
 from test_community_groups import REVIEW, review
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
-from konnect.community.rank import _me, ranking, score, season, stats, title
+from konnect.community.rank import _me, close_last, ranking, score, season, stats, title
 from konnect.core.clock import KST
-from konnect.core.tables.community import chat_messages, chat_requests, referrals, review_helpful, reviews
+from konnect.core.tables.community import (
+    chat_messages, chat_requests, rank_history, rank_seasons, referrals, review_helpful, reviews,
+)
 
 NOW = datetime(2026, 10, 27, 12, 0, tzinfo=KST)
 IN = datetime(2026, 10, 1, 12, 0, tzinfo=KST)  # 이번 시즌(2026-2학기)
@@ -248,3 +252,63 @@ def test_move(conn, make):
 )
 def test_title(counts, place, want):
     assert title(counts, place) == want
+
+
+
+# 지난 학기 기록(S51 ②, 4-7절 '지난 학기 기록', 10절 '기록')
+NEXT = datetime(2027, 3, 1, tzinfo=KST)  # 다음 시즌(2027-1학기) 첫날 0시
+
+
+def history(conn, season="2026-2학기"):
+    c = rank_history.c
+    rows = conn.execute(select(c.user_id, c.role, c.rank, c.total, c.score).where(c.season == season)).all()
+    return {uid: rest for uid, *rest in rows}
+
+
+def test_close_last(conn, make):
+    a, b, c = (person(conn, n) for n in (1, 2, 3))
+    s1, s2 = person(conn, 4, "student"), person(conn, 5, "student")
+    points(conn, make, a, 2)
+    points(conn, make, b, 2)
+    points(conn, make, c, 1)
+    points(conn, make, c, 1, at=LAST)  # 그 앞 시즌의 일은 세지 않는다
+    points(conn, make, s1, 1, at=datetime(2026, 9, 1, tzinfo=KST))  # 시즌 첫날 0시는 그 시즌이다
+    points(conn, make, s2, 3, at=NEXT)  # 새 시즌 첫날 0시의 일은 새 시즌이다. 지난 시즌 0점이라 기록이 없다
+    at = NEXT + timedelta(hours=9)
+    close_last(conn, at)
+    # 신분마다 1점 이상인 사람만, 인원도 그 사람 수다(DIFF-321). 같은 점수는 같은 등수다
+    assert history(conn) == {a: ["alumni", 1, 3, 20], b: ["alumni", 1, 3, 20], c: ["alumni", 3, 3, 10], s1: ["student", 1, 1, 10]}
+    assert conn.scalar(select(rank_seasons.c.closed_at).where(rank_seasons.c.season == "2026-2학기")) == at
+
+
+def test_close_last_once(conn, make):
+    me = person(conn, 1)
+    points(conn, make, me, 1)
+    close_last(conn, NEXT)
+    points(conn, make, me, 1)  # 닫은 뒤 바뀐 점수는 다시 세지 않는다
+    close_last(conn, NEXT + timedelta(days=1))
+    assert history(conn) == {me: ["alumni", 1, 1, 10]}
+
+
+def test_close_last_overlap(engine, conn, make):
+    # 두 요청이 겹치면 뒤 요청은 앞 요청이 확정할 때까지 기다렸다가 아무것도 넣지 않는다.
+    # 다른 연결이 보려면 확정해야 해서 개발 DB에 없을 먼 시즌(2030-2학기)을 쓰고 끝나면 지운다
+    far, season_name = datetime(2031, 3, 2, tzinfo=KST), "2030-2학기"
+    me = person(conn, 1)
+    points(conn, make, me, 1, at=datetime(2030, 10, 1, tzinfo=KST))
+    conn.execute(text("SET lock_timeout = '5s'"))  # 잘못 기다리면 멈추지 않고 오류로 드러나게 한다
+    with engine.connect() as other, ThreadPoolExecutor(1) as pool:
+        try:
+            close_last(other, far)  # 앞 요청이 시즌을 차지하고 아직 확정하지 않았다
+            later = pool.submit(close_last, conn, far)
+            time.sleep(0.5)
+            waited = not later.done()
+            other.commit()
+            later.result(timeout=10)
+            assert waited
+            assert history(conn, season_name) == {}  # 앞 요청은 me를 보지 못했고, 뒤 요청은 넣지 않았다
+        finally:
+            other.rollback()
+            other.execute(rank_history.delete().where(rank_history.c.season == season_name))
+            other.execute(rank_seasons.delete().where(rank_seasons.c.season == season_name))
+            other.commit()
