@@ -9,7 +9,7 @@ from sqlalchemy import select
 from test_api_programs import error, login  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask, block, person
 from test_community_groups import pick
-from test_notify import FCM, KEYS, pushed, sent  # noqa: F401  sent는 시험 도구다
+from test_notify import FCM, KEYS, sent, sent_to  # noqa: F401  sent는 시험 도구다
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
@@ -178,7 +178,7 @@ def test_send_pushes_to_senior(conn, client, junior, senior, sent):
     push.save(conn, senior, FCM, **KEYS)
     rid = send(client, senior, None).json()["id"]
     note = {"title": "김후배 님이 질문을 보냈어요", "body": f"기타 질문 · {QUESTION}", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
-    assert pushed(sent) == [(FCM, note)]
+    assert sent_to(sent) == [(FCM, note)]
 
 
 def test_needs_onboarding(conn, client, login, senior, calls):
