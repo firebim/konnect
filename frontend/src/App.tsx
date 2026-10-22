@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { ChatData, Me, Plans } from './api/types.ts'
+import type { ChatData, Me, Plans, Rank } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -33,9 +33,10 @@ import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
+import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
-import { loadAlerts } from './features/notify/alerts.ts'
+import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
 import { CalendarCard, loadPlans } from './features/programs/Calendar.tsx'
@@ -66,6 +67,9 @@ async function rootLoader({ request, url }: LoaderFunctionArgs) {
   await Promise.allSettled([me, splashHeld])
   // 졸업생으로 앱을 열면 그 기기의 최근 검색어를 지운다(programs 3-2절, DIFF-268).
   if ((await me)?.role === 'alumni') clearRecentSearches()
+  // 로그인이 풀려 있으면 이 기기의 '마지막으로 연 알림함' 값을 지워 다음 사람이 종 점을 처음부터 센다(notify 3-4절).
+  // 로그아웃·탈퇴·401로 /login에 가면 이 loader가 다시 돌아(shouldReload 규칙 2) 모두 여기서 지운다(front.md F63 ②).
+  if (!(await me)) clearAlertSeen()
   const to = entryRedirect(await me, appPath(url))
   if (to) throw replace(to)
   return me
@@ -307,6 +311,21 @@ function ChatScreen() {
   )
 }
 
+// 랭킹의 처음 데이터(community 6-19절). 처음은 내 신분의 랭킹이라 신분을 알려고 GET /api/me를 한 번 더 받는다(myData와 같다).
+async function rankingData({ request }: LoaderFunctionArgs) {
+  const me = await fetchMe(request)
+  if (!me) throw replace('/login')
+  return loadRanking(me.role)
+}
+
+function RankingScreen() {
+  return (
+    <main>
+      <RankingBoard data={useLoaderData<Rank>()} me={useRouteLoaderData('root') as Me} />
+    </main>
+  )
+}
+
 // 대화방의 처음 데이터(shell 3-6절·4-1절). 폭과 관계없이 채팅 목록도 함께 받고(나란히 놓는 것은 F61), 하나라도
 // 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
 async function chatRoomData({ params }: LoaderFunctionArgs) {
@@ -452,7 +471,7 @@ export const routes: RouteObject[] = [
         Component: ChatRoomScreen,
         ErrorBoundary: ScreenError,
       },
-      { path: 'ranking', element: blank('랭킹') },
+      { path: 'ranking', loader: guard(rankingData), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },
       {
         path: 'alerts',
         handle: { title: '알림' },

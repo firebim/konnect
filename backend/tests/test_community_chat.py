@@ -138,3 +138,9 @@ def test_chat_alert_items(conn, make, fake_clock):
         {"msg_id": last, "request_id": withdrawn, "name": "탈퇴한 사용자", "from_senior": False, "text": "탈퇴한 사람의 글", "at": now, "read": False},
     ]
     assert chat_alert_items(conn, senior, [answer])["messages"] == []  # 내가 쓴 글은 없다
+
+
+def test_chat_alert_items_without_first_question(conn):
+    me, junior = person(conn, 1), person(conn, 3)
+    ask(conn, junior, me, None)  # 운영팀이 첫 질문을 지웠다(5절 3번)
+    assert [a["text"] for a in chat_alert_items(conn, me, [])["asks"]] == [""]

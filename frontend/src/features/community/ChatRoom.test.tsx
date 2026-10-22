@@ -1,11 +1,11 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
-import { Toaster } from '../../components/Toast.tsx'
+import { toast, Toaster } from '../../components/Toast.tsx'
 import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
@@ -37,6 +37,7 @@ function open(data: ChatRoomData = ROOM) {
       { path: '/chat/:id', element: <ChatRoom data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
       { path: '/programs/:id', element: <p>상세</p> },
       { path: '/programs/:id/seniors', element: <p>선배에게 질문하기</p> },
+      { path: '/chat', element: <p>채팅 목록</p> },
     ],
     { initialEntries: [`/chat/${data.id}`] },
   )
@@ -586,4 +587,162 @@ test('사람 프로필 창이 열린 채 묻기가 404면, 창이 닫힌 뒤 한
   expect(onBack).not.toHaveBeenCalled()
   await userEvent.keyboard('{Escape}')
   await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+})
+
+// 대화방 메뉴 창과 확인 창(F56, community 3-12절, 6-17절).
+const more = () => screen.getByRole('button', { name: '더 보기' })
+const menuItems = () => within(screen.getByRole('dialog', { name: '대화방 메뉴' })).getAllByRole('button').map((b) => b.textContent)
+const noContent = () => new Response(null, { status: 204 })
+
+test("대화 중이면 '더 보기' → 대화방 메뉴 창('신고하기', '차단하기', 빨간 '대화방 나가기', '닫기')이다", async () => {
+  open()
+  await userEvent.click(more())
+  expect(menuItems()).toEqual(['신고하기', '차단하기', '대화방 나가기', '닫기'])
+  expect(screen.getByRole('button', { name: '대화방 나가기' }).className).toContain('danger')
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test.each([
+  ['상대가 나감·나를 차단', ANON],
+  ['상대가 탈퇴', WITHDRAWN],
+])("끝난 대화(%s)의 메뉴는 '신고하기'와 '대화방 나가기'만이다", async (_, data) => {
+  open(data)
+  await userEvent.click(more())
+  expect(menuItems()).toEqual(['신고하기', '대화방 나가기', '닫기'])
+})
+
+test.each([
+  ['보낸 대기 중', SENT],
+  ['보낸 미수락', { ...SENT, status: 'declined' } as ChatRoomData],
+  ['받은 대기 중', RECEIVED],
+])("%s 요청에는 '더 보기'가 없다", (_, data) => {
+  open(data)
+  expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
+})
+
+test("'신고하기' → POST …/report, 창을 닫고 토스트 '신고를 접수했어요'다. 대화는 그대로다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(await screen.findByText('신고를 접수했어요')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(input()).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9001/report'])
+})
+
+test("'차단하기' → 차단 확인 창(실명 방) → POST …/block, 채팅 목록으로 가고 토스트 '차단했어요'다", async () => {
+  const calls = serve(noContent)
+  const { router, onBack, onCountsChanged } = open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '차단하기' }))
+  // 메뉴 창은 확인 창으로 바뀐다.
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.getAttribute('aria-label')).toBe('이 사람을 차단할까요?')
+  expect(dialog.textContent).toContain(
+    '차단하면 이 사람과의 대화방이 모두 지워지고 어느 활동으로도 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요',
+  )
+  await userEvent.click(within(dialog).getByRole('button', { name: '차단하기' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('차단했어요')
+  expect(paths(calls)).toEqual(['POST /chat/9001/block'])
+  expect(onCountsChanged).toHaveBeenCalledTimes(2)
+  expect(onBack).not.toHaveBeenCalled()
+})
+
+test("익명으로 온 질문의 방은 '이 대화방을 차단할까요?'와 그 방만 지워진다는 안내다", async () => {
+  open({ ...ANON, ended: null })
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '차단하기' }))
+  expect(screen.getByRole('dialog', { name: '이 대화방을 차단할까요?' }).textContent).toContain(
+    '차단하면 이 대화방만 지워지고, 이 질문을 보낸 사람은 익명으로 다시 요청할 수 없어요. 되돌릴 수 없어요',
+  )
+})
+
+test('내가 익명으로 보낸 방의 차단 확인 창은 실명 방과 같다', async () => {
+  open({ ...ROOM, anon: true })
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '차단하기' }))
+  expect(screen.getByRole('dialog', { name: '이 사람을 차단할까요?' })).toBeTruthy()
+})
+
+test("'대화방 나가기' → 나가기 확인 창 → POST …/leave, 채팅 목록으로 가고 토스트 '대화방에서 나갔어요'다", async () => {
+  const calls = serve(noContent)
+  const { router } = open(ANON)
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
+  const dialog = screen.getByRole('dialog', { name: '대화방에서 나갈까요?' })
+  expect(dialog.textContent).toContain('나가면 내 화면에서 대화가 지워져요. 상대의 대화방에는 남아요. 되돌릴 수 없어요')
+  expect(within(dialog).getByRole('button', { name: '나가기' }).className).toContain('danger')
+  await userEvent.click(within(dialog).getByRole('button', { name: '나가기' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+  expect(screen.getByRole('status').textContent).toBe('대화방에서 나갔어요')
+  expect(paths(calls)).toEqual(['POST /chat/9005/leave'])
+})
+
+test('신고·나가기가 실패하면(503) 공통 저장 실패 토스트이고 나가기 확인 창은 그대로다', async () => {
+  serve(() => json({}, 503))
+  const { router } = open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
+  await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: '나가기' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: '대화방에서 나갈까요?' })).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/chat/9001')
+})
+
+test('차단이 404면(지워진 방) 창을 닫은 뒤 돌아가고 차단 토스트는 없다', async () => {
+  serve(() => json({ detail: { code: 'room_not_found' } }, 404))
+  const { onBack } = open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '차단하기' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '차단하기' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByText('차단했어요')).toBeNull()
+})
+
+test('신고가 404면(지워진 방) 저장 실패 토스트 없이 돌아간다', async () => {
+  serve(() => json({ detail: { code: 'room_not_found' } }, 404))
+  const { onBack } = open()
+  // 앞 시험의 토스트가 남아 있을 수 있어 새 토스트가 뜨는지를 이 토스트로 본다.
+  act(() => toast('앞 토스트'))
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+})
+
+test('차단·나가기 뒤 채팅 목록으로 가면 지나온 기록을 비운다(shell 4-3절, DIFF-351)', async () => {
+  serve(noContent)
+  window.history.replaceState(null, '', '/a')
+  const router = createBrowserRouter([
+    { path: '/a', element: <p>앞 화면</p> },
+    { path: '/chat/:id', element: <ChatRoom data={ROOM} onBack={vi.fn()} onCountsChanged={vi.fn()} /> },
+    { path: '/chat', element: <p>채팅 목록</p> },
+  ])
+  render(<RouterProvider router={router} />)
+  await act(() => router.navigate('/chat/9001'))
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
+  await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+  await screen.findByText('채팅 목록')
+  expect((window.history.state as { idx: number }).idx).toBe(0)
+  router.dispose()
+})
+
+test('메뉴 창과 확인 창이 열린 동안은 묻지 않는다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ ...ROOM, messages: [] }))
+  open()
+  await userEvent.click(more())
+  await tick(9_000)
+  await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
+  await tick(9_000)
+  expect(calls).toEqual([])
 })
