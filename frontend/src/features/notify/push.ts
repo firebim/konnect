@@ -39,17 +39,77 @@ export function syncPush(loggedIn: boolean) {
   syncing = (loggedIn ? resubscribe() : forget()).catch(() => {})
 }
 
+const register = () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' })
+
 async function resubscribe() {
   if (!canPush()) return
-  await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' })
+  await register()
   pushKey = await api<PushKey>('GET', '/push/key')
-  if (Notification.permission !== 'granted') return
-  // 구독은 동작 중인 서비스 워커가 있어야 만들 수 있다.
+  if (Notification.permission === 'granted') await subscribe()
+}
+
+// 이 기기의 구독(없으면 새로 만듦)을 서버에 저장한다. 구독은 동작 중인 서비스 워커가 있어야 만들 수 있다.
+async function subscribe() {
+  pushKey ??= await api<PushKey>('GET', '/push/key')
   const { pushManager } = await navigator.serviceWorker.ready
   const sub =
     (await pushManager.getSubscription()) ??
     (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey.public_key) }))
   await api<null>('PUT', '/push/subs', { body: sub.toJSON() })
+}
+
+// 휴대폰 알림 상자의 몇 번인지(notify 3-5절 1~6번): 홈 화면에 추가하지 않은 아이폰, 16.4 전 iOS, 받을 수 없는 브라우저,
+// 그 밖에는 허락 상태다. 가짜 응답 모드에서는 주소 뒤 ?push=로 고른다.
+export type PushState = 'ios' | 'old_ios' | 'unsupported' | NotificationPermission
+
+export function pushState(): PushState {
+  const picked = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true' && new URLSearchParams(location.search).get('push')
+  if (picked) return picked as PushState
+  // 아이패드 Safari는 Mac처럼 보여 터치가 되는지로 가른다.
+  const ua = navigator.userAgent
+  const apple = /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+  const home = !!window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+  if (apple && !home) return 'ios'
+  if (apple && !('PushManager' in window && 'Notification' in window)) return 'old_ios'
+  if (!canPush()) return 'unsupported'
+  return Notification.permission
+}
+
+const ASKED = 'konnect:push-asked:'
+// 저장소를 쓸 수 없을 때 앱을 연 동안 기억하는 까닭
+const asked = new Set<string>()
+
+// 이 기기에서 그 까닭으로 처음 묻는지. 처음이면 물었다고 적는다.
+function firstAsk(reason: string) {
+  try {
+    if (localStorage.getItem(ASKED + reason)) return false
+    localStorage.setItem(ASKED + reason, '1')
+    return true
+  } catch {
+    if (asked.has(reason)) return false
+    asked.add(reason)
+    return true
+  }
+}
+
+// 휴대폰 알림 허락 묻기(notify 3-7절). 브라우저는 사용자가 누른 그때에만 허락 창을 띄우므로 부르는 쪽은 누름 처리의 첫
+// await보다 먼저 부르고 기다리지 않는다. 창은 상자의 '켜기'('box')에서는 늘, 그 밖에는 까닭마다 이 기기에서 처음 한 번
+// 띄우고, 'save'는 deadline_push가 참일 때(2026-11-06부터)만 한다. 허락되면 구독해 저장한다.
+// 상자만 결과를 기다려 토스트를 고른다: 저장했으면 true, 허락됐는데 공개 키 받기·구독·저장이 실패했으면 false, 그 밖에는 undefined다.
+export async function askPush(reason: 'box' | 'deadline' | 'chat' | 'save'): Promise<boolean | undefined> {
+  const state = pushState()
+  if (state !== 'default' && state !== 'granted') return
+  if (reason === 'save' && !pushKey?.deadline_push) return
+  if (state === 'default' && reason !== 'box' && !firstAsk(reason)) return
+  try {
+    if (state === 'default' && (await Notification.requestPermission()) !== 'granted') return
+    // 앱을 열 때의 등록이 실패했어도 여기서 다시 한다.
+    await register()
+    await subscribe()
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function forget() {

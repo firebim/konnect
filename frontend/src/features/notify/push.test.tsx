@@ -1,12 +1,18 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi, type Mock } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import type { Me } from '../../api/types.ts'
+import alertsEmpty from '../../mocks/alerts-empty.json'
+import experienceEmpty from '../../mocks/experience-empty.json'
 import notices from '../../mocks/notices.json'
 import student from '../../mocks/profile.json'
+import program from '../../mocks/program.json'
+import { DeadlineAlertGroup } from '../account/MyPage.tsx'
 import { resetHomeView } from '../programs/Home.tsx'
 import { refreshWith } from '../shell/nav.ts'
-import { pushEndpoint, syncPush } from './push.ts'
+import { askPush, pushEndpoint, pushState, syncPush } from './push.ts'
 
 // 휴대폰 알림 다시 구독과 구독 끊기(front.md F64 ①, notify 3-9절, shell 4-2절). 앱의 주소 표로 연다.
 // jsdom에는 서비스 워커·PushManager·Notification이 없어 가짜로 둔다.
@@ -42,17 +48,32 @@ const fakeSub = (endpoint: string) => ({
 })
 const SUB = fakeSub('https://fcm.googleapis.com/fcm/send/fake-endpoint-0001')
 
+type Device = {
+  permission?: NotificationPermission
+  answer?: NotificationPermission
+  sub?: typeof SUB | null
+  push?: boolean
+  ua?: string
+  touch?: number
+  home?: boolean
+}
+
 // 이 기기. sub는 이미 있는 구독(없으면 null)이다. push가 거짓이면 PushManager·Notification이 없다(홈 화면에 추가하지 않은 아이폰).
-function device({ permission = 'granted', sub = SUB, push = true }: { permission?: NotificationPermission; sub?: typeof SUB | null; push?: boolean } = {}) {
+// answer는 허락 창에서 고르는 답이다. ua·touch·home은 기기 이름, 터치 점 수, 홈 화면 앱(navigator.standalone)이다.
+function device({ permission = 'granted', answer = 'granted', sub = SUB, push = true, ua, touch, home }: Device = {}) {
   const made = fakeSub('https://fcm.googleapis.com/fcm/send/fake-endpoint-0002')
   const reg = { pushManager: { getSubscription: vi.fn(async () => sub), subscribe: vi.fn(async () => made) } }
   const sw = { register: vi.fn(async () => reg), ready: Promise.resolve(reg), getRegistration: vi.fn(async () => reg) }
+  const note = { permission, requestPermission: vi.fn(async () => (note.permission = answer)) }
   Object.defineProperty(navigator, 'serviceWorker', { value: sw, configurable: true })
   if (push) {
     vi.stubGlobal('PushManager', class {})
-    vi.stubGlobal('Notification', { permission })
+    vi.stubGlobal('Notification', note)
   }
-  return { sw, reg, made }
+  if (ua) Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true })
+  if (touch) Object.defineProperty(navigator, 'maxTouchPoints', { value: touch, configurable: true })
+  if (home) Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+  return { sw, reg, made, note }
 }
 
 function open(path = '/') {
@@ -67,8 +88,15 @@ const sent = (calls: { key: string; body: unknown }[], key: string) => calls.fil
 // 기다리지 않고 보낸 요청이 다 끝나도록 미뤄 둔 일을 돌린다.
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-afterEach(() => {
-  delete (navigator as { serviceWorker?: unknown }).serviceWorker
+const toastText = () => document.querySelector('.toast')?.textContent
+
+afterEach(async () => {
+  // 토스트는 모듈 전역이라 남으면 다음 시험의 화면에 다시 보인다. 시험이 띄운 토스트가 닫히기를 기다린다.
+  // waitFor는 진짜 시계로 기다리므로 가짜 시계를 쓴 시험 뒤에는 먼저 되돌린다.
+  vi.useRealTimers()
+  await waitFor(() => expect(toastText()).toBeUndefined(), { timeout: 5000 })
+  for (const key of ['serviceWorker', 'userAgent', 'maxTouchPoints', 'standalone']) delete (navigator as unknown as Record<string, unknown>)[key]
+  localStorage.clear()
   vi.unstubAllGlobals()
   resetHomeView()
 })
@@ -190,6 +218,202 @@ test('앱을 연 채 로그인하면 다시 저장하고, 다시 받기에는 �
   await act(() => refreshWith(() => router.revalidate()))
   await settle()
   expect(sent(calls, 'PUT /push/subs')).toHaveLength(1)
+})
+
+// 휴대폰 알림 상자와 허락 묻기(front.md F64 ②, notify 3-5·3-7절).
+const ALERTS = { ...STUDENT, 'GET /alerts': { body: alertsEmpty } }
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+// 아이패드 Safari는 Mac처럼 보인다.
+const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
+const NOTE = {
+  ios: "아이폰은 Safari에서 공유 → '홈 화면에 추가'로 Konnect를 설치하면 휴대폰 알림을 받을 수 있어요",
+  oldIos: 'iOS 16.4 이상에서 휴대폰 알림을 받을 수 있어요. 휴대폰을 업데이트해 주세요',
+  browser: '이 브라우저에서는 휴대폰 알림을 받을 수 없어요. Chrome이나 Safari로 열어 주세요',
+  denied: '휴대폰 알림이 차단돼 있어요. 휴대폰 설정에서 Konnect 알림을 허용해 주세요',
+  off: '휴대폰 알림을 켜면 새 소식을 바로 알려드려요',
+}
+const pushOn = () => screen.findByRole('button', { name: '켜기', description: NOTE.off })
+
+// 허락 창은 사용자가 누른 그때에만 뜨므로 누름 처리의 첫 await보다, 곧 그 저장 요청보다 먼저 묻는다(3-7절).
+// n은 몇 번째로 띄운 허락 창인지다.
+function askedFirst(ask: Mock, calls: { key: string }[], key: string, n = 0) {
+  const i = calls.findIndex((c) => c.key === key)
+  expect(i).toBeGreaterThanOrEqual(0)
+  expect(ask.mock.invocationCallOrder[n]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder[i])
+}
+
+test.each<[string, Device, string]>([
+  ['홈 화면에 추가하지 않은 아이폰', { ua: IPHONE, push: false }, NOTE.ios],
+  ['Mac처럼 보이는 아이패드', { ua: IPAD, touch: 5, push: false }, NOTE.ios],
+  ['홈 화면에 추가했지만 iOS 16.4 전인 아이폰', { ua: IPHONE, home: true, push: false }, NOTE.oldIos],
+  ['알림을 받을 수 없는 브라우저', { push: false }, NOTE.browser],
+  ['알림을 차단한 기기', { permission: 'denied' }, NOTE.denied],
+])('%s는 휴대폰 알림 상자에 안내만 있다', async (_, d, note) => {
+  device(d)
+  serve(ALERTS)
+  open('/alerts')
+  expect((await screen.findByText(note)).parentElement!.querySelector('button')).toBeNull()
+})
+
+test('이미 켠 기기에는 휴대폰 알림 상자가 없다', async () => {
+  device()
+  serve(ALERTS)
+  open('/alerts')
+  await screen.findByText('새 알림이 없어요')
+  expect(screen.queryByText(/휴대폰 알림/)).toBeNull()
+})
+
+test("상자의 '켜기'는 허락 창을 띄우고, 구독해 저장하면 \"휴대폰 알림을 켰어요\"와 함께 상자가 사라진다", async () => {
+  const { note, made } = device({ permission: 'default', sub: null })
+  const calls = serve(ALERTS)
+  open('/alerts')
+  await userEvent.click(await pushOn())
+  await waitFor(() => expect(toastText()).toBe('휴대폰 알림을 켰어요'))
+  expect(note.requestPermission).toHaveBeenCalledTimes(1)
+  expect(sent(calls, 'PUT /push/subs')).toEqual([made.toJSON()])
+  expect(screen.queryByText(NOTE.off)).toBeNull()
+})
+
+test('허락했는데 저장하지 못하면 "휴대폰 알림을 켜지 못했어요. 다시 시도해 주세요"이고 상자는 사라진다', async () => {
+  device({ permission: 'default' })
+  serve({ ...ALERTS, 'PUT /push/subs': { status: 500 } })
+  open('/alerts')
+  await userEvent.click(await pushOn())
+  await waitFor(() => expect(toastText()).toBe('휴대폰 알림을 켜지 못했어요. 다시 시도해 주세요'))
+  expect(screen.queryByText(NOTE.off)).toBeNull()
+})
+
+test('허락 창에서 막으면 토스트 없이 차단 안내로 바뀐다', async () => {
+  device({ permission: 'default', answer: 'denied' })
+  const calls = serve(ALERTS)
+  open('/alerts')
+  await userEvent.click(await pushOn())
+  await screen.findByText(NOTE.denied)
+  expect(toastText()).toBeUndefined()
+  expect(sent(calls, 'PUT /push/subs')).toEqual([])
+})
+
+test("허락 창을 그냥 닫으면 상자가 그대로이고, '켜기'는 누를 때마다 다시 묻는다", async () => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  serve(ALERTS)
+  open('/alerts')
+  await userEvent.click(await pushOn())
+  await waitFor(() => expect(note.requestPermission).toHaveBeenCalledTimes(1))
+  await userEvent.click(await pushOn())
+  await waitFor(() => expect(note.requestPermission).toHaveBeenCalledTimes(2))
+  expect(toastText()).toBeUndefined()
+})
+
+test('마감 알림 켜기·대화 요청 보내기의 허락 창은 까닭마다 이 기기에서 처음 한 번만 띄운다', async () => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  serve(STUDENT)
+  for (const reason of ['deadline', 'deadline', 'chat', 'chat'] as const) await askPush(reason)
+  expect(note.requestPermission).toHaveBeenCalledTimes(2)
+})
+
+test('이미 허락된 기기는 창 없이 구독해 저장한다', async () => {
+  const { note } = device()
+  const calls = serve(STUDENT)
+  await askPush('deadline')
+  expect(note.requestPermission).not.toHaveBeenCalled()
+  expect(sent(calls, 'PUT /push/subs')).toEqual([SUB.toJSON()])
+})
+
+test.each<[string, Device]>([
+  ['차단한 기기', { permission: 'denied' }],
+  ['받을 수 없는 기기', { push: false }],
+])('%s에서는 묻지도 구독하지도 않는다', async (_, d) => {
+  const { note, reg } = device(d)
+  const calls = serve(STUDENT)
+  await askPush('deadline')
+  expect(note.requestPermission).not.toHaveBeenCalled()
+  expect(reg.pushManager.getSubscription).not.toHaveBeenCalled()
+  expect(sent(calls, 'PUT /push/subs')).toEqual([])
+})
+
+test('별로 담기는 공개 키의 deadline_push가 참일 때(2026-11-06부터)만 묻는다', async () => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  const answers = { ...STUDENT }
+  serve(answers)
+  // 앱을 열 때처럼 공개 키를 받아 둔다. pushEndpoint()는 그 일이 끝나기를 기다린다.
+  syncPush(true)
+  await pushEndpoint()
+  await askPush('save')
+  expect(note.requestPermission).not.toHaveBeenCalled()
+  answers['GET /push/key'] = { body: { ...KEY, deadline_push: true } }
+  syncPush(true)
+  await pushEndpoint()
+  await askPush('save')
+  expect(note.requestPermission).toHaveBeenCalledTimes(1)
+})
+
+test('알림함의 마감 알림 켜기는 저장보다 먼저 허락을 묻는다', async () => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  const calls = serve({ ...ALERTS, 'GET /me': { body: { ...student, notify_deadline: false } }, 'PATCH /me': { body: student } })
+  open('/alerts')
+  await userEvent.click(await screen.findByRole('button', { name: '켜기', description: '마감 알림이 꺼져 있어요' }))
+  await waitFor(() => expect(sent(calls, 'PATCH /me')).toHaveLength(1))
+  askedFirst(note.requestPermission, calls, 'PATCH /me')
+})
+
+test.each([
+  [false, 1],
+  [true, 0],
+])('마이페이지 마감 알림 스위치는 켤 때만 저장보다 먼저 허락을 묻는다(켜져 있었음: %s)', async (was, asks) => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  const calls = serve({ 'PATCH /me': { body: student } })
+  render(<DeadlineAlertGroup me={{ ...student, notify_deadline: was } as Me} onReload={() => {}} />)
+  await userEvent.click(screen.getByRole('switch', { name: '마감 알림' }))
+  await waitFor(() => expect(sent(calls, 'PATCH /me')).toHaveLength(1))
+  expect(note.requestPermission).toHaveBeenCalledTimes(asks)
+  if (asks) askedFirst(note.requestPermission, calls, 'PATCH /me')
+})
+
+test("상세의 '마감 알림'을 켤 때는 저장보다 먼저 허락을 묻는다", async () => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  const calls = serve({
+    ...STUDENT,
+    'GET /programs/41601': { body: { ...program, id: 41601, saved: false, notify: null } },
+    'GET /programs/41601/experience': { body: experienceEmpty },
+    'PUT /programs/41601/save': { body: { saved: true, notify: true, saved_count: 1 } },
+  })
+  open('/programs/41601')
+  await userEvent.click(await screen.findByRole('button', { name: '마감 알림 꺼짐' }))
+  await waitFor(() => expect(sent(calls, 'PUT /programs/41601/save')).toHaveLength(1))
+  askedFirst(note.requestPermission, calls, 'PUT /programs/41601/save')
+})
+
+test("담은 뒤 토스트의 '켜기'는 저장보다 먼저 허락을 묻고, 별로 담기는 deadline_push가 참이면 묻는다", async () => {
+  const { note } = device({ permission: 'default', answer: 'default' })
+  const calls = serve({
+    ...STUDENT,
+    'GET /me': { body: { ...student, notify_deadline: false } },
+    'GET /push/key': { body: { ...KEY, deadline_push: true } },
+    'PUT /programs/41502/save': { body: { saved: true, notify: true, saved_count: 3 } },
+    'PATCH /me': { body: student },
+  })
+  open('/')
+  await waitFor(() => expect(calls.map((c) => c.key)).toContain('GET /push/key'))
+  await settle()
+  await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
+  await waitFor(() => expect(sent(calls, 'PUT /programs/41502/save')).toHaveLength(1))
+  askedFirst(note.requestPermission, calls, 'PUT /programs/41502/save')
+  await userEvent.click(screen.getByRole('button', { name: '켜기' }))
+  await waitFor(() => expect(sent(calls, 'PATCH /me')).toHaveLength(1))
+  expect(note.requestPermission).toHaveBeenCalledTimes(2)
+  askedFirst(note.requestPermission, calls, 'PATCH /me', 1)
+})
+
+test('가짜 응답 모드에서만 주소 뒤 ?push=로 상자를 고른다', () => {
+  device()
+  history.replaceState(null, '', '/alerts?push=ios')
+  onTestFinished(() => {
+    history.replaceState(null, '', '/')
+    vi.unstubAllEnvs()
+  })
+  expect(pushState()).toBe('granted')
+  vi.stubEnv('VITE_USE_MOCKS', 'true')
+  expect(pushState()).toBe('ios')
 })
 
 // 로그인 직후 로그아웃하면 아직 끝나지 않은 다시 구독이 로그아웃 뒤에 서버 줄을 남길 수 있다(F64 ① 리뷰).

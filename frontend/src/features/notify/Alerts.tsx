@@ -8,6 +8,7 @@ import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { daysAgo, relTime } from '../../lib/date.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
+import { askPush, pushState, type PushState } from './push.ts'
 import '../../styles/alerts.css'
 
 // 종류별 그림(시안 konnect_ui.html:2368, 3-1절). 새 메시지·새 질문·대화 연결은 채팅, 마감 알림은 종, 준비할 일은 체크, 새 프로그램은 별이다.
@@ -41,6 +42,49 @@ const EMPTY = {
   alumni: '후배가 질문을 보내거나 메시지가 오면 여기서 알려드려요',
 }
 
+// 휴대폰 알림 상자의 안내(notify 3-5절). 켰으면(granted) 상자가 없다.
+const PUSH_NOTES: Partial<Record<PushState, string>> = {
+  ios: "아이폰은 Safari에서 공유 → '홈 화면에 추가'로 Konnect를 설치하면 휴대폰 알림을 받을 수 있어요",
+  old_ios: 'iOS 16.4 이상에서 휴대폰 알림을 받을 수 있어요. 휴대폰을 업데이트해 주세요',
+  unsupported: '이 브라우저에서는 휴대폰 알림을 받을 수 없어요. Chrome이나 Safari로 열어 주세요',
+  denied: '휴대폰 알림이 차단돼 있어요. 휴대폰 설정에서 Konnect 알림을 허용해 주세요',
+  default: '휴대폰 알림을 켜면 새 소식을 바로 알려드려요',
+}
+
+// 휴대폰 알림 상자(3-5절). '켜기'는 늘 허락을 묻고, 허락되면 저장 결과로 토스트를 고른다. 허락됐으면 저장이 실패해도
+// 상자를 숨기고 앱을 다시 열 때 다시 저장한다. 막으면 차단 안내로 바뀌고, 창을 그냥 닫으면 그대로다.
+function PushBox() {
+  const [state, setState] = useState(pushState)
+  const asking = useRef(false)
+  const noteId = useId()
+  const note = PUSH_NOTES[state]
+
+  async function turnOn(button: HTMLElement) {
+    if (asking.current) return
+    asking.current = true
+    const ok = await askPush('box')
+    asking.current = false
+    if (ok !== undefined) toast(ok ? '휴대폰 알림을 켰어요' : '휴대폰 알림을 켜지 못했어요. 다시 시도해 주세요')
+    const next = ok === undefined ? pushState() : 'granted'
+    // 버튼이 사라지면 초점이 아직 거기 있을 때 화면 자리로 옮긴다(마감 알림 '켜기'와 같다).
+    if (next !== 'default' && document.activeElement === button) document.getElementById('screen')?.focus()
+    setState(next)
+  }
+
+  return (
+    note && (
+      <div className="al-off al-push">
+        <span id={noteId}>{note}</span>
+        {state === 'default' && (
+          <button type="button" className="text-btn" aria-describedby={noteId} onClick={(e) => turnOn(e.currentTarget)}>
+            켜기
+          </button>
+        )}
+      </div>
+    )
+  )
+}
+
 // 알림함(notify 3-1절). 위의 뒤로·제목 틀은 shell이다. 처음 데이터는 loadAlerts()가 받는다.
 export function AlertsPage() {
   const { items } = useLoaderData<Alerts>()
@@ -63,10 +107,11 @@ export function AlertsPage() {
     void navigate(a.link)
   }
 
-  // 마이페이지 마감 알림 스위치를 켠다(3-6절). 휴대폰 알림 허락 묻기(askPush)는 F64 ②가 앞에 붙인다.
+  // 마이페이지 마감 알림 스위치를 켠다(3-6절). 휴대폰 알림 허락은 저장보다 먼저 묻고 기다리지 않는다(3-7절).
   async function turnOn(button: HTMLElement) {
     if (saving.current) return
     saving.current = true
+    void askPush('deadline')
     try {
       await api('PATCH', '/me', { body: { notify_deadline: true } })
       toast('마감 알림을 켰어요')
@@ -82,6 +127,7 @@ export function AlertsPage() {
 
   return (
     <main>
+      <PushBox />
       {me.role === 'student' && me.notify_deadline === false && (
         <div className="al-off">
           <span id={noteId}>마감 알림이 꺼져 있어요</span>
