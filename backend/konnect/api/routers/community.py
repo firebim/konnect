@@ -24,7 +24,7 @@ class Program(BaseModel):
     """프로그램 칸(6-1절): programs `brief`의 네 칸."""
 
     id: int
-    title: str | None
+    title: str  # 보이는 대표 공지는 제목이 빈 값이 아니다(programs 5절)
     category: str | None
     dept: str
 

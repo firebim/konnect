@@ -15,6 +15,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
+from konnect.api.main import app
 from konnect.core.clock import KST
 from konnect.core.tables.community import activity_picks, rank_history
 
@@ -358,3 +359,10 @@ def test_summary(conn, client, me):
     response = client.get("/api/community/summary")
     assert response.status_code == 200
     assert response.json() == {"chat_dot": True, "request_count": 1, "new_request": True, "waiting": 1, "my_reviews": 0, "activities": 0}
+
+
+def test_program_title_is_str_in_openapi():
+    # 제목은 programs brief에서 오고 보이는 대표 공지는 제목이 빈 값이 아니다(programs 5절). 넓으면 화면의
+    # `program?.title ?? '기타 질문'`이 실제 프로그램을 '기타 질문'으로 보일 수 있는 모양이 된다(F42 ③)
+    title = app.openapi()["components"]["schemas"]["Program"]["properties"]["title"]
+    assert title.get("type") == "string"

@@ -44,6 +44,11 @@ def test_openapi_every_response_has_schema():
     assert missing == []
 
 
+def test_openapi_schema_names_have_no_module_path():
+    # 두 라우터에 같은 이름의 모델이 있으면 schema.ts 이름에 경로가 붙는다(konnect__api__routers__auth__Sent, F42 ③)
+    assert [name for name in app.openapi()["components"]["schemas"] if "__" in name] == []
+
+
 def test_health_db_unreachable(monkeypatch, caplog):
     # psycopg는 연결 대기가 기본 130초이고, Windows에서는 닫힌 포트도 그때까지 기다린다. 시험만 2초(최소값)로 줄인다.
     unreachable = db.make_engine("postgresql+psycopg://konnect@127.0.0.1:1/konnect?connect_timeout=2")
