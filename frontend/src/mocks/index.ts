@@ -91,6 +91,8 @@ function merge(body: Obj) {
 // 대화방에서 수락·도움이 됐어요를 누른 방 번호(F55 ②). 새 글 묻기가 옛 상태로 되돌리지 않게 기억한다. 새로 고치면 처음으로 돌아간다.
 const accepted = new Set<number>()
 const thanked = new Set<number>()
+// 거절한 요청 번호(F57). 경험 나누기의 답을 기다리는 후배에서 뺀다.
+const declined = new Set<number>()
 
 // 대화방. received·sent·declined는 첫 질문 하나뿐인 받은 대기 중·보낸 대기 중·보낸 미수락 요청이다(받은 요청이면 그 질문이 상대 글).
 function chatRoomOf(id: number): Obj {
@@ -165,7 +167,10 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'GET /chat/{id}':
       return chatRoomOf(id)
     case 'GET /share':
-      return share
+      return {
+        ...share,
+        waiting: share.waiting.filter((w) => !declined.has(w.id)).map((w) => (accepted.has(w.id) ? { ...w, status: 'accepted' } : w)),
+      }
     case 'GET /rank':
       return empty ? rankEmpty : rank
     case 'GET /me/rank-history':
@@ -244,8 +249,10 @@ function respond(method: string, path: string, body: Obj): unknown {
       accepted.add(id)
       return chatRoomOf(id)
     case 'POST /chat/{id}/decline':
+      declined.add(id)
       return { status: 'declined' }
     case 'POST /chat/{id}/undo-decline':
+      declined.delete(id)
       return { status: 'pending' }
     case 'POST /chat/{id}/thanks':
       thanked.add(id)
