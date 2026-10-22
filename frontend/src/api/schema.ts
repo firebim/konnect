@@ -706,8 +706,11 @@ export interface components {
         };
         /** Ask */
         Ask: {
-            /** Field */
-            field: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "department" | "adm_year" | "gpa" | "credits" | "langs" | "topik" | "income";
             /** Text */
             text: string;
         };

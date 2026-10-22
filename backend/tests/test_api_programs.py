@@ -15,6 +15,7 @@ from konnect.api.main import app
 from konnect.core.tables.account import users
 from konnect.core.tables.notices import notice_files, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
+from konnect.programs.judge import ASKS
 from konnect.programs.query import verdicts
 
 TASKS = FACTS | {"tasks": [{"ord": 1, "date": "2026-10-28", "text": "재학증명서 발급"}, {"ord": 2, "date": None, "text": "서류 내기"}]}
@@ -604,3 +605,9 @@ def test_verdicts(conn, client, login, make):
     assert got == {pid: detail(client, pid)["verdict"] for pid in got}
     alum = add_user(conn, email="s38apitest02@gmail.com", role="alumni")
     assert verdicts(conn, alum, [ok]) == verdicts(conn, -1, [ok]) == {}  # 졸업생과 없는 사람 번호(탈퇴)는 판정하지 않는다
+
+
+def test_ask_field_is_profile_field():
+    # '입력하기'가 field로 항목 창을 연다. 판정이 내는 칸만 OpenAPI에 나와야 화면 자료형이 항목 창 이름과 맞는지 tsc가 본다(F42 ②)
+    field = app.openapi()["components"]["schemas"]["Ask"]["properties"]["field"]
+    assert sorted(field.get("enum", [])) == sorted(f for f, _ in ASKS.values())

@@ -71,7 +71,7 @@ class Cond(BaseModel):
 
 
 class Ask(BaseModel):
-    field: str  # GET /api/me 칸 이름
+    field: Literal[*(f for f, _ in judge.ASKS.values())]  # GET /api/me 칸 이름. 화면이 이 이름으로 항목 창을 연다
     text: str
 
 

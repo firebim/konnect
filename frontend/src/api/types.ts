@@ -2,8 +2,8 @@ import type { components } from './schema'
 
 type Schemas = components['schemas']
 
-// 주고받는 데이터 모양. 서버 모델에서 만든 것은 schema.ts(gen:api)에서 가져오고, 아직 서버 모델이 없는 것(community·notify)은
-// 각 모듈 명세 6절의 칸 이름대로 손으로 더한다(base 6-3절). F42 ③에서 schema.ts로 바꾼다.
+// 주고받는 데이터 모양. 서버 모델에서 만든 것은 schema.ts(gen:api)에서 가져온다. community·notify는 아직 각 모듈 명세 6절의
+// 칸 이름대로 손으로 쓴 것이 남아 있다(base 6-3절). F42 ③에서 schema.ts로 바꾼다.
 
 // programs 6-2절 GET /api/programs와 그 items 한 줄. 서버 모델에서 만든 자료형이다(gen:api).
 // category는 카테고리 키(sch 등), apply_start는 'YYYY-MM-DD', apply_end는 'YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:MM'(한국 시각)이다.
