@@ -131,10 +131,11 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
     if (leaving && !sheetOpen) back()
   }, [leaving, sheetOpen])
 
-  // 수락·거절·도움이 됐어요의 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
+  // 대화방 동작이 실패했다. 404는 지워진 방이라 돌아가고, 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
   // 그 밖은 공통 저장 실패 문구다(3절 첫머리).
   const failed = (e: unknown) => {
-    if (e instanceof ApiError && e.status === 409) fetchRoom(true)
+    if (e instanceof ApiError && e.status === 404) setLeaving(true)
+    else if (e instanceof ApiError && e.status === 409) fetchRoom(true)
     else toastApiError(e, SAVE_FAILED)
   }
 
@@ -157,13 +158,9 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
       await api('POST', `/chat/${room.id}/${path}`)
       return true
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setLeaving(true)
-      else if (e instanceof ApiError && e.status === 409) fetchRoom(true)
-      else {
-        toastApiError(e, SAVE_FAILED)
-        throw e
-      }
-      return false
+      failed(e)
+      if (e instanceof ApiError && (e.status === 404 || e.status === 409)) return false
+      throw e
     }
   }
 
@@ -196,13 +193,13 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
     api('POST', `/chat/${room.id}/report`).then(() => toast('신고를 접수했어요'), failed)
   }
 
-  // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다).
+  // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다). 상위 화면이라 지나온 기록을 비운다(shell 4-3절).
   const end = END[endSheet.args === 'leave' ? 'leave' : room.anon && !room.asker ? 'anonBlock' : 'block']
   const finish = async () => {
     if (!(await confirmed(end.path))) return
     onCountsChanged()
     toast(end.done)
-    return '/chat'
+    return { root: '/chat' }
   }
 
   const shown = [...room.messages, ...sending]

@@ -1,11 +1,11 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
-import { Toaster } from '../../components/Toast.tsx'
+import { toast, Toaster } from '../../components/Toast.tsx'
 import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
@@ -705,6 +705,35 @@ test('차단이 404면(지워진 방) 창을 닫은 뒤 돌아가고 차단 토�
   await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByText('차단했어요')).toBeNull()
+})
+
+test('신고가 404면(지워진 방) 저장 실패 토스트 없이 돌아간다', async () => {
+  serve(() => json({ detail: { code: 'room_not_found' } }, 404))
+  const { onBack } = open()
+  // 앞 시험의 토스트가 남아 있을 수 있어 새 토스트가 뜨는지를 이 토스트로 본다.
+  act(() => toast('앞 토스트'))
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+})
+
+test('차단·나가기 뒤 채팅 목록으로 가면 지나온 기록을 비운다(shell 4-3절, DIFF-351)', async () => {
+  serve(noContent)
+  window.history.replaceState(null, '', '/a')
+  const router = createBrowserRouter([
+    { path: '/a', element: <p>앞 화면</p> },
+    { path: '/chat/:id', element: <ChatRoom data={ROOM} onBack={vi.fn()} onCountsChanged={vi.fn()} /> },
+    { path: '/chat', element: <p>채팅 목록</p> },
+  ])
+  render(<RouterProvider router={router} />)
+  await act(() => router.navigate('/chat/9001'))
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
+  await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+  await screen.findByText('채팅 목록')
+  expect((window.history.state as { idx: number }).idx).toBe(0)
+  router.dispose()
 })
 
 test('메뉴 창과 확인 창이 열린 동안은 묻지 않는다', async () => {

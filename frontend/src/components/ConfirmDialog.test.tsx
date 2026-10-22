@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
+import { createBrowserRouter, createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { expect, test, vi } from 'vitest'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
@@ -194,6 +194,32 @@ test('처리하는 동안 뒤로 닫고 다시 연 창도, 주소를 돌려주�
   expect(ok().disabled).toBe(true)
   arrive!()
   await screen.findByText('채팅 목록')
+})
+
+test('onConfirm이 { root }를 돌려주면 지나온 기록을 비우고 그 상위 화면으로 간다(shell 4-3절)', async () => {
+  window.history.replaceState(null, '', '/a')
+  function Screen() {
+    const sheet = useSheet('leave')
+    return (
+      <main>
+        <button onClick={() => sheet.show()}>나가기 묻기</button>
+        <ConfirmDialog name="leave" title="대화방에서 나갈까요?" message="" confirmLabel="나가기" onConfirm={async () => ({ root: '/chat' })} />
+      </main>
+    )
+  }
+  const router = createBrowserRouter([
+    { path: '/a', element: <p>앞 화면</p> },
+    { path: '/', element: <Screen /> },
+    { path: '/chat', element: <p>채팅 목록</p> },
+  ])
+  render(<RouterProvider router={router} />)
+  await act(() => router.navigate('/'))
+  await userEvent.click(screen.getByRole('button', { name: '나가기 묻기' }))
+  await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+  await screen.findByText('채팅 목록')
+  expect((window.history.state as { idx: number }).idx).toBe(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  router.dispose()
 })
 
 test('성공해서 닫힌 뒤 다시 열면 버튼이 풀려 있다', async () => {
