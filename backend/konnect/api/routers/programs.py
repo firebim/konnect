@@ -39,7 +39,7 @@ class ProgramItem(BaseModel):
     """홈 목록의 줄(6-2절)."""
 
     id: int
-    title: str | None
+    title: str  # 보이는 대표 공지는 제목이 빈 값이 아니다(5절). 아래 모델들도 같다
     dept: str
     category: str | None
     summary: str | None
@@ -87,7 +87,7 @@ class ProgramDetailBase(BaseModel):
     """상세(6-3절)의 졸업생 응답. 판정·담기·준비할 일 칸이 없다(PLAN-402)."""
 
     id: int
-    title: str | None
+    title: str
     dept: str
     category: str | None
     apply_start: str | None
@@ -126,7 +126,7 @@ class PlanProgram(BaseModel):
     """달력(6-8절)의 담은 프로그램. 막대는 날짜만이고 마감을 모르면 둘 다 None이다."""
 
     id: int
-    title: str | None
+    title: str
     category: str | None
     bar_start: str | None
     bar_end: str | None
@@ -144,7 +144,7 @@ class Plans(BaseModel):
 
 class PickItem(BaseModel):
     id: int
-    title: str | None
+    title: str
     category: str | None
     dept: str
     posted_at: date | None

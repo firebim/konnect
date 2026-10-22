@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description 대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절).
+         */
+        post: operations["ask_api_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/activities": {
         parameters: {
             query?: never;
@@ -118,6 +138,26 @@ export interface paths {
          * @description 랭킹(6-19절). `me`는 보고 있는 탭과 관계없이 내 신분의 순위다.
          */
         get: operations["ranking_api_rank_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{program_id}/seniors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Seniors
+         * @description 선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 보면 `status`·`request_id`가 `null`이다.
+         */
+        get: operations["seniors_api_programs__program_id__seniors_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1010,6 +1050,17 @@ export interface components {
              */
             result: "new";
         };
+        /** NewChat */
+        NewChat: {
+            /** To User */
+            to_user: number;
+            /** Program Id */
+            program_id: number | null;
+            /** Anon */
+            anon: boolean;
+            /** Question */
+            question: string;
+        };
         /**
          * Person
          * @description 사람 칸(6-1절).
@@ -1038,7 +1089,7 @@ export interface components {
             /** Id */
             id: number;
             /** Title */
-            title: string | null;
+            title: string;
             /** Category */
             category: string | null;
             /** Dept */
@@ -1064,7 +1115,7 @@ export interface components {
             /** Id */
             id: number;
             /** Title */
-            title: string | null;
+            title: string;
             /** Category */
             category: string | null;
             /** Bar Start */
@@ -1132,7 +1183,7 @@ export interface components {
             /** Id */
             id: number;
             /** Title */
-            title: string | null;
+            title: string;
             /** Dept */
             dept: string;
             /** Category */
@@ -1161,7 +1212,7 @@ export interface components {
             /** Id */
             id: number;
             /** Title */
-            title: string | null;
+            title: string;
             /** Dept */
             dept: string;
             /** Category */
@@ -1262,6 +1313,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** Resp */
+        Resp: {
+            /** Days */
+            days: number | null;
+            /** Accept Rate */
+            accept_rate: number | null;
+        };
         /** Review */
         Review: {
             /** Id */
@@ -1309,6 +1367,13 @@ export interface components {
             body: string;
             author: components["schemas"]["Person"] | null;
         };
+        /** ReviewLink */
+        ReviewLink: {
+            /** Id */
+            id: number;
+            /** Score */
+            score: number;
+        };
         /** RoleIn */
         RoleIn: {
             /** Role */
@@ -1347,20 +1412,25 @@ export interface components {
             /** Progress */
             progress: number;
         };
-        /** Sent */
-        Sent: {
-            /** Sent To */
-            sent_to: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /**
-             * Resend At
-             * Format: date-time
-             */
-            resend_at: string;
+        /** Senior */
+        Senior: {
+            person: components["schemas"]["Person"];
+            /** Term */
+            term: string | null;
+            resp: components["schemas"]["Resp"] | null;
+            /** Helped */
+            helped: number;
+            review: components["schemas"]["ReviewLink"] | null;
+            /** Status */
+            status: ("none" | "pending" | "declined" | "connected" | "blocked") | null;
+            /** Request Id */
+            request_id: number | null;
+        };
+        /** Seniors */
+        Seniors: {
+            program: components["schemas"]["Program"];
+            /** Items */
+            items: components["schemas"]["Senior"][];
         };
         /** SignupIn */
         SignupIn: {
@@ -1391,7 +1461,7 @@ export interface components {
             /** Id */
             id: number;
             /** Title */
-            title: string | null;
+            title: string;
             /** Dept */
             dept: string;
             /** Category */
@@ -1489,6 +1559,31 @@ export interface components {
             /** Delete Reviews */
             delete_reviews: boolean;
         };
+        /** Sent */
+        konnect__api__routers__auth__Sent: {
+            /** Sent To */
+            sent_to: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Resend At
+             * Format: date-time
+             */
+            resend_at: string;
+        };
+        /** Sent */
+        konnect__api__routers__chat__Sent: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
     };
     responses: never;
     parameters: never;
@@ -1517,7 +1612,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Sent"];
+                    "application/json": components["schemas"]["konnect__api__routers__auth__Sent"];
                 };
             };
             /** @description Validation Error */
@@ -1583,6 +1678,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_api_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewChat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["konnect__api__routers__chat__Sent"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -1699,6 +1827,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rank"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seniors_api_programs__program_id__seniors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                program_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Seniors"];
                 };
             };
             /** @description Validation Error */

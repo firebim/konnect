@@ -335,7 +335,7 @@
 
 - 백엔드가 생기기 전에는 `docs/planning/API_명세.md`를 기준으로 `types.ts`를 손으로 쓴다(STR-012). (제안) 그 파일은 저장소에 없으므로 손으로 쓸 때는 각 모듈 명세 6절의 응답 예시를 따른다. 그 기간을 짧게 하려고 각 모듈은 API 함수를 채우기 전에 응답 모델(Pydantic)부터 만든다.
 - 백엔드가 생긴 뒤에는 FastAPI 모델을 기준으로 `types.ts`를 자동 생성하고 손으로 고치지 않는다. 데이터 모양의 기준은 FastAPI 모델 하나다(STR-013). `API_명세.md`는 백엔드가 생긴 뒤 FastAPI의 `/docs` 화면으로 대체한다(STR-026).
-- (제안) `gen:api`는 `openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/schema.ts`다. 프로그램·커뮤니티 자료형은 아직 손으로 쓴 것이 남아 있어(F42 ②·③에서 바꾼다) `types.ts`는 직접 만들지 않고, 서버에서 만든 `schema.ts`에서 가져온다(F42 ①, 2026-10-22). STR-013 명령의 `localhost`를 `127.0.0.1`로 쓴다. Windows는 `localhost`를 IPv6로 먼저 찾아 오래 멈춘다(`.env.example`의 DB 주소 주석과 같은 이유). 만든 `types.ts`는 커밋하고, FastAPI 모델을 바꾼 PR에서 함께 다시 만든다. 모든 API는 응답 모델을 달아 `/openapi.json`에 모양이 나오게 한다.
+- (제안) `gen:api`는 `openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/schema.ts`다. 커뮤니티·알림 자료형은 아직 손으로 쓴 것이 남아 있어(F42 ③에서 바꾼다) `types.ts`는 직접 만들지 않고, 서버에서 만든 `schema.ts`에서 가져온다(F42 ①·②, 2026-10-22). STR-013 명령의 `localhost`를 `127.0.0.1`로 쓴다. Windows는 `localhost`를 IPv6로 먼저 찾아 오래 멈춘다(`.env.example`의 DB 주소 주석과 같은 이유). 만든 `types.ts`는 커밋하고, FastAPI 모델을 바꾼 PR에서 함께 다시 만든다. 모든 API는 응답 모델을 달아 `/openapi.json`에 모양이 나오게 한다.
 - (제안) FastAPI의 `/docs`와 `/openapi.json`은 기본 주소(`/api` 밖) 그대로 둔다. Vercel과 IIS는 `/api`만 넘기므로 바깥에는 열리지 않고, 개발 PC에서만 `http://127.0.0.1:8000/docs`로 본다.
 
 ### 6-4. 테이블과 마이그레이션
