@@ -163,21 +163,25 @@ def alumni(conn, n, **values):
 
 
 def test_people_only_openable(conn, client, me, make, fake_clock):
-    # 열 수 있는 사람(6-12절): 보이는 프로그램의 선배 목록, 이번 시즌 랭킹, 내가 보낸 요청의 받는 사람(보이는 리뷰를 쓴 사람은 선배 목록에 든다)
+    # 열 수 있는 사람(6-12절): 보이는 프로그램의 선배 목록, 이번 시즌 랭킹 화면(두 신분, 자리 10번째까지, 10/22 사용자 결정),
+    # 내가 보낸 요청의 받는 사람(보이는 리뷰를 쓴 사람은 선배 목록에 든다)
     pid, hidden = make(), make(category="화면에서 뺌")
-    picked, ranked, asked, only_hidden, last_season, asker, stranger = (alumni(conn, n) for n in range(1, 8))
-    student = add_user(conn, email="s50people08@gmail.com")
+    picked, eleventh, asked, only_hidden, last_season, asker, stranger = (alumni(conn, n) for n in range(1, 8))
+    student, ranked_student = (add_user(conn, email=f"s50people{n:02}@gmail.com") for n in (8, 30))
     pick(conn, picked, pid)
     pick(conn, student, pid)
-    refer(conn, alumni(conn, 9), ranked)  # 이번 시즌 추천인 5점
+    top = [alumni(conn, n) for n in range(20, 30)]
+    for uid in [*top, ranked_student]:
+        done(conn, uid, hidden)  # 이번 시즌 10점. 보이지 않는 프로그램이라 선배 목록에는 없다
+    refer(conn, alumni(conn, 9), eleventh)  # 이번 시즌 5점이지만 졸업생 랭킹 자리 11번째라 화면에 없다
     send(conn, me, asked, None, anon=True)  # 내가 익명으로 보낸 기타 질문
     pick(conn, only_hidden, hidden)
     refer(conn, alumni(conn, 10), last_season, at=LAST)  # 지난 시즌 점수뿐
     send(conn, asker, me, None)  # 나에게 보낸 요청의 보낸 사람은 들지 않는다
-    for uid in (picked, ranked, asked, student):
+    for uid in (picked, asked, student, ranked_student, *top):
         assert client.get(PEOPLE.format(uid)).status_code == 200
         assert client.get(TOPICS.format(uid)).status_code == 200
-    for uid in (only_hidden, last_season, asker, stranger, me, 2**62):  # 가입만 한 사람과 나 자신
+    for uid in (eleventh, only_hidden, last_season, asker, stranger, me, 2**62):  # 가입만 한 사람과 나 자신
         error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
     assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "helpful": 0, "satisfied": 0}  # 재학생은 세 칸

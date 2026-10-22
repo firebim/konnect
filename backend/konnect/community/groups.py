@@ -72,7 +72,7 @@ def activities(conn, user_id, viewer=None):
     auto = conn.scalars(select(a.c.program_id).where(a.c.user_id == user_id)).all()
     key = keys(conn, picked + auto)
     picked, auto = {key[i] for i in picked}, {key[i] for i in auto}
-    items = [{"program": p, "picked": k in picked, "auto": k in auto} for k, p in names(conn, viewer or user_id, picked | auto).items()]
+    items = [{"program": p, "picked": k in picked, "auto": k in auto} for k, p in names(conn, user_id if viewer is None else viewer, picked | auto).items()]
     return sorted(items, key=lambda item: _newest(item["program"]), reverse=True)
 
 

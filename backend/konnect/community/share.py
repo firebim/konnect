@@ -81,8 +81,9 @@ def seniors(conn, viewer, role, program_id):
 
 def openable(conn, viewer, user_id):
     """`viewer`가 `user_id`의 사람 프로필을 열 수 있는지(6-12절): 보는 사람에게 보이는 프로그램의 선배 목록(보이는 묶음의 참여한 활동이
-    있다. 보이는 리뷰를 쓴 사람도 여기 든다), 이번 시즌 랭킹(1점 이상), 내가 보낸 대화 요청(익명·나간 방·숨긴 요청 포함)의 받는 사람.
-    나 자신과 그 밖은 아니다. 번호를 바꿔 가며 다른 이용자를 모으지 못하게 한다. 대화 요청(`chat.ask`)도 같은 제한이다(server.md S45에서 넘김)."""
+    있다. 리뷰를 쓴 사람은 숨긴 리뷰여도 여기 든다, 4-2절), 보는 사람의 이번 시즌 랭킹 화면(그 사람 신분 탭의 자리 10번째까지),
+    내가 보낸 대화 요청(익명·나간 방·숨긴 요청 포함)의 받는 사람. 나 자신과 그 밖은 아니다.
+    번호를 바꿔 가며 다른 이용자를 모으지 못하게 한다. 대화 요청(`chat.ask`)도 같은 제한이다(server.md S45에서 넘김)."""
     from konnect.community import rank  # rank가 이 파일을 가져오므로 위에서 가져오지 못한다
 
     if user_id == viewer:
@@ -91,7 +92,8 @@ def openable(conn, viewer, user_id):
     if conn.scalar(select(exists().where(c.from_user == viewer, c.to_user == user_id))) or groups.activities(conn, user_id, viewer):
         return True
     role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
-    return role is not None and user_id in rank.stats(conn, role, clock.now())
+    # 1점 이상 전원이 아니라 화면에 나오는 자리만이다. 화면 밖 사람을 번호로 모으지 못하게(10/22 사용자 결정, S50 ② 보안 리뷰)
+    return role is not None and user_id in [uid for uid, *_ in rank._table(conn, role, viewer, clock.now())[:10]]
 
 
 def profile(conn, viewer, role, user_id, program_id, request_id):

@@ -248,4 +248,6 @@ def person(person_id: PersonId, user_id: LoggedIn, conn: Conn, program_id: FromI
 @router.get("/people/{person_id}/topics")
 def topics(person_id: PersonId, user_id: LoggedIn, conn: Conn) -> Topics:
     """대화 요청 창의 칩(6-12절). `status`가 `none`인 것만 고를 수 있다."""
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
     return Topics(items=share.topics(conn, user_id, person_id))
