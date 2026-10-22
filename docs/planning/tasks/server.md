@@ -995,7 +995,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/22 ② 리뷰 뒤 사용자 정함: '이번 시즌 랭킹'은 1점 이상 전원이 아니라 보는 사람의 랭킹 화면(그 사람 신분 탭의 자리 10번째까지)에 나오는 사람이다. 1점 이상 전원이면 추천인만 받은 졸업생처럼 어느 화면에도 나오지 않는 사람을 번호로 모은다. 프로필 `stats`가 보이지 않는 프로그램의 리뷰도 세어 유학생임을 짐작할 수 있는 것은 받아들인다. 명세 6-12·10·11절을 고쳤다.
 - F53에서 넘김(10/22): 선배 목록 응답의 `program.id`와 `/topics`의 칩 `program_id`는 4-2절대로 같은 묶음 대표 번호(보는 사람에게 보이는 대표 가운데 게시일이 가장 늦은 것)여야 한다. 대화 요청 창은 선배 목록에서 열 때 `program.id`와 똑같은 칩을 미리 고르므로, 지난 공지 상세에서 들어와 주소의 번호를 그대로 주면 아무것도 골라지지 않는다(3-9절 PLAN-751). → S50 ②에서 맞춤: `/topics`가 선배 목록과 같은 `groups.names`로 대표를 고른다(`test_topics_chip_is_seniors_program`).
 
-### [ ] S51. 경험 나누기, summary, 지난 학기 기록 (4-6, 4-7 '지난 학기 기록', 6-18, 6-20, 6-21) (① 끝남)
+### [x] S51. 경험 나누기, summary, 지난 학기 기록 (4-6, 4-7 '지난 학기 기록', 6-18, 6-20, 6-21)
 
 - 완료 기준(시험):
   - ① `GET /api/share`(6-18절): 답을 기다리는 후배(4-6절, 오래 기다린 순, `fast_until`은 졸업생이고 아직 답하지 않았고 24시간 안일 때만), 리뷰를 기다리는 활동(`saved_count`·리뷰 수), 내가 쓴 리뷰(조회수·도움돼요·받은 질문), `has_activities`, `my_rank`(S49의 `me`), `career_check: false`.
@@ -1014,6 +1014,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 내가 쓴 리뷰(`done`)는 내 리뷰(6-8절)와 같은 줄이다(숨긴 것 포함, 처음 쓴 때가 늦은 순). 그래서 summary의 `my_reviews`와 수가 같다. 리뷰를 기다리는 활동은 참여한 활동 순서(게시일이 늦은 순)이고, 리뷰 수는 참여 리뷰(6-3절)의 `review_count`와 같다.
   - summary는 채팅 목록(`chat.listing`)을 만들어 센다. `request_count` = `received` + `sent`, `chat_dot` = 받은 대기 중 요청이 있거나 `rooms`에 안 읽은 글이 있음.
   - 익명 칸 `Anon`을 `routers/chat.py`에서 `routers/community.py`로 옮겼다(chat이 community를 가져오므로 경험 나누기가 쓰려면 이쪽에 있어야 한다).
+- 10/22 ②에서 한 것: `rank.close_last(conn, now)`가 바로 앞 시즌을 닫고 `GET /api/rank`·`GET /api/me/rank-history`·`GET /api/share`·`GET /api/community/summary`가 앞에서 부른다(4-7절 '랭킹·경험 나누기·기록·summary 요청'). ①이 먼저 머지되어 share·summary는 ②에서 이었다(`test_share_and_summary_close_last_season`). 문서에 없어 AI가 정함: 바로 앞 시즌만 닫아서 한 시즌 내내 요청이 없으면 그 앞 시즌 기록은 빠진다(코드 주석). 신분은 기록할 때의 `users.role`이다. community 자료형(`schema.ts`)은 F42 ③에서 다시 만든다.
 ### [x] S52. 추천인 찾기와 저장 (4-8, 6-22, 3-19, account 6-6)
 
 - 완료 기준(시험):

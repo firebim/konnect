@@ -91,6 +91,8 @@ function merge(body: Obj) {
 // 대화방에서 수락·도움이 됐어요를 누른 방 번호(F55 ②). 새 글 묻기가 옛 상태로 되돌리지 않게 기억한다. 새로 고치면 처음으로 돌아간다.
 const accepted = new Set<number>()
 const thanked = new Set<number>()
+// 거절한 요청 번호(F57). 경험 나누기의 답을 기다리는 후배에서 뺀다.
+const declined = new Set<number>()
 
 // 대화방. received·sent·declined는 첫 질문 하나뿐인 받은 대기 중·보낸 대기 중·보낸 미수락 요청이다(받은 요청이면 그 질문이 상대 글).
 function chatRoomOf(id: number): Obj {
@@ -150,7 +152,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return seniors
     case 'GET /reviews/{id}':
       if (state.mock.includes('mine')) return { ...reviewMineHidden, id, hidden: false, tip: '', complete: false }
-      return { ...(state.mock.includes('hidden') ? reviewMineHidden : review), id }
+      if (state.mock.includes('hidden')) return { ...reviewMineHidden, id }
+      // 502는 가짜 참여 리뷰·내 리뷰의 내 리뷰다(참여 리뷰의 '내 리뷰 수정하기'가 연다).
+      return id === reviewMineHidden.id ? { ...reviewMineHidden, hidden: false } : { ...review, id }
     case 'GET /me/reviews':
       if (empty) return { items: [] }
       return state.mock.includes('hidden') ? { items: myReviews.items.map((r) => ({ ...r, hidden: true })) } : myReviews
@@ -165,7 +169,10 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'GET /chat/{id}':
       return chatRoomOf(id)
     case 'GET /share':
-      return share
+      return {
+        ...share,
+        waiting: share.waiting.filter((w) => !declined.has(w.id)).map((w) => (accepted.has(w.id) ? { ...w, status: 'accepted' } : w)),
+      }
     case 'GET /rank':
       return empty ? rankEmpty : rank
     case 'GET /me/rank-history':
@@ -234,6 +241,10 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'POST /reviews/{id}/report':
     case 'DELETE /reviews/{id}':
       return null
+    // 쓰거나 고친 리뷰도 기억하지 않는다. 새 리뷰 번호는 가짜 리뷰들과 겹치지 않는 수다.
+    case 'POST /reviews':
+    case 'PATCH /reviews/{id}':
+      return { ...reviewMineHidden, ...body, id: id || 9001, hidden: false, complete: !!body.tip?.trim() }
     // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다.
     case 'POST /chat':
       return { id: 9010, status: 'pending' }
@@ -244,8 +255,10 @@ function respond(method: string, path: string, body: Obj): unknown {
       accepted.add(id)
       return chatRoomOf(id)
     case 'POST /chat/{id}/decline':
+      declined.add(id)
       return { status: 'declined' }
     case 'POST /chat/{id}/undo-decline':
+      declined.delete(id)
       return { status: 'pending' }
     case 'POST /chat/{id}/thanks':
       thanked.add(id)

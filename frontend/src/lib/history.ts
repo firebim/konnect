@@ -8,6 +8,9 @@ const idx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
 // 처음부터 연다. 그래서 상위 화면으로 갈 때는 여기까지만 돌아가고, 그 앞 기록은 비우지 못한다.
 const first = idx()
 
+// 기록 하나 전이 이 문서가 쌓은 기록인지. 아니면(새로고침한 뒤) 돌아가면 그 화면을 처음부터 연다.
+export const canGoBack = () => idx() > first
+
 // 첫 기록으로 돌아가는 중인지. 그동안 또 누르면 한 번 더 돌아가 앱 앞으로 나가므로 받지 않는다.
 let leaving = false
 

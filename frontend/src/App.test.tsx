@@ -20,6 +20,7 @@ import plans from './mocks/plans.json'
 import student from './mocks/profile.json'
 import programAlumni from './mocks/program-alumni.json'
 import program from './mocks/program.json'
+import share from './mocks/share.json'
 import signup from './mocks/signup.json'
 
 // 주소 표와 들어오기 확인(front.md F7 ①, shell 4-2절). 화면이 아직 없는 주소는 빈 자리의 제목으로 본다.
@@ -38,13 +39,16 @@ function serve(answers: Record<string, Answer>) {
       // 화면 틀이 묻는 점(front.md F60, F63 ②)은 loader가 부르는 것이 아니라 calls에 남기지 않는다.
       if (path !== '/community/summary' && path !== '/alerts') calls.push(path)
       // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록은 따로 주지 않으면 빈 기록이다(F60).
+      // 경험 나누기는 따로 주지 않으면 가짜 응답이다(F57).
       const a =
         answers[path] ??
         (/^\/programs\/\d+\/experience$/.test(path)
           ? { body: experienceEmpty }
           : path === '/me/rank-history'
             ? { body: { items: [] } }
-            : { status: 404, body: {} })
+            : path === '/share'
+              ? { body: share }
+              : { status: 404, body: {} })
       return new Response(JSON.stringify(a.body), {
         status: a.status ?? 200,
         headers: { 'Content-Type': 'application/json' },
@@ -131,7 +135,7 @@ test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경
   expect(await home()).toBeTruthy()
   serve({ '/me': { body: alumni } })
   open('/calendar')
-  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(await heading('Home')).toBeTruthy()
 })
 
 // 최근 검색어는 그 기기에만 있어 졸업생 계정으로 앱을 열면 지운다(programs 3-2절, DIFF-268).
@@ -143,7 +147,7 @@ test('졸업생으로 앱을 열면 그 기기의 최근 검색어를 지우고,
   expect(localStorage.getItem('konnect:recent:7')).not.toBeNull()
   serve({ '/me': { body: alumni } })
   open('/share')
-  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(await heading('Home')).toBeTruthy()
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
 })
 
@@ -159,7 +163,7 @@ test('없는 주소는 찾을 수 없는 화면이고 홈으로는 첫 탭을 �
   expect(await heading('찾을 수 없는 화면이에요')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/nope')
   await userEvent.click(screen.getByRole('button', { name: '홈으로' }))
-  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(await heading('Home')).toBeTruthy()
   expect(router.state.historyAction).toBe('REPLACE')
 })
 
@@ -232,7 +236,7 @@ test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {
   vi.stubEnv('BASE_URL', '/konnect/')
   serve({ '/me': { body: alumni } })
   const router = open('/konnect/calendar', '/konnect')
-  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(await heading('Home')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/konnect/share')
 })
 
@@ -424,7 +428,7 @@ test('홈 목록을 받지 못하면 공통 토스트 없이 그 자리에 안�
 test('졸업생이 /로 열면 홈 목록의 403 대신 경험 나누기다', async () => {
   serve({ '/me': { body: alumni }, '/programs': { status: 403, body: { detail: { code: 'students_only' } } } })
   const router = open('/')
-  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(await heading('Home')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/share')
   expect(screen.queryByText('프로그램을 불러오지 못했어요')).toBeNull()
 })
@@ -714,7 +718,7 @@ test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생
   const answers = { '/me': { body: alumni } as Answer, '/programs/gain': { body: gain } as Answer }
   serve(answers)
   const router = open('/share')
-  await heading('경험 나누기')
+  await heading('Home')
   answers['/me'] = { body: student }
   await act(() => router.navigate('/me'))
   expect(await heading('마이페이지')).toBeTruthy()
@@ -846,18 +850,18 @@ test('답한 뒤 401로 로그인에 왔다가 다시 로그인하고 앞으로 
   // 다시 로그인하면 /를 바꿔 쓴다. 앞으로 쪽에 다시 묻기 창의 기록이 남아 있다.
   answers['/me'] = { body: alumni }
   await act(() => router.navigate('/', { replace: true }))
-  await heading('경험 나누기')
+  await heading('Home')
 
   await act(() => router.navigate(1))
   await waitFor(() => expect(reask()).toBeNull())
-  expect(screen.getByRole('heading', { name: '경험 나누기' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeTruthy()
   expect(calls.filter((c) => c === '/me/consents/alumni_share')).toHaveLength(1)
 })
 
 test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
   serve({ '/me': { body: alumni } })
   open('/share')
-  await heading('경험 나누기')
+  await heading('Home')
   expect(reask()).toBeNull()
 })
 
