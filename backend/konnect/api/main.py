@@ -3,8 +3,10 @@
 실행: backend 폴더에서 `uv run --env-file ../.env uvicorn konnect.api.main:app --reload --host 127.0.0.1`
 """
 
+import asyncio
 import json
 import os
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Request
@@ -19,6 +21,7 @@ from starlette.middleware import Middleware
 from konnect.account import mail, profile
 from konnect.api.deps import api_error, db_error
 from konnect.api.routers import auth, chat, community, health, me, notify, programs, reviews, signup
+from konnect.notify import push
 
 
 def app_origin(url):
@@ -106,6 +109,15 @@ class BodyLimit:
         await self.app(scope, counted, send)
 
 
+@asynccontextmanager
+async def lifespan(app):
+    """NOTIFY_JOBS가 참이면(교수님 서버만) 1분마다 깨는 반복 작업을 띄우고 꺼질 때 멈춘다(notify 5-3절, S58)."""
+    task = asyncio.create_task(push.jobs()) if os.environ.get("NOTIFY_JOBS") == "true" else None
+    yield
+    if task:
+        task.cancel()
+
+
 # 앱 전체 의존성: 인증번호 메일 사본 지우기가 남아 있으면 다시 해 본다(S8 ②). 미들웨어로 만들지 않는다(DB 오류 기록, 이벤트 루프).
 # BodyLimit는 아래 same_origin_no_store 안쪽에 돈다. 다른 출처 요청은 본문을 읽기 전에 막고, 413에도 no-store가 붙는다.
 app = FastAPI(
@@ -115,6 +127,7 @@ app = FastAPI(
     },
     middleware=[Middleware(BodyLimit)],
     dependencies=[Depends(mail.retry_cleanup)],
+    lifespan=lifespan,
 )
 app.include_router(auth.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
