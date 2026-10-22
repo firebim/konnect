@@ -9,6 +9,7 @@ import '../../styles/rank.css'
 import '../../styles/share.css'
 import { CHEV } from '../account/fields/common.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
+import { ActivitiesSheet, useActivitiesSheet } from './ActivitiesSheet.tsx'
 import { DeclineDialog, toastDeclined } from './ChatRoom.tsx'
 import { personText } from './person.tsx'
 import { rankGoal } from './Ranking.tsx'
@@ -42,6 +43,12 @@ const ASK = (
     <circle cx="12" cy="12" r="9" />
     <path d="M9.6 9.3a2.5 2.5 0 014.8.9c0 1.7-2.4 2.2-2.4 3.6" />
     <circle cx="12" cy="17" r=".6" fill="currentColor" />
+  </svg>
+)
+const PLUS = (
+  <svg className="plus-c" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 8v8M8 12h8" />
   </svg>
 )
 
@@ -152,9 +159,12 @@ export function ShareWaiting({ data, onCountsChanged }: Parts) {
   )
 }
 
-// ② 리뷰를 기다리는 활동(3-13절, 시안 konnect_ui.html:2825-2827, 2837-2839).
-export function ShareReviewTodo({ data }: Parts) {
+// ② 리뷰를 기다리는 활동(3-13절, 시안 konnect_ui.html:2825-2827, 2837-2839). 맨 아래 '참여했던 활동 추가하기'는 참여한 활동 추가 창이고,
+// 저장하면 리뷰를 기다리는 활동과 안내가 바뀌므로 다시 받는다. 졸업생은 한국어·문화를 고를 수 없다(programs 4-2절).
+export function ShareReviewTodo({ data, me, onCountsChanged }: Parts) {
   const { todo } = data
+  const refresh = useRefreshScreen()
+  const openActivities = useActivitiesSheet()
   return (
     <>
       <h2 className="sn-h">
@@ -182,7 +192,17 @@ export function ShareReviewTodo({ data }: Parts) {
             </Link>
           </div>
         ))}
+        <button type="button" className="sn-add" onClick={openActivities}>
+          {PLUS}참여했던 활동 추가하기
+        </button>
       </div>
+      <ActivitiesSheet
+        intl={me.role === 'student' && me.student?.is_intl === true}
+        onSaved={() => {
+          onCountsChanged()
+          void refresh()
+        }}
+      />
     </>
   )
 }
