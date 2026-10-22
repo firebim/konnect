@@ -1187,12 +1187,12 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - ① account(10/23): `npm run gen:api`(`openapi-typescript`를 `npm install -D`로 넣음)로 `src/api/types.ts`를 만들고, 손으로 쓴 것과 다른 곳을 고친다. `npm run build`와 `npm test`가 통과한다. `VITE_USE_MOCKS=false`로 개발 PC의 FastAPI에 붙여 들어오기 확인, 로그인·가입·온보딩·마이페이지가 실제 응답으로 그려진다. 온보딩의 N·마이페이지의 n(`GET /api/programs/gain`)과 온보딩 뒤의 홈은 programs API라 ②에서 본다. 그 뒤 Vercel에서 시험 발송(account 2절 10/23)을 한다.
   - ② programs(10/24): 같은 방법으로 자료형을 다시 만들고, 홈·상세·달력과 온보딩의 N·마이페이지의 n이 실제 응답으로 그려진다.
   - ③ community·notify(10/24): PR 둘로 나눈다(10/22 사용자 정함).
-    - 앞부분(10/22): chat `Sent`를 `Asked`로 바꾸고 community `Program.title`을 `str`로 좁힌다. `npm run gen:api`로 community·notify 자료형을 `schema.ts`에서 가져온다. 6-20·6-21절은 서버 API(S51)가 없어 손으로 쓴 채 남는다.
-    - 나머지(S51·S53 머지 뒤): 자료형을 다시 만들고(6-20·6-21절 포함) F46~F64의 화면이 실제 응답으로 그려진다. 마이페이지의 rank-history 404는 S51 ②가 푼다.
+    - 앞부분(10/22): chat `Sent`를 `Asked`로 바꾸고 community `Program.title`을 `str`로 좁힌다. `npm run gen:api`로 community·notify 자료형을 모두 `schema.ts`에서 가져온다(S51 ①·② 머지 뒤라 6-18·6-20·6-21절 포함).
+    - 나머지(S53 머지 뒤): 자료형을 다시 만들고 F46~F64의 화면이 실제 응답으로 그려진다.
 - 먼저 끝나야 할 것: ①은 서버 작업 목록(`server.md`)의 바닥과 account API(S1~S17), ②는 programs API(S18~S28), ③은 community·notify API(S38~S53, S55~S57)
 - 남은 것(③ 앞부분, 나머지에서 본다):
-  - 서버 모델이 화면보다 넓다. `Person`의 `name`·`adm_year`는 `null`일 수 있고(로그인 확인이 온보딩을 보지 않아 온보딩 전 사람이 API를 바로 부를 때) `role`은 `str`, `Rank`·`MyRank`의 `role`은 `str`, `Button.request_id`는 `kind`와 나뉘지 않는다. 화면은 `types.ts`에서 손으로 쓴 때처럼 좁혀 읽는다(`NarrowPerson`). `Topic.title`·`RecentReview.program_title`도 `str | None`이다. `api/routers/community.py`가 S51에서 풀리면 서버 모델을 좁히고 화면의 덮어쓰기를 지운다. `name`을 좁히기 전에 온보딩 전 사람이 community API를 부르지 못하게 해야 500이 나지 않는다.
-  - 마이페이지는 `GET /api/me/rank-history`(S51)가 없으면 404로 열리지 않아, ②의 마이페이지 n은 실제 서버에서 보지 못했다(`GET /api/programs/gain`은 200). 온보딩의 N도 숫자가 붙은 모양은 보지 못했다.
+  - 서버 모델이 화면보다 넓다. `Person`의 `name`·`adm_year`는 `null`일 수 있고(로그인 확인이 온보딩을 보지 않아 온보딩 전 사람이 API를 바로 부를 때) `role`은 `str`, `Rank`·`MyRank`의 `role`은 `str`, `Button.request_id`는 `kind`와 나뉘지 않는다. 화면은 `types.ts`에서 손으로 쓴 때처럼 좁혀 읽는다(`NarrowPerson`). `Topic.title`·`RecentReview.program_title`·`RankRecord.role`도 넓다. 온보딩 전 사람이 community API를 부르지 못하게 한 뒤(로그인 쪽이라 개발자 확인) 서버 모델을 좁히고 화면의 덮어쓰기를 지운다. 먼저 막지 않고 `name`을 좁히면 500이 난다.
+  - 마이페이지 n·온보딩의 N은 실제 서버에서 보지 못했다(②에서는 `GET /api/me/rank-history`가 없어 404였고 S51 ②로 생겼다). ③ 나머지에서 본다.
 
 ### QA (10/24, 서버와 함께)
 

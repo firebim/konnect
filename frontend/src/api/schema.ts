@@ -355,6 +355,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/rank-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rank History
+         * @description 지난 학기 기록(6-20절). 새 시즌 첫 요청이면 지난 시즌을 먼저 닫는다(4-7절).
+         */
+        get: operations["rank_history_api_me_rank_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Share Page
+         * @description 경험 나누기(6-18절). `my_rank`는 랭킹의 `me`와 같다.
+         */
+        get: operations["share_page_api_share_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description 메뉴 점과 마이페이지 칸의 수(6-21절). 언제 물을지는 shell이 정한다(4-11절).
+         */
+        get: operations["summary_api_community_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/programs/{program_id}/seniors": {
         parameters: {
             query?: never;
@@ -871,6 +931,26 @@ export interface paths {
         patch: operations["edit_api_reviews__review_id__patch"];
         trace?: never;
     };
+    "/api/reviews/{review_id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Proof
+         * @description 참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다(image_body는 로그인 뒤에 둔다).
+         */
+        put: operations["proof_api_reviews__review_id__proof_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/programs/{program_id}/experience": {
         parameters: {
             query?: never;
@@ -1220,6 +1300,33 @@ export interface components {
             /** Asks */
             asks: components["schemas"]["Ask"][];
             alt: components["schemas"]["ProgramItem"] | null;
+        };
+        /**
+         * Junior
+         * @description 답을 기다리는 후배 카드(6-18절).
+         */
+        Junior: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted";
+            program: components["schemas"]["Program"] | null;
+            /** From Review */
+            from_review: boolean;
+            /** Question */
+            question: string;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** Peer */
+            peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
+            /** Fast Until */
+            fast_until: string | null;
         };
         /** Keys */
         Keys: {
@@ -1731,6 +1838,24 @@ export interface components {
             list: components["schemas"]["Listed"][];
             me: components["schemas"]["MyRank"];
         };
+        /** RankHistory */
+        RankHistory: {
+            /** Items */
+            items: components["schemas"]["RankRecord"][];
+        };
+        /** RankRecord */
+        RankRecord: {
+            /** Season */
+            season: string;
+            /** Role */
+            role: string;
+            /** Rank */
+            rank: number;
+            /** Total */
+            total: number;
+            /** Score */
+            score: number;
+        };
         /** ReadIn */
         ReadIn: {
             /** Key */
@@ -1950,6 +2075,20 @@ export interface components {
              */
             status: "pending" | "declined";
         };
+        /** Share */
+        Share: {
+            /** Waiting */
+            waiting: components["schemas"]["Junior"][];
+            /** Todo */
+            todo: components["schemas"]["Todo"][];
+            /** Done */
+            done: components["schemas"]["Written"][];
+            /** Has Activities */
+            has_activities: boolean;
+            my_rank: components["schemas"]["MyRank"];
+            /** Career Check */
+            career_check: boolean;
+        };
         /** SignupIn */
         SignupIn: {
             /** Agreements */
@@ -2039,6 +2178,21 @@ export interface components {
             /** Expirationtime */
             expirationTime?: number | null;
         };
+        /** Summary */
+        Summary: {
+            /** Chat Dot */
+            chat_dot: boolean;
+            /** Request Count */
+            request_count: number;
+            /** New Request */
+            new_request: boolean;
+            /** Waiting */
+            waiting: number;
+            /** My Reviews */
+            my_reviews: number;
+            /** Activities */
+            activities: number;
+        };
         /** Task */
         Task: {
             /** No */
@@ -2059,6 +2213,14 @@ export interface components {
              * @constant
              */
             thanked: true;
+        };
+        /** Todo */
+        Todo: {
+            program: components["schemas"]["Program"];
+            /** Saved Count */
+            saved_count: number;
+            /** Review Count */
+            review_count: number;
         };
         /** Topic */
         Topic: {
@@ -2101,6 +2263,20 @@ export interface components {
         WithdrawIn: {
             /** Delete Reviews */
             delete_reviews: boolean;
+        };
+        /** Written */
+        Written: {
+            /** Review Id */
+            review_id: number;
+            program: components["schemas"]["Program"];
+            /** Score */
+            score: number;
+            /** Views */
+            views: number;
+            /** Helpful */
+            helpful: number;
+            /** Asked */
+            asked: number;
         };
     };
     responses: never;
@@ -2733,6 +2909,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rank_history_api_me_rank_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankHistory"];
+                };
+            };
+        };
+    };
+    share_page_api_share_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+        };
+    };
+    summary_api_community_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
                 };
             };
         };
@@ -3606,6 +3842,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Review"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proof_api_reviews__review_id__proof_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
