@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from sqlalchemy import exists, select
 
-from konnect.account import mail, profile
+from konnect.account import alumni, mail, profile
 from konnect.account.email import email_hash
 from konnect.community import forget as community
 from konnect.core import clock
@@ -84,6 +84,7 @@ def request_destruction(conn, user_id):
     """그 사람의 동문 정보를 준 학과마다 파기 요청 목록에 한 줄을 올리고 올린 줄을 돌려준다(5-3절).
     이름·학번은 그 학과에 준 때의 값이고, 준 사이에 바꿔 값이 여럿이면 모두 적는다(학과가 받은 명단에서 찾게).
     탈퇴·해지와 alumni_share 거두기(S16)가 users 줄을 잠근 뒤 부른다. 같은 사람·같은 학과로 처리 전 줄이 있으면 올리지 않는다.
+    올린 학과의 받기 전 동문 파일은 지우고 줄의 file_dropped로 알린다(5-2절, S35). 처리 전 줄이 있는 학과로는 내보내지 않았다.
     """
     p, d = alumni_provisions.c, destruction_requests.c
     pending = exists().where(d.user_id == user_id, d.department == p.department)
@@ -100,6 +101,9 @@ def request_destruction(conn, user_id):
     ]
     if rows:
         conn.execute(destruction_requests.insert(), rows)
+        dropped = alumni.drop_pending(conn, sorted(given))
+        for r in rows:
+            r["file_dropped"] = r["department"] in dropped
     return rows
 
 
@@ -115,6 +119,7 @@ def alert_destruction(rows):
         lines.append(
             f"{r['department']} {r['name']} {r['student_no']}학번, "
             f"올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
+            + (" (받기 전 동문 파일을 지웠다. 다시 내보낸다)" if r.get("file_dropped") else "")
         )
     first = min(dues)
     subject = f"[Konnect 파기] 동문 정보 파기 요청 {len(rows)}건(기한 {first.month}월 {first.day}일)"

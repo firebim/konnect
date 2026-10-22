@@ -1,15 +1,22 @@
-"""동문 정보 파일 내려받기와 7일 지난 파일 지우기(server.md S35 ①, account 명세 5-2·6-12절).
+"""동문 정보 파일 내려받기와 7일 지난 파일 지우기(server.md S35 ①), 만들기와 받기 전 파일 지우기(S35 ②). account 명세 5-2·6-12절.
 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
+import csv
+import io
 import os
+import subprocess
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from test_account_delete import alerts, put_share  # noqa: F401  alerts는 시험 도구다
+from test_api_me import ALUMNI, PREV
+from test_api_signup import fake_keys  # noqa: F401  로그인 쿠키에 쓰는 가짜 키(.env 없이 CI에서도 돈다)
+from test_tables_account import AT, add_user
 
-from konnect.account import alumni
-from konnect.core.tables.account import alumni_files
+from konnect.account import alumni, delete, mail, ops
+from konnect.core.tables.account import alumni_files, alumni_provision_batches, alumni_provisions, consents, destruction_requests
 from konnect.notify import push
 
 GONE = "이미 내려받았거나 기한이 지난 링크예요"
@@ -215,3 +222,193 @@ def test_file_dir_must_be_absolute_folder(conn, client, tmp_path, fake_clock, mo
     add_row(conn, "tok", A, fake_clock.now)
     with pytest.raises(RuntimeError, match="ALUMNI_FILE_DIR"):
         download(client, "tok")
+
+
+
+# 만들기(S35 ②). 같이 쓰는 개발 DB에 확정된 다른 졸업생이 있을 수 있어 이 시험이 만든 사람만 본다
+DEPT, OTHER_DEPT = "러시아·유라시아학과", "행정학과"
+TO = "russia@kookmin.ac.kr"
+E1, E2, E3 = (f"s35export0{n}@gmail.com" for n in (1, 2, 3))
+HEADER = ["이름", "학과", "학번", "지금 상태", "업종", "직무", "연차", "이전 업종", "이전 직무", "구글 이메일"]
+
+
+@pytest.fixture
+def seven_zip(folder, tmp_path, monkeypatch):
+    """가짜 7-Zip. 받은 인자와 표준 입력을 남기고 .7z 자리에 가짜 내용을 쓴다."""
+    exe = tmp_path / "7z.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setenv("SEVEN_ZIP", str(exe))
+    calls = []
+
+    def fake(args, **kw):
+        calls.append((args, kw["input"]))
+        archive(args).write_bytes(SEVEN_Z)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    return calls
+
+
+def archive(args):
+    return Path(next(a for a in args if a.endswith(".7z")))
+
+
+def alum(conn, email, share=True, department=DEPT, **values):
+    """[선택] 경력과 동문 정보 제공 동의가 있는 졸업생."""
+    uid = add_user(conn, **ALUMNI | {"email": email, "department": department} | values)
+    conn.execute(consents.insert(), [
+        {"user_id": uid, "kind": "opt_career", "agreed": True, "at": AT},
+        {"user_id": uid, "kind": "alumni_share", "agreed": share, "department": department, "at": AT},
+    ])
+    return uid
+
+
+def table(data):
+    """7-Zip이 받은 CSV. 엑셀이 한글을 읽게 BOM이 붙는다. 이 시험이 만든 사람의 줄만."""
+    assert data.startswith("\ufeff".encode())
+    header, *rows = csv.reader(io.StringIO(data.decode("utf-8-sig")))
+    assert header == HEADER
+    return [r for r in rows if r[-1].startswith("s35export")]
+
+
+def given(conn, *uids):
+    p = alumni_provisions.c
+    return conn.execute(select(p.user_id, p.department, p.sent_to, p.name, p.student_no, p.provided_at)
+                        .where(p.user_id.in_(uids)).order_by(p.user_id)).all()
+
+
+def live(conn, token):
+    return conn.scalar(select(func.count()).select_from(alumni_files).where(alumni_files.c.token_hash == alumni.token_hash(token)))
+
+
+def test_export(conn, client, folder, seven_zip, fake_clock):
+    a = alum(conn, E1)
+    b = alum(conn, E2, name="=HYPERLINK(\"x\")", adm_year=2009, career={
+        "status": "창업 또는 프리랜서", "industry": "기타", "industry_etc": "+농업", "jobs": ["기타", "개발"], "job_etc": "@운영",
+        "years": None, "prev": None,
+    })
+    alum(conn, E3, share=False)  # 동의하지 않았다
+    alum(conn, "s35export04@gmail.com", department=OTHER_DEPT)  # 다른 학과
+    alum(conn, "s35export05@gmail.com", onboarded_at=None, name=None, adm_year=None)  # 온보딩 전
+    # 처리 전 파기 요청 줄이 있으면 내보내지 않는다(10/21 사용자 정함). 다른 학과의 줄은 막지 않는다
+    pending = alum(conn, "s35export06@gmail.com")
+    conn.execute(destruction_requests.insert(), [
+        {"user_id": u, "department": d, "name": "김선배", "student_no": "15", "added_at": AT} for u, d in ((pending, DEPT), (a, OTHER_DEPT))
+    ])
+    out = alumni.export(conn, DEPT, " Russia@Kookmin.ac.kr ")
+    [(args, data)] = seven_zip
+    # 표준 입력으로 넘겨 암호 없는 파일이 디스크에 생기지 않는다. AES 256비트에 파일 이름까지 가린다(5-2절)
+    assert args[0] == os.environ["SEVEN_ZIP"] and args[1] == "a"
+    assert {"-t7z", "-mhe=on", f"-p{out['password']}"} <= set(args) and any(x.startswith("-si") for x in args)
+    assert archive(args).parent == folder and alumni.NAME.fullmatch(archive(args).name)
+    assert [p.name for p in folder.iterdir()] == [out["name"]] == [archive(args).name]
+    assert len(out["password"]) == 12 and out["password"].isalnum()
+    assert table(data) == [
+        ["김선배", DEPT, "15", "재직 중", "IT·플랫폼", "기획·데이터", "4~7년 차", PREV["industry"], "마케팅", E1],
+        # 엑셀이 수식으로 읽지 않게 '를 붙인다(S13에서 넘김). '기타'는 적은 글이다
+        ["'=HYPERLINK(\"x\")", DEPT, "09", "창업 또는 프리랜서", "'+농업", "'@운영·개발", "", "", "", E2],
+    ]
+    # 사람별 제공 기록과 묶음 기록을 받는 주소(소문자)와 함께 남긴다
+    now = fake_clock.now
+    assert given(conn, a, b, pending) == [(a, DEPT, TO, "김선배", "15", now), (b, DEPT, TO, "=HYPERLINK(\"x\")", "09", now)]
+    batch = conn.execute(select(alumni_provision_batches).join(alumni_provisions).where(alumni_provisions.c.user_id == a)).one()
+    assert (batch.department, batch.sent_to, batch.provided_at, batch.fields) == (DEPT, TO, now, HEADER)
+    assert batch.count == out["count"] >= 2  # 개발 DB의 다른 사람도 센다
+    # 한 번 쓰는 링크
+    assert download(client, out["token"]).content == SEVEN_Z
+    assert list(folder.iterdir()) == []
+
+
+def test_cell_blocks_formula_starts():
+    # OWASP CSV Injection 목록: 줄바꿈과, 일부 지역 설정에서 수식이 되는 전각 ＝＋－＠도 막는다
+    starts = ("=1", "+1", "-1", "@1", "\t1", "\r1", "\n1", "＝1", "＋1", "－1", "＠1")
+    assert [alumni._cell(x) for x in starts] == ["'" + x for x in starts]
+    assert [alumni._cell(x) for x in ("김=1", "", None, 15)] == ["김=1", "", "", "15"]
+
+
+@pytest.mark.parametrize(("department", "to", "error"), [
+    (DEPT, "russia@gmail.com", "bad_to"),
+    (DEPT, "russia@kookmin.ac.kr.example.com", "bad_to"),
+    (DEPT, "russia+x@kookmin.ac.kr", "bad_to"),  # 제공 기록의 CHECK가 받지 않는 글자
+    ("없는학과", TO, "bad_department"),
+])
+def test_export_refused(conn, folder, seven_zip, fake_clock, department, to, error):
+    a = alum(conn, E1)
+    with pytest.raises(alumni.ExportRefused, match=error):
+        alumni.export(conn, department, to)
+    assert (seven_zip, list(folder.iterdir()), given(conn, a)) == ([], [], [])
+
+
+def test_export_without_anyone_makes_nothing(conn, folder, seven_zip, fake_clock):
+    # 동의한 사람이 없으면 파일도 기록도 만들지 않는다
+    a = alum(conn, E1, share=False)
+    assert alumni.export(conn, DEPT, TO) is None
+    assert (seven_zip, list(folder.iterdir()), given(conn, a)) == ([], [], [])
+
+
+def test_failed_7zip_leaves_no_file(conn, folder, seven_zip, fake_clock, monkeypatch):
+    alum(conn, E1)
+
+    def broken(args, **kw):
+        archive(args).write_bytes(b"half")
+        raise subprocess.CalledProcessError(2, args)
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    with pytest.raises(RuntimeError, match="7-Zip") as e:
+        alumni.export(conn, DEPT, TO)
+    assert list(folder.iterdir()) == []
+    assert "-p" not in str(e.value) and e.value.__cause__ is None  # 암호가 든 명령 줄을 오류 글에 남기지 않는다
+
+
+def test_export_locks_before_reading_consent(conn, folder, seven_zip, fake_clock):
+    # 잠근 뒤 새 문장으로 동의를 읽는다. 잠금을 기다린 사이 확정된 거두기를 보게 한다(S33 리뷰)
+    alum(conn, E1)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    alumni.export(conn, DEPT, TO)
+    first = next(sql for sql in sqls if "FROM users" in sql or "FROM consents" in sql)
+    assert "FROM users" in first and "FOR SHARE" in first
+
+
+# 받기 전 파일 지우기(10/22 사용자 정함, S35 보안 재리뷰). 그 학과로 파기 요청이 생기거나 학과를 고치면 같은 거래에서 지운다
+DROPPED = "(받기 전 동문 파일을 지웠다. 다시 내보낸다)"
+
+
+def two_files(conn):
+    """이 학과와 다른 학과에 내보낸 받기 전 파일. 첫 사람의 번호와 두 결과."""
+    uid = alum(conn, E1)
+    alum(conn, E2, department=OTHER_DEPT)
+    return uid, alumni.export(conn, DEPT, TO), alumni.export(conn, OTHER_DEPT, "public@kookmin.ac.kr")
+
+
+def test_withdrawing_share_drops_pending_file(conn, client, folder, seven_zip, fake_clock, alerts):
+    uid, mine, other = two_files(conn)
+    assert put_share(client, conn, uid, False).status_code == 200
+    assert (live(conn, mine["token"]), live(conn, other["token"])) == (0, 1)
+    assert [p.name for p in folder.iterdir()] == [other["name"]]
+    [(_, body)] = alerts
+    assert body.endswith(DROPPED)  # 운영팀이 다시 내보낸다
+
+
+def test_withdrawal_drops_pending_file(conn, folder, seven_zip, fake_clock):
+    uid, mine, other = two_files(conn)
+    rows = delete.delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    assert [(r["department"], r["file_dropped"]) for r in rows] == [(DEPT, True)]
+    assert (live(conn, mine["token"]), live(conn, other["token"])) == (0, 1)
+    assert [p.name for p in folder.iterdir()] == [other["name"]]
+
+
+def test_fix_department_drops_pending_file(conn, folder, seven_zip, fake_clock, monkeypatch):
+    monkeypatch.setattr(mail, "send_department", lambda to, subject, body: None)
+    _, mine, other = two_files(conn)
+    ops.fix_department(conn, E1, {"department": "경제학과"})
+    assert (live(conn, mine["token"]), live(conn, other["token"])) == (0, 1)
+    assert [p.name for p in folder.iterdir()] == [other["name"]]
+
+
+def test_drop_pending_without_folder_setting_drops_link(conn, folder, seven_zip, fake_clock, monkeypatch):
+    # 운영 파일에 ALUMNI_FILE_DIR이 없어도 링크는 지운다. 남은 파일은 drop_expired가 수정 시각으로 7일에 지운다
+    uid, mine, _ = two_files(conn)
+    monkeypatch.delenv("ALUMNI_FILE_DIR")
+    delete.delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    assert live(conn, mine["token"]) == 0 and (folder / mine["name"]).exists()
