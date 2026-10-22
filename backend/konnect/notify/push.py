@@ -123,7 +123,7 @@ def tick(done):
         done.clear()
         done.update(day=today, tries=0)
     if not done.get("due"):
-        ok = push_deadlines()
+        ok = push_deadlines()  # DB에 아예 못 붙으면(사람 목록 읽기) 예외라 횟수에 세지 않고, DB가 돌아오면 그날 안에 보낸다
         if ok is not None:
             done["tries"] += 1
             done["due"] = ok or done["tries"] >= MAX_TRIES
