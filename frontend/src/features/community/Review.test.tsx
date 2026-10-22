@@ -243,28 +243,62 @@ test('삭제하지 못하면 공통 저장 실패 토스트이고 창은 그대�
   expect(onCountsChanged).not.toHaveBeenCalled()
 })
 
+// 지워졌거나 숨겨진 리뷰(6-1절)와 보이지 않게 된 프로그램의 리뷰(6-5~6-7절)
 const gone404 = () => json({ detail: { code: 'review_not_found' } }, 404)
+const hidden404 = () => json({ detail: { code: 'program_not_found' } }, 404)
+const SAVE_FAILED_TEXT = '저장하지 못했어요. 다시 시도해 주세요'
 
-test('도움이 됐어요가 404면(다른 곳에서 지웠거나 숨김) 토스트 없이 이전 화면(onBack)으로 간다', async () => {
-  serve(gone404)
+// 앱의 주소 표로 연다. 처음 받을 때는 리뷰를 주고, 그 뒤로는 다른 곳에서 그 리뷰를 지운 서버다.
+test.each([
+  ['도움이 됐어요', () => userEvent.click(helpful())],
+  [
+    '신고',
+    async () => {
+      await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+      await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+    },
+  ],
+])('%s가 404 review_not_found면 화면을 다시 받아 찾을 수 없는 화면이다(6-1절)', async (_, press) => {
+  let served = false
+  const calls = serve((method, path) => {
+    if (path === '/me') return json(student)
+    if (method === 'GET' && path === '/reviews/501' && !served) {
+      served = true
+      return json(OTHER)
+    }
+    return gone404()
+  })
+  render(<App router={createMemoryRouter(routes, { initialEntries: ['/reviews/501'] })} />)
+  await screen.findByRole('heading', { level: 2, name: '김선배 님의 경험' })
+  await press()
+  expect(await screen.findByText('찾을 수 없는 화면이에요')).toBeTruthy()
+  expect(calls.filter((c) => c === 'GET /reviews/501')).toHaveLength(2)
+})
+
+test('도움이 됐어요가 404 program_not_found면 되돌리고 공통 저장 실패 토스트이며 화면에 머문다', async () => {
+  serve(hidden404)
   const { onBack } = open()
   sentinel()
   await userEvent.click(helpful())
-  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
-  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+  await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe(SAVE_FAILED_TEXT))
+  expect(helpful().textContent).toBe('도움이 됐어요 · 1')
+  expect(onBack).not.toHaveBeenCalled()
 })
 
-test('신고가 404면 토스트 없이 이전 화면으로 간다', async () => {
-  serve(gone404)
-  const { onBack } = open()
+test('삭제가 404 program_not_found면 공통 저장 실패 토스트이고 창은 그대로이며 돌아가지 않는다', async () => {
+  serve(hidden404)
+  const { onBack } = open(MINE)
   sentinel()
-  await userEvent.click(screen.getByRole('button', { name: '더보기' }))
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
-  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
-  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+  await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+  const dialog = screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe(SAVE_FAILED_TEXT))
+  await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: '삭제' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })).toBeTruthy()
+  expect(onBack).not.toHaveBeenCalled()
 })
 
-test('삭제가 404면 창을 닫은 뒤 이전 화면으로 가고 삭제 토스트는 없다', async () => {
+test('삭제가 404 review_not_found면(이미 지워짐) 지운 것과 같아 창을 닫은 뒤 이전 화면으로 가고 삭제 토스트는 없다', async () => {
   serve(gone404)
   const { onBack } = open(MINE)
   sentinel()

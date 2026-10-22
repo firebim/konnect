@@ -10,6 +10,7 @@ import '../../styles/chat.css' // .sheet-menu·.sheet-item(메뉴 창)
 import '../../styles/detail.css' // .detail·.detail-top·.section·.foot
 import '../../styles/reviews.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { personText } from './person.tsx'
 import { Stars } from './Reviews.tsx'
 
@@ -34,6 +35,9 @@ const MORE = (
   </svg>
 )
 
+// 없는 리뷰, 지운 리뷰, 남이 쓴 숨긴 리뷰(6-1절 표). 보이지 않게 된 프로그램의 리뷰는 program_not_found라 들지 않는다.
+const isGone = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'review_not_found'
+
 type Props = { data: ReviewDetail; onBack: () => void; onCountsChanged: () => void }
 
 // 리뷰(community 3-3절, 시안 konnect_ui.html:2766-2784). 위의 뒤로·제목 틀은 shell이다. 남의 리뷰는 '도움이 됐어요'와 그 오른쪽
@@ -43,17 +47,19 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   const saving = useRef(false)
   const menu = useSheet('review-menu')
   const delSheet = useSheet('review-delete')
-  // 지웠거나, 다른 곳에서 지웠거나 숨겨 404를 받았다. 창이 닫힌 뒤 이전 화면으로 간다. 창의 기록을 먼저 빼야 리뷰 앞
-  // 화면으로 간다(대화방의 거절과 같다).
+  const refresh = useRefreshScreen()
+  // 지웠다(이미 지워진 리뷰였어도 같다). 삭제 창이 닫힌 뒤 이전 화면으로 간다. 창의 기록을 먼저 빼야 리뷰 앞 화면으로 간다
+  // (대화방의 거절과 같다).
   const [gone, setGone] = useState(false)
   const back = useEffectEvent(onBack)
   useEffect(() => {
-    if (gone && !delSheet.open && !menu.open) back()
-  }, [gone, delSheet.open, menu.open])
+    if (gone && !delSheet.open) back()
+  }, [gone, delSheet.open])
 
-  // 리뷰 동작이 실패했다. 404는 지워졌거나 숨겨진 리뷰라 토스트 없이 돌아가고(6-1절, 대화방과 같다), 그 밖은 공통 저장 실패 문구다.
+  // 도움이 됐어요·신고가 실패했다. 다른 곳에서 지웠거나 숨긴 리뷰면 화면을 다시 받아 찾을 수 없는 화면을 보이고(6-1절 표),
+  // 그 밖(보이지 않게 된 프로그램의 program_not_found 포함)은 공통 저장 실패 문구다.
   const failed = (e: unknown) => {
-    if (e instanceof ApiError && e.status === 404) setGone(true)
+    if (isGone(e)) void refresh()
     else toastApiError(e, SAVE_FAILED)
   }
 
@@ -81,13 +87,14 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
     api('POST', `/reviews/${r.id}/report`).then(() => toast('신고를 접수했어요. 운영팀이 확인할게요'), failed)
   }
 
-  // 삭제 창이 부른다. 지워진 리뷰(404)면 창을 닫고 돌아가고, 그 밖의 실패는 던져 창을 그대로 둔다(ConfirmDialog).
+  // 삭제 창이 부른다. 이미 지워진 리뷰면 지운 것과 같아 토스트 없이 창을 닫고 돌아간다. 그 밖의 실패는 공통 저장 실패
+  // 문구를 띄우고 던져 창을 그대로 둔다(ConfirmDialog).
   const remove = async () => {
     try {
       await api('DELETE', `/reviews/${r.id}`)
     } catch (e) {
-      failed(e)
-      if (e instanceof ApiError && e.status === 404) return
+      if (isGone(e)) return setGone(true)
+      toastApiError(e, SAVE_FAILED)
       throw e
     }
     toast('리뷰를 삭제했어요')
