@@ -20,7 +20,6 @@ from konnect.notify import alerts
 from konnect.programs.query import brief
 
 ANON = {"anon": True}  # 익명으로 온 질문의 보낸 사람(4-1절)
-WITHDRAWN = "탈퇴한 사용자"  # 탈퇴한 사람의 이름(8-2절)
 
 
 def status(conn, sender, to_user, program_id):
@@ -161,7 +160,7 @@ def chat_alert_items(conn, user_id, msg_ids):
     first = {x.request_id: x for x in conn.execute(query)}  # 첫 질문
     msgs = conn.execute(select(chat_messages).where(m.id.in_(msg_ids), m.request_id.in_(by_id)).order_by(m.id)).all()
     people = _people(conn, user_id, rows)
-    name = {i: WITHDRAWN if p is None else "익명 후배" if p is ANON else p["name"] for i, p in people.items()}
+    name = {i: alerts.WITHDRAWN if p is None else "익명 후배" if p is ANON else p["name"] for i, p in people.items()}
     topics = _topics(conn, user_id, {r.program_id for r in rows} - {None})
     topic = {r.id: t["title"] if (t := topics.get(r.program_id)) else "기타 질문" for r in rows}
 
@@ -188,6 +187,7 @@ def chat_alert_items(conn, user_id, msg_ids):
 def room(conn, user_id, rid, after=None):
     """대화방(6-15절). `after`를 주면 그 번호 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다(4-4절 '읽음').
     화면이 3초마다 묻는다(4-11절). 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다."""
+    _lock_people(conn, user_id, [user_id])
     r = _room_row(conn, user_id, rid)
     # 보는 중을 다른 쓰기보다 먼저 적는다. 방 줄을 잡은 채 부르면 순서가 엇갈려 교착이 날 수 있다(S46 'S56에서 넘김')
     alerts.chat_viewing(conn, user_id, rid)
@@ -221,11 +221,10 @@ def write(conn, user_id, rid, text):
     알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S46 'S56에서 넘김')."""
     r = _room_row(conn, user_id, rid)
     # 두 사람 줄 → 방 줄 순서로 잠근다(S44·S47과 같다). 탈퇴(users 줄 FOR UPDATE 뒤 방)와 엇갈려 교착이 나지 않고,
-    # 그새 상대가 나가거나 탈퇴했으면 아래에서 409다. FOR KEY SHARE라 이름 바꾸기 같은 쓰기는 막지 않는다
-    ids = [i for i in (r.from_user, r.to_user) if i is not None]
-    query = select(users.c.id).where(users.c.id.in_(ids)).order_by(users.c.id).with_for_update(read=True, key_share=True)
-    if user_id not in conn.scalars(query).all():  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
-        raise api_error(401, "not_logged_in")
+    # 그새 상대가 나가거나 탈퇴했으면 아래에서 409다
+    _lock_people(conn, user_id, [i for i in (r.from_user, r.to_user) if i is not None])
+    # 방 줄을 FOR NO KEY UPDATE로 잡아 같은 방의 글이 줄을 서서 글 번호 순서대로 확정된다.
+    # 어긋나면 `after`로 묻는 화면이 늦게 확정된 앞 번호 글을 건너뛰고 읽은 위치도 그 글을 넘는다(S46 리뷰)
     r = _room_row(conn, user_id, rid, lock=True)
     if r.status != "accepted" or r.from_state or r.to_state:
         raise api_error(409, "room_closed")
@@ -236,11 +235,19 @@ def write(conn, user_id, rid, text):
     return _message(x, asker), alerts.message_sent(conn, peer, rid, x.id, name, r.anon, not asker, text)
 
 
+def _lock_people(conn, user_id, ids):
+    """사람 줄을 번호 순으로 잠근다. FOR KEY SHARE라 이름 바꾸기 같은 쓰기는 막지 않고 탈퇴만 기다리게 한다.
+    로그인을 확인한 뒤 내 탈퇴가 먼저 확정됐으면 외래 키 오류(500) 대신 401이다."""
+    query = select(users.c.id).where(users.c.id.in_(ids)).order_by(users.c.id).with_for_update(read=True, key_share=True)
+    if user_id not in conn.scalars(query).all():
+        raise api_error(401, "not_logged_in")
+
+
 def _room_row(conn, user_id, rid, lock=False):
-    """내가 낄 수 있는 방 줄(`lock`이면 FOR SHARE로 잠근다). 거절한 받은 요청은 어디에도 없다(3-10절). 없으면 404(6-1절)."""
+    """내가 낄 수 있는 방 줄(`lock`이면 FOR NO KEY UPDATE로 잠근다). 거절한 받은 요청은 어디에도 없다(3-10절). 없으면 404(6-1절)."""
     c = chat_requests.c
     query = select(chat_requests).where(c.id == rid, _mine(user_id), or_(c.status != "declined", c.from_user == user_id))
-    r = conn.execute(query.with_for_update(read=True) if lock else query).first()
+    r = conn.execute(query.with_for_update(key_share=True) if lock else query).first()
     if r is None:
         raise api_error(404, "room_not_found")
     return r

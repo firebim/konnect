@@ -345,6 +345,15 @@ def test_room_ended_and_thanks(conn, client, junior, senior, viewed, values, end
         assert body["peer"] is None
 
 
+def test_room_silent_is_pending_for_a_day(conn, client, junior, senior, fake_clock, viewed):
+    # 차단당해 숨긴 요청은 보낸 쪽 어디에서나 처음 24시간 대기 중, 그 뒤 미수락이다(10절 '대화 요청', 12절 질문 4)
+    rid = ask(conn, junior, senior, None, status="declined", silent=True)
+    say(conn, rid, "from", QUESTION)
+    assert client.get(f"/api/chat/{rid}").json()["status"] == "pending"
+    fake_clock.now += timedelta(hours=24)
+    assert client.get(f"/api/chat/{rid}").json()["status"] == "declined"
+
+
 def test_can_thank_only_after_peer(conn, client, login, junior, senior, viewed):
     rid = ask(conn, junior, senior, None, status="accepted")
     say(conn, rid, "to", "답")
