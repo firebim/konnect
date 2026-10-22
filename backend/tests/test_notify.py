@@ -1,7 +1,7 @@
 """알림함의 programs 셋(server.md S57 ②, notify 명세 3-2절·4-2절·10절)과 휴대폰 알림 구독·보내기·지우기(S55, 5-1·5-2·5-4·8-2·10절),
 대화 휴대폰 알림과 보는 중(S56, 3-8·4-3·8-1·10절),
-반복 작업과 마감 휴대폰 알림(S58, 5-3절).
-programs 함수는 가짜로 바꾼다(10절). 새 프로그램은 notices를 직접 읽으므로 시험 안에서 만든 가짜 공지를 쓴다.
+반복 작업과 마감 휴대폰 알림(S58, 5-3절), 알림함 목록과 읽음(S57 ①, 4-1·6-2·6-3절).
+programs·community 함수는 가짜로 바꾼다(10절). 새 프로그램은 notices를 직접 읽으므로 시험 안에서 만든 가짜 공지를 쓴다.
 보내기는 pywebpush.webpush를 가짜로 바꿔 받은 인자만 본다(10절, 바깥에 요청하지 않는다). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
 import asyncio
@@ -23,6 +23,7 @@ from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.delete import delete_user
+from konnect.community import chat
 from konnect.core.clock import KST
 from konnect.core.tables import notify as t
 from konnect.core.tables.account import users
@@ -778,3 +779,138 @@ def test_jobs_start_with_app_only_when_on(monkeypatch, value, started):
     with TestClient(app):  # with로 열어야 lifespan이 돈다
         pass
     assert len(calls) == started
+
+
+# 알림함 목록과 읽음(S57 ①, 4-1절, 6-2·6-3절, 10절 '종류'·'대화'·'정렬'·'읽음'). 대화 셋은 community 함수를 가짜로 바꾼다(10절).
+
+
+@pytest.fixture
+def box(fake, monkeypatch):
+    """chat_alert_items를 가짜로 바꾼다. 시험이 세 줄을 채우고, notify가 넘긴 msg_ids를 남긴다."""
+    f = SimpleNamespace(asks=[], accepted=[], messages=[], msg_ids=None)
+
+    def items(conn, user_id, msg_ids):
+        f.msg_ids = msg_ids
+        return {"asks": f.asks, "accepted": f.accepted, "messages": f.messages}
+
+    monkeypatch.setattr(chat, "chat_alert_items", items)
+    return f
+
+
+def ask(rid, at=NOW, name="익명 후배", topic="기타 질문", text="기부처별 제출 서류는 어디서 확인하나요?"):
+    return {"request_id": rid, "name": name, "topic": topic, "text": text, "at": at}
+
+
+def accepted(rid, at=NOW, name="김하늘", topic="IT 현장실습생 모집"):
+    return {"request_id": rid, "name": name, "topic": topic, "at": at}
+
+
+def message(mid, rid, at=NOW, name="김하늘", from_senior=True, read=False):
+    return {"msg_id": mid, "request_id": rid, "name": name, "from_senior": from_senior, "text": "서류를 다 준비해 뒀어요.", "at": at, "read": read}
+
+
+def mark(conn, uid, key, at=NOW, read=True, msg_id=None, pushed=False):
+    """alerts 줄 하나(새 메시지 줄이나 읽음·보냄 표시)."""
+    conn.execute(t.alerts.insert().values(user_id=uid, key=key, msg_id=msg_id, at=at, read=read, pushed=pushed))
+
+
+def test_list_chat(conn, box, room):
+    me = room.junior
+    a, b, c = (write(conn, room.rid) for _ in range(3))
+    for mid in (a, b, c):
+        mark(conn, me, f"msg:{mid}", read=False, msg_id=mid)
+    other = write(conn, room.rid, side="from")
+    mark(conn, room.senior, f"msg:{other}", read=False, msg_id=other)  # 남의 줄은 넘기지 않는다
+    box.asks = [ask(12)]
+    box.accepted = [accepted(9), accepted(10, name=alerts.WITHDRAWN)]
+    box.messages = [message(a, 9), message(b, 9, name=alerts.WITHDRAWN), message(c, 11, name="이도윤", from_senior=False)]
+
+    got = {x["key"]: x for x in alerts.alert_list(conn, me)}
+    assert sorted(box.msg_ids) == [a, b, c]
+    common = {"category": None, "at": NOW, "read": False}
+    msg = {"kind": "msg", "label": "새 메시지", "sub": "서류를 다 준비해 뒀어요.", "link": "/chat/9"} | common
+    acc = {"kind": "acc", "label": "대화 연결", "sub": "IT 현장실습생 모집 · 지금 대화를 시작할 수 있어요"} | common
+    assert got == {
+        "req:12": {
+            "key": "req:12", "kind": "req", "label": "새 질문", "title": "익명 후배 · 기타 질문",
+            "sub": "기부처별 제출 서류는 어디서 확인하나요?", "link": "/chat/12",
+        } | common,
+        "acc:9": {"key": "acc:9", "title": "김하늘 선배가 대화 요청을 수락했어요", "link": "/chat/9"} | acc,
+        "acc:10": {"key": "acc:10", "title": "탈퇴한 사용자가 대화 요청을 수락했어요", "link": "/chat/10"} | acc,  # DIFF-342
+        f"msg:{a}": msg | {"key": f"msg:{a}", "title": "김하늘 선배"},
+        f"msg:{b}": msg | {"key": f"msg:{b}", "title": "탈퇴한 사용자"},
+        f"msg:{c}": msg | {"key": f"msg:{c}", "title": "이도윤", "link": "/chat/11"},  # 후배 글
+    }
+
+
+def test_list_alumni_gets_msg_and_req_only(conn, box):
+    # 재학생 때 보낸 요청이 수락됐어도 졸업생에게는 대화 연결이 없다(3-2절, PLAN-654)
+    box.asks, box.accepted, box.messages = [ask(12)], [accepted(9)], [message(301, 9)]
+    assert [x["kind"] for x in alerts.alert_list(conn, add_user(conn, role="alumni"))] == ["msg", "req"]
+
+
+def test_list_30_days(conn, box):
+    edge = NOW - alerts.KEEP  # 반복 작업이 지우는 줄과 같은 경계(5-3절)
+    box.asks = [ask(1, at=edge), ask(2, at=edge - timedelta(seconds=1))]
+    assert [x["key"] for x in alerts.alert_list(conn, add_user(conn))] == ["req:1"]
+
+
+def test_list_order(conn, box, fake):
+    # 온 시각이 늦은 순, 같으면 3-2절 표의 순서, 그다음 key 순(4-1절)
+    fake.plans.append(plan(tasks=[task(1, "2026-10-28")]))  # due·task는 오늘 0시
+    box.asks = [ask(4, at=MIDNIGHT), ask(3, at=MIDNIGHT)]
+    box.accepted = [accepted(9, at=MIDNIGHT)]
+    box.messages = [message(301, 9, at=MIDNIGHT), message(302, 9)]
+    got = [x["key"] for x in alerts.alert_list(conn, add_user(conn))]
+    assert got == ["msg:302", "msg:301", "req:3", "req:4", "acc:9", "due:41230:3", "task:41230:1"]
+
+
+def test_list_read(conn, box, room):
+    me = room.junior
+    a, b, c = (write(conn, room.rid) for _ in range(3))
+    mark(conn, me, f"msg:{a}", msg_id=a)  # 알림을 눌렀다
+    mark(conn, me, f"msg:{b}", read=False, msg_id=b)
+    mark(conn, me, f"msg:{c}", read=False, msg_id=c)
+    mark(conn, me, "req:12")
+    box.asks = [ask(12), ask(13)]
+    box.messages = [message(a, room.rid), message(b, room.rid, read=True), message(c, room.rid)]  # b는 대화방에서 읽었다(DIFF-337)
+    got = {x["key"]: x["read"] for x in alerts.alert_list(conn, me)}
+    assert got == {f"msg:{a}": True, f"msg:{b}": True, f"msg:{c}": False, "req:12": True, "req:13": False}
+
+
+def test_read(conn, box, fake):
+    me = add_user(conn)
+    fake.plans.append(plan())
+    asked = MIDNIGHT + timedelta(hours=8)
+    box.asks = [ask(12, at=asked)]
+    for key in ("due:41230:3", "req:12"):
+        alerts.mark_read(conn, me, key)
+    # 줄의 at은 알림의 온 시각이고 누른 시각(NOW)은 어디에도 없다(6-3절, 7절)
+    assert sorted(msg_rows(conn, me)) == [("due:41230:3", None, MIDNIGHT, True, False), ("req:12", None, asked, True, False)]
+    assert [x["read"] for x in alerts.alert_list(conn, me)] == [True, True]
+
+
+def test_read_keeps_pushed(conn, box, fake):
+    me = add_user(conn)
+    fake.plans.append(plan())
+    mark(conn, me, "due:41230:3", at=MIDNIGHT, read=False, pushed=True)  # 마감 휴대폰 알림을 보낸 줄(5-3절)
+    alerts.mark_read(conn, me, "due:41230:3")
+    alerts.mark_read(conn, me, "due:41230:3")  # 이미 읽었어도 된다
+    assert msg_rows(conn, me) == [("due:41230:3", None, MIDNIGHT, True, True)]
+
+
+def test_read_msg(conn, box, room):
+    mine, others = write(conn, room.rid), write(conn, room.rid, side="from")
+    mark(conn, room.junior, f"msg:{mine}", read=False, msg_id=mine)
+    mark(conn, room.senior, f"msg:{others}", read=False, msg_id=others)
+    alerts.mark_read(conn, room.junior, f"msg:{mine}")
+    alerts.mark_read(conn, room.junior, f"msg:{others}")  # 줄이 없는 msg: 키는 줄을 만들지 않는다
+    assert msg_rows(conn, room.junior) == [(f"msg:{mine}", mine, NOW, True, False)]
+    assert msg_rows(conn, room.senior) == [(f"msg:{others}", others, NOW, False, False)]
+
+
+def test_read_not_in_list(conn, box):
+    # 지금 목록에 없는 키는 온 시각을 몰라 줄을 만들지 않는다(AI가 정함). 아무 키로 줄을 쌓지 못하게도 한다
+    me = add_user(conn)
+    alerts.mark_read(conn, me, "req:12")
+    assert msg_rows(conn, me) == []

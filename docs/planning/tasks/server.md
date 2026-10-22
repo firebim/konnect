@@ -1071,7 +1071,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - → 온보딩 전(이름 없음)에는 `POST /api/chat`을 403 `onboarding_required`로 받지 않는다(10/22 사용자 정함, S56 리뷰). 익명도 같다. 화면은 온보딩을 마쳐야 쓰므로 보통 쓰는 사람에게는 달라지는 것이 없다. community 6-13절의 오류 목록에 없는 코드라 명세에 넘긴다. 이름이 온보딩 때 채워지므로 `onboarded_at`이 아니라 `name`으로 본다(시험 도구의 사람은 `onboarded_at`이 비어 있다).
 - 남은 것(S56 재리뷰): ① 전체 5초 상한은 구독을 보내기 전에만 재서, 보내는 중인 구독 하나만큼 넘을 수 있다(requests의 `timeout=5`는 연결·읽기에 따로 걸려 최악 15초 넘게). 그동안 `deliver`의 거래가 DB 연결과 404·410으로 지운 줄을 잡는다. 줄이려면 `timeout=min(TIMEOUT, 남은 시간)`을 주고 `timeout == 5`를 보는 기존 시험 둘(`test_send`, `test_send_with_real_pywebpush`)을 고쳐야 해서 두었다. ② `send`가 구독을 순서 없이 읽어, 상한에 걸리면 어느 기기가 빠질지 정해져 있지 않다. 한 사람에 5개까지라 걸리는 일이 드물고 `id` 순서도 최근에 쓴 순이 아니라 두었다.
 
-### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
+### [x] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3)
 
 - 완료 기준(시험):
   - ① `GET /api/alerts`의 대화 셋(새 메시지·새 질문·대화 연결)과 `POST /api/alerts/read`(6-3절). 대화 셋은 community `chat_alert_items`(S46 ②)가 준 그대로이고 문구는 3-2절 표다. 졸업생은 새 메시지·새 질문만. 온 시각이 30일 안인 것만, 늦은 순, 같으면 표의 순서, 그다음 `key` 순. 읽음은 `alerts` 줄의 `read`이고, 새 메시지는 community가 준 `read`도 본다. `key` 모양이 틀리면 422, 줄이 없는 `msg:` 키는 204이고 줄을 만들지 않는다. 누른 시각을 남기지 않는다.
@@ -1083,6 +1083,10 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - S38에서 넘김: `verdicts`의 키와 `saved_plans`의 `id`는 `brief`처럼 지금 대표이고, 보이지 않는 것은 없다. 졸업생과 없는 사람 번호(탈퇴)는 `verdicts`가 빈 dict다. 한 대표로 담은 줄이 겹치면 `notify`는 하나라도 켰으면 참, `saved_at`은 먼저 담은 때다(AI가 정함).
 - 10/21 사용자 정함: ②를 ①보다 먼저 하므로 ②는 `alerts.py`의 함수만 만든다. `program_alerts(conn, user_id)`는 6-2절 줄에서 `read`만 뺀 목록이고(졸업생과 없는 사람은 빈 목록, 순서는 정하지 않음), 마감 표시는 `until_text(day, today)`다. S55도 `notify/` 새 파일들을 만들고 있어 겹치는 파일을 줄이려는 것이다.
 - 남은 것(①): `GET /api/alerts`는 `program_alerts`와 대화 셋을 합친 뒤 `alerts` 줄로 `read`를 달고, 30일·정렬을 한다. `routers/notify.py`·`main.py`·`test_api_notify.py`도 ①이다.
+- 10/22 ①에서 문서에 없어 AI가 정함(`alerts.alert_list`·`mark_read`):
+  - `POST /api/alerts/read`에서 `msg:`이 아닌 키가 지금 목록에 없으면 온 시각(`at`)을 몰라 줄을 만들지 않고 204다. 아무 키로 `alerts` 줄을 쌓지 못하게도 한다. 그래서 읽음을 적을 때 목록을 한 번 다시 만든다(`GET`과 같은 일).
+  - 재학생 때 보낸 요청이 수락됐어도 졸업생에게는 대화 연결을 주지 않는다(`users.role`로 거른다. 3-2절 '졸업생은 새 메시지·새 질문만').
+  - 30일은 온 시각이 '지금 − 30일' 이상인 것이 보이고, 반복 작업(S58)이 지우는 경계와 같은 `alerts.KEEP` 하나를 쓴다(`push.KEEP`은 지움). 같은 시각·같은 종류의 `key` 순은 글자 순이다.
 
 ### [x] S58. 반복 작업과 마감 휴대폰 알림 (5-3, 2-1)
 
