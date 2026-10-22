@@ -5,6 +5,7 @@ import type { Career, Gain, Me, Student } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
+import { shrink } from '../../lib/image.ts'
 import '../../styles/mypage.css'
 import { askPush, pushEndpoint } from '../notify/push.ts'
 import { clearRecentSearches } from '../programs/recent.ts'
@@ -59,22 +60,6 @@ const GROUPS: [name: string, rows: Row[]][] = [
 const OPT_INFO = ['성적', '장학']
 
 const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
-
-// 고른 사진을 긴 변 1024px JPEG로 다시 그린다(시안과-다른-것 79번). 큰 휴대폰 사진도 15초 안에 올라가고, 찍은 위치 같은
-// EXIF가 빠진다. 투명한 PNG는 흰 바탕에 그린다. 그리지 못하는 파일이면 거부된 약속이다.
-async function shrink(file: File) {
-  const img = await createImageBitmap(file)
-  const k = Math.min(1, 1024 / Math.max(img.width, img.height))
-  const c = document.createElement('canvas')
-  c.width = Math.round(img.width * k)
-  c.height = Math.round(img.height * k)
-  const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, c.width, c.height)
-  ctx.drawImage(img, 0, 0, c.width, c.height)
-  img.close()
-  return new Promise<Blob>((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('toBlob'))), 'image/jpeg', 0.85))
-}
 
 // 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다.
 function photoFailed(e: unknown) {
@@ -134,9 +119,9 @@ export function ProfileHead({ me }: { me: Me }) {
     return once(async () => {
       let photo: Blob
       try {
-        // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
+        // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다. 긴 변 1024px JPEG로 다시 그린다(시안과-다른-것 79번).
         if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error(file.type)
-        photo = await shrink(file)
+        photo = await shrink(file, 1024)
       } catch {
         return toast(PHOTO_FAILED)
       }

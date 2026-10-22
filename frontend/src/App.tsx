@@ -389,7 +389,13 @@ function ReviewRoute() {
 }
 
 // 리뷰 쓰기·수정(community 3-5절). 쓰기에서 수정으로 바꿔 열면 주소 표의 다른 줄이라 화면을 새로 그린다.
-const ReviewEditRoute = () => <ReviewEditScreen data={useLoaderData<ReviewEditData>()} onCountsChanged={refreshDots} />
+const ReviewEditRoute = () => (
+  <ReviewEditScreen
+    data={useLoaderData<ReviewEditData>()}
+    photo={(useRouteLoaderData('root') as Me).features.photo}
+    onCountsChanged={refreshDots}
+  />
+)
 
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
 // 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아

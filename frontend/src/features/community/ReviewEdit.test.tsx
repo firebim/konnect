@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import type { ReviewDetail } from '../../api/types.ts'
 import { toast, Toaster } from '../../components/Toast.tsx'
@@ -29,10 +29,13 @@ const EDIT: ReviewEditData = { program: PROGRAM, review: MINE, mine: null }
 const SAVE_FAILED_TEXT = '저장하지 못했어요. 다시 시도해 주세요'
 const EXISTS = '이 활동에는 이미 리뷰를 썼어요. 쓴 리뷰를 고칠 수 있어요'
 
+const WRITE: InitialEntry[] = ['/programs/41533/reviews', '/reviews/new?program=41533']
+
 // 화면 틀(Frame) 없이 그린다. 쓰기는 참여 리뷰에서 들어온 기록 위다. 고칠 리뷰가 없으면 수정 주소는 빈 자리다.
-function open(data: ReviewEditData, entries: InitialEntry[] = ['/programs/41533/reviews', '/reviews/new?program=41533']) {
+// photo는 내 정보의 features.photo다(참여 인증 칸, 2026-11-06부터).
+function open(data: ReviewEditData, entries: InitialEntry[] = WRITE, photo = false) {
   const onCountsChanged = vi.fn()
-  const edit = <ReviewEditScreen data={data} onCountsChanged={onCountsChanged} />
+  const edit = <ReviewEditScreen data={data} photo={photo} onCountsChanged={onCountsChanged} />
   const router = createMemoryRouter(
     [
       { path: '/reviews/new', element: edit },
@@ -52,7 +55,7 @@ function open(data: ReviewEditData, entries: InitialEntry[] = ['/programs/41533/
   return { router, onCountsChanged }
 }
 
-// 가짜 서버. 부른 요청을 'METHOD 경로'로, 보낸 본문을 sent에 남긴다.
+// 가짜 서버. 부른 요청을 'METHOD 경로'로, 보낸 본문을 sent에 남긴다(그림은 JSON으로 읽지 않고 그대로).
 function serve(answer: (method: string, path: string) => Response | Promise<Response>) {
   const calls: string[] = []
   const sent: unknown[] = []
@@ -62,7 +65,7 @@ function serve(answer: (method: string, path: string) => Response | Promise<Resp
       const method = init?.method ?? 'GET'
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
       calls.push(`${method} ${path}`)
-      if (init?.body) sent.push(JSON.parse(String(init.body)))
+      if (init?.body) sent.push(init.body instanceof Blob ? init.body : JSON.parse(String(init.body)))
       return answer(method, path)
     }),
   )
@@ -293,4 +296,108 @@ test('리뷰 화면에서 연 수정인데 그사이 숨긴 리뷰가 됐으면 
   ])
   await vi.waitFor(() => expect(router.state.historyAction).toBe('POP'))
   expect(router.state.location.pathname).toBe('/reviews/502')
+})
+
+
+// 참여 인증 칸(front.md F65, community 3-5절 '참여 인증', 6-9절). 2026-11-06부터 features.photo가 참일 때만 있다.
+// 고른 사진은 리뷰를 저장한 뒤 긴 변 2048px JPEG로 다시 그려 올린다(시안과-다른-것 82번).
+describe('참여 인증', () => {
+  const SMALL = new Blob(['small'], { type: 'image/jpeg' })
+  const jpeg = new File(['big'], 'a.jpg', { type: 'image/jpeg' })
+  const VERIFIED: ReviewEditData = { ...EDIT, review: { ...MINE, verified: true } }
+  const EDITING: InitialEntry[] = ['/me/reviews', '/reviews/502/edit']
+  const PICK = '수료증이나 합격 메일 사진 올리기'
+  const PICKED = '✓ 인증 사진을 올렸어요 · 다시 고르기'
+  const failed = (done: string) => `리뷰는 ${done}. 인증 사진은 올리지 못했어요. 리뷰 수정에서 다시 올려 주세요`
+  const input = () => document.querySelector<HTMLInputElement>('input[type=file]')!
+  const noContent = () => new Response(null, { status: 204 })
+
+  // jsdom은 그림을 그리지 못하므로 4032×3024 사진을 그렸다고 보고 그린 크기만 남기며, 다시 그린 결과는 늘 SMALL이다(MyPage 시험과 같다).
+  let drawn: number[][]
+  beforeEach(() => {
+    drawn = []
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 4032, height: 3024, close() {} })))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect() {},
+      drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) => drawn.push([w, h]),
+    } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(SMALL))
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test("칸은 '참여 인증 (선택)', 올리기 버튼과 안내이고, 버튼은 JPEG·PNG를 고르는 창을 열며 고르면 '다시 고르기'다", async () => {
+    open(NEW, WRITE, true)
+    expect(screen.getByText('참여 인증 (선택)')).toBeTruthy()
+    const pick = screen.getByRole('button', { name: PICK })
+    expect(pick.getAttribute('aria-describedby')).toBeTruthy()
+    expect(document.getElementById(pick.getAttribute('aria-describedby')!)?.textContent).toBe(
+      '인증하면 리뷰에 ‘✓ 참여 인증’ 배지가 붙어요. 사진은 확인한 뒤 바로 지워요',
+    )
+    expect(input().accept).toBe('image/jpeg,image/png')
+    const click = vi.spyOn(input(), 'click')
+    await userEvent.click(pick)
+    expect(click).toHaveBeenCalled()
+    await userEvent.upload(input(), jpeg)
+    expect(screen.getByRole('button', { name: PICKED })).toBeTruthy()
+  })
+
+  test("이미 배지를 받은 리뷰를 고칠 때는 칸 대신 '✓ 참여 인증'만이고 사진을 올리지 않는다", async () => {
+    const { calls } = serve(() => json(VERIFIED.review))
+    open(VERIFIED, EDITING, true)
+    expect(screen.getByText('✓ 참여 인증')).toBeTruthy()
+    expect(screen.queryByText('참여 인증 (선택)')).toBeNull()
+    expect(document.querySelector('input[type=file]')).toBeNull()
+    await userEvent.click(submit('수정 완료'))
+    await vi.waitFor(() => expect(status()).toBe('리뷰를 수정했어요'))
+    expect(calls).toEqual(['PATCH /reviews/502'])
+  })
+
+  test('고른 사진은 리뷰를 저장한 뒤 긴 변 2048px JPEG로 다시 그려 PUT /api/reviews/<번호>/proof로 올린다', async () => {
+    const { calls, sent } = serve((method) => (method === 'PUT' ? noContent() : json({ ...MINE, id: 9001 }, 201)))
+    const { router, onCountsChanged } = open(NEW, WRITE, true)
+    await fill()
+    await userEvent.upload(input(), jpeg)
+    await userEvent.click(submit())
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/9001'))
+    expect(calls).toEqual(['POST /reviews', 'PUT /reviews/9001/proof'])
+    expect(sent[1]).toBe(SMALL)
+    expect(drawn).toEqual([[2048, 1536]])
+    expect(status()).toBe('리뷰를 등록했어요')
+    expect(onCountsChanged).toHaveBeenCalledOnce()
+  })
+
+  test.each<[string, ReviewEditData, InitialEntry[], string, number, string]>([
+    ['쓰기', NEW, WRITE, '리뷰 등록', 9001, '등록했어요'],
+    ['수정', EDIT, EDITING, '수정 완료', 502, '수정했어요'],
+  ])('%s에서 사진만 올리지 못하면 그대로 리뷰 화면으로 가고 토스트로 알린다', async (_, data, entries, name, id, done) => {
+    const { calls } = serve((method) => (method === 'PUT' ? json({}, 500) : json({ ...MINE, id }, method === 'POST' ? 201 : 200)))
+    const { router, onCountsChanged } = open(data, entries, true)
+    if (!data.review) await fill()
+    await userEvent.upload(input(), jpeg)
+    await userEvent.click(submit(name))
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/reviews/${id}`))
+    expect(calls).toEqual([data.review ? 'PATCH /reviews/502' : 'POST /reviews', `PUT /reviews/${id}/proof`])
+    expect(status()).toBe(failed(done))
+    expect(onCountsChanged).toHaveBeenCalledOnce()
+  })
+
+  test('JPEG·PNG가 아닌 파일은 보내지 않고 같은 토스트다', async () => {
+    const { calls } = serve(() => json({ ...MINE, id: 9001 }, 201))
+    const { router } = open(NEW, WRITE, true)
+    await fill()
+    await userEvent.setup({ applyAccept: false }).upload(input(), new File(['gif'], 'a.gif', { type: 'image/gif' }))
+    await userEvent.click(submit())
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/9001'))
+    expect(calls).toEqual(['POST /reviews'])
+    expect(status()).toBe(failed('등록했어요'))
+  })
+
+  test('앱의 주소 표로 열면 내 정보의 features.photo를 따른다', async () => {
+    const me = { ...student, features: { photo: true, delete_reviews: false } }
+    serve((_, p) => (p === '/me' ? json(me) : p === '/programs/41533/reviews' ? json(reviewsEmpty) : json({}, 404)))
+    render(<App router={createMemoryRouter(routes, { initialEntries: ['/reviews/new?program=41533'] })} />)
+    expect(await screen.findByRole('button', { name: PICK })).toBeTruthy()
+  })
 })
