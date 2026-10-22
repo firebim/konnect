@@ -1,10 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import type { ReviewDetail } from '../../api/types.ts'
-import { Toaster } from '../../components/Toast.tsx'
+import { toast, Toaster } from '../../components/Toast.tsx'
 import student from '../../mocks/profile.json'
 import mineHidden from '../../mocks/review-mine-hidden.json'
 import other from '../../mocks/review.json'
@@ -58,6 +58,8 @@ const json = (body: unknown, status = 200) => Response.json(body, { status })
 const noContent = () => new Response(null, { status: 204 })
 
 const helpful = () => screen.getByRole('button', { name: /^도움이 됐어요/ })
+// 앞 시험의 토스트가 남아 있을 수 있어, 새 토스트가 뜨지 않았는지를 이 토스트가 그대로인지로 본다(ChatRoom 시험과 같다).
+const sentinel = () => act(() => toast('앞 토스트'))
 
 test('남의 리뷰는 프로그램 제목, 쓴 사람의 경험, 만족도와 추천, 활동 내용, 팁, 안내와 도움이 됐어요·더보기다', () => {
   open()
@@ -138,6 +140,7 @@ test('도움이 됐어요를 누르면 화면을 먼저 바꾸고 PUT으로 저�
     return json(method === 'PUT' ? { helpful_count: 2, helped_by_me: true } : { helpful_count: 1, helped_by_me: false })
   })
   open()
+  sentinel()
   await userEvent.click(helpful())
   // 저장이 끝나기 전에 이미 바뀌어 있다.
   expect(helpful().textContent).toBe('도움이 됐어요 · 2')
@@ -148,7 +151,7 @@ test('도움이 됐어요를 누르면 화면을 먼저 바꾸고 PUT으로 저�
   await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful', 'DELETE /reviews/501/helpful']))
   expect(helpful().textContent).toBe('도움이 됐어요 · 1')
   expect(helpful().getAttribute('aria-pressed')).toBe('false')
-  expect(screen.queryByRole('status')?.textContent ?? '').toBe('')
+  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
 })
 
 test('도움이 됐어요는 받은 응답의 수로 맞춘다(그 사이 다른 사람이 누름)', async () => {
@@ -238,6 +241,38 @@ test('삭제하지 못하면 공통 저장 실패 토스트이고 창은 그대�
   expect(screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })).toBeTruthy()
   expect(onBack).not.toHaveBeenCalled()
   expect(onCountsChanged).not.toHaveBeenCalled()
+})
+
+const gone404 = () => json({ detail: { code: 'review_not_found' } }, 404)
+
+test('도움이 됐어요가 404면(다른 곳에서 지웠거나 숨김) 토스트 없이 이전 화면(onBack)으로 간다', async () => {
+  serve(gone404)
+  const { onBack } = open()
+  sentinel()
+  await userEvent.click(helpful())
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+})
+
+test('신고가 404면 토스트 없이 이전 화면으로 간다', async () => {
+  serve(gone404)
+  const { onBack } = open()
+  sentinel()
+  await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+})
+
+test('삭제가 404면 창을 닫은 뒤 이전 화면으로 가고 삭제 토스트는 없다', async () => {
+  serve(gone404)
+  const { onBack } = open(MINE)
+  sentinel()
+  await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+  await userEvent.click(within(screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })).getByRole('button', { name: '삭제' }))
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('앞 토스트')
 })
 
 // 앱의 주소 표로 연다(받기 함수와 위쪽 줄).

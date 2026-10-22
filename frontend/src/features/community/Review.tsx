@@ -43,12 +43,19 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   const saving = useRef(false)
   const menu = useSheet('review-menu')
   const delSheet = useSheet('review-delete')
-  // 지웠다. 삭제 창이 닫힌 뒤 이전 화면으로 간다. 창의 기록을 먼저 빼야 리뷰 앞 화면으로 간다(대화방의 거절과 같다).
+  // 지웠거나, 다른 곳에서 지웠거나 숨겨 404를 받았다. 창이 닫힌 뒤 이전 화면으로 간다. 창의 기록을 먼저 빼야 리뷰 앞
+  // 화면으로 간다(대화방의 거절과 같다).
   const [gone, setGone] = useState(false)
   const back = useEffectEvent(onBack)
   useEffect(() => {
-    if (gone && !delSheet.open) back()
-  }, [gone, delSheet.open])
+    if (gone && !delSheet.open && !menu.open) back()
+  }, [gone, delSheet.open, menu.open])
+
+  // 리뷰 동작이 실패했다. 404는 지워졌거나 숨겨진 리뷰라 토스트 없이 돌아가고(6-1절, 대화방과 같다), 그 밖은 공통 저장 실패 문구다.
+  const failed = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 404) setGone(true)
+    else toastApiError(e, SAVE_FAILED)
+  }
 
   // 화면을 먼저 바꾸고(수 ±1) 저장하며, 저장하지 못하면 되돌린다. 토스트는 없고 받은 수로 맞춘다(3-3절).
   // 저장하는 동안 다시 누른 것은 무시한다(마감 알림 스위치와 같다. 보낸 순서와 도착 순서가 달라 어긋나지 않게).
@@ -62,7 +69,7 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
       setHelped({ on: got.helped_by_me, count: got.helpful_count })
     } catch (e) {
       setHelped(was)
-      toastApiError(e, SAVE_FAILED)
+      failed(e)
     } finally {
       saving.current = false
     }
@@ -71,18 +78,16 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   // 메뉴 창을 닫고 신고한다. 그 화면에 머문다(3-4절).
   const report = () => {
     menu.close()
-    api('POST', `/reviews/${r.id}/report`).then(
-      () => toast('신고를 접수했어요. 운영팀이 확인할게요'),
-      (e: unknown) => toastApiError(e, SAVE_FAILED),
-    )
+    api('POST', `/reviews/${r.id}/report`).then(() => toast('신고를 접수했어요. 운영팀이 확인할게요'), failed)
   }
 
-  // 삭제 창이 부른다. 실패하면 던져 창을 그대로 둔다(ConfirmDialog).
+  // 삭제 창이 부른다. 지워진 리뷰(404)면 창을 닫고 돌아가고, 그 밖의 실패는 던져 창을 그대로 둔다(ConfirmDialog).
   const remove = async () => {
     try {
       await api('DELETE', `/reviews/${r.id}`)
     } catch (e) {
-      toastApiError(e, SAVE_FAILED)
+      failed(e)
+      if (e instanceof ApiError && e.status === 404) return
       throw e
     }
     toast('리뷰를 삭제했어요')
