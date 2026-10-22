@@ -53,11 +53,11 @@ const END = {
   },
 }
 
-type Props = { data: ChatRoomData; onBack: () => void; onCountsChanged: () => void }
+type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsChanged: () => void }
 
 // 대화방(community 3-11절). 위쪽 줄과 글 목록의 스크롤을 스스로 그린다(shell 3-6절). 주소의 대화 번호가 바뀌면 shell이
-// key로 새로 그린다.
-export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
+// key로 새로 그린다. wide면 채팅 목록 옆이라 뒤로 버튼은 빼고 자리만 둔다(shell 7절).
+export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
   const [seen, setSeen] = useState(data.messages.at(-1)?.id ?? 0)
@@ -245,11 +245,15 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   return (
     <div className="qa-room">
       <header className="bar-top sub qa-bar">
-        <button type="button" className="icon-btn back" aria-label="뒤로" onClick={onBack}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
+        {wide ? (
+          <span />
+        ) : (
+          <button type="button" className="icon-btn back" aria-label="뒤로" onClick={onBack}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+        )}
         <h1>
           {peer ? (
             <button type="button" onClick={() => openPerson(peer.id, { request_id: room.id })}>

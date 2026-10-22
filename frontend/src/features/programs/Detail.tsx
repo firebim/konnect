@@ -100,7 +100,7 @@ const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unk
 
 // 판정 알약과 조건 칩, 비어 있는 내 정보 줄(3-5절). 칩 설명은 누른 칩 하나만 열린다.
 // onAsk는 '입력하기'를 누르면 그 줄의 칸(GET /api/me 칸 이름)으로 부른다.
-export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (field: string) => void }) {
+export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (field: ProfileItem) => void }) {
   const [open, setOpen] = useState<{ i: number; edge?: 'start' | 'end' } | null>(null)
   const id = useId()
   // 가운데에 두면 말풍선이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
@@ -280,7 +280,7 @@ export function Detail({
         {reviewLine}
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
-        {j && <ProgramVerdict key={data.id} data={j} onAsk={(f) => ask(f as ProfileItem)} />}
+        {j && <ProgramVerdict key={data.id} data={j} onAsk={ask} />}
       </div>
       <hr className="band" />
       <ProgramSummary data={data} />

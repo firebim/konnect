@@ -1,4 +1,4 @@
-import { createContext, Fragment, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useRouteLoaderData } from 'react-router'
 import { ApiError } from '../../api/client.ts'
 import type { CommunitySummary, Me, Plans } from '../../api/types.ts'
@@ -16,7 +16,8 @@ import wordmark from './konnect-wordmark.png'
 // 주소 표(App.tsx)의 handle. bare면 메뉴와 위쪽 줄 없이 그린다(처음 절차, 찾을 수 없는 화면). 메뉴가 아닌 화면은
 // title을 '<' 옆에 두고(신분마다 다르면 신분별 표), '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
 // ownBar면 위쪽 줄을 그 화면이 그린다(대화방, shell 3-6절). 처음 데이터를 받지 못해 실패 안내일 때는 '<'를 둔다.
-type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string; ownBar?: boolean }
+// split이면 폭 1024px 이상에서 그 화면이 목록 위의 탭 줄과 나란히 놓기를 그린다(채팅, shell 3-6절). 실패 안내일 때는 다른 화면과 같다.
+type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string; ownBar?: boolean; split?: boolean }
 
 // 메뉴 아이콘(시안 konnect_ui.html:2048-2056, base 7-9절). 지금 화면이면 안을 채운다.
 const HOME = () => <path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z" />
@@ -68,6 +69,10 @@ export const refreshDots = () => recount?.()
 // bell은 종 점(notify 3-4절)이다.
 export type Counts = { summary?: CommunitySummary; plans?: Plans; bell?: boolean }
 export const CountsContext = createContext<Counts>({})
+
+// 화면 자리가 실패 안내(ScreenError)인 동안 ScreenError가 참으로 알린다. 대화방끼리처럼 같은 주소 틀로 옮기다 받지 못하면
+// React Router가 앞 화면의 loaderData를 남겨(front.md F55 남은 것) 그것으로는 실패를 알 수 없다.
+export const FailedContext = createContext<(failed: boolean) => void>(() => {})
 
 // 받기 실패(ApiError)는 삼키고, 코드 실수는 감추지 않고 처리되지 않은 오류로 남긴다(api/errors.ts와 같다).
 const keep = (e: unknown) => {
@@ -147,6 +152,42 @@ const watchWide = (onChange: () => void) => {
   return () => media?.removeEventListener('change', onChange)
 }
 const isWide = () => !!window.matchMedia?.(WIDE).matches
+export const useWide = () => useSyncExternalStore(watchWide, isWide)
+
+// 탭 화면의 위쪽 줄(shell 3-1절 표): 가운데 이름과 오른쪽 종·사람. 이름이 없으면 홈이라 이름 대신 로고이고 내용과 함께
+// 올라간다. 종은 기록에 쌓고 사람은 지나온 기록을 비운다(shell 4-3절). 폭 1024px 이상의 채팅은 목록 위에 둔다(3-6절).
+export function TabBar({ name }: { name?: string }) {
+  const { bell } = useContext(CountsContext)
+  const navigate = useNavigate()
+  const goRoot = useGoRoot()
+  return (
+    <header className={`col bar-top enter${name ? '' : ' home'}`}>
+      {name ? (
+        <span />
+      ) : (
+        <h1 className="wordmark" aria-label="Konnect">
+          {logo}
+        </h1>
+      )}
+      {name ? <h1>{name}</h1> : <span />}
+      <div className="bar-actions">
+        <button type="button" className="icon-btn bell" aria-label={bell ? '알림 (새 알림 있음)' : '알림'} onClick={() => navigate('/alerts')}>
+          <svg {...svg} strokeWidth={2}>
+            <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
+            <path d="M10 19a2 2 0 004 0" />
+          </svg>
+          {bell && <i className="bell-dot" aria-hidden="true" />}
+        </button>
+        <button type="button" className="icon-btn" aria-label="마이페이지" onClick={() => goRoot('/me')}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="8" r="4.5" />
+            <path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+  )
+}
 
 // 화면 틀(shell 3-1절): 위쪽 줄, 내용 열, 아래 메뉴(폭 1024px 이상은 사이드 메뉴). 탭 화면(메뉴 화면과 마이페이지)은
 // 아래 메뉴와 종·사람 아이콘을, 그 밖의 화면은 '<'와 제목을 둔다. 메뉴와 사람 아이콘은 지나온 기록을 비우고, 종은 기록에 쌓는다(shell 4-3절).
@@ -157,12 +198,12 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   const path = appPath(location)
   const match = useMatches().at(-1)
   const handle = (match?.handle ?? {}) as Handle
-  const navigate = useNavigate()
   const goRoot = useGoRoot()
   const goBack = useGoBack()
   // 졸업생은 달력 메뉴가 없어 일정을 받지 않는다. 물음 칸만 바뀌어도(채팅 탭) 주소가 바뀐 것이다.
   const counts = useCounts(!!me && !handle.bare, me?.role === 'student', path + location.search, path === '/alerts' && !!match?.loaderData)
-  const wide = useSyncExternalStore(watchWide, isWide)
+  const wide = useWide()
+  const [failed, setFailed] = useState(false)
   // 마지막으로 연 상위 화면. 메뉴가 아닌 화면에서 사이드 메뉴의 지금 위치다. 로그아웃해도 남지만, 로그인하면 늘 첫 탭을
   // 먼저 열어(entryRedirect 갈래 4) 다른 사람의 값이 남지 않는다.
   const [lastRoot, setLastRoot] = useState<string>()
@@ -200,8 +241,11 @@ export function Frame({ loading, children }: { loading: boolean; children: React
         </button>
       )
     })
+  // 폭 1024px 이상의 채팅은 두 주소(목록, 대화방)를 같은 key로 두어, 대화방을 열거나 바꿔도 왼쪽 목록을 새로 그리지 않는다(3-6절).
+  const chatWide = wide && handle.split
+  const split = chatWide && !failed
   return (
-    <>
+    <CountsContext value={counts}>
       {wide && (
         <aside className="side">
           <div className="wordmark" aria-hidden="true">
@@ -211,40 +255,10 @@ export function Frame({ loading, children }: { loading: boolean; children: React
         </aside>
       )}
       {/* 위쪽 줄과 내용 열은 주소가 바뀌면 새로 그려 들어오는 움직임(.enter)을 다시 건다. 같은 주소에서 창을 열고 닫을 때는 그대로다(shell 4-3절 끝) */}
-      <Fragment key={path}>
-        {loading ? null : tab ? (
-          // 홈은 이름 대신 로고이고 위쪽 줄이 내용과 함께 올라간다(shell 3-1절 표).
-          <header className={`col bar-top enter${path === '/' ? ' home' : ''}`}>
-            {path === '/' ? (
-              <h1 className="wordmark" aria-label="Konnect">
-                {logo}
-              </h1>
-            ) : (
-              <span />
-            )}
-            {path === '/' ? <span /> : <h1>{tab}</h1>}
-            <div className="bar-actions">
-              <button
-                type="button"
-                className="icon-btn bell"
-                aria-label={counts.bell ? '알림 (새 알림 있음)' : '알림'}
-                onClick={() => navigate('/alerts')}
-              >
-                <svg {...svg} strokeWidth={2}>
-                  <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
-                  <path d="M10 19a2 2 0 004 0" />
-                </svg>
-                {counts.bell && <i className="bell-dot" aria-hidden="true" />}
-              </button>
-              <button type="button" className="icon-btn" aria-label="마이페이지" onClick={() => goRoot('/me')}>
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <circle cx="12" cy="8" r="4.5" />
-                  <path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z" />
-                </svg>
-              </button>
-            </div>
-          </header>
-        ) : handle.ownBar && match?.loaderData ? null : (
+      <Fragment key={chatWide ? '/chat' : path}>
+        {loading || split ? null : tab ? (
+          <TabBar name={path === '/' ? undefined : tab} />
+        ) : handle.ownBar && !failed ? null : (
           <header className="col bar-top sub enter">
             <button type="button" className="icon-btn back" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
               <svg {...svg} strokeWidth={2}>
@@ -254,8 +268,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
             {handle.title && <h1>{typeof handle.title === 'string' ? handle.title : handle.title[me.role]}</h1>}
           </header>
         )}
-        <div className={tab && !wide ? 'col enter with-tabs' : 'col enter'}>
-          <CountsContext value={counts}>{children}</CountsContext>
+        <div className={split ? 'enter' : tab && !wide ? 'col enter with-tabs' : 'col enter'}>
+          <FailedContext value={setFailed}>{children}</FailedContext>
         </div>
       </Fragment>
       {tab && !wide && (
@@ -265,6 +279,6 @@ export function Frame({ loading, children }: { loading: boolean; children: React
           </nav>
         </div>
       )}
-    </>
+    </CountsContext>
   )
 }
