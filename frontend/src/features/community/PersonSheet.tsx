@@ -40,8 +40,9 @@ export function usePersonSheet() {
 // 사람 프로필 창(community 3-8절, 시안 konnect_ui.html:3037-3049). 여는 화면이 하나 그려 두고 usePersonSheet()로 연다.
 // 받는 동안과 받지 못했을 때는 창 안에 불러오는 중·다시 시도를 둔다(3절). 404(탈퇴함 등)면 창을 닫고 토스트다(DIFF-309).
 // 창 제목(h2)은 화면 읽기용이고 보이는 것은 사진 옆 이름이다. '대화 요청'은 대화 요청 창을 이 위에 연다.
-// 대화 요청 창도 여기서 그린다(선배 목록도 같은 창을 연다). 보내면 프로필을 다시 받아 버튼을 서버의 건 상태로 바꾼다.
-export function PersonSheet() {
+// 대화 요청 창도 여기서 그린다(선배 목록도 같은 창을 연다). 보내면 프로필을 다시 받아 버튼을 서버의 건 상태로 바꾸고,
+// 여는 화면이 준 onSent로 그 화면도 다시 받게 한다(선배 목록의 줄 상태).
+export function PersonSheet({ onSent }: { onSent?: () => void }) {
   const { args, close, goTo } = useSheet<Args>('person')
   const openRequest = useRequestSheet()
   const at = useLocation().pathname
@@ -157,7 +158,12 @@ export function PersonSheet() {
           </>
         )}
       </Sheet>
-      <RequestSheet onSent={() => setTries((t) => t + 1)} />
+      <RequestSheet
+        onSent={() => {
+          setTries((t) => t + 1)
+          onSent?.()
+        }}
+      />
     </>
   )
 }

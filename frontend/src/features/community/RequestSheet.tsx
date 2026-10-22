@@ -5,6 +5,7 @@ import type { ChatTopics } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
+import { askPush } from '../notify/push.ts'
 import '../../styles/detail.css'
 import '../../styles/fields.css'
 import '../../styles/person.css'
@@ -29,7 +30,6 @@ export function RequestSheet({ onSent }: { onSent: () => void }) {
   const { args, close } = useSheet<Args>('chat-request')
   const noteId = useId()
   // 연 곳은 이 창이 닫힌 뒤에 다시 받는다. 이 창이 위에 있는 동안 받은 404로는 아래 프로필 창이 닫히지 못한다(맨 위 창만 닫힌다).
-  // 보내는 동안 뒤로 닫았으면 그때는 다시 받지 않고, 다음에 이 창이 닫힐 때 받는다.
   const sent = useRef(false)
   return (
     <Sheet
@@ -48,7 +48,9 @@ export function RequestSheet({ onSent }: { onSent: () => void }) {
         <Form
           args={args}
           close={close}
-          onDone={() => {
+          // 보내는 동안 창이 닫혔으면(뒤로·Esc) 다시 연 창을 닫지 않고 바로 다시 받는다.
+          onDone={(open) => {
+            if (!open) return onSent()
             sent.current = true
             close()
           }}
@@ -58,7 +60,7 @@ export function RequestSheet({ onSent }: { onSent: () => void }) {
   )
 }
 
-function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: () => void; onDone: () => void }) {
+function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: () => void; onDone: (open: boolean) => void }) {
   // undefined는 받는 중, null은 실패.
   const [topics, setTopics] = useState<ChatTopics['items'] | null>()
   const [tries, setTries] = useState(0)
@@ -70,12 +72,20 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
   const area = useRef<HTMLTextAreaElement>(null)
   const chipsId = useId()
   const anonId = useId()
+  // 이 창이 아직 열려 있는지. 창을 닫으면 칸과 함께 사라진다.
+  const open = useRef(false)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
   // 칩을 받기 전과 보내는 동안은 보내기를 흐린다. 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled다.
   const locked = busy || topics === undefined
   // 아래 프로필도 다시 받아 404면 닫히게 한다(DIFF-309). 토스트는 하나씩이라 같은 글이 겹쳐 보이지 않는다.
   const gone = useEffectEvent(() => {
     toast('찾을 수 없는 사람이에요')
-    onDone()
+    onDone(true)
   })
   // 받는 법은 사람 프로필 창과 같다(6-12절 '/topics도 같다').
   useEffect(() => {
@@ -104,7 +114,8 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
       area.current?.focus()
       return toast('질문을 입력해 주세요')
     }
-    // notify askPush('chat')는 F64 ②가 여기(POST보다 먼저, 기다리지 않고) 잇는다. 아이폰은 누른 그때만 허락 창이 뜬다(notify PLAN-834).
+    // 누름 처리의 첫 await보다 먼저 부르고 기다리지 않는다. 아이폰은 누른 그때만 허락 창이 뜬다(notify 3-7절, PLAN-834).
+    void askPush('chat')
     setBusy(true)
     try {
       await api('POST', '/chat', { body: { to_user: id, program_id: picked.program_id, anon, question: text } })
@@ -114,10 +125,10 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
       if (!(e instanceof ApiError)) throw e
       if (e.status === 404) toast('찾을 수 없는 사람이에요')
       else if (e.status === 409 && e.code === 'already_requested') toast('이미 이 활동으로 요청했어요')
-      // 400 bad_topic·self(6-13절). 그 밖은 저장 실패 공통 문구다(3절).
-      else return toastApiError(e, e.status === 400 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
+      // 400 bad_topic·self(6-13절)와 422(6-1절). 그 밖은 저장 실패 공통 문구다(3절).
+      else return toastApiError(e, e.status === 400 || e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
     }
-    onDone()
+    onDone(open.current)
   }
 
   return (

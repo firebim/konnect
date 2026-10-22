@@ -5,11 +5,17 @@ import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Toaster } from '../../components/Toast.tsx'
 import person from '../../mocks/person.json'
+import { askPush } from '../notify/push.ts'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 import { useRequestSheet } from './RequestSheet.tsx'
 
 // 대화 요청 창(front.md F53, community 3-9절, 6-12절, 6-13절).
-afterEach(() => vi.unstubAllGlobals())
+// 휴대폰 알림 허락 묻기는 부른 순서만 본다(jsdom에는 Notification이 없다).
+vi.mock('../notify/push.ts', async (actual) => ({ ...(await actual<typeof import('../notify/push.ts')>()), askPush: vi.fn() }))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.mocked(askPush).mockClear()
+})
 
 type Answer = { status?: number; body?: unknown; hold?: Promise<void> }
 type Call = { method: string; url: string; body?: unknown }
@@ -144,6 +150,7 @@ test("활동을 고르지 않았으면 토스트, 질문이 비었으면 그 칸
   await screen.findByText('질문을 입력해 주세요')
   expect(document.activeElement).toBe(area)
   expect(s.calls.filter((c) => c.method === 'POST')).toEqual([])
+  expect(askPush).not.toHaveBeenCalled()
 })
 
 test("보내면 창을 닫고 '질문을 보냈어요', 프로필을 다시 받아 그 자리가 '수락 대기 중'이다", async () => {
@@ -153,6 +160,11 @@ test("보내면 창을 닫고 '질문을 보냈어요', 프로필을 다시 받�
   await s.user.click(await sheet.findByRole('button', { name: '겨울방학 IT 기업 현장실습생 모집' }))
   await s.user.click(sheet.getByRole('button', { name: '대화 요청 보내기' }))
   await screen.findByText('질문을 보냈어요')
+  // 허락 묻기는 같은 누름 처리 안에서 POST보다 먼저 부르고 기다리지 않는다(3-9절, notify 3-7절).
+  const fetchMock = vi.mocked(fetch)
+  const post = fetchMock.mock.calls.findIndex(([, init]) => init?.method === 'POST')
+  expect(vi.mocked(askPush).mock.calls).toEqual([['chat']])
+  expect(vi.mocked(askPush).mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[post])
   expect(s.calls.find((c) => c.method === 'POST')).toEqual({
     method: 'POST',
     url: '/api/chat',
@@ -259,4 +271,23 @@ test("'취소'는 창만 닫는다", async () => {
   await s.fromList()
   await s.user.click(within(await s.dialog()).getByRole('button', { name: '취소' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('보내는 동안 창을 닫았으면, 응답이 와도 다시 연 창은 닫지 않고 프로필만 다시 받는다', async () => {
+  let done!: () => void
+  const s = setup({ post: { status: 201, body: { id: 9010, status: 'pending' }, hold: new Promise((r) => (done = r)) } })
+  let sheet = await s.fromProfile()
+  await s.user.click(await sheet.findByRole('button', { name: '기타 질문' }))
+  await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
+  await s.user.click(sendButton(sheet))
+  await s.user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+  await s.user.click(within(screen.getByRole('dialog', { name: '김선배 프로필' })).getByRole('button', { name: '대화 요청' }))
+  sheet = within(await s.dialog())
+  await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '다시 쓰는 중')
+  done()
+  await screen.findByText('질문을 보냈어요')
+  await waitFor(() => expect(s.calls.filter((c) => c.url === '/api/people/2048')).toHaveLength(2))
+  expect(within(await s.dialog()).getByRole('textbox', { name: '첫 질문' })).toHaveProperty('value', '다시 쓰는 중')
+  expect(screen.getAllByRole('dialog')).toHaveLength(2)
 })
