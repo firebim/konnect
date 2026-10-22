@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from konnect.account.profile import public_profile
 from konnect.community import chat, groups
 from konnect.community.reviews import _group_ids, _shown
+from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.community import chat_messages, chat_requests
 
@@ -28,7 +29,8 @@ def waiting(conn, user_id):
 def resp(conn, user_ids):
     """{사람 번호: 응답 정보 또는 None}(4-5절). 기간은 시즌과 관계없이 전체다.
     날 수는 답한 대화마다 첫 질문 → 받은 쪽의 숨기지 않은 첫 글(랭킹의 응답과 같다)을 24시간마다 1일로 올림(최소 1)한 것의
-    가운데 값이다. 짝수 개면 가운데 두 값의 평균을 올린다(문서에 없어 AI가 정함). 수락률은 차단으로 숨긴 요청과 대기 중을 뺀다."""
+    가운데 값이다. 짝수 개면 가운데 두 값의 평균을 올린다(문서에 없어 AI가 정함). 수락률은 대기 중을 빼고, 차단으로 숨긴 요청은
+    보낸 쪽에 미수락으로 보이는 24시간 뒤부터 거절로 센다(`chat.status`와 같은 경계). 미수락인데 수락률이 그대로면 차단이 드러난다."""
     c, m = chat_requests.c, chat_messages.c
     first = select(m.request_id, func.min(m.created_at).label("at")).where(m.side == "to", m.hidden_at.is_(None))
     first = first.group_by(m.request_id).subquery()
@@ -37,7 +39,8 @@ def resp(conn, user_ids):
     for uid, asked, at in conn.execute(answered):
         days[uid].append(max(1, math.ceil((at - asked) / timedelta(days=1))))
     decided = select(c.to_user, func.count().filter(c.status == "accepted"), func.count())
-    decided = decided.where(c.to_user.in_(user_ids), ~c.silent, c.status != "pending").group_by(c.to_user)
+    shown = ~c.silent | (c.created_at <= clock.now() - timedelta(hours=24))
+    decided = decided.where(c.to_user.in_(user_ids), shown, c.status != "pending").group_by(c.to_user)
     # 반올림이다(round()는 짝수 쪽이라 12.5가 12다)
     rates = {uid: math.floor(accepted * 100 / n + 0.5) for uid, accepted, n in conn.execute(decided)}
     out = {}

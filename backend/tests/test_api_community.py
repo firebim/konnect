@@ -107,10 +107,10 @@ def test_seniors(conn, client, me, login, make):
     intern = {"title": "s50 현장실습", "category": "취업·인턴", "dept": "경영대학", "series_key": "s50-intern"}
     old, pid = make(**intern, posted_at=date(2025, 6, 1)), make(**intern, posted_at=date(2026, 6, 1))
     helper = add_user(conn, email="s50apitest01@gmail.com", role="alumni", name="김선배", department="경영정보학부", adm_year=2015)
-    plain, waiting, declined, connected, blocked, hidden = (  # 먼저 가입한 순
-        add_user(conn, email=f"s50apitest{n:02}@gmail.com", role="alumni", created_at=AT - timedelta(days=10 - n)) for n in range(2, 8)
+    plain, waiting, declined, connected, blocked, hidden, anon_blocked = (  # 먼저 가입한 순
+        add_user(conn, email=f"s50apitest{n:02}@gmail.com", role="alumni", created_at=AT - timedelta(days=10 - n)) for n in range(2, 9)
     )
-    junior = add_user(conn, email="s50apitest08@gmail.com")
+    junior = add_user(conn, email="s50apitest09@gmail.com")
     for _ in range(2):
         send(conn, junior, helper, old, status="accepted", thanked_at=AT)  # 같은 묶음의 다른 해 공지도 센다
     send(conn, junior, helper, make(), status="accepted", thanked_at=AT)  # 다른 프로그램은 세지 않는다
@@ -122,6 +122,8 @@ def test_seniors(conn, client, me, login, make):
     pick(conn, blocked, pid)
     block(conn, me, blocked)
     done(conn, hidden, pid, hidden_at=AT)  # 숨긴 리뷰의 참여 시기·리뷰는 보이지 않는다
+    pick(conn, anon_blocked, pid)
+    block(conn, me, anon_blocked, anon_only=True)  # 익명 방의 차단이 보이면 익명으로 보낸 사람이 드러난다(4-4절)
     pick(conn, me, pid)  # 나 자신은 없다
 
     got = client.get(SENIORS.format(old)).json()
@@ -139,6 +141,7 @@ def test_seniors(conn, client, me, login, make):
         (connected, "connected", room, None, None, 0),
         (blocked, "blocked", None, None, None, 0),
         (hidden, "none", None, None, None, 0),
+        (anon_blocked, "none", None, None, None, 0),
     ]
 
     login(plain)  # 졸업생에게는 건 상태가 없다
