@@ -1,5 +1,6 @@
 """대화 API(community 명세 6-13~6-17절, server.md S45~). 모두 로그인이 필요하다(6-1절)."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter
@@ -7,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
+from konnect.api.routers.community import Person, Program
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat
 
@@ -31,3 +33,42 @@ class Sent(BaseModel):
 def ask(body: NewChat, user_id: LoggedIn, conn: Conn) -> Sent:
     """대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절)."""
     return Sent(id=chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question), status="pending")
+
+
+class Anon(BaseModel):
+    """익명으로 온 질문의 보낸 사람(4-1절)."""
+
+    anon: Literal[True]
+
+
+class Last(BaseModel):
+    text: str  # 숨긴 글은 빈 값
+    mine: bool
+    hidden: bool
+    at: datetime
+
+
+class Room(BaseModel):
+    id: int
+    asker: bool
+    peer: Person | Anon | None  # 탈퇴한 상대는 None
+    program: Program | None  # 기타 질문은 None
+    last: Last
+    unread: int
+    ended: Literal["left", "withdrawn"] | None
+
+
+class SentRoom(Room):
+    status: Literal["pending", "declined"]
+
+
+class Rooms(BaseModel):
+    rooms: list[Room]
+    received: list[Room]
+    sent: list[SentRoom]
+
+
+@router.get("/chat")
+def rooms(user_id: LoggedIn, conn: Conn) -> Rooms:
+    """채팅 목록(6-14절). 안읽음 탭은 화면이 `rooms`에서 고른다."""
+    return Rooms(**chat.listing(conn, user_id))

@@ -880,7 +880,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S41, S56
 
-### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
+### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11) (② 끝남)
 
 - 완료 기준(시험):
   - ① `GET /api/chat/{id}?after=`(6-15절): `after` 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다. 숨긴 글은 `text`가 빈 값이다. 내가 나간 방·낄 수 없는 방은 404 `room_not_found`. 열 때와 `after`로 물을 때마다 notify `chat_viewing`을 부른다(4-11절).
@@ -891,6 +891,12 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, 시험
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S45
+- 10/22 ②를 ①보다 먼저 했다(S56이 머지 전이라 ①이 부를 `chat_viewing`·`message_sent`가 main에 없다, 사용자 정함). ①은 S56의 모양(알림을 돌려받아 경로가 `background.add_task(push.deliver, …)`)을 따른다.
+- 10/22 ②에서 문서에 없어 AI가 정함:
+  - 대화 주제(`program`, `topic`)는 보는 사람에게 보이는 묶음의 이름이고, 보이는 대표가 없으면(유학생 때 받은 한국어·문화 질문을 졸업 뒤에 봄) 적힌 공지의 지금 대표다(S45 알림 제목과 같은 쪽). 화면에서 뺀 공지뿐이면 `program`이 `null`, `topic`이 '기타 질문'이다.
+  - 상대가 탈퇴했으면 익명으로 온 질문이어도 `peer`는 `null`, 이름은 '탈퇴한 사용자'다(10절 '탈퇴'). `ended`는 탈퇴가 나감보다 먼저다(3-11절 아래 줄 ①·②).
+  - `chat_alert_items`: `asks`의 첫 질문이 숨긴 글이면 `text`가 빈 값이고, `messages`에서 내가 쓴 글은 뺀다. 세 줄의 `at`은 한국 시간이고 순서는 대화 번호·글 번호 순이다(정렬은 S57 ①).
+  - '탈퇴한 사용자'를 `chat.WITHDRAWN`에 두었다. S56의 `alerts.WITHDRAWN`과 같은 값이라 나중에 머지하는 쪽이 하나로 합친다(S56 주석대로 community가 notify 것을 쓴다).
 
 ### [ ] S47. 수락·거절·도움이 됐어요·나가기와 대화 지우기 (6-17, 4-4)
 
