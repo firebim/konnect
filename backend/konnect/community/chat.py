@@ -117,7 +117,7 @@ def listing(conn, user_id):
     ids = [r.id for r in rows]
     query = select(chat_messages).where(m.request_id.in_(ids)).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id.desc())
     last = {x.request_id: x for x in conn.execute(query)}
-    # 글이 모두 지워진 방(운영팀이 지운 글 5절, 탈퇴한 사람의 숨긴 글 4-10절)은 요청 시각의 숨긴 빈 글로 보인다(AI가 정함)
+    # 글이 모두 지워진 방(운영팀이 지운 글 5절)은 요청 시각의 숨긴 빈 글로 보인다(AI가 정함)
     for r in rows:
         last.setdefault(r.id, SimpleNamespace(id=0, side=None, text="", hidden_at=r.created_at, created_at=r.created_at))
     # 안 읽은 수는 내 읽은 위치 뒤의 상대 글 수다(4-4절 '읽음')
@@ -338,6 +338,8 @@ def _drop_unseen(conn, where):
     refused = (c.status == "declined") & (c.decided_at.is_(None) | (c.decided_at <= clock.now() - UNDO))
     unseen = c.from_state.is_not(None) & (c.to_state.is_not(None) | refused)
     reported = exists().where(p.request_id == c.id, p.done_at.is_(None))
+    # 번호 순으로 잠근 뒤 지운다. 표 전체를 보는 purge_expired와 방을 번호 순으로 잠그는 탈퇴가 엇갈려 교착하지 않게(S53 리뷰)
+    conn.execute(select(c.id).where(where, unseen).order_by(c.id).with_for_update())
     conn.execute(chat_requests.delete().where(where, unseen, ~reported))
 
 

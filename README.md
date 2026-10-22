@@ -82,8 +82,11 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 - 이의 중 탈퇴한 사람은 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). `objection-result`는 그 보관 줄(`objection_holds`)을 먼저 처리하고, 보관 줄이 둘 이상이거나 같은 Gmail의 계정이 있으면 `Refused: ambiguous`로 멈춘다. 이때:
   - 해지 기록(`termination_records`)과 계정(`users`)은 SQL로 넣거나 지우지 않는다. 해지 기록의 이메일 칸은 서버 비밀 키로 만들어 SQL 편집기에서 만들 수 없고, 키를 SQL에 넣으면 감사 기록에 남는다. 계정은 서비스의 탈퇴·해지로만 지운다.
   - 거두는 결과는 SQL로 지운다. 보관 줄은 `delete from objection_holds where id = <번호>;`, 계정의 해지 알림은 `delete from termination_notices where user_id = <번호>;`이다.
+  - 보관 줄을 SQL로 지울 때는(아래 두 경우도 같다) 먼저 그 줄로 둔 숨긴 리뷰를 `objection-result`처럼 지운다(community 명세 4-10절). 처리 전 신고가 있는 리뷰는 `update reviews set deleted_at = now(), hold_id = null where hold_id = <번호> and exists (select 1 from reports p where p.review_id = reviews.id and p.done_at is null);`로 지우기를 미루고, 나머지는 `delete from reviews where hold_id = <번호>;`로 지운다.
   - 보관 줄의 결과가 해지면 같은 Gmail의 계정에 해지 알림부터 하고(약관 제4조 3항, 제10조 3항), 그 계정이 해지되거나 탈퇴한 뒤 `objection-result`를 다시 넣는다. 계정 쪽도 이의 결과가 해지라 서로 막히면 보관 줄을 지우고 계정 쪽을 처리한다. 계정 해지 기록의 6개월이 더 늦게 끝난다.
   - 해지할 보관 줄이 둘이면 먼저 탈퇴한 줄을 지우고 남은 줄을 처리한다. 나중 줄의 6개월이 더 늦게 끝난다.
+- SQL 편집기에서는 문장을 한 번에 하나씩 실행한다. 여러 문장을 한 번에 실행하면 한 거래가 되어 서비스의 탈퇴와 교착할 수 있다(community 명세 5절).
+- 날마다 한 번 community 명세 5절의 지우기 두 문장(`DELETE FROM chat_requests r …`, `DELETE FROM reviews v …`)을 돌린다. 두 사람 모두에게 없는 대화(차단 뒤 상대가 거절한 요청 등)와, 지우기를 미뤘지만 처리 전 신고가 없어진 리뷰를 지운다. 이사 뒤에는 `destruction-list`가 한다(`server.md` S53·S34).
 - 해지 알림(`termination_notices`)을 손으로 적을 때:
   - `notified_at`에 `+09:00`을 붙인다. 없으면 UTC로 읽혀 기간이 하루 어긋날 수 있다.
   - 알림·경고의 `reason`은 해지 기록과 보관 줄에 그대로 옮겨지므로 실명 같은 개인정보를 쓰지 않는다.

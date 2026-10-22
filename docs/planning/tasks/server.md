@@ -628,7 +628,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게. 운영에서는 연결이 달라 요청 거래의 잠금을 기다리며 멈출 수 있는데, 연결 하나로 도는 시험은 이것을 잡지 못한다. S1). `ops_queue.email`은 사람이 SQL 편집기로 넣으므로 처리 전에 `normalize_email`로 다시 정리한다(S6 보안 리뷰).
   - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
   - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업(S53)이 이 시험에 더한다.
-- 10/25 할 일(개발 담당, 2-2절): Vercel의 `SIGNUP_TEST_EMAILS`를 비우고 다시 배포한 뒤, SQL 편집기에서 줄을 넣고 처리됐는지 본다(줄이 사라지고, `SELECT count(*) FROM users WHERE created_at < '2026-10-26T00:00:00+09:00'`이 0). 명단을 비우기 전에 지우면 그 사이 다시 가입한 시험 계정이 남는다(환경변수는 다시 배포해야 바뀐다, S30 보안 리뷰). `SIGNUP_OPEN_AT`이 2-2절 값(`2026-10-26T00:00:00+09:00`)과 다르면 지우지 않고 `error`에 `OpenAtChanged`를 적는다. 그때는 값을 2-2절 값으로 고친 뒤 `error`를 NULL로 비운다. 가입 여는 날을 바꾼 것이면 값을 되돌리지 않고 `ops.py`의 `OPEN_AT`을 바꾼다. 0시를 넘겨 처리돼도 10/26 전에 만든 계정만 지운다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.
+- 10/25 할 일(개발 담당, 2-2절): Vercel의 `SIGNUP_TEST_EMAILS`를 비우고 다시 배포한 뒤, SQL 편집기에서 줄을 넣고 처리됐는지 본다(줄이 사라지고, `SELECT count(*) FROM users WHERE created_at < '2026-10-26T00:00:00+09:00'`이 0). 명단을 비우기 전에 지우면 그 사이 다시 가입한 시험 계정이 남는다(환경변수는 다시 배포해야 바뀐다, S30 보안 리뷰). `SIGNUP_OPEN_AT`이 2-2절 값(`2026-10-26T00:00:00+09:00`)과 다르면 지우지 않고 `error`에 `OpenAtChanged`를 적는다. 그때는 값을 2-2절 값으로 고친 뒤 `error`를 NULL로 비운다. 가입 여는 날을 바꾼 것이면 값을 되돌리지 않고 `ops.py`의 `OPEN_AT`을 바꾼다. 0시를 넘겨 처리돼도 10/26 전에 만든 계정만 지운다. 다만 0시와 처리 사이에 시험 계정이 남긴 줄(대화, 그 사이 탈퇴한 시험 계정의 숨긴 메시지 보관 줄)은 남을 수 있어, 0시 전에 처리됐는지 보고 `SELECT count(*) FROM report_holds;`, `SELECT count(*) FROM reviews WHERE user_id IS NULL;`, `SELECT count(*) FROM termination_records;`, `SELECT count(*) FROM objection_holds;`가 모두 0인지 본다(뒤의 둘은 10/24에 해지를 시험했으면 남는다). 0이 아니면 개발 담당이 정한다(S53 재리뷰 2). 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.
   - 2-2절 (제안)은 줄을 넣은 뒤 명단을 비우는 순서다. 명세를 고치는 것은 명세 작업이다.
 - 파일: `konnect/account/ops.py`(운영 일 함수), `konnect/api/routers/me.py`, `konnect/api/routers/auth.py`, `tests/test_account_ops.py`
 - 보안: 개인정보 지우기
@@ -731,8 +731,9 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 - S35에서 넘김: `destruction-list`는 `konnect.account.alumni.drop_expired(conn)`를 불러 7일 지난 동문 파일을 지운다(필요한 값 `ALUMNI_FILE_DIR`, 시작할 때 `alumni.file_dir()`로 본다. 값이 비면 `drop_expired`는 아무것도 하지 않는다). `drop_expired`는 `SELECT … FOR UPDATE`를 쓰므로 운영 계정에 `alumni_files`의 SELECT·DELETE와 함께 UPDATE 권한도 준다(S35 재리뷰).
+- S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). `purge_expired`는 줄을 `FOR UPDATE`로 잠근 뒤 지우므로 운영 계정에 `report_holds`의 SELECT·DELETE, `chat_requests`·`reviews`의 SELECT·UPDATE·DELETE, `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`도 같은 `reviews` 권한을 쓴다. `terminate`·`objection-result`의 해지가 부르는 `forget_user`는 `report_holds` INSERT, `chat_messages`의 SELECT·UPDATE(`FOR UPDATE`)도 쓴다. 빠지면 그 명령이 권한 오류로 되돌려진다(S53 DB 리뷰·재리뷰).
 
-### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
+### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10) (①·② 끝남)
 
 교수님 서버에서만 한다. 11/6 홈커밍 전에 만든다(DIFF-206, DEC-994).
 
@@ -755,6 +756,12 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 알려진 한계(S35 리뷰): 토큰이 주소에 있어 IIS·uvicorn 접속 기록에 남는다(파일에는 암호가 있다). 다운로드 관리자(IDM 등)가 브라우저 요청을 끊고 `POST`를 다시 보내면 두 번째는 404일 수 있다(확인하지 못함). 카카오톡·Teams 같은 앱 안 브라우저는 파일 받기를 브라우저에 넘기며 `POST`를 다시 보내거나 받기에 실패할 수 있어, 버튼을 누른 뒤 링크가 사라질 수 있다(확인하지 못함). 요청 횟수 제한이 없어 토큰의 무작위성만이 막는다. `drop_expired`는 지우지 못한 이름을 돌려주지 않고 기록만 남긴다(`destruction-list`에 보일지는 S34 ②에서 정한다).
 - ②로 넘김: 토큰은 `secrets.token_urlsafe(32)`(128비트 이상)로 만들고 해시는 `alumni.token_hash`, 폴더는 `alumni.file_dir()`이다. 파일 이름은 `secrets.token_hex(16) + ".7z"`로 만든다(`alumni.NAME`이 이 모양만 받는다). `alumni_files.path`에 이름만 넣는다. 7z를 만든 뒤 DB 거래가 실패하면 그 파일을 바로 지운다(줄 없는 파일은 `drop_expired`가 수정 시각으로 7일 뒤에야 지운다). 운영 명령도 시작할 때 `file_dir()`로 폴더를 본다. README 운영 순서에 적을 것: `ALUMNI_FILE_DIR`에 서비스 계정(IIS·uvicorn)과 운영자 Windows 계정 모두 '수정' 권한을 주고 하위 파일이 물려받게 한다(아니면 내려받기가 늘 500). 운영 파일과 교수님 서버 서비스 `.env`의 `ALUMNI_FILE_DIR`이 같은 폴더인지 이사 때 본다(다른 폴더면 내려받기가 500이고 7일 지우기가 '폴더에 없다' 오류를 남긴다). 서버의 '이전 버전'(VSS)·백업이 `ALUMNI_FILE_DIR`을 담으면 지운 파일이 7일을 넘겨 남으므로 그 폴더를 백업에서 빼는지 이사 때 본다(S35 보안 재리뷰). 링크 메일에 '링크를 다른 곳에 붙여 넣지 마세요'와 'PC 브라우저에서 여세요'(앱 안 브라우저 한계)를 적는다.
 - ②로 넘김(10/22 사용자 정함, S35 보안 재리뷰): 파기 요청(`request_destruction`, 탈퇴·해지·동의 거두기)과 `fix-department`가 같은 거래에서 그 학과의 받기 전 `alumni_files` 줄과 파일을 지운다(`alumni.py`에 함수 하나). 받기 전에 동의가 없어졌거나 파기 메일이 먼저 나간 파일을 학과가 받지 않게 하려는 것이다(4-10절 DEC-224 '빠짐없이'). 묶음 번호가 없어 그 학과의 받기 전 파일 전부를 지우고, 운영팀에는 다시 내보내라고 알린다. `delete.py`·`ops.py`를 고치므로 ②(`ops.py`를 고치는 때)에 한다. 파일은 ②가 생겨야 만들어지므로 그 전에는 새는 길이 없다.
+- 10/22 사용자 정함(② 시작 때): ②를 다시 나눈다. ②는 `alumni.py`의 `export`·`drop_pending`과 파기 요청·학과 고치기 연결이고, ③은 `ops.py` `main()`의 `alumni-export` 명령, 운영 파일의 `APP_URL`, README 운영 순서다. S34 ②가 작업 중이라 같은 `main()`을 고치지 않으려는 것이다. ③은 S34 ② 머지 뒤에 한다.
+- ②에서 한 것: `alumni.export(conn, department, to)`는 `--to`를 다듬고 소문자로 바꿔 제공 기록 CHECK와 같은 모양(`alumni.TO`)만 받고, 학과 이름은 `departments.py`에 있어야 한다(`ExportRefused("bad_to"|"bad_department")`). 그 학과 졸업생의 `users` 줄을 `FOR SHARE`로 잠근 뒤 사람마다 `read_me`로 동의를 다시 읽고(동의하지 않은 경력 칸은 비어 있다), 온보딩을 마쳤고 이름·입학년도가 있고 그 학과로 처리 전 파기 요청 줄이 없는 사람만 넣는다. 보낼 사람이 없으면 아무것도 만들지 않고 `None`이다. 묶음 기록(`fields`는 `alumni.HEADER`), 사람별 제공 기록, `alumni_files` 줄을 넣은 뒤 맨 끝에 CSV를 표준 입력으로 `SEVEN_ZIP`에 넘겨 `-t7z -mhe=on -p<암호> -si<학과>.csv`로 만든다. 7-Zip이 실패하면 남은 파일을 지우고, 암호가 든 명령 줄을 잇지 않은 `RuntimeError`로 멈춘다. `{token, password, count, name}`을 돌려준다. `drop_pending(conn, departments)`는 그 학과들의 `alumni_files` 줄을 지우고, `ALUMNI_FILE_DIR`이 있으면 파일도 지운 뒤 지운 학과를 돌려준다. `request_destruction`이 새 줄을 올린 학과로 부르고(줄의 `file_dropped`), `alert_destruction`은 그 줄 끝에 '(받기 전 동문 파일을 지웠다. 다시 내보낸다)'를 붙인다. `fix_department`는 제공 기록이 있는 학과로 부르고 기록(log)만 남긴다.
+- ② 정한 것(10/22 사용자 정함): CSV 칸은 이름, 학과, 학번, 지금 상태, 업종, 직무, 연차, 이전 업종, 이전 직무, 구글 이메일 순서다. '기타'는 적은 글을 넣고, 직무 둘은 '·'로 잇는다. 엑셀이 한글을 읽게 UTF-8 BOM을 붙인다. 운영 파일에 `ALUMNI_FILE_DIR`이 없어도 링크 줄은 지운다(남은 파일은 `drop_expired`가 수정 시각으로 7일에 지운다). 암호는 명세대로 `-p<암호>`로 넘긴다.
+- ② AI가 정함: 암호 12자는 전화로도 알리므로 헷갈리는 0·O·1·l·I를 뺀 글자로 만든다(`alumni.LETTERS`). `SEVEN_ZIP`은 절대 경로의 파일만 받는다(상대 이름이면 Windows가 지금 폴더를 먼저 찾는다). 받는 학과 졸업생을 `users.department`로 골라 잠근다. 동의 줄의 학과는 학과 고치기 때 거둠 줄로 끊기므로 지금 학과와 같다.
+- ② 알려진 한계: 7-Zip이 도는 동안 서버 관리자 계정은 프로세스 목록에서 암호를 볼 수 있다. `drop_pending`이 파일을 지운 뒤 거래가 되돌려지면 줄만 돌아와 그 링크는 500이다(실패한 일을 다시 한 뒤 다시 내보낸다). 받기 전 파일을 지운 학과는 `fix-department`에서 기록(log)으로만 남는다. 동시에 거두는 경우의 잠금 순서는 시험으로 재현하지 않았다. CSV 수식 막기(`'` 붙이기)는 학과 직원이 엑셀에서 저장한 뒤 다시 열면 풀릴 수 있다(OWASP CSV Injection, S35 리뷰).
+- ③으로 넘김: `alumni-export --department --to` 명령은 `alumni.file_dir()`·`alumni.seven_zip()`으로 먼저 보고, `export`가 돌려준 값으로 링크(`APP_URL` + `/api/alumni-files/<token>`)와 암호를 화면에 한 번 보인다. 확정이 실패하면 `file_dir() / name`을 바로 지운다. `fix-department`가 받기 전 파일을 지운 학과를 화면에 보인다. account 5-1절 표의 `alumni-export` '필요한 값'에 `APP_URL`을 더한다(명세 고치기). README 운영 순서에 첫 `alumni-export` 전에 밀린 학과 고치기를 처리할 것, `--to`가 학과 공식 주소인지 누리집에서 볼 것, 파일을 지웠다는 알림을 받으면 다시 내보낼 것, 위 '②로 넘김'의 폴더 권한·같은 폴더·백업·링크 메일 문구를 적는다.
 
 ### [x] S36. 프로필 사진 (6-10, 3-8)
 
@@ -909,6 +916,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `chat_alert_items`: `asks`의 첫 질문이 숨긴 글이면 `text`가 빈 값이고, `messages`에서 내가 쓴 글은 뺀다. 세 줄의 `at`은 한국 시간이고 순서는 대화 번호·글 번호 순이다(정렬은 S57 ①).
   - '탈퇴한 사용자'는 S56의 `alerts.WITHDRAWN`을 쓴다(S56 주석대로 community가 notify 것을 쓴다).
   - 글이 모두 지워진 방(운영팀이 글을 `DELETE`로 지움 5절 3번, 탈퇴 때 숨긴 글을 `report_holds`로 옮김 4-10절)은 마지막 글이 요청 시각의 숨긴 빈 글로 보이고 방은 그대로 있다. `asks`의 첫 질문도 빈 값이다(S46 리뷰, 그 전에는 목록·알림함이 500).
+    - → S53에서 바뀜(10/22 사용자 정함): 탈퇴 때 숨긴 글은 `report_holds`에 옮겨 적기만 하고 방의 글은 그대로 둔다. 글이 모두 지워진 방은 운영팀의 `DELETE`로만 생긴다.
 - S46 리뷰에서 넘김(10/22 사용자 정함): `GET /api/chat`의 `sent`가 받는 사람의 이름·학과·학번을 준다. 그래서 S50 ②의 '열 수 있는 사람' 제한이 `chat.ask`에 걸리기 전에는 아무 번호로 기타 질문을 보내 가입자 정보를 모을 수 있다(S50 'S45 리뷰에서 넘김'이 실제가 된다). 그대로 머지하고 S50 ②를 10/26 0시 전에 끝낸다.
 - 10/22 ①에서 문서에 없어 AI가 정함:
   - 내가 거절한 받은 요청의 방은 404 `room_not_found`다(3-10절 '어디에도 없다', 채팅 목록과 같다). 되돌리기(`undo-decline`)는 S47이 따로 찾는다.
@@ -1030,7 +1038,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 정한 것(10/21 개발자 확인): 온보딩의 400 `bad_referrer`와 200 차이로 번호가 온보딩한 졸업생인지 드러나는 것은 따로 막지 않는다(`bad_referrer`를 찾기 횟수에 합치지 않는다). 200이면 그 계정은 온보딩이 끝나 한 계정이 알아내는 '있음'이 하나이고 드러나는 것도 이름·학과 없는 한 비트라서다. 찾기 횟수는 한 문장(`ON CONFLICT DO UPDATE … WHERE count < 10`)으로 올려 요청이 겹쳐도 10을 넘지 않는다.
 - 넘김: `tests/test_api_me.py`의 `test_onboarding_referrer_rejected`(S15)는 그대로 통과하지만 주석("함수가 생기기 전에는 모두 거절")이 낡았다. 이미 있는 시험이라 이 작업에서 고치지 않았다.
 
-### [ ] S53. 탈퇴·해지 때 community 지우기 (4-10, account 4-8, 5-1)
+### [x] S53. 탈퇴·해지 때 community 지우기 (4-10, account 4-8, 5-1)
 
 - 완료 기준(시험):
   - `forget.py`의 `forget_user(conn, user_id, delete_reviews, hold_id)`(4-10절):
@@ -1055,6 +1063,32 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - → S47에서 바뀜(DB 리뷰): 위 순서는 쓰지 않는다. 대화방 보기는 이제 방 줄(FOR KEY SHARE) → 보는 중 줄 → 방 줄 UPDATE 순서이고, 나가기는 방 줄(FOR UPDATE) → 보는 중 줄(방을 지울 때 연쇄) 순서다. notify를 먼저 부르면 '보는 중 줄 → 방 줄'이 되어 나가기와 엇갈리고, community를 먼저 불러도 방 줄을 UPDATE(FOR NO KEY UPDATE)만 하면 대화방 보기의 FOR KEY SHARE와 부딪히지 않아 엇갈린다. 그래서 `forget_user`는 그 사람의 방 줄을 번호 순으로 `FOR UPDATE`로 맨 먼저(그 사람의 신고 줄 지우기보다도 먼저. 나가기는 방 줄 → 방 지우기의 `reports.request_id` SET NULL 연쇄 순서다) 잠근 뒤 고치거나 지우고, `FORGET`은 지금 순서(community → notify, 마지막에 users 연쇄)를 둔다.
 
 - S48에서 넘김(10/22 사용자 정함): `purge_expired`가 community 5절의 대화 지우기 문장(두 사람 모두에게 없는 대화, 거절한 지 60초 지난 것)을 같이 돌린다. 차단 뒤 상대가 거절한 요청은 되돌리기 때문에 바로 지우지 않아, 이것이 없으면 처리방침 제4조와 달리 계속 남는다(community 11절). 탈퇴 때 '상대가 이미 나갔으면 지운다'의 나감에는 `blocked`도 들고, `from_state`가 찬 거절 줄(차단한 사람이 보낸 미수락)도 지운다.
+  - → 반영: `purge_expired`와 탈퇴의 방 지우기는 S48의 `chat._drop_unseen`을 같이 쓴다.
+- 10/22 사용자 정함: 숨긴 메시지를 `report_holds`로 '옮긴다'는 옮겨 적는 것이다. 방이 남으면 상대에게 계속 숨긴 메시지로 보인다(4-10절에 적음, S46 'AI가 정함'의 '글이 모두 지워진 방'도 고침).
+- 10/22 문서에 없어 AI가 정함:
+  - 보관 줄은 대화마다 하나이고 `data`는 `{request_id, messages: [{id, text, at}], reports: [{id, reporter_id, created_at, done_at}]}`다. 내가 한 신고는 먼저 지워 들어가지 않는다.
+  - 대기 중·미수락 요청은 처리 전 신고가 있어도 4-10절 문장대로 지운다(신고 줄은 대화 번호가 빈 채 남는다). 남기면 받은 쪽에 탈퇴한 사람의 대기 중 요청이 보여 4-4절 '탈퇴'와 어긋난다.
+    - → 리뷰에서 바뀜(10/22 사용자 정함): 신고된 대화가 처리 전에 사라져 처리방침 제7조 6항과 어긋난다. 상대 쪽 state를 `left`로 닫아 두 사람 모두에게서 없애고, `_drop_unseen`이 처리 전 신고가 있는 줄만 처리 끝남 뒤까지 남긴다(4-10절에 적음).
+  - 남기는 방은 내 쪽이 이미 `left`·`blocked`였어도 `withdrawn`으로 적는다(상대 화면은 사람이 비면 어차피 '탈퇴').
+  - `release_hold`도 처리 전 신고가 있는 리뷰는 `deleted_at`만 적는다(4-3절). `purge_expired`는 `expires_at`이 오늘(한국 날짜) 이하인 줄을 지운다(해지 기록과 같다).
+  - S30 시험은 고치지 않고 진짜 모듈로 시험 계정 지우기를 보는 시험(`test_purge_leaves_no_community_rows`)을 더했다. README '운영 일'의 `ambiguous` 순서에 보관 줄을 SQL로 지우기 전 그 리뷰를 지우는 두 문장을 더했다.
+- 리뷰(python·database·security Opus)에서 고침: 위 대기 중 요청 말고도, `purge_expired`가 지우기를 미룬 리뷰도 5절 문장으로 지운다(신고한 사람이 탈퇴해 신고가 지워지면 처리 끝남을 적을 일이 없어 남는다). 탈퇴 첫머리에 내 리뷰를 모두 잠근다(그사이 운영팀이 숨긴 리뷰가 사람만 비고 남지 않게). `_drop_unseen`은 번호 순으로 잠근 뒤 지운다(표 전체를 보는 `purge_expired`와 탈퇴가 엇갈려 교착하지 않게). 시험 계정 지우기는 그 계정의 `report_holds` 줄도 지운다.
+- 리뷰에서 고치지 않음:
+  - 서로의 리뷰에 도움이 됐어요를 누른 두 사람이 같은 때에 리뷰를 지우며 탈퇴하면 교착으로 한쪽이 500이다. 되돌려지므로 다시 하면 된다.
+  - 이 경로가 쓰는 외래 키 칸(`reports.reporter_id`·`review_id`·`request_id`, `chat_blocks.user_id`·`blocked_id`, `review_helpful.user_id`, `rank_history.user_id`, `reviews.hold_id`, `alerts.msg_id`)에 인덱스가 없다. 파일럿 규모에서는 문제없고 마이그레이션이 필요해 개발자가 정한다.
+  - 신고만 되고 숨기기 전에 탈퇴한 사람의 이메일은 보관하지 않는다(community 11절, 10/22 사용자 정함).
+  - `hold_id`만 남은 리뷰를 지우는 안전망은 두지 않는다. README '운영 일'의 SQL 순서로 갈음한다.
+- 재리뷰(python·database·security Opus)에서 고침(10/22 사용자 정함):
+  - 신고 때문에 남긴 대기 중 요청이 받은 사람의 답을 기다리는 후배(`share._waiting`, S51)에 계속 셈해졌다 → 대기 중 조건에 `to_state`가 빈 것을 더했다(채팅 목록과 같은 기준).
+  - 시험 계정 지우기 전에 탈퇴해 본 시험 계정의 리뷰·대화·보관 줄이 남았다 → 지우기가 끝에 가입을 연 시각 전에 생긴 `reviews`·`chat_requests`와, 그 전에 만든 `report_holds`(만료가 연 날의 6개월 뒤보다 이른 줄)를 지운다(account 5-1절 '남김없이').
+  - 내 처리 전 신고 때문에 지우기를 미룬 남의 리뷰는 탈퇴 때 바로 지운다(처리방침 제7조 '지체 없이'). 리뷰 잠금을 신고 지우기 앞으로 옮겨 `purge_expired`와 같은 순서(방 → 리뷰 → 신고)로 잠근다.
+  - 숨긴 메시지를 읽기 전에 내가 쓴 글을 모두 `FOR UPDATE`로 잠근다(그사이 운영팀이 숨긴 글이 보관에서 빠지지 않게).
+- 재리뷰 2(python·database·security Opus)에서 고침(10/22 사용자 정함):
+  - 내가 신고한 리뷰는 미뤘는지와 관계없이 잠근다. 쓴 사람이 같은 때 지우며 확정하지 않은 리뷰를 지나쳐 하루까지 남지 않게.
+  - 시험 계정 지우기의 대화 일괄 삭제는 뺐다(두 사람 모두 시험 계정이라 둘째 사람의 `forget_user`가 지운다). 남아야 할 줄(연 시각의 리뷰, 10/26 탈퇴의 보관 줄) 시험을 더했다. `OPEN_AT`은 한국 자정이어야 한다(주석).
+  - 운영팀이 '탈퇴한 사용자' 리뷰를 숨기면 아무도 보거나 지울 수 없어 남는다 → community 5절 3번에 숨기지 말고 지우라고 적었다. SQL 문장은 한 번에 하나씩 실행한다(묶으면 탈퇴와 교착, 5절·README).
+  - S30 '10/25 할 일'에 0시 전 처리와 남은 줄 확인을 더했다.
+- 남은 것: `purge_expired`는 S34 ②가 잇는다(S34에 넘김). 그 전(Supabase 기간)에는 README '운영 일'대로 5절 문장을 손으로 돌린다.
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
 2026-11-06 0시에 켜진다(2절 11/5).
@@ -1087,6 +1121,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 파일은 확정 뒤에 지운다. `delete_user`는 확정 뒤 지울 파일을 돌려주는 길이 없다(부르는 곳: withdraw, restart, ops_queue, 운영 명령 `terminate`·`objection-result`, `purge-test-accounts`).
   - 운영 명령: `account/ops.py` `TERMINATING`과 README 표에 `PROOF_DIR`. `objection-result --cancel`도 S53 뒤 `release_hold`가 리뷰를 지우면 PROOF_DIR가 필요하다.
 - 10/22 ① 재리뷰(security Opus)에서 고침(사용자 정함): `proofs`가 1시간 안이라 둔 줄 없는 파일 수를 알린다(README에 '1시간 뒤 다시'). `IMAGE_PUT`은 `\Z`, `PROOF_NAME`은 `[0-9]`. 11절 한계에 다시 올리기를 더했다. ② 빠짐을 막는 xfail 시험은 두지 않는다(시험으로는 공개를 막지 못한다. 이 작업을 [ ]로 두고 11/5 줄에서 본다).
+- S53에서 넘김(보안 재리뷰): 리뷰를 지우는 `forget.py`의 세 경로(`forget_user`·`release_hold`·`purge_expired`)는 모두 `_delete_unreported`를 거친다. 사진 파일 지우기는 그 함수와 '탈퇴한 사용자'로 남는 리뷰 쪽 둘 다에 둔다. `objection-result --cancel`·`destruction-list`의 필요한 값에 `PROOF_DIR`를 넣는다(지금은 `--cancel`이 필요한 값 없이 돈다). 시험 계정 지우기(`account/ops.py`의 `purge_test_accounts`)도 연 시각 전 리뷰를 일괄로 지우지만 10/25 한 번이라 사진이 없다(DB 재리뷰 2).
 
 ## notify 줄
 
@@ -1168,7 +1203,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절). `ops_*`에는 `ops_queue` 권한을 주지 않고, 운영 명령이 쓰는 표의 권한(`delete_user`가 지우는 표 모두, `users`를 `FOR UPDATE`로 잠그는 UPDATE)을 준다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다(S34, 10/22 사용자 정함) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
+| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절). `ops_*`에는 `ops_queue` 권한을 주지 않고, 운영 명령이 쓰는 표의 권한(`delete_user`가 지우는 표 모두, `users`를 `FOR UPDATE`로 잠그는 UPDATE, S34 'S53에서 넘김'의 권한)을 준다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다(S34, 10/22 사용자 정함) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
 | 졸업생 경력 확인(`career_checks`, `POST /api/me/career-check`) | 11/6 뒤 만들 때 정한다(community 3-17절) |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳). 같은 거래에서 역할을 바꾸는 UPDATE를 `forget_student_plans`보다 먼저 한다(S26의 `FOR SHARE`와 짝, S22 리뷰). community 몫(보낸 대기 중 요청과 후배로 있는 대화방, 그 시즌의 점수, 추천인, 지난 학기 기록 표시)도 그때 정한다 | 2027년 2월 졸업 전(account 3-16절, community 2절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |
