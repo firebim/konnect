@@ -80,8 +80,8 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
       open.current = false
     }
   }, [])
-  // 칩을 받기 전과 보내는 동안은 보내기를 흐린다. 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled다.
-  const locked = busy || topics === undefined
+  // 칩이 없을 때(받는 중·받지 못함)와 보내는 동안은 보내기를 흐린다. 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled다.
+  const locked = busy || !topics
   // 아래 프로필도 다시 받아 404면 닫히게 한다(DIFF-309). 토스트는 하나씩이라 같은 글이 겹쳐 보이지 않는다.
   const gone = useEffectEvent(() => {
     toast('찾을 수 없는 사람이에요')

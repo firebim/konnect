@@ -206,6 +206,7 @@ test("409 already_requested면 '이미 이 활동으로 요청했어요', 창을
 test.each([
   [500, '저장하지 못했어요. 다시 시도해 주세요'],
   [400, '입력한 값을 확인해 주세요'],
+  [422, '입력한 값을 확인해 주세요'],
 ])('보내기가 %s이면 창을 그대로 두고 토스트 %s. 보내는 동안은 버튼을 흐리되 초점은 그대로다', async (status, text) => {
   let done!: () => void
   const s = setup({ post: { status, body: { detail: { code: 'bad_topic' } }, hold: new Promise((r) => (done = r)) } })
@@ -243,7 +244,13 @@ test("칩을 받지 못하면 그 자리에 '다시 시도'를 두고, 누르면
   const s = setup({ chips: [{ status: 500 }, { body: topics }] })
   await s.fromList()
   const sheet = within(await s.dialog())
-  await s.user.click(await sheet.findByRole('button', { name: '다시 시도' }))
+  const retry = await sheet.findByRole('button', { name: '다시 시도' })
+  // 칩이 없으면 미리 골라 열었어도 보내기를 흐리고 '골라 주세요'를 띄우지 않는다.
+  await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
+  expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('true')
+  await s.user.click(sendButton(sheet))
+  expect(screen.queryByText('어떤 활동에 대한 질문인지 골라 주세요')).toBeNull()
+  await s.user.click(retry)
   await sheet.findByRole('button', { name: '기타 질문' })
   expect(s.calls.filter((c) => c.url === '/api/people/2048/topics')).toHaveLength(2)
 })
