@@ -336,20 +336,12 @@ def _parser():
     return p
 
 
-def main(argv=None):
-    """명령 하나를 한 거래로 돌린다. 필요한 값이 없거나 거절되면 까닭을 말하고 1로 끝난다(바꾼 것은 되돌린다)."""
-    args = vars(_parser().parse_args(argv))
-    run, needs = COMMANDS[args.pop("command")]
-    if args.get("result") == "cancel":
-        needs = ()
+def check_env(needs):
+    """운영 파일에 OPS_DATABASE_URL과 `needs`가 있고 그 DB 계정이 자기 사람 계정인지 DB에 붙기 전에 본다.
+    아니면 까닭을 말하고 1로 끝난다. community 운영 명령(S54)도 쓴다."""
     missing = [name for name in ("OPS_DATABASE_URL", *needs) if not os.environ.get(name, "").strip()]
     if missing:
         sys.exit(f"운영 파일에 {', '.join(missing)} 값이 없어 멈춘다(account 명세 5-1절).")
-    if "PHOTO_DIR" in needs:
-        try:
-            profile.photo_dir()  # 틀린 폴더면 사진이 없는 사람의 해지까지 멈추므로 DB에 붙기 전에 본다(S36에서 넘김)
-        except RuntimeError as e:
-            sys.exit(str(e))
     try:
         url = make_url(os.environ["OPS_DATABASE_URL"])
     except (ArgumentError, ValueError):
@@ -357,6 +349,20 @@ def main(argv=None):
     # 이름을 비우면 PGUSER·OS 계정 이름으로, 쿼리에 user가 있으면 그 이름으로 붙어 아래 검사를 비켜 간다(S34 재리뷰)
     if not url.username or url.query or url.username.split(".")[0] in SERVICE_USERS:
         sys.exit("OPS_DATABASE_URL에는 자기 사람 계정(ops_N)을 쓴다. 서비스·소유 계정이나 Supabase로는 돌지 않는다(5-1절).")
+
+
+def main(argv=None):
+    """명령 하나를 한 거래로 돌린다. 필요한 값이 없거나 거절되면 까닭을 말하고 1로 끝난다(바꾼 것은 되돌린다)."""
+    args = vars(_parser().parse_args(argv))
+    run, needs = COMMANDS[args.pop("command")]
+    if args.get("result") == "cancel":
+        needs = ()
+    check_env(needs)
+    if "PHOTO_DIR" in needs:
+        try:
+            profile.photo_dir()  # 틀린 폴더면 사진이 없는 사람의 해지까지 멈추므로 DB에 붙기 전에 본다(S36에서 넘김)
+        except RuntimeError as e:
+            sys.exit(str(e))
     try:
         email = normalize_email(args.pop("email"))[0]
     except EmailError as e:

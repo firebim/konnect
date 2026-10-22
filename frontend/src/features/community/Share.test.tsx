@@ -307,3 +307,63 @@ test('0점이면 등수 자리에 리뷰를 쓰면 랭킹에 올라요이고 점
   open({ ...SHARE, my_rank: { ...SHARE.my_rank, rank: null, score: 0, goal_rank: null, goal_left: null, progress: 0 } })
   expect((await screen.findByText('내 순위')).parentElement!.textContent).toBe('내 순위리뷰를 쓰면 랭킹에 올라요')
 })
+
+
+// 참여했던 활동 추가하기(F57 ②, 3-13절 ②, 3-14절). 창 안의 일은 ActivitiesSheet.test.tsx가 본다.
+const ACTIVITIES = { items: [{ program: { id: 30122, title: '2026 하계 해외 단기 연수 참가자 모집', category: 'intl', dept: '국제교류팀' }, picked: true, auto: false }] }
+const PICKS = { items: [{ id: 41520, title: '데이터 분석 공모전', category: 'club', dept: '경영대학', posted_at: '2026-09-01' }] }
+const activityApi = (_: string, path: string) =>
+  path === '/me/activities' ? json(ACTIVITIES) : path.startsWith('/programs/pick') ? json(PICKS) : undefined
+const catNames = () =>
+  within(screen.getByRole('group', { name: '카테고리' }))
+    .getAllByRole('button')
+    .map((b) => b.textContent)
+
+test('리뷰를 기다리는 활동 카드 맨 아래 참여했던 활동 추가하기는 참여한 활동 추가 창을 연다', async () => {
+  open(SHARE, activityApi)
+  const add = await screen.findByRole('button', { name: '참여했던 활동 추가하기' })
+  expect(add.closest('.sn-todos')).toBeTruthy()
+  expect(add.querySelector('svg.plus-c')).toBeTruthy()
+  await userEvent.click(add)
+  const dialog = await screen.findByRole('dialog', { name: '참여했던 활동' })
+  await within(dialog).findByText('데이터 분석 공모전')
+  // 졸업생은 한국어·문화를 고를 수 없다(programs 4-2절).
+  expect(catNames()).not.toContain('한국어·문화')
+})
+
+test('활동이 없을 때도 참여했던 활동 추가하기가 있다', async () => {
+  open({ ...SHARE, todo: [], done: [], has_activities: false }, activityApi)
+  await screen.findByText('참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요')
+  expect(screen.getByRole('button', { name: '참여했던 활동 추가하기' })).toBeTruthy()
+})
+
+test('창에서 활동을 바꿔 저장하면 경험 나누기를 다시 받고 onCountsChanged다', async () => {
+  const { calls, onCountsChanged } = open(SHARE, (method, path) => (method === 'PUT' ? json(ACTIVITIES) : activityApi(method, path)))
+  await userEvent.click(await screen.findByRole('button', { name: '참여했던 활동 추가하기' }))
+  const dialog = await screen.findByRole('dialog', { name: '참여했던 활동' })
+  await userEvent.click(await within(dialog).findByRole('button', { name: /데이터 분석 공모전/ }))
+  await userEvent.click(within(dialog).getByRole('button', { name: '완료' }))
+  await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
+  expect(calls).toContain('PUT /me/activities')
+  expect(onCountsChanged).toHaveBeenCalledTimes(1)
+})
+
+test('바꾸지 않고 닫으면 다시 받지 않는다', async () => {
+  const { calls, onCountsChanged } = open(SHARE, activityApi)
+  await userEvent.click(await screen.findByRole('button', { name: '참여했던 활동 추가하기' }))
+  const dialog = await screen.findByRole('dialog', { name: '참여했던 활동' })
+  await within(dialog).findByText('데이터 분석 공모전')
+  await userEvent.click(within(dialog).getByRole('button', { name: '완료' }))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(loads(calls)).toBe(1)
+  expect(onCountsChanged).not.toHaveBeenCalled()
+})
+
+test('유학생 재학생이 열면 한국어·문화 칩도 있다', async () => {
+  const intl = { ...student, student: { ...student.student, is_intl: true } }
+  serve(SHARE, (method, path) => (path === '/me' ? json(intl) : activityApi(method, path)))
+  render(<App router={createMemoryRouter(routes, { initialEntries: ['/share'] })} />)
+  await userEvent.click(await screen.findByRole('button', { name: '참여했던 활동 추가하기' }))
+  await within(await screen.findByRole('dialog', { name: '참여했던 활동' })).findByText('데이터 분석 공모전')
+  expect(catNames()).toContain('한국어·문화')
+})

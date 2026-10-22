@@ -27,6 +27,9 @@ export type PlanTask = Schemas['PlanTask']
 // programs 6-7절 GET /api/programs/gain. 칸 이름은 GET /api/me의 칸 이름이다.
 export type Gain = Schemas['Gain']
 
+// programs 6-9절 GET /api/programs/pick. 참여했던 활동 고르기(community)용이고 게시일이 늦은 순 50개다. 서버 모델에서 만든 자료형이다(gen:api).
+export type PickList = Schemas['PickList']
+
 // account 6-5절 GET /api/me의 student·alumni. 칸과 범위는 4-6절이고, 동의하지 않았거나 비었으면(온보딩 전의 학적 칸도) null
 // (langs는 {}, 목록은 [])이다.
 export type Student = NonNullable<Me['student']>
@@ -213,6 +216,12 @@ export type ReviewDetail = {
 
 // community 6-8절 GET /api/me/reviews. 숨긴 리뷰도 hidden: true로 온다.
 export type MyReviews = Schemas['MyReviews']
+
+// community 6-10절 GET·PUT /api/me/activities. picked는 직접 고른 것, auto는 리뷰·질문으로 들어온 것이다(둘 다 참일 수 있다).
+// 묶음마다 한 줄이고 program은 programs brief의 칸이다.
+export type Activities = {
+  items: { program: { id: number; title: string; category: string | null; dept: string }; picked: boolean; auto: boolean }[]
+}
 
 // notify 6-2절 GET /api/alerts. 알림 하나다. 묶음('오늘' 등)은 화면이 at으로 나눈다.
 export type AlertKind = 'msg' | 'req' | 'acc' | 'due' | 'task' | 'rec'

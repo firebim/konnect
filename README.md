@@ -107,6 +107,12 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 | `objection-result --email --cancel` | 없음 |
 | `fix-department --email --department` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM` |
 
+참여 인증 사진(2026-11-06부터, community 명세 5절, `server.md` S54). 같은 운영 파일에 `PROOF_DIR`(서비스 `.env`와 같은 폴더)를 더하고 `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -m konnect.community.ops <명령>`:
+
+- `proofs`: 사진이 올라온 리뷰 번호와 파일 경로를 보여 준다. 줄에 `(파일 없음)`이 붙으면 운영 파일의 `PROOF_DIR`가 서비스와 다른 것이다. 줄 없는 사진 파일(`proof-`로 시작, 올린 지 1시간 지난 것)은 이때 지운다. 그래서 community 명세 5절 문장으로 리뷰를 `DELETE`했으면 이어서 `proofs`를 돌린다. '1시간 안이라 둔 파일 N개'가 나오면 1시간 뒤 한 번 더 돌린다.
+- `verify --review <번호>`(배지를 붙임), `reject-proof --review <번호>`(배지 없음): 어느 쪽이든 사진을 바로 지운다. 사진을 보는 즉시 둘 중 하나를 한다. `Refused: no_file`이면 아무것도 바꾸지 않은 것이니 `PROOF_DIR`를 고친 뒤 다시 한다.
+- 사진은 사용자가 올린 파일이다(서버는 앞 바이트만 본다). 기본 그림 보기 프로그램 대신 브라우저 창에 끌어 놓아 보고, 탐색기 미리 보기(썸네일)는 쓰지 않는다(썸네일 캐시에 사본이 남는다). 다른 곳으로 복사하지 않는다.
+
 ## 버전
 
 | 도구 | 버전 | 고정한 파일 |
