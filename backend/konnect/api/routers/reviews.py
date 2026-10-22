@@ -2,12 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Path
+from fastapi import APIRouter, BackgroundTasks, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
 from konnect.api.routers.community import Person, Program
+from konnect.api.routers.me import IMAGE_CONTENT, image_body
 from konnect.api.routers.programs import ProgramId
 from konnect.community import reports, reviews
 
@@ -82,8 +83,23 @@ def edit(review_id: ReviewId, body: Edit, user_id: LoggedIn, conn: Conn) -> Revi
 
 
 @router.delete("/reviews/{review_id}", status_code=204)
-def delete(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> None:
-    reviews.delete(conn, user_id, review_id)
+def delete(review_id: ReviewId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
+    _unlink_later(background, reviews.delete(conn, user_id, review_id))
+
+
+@router.put("/reviews/{review_id}/proof", status_code=204, openapi_extra={"requestBody": {"required": True, "content": IMAGE_CONTENT}})
+def proof(
+    review_id: ReviewId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks,
+    image: Annotated[tuple[bytes, str], Depends(image_body)],
+) -> None:
+    """참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다(image_body는 로그인 뒤에 둔다)."""
+    _unlink_later(background, reviews.put_proof(conn, user_id, review_id, *image))
+
+
+def _unlink_later(background, name):
+    """사진 파일을 거래를 확정한 뒤(응답 뒤) 지운다. 지우지 못해 남은 파일은 운영 명령 proofs가 거둔다."""
+    if name:
+        background.add_task(reviews.proof_file(name).unlink, missing_ok=True)
 
 
 class Experience(BaseModel):
