@@ -55,6 +55,9 @@ def ask(conn, sender, to_user, program_id, anon, question):
         raise api_error(401, "not_logged_in")
     if roles[sender] == "alumni":
         raise api_error(403, "alumni_cannot_request")
+    if conn.scalar(select(users.c.name).where(users.c.id == sender)) is None:
+        # 온보딩 전(이름 없음)에는 받지 않는다. 화면은 온보딩을 마쳐야 쓰고, 알림 제목에 넣을 이름이 없다(10/22 사용자 정함, S56 리뷰)
+        raise api_error(403, "onboarding_required")
     if to_user not in roles:
         raise api_error(404, "person_not_found")
     topic = "기타 질문"

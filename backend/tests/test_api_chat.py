@@ -79,7 +79,7 @@ def test_topic_is_group_name(conn, client, junior, senior, make, calls):
 
 
 def test_topic_is_what_senior_sees(conn, client, login, senior, make, calls):
-    login(person(conn, 3, is_intl=True))
+    login(person(conn, 3, is_intl=True, name="이유학"))  # 온보딩 전(이름 없음)은 보낼 수 없다(S56, 10/22 사용자 정함)
     club = make(series_key="s45-kor", title="s45 동아리", posted_at=date(2026, 7, 1))
     make(series_key="s45-kor", title="s45 한국어", posted_at=date(2026, 9, 1), category="한국어·문화")
     kor = make(title="s45 한국어 캠프", category="한국어·문화")
@@ -173,9 +173,18 @@ def test_silent_is_declined_after_a_day(conn, client, junior, senior, make, call
     assert calls == []
 
 
-def test_send_pushes_after_commit(conn, client, junior, senior, sent):
+def test_send_pushes_to_senior(conn, client, junior, senior, sent):
     # 새 질문 휴대폰 알림은 확정·응답 뒤 BackgroundTasks가 선배 기기로 보낸다(server.md S45 'S56에서 넘김', 10/22 사용자 정함)
     push.save(conn, senior, FCM, **KEYS)
     rid = send(client, senior, None).json()["id"]
     note = {"title": "김후배 님이 질문을 보냈어요", "body": f"기타 질문 · {QUESTION}", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
     assert pushed(sent) == [(FCM, note)]
+
+
+def test_needs_onboarding(conn, client, login, senior, calls):
+    # 온보딩 전(이름 없음)에는 요청을 받지 않는다. 알림 제목에 넣을 이름이 없다(10/22 사용자 정함, S56 리뷰)
+    login(person(conn, 4))
+    for anon in (False, True):
+        error(send(client, senior, None, anon=anon), 403, "onboarding_required")
+    assert conn.scalar(select(chat_requests.c.id).where(chat_requests.c.to_user == senior)) is None
+    assert calls == []

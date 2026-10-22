@@ -1045,6 +1045,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 먼저 끝나야 할 것: S55
 - S55가 `pywebpush` 설치 때문에 막히면, 이 작업을 보내기 없이(알림 줄과 보는 중만) 먼저 하고 보내기는 S55가 붙인다. community S45가 이 함수를 기다리기 때문이다.
 - S45에서 넘김(10/21 사용자 정함): S45는 `alerts.py`에 빈 `request_received(conn, to_user, request_id, name, anon, topic, text)`(`shortcut:` 주석)를 두고 부른다. 이 작업은 본문을 채우고 주석을 지운다. `name`은 익명이면 '익명 후배'이고 `topic`은 묶음 이름 또는 '기타 질문'이다. 온보딩 전 사람이 API로 직접 보내면 `name`이 `None`일 수 있다(API가 온보딩을 마쳤는지 보지 않는다, S45 리뷰).
+  - → 온보딩 전(이름 없음)에는 `POST /api/chat`을 403 `onboarding_required`로 받지 않는다(10/22 사용자 정함, S56 리뷰). 익명도 같다. 화면은 온보딩을 마쳐야 쓰므로 보통 쓰는 사람에게는 달라지는 것이 없다. community 6-13절의 오류 목록에 없는 코드라 명세에 넘긴다. 이름이 온보딩 때 채워지므로 `onboarded_at`이 아니라 `name`으로 본다(시험 도구의 사람은 `onboarded_at`이 비어 있다).
 
 ### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
 
