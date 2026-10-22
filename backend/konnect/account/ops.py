@@ -41,7 +41,7 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
-from konnect.core.tables.community import chat_requests, report_holds, reviews
+from konnect.core.tables.community import report_holds, reviews
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -55,6 +55,7 @@ FIX_BODY = ("안녕하세요, Konnect 운영팀입니다.\nKonnect에서 {}에 �
 
 
 OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 가입을 여는 날을 바꾸면 이 값도 바꾼다
+# 한국 자정이어야 한다. 시험 계정 지우기가 숨긴 메시지 보관 줄을 만든 날 대신 만료일(만든 날 + 6개월)로 고른다
 
 
 class OpenAtChanged(Exception):
@@ -78,9 +79,9 @@ def purge_test_accounts(conn, email, args):
     conn.execute(delete(login_codes))
     accounts = conn.execute(select(users.c.id, users.c.email).where(users.c.created_at < OPEN_AT)).all()
     requested = [row for x in accounts for row in delete_user(conn, x.id, reason=PURGE, delete_reviews=True)]
-    # 그 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')·대화도 남기지 않는다. 연 시각 전에 생긴 줄은 모두 시험 것이다(S53 재리뷰)
-    for table in (reviews, chat_requests):
-        conn.execute(table.delete().where(table.c.created_at < OPEN_AT))
+    # 그 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')도 남기지 않는다. 연 시각 전에 생긴 줄은 모두 시험 것이다(S53 재리뷰).
+    # 대화는 두 사람이 모두 시험 계정이라 둘째 사람의 forget_user가 지운다(신고는 대화한 두 사람만 낼 수 있다)
+    conn.execute(reviews.delete().where(reviews.c.created_at < OPEN_AT))
     # 탈퇴로 6개월 두는 숨긴 메시지 보관 줄(community 4-10절)도 남기지 않는다. 연 시각 전에 탈퇴했으면 만료가 연 날의 6개월 뒤보다 이르다
     h = report_holds.c
     conn.execute(report_holds.delete().where(or_(

@@ -474,7 +474,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 - (제안) 그 밖에 지우는 것: `activity_picks`, `referrals`(그 사람이 적은 추천인과 그 사람을 추천인으로 적은 줄), `referrer_searches`, `rank_history`, `career_checks`.
 - 이의 검토 중 탈퇴(`hold_id`가 있음): 이의를 확인하는 동안 탈퇴하면 결과가 나올 때까지 관련 게시물을 둔다(account 4-9절). (제안) 숨긴 리뷰는 `delete_reviews`와 관계없이 지우지 않고 `user_id`를 비우고 `hold_id`를 적어 둔다(다른 사람에게는 여전히 보이지 않는다). 숨기지 않은 리뷰는 위대로 `delete_reviews`를 따른다. 결과가 나오면 account `objection-result`가 `release_hold(conn, hold_id)`를 불러 그 리뷰들을 지운다(해지면 DEC-148대로, 해지가 아니면 '바로 지운다'대로 둘 다 지운다). 숨긴 메시지는 어느 쪽이든 위의 6개월 보관을 따른다(다른 보관 규칙).
 - (제안) 6개월 지난 `report_holds`는 `purge_expired(conn)`가 지운다. 두 사람 모두에게 없는 대화(5절의 대화 지우기 문장)도 함께 지운다. 처리방침 제4조 '두 사람 모두에게서 지워지면 대화 내용을 지운다'를 지키려는 것이다(2026-10-22 사용자 결정, server.md S48 재리뷰). 처리 전 신고가 없어진 미룬 리뷰(5절의 리뷰 지우기 문장)도 지운다(server.md S53 리뷰). account의 `destruction-list`(account 5-1절)가 함께 부른다. 가장 이른 만료가 2027-04 뒤라 파일럿 동안에는 생기지 않는다.
-- 10/25 시험 계정 지우기(account `purge-test-accounts`)는 `delete_reviews=True`로 부른다. 시험 계정끼리의 대화는 두 사람 모두 지워져 남지 않는다. 그 전에 탈퇴해 본 시험 계정의 리뷰·대화·`report_holds`도 가입을 연 시각 전에 생긴 줄로 골라 지운다(account 5-1절 '남김없이', server.md S53 재리뷰).
+- 10/25 시험 계정 지우기(account `purge-test-accounts`)는 `delete_reviews=True`로 부른다. 시험 계정끼리의 대화는 두 사람 모두 지워져 남지 않는다. 그 전에 탈퇴해 본 시험 계정의 리뷰·`report_holds`도 가입을 연 시각 전에 생긴 줄로 골라 지운다(account 5-1절 '남김없이', server.md S53 재리뷰).
 - 졸업생으로 바꿀 때 내가 보낸 대기 중 요청과 후배로 있는 대화방을 어떻게 할지는 그 기능을 만들 때 정한다(DIFF-186).
 
 ### 4-11. 새 글 받기
@@ -489,10 +489,10 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 관리자 화면은 만들지 않는다(INT-021, account 5절). 신고 처리, 숨김, 해지 전 훑어보기는 아래처럼 DB에서 한다.
 
 - 보는 사람과 방법: Supabase 기간(10/26부터 이사를 마칠 때까지, 늦어도 11/5)에는 개발 담당 한 사람만 2단계 인증을 켠 Supabase 관리 화면의 SQL 편집기로 보고, 볼 때마다 일시·목적·조회 대상을 접속 대장에 적는다(base INT-076, INT-077, INT-078). 이사를 마친 뒤에는 DB 프로그램으로 본다(INT-027). Supabase 기간에는 이용자 정보를 보는 사람이 한 사람이라, 그 사람이 없을 때 급한 게시물 숨김(약관 제10조 3항)이 늦어질 수 있다는 것을 알고 정했다(DEC-984).
-- (제안) 신고 처리(SQL 편집기 또는 DB 프로그램):
+- (제안) 신고 처리(SQL 편집기 또는 DB 프로그램). 문장은 한 번에 하나씩 실행해 따로 확정한다. 여러 문장을 한 번에 실행하면 한 거래가 되어 탈퇴와 거꾸로 잠가 교착할 수 있다(server.md S53 재리뷰 2):
   1. 처리 전 신고: `SELECT * FROM reports WHERE done_at IS NULL ORDER BY created_at;`
   2. 리뷰 보기: `SELECT id, term, body, tip FROM reviews WHERE id = <리뷰 번호>;` 대화 보기: `SELECT id, side, text, created_at FROM chat_messages WHERE request_id = <대화 번호> ORDER BY id;`
-  3. 숨기기: `UPDATE reviews SET hidden_at = now(), hidden_reason = '<이유>' WHERE id = <번호>;` 또는 `UPDATE chat_messages SET hidden_at = now() WHERE id = <글 번호>;` 지울 때는 `DELETE`.
+  3. 숨기기: `UPDATE reviews SET hidden_at = now(), hidden_reason = '<이유>' WHERE id = <번호>;` 또는 `UPDATE chat_messages SET hidden_at = now() WHERE id = <글 번호>;` 지울 때는 `DELETE`. 쓴 사람이 탈퇴한 리뷰(`user_id`와 `hold_id`가 빈 것)는 숨기지 않고 `UPDATE reviews SET deleted_at = now() WHERE id = <번호>;`로 지우기를 미룬 뒤 5번으로 지운다. 숨기면 쓴 사람도 이의 알림도 없어 누구도 보거나 지울 수 없는 채로 남는다(처리방침 제7조 5항, 2026-10-22 사용자 정함, server.md S53 재리뷰 2).
   4. 쓴 사람에게 이유 알리기: 쓴 사람의 이메일을 `users`에서 찾아 팀 Gmail로 보낸다(PLAN-446). 탈퇴해 알 수 없으면 보내지 않는다(DEC-150). 이 메일의 보관은 account 5-4절이다.
   5. 처리 끝남: `UPDATE reports SET done_at = now() WHERE id = <신고 번호>;` 이어서 두 사람 모두에게 없는 대화(4-4절 '지우기')를 지운다: `DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND (r.to_state IS NOT NULL OR (r.status = 'declined' AND (r.decided_at IS NULL OR r.decided_at <= now() - interval '60 seconds'))) AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);`(글은 `ON DELETE CASCADE`로 함께 지워진다). 지우기를 미룬 리뷰도 같다: `DELETE FROM reviews v WHERE v.deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.review_id = v.id AND p.done_at IS NULL);`
 - (제안) 해지 전 리뷰 훑어보기(DIFF-033, DEC-146): `SELECT r.id, r.term, r.body, r.tip FROM reviews r JOIN users u ON u.id = r.user_id WHERE u.email = '<정리한 이메일>';` 문제 있는 것은 위 3번으로 숨긴다. 대화는 신고가 있을 때만 본다(DIFF-034, DEC-147). 급한 피해가 우려되면 해지 알림 전에 먼저 숨긴다(PLAN-450).

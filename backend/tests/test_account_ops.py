@@ -136,9 +136,16 @@ def test_purge_leaves_rows_of_earlier_withdrawn_test_accounts(conn, fake_clock, 
     say(conn, ask(conn, a, b, None, status="accepted"), "from", "질문", hidden_at=AT)
     delete_user(conn, a, reason="탈퇴", delete_reviews=False)
     fake_clock.now = AT
+    # 0시를 넘겨 처리되면 실제 이용자의 줄이 있다. 연 시각에 쓴 리뷰와 10/26에 탈퇴한 사람의 보관 줄(6개월 뒤 만료)은 남는다(S53 재리뷰 2)
+    real = with_rows(conn, email="s53purge05@gmail.com", created_at=OPEN)
+    row = REVIEW | {"user_id": real, "program_id": add_notice(conn, post_no="2"), "created_at": OPEN}
+    kept = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
+    conn.execute(report_holds.insert().values(data={}, writer_email="s53purge06@gmail.com", expires_at=date(2027, 4, 26)))
     ops.purge_test_accounts(conn, None, {})
     assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
     assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge03@gmail.com")) == 0
+    assert conn.scalar(select(func.count()).where(reviews.c.id == kept)) == 1
+    assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge06@gmail.com")) == 1
 
 
 def test_purge_deletes_codes_before_locking_users(conn):

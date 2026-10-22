@@ -32,8 +32,9 @@ def forget_user(conn, user_id, delete_reviews, hold_id):
     reported = conn.scalars(select(p.review_id).where(p.reporter_id == user_id, p.review_id.is_not(None), p.done_at.is_(None))).all()
     deferred = and_(r.id.in_(reported), r.deleted_at.is_not(None))
     # 리뷰는 신고 줄보다 먼저 모두 잠근다. 미룬 리뷰를 지우며 신고를 고치는 purge_expired와 같은 순서이고, 지울 것만 잠그면
-    # 그사이 운영팀이 숨긴 리뷰가 맨 끝 줄에서 사람만 비고 남는다(S53 리뷰·재리뷰)
-    conn.execute(select(r.id).where(or_(mine, deferred)).order_by(r.id).with_for_update())
+    # 그사이 운영팀이 숨긴 리뷰가 맨 끝 줄에서 사람만 비고 남는다(S53 리뷰·재리뷰). 내가 신고한 리뷰는 미뤘는지와 관계없이 잠근다.
+    # 쓴 사람이 같은 때 지우며 아직 확정하지 않은 리뷰도 기다렸다가 다음 문장에서 지운다(S53 재리뷰 2)
+    conn.execute(select(r.id).where(or_(mine, r.id.in_(reported))).order_by(r.id).with_for_update())
     # 내가 한 신고는 처리 전 것도 지운다(4-10절). 그래서 아래에서 보관하거나 남길지 볼 신고는 남의 것뿐이다
     conn.execute(reports.delete().where(p.reporter_id == user_id))
     _delete_unreported(conn, deferred)

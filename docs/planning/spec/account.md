@@ -483,7 +483,7 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 
 | 명령 | 하는 일 | 필요한 값(`OPS_DATABASE_URL` 밖) | 근거 |
 |---|---|---|---|
-| `purge-test-accounts` | 10/25에 `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고, 그 계정이 남긴 리뷰·대화·참여한 활동·관심 프로그램·알림도 남김없이 지운다('탈퇴한 사용자'로 남기지 않는다). 그 전에 탈퇴해 본 시험 계정의 리뷰·대화·숨긴 메시지 보관 줄도 `SIGNUP_OPEN_AT` 전에 생긴 줄로 골라 지운다(server.md S53 재리뷰). `login_codes`를 비운다. 운영 DB가 Supabase이므로 직접 DB에 접속하지 않고, 10/25에 개발 담당 한 사람이 SQL 편집기에서 `ops_queue`에 넣어 서비스가 처리한다(아래 Supabase 기간과 같은 길. 직접 접속용 DB 계정을 만들지 않아 10/26 뒤에 남지 않는다). 접속 대장에 적는다 | 없음 | INT-082 |
+| `purge-test-accounts` | 10/25에 `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고, 그 계정이 남긴 리뷰·대화·참여한 활동·관심 프로그램·알림도 남김없이 지운다('탈퇴한 사용자'로 남기지 않는다). 그 전에 탈퇴해 본 시험 계정의 리뷰·숨긴 메시지 보관 줄도 `SIGNUP_OPEN_AT` 전에 생긴 줄로 골라 지운다(server.md S53 재리뷰). `login_codes`를 비운다. 운영 DB가 Supabase이므로 직접 DB에 접속하지 않고, 10/25에 개발 담당 한 사람이 SQL 편집기에서 `ops_queue`에 넣어 서비스가 처리한다(아래 Supabase 기간과 같은 길. 직접 접속용 DB 계정을 만들지 않아 10/26 뒤에 남지 않는다). 접속 대장에 적는다 | 없음 | INT-082 |
 | `warn --email --reason` | `account_warnings`에 한 줄을 넣고 그 사람의 앞 경고 수를 보여 준다. 경고 메일은 운영팀이 팀 Gmail로 보낸다 | 없음 | PLAN-448 |
 | `notify-termination --email --reason` | `termination_notices`에 알린 일시(지금)와 사유를 넣는다. 운영팀은 이유, 이의 내는 방법, 7일 안에 이의 없이 탈퇴하면 해지로 보아 6개월 동안 다시 가입할 수 없다는 것을 메일로 알린다(약관 제10조 3항) | 없음 | PLAN-449 |
 | `record-objection --email` | 이의를 받은 일시를 적는다 | 없음 | PLAN-452 |

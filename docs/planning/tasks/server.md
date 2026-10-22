@@ -628,7 +628,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 처리 방법(AI가 정함. 5-1절은 적지 않았다): 운영 일은 이용자 요청의 거래와 따로 확정한다(요청이 되돌려져도 처리와 `error`가 남게). 두 요청이 같은 줄을 두 번 처리하지 않는다. `error`가 있는 줄은 다시 처리하지 않고 알림도 한 번만 보낸다(팀 Gmail의 하루 발송 한도, account 11절). 개발 담당이 원인을 고치고 `error`를 비우면 다시 처리한다. 요청과 따로 확정하는 일은 요청 거래의 첫 문장 전에 끝낸다(시험의 SAVEPOINT가 겹치지 않게. 운영에서는 연결이 달라 요청 거래의 잠금을 기다리며 멈출 수 있는데, 연결 하나로 도는 시험은 이것을 잡지 못한다. S1). `ops_queue.email`은 사람이 SQL 편집기로 넣으므로 처리 전에 `normalize_email`로 다시 정리한다(S6 보안 리뷰).
   - `purge-test-accounts`: `SIGNUP_OPEN_AT` 전에 만든 계정을 모두 `delete_user(delete_reviews=True)`로 지우고 `login_codes`를 비운다.
   - 시험: `ops_queue`에 `purge-test-accounts` 줄을 넣고 요청을 보내면 시험 계정이 지워지고 그 줄도 지워진다. 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는 것은 community의 `forget_user`(`delete_reviews=True`)가 맡고, community가 생기면 그 작업(S53)이 이 시험에 더한다.
-- 10/25 할 일(개발 담당, 2-2절): Vercel의 `SIGNUP_TEST_EMAILS`를 비우고 다시 배포한 뒤, SQL 편집기에서 줄을 넣고 처리됐는지 본다(줄이 사라지고, `SELECT count(*) FROM users WHERE created_at < '2026-10-26T00:00:00+09:00'`이 0). 명단을 비우기 전에 지우면 그 사이 다시 가입한 시험 계정이 남는다(환경변수는 다시 배포해야 바뀐다, S30 보안 리뷰). `SIGNUP_OPEN_AT`이 2-2절 값(`2026-10-26T00:00:00+09:00`)과 다르면 지우지 않고 `error`에 `OpenAtChanged`를 적는다. 그때는 값을 2-2절 값으로 고친 뒤 `error`를 NULL로 비운다. 가입 여는 날을 바꾼 것이면 값을 되돌리지 않고 `ops.py`의 `OPEN_AT`을 바꾼다. 0시를 넘겨 처리돼도 10/26 전에 만든 계정만 지운다. 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.
+- 10/25 할 일(개발 담당, 2-2절): Vercel의 `SIGNUP_TEST_EMAILS`를 비우고 다시 배포한 뒤, SQL 편집기에서 줄을 넣고 처리됐는지 본다(줄이 사라지고, `SELECT count(*) FROM users WHERE created_at < '2026-10-26T00:00:00+09:00'`이 0). 명단을 비우기 전에 지우면 그 사이 다시 가입한 시험 계정이 남는다(환경변수는 다시 배포해야 바뀐다, S30 보안 리뷰). `SIGNUP_OPEN_AT`이 2-2절 값(`2026-10-26T00:00:00+09:00`)과 다르면 지우지 않고 `error`에 `OpenAtChanged`를 적는다. 그때는 값을 2-2절 값으로 고친 뒤 `error`를 NULL로 비운다. 가입 여는 날을 바꾼 것이면 값을 되돌리지 않고 `ops.py`의 `OPEN_AT`을 바꾼다. 0시를 넘겨 처리돼도 10/26 전에 만든 계정만 지운다. 다만 0시와 처리 사이에 시험 계정이 남긴 줄(대화, 그 사이 탈퇴한 시험 계정의 숨긴 메시지 보관 줄)은 남을 수 있어, 0시 전에 처리됐는지 보고 `SELECT count(*) FROM report_holds;`, `SELECT count(*) FROM reviews WHERE user_id IS NULL;`, `SELECT count(*) FROM termination_records;`, `SELECT count(*) FROM objection_holds;`가 모두 0인지 본다(뒤의 둘은 10/24에 해지를 시험했으면 남는다). 0이 아니면 개발 담당이 정한다(S53 재리뷰 2). 팀 Gmail 보낸편지함·전체보관함·휴지통에 인증번호 메일이 없는지 본다. 접속 대장에 적는다.
   - 2-2절 (제안)은 줄을 넣은 뒤 명단을 비우는 순서다. 명세를 고치는 것은 명세 작업이다.
 - 파일: `konnect/account/ops.py`(운영 일 함수), `konnect/api/routers/me.py`, `konnect/api/routers/auth.py`, `tests/test_account_ops.py`
 - 보안: 개인정보 지우기
@@ -1077,6 +1077,11 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 시험 계정 지우기 전에 탈퇴해 본 시험 계정의 리뷰·대화·보관 줄이 남았다 → 지우기가 끝에 가입을 연 시각 전에 생긴 `reviews`·`chat_requests`와, 그 전에 만든 `report_holds`(만료가 연 날의 6개월 뒤보다 이른 줄)를 지운다(account 5-1절 '남김없이').
   - 내 처리 전 신고 때문에 지우기를 미룬 남의 리뷰는 탈퇴 때 바로 지운다(처리방침 제7조 '지체 없이'). 리뷰 잠금을 신고 지우기 앞으로 옮겨 `purge_expired`와 같은 순서(방 → 리뷰 → 신고)로 잠근다.
   - 숨긴 메시지를 읽기 전에 내가 쓴 글을 모두 `FOR UPDATE`로 잠근다(그사이 운영팀이 숨긴 글이 보관에서 빠지지 않게).
+- 재리뷰 2(python·database·security Opus)에서 고침(10/22 사용자 정함):
+  - 내가 신고한 리뷰는 미뤘는지와 관계없이 잠근다. 쓴 사람이 같은 때 지우며 확정하지 않은 리뷰를 지나쳐 하루까지 남지 않게.
+  - 시험 계정 지우기의 대화 일괄 삭제는 뺐다(두 사람 모두 시험 계정이라 둘째 사람의 `forget_user`가 지운다). 남아야 할 줄(연 시각의 리뷰, 10/26 탈퇴의 보관 줄) 시험을 더했다. `OPEN_AT`은 한국 자정이어야 한다(주석).
+  - 운영팀이 '탈퇴한 사용자' 리뷰를 숨기면 아무도 보거나 지울 수 없어 남는다 → community 5절 3번에 숨기지 말고 지우라고 적었다. SQL 문장은 한 번에 하나씩 실행한다(묶으면 탈퇴와 교착, 5절·README).
+  - S30 '10/25 할 일'에 0시 전 처리와 남은 줄 확인을 더했다.
 - 남은 것: `purge_expired`는 S34 ②가 잇는다(S34에 넘김). 그 전(Supabase 기간)에는 README '운영 일'대로 5절 문장을 손으로 돌린다.
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
@@ -1091,7 +1096,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S53, S36
 - S39에서 넘김: `review_proofs.review_id`는 `ON DELETE CASCADE`라 운영팀이 5절 문장으로 리뷰를 `DELETE`하면 줄만 사라지고 `PROOF_DIR`의 사진 파일은 남는다(줄이 없어 `proofs`로도 못 찾는다). 5절 문장 앞에 사진을 지우는 운영 명령을 두거나, `proofs`가 줄 없는 파일도 지우게 한다(S39 리뷰).
-- S53에서 넘김(보안 재리뷰): 리뷰를 지우는 `forget.py`의 세 경로(`forget_user`·`release_hold`·`purge_expired`)는 모두 `_delete_unreported`를 거친다. 사진 파일 지우기는 그 함수와 '탈퇴한 사용자'로 남는 리뷰 쪽 둘 다에 둔다. `objection-result --cancel`·`destruction-list`의 필요한 값에 `PROOF_DIR`를 넣는다(지금은 `--cancel`이 필요한 값 없이 돈다).
+- S53에서 넘김(보안 재리뷰): 리뷰를 지우는 `forget.py`의 세 경로(`forget_user`·`release_hold`·`purge_expired`)는 모두 `_delete_unreported`를 거친다. 사진 파일 지우기는 그 함수와 '탈퇴한 사용자'로 남는 리뷰 쪽 둘 다에 둔다. `objection-result --cancel`·`destruction-list`의 필요한 값에 `PROOF_DIR`를 넣는다(지금은 `--cancel`이 필요한 값 없이 돈다). 시험 계정 지우기(`account/ops.py`의 `purge_test_accounts`)도 연 시각 전 리뷰를 일괄로 지우지만 10/25 한 번이라 사진이 없다(DB 재리뷰 2).
 
 ## notify 줄
 
