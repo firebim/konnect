@@ -8,6 +8,7 @@ import alumni from '../../mocks/profile-alumni.json'
 import notices from '../../mocks/notices.json'
 import plans from '../../mocks/plans.json'
 import program from '../../mocks/program.json'
+import share from '../../mocks/share.json'
 import student from '../../mocks/profile.json'
 
 // 아래 메뉴·사이드 메뉴, 위쪽 줄, 뒤로 가기(front.md F8, shell 3-1절, 4-3절). 기록을 보려고 jsdom의 브라우저 기록을 쓴다.
@@ -29,6 +30,7 @@ function serve(me: unknown, programs: () => Promise<unknown> = async () => notic
       // 상세는 참여 경험도 함께 받는다(front.md F47). 리뷰가 없는 값이다.
       if (path === '/programs/1/experience') return json(experienceEmpty)
       if (path === '/me/plans') return json(plans)
+      if (path === '/share') return json(share)
       return json({}, 404)
     }),
   )
@@ -102,7 +104,7 @@ test('재학생 아래 메뉴는 Home·Chat·Calendar·Ranking이고 지금 화�
 test('졸업생 아래 메뉴는 Home·Chat·Ranking이고 Home이 경험 나누기다', async () => {
   serve(alumni)
   open('/share')
-  await heading('경험 나누기')
+  await heading('Home')
   const buttons = menu().getAllByRole('button')
   expect(buttons.map((b) => b.textContent)).toEqual(['Home', 'Chat', 'Ranking'])
   expect(menu().getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page')
@@ -162,7 +164,7 @@ test.each([
 test('졸업생이 위쪽 마이페이지 아이콘을 누르면 /me이고, 기록을 비우며 켜진 메뉴가 없다', async () => {
   serve(alumni)
   open('/share')
-  await heading('경험 나누기')
+  await heading('Home')
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
   await act(() => router!.navigate('/ranking'))

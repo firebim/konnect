@@ -71,6 +71,10 @@ function RuleSheet() {
   )
 }
 
+// 내 순위의 목표 글(3-15절). 1등이면 '지금 1등이에요'이고 목표가 없으면 빈 글이다. 경험 나누기의 내 순위도 쓴다.
+export const rankGoal = (mine: Rank['me']) =>
+  mine.rank === 1 ? '지금 1등이에요' : mine.goal_rank != null ? `${mine.goal_rank}등까지 ${mine.goal_left}점` : ''
+
 // 화면 아래에 붙은 내 순위(community 3-15절, 시안 konnect_ui.html:1771-1782, 1784-1802). 보고 있는 탭과 관계없이 내 신분의 순위다.
 // 시상대 아래 끝의 감지용 요소(sentinel)가 카드 위쪽 끝보다 아래에 있으면 겹치는 것이라 숨긴다.
 function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel: React.RefObject<HTMLDivElement | null> }) {
@@ -91,8 +95,7 @@ function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel
     return () => io.disconnect()
   }, [sentinel, mine])
 
-  const first = mine.rank === 1
-  const goal = first ? '지금 1등이에요' : mine.goal_rank != null && `${mine.goal_rank}등까지 ${mine.goal_left}점`
+  const goal = rankGoal(mine)
   const self = { id: me.id, name: me.name ?? '', role: me.role, department: null, adm_year: 0, photo_url: me.features.photo ? me.photo_url : null }
   const tier = mine.rank != null && mine.rank <= 3 ? ` tier${mine.rank}` : ''
   return (

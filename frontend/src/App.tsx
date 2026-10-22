@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans, Rank, ReviewDetail } from './api/types.ts'
+import type { Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -38,6 +38,7 @@ import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
 import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
 import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
+import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './features/community/Share.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
@@ -317,6 +318,19 @@ function RankingScreen() {
   )
 }
 
+// 경험 나누기(shell 3-8절). 위에서부터 답을 기다리는 후배, 리뷰를 기다리는 활동, 내가 쓴 리뷰, 내 순위이고 내용은 모두 community다.
+function ShareScreen() {
+  const parts = { data: useLoaderData<Share>(), me: useRouteLoaderData('root') as Me, onCountsChanged: refreshDots }
+  return (
+    <main className="sn-page">
+      <ShareWaiting {...parts} />
+      <ShareReviewTodo {...parts} />
+      <ShareMyReviews {...parts} />
+      <ShareMyRank {...parts} />
+    </main>
+  )
+}
+
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
 // 좁게 열었다 넓혀도 다시 받지 않고 나란히 놓는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
 async function chatData({ params }: LoaderFunctionArgs) {
@@ -521,7 +535,14 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ScreenError,
       },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
-      { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
+      {
+        path: 'share',
+        handle: { title: '경험 나누기', back: '/me' },
+        loader: guard(loadShare),
+        shouldRevalidate: shouldReload,
+        Component: ShareScreen,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'chat',
         handle: { split: true },
