@@ -573,3 +573,17 @@ test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름은 글자�
   expect(h1.textContent).toBe('탈퇴한 사용자')
   expect(within(h1).queryByRole('button')).toBeNull()
 })
+
+test('사람 프로필 창이 열린 채 묻기가 404면, 창이 닫힌 뒤 한 번만 돌아간다(창의 기록만 빼지 않게)', async () => {
+  pollTimers()
+  let reply!: (r: Response) => void
+  serve((_, path) => (path.startsWith('/people/') ? json(person) : new Promise((resolve) => (reply = resolve))))
+  const { onBack } = open()
+  await tick(3_000)
+  await userEvent.click(within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배' }))
+  await screen.findByRole('dialog', { name: '김선배 프로필' })
+  await act(async () => reply(json({ detail: { code: 'room_not_found' } }, 404)))
+  expect(onBack).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Escape}')
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+})

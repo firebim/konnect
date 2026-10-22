@@ -45,8 +45,11 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   const list = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
   const declineSheet = useSheet('chat-decline')
+  const personSheet = useSheet('person')
+  // 거절 창이나 사람 프로필 창(그 위에 연 창 포함)이 열려 있다.
+  const sheetOpen = declineSheet.open || personSheet.open
   // 거절했거나, 다른 기기에서 나갔거나 지워진 방이라 404를 받았다. 이전 화면으로 한 번 돌아가고(3-11·3-12절) 더 묻지 않는다.
-  // 거절 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
+  // 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
   const [leaving, setLeaving] = useState(false)
   const openPerson = usePersonSheet()
 
@@ -83,9 +86,9 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   }, [])
 
   // 앱이 보이는 동안 3초마다 새 글만 묻고, 보이지 않으면 묻지 않으며, 다시 보이면 바로 묻는다(4-11절).
-  // 거절 창이 열린 동안은 묻지 않는다. 404를 받아 돌아가면 창의 기록만 빠지기 때문이다.
+  // 창이 열린 동안은 묻지 않는다.
   const ask = useEffectEvent(() => {
-    if (!document.hidden && !leaving && !declineSheet.open) fetchRoom(false)
+    if (!document.hidden && !leaving && !sheetOpen) fetchRoom(false)
   })
   useEffect(() => {
     const timer = setInterval(ask, EVERY)
@@ -98,8 +101,8 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
 
   const back = useEffectEvent(onBack)
   useEffect(() => {
-    if (leaving && !declineSheet.open) back()
-  }, [leaving, declineSheet.open])
+    if (leaving && !sheetOpen) back()
+  }, [leaving, sheetOpen])
 
   // 수락·거절·도움이 됐어요의 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
   // 그 밖은 공통 저장 실패 문구다(3절 첫머리).
