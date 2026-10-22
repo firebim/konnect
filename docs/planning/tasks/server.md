@@ -29,7 +29,7 @@
 | 10/23 | S5~S17(account API), S18~S20(판정 함수), S22(programs 테이블), S30·S31·S33(account 10절의 나머지 시험). S38 ①, S39·S40(community·notify 테이블, 개발 DB). Vercel에서 시험 발송(아래 '시험 발송'). 채점(P7)과 Supabase 적재(P9)도 이날까지 한다. front F42 ①이 기다린다. 개발 밖(개발 담당): VAPID 서버 키 한 쌍을 만들어 Vercel 환경변수와 개발 담당 `.env`에 넣는다(notify 11절) | account 2절, programs 2절, community 2절, notify 2절 10/23 |
 | 10/24 | S21, S23~S29(programs API). S37(QA 전, 늦어도 10/26 0시 가입을 열기 전). S38 ②, S41~S51(community API), S55~S57(notify API). QA(front.md 'QA'). front F42 ②·③이 기다린다 | programs 2절, account 2절, community 2절, notify 2절 |
 | 10/25 | 시험 계정 지우기(S30으로 개발 담당이 한다). S39·S40을 Supabase에 적용한다(개발 담당, '개발자 확인' 줄의 10/26 0시 전 방법) | account 2-2절, base 6-4절 |
-| 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다. 그 전에 S47·S48(나가기·차단과 대화 지우기), S52(추천인), S53(탈퇴 때 community 지우기), S55(로그아웃 때 구독 끊기)가 끝나 있다 | account 2-1절, programs 2절, community 2-1절, notify 2절 |
+| 10/26 0시 | 실제 가입을 연다. 적재된 실제 공지로 홈 목록이 보인다. 그 전에 S47·S48(나가기·차단과 대화 지우기), S50 ②(열 수 있는 사람만 프로필·대화 요청), S52(추천인), S53(탈퇴 때 community 지우기), S55(로그아웃 때 구독 끊기)가 끝나 있다 | account 2-1절, programs 2절, community 2-1절, notify 2절 |
 | 이사를 마치기 전(늦어도 11/5) | S32, S34 ①. 이사 뒤에는 `ops_queue`가 아니라 운영 명령으로 하므로, 그 사이에 해지·이의 결과·학과 고치기를 할 길이 비지 않게 한다 | account 2절 이사 행, 5-1절 |
 | 11/5 | S34 ②, S35, S36, S54(참여 인증 사진), S58(마감 휴대폰 알림). S34·S35·S58은 10/28 이사 뒤 교수님 서버에서 돈다 | account 2절, 5절, community 2절, notify 2절 |
 
@@ -868,7 +868,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/21 개발자 정함(리뷰): 같은 사람이 24시간에 5건을 넘게 신고하면 줄만 넣고 메일은 보내지 않는다(팀 Gmail 하루 한도). 내 리뷰 신고는 줄·메일 없이 204. 연달아 누름은 `users` 줄 잠금으로 막는다(마이그레이션 없음). AI가 정함: 보이지 않는 프로그램의 리뷰는 404 `program_not_found`.
 - S39에서 넘김: `reports`에 (신고한 사람, 대상) 처리 전 유일 제약이 없다. 연달아 두 번 눌러도 줄·메일이 하나이게 하려면 확인과 넣기 사이를 잠그거나 부분 유일 색인(`WHERE done_at IS NULL`)을 더한다(마이그레이션이면 '개발자 확인'). `reports.review_id`·`request_id`·`activity_picks.program_id` 색인은 10/24 QA에서 잰다(S39 리뷰 낮음).
 
-### [ ] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
+### [x] S45. 대화 요청과 건 상태 (4-4 '건 상태', 6-13)
 
 - 완료 기준(시험):
   - `chat.py`의 건 상태 함수 하나(보내는 사람, 받는 사람, 묶음 또는 기타 질문 → `none`·`pending`·`declined`·`connected`·`blocked`)를 선배 목록·사람 프로필·대화 요청 창의 칩·채팅이 같이 쓴다(4-4절).
@@ -914,6 +914,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 보안: 개인정보(익명으로 보낸 사람이 드러나지 않게)
 - 먼저 끝나야 할 것: S47
 - 10/26 0시 전에 끝나야 한다(2-1절).
+- S45 리뷰에서 넘김: `chat.ask`는 두 사람의 `users` 줄을 번호 순으로 잠근 뒤 `chat_blocks`를 잠그지 않고 읽어 `silent`를 정한다. 차단도 두 사람 줄을 같은 순서로 잠근 뒤 `chat_blocks`에 넣는다. 그러지 않으면 차단과 동시에 온 요청이 `silent` 없이 들어가 알림까지 간다(4-4절).
 
 ### [x] S49. 점수와 랭킹 (4-7, 6-19)
 
@@ -935,6 +936,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/share.py`, `konnect/api/routers/community.py`, 시험
 - 보안: 개인정보(번호를 바꿔 가며 다른 이용자 정보를 모으지 못하게, 익명)
 - 먼저 끝나야 할 것: S45, S49 ①
+- S45에서 넘김(10/21 사용자 정함): `POST /api/chat`의 기타 질문(익명 포함)은 지금 아무 이용자 번호에나 보낼 수 있다. ②의 '열 수 있는 사람' 함수를 만들면 `chat.ask`에도 같은 제한을 걸고, 그 밖은 404 `person_not_found`로 답한다. 수락률은 `silent` 요청을 빼고 센다(DB에는 `status='declined'`로 들어 있다, 4-5절).
+- S45 리뷰에서 넘김(10/22 사용자 정함): 위 제한이 없으면 번호를 바꿔 가며 201·404로 가입자를 알아내고, S46 `GET /api/chat`의 `sent`로 받는 사람의 이름·학과·학번을 모을 수 있다(6-12절). 그래서 ②는 10/26 0시 전에 끝나야 한다(위 날짜 표).
 
 ### [ ] S51. 경험 나누기, summary, 지난 학기 기록 (4-6, 4-7 '지난 학기 기록', 6-18, 6-20, 6-21)
 
@@ -982,6 +985,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - S39에서 넘김: 사람 칸에는 연쇄 삭제도 SET NULL도 없어, 남겨 두는 줄에 그 사람 번호가 있으면 `users` 줄 지우기가 FK 오류로 막혀 탈퇴가 안 된다. 처리 전 신고 때문에 `deleted_at`만 적는 리뷰도 `user_id`를 비우고, 상대가 나갔지만 처리 전 신고가 있어 남기는 방도 내 쪽(`from_user`·`to_user`)을 비우고 `withdrawn`으로 적는다. 시험에 두 경우를 넣는다(S39 리뷰).
 - S41에서 넘김(리뷰): S41의 `PUT /api/me/activities`가 `activity_picks`를 쓰기 시작해, 고른 사람의 탈퇴가 FK 오류로 막히지 않게 `forget.py`의 `forget_user`를 먼저 만들고 `FORGET`에 이었다. 지금은 고른 활동만 지운다. 이 작업은 나머지를 그 함수에 더한다(시험은 `test_community_forget.py`).
 - S42에서 넘김(리뷰): S42부터 리뷰가 생겨, 이 작업 전에는 리뷰를 쓴 사람의 탈퇴와 처음부터(`POST /api/me/restart`)가 FK 오류로 500이다. 10/25 시험 계정 지우기(`purge-test-accounts`)는 `ops_queue` 줄 하나로 모두 되돌려, 리뷰를 쓴 시험 계정이 하나만 있어도 한 계정도 지우지 못하고 `error`를 적는다. 10/25 시험 계정 지우기 전에 머지한다.
+- S45에서 넘김(리뷰): S45부터 대화 요청이 생겨, 이 작업 전에는 요청을 보냈거나 받은 사람의 탈퇴·처음부터·10/25 시험 계정 지우기가 `chat_requests.from_user`·`to_user` 외래 키 오류로 500이다(S42의 리뷰와 같다). 처음부터(온보딩 전)는 남이 기타 질문을 보낸 것만으로도 막힌다.
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
@@ -1032,6 +1036,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S55
 - S55가 `pywebpush` 설치 때문에 막히면, 이 작업을 보내기 없이(알림 줄과 보는 중만) 먼저 하고 보내기는 S55가 붙인다. community S45가 이 함수를 기다리기 때문이다.
+- S45에서 넘김(10/21 사용자 정함): S45는 `alerts.py`에 빈 `request_received(conn, to_user, request_id, name, anon, topic, text)`(`shortcut:` 주석)를 두고 부른다. 이 작업은 본문을 채우고 주석을 지운다. `name`은 익명이면 '익명 후배'이고 `topic`은 묶음 이름 또는 '기타 질문'이다. 온보딩 전 사람이 API로 직접 보내면 `name`이 `None`일 수 있다(API가 온보딩을 마쳤는지 보지 않는다, S45 리뷰).
 
 ### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
 
