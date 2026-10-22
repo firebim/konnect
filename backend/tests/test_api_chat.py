@@ -727,11 +727,13 @@ def test_block_person(conn, client, login, junior, senior, make, calls):
 def test_block_from_my_request(conn, client, login, junior, sent, fake_clock):
     # 내가 보낸 요청의 방(익명이어도)에서 한 차단도 사람 단위다. 내가 보낸 실명 대기 중 요청은 내 쪽만 닫는다. 상대에게는
     # 받은 대기 중 요청으로 남고(나감이 아니다) 수락률에 들지 않으며, 수락해도 나에게 알리지 않는다(S48 ②, 10/22 사용자 정함).
-    # 거절된 요청은 두 사람 모두에게 보이지 않게 되어 줄째 지운다(4-4절 '지우기', S48 리뷰 10/22 사용자 정함)
+    # 거절된 요청은 두 사람 모두에게 보이지 않게 되어 줄째 지운다. 다만 거절한 지 60초 안이면 상대가 되돌릴 수 있게 두고,
+    # 차단 뒤 상대가 거절해도 지우지 않는다. 되돌리기가 실패하면 차단이 드러난다(4-4절 '지우기', S48 재리뷰 10/22 사용자 정함)
     peer = person(conn, 3, name="이후배")
     clicked = ask(conn, junior, peer, None, anon=True, status="accepted")
     pending, later = ask(conn, junior, peer, None), ask(conn, junior, peer, None)
-    declined = ask(conn, junior, peer, None, status="declined")
+    old = ask(conn, junior, peer, None, status="declined", decided_at=fake_clock.now - timedelta(seconds=60))
+    recent = ask(conn, junior, peer, None, status="declined", decided_at=fake_clock.now - timedelta(seconds=59))
     anon = ask(conn, junior, peer, None, anon=True)  # 내가 그 사람에게 보낸 다른 익명 요청은 그대로다(12절 질문 3)
     say(conn, pending, "from", QUESTION)
     push.save(conn, junior, FCM, **KEYS)
@@ -739,19 +741,19 @@ def test_block_from_my_request(conn, client, login, junior, sent, fake_clock):
     assert blocks(conn, junior) == [(peer, False)]
     mine = client.get("/api/chat").json()
     assert (mine["rooms"], mine["received"], [r["id"] for r in mine["sent"]]) == ([], [], [anon])
-    assert [room_row(conn, i).from_state for i in (pending, later)] == ["blocked", "blocked"]
-    assert room_row(conn, declined) is None
+    assert [room_row(conn, i).from_state for i in (pending, later, recent)] == ["blocked"] * 3
+    assert room_row(conn, old) is None
     login(peer)
-    assert {r["id"]: r["ended"] for r in client.get("/api/chat").json()["received"]} == {pending: None, later: None, anon: None}
+    assert act(client, recent, "undo-decline").json() == {"status": "pending"}  # 거절한 지 60초 안이면 평소처럼 되돌린다
+    assert {r["id"]: r["ended"] for r in client.get("/api/chat").json()["received"]} == {pending: None, later: None, recent: None, anon: None}
     assert client.get(f"/api/chat/{pending}").json()["ended"] is None
     fake_clock.now += timedelta(hours=25)
     assert resp(conn, [peer])[peer]["accept_rate"] == 100  # 수락 하나뿐이다. 대기 중 요청은 세지 않는다
     got = act(client, pending, "accept")
     assert (got.status_code, got.json()["ended"]) == (200, "left")  # 상대가 나간 방과 같다
     assert sent.calls == []
-    assert act(client, later, "decline").status_code == 200
-    assert room_row(conn, later) is None  # 거절하면 두 사람 모두에게 보이지 않는다
-    error(act(client, later, "undo-decline"), 404, "room_not_found")
+    act(client, later, "decline")
+    assert act(client, later, "undo-decline").json() == {"status": "pending"}
 
 
 def test_block_anon_room(conn, client, login, junior, senior, make, calls):
@@ -786,11 +788,13 @@ def test_block_anon_room(conn, client, login, junior, senior, make, calls):
         {"status": "accepted", "to_state": "left"},
         {"status": "accepted", "to_state": "blocked"},
         {"status": "accepted", "to_state": "withdrawn"},
+        {"status": "accepted", "to_state": None},  # 탈퇴 표시 없이 상대 번호만 빈 방도 500이 아니다(S48 재리뷰)
     ],
 )
 def test_block_not_allowed(conn, client, login, junior, senior, values):
     # 대기 중·미수락 방은 차단할 수 없다(6-17절). 끝난 방(상대가 나감·탈퇴·나를 차단)도 메뉴에 차단이 없다(DIFF-046, AI가 정함)
-    rid = ask(conn, junior, None if values.get("to_state") == "withdrawn" else senior, None, **values)
+    gone = values.get("to_state", "") in (None, "withdrawn")  # 상대가 탈퇴한 방
+    rid = ask(conn, junior, None if gone else senior, None, **values)
     error(act(client, rid, "block"), 409, "not_allowed")
     error(act(client, ask(conn, person(conn, 3), senior, None, status="accepted"), "block"), 404, "room_not_found")  # 남의 방
     if not values:
@@ -806,7 +810,7 @@ def test_block_deletes_unseen_rooms(conn, client, login, junior, senior, mails, 
     # 거절한 요청이 어디에도 없다, 3-10절). 처리 전 신고가 있으면 둔다(4-4절 '지우기', S47과 같다, S48 리뷰 10/22 사용자 정함)
     rid = ask(conn, junior, senior, None, status="accepted")
     ended = ask(conn, junior, senior, None, status="accepted", from_state="left")
-    refused = ask(conn, senior, junior, None, status="declined")
+    refused = ask(conn, senior, junior, None, status="declined", decided_at=clock.now() - timedelta(minutes=2))
     say(conn, ended, "from", QUESTION)
     login(senior)
     if reported:

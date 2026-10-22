@@ -257,7 +257,6 @@ def decline(conn, user_id, rid):
     if r.status != "pending":
         raise api_error(409, "not_pending")
     _set(conn, rid, status="declined", decided_at=clock.now())
-    _drop_unseen(conn, chat_requests.c.id == rid)  # 보낸 쪽이 나를 차단해 닫은 요청이면 이제 두 사람 모두에게 없다
 
 
 def undo_decline(conn, user_id, rid):
@@ -313,7 +312,7 @@ def block(conn, user_id, rid):
         raise api_error(401, "not_logged_in")
     r = _room_row(conn, user_id, rid, lock="update")
     asker, peer, state = _peer(r, user_id)
-    if r.status != "accepted" or state:
+    if r.status != "accepted" or state or peer is None:
         raise api_error(409, "not_allowed")
     anon_only = r.anon and not asker
     conn.execute(chat_blocks.insert().values(user_id=user_id, blocked_id=peer, anon_only=anon_only, created_at=clock.now()))
@@ -332,9 +331,12 @@ def block(conn, user_id, rid):
 def _drop_unseen(conn, where):
     """`where`의 방 가운데 두 사람 모두에게 보이지 않는 것을 방과 글째 지운다(4-4절 '지우기'): 두 쪽이 다 나갔거나 차단했거나
     탈퇴한 방, 그리고 보낸 쪽이 차단해 닫은 거절된 요청(받은 쪽에는 거절한 요청이 어디에도 없다, 3-10절. S48 리뷰 10/22 사용자 정함).
+    거절한 지 60초 안이면 받은 쪽이 되돌릴 수 있게 둔다. 되돌리기가 실패하면 차단이 드러난다(S48 재리뷰).
     처리 전 신고가 있으면 두었다가 운영팀이 처리 끝남을 적은 뒤 5절 문장으로 지운다(DEC-208)."""
     c, p = chat_requests.c, reports.c
-    unseen = c.from_state.is_not(None) & (c.to_state.is_not(None) | (c.status == "declined"))
+    # decided_at이 빈 거절은 처음부터 숨긴 요청(silent)이라 받은 쪽이 본 적이 없다
+    refused = (c.status == "declined") & (c.decided_at.is_(None) | (c.decided_at <= clock.now() - UNDO))
+    unseen = c.from_state.is_not(None) & (c.to_state.is_not(None) | refused)
     reported = exists().where(p.request_id == c.id, p.done_at.is_(None))
     conn.execute(chat_requests.delete().where(where, unseen, ~reported))
 
