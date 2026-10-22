@@ -20,3 +20,5 @@
 .al-off span{flex:1}
 .al-empty{padding:48px 0;text-align:center;font-size:15px;color:var(--muted)}
 .al-empty p{margin:0}
+/* 휴대폰 알림 상자의 '켜기'는 파란 글자 버튼이다(notify 3-5절) */
+.al-push .text-btn{color:var(--accent);font-weight:700}
