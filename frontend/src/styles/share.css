@@ -1,4 +1,4 @@
-/* 경험 나누기(community 3-13절). 시안 konnect_ui.html:597-652를 옮겼다(.sn-entry·.sn-count는 mypage.css). 시안의 화면 바탕(.screen.sn-page)은
+/* 경험 나누기(community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-entry·.sn-count는 mypage.css). 시안의 화면 바탕(.screen.sn-page)은
    위쪽 줄과 아래 메뉴 뒤까지 회색이라 body와 두 줄에 둔다. */
 body:has(.sn-page),body:has(.sn-page) .bar-top,body:has(.sn-page) .tabwrap{background:var(--fill)}
 .sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
