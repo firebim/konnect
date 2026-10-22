@@ -4,6 +4,7 @@
 - 기준: account 명세(`docs/planning/spec/account.md`)와 programs 명세(`docs/planning/spec/programs.md`). S38~S58은 community 명세(`community.md`)와 notify 명세(`notify.md`)다. 제목 옆 괄호는 그 명세의 절 번호다(S38~S58은 그 줄의 명세). 규칙·문구·값·오류 코드는 명세에 있고, 여기에는 순서와 완료 기준만 적는다.
 - 바닥(S1~S4): account·programs API에 꼭 필요한 base·collect 일만 최소로 넣었다. 근거는 base 명세 3-3절·5-2절·6절·9절, collect 명세 8절, `collect-process.md` P9, 결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`다. 다시 쓴 base·collect 명세(#94)와 그 뒤 고친 account·programs 명세에 S1~S4와 테이블 작업(S5, S22, S31, S33)을 맞췄다(10/19).
   - base 5-2절·8절의 백엔드 이름은 S1 코드(#115)와 다르다. 코드를 따른다(base 명세를 고치는 것은 명세 작업이다): 지금 시각은 `core/clock.py`(base는 `core/time.py`), `api_error`는 `api/deps.py`(base는 `api/errors.py`), 엔진은 불러올 때 만들지 않고 `make_engine(url)`·`open_session()`으로 연다(운영 명령은 `DATABASE_URL` 없이 돈다, S34). `get_conn`은 SQLAlchemy `Session`을 주고 4xx에서도 확정한다(base의 '오류 없이 끝나면 확정'이면 S7의 틀린 횟수가 4xx 응답과 함께 사라진다). 다른 모듈 함수가 받는 `conn`도 이 `Session`이다.
+  - notify 8-1절·4-3절과 S56 코드가 다르다. 코드를 따른다(10/22 사용자 정함, S56 리뷰): `request_received`·`request_accepted`·`message_sent`는 `None`이 아니라 보낼 알림을 돌려주고(`message_sent`는 보고 있으면 `None`), 부른 경로가 `background.add_task(push.deliver, …)`로 확정·응답 뒤에 보낸다. 돌려받은 값을 버리면 오류 없이 대화 휴대폰 알림이 하나도 나가지 않는다. 지난 보는 중 줄은 '같은 문장'이 아니라 덮어쓰기 뒤의 문장에서 지운다(S56 '정한 것').
 - 범위: `backend/`의 API·테이블·운영 명령과 Vercel 설정(`vercel.json`). 화면은 `front.md`, 가공·적재는 `collect-process.md`다. base의 교수님 서버 배포·백업·이사는 다음 PR에서 이 파일에 이어 붙인다('이 목록에 넣지 않은 것').
 - 쓰는 법: `collect.md`와 같다. 작업 하나가 PR 하나다(코드 100줄 안팎. 학과 목록, 메일 문구 같은 데이터와 Alembic이 만든 마이그레이션 파일은 빼고 센다). 큰 작업은 완료 기준을 ①·②로 나눴고 PR 둘로 한다. ①·②로 나눈 작업은 ① PR에서 제목 끝에 '(① 끝남)'을 붙이고, ② PR에서 `[x]`로 바꾼다. 끝난 작업은 `[ ]`를 `[x]`로 바꿔 같은 PR에 넣는다. 새 대화에서는 "작업 시작" 뒤 자기 줄의 첫 `[ ]`부터 한다.
 - 테스트: `backend` 폴더에서 `uv run --env-file ../.env pytest tests/test_<이름>.py`(AGENTS.md '테스트 먼저'). 완료 기준의 시험을 먼저 쓰고 실패를 본 뒤 코드를 쓴다. DB를 쓰는 시험은 개발용 DB(`docker compose up -d`)에서 돌고 시험마다 거래를 되돌린다(S1이 시험 도구를 만든다). 메일 서버(SMTP·IMAP)와 7-Zip, 휴대폰 알림 보내기는 가짜로 바꿔 바깥에 요청하지 않는다(account 10절, notify 10절). 10분·30분·90일·1년 같은 시간은 가짜 시계로 넘긴다. 공지는 시험 안에서 만든 가짜 공지를 쓴다(programs 10절).
@@ -879,6 +880,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, `konnect/api/main.py`, `tests/test_community_chat.py`, `tests/test_api_chat.py`
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S41, S56
+- S56에서 넘김: notify의 대화 함수는 보내지 않고 보낼 알림(dict)을 돌려준다(10/22 사용자 정함, 8-1절의 `-> None`과 다르다). 경로는 `background.add_task(push.deliver, alerts.request_received(...))`로 확정·응답 뒤에 보낸다(리뷰 신고 메일과 같다). 거래 안에서 보내면 알림 서버를 기다리는 동안 잡은 줄을 놓지 않고, 되돌려진 요청의 알림이 나간다(S56 리뷰).
+  - → S45가 먼저 머지돼 S56 PR에서 이었다: `chat.ask`가 (번호, 알림)을 주고 `POST /api/chat`이 `background.add_task(push.deliver, …)`로 보낸다. S45의 자리 함수(`request_received`가 아무것도 하지 않음)는 지웠다.
 
 ### [ ] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
 
@@ -891,6 +894,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, 시험
 - 보안: 개인정보(익명 요청의 보낸 사람)
 - 먼저 끝나야 할 것: S45
+- S56에서 넘김: `message_sent`도 보낼 알림을 돌려주고, 받는 사람이 그 대화방을 보고 있으면 `None`이다. 경로가 `background.add_task(push.deliver, …)`로 보낸다(`deliver`는 `None`이면 아무것도 하지 않는다). `GET /api/chat/{id}`는 `chat_viewing`을 다른 쓰기(읽은 위치 옮기기)보다 먼저 부른다. 덮어쓰기가 다른 요청이 지우려고 잡은 자기 지난 줄을 기다릴 수 있어, 그 전에 방 줄을 잡고 있으면 순서가 엇갈려 교착이 날 수 있다. 탈퇴한 사람의 이름은 `alerts.WITHDRAWN`을 쓴다(notify가 이 이름에는 ' 선배'를 붙이지 않는다).
 
 ### [ ] S47. 수락·거절·도움이 됐어요·나가기와 대화 지우기 (6-17, 4-4)
 
@@ -902,6 +906,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 먼저 끝나야 할 것: S46 ①, S44
 - 10/26 0시 전에 끝나야 한다(2-1절).
 - S44에서 넘김: `…/report`는 방을 확인한 뒤 `reports.add(conn, user_id, "chat", 대화 번호)`를 부르고, 새 번호가 오면 `background.add_task(reports.alert, "chat", 대화 번호, 신고 번호)`로 확정한 뒤 메일을 보낸다(리뷰 신고 `routers/reviews.py`와 같다). 같은 사람의 처리 전 신고와 하루 5건을 넘은 신고는 `add`가 `None`을 준다. `add`가 `users` 줄 → 방 줄(FOR KEY SHARE) 순서로 잠그므로, 방 확인은 잠그지 않고 읽는다(방을 먼저 잠그면 `users` 줄과 순서가 엇갈려 교착이 난다). 나가기·차단은 방 줄을 `FOR UPDATE`로 잠근 뒤 처리 전 신고를 보고, `users` 줄도 잠근다면 그것을 먼저 잠근다(S44 리뷰).
+- S56에서 넘김: `request_accepted`도 보낼 알림을 돌려주므로 `background.add_task(push.deliver, …)`로 보낸다(S45 'S56에서 넘김'). 방과 글을 지우면 `alerts.msg_id`의 연쇄 삭제가 `alerts`를 훑는다(그 칸에 색인이 없다). `alerts`는 30일치라 작아 두었다. 느려지면 색인을 더한다(마이그레이션이라 개발자 확인, S56 DB 리뷰).
 
 ### [ ] S48. 차단 (4-4 '차단', 12절 질문 3·4)
 
@@ -1022,7 +1027,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 10/26 0시 전에 끝나야 한다(로그아웃 때 구독 끊기, notify 2절, DEC-203).
 - 남은 것(S55 리뷰): ① `timeout=5`가 전체 상한이 아니고 `send`가 부른 쪽 거래 안에서 돈다 → S56에 넘김. ② `push.py`가 `requests`를 직접 불러오지만 `pyproject.toml`에는 없다. pywebpush가 꼭 깔고 `requests_session`이 그 형을 받아서 더하지 않았다(라이브러리는 pywebpush만 더한다, 머리말). ③ 같은 주소의 저장과 로그아웃이 겹칠 때 구독이 지워지는지는 줄을 그 자리에서 고치는 것으로 막았고, 연결 둘로 겹쳐 보는 시험은 없다.
 
-### [ ] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
+### [x] S56. 대화 휴대폰 알림과 보는 중 (4-3, 3-8, 8-1)
 
 - 완료 기준(시험):
   - `alerts.py`의 `request_received`, `request_accepted`, `message_sent`, `chat_viewing`(8-1절 모양). community(S45~S47)가 부른다.
@@ -1030,13 +1035,18 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `message_sent`: 받는 사람의 그 대화 줄이 아직 지나지 않았으면 아무것도 하지 않는다. 아니면 `msg:{글 번호}` 줄을 만들고 모든 구독에 휴대폰 알림(S55)을 보낸다.
   - 제목·내용은 3-8절 표(익명이면 '익명 후배가 …', '탈퇴한 사용자'에는 ' 선배'를 붙이지 않는다). 내용이 100자를 넘으면 '…'. `tag`는 `chat:{대화 요청 번호}`, `path`는 `chat/{번호}`.
   - 보내기가 실패해도 부른 쪽 요청은 성공이다.
-  - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). → 10/22 사용자 정함: 응답 뒤(`BackgroundTasks`)로 빼지 않고 요청 안에서 그대로 보내되, 한 번 부를 때 전체 시간에 상한(5초)을 두고 넘으면 남은 구독은 건너뛰고 기록만 남긴다. 함수 모양(8-1절)과 S45는 바꾸지 않는다.
+  - S55 리뷰에서 넘김: `push.send`는 부른 쪽 DB 거래 안에서 구독마다 차례로 보내고, `timeout=5`는 연결과 읽기에 따로 걸려 구독 하나에 5초를 넘을 수 있다(5개면 수십 초). 응답 뒤(`BackgroundTasks`)로 뺄지 정한다.
+    - → 응답 뒤로 뺀다(10/22 사용자 정함, S56 리뷰). 네 함수 가운데 셋은 보낼 알림을 돌려주고(`message_sent`는 보고 있으면 `None`), 부른 경로가 `background.add_task(push.deliver, …)`로 확정 뒤에 보낸다. `push.deliver`는 따로 연 거래로 구독을 읽고 404·410 구독을 지운다. 구독 하나에 5초를 넘을 수 있는 것은 그대로지만 응답과 잡은 줄을 붙잡지 않는다.
+    - → 한 번 부를 때 전체 시간에도 상한(5초)을 두고, 넘으면 남은 구독은 건너뛰고 기록만 남긴다(10/22 사용자 정함, PR #243). #243은 '응답 뒤로 빼지 않고 요청 안에서, 함수 모양과 S45는 그대로'라고 적었지만 위 결정을 모르고 쓴 것이라, 10/22 사용자가 응답 뒤 보내기는 두고 상한만 더하기로 다시 정했다. 구독을 보내기 전마다 지난 시간을 보고, 보내는 중인 구독은 끊지 않는다(구독 하나의 `timeout=5`는 그대로, AI가 정함). 그래서 마지막 구독 하나만큼 상한을 넘을 수 있다.
+  - 정한 것(S56 리뷰, AI가 정함): 지난 보는 중 줄 지우기는 '같은 문장'이 아니라 덮어쓰기 뒤의 문장이고, 다른 요청이 잡은 줄은 `FOR UPDATE SKIP LOCKED`로 건너뛴다(S7 `_free`와 같다). 한 문장(CTE)이면 PostgreSQL이 순서를 정하지 않아 두 사람이 서로의 지난 줄을 잡고 기다려 교착이 났다(실험 스키마에서 30번 중 6번, 고친 뒤 0번).
   - S40에서 넘김(리뷰): `alerts`에는 `msg:` 키와 `msg_id`를 묶는 CHECK가 없다. `message_sent`가 `msg_id`를 빠뜨리면 그 줄은 글이 지워져도 남으므로(5-4절), 시험에서 만든 줄의 `msg_id`가 글 번호인지 본다.
   - 시험(10절 '`message_sent`', '보고 있는 대화', '`request_received`·`request_accepted`').
 - 파일: `konnect/notify/alerts.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S55
 - S55가 `pywebpush` 설치 때문에 막히면, 이 작업을 보내기 없이(알림 줄과 보는 중만) 먼저 하고 보내기는 S55가 붙인다. community S45가 이 함수를 기다리기 때문이다.
 - S45에서 넘김(10/21 사용자 정함): S45는 `alerts.py`에 빈 `request_received(conn, to_user, request_id, name, anon, topic, text)`(`shortcut:` 주석)를 두고 부른다. 이 작업은 본문을 채우고 주석을 지운다. `name`은 익명이면 '익명 후배'이고 `topic`은 묶음 이름 또는 '기타 질문'이다. 온보딩 전 사람이 API로 직접 보내면 `name`이 `None`일 수 있다(API가 온보딩을 마쳤는지 보지 않는다, S45 리뷰).
+  - → 온보딩 전(이름 없음)에는 `POST /api/chat`을 403 `onboarding_required`로 받지 않는다(10/22 사용자 정함, S56 리뷰). 익명도 같다. 화면은 온보딩을 마쳐야 쓰므로 보통 쓰는 사람에게는 달라지는 것이 없다. community 6-13절의 오류 목록에 없는 코드라 명세에 넘긴다. 이름이 온보딩 때 채워지므로 `onboarded_at`이 아니라 `name`으로 본다(시험 도구의 사람은 `onboarded_at`이 비어 있다).
+- 남은 것(S56 재리뷰): ① 전체 5초 상한은 구독을 보내기 전에만 재서, 보내는 중인 구독 하나만큼 넘을 수 있다(requests의 `timeout=5`는 연결·읽기에 따로 걸려 최악 15초 넘게). 그동안 `deliver`의 거래가 DB 연결과 404·410으로 지운 줄을 잡는다. 줄이려면 `timeout=min(TIMEOUT, 남은 시간)`을 주고 `timeout == 5`를 보는 기존 시험 둘(`test_send`, `test_send_with_real_pywebpush`)을 고쳐야 해서 두었다. ② `send`가 구독을 순서 없이 읽어, 상한에 걸리면 어느 기기가 빠질지 정해져 있지 않다. 한 사람에 5개까지라 걸리는 일이 드물고 `id` 순서도 최근에 쓴 순이 아니라 두었다.
 
 ### [ ] S57. 알림함 API (4-1, 4-2, 3-2, 6-2, 6-3) (② 끝남)
 
@@ -1062,6 +1072,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - 시험(10절 '반복 작업', '마감 반복 작업', '지우기'의 뒤 문장).
 - 파일: `konnect/notify/push.py`, `konnect/api/main.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S57 ②
+- S56에서 넘김(S56 재리뷰): `push.deliver`는 거래 하나를 연 채 구독마다 보내, 그동안 연결이 'idle in transaction'으로 잡히고 404·410으로 지운 구독 줄도 잠긴 채다. 대화 알림은 한 사람의 구독(5개까지)이라 두었다. 마감 휴대폰 알림은 여러 사람에게 보내므로 구독을 읽는 거래를 닫은 뒤 보내고, 404·410 지우기만 짧은 거래로 따로 한다(`deliver`도 같이 고친다).
 - 교수님 서버 `.env`의 `NOTIFY_JOBS=true`·같은 VAPID 키와 이사 때 `push_subs` 비우기는 base 이사 작업이다(notify 5-4절, '이 목록에 넣지 않은 것').
 - 남은 것(S58): ① 마감 휴대폰 알림은 9시 뒤 프로세스마다 하루 한 번 훑는다(AI가 정함, 1분마다 재학생 모두의 `program_alerts`를 만들면 무겁다). 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없고, 서버를 다시 켜면 그때 받는다. ② S56에 넘김: S56이 `alerts.py`에 `BODY_MAX`(100자)를 둔다. 둘 중 나중에 머지하는 쪽이 `push.BODY_MAX` 하나로 합친다. S56의 `alerts.py`가 `push`를 불러오고 `push.py`도 `alerts`를 불러오므로 둘 다 `from konnect.notify import <모듈>` 모양을 지킨다(함수를 바로 불러오면 순환 import 오류). ③ base 이사 작업에 넘김: 교수님 서버의 FastAPI를 프로세스 여럿으로 띄우면 `NOTIFY_JOBS=true`는 하나에만 둔다. 둘 이상이어도 `pushed`로 한 번만 가지만 훑기·지우기가 프로세스 수만큼 돈다(S58 FastAPI 리뷰). ④ 사람별로 실패하면 1분 뒤 다시 훑되 하루 5번까지다(S58 재리뷰, 계속 실패하는 사람 때문에 매분 모두를 훑지 않게). 그래서 사람별 실패가 5분 넘게 이어지면 그 사람은 그날 휴대폰 알림이 없다. DB에 아예 못 붙으면 횟수에 세지 않아 DB가 돌아온 뒤 그날 안에 보낸다. ⑤ FastAPI를 끌 때 훑는 중이면 스레드가 끝날 때까지 기다리고, 그사이 강제로 끄면 보냄 표시만 하고 못 보낸 알림은 다시 가지 않는다(11절, 리뷰에서 `threading.Event`로 멈추는 안이 나왔으나 훑기는 하루 한 번 9시 몇 초라 넣지 않음).
 
