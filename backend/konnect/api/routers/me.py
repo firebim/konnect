@@ -29,12 +29,12 @@ router = APIRouter()
 
 class MeGradPlan(BaseModel):
     year: int
-    term: int
+    term: Literal[2, 8]
 
 
 class MeStudent(BaseModel):
     is_intl: bool
-    academic_status: str | None
+    academic_status: Literal["재학", "휴학", "졸업예정"] | None
     grad_plan: MeGradPlan | None
     semesters_done: int | None
     grade: int | None  # 온보딩 전(이수 학기 없음)은 None
@@ -57,7 +57,7 @@ class MeCareerPart(BaseModel):
 
 
 class MeCareer(MeCareerPart):
-    status: str | None
+    status: Literal["재직 중", "창업 또는 프리랜서", "취업 준비 중", "대학원 진학", "기타"] | None
     years: str | None
     prev: MeCareerPart | None
 
@@ -65,7 +65,7 @@ class MeCareer(MeCareerPart):
 class MeAlumni(BaseModel):
     adm_year: int | None
     grad_year: int | None
-    grad_term: int | None
+    grad_term: Literal[2, 8] | None
     career: MeCareer | None
 
 
