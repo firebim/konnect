@@ -1,4 +1,4 @@
-"""대화 요청 API(server.md S45, community 명세 6-13·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
+"""대화 요청과 채팅 목록 API(server.md S45·S46, community 명세 6-13·6-14·10절). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다.
 로그인은 의존성을 바꿔 끼워 건너뛴다. notify 호출은 가짜 함수로 센다(10절).
 """
 
@@ -7,13 +7,14 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 from test_api_programs import error, login  # noqa: F401  login은 시험 도구다
-from test_community_chat import ask, block, person
+from test_community_chat import ask, block, person, read_to, say
 from test_community_groups import pick
 from test_notify import FCM, KEYS, sent, sent_to  # noqa: F401  sent는 시험 도구다
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.community.chat import status
+from konnect.core import clock
 from konnect.core.tables.community import chat_messages, chat_requests
 from konnect.notify import alerts, push
 
@@ -188,3 +189,79 @@ def test_needs_onboarding(conn, client, login, senior, calls):
         error(send(client, senior, None, anon=anon), 403, "onboarding_required")
     assert conn.scalar(select(chat_requests.c.id).where(chat_requests.c.to_user == senior)) is None
     assert calls == []
+
+
+PERSON = {"id", "name", "role", "department", "adm_year", "photo_url"}  # 사람 칸(6-1절). 경력 한 줄은 없다
+
+
+def test_chat_list(conn, client, junior, senior, make, fake_clock):
+    pid = make(title="s46 현장실습")
+    other = person(conn, 3, name="이선배")
+    room = ask(conn, junior, senior, pid, status="accepted")
+    say(conn, room, "from", QUESTION)
+    first = say(conn, room, "to", "답 1", minutes=2)
+    say(conn, room, "to", "답 2", minutes=3)
+    read_to(conn, room, from_read_id=first)
+    left = ask(conn, junior, other, None, status="accepted", to_state="left")  # 상대가 나갔거나 나를 차단했다
+    say(conn, left, "to", "숨긴 글", minutes=1, hidden_at=clock.now())
+    gone = ask(conn, junior, None, None, status="accepted", to_state="withdrawn")  # 상대가 탈퇴했다
+    say(conn, gone, "from", "잘 지내세요", minutes=4)
+    say(conn, ask(conn, junior, senior, None, status="accepted", from_state="left"), "from", minutes=9)  # 내가 나간 방은 없다
+    pending = ask(conn, junior, other, pid)
+    say(conn, pending, "from", QUESTION, minutes=5)
+    declined = ask(conn, junior, other, None, status="declined")
+    say(conn, declined, "from", QUESTION, minutes=6)
+    silent = ask(conn, junior, senior, make(), status="declined", silent=True)  # 차단당해 숨긴 요청
+    say(conn, silent, "from", QUESTION, minutes=7)
+
+    got = client.get("/api/chat").json()
+    assert [r["id"] for r in got["rooms"]] == [gone, room, left]  # 마지막 글이 최근인 순
+    assert got["received"] == []
+    assert [(r["id"], r["status"]) for r in got["sent"]] == [(silent, "pending"), (declined, "declined"), (pending, "pending")]
+    r = got["rooms"][1]
+    assert (r["asker"], r["peer"]["id"], r["peer"]["name"], set(r["peer"])) == (True, senior, "박선배", PERSON)
+    assert (r["program"]["id"], r["program"]["title"], set(r["program"])) == (pid, "s46 현장실습", {"id", "title", "category", "dept"})
+    assert r["last"] == {"text": "답 2", "mine": False, "hidden": False, "at": "2026-10-26T09:03:00+09:00"}
+    assert (r["unread"], r["ended"]) == (1, None)  # 읽은 위치 뒤의 상대 글
+    r = got["rooms"][2]
+    assert (r["program"], r["last"]["text"], r["last"]["hidden"], r["unread"], r["ended"]) == (None, "", True, 1, "left")
+    r = got["rooms"][0]
+    assert (r["peer"], r["last"]["mine"], r["unread"], r["ended"]) == (None, True, 0, "withdrawn")
+    r = got["sent"][2]
+    assert (r["peer"]["id"], r["program"]["id"], r["unread"], r["ended"]) == (other, pid, 0, None)
+
+    fake_clock.now += timedelta(hours=24)
+    assert client.get("/api/chat").json()["sent"][0]["status"] == "declined"  # 숨긴 요청은 24시간 뒤 미수락(12절 질문 4)
+
+
+def test_chat_list_received(conn, client, login, junior, senior, make):
+    pid = make(title="s46 현장실습")
+    anon = ask(conn, junior, senior, None, anon=True)
+    say(conn, anon, "from", "익명 질문", minutes=2)
+    talk = ask(conn, junior, senior, pid, anon=True, status="accepted")
+    say(conn, talk, "from", "익명 대화", minutes=1)
+    named = ask(conn, person(conn, 3, name="이후배"), senior, pid)
+    say(conn, named, "from", QUESTION)
+    for values in ({"status": "declined"}, {"status": "declined", "silent": True}):  # 거절한 것과 차단당한 사람이 보낸 것은 없다
+        say(conn, ask(conn, junior, senior, pid, **values), "from", minutes=3)
+    login(senior)
+    got = client.get("/api/chat")
+    body = got.json()
+    assert ([r["id"] for r in body["rooms"]], [r["id"] for r in body["received"]], body["sent"]) == ([talk], [anon, named], [])
+    assert body["rooms"][0]["peer"] == body["received"][0]["peer"] == {"anon": True}
+    assert (body["received"][0]["asker"], body["received"][0]["unread"]) == (False, 1)
+    assert body["received"][1]["peer"]["name"] == "이후배"
+    assert "김후배" not in got.text  # 익명으로 보낸 사람이 드러나지 않는다(10절 '익명')
+
+
+def test_chat_list_topic(conn, client, login, senior, make):
+    login(senior)
+    assert client.get("/api/chat").json() == {"rooms": [], "received": [], "sent": []}
+    intl = person(conn, 3, is_intl=True)
+    old = make(series_key="s46-camp", title="2025 캠프", posted_at=date(2025, 7, 1))
+    make(series_key="s46-camp", title="2026 캠프", posted_at=date(2026, 7, 1))
+    kor = make(title="s46 한국어 캠프", category="한국어·문화")
+    say(conn, ask(conn, intl, senior, old), "from")
+    say(conn, ask(conn, intl, senior, kor), "from", minutes=1)
+    got = client.get("/api/chat").json()["received"]
+    assert [r["program"]["title"] for r in got] == ["s46 한국어 캠프", "2026 캠프"]  # 보이는 대표가 없으면 적힌 공지, 있으면 묶음의 이름
