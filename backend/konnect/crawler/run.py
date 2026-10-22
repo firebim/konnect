@@ -78,10 +78,12 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         parser.error("--first는 수집(--step collect)에만 쓴다")
     if args.test_data and "load" in steps:
         parser.error("시험 데이터는 적재하지 않는다(8-3절)")
+    if (args.first or args.test_data) and "collect" in steps and args.boards is None:
+        # 요청 4,000건 상한이라 빠뜨리면 끝난 게시판까지 다시 받는다(collect.md 다음 묶음).
+        parser.error("--first·--test-data 수집은 --boards로 게시판을 고른다")
     # 가공·적재는 요청하지 않아 연락 메일이 없어도 된다. 이을 때는 수집 전에 모두 본다.
-    need = list(dict.fromkeys(name for step in steps for name in NEEDS[step]))
-    if not all(os.environ.get(name) for name in need):
-        print(f"{'와 '.join(need)}가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
+    if missing := [name for name in dict.fromkeys(n for step in steps for n in NEEDS[step]) if not os.environ.get(name)]:
+        print(f"{'와 '.join(missing)}가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
         return 1
     boards = {b["key"]: b for b in load_boards()}
     if args.boards is None:
@@ -100,8 +102,9 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
 
     code, last = 0, None
     for step in steps:
-        while (started := now().replace(microsecond=0)) == last:  # 시작 초가 기록 파일 이름이고 crawl_runs 기본 키다
-            time.sleep(0.1)
+        if (started := now().replace(microsecond=0)) == last:  # 시작 초가 기록 파일 이름이고 crawl_runs 기본 키다
+            time.sleep(1)
+            started = now().replace(microsecond=0)
         last = started
         code = max(code, _step(step, started, args, boards, [boards[k] for k in keys], data_dir, now, fetch_options))
     return code

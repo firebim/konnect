@@ -131,7 +131,36 @@ def test_chain_needs_database_url_before_collecting(data, monkeypatch, capsys):
     monkeypatch.setattr(run, "_collect", lambda *args: pytest.fail("수집하면 안 된다"))  # 학교 사이트에 요청하지 않게
 
     assert run.main(["--boards", "www-notice-7"]) == 1
-    assert capsys.readouterr().out.startswith("KONNECT_DATA_DIR와 CRAWLER_CONTACT와 DATABASE_URL가 없다.")
+    assert capsys.readouterr().out.startswith("DATABASE_URL가 없다.")  # 빠진 것만 쓴다
+    assert not (data / "logs").exists()
+
+
+def test_frozen_clock_waits_once_between_steps(data, monkeypatch):
+    # 시계가 멈춰 있어도 끝난다(--step 없이 now=lambda: NOW로 부르는 시험이 멈추지 않게).
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://x@127.0.0.1/x")
+    called, waits = [], []
+    for step in ("collect", "process", "load"):
+        monkeypatch.setattr(run, f"_{step}", lambda log, *args, step=step: called.append(step))
+
+    def sleep(s):
+        waits.append(s)
+        if len(waits) > 2:
+            pytest.fail("기다림이 끝나지 않는다")
+
+    monkeypatch.setattr(run.time, "sleep", sleep)
+
+    run.main(["--boards", "www-notice-7"], now=lambda: NOW)
+
+    assert called == ["collect", "process", "load"] and waits == [1, 1]
+
+
+@pytest.mark.parametrize("flag", ["--first", "--test-data"])
+def test_first_and_test_data_need_boards(data, monkeypatch, flag):
+    # 요청 4,000건 상한으로 켜진 게시판 모두를 받지 않게 한다(collect.md 다음 묶음: 다시 돌릴 게시판만 적는다).
+    monkeypatch.setattr(run, "_collect", lambda *args: pytest.fail("수집하면 안 된다"))  # 학교 사이트에 요청하지 않게
+
+    with pytest.raises(SystemExit):
+        run.main([flag])
     assert not (data / "logs").exists()
 
 

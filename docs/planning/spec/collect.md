@@ -58,7 +58,7 @@
 - 엔진은 4개다. 파서는 사이트별이 아니라 엔진별이고, 정찰 결과 게시판의 96%가 엔진 3개로 처리되며, 목록·상세 모양이 다른 linc/rise는 작은 네 번째 엔진으로 읽는다(STR-018). 크롤러가 읽는 칸과 엔진 넷(본교, board-v2, cms, linc/rise)도 같다(DEC-617). 그래서 `모듈-지도.md`의 '엔진 수' 질문은 원문으로 정해졌다.
 - `run`의 옵션(있는 것은 작업 목록대로, 나머지는 (제안)):
   - 옵션 없음: 켜진 게시판 모두를 수집 → 가공 → 적재(작업 스케줄러가 부르는 것, 작업 목록 `collect-process.md` P9 ②). 단계마다 실행 기록을 따로 남기고, 가공·적재는 수집이 멈추거나 실패해도 돈다. `--first`·`--test-data`는 `--step` 없이도 수집만 한다
-  - `--boards <키,...>`: 고른 게시판만. 없으면 켜진 게시판 모두다(`--step`과 함께 써도 같다)
+  - `--boards <키,...>`: 고른 게시판만. 없으면 켜진 게시판 모두다(`--step`과 함께 써도 같다). `--first`·`--test-data` 수집은 요청 4,000건 상한이라 꼭 쓴다
   - `--step collect|process|load`: 한 단계만. `collect`·`process`는 있고 `load`는 P9에서 더한다. `process`·`load`는 학교 사이트에 요청하지 않는다
   - `--first`: 첫 수집 범위(4-4절)로 받는다(있음)
   - `--test-data`: 작년 9~10월 시험 데이터(4-4절)를 받는다(있음). `--step process --test-data`는 시험 데이터를 `test-processed/`로 가공한다(P7에서 더한다)
@@ -463,7 +463,7 @@
 |---|---|---|
 | `started_at` | timestamptz, 기본 키 | 시작 시각 |
 | `finished_at` | timestamptz, 빈 값 가능 | 끝 시각 |
-| `step` | text | `all`(옵션 없음)·`collect`·`process`·`load` |
+| `step` | text | `collect`·`process`·`load`. 옵션 없는 실행도 단계마다 한 줄이다(2절) |
 | `status` | text | `ok`(정상)·`stopped`(멈춤)·`failed`(실패) |
 | `new_posts` | jsonb | `{"게시판 key": 새 글 수}` |
 | `requests` | integer | 학교 사이트 요청 수 |

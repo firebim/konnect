@@ -148,7 +148,7 @@ RSS에서 글번호·제목·게시일을 읽는다. RSS에는 고정 여부와 
 ### 확인 지점: 1단계 끝
 
 - [ ] 노트북에서 전체 테스트가 통과하고, PR마다 CI가 통과했다.
-- [ ] 시험 실행: 10/27까지는 개발자 PC에서 한다(`docs/decisions/2026-10-16-pc-crawl-until-pilot.md`). `backend`에서 `uv run --env-file ../.env python -m konnect.crawler.run --boards <경영대>,<국제교류>,<본교 하위 하나>`를 돌리면 `C:\konnect-data\raw\`에 세 게시판의 상세 원본이 생긴다. `.env`에 팀 연락 메일(`CRAWLER_CONTACT`)이 있어야 한다. 정보통신처 고지는 하지 않는다(`docs/decisions/2026-10-16-no-crawl-notice.md`).
+- [ ] 시험 실행: 10/27까지는 개발자 PC에서 한다(`docs/decisions/2026-10-16-pc-crawl-until-pilot.md`). `backend`에서 `uv run --env-file ../.env python -m konnect.crawler.run --step collect --boards <경영대>,<국제교류>,<본교 하위 하나>`를 돌리면 `C:\konnect-data\raw\`에 세 게시판의 상세 원본이 생긴다. `.env`에 팀 연락 메일(`CRAWLER_CONTACT`)이 있어야 한다. 정보통신처 고지는 하지 않는다(`docs/decisions/2026-10-16-no-crawl-notice.md`).
 - [ ] 결과를 사용자와 함께 보고 2단계로 넘어간다.
 
 ## 2단계: 남은 엔진과 템플릿
