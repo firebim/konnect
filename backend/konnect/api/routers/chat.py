@@ -25,17 +25,17 @@ class NewChat(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
 
 
-class Sent(BaseModel):
+class Asked(BaseModel):
     id: int
     status: Literal["pending"]
 
 
 @router.post("/chat", status_code=201)
-def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Sent:
+def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Asked:
     """대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절)."""
     rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
-    return Sent(id=rid, status="pending")
+    return Asked(id=rid, status="pending")
 
 
 class Last(BaseModel):

@@ -112,7 +112,7 @@ export function MyReviewsScreen() {
           <p>참여한 프로그램의 상세 화면에서 리뷰를 남길 수 있어요</p>
         </div>
       ) : (
-        items.map((r) => <ReviewCard key={r.id} r={{ ...r, mine: true, author: self }} program={r.program.title ?? ''} hidden={r.hidden} />)
+        items.map((r) => <ReviewCard key={r.id} r={{ ...r, mine: true, author: self }} program={r.program.title} hidden={r.hidden} />)
       )}
     </main>
   )

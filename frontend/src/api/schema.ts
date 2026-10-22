@@ -4,6 +4,31 @@
  */
 
 export interface paths {
+    "/api/alumni-files/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alumni File Page
+         * @description 내려받기 버튼 쪽. 메일 보안 검사·메신저 미리보기는 GET만 보내므로 GET은 링크를 쓰지 않는다(6-12절, 10/22 사용자 정함).
+         *     학과 직원이 브라우저로 열어 404는 JSON이 아니라 글이다.
+         */
+        get: operations["alumni_file_page_api_alumni_files__token__get"];
+        put?: never;
+        /**
+         * Download Alumni File
+         * @description 링크를 쓰고 파일을 내준다(6-12절).
+         */
+        post: operations["download_alumni_file_api_alumni_files__token__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/code": {
         parameters: {
             query?: never;
@@ -125,6 +150,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat/{chat_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept
+         * @description 수락(6-17절). 409 `not_pending`이면 화면이 방을 다시 받는다.
+         */
+        post: operations["accept_api_chat__chat_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline
+         * @description 거절(6-17절). 화면은 4초 동안 '되돌리기'를 보인다.
+         */
+        post: operations["decline_api_chat__chat_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/undo-decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Decline
+         * @description 거절 되돌리기(6-17절). 60초가 지났으면 409 `too_late`.
+         */
+        post: operations["undo_decline_api_chat__chat_id__undo_decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/thanks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thank
+         * @description 도움이 됐어요(6-17절). 되돌릴 수 없다.
+         */
+        post: operations["thank_api_chat__chat_id__thanks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave
+         * @description 대화방 나가기(6-17절). 화면은 채팅 목록으로 간다.
+         */
+        post: operations["leave_api_chat__chat_id__leave_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Block
+         * @description 차단(6-17절). 되돌릴 수 없다. 화면은 채팅 목록으로 간다.
+         */
+        post: operations["block_api_chat__chat_id__block_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report
+         * @description 대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다.
+         */
+        post: operations["report_api_chat__chat_id__report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/activities": {
         parameters: {
             query?: never;
@@ -182,6 +347,66 @@ export interface paths {
          * @description 랭킹(6-19절). `me`는 보고 있는 탭과 관계없이 내 신분의 순위다.
          */
         get: operations["ranking_api_rank_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/rank-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rank History
+         * @description 지난 학기 기록(6-20절). 새 시즌 첫 요청이면 지난 시즌을 먼저 닫는다(4-7절).
+         */
+        get: operations["rank_history_api_me_rank_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Share Page
+         * @description 경험 나누기(6-18절). `my_rank`는 랭킹의 `me`와 같다.
+         */
+        get: operations["share_page_api_share_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description 메뉴 점과 마이페이지 칸의 수(6-21절). 언제 물을지는 shell이 정한다(4-11절).
+         */
+        get: operations["summary_api_community_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -706,6 +931,26 @@ export interface paths {
         patch: operations["edit_api_reviews__review_id__patch"];
         trace?: never;
     };
+    "/api/reviews/{review_id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Proof
+         * @description 참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다(image_body는 로그인 뒤에 둔다).
+         */
+        put: operations["proof_api_reviews__review_id__proof_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/programs/{program_id}/experience": {
         parameters: {
             query?: never;
@@ -881,6 +1126,16 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Asked */
+        Asked: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
         /** Button */
         Button: {
             /**
@@ -952,6 +1207,14 @@ export interface components {
         ConsentIn: {
             /** Agreed */
             agreed: boolean;
+        };
+        /** Decided */
+        Decided: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "declined";
         };
         /** Done */
         Done: {
@@ -1037,6 +1300,33 @@ export interface components {
             /** Asks */
             asks: components["schemas"]["Ask"][];
             alt: components["schemas"]["ProgramItem"] | null;
+        };
+        /**
+         * Junior
+         * @description 답을 기다리는 후배 카드(6-18절).
+         */
+        Junior: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted";
+            program: components["schemas"]["Program"] | null;
+            /** From Review */
+            from_review: boolean;
+            /** Question */
+            question: string;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** Peer */
+            peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
+            /** Fast Until */
+            fast_until: string | null;
         };
         /** Keys */
         Keys: {
@@ -1429,7 +1719,7 @@ export interface components {
             /** Id */
             id: number;
             /** Title */
-            title: string | null;
+            title: string;
             /** Category */
             category: string | null;
             /** Dept */
@@ -1547,6 +1837,24 @@ export interface components {
             /** List */
             list: components["schemas"]["Listed"][];
             me: components["schemas"]["MyRank"];
+        };
+        /** RankHistory */
+        RankHistory: {
+            /** Items */
+            items: components["schemas"]["RankRecord"][];
+        };
+        /** RankRecord */
+        RankRecord: {
+            /** Season */
+            season: string;
+            /** Role */
+            role: string;
+            /** Rank */
+            rank: number;
+            /** Total */
+            total: number;
+            /** Score */
+            score: number;
         };
         /** ReadIn */
         ReadIn: {
@@ -1732,6 +2040,21 @@ export interface components {
             /** Items */
             items: components["schemas"]["Senior"][];
         };
+        /** Sent */
+        Sent: {
+            /** Sent To */
+            sent_to: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Resend At
+             * Format: date-time
+             */
+            resend_at: string;
+        };
         /** SentRoom */
         SentRoom: {
             /** Id */
@@ -1751,6 +2074,20 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "declined";
+        };
+        /** Share */
+        Share: {
+            /** Waiting */
+            waiting: components["schemas"]["Junior"][];
+            /** Todo */
+            todo: components["schemas"]["Todo"][];
+            /** Done */
+            done: components["schemas"]["Written"][];
+            /** Has Activities */
+            has_activities: boolean;
+            my_rank: components["schemas"]["MyRank"];
+            /** Career Check */
+            career_check: boolean;
         };
         /** SignupIn */
         SignupIn: {
@@ -1841,6 +2178,21 @@ export interface components {
             /** Expirationtime */
             expirationTime?: number | null;
         };
+        /** Summary */
+        Summary: {
+            /** Chat Dot */
+            chat_dot: boolean;
+            /** Request Count */
+            request_count: number;
+            /** New Request */
+            new_request: boolean;
+            /** Waiting */
+            waiting: number;
+            /** My Reviews */
+            my_reviews: number;
+            /** Activities */
+            activities: number;
+        };
         /** Task */
         Task: {
             /** No */
@@ -1853,6 +2205,22 @@ export interface components {
             done: boolean;
             /** Is Deadline */
             is_deadline: boolean;
+        };
+        /** Thanked */
+        Thanked: {
+            /**
+             * Thanked
+             * @constant
+             */
+            thanked: true;
+        };
+        /** Todo */
+        Todo: {
+            program: components["schemas"]["Program"];
+            /** Saved Count */
+            saved_count: number;
+            /** Review Count */
+            review_count: number;
         };
         /** Topic */
         Topic: {
@@ -1896,30 +2264,19 @@ export interface components {
             /** Delete Reviews */
             delete_reviews: boolean;
         };
-        /** Sent */
-        konnect__api__routers__auth__Sent: {
-            /** Sent To */
-            sent_to: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /**
-             * Resend At
-             * Format: date-time
-             */
-            resend_at: string;
-        };
-        /** Sent */
-        konnect__api__routers__chat__Sent: {
-            /** Id */
-            id: number;
-            /**
-             * Status
-             * @constant
-             */
-            status: "pending";
+        /** Written */
+        Written: {
+            /** Review Id */
+            review_id: number;
+            program: components["schemas"]["Program"];
+            /** Score */
+            score: number;
+            /** Views */
+            views: number;
+            /** Helpful */
+            helpful: number;
+            /** Asked */
+            asked: number;
         };
     };
     responses: never;
@@ -1930,6 +2287,86 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    alumni_file_page_api_alumni_files__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_alumni_file_api_alumni_files__token__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-7z-compressed": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ask_code_api_auth_code_post: {
         parameters: {
             query?: never;
@@ -1949,7 +2386,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["konnect__api__routers__auth__Sent"];
+                    "application/json": components["schemas"]["Sent"];
                 };
             };
             /** @description Validation Error */
@@ -2066,7 +2503,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["konnect__api__routers__chat__Sent"];
+                    "application/json": components["schemas"]["Asked"];
                 };
             };
             /** @description Validation Error */
@@ -2136,6 +2573,217 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Message"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_chat__chat_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRoom"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_api_chat__chat_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_decline_api_chat__chat_id__undo_decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thank_api_chat__chat_id__thanks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thanked"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_api_chat__chat_id__leave_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    block_api_chat__chat_id__block_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_api_chat__chat_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2261,6 +2909,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rank_history_api_me_rank_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankHistory"];
+                };
+            };
+        };
+    };
+    share_page_api_share_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+        };
+    };
+    summary_api_community_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
                 };
             };
         };
@@ -3134,6 +3842,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Review"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proof_api_reviews__review_id__proof_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
