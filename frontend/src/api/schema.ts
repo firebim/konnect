@@ -68,13 +68,57 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Rooms
+         * @description 채팅 목록(6-14절). 안읽음 탭은 화면이 `rooms`에서 고른다.
+         */
+        get: operations["rooms_api_chat_get"];
         put?: never;
         /**
          * Ask
          * @description 대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절).
          */
         post: operations["ask_api_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Room
+         * @description 대화방(6-15절). 화면이 열려 있는 동안 3초마다 `after`로 새 글만 묻는다(4-11절).
+         */
+        get: operations["room_api_chat__chat_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write
+         * @description 글 보내기(6-16절). 409 `room_closed`면 화면이 방을 다시 받는다.
+         */
+        post: operations["write_api_chat__chat_id__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -158,6 +202,46 @@ export interface paths {
          * @description 선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 보면 `status`·`request_id`가 `null`이다.
          */
         get: operations["seniors_api_programs__program_id__seniors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Person
+         * @description 사람 프로필(6-12절). 선배 목록에서 열면 `program_id`, 대화방에서 열면 `request_id`, 랭킹에서 열면 둘 다 없다.
+         */
+        get: operations["person_api_people__person_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{person_id}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Topics
+         * @description 대화 요청 창의 칩(6-12절). `status`가 `none`인 것만 고를 수 있다.
+         */
+        get: operations["topics_api_people__person_id__topics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -342,6 +426,46 @@ export interface paths {
         get: operations["get_photo_api_users__uid__photo_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alert List
+         * @description 알림함 목록(6-2절). 새 알림 점도 이것으로 센다(3-4절).
+         */
+        get: operations["alert_list_api_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read
+         * @description 알림 하나를 읽음으로 적는다(6-3절). 이미 읽었거나 지금 목록에 없는 키도 204다.
+         */
+        post: operations["read_api_alerts_read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -704,6 +828,49 @@ export interface components {
             /** Auto */
             auto: boolean;
         };
+        /** Alert */
+        Alert: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "msg" | "req" | "acc" | "due" | "task" | "rec";
+            /** Label */
+            label: string;
+            /** Title */
+            title: string;
+            /** Sub */
+            sub: string;
+            /** Category */
+            category: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Read */
+            read: boolean;
+            /** Link */
+            link: string;
+        };
+        /** Alerts */
+        Alerts: {
+            /** Items */
+            items: components["schemas"]["Alert"][];
+        };
+        /**
+         * Anon
+         * @description 익명으로 온 질문의 보낸 사람(4-1절).
+         */
+        Anon: {
+            /**
+             * Anon
+             * @constant
+             */
+            anon: true;
+        };
         /** Ask */
         Ask: {
             /**
@@ -713,6 +880,41 @@ export interface components {
             field: "department" | "adm_year" | "gpa" | "credits" | "langs" | "topik" | "income";
             /** Text */
             text: string;
+        };
+        /** Button */
+        Button: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "request" | "request_locked" | "chat" | "pending" | "declined" | "blocked" | "none";
+            /** Request Id */
+            request_id: number | null;
+        };
+        /** ChatRoom */
+        ChatRoom: {
+            /** Id */
+            id: number;
+            /** Asker */
+            asker: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined";
+            /** Anon */
+            anon: boolean;
+            /** Peer */
+            peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
+            program: components["schemas"]["Program"] | null;
+            /** Ended */
+            ended: ("left" | "withdrawn") | null;
+            /** Thanked */
+            thanked: boolean;
+            /** Can Thank */
+            can_thank: boolean;
+            /** Messages */
+            messages: components["schemas"]["Message"][];
         };
         /** CodeIn */
         CodeIn: {
@@ -842,6 +1044,20 @@ export interface components {
             p256dh: string;
             /** Auth */
             auth: string;
+        };
+        /** Last */
+        Last: {
+            /** Text */
+            text: string;
+            /** Mine */
+            mine: boolean;
+            /** Hidden */
+            hidden: boolean;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** Listed */
         Listed: {
@@ -986,6 +1202,22 @@ export interface components {
             /** Onboarded */
             onboarded: boolean;
         };
+        /** Message */
+        Message: {
+            /** Text */
+            text: string;
+            /** Mine */
+            mine: boolean;
+            /** Hidden */
+            hidden: boolean;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Id */
+            id: number;
+        };
         /** MyRank */
         MyRank: {
             /** Role */
@@ -1063,6 +1295,11 @@ export interface components {
             anon: boolean;
             /** Question */
             question: string;
+        };
+        /** NewMessage */
+        NewMessage: {
+            /** Text */
+            text: string;
         };
         /**
          * Person
@@ -1163,6 +1400,26 @@ export interface components {
             me: boolean;
             /** Helped */
             helped: number | null;
+        };
+        /** Profile */
+        Profile: {
+            person: components["schemas"]["Person"];
+            /** Career Line */
+            career_line: string | null;
+            resp: components["schemas"]["Resp"] | null;
+            /** Stats */
+            stats: {
+                [key: string]: number;
+            };
+            /** Score */
+            score: number;
+            /** Activities */
+            activities: components["schemas"]["Program"][];
+            /** Recent Reviews */
+            recent_reviews: components["schemas"]["RecentReview"][];
+            /** Connected */
+            connected: boolean;
+            button: components["schemas"]["Button"];
         };
         /**
          * Program
@@ -1291,6 +1548,22 @@ export interface components {
             list: components["schemas"]["Listed"][];
             me: components["schemas"]["MyRank"];
         };
+        /** ReadIn */
+        ReadIn: {
+            /** Key */
+            key: string;
+        };
+        /** RecentReview */
+        RecentReview: {
+            /** Id */
+            id: number;
+            /** Program Title */
+            program_title: string | null;
+            /** Score */
+            score: number;
+            /** Body */
+            body: string;
+        };
         /** Referrer */
         Referrer: {
             /** Id */
@@ -1382,6 +1655,30 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** Room */
+        Room: {
+            /** Id */
+            id: number;
+            /** Asker */
+            asker: boolean;
+            /** Peer */
+            peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
+            program: components["schemas"]["Program"] | null;
+            last: components["schemas"]["Last"];
+            /** Unread */
+            unread: number;
+            /** Ended */
+            ended: ("left" | "withdrawn") | null;
+        };
+        /** Rooms */
+        Rooms: {
+            /** Rooms */
+            rooms: components["schemas"]["Room"][];
+            /** Received */
+            received: components["schemas"]["Room"][];
+            /** Sent */
+            sent: components["schemas"]["SentRoom"][];
+        };
         /** Save */
         Save: {
             /** Notify */
@@ -1434,6 +1731,26 @@ export interface components {
             program: components["schemas"]["Program"];
             /** Items */
             items: components["schemas"]["Senior"][];
+        };
+        /** SentRoom */
+        SentRoom: {
+            /** Id */
+            id: number;
+            /** Asker */
+            asker: boolean;
+            /** Peer */
+            peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
+            program: components["schemas"]["Program"] | null;
+            last: components["schemas"]["Last"];
+            /** Unread */
+            unread: number;
+            /** Ended */
+            ended: ("left" | "withdrawn") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "declined";
         };
         /** SignupIn */
         SignupIn: {
@@ -1536,6 +1853,23 @@ export interface components {
             done: boolean;
             /** Is Deadline */
             is_deadline: boolean;
+        };
+        /** Topic */
+        Topic: {
+            /** Program Id */
+            program_id: number | null;
+            /** Title */
+            title: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "pending" | "declined" | "connected" | "blocked";
+        };
+        /** Topics */
+        Topics: {
+            /** Items */
+            items: components["schemas"]["Topic"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -1693,6 +2027,26 @@ export interface operations {
             };
         };
     };
+    rooms_api_chat_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rooms"];
+                };
+            };
+        };
+    };
     ask_api_chat_post: {
         parameters: {
             query?: never;
@@ -1713,6 +2067,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["konnect__api__routers__chat__Sent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    room_api_chat__chat_id__get: {
+        parameters: {
+            query?: {
+                after?: number | null;
+            };
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRoom"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_api_chat__chat_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMessage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
                 };
             };
             /** @description Validation Error */
@@ -1861,6 +2283,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Seniors"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    person_api_people__person_id__get: {
+        parameters: {
+            query?: {
+                program_id?: number | null;
+                request_id?: number | null;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topics_api_people__person_id__topics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topics"];
                 };
             };
             /** @description Validation Error */
@@ -2155,6 +2642,57 @@ export interface operations {
                     "image/jpeg": unknown;
                     "image/png": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alert_list_api_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+        };
+    };
+    read_api_alerts_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
