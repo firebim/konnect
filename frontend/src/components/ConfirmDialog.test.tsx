@@ -13,9 +13,9 @@ function setup(
   message: ReactNode = '나가면 대화 내용이 지워지고 되돌릴 수 없어요',
   chatLoader?: () => Promise<null>,
 ) {
-  let finish!: { resolve: (to?: string) => void; reject: (e: Error) => void }
+  let finish!: { resolve: (to?: string | { root: string }) => void; reject: (e: Error) => void }
   const onConfirm = vi.fn(
-    () => new Promise<void | string>((resolve, reject) => (finish = { resolve, reject })),
+    () => new Promise<void | string | { root: string }>((resolve, reject) => (finish = { resolve, reject })),
   )
   function Screen() {
     const sheet = useSheet('leave')
@@ -276,6 +276,19 @@ test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, 성공한 
   finish().resolve()
 
   await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toBeUndefined())
+  expect(router.state.location.pathname).toBe('/chat')
+})
+
+test('처리하는 동안 화면이 바뀌어 창이 사라졌으면, { root }를 돌려줘도 그 화면으로 가지 않는다', async () => {
+  const { router, open, user, ok, onConfirm, finish } = setup()
+  await open()
+  await user.click(ok())
+
+  await router.navigate('/chat')
+  await screen.findByText('채팅 목록')
+  finish().resolve({ root: '/a' })
+
+  await waitFor(() => expect(onConfirm.mock.results[0].value).resolves.toEqual({ root: '/a' }))
   expect(router.state.location.pathname).toBe('/chat')
 })
 
