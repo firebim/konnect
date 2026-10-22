@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from test_tables_account import AT, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
+from konnect.account import alumni
 from konnect.account.delete import delete_user
 from konnect.community import chat
 from konnect.core.clock import KST
@@ -745,6 +746,35 @@ def test_tick_retries_failures_five_times_a_day(conn, fake_clock, monkeypatch):
         fake_clock.now = datetime(2026, 11, day, 9, minute, tzinfo=KST)
         push.tick(done)
     assert calls == [6] * 5 + [7]
+
+
+def test_tick_drops_expired_alumni_files_every_minute(conn, fake_clock, monkeypatch):
+    # 처리방침 '늦어도 만든 날부터 7일'이라 사람이 destruction-list를 돌리기를 기다리지 않는다(account 5-2절, S35 리뷰)
+    calls = []
+    monkeypatch.setattr(push, "purge", lambda c: calls.append("purge"))
+    monkeypatch.setattr(push, "push_deadlines", lambda: calls.append("due") or True)
+    monkeypatch.setattr(alumni, "drop_expired", lambda c: calls.append("alumni"))
+    done = {}
+    for minute in range(2):
+        fake_clock.now = datetime(2026, 11, 6, 9, minute, tzinfo=KST)
+        push.tick(done)
+    assert calls == ["due", "purge", "alumni", "alumni"]  # 알림·지우기 뒤라 실패해도 그것들을 막지 않는다
+
+
+def test_tick_drops_alumni_files_even_if_purge_fails(conn, fake_clock, monkeypatch):
+    # 하루 지우기가 날마다 실패해도 동문 정보 파일은 7일에 지운다(S35 재리뷰)
+    calls = []
+
+    def purge(c):
+        raise RuntimeError("지우기가 시간 초과로 끊겼다")
+
+    monkeypatch.setattr(push, "purge", purge)
+    monkeypatch.setattr(push, "push_deadlines", lambda: True)
+    monkeypatch.setattr(alumni, "drop_expired", lambda c: calls.append("alumni"))
+    fake_clock.now = datetime(2026, 11, 6, 9, 0, tzinfo=KST)
+    with pytest.raises(RuntimeError):
+        push.tick({})
+    assert calls == ["alumni"]
 
 
 class Stop(BaseException):

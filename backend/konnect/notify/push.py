@@ -12,6 +12,7 @@ from time import monotonic
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from konnect.account import alumni
 from konnect.core import clock, db
 from konnect.core.tables.account import users
 from konnect.core.tables.notify import alerts as alert_rows  # 모듈 alerts와 이름이 겹친다
@@ -139,15 +140,21 @@ def tick(done):
     if done.get("day") != today:  # 날이 바뀌면 처음부터
         done.clear()
         done.update(day=today, tries=0)
-    if not done.get("due"):
-        ok = push_deadlines()  # DB에 아예 못 붙으면(사람 목록 읽기) 예외라 횟수에 세지 않고, DB가 돌아오면 그날 안에 보낸다
-        if ok is not None:
-            done["tries"] += 1
-            done["due"] = ok or done["tries"] >= MAX_TRIES
-    if not done.get("purge"):
+    try:
+        if not done.get("due"):
+            ok = push_deadlines()  # DB에 아예 못 붙으면(사람 목록 읽기) 예외라 횟수에 세지 않고, DB가 돌아오면 그날 안에 보낸다
+            if ok is not None:
+                done["tries"] += 1
+                done["due"] = ok or done["tries"] >= MAX_TRIES
+        if not done.get("purge"):
+            with db.open_session() as s, s.begin():
+                purge(s)
+            done["purge"] = True
+    finally:
+        # 7일 지난 동문 정보 파일(account 5-2절). 처리방침이 '늦어도 만든 날부터 7일'이라 1분마다 본다.
+        # 위가 실패해도 돌고(S35 재리뷰), 이것이 실패해도 위를 막지 않게 끝에 둔다
         with db.open_session() as s, s.begin():
-            purge(s)
-        done["purge"] = True
+            alumni.drop_expired(s)
 
 
 def purge(conn):

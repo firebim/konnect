@@ -1,7 +1,7 @@
 """community API(community 명세 6절, server.md S41~). 모두 로그인이 필요하다(6-1절).
 `/api/me/…`는 account `me.py`보다 먼저 등록한다(9절)."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
@@ -38,6 +38,12 @@ class Person(BaseModel):
     department: str | None
     adm_year: int | None
     photo_url: str | None
+
+
+class Anon(BaseModel):
+    """익명으로 온 질문의 보낸 사람(4-1절)."""
+
+    anon: Literal[True]
 
 
 class Activity(BaseModel):
@@ -161,7 +167,94 @@ def ranking(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -
     mine = conn.scalar(select(users.c.role).where(users.c.id == user_id))
     if mine is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return rank.ranking(conn, role, user_id, mine, clock.now())
+    now = clock.now()
+    rank.close_last(conn, now)
+    return rank.ranking(conn, role, user_id, mine, now)
+
+
+class RankRecord(BaseModel):
+    season: str
+    role: str
+    rank: int
+    total: int
+    score: int
+
+
+class RankHistory(BaseModel):
+    items: list[RankRecord]
+
+
+@router.get("/me/rank-history")
+def rank_history(user_id: LoggedIn, conn: Conn) -> RankHistory:
+    """지난 학기 기록(6-20절). 새 시즌 첫 요청이면 지난 시즌을 먼저 닫는다(4-7절)."""
+    rank.close_last(conn, clock.now())
+    return RankHistory(items=rank.history(conn, user_id))
+
+
+class Junior(BaseModel):
+    """답을 기다리는 후배 카드(6-18절)."""
+
+    id: int
+    status: Literal["pending", "accepted"]
+    program: Program | None  # 기타 질문은 None
+    from_review: bool
+    question: str  # 후배의 가장 최근 글. 숨긴 글은 빈 값
+    asked_at: datetime
+    peer: Person | Anon | None  # 탈퇴한 상대는 None
+    fast_until: datetime | None
+
+
+class Todo(BaseModel):
+    program: Program
+    saved_count: int
+    review_count: int
+
+
+class Written(BaseModel):
+    review_id: int
+    program: Program
+    score: int
+    views: int
+    helpful: int
+    asked: int
+
+
+class Share(BaseModel):
+    waiting: list[Junior]
+    todo: list[Todo]
+    done: list[Written]
+    has_activities: bool
+    my_rank: MyRank
+    career_check: bool
+
+
+@router.get("/share")
+def share_page(user_id: LoggedIn, conn: Conn) -> Share:
+    """경험 나누기(6-18절). `my_rank`는 랭킹의 `me`와 같다."""
+    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    now = clock.now()
+    rank.close_last(conn, now)
+    return share.share(conn, user_id, role, now)
+
+
+class Summary(BaseModel):
+    chat_dot: bool
+    request_count: int  # 채팅 요청 탭의 줄 수
+    new_request: bool
+    waiting: int
+    my_reviews: int
+    activities: int
+
+
+@router.get("/community/summary")
+def summary(user_id: LoggedIn, conn: Conn) -> Summary:
+    """메뉴 점과 마이페이지 칸의 수(6-21절). 언제 물을지는 shell이 정한다(4-11절)."""
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    rank.close_last(conn, clock.now())
+    return share.summary(conn, user_id)
 
 
 class Resp(BaseModel):

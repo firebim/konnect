@@ -7,13 +7,16 @@ from collections import Counter
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account.profile import public_profile
 from konnect.community.groups import keys
 from konnect.community.share import waiting
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
-from konnect.core.tables.community import chat_messages, chat_requests, referrals, review_helpful, reviews
+from konnect.core.tables.community import (
+    chat_messages, chat_requests, rank_history, rank_seasons, referrals, review_helpful, reviews,
+)
 
 # 항목 이름은 사람 프로필의 stats 칸이다(6-12절). answers·fast·referred는 졸업생만이다.
 POINTS = {"reviews": 10, "helpful": 5, "answers": 3, "fast": 2, "satisfied": 3, "referred": 5}
@@ -35,13 +38,48 @@ def score(counts):
     return sum(POINTS[k] * n for k, n in counts.items())
 
 
-def stats(conn, role, until):
-    """`role`인 사람마다 `until` 전까지의 이번 시즌 항목 수 {user_id: {항목: 수}}. 1점 이상인 사람만 든다.
+def close_last(conn, now):
+    """새 시즌이 된 뒤 첫 요청이면 바로 앞 시즌의 등수·인원·점수를 신분마다 `rank_history`에 남긴다(4-7절 '지난 학기 기록').
 
-    `until`이 든 시즌의 첫날 0시(한국 시간)부터 센다. 어제 점수는 `until`에 오늘 0시를 넣어 다시 센다(4-7절 '어제보다').
+    `rank_seasons`에 먼저 넣어 시즌을 차지하고 차지했을 때만 센다. 겹친 요청은 기본 키에서 앞 거래를 기다렸다가 아무것도 넣지 않는다.
+    신분은 기록할 때의 users.role이다.
+    shortcut: 바로 앞 시즌만 닫아서 한 시즌 내내 요청이 없으면 그 앞 시즌 기록은 빠진다. 서비스를 한 학기 넘게 쉬게 되면 빠진 시즌도 닫게 바꾼다.
+    """
+    start = season(now.astimezone(KST).date())["start"]
+    last = season(start - timedelta(days=1))
+    taken = conn.scalar(
+        insert(rank_seasons).values(season=last["name"], closed_at=now).on_conflict_do_nothing().returning(rank_seasons.c.season)
+    )
+    if taken is None:
+        return
+    since, until = (datetime.combine(d, time(), KST) for d in (last["start"], start))
+    rows = []
+    for role in ("student", "alumni"):
+        scores = {uid: score(c) for uid, c in stats(conn, role, until, since).items()}
+        places = _ranks(scores)
+        rows += [
+            {"season": last["name"], "user_id": uid, "role": role, "rank": places[uid], "total": len(scores), "score": s}
+            for uid, s in scores.items()
+        ]
+    if rows:
+        conn.execute(rank_history.insert(), rows)
+
+
+def history(conn, user_id):
+    """내 지난 학기 기록(6-20절). 시즌 이름이 'YYYY-N학기'라 글자 순이 시간 순이다."""
+    c = rank_history.c
+    query = select(c.season, c.role, c.rank, c.total, c.score).where(c.user_id == user_id).order_by(c.season.desc())
+    return [dict(row) for row in conn.execute(query).mappings()]
+
+
+def stats(conn, role, until, since=None):
+    """`role`인 사람마다 `since`부터 `until` 전까지의 항목 수 {user_id: {항목: 수}}. 1점 이상인 사람만 든다.
+
+    `since`가 없으면 `until`이 든 시즌의 첫날 0시(한국 시간)부터 센다. 어제 점수는 `until`에 오늘 0시를 넣어 다시 센다(4-7절 '어제보다').
     숨긴 리뷰·메시지와 지운 리뷰는 세지 않는다(4-7절 '숨긴 게시물과 점수').
     """
-    since = datetime.combine(season(until.astimezone(KST).date())["start"], time(), KST)
+    if since is None:
+        since = datetime.combine(season(until.astimezone(KST).date())["start"], time(), KST)
 
     def within(col):
         return (col >= since) & (col < until)

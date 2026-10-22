@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
-from konnect.api.routers.community import Person, Program
+from konnect.api.routers.community import Anon, Person, Program
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat, reports
 from konnect.notify import push
@@ -36,12 +36,6 @@ def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTask
     rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Sent(id=rid, status="pending")
-
-
-class Anon(BaseModel):
-    """익명으로 온 질문의 보낸 사람(4-1절)."""
-
-    anon: Literal[True]
 
 
 class Last(BaseModel):
@@ -157,6 +151,12 @@ def thank(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Thanked:
 def leave(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
     """대화방 나가기(6-17절). 화면은 채팅 목록으로 간다."""
     chat.leave(conn, user_id, chat_id)
+
+
+@router.post("/chat/{chat_id}/block", status_code=204)
+def block(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
+    """차단(6-17절). 되돌릴 수 없다. 화면은 채팅 목록으로 간다."""
+    chat.block(conn, user_id, chat_id)
 
 
 @router.post("/chat/{chat_id}/report", status_code=204)

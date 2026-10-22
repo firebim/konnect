@@ -152,7 +152,9 @@ function respond(method: string, path: string, body: Obj): unknown {
       return seniors
     case 'GET /reviews/{id}':
       if (state.mock.includes('mine')) return { ...reviewMineHidden, id, hidden: false, tip: '', complete: false }
-      return { ...(state.mock.includes('hidden') ? reviewMineHidden : review), id }
+      if (state.mock.includes('hidden')) return { ...reviewMineHidden, id }
+      // 502는 가짜 참여 리뷰·내 리뷰의 내 리뷰다(참여 리뷰의 '내 리뷰 수정하기'가 연다).
+      return id === reviewMineHidden.id ? { ...reviewMineHidden, hidden: false } : { ...review, id }
     case 'GET /me/reviews':
       if (empty) return { items: [] }
       return state.mock.includes('hidden') ? { items: myReviews.items.map((r) => ({ ...r, hidden: true })) } : myReviews
@@ -239,6 +241,10 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'POST /reviews/{id}/report':
     case 'DELETE /reviews/{id}':
       return null
+    // 쓰거나 고친 리뷰도 기억하지 않는다. 새 리뷰 번호는 가짜 리뷰들과 겹치지 않는 수다.
+    case 'POST /reviews':
+    case 'PATCH /reviews/{id}':
+      return { ...reviewMineHidden, ...body, id: id || 9001, hidden: false, complete: !!body.tip?.trim() }
     // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다.
     case 'POST /chat':
       return { id: 9010, status: 'pending' }
