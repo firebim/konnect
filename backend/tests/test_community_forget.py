@@ -121,6 +121,8 @@ def test_chats(conn, make):
     report(conn, c, request_id=kept)
     mine = ask(conn, a, me, pid, status="accepted", from_state="blocked")
     report(conn, me, request_id=mine)
+    asked = ask(conn, me, c, None)
+    report(conn, c, request_id=asked)
     report(conn, me, review_id=review(conn, a, pid))
     block(conn, me, b)
     block(conn, c, me, anon_only=True)
@@ -129,11 +131,14 @@ def test_chats(conn, make):
 
     c_ = chat_requests.c
     rows = conn.execute(select(c_.id, c_.from_user, c_.to_user, c_.from_state, c_.to_state).where(
-        c_.id.in_([pending, declined, silent, live, gone, kept, mine])
+        c_.id.in_([pending, declined, silent, live, gone, kept, mine, asked])
     )).all()
-    # 대기 중·미수락은 지운다. 상대가 끝낸 방도 지우되 처리 전 신고가 있으면 남긴다(4-4절 '지우기').
-    # 남는 방은 내 쪽을 비우고 withdrawn으로 적는다(S39 리뷰). 내가 한 신고는 처리 전 것도 지워 그 방도 지워진다
-    assert sorted(rows) == sorted([(live, None, a, "withdrawn", None), (kept, c, None, "left", "withdrawn")])
+    # 대기 중·미수락은 지운다. 상대가 끝낸 방도 지운다. 처리 전 신고가 있으면 두 사람 모두에게서 없애고 줄은 남긴다
+    # (4-4절 '지우기', 처리방침 제7조 6항). 남는 방은 내 쪽을 비우고 withdrawn으로 적는다(S39 리뷰).
+    # 내가 한 신고는 처리 전 것도 지워 그 방도 지워진다
+    assert sorted(rows) == sorted([
+        (live, None, a, "withdrawn", None), (kept, c, None, "left", "withdrawn"), (asked, None, c, "withdrawn", "left"),
+    ])
     assert conn.scalar(select(func.count()).where(chat_messages.c.request_id == live)) == 2
     seen = room(conn, a, live)
     assert (seen["ended"], seen["peer"]) == ("withdrawn", None)
@@ -143,7 +148,7 @@ def test_chats(conn, make):
     )).all() == [(a, b)]
 
 
-def test_hidden_messages_are_held(conn, make, fake_clock):
+def test_hidden_messages_are_held(conn, fake_clock):
     me, a, b = people_ids(conn, 3)
     email = email_of(conn, me)
     talk = ask(conn, me, a, None, status="accepted")
@@ -169,14 +174,14 @@ def test_hidden_messages_are_held(conn, make, fake_clock):
     assert conn.scalar(select(func.count()).where(chat_requests.c.id == first)) == 0  # 대기 중 요청은 지웠다
 
 
-def test_forgets_the_rest(conn, make):
-    me, other = people_ids(conn, 2)
+def test_forgets_the_rest(conn):
+    [me] = people_ids(conn, 1)
     conn.execute(rank_history.insert().values(season="2026-1학기", user_id=me, role="student", rank=1, total=1, score=10))
     delete_user(conn, me, reason="탈퇴", delete_reviews=False)
     assert count(conn, rank_history, me) == 0
 
 
-def test_purge_expired(conn, fake_clock):
+def test_purge_expired(conn, make, fake_clock):
     today = clock.now().date()
     ids = [
         conn.scalar(report_holds.insert().values(data={}, writer_email="s53hold@gmail.com", expires_at=day).returning(report_holds.c.id))
@@ -189,7 +194,12 @@ def test_purge_expired(conn, fake_clock):
     fresh = ask(conn, me, other, None, status="declined", from_state="blocked", decided_at=now)
     reported = ask(conn, me, other, None, status="accepted", from_state="left", to_state="blocked")
     report(conn, other, request_id=reported)
+    # 지우기를 미룬 리뷰도 처리 전 신고가 없으면 5절 문장대로 지운다. 신고한 사람이 탈퇴해 신고가 지워지면 남지 않게(S53 리뷰)
+    deferred = review(conn, me, make(), deleted_at=AT)
+    deferred_reported = review(conn, other, make(), deleted_at=AT)
+    report(conn, me, review_id=deferred_reported)
     purge_expired(conn)
     assert conn.scalars(select(report_holds.c.id).where(report_holds.c.id.in_(ids))).all() == ids[1:]
     left = conn.scalars(select(chat_requests.c.id).where(chat_requests.c.id.in_([old, fresh, reported]))).all()
     assert sorted(left) == sorted([fresh, reported])
+    assert left_reviews(conn, [deferred, deferred_reported]) == {deferred_reported: (other, None, True)}

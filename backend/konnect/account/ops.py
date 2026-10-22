@@ -41,6 +41,7 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
+from konnect.core.tables.community import report_holds
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -75,8 +76,11 @@ def purge_test_accounts(conn, email, args):
     if signup_open_at() != OPEN_AT:
         raise OpenAtChanged
     conn.execute(delete(login_codes))
-    ids = conn.scalars(select(users.c.id).where(users.c.created_at < OPEN_AT)).all()
-    return [row for user_id in ids for row in delete_user(conn, user_id, reason=PURGE, delete_reviews=True)]
+    accounts = conn.execute(select(users.c.id, users.c.email).where(users.c.created_at < OPEN_AT)).all()
+    requested = [row for x in accounts for row in delete_user(conn, x.id, reason=PURGE, delete_reviews=True)]
+    # 탈퇴로 6개월 두는 숨긴 메시지 보관 줄(community 4-10절)도 시험 계정 것은 남기지 않는다(S53 리뷰)
+    conn.execute(report_holds.delete().where(report_holds.c.writer_email.in_([x.email for x in accounts])))
+    return requested
 
 
 def terminate(conn, email, args):

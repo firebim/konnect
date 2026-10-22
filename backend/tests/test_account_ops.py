@@ -34,6 +34,7 @@ from test_tables_account import AT, USER, add_user
 from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import mail, ops, profile
+from konnect.account.delete import delete_user
 from konnect.api.deps import Conn
 from konnect.api.main import app
 from konnect.core.clock import KST
@@ -48,7 +49,7 @@ from konnect.core.tables.account import (
     termination_notices,
     users,
 )
-from konnect.core.tables.community import chat_requests, reports, reviews
+from konnect.core.tables.community import chat_requests, report_holds, reports, reviews
 
 OPEN = datetime(2026, 10, 26, tzinfo=KST)
 q = ops_queue.c
@@ -116,12 +117,14 @@ def test_purge_leaves_no_community_rows(conn, fake_clock, board):
     a, b = (with_rows(conn, email=f"s53purge0{n}@gmail.com", created_at=OPEN - timedelta(days=1)) for n in (1, 2))
     rid = conn.scalar(reviews.insert().values(REVIEW | {"user_id": a, "program_id": add_notice(conn)}).returning(reviews.c.id))
     talk = ask(conn, a, b, None, status="accepted")
-    say(conn, talk, "from", "질문")
+    say(conn, talk, "from", "질문", hidden_at=AT)
     say(conn, talk, "to", "답")
     conn.execute(reports.insert().values(kind="chat", request_id=talk, reporter_id=b, created_at=AT))
     ops.purge_test_accounts(conn, None, {})
     assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
     assert conn.scalar(select(func.count()).where(chat_requests.c.id == talk)) == 0
+    # 숨긴 메시지 보관 줄(4-10절)도 6개월 남기지 않는다(S53 리뷰)
+    assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge01@gmail.com")) == 0
 
 
 def test_purge_deletes_codes_before_locking_users(conn):
@@ -362,10 +365,13 @@ def test_objection_result_after_withdrawal_refused(conn, client, fake_clock, ale
 
 @pytest.mark.parametrize("result", ["terminate", "cancel"])
 def test_objection_result_releases_held_reviews(conn, client, fake_clock, alerts, board, result):
-    hold(conn)
-    [h] = holds(conn)
-    row = REVIEW | {"user_id": None, "program_id": add_notice(conn), "hidden_at": AT, "hold_id": h.id}
+    uid = noticed(conn, objection_at=OBJECTED)
+    row = REVIEW | {"user_id": uid, "program_id": add_notice(conn), "hidden_at": AT}
     rid = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
+    fake_clock.now = WITHDRAWN
+    delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    [h] = holds(conn)
+    assert conn.scalar(select(reviews.c.hold_id).where(reviews.c.id == rid)) == h.id
     fake_clock.now = AFTER
     run(conn, client, "objection-result", args={"result": result})
     # 이의 중 탈퇴로 둔 숨긴 리뷰는 결과가 해지든 아니든 지운다(community 4-10절, S32에서 넘김)

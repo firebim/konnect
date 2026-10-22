@@ -33,6 +33,8 @@ def forget_user(conn, user_id, delete_reviews, hold_id):
     _forget_chats(conn, user_id, c.id.in_(rooms))
 
     mine = r.user_id == user_id
+    # 내 리뷰를 모두 먼저 잠근다. 지울 것만 잠그면 그사이 운영팀이 숨긴 리뷰가 맨 끝 줄에서 사람만 비고 남는다(S53 리뷰)
+    conn.execute(select(r.id).where(mine).order_by(r.id).with_for_update())
     if hold_id is not None:
         # 이의 검토 중 탈퇴: 숨긴 리뷰는 결과가 나올 때까지 사람만 비우고 둔다. release_hold가 지운다
         conn.execute(reviews.update().where(mine, r.hidden_at.is_not(None), r.deleted_at.is_(None)).values(user_id=None, hold_id=hold_id))
@@ -54,9 +56,11 @@ def release_hold(conn, hold_id):
 def purge_expired(conn):
     """6개월 지난 숨긴 메시지 보관 줄을 지운다(4-10절). account destruction-list가 부른다.
     두 사람 모두에게 없는 대화도 5절 문장대로 지운다. 차단 뒤 상대가 거절한 요청은 되돌리기 때문에 그 자리에서 지우지 않아
-    이것이 없으면 계속 남는다(S48에서 넘김, community 11절). 그런 방은 누구도 볼 수 없어 새 신고가 들어오지 않는다."""
+    이것이 없으면 계속 남는다(S48에서 넘김, community 11절). 그런 방은 누구도 볼 수 없어 새 신고가 들어오지 않는다.
+    지우기를 미룬 리뷰도 5절 문장대로 지운다. 신고한 사람이 탈퇴해 신고가 지워지면 처리 끝남을 적을 일이 없어 남는다(S53 리뷰)."""
     conn.execute(report_holds.delete().where(report_holds.c.expires_at <= clock.now().date()))
     chat._drop_unseen(conn, true())
+    _delete_unreported(conn, reviews.c.deleted_at.is_not(None))
 
 
 def _hold_messages(conn, user_id):
@@ -84,12 +88,13 @@ def _hold_messages(conn, user_id):
 
 
 def _forget_chats(conn, user_id, rooms):
-    """`rooms`(그 사람의 방)에서 대기 중·미수락 요청(양쪽 방향)은 지운다(4-10절, 처리 전 신고가 있어도 문장대로).
-    수락된 방은 내 쪽을 비우고 withdrawn으로 적어 상대에게 '탈퇴한 사용자'로 보이고, 상대가 이미 끝낸 방은 두 사람 모두에게
-    없으므로 4-4절 '지우기'대로 지운다(처리 전 신고가 있으면 남긴다). 남기는 방도 내 쪽을 비워야 users 줄을 지울 수 있다(S39 리뷰).
-    글은 쪽(side)만 남는다."""
+    """`rooms`(그 사람의 방)에서 대기 중·미수락 요청(양쪽 방향)은 상대 쪽도 left로 닫아 두 사람 모두에게서 없앤다(4-10절).
+    수락된 방은 내 쪽을 비우고 withdrawn으로 적어 상대에게 '탈퇴한 사용자'로 보인다. 두 사람 모두에게 없는 방은
+    4-4절 '지우기'대로 지우고, 처리 전 신고가 있으면 처리 끝남 뒤까지 남긴다(처리방침 제7조 6항, S53 리뷰 10/22 사용자 정함).
+    남기는 방도 내 쪽을 비워야 users 줄을 지울 수 있다(S39 리뷰). 글은 쪽(side)만 남는다."""
     c = chat_requests.c
-    conn.execute(chat_requests.delete().where(rooms, c.status != "accepted"))
+    closed = {"from_state": func.coalesce(c.from_state, "left"), "to_state": func.coalesce(c.to_state, "left")}
+    conn.execute(chat_requests.update().where(rooms, c.status != "accepted").values(closed))
     for side in ("from", "to"):
         conn.execute(chat_requests.update().where(c[f"{side}_user"] == user_id).values({f"{side}_user": None, f"{side}_state": "withdrawn"}))
     chat._drop_unseen(conn, rooms)
@@ -97,10 +102,16 @@ def _forget_chats(conn, user_id, rooms):
 
 def _drop_reviews(conn, cond):
     """`cond`의 리뷰를 지운다. 처리 전 신고가 있으면 `deleted_at`만 적고 사람·보관 번호를 비운다(4-3절). 운영팀이 처리 끝남을
-    적은 뒤 5절 문장으로 지운다. 줄을 FOR UPDATE로 잠근 뒤 신고를 본다. 남의 신고(reports.add, 리뷰 줄 FOR KEY SHARE)가
-    그사이 확정돼 처리 전 신고가 있는 리뷰를 지우지 않게 한다(S44에서 넘김)."""
+    적은 뒤 5절 문장으로 지운다."""
+    r = reviews.c
+    _delete_unreported(conn, cond)
+    conn.execute(reviews.update().where(cond).values(user_id=None, hold_id=None, deleted_at=func.coalesce(r.deleted_at, clock.now())))
+
+
+def _delete_unreported(conn, cond):
+    """`cond`의 리뷰 가운데 처리 전 신고가 없는 것을 지운다. 줄을 FOR UPDATE로 잠근 뒤 신고를 본다. 남의 신고(reports.add,
+    리뷰 줄 FOR KEY SHARE)가 그사이 확정돼 처리 전 신고가 있는 리뷰를 지우지 않게 한다(S44에서 넘김)."""
     r = reviews.c
     conn.execute(select(r.id).where(cond).order_by(r.id).with_for_update())
     pending = exists().where(reports.c.review_id == r.id, reports.c.done_at.is_(None))
     conn.execute(reviews.delete().where(cond, ~pending))
-    conn.execute(reviews.update().where(cond).values(user_id=None, hold_id=None, deleted_at=func.coalesce(r.deleted_at, clock.now())))

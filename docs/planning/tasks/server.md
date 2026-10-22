@@ -731,7 +731,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - S36에서 넘긴 것 반영: `PHOTO_DIR`를 해지 쪽 필요한 값(`ops.TERMINATING`)에 넣고, 시작할 때 `profile.photo_dir()`로 폴더를 본다(틀리면 DB에 붙기 전에 멈춘다).
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 - S35에서 넘김: `destruction-list`는 `konnect.account.alumni.drop_expired(conn)`를 불러 7일 지난 동문 파일을 지운다(필요한 값 `ALUMNI_FILE_DIR`, 시작할 때 `alumni.file_dir()`로 본다. 값이 비면 `drop_expired`는 아무것도 하지 않는다). `drop_expired`는 `SELECT … FOR UPDATE`를 쓰므로 운영 계정에 `alumni_files`의 SELECT·DELETE와 함께 UPDATE 권한도 준다(S35 재리뷰).
-- S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). 운영 계정에 `report_holds`·`chat_requests`의 SELECT·DELETE와 `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`는 `reviews`를 `FOR UPDATE`로 잠그고 고치거나 지우므로 `reviews`의 SELECT·UPDATE·DELETE도 준다.
+- S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). 운영 계정에 `report_holds`·`chat_requests`의 SELECT·DELETE와 `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`는 `reviews`를 `FOR UPDATE`로 잠그고 고치거나 지우므로 `reviews`의 SELECT·UPDATE·DELETE도 준다. `terminate`·`objection-result`의 해지가 부르는 `forget_user`는 `report_holds` INSERT, `chat_requests` UPDATE(`FOR UPDATE` 포함), `chat_messages` SELECT도 쓴다. 빠지면 해지가 권한 오류로 되돌려진다(S53 DB 리뷰).
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10)
 
@@ -1054,10 +1054,17 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/22 문서에 없어 AI가 정함:
   - 보관 줄은 대화마다 하나이고 `data`는 `{request_id, messages: [{id, text, at}], reports: [{id, reporter_id, created_at, done_at}]}`다. 내가 한 신고는 먼저 지워 들어가지 않는다.
   - 대기 중·미수락 요청은 처리 전 신고가 있어도 4-10절 문장대로 지운다(신고 줄은 대화 번호가 빈 채 남는다). 남기면 받은 쪽에 탈퇴한 사람의 대기 중 요청이 보여 4-4절 '탈퇴'와 어긋난다.
+    - → 리뷰에서 바뀜(10/22 사용자 정함): 신고된 대화가 처리 전에 사라져 처리방침 제7조 6항과 어긋난다. 상대 쪽 state를 `left`로 닫아 두 사람 모두에게서 없애고, `_drop_unseen`이 처리 전 신고가 있는 줄만 처리 끝남 뒤까지 남긴다(4-10절에 적음).
   - 남기는 방은 내 쪽이 이미 `left`·`blocked`였어도 `withdrawn`으로 적는다(상대 화면은 사람이 비면 어차피 '탈퇴').
   - `release_hold`도 처리 전 신고가 있는 리뷰는 `deleted_at`만 적는다(4-3절). `purge_expired`는 `expires_at`이 오늘(한국 날짜) 이하인 줄을 지운다(해지 기록과 같다).
   - S30 시험은 고치지 않고 진짜 모듈로 시험 계정 지우기를 보는 시험(`test_purge_leaves_no_community_rows`)을 더했다. README '운영 일'의 `ambiguous` 순서에 보관 줄을 SQL로 지우기 전 그 리뷰를 지우는 두 문장을 더했다.
-- 남은 것: 10/25 시험 계정끼리의 숨긴 메시지가 있으면 `report_holds`에 6개월 남는다(시험 계정 지우기도 같은 `delete_user`를 거친다). `purge_expired`는 S34 ②가 잇는다(S34에 넘김).
+- 리뷰(python·database·security Opus)에서 고침: 위 대기 중 요청 말고도, `purge_expired`가 지우기를 미룬 리뷰도 5절 문장으로 지운다(신고한 사람이 탈퇴해 신고가 지워지면 처리 끝남을 적을 일이 없어 남는다). 탈퇴 첫머리에 내 리뷰를 모두 잠근다(그사이 운영팀이 숨긴 리뷰가 사람만 비고 남지 않게). `_drop_unseen`은 번호 순으로 잠근 뒤 지운다(표 전체를 보는 `purge_expired`와 탈퇴가 엇갈려 교착하지 않게). 시험 계정 지우기는 그 계정의 `report_holds` 줄도 지운다.
+- 리뷰에서 고치지 않음:
+  - 서로의 리뷰에 도움이 됐어요를 누른 두 사람이 같은 때에 리뷰를 지우며 탈퇴하면 교착으로 한쪽이 500이다. 되돌려지므로 다시 하면 된다.
+  - 이 경로가 쓰는 외래 키 칸(`reports.reporter_id`·`review_id`·`request_id`, `chat_blocks.user_id`·`blocked_id`, `review_helpful.user_id`, `rank_history.user_id`, `reviews.hold_id`, `alerts.msg_id`)에 인덱스가 없다. 파일럿 규모에서는 문제없고 마이그레이션이 필요해 개발자가 정한다.
+  - 신고만 되고 숨기기 전에 탈퇴한 사람의 이메일은 보관하지 않는다(community 11절, 10/22 사용자 정함).
+  - `hold_id`만 남은 리뷰를 지우는 안전망은 두지 않는다. README '운영 일'의 SQL 순서로 갈음한다.
+- 남은 것: `purge_expired`는 S34 ②가 잇는다(S34에 넘김). 그 전(Supabase 기간)에는 README '운영 일'대로 5절 문장을 손으로 돌린다.
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
 2026-11-06 0시에 켜진다(2절 11/5).
@@ -1152,7 +1159,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 |---|---|
 | 화면, 가짜 응답, `src/api/types.ts` 만들기 | `front.md` |
 | 공지를 테이블에 넣기(적재) | `collect-process.md` P9 |
-| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절). `ops_*`에는 `ops_queue` 권한을 주지 않고, 운영 명령이 쓰는 표의 권한(`delete_user`가 지우는 표 모두, `users`를 `FOR UPDATE`로 잠그는 UPDATE)을 준다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다(S34, 10/22 사용자 정함) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
+| base의 나머지(base 3-4~3-7절: 교수님 서버 배포와 그때의 `frontend/public/web.config`·`deploy/iis/web.config`, `deploy.ps1`·`install-services.ps1`·`konnect-api.xml`, 백업, 접속 기록 지우기, 10/28 이사). front.md가 `public/web.config`를 이 목록으로 넘겼다. `deploy/db-roles.sql`은 지금 Supabase용이라, 이사 작업이 교수님 서버용(관리자 계정으로 역할 만들기, 기본 권한 `FOR ROLE konnect_owner`, 사람 계정 `ops_*`와 그 기록 설정)을 더한다(S3 리뷰). 이사 때 notify `push_subs`를 비우고, 서버 `.env`에 Vercel과 같은 VAPID 키와 `NOTIFY_JOBS=true`를 넣는다(notify 2절 10/28, 5-4절). `ops_*`에는 `ops_queue` 권한을 주지 않고, 운영 명령이 쓰는 표의 권한(`delete_user`가 지우는 표 모두, `users`를 `FOR UPDATE`로 잠그는 UPDATE, S34 'S53에서 넘김'의 권한)을 준다. pg_dump로 옮기기 전에 `ops_queue`를 `error` 줄까지 비운다(S34, 10/22 사용자 정함) | base 명세는 머지됐다(#94). 다음 PR에서 이 파일에 이어 붙인다 |
 | 졸업생 경력 확인(`career_checks`, `POST /api/me/career-check`) | 11/6 뒤 만들 때 정한다(community 3-17절) |
 | 졸업생으로 바꾸기(`forget_student_plans`를 부르는 곳). 같은 거래에서 역할을 바꾸는 UPDATE를 `forget_student_plans`보다 먼저 한다(S26의 `FOR SHARE`와 짝, S22 리뷰). community 몫(보낸 대기 중 요청과 후배로 있는 대화방, 그 시즌의 점수, 추천인, 지난 학기 기록 표시)도 그때 정한다 | 2027년 2월 졸업 전(account 3-16절, community 2절) |
 | 첫 적재 데이터 보기(programs 11절) | 10/26 전, 개발 밖 |
