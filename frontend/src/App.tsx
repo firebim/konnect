@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans, Rank, ReviewDetail } from './api/types.ts'
+import type { Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
@@ -35,8 +35,10 @@ import { ExperienceSection, loadExperience, ReviewLine } from './features/commun
 import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
+import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
 import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
+import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './features/community/Share.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
@@ -316,6 +318,19 @@ function RankingScreen() {
   )
 }
 
+// 경험 나누기(shell 3-8절). 위에서부터 답을 기다리는 후배, 리뷰를 기다리는 활동, 내가 쓴 리뷰, 내 순위이고 내용은 모두 community다.
+function ShareScreen() {
+  const parts = { data: useLoaderData<Share>(), me: useRouteLoaderData('root') as Me, onCountsChanged: refreshDots }
+  return (
+    <main className="sn-page">
+      <ShareWaiting {...parts} />
+      <ShareReviewTodo {...parts} />
+      <ShareMyReviews {...parts} />
+      <ShareMyRank {...parts} />
+    </main>
+  )
+}
+
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
 // 좁게 열었다 넓혀도 다시 받지 않고 나란히 놓는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
 async function chatData({ params }: LoaderFunctionArgs) {
@@ -372,6 +387,9 @@ function ReviewRoute() {
     <ReviewScreen data={useLoaderData<ReviewDetail>()} onBack={() => void goBack(firstTabPath(me.role))} onCountsChanged={refreshDots} />
   )
 }
+
+// 리뷰 쓰기·수정(community 3-5절). 쓰기에서 수정으로 바꿔 열면 주소 표의 다른 줄이라 화면을 새로 그린다.
+const ReviewEditRoute = () => <ReviewEditScreen data={useLoaderData<ReviewEditData>()} onCountsChanged={refreshDots} />
 
 // 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
 // 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
@@ -476,8 +494,14 @@ export const routes: RouteObject[] = [
         Component: SeniorsScreen,
         ErrorBoundary: ScreenError,
       },
-      // 참여 리뷰의 '리뷰 쓰기'가 가는 곳. 화면을 만드는 작업(F50)이 바꾼다.
-      { path: 'reviews/new', element: blank('리뷰 쓰기') },
+      {
+        path: 'reviews/new',
+        handle: { title: '리뷰 쓰기' },
+        loader: guard(reviewEditLoader),
+        shouldRevalidate: shouldReload,
+        Component: ReviewEditRoute,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'reviews/:id',
         handle: { title: '리뷰' },
@@ -486,8 +510,14 @@ export const routes: RouteObject[] = [
         Component: ReviewRoute,
         ErrorBoundary: ScreenError,
       },
-      // 리뷰 화면의 '수정'과 참여 리뷰의 아래 버튼이 가는 곳. 화면을 만드는 작업(F50)이 바꾼다.
-      { path: 'reviews/:id/edit', element: blank('리뷰 수정') },
+      {
+        path: 'reviews/:id/edit',
+        handle: { title: '리뷰 수정' },
+        loader: guard(reviewEditLoader),
+        shouldRevalidate: shouldReload,
+        Component: ReviewEditRoute,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'calendar',
         loader: guard(loadPlans),
@@ -505,7 +535,14 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ScreenError,
       },
       // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
-      { path: 'share', handle: { title: '경험 나누기', back: '/me' }, element: blank('경험 나누기') },
+      {
+        path: 'share',
+        handle: { title: '경험 나누기', back: '/me' },
+        loader: guard(loadShare),
+        shouldRevalidate: shouldReload,
+        Component: ShareScreen,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'chat',
         handle: { split: true },

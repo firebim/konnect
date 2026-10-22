@@ -83,6 +83,27 @@ export type Rank = Omit<Schemas['Rank'], 'role' | 'podium' | 'list' | 'me'> & {
   list: (Omit<Schemas['Listed'], 'person'> & { person: Person })[]
 }
 
+// community 6-18절 GET /api/share. waiting은 오래 기다린 순이고 question은 후배의 가장 최근 글(숨긴 글이면 빈 값), asked_at은 그 글의 시각이다.
+// fast_until은 빠른 응답 안내가 없으면 null이다. todo·done의 program은 programs brief의 칸이다. career_check는 11/6 뒤에 쓴다.
+type Brief = { id: number; title: string; category: string | null; dept: string }
+export type Share = {
+  waiting: {
+    id: number
+    status: 'pending' | 'accepted'
+    program: Brief | null
+    from_review: boolean
+    question: string
+    asked_at: string
+    peer: PersonField
+    fast_until: string | null
+  }[]
+  todo: { program: Brief; saved_count: number; review_count: number }[]
+  done: { review_id: number; program: Brief; score: number; views: number; helpful: number; asked: number }[]
+  has_activities: boolean
+  my_rank: Rank['me']
+  career_check: boolean
+}
+
 // community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다.
 export type RankHistoryList = {
   items: { season: string; role: 'student' | 'alumni'; rank: number; total: number; score: number }[]
