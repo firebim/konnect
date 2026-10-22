@@ -1049,7 +1049,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/notify/push.py`, `konnect/api/main.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S57 ②
 - 교수님 서버 `.env`의 `NOTIFY_JOBS=true`·같은 VAPID 키와 이사 때 `push_subs` 비우기는 base 이사 작업이다(notify 5-4절, '이 목록에 넣지 않은 것').
-- 남은 것(S58): ① 마감 휴대폰 알림은 9시 뒤 프로세스마다 하루 한 번 훑는다(AI가 정함, 1분마다 재학생 모두의 `program_alerts`를 만들면 무겁다). 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없고, 서버를 다시 켜면 그때 받는다. ② S56에 넘김: S56이 `alerts.py`에 `BODY_MAX`(100자)를 둔다. 둘 중 나중에 머지하는 쪽이 `push.BODY_MAX` 하나로 합친다. S56의 `alerts.py`가 `push`를 불러오고 `push.py`도 `alerts`를 불러오므로 둘 다 `from konnect.notify import <모듈>` 모양을 지킨다(함수를 바로 불러오면 순환 import 오류).
+- 남은 것(S58): ① 마감 휴대폰 알림은 9시 뒤 프로세스마다 하루 한 번 훑는다(AI가 정함, 1분마다 재학생 모두의 `program_alerts`를 만들면 무겁다). 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없고, 서버를 다시 켜면 그때 받는다. ② S56에 넘김: S56이 `alerts.py`에 `BODY_MAX`(100자)를 둔다. 둘 중 나중에 머지하는 쪽이 `push.BODY_MAX` 하나로 합친다. S56의 `alerts.py`가 `push`를 불러오고 `push.py`도 `alerts`를 불러오므로 둘 다 `from konnect.notify import <모듈>` 모양을 지킨다(함수를 바로 불러오면 순환 import 오류). ③ base 이사 작업에 넘김: 교수님 서버의 FastAPI를 프로세스 여럿으로 띄우면 `NOTIFY_JOBS=true`는 하나에만 둔다. 둘 이상이어도 `pushed`로 한 번만 가지만 훑기·지우기가 프로세스 수만큼 돈다(S58 FastAPI 리뷰).
 
 ## 이 목록에 넣지 않은 것
 

@@ -113,16 +113,17 @@ async def jobs():
 
 
 def tick(done):
-    """하루 한 번 지난 줄을 지우고, 마감 휴대폰 알림은 보낼 때가 된 뒤 하루 한 번 보낸다(5-3절).
+    """마감 휴대폰 알림은 보낼 때가 된 뒤 하루 한 번 보내고, 하루 한 번 지난 줄을 지운다(5-3절).
+    지우기가 실패해도 알림을 막지 않게 알림이 먼저다(S58 리뷰).
     `done`은 이 프로세스가 일을 마친 날이다. 다시 켜지면 비어 있어 또 하지만 `pushed`로 한 번만 간다.
     shortcut: 9시 뒤 하루 한 번만 훑어 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없다. 받아야 하면 1분마다 훑되 대상 사람을 줄인다."""
     today = clock.today()
+    if done.get("due") != today and push_deadlines():
+        done["due"] = today
     if done.get("purge") != today:
         with db.open_session() as s, s.begin():
             purge(s)
         done["purge"] = today
-    if done.get("due") != today and push_deadlines():
-        done["due"] = today
 
 
 def purge(conn):
@@ -134,7 +135,8 @@ def purge(conn):
 
 def push_deadlines():
     """2026-11-06부터 한국 시간 9시 뒤, 남은 날이 7·1인 마감 알림(alerts.program_alerts)을 휴대폰으로 보낸다(5-3절, 3-8절).
-    보낼 때 전이면 거짓이다. 날짜는 설정이 아니라 코드다. 그날 담은 것(온 시각이 오늘 0시가 아님, DIFF-335)은 뺀다.
+    보낼 때 전이거나 실패한 사람이 있으면 거짓이라 다음 분에 다시 훑는다. 날짜는 설정이 아니라 코드다.
+    그날 담은 것(온 시각이 오늘 0시가 아님, DIFF-335)은 뺀다.
 
     `due:` 줄의 `pushed`를 거짓에서 참으로 바꾼 쪽만 보내 여러 번 돌거나 FastAPI가 여럿이어도 한 번이다.
     표시를 확정한 뒤 보내므로 보내기에 실패하면 다시 보내지 않는다(11절). 한 사람이 실패해도 다음 사람은 보낸다.
@@ -146,6 +148,7 @@ def push_deadlines():
     c = alert_rows.c
     with db.open_session() as s:
         students = s.scalars(select(users.c.id).where(users.c.role == "student", users.c.notify_deadline).order_by(users.c.id)).all()
+    ok = True
     for uid in students:
         try:
             with db.open_session() as s:
@@ -167,4 +170,5 @@ def push_deadlines():
                 s.commit()  # 404·410 구독 지우기
         except Exception:
             log.exception("마감 휴대폰 알림을 보내지 못했다: 사람 %s", uid)
-    return True
+            ok = False
+    return ok

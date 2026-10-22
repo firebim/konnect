@@ -449,8 +449,8 @@ def due(conn, fake, fake_clock, two, sent):
     return fake
 
 
-def pushed(sent):
-    return [c["data"] for c in sent.calls if c["subscription_info"]["endpoint"] == FCM]
+def pushed(sent, endpoint=FCM):
+    return [c["data"] for c in sent.calls if c["subscription_info"]["endpoint"] == endpoint]
 
 
 def note(pid, n, body="공지 원문에서 준비할 것을 확인해 주세요"):
@@ -481,6 +481,27 @@ def test_deadline_push_once(conn, due, sent, two):
     c = t.alerts.c
     rows = conn.execute(select(c.key, c.at, c.read, c.pushed).where(c.user_id == two[0]).order_by(c.key)).all()
     assert [tuple(r) for r in rows] == [("due:1:7", nov6, False, True), ("due:2:1", nov6, True, True)]
+
+
+def test_deadline_push_retries_after_failure(conn, due, sent, two, monkeypatch, caplog):
+    # 한 사람이 실패해도 다음 사람에게는 보내고, 그날을 끝내지 않아 다음에 다시 훑는다(리뷰). 이미 보낸 것은 다시 가지 않는다
+    me, you = two
+    push.save(conn, you, APPLE, **KEYS)
+    due.plans.append(plan(1, "2026-11-13"))
+    real, fail = alerts.program_alerts, {me}
+
+    def flaky(c, uid):
+        if uid in fail:
+            raise RuntimeError("DB 연결이 끊겼다")
+        return real(c, uid)
+
+    monkeypatch.setattr(alerts, "program_alerts", flaky)
+    assert push.push_deadlines() is False
+    assert (pushed(sent), pushed(sent, APPLE)) == ([], [note(1, 7)])
+    assert "마감 휴대폰 알림" in caplog.text
+    fail.clear()
+    assert push.push_deadlines() is True
+    assert (pushed(sent), pushed(sent, APPLE)) == ([note(1, 7)], [note(1, 7)])
 
 
 @pytest.mark.parametrize("now", [datetime(2026, 11, 5, 10, 0, tzinfo=KST), datetime(2026, 11, 6, 8, 59, tzinfo=KST)])
@@ -539,7 +560,7 @@ def test_purge(conn, two, fake_clock):
 
 
 def test_tick_once_a_day(conn, fake_clock, monkeypatch):
-    # 지우기는 하루 한 번, 마감 휴대폰 알림은 보낼 때가 된 뒤 하루 한 번
+    # 마감 휴대폰 알림은 보낼 때가 된 뒤 하루 한 번, 지우기는 하루 한 번. 지우기가 실패해도 알림을 막지 않게 알림이 먼저다(리뷰)
     calls = []
     monkeypatch.setattr(push, "purge", lambda c: calls.append("purge"))
     monkeypatch.setattr(push, "push_deadlines", lambda: calls.append("due") or fake_clock.now.hour >= 9)
@@ -547,7 +568,7 @@ def test_tick_once_a_day(conn, fake_clock, monkeypatch):
     for now in [(6, 8, 0), (6, 8, 1), (6, 9, 0), (6, 9, 1), (7, 0, 0)]:
         fake_clock.now = datetime(2026, 11, *now, tzinfo=KST)
         push.tick(done)
-    assert calls == ["purge", "due", "due", "due", "purge", "due"]
+    assert calls == ["due", "purge", "due", "due", "due", "purge"]
 
 
 class Stop(BaseException):
