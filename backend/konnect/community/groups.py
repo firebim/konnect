@@ -63,15 +63,16 @@ def _auto():
     return union(written, select(c.to_user, c.program_id).where(c.program_id.is_not(None), ~c.silent)).subquery()
 
 
-def activities(conn, user_id):
-    """참여한 활동(4-2절, 6-10절): [{"program": `brief` 줄, "picked", "auto"}]. 묶음마다 한 줄이고 프로그램은 그 사람에게 보일 대표다.
+def activities(conn, user_id, viewer=None):
+    """참여한 활동(4-2절, 6-10절): [{"program": `brief` 줄, "picked", "auto"}]. 묶음마다 한 줄이고 프로그램은 `viewer`(없으면 그 사람)에게
+    보일 대표다. 보이는 대표가 없는 묶음은 빠진다(사람 프로필은 보는 사람에게 보이는 것만, 6-12절).
     고른 것(`activity_picks`) + 리뷰를 쓴 것 + 받은 대화 요청. 순서는 게시일이 늦은 순이다(AI가 정함, pick과 같다)."""
     a = _auto()
     picked = conn.scalars(select(activity_picks.c.program_id).where(activity_picks.c.user_id == user_id)).all()
     auto = conn.scalars(select(a.c.program_id).where(a.c.user_id == user_id)).all()
     key = keys(conn, picked + auto)
     picked, auto = {key[i] for i in picked}, {key[i] for i in auto}
-    items = [{"program": p, "picked": k in picked, "auto": k in auto} for k, p in names(conn, user_id, picked | auto).items()]
+    items = [{"program": p, "picked": k in picked, "auto": k in auto} for k, p in names(conn, viewer or user_id, picked | auto).items()]
     return sorted(items, key=lambda item: _newest(item["program"]), reverse=True)
 
 

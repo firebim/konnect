@@ -63,7 +63,8 @@ def test_send(conn, client, junior, senior, make, calls):
     assert calls == [("request_received", senior, rid, "김후배", False, "s45 현장실습", QUESTION)]
 
 
-def test_send_anon_other_question(conn, client, junior, senior, calls):
+def test_send_anon_other_question(conn, client, junior, senior, make, calls):
+    pick(conn, senior, make())  # 열 수 있는 사람(S50 ②)
     got = send(client, senior, None, anon=True)
     rid = got.json()["id"]
     assert row(conn, rid) == (junior, senior, None, True, "pending", False)
@@ -129,10 +130,12 @@ def test_again_after_room_ended(conn, client, junior, senior, make, calls, ended
     assert got.status_code == 201 and got.json()["id"] != old  # 새 방이 생긴다
 
 
-def test_blocked_by_me(conn, client, junior, senior, calls):
+def test_blocked_by_me(conn, client, junior, senior, make, calls):
+    pick(conn, senior, make())  # 열 수 있는 사람(S50 ②)
     block(conn, junior, senior)
     error(send(client, senior, None), 409, "blocked_by_me")
     other = person(conn, 3)
+    pick(conn, other, make())
     block(conn, junior, other, anon_only=True)  # 익명 질문을 보낸 사람이 누구인지 드러나지 않게 보통대로 간다
     assert send(client, other, None).status_code == 201
 
@@ -173,8 +176,9 @@ def test_silent_is_declined_after_a_day(conn, client, junior, senior, make, call
     assert calls == []
 
 
-def test_send_pushes_to_senior(conn, client, junior, senior, sent):
+def test_send_pushes_to_senior(conn, client, junior, senior, make, sent):
     # 새 질문 휴대폰 알림은 확정·응답 뒤 BackgroundTasks가 선배 기기로 보낸다(server.md S45 'S56에서 넘김', 10/22 사용자 정함)
+    pick(conn, senior, make())  # 열 수 있는 사람(S50 ②)
     push.save(conn, senior, FCM, **KEYS)
     rid = send(client, senior, None).json()["id"]
     note = {"title": "김후배 님이 질문을 보냈어요", "body": f"기타 질문 · {QUESTION}", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
@@ -187,4 +191,13 @@ def test_needs_onboarding(conn, client, login, senior, calls):
     for anon in (False, True):
         error(send(client, senior, None, anon=anon), 403, "onboarding_required")
     assert conn.scalar(select(chat_requests.c.id).where(chat_requests.c.to_user == senior)) is None
+    assert calls == []
+
+
+def test_only_openable(conn, client, junior, calls):
+    # 열 수 있는 사람(6-12절)이 아니면 없는 사람과 같은 404다. 번호를 바꿔 가며 가입자를 알아내지 못하게 한다(server.md S45에서 넘김)
+    stranger = person(conn, 3, "alumni")
+    for anon in (False, True):
+        error(send(client, stranger, None, anon=anon), 404, "person_not_found")
+    assert conn.scalar(select(chat_requests.c.id).where(chat_requests.c.to_user == stranger)) is None
     assert calls == []

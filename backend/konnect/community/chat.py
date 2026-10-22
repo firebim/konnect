@@ -59,7 +59,10 @@ def ask(conn, sender, to_user, program_id, anon, question):
     if conn.scalar(select(users.c.name).where(users.c.id == sender)) is None:
         # 온보딩 전(이름 없음)에는 받지 않는다. 화면은 온보딩을 마쳐야 쓰고, 알림 제목에 넣을 이름이 없다(10/22 사용자 정함, S56 리뷰)
         raise api_error(403, "onboarding_required")
-    if to_user not in roles:
+    from konnect.community.share import openable  # share가 이 파일을 가져오므로 위에서 가져오지 못한다
+
+    # 사람 프로필을 열 수 있는 사람에게만 보낸다. 번호를 바꿔 가며 201·404로 가입자를 알아내지 못하게 한다(6-12절, server.md S45에서 넘김)
+    if to_user not in roles or not openable(conn, sender, to_user):
         raise api_error(404, "person_not_found")
     topic = "기타 질문"
     if program_id is not None:

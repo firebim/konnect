@@ -4,7 +4,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -196,3 +196,56 @@ def seniors(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Seniors:
     if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
     return share.seniors(conn, user_id, role, program_id)
+
+
+class Button(BaseModel):
+    kind: Literal["request", "request_locked", "chat", "pending", "declined", "blocked", "none"]
+    request_id: int | None
+
+
+class RecentReview(BaseModel):
+    id: int
+    program_title: str | None
+    score: int
+    body: str
+
+
+class Profile(BaseModel):
+    person: Person
+    career_line: str | None
+    resp: Resp | None
+    stats: dict[str, int]
+    score: int
+    activities: list[Program]
+    recent_reviews: list[RecentReview]
+    connected: bool
+    button: Button
+
+
+class Topic(BaseModel):
+    program_id: int | None
+    title: str | None
+    status: Literal["none", "pending", "declined", "connected", "blocked"]
+
+
+class Topics(BaseModel):
+    items: list[Topic]
+
+
+PersonId = Annotated[int, Path(ge=-(2**63), le=2**63 - 1)]  # ProgramId와 같은 범위(bigint 밖은 500)
+FromId = Annotated[int | None, Query(ge=-(2**63), le=2**63 - 1)]  # 조건에 맞지 않으면 없는 것처럼 답한다(6-12절)
+
+
+@router.get("/people/{person_id}")
+def person(person_id: PersonId, user_id: LoggedIn, conn: Conn, program_id: FromId = None, request_id: FromId = None) -> Profile:
+    """사람 프로필(6-12절). 선배 목록에서 열면 `program_id`, 대화방에서 열면 `request_id`, 랭킹에서 열면 둘 다 없다."""
+    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    return share.profile(conn, user_id, role, person_id, program_id, request_id)
+
+
+@router.get("/people/{person_id}/topics")
+def topics(person_id: PersonId, user_id: LoggedIn, conn: Conn) -> Topics:
+    """대화 요청 창의 칩(6-12절). `status`가 `none`인 것만 고를 수 있다."""
+    return Topics(items=share.topics(conn, user_id, person_id))
