@@ -113,7 +113,7 @@ notify 줄:    S55 → S56 → S57 ①(S46 ② 뒤) → S57 ②(S38 ② 뒤)
 - 보안: 비밀값(`MIGRATION_DATABASE_URL`)
 - 먼저 끝나야 할 것: S1
 
-### [ ] S3. Vercel·Supabase에 빈 뼈대 올리기 (결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`)
+### [x] S3. Vercel·Supabase에 빈 뼈대 올리기 (결정 기록 `2026-10-15-pilot-on-vercel-supabase.md`)
 
 10/26부터 이사를 마칠 때까지 화면과 FastAPI는 Vercel, DB는 Supabase(PostgreSQL로만 쓴다)다.
 
@@ -137,9 +137,9 @@ notify 줄:    S55 → S56 → S57 ①(S46 ② 뒤) → S57 ②(S38 ② 뒤)
 - S1 리뷰에서 넘어온 것: FastAPI 기본 `/docs`·`/redoc`·`/openapi.json`은 켜 둔다. Vercel과 IIS는 `/api`만 넘기므로 바깥에 열리지 않는다(base 6-3절). `DATABASE_URL`에 `sslmode`를 정하지 않으면 `prefer`라 암호화 없이 붙을 수 있다. 비밀번호의 `@`·`:` 같은 글자는 퍼센트 인코딩해야 호스트로 읽히지 않는다(`README.md`에 적는다). health는 로그인 없는 요청마다 DB 연결을 연다. DB 역할의 시간대를 `Asia/Seoul`로 둘 수 있는지(`ALTER ROLE … SET timezone`) Supabase 연결 묶음에서 확인한다. 되면 S7·S11·S23의 시간대 메모가 뿌리에서 풀린다(S1 2차 리뷰).
 - 문서로 정한 것(10/19, `feat/vercel-skeleton`): 화면과 FastAPI는 Vercel `services`(베타, 모든 요금제)로 `frontend/`·`backend/`를 각자 빌드한다. FastAPI 입구 파일을 따로 두지 않고 `vercel.json`의 `entrypoint: konnect.api.main:app`이다. 서비스는 받은 경로(`/api/...`)를 그대로 받고, 파일이 있으면 규칙보다 먼저 나간다. Python은 `backend/.python-version`(3.14)과 `uv.lock`으로 설치된다. Vercel 빌드의 Node는 24(26이 없다, 10/19 개발자 정함. 저장소의 26 고정은 그대로). Data API는 끌 수 있어 `supabase-rls.sql`은 만들지 않는다. 연결 묶음에 `konnect_app.<프로젝트 번호>`로 붙는다. 배포는 `main`만이고(AI가 정함: 리뷰 전 브랜치가 운영 비밀값으로 돌지 않게) 환경변수는 Production에만 넣는다. `konnect_app` 비밀번호는 SQL 편집기 대신 psql `\password`로 정한다(AI가 정함: SQL 편집기의 `postgres`는 `log_statement = ddl`이라 평문이 DB 기록에 남는다).
 - S3 리뷰: pgaudit에 `role`도 남긴다(AI가 정함: GRANT·ALTER ROLE이 남게. base 3-7절은 읽기·쓰기·구조 바꾸기). `sslmode=verify-full`은 CA 파일을 저장소에 두고 Vercel에서 경로를 다뤄야 해 하지 않고 'Enforce SSL'만 켠다. `konnect_app`이 `alembic_version`을 고칠 수 있는 것은 두었다(막으려면 `migrations/env.py`나 마이그레이션마다 REVOKE). 보안 응답 머리(`X-Frame-Options`, `nosniff`)는 IIS와 함께 명세에 넘긴다.
-- 남은 것: 개발 담당이 Supabase·Vercel 프로젝트를 만들고 위 '개발 밖' 줄의 일(2단계 인증, 조직 멤버, 접속 대장 양식, AI 도우미 설정, 이용 통계 끄기)을 한 뒤 README 'Vercel·Supabase에 올리기'대로 올리고 휴대폰 LTE로 확인하면 `[x]`로 바꾼다. 그때 본다: `services`에서 맨 위 `regions`가 FastAPI에 걸리는지(`x-vercel-id`의 함수 지역이 `icn1`), `__init__.py` 없는 `konnect` 패키지를 입구로 찾는지, `connect_timeout`(위 줄), DB 역할 시간대(위 줄).
+- Supabase·Vercel 올리기: 10/22 끝남(개발 담당). Supabase(서울), Data API 끄기, SSL 강제, `db-roles.sql`·pgaudit 적용, Vercel 환경변수 4개(`DATABASE_URL`, `APP_URL`, `SIGNUP_OPEN_AT`, `SIGNUP_TEST_EMAILS`, Production만), 재배포 뒤 `/api/health`가 `"db": 1`·함수 지역 `icn1`, 깊은 주소 새로고침, `/docs`는 화면이다(휴대폰 확인 포함). pgaudit는 SQL 편집기의 읽기가 `AUDIT`으로 남는 것을 봤다. 남은 것: 메일·인증 환경변수(`AUTH_SECRET`, `EMAIL_HASH_KEY`, `SMTP_*`, `MAIL_FROM`, `IMAP_HOST`, `TEAM_GMAIL`)와 VAPID 키는 10/23 시험 발송 전에 넣는다. `connect_timeout`과 DB 역할 시간대(위 줄)는 아직 보지 않았다. 프로젝트 설정에 `createDeployments: disabled`가 보여, `main` 머지 뒤 자동 배포가 생기는지 10/23에 본다.
 
-### [ ] S4. 공지 테이블 (collect 8절, programs 5절)
+### [x] S4. 공지 테이블 (collect 8절, programs 5절)
 
 `boards`, `crawl_runs`, `notices`, `notice_files`, `notice_facts`를 collect 8절의 칸대로 만든다. collect 적재(`collect-process.md` P9)와 programs(S23부터)가 쓴다. 적재를 10/24 QA 전으로 당겼으므로 10/22까지 만든다('언제까지').
 
@@ -154,7 +154,7 @@ notify 줄:    S55 → S56 → S57 ①(S46 ② 뒤) → S57 ②(S38 ② 뒤)
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S2(Supabase 적용은 S3 뒤)
 - collect 명세의 칸이 바뀌면 새 마이그레이션으로 맞춘다. 적재를 시작한 뒤에는 이용자 데이터가 `notices.id`를 가리키므로 테이블을 지우고 다시 만들지 않는다(collect 8-1절).
-- 남은 것: 10/22 Supabase 적용(S3 뒤, 개발 담당, README '자주 쓰는 명령'의 Supabase 절차). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/notice-tables`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 - S4 리뷰에서 넘어온 것(P9): 새 공지는 `nextval`로 번호를 먼저 받아 `id`와 `rep_id`에 같이 넣는다(`tests/test_tables_notices.py`의 `add_notice`). 대표 공지의 `title`·`url`·`info_location`이 빈 값이 아닌 것(collect 8-1절)은 DB가 막지 않으므로 P9 시험에서 본다. `rep_id` 색인은 없다. 느리면 S23에서 더한다.
 
 ### [x] S37. 오류 응답 줄이기와 본문 크기 상한 (base 6-1절, account 6-1절)
@@ -174,7 +174,7 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
 
 ## account 줄
 
-### [ ] S5. account 테이블(로그인·가입) (7절)
+### [x] S5. account 테이블(로그인·가입) (7절)
 
 로그인·가입·내 정보에 쓰는 `users`, `consents`, `sessions`, `login_codes`, `termination_records`, `mail_cleanup`, `ops_queue`를 7절 칸대로 만든다. 경고·해지 알림·이의는 S31, 동문 정보·파기 요청은 S33이 만든다.
 
@@ -191,7 +191,7 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
 - 먼저 끝나야 할 것: S2
 - 10/19 개발자 정함: `ops_queue`의 `created_at`(`now()`)·`args`(`'{}'`)만 DB 기본값을 둔다(사람이 SQL 편집기로 넣는다). CHECK는 `users.email`·`role`, `consents.kind`, `ops_queue.action`(5-1절 이름 넷)과, 원래 주소나 번호가 잘못 들어가지 않게 `email_key`·`code_hash`·`email_hash`의 16진 64자(S5 리뷰)만 걸고 값 범위는 S13이 본다. 기본 키·유일 조건 밖의 색인은 두지 않는다(느리면 그때 더한다).
 - AI가 정함(뒤 작업이 따른다): 연쇄 삭제가 없어 `delete_user`(S17)가 동의·세션을 먼저 지우지 않으면 `users` 줄이 지워지지 않는다. 해시와 키(`token_hash`, `email_key`, `code_hash`, `email_hash`)는 소문자 16진 64자(`hexdigest()`)다. jsonb 칸은 `None`을 JSON `null`이 아니라 빈 값으로 넣는다(`none_as_null`, S5 리뷰). `termination_records`의 기본 키는 (`email_hash`, `terminated_at`)이고 `expires_at`은 날짜(해지된 날 + 6개월)다(S11·S31). `mail_cleanup`은 `since`가 기본 키이고 줄을 하나만 둘지는 S8 ②가 정한다. `login_codes`의 `sent_at`·`code_expires_at`은 빈 값이 없다(번호를 보낼 때만 줄이 생긴다, S7).
-- 남은 것: 10/23 시험 발송 전에 Supabase에 '개발자 확인' 줄대로 적용한다(S3 뒤, 시험 발송이 `users`·`login_codes`를 쓴다, base 6-4절 표). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/account-tables`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 
 ### [x] S6. 이메일 정리와 키 (4-1, 3-2, 6-2)
 
@@ -492,7 +492,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 함수는 `alt(program, verdict, judged)`와 `gain(judged)`이고 `judged`는 4-2절로 보이는 [(프로그램, 판정, 줄)]이다. 프로그램은 6-2절 줄처럼 `id`·`category`·`apply_end`·`closed`를 가진다. 두 함수가 `closed`인 줄(6-2절 목록에 섞인 담은 것)을 빼고, `alt`는 이 프로그램도 뺀다(S27은 이 프로그램만 보낸 값으로 판정한다). 마감이 같으면 `id` 순이다(S21 리뷰).
 - AI가 정함(2026-10-19): 카테고리를 못 정한 프로그램(`null`)끼리는 같은 카테고리로 보지 않는다. 시각이 없는 마감은 그날 끝으로 보아 같은 날 시각이 있는 마감보다 늦다.
 
-### [ ] S22. programs 테이블과 지우기 (7절, 4-9)
+### [x] S22. programs 테이블과 지우기 (7절, 4-9)
 
 `saved_programs`, `program_views`, `task_checks`를 7절 칸대로 만든다. `program_id`는 `notices.id`, `user_id`는 `users.id`를 가리킨다.
 
@@ -505,7 +505,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 - 개발자 확인: `backend/migrations/`
 - 보안: 개인정보 지우기
 - 먼저 끝나야 할 것: S4, S5
-- 남은 것: 10/24 QA 전에(늦어도 DB에 직접 접속하지 않게 되는 10/26 0시 전에) Supabase에 '개발자 확인' 줄대로 적용한다(S3·S5 뒤, 담기·상세 API가 이 테이블을 쓴다). 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/programs-tables`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 
 ### [x] S23. 보이는 프로그램 읽기 (4-1, 4-2, 5절)
 
@@ -635,7 +635,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 먼저 끝나야 할 것: S17
 - S5 리뷰에서 넘어온 것: `error`와 팀 알림에는 예외 글(`str(exc)`)을 넣지 않고 오류 종류·SQLSTATE·제약 이름만 넣는다(`api/deps.py`의 `log_db_error`와 같게). DB 오류의 DETAIL에 이메일·이름 같은 값이 그대로 있다.
 
-### [ ] S31. 해지 판정 (4-7, 4-9, 4-8 1단계)
+### [x] S31. 해지 판정 (4-7, 4-9, 4-8 1단계)
 
 `account_warnings`, `termination_notices`, `objection_holds`를 7절 칸대로 만들고, `delete_user`에 해지 판정을 더한다. 이 작업과 S32가 머지되기 전에는 운영팀이 해지를 알리지 않는다(`termination_notices`에 줄을 넣지 않는다). 이 작업 전에 알리면 그 사람이 탈퇴할 때 해지 기록이 남지 않고, S32 전에 알리면 이의 기간이 끝난 다음 날 해지를 실행할 길이 없다(4-9절, 12절 질문 2).
 
@@ -649,7 +649,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 먼저 끝나야 할 것: S17
 - 10/21 사용자 정함: 이의 기간은 알린 날을 빼고 7일째 한국 날짜가 끝날 때까지다(약관 제10조 3항 '알린 날부터 7일'). 그래서 S32의 '이의 기간이 끝난 다음 날'은 알린 날 + 8일이다. 탈퇴하지 않은 사람의 해지(`delete_user(reason=TERMINATE)`)는 이의가 있어도 해지 기록(해지된 날 = 실행한 날)을 쓴다. 이의 중 탈퇴한 사람(`objection_holds`)은 `users` 줄이 없어 S32가 직접 기록한다(해지된 날 = `withdrawn_at`의 한국 날짜). `account_warnings.warned_at`·`termination_notices.notified_at`은 SQL 편집기로 넣으므로 DB 기본값 `now()`를 둔다.
 - S31 리뷰에서 정함: `delete_user(reason=TERMINATE)`는 알림 줄이 없거나(`no_notice`), 이의 없이 이의 기간이 끝나지 않았으면(`objection_period`) `TerminateRefused`로 거래째 되돌린다(기록 없이 지워지면 바로 다시 가입된다). `objection_holds.email`에 `users.email`과 같은 CHECK를 건다(S5 '이의 기록 표의 이메일 칸').
-- 남은 것: 10/25 시험 계정 지우기(S30) 전, 늦어도 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·시험 계정 지우기가 `termination_notices`가 없어 500이다. 표만 더하는 마이그레이션이라 머지 전이나 머지 직후(Vercel 배포가 끝나기 전) 바로 적용해도 옛 코드에 해가 없다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s31-termination-check`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 - S30에서 넘김: 시험 계정 지우기(`ops.purge_test_accounts`)는 `delete_user(reason="시험 계정 지우기")`를 부른다. 해지 판정은 이 사유를 건너뛴다. 그러지 않으면 시험 계정에 `termination_notices`가 있을 때 팀원 Gmail로 해지 기록이나 이의 보관 줄이 생긴다(S30 보안 리뷰). S31에서 반영: `delete.PURGE` 상수로 건너뛰고 `ops.py`도 그 상수를 쓴다.
 
 ### [x] S32. Supabase 기간의 운영 일: 해지, 이의 결과, 학과 고치기 (5-1)
@@ -682,7 +682,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - 메일을 보낸 뒤 확정이 실패하면(DB 끊김, 함수 시간 초과) `error`가 빈 채로 되돌려져 다음 요청이 같은 메일을 다시 보낸다. SMTP를 기다리는 동안(소켓 동작마다 10초) 그 사람의 `users` 줄 잠금과 처리를 일으킨 요청도 기다린다. Supabase 기간에는 제공 기록이 없어(DIFF-203) 메일이 나가지 않는다. 이사 뒤에도 `ops_queue`를 쓰면 줄마다 따로 확정할지 S34에서 정한다(S32 리뷰). 함수가 강제로 끝나는 일이 되풀이되면 요청마다 같은 메일을 다시 보내 팀 Gmail 하루 발송 한도를 다 쓰고, 그날 인증번호 메일도 막힌다(S32 재리뷰 2).
   - 보관 줄 갈래는 같은 이메일의 계정이 없는 것을 본 뒤 해지 기록을 넣는다. 그 순간 확정 전이던 가입 완료가 함께 확정되면 해지 기록이 있는 새 계정이 남아 다음 로그인부터 403 `terminated`다. 틈은 몇 ms라 막지 않았다. 막으려면 가입 완료와 보관 줄 처리가 이메일 단위 advisory lock을 같이 잡아야 한다(S32 재리뷰 2).
 
-### [ ] S33. 파기 요청 목록 (5-3, 4-8 2단계, 4-10)
+### [x] S33. 파기 요청 목록 (5-3, 4-8 2단계, 4-10)
 
 `alumni_provisions`, `alumni_provision_batches`, `destruction_requests`, `alumni_files`를 7절 칸대로 만든다. 동문 정보는 이사 뒤에만 준다(DIFF-203).
 
@@ -700,7 +700,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 10/21 사용자 정함(S33 리뷰. 5-3절은 '거래가 끝난 뒤'만 적었다): `delete_user`와 `request_destruction`은 올린 파기 요청 줄을 돌려주고, 부른 쪽이 확정한 뒤 `alert_destruction`으로 한 통 보낸다. API(탈퇴·처음부터·`alumni_share` 거두기)는 응답 뒤 작업(`BackgroundTasks`)으로, `run_queue`는 자기 거래를 확정한 뒤 보낸다. 제목의 'N건'은 그 요청에서 올린 줄 수다. 보내지 못하면 서버 기록에만 남긴다(줄은 남고 책임자가 매일 `destruction-list`로 본다). `destruction_requests`의 `user_id`는 탈퇴할 때 비운다.
 - 10/21 사용자 정함(S33 리뷰): 파기 요청의 이름·학번은 탈퇴 때의 값이 아니라 그 학과에 준 때의 값이다. 준 뒤 이름·입학년도를 바꾸면 학과가 받은 명단에서 그 사람을 찾지 못한다. 그래서 `alumni_provisions`에 `name`·`student_no`를 두고(account 7절에 더함) 파기 요청 줄에 옮긴다. 준 사이에 바꿔 값이 여럿이면 모두 적는다. 이름·학번 없이 이메일만 준 기록은 파기를 요청할 길이 없어 두 표 모두 빈 값을 받지 않는다(S33 보안 재리뷰). 받는 주소(`sent_to`)는 두 표 모두 '@kookmin.ac.kr' CHECK를 걸고(DEC-245), 같은 사람·같은 학과의 처리 전 줄은 부분 고유 인덱스(`user_id`가 있을 때)로 DB도 하나로 막는다.
 - 10/21 사용자 정함(S33 DB 재리뷰): 처리 전 파기 요청 줄이 있는 사람·학과로는 동문 정보를 내보내지 않는다(S35에 넘김). 그러지 않으면 거둠 → 학과에 요청 → 다시 동의 → 다시 받음 → 탈퇴일 때, 처리 전 줄 때문에 새 줄이 없고 제공 기록은 지워져 다시 준 정보가 파기 요청 없이 학과에 남는다. 다시 동의한 사람은 그 줄이 처리된 뒤(5일 안) 다음 내보내기에 들어간다.
-- 남은 것: S31과 같이 10/26 0시 전에 Supabase에 '개발자 확인' 줄대로 적용한다. 앞 판은 S40(`d08e371dd639`)다. main을 합친 이 브랜치나 머지한 main에서 `alembic upgrade head` 한 번으로 올린다(S39·S40 표가 없으면 함께 생긴다). 이 판을 다른 앞 판 위에 먼저 올리면 `alembic_version`이 이 판이 되어 앞 판의 표가 끝내 생기지 않는다(S33 리뷰). 머지 뒤 표가 생기기 전에는 탈퇴·처음부터·`alumni_share` 거두기·시험 계정 지우기가 `alumni_provisions`가 없어 500이다. 표와 인덱스만 더하는 마이그레이션이라 머지 전에 적용해도 옛 코드에 해가 없다. 적용하고 anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다. 나머지는 `feat/s33-destruction-requests`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 
 ### [ ] S34. 운영 명령 (5-1)
 
@@ -795,7 +795,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - ①은 community(S41)가, ②는 notify(S57 ②)가 기다린다.
 - S29에서 넘김(보안 리뷰): `visible_ids`는 `query._shown`(S29가 `read`에서 뺀 보이는 공지 조건)을 쓰고, 신분은 pick처럼 졸업생이면 유학생이 아닌 것으로 본다. 그래야 pick 목록과 기준이 어긋나지 않는다. pick에서 거르는 것은 보여 주기일 뿐이므로 community의 `PUT /api/me/activities`는 받은 식별자를 `visible_ids`로 다시 걸러 404를 낸다(화면을 거치지 않고 아무 식별자나 보낼 수 있다).
 
-### [ ] S39. community 테이블 (community 7절)
+### [x] S39. community 테이블 (community 7절)
 
 7절 표의 테이블을 만든다. `career_checks`는 경력 확인(11/6 뒤)을 만들 때 더한다(3-17절). `review_proofs`는 11/6부터 쓰지만 10/26부터는 DB에 직접 접속하지 않으므로 지금 만든다('개발자 확인' 줄).
 
@@ -808,9 +808,9 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S22
 - Supabase: 10/25까지 S40과 함께 적용하고, anon 키로 읽히지 않는 것을 본 뒤 `[x]`로 바꾼다(S22와 같다).
-- 남은 것: 위 Supabase 적용. 나머지는 `feat/s39-community-tables`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 
-### [ ] S40. notify 테이블 (notify 7절)
+### [x] S40. notify 테이블 (notify 7절)
 
 - 완료 기준(시험):
   - `alerts`, `push_subs`, `chat_viewing`을 7절 표대로 만든다. 세 테이블의 `user_id`는 계정이 지워지면 함께 지운다(`ON DELETE CASCADE`). `alerts.msg_id`(`chat_messages.id`)와 `chat_viewing.request_id`(`chat_requests.id`)도 그 줄이 지워지면 함께 지운다. `push_subs.endpoint`는 유일하다. 색인은 `push_subs(user_id)`, `chat_viewing(until)`.
@@ -820,7 +820,7 @@ community·notify는 `notices`의 `rep_id`·`series_key`·`posted_at`·`fetched_
 - 개발자 확인: `backend/migrations/`
 - 먼저 끝나야 할 것: S39
 - Supabase: S39와 같다.
-- 남은 것: 위 Supabase 적용. 나머지는 `feat/s40-notify-tables`에서 했다.
+- Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 
 ## community 줄
 
