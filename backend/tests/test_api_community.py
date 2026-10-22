@@ -123,7 +123,8 @@ def test_rank_history(conn, client, me, make, fake_clock):
     assert client.get(HISTORY).json() == {"items": [spring, autumn]}
 
 
-def test_rank_history_needs_login(client):
+def test_rank_history_needs_login(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
     error(client.get(HISTORY), 401, "not_logged_in")
 
 
