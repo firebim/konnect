@@ -334,7 +334,7 @@ def _drop_unseen(conn, where):
     거절한 지 60초 안이면 받은 쪽이 되돌릴 수 있게 둔다. 되돌리기가 실패하면 차단이 드러난다(S48 재리뷰).
     처리 전 신고가 있으면 두었다가 운영팀이 처리 끝남을 적은 뒤 5절 문장으로 지운다(DEC-208)."""
     c, p = chat_requests.c, reports.c
-    # decided_at이 빈 거절은 처음부터 숨긴 요청(silent)이라 받은 쪽이 본 적이 없다
+    # decided_at이 빈 거절은 숨긴 요청(silent)이다. 받은 쪽이 찾지 못해(_received) 되돌릴 수 없으므로 지워도 드러나지 않는다
     refused = (c.status == "declined") & (c.decided_at.is_(None) | (c.decided_at <= clock.now() - UNDO))
     unseen = c.from_state.is_not(None) & (c.to_state.is_not(None) | refused)
     reported = exists().where(p.request_id == c.id, p.done_at.is_(None))

@@ -680,7 +680,7 @@ def blocks(conn, user_id):
     return conn.execute(select(c.blocked_id, c.anon_only).where(c.user_id == user_id)).all()
 
 
-def test_block_person(conn, client, login, junior, senior, make, calls):
+def test_block_person(conn, client, login, junior, senior, make, calls, fake_clock):
     # 실명 방에서 한 차단은 사람 단위다. 두 사람 사이의 실명 방은 차단한 쪽에서 사라지고 상대에게는 나간 것과 같다.
     # 상대가 보낸 실명 대기 중 요청은 지우지 않고 숨긴 요청으로 바꾸고, 미수락과 익명 요청·방은 그대로다
     # (4-4절, 12절 질문 3, S48 '10/22 사용자 정함'). 지우거나 되돌리면 상대 화면에서 차단이 드러난다
@@ -702,7 +702,7 @@ def test_block_person(conn, client, login, junior, senior, make, calls):
     mine = client.get("/api/chat").json()
     assert ([r["id"] for r in mine["rooms"]], [r["id"] for r in mine["received"]]) == ([rooms["anon_room"]], [rooms["anon_pending"]])
     assert [a["request_id"] for a in chat_alert_items(conn, senior, [])["asks"]] == [rooms["anon_pending"]]  # 알림함
-    rows ={k: room_row(conn, rid) for k, rid in rooms.items()}
+    rows = {k: room_row(conn, rid) for k, rid in rooms.items()}
     assert {k: (r.status, r.silent, r.from_state, r.to_state) for k, r in rows.items()} == {
         "clicked": ("accepted", False, None, "blocked"),
         "other": ("accepted", False, None, "blocked"),
@@ -716,6 +716,10 @@ def test_block_person(conn, client, login, junior, senior, make, calls):
     assert {r["id"]: r["ended"] for r in theirs["rooms"]} == {rooms["clicked"]: "left", rooms["other"]: "left", rooms["anon_room"]: None}
     # 숨긴 요청은 처음 24시간 대기 중으로 보인다(12절 질문 4)
     assert {r["id"]: r["status"] for r in theirs["sent"]} == {rooms["pending"]: "pending", rooms["declined"]: "declined", rooms["anon_pending"]: "pending"}
+    # 보낸 지 24시간 뒤에는 미수락으로 보이고, 차단한 쪽 수락률에 그때부터 거절로 센다(4-4·4-5절)
+    fake_clock.now += timedelta(hours=24)
+    assert {r["id"]: r["status"] for r in client.get("/api/chat").json()["sent"]}[rooms["pending"]] == "declined"
+    assert resp(conn, [senior])[senior]["accept_rate"] == 60  # 수락 셋(실명 둘, 익명 하나)과 거절 둘(미수락, 숨긴 요청)
     # 그 뒤 차단당한 사람의 요청은 실명·익명 모두 숨긴 요청이고 알림을 부르지 않는다(10절 '차단')
     assert send(client, senior, pids[0]).json()["status"] == "pending"
     assert send(client, senior, pids[1], anon=True).json()["status"] == "pending"
