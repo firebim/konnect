@@ -244,6 +244,8 @@ def accept(conn, user_id, rid):
     # decided_at은 알림함의 '수락' 시각이다(chat_alert_items)
     query = chat_requests.update().where(chat_requests.c.id == rid).values(status="accepted", decided_at=clock.now())
     r = conn.execute(query.returning(chat_requests)).one()
+    if r.from_state:  # 보낸 쪽이 나를 차단해 닫은 요청이다. 나에게는 나간 방으로 보이고 알리지 않는다(block)
+        return _view(conn, user_id, r), None
     name = public_profile(conn, [user_id])[user_id]["name"]
     # 알림은 후배가 보므로 후배에게 보이는 이름이다(chat_alert_items와 같다)
     topic = t["title"] if (t := _topics(conn, r.from_user, {r.program_id} - {None}).get(r.program_id)) else "기타 질문"
@@ -295,6 +297,38 @@ def leave(conn, user_id, rid):
         # 글·보는 중·새 메시지 알림 줄은 외래 키로 함께 지워진다. 그 대화의 수락·첫 답·도움이 됐어요도 사라져
         # 점수·응답 정보가 준다(community 11절, 10/22 사용자 정함)
         conn.execute(chat_requests.delete().where(chat_requests.c.id == rid))
+
+
+def block(conn, user_id, rid):
+    """대화방에서 차단한다(4-4절 '차단'). 수락됐고 끝나지 않은 방만 된다(끝난 방은 메뉴에 차단이 없다, DIFF-046).
+    익명으로 온 질문의 방이면 그 방만, 아니면 사람 단위로 두 사람 사이의 실명 방(과 누른 방)을 내 쪽에서 닫는다.
+    상대가 보낸 실명 대기 중 요청은 숨긴 요청으로 바꾸고, 상대가 보낸 미수락·내가 보낸 요청의 상대 쪽·익명 요청과 방은 그대로 둔다.
+    지우거나 상태를 되돌리면 상대 화면에서 요청이 사라지거나 바뀌어 차단이 드러난다(S48, 10/22 사용자 정함)."""
+    _, peer, _ = _peer(_room_row(conn, user_id, rid), user_id)
+    # 두 사람 줄 → 방 줄 순서로 잠근다. ask와 같은 세기라 그새 온 요청은 이 차단을 보고 숨긴 요청으로 들어가거나,
+    # 먼저 확정돼 아래에서 바뀐다(S45 리뷰). 신고(users 줄 → 방 줄)와도 순서가 같다
+    query = select(users.c.id).where(users.c.id.in_([user_id, peer])).order_by(users.c.id).with_for_update(key_share=True)
+    if user_id not in conn.scalars(query).all():
+        raise api_error(401, "not_logged_in")
+    r = _room_row(conn, user_id, rid, lock="update")
+    asker, peer, state = _peer(r, user_id)
+    if r.status != "accepted" or state:
+        raise api_error(409, "not_allowed")
+    anon_only = r.anon and not asker
+    conn.execute(chat_blocks.insert().values(user_id=user_id, blocked_id=peer, anon_only=anon_only, created_at=clock.now()))
+    c = chat_requests.c
+    between = or_(and_(c.from_user == user_id, c.to_user == peer), and_(c.from_user == peer, c.to_user == user_id))
+    # 지울 수 있어 FOR UPDATE로 잠근다(leave와 같다). 번호 순이라 같은 방들을 잠그는 다른 차단과 엇갈리지 않는다
+    query = select(c.id).where(c.id == rid if anon_only else or_(c.id == rid, and_(between, ~c.anon))).order_by(c.id)
+    ids = c.id.in_(conn.scalars(query.with_for_update()).all())
+    conn.execute(chat_requests.update().where(ids, c.from_user == user_id, c.from_state.is_(None)).values(from_state="blocked"))
+    received = and_(ids, c.to_user == user_id)
+    conn.execute(chat_requests.update().where(received, c.status == "accepted", c.to_state.is_(None)).values(to_state="blocked"))
+    conn.execute(chat_requests.update().where(received, c.status == "pending", ~c.silent).values(status="declined", silent=True))
+    # 두 쪽이 다 찬 방은 leave처럼 지운다. 처리 전 신고가 있으면 두었다가 5절 문장으로 지운다(DEC-208)
+    p = reports.c
+    reported = exists().where(p.request_id == c.id, p.done_at.is_(None))
+    conn.execute(chat_requests.delete().where(ids, c.from_state.is_not(None), c.to_state.is_not(None), ~reported))
 
 
 def report(conn, user_id, rid):
