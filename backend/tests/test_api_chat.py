@@ -265,3 +265,10 @@ def test_chat_list_topic(conn, client, login, senior, make):
     say(conn, ask(conn, intl, senior, kor), "from", minutes=1)
     got = client.get("/api/chat").json()["received"]
     assert [r["program"]["title"] for r in got] == ["s46 한국어 캠프", "2026 캠프"]  # 보이는 대표가 없으면 적힌 공지, 있으면 묶음의 이름
+
+
+def test_chat_list_room_without_messages(conn, client, junior, senior, fake_clock):
+    # 운영팀이 글을 지웠거나(5절 3번) 탈퇴 때 숨긴 글을 옮겨(4-10절) 글이 없는 방이 있어도 목록이 열린다
+    ask(conn, junior, senior, None)
+    want = {"text": "", "mine": False, "hidden": True, "at": "2026-10-26T09:00:00+09:00"}
+    assert [r["last"] for r in client.get("/api/chat").json()["sent"]] == [want]

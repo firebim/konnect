@@ -6,6 +6,7 @@
 """
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -21,7 +22,6 @@ from konnect.notify import alerts
 from konnect.programs.query import brief
 
 ANON = {"anon": True}  # 익명으로 온 질문의 보낸 사람(4-1절)
-WITHDRAWN = "탈퇴한 사용자"  # 탈퇴한 사람의 이름(8-2절)
 
 
 def status(conn, sender, to_user, program_id):
@@ -110,6 +110,9 @@ def listing(conn, user_id):
     ids = [r.id for r in rows]
     query = select(chat_messages).where(m.request_id.in_(ids)).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id.desc())
     last = {x.request_id: x for x in conn.execute(query)}
+    # 글이 모두 지워진 방(운영팀이 지운 글 5절, 탈퇴한 사람의 숨긴 글 4-10절)은 요청 시각의 숨긴 빈 글로 보인다(AI가 정함)
+    for r in rows:
+        last.setdefault(r.id, SimpleNamespace(id=0, side=None, text="", hidden_at=r.created_at, created_at=r.created_at))
     # 안 읽은 수는 내 읽은 위치 뒤의 상대 글 수다(4-4절 '읽음')
     peer_side = case((c.from_user == user_id, "to"), else_="from")
     read = case((c.from_user == user_id, c.from_read_id), else_=c.to_read_id)
@@ -152,24 +155,24 @@ def chat_alert_items(conn, user_id, msg_ids):
     `msg_ids` 가운데 지금 낄 수 있는 방의 상대 글 `messages`. 이름은 익명 규칙(4-1절)을 지키고 탈퇴한 사람은 '탈퇴한 사용자'다.
     notify는 대화 테이블을 직접 읽지 않는다."""
     c, m = chat_requests.c, chat_messages.c
-    asks = and_(c.to_user == user_id, c.status == "pending")
-    accepted = and_(c.from_user == user_id, c.status == "accepted")
+    is_ask = and_(c.to_user == user_id, c.status == "pending")
+    is_accepted = and_(c.from_user == user_id, c.status == "accepted")
     has_msg = c.id.in_(select(m.request_id).where(m.id.in_(msg_ids)))
-    rows = conn.execute(select(chat_requests).where(_mine(user_id), or_(asks, accepted, has_msg)).order_by(c.id)).all()
+    rows = conn.execute(select(chat_requests).where(_mine(user_id), or_(is_ask, is_accepted, has_msg)).order_by(c.id)).all()
     by_id = {r.id: r for r in rows}
     asks = [r for r in rows if r.to_user == user_id and r.status == "pending"]
     query = select(chat_messages).where(m.request_id.in_([r.id for r in asks])).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id)
     first = {x.request_id: x for x in conn.execute(query)}  # 첫 질문
-    msgs = conn.execute(select(chat_messages).where(m.id.in_(msg_ids), m.request_id.in_(by_id)).order_by(m.id)).all()
+    msgs = conn.execute(select(chat_messages).where(m.id.in_(msg_ids), m.request_id.in_(list(by_id))).order_by(m.id)).all()
     people = _people(conn, user_id, rows)
-    name = {i: WITHDRAWN if p is None else "익명 후배" if p is ANON else p["name"] for i, p in people.items()}
+    name = {i: alerts.WITHDRAWN if p is None else "익명 후배" if p is ANON else p["name"] for i, p in people.items()}
     topics = _topics(conn, user_id, {r.program_id for r in rows} - {None})
     topic = {r.id: t["title"] if (t := topics.get(r.program_id)) else "기타 질문" for r in rows}
 
     out = {"asks": [], "accepted": [], "messages": []}
     for r in asks:
-        x = first[r.id]
-        out["asks"].append({"request_id": r.id, "name": name[r.id], "topic": topic[r.id], "text": _text(x), "at": r.created_at.astimezone(clock.KST)})
+        text = _text(x) if (x := first.get(r.id)) else ""  # 운영팀이 첫 질문을 지웠으면 빈 값(5절)
+        out["asks"].append({"request_id": r.id, "name": name[r.id], "topic": topic[r.id], "text": text, "at": r.created_at.astimezone(clock.KST)})
     for r in rows:
         if r.from_user == user_id and r.status == "accepted":
             out["accepted"].append({"request_id": r.id, "name": name[r.id], "topic": topic[r.id], "at": r.decided_at.astimezone(clock.KST)})
