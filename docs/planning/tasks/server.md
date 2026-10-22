@@ -1025,7 +1025,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - S42에서 넘김(리뷰): S42부터 리뷰가 생겨, 이 작업 전에는 리뷰를 쓴 사람의 탈퇴와 처음부터(`POST /api/me/restart`)가 FK 오류로 500이다. 10/25 시험 계정 지우기(`purge-test-accounts`)는 `ops_queue` 줄 하나로 모두 되돌려, 리뷰를 쓴 시험 계정이 하나만 있어도 한 계정도 지우지 못하고 `error`를 적는다. 10/25 시험 계정 지우기 전에 머지한다.
 - S45에서 넘김(리뷰): S45부터 대화 요청이 생겨, 이 작업 전에는 요청을 보냈거나 받은 사람의 탈퇴·처음부터·10/25 시험 계정 지우기가 `chat_requests.from_user`·`to_user` 외래 키 오류로 500이다(S42의 리뷰와 같다). 처음부터(온보딩 전)는 남이 기타 질문을 보낸 것만으로도 막힌다.
 - S46에서 넘김(리뷰): 대화방 보기(`chat.room`)는 '보는 중' 줄(`chat_viewing`. 지난 줄 지우기가 남의 지난 줄도 잠근다) → 방 줄 순서로 잠근다. `forget_user`가 방 줄을 고치게 되면 `account/delete.py`의 `FORGET`에서 notify를 community보다 먼저 불러 순서를 맞춘다. 그러지 않으면 상대의 탈퇴와 겹친 대화방 보기가 교착으로 500이 될 수 있다.
-  - → S47에서 바뀜(DB 리뷰): 위 순서는 쓰지 않는다. 대화방 보기는 이제 방 줄(FOR KEY SHARE) → 보는 중 줄 → 방 줄 UPDATE 순서이고, 나가기는 방 줄(FOR UPDATE) → 보는 중 줄(방을 지울 때 연쇄) 순서다. notify를 먼저 부르면 '보는 중 줄 → 방 줄'이 되어 나가기와 엇갈리고, community를 먼저 불러도 방 줄을 UPDATE(FOR NO KEY UPDATE)만 하면 대화방 보기의 FOR KEY SHARE와 부딪히지 않아 엇갈린다. 그래서 `forget_user`는 그 사람의 방 줄을 번호 순으로 `FOR UPDATE`로 먼저 잠근 뒤 고치거나 지우고, `FORGET`은 지금 순서(community → notify, 마지막에 users 연쇄)를 둔다.
+  - → S47에서 바뀜(DB 리뷰): 위 순서는 쓰지 않는다. 대화방 보기는 이제 방 줄(FOR KEY SHARE) → 보는 중 줄 → 방 줄 UPDATE 순서이고, 나가기는 방 줄(FOR UPDATE) → 보는 중 줄(방을 지울 때 연쇄) 순서다. notify를 먼저 부르면 '보는 중 줄 → 방 줄'이 되어 나가기와 엇갈리고, community를 먼저 불러도 방 줄을 UPDATE(FOR NO KEY UPDATE)만 하면 대화방 보기의 FOR KEY SHARE와 부딪히지 않아 엇갈린다. 그래서 `forget_user`는 그 사람의 방 줄을 번호 순으로 `FOR UPDATE`로 맨 먼저(그 사람의 신고 줄 지우기보다도 먼저. 나가기는 방 줄 → 방 지우기의 `reports.request_id` SET NULL 연쇄 순서다) 잠근 뒤 고치거나 지우고, `FORGET`은 지금 순서(community → notify, 마지막에 users 연쇄)를 둔다.
 
 ### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
