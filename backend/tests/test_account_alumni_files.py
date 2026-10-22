@@ -1,6 +1,7 @@
 """동문 정보 파일 내려받기와 7일 지난 파일 지우기(server.md S35 ①, account 명세 5-2·6-12절).
 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from konnect.core.tables.account import alumni_files
 
 GONE = "이미 내려받았거나 기한이 지난 링크예요"
 SEVEN_Z = b"7z\xbc\xaf\x27\x1c fake"  # 7z 파일의 앞 바이트를 흉내 낸 가짜 내용
+A, OLD, NEW = (c * 32 + ".7z" for c in "abc")  # alumni-export가 만드는 이름 모양(secrets.token_hex(16))
 
 
 @pytest.fixture
@@ -23,8 +25,13 @@ def folder(tmp_path, monkeypatch):
 
 
 def add_file(conn, folder, token, name, created_at):
-    (folder / name).write_bytes(SEVEN_Z)
+    put(folder / name, created_at)
     add_row(conn, token, name, created_at)
+
+
+def put(path, made_at):
+    path.write_bytes(SEVEN_Z)
+    os.utime(path, (made_at.timestamp(), made_at.timestamp()))  # 가짜 시계에 맞춘 만든 시각
 
 
 def add_row(conn, token, name, created_at):
@@ -37,8 +44,8 @@ def left(conn):
     return conn.scalar(select(func.count()).select_from(alumni_files))
 
 
-def download(client, token):
-    return client.post(f"/api/alumni-files/{token}")
+def download(client, token, site=None):
+    return client.post(f"/api/alumni-files/{token}", headers={"Sec-Fetch-Site": site} if site else {})
 
 
 def blocked_unlink(monkeypatch):
@@ -51,25 +58,25 @@ def blocked_unlink(monkeypatch):
 
 def test_page_does_not_use_link(conn, client, folder, fake_clock):
     # 메일 보안 검사·미리보기는 GET만 보낸다. GET은 버튼만 주고 링크를 쓰지 않는다
-    add_file(conn, folder, "tok", "a.7z", fake_clock.now)
+    add_file(conn, folder, "tok", A, fake_clock.now)
     r = client.get("/api/alumni-files/tok")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
-    assert '<form method="post">' in r.text
-    assert left(conn) == 1 and (folder / "a.7z").exists()
+    assert '<form method="post"' in r.text and "onsubmit" in r.text  # 두 번 눌러 두 번째 404가 첫 다운로드를 덮지 않게
+    assert left(conn) == 1 and (folder / A).exists()
     assert download(client, "tok").status_code == 200
 
 
 def test_page_of_gone_link_is_404_text(conn, client, folder, fake_clock):
-    add_file(conn, folder, "old", "old.7z", fake_clock.now - timedelta(days=7))
+    add_file(conn, folder, "old", OLD, fake_clock.now - timedelta(days=7))
     for token in ("nope", "old"):
         r = client.get(f"/api/alumni-files/{token}")
         assert (r.status_code, r.text) == (404, GONE)
 
 
 def test_download_once_then_gone(conn, client, folder, fake_clock):
-    add_file(conn, folder, "tok", "a.7z", fake_clock.now)
-    r = download(client, "tok")
+    add_file(conn, folder, "tok", A, fake_clock.now)
+    r = download(client, "tok", "same-origin")  # 버튼의 폼 POST는 같은 출처다
     assert r.status_code == 200
     assert r.content == SEVEN_Z
     assert r.headers["content-type"] == "application/x-7z-compressed"
@@ -79,6 +86,13 @@ def test_download_once_then_gone(conn, client, folder, fake_clock):
     assert (again.status_code, again.text) == (404, GONE)
 
 
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none"])
+def test_other_site_post_does_not_use_link(conn, client, folder, fake_clock, site):
+    add_file(conn, folder, "tok", A, fake_clock.now)
+    assert download(client, "tok", site).status_code == 403
+    assert left(conn) == 1 and (folder / A).exists()
+
+
 def test_unknown_token_is_404_text(conn, client, folder):
     r = download(client, "nope")
     assert (r.status_code, r.text) == (404, GONE)
@@ -86,7 +100,7 @@ def test_unknown_token_is_404_text(conn, client, folder):
 
 
 def test_expires_after_7_days(conn, client, folder, fake_clock):
-    add_file(conn, folder, "tok", "a.7z", fake_clock.now)
+    add_file(conn, folder, "tok", A, fake_clock.now)
     fake_clock.now += timedelta(days=7)
     r = download(client, "tok")
     assert (r.status_code, r.text) == (404, GONE)
@@ -94,22 +108,31 @@ def test_expires_after_7_days(conn, client, folder, fake_clock):
 
 
 def test_just_before_7_days_downloads(conn, client, folder, fake_clock):
-    add_file(conn, folder, "tok", "a.7z", fake_clock.now)
+    add_file(conn, folder, "tok", A, fake_clock.now)
     fake_clock.now += timedelta(days=7) - timedelta(minutes=1)
     assert download(client, "tok").status_code == 200
 
 
 def test_any_request_drops_other_expired_files(conn, client, folder, fake_clock):
-    add_file(conn, folder, "old", "old.7z", fake_clock.now - timedelta(days=8))
-    add_file(conn, folder, "new", "new.7z", fake_clock.now)
+    add_file(conn, folder, "old", OLD, fake_clock.now - timedelta(days=8))
+    add_file(conn, folder, "new", NEW, fake_clock.now)
     assert download(client, "nope").status_code == 404
-    assert [p.name for p in folder.iterdir()] == ["new.7z"]
+    assert [p.name for p in folder.iterdir()] == [NEW]
     assert left(conn) == 1
+
+
+def test_drop_expired_removes_files_without_row(conn, folder, fake_clock):
+    # 운영 명령이 파일을 만든 뒤 확정 전에 죽으면 줄 없는 파일이 남는다. 이름 모양이 아닌 파일은 건드리지 않는다
+    put(folder / OLD, fake_clock.now - timedelta(days=7))
+    put(folder / NEW, fake_clock.now - timedelta(days=6))
+    put(folder / "other.7z", fake_clock.now - timedelta(days=30))
+    alumni.drop_expired(conn)
+    assert sorted(p.name for p in folder.iterdir()) == [NEW, "other.7z"]
 
 
 def test_expired_file_left_undeleted_is_not_given(conn, client, folder, fake_clock, monkeypatch):
     # 지우지 못한 파일은 줄을 남겨 다음에 다시 지운다. 그 줄도 7일이 지났으니 내주지 않는다
-    add_file(conn, folder, "old", "old.7z", fake_clock.now - timedelta(days=8))
+    add_file(conn, folder, "old", OLD, fake_clock.now - timedelta(days=8))
     blocked_unlink(monkeypatch)
     r = download(client, "old")
     assert (r.status_code, r.text) == (404, GONE)
@@ -118,24 +141,26 @@ def test_expired_file_left_undeleted_is_not_given(conn, client, folder, fake_clo
 
 def test_failed_delete_after_read_keeps_link(conn, client, folder, fake_clock, monkeypatch):
     # 읽은 뒤 지우지 못하면 500으로 되돌린다. 학과는 같은 링크로 다시 받는다
-    add_file(conn, folder, "tok", "a.7z", fake_clock.now)
+    add_file(conn, folder, "tok", A, fake_clock.now)
     blocked_unlink(monkeypatch)
     with pytest.raises(PermissionError):
         download(client, "tok")
-    assert left(conn) == 1 and (folder / "a.7z").exists()
+    assert left(conn) == 1 and (folder / A).exists()
 
 
-def test_missing_file_is_404(conn, client, folder, fake_clock):
-    add_file(conn, folder, "tok", "a.7z", fake_clock.now)
-    (folder / "a.7z").unlink()
+def test_missing_file_is_404_and_logged(conn, client, folder, fake_clock, caplog):
+    # 운영 파일과 서비스의 ALUMNI_FILE_DIR이 다르면 생긴다. 학과에는 404, 운영팀은 기록으로 안다
+    add_file(conn, folder, "tok", A, fake_clock.now)
+    (folder / A).unlink()
     r = download(client, "tok")
     assert (r.status_code, r.text) == (404, GONE)
     assert left(conn) == 0
+    assert "폴더에 없다" in caplog.text
 
 
-@pytest.mark.parametrize("name", ["../secret.env", "../x.7z", "{tmp}/x.7z", "a.txt"])
+@pytest.mark.parametrize("name", ["../secret.env", "../x.7z", "{tmp}/x.7z", "a.txt", "CON.7z", "a.7z"])
 def test_name_outside_folder_is_not_read(conn, client, folder, tmp_path, fake_clock, name):
-    # 줄을 잘못 넣어도 로그인 없는 경로가 서비스 .env 같은 폴더 밖 파일을 내주거나 지우지 않는다
+    # 줄을 잘못 넣어도 로그인 없는 경로가 서비스 .env 같은 폴더 밖 파일이나 장치 이름(CON)을 열거나 지우지 않는다
     outside = tmp_path / "secret.env"
     outside.write_text("AUTH_SECRET=leak")
     (tmp_path / "x.7z").write_bytes(SEVEN_Z)
@@ -153,6 +178,6 @@ def test_name_outside_folder_is_not_read(conn, client, folder, tmp_path, fake_cl
 def test_file_dir_must_be_absolute_folder(conn, client, tmp_path, fake_clock, monkeypatch, value):
     # 비었거나 상대 경로면 서버를 켠 폴더(웹 폴더 안일 수 있다)를 보고, 없는 폴더면 지우기가 조용히 지나간다
     monkeypatch.setenv("ALUMNI_FILE_DIR", value.format(tmp=tmp_path))
-    add_row(conn, "tok", "a.7z", fake_clock.now)
+    add_row(conn, "tok", A, fake_clock.now)
     with pytest.raises(RuntimeError, match="ALUMNI_FILE_DIR"):
         download(client, "tok")

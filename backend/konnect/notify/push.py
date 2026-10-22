@@ -12,6 +12,7 @@ from time import monotonic
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from konnect.account import alumni
 from konnect.core import clock, db
 from konnect.core.tables.account import users
 from konnect.core.tables.notify import alerts as alert_rows  # 모듈 alerts와 이름이 겹친다
@@ -148,6 +149,9 @@ def tick(done):
         with db.open_session() as s, s.begin():
             purge(s)
         done["purge"] = True
+    # 7일 지난 동문 정보 파일(account 5-2절). 처리방침이 '늦어도 만든 날부터 7일'이라 1분마다 본다. 실패해도 위를 막지 않게 끝에 둔다
+    with db.open_session() as s, s.begin():
+        alumni.drop_expired(s)
 
 
 def purge(conn):

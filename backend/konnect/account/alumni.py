@@ -16,7 +16,8 @@ from konnect.core.tables.account import alumni_files
 log = logging.getLogger(__name__)
 f = alumni_files.c
 KEEP = timedelta(days=7)  # 내려받지 않아도 만든 지 7일이 지나면 지운다(4-10절 DIFF-205)
-NAME = re.compile(r"[A-Za-z0-9_-]+\.7z")  # alumni-export가 만드는 이름 모양. 폴더 밖(../, 절대 경로, \\공유)을 가리키지 못한다
+# alumni-export가 만드는 이름 모양(secrets.token_hex(16)). 폴더 밖(../, 절대 경로, \\공유)과 장치 이름(CON.7z)을 가리키지 못한다
+NAME = re.compile(r"[0-9a-f]{32}\.7z")
 
 
 def file_dir():
@@ -62,19 +63,44 @@ def take(conn, token):
     try:
         data = path.read_bytes()  # 통째로 읽고 바로 닫는다(Windows는 열린 파일을 지우지 못한다)
     except FileNotFoundError:
+        log.error("동문 정보 파일 %r이 폴더에 없다", name)  # 운영 파일과 서비스의 ALUMNI_FILE_DIR이 다르면 생긴다
         return None
     path.unlink()
     return data
 
 
 def drop_expired(conn):
-    """7일 지난 파일과 그 줄을 지운다. 내려받기 요청과 destruction-list(S34 ②)가 부른다(5-2절).
-    지우지 못한 파일과 이름 모양이 아닌 줄은 줄을 남겨 기록한다. 다른 요청이 잠근 줄은 기다리지 않는다."""
-    old = select(f.token_hash, f.path).where(f.created_at <= clock.now() - KEEP).with_for_update(skip_locked=True)
+    """7일 지난 파일과 그 줄을 지운다(5-2절). 교수님 서버의 1분 반복 작업(notify push.tick), 내려받기 요청,
+    destruction-list(S34 ②)가 부른다. 지우지 못한 파일과 이름 모양이 아닌 줄은 줄을 남겨 기록한다.
+    다른 요청이 잠근 줄은 기다리지 않는다."""
+    cutoff = clock.now() - KEEP
+    old = select(f.token_hash, f.path).where(f.created_at <= cutoff).with_for_update(skip_locked=True)
     for h, name in conn.execute(old).all():
         try:
-            _file(name).unlink(missing_ok=True)
-        except (OSError, ValueError) as e:
-            log.error("7일 지난 동문 정보 파일 %r을 지우지 못했다: %s", name, type(e).__name__)
+            path = _file(name)
+        except ValueError:
+            log.error("alumni_files.path %r이 폴더 안 .7z 이름이 아니라 지우지 않았다", name)
             continue
-        conn.execute(alumni_files.delete().where(f.token_hash == h))
+        if _remove(path):
+            conn.execute(alumni_files.delete().where(f.token_hash == h))
+    # 운영 명령이 파일을 만든 뒤 확정 전에 죽으면 줄 없는 파일이 남는다. 이때 지난 파일은 줄이 있어도 이미 만료다
+    if os.environ.get("ALUMNI_FILE_DIR"):  # Vercel·개발 PC는 비어 있다
+        for path in file_dir().glob("*.7z"):
+            try:
+                expired = NAME.fullmatch(path.name) and path.stat().st_mtime <= cutoff.timestamp()
+            except FileNotFoundError:
+                continue  # 그 사이 내려받아 지워졌다
+            if expired:
+                _remove(path)
+
+
+def _remove(path):
+    """파일을 지운다. 지우지 못하면 기록하고 False(줄을 남겨 다음에 다시 지운다)."""
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        log.warning("동문 정보 파일 %r이 폴더에 없다", path.name)
+    except OSError as e:
+        log.error("동문 정보 파일 %r을 지우지 못했다: %r", path.name, e)
+        return False
+    return True
