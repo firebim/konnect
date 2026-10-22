@@ -7,6 +7,8 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
+from test_community_chat import ask as send
+from test_community_chat import block
 from test_community_groups import ask, pick
 from test_community_rank import done
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
@@ -17,6 +19,7 @@ from konnect.core.tables.community import activity_picks
 
 ACTIVITIES = "/api/me/activities"
 RANK = "/api/rank"
+SENIORS = "/api/programs/{}/seniors"
 
 
 def picks(conn, uid):
@@ -98,3 +101,53 @@ def test_rank(conn, client, me, make, fake_clock):
 @pytest.mark.parametrize("query", ["", "?role=staff", "?role=Alumni"])
 def test_rank_bad_role(client, me, query):
     assert client.get(RANK + query).status_code == 422
+
+
+def test_seniors(conn, client, me, login, make):
+    intern = {"title": "s50 현장실습", "category": "취업·인턴", "dept": "경영대학", "series_key": "s50-intern"}
+    old, pid = make(**intern, posted_at=date(2025, 6, 1)), make(**intern, posted_at=date(2026, 6, 1))
+    helper = add_user(conn, email="s50apitest01@gmail.com", role="alumni", name="김선배", department="경영정보학부", adm_year=2015)
+    plain, waiting, declined, connected, blocked, hidden = (  # 먼저 가입한 순
+        add_user(conn, email=f"s50apitest{n:02}@gmail.com", role="alumni", created_at=AT - timedelta(days=10 - n)) for n in range(2, 8)
+    )
+    junior = add_user(conn, email="s50apitest08@gmail.com")
+    for _ in range(2):
+        send(conn, junior, helper, old, status="accepted", thanked_at=AT)  # 같은 묶음의 다른 해 공지도 센다
+    send(conn, junior, helper, make(), status="accepted", thanked_at=AT)  # 다른 프로그램은 세지 않는다
+    rid = done(conn, helper, pid, term="2024 겨울방학 참가", score=4)
+    pick(conn, plain, pid)
+    send(conn, me, waiting, pid)
+    send(conn, me, declined, pid, status="declined")
+    room = send(conn, me, connected, pid, status="accepted")
+    pick(conn, blocked, pid)
+    block(conn, me, blocked)
+    done(conn, hidden, pid, hidden_at=AT)  # 숨긴 리뷰의 참여 시기·리뷰는 보이지 않는다
+    pick(conn, me, pid)  # 나 자신은 없다
+
+    got = client.get(SENIORS.format(old)).json()
+    assert got["program"] == {"id": pid, "title": "s50 현장실습", "category": "job", "dept": "경영대학"}
+    assert got["items"][0] == {  # 도움 받은 후배가 많은 순
+        "person": {"id": helper, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None},
+        "term": "2024 겨울방학 참가", "resp": {"days": None, "accept_rate": 100}, "helped": 2, "review": {"id": rid, "score": 4},
+        "status": "none", "request_id": None,
+    }
+    rows = [(i["person"]["id"], i["status"], i["request_id"], i["term"], i["review"], i["helped"]) for i in got["items"][1:]]
+    assert rows == [
+        (plain, "none", None, None, None, 0),
+        (waiting, "pending", None, None, None, 0),
+        (declined, "declined", None, None, None, 0),
+        (connected, "connected", room, None, None, 0),
+        (blocked, "blocked", None, None, None, 0),
+        (hidden, "none", None, None, None, 0),
+    ]
+
+    login(plain)  # 졸업생에게는 건 상태가 없다
+    items = client.get(SENIORS.format(pid)).json()["items"]
+    assert plain not in [i["person"]["id"] for i in items]
+    assert {(i["status"], i["request_id"]) for i in items} == {(None, None)}
+
+
+def test_seniors_not_found(conn, client, me, make):
+    assert client.get(SENIORS.format(make())).json()["items"] == []
+    error(client.get(SENIORS.format(make(category="화면에서 뺌"))), 404, "program_not_found")
+    error(client.get(SENIORS.format(2**62)), 404, "program_not_found")

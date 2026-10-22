@@ -1,12 +1,13 @@
-"""경험 나누기 집계(community 명세 4-6절, server.md S49 ②~). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
+"""경험 나누기 집계와 응답 정보(community 명세 4-5·4-6절, server.md S49 ②~·S50). 개발 DB에 `alembic upgrade head`를 한 뒤 돈다."""
 
 from datetime import timedelta
 
 from sqlalchemy import update
+from test_community_chat import ask as send
 from test_community_groups import ask
 from test_community_rank import IN, chat, person
 
-from konnect.community.share import waiting
+from konnect.community.share import resp, waiting
 from konnect.core.tables.community import chat_requests
 
 
@@ -21,3 +22,26 @@ def test_waiting(conn):
     left = chat(conn, junior, me)
     conn.execute(update(chat_requests).where(chat_requests.c.id == left).values(from_state="left"))  # 후배가 나감
     assert waiting(conn, me) == 2
+
+
+def test_resp(conn):
+    s, even, rate, nothing = (person(conn, n) for n in (1, 3, 4, 5))
+    j = person(conn, 2, "student")
+    for hours in (1, 25, 48, 49):  # 1·2·2·3일(24시간마다 1일, 올림). 둘째 답은 보지 않는다
+        chat(conn, j, s, answers=[(timedelta(hours=hours), False), (timedelta(hours=50), False)])
+    chat(conn, j, s, answers=[(timedelta(minutes=1), True)])  # 숨긴 답은 답이 아니다(10절)
+    send(conn, j, s, None, status="declined")
+    send(conn, j, s, None, status="declined", silent=True)  # 차단으로 숨긴 요청은 세지 않는다
+    send(conn, j, s, None)  # 대기 중도 세지 않는다
+    chat(conn, s, j, answers=[(timedelta(hours=1), False)])  # 내가 보낸 대화는 내 응답이 아니다
+    for hours in (1, 25):  # 짝수 개면 가운데 두 값의 평균을 올린다(1.5일 → 2일, AI가 정함)
+        chat(conn, j, even, answers=[(timedelta(hours=hours), False)])
+    chat(conn, j, rate)  # 답한 대화가 없다
+    for _ in range(7):
+        send(conn, j, rate, None, status="declined")
+    assert resp(conn, [s, even, rate, nothing]) == {
+        s: {"days": 2, "accept_rate": 83},  # 수락 5 ÷ (5 + 거절 1)
+        even: {"days": 2, "accept_rate": 100},
+        rate: {"days": None, "accept_rate": 13},  # 1 ÷ 8 = 12.5%를 반올림
+        nothing: None,
+    }
