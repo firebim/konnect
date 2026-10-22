@@ -1,7 +1,8 @@
 """notify API(notify 명세 6절, server.md S55~S57). 모두 로그인이 필요하다(6-1절)."""
 
 import os
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
 from konnect.core import clock
-from konnect.notify import push
+from konnect.notify import alerts, push
 
 router = APIRouter()
 
@@ -29,6 +30,42 @@ class SubIn(BaseModel):
     endpoint: str  # 모양·길이는 경로가 보고 400 bad_endpoint를 낸다
     keys: Keys
     expirationTime: float | None = None  # 브라우저가 넣는 칸. 받고 쓰지 않는다
+
+
+class Alert(BaseModel):
+    key: str
+    kind: Literal["msg", "req", "acc", "due", "task", "rec"]
+    label: str
+    title: str
+    sub: str
+    category: str | None  # 새 프로그램만
+    at: datetime
+    read: bool
+    link: str
+
+
+class Alerts(BaseModel):
+    items: list[Alert]
+
+
+ID = "[0-9]{1,18}"  # 자릿수를 둬 아주 긴 값이 500이 아니라 422로 끝난다(S40 DB 리뷰)
+
+
+class ReadIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    key: Annotated[str, Field(pattern=rf"^(?:(?:msg|req|acc|rec):{ID}|(?:due|task):{ID}:{ID})$")]  # 4-1절 모양
+
+
+@router.get("/alerts")
+def alert_list(user_id: LoggedIn, conn: Conn) -> Alerts:
+    """알림함 목록(6-2절). 새 알림 점도 이것으로 센다(3-4절)."""
+    return Alerts(items=alerts.alert_list(conn, user_id))
+
+
+@router.post("/alerts/read", status_code=204)
+def read(body: ReadIn, user_id: LoggedIn, conn: Conn) -> None:
+    """알림 하나를 읽음으로 적는다(6-3절). 이미 읽었거나 지금 목록에 없는 키도 204다."""
+    alerts.mark_read(conn, user_id, body.key)
 
 
 class PushKey(BaseModel):
