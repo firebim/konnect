@@ -81,6 +81,7 @@ def share(conn, user_id, role, now):
         {"review_id": w["id"], "program": w["program"], "score": w["score"], "views": views[w["id"]],
          "helpful": helpful.get(w["id"], 0), "asked": asked[key[w["program"]["id"]]]}
         for w in written  # 내 리뷰(6-8절)와 같은 줄이라 summary의 my_reviews와 수가 같다(AI가 정함)
+        if w["id"] in views  # 두 문장 사이에 지워진 리뷰는 뺀다(KeyError로 500이 나지 않게, 리뷰)
     ]
     return {
         "waiting": items, "todo": todo, "done": done, "has_activities": bool(acts),

@@ -91,6 +91,10 @@ def test_share_waiting(conn, make, fake_clock):
     assert got["waiting"][3]["program"]["id"] == pid
     assert got["my_rank"]["waiting"] == waiting(conn, me) == 4  # 랭킹 me.waiting과 같은 조건이다(server.md S49에서 넘김)
 
+    edge, inside = (send(conn, junior, me, None, created_at=now - day + s) for s in (timedelta(0), timedelta(seconds=1)))
+    fast = {w["id"]: w["fast_until"] for w in share(conn, me, "alumni", now)["waiting"]}
+    assert (fast[edge], fast[inside]) == (None, now + timedelta(seconds=1))  # 정확히 24시간이면 끝났다(랭킹의 빠른 응답과 같은 경계)
+
     send(conn, junior, student, None)
     assert [w["fast_until"] for w in share(conn, student, "student", now)["waiting"]] == [None]  # 졸업생에게만
 
