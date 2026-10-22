@@ -10,6 +10,7 @@ import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
 import { Avatar, personText } from './person.tsx'
+import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
 export async function loadChatRoom(id: string) {
@@ -47,6 +48,7 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   // 거절했거나, 다른 기기에서 나갔거나 지워진 방이라 404를 받았다. 이전 화면으로 한 번 돌아가고(3-11·3-12절) 더 묻지 않는다.
   // 거절 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
   const [leaving, setLeaving] = useState(false)
+  const openPerson = usePersonSheet()
 
   // 방을 받아 붙이고 나머지 칸으로 상태 바뀜을 따라간다. full이면 처음부터 받아 바꾼다.
   // 앞 요청이 끝나지 않았으면 새 글 묻기는 건너뛴다. 응답이 3초보다 늦을 때 늘 뒤 요청에 밀려 버려지지 않게.
@@ -182,6 +184,8 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
   }
 
   const { name } = personText(room.peer)
+  // 내가 보낸 요청의 상대만 사람 프로필 창을 연다(3-11절). 탈퇴한 상대는 열 사람이 없어 글자만이다.
+  const peer = room.asker && room.peer && 'id' in room.peer ? room.peer : null
   const topic = (
     <>
       <small>{room.asker ? '문의한 활동' : '문의 들어온 활동'}</small>
@@ -196,8 +200,15 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        {/* 내가 보낸 요청이면 사람 프로필 창을 여는 글자 버튼이다(F52가 잇는다). */}
-        <h1>{name}</h1>
+        <h1>
+          {peer ? (
+            <button type="button" onClick={() => openPerson(peer.id, { request_id: room.id })}>
+              {name}
+            </button>
+          ) : (
+            name
+          )}
+        </h1>
         {/* '더 보기' 자리(F56) */}
         <span />
       </header>
@@ -321,6 +332,7 @@ export function ChatRoom({ data, onBack, onCountsChanged }: Props) {
         danger
         onConfirm={decline}
       />
+      <PersonSheet />
     </div>
   )
 }

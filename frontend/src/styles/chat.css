@@ -26,6 +26,10 @@
    시안은 입력 칸의 초점 테두리를 지웠지만 키보드 초점이 보이게 칸 전체에 둔다 */
 .qa-room{display:flex;flex-direction:column;height:100dvh}
 .bar-top.sub.qa-bar h1{padding-left:4px;text-align:left}
+/* 내가 보낸 요청의 상대 이름(사람 프로필 창). 긴 이름도 제목처럼 말줄임한다(시안 .qa-head) */
+.qa-bar h1 button{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* 제목(h1)이 넘친 것을 잘라 바깥 초점 테두리가 가려지므로 안쪽에 그린다(.rc-hit와 같다) */
+.qa-bar h1 button:focus-visible{outline-offset:-2px}
 .qa-topic{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--fill);color:inherit;text-align:left;text-decoration:none}
 .qa-topic small{flex:none;font-size:12px;color:var(--muted)}
 .qa-topic b{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
