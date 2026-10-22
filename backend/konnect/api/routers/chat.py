@@ -10,7 +10,7 @@ from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
 from konnect.api.routers.community import Person, Program
 from konnect.api.routers.reviews import BIGINT
-from konnect.community import chat
+from konnect.community import chat, reports
 from konnect.notify import push
 
 router = APIRouter()
@@ -114,3 +114,53 @@ def write(chat_id: ChatId, body: NewMessage, user_id: LoggedIn, conn: Conn, back
     msg, note = chat.write(conn, user_id, chat_id, body.text)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Message(**msg)
+
+
+class Decided(BaseModel):
+    status: Literal["pending", "declined"]
+
+
+class Thanked(BaseModel):
+    thanked: Literal[True]
+
+
+@router.post("/chat/{chat_id}/accept")
+def accept(chat_id: ChatId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> ChatRoom:
+    """수락(6-17절). 409 `not_pending`이면 화면이 방을 다시 받는다."""
+    shown, note = chat.accept(conn, user_id, chat_id)
+    background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
+    return ChatRoom(**shown)
+
+
+@router.post("/chat/{chat_id}/decline")
+def decline(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Decided:
+    """거절(6-17절). 화면은 4초 동안 '되돌리기'를 보인다."""
+    chat.decline(conn, user_id, chat_id)
+    return Decided(status="declined")
+
+
+@router.post("/chat/{chat_id}/undo-decline")
+def undo_decline(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Decided:
+    """거절 되돌리기(6-17절). 60초가 지났으면 409 `too_late`."""
+    chat.undo_decline(conn, user_id, chat_id)
+    return Decided(status="pending")
+
+
+@router.post("/chat/{chat_id}/thanks")
+def thank(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Thanked:
+    """도움이 됐어요(6-17절). 되돌릴 수 없다."""
+    chat.thank(conn, user_id, chat_id)
+    return Thanked(thanked=True)
+
+
+@router.post("/chat/{chat_id}/leave", status_code=204)
+def leave(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
+    """대화방 나가기(6-17절). 화면은 채팅 목록으로 간다."""
+    chat.leave(conn, user_id, chat_id)
+
+
+@router.post("/chat/{chat_id}/report", status_code=204)
+def report(chat_id: ChatId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
+    """대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다."""
+    if (report_id := chat.report(conn, user_id, chat_id)) is not None:
+        background.add_task(reports.alert, "chat", chat_id, report_id)  # 확정한 뒤 응답 뒤에 보낸다

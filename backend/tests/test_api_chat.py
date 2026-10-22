@@ -5,7 +5,7 @@
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from test_api_programs import error, login  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask, block, person, read_to, say
 from test_community_groups import pick
@@ -13,9 +13,10 @@ from test_notify import FCM, KEYS, sent, sent_to  # noqa: F401  sent는 시험 �
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
+from konnect.account import mail
 from konnect.community.chat import status
 from konnect.core import clock
-from konnect.core.tables.community import chat_messages, chat_requests
+from konnect.core.tables.community import chat_messages, chat_requests, reports
 from konnect.notify import alerts, push
 
 QUESTION = "준비 기간은 얼마나 걸렸나요?"
@@ -475,3 +476,198 @@ def test_chat_list_room_without_messages(conn, client, junior, senior, fake_cloc
     ask(conn, junior, senior, None)
     want = {"text": "", "mine": False, "hidden": True, "at": "2026-10-26T09:00:00+09:00"}
     assert [r["last"] for r in client.get("/api/chat").json()["sent"]] == [want]
+
+
+def act(client, rid, action):
+    """대화방 동작(6-17절)."""
+    return client.post(f"/api/chat/{rid}/{action}")
+
+
+def room_row(conn, rid):
+    return conn.execute(select(chat_requests).where(chat_requests.c.id == rid)).first()
+
+
+def test_accept(conn, client, login, junior, senior, make, sent, fake_clock):
+    # 수락하면 6-15절 방을 주고, 확정 뒤 보낸 후배에게 '대화 요청 수락' 휴대폰 알림이 간다(S47 'S56에서 넘김')
+    pid = make(title="s47 현장실습")
+    rid = ask(conn, junior, senior, pid)
+    q = say(conn, rid, "from", QUESTION)
+    push.save(conn, junior, FCM, **KEYS)
+    login(senior)
+    got = act(client, rid, "accept")
+    body = got.json()
+    assert got.status_code == 200
+    assert (body["id"], body["asker"], body["status"], body["ended"], body["can_thank"]) == (rid, False, "accepted", None, False)
+    assert [m["id"] for m in body["messages"]] == [q]
+    r = room_row(conn, rid)
+    assert (r.status, r.decided_at) == ("accepted", fake_clock.now)  # 알림함의 '수락' 시각이다(S47 'S46에서 넘김')
+    note = {"title": "박선배 선배가 대화 요청을 수락했어요", "body": "s47 현장실습 · 곧 답변이 올 거예요", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
+    assert sent_to(sent) == [(FCM, note)]
+    error(act(client, rid, "accept"), 409, "not_pending")  # 이미 처리됨
+    error(act(client, rid, "decline"), 409, "not_pending")
+    assert len(sent.calls) == 1
+
+
+def test_decline_and_undo(conn, client, login, junior, senior, fake_clock):
+    rid = ask(conn, junior, senior, None)
+    say(conn, rid, "from", QUESTION)
+    login(senior)
+    got = act(client, rid, "decline")
+    assert (got.status_code, got.json()) == (200, {"status": "declined"})
+    # 거절한 받은 요청은 어디에도 없고(3-10절) 보낸 쪽에는 미수락이다(10절 '거절')
+    assert client.get("/api/chat").json()["received"] == []
+    error(client.get(f"/api/chat/{rid}"), 404, "room_not_found")
+    login(junior)
+    assert [(r["id"], r["status"]) for r in client.get("/api/chat").json()["sent"]] == [(rid, "declined")]
+    login(senior)
+    fake_clock.now += timedelta(seconds=59)
+    got = act(client, rid, "undo-decline")
+    assert (got.status_code, got.json()) == (200, {"status": "pending"})  # 60초 안이면 대기 중으로 되돌린다
+    assert [r["id"] for r in client.get("/api/chat").json()["received"]] == [rid]
+    assert act(client, rid, "undo-decline").json() == {"status": "pending"}  # 두 번 눌러도 대기 중이다(AI가 정함)
+    assert (room_row(conn, rid).status, room_row(conn, rid).decided_at) == ("pending", None)
+    act(client, rid, "decline")
+    fake_clock.now += timedelta(seconds=60)
+    error(act(client, rid, "undo-decline"), 409, "too_late")
+    error(act(client, rid, "accept"), 409, "not_pending")
+    assert room_row(conn, rid).status == "declined"
+
+
+@pytest.mark.parametrize("action", ["accept", "decline", "undo-decline", "thanks", "leave", "report"])
+def test_actions_room_not_found(conn, client, junior, senior, action):
+    other = person(conn, 3, name="이후배")
+    rooms = [
+        ask(conn, other, senior, None, status="accepted"),  # 남의 방
+        ask(conn, junior, senior, None, status="accepted", from_state="left"),  # 내가 나간 방
+        ask(conn, senior, junior, None, status="declined", silent=True),  # 차단당한 사람이 보낸 요청
+    ]
+    for rid in rooms:
+        say(conn, rid, "to")
+    for rid in [*rooms, 2**62]:
+        error(act(client, rid, action), 404, "room_not_found")
+    assert act(client, 2**63, action).status_code == 422  # bigint 밖은 500이 아니라 422
+    assert conn.scalar(select(func.count()).where(reports.c.reporter_id == junior)) == 0
+
+
+def test_actions_for_one_side(conn, client, login, junior, senior):
+    # 수락·거절·되돌리기는 받은 쪽만, 도움이 됐어요는 보낸 쪽만 된다. 다른 쪽이 부르면 404다(6-17절)
+    pending = ask(conn, junior, senior, None)
+    accepted = ask(conn, junior, senior, None, status="accepted")
+    say(conn, accepted, "to", "답")
+    for action in ("accept", "decline", "undo-decline"):
+        error(act(client, pending, action), 404, "room_not_found")
+    login(senior)
+    error(act(client, accepted, "thanks"), 404, "room_not_found")
+    assert (room_row(conn, pending).status, room_row(conn, accepted).thanked_at) == ("pending", None)
+
+
+def test_thanks(conn, client, junior, senior, fake_clock):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    say(conn, rid, "from", QUESTION)
+    say(conn, rid, "to", "답", minutes=1)
+    got = act(client, rid, "thanks")
+    assert (got.status_code, got.json()) == (200, {"thanked": True})
+    assert room_row(conn, rid).thanked_at == fake_clock.now
+    error(act(client, rid, "thanks"), 409, "cannot_thank")  # 대화마다 한 번(10절 '도움이 됐어요(대화)')
+
+
+@pytest.mark.parametrize(
+    ("values", "last"),
+    [
+        ({"status": "pending"}, "to"),  # 수락 전
+        ({}, "from"),  # 마지막 글이 내 글
+        ({"to_state": "left"}, "to"),  # 상대가 나갔다
+        ({"to_state": "blocked"}, "to"),
+        ({"to_state": "withdrawn"}, "to"),
+    ],
+)
+def test_cannot_thank(conn, client, junior, senior, values, last):
+    rid = ask(conn, junior, None if values.get("to_state") == "withdrawn" else senior, None, **{"status": "accepted"} | values)
+    say(conn, rid, "to", "답")
+    say(conn, rid, last, "글", minutes=1)
+    error(act(client, rid, "thanks"), 409, "cannot_thank")
+    assert room_row(conn, rid).thanked_at is None
+
+
+def test_leave_and_delete(conn, client, login, junior, senior, sent):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    say(conn, rid, "from", QUESTION)
+    login(senior)
+    client.post(f"/api/chat/{rid}/messages", json={"text": "답"})  # 후배에게 새 메시지 알림 줄이 생긴다
+    client.get(f"/api/chat/{rid}")  # 선배의 보는 중 줄이 생긴다
+    login(junior)
+    got = act(client, rid, "leave")
+    assert (got.status_code, got.content) == (204, b"")
+    assert room_row(conn, rid).from_state == "left"
+    error(client.get(f"/api/chat/{rid}"), 404, "room_not_found")  # 나간 쪽에는 어디에도 없다(4-4절)
+    assert client.get("/api/chat").json()["rooms"] == []
+    login(senior)
+    assert client.get(f"/api/chat/{rid}").json()["ended"] == "left"  # 상대의 대화방은 남는다
+    assert act(client, rid, "leave").status_code == 204
+    # 두 쪽이 다 나가면 방과 글이 DB에 없다(10절 '나가기와 지우기')
+    assert room_row(conn, rid) is None
+    assert conn.scalar(select(func.count()).where(chat_messages.c.request_id == rid)) == 0
+
+
+@pytest.mark.parametrize("state", ["left", "blocked", "withdrawn"])
+def test_leave_after_peer_ended(conn, client, junior, senior, state):
+    # 상대가 나갔거나 차단했거나 탈퇴했으면 내가 나갈 때 두 쪽이 다 차서 지운다(4-4절 '지우기')
+    rid = ask(conn, junior, None if state == "withdrawn" else senior, None, status="accepted", to_state=state)
+    say(conn, rid, "from", QUESTION)
+    assert act(client, rid, "leave").status_code == 204
+    assert room_row(conn, rid) is None
+
+
+@pytest.mark.parametrize("values", [{}, {"status": "declined"}, {"status": "declined", "silent": True}])
+def test_leave_not_allowed(conn, client, login, junior, senior, make, values):
+    # 대기 중·미수락 방은 나갈 수 없고 같은 건으로 다시 요청할 수도 없다. 나갈 수 있으면 차단당한 사람이
+    # 나가고 다시 요청하기를 되풀이해 선배의 수락률을 깎는다(S47 'S50 보안 재리뷰에서 넘김')
+    pid = make()
+    pick(conn, senior, pid)
+    rid = ask(conn, junior, senior, pid, **values)
+    error(act(client, rid, "leave"), 409, "not_allowed")
+    error(send(client, senior, pid), 409, "already_requested")
+    if not values:
+        login(senior)
+        error(act(client, rid, "leave"), 409, "not_allowed")  # 받은 대기 중 요청
+    assert (room_row(conn, rid).from_state, room_row(conn, rid).to_state) == (None, None)
+
+
+@pytest.fixture
+def mails(monkeypatch):
+    got = []
+    monkeypatch.setattr(mail, "send_team", lambda subject, body: got.append((subject, body)))
+    return got
+
+
+def test_report(conn, client, junior, senior, mails):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    say(conn, rid, "to", "신고할 글")
+    for _ in range(2):
+        got = act(client, rid, "report")
+        assert (got.status_code, got.content) == (204, b"")
+    # 같은 사람의 두 번째 신고는 줄·메일을 더 만들지 않고, 메일에는 번호뿐이다(4-9절, 10절 '신고')
+    [row] = conn.execute(select(reports).where(reports.c.reporter_id == junior)).all()
+    assert (row.kind, row.review_id, row.request_id, row.done_at) == ("chat", None, rid, None)
+    assert mails == [(f"[Konnect] 대화 {rid}번 신고 접수", f"신고 번호 {row.id}. 내용은 DB에서 확인해 주세요.")]
+
+
+PURGE = (  # 운영팀이 처리 끝남을 적은 뒤 돌리는 5절 문장
+    "DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND r.to_state IS NOT NULL AND NOT EXISTS "
+    "(SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);"
+)
+
+
+def test_reported_room_is_kept(conn, client, login, junior, senior, mails):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    say(conn, rid, "from", QUESTION)
+    act(client, rid, "report")
+    act(client, rid, "leave")
+    login(senior)
+    act(client, rid, "leave")
+    # 처리 전 신고가 있으면 두었다가(DEC-208), 처리 끝남을 적고 5절 문장을 돌리면 없다(10절 '나가기와 지우기')
+    assert (room_row(conn, rid).from_state, room_row(conn, rid).to_state) == ("left", "left")
+    conn.execute(reports.update().where(reports.c.request_id == rid).values(done_at=clock.now()))
+    conn.execute(text(PURGE))
+    assert room_row(conn, rid) is None
+    assert conn.scalar(select(reports.c.request_id).where(reports.c.reporter_id == junior)) is None  # 신고 줄은 남는다
