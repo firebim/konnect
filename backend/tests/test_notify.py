@@ -508,7 +508,7 @@ def test_deadline_push_retries_after_failure(conn, due, sent, two, monkeypatch, 
 def test_deadline_push_waits(conn, due, sent, fake_clock, now):
     fake_clock.now = now
     due.plans.append(plan(1, "2026-11-12" if now.day == 5 else "2026-11-13"))
-    assert push.push_deadlines() is False
+    assert push.push_deadlines() is None  # 보낼 때 전은 실패(거짓)와 다르다
     assert pushed(sent) == []
 
 
@@ -563,12 +563,24 @@ def test_tick_once_a_day(conn, fake_clock, monkeypatch):
     # 마감 휴대폰 알림은 보낼 때가 된 뒤 하루 한 번, 지우기는 하루 한 번. 지우기가 실패해도 알림을 막지 않게 알림이 먼저다(리뷰)
     calls = []
     monkeypatch.setattr(push, "purge", lambda c: calls.append("purge"))
-    monkeypatch.setattr(push, "push_deadlines", lambda: calls.append("due") or fake_clock.now.hour >= 9)
+    monkeypatch.setattr(push, "push_deadlines", lambda: calls.append("due") or (True if fake_clock.now.hour >= 9 else None))
     done = {}
     for now in [(6, 8, 0), (6, 8, 1), (6, 9, 0), (6, 9, 1), (7, 0, 0)]:
         fake_clock.now = datetime(2026, 11, *now, tzinfo=KST)
         push.tick(done)
     assert calls == ["due", "purge", "due", "due", "due", "purge"]
+
+
+def test_tick_retries_failures_five_times_a_day(conn, fake_clock, monkeypatch):
+    # 계속 실패하는 사람이 있어도 1분마다 모두를 훑지 않는다(S58 재리뷰). 다음 날은 다시 한다
+    calls = []
+    monkeypatch.setattr(push, "purge", lambda c: None)
+    monkeypatch.setattr(push, "push_deadlines", lambda: calls.append(fake_clock.now.day) or False)
+    done = {}
+    for day, minute in [(6, m) for m in range(8)] + [(7, 0)]:
+        fake_clock.now = datetime(2026, 11, day, 9, minute, tzinfo=KST)
+        push.tick(done)
+    assert calls == [6] * 5 + [7]
 
 
 class Stop(BaseException):

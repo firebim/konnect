@@ -27,6 +27,7 @@ PUSH_HOUR = 9  # 마감 휴대폰 알림은 한국 시간 오전 9시 뒤(5-3절
 DEADLINE_DAYS = (7, 1)  # 휴대폰으로는 마감 D-7·D-1(PLAN-396). 오늘 마감은 알림함에만 있다
 KEEP = timedelta(days=30)  # 알림함은 온 시각이 30일 안인 것만 보인다(DIFF-336)
 BODY_MAX = 100  # 휴대폰 알림 내용은 100자까지, 넘치면 '…'(3-8절)
+MAX_TRIES = 5  # 실패한 사람이 있으면 다음 분에 다시 훑되 하루 5번까지. 계속 실패하는 사람 때문에 매분 모두를 훑지 않는다(S58 재리뷰)
 
 # 서버가 이 주소로 요청을 보내므로 알려진 브라우저 알림 서버만 받는다(5-1절). URL을 나눠 호스트를 보지 않고 전체를 맞춘다.
 # 나눠 보면 'x@호스트', '호스트\@다른 곳', 포트처럼 검사와 실제 요청이 다르게 읽는 주소가 생긴다.
@@ -115,15 +116,21 @@ async def jobs():
 def tick(done):
     """마감 휴대폰 알림은 보낼 때가 된 뒤 하루 한 번 보내고, 하루 한 번 지난 줄을 지운다(5-3절).
     지우기가 실패해도 알림을 막지 않게 알림이 먼저다(S58 리뷰).
-    `done`은 이 프로세스가 일을 마친 날이다. 다시 켜지면 비어 있어 또 하지만 `pushed`로 한 번만 간다.
+    `done`은 이 프로세스의 오늘 한 일이다. 다시 켜지면 비어 있어 또 하지만 `pushed`로 한 번만 간다.
     shortcut: 9시 뒤 하루 한 번만 훑어 그 뒤에 알림을 켠 사람은 그날 휴대폰 알림이 없다. 받아야 하면 1분마다 훑되 대상 사람을 줄인다."""
     today = clock.today()
-    if done.get("due") != today and push_deadlines():
-        done["due"] = today
-    if done.get("purge") != today:
+    if done.get("day") != today:  # 날이 바뀌면 처음부터
+        done.clear()
+        done.update(day=today, tries=0)
+    if not done.get("due"):
+        ok = push_deadlines()
+        if ok is not None:
+            done["tries"] += 1
+            done["due"] = ok or done["tries"] >= MAX_TRIES
+    if not done.get("purge"):
         with db.open_session() as s, s.begin():
             purge(s)
-        done["purge"] = today
+        done["purge"] = True
 
 
 def purge(conn):
@@ -135,7 +142,7 @@ def purge(conn):
 
 def push_deadlines():
     """2026-11-06부터 한국 시간 9시 뒤, 남은 날이 7·1인 마감 알림(alerts.program_alerts)을 휴대폰으로 보낸다(5-3절, 3-8절).
-    보낼 때 전이거나 실패한 사람이 있으면 거짓이라 다음 분에 다시 훑는다. 날짜는 설정이 아니라 코드다.
+    보낼 때 전이면 None, 실패한 사람이 있으면 거짓이라 다음 분에 다시 훑는다(tick). 날짜는 설정이 아니라 코드다.
     그날 담은 것(온 시각이 오늘 0시가 아님, DIFF-335)은 뺀다.
 
     `due:` 줄의 `pushed`를 거짓에서 참으로 바꾼 쪽만 보내 여러 번 돌거나 FastAPI가 여럿이어도 한 번이다.
@@ -143,7 +150,7 @@ def push_deadlines():
     """
     now = clock.now()
     if now.date() < clock.NOV6 or now.hour < PUSH_HOUR:
-        return False
+        return None
     midnight = datetime.combine(now.date(), time(), clock.KST)
     c = alert_rows.c
     with db.open_session() as s:
