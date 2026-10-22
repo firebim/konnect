@@ -11,24 +11,26 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from konnect.account import ops as account_ops
-from konnect.community.reviews import drop_proof, proof_dir
+from konnect.community.reviews import PROOF_NAME, drop_proof, proof_dir, proof_file
 from konnect.core import clock
 from konnect.core.tables.community import review_proofs, reviews
 
 ORPHAN_AGE = 3600  # 줄 없는 파일은 이만큼(초) 지난 것만 지운다. 올리는 중인 사진은 파일을 쓴 뒤 줄이 확정된다
+NO_FILE = " (파일 없음: 운영 파일의 PROOF_DIR가 서비스 .env와 같은지 본다)"
 
 
 def proofs(conn, args):
-    """사진이 올라온 리뷰 목록과 파일 경로. 줄 없는 파일은 지운다. 운영 문장으로 지운 리뷰의 사진(줄만 ON DELETE CASCADE로
-    사라진다, S39에서 넘김), 열려 있어 지우지 못한 파일, 되돌려진 올리기의 파일이다."""
-    folder, p = proof_dir(), review_proofs.c
+    """사진이 올라온 리뷰 목록과 파일 경로. 줄 없는 사진 파일은 지운다. 운영 문장으로 지운 리뷰의 사진(줄만 ON DELETE CASCADE로
+    사라진다, S39에서 넘김), 열려 있어 지우지 못한 파일, 되돌려진 올리기의 파일이다. 이름 모양이 다른 파일은 건드리지 않는다."""
+    p = review_proofs.c
     rows = conn.execute(select(p.review_id, p.path, p.uploaded_at).order_by(p.uploaded_at)).all()
     for r in rows:
-        print(f"리뷰 {r.review_id}  {r.uploaded_at.astimezone(clock.KST):%Y-%m-%d %H:%M}  {folder / r.path}")
+        f = proof_file(r.path)
+        print(f"리뷰 {r.review_id}  {r.uploaded_at.astimezone(clock.KST):%Y-%m-%d %H:%M}  {f}{'' if f.exists() else NO_FILE}")
     kept, old, gone = {r.path for r in rows}, time.time() - ORPHAN_AGE, 0
-    for f in folder.iterdir():
+    for f in proof_dir().iterdir():
         try:
-            if f.name not in kept and f.stat().st_mtime < old:
+            if PROOF_NAME.fullmatch(f.name) and f.name not in kept and f.stat().st_mtime < old:
                 f.unlink()
                 gone += 1
         except OSError:  # Windows에서 열려 있는 파일은 지우지 못한다
@@ -49,10 +51,13 @@ def reject_proof(conn, args):
 
 
 def _take(conn, review_id):
-    """리뷰 줄을 잠그고(사진 올리기·리뷰 지우기와 같은 순서) 사진 줄을 지운다. 사진이 없으면 거절한다(번호를 잘못 적었다)."""
+    """리뷰 줄을 잠그고(사진 올리기·리뷰 지우기와 같은 순서) 사진 줄을 지운다. 사진이 없으면 거절한다(번호를 잘못 적었다).
+    파일이 없어도 거절한다. 운영 파일의 PROOF_DIR가 서비스와 다르면 보지 않은 사진에 배지를 붙이고 진짜 사진은 줄 없이 남는다."""
     conn.execute(select(reviews.c.id).where(reviews.c.id == review_id).with_for_update())
     if (path := drop_proof(conn, review_id)) is None:
         raise account_ops.Refused("no_proof")
+    if not proof_file(path).exists():
+        raise account_ops.Refused("no_file")
     return path
 
 
@@ -74,21 +79,22 @@ def main(argv=None):
     run = COMMANDS[args.pop("command")]
     account_ops.check_env(("PROOF_DIR",))
     try:
-        folder = proof_dir()
+        proof_dir()
     except RuntimeError as e:
         sys.exit(str(e))
     try:
         with account_ops.ops_session() as s, s.begin():
             path = run(s, args)
     except account_ops.Refused as e:
-        sys.exit(f"하지 않았다: Refused: {e}")
+        sys.exit(f"하지 않았다: Refused: {e}{NO_FILE if str(e) == 'no_file' else ''}")
     except SQLAlchemyError as e:
         sys.exit(f"DB 오류로 되돌렸다: {account_ops._kind(e)}")
     if path:
         try:
-            (folder / path).unlink(missing_ok=True)
+            proof_file(path).unlink()
         except OSError:
-            sys.exit("처리는 끝났지만 사진 파일을 지우지 못했다. 사진 창을 닫고 1시간 뒤 proofs를 돌리면 지워진다.")
+            sys.exit("배지와 사진 줄은 이미 처리했다(같은 명령을 다시 돌리지 않는다). 사진 파일만 지우지 못했다. "
+                     "사진 창을 닫고 proofs를 돌리면 지워진다(올린 지 1시간이 지난 파일).")
     print("끝났다.")
 
 

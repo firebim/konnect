@@ -1072,9 +1072,19 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 10/22 ①에서 문서에 없어 AI가 정함:
   - 숨긴 리뷰는 403 `hidden_review`, 보이지 않게 된 프로그램의 리뷰는 404 `program_not_found`(리뷰 고치기와 같다).
   - 지우기를 미룬 리뷰(처리 전 신고)도 사진은 그때 바로 지운다.
-  - 파일 이름은 `{리뷰 번호}.{짐작할 수 없는 값}.{jpg|png}`이고, 다시 올리면 새 파일을 쓰고 옛 파일은 확정한 뒤 지운다(덮어쓰다 실패하지 않게).
+  - 파일 이름은 `proof-{리뷰 번호}.{짐작할 수 없는 값}.{jpg|png}`이고, 다시 올리면 새 파일을 쓰고 옛 파일은 확정한 뒤 지운다(덮어쓰다 실패하지 않게).
   - 사진이 없는 리뷰의 `verify`·`reject-proof`는 `no_proof`로 거절한다(번호를 잘못 적어 다른 리뷰에 배지를 붙이지 않게).
-  - 이사 작업에 넘김: 사람 계정(`ops_N`)에 `reviews` 읽기·고치기와 `review_proofs` 읽기·지우기 권한이 있어야 운영 명령이 돈다.
+  - 이사 작업에 넘김: 사람 계정(`ops_N`)에 `reviews`의 SELECT와 칸 단위 `UPDATE (verified)`(`FOR UPDATE`도 이것으로 된다), `review_proofs`의 SELECT·DELETE 권한이 있어야 운영 명령이 돈다.
+- 10/22 ① 리뷰(python·fastapi Sonnet, security Opus)에서 고침(사용자 정함):
+  - `proofs`가 폴더의 모든 파일을 지우던 것(PROOF_DIR를 PHOTO_DIR로 잘못 적으면 프로필 사진이 지워짐, 보안 높음): 이름에 `proof-`를 붙이고 `reviews.PROOF_NAME`에 맞는 파일만 쓰고 지운다(`proof_file`, `alumni._file`과 같다). 두 폴더가 같아도 탈퇴의 `{사람 번호}.*` 지우기와 겹치지 않는다.
+  - 운영 파일의 PROOF_DIR가 서비스와 다르면 `verify`가 사진을 못 지우고 "끝났다"던 것: 파일이 없으면 거래 안에서 `no_file`로 거절하고, `proofs` 목록에 '파일 없음'을 붙인다.
+  - README '운영 명령'에 community 운영 명령, 사진 보는 방법(브라우저, 썸네일 안 씀), `DELETE` 뒤 `proofs`를 적고, community 5절·6-9절·11절과 base 6-1절을 맞췄다.
+- ① 리뷰에서 고치지 않음: 한 사람의 사진 수 상한(community 11절 한계, 사용자 정함), `verify`가 운영자가 본 파일인지 확인하는 `--path`, 숨긴 리뷰의 `verify`(운영자 판단), 응답 뒤 지우기 실패의 로그(프로필 사진과 같음), 운영 파일의 DB 주소가 다른 DB면 `proofs`가 확인 전 사진을 지우는 것(지우는 쪽이라 새지 않고 다시 올리면 된다).
+- ②에 넘김(① 리뷰, 2026-11-06 0시 전에 머지해야 4-10절을 어기지 않는다):
+  - 잠금 순서: 그 사람의 `reviews` 줄을 먼저 잠그거나 고친 뒤 `review_proofs`를 지운다(`put_proof`가 리뷰 줄을 잡고 사진 줄을 넣는다. 거꾸로면 이름을 지운 리뷰에 새 사진이 남는다).
+  - 숨긴 리뷰, `hold_id`로 남기는 리뷰, `deleted_at` 리뷰, `delete_reviews`로 지우는 리뷰의 사진도 지운다(CASCADE는 줄만 지운다).
+  - 파일은 확정 뒤에 지운다. `delete_user`는 확정 뒤 지울 파일을 돌려주는 길이 없다(부르는 곳: withdraw, restart, ops_queue, 운영 명령 `terminate`·`objection-result`, `purge-test-accounts`).
+  - 운영 명령: `account/ops.py` `TERMINATING`과 README 표에 `PROOF_DIR`. `objection-result --cancel`도 S53 뒤 `release_hold`가 리뷰를 지우면 PROOF_DIR가 필요하다.
 
 ## notify 줄
 

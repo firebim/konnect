@@ -99,7 +99,7 @@ def proof(
 def _unlink_later(background, name):
     """사진 파일을 거래를 확정한 뒤(응답 뒤) 지운다. 지우지 못해 남은 파일은 운영 명령 proofs가 거둔다."""
     if name:
-        background.add_task((reviews.proof_dir() / name).unlink, missing_ok=True)
+        background.add_task(reviews.proof_file(name).unlink, missing_ok=True)
 
 
 class Experience(BaseModel):

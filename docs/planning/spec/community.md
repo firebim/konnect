@@ -497,7 +497,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
   5. 처리 끝남: `UPDATE reports SET done_at = now() WHERE id = <신고 번호>;` 이어서 두 사람 모두에게 없는 대화(4-4절 '지우기')를 지운다: `DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND (r.to_state IS NOT NULL OR (r.status = 'declined' AND (r.decided_at IS NULL OR r.decided_at <= now() - interval '60 seconds'))) AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);`(글은 `ON DELETE CASCADE`로 함께 지워진다). 지우기를 미룬 리뷰도 같다: `DELETE FROM reviews v WHERE v.deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.review_id = v.id AND p.done_at IS NULL);`
 - (제안) 해지 전 리뷰 훑어보기(DIFF-033, DEC-146): `SELECT r.id, r.term, r.body, r.tip FROM reviews r JOIN users u ON u.id = r.user_id WHERE u.email = '<정리한 이메일>';` 문제 있는 것은 위 3번으로 숨긴다. 대화는 신고가 있을 때만 본다(DIFF-034, DEC-147). 급한 피해가 우려되면 해지 알림 전에 먼저 숨긴다(PLAN-450).
 - (제안) 이의가 받아들여지면: `UPDATE reviews SET hidden_at = NULL, hidden_reason = NULL WHERE id = <번호>;`(메시지도 같다).
-- (제안) 참여 인증(2026-11-06부터, 교수님 서버): `backend` 폴더에서 `uv run --env-file <자기 운영 파일> python -m konnect.community.ops <명령>`(account 5-1절과 같은 운영 파일). `proofs`는 사진이 올라온 리뷰 목록과 파일 경로를 보여 주고, `verify --review <번호>`는 배지를 붙이고 사진을 지우며, `reject-proof --review <번호>`는 배지 없이 사진만 지운다(INT-022, PLAN-890). 운영팀은 사진을 보는 즉시 둘 중 하나를 한다.
+- (제안) 참여 인증(2026-11-06부터, 교수님 서버): `backend` 폴더에서 `uv run --env-file <자기 운영 파일> python -m konnect.community.ops <명령>`(account 5-1절과 같은 운영 파일). `proofs`는 사진이 올라온 리뷰 목록과 파일 경로를 보여 주고, `verify --review <번호>`는 배지를 붙이고 사진을 지우며, `reject-proof --review <번호>`는 배지 없이 사진만 지운다(INT-022, PLAN-890). 운영팀은 사진을 보는 즉시 둘 중 하나를 한다. 위 문장으로 리뷰를 `DELETE`하면 사진 줄만 사라지고 파일이 남으므로 이어서 `proofs`를 돌린다. `proofs`는 줄 없는 사진 파일(올린 지 1시간 지난 것)을 지운다. 보는 방법과 운영 파일 값은 README '운영 명령'이다(2026-10-22, server.md S54).
 
 ## 6. API 약속
 
@@ -631,7 +631,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 
 ### 6-9. `PUT /api/reviews/{id}/proof`(2026-11-06부터)
 
-- 본문은 그림 파일 그대로(`Content-Type: image/jpeg` 또는 `image/png`, 5MB 이하). 응답 204. account 6-10절과 같은 방식이다. 403 `not_yet`(2026-11-06 전), 403 `not_mine`, 400 `bad_image`, 413 `too_large`. 이미 배지를 받은 리뷰면 409 `already_verified`.
+- 본문은 그림 파일 그대로(`Content-Type: image/jpeg` 또는 `image/png`, 5MB 이하). 응답 204. account 6-10절과 같은 방식이다. 403 `not_yet`(2026-11-06 전), 403 `not_mine`, 400 `bad_image`, 413 `too_large`. 이미 배지를 받은 리뷰면 409 `already_verified`. 리뷰 고치기(6-5절)와 같이 숨긴 리뷰는 403 `hidden_review`, 없는 리뷰는 404 `review_not_found`, 보이지 않게 된 프로그램은 404 `program_not_found`다(2026-10-22, server.md S54).
 
 ### 6-10. 참여한 활동
 
@@ -956,6 +956,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 
 - (제안) **참여 경험 공유 실적**(KPI): 실제 후기 작성자 수·게시된 후기 수와 후기 보유 프로그램 수 ÷ 테스트 대상 프로그램 수 × 100으로 재고 샘플 데이터는 뺀다(공통 PLAN-261). 운영 DB에는 실제 리뷰만 있으므로(2-2절, 12절 질문 1) 팀이 테스트 대상 프로그램 목록을 정하면 숨기지 않은 리뷰로 작성자 수(다른 `user_id` 수, 탈퇴한 사람은 빈 값이라 따로 센다), 리뷰 수, 리뷰가 있는 묶음 수를 SQL로 센다. 앱 화면은 만들지 않는다. `reviews.created_at`은 리뷰 작성 기록(공통 PLAN-262)이기도 하다.
 - 실제 참여 여부를 확인하지 않는다(1절). 참여 인증은 2026-11-06부터이고 선택이다.
+- 참여 인증 사진은 리뷰마다 하나(5MB)이고 한 사람이 올릴 수 있는 수에 상한이 없다. 리뷰를 아주 많이 쓰면 서버 디스크를 채울 수 있다. 파일럿 규모(200명)에서는 랭킹에 드러나므로 두지 않았다(2026-10-22 사용자 정함, server.md S54 보안 리뷰). 디스크가 차면 운영팀이 그 사람의 사진을 `reject-proof`로 지운다.
 - (제안) 선배가 수락도 거절도 하지 않은 요청은 후배 쪽에 '수락 대기 중'으로 계속 남고 같은 건으로 다시 요청할 수 없다. 미수락 요청도 보낸 쪽의 요청 탭과 대화 요청 수에 계속 남는다(시안과 같다). 파일럿 데이터를 보고 며칠 뒤 저절로 끝낼지 정한다.
 - 차단은 풀 수 없다(PLAN-781).
 - 차단한 사람이 보낸 실명 대기 중 요청은 상대에게 남는다(4-4절). 상대가 수락하면 바로 '상대가 대화방을 나갔어요'가 보이는데, 대기 중 요청에서는 나갈 수 없어 차단이었다고 짐작할 수 있다. 지우면 받은 요청에서 사라져 더 잘 드러나므로 그대로 둔다(2026-10-22 사용자 결정, server.md S48).

@@ -7,6 +7,7 @@
 
 import math
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -146,6 +147,18 @@ def proof_dir():
     return folder
 
 
+# put_proof가 짓는 이름 모양. 프로필 사진({사람 번호}.…)과 겹치지 않아 PROOF_DIR를 PHOTO_DIR 같은 폴더로 잘못 적어도
+# 운영 명령 proofs나 탈퇴가 서로의 파일을 지우지 않는다. 폴더 밖(../, 절대 경로)도 가리키지 못한다(S54 보안 리뷰)
+PROOF_NAME = re.compile(r"proof-\d+\.[A-Za-z0-9_-]{22}\.(jpg|png)")
+
+
+def proof_file(name):
+    """사진 파일 이름을 폴더에 붙인다. 이름 모양이 아니면 쓰지도 지우지도 않는다(alumni._file과 같다)."""
+    if not PROOF_NAME.fullmatch(name):
+        raise ValueError("review_proofs.path가 참여 인증 사진 이름이 아니다")
+    return proof_dir() / name
+
+
 def put_proof(conn, user_id, review_id, body, ext):
     """참여 인증 사진을 둔다(6-9절). 다시 올리면 바꾸고, 확정한 뒤 지울 옛 파일 이름(없으면 None)을 준다.
     본문을 받은 뒤에 부른다(image_body가 그 전 거래를 확정한다). 리뷰 줄을 먼저 잠가 운영 명령 verify와 겹치지 않는다.
@@ -156,8 +169,8 @@ def put_proof(conn, user_id, review_id, body, ext):
     if r.verified:
         raise api_error(409, "already_verified")
     _program(conn, user_id, r.program_id)  # 고치기와 같다
-    name = f"{r.id}.{secrets.token_urlsafe(16)}.{ext}"  # 덮어쓰지 않고 새 파일을 쓴다
-    (proof_dir() / name).write_bytes(body)
+    name = f"proof-{r.id}.{secrets.token_urlsafe(16)}.{ext}"  # 덮어쓰지 않고 새 파일을 쓴다
+    proof_file(name).write_bytes(body)
     old = drop_proof(conn, r.id)
     conn.execute(review_proofs.insert().values(review_id=r.id, path=name, uploaded_at=clock.now()))
     return old

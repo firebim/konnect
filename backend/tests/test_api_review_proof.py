@@ -18,6 +18,8 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
+from konnect.account.session import current_user
+from konnect.api.routers import me as me_router
 from konnect.core.tables.community import reports, review_proofs, reviews
 
 
@@ -56,7 +58,7 @@ def test_before_nov6_is_403(conn, client, rid, proof_dir, fake_clock):
 def test_put_saves_and_replaces(conn, client, rid, proof_dir):
     assert put(client, rid, JPEG).status_code == 204
     [(got, path)] = proofs(conn)
-    assert got == rid and path.startswith(f"{rid}.") and path.endswith(".jpg")
+    assert got == rid and path.startswith(f"proof-{rid}.") and path.endswith(".jpg")  # 프로필 사진 이름과 겹치지 않는다
     assert files(proof_dir) == [JPEG]
     assert put(client, rid, PNG).status_code == 204  # 다시 올리면 바꾸고 옛 파일은 지운다
     [(_, path)] = proofs(conn)
@@ -94,6 +96,24 @@ def test_refused(conn, client, me, make, proof_dir):
     for gone in (deleted, 2**62):
         error(put(client, gone, JPEG), 404, "review_not_found")
     assert files(proof_dir) == [] and proofs(conn) == []
+
+
+def test_invisible_program_is_404(conn, client, me, make, proof_dir):
+    # 리뷰 고치기와 같다. 국제학생이 아니면 '한국어·문화' 공지는 보이지 않는다
+    review(conn, me, make(category="한국어·문화"))
+    [rid] = mine(conn, me)
+    error(put(client, rid, JPEG), 404, "program_not_found")
+    assert files(proof_dir) == []
+
+
+def test_logged_out_is_401_before_reading_body(conn, client, rid, proof_dir, monkeypatch):
+    # 로그인 확인이 본문 받기(image_body)보다 먼저다. 로그인 없는 요청이 5MB를 읽히지 못한다
+    monkeypatch.delitem(client.app.dependency_overrides, current_user)
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    called = []
+    monkeypatch.setattr(me_router, "_photo_open", lambda: called.append(1))  # image_body가 맨 먼저 부른다
+    error(put(client, rid, JPEG), 401, "not_logged_in")
+    assert called == [] and files(proof_dir) == []
 
 
 def test_delete_review_removes_proof(conn, client, rid, proof_dir):
