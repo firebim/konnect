@@ -28,9 +28,13 @@ from test_account_delete import (  # noqa: F401  forgot은 시험 도구다
     with_rows,
 )
 from test_api_signup import EMAIL, fake_keys  # noqa: F401  시험 도구다
+from test_community_chat import ask, say
+from test_community_groups import REVIEW
 from test_tables_account import AT, USER, add_user
+from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import mail, ops, profile
+from konnect.account.delete import delete_user
 from konnect.api.deps import Conn
 from konnect.api.main import app
 from konnect.core.clock import KST
@@ -45,6 +49,7 @@ from konnect.core.tables.account import (
     termination_notices,
     users,
 )
+from konnect.core.tables.community import chat_requests, report_holds, reports, reviews
 
 OPEN = datetime(2026, 10, 26, tzinfo=KST)
 q = ops_queue.c
@@ -104,6 +109,43 @@ def test_purge_refuses_other_open_at(conn, client, fake_clock, alerts, monkeypat
     assert rows(conn) == [("purge-test-accounts", "OpenAtChanged")] and len(alerts) == 1
     assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 1}
     assert conn.scalar(select(func.count()).select_from(login_codes)) == 1
+
+
+def test_purge_leaves_no_community_rows(conn, fake_clock, board):
+    # 진짜 community 모듈로: 시험 계정의 리뷰·대화가 '탈퇴한 사용자'로도 남지 않는다(S30 'community가 생기면', S53).
+    # 처리 전 신고가 있어도 신고한 시험 계정이 함께 지워져 대화도 지워진다
+    a, b = (with_rows(conn, email=f"s53purge0{n}@gmail.com", created_at=OPEN - timedelta(days=1)) for n in (1, 2))
+    rid = conn.scalar(reviews.insert().values(REVIEW | {"user_id": a, "program_id": add_notice(conn)}).returning(reviews.c.id))
+    talk = ask(conn, a, b, None, status="accepted")
+    say(conn, talk, "from", "질문", hidden_at=AT)
+    say(conn, talk, "to", "답")
+    conn.execute(reports.insert().values(kind="chat", request_id=talk, reporter_id=b, created_at=AT))
+    ops.purge_test_accounts(conn, None, {})
+    assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
+    assert conn.scalar(select(func.count()).where(chat_requests.c.id == talk)) == 0
+    # 숨긴 메시지 보관 줄(4-10절)도 6개월 남기지 않는다(S53 리뷰)
+    assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge01@gmail.com")) == 0
+
+
+def test_purge_leaves_rows_of_earlier_withdrawn_test_accounts(conn, fake_clock, board):
+    # 시험 계정 지우기 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')와 숨긴 메시지 보관 줄도 남지 않는다(5-1절 '남김없이', S53 재리뷰)
+    a, b = (with_rows(conn, email=f"s53purge0{n}@gmail.com", created_at=OPEN - timedelta(days=1)) for n in (3, 4))
+    fake_clock.now = OPEN - timedelta(hours=1)
+    row = REVIEW | {"user_id": a, "program_id": add_notice(conn), "created_at": fake_clock.now}
+    rid = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
+    say(conn, ask(conn, a, b, None, status="accepted"), "from", "질문", hidden_at=AT)
+    delete_user(conn, a, reason="탈퇴", delete_reviews=False)
+    fake_clock.now = AT
+    # 0시를 넘겨 처리되면 실제 이용자의 줄이 있다. 연 시각에 쓴 리뷰와 10/26에 탈퇴한 사람의 보관 줄(6개월 뒤 만료)은 남는다(S53 재리뷰 2)
+    real = with_rows(conn, email="s53purge05@gmail.com", created_at=OPEN)
+    row = REVIEW | {"user_id": real, "program_id": add_notice(conn, post_no="2"), "created_at": OPEN}
+    kept = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
+    conn.execute(report_holds.insert().values(data={}, writer_email="s53purge06@gmail.com", expires_at=date(2027, 4, 26)))
+    ops.purge_test_accounts(conn, None, {})
+    assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
+    assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge03@gmail.com")) == 0
+    assert conn.scalar(select(func.count()).where(reviews.c.id == kept)) == 1
+    assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge06@gmail.com")) == 1
 
 
 def test_purge_deletes_codes_before_locking_users(conn):
@@ -340,6 +382,22 @@ def test_objection_result_after_withdrawal_refused(conn, client, fake_clock, ale
     run(conn, client, "objection-result", args={"result": result})
     assert rows(conn) == [("objection-result", error)]
     assert (ended(conn), holds(conn)) == ([], before)
+
+
+@pytest.mark.parametrize("result", ["terminate", "cancel"])
+def test_objection_result_releases_held_reviews(conn, client, fake_clock, alerts, board, result):
+    uid = noticed(conn, objection_at=OBJECTED)
+    row = REVIEW | {"user_id": uid, "program_id": add_notice(conn), "hidden_at": AT}
+    rid = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
+    fake_clock.now = WITHDRAWN
+    delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    [h] = holds(conn)
+    assert conn.scalar(select(reviews.c.hold_id).where(reviews.c.id == rid)) == h.id
+    fake_clock.now = AFTER
+    run(conn, client, "objection-result", args={"result": result})
+    # 이의 중 탈퇴로 둔 숨긴 리뷰는 결과가 해지든 아니든 지운다(community 4-10절, S32에서 넘김)
+    assert (rows(conn), holds(conn)) == ([], [])
+    assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
 
 
 @pytest.mark.parametrize(

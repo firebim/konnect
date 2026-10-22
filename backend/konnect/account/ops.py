@@ -11,7 +11,7 @@ import os
 import sys
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, make_url, select, update
+from sqlalchemy import delete, func, make_url, or_, select, update
 from sqlalchemy.exc import ArgumentError, DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,7 @@ from konnect.account.delete import (
 )
 from konnect.account.email import EmailError, email_hash, normalize_email
 from konnect.account.signup import signup_open_at
+from konnect.community import forget
 from konnect.core import clock, db
 from konnect.core.tables.account import (
     account_warnings,
@@ -40,6 +41,7 @@ from konnect.core.tables.account import (
     termination_records,
     users,
 )
+from konnect.core.tables.community import report_holds, reviews
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -53,6 +55,7 @@ FIX_BODY = ("안녕하세요, Konnect 운영팀입니다.\nKonnect에서 {}에 �
 
 
 OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 가입을 여는 날을 바꾸면 이 값도 바꾼다
+# 한국 자정이어야 한다. 시험 계정 지우기가 숨긴 메시지 보관 줄을 만든 날 대신 만료일(만든 날 + 6개월)로 고른다
 
 
 class OpenAtChanged(Exception):
@@ -74,8 +77,17 @@ def purge_test_accounts(conn, email, args):
     if signup_open_at() != OPEN_AT:
         raise OpenAtChanged
     conn.execute(delete(login_codes))
-    ids = conn.scalars(select(users.c.id).where(users.c.created_at < OPEN_AT)).all()
-    return [row for user_id in ids for row in delete_user(conn, user_id, reason=PURGE, delete_reviews=True)]
+    accounts = conn.execute(select(users.c.id, users.c.email).where(users.c.created_at < OPEN_AT)).all()
+    requested = [row for x in accounts for row in delete_user(conn, x.id, reason=PURGE, delete_reviews=True)]
+    # 그 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')도 남기지 않는다. 연 시각 전에 생긴 줄은 모두 시험 것이다(S53 재리뷰).
+    # 대화는 두 사람이 모두 시험 계정이라 둘째 사람의 forget_user가 지운다(신고는 대화한 두 사람만 낼 수 있다)
+    conn.execute(reviews.delete().where(reviews.c.created_at < OPEN_AT))
+    # 탈퇴로 6개월 두는 숨긴 메시지 보관 줄(community 4-10절)도 남기지 않는다. 연 시각 전에 탈퇴했으면 만료가 연 날의 6개월 뒤보다 이르다
+    h = report_holds.c
+    conn.execute(report_holds.delete().where(or_(
+        h.writer_email.in_([x.email for x in accounts]), h.expires_at < six_months_later(OPEN_AT.date()),
+    )))
+    return requested
 
 
 def terminate(conn, email, args):
@@ -94,7 +106,7 @@ def objection_result(conn, email, args):
     이의 중 탈퇴한 사람의 보관 줄을 먼저 본다. 보관 줄이 없으면 해지 알림 줄로 처리한다. 해지는 어느 쪽이든 이의 기간이 끝난 뒤에만 한다.
     탈퇴하면 같은 Gmail로 바로 다시 가입할 수 있다(약관 제4조 4항). 보관 줄이 둘 이상이거나 같은 이메일의 계정이 있으면 거절해
     개발 담당이 정한다. 어느 건의 결과인지 이메일로 가르지 못하고, 해지 기록이 다시 만든 계정의 로그인과 탈퇴를 막는다(S32 리뷰).
-    둔 리뷰를 지우는 community release_hold는 S53이 잇는다."""
+    보관 줄을 지울 때는 두 갈래 모두 같은 거래에서 그 줄로 둔 리뷰를 지운다(community 4-10절)."""
     result = args.get("result")
     if result not in ("terminate", "cancel"):
         raise Refused("bad_result")
@@ -111,6 +123,7 @@ def objection_result(conn, email, args):
                 email_hash=email_hash(email), reason=hold.reason, notified_at=hold.notified_at, terminated_at=hold.withdrawn_at,
                 expires_at=six_months_later(hold.withdrawn_at.astimezone(clock.KST).date()),
             ))
+        forget.release_hold(conn, hold.id)
         conn.execute(objection_holds.delete().where(h.id == hold.id))
         return None
     user_id = _locked(conn, email)

@@ -29,7 +29,7 @@ from konnect.programs import query as programs
 log = logging.getLogger(__name__)
 
 # 각 모듈의 forget_user(account 8절). users 줄을 지우기 전에 차례로 부른다. 인자가 모듈마다 달라 같은 모양으로 감싼다.
-# community는 이어 두었고 남은 것은 community/forget.py에 더한다(S53).
+# community는 대화방 줄을 맨 먼저 잠그고, notify는 그 뒤다(server.md S53 'S47에서 바뀜').
 FORGET = [
     lambda conn, user_id, delete_reviews, hold_id: programs.forget_user(conn, user_id),
     community.forget_user,

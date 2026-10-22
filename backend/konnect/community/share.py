@@ -19,12 +19,13 @@ from konnect.programs.query import visible_ids
 
 
 def _waiting(user_id):
-    """답을 기다리는 후배(4-6절): 받은 요청 가운데 (대기 중이고 숨기지 않음) 또는
+    """답을 기다리는 후배(4-6절): 받은 요청 가운데 (대기 중이고 숨기지 않았고 받은 쪽이 닫지 않음) 또는
     (수락됐고, 두 사람 모두 방에 있고, 마지막 글이 상대 글이고, 도움이 됐어요가 없음)인 것.
-    마지막 글은 숨긴 글도 본다. 도움이 됐어요(`chat._can_thank`)와 같은 기준이라 끝나지 않은 방은 둘 가운데 하나다(AI가 정함, S51)."""
+    마지막 글은 숨긴 글도 본다. 도움이 됐어요(`chat._can_thank`)와 같은 기준이라 끝나지 않은 방은 둘 가운데 하나다(AI가 정함, S51).
+    받은 쪽이 닫은 대기 중 요청은 신고 처리 전에 보낸 사람이 탈퇴해 남긴 것이다(채팅 목록 `chat._mine`과 같은 기준, S53 재리뷰)."""
     c, m = chat_requests.c, chat_messages.c
     last = select(m.side).where(m.request_id == c.id).order_by(m.id.desc()).limit(1).scalar_subquery()
-    pending = (c.status == "pending") & ~c.silent
+    pending = (c.status == "pending") & ~c.silent & c.to_state.is_(None)
     open_ = (c.status == "accepted") & c.from_state.is_(None) & c.to_state.is_(None) & (last == "from") & c.thanked_at.is_(None)
     return (c.to_user == user_id) & (pending | open_)
 
