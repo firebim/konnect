@@ -20,6 +20,7 @@ from konnect.account.session import LoggedIn, logged_out
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.auth import drop_expired
 from konnect.community import referral
+from konnect.community.forget import unlink_proofs
 from konnect.core import clock
 from konnect.core.departments import DEPARTMENTS
 from konnect.core.tables.account import users
@@ -227,7 +228,7 @@ def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn, background: Backgr
     파기 요청 알림은 응답 뒤에 보낸다. 요청 거래는 응답 전에 확정되므로(Conn) 되돌려진 줄을 알리지 않는다."""
     if body.delete_reviews and not clock.since(clock.NOV6):
         raise api_error(403, "not_yet")
-    background.add_task(alert_destruction, delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews))
+    _after(background, delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews))
     return logged_out()
 
 
@@ -236,8 +237,15 @@ def restart(user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Respo
     """온보딩을 마치기 전 '처음부터'(6-9절). 잠근 뒤 보므로 다른 창에서 막 마친 온보딩의 계정을 지우지 않는다."""
     if conn.scalar(select(users.c.onboarded_at).where(users.c.id == user_id).with_for_update()):
         raise api_error(409, "already_onboarded")
-    background.add_task(alert_destruction, delete_user(conn, user_id, reason="처음부터", delete_reviews=False))
+    _after(background, delete_user(conn, user_id, reason="처음부터", delete_reviews=False))
     return logged_out()
+
+
+def _after(background, deleted):
+    """delete_user가 돌려준 것을 응답 뒤(확정 뒤)에 처리한다. 사진 지우기는 예외를 내지 않아 먼저 둔다."""
+    requested, proofs = deleted
+    background.add_task(unlink_proofs, proofs)
+    background.add_task(alert_destruction, requested)
 
 
 # 프로필 사진(6-10절, 2026-11-06부터). 형식마다 파일 앞 바이트와 응답 형식이다.

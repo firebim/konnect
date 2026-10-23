@@ -466,7 +466,7 @@ account 3-6절 졸업생 온보딩 맨 아래에 이 부품을 둔다. 고른 �
 
 account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(conn, user_id, delete_reviews, hold_id)`를 부른다. 탈퇴와 운영팀의 해지가 같은 함수다(account DIFF-032).
 
-- 리뷰: 약관 위반으로 숨긴 리뷰는 탈퇴·해지 때 남기지 않고 지운다. 그 밖의 리뷰는 작성자를 알아볼 수 있는 정보를 지우고 '탈퇴한 사용자'로 남는다(PLAN-432, DIFF-035, DEC-148). (제안) 숨기지 않은 리뷰는 `user_id`를 비운다. `delete_reviews`가 참이면(2026-11-06부터, account 3-14절) 숨기지 않은 리뷰도 지운다. 숨긴 리뷰는 `hold_id`가 없을 때만 지운다(아래 이의 검토 중 탈퇴). 지울 리뷰에 처리 전 신고가 있으면 4-3절대로 `deleted_at`만 적는다. 남은 참여 인증 사진은 지운다.
+- 리뷰: 약관 위반으로 숨긴 리뷰는 탈퇴·해지 때 남기지 않고 지운다. 그 밖의 리뷰는 작성자를 알아볼 수 있는 정보를 지우고 '탈퇴한 사용자'로 남는다(PLAN-432, DIFF-035, DEC-148). (제안) 숨기지 않은 리뷰는 `user_id`를 비운다. `delete_reviews`가 참이면(2026-11-06부터, account 3-14절) 숨기지 않은 리뷰도 지운다. 숨긴 리뷰는 `hold_id`가 없을 때만 지운다(아래 이의 검토 중 탈퇴). 지울 리뷰에 처리 전 신고가 있으면 4-3절대로 `deleted_at`만 적는다. 남은 참여 인증 사진은 지운다. (제안) 그 사람의 리뷰 줄을 잠근 뒤 남는 리뷰, 결과까지 두는 숨긴 리뷰, 지우는 리뷰 가리지 않고 사진 줄을 지우고, 파일은 거래를 확정한 뒤 지운다(2026-10-23, server.md S54 ②). 그래서 `release_hold`·`purge_expired`가 지우는 리뷰에는 사진이 없다.
 - 대화: 숨긴 대화 메시지와 그에 관한 신고 기록은 쓴 사람이 탈퇴하거나 해지된 뒤 6개월 따로 두었다가 지운다(PLAN-433). 피해자 보호와 분쟁에 대비해서다(DIFF-036, DEC-149). (제안) 그 사람이 쓴 숨긴 메시지와 그 메시지가 든 대화의 신고 기록을 `report_holds`에 옮기고(글, 시각, 대화 번호, 신고 기록, 쓴 사람의 이메일, `expires_at` = 지금 + 6개월) 6개월 뒤 지운다(처리방침 제4조의 보관 표와 같다). '옮긴다'는 옮겨 적는 것이다. 방이 남으면 그 글은 상대에게 계속 '운영팀이 숨긴 메시지예요'로 보이고, 방이 지워지면 보관 줄만 남는다(2026-10-22 사용자 정함, server.md S53).
 - (제안) 그 사람의 대기 중·미수락 요청(양쪽 방향)은 지운다(DIFF-022). 처리 전 신고가 있으면 두 사람 모두에게서 없애고 줄은 4-4절 '지우기'대로 처리 끝남 뒤 지운다(처리방침 제7조 6항, 2026-10-22 사용자 정함, server.md S53). 수락된 방은 상대 쪽이 이미 나갔으면 4-4절대로 지우고, 아니면 그 사람 쪽을 비우고 `*_state`를 `withdrawn`으로 적어 상대에게 '탈퇴한 사용자'와 '상대가 탈퇴했어요'로 보인다(DIFF-023, DIFF-024). 글은 쪽(`side`)만 남고 사람 번호가 없다.
 - 차단 기록과 그 밖의 신고 기록은 탈퇴하거나 해지될 때 지운다(PLAN-458, DEC-153). (제안) 그 사람이 한 차단·받은 차단과 그 사람이 한 신고를 지운다. 처리 전 신고도 원문대로 지운다. 팀 메일은 남으므로 개발자는 메일의 번호로 처리할 수 있다. 그 신고 때문에 지우기를 미룬 남의 리뷰는 다른 처리 전 신고가 없으면 바로 지운다(처리방침 제7조 '지체 없이', server.md S53 재리뷰).
@@ -888,7 +888,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 ### 8-2. 주는 것
 
 - (제안) account:
-  - `community.forget.forget_user(conn, user_id: int, delete_reviews: bool, hold_id: int | None) -> None`(4-10절).
+  - `community.forget.forget_user(conn, user_id: int, delete_reviews: bool, hold_id: int | None) -> list[str]`(4-10절). 지운 참여 인증 사진 줄의 파일 이름을 돌려준다. account `delete_user`가 모아 돌려주고, 부른 쪽이 거래를 확정한 뒤 `community.forget.unlink_proofs(names: list[str]) -> None`으로 파일을 지운다(예외를 내지 않고 기록만 남긴다. 남은 파일은 5절 `proofs`가 거둔다, 2026-10-23, server.md S54 ②).
   - `community.forget.release_hold(conn, hold_id: int) -> None`: 이의 결과가 나오면 account `objection-result`가 두 갈래 모두에서 부른다(4-10절, account 5-1절).
   - `community.forget.purge_expired(conn) -> None`: 6개월 지난 `report_holds`, 두 사람 모두에게 없는 대화, 처리 전 신고가 없어진 미룬 리뷰를 지운다. account `destruction-list`가 부른다(4-10절, account 5-1절).
   - `community.referral.save_referral(conn, user_id: int, referrer_id: int) -> None`, 맞지 않으면 `community.referral.BadReferrer`를 던진다(4-8절).

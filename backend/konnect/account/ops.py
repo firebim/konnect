@@ -29,6 +29,7 @@ from konnect.account.delete import (
 from konnect.account.email import EmailError, email_hash, normalize_email
 from konnect.account.signup import signup_open_at
 from konnect.community import forget
+from konnect.community.reviews import proof_dir
 from konnect.core import clock, db
 from konnect.core.tables.account import (
     account_warnings,
@@ -78,7 +79,7 @@ def purge_test_accounts(conn, email, args):
         raise OpenAtChanged
     conn.execute(delete(login_codes))
     accounts = conn.execute(select(users.c.id, users.c.email).where(users.c.created_at < OPEN_AT)).all()
-    requested = [row for x in accounts for row in delete_user(conn, x.id, reason=PURGE, delete_reviews=True)]
+    done = [delete_user(conn, x.id, reason=PURGE, delete_reviews=True) for x in accounts]
     # 그 전에 탈퇴해 본 시험 계정의 리뷰('탈퇴한 사용자')도 남기지 않는다. 연 시각 전에 생긴 줄은 모두 시험 것이다(S53 재리뷰).
     # 대화는 두 사람이 모두 시험 계정이라 둘째 사람의 forget_user가 지운다(신고는 대화한 두 사람만 낼 수 있다)
     conn.execute(reviews.delete().where(reviews.c.created_at < OPEN_AT))
@@ -87,7 +88,7 @@ def purge_test_accounts(conn, email, args):
     conn.execute(report_holds.delete().where(or_(
         h.writer_email.in_([x.email for x in accounts]), h.expires_at < six_months_later(OPEN_AT.date()),
     )))
-    return requested
+    return [row for requested, _ in done for row in requested], [name for _, proofs in done for name in proofs]
 
 
 def terminate(conn, email, args):
@@ -187,7 +188,8 @@ def _objection_at(conn, user_id):
     return conn.scalar(select(n.objection_at).where(n.user_id == user_id).with_for_update())
 
 
-# action마다 (conn, 정리한 이메일, args) → 올린 파기 요청 줄(delete_user, 계정을 지우지 않으면 None). 운영 명령(S34)도 같은 함수를 부른다.
+# action마다 (conn, 정리한 이메일, args) → delete_user가 돌려준 (파기 요청 줄, 사진 파일 이름). 계정을 지우지 않으면 None.
+# 운영 명령(S34)도 같은 함수를 부른다.
 ACTIONS = {
     "purge-test-accounts": purge_test_accounts,
     "terminate": terminate,
@@ -203,7 +205,7 @@ def run_queue():
     건너뛰어 두 번 처리하지 않는다. 줄마다 SAVEPOINT에서 처리하고, 실패하면 처리만 되돌린 뒤 줄을 잠근 채 error를 적는다.
     error가 있는 줄은 개발 담당이 원인을 고치고 비울 때까지 다시 처리하지 않아 알림도 한 번이다(팀 Gmail 하루 발송 한도, 11절).
     """
-    failed, requested = [], []
+    failed, requested, proofs = [], [], []
     try:
         with db.open_session() as s, s.begin():
             todo = s.execute(select(ops_queue).where(q.error.is_(None)).order_by(q.id).with_for_update(skip_locked=True))
@@ -216,13 +218,16 @@ def run_queue():
                         email = normalize_email(row.email)[0] if row.email is not None else None
                         done = ACTIONS[row.action](s, email, row.args)
                         s.execute(delete(ops_queue).where(q.id == row.id))
-                    requested += done or []  # 되돌린 줄의 파기 요청은 알리지 않는다
+                    if done:  # 되돌린 줄의 파기 요청은 알리지 않고, 사진 줄도 되돌려져 파일을 둔다
+                        requested += done[0]
+                        proofs += done[1]
                 except Exception as e:
                     failed.append((row.id, row.action, _kind(e)))
                     s.execute(update(ops_queue).where(q.id == row.id).values(error=failed[-1][2]))
     except SQLAlchemyError as e:
         log.error("DB 오류 ops_queue: %s", _kind(e))
         return
+    forget.unlink_proofs(proofs)  # 확정한 뒤에 지운다
     alert_destruction(requested)  # 확정한 뒤에 보낸다
     for row_id, action, kind in failed:
         log.error("운영 일 처리 실패: %s번 %s %s", row_id, action, kind)
@@ -289,7 +294,7 @@ def _found(conn, email):
 
 
 SMTP = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")
-TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL", "PHOTO_DIR")  # 해지 기록의 이메일 값, 파기 요청 알림, 사진 지우기
+TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL", "PHOTO_DIR", "PROOF_DIR")  # 해지 기록의 이메일 값, 파기 요청 알림, 사진 지우기
 # 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 S32 함수를 그대로 쓴다.
 COMMANDS = {
     "warn": (warn, ()),
@@ -364,6 +369,7 @@ def main(argv=None):
     if "PHOTO_DIR" in needs:
         try:
             profile.photo_dir()  # 틀린 폴더면 사진이 없는 사람의 해지까지 멈추므로 DB에 붙기 전에 본다(S36에서 넘김)
+            proof_dir()  # 틀린 폴더면 참여 인증 사진 파일이 남는다(S54 ②)
         except RuntimeError as e:
             sys.exit(str(e))
     try:
@@ -377,7 +383,9 @@ def main(argv=None):
         sys.exit(f"하지 않았다: {type(e).__name__}: {e}")  # 글은 영문 코드나 실패 종류뿐이다
     except SQLAlchemyError as e:
         sys.exit(f"DB 오류로 되돌렸다: {_kind(e)}")
-    alert_destruction(done)  # 확정한 뒤에 보낸다
+    requested, proofs = done or ([], [])
+    forget.unlink_proofs(proofs)  # 확정한 뒤에 지운다. 지우지 못하면 기록이 화면에 나온다
+    alert_destruction(requested)  # 확정한 뒤에 보낸다
     print("끝났다.")
 
 

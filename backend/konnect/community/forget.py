@@ -1,10 +1,13 @@
 """탈퇴·해지 때 community가 지우는 것(community 명세 4-10절, 8-2절). account delete_user가 users 줄을 잠근 뒤,
-그 줄을 지우기 전에 부른다(숨긴 메시지 보관에 이메일을 쓴다). 남은 참여 인증 사진 파일은 S54가 더한다.
+그 줄을 지우기 전에 부른다(숨긴 메시지 보관에 이메일을 쓴다).
 """
+
+import logging
 
 from sqlalchemy import and_, exists, func, or_, select, true
 
 from konnect.community import chat, referral
+from konnect.community.reviews import proof_file
 from konnect.core import clock
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
@@ -17,12 +20,16 @@ from konnect.core.tables.community import (
     report_holds,
     reports,
     review_helpful,
+    review_proofs,
     reviews,
 )
 
+log = logging.getLogger(__name__)
+
 
 def forget_user(conn, user_id, delete_reviews, hold_id):
-    """4-10절. `hold_id`가 있으면 이의 검토 중 탈퇴다(account 4-9절)."""
+    """4-10절. `hold_id`가 있으면 이의 검토 중 탈퇴다(account 4-9절).
+    지운 참여 인증 사진 줄의 파일 이름을 돌려준다. 부른 쪽이 거래를 확정한 뒤 unlink_proofs로 지운다."""
     c, r, p = chat_requests.c, reviews.c, reports.c
     # 방 줄을 번호 순으로 맨 먼저(신고 줄 지우기보다도 먼저) 잠근다. 나가기(방 줄 → 신고의 SET NULL 연쇄)·대화방 보기와
     # 같은 순서라 교착하지 않고, 잠근 뒤 본 처리 전 신고가 전부다(S44·S47)
@@ -35,6 +42,10 @@ def forget_user(conn, user_id, delete_reviews, hold_id):
     # 그사이 운영팀이 숨긴 리뷰가 맨 끝 줄에서 사람만 비고 남는다(S53 리뷰·재리뷰). 내가 신고한 리뷰는 미뤘는지와 관계없이 잠근다.
     # 쓴 사람이 같은 때 지우며 아직 확정하지 않은 리뷰도 기다렸다가 다음 문장에서 지운다(S53 재리뷰 2)
     conn.execute(select(r.id).where(or_(mine, r.id.in_(reported))).order_by(r.id).with_for_update())
+    # 내 리뷰의 사진은 남는 리뷰('탈퇴한 사용자'), 결과까지 두는 숨긴 리뷰, 지우는 리뷰 모두 지금 지운다(4-10절, S54 ②).
+    # 리뷰 줄을 잠근 뒤라 put_proof(리뷰 → 사진 줄)와 같은 순서다. 그래서 release_hold·purge_expired가 지우는 리뷰에는 사진이 없다
+    p_ = review_proofs.c
+    proofs = conn.scalars(review_proofs.delete().where(p_.review_id.in_(select(r.id).where(mine))).returning(p_.path)).all()
     # 내가 한 신고는 처리 전 것도 지운다(4-10절). 그래서 아래에서 보관하거나 남길지 볼 신고는 남의 것뿐이다
     conn.execute(reports.delete().where(p.reporter_id == user_id))
     _delete_unreported(conn, deferred)
@@ -52,6 +63,17 @@ def forget_user(conn, user_id, delete_reviews, hold_id):
         conn.execute(table.delete().where(table.c.user_id == user_id))
     conn.execute(chat_blocks.delete().where(or_(chat_blocks.c.user_id == user_id, chat_blocks.c.blocked_id == user_id)))
     referral.forget_user(conn, user_id)
+    return proofs
+
+
+def unlink_proofs(names):
+    """확정한 뒤 참여 인증 사진 파일을 지운다. 응답 뒤와 run_queue(예외를 내지 않는다)에서 부르므로 실패는 기록만 한다.
+    남은 파일은 줄이 없어 운영 명령 proofs가 거둔다(1시간 지난 것)."""
+    for name in names:
+        try:
+            proof_file(name).unlink(missing_ok=True)
+        except (OSError, RuntimeError, ValueError) as e:  # 열린 파일, PROOF_DIR 틀림, 이름 모양이 아님
+            log.error("참여 인증 사진을 지우지 못했다(운영 명령 proofs가 거둔다): %s %s", name, type(e).__name__)
 
 
 def release_hold(conn, hold_id):

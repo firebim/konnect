@@ -392,7 +392,7 @@ def test_withdrawing_share_drops_pending_file(conn, client, folder, seven_zip, f
 
 def test_withdrawal_drops_pending_file(conn, folder, seven_zip, fake_clock):
     uid, mine, other = two_files(conn)
-    rows = delete.delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
+    rows, _ = delete.delete_user(conn, uid, reason="탈퇴", delete_reviews=False)
     assert [(r["department"], r["file_dropped"]) for r in rows] == [(DEPT, True)]
     assert (live(conn, mine["token"]), live(conn, other["token"])) == (0, 1)
     assert [p.name for p in folder.iterdir()] == [other["name"]]

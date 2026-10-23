@@ -1089,7 +1089,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 운영팀이 '탈퇴한 사용자' 리뷰를 숨기면 아무도 보거나 지울 수 없어 남는다 → community 5절 3번에 숨기지 말고 지우라고 적었다. SQL 문장은 한 번에 하나씩 실행한다(묶으면 탈퇴와 교착, 5절·README).
   - S30 '10/25 할 일'에 0시 전 처리와 남은 줄 확인을 더했다.
 - 남은 것: `purge_expired`는 S34 ②가 잇는다(S34에 넘김). 그 전(Supabase 기간)에는 README '운영 일'대로 5절 문장을 손으로 돌린다.
-### [ ] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
+### [x] S54. 참여 인증 사진 (4-3 '참여 인증', 6-9, 5절)
 
 2026-11-06 0시에 켜진다(2절 11/5).
 
@@ -1122,6 +1122,8 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 운영 명령: `account/ops.py` `TERMINATING`과 README 표에 `PROOF_DIR`. `objection-result --cancel`도 S53 뒤 `release_hold`가 리뷰를 지우면 PROOF_DIR가 필요하다.
 - 10/22 ① 재리뷰(security Opus)에서 고침(사용자 정함): `proofs`가 1시간 안이라 둔 줄 없는 파일 수를 알린다(README에 '1시간 뒤 다시'). `IMAGE_PUT`은 `\Z`, `PROOF_NAME`은 `[0-9]`. 11절 한계에 다시 올리기를 더했다. ② 빠짐을 막는 xfail 시험은 두지 않는다(시험으로는 공개를 막지 못한다. 이 작업을 [ ]로 두고 11/5 줄에서 본다).
 - S53에서 넘김(보안 재리뷰): 리뷰를 지우는 `forget.py`의 세 경로(`forget_user`·`release_hold`·`purge_expired`)는 모두 `_delete_unreported`를 거친다. 사진 파일 지우기는 그 함수와 '탈퇴한 사용자'로 남는 리뷰 쪽 둘 다에 둔다. `objection-result --cancel`·`destruction-list`의 필요한 값에 `PROOF_DIR`를 넣는다(지금은 `--cancel`이 필요한 값 없이 돈다). 시험 계정 지우기(`account/ops.py`의 `purge_test_accounts`)도 연 시각 전 리뷰를 일괄로 지우지만 10/25 한 번이라 사진이 없다(DB 재리뷰 2).
+- 10/23 ②에서 한 것: `forget_user`가 그 사람의 리뷰 줄을 잠근 뒤(`put_proof`와 같은 순서) 그 사람 리뷰 전부(남는 리뷰, `hold_id`로 두는 숨긴 리뷰, 지우는 리뷰, `deleted_at` 리뷰)의 `review_proofs`를 지우고 파일 이름을 돌려준다. `delete_user`는 `(파기 요청 줄, 사진 파일 이름)`을 돌려주고, 부른 곳(탈퇴·처음부터는 응답 뒤 작업, `run_queue`·운영 명령 `main`은 확정 뒤)이 `forget.unlink_proofs`로 파일을 지운다. `unlink_proofs`는 예외를 내지 않고 기록만 남긴다(남은 파일은 `proofs`가 거둔다). `account/ops.py` `TERMINATING`·README 표·account 5-1절 표에 `PROOF_DIR`, `main`이 `photo_dir()` 다음에 `proof_dir()`을 DB에 붙기 전에 본다.
+- 10/23 ②에서 위 메모와 다르게 정함(AI가 정함, 사용자에게 알림): 탈퇴 때 사진을 모두 지우므로 `release_hold`·`purge_expired`가 지우는 리뷰에는 사진이 없다. 그래서 `_delete_unreported`에는 사진 지우기를 두지 않고, `objection-result --cancel`·`destruction-list`의 필요한 값에도 `PROOF_DIR`를 넣지 않는다. 운영팀이 5절 문장으로 지운 리뷰의 파일은 그대로 `proofs`가 거둔다.
 
 ## notify 줄
 
