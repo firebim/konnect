@@ -57,6 +57,11 @@ def send_department(to, subject, body):
     _send(to, subject, body)
 
 
+def send_user(to, subject, body):
+    """이용자 한 사람에게 한 통 보낸다. 보내지 못하면 MailError. 운영 명령 notice-mail(S34)이 쓴다."""
+    _send(to, subject, body)
+
+
 def _send(to, subject, body):
     # 설정은 부를 때 읽는다. SMTP_HOST가 비었을 때 개발 PC는 COOKIE_SECURE가 정확히 "0"인 곳뿐이다(S6과 같다).
     host = os.environ.get("SMTP_HOST", "").strip()

@@ -114,15 +114,7 @@ def alert_destruction(rows):
     보내지 못해도 줄은 남고 책임자가 매일 destruction-list로 목록을 본다(5-3절)."""
     if not rows:
         return
-    lines, dues = [], []
-    for r in rows:  # run_queue가 모은 줄은 0시를 넘겨 올렸을 수 있어 줄마다 센다
-        added = r["added_at"].astimezone(KST).date()
-        dues.append(due := added + timedelta(days=DESTRUCTION_DAYS))
-        lines.append(
-            f"{r['department']} {r['name']} {r['student_no']}학번, "
-            f"올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
-            + (" (받기 전 동문 파일을 지웠다. 다시 내보낸다)" if r.get("file_dropped") else "")
-        )
+    dues, lines = zip(*map(due_line, rows))  # run_queue가 모은 줄은 0시를 넘겨 올렸을 수 있어 줄마다 센다
     first = min(dues)
     subject = f"[Konnect 파기] 동문 정보 파기 요청 {len(rows)}건(기한 {first.month}월 {first.day}일)"
     body = "\n".join(lines)
@@ -130,6 +122,15 @@ def alert_destruction(rows):
         mail.send_team(subject, body)
     except mail.MailError as e:
         log.error("파기 요청 알림을 보내지 못했다: %s", e)  # 글에는 실패 종류만 있다
+
+
+def due_line(r):
+    """파기 요청 줄 하나의 (기한, 글). 알림 메일과 운영 명령 destruction-list가 같은 모양으로 보인다."""
+    added = r["added_at"].astimezone(KST).date()
+    due = added + timedelta(days=DESTRUCTION_DAYS)
+    return due, (f"{r['department']} {r['name']} {r['student_no']}학번, "
+                 f"올린 날 {added.month}월 {added.day}일, 기한 {due.month}월 {due.day}일"
+                 + (" (받기 전 동문 파일을 지웠다. 다시 내보낸다)" if r.get("file_dropped") else ""))
 
 
 def _judge_termination(conn, user_id, email, reason):
