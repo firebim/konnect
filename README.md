@@ -96,7 +96,7 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 
 - 운영 파일은 저장소 밖(예: `$HOME\konnect-ops.env`)에 자기 것만 두고 `OPS_DATABASE_URL=postgresql+psycopg://ops_<번호>:<비밀번호>@<DB 주소>/konnect`(뒤에 `?`를 붙이지 않는다)와 아래 표의 필요한 값만 넣는다. 서비스 `.env`·`AUTH_SECRET`·서비스 계정(`konnect_app`)은 쓰지 않는다(서비스 계정이면 명령이 멈춘다).
 - `EMAIL_HASH_KEY`를 넣으면 `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -c "from konnect.account.email import email_hash; print(email_hash('konnectsample01'))"`의 결과가 서비스(Vercel)에서 돌린 결과와 같은지 본다. 다르면 해지 기록이 맞지 않아 6개월 다시 가입 거절이 걸리지 않는다(4-9절).
-- 그 PowerShell 창에서 먼저 `Set-PSReadLineOption -HistorySaveStyle SaveNothing`을 돌린다. 끄지 않으면 `--email`의 주소가 명령 기록 파일에 기한 없이 남는다.
+- 그 PowerShell 창에서 먼저 `Set-PSReadLineOption -HistorySaveStyle SaveNothing`을 돌린다. 끄지 않으면 `--email`의 주소가 명령 기록 파일에 기한 없이 남는다. 이 설정은 입력만 끈다. 서버에 PowerShell Transcription 정책이 켜져 있으면 `destruction-list`·`destruction-done`이 화면에 보인 이름·학번도 기록에 남으므로 이사 때 그 정책을 확인한다.
 - `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -m konnect.account.ops <명령>`(Windows PowerShell은 `~`를 풀지 않는다). 인자는 `<명령> --help`로 본다. 필요한 값이 없거나 거절되면(`하지 않았다: Refused: <코드>`) 아무것도 바꾸지 않고 멈춘다. 코드의 뜻과 푸는 순서는 위 '운영 일'과 같다.
 
 | 명령 | 필요한 값(`OPS_DATABASE_URL` 밖) |
@@ -106,6 +106,10 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 | `terminate --email`, `objection-result --email --terminate` | `EMAIL_HASH_KEY`(Vercel과 같은 값), `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL`, `PHOTO_DIR`(서비스와 같은 사진 폴더. 틀리면 멈춘다), `PROOF_DIR`(서비스와 같은 참여 인증 사진 폴더. 11/6 전에도 넣는다. 틀리면 멈춘다) |
 | `objection-result --email --cancel` | 없음 |
 | `fix-department --email --department` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM` |
+| `destruction-list` | `ALUMNI_FILE_DIR`(서비스와 같은 폴더. 틀리면 멈춘다). 개인정보 보호책임자가 날마다 돌린다. 줄마다 기한(올린 날 + 5일)이 나오고, `← 기한 지남`이 붙은 줄은 바로 학과에 요청한다. 7일 지난 동문 파일, 6개월 지난 해지 기록, 지난 인증 기록, community의 기한 지난 줄도 함께 지운다. 지우지 못한 동문 파일은 화면에 기록이 나온다 |
+| `destruction-done --id <번호>` | 없음. 학과에 파기를 요청한 뒤 돌린다. 그 줄과, 그 줄을 올리기 전에 그 학과에 준 제공 기록을 지운다 |
+| `service-end` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL`. 서비스를 끝낼 때 제공 기록이 있는 모든 사람을 파기 요청 목록에 올린다 |
+| `notice-mail --subject <제목> --body-file <UTF-8 글 파일> [--after-id <번호>]` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`. 모든 이용자에게 한 통씩 따로 보낸다. 인증번호 메일과 같은 팀 Gmail 하루 발송 한도를 써서 그날 인증번호 메일이 막힐 수 있다. 이용자가 적은 밤에 보낸다. 중간에 멈추면 화면에 나온 `--after-id`를 붙여 다시 돌린다. 붙이지 않으면 이미 받은 사람이 또 받는다. 멈춘 사람(화면의 번호)은 받았을 수도 있어 두 번 받을 수 있다. 한 사람에게 계속 실패하면 그 번호를 `--after-id`로 주어 건너뛴다 |
 
 참여 인증 사진(2026-11-06부터, community 명세 5절, `server.md` S54). 같은 운영 파일에 `PROOF_DIR`(서비스 `.env`와 같은 폴더)를 더하고 `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -m konnect.community.ops <명령>`:
 

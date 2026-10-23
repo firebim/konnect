@@ -702,7 +702,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - 10/21 사용자 정함(S33 DB 재리뷰): 처리 전 파기 요청 줄이 있는 사람·학과로는 동문 정보를 내보내지 않는다(S35에 넘김). 그러지 않으면 거둠 → 학과에 요청 → 다시 동의 → 다시 받음 → 탈퇴일 때, 처리 전 줄 때문에 새 줄이 없고 제공 기록은 지워져 다시 준 정보가 파기 요청 없이 학과에 남는다. 다시 동의한 사람은 그 줄이 처리된 뒤(5일 안) 다음 내보내기에 들어간다.
 - Supabase 적용: 10/22 끝남(개발 담당). 표 7판을 `alembic upgrade head`로 올렸다(판 `61c14cc54de9`). `konnect_app`의 읽기·쓰기·지우기 권한을 보고, Data API가 꺼진 것과 anon 키로 읽히지 않는 것을 봤다.
 
-### [ ] S34. 운영 명령 (5-1)
+### [x] S34. 운영 명령 (5-1)
 
 이사(10/28~) 뒤 교수님 서버에서 `backend` 폴더의 `uv run --env-file <자기 운영 파일> python -m konnect.account.ops <명령>`. 운영 파일은 사람마다 따로 둔 env 파일이고 자기 DB 계정(`OPS_DATABASE_URL`)만 든다. `AUTH_SECRET`과 서비스 `.env`는 쓰지 않는다. 사람은 `--email`로 찾고 4-1절대로 정리해 비교한다.
 
@@ -732,6 +732,11 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
 - ①은 `feat/s34-1-ops-commands`에서 했다. 남은 것은 ②다.
 - S35에서 넘김: `destruction-list`는 `konnect.account.alumni.drop_expired(conn)`를 불러 7일 지난 동문 파일을 지운다(필요한 값 `ALUMNI_FILE_DIR`, 시작할 때 `alumni.file_dir()`로 본다. 값이 비면 `drop_expired`는 아무것도 하지 않는다). `drop_expired`는 `SELECT … FOR UPDATE`를 쓰므로 운영 계정에 `alumni_files`의 SELECT·DELETE와 함께 UPDATE 권한도 준다(S35 재리뷰).
 - S53에서 넘김: `destruction-list`는 `konnect.community.forget.purge_expired(conn)`도 부른다(필요한 값 없음). `purge_expired`는 줄을 `FOR UPDATE`로 잠근 뒤 지우므로 운영 계정에 `report_holds`의 SELECT·DELETE, `chat_requests`·`reviews`의 SELECT·UPDATE·DELETE, `reports`의 SELECT 권한을 준다. `objection-result`(S32 함수)가 부르는 `release_hold`도 같은 `reviews` 권한을 쓴다. `terminate`·`objection-result`의 해지가 부르는 `forget_user`는 `report_holds` INSERT, `chat_messages`의 SELECT·UPDATE(`FOR UPDATE`)도 쓴다. 빠지면 그 명령이 권한 오류로 되돌려진다(S53 DB 리뷰·재리뷰).
+- ② 정한 것(10/23 사용자 정함): `notice-mail`은 사람 번호 순서로 보내고, 한 통이라도 보내지 못하면(Ctrl+C도) 거기서 멈춘 뒤 멈춘 사람 번호와 이어 보낼 `--after-id`(마지막으로 보낸 사람 번호)를 보인다. 처음부터 다시 돌리면 받은 사람이 또 받는다. `destruction-done`은 `--department` 확인을 두지 않고 지운 줄의 학과·이름·학번을 보인다. 번호를 잘못 넣으면 보고 알아채 그 학과에 손으로 요청한다(S34 ② 리뷰). `service-end`에는 확인 인자(`--yes`)를 두지 않는다(명세에 없다. 잘못 돌려도 제공 기록은 남아 줄을 지우면 된다).
+- ② AI가 정함: `destruction-list`는 5-1절 표대로 `ALUMNI_FILE_DIR`이 없으면 멈추고, 시작할 때 `alumni.file_dir()`로 폴더를 본다. 목록을 먼저 보이고 지우기는 그 뒤에 한다. 지우기가 실패하거나 잠금을 기다려도 기한은 보게 하려는 것이다. 동문 파일은 확정 전에 지워지므로 맨 끝이다(S34 ② 리뷰). `drop_expired`가 지우지 못한 파일 이름은 따로 모으지 않는다. 그 기록(`log.error`)이 운영 명령 화면(stderr)에 그대로 나온다(S35에서 넘긴 것). '지난 인증 기록'은 `login_codes`(`codes.drop_expired_codes`)다. 세션은 넣지 않았다(서비스 요청이 지운다). 기한 날까지는 '기한 지남'을 붙이지 않는다. `notice-mail`은 주소만 읽고 거래를 확정한 뒤 보낸다(보내는 몇 분 동안 거래를 쥐지 않게). 그래서 `COMMANDS`의 함수는 확정한 뒤 부를 함수를 돌려줄 수 있다. 본문 파일은 빈 글만 막고 그대로 보낸다(BOM은 뺀다. 서버의 PowerShell 5.1이 붙여 저장한다). `--email`은 `BY_EMAIL`의 명령에만 붙는다(S35 ③의 `alumni-export`도 이 갈래다). 줄 하나의 기한 글은 알림 메일과 같은 `delete.due_line`이다.
+- ② 이사 작업에 넘김(운영 계정 권한. `FOR UPDATE`는 그 표의 UPDATE 권한도, WHERE가 있는 DELETE·UPDATE는 SELECT 권한도 든다): `destruction-list`는 `destruction_requests` SELECT, `termination_records` SELECT·DELETE, `login_codes` SELECT·UPDATE·DELETE. `destruction-done`은 `users` SELECT·UPDATE, `destruction_requests` SELECT·UPDATE·DELETE, `alumni_provisions` SELECT·DELETE. `service-end`는 `users` SELECT·UPDATE, `alumni_provisions` SELECT, `destruction_requests` SELECT·INSERT, `alumni_files` SELECT·DELETE(`drop_pending`). `notice-mail`은 `users` SELECT.
+- ② 알려진 한계: `notice-mail`은 인증번호 메일과 같은 팀 Gmail 하루 발송 한도를 써서, 이용자가 많으면 그날 인증번호 메일이 막힐 수 있다(README에 밤에 보내라고 적었다). 한 통마다 SMTP에 새로 붙는다. Gmail이 짧은 시간에 많은 연결을 막으면 멈추고 이어 보낸다. 멈춘 사람은 실제로 받았을 수 있어(Ctrl+C, 보낸 뒤 응답 시간 초과) 이어 보내면 두 번 받을 수 있다. 주소를 읽은 뒤 보내는 몇 분 사이에 탈퇴한 사람도 받는다. `service-end`의 알림은 모든 줄을 한 통에 담는다.
+- ② 남은 것(S34 ② 리뷰): 교수님 서버에 PowerShell Transcription 기록 정책이 켜져 있으면 `destruction-list`·`destruction-done`의 출력(학과·이름·학번)도 그 기록에 남는다. ①의 `--email`과 함께 이사 때 서버에서 확인한다.
 
 ### [ ] S35. 동문 정보 파일 (5-2, 6-12, 4-10) (①·② 끝남)
 

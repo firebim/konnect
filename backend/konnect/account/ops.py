@@ -10,12 +10,13 @@ import logging
 import os
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import delete, func, make_url, or_, select, update
 from sqlalchemy.exc import ArgumentError, DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from konnect.account import alumni, mail, profile
+from konnect.account import alumni, codes, mail, profile
 from konnect.account.delete import (
     OBJECTION_DAYS,
     PURGE,
@@ -23,7 +24,9 @@ from konnect.account.delete import (
     TerminateRefused,
     alert_destruction,
     delete_user,
+    due_line,
     in_objection_period,
+    request_destruction,
     six_months_later,
 )
 from konnect.account.email import EmailError, email_hash, normalize_email
@@ -293,9 +296,72 @@ def _found(conn, email):
     return user_id
 
 
+def destruction_list(conn, email, args):
+    """파기 요청 목록을 줄마다 기한과 함께 보인다(5-3절). 개인정보 보호책임자가 매일 돌린다.
+    목록을 먼저 보인다. 뒤의 지우기가 실패하거나 잠금을 기다려도 기한은 본다(S34 ② 리뷰).
+    그 뒤 보관 기한이 지난 것을 지운다: 6개월 지난 해지 기록, 지난 인증 기록, community의 기한 지난 줄(community 4-10절),
+    7일 지난 동문 파일(지우지 못한 파일은 기록이 화면에 나온다). 파일은 확정 전에 지워지므로 맨 끝에 둔다."""
+    d = destruction_requests.c
+    rows = conn.execute(select(destruction_requests).order_by(d.added_at, d.id)).all()
+    print(f"파기 요청 {len(rows)}건", flush=True)
+    for r in rows:
+        due, line = due_line(r._mapping)
+        print(f"{r.id}번 {line}" + (" ← 기한 지남" if due < clock.today() else ""), flush=True)
+    conn.execute(termination_records.delete().where(termination_records.c.expires_at <= clock.today()))
+    codes.drop_expired_codes(conn)
+    forget.purge_expired(conn)
+    alumni.drop_expired(conn)
+
+
+def destruction_done(conn, email, args):
+    """학과에 파기를 요청한 뒤 그 줄과 그 요청에 해당하는 제공 기록(줄을 올리기 전에 준 그 학과 기록)을 지운다(5-3절, DIFF-162).
+    줄에 사람 번호가 있으면 users 줄을 먼저 잠근다. delete_user가 users → 제공 기록 → 파기 요청 줄 순서라 거꾸로면 교착한다(S33 리뷰).
+    잠그는 사이에 탈퇴하면 사람 번호가 비고 제공 기록은 탈퇴가 지웠다."""
+    d, p = destruction_requests.c, alumni_provisions.c
+    if (user_id := conn.scalar(select(d.user_id).where(d.id == args["id"]))) is not None:
+        conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
+    row = conn.execute(select(destruction_requests).where(d.id == args["id"]).with_for_update()).first()
+    if row is None:
+        raise Refused("no_request")
+    given = conn.execute(alumni_provisions.delete().where(
+        p.user_id == row.user_id, p.department == row.department, p.provided_at < row.added_at,
+    )).rowcount if row.user_id is not None else 0
+    conn.execute(destruction_requests.delete().where(d.id == row.id))
+    print(f"지웠다: {row.id}번 {due_line(row._mapping)[1]}, 제공 기록 {given}건")  # 번호를 잘못 넣었으면 보고 알아챈다
+
+
+def service_end(conn, email, args):
+    """서비스를 끝낼 때 제공 기록이 있는 모든 사람을 파기 요청 목록에 올린다(5-1절 표, DIFF-143).
+    탈퇴처럼 users 줄을 먼저 잠근다(S33 리뷰). 알림은 main이 확정한 뒤 한 통으로 보낸다."""
+    given = select(users.c.id).where(users.c.id.in_(select(alumni_provisions.c.user_id))).order_by(users.c.id)
+    people = conn.scalars(given.with_for_update()).all()
+    return [row for user_id in people for row in request_destruction(conn, user_id)], []
+
+
+def notice_mail(conn, email, args):
+    """약관·처리방침 변경이나 서비스 종료 안내를 모든 이용자에게 한 사람씩 따로 보낸다(5-1절 표). 받는 사람끼리 주소를 보지 못한다.
+    주소만 읽고 확정한 뒤 보낸다(보내는 동안 거래를 쥐지 않는다). 사람 번호 순서로 보내고, 한 통이라도 보내지 못하면
+    거기서 멈추고 이어 보낼 --after-id를 보인다(Ctrl+C로 멈춰도 같다). 처음부터 다시 돌리면 받은 사람이 같은 메일을 또 받는다."""
+    after = args["after_id"]
+    to = conn.execute(select(users.c.id, users.c.email).where(users.c.id > after).order_by(users.c.id)).all()
+
+    def send():
+        for i, (user_id, address) in enumerate(to):
+            try:
+                mail.send_user(address, args["subject"], args["body"])
+            except (mail.MailError, KeyboardInterrupt) as e:
+                why = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+                sys.exit(f"{i}명에게 보내고 {user_id}번에서 멈췄다({why}). "
+                         f"이어서 보내려면 --after-id {to[i - 1].id if i else after}")
+        print(f"{len(to)}명에게 보냈다.")
+
+    return send
+
+
 SMTP = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")
 TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL", "PHOTO_DIR", "PROOF_DIR")  # 해지 기록의 이메일 값, 파기 요청 알림, 사진 지우기
 # 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 S32 함수를 그대로 쓴다.
+# 함수는 delete_user처럼 (파기 요청 줄, 사진 파일 이름)이나 확정한 뒤 부를 함수를 돌려줄 수 있다.
 COMMANDS = {
     "warn": (warn, ()),
     "notify-termination": (notify_termination, ()),
@@ -303,7 +369,12 @@ COMMANDS = {
     "terminate": (terminate, TERMINATING),
     "objection-result": (objection_result, TERMINATING),  # --cancel은 줄만 지워 필요 없다(main, 10/22 사용자 정함)
     "fix-department": (fix_department, SMTP),  # 학과 공식 주소로 보낸다
+    "destruction-list": (destruction_list, ("ALUMNI_FILE_DIR",)),
+    "destruction-done": (destruction_done, ()),
+    "service-end": (service_end, (*SMTP, "TEAM_GMAIL")),  # 파기 요청 알림
+    "notice-mail": (notice_mail, SMTP),
 }
+BY_EMAIL = ("warn", "notify-termination", "record-objection", "terminate", "objection-result", "fix-department")
 SERVICE_USERS = ("konnect_app", "konnect_owner", "postgres")  # base 6절의 서비스·소유 계정. Supabase 연결 묶음은 postgres.<번호>다
 
 
@@ -316,6 +387,15 @@ def _reason(text):
     if not text.strip():
         raise argparse.ArgumentTypeError("비어 있다")
     return text.strip()
+
+
+def _body(path):
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")  # 서버의 PowerShell 5.1은 UTF-8에 BOM을 붙여 저장한다
+    except (OSError, UnicodeDecodeError) as e:
+        raise argparse.ArgumentTypeError(f"UTF-8 글 파일을 읽지 못했다: {type(e).__name__}") from None
+    _reason(text)  # 빈 본문을 막고 파일은 그대로 보낸다
+    return text
 
 
 def _at(text):
@@ -332,7 +412,9 @@ def _parser():
     p = argparse.ArgumentParser(prog="python -m konnect.account.ops", description="운영 명령(account 명세 5-1절)")
     sub = p.add_subparsers(dest="command", required=True)
     for name in COMMANDS:
-        sub.add_parser(name).add_argument("--email", required=True, help="Gmail 주소나 아이디. 4-1절대로 정리해 찾는다")
+        sub.add_parser(name)
+    for name in BY_EMAIL:
+        sub.choices[name].add_argument("--email", required=True, help="Gmail 주소나 아이디. 4-1절대로 정리해 찾는다")
     for name in ("warn", "notify-termination"):
         sub.choices[name].add_argument("--reason", required=True, type=_reason,
                                        help="해지 기록과 보관 줄에 그대로 옮겨진다. 실명 같은 개인정보를 쓰지 않는다")
@@ -341,6 +423,11 @@ def _parser():
     result.add_argument("--terminate", dest="result", action="store_const", const="terminate", help="해지 사유가 인정됨")
     result.add_argument("--cancel", dest="result", action="store_const", const="cancel", help="해지를 거둠")
     sub.choices["fix-department"].add_argument("--department", required=True, help="core/departments.py의 학과 이름 그대로")
+    sub.choices["destruction-done"].add_argument("--id", required=True, type=int, help="destruction-list의 줄 번호")
+    notice = sub.choices["notice-mail"]
+    notice.add_argument("--subject", required=True, type=_reason)
+    notice.add_argument("--body-file", dest="body", required=True, type=_body, help="본문을 담은 UTF-8 글 파일")
+    notice.add_argument("--after-id", type=int, default=0, help="멈췄을 때 보인 번호. 그 뒤 사람부터 보낸다")
     return p
 
 
@@ -366,16 +453,19 @@ def main(argv=None):
     if args.get("result") == "cancel":
         needs = ()
     check_env(needs)
-    if "PHOTO_DIR" in needs:
-        try:
+    try:
+        if "PHOTO_DIR" in needs:
             profile.photo_dir()  # 틀린 폴더면 사진이 없는 사람의 해지까지 멈추므로 DB에 붙기 전에 본다(S36에서 넘김)
             proof_dir()  # 틀린 폴더면 참여 인증 사진 파일이 남는다(S54 ②)
-        except RuntimeError as e:
-            sys.exit(str(e))
-    try:
-        email = normalize_email(args.pop("email"))[0]
-    except EmailError as e:
-        sys.exit(f"--email이 맞지 않다: {e}")
+        if "ALUMNI_FILE_DIR" in needs:
+            alumni.file_dir()  # 틀린 폴더면 7일 지난 동문 파일이 남는다(S35에서 넘김)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    if (email := args.pop("email", None)) is not None:
+        try:
+            email = normalize_email(email)[0]
+        except EmailError as e:
+            sys.exit(f"--email이 맞지 않다: {e}")
     try:
         with ops_session() as s, s.begin():
             done = run(s, email, args)
@@ -383,6 +473,8 @@ def main(argv=None):
         sys.exit(f"하지 않았다: {type(e).__name__}: {e}")  # 글은 영문 코드나 실패 종류뿐이다
     except SQLAlchemyError as e:
         sys.exit(f"DB 오류로 되돌렸다: {_kind(e)}")
+    if callable(done):  # notice-mail: 확정한 뒤 보낸다
+        return done()
     requested, proofs = done or ([], [])
     forget.unlink_proofs(proofs)  # 확정한 뒤에 지운다. 지우지 못하면 기록이 화면에 나온다
     alert_destruction(requested)  # 확정한 뒤에 보낸다
