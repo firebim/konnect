@@ -107,9 +107,9 @@ Vercel·Supabase에 올리기(개발 담당만, 이사를 마칠 때까지. base
 | `objection-result --email --cancel` | 없음 |
 | `fix-department --email --department` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM` |
 | `destruction-list` | `ALUMNI_FILE_DIR`(서비스와 같은 폴더. 틀리면 멈춘다). 개인정보 보호책임자가 날마다 돌린다. 줄마다 기한(올린 날 + 5일)이 나오고, `← 기한 지남`이 붙은 줄은 바로 학과에 요청한다. 7일 지난 동문 파일, 6개월 지난 해지 기록, 지난 인증 기록, community의 기한 지난 줄도 함께 지운다. 지우지 못한 동문 파일은 화면에 기록이 나온다 |
-| `destruction-done --id <번호>` | 없음. 학과에 파기를 요청한 뒤 돌린다. 그 줄과, 그 줄을 올리기 전에 그 학과에 준 제공 기록을 지운다 |
-| `service-end` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL`. 서비스를 끝낼 때 제공 기록이 있는 모든 사람을 파기 요청 목록에 올린다 |
-| `notice-mail --subject <제목> --body-file <UTF-8 글 파일> [--after-id <번호>]` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`. 모든 이용자에게 한 통씩 따로 보낸다. 인증번호 메일과 같은 팀 Gmail 하루 발송 한도를 써서 그날 인증번호 메일이 막힐 수 있다. 이용자가 적은 밤에 보낸다. 중간에 멈추면 화면에 나온 `--after-id`를 붙여 다시 돌린다. 붙이지 않으면 이미 받은 사람이 또 받는다. 멈춘 사람(화면의 번호)은 받았을 수도 있어 두 번 받을 수 있다. 한 사람에게 계속 실패하면 그 번호를 `--after-id`로 주어 건너뛴다 |
+| `destruction-done --id <번호>` | 없음. 학과에 파기를 요청한 뒤 돌린다. 그 줄과, 그 줄을 올리기 전에 그 학과에 준 제공 기록을 지운다. 화면에 나온 줄이 지우려던 줄이 아니면 그 학과에 그 사람의 파기를 바로 손으로 요청한다(줄과 제공 기록은 이미 지워졌다) |
+| `service-end` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`TEAM_GMAIL`. 서비스를 끝낼 때 제공 기록이 있는 모든 사람을 파기 요청 목록에 올린다. 잘못 돌렸으면 `destruction-done`으로 되돌리지 않는다(제공 기록까지 지워져 나중 파기 요청이 빠진다). SQL로 그때 올린 `destruction_requests` 줄만 지우고, 알림에 '받기 전 동문 파일을 지웠다'가 붙은 학과는 다시 내보낸다 |
+| `notice-mail --subject <제목> --body-file <UTF-8 글 파일> [--after-id <번호>]` | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`. 모든 이용자에게 한 통씩 따로 보낸다. 인증번호 메일과 같은 팀 Gmail 하루 발송 한도를 써서 그날 인증번호 메일이 막힐 수 있다. 이용자가 적은 밤에 보낸다. 중간에 멈추면 화면에 나온 `--after-id`를 붙여 다시 돌린다. 붙이지 않으면 이미 받은 사람이 또 받는다. 멈춘 사람(화면의 번호)은 받았을 수도 있어 두 번 받을 수 있다. 실패 종류가 받는 주소 거절(`SMTPRecipientsRefused`)일 때만 그 번호를 `--after-id`로 주어 건너뛰고, 건너뛴 번호를 적어 두었다가 따로 보낸다. 다른 실패(하루 한도, 로그인)는 원인을 고친 뒤 같은 `--after-id`로 다시 돌린다 |
 
 참여 인증 사진(2026-11-06부터, community 명세 5절, `server.md` S54). 같은 운영 파일에 `PROOF_DIR`(서비스 `.env`와 같은 폴더)를 더하고 `backend` 폴더에서 `uv run --env-file $HOME\konnect-ops.env python -m konnect.community.ops <명령>`:
 
