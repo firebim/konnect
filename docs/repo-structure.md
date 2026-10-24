@@ -138,6 +138,7 @@ backend/
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
 │  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
 │  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
+│  ├─ pipeline/             ← 새 데이터 파이프라인(10/25~). 완성되면 crawler/·extract/를 갈아끼운다. 흐름은 __init__.py
 │  ├─ notify/               ← 알림 규칙(notify 명세 9절)
 │  │  ├─ alerts.py          ← 알림함의 알림과 문구, 마감 표시 함수, 다른 모듈이 부르는 함수(forget_user 등)
 │  │  └─ push.py            ← 휴대폰 알림 구독 저장·지우기(remove_endpoint)와 보내기
