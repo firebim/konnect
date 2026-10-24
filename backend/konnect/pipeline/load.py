@@ -16,6 +16,7 @@ from konnect.core.tables.notices import boards as t_boards
 from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.pipeline.common import load_boards
 from konnect.pipeline.extract import OUT
+from konnect.pipeline.facts import LIMIT, full_text
 
 
 def load(data_dir, database_url):
@@ -42,7 +43,7 @@ def load(data_dir, database_url):
             _files(conn, ids[rid], data_dir / "raw" / rec["key"] / rec["folder"])
             got["loaded"] += 1
             if rid in reps and "facts" in rec:
-                _facts(conn, ids[rid], rec)
+                _facts(conn, ids[rid], rec, names[rec["key"]]["name"])
                 got["facts"] += 1
         for rid in rejected:
             rec = recs[rid]
@@ -70,8 +71,9 @@ def _notice(conn, rec, board_name, rep_id):
     return nid
 
 
-def _facts(conn, nid, rec):
-    facts = dict(rec["facts"])
+def _facts(conn, nid, rec, board_name):
+    # read_all: AI가 글 전체를 읽었다. programs가 '공지에 지원 조건 없음'을 가를 때 쓴다(결정 2026-10-24-fewer-check-verdicts 2번)
+    facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None)) <= LIMIT)
     if rec.get("contacts"):
         facts["fields"] = [*facts.get("fields", []), ["담당자 연락처", ", ".join(rec["contacts"])]]
     ex = rec.get("extract") or {}

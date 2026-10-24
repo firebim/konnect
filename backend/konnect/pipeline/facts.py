@@ -32,12 +32,17 @@ def system():
 
 def user_text(rec, board, ask_category):
     """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다."""
-    lines = [f"게시판: {board}", f"제목: {rec['title'] or ''}", f"게시일: {rec['posted'] or '모름'}",
+    return full_text(rec, board, ask_category)[:LIMIT]
+
+
+def full_text(rec, board, ask_category):
+    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다."""
+    lines =[f"게시판: {board}", f"제목: {rec['title'] or ''}", f"게시일: {rec['posted'] or '모름'}",
              f"분류: {rec['label'] or ''}", f"카테고리 정하기: {'예' if ask_category else '아니오'}", "본문:", rec["body"] or ""]
     for i, t in enumerate(rec["texts"], 1):
         if t["text"]:
             lines += [f"{'포스터' if t['kind'] == 'image' else '첨부'} {i} 글자:", t["text"]]
-    return "\n".join(lines)[:LIMIT]
+    return "\n".join(lines)
 
 
 def read_reply(text, ask_category, rec, sent):
