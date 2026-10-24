@@ -27,7 +27,7 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
       <Link
         to={`/programs/${p.id}`}
         className="row-hit"
-        aria-describedby={statusId}
+        aria-describedby={p.verdict === 'guide' ? undefined : statusId}
         onClick={onOpen}
         onAuxClick={(e) => {
           if (e.button === 1) onOpen?.()
@@ -40,21 +40,28 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
         <span className="row-title">{p.title}</span>
         <span className="row-sub">{p.summary}</span>
       </Link>
-      {/* 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). */}
-      <div className="pc-status" id={statusId}>
-        {p.verdict === 'ok' ? (
-          <span className="st-badge ok">{CHECK}지원 가능</span>
-        ) : p.verdict === 'no' ? (
-          <>
-            <span className="st-badge no">{X}지원 불가</span>
-            <span className="st-why">{p.reason}</span>
-          </>
-        ) : (
-          <span className="st-badge check">
-            <i aria-hidden="true">?</i>담당자 문의 필요
-          </span>
-        )}
-      </div>
+      {/* 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050).
+          안내 공지는 지원 상태 줄이 없고, 조건 없는 공지는 회색이다(결정 2026-10-24-fewer-check-verdicts). */}
+      {p.verdict !== 'guide' && (
+        <div className="pc-status" id={statusId}>
+          {p.verdict === 'ok' ? (
+            <span className="st-badge ok">{CHECK}지원 가능</span>
+          ) : p.verdict === 'no' ? (
+            <>
+              <span className="st-badge no">{X}지원 불가</span>
+              <span className="st-why">{p.reason}</span>
+            </>
+          ) : p.verdict === 'no_conds' ? (
+            <span className="st-badge none">
+              <i aria-hidden="true">–</i>공지에 지원 조건 없음
+            </span>
+          ) : (
+            <span className="st-badge check">
+              <i aria-hidden="true">?</i>담당자 문의 필요
+            </span>
+          )}
+        </div>
+      )}
       <div className="pc-foot">
         <span
           className="pc-stats"
