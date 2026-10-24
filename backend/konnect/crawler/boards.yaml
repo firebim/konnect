@@ -86,5 +86,7 @@ boards:
   - {key: kist-notice, name: 정보통신처 일반공지, site: kist.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://kist.kookmin.ac.kr/kist_new/board/notice01.do", enabled: true, files: true, category_codes: {}}
 
   # linc/rise 2개
-  - {key: linc-notice, name: LINC 공지, site: linc.kookmin.ac.kr, engine: lincrise, template: lincrise, list_url: "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS", enabled: true, files: true, category_codes: {}}
+  # linc-notice는 끔(10/24): 사업단 이름이 바뀌며(LINC → RISE) 게시판을 닫아 목록이 '403 Forbidden' 안내 화면이다
+  # (결정 기록 2026-10-24-linc-notice-closed.md). 마지막 글은 2025-07-07이다.
+  - {key: linc-notice, name: LINC 공지, site: linc.kookmin.ac.kr, engine: lincrise, template: lincrise, list_url: "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS", enabled: false, files: true, category_codes: {}}
   - {key: rise-news, name: RISE NEWS, site: rise.kookmin.ac.kr, engine: lincrise, template: lincrise, list_url: "https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO", enabled: true, files: true, category_codes: {}}
