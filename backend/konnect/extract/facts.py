@@ -23,7 +23,7 @@ from konnect.crawler.mask import (
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
-PROMPT = "facts-v6"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+PROMPT = "facts-v7"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")
@@ -453,6 +453,11 @@ def _too_narrow(kind, text, value):
         or kind in ("grade", "major") and any(w in text for w in ("관심", "추천", "권장", "환영"))  # 권하는 문장을 조건으로
         or kind == "major" and any(w in text for w in ("별도", "제외"))  # 빼는 학과를 대상 학과로
         or kind == "status" and "제외" in text  # 빼는 학적만 쓴 글을 '재학만'으로
+        # 아래는 facts-v7 다듬기 2바퀴(10/24)에서 공지를 숨긴 모양이다. 지시문 줄은 v6에 이미 있다.
+        or kind == "gpa" and isinstance(value, dict) and value["scope"] == "cumulative"
+        and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text)  # 한 학기 평점을 누적 평점으로
+        or kind == "status" and "졸업(예정)" in text  # 졸업자도 받는 글을 졸업예정만으로
+        or kind == "status" and "선발 후" in text  # 선발된 뒤 지킬 일을 학적 조건으로
     )
 
 

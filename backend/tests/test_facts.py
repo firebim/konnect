@@ -37,7 +37,7 @@ def read(reply, ask=True, post=POST):
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
     system = facts.system()
-    assert facts.PROMPT == "facts-v6" and "JSON" in system
+    assert facts.PROMPT == "facts-v7" and "JSON" in system
     assert text_ok(system, set())  # 진짜 모양의 예시 번호·메일을 넣지 않는다(보내기 직전 검사에 걸린다).
 
 
@@ -205,6 +205,25 @@ def test_v6_conditions_read_too_narrow_become_unresolved(kind, text, value, wide
 
 
 @pytest.mark.parametrize(
+    "kind, text, value, widened",
+    [
+        # 한 학기 평점을 누적 평점으로 읽음(v6 다듬기 2바퀴). 직전 학기 평점은 늘 확인 필요다.
+        ("gpa", "2026년1학기 평균 평점4.5만점에3.0이상", {"min": 3.0, "scope": "cumulative"}, True),
+        ("gpa", "직전학기 평점 3.0 이상", {"min": 3.0, "scope": "cumulative"}, True),
+        ("gpa", "전체 평점평균 3.0 이상", {"min": 3.0, "scope": "cumulative"}, False),
+        # 졸업자도 받는 '졸업(예정)'을 졸업예정만으로 읽음
+        ("status", "국내외 대학(원) 졸업(예정)", {"allowed": ["졸업예정"]}, True),
+        # 선발된 뒤 지킬 일을 학적 조건으로 읽음
+        ("status", "선발 후 2027년 1학기,2학기 모두 재학이 가능한 자", {"allowed": ["재학"]}, True),
+        ("status", "재학생", {"allowed": ["재학"]}, False),
+    ],
+)
+def test_v7_conditions_read_too_narrow_become_unresolved(kind, text, value, widened):
+    [cond] = read({**FULL, "conds": [{"type": kind, "text": text, "value": value}]})[0]["facts"]["conds"]
+    assert cond == ({"type": "unresolved", "text": text, "value": None} if widened else {"type": kind, "text": text, "value": value})
+
+
+@pytest.mark.parametrize(
     "body, nationality, expected",
     [
         ("신청 기간 10. 28.(화)까지", "local_only", "모름"),  # 국적 말이 없는데 내국인만으로 둠(v6 다듬기 1바퀴)
@@ -353,7 +372,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     got = saved(data, "1001")
     assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and got["facts"]["category"] == "장학"
     assert got["extract"] == {
-        "prompt": "facts-v6", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v7", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
         "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }
