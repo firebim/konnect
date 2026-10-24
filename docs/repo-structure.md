@@ -19,7 +19,7 @@
 konnect/
 ├─ frontend/                 ← React + TypeScript (Vite)
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
-├─ ocr/                      ← 포스터 글자 읽기(PaddleOCR). 따로 만든 Python 3.13 환경이고 크롤러가 하위 프로세스로 부른다
+├─ ocr/                      ← 포스터·첨부(PDF·HWP·HWPX) 글자 읽기(PaddleOCR, pypdfium2, olefile). 따로 만든 Python 3.13 환경이고 크롤러가 하위 프로세스로 부른다
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
 ├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
@@ -165,9 +165,9 @@ backend/
 ```
 ocr/
 ├─ .python-version   ← 3.13. paddlepaddle이 3.14를 지원하지 않아 이 폴더만 예외다(2026-10-16-local-ocr-paddleocr.md)
-├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow. backend와 따로 uv로 관리한다
+├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow, pypdfium2, olefile. backend와 따로 uv로 관리한다
 ├─ uv.lock
-└─ read.py           ← 남은 초를 인자로, 이미지 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
+└─ read.py           ← 남은 초를 인자로, 이미지·첨부(PDF·HWP·HWPX) 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
 ```
 
 - 크롤러(`run --step process`)가 `ocr/.venv`의 python으로 `read.py`를 부른다. 글자를 가리고 저장하는 일은 크롤러가 한다(작업 목록 collect-process.md P8).
