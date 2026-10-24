@@ -23,7 +23,7 @@ from konnect.crawler.mask import (
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
-PROMPT = "facts-v4"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+PROMPT = "facts-v5"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")

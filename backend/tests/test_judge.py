@@ -38,7 +38,7 @@ def done(data, folder, root="processed", sent=None, ocr_names=(), **over):
     }
     text = sent or facts.user_text(post, BOARD, post["category"] is None)[0]
     post.setdefault("extract", {
-        "prompt": "facts-v4", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v5", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(text.encode()).hexdigest(), "apply_start": None, "apply_end": "2026-10-28", "net": True,
     })
     post = {k: v for k, v in post.items() if not (k in ("facts", "extract") and v is None)}
@@ -70,7 +70,7 @@ def test_batch_has_the_masked_text_and_the_answer_with_the_rule_category(data, t
     assert sorted(i["id"] for i in (one, two)) == ["0001", "0002"]  # 글번호는 넣지 않는다(DEC-021)
     assert "1001" not in json.dumps([one, two])
     made = json.loads((tmp_path / "r1/made.json").read_text(encoding="utf-8"))
-    assert made["facts"] == "facts-v4" and made["judge"] == "judge-v2" and made["test_data"] is False
+    assert made["facts"] == "facts-v5" and made["judge"] == "judge-v2" and made["test_data"] is False
     assert made["items"] == 2 and made["models"] == {"llm-x qwen3-27b": 2}
 
 

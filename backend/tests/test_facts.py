@@ -37,7 +37,7 @@ def read(reply, ask=True, post=POST):
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
     system = facts.system()
-    assert facts.PROMPT == "facts-v4" and "JSON" in system
+    assert facts.PROMPT == "facts-v5" and "JSON" in system
     assert text_ok(system, set())  # 진짜 모양의 예시 번호·메일을 넣지 않는다(보내기 직전 검사에 걸린다).
 
 
@@ -314,7 +314,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     got = saved(data, "1001")
     assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and got["facts"]["category"] == "장학"
     assert got["extract"] == {
-        "prompt": "facts-v4", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v5", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
         "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }
