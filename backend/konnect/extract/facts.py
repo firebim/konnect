@@ -23,7 +23,7 @@ from konnect.crawler.mask import (
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
-PROMPT = "facts-v5"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+PROMPT = "facts-v6"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")
@@ -314,6 +314,11 @@ def read_reply(text, ask_category, post, board):
         "program_name": take("program_name", _line, None),
         "not_for_students": take("not_for_students", lambda v: v if v is None or isinstance(v, bool) else _BAD, None),
     }
+    if facts["nationality"] in ("local_only", "intl_only") and not any(
+        w in "\n".join(_fields(post)) for w in ("외국", "국적", "내국", "유학생")
+    ):  # 국적 말이 없는 글을 국적으로 한정하면 공지가 숨는다(facts-v6 다듬기 1바퀴)
+        notes.append("nationality 글에 국적 말이 없어 모름으로 바꿈")
+        facts["nationality"] = "모름"
     if ask_category:
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
         if facts["category"] == "화면에서 뺌" and post.get("info_location", "본문") != "본문":
@@ -443,6 +448,11 @@ def _too_narrow(kind, text, value):
         or kind == "status" and "졸업자" in text
         # 점수(160점)를 등급(Lv.6)으로 바꾸다 한 단계 높게 잡는다
         or kind == "lang" and isinstance(value, dict) and isinstance(value["tests"].get("TOEIC Speaking"), str) and "점" in text
+        # 아래는 facts-v6 다듬기 1바퀴(10/24)에서 공지를 숨긴 모양이다. 지시문에도 같은 줄을 넣었다.
+        or kind == "grade" and any(w in text for w in ("되는", "예정", "기준"))  # 다음 학기 기준 학년을 지금 학년으로
+        or kind in ("grade", "major") and any(w in text for w in ("관심", "추천", "권장", "환영"))  # 권하는 문장을 조건으로
+        or kind == "major" and any(w in text for w in ("별도", "제외"))  # 빼는 학과를 대상 학과로
+        or kind == "status" and "제외" in text  # 빼는 학적만 쓴 글을 '재학만'으로
     )
 
 
