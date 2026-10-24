@@ -207,6 +207,7 @@ docs/
 ├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
+├─ data-pipeline.md         ← 데이터 파이프라인(수집 → 가공 → 적재 → 채점) 한눈에 보기. 평가·인수인계용 요약
 ├─ recon/                   ← 정찰 결과 (REPORT.md, notice-map.md, boards.csv, 3차 data-check.md 등)
 ├─ decisions/               ← 결정과 그 이유 기록 (예: Linux 대신 Windows). _template.md 양식, 파일 이름은 날짜-영어제목.md
 └─ repo-structure.md        ← 이 문서
