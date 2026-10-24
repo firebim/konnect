@@ -11,6 +11,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from test_account_delete import (  # noqa: F401  forgot은 시험 도구다
     ALERT,
@@ -27,6 +28,7 @@ from test_account_delete import (  # noqa: F401  forgot은 시험 도구다
     requests,
     with_rows,
 )
+from test_account_alumni_files import add_file, folder  # noqa: F401  folder는 시험 도구다
 from test_api_signup import EMAIL, fake_keys  # noqa: F401  시험 도구다
 from test_community_chat import ask, say
 from test_community_groups import REVIEW
@@ -37,6 +39,7 @@ from konnect.account import mail, ops, profile
 from konnect.account.delete import delete_user
 from konnect.api.deps import Conn
 from konnect.api.main import app
+from konnect.community import forget
 from konnect.core.clock import KST
 from konnect.core.tables.account import (
     account_warnings,
@@ -47,6 +50,7 @@ from konnect.core.tables.account import (
     objection_holds,
     ops_queue,
     termination_notices,
+    termination_records,
     users,
 )
 from konnect.core.tables.community import chat_requests, report_holds, reports, review_proofs, reviews
@@ -819,3 +823,194 @@ def test_runs_with_ops_file_only():
     cmd = [sys.executable, "-m", "konnect.account.ops", "warn", "--email", "s34nobody01", "--reason", "욕설"]
     r = subprocess.run(cmd, cwd=BACKEND, env=env, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 1 and "no_user" in r.stderr, r.stderr
+
+
+# 이메일 없이 도는 운영 명령(S34 ②, 5-1절 표)
+ADDED = datetime(2026, 10, 27, 9, 0, tzinfo=KST)  # 파기 요청 줄을 올린 때. 기한은 11월 1일
+
+
+def add_request(conn, uid=None, department="경영정보학부", added_at=ADDED):
+    return conn.scalar(destruction_requests.insert().values(
+        user_id=uid, department=department, name="김선배", student_no="15", added_at=added_at,
+    ).returning(destruction_requests.c.id))
+
+
+def test_destruction_list_shows_due(conn, cli, capsys, fake_clock, folder):
+    late = add_request(conn, added_at=ADDED - timedelta(days=1))
+    due = add_request(conn)
+    fake_clock.now = datetime(2026, 11, 1, 23, 0, tzinfo=KST)  # 기한 날은 아직 지나지 않았다
+    cli(["destruction-list"])
+    out = capsys.readouterr().out
+    assert f"{late}번 경영정보학부 김선배 15학번, 올린 날 10월 26일, 기한 10월 31일 ← 기한 지남\n" in out
+    assert f"{due}번 경영정보학부 김선배 15학번, 올린 날 10월 27일, 기한 11월 1일\n" in out
+
+
+def test_destruction_list_shows_before_dropping(conn, cli, capsys, fake_clock, folder, monkeypatch):
+    # 뒤의 지우기가 실패하거나 잠금을 기다려도 기한은 본다(S34 ② 리뷰)
+    req = add_request(conn)
+
+    def fail(_conn):
+        raise OperationalError("DELETE", {}, Exception("lock"))
+
+    monkeypatch.setattr(forget, "purge_expired", fail)
+    with pytest.raises(SystemExit, match="DB 오류로 되돌렸다"):
+        cli(["destruction-list"])
+    assert f"{req}번 경영정보학부 김선배 15학번" in capsys.readouterr().out
+
+
+def test_destruction_list_drops_expired(conn, cli, fake_clock, folder, monkeypatch):
+    # 줄마다 보관 기한은 각 함수의 시험이 본다. 여기서는 명령이 모두 부르는지 본다(5-1절 표)
+    now = fake_clock.now = datetime(2026, 11, 3, 9, 0, tzinfo=KST)
+    add_file(conn, folder, "old", (old := f"{'a' * 32}.7z"), now - timedelta(days=8))
+    t = termination_records.c
+    for key, expires in (("a", now.date()), ("b", now.date() + timedelta(days=1))):
+        conn.execute(termination_records.insert().values(
+            email_hash=key * 64, reason="욕설", notified_at=AT, terminated_at=AT, expires_at=expires))
+    add_code(conn, now - timedelta(minutes=10))
+    purged = []
+    monkeypatch.setattr(forget, "purge_expired", purged.append)
+    cli(["destruction-list"])
+    assert not (folder / old).exists() and len(purged) == 1
+    assert conn.scalars(select(t.email_hash).where(t.email_hash.in_(["a" * 64, "b" * 64]))).all() == ["b" * 64]
+    assert conn.scalar(select(func.count()).select_from(login_codes).where(login_codes.c.email_key == "0" * 64)) == 0
+
+
+def test_destruction_list_needs_alumni_file_dir(cli, monkeypatch, tmp_path):
+    monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
+    monkeypatch.delenv("ALUMNI_FILE_DIR", raising=False)
+    with pytest.raises(SystemExit, match="운영 파일에 ALUMNI_FILE_DIR 값이 없어"):
+        cli(["destruction-list"])
+    monkeypatch.setenv("ALUMNI_FILE_DIR", str(tmp_path / "없음"))  # 틀린 폴더면 7일 지난 파일이 남는다
+    with pytest.raises(SystemExit, match="ALUMNI_FILE_DIR"):
+        cli(["destruction-list"])
+
+
+def test_destruction_done(conn, cli, capsys, fake_clock):
+    uid = alumnus(conn)
+    provide(conn, uid)
+    provide(conn, uid, department=NEW)
+    req = add_request(conn, uid)
+    provide(conn, uid)  # 줄을 올린 뒤 다시 동의해 준 기록은 남는다(DIFF-162)
+    p = alumni_provisions.c
+    later = ADDED + timedelta(days=1)
+    conn.execute(alumni_provisions.update().where(p.id == conn.scalar(select(func.max(p.id)))).values(provided_at=later))
+    cli(["destruction-done", "--id", str(req)])
+    assert conn.execute(select(p.department, p.provided_at).where(p.user_id == uid).order_by(p.id)).all() == [
+        (NEW, AT), ("경영정보학부", later)]
+    assert count(conn, destruction_requests, uid) == 0
+    # 번호를 잘못 넣었으면 보고 알아챈다(S34 ② 리뷰)
+    assert f"지웠다: {req}번 경영정보학부 김선배 15학번, 올린 날 10월 27일, 기한 11월 1일, 제공 기록 1건" in capsys.readouterr().out
+
+
+def test_destruction_done_after_withdrawal(conn, cli, fake_clock):
+    req = add_request(conn)  # 탈퇴해 사람 번호를 비운 줄. 제공 기록은 탈퇴 때 지웠다
+    cli(["destruction-done", "--id", str(req)])
+    assert conn.scalar(select(func.count()).where(destruction_requests.c.id == req)) == 0
+
+
+def test_destruction_done_unknown_id(cli, fake_clock):
+    with pytest.raises(SystemExit, match="Refused: no_request"):
+        cli(["destruction-done", "--id", "0"])
+
+
+def test_destruction_done_locks_user_first(conn, fake_clock):
+    # delete_user는 users → 제공 기록 → 파기 요청 줄 순서다. 거꾸로 잠그면 같은 사람의 탈퇴와 교착한다(S33 리뷰)
+    req = add_request(conn, alumnus(conn))
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    ops.destruction_done(conn, None, {"id": req})
+    locks = [sql for sql in sqls if "FOR UPDATE" in sql]
+    assert "FROM users" in locks[0] and "FROM destruction_requests" in locks[1]
+
+
+def test_service_end(conn, cli, fake_clock, alerts, ops_file):
+    one = alumnus(conn)
+    provide(conn, one)
+    provide(conn, one, department=NEW)
+    two = add_user(conn, email="s34opstest02@gmail.com", role="alumni", department="경영정보학부")
+    provide(conn, two, name="이선배", student_no="16")
+    add_user(conn, email="s34opstest03@gmail.com")  # 준 적 없는 사람
+    fake_clock.now = ADDED
+    cli(["service-end"])
+    assert [(r.user_id, r.department) for r in requests(conn) if r.user_id in (one, two)] == [
+        (one, "경영정보학부"), (one, NEW), (two, "경영정보학부")]
+    # 확정한 뒤 한 통으로 알린다(S33 리뷰)
+    assert [subject for subject, _ in alerts] == ["[Konnect 파기] 동문 정보 파기 요청 3건(기한 11월 1일)"]
+
+
+def test_service_end_locks_users_first(conn, fake_clock):
+    # 탈퇴처럼 users 줄을 잠근 뒤 제공 기록을 읽는다(S33 리뷰)
+    provide(conn, alumnus(conn))
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    ops.service_end(conn, None, {})
+    first = next(sql for sql in sqls if "alumni_provisions" in sql)
+    assert first.startswith("SELECT users.id") and "FOR UPDATE" in first
+
+
+PEOPLE = ["s34opstest01@gmail.com", "s34opstest02@gmail.com", "s34opstest03@gmail.com"]
+
+
+def body_file(tmp_path, text="약관이 바뀝니다.\n"):
+    # 서버의 PowerShell 5.1처럼 BOM을 붙인다. 본문에는 들어가지 않는다(S34 ② 리뷰)
+    (path := tmp_path / "안내.txt").write_text(text, encoding="utf-8-sig")
+    return str(path)
+
+
+def test_notice_mail(conn, cli, capsys, fake_clock, ops_file, tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(mail, "send_user", lambda to, subject, body: sent.append((to, subject, body)))
+    for e in PEOPLE:
+        add_user(conn, email=e)
+    cli(["notice-mail", "--subject", "[Konnect] 약관 변경 안내", "--body-file", body_file(tmp_path)])
+    # 한 사람에 한 통씩 따로 보낸다(5-1절 표). 받는 사람끼리 주소를 보지 못한다
+    assert [m for m in sent if m[0] in PEOPLE] == [(e, "[Konnect] 약관 변경 안내", "약관이 바뀝니다.\n") for e in PEOPLE]
+    assert f"{len(sent)}명에게 보냈다." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("error", "why"), [(mail.MailError("SMTPDataError 550"), "MailError: SMTPDataError 550"),
+                                            (KeyboardInterrupt(), "KeyboardInterrupt")], ids=["mail_error", "ctrl_c"])
+def test_notice_mail_stops_and_resumes(conn, cli, fake_clock, ops_file, tmp_path, monkeypatch, error, why):
+    ids = [add_user(conn, email=e) for e in PEOPLE]
+    sent, fail = [], {PEOPLE[1]}
+
+    def send(to, subject, body):
+        if to in fail:
+            raise error
+        sent.append(to)
+
+    monkeypatch.setattr(mail, "send_user", send)
+    argv = ["notice-mail", "--subject", "안내", "--body-file", body_file(tmp_path)]
+    # 멈춘 사람 번호도 보인다. 그 사람에게 계속 실패하면 그 번호로 건너뛴다
+    with pytest.raises(SystemExit, match=rf"{ids[1]}번에서 멈췄다\({why}\)\. 이어서 보내려면 --after-id {ids[0]}$"):
+        cli(argv)
+    fail.clear()
+    cli([*argv, "--after-id", str(ids[0])])
+    assert [to for to in sent if to in PEOPLE] == PEOPLE  # 받은 사람에게 다시 보내지 않는다
+
+
+@pytest.mark.parametrize("argv", [["--subject", " "], ["--body-file", "없음.txt"], ["--body-file", "빈.txt"]],
+                         ids=["blank_subject", "no_file", "blank_body"])
+def test_notice_mail_bad_argument_stops(cli, tmp_path, monkeypatch, argv):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "빈.txt").write_text(" \n", encoding="utf-8")
+    args = {"--subject": "안내", "--body-file": body_file(tmp_path)} | dict([argv])
+    with pytest.raises(SystemExit) as e:
+        cli(["notice-mail", *[x for pair in args.items() for x in pair]])
+    assert e.value.code == 2  # 인자 오류. DB에 붙기 전이다
+
+
+@pytest.mark.parametrize(
+    ("argv", "named"),
+    [
+        (["service-end"], "SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, TEAM_GMAIL 값"),
+        (["notice-mail", "--subject", "안내"], "SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM 값"),
+    ],
+    ids=["service_end", "notice_mail"],
+)
+def test_mail_commands_need_smtp(cli, monkeypatch, tmp_path, argv, named):
+    for name in SMTP_VALUES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(ops, "ops_session", lambda: pytest.fail("DB에 붙었다"))
+    with pytest.raises(SystemExit, match=named):
+        cli([*argv, *(["--body-file", body_file(tmp_path)] if argv[0] == "notice-mail" else [])])
