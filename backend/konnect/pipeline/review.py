@@ -6,7 +6,7 @@
 인원·혜택·담당자 연락처)은 바로 고친다. 비워 두면 다음 검토표에 다시 올라온다. 반영한 표는 review/done/으로 옮긴다.
 메일에는 화면에 나갈 내용과 원문 링크만 넣는다(원문 글은 담당자 이름이 있어 넣지 않는다).
 
-backend 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.review [--approve-all]`
+backend 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.review [--approve-all]`: 저장한 검토표를 반영하고 승인된 공지를 DB에 넣는다.
 (--approve-all: 처음 채운 글을 한꺼번에 승인한다. 그 뒤로는 실행마다 검토표로 본다.)
 """
 
@@ -153,11 +153,11 @@ def mail(path, rows, summary):
     return None
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # 검토를 마치면 바로 반영하고 승인된 공지를 DB에 넣는다
+    from konnect.pipeline.load import load
+
     data = os.environ["KONNECT_DATA_DIR"]
-    if "--approve-all" in sys.argv:
-        print(f"승인 {approve_all(data)}건")
-    else:
-        print(apply(data))
-        p, rs = make(data)
-        print(p, len(rs), mail(p, rs, f"정할 글 {len(rs)}건") if p else "")
+    print(f"승인 {approve_all(data)}건" if "--approve-all" in sys.argv else apply(data))
+    if os.environ.get("DATABASE_URL"):
+        print(load(data, os.environ["DATABASE_URL"]))
+    print(f"아직 정하지 않은 글 {len(pending(data))}건")

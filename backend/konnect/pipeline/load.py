@@ -1,0 +1,91 @@
+"""⑥ DB 적재. 사람이 승인한 공지를 백엔드가 읽는 표 넷(boards, notices, notice_facts, notice_files)에 넣는다.
+
+(게시판, 글번호)로 찾아 덮어써 공지 id가 바뀌지 않는다(담기·리뷰가 id를 가리킨다). 중복 묶음의 다른 글은 rep_id로 대표를
+가리키게 넣어 화면에는 대표만 보인다. 빼기(X)로 정한 글이 이미 있으면 지우지 않고 '화면에서 뺌'으로 숨긴다. 담당 부서 칸은
+비울 수 없어 게시판 이름을 넣고, 연락처는 공지 요약 표 끝에 '담당자 연락처' 줄로 붙인다.
+"""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import insert
+
+from konnect.core.tables.notices import boards as t_boards
+from konnect.core.tables.notices import notice_facts, notice_files, notices
+from konnect.pipeline.common import load_boards
+from konnect.pipeline.extract import OUT
+
+
+def load(data_dir, database_url):
+    """{loaded, facts, hidden}."""
+    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0}
+    recs = {}
+    for path in (data_dir / OUT).glob("*/*.json"):
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        recs[f"{rec['key']}/{rec['folder']}"] = rec
+    decision = {rid: (r.get("review") or {}).get("decision") for rid, r in recs.items()}
+    reps = [rid for rid, r in recs.items() if r.get("rep", rid) == rid and decision[rid] == "approved"]
+    members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps]
+    rejected = [rid for rid in recs if decision[rid] == "rejected"]
+    names = {b["key"]: b for b in load_boards()}
+    engine = sa.create_engine(database_url)
+    with engine.begin() as conn:
+        for b in names.values():
+            row = {k: b[k] for k in ("key", "name", "site", "engine", "template", "list_url", "enabled", "files")}
+            conn.execute(insert(t_boards).values(row).on_conflict_do_update(index_elements=["key"], set_=row))
+        ids = {}
+        for rid in reps + members:
+            rec = recs[rid]
+            ids[rid] = _notice(conn, rec, names[rec["key"]]["name"], ids.get(rec.get("rep")))
+            _files(conn, ids[rid], data_dir / "raw" / rec["key"] / rec["folder"])
+            got["loaded"] += 1
+            if rid in reps and "facts" in rec:
+                _facts(conn, ids[rid], rec)
+                got["facts"] += 1
+        for rid in rejected:
+            rec = recs[rid]
+            got["hidden"] += conn.execute(
+                notices.update().where(notices.c.board_key == rec["key"], notices.c.post_no == rec["no"])
+                .values(category="화면에서 뺌")).rowcount
+    return got
+
+
+def _notice(conn, rec, board_name, rep_id):
+    f = rec.get("facts") or {}
+    row = {
+        "title": rec["title"], "posted_at": rec["posted"], "dept": board_name, "board_label": rec.get("label"),
+        "url": rec["url"], "raw_path": f"raw/{rec['key']}/{rec['folder']}", "is_pinned": rec.get("pinned", False),
+        "category": rec.get("category") or f.get("category"), "info_location": rec.get("info_location"),
+        "template_unknown": rec.get("template_unknown", False), "test_data": False,
+        "fetched_at": datetime.fromisoformat(rec["fetched_at"]),
+    }
+    nid = conn.scalar(sa.select(notices.c.id).where(notices.c.board_key == rec["key"], notices.c.post_no == rec["no"]))
+    if nid is None:
+        nid = conn.scalar(sa.select(sa.func.nextval(sa.func.pg_get_serial_sequence("notices", "id"))))
+        conn.execute(notices.insert().values(id=nid, rep_id=rep_id or nid, board_key=rec["key"], post_no=rec["no"], **row))
+    else:
+        conn.execute(notices.update().where(notices.c.id == nid).values(rep_id=rep_id or nid, **row))
+    return nid
+
+
+def _facts(conn, nid, rec):
+    facts = dict(rec["facts"])
+    if rec.get("contacts"):
+        facts["fields"] = [*facts.get("fields", []), ["담당자 연락처", ", ".join(rec["contacts"])]]
+    ex = rec.get("extract") or {}
+    row = {"apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end"), "facts": facts,
+           "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
+           "extracted_at": datetime.fromisoformat(ex["extracted_at"]) if ex.get("extracted_at") else datetime.now().astimezone()}
+    conn.execute(insert(notice_facts).values(notice_id=nid, **row).on_conflict_do_update(index_elements=["notice_id"], set_=row))
+
+
+def _files(conn, nid, folder):
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))
+    conn.execute(notice_files.delete().where(notice_files.c.notice_id == nid))
+    for i, e in enumerate(meta.get("files") or []):
+        text = folder / "files" / e["text"] if e.get("text") else None
+        conn.execute(notice_files.insert().values(
+            notice_id=nid, ord=i, kind=e.get("kind", "image"), name=e.get("name"), type=e.get("type"), size=e.get("size"),
+            status=e["status"], has_text=bool(text and text.exists() and text.read_text(encoding="utf-8").strip())))

@@ -4,7 +4,7 @@
     --backfill: 학교 사이트에 요청하지 않고, 받아 둔 원본 가운데 최근 WINDOW_DAYS일 글과 고정글을 글자 뽑기 → 중복 제거
 
 backend 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`
-⑤ 사람 확인(검토표·메일)까지 잇는다. DB 적재는 다음 단계로 이어 붙인다.
+실행 처음에 지난 검토표를 반영하고 승인된 공지를 DB에 넣는다(DATABASE_URL이 있을 때).
 """
 
 import argparse
@@ -14,7 +14,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from konnect.pipeline import ai, crawler, dedup, extract, review
+from konnect.pipeline import ai, crawler, dedup, extract, load, review
 from konnect.pipeline.common import KST, load_boards, lock
 from konnect.pipeline.fetch import Fetcher
 
@@ -58,6 +58,8 @@ def main(argv=None):
     boards = [b for b in load_boards() if b["enabled"]]
     with held:
         log["review_applied"] = review.apply(data_dir)  # 지난 검토표의 승인·고친 값
+        if os.environ.get("DATABASE_URL"):  # 승인된 공지만 넣는다
+            log["load"] = load.load(data_dir, os.environ["DATABASE_URL"])
         if args.backfill:
             new = recent_posts(data_dir, boards, started.date())
         else:
