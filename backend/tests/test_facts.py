@@ -37,7 +37,7 @@ def read(reply, ask=True, post=POST):
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
     system = facts.system()
-    assert facts.PROMPT == "facts-v7" and "JSON" in system
+    assert facts.PROMPT == "facts-v8" and "JSON" in system
     assert text_ok(system, set())  # 진짜 모양의 예시 번호·메일을 넣지 않는다(보내기 직전 검사에 걸린다).
 
 
@@ -239,6 +239,22 @@ def test_nationality_limit_needs_a_nationality_word_in_the_post(body, nationalit
     assert got == expected
 
 
+def test_v8_condition_kinds(monkeypatch):
+    # 2026-10-25 fewer-check-verdicts: 조건 아님은 버리고, 스스로 확인·늘 충족은 값 없이 남긴다.
+    conds = [
+        {"type": "not_cond", "text": "선착순 20명", "value": None},
+        {"type": "self", "text": "운전면허 소지자", "value": {"x": 1}},
+        {"type": "always", "text": "국내 4년제 대학생", "value": None},
+        {"type": "always", "text": "4년제 대학 졸업(예정)자", "value": None},  # 졸업은 늘 충족이 아니다
+    ]
+    got = read({**FULL, "conds": conds})[0]["facts"]["conds"]
+    assert got == [
+        {"type": "self", "text": "운전면허 소지자", "value": None},
+        {"type": "always", "text": "국내 4년제 대학생", "value": None},
+        {"type": "unresolved", "text": "4년제 대학 졸업(예정)자", "value": None},
+    ]
+
+
 @pytest.mark.parametrize(
     "where, category, expected",
     [
@@ -372,7 +388,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     got = saved(data, "1001")
     assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and got["facts"]["category"] == "장학"
     assert got["extract"] == {
-        "prompt": "facts-v7", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v8", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
         "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }

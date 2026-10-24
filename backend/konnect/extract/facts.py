@@ -23,7 +23,7 @@ from konnect.crawler.mask import (
 )
 from konnect.extract.llm import LLM, TIMEOUT, LLMError, StopLLM, Unmasked
 
-PROMPT = "facts-v7"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
+PROMPT = "facts-v8"  # 지시문 버전 = prompts/ 파일 이름. 지시문을 고치면 새 파일을 만든다(ETL-086).
 KEPT = ("facts", "extract", "extract_failures", "unmasked")  # P6이 쓰는 칸. 가리기가 원본에서 새로 쓸 때 이어 쓴다.
 LIMIT = 8000  # 보내는 글자 수 상한(P5 리뷰). 본문 중앙값은 267자다. 넘으면 앞만 보낸다(10/18 사용자 정함).
 KEYS = ("summary", "info", "fields", "tasks", "conds", "nationality", "notice_type", "program_name", "not_for_students")
@@ -37,7 +37,9 @@ GRADES = {"TOEIC Speaking", "OPIc"}  # 글자 등급('Lv.6', 'IM2')도 받는 �
 GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")
 # user_text가 붙이는 틀 줄의 낱말. 이름으로 받으면 ③의 보내기 직전 검사에서 틀 줄이 늘 걸려 그 글이 숨는다.
 FRAME = "게시판 제목 게시일 부서 분류 첨부 카테고리 정하기 예 아니오 본문 포스터 글자 모름"
-NO_VALUE = {"course", "history", "unresolved", "none"}  # 값을 쓰지 않는 종류
+# 값을 쓰지 않는 종류. self(학생이 스스로 확인)·always(국민대 학부 재학생이면 늘 맞음)·not_cond(조건이 아님, 버림)는
+# facts-v8부터다(2026-10-24-fewer-check-verdicts.md).
+NO_VALUE = {"course", "history", "unresolved", "none", "self", "always", "not_cond"}
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat은 주 날짜(2026-W44-2)도 받는다
 NAME = re.compile("[가-힣]{2,4}")
@@ -425,6 +427,8 @@ def _conds(value, notes):
             notes.append(f"conds[{i}] 종류가 틀림")
             conds.append({"type": "unresolved", "text": text, "value": None})
             continue
+        if kind == "not_cond":  # 선발 방식·인원·제출 규칙처럼 지원 자격이 아닌 문장
+            continue
         got = None if kind in NO_VALUE else cond.get("value")
         if kind in CHECKS and got != "모름":
             got = CHECKS[kind](got)
@@ -458,6 +462,8 @@ def _too_narrow(kind, text, value):
         and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text)  # 한 학기 평점을 누적 평점으로
         or kind == "status" and "졸업(예정)" in text  # 졸업자도 받는 글을 졸업예정만으로
         or kind == "status" and "선발 후" in text  # 선발된 뒤 지킬 일을 학적 조건으로
+        # facts-v8: 졸업(졸업자·졸업예정·대졸)을 말하는 문구는 재학생에게 늘 맞지 않으므로 '늘 충족'으로 받지 않는다
+        or kind == "always" and ("졸업" in text or "대졸" in text)
     )
 
 
