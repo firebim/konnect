@@ -6,13 +6,13 @@ from itertools import count
 import pytest
 from sqlalchemy import func, select
 from test_tables_account import AT, add_user, rejected
-from test_tables_notices import add_notice, board  # noqa: F401  board는 시험 도구다
+from test_tables_notices import BOARD, add_notice, board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.profile import INTERESTS
 from konnect.core import clock
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
-from konnect.core.tables.notices import notice_facts, notices
+from konnect.core.tables.notices import boards, notice_facts, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 from konnect.extract.facts import CATEGORIES
 from konnect.programs.query import CATEGORY_KEYS, _maybe_open, brief, forget_student_plans, forget_user, read, saved_plans, visible_ids
@@ -105,6 +105,16 @@ def test_read_category(conn, make):
     # 키 표는 collect의 이름(collect 6-5절)과 base 7절의 키(account 관심 분야도 같은 키)에 맞는다
     assert set(CATEGORY_KEYS) | {"화면에서 뺌"} == set(CATEGORIES)
     assert set(CATEGORY_KEYS.values()) == INTERESTS[False] | INTERESTS[True]
+
+
+def test_read_hides_notices_of_disabled_board(conn, make):
+    # 대상을 줄여 끈 게시판(boards.enabled 거짓)의 공지는 이미 적재돼 있어도 보이지 않는다(2026-10-25-scope-mis-students.md).
+    pid = make()
+    assert pid in shown(conn)
+    conn.execute(boards.update().where(boards.c.key == BOARD).values(enabled=False))
+    assert pid not in shown(conn)
+    assert read(conn, True, [pid]) == []  # 상세도 없다
+    assert visible_ids(conn, add_user(conn), [pid]) == []
 
 
 def test_read_closed(conn, make, fake_clock):  # 지금 2026-10-26 09:00(한국 시간)

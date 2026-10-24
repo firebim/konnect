@@ -26,7 +26,9 @@ from konnect.crawler.fetch import KST, Fetcher, StopCrawl
 from konnect.crawler.files import download_images
 from konnect.crawler.run import MAX_SECONDS, _lock
 
-WINDOW_DAYS = 30  # 이 날수 안에 게시된 일반글만 새 글로 받는다. 고정글은 날짜와 관계없이 받는다.
+# 이 날수 안에 게시된 일반글만 새 글로 받는다. 고정글은 날짜와 관계없이 받는다. 평일 하루 두 번 돌면 새 글은 늘 이 안에
+# 있고, 30일은 발표 시연 때 화면이 비지 않도록 처음 채울 데이터의 기준이다(10/25 사용자 정함).
+WINDOW_DAYS = 30
 QUIET_DAYS = 60  # 받은 글 가운데 가장 늦은 게시일이 이보다 오래된 게시판은 그날 첫 실행에만 본다.
 DAY_FILE = "pipeline-crawl-day.txt"  # state/에 마지막으로 끝까지 돈 날을 적는다. 오늘이 아니면 그날 첫 실행이다.
 
