@@ -130,7 +130,7 @@ test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동�
   await user.click(within(sheet).getByRole('button', { name: '동의' }))
   const note = await screen.findByText('성적·장학 정보는 다른 사람에게 보이지 않아요')
   expect(screen.getByRole('textbox', { name: '평균 학점' })).toBeTruthy()
-  expect(calls.find((c) => c.key === 'PUT /me/consents/opt_info')?.body).toEqual({ agreed: true })
+  expect(calls.find((c) => c.key === 'PUT /me/consents/opt_info')?.body).toEqual({ me_id: profile.id, agreed: true })
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   // 창이 돌려줄 '동의하기'가 사라졌으므로, 창이 닫힌 뒤 초점을 안내로 옮긴다
   await waitFor(() => expect(document.activeElement).toBe(note))

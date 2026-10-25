@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../../api/client.ts'
-import { toastApiError } from '../../api/errors.ts'
 import type { AcademicStatus, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { NameField, SemAdmField, StatusField } from './fields/Academic.tsx'
 import { GpaCreditsField, IncomeField, LangField, ScholarshipsField } from './fields/Grades.tsx'
 import { InterestsField, PurposesField } from './fields/Profile.tsx'
+import { saveConsent } from './me.ts'
 import { Onboarding } from './Onboarding.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
@@ -75,12 +74,7 @@ export function StudentOnboarding({
   // 다른 kind의 본문(같은 /join의 졸업생 온보딩 창 기록)은 agreeable이 막지만, 여기서도 opt_info로 저장하지 않는다.
   async function agree(kind: Exclude<TermsKind, 'privacy'>) {
     if (kind !== 'opt_info') return
-    try {
-      await api('PUT', '/me/consents/opt_info', { body: { agreed: true } })
-    } catch (e) {
-      toastApiError(e)
-      throw e
-    }
+    await saveConsent(me.id, 'opt_info', true)
     setAgreed(true)
     setOpen(true)
   }

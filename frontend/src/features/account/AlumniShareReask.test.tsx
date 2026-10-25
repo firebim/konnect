@@ -98,7 +98,7 @@ test('본문 창의 동의 → PUT {agreed: true} 한 번, 두 창을 닫고 onC
   await user.click(within(screen.getByRole('dialog', { name: BODY })).getByRole('button', { name: '동의' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(onClose).toHaveBeenCalledOnce()
-  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { me_id: me.id, agreed: true } }])
 })
 
 test('본문 창의 동의로 저장하는 동안 뒤로 본문 창을 닫아도 이 창이 잠겨 다시 보내지 않는다', async () => {
@@ -115,7 +115,7 @@ test('본문 창의 동의로 저장하는 동안 뒤로 본문 창을 닫아도
   await act(async () => wait.resolve())
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(onClose).toHaveBeenCalledOnce()
-  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { me_id: me.id, agreed: true } }])
 })
 
 test.each([
@@ -129,7 +129,7 @@ test.each([
   await act(user)
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(calls).toEqual([...before, { key: 'PUT /me/consents/alumni_share', body: { agreed } }])
+  expect(calls).toEqual([...before, { key: 'PUT /me/consents/alumni_share', body: { me_id: me.id, agreed } }])
 })
 
 test('뒤로 닫으면 동의 안 함과 같다', async () => {
@@ -137,7 +137,7 @@ test('뒤로 닫으면 동의 안 함과 같다', async () => {
   await open()
   await act(() => router.navigate(-1))
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-  expect(calls).toEqual([GET_ME, { key: 'PUT /me/consents/alumni_share', body: { agreed: false } }])
+  expect(calls).toEqual([GET_ME, { key: 'PUT /me/consents/alumni_share', body: { me_id: me.id, agreed: false } }])
 })
 
 // 창을 연 뒤 다른 탭에서 답했거나 다른 계정으로 로그인했으면, 닫을 때 그 계정의 동의를 거두지 않는다(front.md F40 남은 것 ①).
@@ -210,7 +210,7 @@ test('저장하는 동안 뒤로 닫아도 다시 보내지 않고, 저장이 �
 
   await act(async () => wait.resolve())
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+  expect(calls).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { me_id: me.id, agreed: true } }])
 })
 
 test('저장하는 동안 동의 본문 보기도 잠기고, 저장하면 창을 닫는다', async () => {

@@ -6,12 +6,14 @@ import { toast } from '../../components/Toast.tsx'
 
 export type ConsentKind = 'opt_info' | 'opt_career' | 'alumni_share'
 
-// [선택] 동의를 저장한다(account 6-8절). 실패하면 6-8절 표의 토스트를 띄우고 그대로 던진다.
-export async function saveConsent(kind: ConsentKind, agreed: boolean) {
+// [선택] 동의를 저장한다(account 6-8절). meId는 화면이 아는 내 계정 번호이고, 서버는 세션의 사용자와 다르면 거절한다.
+// 실패하면 6-8절 표의 토스트를 띄우고 그대로 던진다.
+export async function saveConsent(meId: number, kind: ConsentKind, agreed: boolean) {
   try {
-    await api('PUT', `/me/consents/${kind}`, { body: { agreed } })
+    await api('PUT', `/me/consents/${kind}`, { body: { me_id: meId, agreed } })
   } catch (e) {
     if (e instanceof ApiError && e.code === 'no_department') toast('학과가 없어 동문 정보 제공에 동의할 수 없어요')
+    else if (e instanceof ApiError && e.code === 'account_changed') toast('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')
     else toastApiError(e, e instanceof ApiError && e.code === 'bad_kind' ? '입력한 값을 확인해 주세요' : undefined)
     throw e
   }
