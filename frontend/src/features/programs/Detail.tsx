@@ -115,6 +115,8 @@ const VERDICT = {
   check: ['wait', ASK, '확인 필요'],
   // 안내 공지(guide)는 판정 줄을 그리지 않는다. 조건 없는 공지는 회색(결정 2026-10-24-fewer-check-verdicts)
   no_conds: ['none', <i aria-hidden="true">–</i>, '공지에 지원 조건 없음'],
+  // 조건을 모두 충족한 안내 공지(10/25 사용자, 시안과-다른-것)
+  applies: ['ok', CHECK, '나에게 해당'],
 } as const
 // 조건 하나의 상태(programs 4-3절). 화면 읽기가 칩 이름 뒤에 읽는다
 const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요', self: '직접 확인' } as const

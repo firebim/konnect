@@ -747,3 +747,15 @@ def test_new_chips():
 
 def _chip_of(c, state, m):
     return explain("ok", [(c, state)], m)["conds"][0]
+
+
+def test_guide_notice_applies():
+    # '안내' 공지의 조건을 모두 충족하면 '나에게 해당'(applies, 10/25 사용자: 8차 학기 이상 대상인 졸업사정 안내를 4학년이 보는 경우).
+    # 모르는 조건·직접 확인할 조건이 하나라도 있거나 조건이 없으면 지금처럼 판정 없음
+    eighth = cond("semesters", {"min": 7})
+    assert body_rows([eighth], me(semesters_done=7), notice_type="안내") == ("applies", [("nationality", "pass"), ("semesters", "pass")])
+    assert body_rows([eighth, HISTORY], me(semesters_done=7), notice_type="안내")[0] == "guide"
+    assert body_rows([eighth, cond("self")], me(semesters_done=7), notice_type="안내")[0] == "guide"
+    assert body_rows([], notice_type="안내")[0] == "guide"
+    assert body_rows([eighth], me(semesters_done=3), notice_type="안내")[0] == "no"  # 대상이 아니면 지금처럼 지원 불가
+    assert explain("applies", [({"type": "nationality", "value": "any"}, "pass"), (eighth, "pass")], me(semesters_done=7))["reason"] is None

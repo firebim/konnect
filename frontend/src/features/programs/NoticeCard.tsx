@@ -46,6 +46,9 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
         <div className="pc-status" id={statusId}>
           {p.verdict === 'ok' ? (
             <span className="st-badge ok">{CHECK}지원 가능</span>
+          ) : p.verdict === 'applies' ? (
+            // 조건을 모두 충족한 안내 공지(10/25 사용자, 시안과-다른-것)
+            <span className="st-badge ok">{CHECK}나에게 해당</span>
           ) : p.verdict === 'no' ? (
             <>
               <span className="st-badge no">{X}지원 불가</span>

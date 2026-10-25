@@ -52,12 +52,13 @@ def original_blocked(info_location, files):
 
 
 def judge(facts, me, original, info_location=None):
-    """판정("ok"·"no"·"need_info"·"check"·"no_conds"·"guide")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면
+    """판정("ok"·"no"·"need_info"·"check"·"no_conds"·"guide"·"applies")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면
     None), `original`은 `needs_original`의 값, `info_location`은 `notices.info_location`이다.
 
     결정 2026-10-24-fewer-check-verdicts: '안내' 공지는 판정하지 않고("guide", 줄 없음), 본문을 AI가 다 읽었는데 조건이 없는
     공지는 '공지에 지원 조건 없음'("no_conds")이다. 조건이 아닌 문장(`not_cond`)은 줄로 두지 않는다.
     결정 2026-10-25-guide-notice-not-eligible: 다만 '안내' 공지가 정한 대상이 아닌 학생에게는 "no"와 걸린(미충족) 줄만 돌려준다.
+    조건을 모두 충족하면 '나에게 해당'("applies")이다(10/25 사용자).
 
     줄 순서는 자동 유학생 여부(`nationality`) → collect가 준 조건 → 덧붙는 '원문 확인 필요'(`needs_original`)·
     '지원 자격 확인 필요'(`no_conds`)다. 줄의 상태는 동의 규칙의 빈 값을 쓴 것이고, 판정만 동의 규칙을 더 쓴다.
@@ -78,9 +79,11 @@ def judge(facts, me, original, info_location=None):
     read_all = facts is not None and info_location == "본문" and facts.get("read_all") is True and not original
     if not conds and not read_all:
         rows.append(({"type": "no_conds"}, "unknown"))  # DIFF-253
-    if guide:  # 안내 공지: 대상이 아니면 걸린 조건만 보이고, 아니면 판정 줄이 없다
+    if guide:  # 안내 공지: 대상이 아니면 걸린 조건만, 조건을 모두 충족하면 '나에게 해당', 아니면 판정 줄이 없다
         fails = [(c, s) for c, s in rows if s == "fail"]
-        return ("no", fails) if fails else ("guide", [])
+        if fails:
+            return "no", fails
+        return ("applies", rows) if conds and all(s == "pass" for _, s in rows) else ("guide", [])
     # 내 칸을 실제로 쓰는 조건만 빈 값에서 missing이 된다. 유학생 어학 같은 것은 그 앞에서 unknown이다.
     if not agreed and any(s == "missing" and c["type"] in OPT_TYPES for c, s in rows):
         return "need_info", rows  # 다른 조건이 미충족이어도(DIFF-259)
