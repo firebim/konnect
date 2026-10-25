@@ -55,13 +55,13 @@ from konnect.core.tables.account import (
 )
 from konnect.core.tables.community import chat_requests, report_holds, reports, review_proofs, reviews
 
-OPEN = datetime(2026, 10, 26, tzinfo=KST)
+OPEN = datetime(2026, 10, 27, tzinfo=KST)
 q = ops_queue.c
 
 
 @pytest.fixture(autouse=True)
 def opened(fake_keys, monkeypatch, conn):  # noqa: F811  fake_keys 뒤에 연 시각을 바꾼다
-    monkeypatch.setenv("SIGNUP_OPEN_AT", "2026-10-26T00:00:00+09:00")
+    monkeypatch.setenv("SIGNUP_OPEN_AT", "2026-10-27T00:00:00+09:00")
     conn.execute(ops_queue.delete())
 
 
@@ -140,11 +140,11 @@ def test_purge_leaves_rows_of_earlier_withdrawn_test_accounts(conn, fake_clock, 
     say(conn, ask(conn, a, b, None, status="accepted"), "from", "질문", hidden_at=AT)
     delete_user(conn, a, reason="탈퇴", delete_reviews=False)
     fake_clock.now = AT
-    # 0시를 넘겨 처리되면 실제 이용자의 줄이 있다. 연 시각에 쓴 리뷰와 10/26에 탈퇴한 사람의 보관 줄(6개월 뒤 만료)은 남는다(S53 재리뷰 2)
+    # 0시를 넘겨 처리되면 실제 이용자의 줄이 있다. 연 시각에 쓴 리뷰와 10/27에 탈퇴한 사람의 보관 줄(6개월 뒤 만료)은 남는다(S53 재리뷰 2)
     real = with_rows(conn, email="s53purge05@gmail.com", created_at=OPEN)
     row = REVIEW | {"user_id": real, "program_id": add_notice(conn, post_no="2"), "created_at": OPEN}
     kept = conn.scalar(reviews.insert().values(row).returning(reviews.c.id))
-    conn.execute(report_holds.insert().values(data={}, writer_email="s53purge06@gmail.com", expires_at=date(2027, 4, 26)))
+    conn.execute(report_holds.insert().values(data={}, writer_email="s53purge06@gmail.com", expires_at=date(2027, 4, 27)))
     ops.purge_test_accounts(conn, None, {})
     assert conn.scalar(select(func.count()).where(reviews.c.id == rid)) == 0
     assert conn.scalar(select(func.count()).where(report_holds.c.writer_email == "s53purge03@gmail.com")) == 0
@@ -208,12 +208,13 @@ def test_failure_keeps_row_and_alerts_once(conn, client, fake_clock, alerts, mon
 def test_db_error_keeps_only_kind(conn, client, fake_clock, alerts, monkeypatch, caplog):
     # DB 오류의 DETAIL에는 줄의 값(이메일)이 그대로 있다. error·알림·기록에는 종류·SQLSTATE·제약 이름만 넣는다(S5 리뷰)
     def bad(s, email, args):
-        s.execute(users.insert().values(**USER | {"email": "s30.secret@kookmin.ac.kr"}))
+        # 정리하지 않은(도메인이 대문자인) 주소로 CHECK를 어긴다. 모든 구글 계정을 받게 된 뒤로 kookmin.ac.kr 주소는 어기지 않는다
+        s.execute(users.insert().values(**USER | {"email": "s30.secret@KOOKMIN.ac.kr"}))
 
     monkeypatch.setitem(ops.ACTIONS, "purge-test-accounts", bad)
     queue(conn)
     client.get("/api/me")  # SAVEPOINT를 되돌려 깨진 거래가 아니라 error를 적을 수 있다
-    assert rows(conn) == [("purge-test-accounts", "CheckViolation sqlstate=23514 제약=ck_users_email")]
+    assert rows(conn) == [("purge-test-accounts", "CheckViolation sqlstate=23514 제약=ck_users_address")]
     assert "secret" not in str(alerts) + caplog.text
 
 
@@ -229,9 +230,18 @@ def test_email_is_normalized(conn, client, fake_clock, alerts, monkeypatch):
 
 def test_bad_email_fails_row(conn, client, fake_clock, alerts, monkeypatch):
     monkeypatch.setitem(ops.ACTIONS, "terminate", lambda s, email, args: None)
-    queue(conn, "terminate", email="s30opstest01@kookmin.ac.kr")
+    queue(conn, "terminate", email="s30opstest01@kookmin")  # 도메인에 점이 없다
     client.get("/api/me")
     assert rows(conn) == [("terminate", "EmailError")]
+
+
+def test_other_domain_email_is_kept(conn, client, fake_clock, alerts, monkeypatch):
+    seen = []
+    monkeypatch.setitem(ops.ACTIONS, "fix-department", lambda s, email, args: seen.append((email, args)))
+    queue(conn, "fix-department", email=" S30.OpsTest01+x@Kookmin.AC.kr ", args={})
+    client.get("/api/me")
+    assert seen == [("s30.opstest01+x@kookmin.ac.kr", {})]  # 소문자로만 맞춘다. 점과 '+'는 지우지 않는다
+    assert rows(conn) == []
 
 
 def test_alert_failure_is_logged(conn, client, fake_clock, monkeypatch, caplog):
@@ -632,8 +642,14 @@ def test_no_user_writes_nothing(conn, cli, fake_clock, argv):
 
 
 def test_bad_email_stops(cli, fake_clock):
-    with pytest.raises(SystemExit, match="email_kookmin"):
-        cli(["warn", "--email", "s34opstest01@kookmin.ac.kr", "--reason", "욕설"])
+    with pytest.raises(SystemExit, match="email_invalid"):
+        cli(["warn", "--email", "s34opstest01@kookmin", "--reason", "욕설"])  # 도메인에 점이 없다
+
+
+def test_other_domain_email_is_looked_up(conn, cli, capsys, fake_clock):
+    with_rows(conn, email="s34.ops@kookmin.ac.kr")
+    cli(["warn", "--email", " S34.Ops@Kookmin.ac.kr ", "--reason", "욕설"])
+    assert "앞 경고 0번" in capsys.readouterr().out
 
 
 def test_missing_value_stops_before_db(cli, monkeypatch):
@@ -671,12 +687,12 @@ def test_bad_url_hides_value(cli, monkeypatch):
 def test_db_error_shows_only_kind(cli, monkeypatch):
     # DB 오류의 DETAIL에는 줄의 값(이메일)이 있다. 종류·SQLSTATE·제약 이름만 보여 준다(S5 리뷰)
     def bad(s, email, args):
-        s.execute(users.insert().values(**USER | {"email": "s34.secret@kookmin.ac.kr"}))
+        s.execute(users.insert().values(**USER | {"email": "s34.secret@KOOKMIN.ac.kr"}))  # 정리하지 않은 주소(위와 같다)
 
     monkeypatch.setitem(ops.COMMANDS, "warn", (bad, ()))
     with pytest.raises(SystemExit) as e:
         cli(["warn", "--email", ME, "--reason", "욕설"])
-    assert str(e.value) == "DB 오류로 되돌렸다: CheckViolation sqlstate=23514 제약=ck_users_email"
+    assert str(e.value) == "DB 오류로 되돌렸다: CheckViolation sqlstate=23514 제약=ck_users_address"
 
 
 # 해지·이의 결과·학과 고치기는 S32 함수를 그대로 부른다. 보내기는 alerts·dept_mails가 가로챈다

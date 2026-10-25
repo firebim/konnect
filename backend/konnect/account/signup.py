@@ -18,10 +18,11 @@ SIGNUP = "konnect_signup"
 TTL = timedelta(minutes=30)
 
 
-def start_signup(response: Response, email, sent_to):
-    """처음 이메일의 인증을 마쳤을 때(S11). email은 정리한 주소, sent_to는 적은 주소(인증번호를 보낸 주소)다."""
+def start_signup(response: Response, email, sent_to, sub=None):
+    """처음 이메일의 인증을 마쳤을 때(S11). email은 정리한 주소, sent_to는 적은 주소(인증번호를 보낸 주소)다.
+    구글 계정으로 로그인했으면 sub(구글 계정 번호)도 쿠키에 두고, 가입 완료(S12)가 users.google_sub에 넣는다."""
     exp = int((clock.now() + TTL).timestamp())
-    write_cookie(response, SIGNUP, {"email": email, "sent_to": sent_to, "role": None, "exp": exp})
+    write_cookie(response, SIGNUP, {"email": email, "sent_to": sent_to, "role": None, "exp": exp} | ({"sub": sub} if sub else {}))
 
 
 def read_signup(request: Request):

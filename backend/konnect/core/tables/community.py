@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
-from konnect.core.tables import metadata
+from konnect.core.tables import address_check, metadata
 
 _STATE = "IN ('left', 'blocked', 'withdrawn')"
 
@@ -146,7 +146,7 @@ report_holds = Table(
     Column("data", JSONB(none_as_null=True), nullable=False),  # 글·시각·대화 번호·신고 기록
     Column("writer_email", Text, nullable=False),  # users.email(정리한 주소)을 옮긴다
     Column("expires_at", Date, nullable=False),
-    CheckConstraint(r"writer_email ~ '^[a-z0-9]+@gmail\.com$'", name="writer_email"),
+    CheckConstraint(address_check("writer_email"), name="writer_address"),
 )
 
 # 한 사람은 추천인을 한 번만 저장한다(4-8절).

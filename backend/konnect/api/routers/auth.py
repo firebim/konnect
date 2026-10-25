@@ -1,20 +1,23 @@
-"""인증번호 받기·확인 API(account 명세 6-2, 6-3절, server.md S11). 로그인 없이 부른다(4-4절).
+"""로그인 API(account 명세 6-2, 6-3절, server.md S11). 로그인 없이 부른다(4-4절).
 
-10/26 전 가입 막기(2-2절)와 해지된 이메일의 다시 가입 거절(4-9절)도 여기서 한다.
+구글 계정 로그인(/google, /google/callback)과, 파일럿이 끝날 때까지 남겨 두는 인증번호 받기·확인이 있다.
+가입 열기 전 막기(2-2절)와 해지된 이메일의 다시 가입 거절(4-9절)도 여기서 한다.
 """
 
 import logging
 import os
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
-from konnect.account import codes, mail, ops
-from konnect.account.email import EmailError, email_hash, normalize_email
-from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout
+from konnect.account import codes, google, mail, ops
+from konnect.account.email import EmailError, email_hash, normalize_address, normalize_email
+from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout, write_cookie
 from konnect.account.signup import SIGNUP, signup_open_at, start_signup
 from konnect.api.deps import Conn, api_error
 from konnect.core import clock, db
@@ -80,9 +83,9 @@ def check_open(email):
     if clock.now() >= open_at:
         return
     try:
-        listed = {normalize_email(e)[0] for e in os.environ.get("SIGNUP_TEST_EMAILS", "").split(",") if e.strip()}
+        listed = {normalize_address(e) for e in os.environ.get("SIGNUP_TEST_EMAILS", "").split(",") if e.strip()}
     except EmailError:
-        raise RuntimeError("SIGNUP_TEST_EMAILS에 Gmail 주소가 아닌 항목이 있다.") from None
+        raise RuntimeError("SIGNUP_TEST_EMAILS에 주소가 맞지 않는 항목이 있다.") from None
     if email not in listed:
         raise api_error(403, "signup_closed", open_at=open_at)
 
@@ -127,12 +130,85 @@ def verify(body: VerifyIn, response: Response, conn: Conn) -> Member | New:
     check_open(email)
     codes.check_code(conn, email, body.code)
     refuse_terminated(conn, email)  # 맞은 번호는 이미 지웠다(쓰인 번호다)
-    user = conn.execute(select(users.c.id, users.c.role, users.c.onboarded_at).where(users.c.email == email)).first()
+    user = conn.execute(
+        select(users.c.id, users.c.role, users.c.onboarded_at, users.c.google_sub).where(users.c.email == email)
+    ).first()
+    if user is not None and user.google_sub is not None:
+        raise api_error(403, "use_google")  # 구글로 가입한 계정은 구글로만 들어온다(메일함만 읽어서 들어오지 못하게)
     if user is None:
         start_signup(response, email, sent_to)
         return New()
     login(conn, response, user.id)
     return Member(role=user.role, onboarded=user.onboarded_at is not None)
+
+
+@router.get("/google", status_code=302, response_class=RedirectResponse)
+def google_start(request: Request) -> Response:
+    """구글 로그인을 시작한다(결정 2026-10-25-google-oauth-login). 로그인 화면의 '구글로 계속하기'가 이 주소로 이동한다."""
+    if google.in_app_browser(request.headers.get("user-agent", "")):
+        # 구글은 앱 안 브라우저(카카오톡 등)의 로그인 요청을 막는다. 구글 오류 화면 대신 우리 화면에서 알려 준다.
+        return RedirectResponse(os.environ["APP_URL"].rstrip("/") + "/login?error=in_app_browser", status_code=302)
+    url, data = google.begin()
+    response = RedirectResponse(url, status_code=302)
+    write_cookie(response, google.OAUTH, data)
+    drop_cookie(response, SIGNUP)  # 앞 사람이 가입을 마치지 않고 떠났어도 그 쿠키를 물려받지 않는다(ask_code와 같다)
+    return response
+
+
+@router.get("/google/callback", status_code=302, response_class=RedirectResponse)
+def google_callback(
+    request: Request, conn: Conn, code: str | None = None, state: str | None = None, error: str | None = None
+) -> Response:
+    """구글이 돌려보낸 요청. 브라우저가 주소창으로 온 것이라 JSON 오류를 보일 수 없다. 못 이으면 /login?error=<코드>로 보낸다
+    (google_failed, google_denied, email_unverified, account_mismatch, signup_closed(+open_at), terminated(+until)).
+    돌아갈 곳은 APP_URL뿐이다.
+
+    구글 계정 번호(sub)로 계정을 찾고, 없으면 같은 이메일의 계정(인증번호로 가입해 번호가 비어 있음)에 번호를 채운다.
+    같은 이메일인데 번호가 다르면 이메일이 다른 사람에게 넘어간 것일 수 있어 들이지 않는다(구글 공식 문서: 이메일은 식별자가 아니다).
+    계정이 없으면 약관 동의를 마칠 때까지 만들지 않고 가입 중 쿠키만 둔다(S12가 sub를 users에 넣는다).
+    """
+
+    def back(path):
+        response = RedirectResponse(os.environ["APP_URL"].rstrip("/") + path, status_code=302)
+        drop_cookie(response, google.OAUTH)  # state는 한 번만 쓴다
+        return response
+
+    def refused(reason, **query):
+        log.warning("구글 로그인을 이을 수 없다: %s", reason)  # 문장에는 실패 종류만 있다
+        return back("/login?" + urlencode({"error": reason, **query}))
+
+    if error:
+        # 취소(access_denied)만 '취소'로 보이고, 학교 관리자가 외부 앱을 막은 경우 같은 나머지는 원인을 기록에 남긴다
+        log.warning("구글이 로그인을 돌려보내지 않았다: %.64r", error)
+        return refused("google_denied" if error == "access_denied" else "google_failed")
+    try:
+        sub, address = google.finish(request, code, state)
+        email = normalize_address(address)
+    except google.GoogleError as e:
+        return refused(e.code)
+    except EmailError:
+        return refused("google_failed")
+    try:
+        check_open(email)
+        refuse_terminated(conn, email)
+    except HTTPException as e:
+        return refused(e.detail["code"], **{k: v for k, v in e.detail.items() if k in ("until", "open_at")})
+    c = users.c
+    uid = conn.scalar(select(c.id).where(c.google_sub == sub))
+    if uid is None and email.endswith("@gmail.com"):
+        # 인증번호로 가입한 옛 계정(Gmail, 구글 번호가 비어 있음)을 이어 번호를 채운다. 한 문장이라 동시에 와도 한 번만 채운다.
+        uid = conn.scalar(
+            update(users).where(c.email == email, c.google_sub.is_(None)).values(google_sub=sub).returning(c.id)
+        )
+    if uid is None and conn.scalar(select(c.id).where(c.email == email)) is not None:
+        return refused("account_mismatch")  # 다른 구글 계정의 이메일이다. 이메일이 다른 사람에게 넘어간 것일 수 있다
+    if uid is None:
+        response = back("/login?signup=1")
+        start_signup(response, email, address, sub)
+    else:
+        response = back("/")
+        login(conn, response, uid)  # 맨 끝에 부른다(S9)
+    return response
 
 
 @router.post("/logout", status_code=204)

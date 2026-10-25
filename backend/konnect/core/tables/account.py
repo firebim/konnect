@@ -29,7 +29,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
-from konnect.core.tables import metadata
+from konnect.core.tables import address_check, metadata
 
 _HEX = "'^[0-9a-f]{64}$'"  # HMAC-SHA256 hexdigest
 # 받는 주소는 학교 도메인만 막는다. 학과 공식 주소인지(DEC-245)는 보내는 쪽(S35)이 본다. 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
@@ -39,7 +39,7 @@ users = Table(
     "users",
     metadata,
     Column("id", BigInteger, Identity(), primary_key=True),
-    Column("email", Text, nullable=False, unique=True),  # normalize_email로 정리한 주소(4-1절)
+    Column("email", Text, nullable=False, unique=True),  # normalize_address로 정리한 주소(4-1절)
     Column("role", Text, nullable=False),
     # 온보딩 전에는 이름과 학적이 비어 있다. 학과는 11/6 뒤 없는 사람이 있다(4-6절).
     Column("name", Text),
@@ -68,8 +68,11 @@ users = Table(
     Column("career", JSONB(none_as_null=True)),
     Column("photo_path", Text),
     Column("alumni_share_reask", Boolean, nullable=False),
+    # 구글 계정의 고유 번호(id_token의 sub). 이메일은 다른 사람에게 넘어갈 수 있어 구글이 식별자로 쓰지 말라고 한다.
+    # 인증번호로 가입한 계정은 비어 있고, 처음 구글로 로그인할 때 채운다.
+    Column("google_sub", Text, unique=True),
     # 마지막 로그인 시각·IP 칸은 두지 않는다(4-4절).
-    CheckConstraint(r"email ~ '^[a-z0-9]+@gmail\.com$'", name="email"),
+    CheckConstraint(address_check("email"), name="address"),
     CheckConstraint("role IN ('student', 'alumni')", name="role"),
 )
 
@@ -139,7 +142,7 @@ ops_queue = Table(
     metadata,
     Column("id", BigInteger, Identity(), primary_key=True),
     Column("action", Text, nullable=False),
-    Column("email", Text),  # 사람이 적은 그대로다. 처리 전에 normalize_email로 정리한다(S30)
+    Column("email", Text),  # 사람이 적은 그대로다. 처리 전에 normalize_address로 정리한다(S30)
     Column("args", JSONB(none_as_null=True), nullable=False, server_default=text("'{}'::jsonb")),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("error", Text),
@@ -178,7 +181,7 @@ objection_holds = Table(
     Column("notified_at", DateTime(timezone=True), nullable=False),
     Column("objection_at", DateTime(timezone=True), nullable=False),
     Column("withdrawn_at", DateTime(timezone=True), nullable=False),
-    CheckConstraint(r"email ~ '^[a-z0-9]+@gmail\.com$'", name="email"),  # users.email과 같다(S6 보안 리뷰)
+    CheckConstraint(address_check("email"), name="address"),  # users.email과 같다(S6 보안 리뷰)
 )
 
 # 동문 정보 학과 제공(4-10절, 5-2절). 교수님 서버로 옮긴 뒤에만 준다(DIFF-203). 묶음 기록은 개인을 알아볼 수 없어 계속 둔다.

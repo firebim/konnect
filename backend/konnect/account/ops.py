@@ -29,7 +29,7 @@ from konnect.account.delete import (
     request_destruction,
     six_months_later,
 )
-from konnect.account.email import EmailError, email_hash, normalize_email
+from konnect.account.email import EmailError, email_hash, normalize_address
 from konnect.account.signup import signup_open_at
 from konnect.community import forget
 from konnect.community.reviews import proof_dir
@@ -58,7 +58,7 @@ FIX_BODY = ("안녕하세요, Konnect 운영팀입니다.\nKonnect에서 {}에 �
             "학과가 잘못 적혀 있어 바로잡았습니다.\n\n{}\n\n지우신 뒤 이 메일에 답장으로 알려 주시면 감사하겠습니다.")
 
 
-OPEN_AT = datetime(2026, 10, 26, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 가입을 여는 날을 바꾸면 이 값도 바꾼다
+OPEN_AT = datetime(2026, 10, 27, tzinfo=clock.KST)  # 2-2절의 SIGNUP_OPEN_AT. 가입을 여는 날을 바꾸면 이 값도 바꾼다
 # 한국 자정이어야 한다. 시험 계정 지우기가 숨긴 메시지 보관 줄을 만든 날 대신 만료일(만든 날 + 6개월)로 고른다
 
 
@@ -71,7 +71,7 @@ class Refused(Exception):
 
 
 def purge_test_accounts(conn, email, args):
-    """10/25 시험 계정 지우기(2-2절). 가입을 연 시각(10/26 0시) 전에 만든 계정을 모두 지우고 인증 기록을 비운다.
+    """10/25 시험 계정 지우기(2-2절). 가입을 연 시각(10/27 0시) 전에 만든 계정을 모두 지우고 인증 기록을 비운다.
 
     가입을 열기 전에는 시험 명단만 가입할 수 있어(S11) 그 전에 만든 계정이 시험 계정이다. SIGNUP_OPEN_AT이 2-2절 값과 다르면
     지우지 않는다. 늦은 값이면 실제 계정이 지워지고, 예시 값(2000년)이면 아무것도 지우지 않고 줄만 사라진다(S30 리뷰).
@@ -218,7 +218,7 @@ def run_queue():
                         if row.action not in ACTIONS:
                             raise NotImplementedError
                         # 사람이 SQL 편집기로 적은 주소라 다시 정리한다(S6 보안 리뷰)
-                        email = normalize_email(row.email)[0] if row.email is not None else None
+                        email = normalize_address(row.email) if row.email is not None else None
                         done = ACTIONS[row.action](s, email, row.args)
                         s.execute(delete(ops_queue).where(q.id == row.id))
                     if done:  # 되돌린 줄의 파기 요청은 알리지 않고, 사진 줄도 되돌려져 파일을 둔다
@@ -463,7 +463,7 @@ def main(argv=None):
         sys.exit(str(e))
     if (email := args.pop("email", None)) is not None:
         try:
-            email = normalize_email(email)[0]
+            email = normalize_address(email)
         except EmailError as e:
             sys.exit(f"--email이 맞지 않다: {e}")
     try:

@@ -28,7 +28,7 @@ COLUMNS = {
     "academic_status text?, grad_plan_year int4?, grad_plan_term int4?, semesters_done int4?, adm_year int4?, "
     "gpa numeric?, credits int4?, langs jsonb, topik int4?, income int4?, scholarships _text, interests _text, "
     "purposes _text, alum_grad_year int4?, alum_grad_term int4?, career jsonb?, photo_path text?, "
-    "alumni_share_reask bool",
+    "alumni_share_reask bool, google_sub text?",
     "consents": "id int8, user_id int8, kind text, agreed bool, department text?, at timestamptz",
     "sessions": "token_hash text, user_id int8, max_expires_at timestamptz",
     "login_codes": "email_key text, code_hash text?, code_expires_at timestamptz, sent_at timestamptz, "
@@ -122,7 +122,7 @@ def test_keys(conn):
         ("alumni_provisions", "batch_id", "alumni_provision_batches", "id"),
         ("destruction_requests", "user_id", "users", "id"),
     }
-    assert [u["column_names"] for u in insp.get_unique_constraints("users")] == [["email"]]
+    assert sorted(u["column_names"] for u in insp.get_unique_constraints("users")) == [["email"], ["google_sub"]]
 
 
 def test_sent_to_is_kookmin(conn):
@@ -172,7 +172,7 @@ def test_times_come_from_clock_not_db(conn):
 def test_email_is_normalized_and_unique(conn):
     add_user(conn)
     rejected(conn, users.insert().values(**USER))
-    # 정리하지 않은 주소(점, 대문자, '+')와 다른 도메인은 넣지 못한다(4-1절).
+    # 정리하지 않은 주소(점, 대문자, '+', googlemail.com)는 넣지 못한다(4-1절). Gmail 밖의 도메인은 정리한 소문자 주소만 넣는다.
     for bad in (
         "s5table.test02@gmail.com",
         "S5tabletest02@gmail.com",
