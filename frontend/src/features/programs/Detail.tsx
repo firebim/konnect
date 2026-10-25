@@ -94,9 +94,11 @@ const VERDICT = {
   no: ['no', X, '지원 불가'],
   need_info: ['wait', ASK, '정보 입력 필요'],
   check: ['wait', ASK, '확인 필요'],
+  // 안내 공지(guide)는 판정 줄을 그리지 않는다. 조건 없는 공지는 회색(결정 2026-10-24-fewer-check-verdicts)
+  no_conds: ['none', <i aria-hidden="true">–</i>, '공지에 지원 조건 없음'],
 } as const
 // 조건 하나의 상태(programs 4-3절). 화면 읽기가 칩 이름 뒤에 읽는다
-const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요' } as const
+const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요', self: '직접 확인' } as const
 
 // 판정 알약과 조건 칩, 비어 있는 내 정보 줄(3-5절). 칩 설명은 누른 칩 하나만 열린다.
 // onAsk는 '입력하기'를 누르면 그 줄의 칸(GET /api/me 칸 이름)으로 부른다.
@@ -125,7 +127,8 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
       document.removeEventListener('keydown', close)
     }
   }, [open])
-  const [color, icon, name] = VERDICT[data.verdict]
+  // guide는 부르는 쪽(Detail)이 그리지 않는다
+  const [color, icon, name] = VERDICT[data.verdict as keyof typeof VERDICT]
   return (
     <>
       <div className="row-chips">
@@ -134,7 +137,8 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
           {name}
         </span>
         {/* 화면 읽기는 앞 기호 대신 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다 */}
-        {data.conds.map((c, i) => (
+        {/* 충족한 조건은 칩을 두지 않는다. 걸리는 조건만 보인다(10/25 사용자 정함) */}
+        {data.conds.filter((c) => c.state !== 'pass').map((c, i) => (
           <button
             key={i}
             type="button"
@@ -145,7 +149,7 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
             data-edge={open?.i === i ? open.edge : undefined}
             onClick={(e) => toggle(i, e.currentTarget)}
           >
-            {c.state !== 'pass' && <span className="mc-mark">{c.state === 'fail' ? '✕ ' : '? '}</span>}
+            {c.state !== 'pass' && c.state !== 'self' && <span className="mc-mark">{c.state === 'fail' ? '✕ ' : '? '}</span>}
             {c.label}
             <span className="mc-tip" id={`${id}-tip${i}`}>
               {c.tip}
@@ -280,7 +284,7 @@ export function Detail({
         {reviewLine}
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
-        {j && <ProgramVerdict key={data.id} data={j} onAsk={ask} />}
+        {j && j.verdict !== 'guide' && <ProgramVerdict key={data.id} data={j} onAsk={ask} />}
       </div>
       <hr className="band" />
       <ProgramSummary data={data} />

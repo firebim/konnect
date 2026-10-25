@@ -4,7 +4,9 @@ version = "0.1.0"
 requires-python = "==3.13.*"
 dependencies = [
     "numpy>=2.3.5",
+    "olefile>=0.47",
     "paddleocr>=3.7.0",
     "paddlepaddle>=3.3.1",
     "pillow>=13.0.0",
+    "pypdfium2>=5.14.0",
 ]

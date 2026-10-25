@@ -54,6 +54,7 @@
 .match-chip--any{background:var(--tone-any-bg);color:var(--tone-any-fg)}
 .match-chip--fail{background:transparent;border:1px dashed var(--line);color:var(--muted)}
 .match-chip--unknown,.match-chip--missing{background:transparent;border:1px dashed var(--line);color:var(--sub)}
+.match-chip--self{background:var(--fill);color:var(--sub)}
 /* 앞 기호 '✕ '·'? '. 칩이 flex라 기호 뒤 빈칸이 지워지지 않게 둔다 */
 .mc-mark{white-space:pre}
 /* 칩 설명: 누른 칩 위의 검정 말풍선. 시안의 마우스를 올리면 뜨는 것은 명세(누르면 뜬다)에 없어 뺐다.

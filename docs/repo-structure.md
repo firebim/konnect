@@ -19,7 +19,7 @@
 konnect/
 ├─ frontend/                 ← React + TypeScript (Vite)
 ├─ backend/                  ← Python 하나: API + 크롤러 + AI 추출
-├─ ocr/                      ← 포스터 글자 읽기(PaddleOCR). 따로 만든 Python 3.13 환경이고 크롤러가 하위 프로세스로 부른다
+├─ ocr/                      ← 포스터·첨부(PDF·HWP·HWPX) 글자 읽기(PaddleOCR, pypdfium2, olefile). 따로 만든 Python 3.13 환경이고 크롤러가 하위 프로세스로 부른다
 ├─ deploy/                   ← 교수님 서버(Windows, IIS) 배포용
 ├─ docs/                     ← 기획, 의도, 정찰 결과, 결정 기록
 ├─ .github/workflows/ci.yml  ← PR마다 자동 검사: 백엔드 테스트, 프론트 hooks 검사·빌드·시험, lock 파일 누락, 비밀값 커밋 (Linux)
@@ -138,6 +138,7 @@ backend/
 │  │  └─ run.py             ← 작업 스케줄러가 실행하는 진입점
 │  ├─ extract/              ← AI 추출: 자격조건, 마감일, 프로그램 묶기, 첨부 글자 추출
 │  │  └─ prompts/           ← AI 지시문(facts-v1.md). 파일 이름이 지시문 버전이고, 고치면 새 파일을 만든다
+│  ├─ pipeline/             ← 새 데이터 파이프라인(10/25~). 완성되면 crawler/·extract/를 갈아끼운다. 흐름은 __init__.py
 │  ├─ notify/               ← 알림 규칙(notify 명세 9절)
 │  │  ├─ alerts.py          ← 알림함의 알림과 문구, 마감 표시 함수, 다른 모듈이 부르는 함수(forget_user 등)
 │  │  └─ push.py            ← 휴대폰 알림 구독 저장·지우기(remove_endpoint)와 보내기
@@ -164,9 +165,9 @@ backend/
 ```
 ocr/
 ├─ .python-version   ← 3.13. paddlepaddle이 3.14를 지원하지 않아 이 폴더만 예외다(2026-10-16-local-ocr-paddleocr.md)
-├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow. backend와 따로 uv로 관리한다
+├─ pyproject.toml    ← paddleocr, paddlepaddle, numpy, pillow, pypdfium2, olefile. backend와 따로 uv로 관리한다
 ├─ uv.lock
-└─ read.py           ← 남은 초를 인자로, 이미지 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
+└─ read.py           ← 남은 초를 인자로, 이미지·첨부(PDF·HWP·HWPX) 경로를 표준 입력으로 받아 장마다 글자를 JSON 한 줄로 돌려준다
 ```
 
 - 크롤러(`run --step process`)가 `ocr/.venv`의 python으로 `read.py`를 부른다. 글자를 가리고 저장하는 일은 크롤러가 한다(작업 목록 collect-process.md P8).
@@ -207,6 +208,7 @@ docs/
 ├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
+├─ data-pipeline.md         ← 데이터 파이프라인(수집 → 가공 → 적재 → 채점) 한눈에 보기. 평가·인수인계용 요약
 ├─ recon/                   ← 정찰 결과 (REPORT.md, notice-map.md, boards.csv, 3차 data-check.md 등)
 ├─ decisions/               ← 결정과 그 이유 기록 (예: Linux 대신 Windows). _template.md 양식, 파일 이름은 날짜-영어제목.md
 └─ repo-structure.md        ← 이 문서

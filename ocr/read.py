@@ -9,20 +9,33 @@
 읽은 글자는 가리기 전이라 파일로 쓰지 않는다. 가리기와 저장은 크롤러가 한다. 시험: `uv run python -m doctest read.py`
 """
 
+import io
 import json
 import os
+import re
+import struct
 import sys
 import time
+import zipfile
+import zlib
+from xml.etree import ElementTree
 
 STARTED = time.monotonic()  # paddle 불러오기(수 초)보다 먼저 잰다. 남은 초는 여기서부터 센다.
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")  # 실행마다 모델 저장소에 접속해 보지 않는다
 
 import numpy as np  # noqa: E402  위 설정은 불러오기 전에 해야 한다
+import olefile  # noqa: E402
+import pypdfium2 as pdfium  # noqa: E402
 from paddleocr import PaddleOCR  # noqa: E402
 from PIL import Image, ImageOps  # noqa: E402
 
 # 다음 장을 마칠 여유. 남은 시간이 이보다 적으면 새 장을 시작하지 않는다(결정 기록: 가장 큰 포스터가 이 PC에서 53초).
 IMAGE_SECONDS = 60
+# 첨부(2026-10-25-attachment-text-libraries.md). PDF는 앞 PDF_PAGES쪽의 글자를 보고, 글자 없는 쪽은 PDF_OCR_PAGES쪽까지만
+# 그림으로 바꿔 읽는다(한 쪽에 포스터 한 장만큼 걸린다). HWP 문단의 조종 글자 가운데 8글자 자리를 차지하는 것.
+PDF_PAGES = 30
+PDF_OCR_PAGES = 3
+HWP_WIDE = {*range(1, 10), 11, 12, *range(14, 24)}
 
 
 def main():
@@ -48,7 +61,7 @@ def main():
         if time.monotonic() + IMAGE_SECONDS > deadline:
             break
         try:
-            line = {"path": path, "text": "\n".join(_lines(page) for page in ocr.predict(_pixels(path)))}
+            line = {"path": path, "text": _read(path, ocr)}
         except Exception as e:  # 한 장이 깨져도 다음 장을 읽는다
             line = {"path": path, "error": f"{type(e).__name__}: {e}"}
         out.write(json.dumps(line, ensure_ascii=False) + "\n")
@@ -61,7 +74,12 @@ def _pixels(path):
     with Image.open(path) as img:
         img = ImageOps.exif_transpose(img).convert("RGBA")
         rgb = Image.alpha_composite(Image.new("RGBA", img.size, "white"), img).convert("RGB")
-    return np.ascontiguousarray(np.asarray(rgb)[:, :, ::-1])
+    return _bgr(rgb)
+
+
+def _bgr(img):
+    """PIL 그림을 paddle이 받는 BGR 배열로 준다."""
+    return np.ascontiguousarray(np.asarray(img.convert("RGB"))[:, :, ::-1])
 
 
 def _lines(page):
@@ -79,6 +97,127 @@ def _lines(page):
         else:
             rows.append([box[1], box[3], [(box[0], text)]])
     return "\n".join(" ".join(text for _, text in sorted(row[2])) for row in rows)
+
+
+def _hwp_records(data):
+    """HWP 5.0 본문 구역(압축을 푼 것)의 레코드에서 문단 글자(PARA_TEXT, 태그 67)만 줄로 잇는다.
+    레코드 머리 4바이트는 태그 10비트·수준 10비트·크기 12비트이고, 크기가 0xFFF면 다음 4바이트가 크기다. 글자는 UTF-16LE이고
+    32보다 작은 글자는 조종 글자다. 표·그림 같은 조종 글자(1~9, 11, 12, 14~23)는 8글자 자리를 차지해 건너뛴다.
+
+    >>> import struct
+    >>> def rec(tag, body): return struct.pack("<I", tag | (len(body) << 20)) + body
+    >>> text = "가명 장학금".encode("utf-16-le") + struct.pack("<H", 11) + b"\\0" * 14 + "모집".encode("utf-16-le")
+    >>> _hwp_records(rec(66, b"\\0" * 4) + rec(67, text) + rec(67, "둘째 줄".encode("utf-16-le")))
+    '가명 장학금모집\\n둘째 줄'
+    """
+    lines, i = [], 0
+    while i + 4 <= len(data):
+        (head,) = struct.unpack_from("<I", data, i)
+        i += 4
+        tag, size = head & 0x3FF, head >> 20
+        if size == 0xFFF:
+            (size,) = struct.unpack_from("<I", data, i)
+            i += 4
+        if tag == 67:
+            lines.append(_hwp_para(data[i:i + size]))
+        i += size
+    return "\n".join(line for line in lines if line.strip())
+
+
+def _hwp_para(body):
+    out, j = bytearray(), 0
+    while j + 2 <= len(body):
+        (c,) = struct.unpack_from("<H", body, j)
+        if c in HWP_WIDE:
+            out += b" \0" if c == 9 else b""  # 탭은 빈칸으로
+            j += 16
+            continue
+        if c >= 32:
+            out += body[j:j + 2]
+        elif c == 10:
+            out += b"\n\0"
+        j += 2
+    return out.decode("utf-16-le", "replace")
+
+
+def _hwp_text(path):
+    """HWP 5.0 파일의 본문 구역(BodyText/Section<n>)에서 글자를 꺼낸다. 암호가 걸렸거나 배포용이면 ValueError."""
+    with olefile.OleFileIO(path) as ole:
+        (flags,) = struct.unpack_from("<I", ole.openstream("FileHeader").read(), 36)
+        if flags & 0b110:
+            raise ValueError("암호가 걸렸거나 배포용 HWP라 글자를 읽지 못한다")
+        sections = sorted(
+            (e for e in ole.listdir() if len(e) == 2 and e[0] == "BodyText" and re.fullmatch(r"Section\d+", e[1])),
+            key=lambda e: int(e[1][7:]),
+        )
+        parts = []
+        for entry in sections:
+            data = ole.openstream(entry).read()
+            parts.append(_hwp_records(zlib.decompress(data, -15) if flags & 1 else data))
+    return "\n".join(p for p in parts if p)
+
+
+def _hwpx_text(file):
+    """HWPX(zip 안 Contents/section<n>.xml)에서 문단(p)마다 글자(t)를 이어 줄로 준다.
+
+    >>> import io, zipfile
+    >>> buf = io.BytesIO()
+    >>> ns = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"'
+    >>> with zipfile.ZipFile(buf, "w") as z:
+    ...     z.writestr("Contents/section1.xml", f'<s {ns}><hp:p><hp:run><hp:t>둘째</hp:t></hp:run></hp:p></s>')
+    ...     z.writestr("Contents/section0.xml", f'<s {ns}><hp:p><hp:run><hp:t>첫</hp:t><hp:t> 줄</hp:t></hp:run></hp:p></s>')
+    >>> _hwpx_text(buf)
+    '첫 줄\\n둘째'
+    """
+    lines = []
+    with zipfile.ZipFile(file) as z:
+        names = [n for n in z.namelist() if re.fullmatch(r"Contents/section\d+\.xml", n)]
+        for name in sorted(names, key=lambda n: int(re.search(r"\d+", n)[0])):
+            # 문단이 시작하면 새 줄, 글자 요소가 끝나면 그 줄에 잇는다. 표 칸 속 문단도 제 줄이 된다.
+            for event, el in ElementTree.iterparse(io.BytesIO(z.read(name)), events=("start", "end")):
+                tag = el.tag.rsplit("}", 1)[-1]
+                if event == "start" and tag == "p":
+                    lines.append("")
+                elif event == "end" and tag == "t" and lines:
+                    lines[-1] += el.text or ""
+    return "\n".join(line for line in lines if line.strip())
+
+
+def _pdf_text(source, ocr=None):
+    """PDF 쪽마다 글자를 꺼낸다. 글자가 없는 쪽(스캔)은 ocr이 있으면 쪽을 그림으로 바꿔 읽는다. 앞 PDF_PAGES쪽만 본다.
+
+    >>> pdf = b"%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\\n"
+    >>> pdf += b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R"
+    >>> pdf += b"/Resources<</Font<</F1 5 0 R>>>>>>endobj\\n4 0 obj<</Length 36>>stream\\nBT /F1 12 Tf 10 50 Td (Apply by 10/30) Tj ET\\nendstream endobj\\n"
+    >>> pdf += b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF"
+    >>> _pdf_text(pdf)
+    'Apply by 10/30'
+    """
+    pdf, out, scanned = pdfium.PdfDocument(source), [], 0
+    try:
+        for k in range(min(len(pdf), PDF_PAGES)):
+            page = pdf[k]
+            text = page.get_textpage().get_text_range().replace("\r\n", "\n").strip()
+            if not text and ocr is not None and scanned < PDF_OCR_PAGES:
+                scanned += 1
+                text = "\n".join(_lines(p) for p in ocr.predict(_bgr(page.render(scale=2).to_pil())))
+            if text:
+                out.append(text)
+    finally:
+        pdf.close()
+    return "\n".join(out)
+
+
+def _read(path, ocr):
+    """경로 하나의 글자. 확장자로 PDF·HWP·HWPX를 가르고, 나머지(image-<n>, 그림 첨부)는 그림으로 읽는다."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".pdf":
+        return _pdf_text(path, ocr)
+    if ext == ".hwp":
+        return _hwp_text(path)
+    if ext == ".hwpx":
+        return _hwpx_text(path)
+    return "\n".join(_lines(page) for page in ocr.predict(_pixels(path)))
 
 
 if __name__ == "__main__":

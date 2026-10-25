@@ -18,8 +18,9 @@
 .pc-cat{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;margin-bottom:8px;padding-right:40px}
 .pc-cat .cat-word{white-space:nowrap}
 .pcard .row-title{font-size:15px;font-weight:700;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
-.pcard .row-sub{font-size:13px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* 지원 상태 줄: 초록 지원 가능 · 주황 담당자 문의 필요 · 빨강 지원 불가와 이유 한 줄 */
+/* 카드 설명은 두 줄까지, 넘치면 …(10/25 사용자 정함, 시안은 한 줄) */
+.pcard .row-sub{font-size:13px;color:var(--muted);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 지원 상태 줄: 초록 지원 가능 · 주황 담당자 문의 필요 · 빨강 지원 불가와 이유 한 줄 · 회색 공지에 지원 조건 없음 */
 .pc-status{display:flex;flex-direction:column;gap:4px;margin-top:10px;min-width:0}
 .st-badge{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
 .st-badge svg{width:12px;height:12px}
@@ -27,6 +28,7 @@
 .st-badge.ok{background:#E3F6EE;color:#0B7A53}
 .st-badge.check{background:#FFF1E0;color:#B85600}
 .st-badge.no{background:#FDE7E9;color:#C4313D}
+.st-badge.none{background:var(--fill);color:var(--sub)}
 .st-why{font-size:12px;color:#C4313D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 아래 줄: 조회 수(관심 탭은 담은 인원도) */
 .pc-foot{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}

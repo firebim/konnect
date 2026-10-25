@@ -1,0 +1,111 @@
+"""새 파이프라인 실행 파일. 단계를 차례로 잇는다(그림 docs/planning/파이프라인.png).
+
+    평소(작업 스케줄러, 평일 12·17시): 지난 검토표 반영 → ① 크롤러 → ② 새 글 글자 뽑기 → ③ 중복 제거 → ④ AI 추출
+    → (10/27 전에는 모두 승인) → ⑤ 승인된 공지를 PILOT_DATABASE_URL(Supabase)에 적재 → 검토표·메일
+    --backfill: 학교 사이트에 요청하지 않고, 받아 둔 원본 가운데 최근 WINDOW_DAYS일 글과 고정글을 글자 뽑기부터 한다
+
+backend 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`
+수집이 멈추거나 단계가 실패하면 검토표가 없어도 메일로 알린다(옛 crawler/alert.py에서 가져옴).
+"""
+
+import argparse
+import json
+import os
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from konnect.pipeline import ai, crawler, dedup, extract, load, review
+from konnect.pipeline.common import KST, load_boards, lock
+from konnect.pipeline.fetch import Fetcher
+
+MAX_SECONDS = 2 * 3600  # 수집의 실행 시간 상한
+AUTO_APPROVE_UNTIL = date(2026, 10, 27)  # 이날 전에는 사람 확인 없이 모두 올린다(10/25 사용자: 사이트에서 바로 보고 고친다)
+
+
+def recent_posts(data_dir, boards, today):
+    """켜진 boards의 받아 둔 글 가운데 아직 뽑지 않았고, 고정글이거나 목록·RSS 날짜가 최근 WINDOW_DAYS일 안이거나 그 날짜를
+    모르는 글(상세에서 읽는다)의 [(게시판 key, 글 폴더)]."""
+    data_dir, since = Path(data_dir), str(today - timedelta(days=crawler.WINDOW_DAYS))
+    out = []
+    for board in boards:
+        if not board["enabled"]:
+            continue
+        for path in sorted((data_dir / "raw" / board["key"]).glob("*/meta.json")):
+            folder = path.parent.name
+            if (data_dir / extract.OUT / board["key"] / f"{folder}.json").exists():
+                continue
+            meta = json.loads(path.read_text(encoding="utf-8-sig"))
+            day = (meta.get("rss_posted") or "")[:10] or meta.get("list_date")
+            if meta.get("pinned") or not day or day >= since:
+                out.append((board["key"], folder))
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="python -m konnect.pipeline.run", description="새 파이프라인을 돌린다.")
+    parser.add_argument("--backfill", action="store_true", help="학교 사이트에 요청하지 않고 받아 둔 최근 글을 채운다")
+    args = parser.parse_args(argv)
+    data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
+    if not data_dir or not (contact or args.backfill):
+        print("KONNECT_DATA_DIR·CRAWLER_CONTACT가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
+        return 1
+    data_dir = Path(data_dir)
+    held, reason = lock(data_dir / "state" / "run.lock")  # 기존 실행과 같은 잠금
+    if not held:
+        print(f"멈춤: {reason}")
+        return 1
+    started = datetime.now(KST)
+    log = {"started_at": started.isoformat(timespec="seconds"), "backfill": args.backfill}
+    boards = [b for b in load_boards() if b["enabled"]]
+    problems = []
+    with held:
+        try:
+            log["review_applied"] = review.apply(data_dir)  # 지난 검토표의 승인·고친 값
+            if args.backfill:
+                new = recent_posts(data_dir, boards, started.date())
+            else:
+                fetcher = Fetcher(contact, data_dir / "state", limit=500, max_seconds=MAX_SECONDS)
+                with fetcher.client:
+                    log["crawl"] = crawler.crawl(boards, fetcher, data_dir)
+                log["requests"] = fetcher.count
+                new = log["crawl"]["new"]
+                problems += [f"수집 멈춤: {log['crawl']['reason']}"] if log["crawl"]["reason"] else []
+                problems += [f"게시판 {b['key']}: {b['error']}" for b in log["crawl"]["boards"] if b["error"]]
+            log["extract"] = extract.extract(data_dir, new)
+            log["dedup"] = dedup.dedup(data_dir, new)
+            log["ai"] = ai.run(data_dir)
+            e, a = log["extract"], log["ai"]
+            problems += [f"글자 뽑기 실패 {e['failed']}건"] if e["failed"] else []
+            problems += [f"AI 멈춤: {a['stopped']}"] if a["stopped"] else []
+            problems += [f"AI 실패 {a['failed']}건"] if a["failed"] else []
+            if started.date() < AUTO_APPROVE_UNTIL:
+                log["auto_approved"] = review.approve_all(data_dir)
+            if os.environ.get("PILOT_DATABASE_URL"):
+                log["load"] = load.load(data_dir, os.environ["PILOT_DATABASE_URL"])
+            sheet, rows = review.make(data_dir, started)
+            log["review"] = {"sheet": str(sheet) if sheet else None, "rows": len(rows)}
+        except Exception as err:  # 어느 단계가 죽어도 기록과 메일은 남긴다. 오류 문장에는 주소가 들 수 있어 종류만
+            problems.append(f"실행이 멈춤: {type(err).__name__}")
+            sheet, rows = None, []
+            log.setdefault("review", {"sheet": None, "rows": 0})
+    log["problems"] = problems
+    print(f"새 글 {len(new) if 'extract' in log else '?'}건, " + (f"문제 {len(problems)}개: {'; '.join(problems)}" if problems else "문제 없음"))
+    if sheet or problems:
+        summary = "\n".join([f"실행 {started:%m/%d %H:%M}", *(f"- {p}" for p in problems or ["문제 없음"])]
+                            + ([f"확인할 글 {len(rows)}건"] if sheet else []))
+        try:
+            log["review"]["mail"] = review.mail(summary, sheet, rows) or "보냄"
+        except OSError as err:  # smtplib 오류 포함. 메일을 못 보내도 기록은 남는다
+            log["review"]["mail"] = f"보내지 못함: {type(err).__name__}"
+        print(f"메일: {log['review']['mail']}")
+    logs = data_dir / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / f"pipeline-{started:%Y%m%d-%H%M%S}.json").write_text(
+        json.dumps(log, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
