@@ -1,27 +1,36 @@
-/* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)을 옮겼다. 머리 사진은 시안 950줄이 459줄을 덮어 64px이다.
-   묶음과 줄의 좌우 -20px은 앱 틀(F8)의 좌우 여백 20px(시안 .col)까지 밑줄과 누른 바탕을 넓힌다. */
-.mypage{display:flex;flex-direction:column;padding-bottom:24px}
-.pf-head{display:flex;align-items:center;gap:14px;padding:4px 0 20px}
-.pf-head .pf-av{width:64px;height:64px;font-size:20px;border:0}
-.pf-head div{display:flex;flex-direction:column;gap:2px}
-.pf-head b{font-size:22px;font-weight:800;letter-spacing:-.02em}
-.pf-head small{font-size:14px;color:var(--sub)}
+/* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)에 2026-10-25 최종안(1005-1047줄)을 얹어 옮겼다:
+   회색 바탕, 왼쪽 큰 'MY PAGE', 흰 카드(머리·칸·묶음), 묶음 제목 앞 그림. 묶음과 줄은 시안처럼 .mypage 바로 아래의 것만 카드 모양이고, 약관 및 정책 창(.sheet)의 묶음은 아래 줄 모양을 쓴다. */
+body:has(.mypage),body:has(.mypage) .tabwrap{background:var(--fill)}
+.bar-top.left-title{background:color-mix(in srgb,var(--fill) 90%,transparent);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.bar-top.left-title>span:first-child{display:none}
+.bar-top.left-title h1{justify-self:start;font-size:20px;letter-spacing:-.01em}
+.bar-top.left-title .bar-actions{grid-column:3}
+.mypage{display:flex;flex-direction:column;gap:22px;padding-top:12px;padding-bottom:32px}
+.pf-head{display:flex;align-items:flex-start;gap:16px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.pf-head .pf-av{width:80px;height:80px;font-size:24px;border:2px solid var(--surface);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.pf-head .av-def{background:var(--accent-weak);color:var(--accent)}
+.pf-head>div{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px;row-gap:4px;padding-top:6px}
+.pf-head b{grid-row:1;grid-column:1;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
+.pf-head small{grid-row:2;grid-column:1 / -1;font-size:12px;font-weight:500;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .av-img,.av-def{display:grid;place-items:center;flex:none;border-radius:50%;object-fit:cover}
 .av-def{background:var(--tone-sem-bg);color:var(--tone-sem-fg);font-weight:800}
 .av-def svg{width:58%;height:58%}
 /* 프로필 사진(F43, 시안 948-953): 누르면 사진 고르기, 오른쪽 아래 카메라 표시 */
 .pf-photo{position:relative;flex:none;cursor:pointer}
-.pf-cam{position:absolute;right:-2px;bottom:-2px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--surface);color:var(--text);border:1px solid var(--line)}
-.pf-photo-acts{display:flex;gap:12px;margin-top:4px}
-.pf-photo-acts .text-btn{padding:0;font-size:13px}
+.pf-cam{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#1E293B;color:#fff;border:2px solid var(--surface);box-shadow:0 2px 4px rgba(15,23,42,.2)}
+.pf-photo-acts{display:flex;grid-row:1;grid-column:2;gap:10px;margin:0;min-width:0}
+.pf-photo-acts .text-btn{padding:0;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 /* 바로가기 세 칸(shell 3-9절, 시안 486-491)과 경험 나누기 입구(community 3-18절, 시안 592-596) */
-.pf-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.pf-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:16px 4px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center}
+.pf-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pf-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:14px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.05);text-align:center}
 .pf-tile:hover{background:var(--fill)}
-.pf-tile b{position:relative;font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
-.pf-tile span{font-size:13px;color:var(--sub);white-space:nowrap}
-.pf-new{position:absolute;top:0;right:-10px;width:8px;height:8px;border-radius:50%;background:var(--urgent)}
-.sn-entry{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:16px;border-radius:14px;background:var(--accent-weak);text-align:left}
+.pf-tile b{position:relative;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.pf-tile span{font-size:12px;font-weight:500;color:var(--sub);white-space:nowrap}
+/* 새 요청이 있으면 숫자가 파랑이고 이름이 진해진다 */
+.pf-tile:has(.pf-new) b{color:var(--accent)}
+.pf-tile:has(.pf-new) span{font-weight:600;color:var(--text)}
+.pf-new{position:absolute;top:0;right:-10px;width:8px;height:8px;border-radius:50%;background:var(--urgent);box-shadow:0 0 0 2px var(--surface)}
+.sn-entry{display:flex;align-items:center;gap:12px;width:100%;padding:16px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:12px;background:var(--accent-weak);text-align:left}
 .sn-entry>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .sn-entry b{font-size:16px;font-weight:800}
 .sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
@@ -43,6 +52,25 @@ button.set-row:hover{background:var(--fill)}
 .set-val.none{color:var(--muted)}
 .set-row .chev{flex:none;color:var(--line);width:18px;height:18px}
 .set-row>span:first-child+.chev{margin-left:auto}
+/* 마이페이지 묶음: 제목 앞 그림, 줄은 흰 바탕의 둥근 카드(첫 줄 위쪽과 끝 줄 아래쪽만 둥글다) */
+.mypage>.set-group{margin-inline:0;padding:0}
+.mypage>.set-group h2{display:flex;align-items:center;gap:6px;margin:0 4px 8px;font-size:14px;font-weight:700;letter-spacing:normal}
+.mypage>.set-group h2 svg{width:16px;height:16px;color:var(--muted)}
+.mypage>.set-group>.set-row{width:100%;margin-inline:0;padding:14px 16px;font-size:14px;background:var(--surface);border:1px solid var(--line);border-top:0;border-bottom-color:color-mix(in srgb,var(--line) 60%,transparent)}
+.mypage>.set-group>h2+.set-row,.mypage>.set-group>.set-row:first-child{border-top:1px solid var(--line);border-radius:12px 12px 0 0}
+.mypage>.set-group>.set-row:last-child{border-bottom:1px solid var(--line);border-bottom-left-radius:12px;border-bottom-right-radius:12px}
+.mypage>.set-group>button.set-row:hover{background:var(--fill)}
+.mypage>.set-group>.set-row>span:first-child{color:var(--sub)}
+.mypage>.set-group .set-val{font-size:14px;font-weight:600;color:var(--text)}
+.mypage>.set-group .set-val.none{font-weight:500;color:var(--muted)}
+.mypage>.set-group .set-row .chev{width:16px;height:16px;color:var(--muted)}
+/* 기록이 없을 때: 왼쪽 파란 네모 안 시계 그림과 굵은 안내·설명 */
+.set-row.empty{align-items:flex-start;gap:14px;padding:18px}
+.set-empty-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--accent-weak);color:var(--accent)}
+.set-empty-ic svg{width:20px;height:20px}
+.mypage>.set-group>.set-row.empty{padding:18px}
+.mypage>.set-group>.set-row.empty>span{flex:1;font-weight:700;color:var(--text)}
+.set-row.empty small{display:block;margin-top:4px;font-size:12px;font-weight:400;line-height:1.5;color:var(--muted);word-break:keep-all}
 /* 약관 및 정책 창(account 3-11절). 시안에 없어 마이페이지 줄 모양을 쓴다. 창 안이라 묶음 위 여백은 없고, 긴 [선택] 이름은 줄을 바꾼다 */
 .sheet .set-group{padding-top:0}
 .pol-row>span:first-child{flex:1;min-width:0}

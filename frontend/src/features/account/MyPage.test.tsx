@@ -202,6 +202,22 @@ function setupAlumni(me: Me = alum) {
   return { onReload, user: userEvent.setup(), patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body) }
 }
 
+// 묶음 제목 앞의 그림(시안 10/25 최종안, 눈으로만 보여서 화면 읽기에서는 뺀다)
+const icon = (name: string) => screen.getByRole('heading', { name, level: 2 }).querySelector('svg')
+
+test('재학생 묶음 제목마다 앞에 그림이 있고, 마감 알림 묶음도 그렇다', () => {
+  setup()
+  for (const name of ['학적', '성적', '장학', '관심', '알림']) {
+    expect(icon(name), name).toBeTruthy()
+    expect(icon(name)!.getAttribute('aria-hidden')).toBe('true')
+  }
+})
+
+test('졸업생 묶음 제목마다 앞에 그림이 있다', () => {
+  setupAlumni()
+  for (const name of ['학적', '경력']) expect(icon(name), name).toBeTruthy()
+})
+
 test('졸업생 머리는 이름과 학과·학번·졸업 시기다', () => {
   setupAlumni()
   expect(screen.getByText('김선배', { selector: 'b' })).toBeTruthy()

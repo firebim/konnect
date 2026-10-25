@@ -72,6 +72,17 @@ test('졸업생 시즌의 기록은 졸업생 인원이다', () => {
   expect(screen.getByText('3등 · 120점')).toBeTruthy()
 })
 
+test('기록 제목 앞에 그림이 있고, 기록이 없으면 안내 줄 왼쪽에 파란 네모 안 시계 그림이 있다', () => {
+  const { unmount } = render(<RankHistory data={rankHistory} />)
+  expect(screen.getByRole('heading', { level: 2, name: '기록' }).querySelector('svg')).toBeTruthy()
+  expect(document.querySelector('.set-row.empty')).toBeNull()
+  unmount()
+  render(<RankHistory data={rankHistoryEmpty} />)
+  const row = document.querySelector('.set-row.empty')!
+  expect(row.querySelector('.set-empty-ic svg')).toBeTruthy()
+  expect(row.textContent).toBe('지난 학기 기록이 없어요학기가 끝나면 그 학기의 랭킹 등수와 점수가 여기에 남아요')
+})
+
 test('기록이 없으면 안내다', () => {
   render(<RankHistory data={rankHistoryEmpty} />)
   expect(screen.getByText('지난 학기 기록이 없어요')).toBeTruthy()

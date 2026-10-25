@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ChangeEvent } from 'react'
+import { useEffect, useId, useState, type ChangeEvent, type ReactNode } from 'react'
 import '../../../styles/fields.css'
 
 // 온보딩과 내 정보 항목 창의 칸이 같이 쓰는 조각(account 3-5절, 3-10절, 시안 konnect_ui.html:2074-2080).
@@ -15,6 +15,53 @@ export const CHEV = (
   <svg className="chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
     <path d="M9 18l6-6-6-6" />
   </svg>
+)
+
+// 마이페이지 묶음 제목 앞 그림과 기록이 없을 때의 시계 그림(시안 10/25 최종안 GROUP_ICON·CLOCK_IC). 눈으로만 보여서 화면 읽기에서는 뺀다.
+const gIc = (d: ReactNode) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {d}
+  </svg>
+)
+export const GROUP_ICON: Record<string, ReactNode> = {
+  학적: gIc(
+    <>
+      <path d="M12 4L2 9l10 5 10-5-10-5z" />
+      <path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5" />
+    </>,
+  ),
+  성적: gIc(<path d="M4 20V11M10 20V5M16 20v-7M21 20H3" />),
+  장학: gIc(
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.8-2.5 1.9 0 2.6 5 1.5 5 4.2 0 1.1-1.1 1.9-2.5 1.9-1.1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5" />
+    </>,
+  ),
+  관심: gIc(<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />),
+  기록: gIc(
+    <>
+      <path d="M3 17l6-6 4 4 8-8" />
+      <path d="M15 7h6v6" />
+    </>,
+  ),
+  경력: gIc(
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18" />
+    </>,
+  ),
+  알림: gIc(
+    <>
+      <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
+      <path d="M10 19a2 2 0 004 0" />
+    </>,
+  ),
+}
+export const CLOCK_IC = gIc(
+  <>
+    <path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4.5V8H7" />
+    <path d="M12 8v4.5l3 2" />
+  </>,
 )
 
 // 칩 묶음. 하나만 고르는 칸도 여러 개 고르는 칸도 고른 값을 picked에 넣고, 누른 값을 onPick으로 받아 연 쪽이 정한다.
