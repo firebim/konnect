@@ -206,7 +206,7 @@ def judged(conn, me, found, mine):
     out = []
     for p in found:
         original = judge.needs_original(p["info_location"], got.get(p["id"], []))
-        verdict, rows = judge.judge(p["facts"], me, original)
+        verdict, rows = judge.judge(p["facts"], me, original, p["info_location"])
         reason = judge.explain(verdict, rows, me)["reason"]
         item = p | {"needs_original": original, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
         out.append((item, verdict, rows))
