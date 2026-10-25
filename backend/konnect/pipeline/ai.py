@@ -50,8 +50,13 @@ def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT):
     with llm.client:
         for path, rec, ask, text in todo:
             try:
-                reply, model = llm.chat([{"role": "system", "content": system}, {"role": "user", "content": text}])
-                answer = facts.read_reply(reply, ask, rec, text)
+                messages = [{"role": "system", "content": system}, {"role": "user", "content": text}]
+                reply, model = llm.chat(messages)
+                try:
+                    answer = facts.read_reply(reply, ask, rec, text)
+                except ValueError:  # 답에서 JSON을 읽지 못하면 한 번만 다시 묻는다(10/25: 판마다 1건씩 생김)
+                    reply, model = llm.chat(messages)
+                    answer = facts.read_reply(reply, ask, rec, text)
             except Unmasked:
                 got["failed"] += 1
                 got["notes"].append(f"{rec['key']} {rec['folder']}: 보낼 글에 개인정보 모양이 남아 보내지 않았다")

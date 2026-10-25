@@ -12,8 +12,10 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p5"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p6"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
+EITHER_WINDOW = 300
 LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
@@ -86,6 +88,10 @@ def read_reply(text, ask_category, rec, sent):
     for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
         if c["text"] and _bare(c["text"]) not in source:
             notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
+        elif c["type"] in CHECKS and c["text"] and _in_either_group(c["text"], source):
+            # '아래 중 하나'로 묶인 조건을 AI가 나눠 뽑으면 하나만 맞는 학생이 숨는다(10/25 평가: 같은 판에서도 4번에 2번)
+            notes.append(f"'중 하나' 묶음의 조건이라 확인 필요로 돌림: {c['text'][:60]}")
+            c["type"], c["value"] = "unresolved", None
     if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
         notes.append("원문에 없는 한자·일본어 글자가 섞임")
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
@@ -138,6 +144,13 @@ def _rows(v):
         if name and name not in kept:  # 일곱 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
             kept[name] = value
     return [[n, kept[n]] for n in FIELDS if n in kept]
+
+
+def _in_either_group(text, source):
+    """조건 문구 바로 앞(원문 EITHER_WINDOW자 안)에 '중 하나'·'하나에 해당'처럼 하나만 맞으면 되는 묶음 말이 있는가.
+    source와 text는 _bare를 거친 글자다. '또는'만으로는 보지 않는다('재학생 또는 휴학생'처럼 한 조건 안에 흔하다)."""
+    at = source.find(_bare(text))
+    return at >= 0 and EITHER.search(source[max(0, at - EITHER_WINDOW):at]) is not None
 
 
 def _bare(text):
