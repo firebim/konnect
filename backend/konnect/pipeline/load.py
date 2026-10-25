@@ -6,6 +6,7 @@
 제목·원문 주소가 없는 글(목록 API가 500을 낸다)과 로그인·오류 화면이 저장된 글은 넣지 않는다(옛 적재에서 가져옴).
 """
 
+import hashlib
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -25,8 +26,9 @@ from konnect.pipeline.mask import mask_line
 
 
 def load(data_dir, database_url):
-    """{loaded, facts, hidden, skipped: ["게시판/글: 이유"]}."""
-    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0, "skipped": []}
+    """{loaded, facts, hidden, skipped: ["게시판/글: 이유"], fixed, stale_fixes}."""
+    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0, "skipped": [], "fixed": 0, "stale_fixes": []}
+    fixes = _fixes(data_dir)
     recs = {}
     for path in (data_dir / OUT).glob("*/*.json"):
         rec = json.loads(path.read_text(encoding="utf-8"))
@@ -52,13 +54,21 @@ def load(data_dir, database_url):
         ids = {}
         for rid in reps + members:
             rec = recs[rid]
+            fix = fixes.get(rid)
+            if fix and fix.get("source") != source_hash(rec):
+                got["stale_fixes"].append(rid)  # 원문이 바뀌었으면 고친 값을 쓰지 않고 다시 확인한다
+                fix = None
+            if fix and ("category" in fix or "title" in fix):
+                rec = {**rec, **{k: fix[k] for k in ("category", "title") if k in fix},
+                       "edited": [*rec.get("edited", ()), *(["title"] if "title" in fix else [])]}
             ids[rid] = _notice(conn, rec, names[rec["key"]]["name"], ids.get(rec.get("rep")))
             _files(conn, ids[rid], data_dir / "raw" / rec["key"] / rec["folder"])
             got["loaded"] += 1
             if rid in reps and "facts" in rec:
                 group = groups.get(rid, [])  # 합집합: 묶음의 다른 글(10/25 사용자)
                 others = [(names[m["key"]]["name"], m) for m in dedup.adds(rec, group)]
-                _facts(conn, ids[rid], rec, names[rec["key"]]["name"], others, [c for m in group for c in m.get("contacts") or []])
+                _facts(conn, ids[rid], rec, names[rec["key"]]["name"], others, [c for m in group for c in m.get("contacts") or []], fix)
+                got["fixed"] += bool(fix)
                 got["facts"] += 1
             else:  # 추출 결과가 없는 글(명단 글·묶음의 다른 글)에 옛 적재의 결과가 남지 않게 한다
                 conn.execute(notice_facts.delete().where(notice_facts.c.notice_id == ids[rid]))
@@ -125,8 +135,40 @@ def screen_facts(rec, board_name, others=(), contacts=()):
     return facts
 
 
-def _facts(conn, nid, rec, board_name, others=(), contacts=()):
+OVERRIDES = "overrides.json"  # state/에 둔 원문과 대조해 고친 값(10/26 사용자: 오류 0 데이터). 다시 정제해도 이 값이 이긴다
+
+
+def _fixes(data_dir):
+    """{"게시판/글": {"source": 원문 지문, "why": 까닭, 고친 칸...}}. 칸은 apply_fix가 읽는다."""
+    path = data_dir / "state" / OVERRIDES
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def source_hash(rec):
+    """고친 값이 기준으로 삼은 원문(제목·본문·포스터·첨부 글자)의 지문."""
+    text = "\n".join([rec.get("title") or "", rec.get("body") or "", *(t.get("text") or "" for t in rec.get("texts") or [])])
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def apply_fix(facts, rec, fix):
+    """screen_facts 뒤에 고친 값을 덮어쓴다. fields는 {칸 이름: 값}으로 그 칸만, 나머지 칸은 통째로 바꾼다.
+    apply_start·apply_end·deadlines는 마감 고르기(next_deadline)가 rec에서 읽는다."""
+    facts = dict(facts)
+    if "fields" in fix:
+        got = dict(facts.get("fields") or [])
+        got.update(fix["fields"])
+        facts["fields"] = [[n, got.get(n, "")] for n in FIELDS] + [r for r in facts.get("fields") or [] if r[0] == "연락처"]
+    for key in ("summary", "info", "tasks", "conds", "nationality", "notice_type", "deadlines", "until_filled"):
+        if key in fix:
+            facts[key] = fix[key]
+    dates = {k: fix[k] for k in ("apply_start", "apply_end") if k in fix}
+    return facts, {**rec, **dates, "facts": {**rec["facts"], "deadlines": facts.get("deadlines") or []}}
+
+
+def _facts(conn, nid, rec, board_name, others=(), contacts=(), fix=None):
     facts = screen_facts(rec, board_name, others, contacts)
+    if fix:
+        facts, rec = apply_fix(facts, rec, fix)
     ex = rec.get("extract") or {}
     row = {"apply_start": rec.get("apply_start"), "apply_end": next_deadline(rec, date.today()), "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
