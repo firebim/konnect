@@ -389,6 +389,31 @@ test('리뷰를 기다리는 활동은 후배 수·리뷰 수와 리뷰 쓰기(+
   expect(write.textContent).toBe('리뷰 쓰기+10점')
 })
 
+// 리뷰를 기다리는 활동이 둘 이상이면 처음 하나만 보이고 제목 줄 오른쪽 '전체보기'로 모두 본다(시안 fbba794).
+const TWO_TODO: Share = {
+  ...SHARE,
+  todo: [SHARE.todo[0], { ...SHARE.todo[0], program: { ...SHARE.todo[0].program, id: 30123, title: '교환학생 파견 설명회' } }],
+}
+const todoTitles = () => [...document.querySelectorAll('.sn-todo-main b')].map((b) => b.textContent)
+
+test('활동이 둘 이상이면 처음 하나만 보이고 전체보기를 누르면 모두, 접기를 누르면 다시 하나다', async () => {
+  open(TWO_TODO)
+  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
+  expect(heading('리뷰를 기다리는 활동')!.textContent).toBe('리뷰를 기다리는 활동2')
+  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집'])
+  await userEvent.click(screen.getByRole('button', { name: '전체보기' }))
+  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집', '교환학생 파견 설명회'])
+  await userEvent.click(screen.getByRole('button', { name: '접기' }))
+  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집'])
+  expect(screen.getByRole('button', { name: '전체보기' })).toBeTruthy()
+})
+
+test('활동이 하나이거나 없으면 전체보기가 없다', async () => {
+  open()
+  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
+  expect(screen.queryByRole('button', { name: /전체보기|접기/ })).toBeNull()
+})
+
 test('리뷰 쓰기는 그 프로그램의 리뷰 쓰기 주소다', async () => {
   const { router } = open()
   await userEvent.click(await screen.findByRole('link', { name: /리뷰 쓰기/ }))
@@ -415,6 +440,16 @@ test('내가 쓴 리뷰는 별점과 조회수·도움돼요·받은 질문이�
   expect([...done.querySelectorAll('.sn-tiles > span')].map((t) => t.textContent)).toEqual(['41조회수', '1도움돼요', '2받은 질문'])
   await userEvent.click(done)
   expect(router.state.location.pathname).toBe('/reviews/501')
+})
+
+test('내가 준 별점은 노란 별 배지이고 읽는 글에는 내가 준 별점이 붙으며, 카드에는 화살표가 없다', async () => {
+  open()
+  await screen.findByText('겨울방학 IT 기업 현장실습생 모집', { selector: '.sn-done b' })
+  const star = document.querySelector('.sn-done-head .sn-star')!
+  expect(star.querySelector('svg')).toBeTruthy()
+  expect(star.querySelector('b')!.textContent).toBe('5.0')
+  expect(star.querySelector('.sr-only')!.textContent).toBe('내가 준 별점 ')
+  expect(document.querySelector('.sn-done .chev')).toBeNull()
 })
 
 test('쓴 리뷰가 없으면 내가 쓴 리뷰 구역이 없다', async () => {

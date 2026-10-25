@@ -52,7 +52,7 @@ const KEY = 'konnect-mock'
 // photo(2026-11-06 뒤: 사진 바꾸기, '내 리뷰도 모두 지우기', 리뷰 쓰기의 참여 인증 칸 켜짐),
 // empty(리뷰 없음, 경험한 선배 없음, 빈 랭킹·기록·알림함·내 리뷰), hidden(연 리뷰와 내 리뷰가 내 숨긴 리뷰), mine(연 리뷰가 팁을 비운 내 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함),
 // received·sent·declined(대화방이 받은 대기 중·보낸 대기 중·보낸 미수락 요청),
-// many(경험 나누기에 답을 기다리는 후배 세 명: 남은 시간 4시간·21시간·없음, 시각은 지금 기준)
+// many(경험 나누기에 답을 기다리는 후배 세 명: 남은 시간 4시간·21시간·없음, 시각은 지금 기준, 리뷰를 기다리는 활동 둘)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
@@ -183,8 +183,12 @@ function respond(method: string, path: string, body: Obj): unknown {
       return chatRoomOf(id)
     case 'GET /share': {
       const waiting: Obj[] = state.mock.includes('many') ? manyWaiting() : share.waiting
+      const todo: Obj[] = state.mock.includes('many')
+        ? [...share.todo, { program: { id: 30123, title: '교환학생 파견 설명회', category: 'intl', dept: '국제교류팀' }, saved_count: 9, review_count: 1 }]
+        : share.todo
       return {
         ...share,
+        todo,
         waiting: waiting.filter((w) => !declined.has(w.id)).map((w) => (accepted.has(w.id) ? { ...w, status: 'accepted' } : w)),
       }
     }
