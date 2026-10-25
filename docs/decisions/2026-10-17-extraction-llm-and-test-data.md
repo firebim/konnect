@@ -1,7 +1,7 @@
 # 추출은 llm-x 게이트웨이(Qwen3), 채점은 Claude Code 구독으로 하고, 작년 9~10월 시험 데이터는 둘째 개발 PC에서 받는다
 
 - 날짜: 2026-10-17
-- 상태: 확정(평소 가공이 게시일이 기간 안인 글을 빼는 부분은 대체됨 → 2026-10-17-pinned-test-period-notices-shown.md)
+- 상태: 확정(평소 가공이 게시일이 기간 안인 글을 빼는 부분은 대체됨 → 2026-10-17-pinned-test-period-notices-shown.md, 같은 시험 데이터로 다시 채점하는 부분은 대체됨 → 2026-10-24-extraction-test-by-post-date.md, '10/27 가공 범위' 부분은 대체됨 → 2026-10-24-finish-deferred-pipeline-now.md)
 - 정한 사람: firebim(개발 담당)
 
 ## 배경

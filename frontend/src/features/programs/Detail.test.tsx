@@ -166,7 +166,8 @@ test.each([
   expect(pill.querySelector('path')?.getAttribute('d')).toBe(path)
 })
 
-test('조건 칩은 모두 보인다. 충족은 tone 색, 미충족은 앞에 ✕, 정보 없음·확인 필요는 앞에 ?이고 화면 읽기 이름에 상태가 붙는다', async () => {
+// 10/25 사용자 정함: 충족한 조건의 칩은 숨긴다(걸리는 조건만 보인다)
+test('충족 칩은 숨기고 나머지 칩은 모두 보인다. 미충족은 앞에 ✕, 정보 없음·확인 필요는 앞에 ?이고 화면 읽기 이름에 상태가 붙는다', async () => {
   const unknown = { label: '수혜 이력 없음', state: 'unknown', tone: 'any', tip: '내 정보로는 판단할 수 없어 직접 확인이 필요해요' }
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, unknown] } } })
   open('/programs/41230')
@@ -174,12 +175,11 @@ test('조건 칩은 모두 보인다. 충족은 tone 색, 미충족은 앞에 �
   const chips = [...document.querySelectorAll('.detail-top .row-chips .match-chip')]
   expect(chips.map((c) => c.className)).toEqual([
     'match-chip match-chip--fail',
-    'match-chip match-chip--gpa',
     'match-chip match-chip--missing',
     'match-chip match-chip--unknown',
   ])
   expect(screen.getByRole('button', { name: '1~3학년 미충족', description: '나의 학년 4학년 · 1~3학년 대상' }).textContent).toMatch(/^✕ 1~3학년/)
-  expect(screen.getByRole('button', { name: '학점 3.0 이상 충족', description: '내 학점 3.52' }).textContent).toMatch(/^학점 3\.0 이상/)
+  expect(screen.queryByRole('button', { name: '학점 3.0 이상 충족' })).toBeNull()
   expect(chip('소득 8분위 이하 정보 없음').textContent).toMatch(/^\? 소득 8분위 이하/)
   expect(chip('수혜 이력 없음 확인 필요').textContent).toMatch(/^\? 수혜 이력 없음/)
 })
@@ -190,14 +190,14 @@ test('칩을 누르면 설명이 뜨고 한 번에 하나다. 다시 누르거�
   await title()
   const shown = (c: HTMLElement) => c.getAttribute('aria-expanded')
   const fail = chip('1~3학년 미충족')
-  const pass = chip('학점 3.0 이상 충족')
+  const other = chip('소득 8분위 이하 정보 없음')  // 충족 칩은 보이지 않아 다른 칩으로 오간다
   expect(shown(fail)).toBe('false')
   await userEvent.click(fail)
   expect(shown(fail)).toBe('true')
-  await userEvent.click(pass)
-  expect([shown(fail), shown(pass)]).toEqual(['false', 'true'])
-  await userEvent.click(pass)
-  expect(shown(pass)).toBe('false')
+  await userEvent.click(other)
+  expect([shown(fail), shown(other)]).toEqual(['false', 'true'])
+  await userEvent.click(other)
+  expect(shown(other)).toBe('false')
   await userEvent.click(fail)
   await userEvent.click(screen.getByRole('heading', { level: 1 }))
   expect(shown(fail)).toBe('false')
@@ -249,8 +249,10 @@ test('졸업생 상세에는 판정 줄·입력하기·대신 지원이 없다',
 })
 
 test('가운데에 두면 말풍선(240px까지)이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다', async () => {
-  const more = { label: '재학생', state: 'pass', tone: 'any', tip: '학적 재학' }
-  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, more] } } })
+  // 충족 칩은 보이지 않아(10/25) 보이는 칩이 넷이 되게 확인 필요 칩 둘을 더한다
+  const tip = '내 정보로는 판단할 수 없어 직접 확인이 필요해요'
+  const more = ['재학생', '수혜 이력 없음'].map((label) => ({ label, state: 'unknown', tone: 'any', tip }))
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, ...more] } } })
   open('/programs/41230')
   await title()
   // jsdom은 배치를 하지 않아 자리를 정해 준다. 화면은 320px이고 줄은 20~300px다.
@@ -281,4 +283,31 @@ test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async 
   await act(() => router.navigate('/programs/41502'))
   await waitFor(() => expect(router.state.navigation.state).toBe('idle'))
   expect(chip('1~3학년 미충족').getAttribute('aria-expanded')).toBe('false')
+})
+
+// 결정 2026-10-24-fewer-check-verdicts
+test('조건 없는 공지(no_conds)의 알약은 회색 "공지에 지원 조건 없음"이다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'no_conds', conds: [], asks: [] } } })
+  open('/programs/41230')
+  await title()
+  const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
+  expect(pill.className).toBe('verdict-pill none')
+  expect(pill.textContent).toBe('–공지에 지원 조건 없음')
+})
+
+test('안내 공지(guide)는 판정 줄이 없다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'guide', conds: [], asks: [], alt: null } } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.verdict-pill, .match-chip')).toBeNull()
+})
+
+test('직접 확인할 조건(self) 칩은 회색으로 채우고 앞 기호 없이 화면 읽기 이름에 "직접 확인"이 붙는다', async () => {
+  const self = { label: '운전면허 소지자', state: 'self', tone: 'any', tip: '본인이 해당하는지 직접 확인해 주세요' }
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [self] } } })
+  open('/programs/41230')
+  await title()
+  const c = screen.getByRole('button', { name: '운전면허 소지자 직접 확인', description: '본인이 해당하는지 직접 확인해 주세요' })
+  expect(c.className).toBe('match-chip match-chip--self')
+  expect(c.textContent).toMatch(/^운전면허 소지자/)
 })

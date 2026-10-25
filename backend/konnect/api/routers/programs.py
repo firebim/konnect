@@ -52,7 +52,7 @@ class ProgramItem(BaseModel):
     saved_count: int
     saved: bool
     notify: bool | None
-    verdict: Literal["ok", "no", "need_info", "check"]
+    verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide"]
     reason: str | None
 
 
@@ -65,7 +65,7 @@ class Cond(BaseModel):
     """판정 줄의 칩 하나(4-3절)."""
 
     label: str
-    state: Literal["pass", "fail", "missing", "unknown"]
+    state: Literal["pass", "fail", "missing", "unknown", "self"]
     tone: Literal["sem", "gpa", "lang", "major", "any"]
     tip: str
 
@@ -101,7 +101,7 @@ class ProgramDetailBase(BaseModel):
 class Judgement(BaseModel):  # 이름은 types.ts와 같다
     """판정 물어보기(6-6절)의 응답. 칸의 뜻은 상세(6-3절)와 같다."""
 
-    verdict: Literal["ok", "no", "need_info", "check"]
+    verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide"]
     reason: str | None
     conds: list[Cond]
     asks: list[Ask]

@@ -970,7 +970,7 @@ def test_reader_marked_template_unknown_is_counted(tmp_path, monkeypatch):
     assert result["template_unknown"] == ["1001"] and post["template_unknown"] is True and post["body"] == "본문 영역"
 
 
-def test_run_process_reads_and_masks_boardv2_d_to_g(data):
+def test_run_process_reads_and_masks_boardv2_d_to_g(data, monkeypatch):
     # board-v2 상세 D~G형(collect.md 10번)도 run --step process로 읽어 가린 결과를 processed/에 쓴다(collect-process.md P1·P2).
     # G형 게시판(gds)은 boards.yaml에 없어 같은 엔진의 다른 게시판 폴더에 둔다. 형은 페이지 모양으로 가린다(collect.md 10번).
     pages = {
@@ -981,6 +981,9 @@ def test_run_process_reads_and_masks_boardv2_d_to_g(data):
     }
     for key, (no, url, name, _) in pages.items():
         raw(data, key, no, url, fixture(f"board-v2/{name}"))
+    # 10/25 수집 범위를 줄이며 이 게시판들을 껐다(결정 2026-10-25-scope-mis-students). 페이지 읽기를 보려고 시험 안에서만 켠다.
+    on = [b | {"enabled": True} if b["key"] in pages else b for b in load_boards()]
+    monkeypatch.setattr(run, "load_boards", lambda: on)
 
     code = run.main(["--step", "process", "--boards", ",".join(pages)], now=lambda: NOW)
 

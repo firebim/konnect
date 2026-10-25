@@ -1,7 +1,8 @@
 """지원 판정(programs 명세 4-3절). DB를 읽지 않는 함수만 둔다.
 
 조건은 collect가 준 `{"type", "text", "value"}`, 내 정보는 account `GET /api/me`(account 6-5절) 모양이다.
-조건 하나의 상태는 "pass"(충족)·"fail"(미충족)·"missing"(정보 없음)·"unknown"(확인 필요)이다.
+조건 하나의 상태는 "pass"(충족)·"fail"(미충족)·"missing"(정보 없음)·"unknown"(확인 필요)·"self"(학생이 직접 확인,
+판정을 막지 않음)이다.
 """
 
 import re
@@ -21,10 +22,13 @@ VERDICTS = [("fail", "no"), ("missing", "need_info"), ("unknown", "check")]
 TONES = {"gpa": "gpa", "credits": "gpa", "semesters": "sem", "grade": "sem", "admission_year": "sem"}
 TONES |= {"major": "major", "lang": "lang", "topik": "lang"}
 UNKNOWN_TIP = "내 정보로는 판단할 수 없어 직접 확인이 필요해요"
+SELF_TIP = "본인이 해당하는지 직접 확인해 주세요"
+STUDENT_TIP = "국민대 학부 재학생은 해당돼요"  # always와 과정 '학부'의 충족 설명
 NO_CONDS = "지원 자격 확인 필요"
 # 원문 문구가 빈 조건(가리기에 걸린 것 등)의 칩 글자. 확인 필요 칩은 NO_CONDS다(2026-10-19 사용자 정함).
 NAMES = {"semesters": "이수 학기", "grade": "학년", "status": "학적", "major": "전공", "income": "소득분위"}
 NAMES |= {"credits": "이수 학점", "admission_year": "입학년도", "none": "누구나"}
+NAMES |= {"self": "직접 확인할 자격", "always": "재학생", "course": "대상 과정"}
 # 정보 없음일 때 묻는 칸(`GET /api/me` 칸 이름)과 질문 문장(4-3절 표). 어학 문장은 요구 시험으로 만든다.
 ASKS = {
     "major": ("department", "학과 정보를 입력해 주시면 확인할 수 있어요"),
@@ -42,13 +46,18 @@ def needs_original(info_location, files):
     return info_location in ("이미지만", "첨부만") and not any(f["status"] == "받음" and f["has_text"] for f in files)
 
 
-def judge(facts, me, original):
-    """판정("ok"·"no"·"need_info"·"check")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면 None),
-    `original`은 `needs_original`의 값이다.
+def judge(facts, me, original, info_location=None):
+    """판정("ok"·"no"·"need_info"·"check"·"no_conds"·"guide")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면
+    None), `original`은 `needs_original`의 값, `info_location`은 `notices.info_location`이다.
+
+    결정 2026-10-24-fewer-check-verdicts: '안내' 공지는 판정하지 않고("guide", 줄 없음), 본문을 AI가 다 읽었는데 조건이 없는
+    공지는 '공지에 지원 조건 없음'("no_conds")이다. 조건이 아닌 문장(`not_cond`)은 줄로 두지 않는다.
 
     줄 순서는 자동 유학생 여부(`nationality`) → collect가 준 조건 → 덧붙는 '원문 확인 필요'(`needs_original`)·
     '지원 자격 확인 필요'(`no_conds`)다. 줄의 상태는 동의 규칙의 빈 값을 쓴 것이고, 판정만 동의 규칙을 더 쓴다.
     """
+    if facts is not None and facts.get("notice_type") == "안내":
+        return "guide", []
     agreed = me["consents"]["opt_info"]
     if not agreed:
         me = {**me, "student": {**me["student"], **OPT_BLANK}}  # 값과 관계없이 빈 값으로 본다
@@ -56,17 +65,20 @@ def judge(facts, me, original):
     if facts is not None:  # facts가 없으면 국적 조건을 두지 않는다(2026-10-19 사용자 정함)
         nationality = facts.get("nationality")
         rows.append(({"type": "nationality", "value": nationality}, nationality_state(nationality, me)))
-    conds = (facts or {}).get("conds") or []
+    conds = [c for c in (facts or {}).get("conds") or [] if not (isinstance(c, dict) and c.get("type") == "not_cond")]
     rows += [(c, cond_state(c, me)) for c in conds]
     if original:
         rows.append(({"type": "needs_original"}, "unknown"))  # unresolved가 있어도 더한다(DIFF-252)
-    if not conds:
+    # 본문을 다 읽었는데 조건이 없으면 '공지에 지원 조건 없음'. 이미지·첨부에 기대거나 다 읽지 못한 글은 지금처럼(DIFF-253)
+    read_all = facts is not None and info_location == "본문" and facts.get("read_all") is True and not original
+    if not conds and not read_all:
         rows.append(({"type": "no_conds"}, "unknown"))  # DIFF-253
     # 내 칸을 실제로 쓰는 조건만 빈 값에서 missing이 된다. 유학생 어학 같은 것은 그 앞에서 unknown이다.
     if not agreed and any(s == "missing" and c["type"] in OPT_TYPES for c, s in rows):
         return "need_info", rows  # 다른 조건이 미충족이어도(DIFF-259)
     states = {s for _, s in rows}
-    return next((v for s, v in VERDICTS if s in states), "ok"), rows
+    verdict = next((v for s, v in VERDICTS if s in states), "ok")
+    return ("no_conds" if verdict == "ok" and not conds else verdict), rows
 
 
 def explain(verdict, rows, me):
@@ -129,8 +141,10 @@ def _chip(cond, state, me):
     원문 문구다. 칩을 두지 않는 자동 유학생 여부 충족은 None이다."""
     c, s = cond if isinstance(cond, dict) else {}, me["student"]
     kind, v, text = c.get("type"), c.get("value"), c.get("text")
-    label = text or (NO_CONDS if state == "unknown" else NAMES.get(kind))
-    tip = {"missing": "입력하지 않음", "unknown": UNKNOWN_TIP}.get(state)
+    # AI가 준 칩용 짧은 말(collect `label`)이 있으면 그것을 쓰고 원문 문구는 설명에 남긴다(10/25 사용자: 칩이 너무 길다)
+    short = c.get("label").strip() if isinstance(c.get("label"), str) and c.get("label").strip() else None
+    label = short or text or (NO_CONDS if state == "unknown" else NAMES.get(kind))
+    tip = {"missing": "입력하지 않음", "unknown": UNKNOWN_TIP, "self": SELF_TIP}.get(state)
     match kind:
         case "nationality" if state == "fail":
             label = "내국인 재학생 대상" if s["is_intl"] else "외국인 유학생 대상"
@@ -156,8 +170,10 @@ def _chip(cond, state, me):
             _score(t, x) is not None for t, x in v["tests"].items()
         ):
             label, tip = _lang_chip(v["tests"], state, s)
-    if tip is None:  # 충족·미충족
+    if tip is None:  # 충족·미충족. 미충족 설명에는 원문 문구가 이미 들어 있다
         tip = _tip(kind, v, text, state, me)
+    elif short and label == short and text:  # 고정 설명(확인 필요·직접 확인·입력하지 않음) 앞에 원문 문구
+        tip = f"{text} · {tip}"
     return {"label": label, "state": state, "tone": TONES.get(kind, "any"), "tip": tip}
 
 
@@ -168,6 +184,8 @@ def _tip(kind, v, text, state, me):
     match kind:
         case "none":
             return "누구나 지원할 수 있어요"
+        case "always" | "course":  # 충족만 있다
+            return STUDENT_TIP
         case "semesters":
             x = s["semesters_done"]
             have = f"나의 이수 학기 {x}학기"
@@ -233,8 +251,13 @@ def cond_state(cond, me):
     if not isinstance(cond, dict):
         return "unknown"
     kind, v, s = cond.get("type"), cond.get("value"), me["student"]
-    if kind == "none":
-        return "pass"
+    if kind in ("none", "always"):
+        return "pass"  # always: 국민대 학부 재학생이면 늘 맞음
+    if kind == "self":
+        return "self"
+    if kind == "course":  # 재학생은 모두 학부생이다. 대학원만 받는 공지는 AI가 잘못 읽어도 숨지 않게 확인 필요
+        text = cond.get("text") or ""
+        return "pass" if re.search("학부|학사", text) and "대학원" not in text else "unknown"
     if not isinstance(v, dict):
         return "unknown"  # "모름"과, 값을 쓰지 않는 history·unresolved·course
     match kind:

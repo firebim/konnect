@@ -1194,7 +1194,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "pass" | "fail" | "missing" | "unknown";
+            state: "pass" | "fail" | "missing" | "unknown" | "self";
             /**
              * Tone
              * @enum {string}
@@ -1292,7 +1292,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "ok" | "no" | "need_info" | "check";
+            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide";
             /** Reason */
             reason: string | null;
             /** Conds */
@@ -1791,7 +1791,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "ok" | "no" | "need_info" | "check";
+            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide";
             /** Reason */
             reason: string | null;
         };
@@ -2156,7 +2156,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "ok" | "no" | "need_info" | "check";
+            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide";
             /** Reason */
             reason: string | null;
             /** Conds */

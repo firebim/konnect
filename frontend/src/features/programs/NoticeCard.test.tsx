@@ -106,3 +106,19 @@ test.each([
   expect(star.getAttribute('aria-pressed')).toBe(String(saved))
   expect(star.className).toBe(cls)
 })
+
+// 결정 2026-10-24-fewer-check-verdicts: 조건 없는 공지는 회색 '공지에 지원 조건 없음', 안내 공지는 지원 상태 줄이 없다.
+test('verdict no_conds → 회색 "공지에 지원 조건 없음", 흐리지 않음', () => {
+  const { container } = render(<NoticeCard item={item({ verdict: 'no_conds' })} showSaved={false} />)
+  const badge = container.querySelector('.st-badge')!
+  expect(badge.className).toBe('st-badge none')
+  expect(badge.textContent).toBe('–공지에 지원 조건 없음')
+  expect(card(container).classList.contains('off')).toBe(false)
+})
+
+test('verdict guide(안내 공지) → 지원 상태 줄이 없다', () => {
+  const { container } = render(<NoticeCard item={item({ verdict: 'guide' })} showSaved={false} />)
+  expect(container.querySelector('.pc-status, .st-badge')).toBeNull()
+  expect(container.querySelector('.row-hit')!.hasAttribute('aria-describedby')).toBe(false)
+  expect(card(container).classList.contains('off')).toBe(false)
+})

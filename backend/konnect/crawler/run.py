@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from konnect.core import db
+from konnect.crawler import alert
 from konnect.crawler.boards import load_boards
 from konnect.crawler.collect import MAX_PAGES, check_data_dir, collect
 from konnect.crawler.fetch import KST, Fetcher, StopCrawl
@@ -100,17 +101,20 @@ def main(argv=None, now=lambda: datetime.now(KST), **fetch_options):
         print(e)
         return 1
 
-    code, last = 0, None
+    code, last, logs = 0, None, []
     for step in steps:
         if (started := now().replace(microsecond=0)) == last:  # 시작 초가 기록 파일 이름이고 crawl_runs 기본 키다
             time.sleep(1)
             started = now().replace(microsecond=0)
         last = started
-        code = max(code, _step(step, started, args, boards, [boards[k] for k in keys], data_dir, now, fetch_options))
+        code = max(code, _step(step, started, args, boards, [boards[k] for k in keys], data_dir, now, fetch_options, logs))
+    # 작업 스케줄러가 부르는 옵션 없는 실행만 팀 메일로 알린다. 손으로 돌리는 단계·게시판 실행은 보내지 않는다.
+    if not (args.step or args.boards or args.first or args.test_data):
+        alert.report(logs, data_dir / "state", now().date())
     return code
 
 
-def _step(step, started, args, boards, chosen, data_dir, now, fetch_options):
+def _step(step, started, args, boards, chosen, data_dir, now, fetch_options, logs=None):
     """한 단계를 잠금 안에서 돌리고 실행 기록을 남긴다. 0 또는 1."""
     # 칸 이름은 적재 때 넣을 crawl_runs 표(8절)를 따른다. status는 ok(정상)·stopped(멈춤)·failed(실패)다.
     # step은 잠금에 막혀 단계를 시작하지 못한 실행도 어느 단계였는지 남긴다.
@@ -128,6 +132,8 @@ def _step(step, started, args, boards, chosen, data_dir, now, fetch_options):
             except Exception:  # 작업 스케줄러는 화면 출력을 남기지 않으므로 코드 실수도 기록에 남긴다.
                 log.update(status="failed", reason="뜻밖의 오류\n" + traceback.format_exc())
     log["finished_at"] = now().isoformat(timespec="seconds")
+    if logs is not None:  # 알림(alert.report)이 단계마다 본다
+        logs.append(log)
 
     path = data_dir / "logs" / f"{started:%Y%m%d-%H%M%S}.json"
     try:

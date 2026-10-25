@@ -37,7 +37,7 @@ def read(reply, ask=True, post=POST):
 
 def test_prompt_file_is_the_version_and_has_no_contact_shape():
     system = facts.system()
-    assert facts.PROMPT == "facts-v4" and "JSON" in system
+    assert facts.PROMPT == "facts-v8" and "JSON" in system
     assert text_ok(system, set())  # 진짜 모양의 예시 번호·메일을 넣지 않는다(보내기 직전 검사에 걸린다).
 
 
@@ -182,6 +182,80 @@ def test_conditions_easy_to_read_too_narrow_become_unresolved(kind, text, value,
 
 
 @pytest.mark.parametrize(
+    "kind, text, value, widened",
+    [
+        # 다음 학기 기준 학년을 지금 학년으로 읽음(v6 다듬기 1바퀴)
+        ("grade", "2027년 1학기에 2,3,4학년이 되는", {"min": 2, "max": 4}, True),
+        ("grade", "2학년 1학기 진학 예정자", {"min": 2, "max": 2}, True),
+        ("grade", "재학생(2·3·4학년/2027년1학기 기준)", {"min": 2, "max": 4}, True),
+        ("grade", "2~3학년 재학생", {"min": 2, "max": 3}, False),
+        # 권하는 문장을 조건으로 읽음
+        ("grade", "1,2학년 대학생 분들의 많은 관심 부탁드립니다.", {"min": 1, "max": 2}, True),
+        ("major", "경영정보학부 학생 참여 권장", {"majors": ["경영정보학부"]}, True),
+        # 빼는 학과·학적을 대상으로 읽음
+        ("major", "건축학부 및 영어영문학부 학생은 학부에서 별도 진행", {"majors": ["건축학부", "영어영문학부"]}, True),
+        ("major", "경영정보학부 제외", {"majors": ["경영정보학부"]}, True),
+        ("status", "졸업대상자,졸업유예자 제외", {"allowed": ["재학"]}, True),
+        ("status", "재학생", {"allowed": ["재학"]}, False),
+    ],
+)
+def test_v6_conditions_read_too_narrow_become_unresolved(kind, text, value, widened):
+    [cond] = read({**FULL, "conds": [{"type": kind, "text": text, "value": value}]})[0]["facts"]["conds"]
+    assert cond == ({"type": "unresolved", "text": text, "value": None} if widened else {"type": kind, "text": text, "value": value})
+
+
+@pytest.mark.parametrize(
+    "kind, text, value, widened",
+    [
+        # 한 학기 평점을 누적 평점으로 읽음(v6 다듬기 2바퀴). 직전 학기 평점은 늘 확인 필요다.
+        ("gpa", "2026년1학기 평균 평점4.5만점에3.0이상", {"min": 3.0, "scope": "cumulative"}, True),
+        ("gpa", "직전학기 평점 3.0 이상", {"min": 3.0, "scope": "cumulative"}, True),
+        ("gpa", "전체 평점평균 3.0 이상", {"min": 3.0, "scope": "cumulative"}, False),
+        # 졸업자도 받는 '졸업(예정)'을 졸업예정만으로 읽음
+        ("status", "국내외 대학(원) 졸업(예정)", {"allowed": ["졸업예정"]}, True),
+        # 선발된 뒤 지킬 일을 학적 조건으로 읽음
+        ("status", "선발 후 2027년 1학기,2학기 모두 재학이 가능한 자", {"allowed": ["재학"]}, True),
+        ("status", "재학생", {"allowed": ["재학"]}, False),
+    ],
+)
+def test_v7_conditions_read_too_narrow_become_unresolved(kind, text, value, widened):
+    [cond] = read({**FULL, "conds": [{"type": kind, "text": text, "value": value}]})[0]["facts"]["conds"]
+    assert cond == ({"type": "unresolved", "text": text, "value": None} if widened else {"type": kind, "text": text, "value": value})
+
+
+@pytest.mark.parametrize(
+    "body, nationality, expected",
+    [
+        ("신청 기간 10. 28.(화)까지", "local_only", "모름"),  # 국적 말이 없는데 내국인만으로 둠(v6 다듬기 1바퀴)
+        ("신청 기간 10. 28.(화)까지", "intl_only", "모름"),
+        ("외국인 유학생 제외", "local_only", "local_only"),
+        ("대한민국 국적자", "local_only", "local_only"),
+        ("외국인 유학생 대상", "intl_only", "intl_only"),
+        ("신청 기간 10. 28.(화)까지", "any", "any"),
+    ],
+)
+def test_nationality_limit_needs_a_nationality_word_in_the_post(body, nationality, expected):
+    got = read({**FULL, "nationality": nationality}, post={**POST, "body": body})[0]["facts"]["nationality"]
+    assert got == expected
+
+
+def test_v8_condition_kinds(monkeypatch):
+    # 2026-10-25 fewer-check-verdicts: 조건 아님은 버리고, 스스로 확인·늘 충족은 값 없이 남긴다.
+    conds = [
+        {"type": "not_cond", "text": "선착순 20명", "value": None},
+        {"type": "self", "text": "운전면허 소지자", "value": {"x": 1}},
+        {"type": "always", "text": "국내 4년제 대학생", "value": None},
+        {"type": "always", "text": "4년제 대학 졸업(예정)자", "value": None},  # 졸업은 늘 충족이 아니다
+    ]
+    got = read({**FULL, "conds": conds})[0]["facts"]["conds"]
+    assert got == [
+        {"type": "self", "text": "운전면허 소지자", "value": None},
+        {"type": "always", "text": "국내 4년제 대학생", "value": None},
+        {"type": "unresolved", "text": "4년제 대학 졸업(예정)자", "value": None},
+    ]
+
+
+@pytest.mark.parametrize(
     "where, category, expected",
     [
         ("이미지만", "화면에서 뺌", None),  # 이미지 속 내용을 못 본 채 화면에서 뺄 수 없다. 빈 값은 빠지지 않는다(6-5절)
@@ -314,7 +388,7 @@ def test_new_post_is_sent_masked_and_its_facts_saved(data, gateway):
     got = saved(data, "1001")
     assert got["facts"]["summary"] == "가짜 장학금 신청 안내" and got["facts"]["category"] == "장학"
     assert got["extract"] == {
-        "prompt": "facts-v4", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v8", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(sent.encode()).hexdigest(), "extracted_at": NOW.isoformat(timespec="seconds"),
         "apply_start": None, "apply_end": "2026-10-28", "notes": [], "net": True,
     }
