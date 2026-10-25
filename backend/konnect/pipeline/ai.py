@@ -1,4 +1,4 @@
-"""AI 추출. pipeline/ 기록(가린 글)을 llm-x(Qwen3)에 보내 facts·apply_start·apply_end(DB notice_facts 모양)를 더한다.
+"""⑤ AI 추출. pipeline/ 기록(가린 글)을 llm-x(Qwen3)에 보내 facts·apply_start·apply_end(DB notice_facts 모양)를 더한다.
 
 부르는 글: 중복 묶음의 대표이고 명단 글이 아니며, 지시문 판이나 보낸 글이 바뀐 글. AI 원답은 replies/<게시판>/<글>.txt에
 따로 남겨 거름만 바뀌면 AI를 다시 부르지 않고 다시 읽을 수 있게 한다.
