@@ -40,7 +40,7 @@ const item = (o: Partial<ProgramItem> = {}): ProgramItem => ({
 
 const card = (c: HTMLElement) => c.querySelector('.pcard')!
 
-// 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). 지원 불가 카드만 흐리다(PLAN-859).
+// 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). 지원 불가 카드만 회색이다(PLAN-859, 시안과-다른-것 91번).
 test.each([
   ['ok', 'st-badge ok', '지원 가능', false],
   ['need_info', 'st-badge check', '?담당자 문의 필요', false],
@@ -52,20 +52,20 @@ test.each([
   expect(badge.className).toBe(cls)
   expect(badge.textContent).toBe(text)
   expect(card(container).classList.contains('off')).toBe(off)
-  // 이유 줄은 지원 불가에만 있다.
-  expect(container.querySelector('.st-why') !== null).toBe(off)
 })
 
-test('지원 불가는 배지 아래 reason 한 줄', () => {
+// 이유 줄이 있으면 지원 불가 알약만 다른 카드보다 한 줄 위로 올라가 보였다. 이유는 상세의 조건 칩에서 본다(10/26 사용자, 시안과-다른-것 91번)
+test('지원 불가 카드에는 reason 줄이 없다', () => {
   const { container } = render(
     <NoticeCard item={item({ verdict: 'no', reason: '나의 학년 4학년 · 1~3학년 대상' })} showSaved={false} />,
   )
-  expect(container.querySelector('.st-why')!.textContent).toBe('나의 학년 4학년 · 1~3학년 대상')
+  expect(container.querySelector('.st-why')).toBeNull()
+  expect(container.textContent).not.toContain('1~3학년 대상')
 })
 
 test('카드 누름 자리의 화면 읽기 설명은 지원 상태 줄이다', () => {
   render(<NoticeCard item={item({ verdict: 'no', reason: '1~3학년 대상' })} showSaved={false} />)
-  expect(screen.getByRole('link', { name: /교내 근로장학생 추가 모집/, description: /지원 불가.*1~3학년 대상/ })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /교내 근로장학생 추가 모집/, description: '지원 불가' })).toBeTruthy()
 })
 
 test('카테고리·D-day·제목·요약', () => {

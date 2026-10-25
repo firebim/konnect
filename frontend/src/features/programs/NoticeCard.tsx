@@ -50,10 +50,8 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
             // 조건을 모두 충족한 안내 공지(10/25 사용자, 시안과-다른-것)
             <span className="st-badge ok">{CHECK}나에게 해당</span>
           ) : p.verdict === 'no' ? (
-            <>
-              <span className="st-badge no">{X}지원 불가</span>
-              <span className="st-why">{p.reason}</span>
-            </>
+            // 이유는 카드에 보이지 않는다. 다른 카드와 알약 높이가 같게(10/26 사용자, 시안과-다른-것 91번)
+            <span className="st-badge no">{X}지원 불가</span>
           ) : p.verdict === 'no_conds' ? (
             <span className="st-badge none">
               <i aria-hidden="true">–</i>공지에 지원 조건 없음
