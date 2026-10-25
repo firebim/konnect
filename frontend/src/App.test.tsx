@@ -1029,6 +1029,17 @@ test('/login?error=<코드>로 오면 스플래시이고 오류를 4초 토스�
   expect(now === null || now === shown).toBe(true)
 }, 10_000)
 
+// 서버가 붙이는 날짜(until·open_at)가 주소에서 문구까지 이어진다. open_at의 '+'는 서버가 %2B로 인코딩해 보낸다.
+test.each([
+  ['terminated&until=2027-04-26', /^이용 계약이 해지되어 (2027년 )?4월 26일\(월\)까지 다시 가입할 수 없어요$/],
+  ['signup_closed&open_at=2026-10-27T00:00:00%2B09:00', /^아직 가입을 받지 않아요\. (2026년 )?10월 27일\(화\)부터 가입할 수 있어요$/],
+])('/login?error=%s이면 스플래시에서 날짜가 든 안내를 한다', async (query, text) => {
+  serve({ '/me': NOT_LOGGED_IN })
+  open(`/login?error=${query}`)
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(await start()).toBeTruthy()
+})
+
 test('/login?signup=1로 오면 가입 중 상태를 되살린 로그인 단계다', async () => {
   const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: { ...signup, role: null } } })
   open('/login?signup=1')
