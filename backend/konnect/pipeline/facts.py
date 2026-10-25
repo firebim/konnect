@@ -10,9 +10,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
-from konnect.pipeline.mask import mask_line, plain, text_ok
+from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p2"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p3"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
@@ -24,8 +24,7 @@ LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200,
 GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")  # OPIc·TOEIC Speaking 등급
 NO_VALUE = {"course", "history", "unresolved", "none", "self", "always", "not_cond"}
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
-SPOTS = re.compile(r"\[(?:전화|이메일|이름|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
-NOT_NAMES = set("학생 담당 담당자 교수 조교 강사 선생님 관리자 운영자 재학생 졸업생 교직원 신입생 여러분 회원 동문".split())
+SPOTS = re.compile(r"\[(?:전화|이메일|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
 
 
 def system():
@@ -48,7 +47,7 @@ def full_text(rec, board, ask_category):
 
 
 def read_reply(text, ask_category, rec, sent):
-    """답 글자 → ({facts, apply_start, apply_end, notes}, AI가 알려 준 남은 이름). JSON이 없으면 ValueError."""
+    """답 글자 → {facts, apply_start, apply_end, notes}. JSON이 없으면 ValueError."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     try:
         # 첫 JSON 객체만 읽는다(같은 답을 두 번 이어 쓰는 일이 있다)
@@ -71,8 +70,6 @@ def read_reply(text, ask_category, rec, sent):
         "fields": take("fields", _rows, []), "tasks": take("tasks", _tasks, []), "conds": take("conds", _conds, []),
         "nationality": take("nationality", lambda v: v if v in NATIONALITY else _BAD, "모름"),
         "notice_type": take("notice_type", lambda v: v if v in NOTICE_TYPES else _BAD, "모름"),
-        "program_name": take("program_name", _line, None),
-        "not_for_students": take("not_for_students", lambda v: v if v is None or isinstance(v, bool) else _BAD, None),
     }
     if facts["nationality"] in ("local_only", "intl_only") and not re.search("외국|국적|내국|유학생", sent):
         facts["nationality"] = "모름"  # 국적 말이 없는 글을 국적으로 한정하면 공지가 숨는다
@@ -86,18 +83,15 @@ def read_reply(text, ask_category, rec, sent):
             notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
     if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
         notes.append("원문에 없는 한자·일본어 글자가 섞임")
-    words = plain(sent)
-    names ={n for n in got.get("names") or [] if isinstance(n, str) and re.fullmatch("[가-힣]{2,4}", n)
-             and n not in NOT_NAMES and re.search(rf"(?<![가-힣]){re.escape(n)}", words)}
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
-            "apply_end": take("apply_end", _when, None), "notes": notes}, names
+            "apply_end": take("apply_end", _when, None), "notes": notes}
 
 
-def mask_facts(facts, names, words=()):
+def mask_facts(facts):
     """facts의 글자 칸을 가린다. 가린 뒤에도 보내기 직전 검사에 걸리는 글자는 비운다."""
     def line(t):
-        t = _line(mask_line(t, names, words)) if t else t
-        return t if t is None or text_ok(t, names) else None
+        t = _line(mask_line(t)) if t else t
+        return t if t is None or text_ok(t) else None
 
     conds = [{**c, "text": line(c["text"])} for c in facts["conds"]]
     for c in conds:
@@ -105,7 +99,7 @@ def mask_facts(facts, names, words=()):
             majors = [m for m in map(line, c["value"]["majors"]) if m]
             c["value"] = {"majors": majors} if majors else "모름"
     tasks = [t | {"text": line(t["text"])} for t in facts["tasks"]]
-    return facts | {k: line(facts[k]) for k in ("summary", "info", "program_name")} | {
+    return facts | {k: line(facts[k]) for k in ("summary", "info")} | {
         "fields": [r for r in ([line(c) for c in row] for row in facts["fields"]) if all(r)],
         "tasks": [t | {"ord": n} for n, t in enumerate((t for t in tasks if t["text"]), 1)], "conds": conds}
 

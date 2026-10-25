@@ -15,7 +15,7 @@ from pathlib import Path
 
 from konnect.pipeline import sites
 from konnect.pipeline.common import REPO, load_boards, roster, rule_category, swap_in
-from konnect.pipeline.mask import NAMES_FILE, clean_names, mask_post
+from konnect.pipeline.mask import mask_post
 
 OUT = "pipeline"
 READABLE = re.compile(r"image-[0-9]+|file-[0-9]+\.(?:png|jpg|jpeg|gif|webp|pdf|hwp|hwpx)")
@@ -46,10 +46,6 @@ def extract(data_dir, new_posts, seconds=SECONDS):
         todo.append((key, path, meta, post, entries))
     paths = [str(p / "files" / e["file"]) for _, p, _, _, es in todo for e in es if "text" not in e]
     read = _ocr(paths, seconds) if paths else {}
-    try:
-        names = clean_names((data_dir / "state" / NAMES_FILE).read_text(encoding="utf-8-sig").splitlines())
-    except FileNotFoundError:
-        names = set()
     for key, path, meta, post, entries in todo:
         texts = []  # (줄, 글자, 새로 읽었나)
         for e in entries:
@@ -60,7 +56,7 @@ def extract(data_dir, new_posts, seconds=SECONDS):
             elif line:
                 got["failed"] += 1
                 got["notes"].append(f"{key} {path.name} {e['file']}: {line.get('error')}")
-        masked = mask_post({**post, "ocr": [t for _, t, _ in texts]}, names)
+        masked = mask_post({**post, "ocr": [t for _, t, _ in texts]})
         for (e, _, new), text in zip(texts, masked["ocr"]):
             if new:
                 (path / "files" / f"{e['file']}.txt").write_text(text, encoding="utf-8")

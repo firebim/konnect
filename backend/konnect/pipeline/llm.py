@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from konnect.pipeline.mask import clean_names, text_ok
+from konnect.pipeline.mask import text_ok
 
 MODEL = "llm-x qwen3-27b"
 CALL_SECONDS = 300.0  # 호출 하나의 상한
@@ -32,19 +32,19 @@ class Unmasked(Exception):
 
 
 class LLM:
-    def __init__(self, max_seconds, names, transport=None, clock=time.monotonic):
+    def __init__(self, max_seconds, transport=None, clock=time.monotonic):
         base = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
         self.key = os.environ.get("LLM_API_KEY", "").strip()
         if not base.startswith("https://") or not self.key or any(c.isspace() for c in self.key):
             raise ValueError("LLM_BASE_URL(https)·LLM_API_KEY를 확인한다")
-        self.url, self.names, self.model = base + "/chat", clean_names(names), MODEL
+        self.url, self.model = base + "/chat", MODEL
         self.client = httpx.Client(headers={"Authorization": f"Bearer {self.key}", "Accept-Encoding": "identity"},
                                    transport=transport, timeout=60.0, trust_env=False)
         self.clock, self.deadline, self.failures = clock, clock() + max_seconds, 0
 
     def chat(self, messages):
         """답 글자와 응답이 알려 준 모델 이름 (text, model)."""
-        if any(m["role"] == "user" and not text_ok(m["content"], self.names) for m in messages):
+        if any(m["role"] == "user" and not text_ok(m["content"]) for m in messages):
             raise Unmasked("보낼 글에 개인정보 모양이 있다")
         if self.clock() >= self.deadline:
             raise StopLLM("실행 시간 상한에 닿음")

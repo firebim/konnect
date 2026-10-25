@@ -2,8 +2,7 @@
 
     게시판마다: (board-v2는 RSS) + 목록 1쪽 → 원본에 없는 글의 상세 저장 → 받아도 되는 포스터·첨부 받기
 
-목록은 1쪽만 본다(평일 하루 두 번 돌면 새 글은 1쪽 안에 있다). board-v2 목록(고정글 확인용)과 60일 동안 새 글이 없는
-게시판은 그날 첫 실행에만 본다. 저장: raw/<게시판>/<글>/meta.json·detail.html·files/. meta.json을 마지막에 쓰므로
+목록은 1쪽만 본다(평일 하루 두 번 돌면 새 글은 1쪽 안에 있다). board-v2 목록(고정글 확인용)은 그날 첫 실행에만 본다. 저장: raw/<게시판>/<글>/meta.json·detail.html·files/. meta.json을 마지막에 쓰므로
 meta.json이 있으면 다 받은 글이다.
 """
 
@@ -20,7 +19,6 @@ from konnect.pipeline.common import KST, check_data_dir, folder, roster, swap_in
 from konnect.pipeline.fetch import SkipHost, StopCrawl
 
 WINDOW_DAYS = 30  # 이 날수 안에 게시된 일반글만 받는다(고정글은 날짜와 관계없이). 30일은 발표 시연용 첫 데이터 기준이다
-QUIET_DAYS = 60
 DAY_FILE = "pipeline-crawl-day.txt"  # state/에 마지막으로 끝까지 돈 날. 오늘이 아니면 그날 첫 실행이다
 RESERVE = 30  # 남은 요청 수가 이보다 적으면 포스터·첨부는 다음 실행에 넘긴다
 FAIL_TRIES = 3
@@ -39,7 +37,7 @@ def crawl(boards, fetcher, data_dir, now=lambda: datetime.now(KST)):
     got = {"boards": [], "new": [], "files": {"got": 0, "failed": 0}, "reason": None}
     try:
         for b in boards:
-            if not b["enabled"] or b["template"] == "specbbs":  # 목요특강·교내행사는 목록을 읽지 못한다
+            if not b["enabled"]:
                 continue
             result = {"key": b["key"], "new": 0, "error": None}
             got["boards"].append(result)
@@ -62,8 +60,6 @@ def crawl(boards, fetcher, data_dir, now=lambda: datetime.now(KST)):
 def _board(b, fetcher, data_dir, today, first, now):
     raw = data_dir / "raw" / b["key"]
     known = {p.parent.name for p in raw.glob("*/meta.json")}
-    if not first and _quiet(raw, today):
-        return []
     rss, rows = {}, {}
     if b["engine"] == "boardv2":
         rss = {p["no"]: p for p in sites.parse_rss(_get(fetcher, b["list_url"] + "rss").content, b["list_url"] + "rss")}
@@ -108,15 +104,6 @@ def _get(fetcher, url):
     if r.status_code != 200:
         raise ValueError(f"응답 {r.status_code}: {url}")
     return r
-
-
-def _quiet(raw, today):
-    days = []
-    for p in raw.glob("*/meta.json"):
-        m = json.loads(p.read_text(encoding="utf-8-sig"))
-        if day := (m.get("rss_posted") or "")[:10] or m.get("list_date"):
-            days.append(day)
-    return not days or max(days) < str(today - timedelta(days=QUIET_DAYS))
 
 
 def _ok(b, kind, url, post_no):
