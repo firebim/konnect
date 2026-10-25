@@ -12,7 +12,9 @@
 그림은 `docs/planning/파이프라인.png`.
 
 - 평일 12시·17시에 돈다. 작업 스케줄러 `konnect-pipeline`이 `C:\konnect-runner\run.cmd`를 부른다.
-  `C:\konnect-runner`는 이 브랜치를 `git archive`로 내보낸 실행 전용 복사본이다. 코드를 고치면 다시 내보낸다.
+  `C:\konnect-runner`는 이 브랜치를 내보낸 실행 전용 복사본이다. 코드를 고치면 저장소 최상위에서
+  `git archive HEAD backend ocr | tar -x -C /c/konnect-runner`로 다시 내보내고 `VERSION`에 커밋을 적는다.
+  OCR 가상환경은 복사하지 않고 `C:\konnect-runner\ocr\.venv`가 저장소의 `ocr\.venv`를 가리킨다(junction).
 - 실행: `backend` 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`.
 - 결정 기록: `docs/decisions/2026-10-25-new-pipeline-operation.md`.
 
