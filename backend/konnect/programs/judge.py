@@ -46,6 +46,11 @@ def needs_original(info_location, files):
     return info_location in ("이미지만", "첨부만") and not any(f["status"] == "받음" and f["has_text"] for f in files)
 
 
+def original_blocked(info_location, files):
+    """원문 확인 필요의 까닭이 학교 파일 서버의 robots.txt(collect 4-3절 '허가 필요')인지. 화면이 '학교 정책상'이라고 쓴다."""
+    return needs_original(info_location, files) and any(f["status"] == "허가 필요" for f in files)
+
+
 def judge(facts, me, original, info_location=None):
     """판정("ok"·"no"·"need_info"·"check"·"no_conds"·"guide")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면
     None), `original`은 `needs_original`의 값, `info_location`은 `notices.info_location`이다.
