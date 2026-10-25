@@ -101,6 +101,22 @@ test('재학생 아래 메뉴는 Home·Chat·Calendar·Ranking이고 지금 화�
   expect(buttons.map((b) => b.getAttribute('aria-current'))).toEqual(['page', null, null, null])
 })
 
+test('졸업생 Home(경험 나누기) 위쪽 줄은 왼쪽에 로고를 두고, Home 제목은 화면 읽기 프로그램만 읽는다', async () => {
+  serve(alumni)
+  open('/share')
+  const title = await heading('Home')
+  expect(title.classList.contains('sr-only')).toBe(true)
+  expect(screen.getByRole('banner').querySelector('.wordmark')).not.toBeNull()
+})
+
+test('다른 탭(Calendar)은 위쪽 줄에 로고 없이 이름이 보인다', async () => {
+  serve(student)
+  open('/calendar')
+  const title = await heading('Calendar')
+  expect(title.classList.contains('sr-only')).toBe(false)
+  expect(screen.getByRole('banner').querySelector('.wordmark')).toBeNull()
+})
+
 test('졸업생 아래 메뉴는 Home·Chat·Ranking이고 Home이 경험 나누기다', async () => {
   serve(alumni)
   open('/share')

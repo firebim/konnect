@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useId, useReducer } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
@@ -12,7 +12,7 @@ import { useRefreshScreen } from '../shell/nav.ts'
 import { ActivitiesSheet, useActivitiesSheet } from './ActivitiesSheet.tsx'
 import { DeclineDialog, toastDeclined } from './ChatRoom.tsx'
 import { personText } from './person.tsx'
-import { rankGoal } from './Ranking.tsx'
+import { ANSWER_MAX_POINTS, rankGoal } from './Ranking.tsx'
 
 // 경험 나누기 값을 받는다(community 6-18절).
 export const loadShare = () => api<Share>('GET', '/share')
@@ -52,6 +52,26 @@ const PLUS = (
   </svg>
 )
 
+// 안내 창의 경광등(시안 konnect_ui.html:3072). 그라데이션 id는 useId로 만들어 화면에 둘 이상 그려져도 겹치지 않는다.
+function Siren() {
+  const id = useId()
+  return (
+    <svg className="siren" viewBox="0 0 48 48" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#FF6B6B" />
+          <stop offset="1" stopColor="#D61F2C" />
+        </linearGradient>
+      </defs>
+      <path d="M24 4v5M10.5 9.5l3.4 3.6M37.5 9.5l-3.4 3.6M5 20h4.5M43 20h-4.5" stroke="#FFC233" strokeWidth="3" strokeLinecap="round" />
+      <path d="M13 34V25a11 11 0 0122 0v9z" fill={`url(#${id})`} />
+      <path d="M18.5 22a5.5 5.5 0 015-4.5" stroke="#fff" strokeOpacity=".75" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+      <rect x="9" y="33" width="30" height="7" rx="3" fill="#B9A7F0" />
+      <rect x="9" y="37" width="30" height="3" rx="1.5" fill="#9883E0" />
+    </svg>
+  )
+}
+
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const msLeft = (until: string) => Date.parse(until) - Date.now()
@@ -84,7 +104,7 @@ function FastBox({ until }: { until: string }) {
 
 // ① 답을 기다리는 후배(3-13절, 시안 konnect_ui.html:2814-2824, 2835-2836). 카드의 질문 부분과 답변하기는 대화방이고,
 // 답변하기는 대기 중이면 수락한 뒤 간다. 대기 중이면 다른 선배에게 넘기기(요청 거절 확인 창)가 있다.
-export function ShareWaiting({ data, onCountsChanged }: Parts) {
+export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
   const navigate = useNavigate()
   const refresh = useRefreshScreen()
   const declineSheet = useSheet<number>('chat-decline')
@@ -124,6 +144,21 @@ export function ShareWaiting({ data, onCountsChanged }: Parts) {
       <h2 className="sn-h first">
         답을 기다리는 후배{waiting.length > 0 && <em>{waiting.length}</em>}
       </h2>
+      {/* 안내 창: 졸업생에게는 답하면 받는 최대 점수와 '포인트 UP'을 더한다(시안과 같다). 재학생은 응답 점수가 없어 안내만이다. */}
+      {waiting.length > 0 && (
+        <div className="sn-notice">
+          <Siren />
+          <span className="sn-notice-main">
+            <b>{`후배 ${waiting.length}명이 선배님의 조언을 기다리고 있어요!`}</b>
+            {me.role === 'alumni' && (
+              <small>
+                24시간 내 답변 시 <em>{`최대 +${ANSWER_MAX_POINTS}점 적립`}</em>
+              </small>
+            )}
+          </span>
+          {me.role === 'alumni' && <span className="sn-notice-pill">포인트 UP</span>}
+        </div>
+      )}
       {waiting.length === 0 && <p className="sn-none">지금 답을 기다리는 후배가 없어요</p>}
       {waiting.map((w) => {
         const p = personText(w.peer, { grad: true })
