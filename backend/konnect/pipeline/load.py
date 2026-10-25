@@ -3,6 +3,7 @@
 (게시판, 글번호)로 찾아 덮어써 공지 id가 바뀌지 않는다(담기·리뷰가 id를 가리킨다). 중복 묶음의 다른 글은 rep_id로 대표를
 가리키게 넣어 화면에는 대표만 보인다. 빼기(X)로 정한 글이 이미 있으면 지우지 않고 '화면에서 뺌'으로 숨긴다. 담당 부서 칸은
 비울 수 없어 게시판 이름을 넣고, 연락처는 공지 요약 표 끝에 '담당자 연락처' 줄로 붙인다.
+제목·원문 주소가 없는 글(목록 API가 500을 낸다)과 로그인·오류 화면이 저장된 글은 넣지 않는다(옛 적재에서 가져옴).
 """
 
 import json
@@ -17,16 +18,21 @@ from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.facts import LIMIT, full_text
+from konnect.pipeline.mask import mask_line
 
 
 def load(data_dir, database_url):
-    """{loaded, facts, hidden}."""
-    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0}
+    """{loaded, facts, hidden, skipped: ["게시판/글: 이유"]}."""
+    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0, "skipped": []}
     recs = {}
     for path in (data_dir / OUT).glob("*/*.json"):
         rec = json.loads(path.read_text(encoding="utf-8"))
         recs[f"{rec['key']}/{rec['folder']}"] = rec
     decision = {rid: (r.get("review") or {}).get("decision") for rid, r in recs.items()}
+    for rid, r in recs.items():
+        if why := _unfit(r, data_dir / "raw" / r["key"] / r["folder"]):
+            decision[rid] = None
+            got["skipped"].append(f"{rid}: {why}")
     reps = [rid for rid, r in recs.items() if r.get("rep", rid) == rid and decision[rid] == "approved"]
     members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps]
     rejected = [rid for rid in recs if decision[rid] == "rejected"]
@@ -51,6 +57,16 @@ def load(data_dir, database_url):
                 notices.update().where(notices.c.board_key == rec["key"], notices.c.post_no == rec["no"])
                 .values(category="화면에서 뺌")).rowcount
     return got
+
+
+def _unfit(rec, folder):
+    """넣으면 안 되는 글의 이유. 넣어도 되면 None."""
+    if not (rec.get("title") or "").strip() or not rec.get("url"):
+        return "제목이나 원문 주소를 모름"
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))
+    if rec.get("template_unknown") and meta.get("final_url"):
+        return "로그인·오류 화면으로 옮겨 간 원본"
+    return None
 
 
 def _notice(conn, rec, board_name, rep_id):
@@ -89,5 +105,5 @@ def _files(conn, nid, folder):
     for i, e in enumerate(meta.get("files") or []):
         text = folder / "files" / e["text"] if e.get("text") else None
         conn.execute(notice_files.insert().values(
-            notice_id=nid, ord=i, kind=e.get("kind", "image"), name=e.get("name"), type=e.get("type"), size=e.get("size"),
+            notice_id=nid, ord=i, kind=e.get("kind", "image"), name=mask_line(e.get("name")), type=e.get("type"), size=e.get("size"),
             status=e["status"], has_text=bool(text and text.exists() and text.read_text(encoding="utf-8").strip())))

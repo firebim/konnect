@@ -129,16 +129,16 @@ def approve_all(data_dir):
     return n
 
 
-def mail(path, rows, summary):
-    """검토표 알림을 보낸다. SMTP 설정이 없으면 보내지 않고 이유를 돌려준다."""
+def mail(summary, path=None, rows=()):
+    """실행 결과 메일(검토표가 있으면 그 표, 없으면 문제만)을 보낸다. SMTP 설정이 없으면 보내지 않고 이유를 돌려준다."""
     host, user, password = (os.environ.get(k, "").strip() for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"))
     to = os.environ.get("TEAM_GMAIL", "").strip()
     if not (host and user and password and to):
         return "SMTP_HOST·SMTP_USER·SMTP_PASSWORD·TEAM_GMAIL이 없어 메일을 보내지 않았다"
     msg = EmailMessage()
-    msg["Subject"] = f"[Konnect] 공지 확인 {len(rows)}건 ({path.stem})"
+    msg["Subject"] = f"[Konnect] 공지 확인 {len(rows)}건 ({path.stem})" if path else "[Konnect] 정기 실행 문제"
     msg["From"], msg["To"] = os.environ.get("MAIL_FROM", user).strip() or user, to
-    text = f"{summary}\n\n검토표: {path}\n'승인' 칸에 O(공개)·X(빼기)를 적고 저장하면 다음 실행에서 반영합니다.\n"
+    text = summary + (f"\n\n검토표: {path}\n'승인' 칸에 O(공개)·X(빼기)를 적고 저장하면 다음 실행에서 반영합니다.\n" if path else "\n")
     msg.set_content(text)
     cells = ["제목", "카테고리", "모집 시작", "마감", "한 줄 요약", "지원 조건", "담당자 연락처", "원문 확인 필요", "중복 의심"]
     body = "".join(
@@ -159,6 +159,6 @@ if __name__ == "__main__":  # 검토를 마치면 바로 반영하고 승인된 
 
     data = os.environ["KONNECT_DATA_DIR"]
     print(f"승인 {approve_all(data)}건" if "--approve-all" in sys.argv else apply(data))
-    if os.environ.get("DATABASE_URL"):
-        print(load(data, os.environ["DATABASE_URL"]))
+    if os.environ.get("PILOT_DATABASE_URL"):
+        print(load(data, os.environ["PILOT_DATABASE_URL"]))
     print(f"아직 정하지 않은 글 {len(pending(data))}건")
