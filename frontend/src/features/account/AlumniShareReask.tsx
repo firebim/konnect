@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { api } from '../../api/client.ts'
+import { toastApiError } from '../../api/errors.ts'
 import type { Me } from '../../api/types.ts'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import '../../styles/buttons.css'
@@ -22,11 +24,20 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
   })
 
   // 본문 창의 '동의'로 저장하는 동안 뒤로 본문 창만 닫혀도 이 창이 잠겨 있다.
-  async function save(agreed: boolean) {
+  // recheck면 보내기 직전에 내 정보를 다시 받아 같은 계정이고 아직 묻는 중일 때만 보낸다. 창을 연 뒤 다른 탭에서 답했거나
+  // 다른 계정으로 로그인했으면 보내지 않고 닫아, onClose가 내 정보를 다시 받아 화면을 지금 계정에 맞춘다(front.md F40 남은 것 ①).
+  async function save(agreed: boolean, recheck = false) {
     setBusy(true)
     sent.current = true
     try {
-      await saveConsent('alumni_share', agreed)
+      // PUT의 오류 토스트는 saveConsent가 띄우므로 여기서는 내 정보를 받지 못한 오류만 띄운다.
+      const now = recheck
+        ? await api<Me>('GET', '/me').catch((e: unknown) => {
+            toastApiError(e)
+            throw e
+          })
+        : me
+      if (now.id === me.id && now.alumni_share_reask) await saveConsent('alumni_share', agreed)
     } catch (e) {
       sent.current = false
       setBusy(false)
@@ -49,7 +60,7 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
         locked={busy}
         onClose={() => {
           // 다시 묻기가 꺼졌으면 위에서 저절로 닫는 것이라 동의를 거두지 않는다.
-          if (!sent.current && me.alumni_share_reask) save(false).catch(console.error)
+          if (!sent.current && me.alumni_share_reask) save(false, true).catch(console.error)
         }}
       >
         <button type="button" className="text-btn" disabled={noAnswer} onClick={() => terms.show({ kind: 'alumni_share', agree: true })}>
