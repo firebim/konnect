@@ -75,6 +75,8 @@ def _board(b, fetcher, data_dir, today, first, now):
         day = item["posted"].date() if item else row.get("list_date")
         if folder(no) in known or not (row.get("pinned") or day is None or day >= since):
             continue
+        if roster((item or row).get("title")):  # 명단 글(합격자·결과 발표)은 학생 실명 목록이라 상세도 받지 않는다(10/25)
+            continue
         meta = {"no": no, "url": item["url"] if item else row["url"], "fetched_at": now().isoformat(timespec="seconds"),
                 "pinned": row.get("pinned", False), "label": row.get("label"),
                 "list_date": str(row["list_date"]) if row.get("list_date") else None}

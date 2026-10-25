@@ -32,12 +32,12 @@ EDITABLE = {"제목": "title", "카테고리": "category", "모집 시작": "app
 
 
 def pending(data_dir):
-    """사람이 아직 정하지 않은 대표 글(AI 추출이 끝났거나 명단 글처럼 부르지 않은 글) [(경로, 기록)]."""
+    """사람이 아직 정하지 않은 대표 글(AI 추출이 끝난 글, 명단 글은 빼고) [(경로, 기록)]."""
     out = []
     for path in sorted((Path(data_dir) / OUT).glob("*/*.json")):
         rec = json.loads(path.read_text(encoding="utf-8"))
         rid = f"{rec['key']}/{rec['folder']}"
-        if rec.get("rep", rid) == rid and "review" not in rec and ("facts" in rec or rec.get("roster")):
+        if rec.get("rep", rid) == rid and "review" not in rec and "facts" in rec and not rec.get("roster"):
             out.append((path, rec))
     return out
 
@@ -53,7 +53,7 @@ def row(rec):
         "지원 조건": conds, "준비할 일": " / ".join(t["text"] for t in f.get("tasks") or []),
         "담당자 연락처": ", ".join(rec.get("contacts") or []),
         "원문 확인 필요": " / ".join((["예"] if rec.get("info_location") in ("이미지만", "첨부만", "원문 확인 필요") else []) + odd),
-        "중복 의심": ", ".join(rec.get("dup_suspects") or []) + (" 명단 글(AI 안 부름)" if rec.get("roster") else ""),
+        "중복 의심": ", ".join(rec.get("dup_suspects") or []),
     }
 
 

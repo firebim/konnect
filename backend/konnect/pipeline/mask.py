@@ -61,7 +61,8 @@ def mask_post(post):
     """글 하나(제목·부서·라벨·본문·포스터·첨부 글자)를 가린 새 dict와 모은 연락처(contacts). 부서는 버린다."""
     texts = [post.get("body"), *post.get("ocr", [])]
     contacts = list(dict.fromkeys(c for t in texts for c in split_contacts(t)[1]))
-    return {**post, "title": mask_text(post.get("title")), "dept": None, "label": mask_text(post.get("label")),
+    # 제목·라벨은 한 줄이라 연락처 줄 빼기를 하지 않는다('…담당자 참석) 안내' 같은 제목이 통째로 지워졌다, 10/25)
+    return {**post, "title": mask_line(post.get("title")), "dept": None, "label": mask_line(post.get("label")),
             "body": mask_text(post.get("body")), "ocr": [mask_text(t) for t in post.get("ocr", [])], "contacts": contacts}
 
 
