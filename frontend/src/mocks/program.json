@@ -17,7 +17,7 @@
   "reason": "나의 학년 4학년 · 1~3학년 대상",
   "url": "https://www.example.ac.kr/notice/41230",
   "needs_original": false,
-  "summary_table": [["모집 인원", "30명"], ["근무 기간", "2026.11.2 ~ 2026.12.18"], ["신청 방법", "포털 > 장학 > 근로장학 신청"]],
+  "summary_table": [["모집 인원", "30명"], ["근무 기간", "2026.11.2 ~ 2026.12.18"], ["신청 방법", "포털 > 장학 > 근로장학 신청"]], "others": [],
   "conds": [
     {"label": "1~3학년", "state": "fail", "tone": "sem", "tip": "나의 학년 4학년 · 1~3학년 대상"},
     {"label": "학점 3.0 이상", "state": "pass", "tone": "gpa", "tip": "내 학점 3.52"},
