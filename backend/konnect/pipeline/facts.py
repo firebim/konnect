@@ -92,6 +92,7 @@ def read_reply(text, ask_category, rec, sent):
             facts["category"] = None  # 이미지·첨부를 못 본 채 화면에서 빼면 모집 글이 숨는다
     for c in facts["conds"]:
         _settle(c, rec.get("posted"))
+    facts["conds"] = [c for c in facts["conds"] if c["type"] != "not_cond"]
     source = _bare(sent)
     for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
         if c["text"] and _bare(c["text"]) not in source:
@@ -271,12 +272,23 @@ def _too_narrow(kind, text, value):
 
 
 def _settle(c, posted):
-    """AI가 p11 규칙을 자주 놓치는 모양을 규칙으로 바로잡는다(10/26 장학 검토)."""
+    """AI가 p11 규칙을 자주 놓치는 모양을 규칙으로 바로잡는다(10/26 장학·취업 검토). 조건이 아닌 문장은 not_cond로 바꿔 뺀다."""
     text = c["text"] or ""
-    if c["type"] in ("grade", "unresolved") and (grade := _next_year(text, posted)):
+    if re.search("환영|우대", text):
+        c["type"] = "not_cond"  # 권하는 문장은 자격이 아니다('휴학생·졸업(예정)생 환영'이 학적 조건이 되면 재학생이 숨는다)
+    elif c["type"] in ("status", "unresolved") and re.search("재학", text) and re.search("휴학", text) \
+            and re.search(r"졸업\s*(생|자)", text) and not re.search("제외|불가", text):
+        c["type"] = "not_cond"  # '재학생, 휴학생, 졸업생'은 판정받는 학적을 모두 받는다
+    elif c["type"] in ("grade", "unresolved") and (grade := _next_year(text, posted)):
         c["type"], c["value"] = "grade", grade
+    elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-6])\s*학년\s*([12])\s*학기\s*이상", text)):
+        c["type"], c["value"] = "semesters", {"min": 2 * (int(m[1]) - 1) + int(m[2]) - 1, "max": None}  # 마친 학기
+    elif c["type"] == "self" and re.search(r"(재학생|휴학생|대학원생)[^.]{0,20}(제외|불가)", text):
+        c["type"] = "unresolved"  # 나이와 '재학생 제외'를 한 직접 확인으로 묶으면 재학생에게 지원 가능으로 보인다
     elif c["type"] == "unresolved" and (SELF_WORDS.search(text) or re.search(r"재학\s*예정", text)):  # 거주지·가족·경제 사정, 다음 학기 재학 예정은 직접 확인
         c["type"] = "self"
+    elif c["type"] == "unresolved" and re.search(r"활용|능력|역량|경험|정년", text):
+        c["type"] = "self"  # 능력·경험·정년은 학생이 스스로 안다
     elif c["type"] == "unresolved" and OTHER_SCHOOLS.search(text) and not re.search("휴학|졸업|초과|재학", text):
         c["type"] = "always"  # '원격대학·학점은행제 제외'는 국민대 학부생에게 늘 맞는다
     elif c["type"] == "course" and not re.search("대학원|학부|학사", text):

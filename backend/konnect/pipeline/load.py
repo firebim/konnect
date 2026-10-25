@@ -110,7 +110,9 @@ def screen_facts(rec, board_name, others=(), contacts=()):
     # read_all: AI가 글 전체를 읽었다. programs가 '공지에 지원 조건 없음'을 가를 때 쓴다(결정 2026-10-24-fewer-check-verdicts 2번)
     facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None, others)) <= LIMIT)
     if facts.get("fields"):  # 5항목을 늘 같은 순서로 보이고, 값이 없는 칸은 비운다(10/25 사용자). 표가 빈 글은 화면이 안내 문구를 보인다
-        got = dict(facts["fields"])
+        got = {k: "" if FILLER.search(v) else v for k, v in facts["fields"]}  # "공지에 명시되지 않음" 같은 채움말은 빈칸
+        if STEPS.search(got.get("일시", "")) and not re.search(r"\d", got["일시"]):  # 전형 절차를 일시에 넣은 것(10/26 취업 검토)
+            got["선발 절차"], got["일시"] = got.get("선발 절차") or got["일시"], ""
         if _not_when(got.get("일시", "")):
             got["일시"] = ""  # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김)
         if not got.get("장소") and (how := got.get("신청 방법", "")):  # 장소가 따로 없으면 신청 방법으로(10/26 사용자)
@@ -141,8 +143,12 @@ def next_deadline(rec, today):
     return end if end and end[:10] == pick else pick
 
 
+FILLER = re.compile(r"명시되지\s*않|기재되지\s*않|알\s*수\s*없|정보\s*없음")
+STEPS = re.compile(r"전형|→|>")  # 전형 절차 모양
 EVENT = re.compile(r"면접|수여식|OT|오리엔테이션|교육|행사|설명회|근무|활동|연수|캠프|발표회|특강|대회")  # 일시에 남길 일
 ONLINE = re.compile(r"온라인|홈페이지|누리집|포털|ON국민|구글|폼|앱|이메일|메일|사이트|링크|http|e-?mail", re.I)  # 온라인 신청
+
+
 def _not_when(text):
     """요약 표 '일시'가 행사·면접 날이 아니라 신청 기간·지급일·발표일·지원 학기인가."""
     return bool(text) and not EVENT.search(text) and bool(re.search(r"신청|접수|모집|지급|서류\s*제출|발표|학기", text))
