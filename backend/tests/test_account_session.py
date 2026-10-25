@@ -6,8 +6,8 @@ from datetime import timedelta
 from http.cookies import SimpleCookie
 
 import pytest
-from fastapi import FastAPI, Response
-from fastapi.routing import APIRoute
+from fastapi import APIRouter, Depends, FastAPI, Response, WebSocket
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_tables_account import add_user
@@ -18,10 +18,11 @@ from konnect.api.main import app
 from konnect.core.tables.account import sessions
 
 DAY = timedelta(days=1)
-# 로그인이 없어도 되는 경로(4-4절). /api/alumni-files/는 앞부분으로 본다.
+# 로그인이 없어도 되는 (방법, 경로)(4-4절, 6-1절). /api/alumni-files/는 앞부분으로 본다.
 PUBLIC = {
-    "/api/health", "/api/auth/code", "/api/auth/verify", "/api/auth/logout", "/api/signup",
-    "/api/auth/google", "/api/auth/google/callback",  # 구글 로그인(로그인 전에 부르는 경로)
+    ("GET", "/api/health"), ("POST", "/api/auth/code"), ("POST", "/api/auth/verify"), ("POST", "/api/auth/logout"),
+    ("GET", "/api/signup"), ("PUT", "/api/signup"), ("POST", "/api/signup"),
+    ("GET", "/api/auth/google"), ("GET", "/api/auth/google/callback"),  # 구글 로그인(로그인 전에 부르는 경로)
 }
 
 # 로그인과 로그인이 필요한 요청만 있는 시험용 앱. 진짜 app에 경로를 붙이지 않는다.
@@ -159,21 +160,57 @@ def needs_login(dependant):
 
 
 def api_routes(routes):
-    """(전체 경로, 의존성)을 낸다. include_router가 감싼 라우터는 풀어서 접두 경로가 붙은 경로를 본다."""
-    for r in routes:
-        if isinstance(r, APIRoute):
-            yield r.path, r.dependant
-        elif hasattr(r, "effective_route_contexts"):
-            for c in r.effective_route_contexts():
-                yield c.path, c.dependant
+    """(방법, 전체 경로, 로그인 확인이 있나) 목록. include_router가 감싼 라우터도 풀어 접두 경로를 붙여 본다.
+    의존성이 없는 경로(웹소켓, Mount)는 로그인 확인이 없는 것으로 센다."""
+    return [
+        (method, c.path, getattr(c, "dependant", None) is not None and needs_login(c.dependant))
+        for c in iter_route_contexts(routes)
+        for method in sorted(getattr(c, "methods", None) or {"WS"})
+    ]
+
+
+# api_routes 자기 점검용 앱. 감싼 라우터, 접두 경로, include_router의 의존성, 같은 경로의 다른 방법, 웹소켓을 둔다.
+shapes = FastAPI()
+inner, guarded = APIRouter(), APIRouter()
+
+
+@inner.get("/open/{item_id}")
+def open_get(item_id: int):
+    return item_id
+
+
+@inner.post("/open/{item_id}")
+def open_post(item_id: int, user_id: LoggedIn):  # 같은 경로에 로그인이 필요한 방법이 뒤에 붙어도 열린 GET이 가려지지 않아야 한다
+    return item_id
+
+
+@inner.websocket("/ws")
+async def open_ws(websocket: WebSocket):
+    await websocket.close()
+
+
+@guarded.get("/x")
+def guarded_get():
+    return None
+
+
+shapes.include_router(inner, prefix="/api")
+shapes.include_router(guarded, prefix="/api/guarded", dependencies=[Depends(current_user)])
 
 
 def test_api_routes_need_login():
     # 경로가 늘어도 이 시험이 지킨다. 로그인 없는 목록(4-4절) 밖의 /api 경로는 모두 로그인 확인을 거친다.
-    found = {p: needs_login(d) for p, d in api_routes(app.routes) if p.startswith("/api/")}
-    assert {"/api/health", "/api/me"} <= found.keys()  # 감싼 라우터까지 보지 못하면 0개라 아무것도 못 지킨다
-    open_routes = [p for p, ok in found.items() if not ok]
-    assert [p for p in open_routes if p not in PUBLIC and not p.startswith("/api/alumni-files/")] == []
-    # 검사가 로그인 확인이 없는 경로를 잡는지 본다.
-    by_path = {p: needs_login(d) for p, d in api_routes(probe.routes)}
-    assert by_path == {"/login/{user_id}": False, "/me": True}
+    found = [r for r in api_routes(app.routes) if r[1].startswith("/api")]
+    assert {("GET", "/api/health", False), ("GET", "/api/me", True)} <= set(found)  # 감싼 라우터를 못 보면 0개라 아무것도 못 지킨다
+    open_routes = {(m, p) for m, p, ok in found if not ok}
+    assert {r for r in open_routes if r not in PUBLIC and not r[1].startswith("/api/alumni-files/")} == set()
+
+
+def test_api_routes_shapes():
+    assert set(api_routes(probe.routes)) >= {("POST", "/login/{user_id}", False), ("GET", "/me", True)}
+    assert {r for r in api_routes(shapes.routes) if r[1].startswith("/api")} == {
+        ("GET", "/api/open/{item_id}", False),
+        ("POST", "/api/open/{item_id}", True),
+        ("WS", "/api/ws", False),
+        ("GET", "/api/guarded/x", True),
+    }
