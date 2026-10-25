@@ -655,8 +655,9 @@ def test_report(conn, client, junior, senior, mails):
 
 
 PURGE = (  # 운영팀이 처리 끝남을 적은 뒤 돌리는 5절 문장
-    "DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND r.to_state IS NOT NULL AND NOT EXISTS "
-    "(SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);"
+    "DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND (r.to_state IS NOT NULL OR "
+    "(r.status = 'declined' AND (r.decided_at IS NULL OR r.decided_at <= now() - interval '60 seconds'))) "
+    "AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);"
 )
 
 

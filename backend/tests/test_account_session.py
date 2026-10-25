@@ -19,7 +19,10 @@ from konnect.core.tables.account import sessions
 
 DAY = timedelta(days=1)
 # 로그인이 없어도 되는 경로(4-4절). /api/alumni-files/는 앞부분으로 본다.
-PUBLIC = {"/api/health", "/api/auth/code", "/api/auth/verify", "/api/auth/logout", "/api/signup"}
+PUBLIC = {
+    "/api/health", "/api/auth/code", "/api/auth/verify", "/api/auth/logout", "/api/signup",
+    "/api/auth/google", "/api/auth/google/callback",  # 구글 로그인(로그인 전에 부르는 경로)
+}
 
 # 로그인과 로그인이 필요한 요청만 있는 시험용 앱. 진짜 app에 경로를 붙이지 않는다.
 probe = FastAPI()
@@ -155,13 +158,22 @@ def needs_login(dependant):
     return any(d.call is current_user or needs_login(d) for d in dependant.dependencies)
 
 
+def api_routes(routes):
+    """(전체 경로, 의존성)을 낸다. include_router가 감싼 라우터는 풀어서 접두 경로가 붙은 경로를 본다."""
+    for r in routes:
+        if isinstance(r, APIRoute):
+            yield r.path, r.dependant
+        elif hasattr(r, "effective_route_contexts"):
+            for c in r.effective_route_contexts():
+                yield c.path, c.dependant
+
+
 def test_api_routes_need_login():
     # 경로가 늘어도 이 시험이 지킨다. 로그인 없는 목록(4-4절) 밖의 /api 경로는 모두 로그인 확인을 거친다.
-    open_routes = [
-        r.path for r in app.routes
-        if isinstance(r, APIRoute) and r.path.startswith("/api/") and not needs_login(r.dependant)
-    ]
+    found = {p: needs_login(d) for p, d in api_routes(app.routes) if p.startswith("/api/")}
+    assert {"/api/health", "/api/me"} <= found.keys()  # 감싼 라우터까지 보지 못하면 0개라 아무것도 못 지킨다
+    open_routes = [p for p, ok in found.items() if not ok]
     assert [p for p in open_routes if p not in PUBLIC and not p.startswith("/api/alumni-files/")] == []
-    # 검사가 로그인 확인이 없는 경로를 잡는지 본다(지금 진짜 app에는 로그인이 필요한 경로가 아직 없다).
-    by_path = {r.path: needs_login(r.dependant) for r in probe.routes if isinstance(r, APIRoute)}
+    # 검사가 로그인 확인이 없는 경로를 잡는지 본다.
+    by_path = {p: needs_login(d) for p, d in api_routes(probe.routes)}
     assert by_path == {"/login/{user_id}": False, "/me": True}
