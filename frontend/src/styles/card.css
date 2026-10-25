@@ -25,7 +25,6 @@
 .pc-status{display:flex;flex-direction:column;gap:4px;margin-top:10px;min-width:0}
 .st-badge{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
 .st-badge svg{width:12px;height:12px}
-.st-badge i{font-style:normal;font-weight:900}
 .st-badge.ok{background:#E3F6EE;color:#0B7A53}
 .st-badge.check{background:#FFF1E0;color:#B85600}
 .st-badge.no{background:#FDE7E9;color:#C4313D}

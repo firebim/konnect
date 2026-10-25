@@ -189,8 +189,8 @@ def test_list(conn, client, login, make, fake_clock):
         "id": no, "title": "제목", "dept": "부서", "category": "sch", "summary": "한 줄 요약", "info": "30명",
         "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "until_filled": False, "posted_at": None, "closed": False,
         "views": 0, "saved_count": 0, "saved": False, "notify": None,
-        "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
-    }  # 6-2절 칸이 모두 있다
+        "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상", "needs_original": False, "original_blocked": False,
+    }  # 6-2절 칸이 모두 있다. 원문 확인 필요 두 칸은 카드 문구가 쓴다(결정 2026-10-26-card-verdict-wording)
     assert {k: items[closed_kept][k] for k in ("closed", "saved", "notify")} == {"closed": True, "saved": True, "notify": False}
     assert {k: items[kept][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
     # 겹친 두 줄 가운데 하나라도 알림을 켰으면 켠 것이다(S24 AI가 정함)
@@ -204,6 +204,7 @@ def test_list_needs_original(conn, client, login, make, fake_clock):
     conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
     _, items = listed(client)
     assert [items[p]["verdict"] for p in (plain, picture, read_ok)] == ["ok", "check", "ok"]
+    assert [items[p]["needs_original"] for p in (plain, picture, read_ok)] == [False, True, False]  # 카드가 '원문 확인 필요'를 가른다
 
 
 def test_profile_ready(conn, client, login):
