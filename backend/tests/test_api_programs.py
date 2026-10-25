@@ -632,11 +632,15 @@ def test_ask_field_is_profile_field():
 def test_guide_and_no_conds_verdicts(conn, client, login, make):
     # 결정 2026-10-24-fewer-check-verdicts: 안내 공지는 판정 없음, 본문을 다 읽었는데 조건이 없으면 '공지에 지원 조건 없음'
     login(add_user(conn, email="s24apitest31@gmail.com", **READY))
-    guide = make(facts=FACTS | {"notice_type": "안내", "conds": GRADE["conds"]})
+    unsure = [{"type": "unresolved", "text": "편입생 제외", "value": None}]
+    guide = make(facts=FACTS | {"notice_type": "안내", "conds": unsure})
+    # 결정 2026-10-25-guide-notice-not-eligible: 대상이 아닌 학생(1~3학년 대상을 보는 4학년)에게는 지원 불가와 걸린 칩만
+    not_for_me = make(facts=FACTS | {"notice_type": "안내", "conds": GRADE["conds"] + unsure})
     no_conds, cut = make(facts=FACTS | {"read_all": True}), make(facts=FACTS | {"read_all": False})
     picture = make(facts=FACTS | {"read_all": True}, info_location="이미지만")
     _, items = listed(client)
-    assert [items[p]["verdict"] for p in (guide, no_conds, cut, picture)] == ["guide", "no_conds", "check", "check"]
+    assert [items[p]["verdict"] for p in (guide, no_conds, cut, picture, not_for_me)] == ["guide", "no_conds", "check", "check", "no"]
     assert {k: detail(client, guide)[k] for k in ("verdict", "reason", "conds", "asks")} == {
         "verdict": "guide", "reason": None, "conds": [], "asks": []}
+    assert [c["label"] for c in detail(client, not_for_me)["conds"]] == ["1~3학년"]
     assert {k: detail(client, no_conds)[k] for k in ("verdict", "conds")} == {"verdict": "no_conds", "conds": []}
