@@ -282,3 +282,30 @@ test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async 
   await waitFor(() => expect(router.state.navigation.state).toBe('idle'))
   expect(chip('1~3학년 미충족').getAttribute('aria-expanded')).toBe('false')
 })
+
+// 결정 2026-10-24-fewer-check-verdicts
+test('조건 없는 공지(no_conds)의 알약은 회색 "공지에 지원 조건 없음"이다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'no_conds', conds: [], asks: [] } } })
+  open('/programs/41230')
+  await title()
+  const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
+  expect(pill.className).toBe('verdict-pill none')
+  expect(pill.textContent).toBe('–공지에 지원 조건 없음')
+})
+
+test('안내 공지(guide)는 판정 줄이 없다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'guide', conds: [], asks: [], alt: null } } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.verdict-pill, .match-chip')).toBeNull()
+})
+
+test('직접 확인할 조건(self) 칩은 회색으로 채우고 앞 기호 없이 화면 읽기 이름에 "직접 확인"이 붙는다', async () => {
+  const self = { label: '운전면허 소지자', state: 'self', tone: 'any', tip: '본인이 해당하는지 직접 확인해 주세요' }
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [self] } } })
+  open('/programs/41230')
+  await title()
+  const c = screen.getByRole('button', { name: '운전면허 소지자 직접 확인', description: '본인이 해당하는지 직접 확인해 주세요' })
+  expect(c.className).toBe('match-chip match-chip--self')
+  expect(c.textContent).toMatch(/^운전면허 소지자/)
+})

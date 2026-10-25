@@ -611,3 +611,16 @@ def test_ask_field_is_profile_field():
     # '입력하기'가 field로 항목 창을 연다. 판정이 내는 칸만 OpenAPI에 나와야 화면 자료형이 항목 창 이름과 맞는지 tsc가 본다(F42 ②)
     field = app.openapi()["components"]["schemas"]["Ask"]["properties"]["field"]
     assert sorted(field.get("enum", [])) == sorted(f for f, _ in ASKS.values())
+
+
+def test_guide_and_no_conds_verdicts(conn, client, login, make):
+    # 결정 2026-10-24-fewer-check-verdicts: 안내 공지는 판정 없음, 본문을 다 읽었는데 조건이 없으면 '공지에 지원 조건 없음'
+    login(add_user(conn, email="s24apitest31@gmail.com", **READY))
+    guide = make(facts=FACTS | {"notice_type": "안내", "conds": GRADE["conds"]})
+    no_conds, cut = make(facts=FACTS | {"read_all": True}), make(facts=FACTS | {"read_all": False})
+    picture = make(facts=FACTS | {"read_all": True}, info_location="이미지만")
+    _, items = listed(client)
+    assert [items[p]["verdict"] for p in (guide, no_conds, cut, picture)] == ["guide", "no_conds", "check", "check"]
+    assert {k: detail(client, guide)[k] for k in ("verdict", "reason", "conds", "asks")} == {
+        "verdict": "guide", "reason": None, "conds": [], "asks": []}
+    assert {k: detail(client, no_conds)[k] for k in ("verdict", "conds")} == {"verdict": "no_conds", "conds": []}

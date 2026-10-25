@@ -634,3 +634,98 @@ def test_gain_before_consent_rule():
     assert judged[0][1] == "need_info"
     got = gain(judged)
     assert (got["by_field"]["gpa"], got["unknown_total"]) == (1, 1)
+
+
+# 문의 필요를 줄이는 판정(결정 2026-10-24-fewer-check-verdicts). 공지는 본문에 정보가 있고 AI가 글 전체를 읽었다.
+BODY = {"nationality": "any", "notice_type": "모집", "read_all": True}
+
+
+def body_rows(conds, m=None, place="본문", original=False, **facts):
+    verdict, got = judge({**BODY, "conds": conds, **facts}, m or me(), original, place)
+    return verdict, [(c["type"], s) for c, s in got]
+
+
+def test_guide_notice_has_no_verdict():
+    # 1번: '안내' 공지는 판정하지 않는다. 줄(칩)도 없다
+    assert body_rows([GRADE], me(grade=4), notice_type="안내") == ("guide", [])
+    assert body_rows([], notice_type="안내", place="이미지만", original=True) == ("guide", [])
+    assert explain("guide", [], me()) == {"reason": None, "conds": [], "asks": []}
+
+
+def test_no_conds_when_whole_body_read():
+    # 2번: 본문을 다 읽었는데 조건이 없는 모집 공지
+    assert body_rows([]) == ("no_conds", [("nationality", "pass")])
+    assert body_rows([cond("not_cond")]) == ("no_conds", [("nationality", "pass")])  # 조건이 아닌 문장은 줄이 없다
+    # 국적이 미충족이면 지원 불가, 국적을 모르면 지금처럼 확인 필요
+    assert body_rows([], nationality="intl_only")[0] == "no"
+    assert body_rows([], nationality="모름")[0] == "check"
+
+
+@pytest.mark.parametrize(
+    "place, facts, original",
+    [
+        ("이미지만", {}, False),  # 이미지·첨부에 기대는 글
+        ("첨부만", {}, True),
+        ("링크만", {}, False),
+        ("본문", {"read_all": False}, False),  # 글이 길어 AI가 다 읽지 못함
+        ("본문", {"read_all": None}, False),  # 표시가 없는 옛 추출
+        (None, {}, False),  # 정보 위치를 넘기지 않음
+    ],
+)
+def test_no_conds_needs_body_fully_read(place, facts, original):
+    got = body_rows([], place=place, original=original, **facts)
+    assert got[0] == "check"
+    assert got[1][-1] == ("no_conds", "unknown")
+
+
+def test_no_facts_still_check():
+    # 추출에 실패한 글(facts 없음)은 본문이어도 지금처럼 확인 필요
+    verdict_, got = judge(None, me(), False, "본문")
+    assert (verdict_, [(c["type"], s) for c, s in got]) == ("check", [("no_conds", "unknown")])
+
+
+def test_self_does_not_block():
+    # 3번: self는 칩으로 보이되 판정을 막지 않는다
+    assert cond_state(cond("self"), me()) == "self"
+    assert body_rows([cond("self"), SEM]) == ("ok", [("nationality", "pass"), ("self", "self"), ("semesters", "pass")])
+    assert body_rows([cond("self")])[0] == "ok"  # self만 있으면 조건이 있는 공지라 지원 가능
+    assert body_rows([cond("self"), GRADE], me(grade=4))[0] == "no"
+    assert body_rows([cond("self"), HISTORY])[0] == "check"
+
+
+def test_always_passes_and_unresolved_still_unknown():
+    # 3번: always는 충족, unresolved는 지금처럼 확인 필요
+    assert cond_state(cond("always"), me()) == "pass"
+    assert cond_state(cond("always"), me(**INTL)) == "pass"
+    assert body_rows([cond("always")])[0] == "ok"
+    assert body_rows([cond("always"), cond("unresolved")])[0] == "check"
+
+
+@pytest.mark.parametrize(
+    "text, state",
+    [
+        ("학부생만 지원 가능", "pass"),
+        ("학사과정 재학생", "pass"),
+        ("대학원생만", "unknown"),  # 대학원만 받는 조건은 지원 불가가 아니라 확인 필요
+        ("학부·대학원 재학생", "unknown"),
+        ("원문 문구", "unknown"),
+        ("", "unknown"),
+    ],
+)
+def test_course_undergraduate_passes(text, state):
+    # 4번: 과정 '학부'는 충족(konnect 재학생은 모두 학부생)
+    assert cond_state({"type": "course", "text": text, "value": None}, me()) == state
+
+
+def test_new_chips():
+    m = me()
+    self_chip = _chip_of(cond("self"), "self", m)
+    assert self_chip == {"label": "원문 문구", "state": "self", "tone": "any", "tip": "본인이 해당하는지 직접 확인해 주세요"}
+    always_chip = _chip_of(cond("always"), "pass", m)
+    assert (always_chip["state"], always_chip["tip"]) == ("pass", "국민대 학부 재학생은 해당돼요")
+    course_chip = _chip_of({"type": "course", "text": "학부생만", "value": None}, "pass", m)
+    assert (course_chip["label"], course_chip["tip"]) == ("학부생만", "국민대 학부 재학생은 해당돼요")
+
+
+def _chip_of(c, state, m):
+    return explain("ok", [(c, state)], m)["conds"][0]
