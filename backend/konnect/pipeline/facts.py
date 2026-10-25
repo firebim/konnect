@@ -293,12 +293,17 @@ def _settle(c, posted):
         c["type"] = "not_cond"  # '재학생, 휴학생, 졸업생'은 판정받는 학적을 모두 받는다
     elif c["type"] in ("grade", "unresolved") and (grade := _next_year(text, posted)):
         c["type"], c["value"] = "grade", grade
+    elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-9])\s*[~-]\s*([1-9])\s*차", text)):
+        c["type"], c["value"] = "semesters", {"min": int(m[1]) - 1, "max": int(m[2]) - 1}  # '3~7차 학기'는 마친 학기 2~6(10/26: 22)
+    elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-9])\s*차\s*학기\s*이상", text)):
+        c["type"], c["value"] = "semesters", {"min": int(m[1]) - 1, "max": None}
     elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-6])\s*학년\s*([12])\s*학기\s*이상", text)):
         c["type"], c["value"] = "semesters", {"min": 2 * (int(m[1]) - 1) + int(m[2]) - 1, "max": None}  # 마친 학기
     elif c["type"] in ("self", "unresolved") and re.search(r"재학생[^./]{0,10}(제외|불가)", text) and not re.search(r"휴학생[^./]{0,10}(제외|불가)", text):
         # 나이와 '재학생 제외'를 한 직접 확인으로 묶으면 재학생에게 지원 가능으로 보인다. 학적 조건을 따로 더한다(10/26: 1051)
         return {"type": "status", "text": text, "label": "재학생 제외", "value": {"allowed": ["휴학"]}}
-    elif c["type"] == "unresolved" and re.search(r"수료|졸업\s*유예|졸업\s*심사|초과\s*학기", text) and not re.search("재학|휴학", text):
+    elif c["type"] == "unresolved" and (re.search(r"수료|졸업\s*유예|졸업\s*심사|초과\s*학기", text) and not re.search("재학|휴학", text)
+                                        or re.search(r"군\s*휴학", text)):
         c["type"] = "self"  # 수료·졸업유예·초과학기생을 빼는 조건은 재학생에게 해당하지 않아 스스로 확인한다(10/26: 1099)
     elif c["type"] == "unresolved" and (SELF_WORDS.search(text) or re.search(r"재학\s*예정", text)):  # 거주지·가족·경제 사정, 다음 학기 재학 예정은 직접 확인
         c["type"] = "self"
