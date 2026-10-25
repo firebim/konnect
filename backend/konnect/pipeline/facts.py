@@ -1,0 +1,222 @@
+"""AI 추출의 보낼 글 만들기와 답 읽기. 답은 DB notice_facts 모양(facts·apply_start·apply_end)으로 검사해 돌려준다.
+
+틀린 칸은 버리지 않고 '모름'·빈 값으로 둔다. 모르는 조건 종류는 '해석 못 함'(unresolved)으로 둬 지원 가능으로 보이지 않게
+한다. AI가 자주 좁게 읽는 조건(_too_narrow)도 '해석 못 함'으로 돌린다(다듬기 채점에서 공지를 숨긴 모양).
+"""
+
+import json
+import re
+from datetime import date, datetime
+from pathlib import Path
+
+from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
+from konnect.pipeline.mask import mask_line, text_ok
+
+PROMPT = "facts-p3"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
+LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
+CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
+NATIONALITY = ("any", "intl_only", "local_only", "모름")
+NOTICE_TYPES = ("모집", "안내", "결과", "모름")
+STATUSES = ("재학", "휴학", "졸업예정")
+LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200, "OPIc": 0}
+GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")  # OPIc·TOEIC Speaking 등급
+NO_VALUE = {"course", "history", "unresolved", "none", "self", "always", "not_cond"}
+WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
+SPOTS = re.compile(r"\[(?:전화|이메일|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
+
+
+def system():
+    return (Path(__file__).with_name("prompts") / f"{PROMPT}.md").read_text(encoding="utf-8")
+
+
+def user_text(rec, board, ask_category):
+    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다."""
+    return full_text(rec, board, ask_category)[:LIMIT]
+
+
+def full_text(rec, board, ask_category):
+    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다."""
+    lines =[f"게시판: {board}", f"제목: {rec['title'] or ''}", f"게시일: {rec['posted'] or '모름'}",
+             f"분류: {rec['label'] or ''}", f"카테고리 정하기: {'예' if ask_category else '아니오'}", "본문:", rec["body"] or ""]
+    for i, t in enumerate(rec["texts"], 1):
+        if t["text"]:
+            lines += [f"{'포스터' if t['kind'] == 'image' else '첨부'} {i} 글자:", t["text"]]
+    return "\n".join(lines)
+
+
+def read_reply(text, ask_category, rec, sent):
+    """답 글자 → {facts, apply_start, apply_end, notes}. JSON이 없으면 ValueError."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    try:
+        # 첫 JSON 객체만 읽는다(같은 답을 두 번 이어 쓰는 일이 있다)
+        got = json.JSONDecoder(parse_constant=lambda _: None).raw_decode(text[text.index("{"):])[0]
+    except (ValueError, RecursionError):
+        got = None
+    if not isinstance(got, dict):
+        raise ValueError("답에서 JSON 객체를 읽지 못함")
+    notes = []
+
+    def take(key, check, default):
+        value = check(got.get(key)) if key in got else _BAD
+        if value is _BAD:
+            notes.append(f"{key} 없음·모양 틀림")
+            return default
+        return value
+
+    facts = {
+        "summary": take("summary", _line, None), "info": take("info", _line, None),
+        "fields": take("fields", _rows, []), "tasks": take("tasks", _tasks, []), "conds": take("conds", _conds, []),
+        "nationality": take("nationality", lambda v: v if v in NATIONALITY else _BAD, "모름"),
+        "notice_type": take("notice_type", lambda v: v if v in NOTICE_TYPES else _BAD, "모름"),
+    }
+    if facts["nationality"] in ("local_only", "intl_only") and not re.search("외국|국적|내국|유학생", sent):
+        facts["nationality"] = "모름"  # 국적 말이 없는 글을 국적으로 한정하면 공지가 숨는다
+    if ask_category:
+        facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
+        if facts["category"] == "화면에서 뺌" and rec.get("info_location") != "본문":
+            facts["category"] = None  # 이미지·첨부를 못 본 채 화면에서 빼면 모집 글이 숨는다
+    source = _bare(sent)
+    for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
+        if c["text"] and _bare(c["text"]) not in source:
+            notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
+    if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
+        notes.append("원문에 없는 한자·일본어 글자가 섞임")
+    return {"facts": facts, "apply_start": take("apply_start", _when, None),
+            "apply_end": take("apply_end", _when, None), "notes": notes}
+
+
+def mask_facts(facts):
+    """facts의 글자 칸을 가린다. 가린 뒤에도 보내기 직전 검사에 걸리는 글자는 비운다."""
+    def line(t):
+        t = _line(mask_line(t)) if t else t
+        return t if t is None or text_ok(t) else None
+
+    conds = [{**c, "text": line(c["text"])} for c in facts["conds"]]
+    for c in conds:
+        if isinstance(c["value"], dict) and "majors" in c["value"]:
+            majors = [m for m in map(line, c["value"]["majors"]) if m]
+            c["value"] = {"majors": majors} if majors else "모름"
+    tasks = [t | {"text": line(t["text"])} for t in facts["tasks"]]
+    return facts | {k: line(facts[k]) for k in ("summary", "info")} | {
+        "fields": [r for r in ([line(c) for c in row] for row in facts["fields"]) if all(r)],
+        "tasks": [t | {"ord": n} for n, t in enumerate((t for t in tasks if t["text"]), 1)], "conds": conds}
+
+
+_BAD = object()
+
+
+def _line(v):
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        return _BAD
+    return " ".join(SPOTS.sub("", v).split()) or None
+
+
+def _when(v):
+    try:
+        return v if v is None or (isinstance(v, str) and WHEN.fullmatch(v) and datetime.fromisoformat(v)) else _BAD
+    except ValueError:
+        return _BAD
+
+
+def _rows(v):
+    if not isinstance(v, list):
+        return _BAD
+    rows = [[_line(c) for c in row] for row in v if isinstance(row, list) and len(row) == 2 and all(isinstance(c, str) for c in row)]
+    names = {n.replace(" ", ""): n for n in FIELDS}  # '신청방법'도 '신청 방법'으로
+    kept = {}
+    for name, value in (r for r in rows if all(r)):
+        name = names.get(name.replace(" ", ""))
+        if name and name not in kept:  # 일곱 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
+            kept[name] = value
+    return [[n, kept[n]] for n in FIELDS if n in kept]
+
+
+def _bare(text):
+    """글자와 숫자만 남긴다. 조건 문구가 원문을 옮긴 것인지 볼 때 띄어쓰기·문장부호·가린 자리 차이는 보지 않는다."""
+    return re.sub(r"[\W_]+", "", SPOTS.sub("", text or ""))
+
+
+def _tasks(v):
+    if not isinstance(v, list):
+        return _BAD
+    out = []
+    for t in v:
+        text = _line(t.get("text")) if isinstance(t, dict) else None
+        if text and text is not _BAD:
+            day = t.get("date")
+            try:
+                day = day if isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and date.fromisoformat(day) else None
+            except ValueError:
+                day = None
+            out.append({"ord": len(out) + 1, "date": day, "text": text})
+    return out
+
+
+def _range(low, high):
+    def check(v):
+        if isinstance(v, dict):
+            a, b = v.get("min"), v.get("max")
+            if all(x is None or (type(x) is int and low <= x <= high) for x in (a, b)) and (a, b) != (None, None) \
+                    and (a is None or b is None or a <= b):
+                return {"min": a, "max": b}
+        return None
+    return check
+
+
+def _one(key, low, high):
+    return lambda v: {key: v[key]} if isinstance(v, dict) and type(v.get(key)) is int and low <= v[key] <= high else None
+
+
+CHECKS = {
+    "grade": _range(1, 6), "semesters": _range(0, 16), "admission_year": _range(1990, 2100),
+    "credits": _one("min", 1, 30), "income": _one("max", 0, 10), "topik": _one("min", 1, 6),
+    "major": lambda v: {"majors": [m.strip() for m in v["majors"]]} if isinstance(v, dict) and isinstance(
+        v.get("majors"), list) and v["majors"] and all(isinstance(m, str) and m.strip() for m in v["majors"]) else None,
+    "status": lambda v: {"allowed": list(dict.fromkeys(v["allowed"]))} if isinstance(v, dict) and isinstance(
+        v.get("allowed"), list) and v["allowed"] and all(s in STATUSES for s in v["allowed"]) else None,
+    "gpa": lambda v: {"min": v["min"], "scope": v["scope"]} if isinstance(v, dict) and type(v.get("min")) in (int, float)
+    and 0 < v["min"] <= 4.5 and v.get("scope") in ("cumulative", "last") else None,
+    "lang": lambda v: {"tests": v["tests"]} if isinstance(v, dict) and isinstance(v.get("tests"), dict) and v["tests"]
+    and all(n in LANG_TESTS and (type(s) in (int, float) and 0 < s <= LANG_TESTS[n] or n in ("TOEIC Speaking", "OPIc")
+            and isinstance(s, str) and GRADE.fullmatch(s.strip())) for n, s in v["tests"].items()) else None,
+}
+
+
+def _conds(v):
+    if not isinstance(v, list):
+        return _BAD
+    out = []
+    for c in v:
+        kind = c.get("type") if isinstance(c, dict) else None
+        text = c.get("text") if isinstance(c, dict) and isinstance(c.get("text"), str) else None
+        if kind == "not_cond":
+            continue  # 선발 방식·인원·제출 규칙처럼 지원 자격이 아닌 문장
+        if kind not in CHECKS and kind not in NO_VALUE:
+            kind = "unresolved"
+        value = None if kind in NO_VALUE else c.get("value")
+        if kind in CHECKS and value != "모름":
+            value = CHECKS[kind](value) or "모름"
+        if _too_narrow(kind, text or "", value):
+            kind, value = "unresolved", None
+        out.append({"type": kind, "text": text, "value": value})
+    return out
+
+
+def _too_narrow(kind, text, value):
+    """AI가 지시문을 어기고 좁게 읽어 공지를 숨긴 모양(다듬기 채점에서 찾음). '해석 못 함'은 늘 확인 필요라 숨지 않는다."""
+    return (
+        kind == "admission_year" and "졸업" in text and not re.search("입학|학번", text)  # 졸업 시기를 입학년도로
+        or kind == "major" and isinstance(value, dict) and any("무관" in m for m in value["majors"])  # '전공 무관'
+        or kind == "major" and re.search("별도|제외", text)  # 빼는 학과를 대상 학과로
+        or kind == "status" and re.search(r"졸업자|졸업\(예정\)|제외|선발 후", text)  # 졸업자도 받음·빼는 학적·선발 뒤 의무
+        or kind == "lang" and isinstance(value, dict) and isinstance(value["tests"].get("TOEIC Speaking"), str) and "점" in text
+        or kind == "grade" and re.search("되는|예정|기준", text)  # 다음 학기 기준 학년
+        or kind in ("grade", "major") and re.search("관심|추천|권장|환영", text)  # 권하는 문장
+        or kind == "gpa" and isinstance(value, dict) and value["scope"] == "cumulative"
+        and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text)  # 한 학기 평점을 누적으로
+        or kind == "always" and re.search("졸업|대졸", text)  # 졸업 조건은 재학생에게 늘 맞지 않는다
+    )

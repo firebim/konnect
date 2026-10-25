@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import distinct_on, insert
 from konnect.account import profile
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.notices import notice_facts, notice_files, notices
+from konnect.core.tables.notices import boards, notice_facts, notice_files, notices
 from konnect.core.tables.programs import program_views, saved_programs, task_checks
 from konnect.programs import judge
 
@@ -53,7 +53,12 @@ def read(conn, intl, ids=None, open_only=False):
 def _shown(intl):
     """보이는 프로그램: 대표 공지 가운데 화면에서 뺀 것과 보이지 않는 한국어·문화(유학생 재학생에게만)를 뺀다(4-1·4-2절)."""
     hidden = ["화면에서 뺌"] if intl else ["화면에서 뺌", "한국어·문화"]
-    return and_(notices.c.id == notices.c.rep_id, or_(notices.c.category.is_(None), notices.c.category.not_in(hidden)))
+    return and_(
+        notices.c.id == notices.c.rep_id,
+        or_(notices.c.category.is_(None), notices.c.category.not_in(hidden)),
+        # 끈 게시판(boards.enabled 거짓)의 공지는 이미 적재돼 있어도 보이지 않는다(2026-10-25-scope-mis-students.md).
+        notices.c.board_key.in_(select(boards.c.key).where(boards.c.enabled)),
+    )
 
 
 def brief(conn, ids):

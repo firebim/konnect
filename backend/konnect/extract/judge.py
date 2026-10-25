@@ -61,6 +61,7 @@ def main(argv=None):
     todo.add_argument("--out", help="묶음을 쓸 빈 폴더. 원본 폴더와 저장소 밖이어야 한다")
     todo.add_argument("--score", help="심판 답을 모아 숫자를 낼 채점 폴더(--out으로 만든 폴더)")
     parser.add_argument("--test-data", action="store_true", help="시험 데이터(test-processed/)로 만든다")
+    parser.add_argument("--changed-from", help="--out과 함께. 이 채점 폴더의 묶음과 보낸 글·후보 답이 같은 글은 뺀다")
     args = parser.parse_args(argv)
     if not os.environ.get("KONNECT_DATA_DIR"):
         print("KONNECT_DATA_DIR가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
@@ -86,7 +87,15 @@ def main(argv=None):
         # 없을 때 가공한 결과는 시험 데이터에도 있는 글에 test_data 표시가 없다(작업 목록 P7, P1 리뷰).
         print("test-raw/가 없는 원본 폴더라 다듬기 묶음을 만들지 않는다. test-raw/가 있는 원본 폴더의 가공 결과로 만든다")
         return 1
+    changed = None
+    if args.changed_from:
+        prev = Path(args.changed_from).resolve()
+        if not (prev / "made.json").is_file():
+            print(f"--changed-from은 --out으로 만든 채점 폴더여야 한다: {prev}")
+            return 1
     found, left, models = items(data, args.test_data)
+    if args.changed_from:
+        found, models, changed = _changed(found, models, prev)
     batches, size = [[]], 0
     for item in found:
         n = len(json.dumps(item, ensure_ascii=False))
@@ -104,7 +113,7 @@ def main(argv=None):
     (out / "answers").mkdir()
     _write(out / "made.json", {
         "facts": facts.PROMPT, "judge": PROMPT, "test_data": args.test_data, "items": len(found), "batches": len(batches),
-        "models": dict(Counter(models)), "left": left,
+        "models": dict(Counter(models)), "left": left, **({"changed_from": changed} if changed else {}),
     })
     print(
         f"묶음 {len(batches)}개(글 {len(found)}건). 뺀 글: {_left(left)}\n"
@@ -167,6 +176,27 @@ def items(data, test_data):
             })
     random.Random(0).shuffle(found)
     return [{"id": f"{n:04}", **item} for n, item in enumerate(found, 1)], left, models
+
+
+def _changed(found, models, prev):
+    """(앞 채점 폴더 prev의 묶음과 보낸 글·후보 답이 다른 글, 그 응답 모델, {folder, unchanged})를 돌려준다.
+    unchanged는 같은 글의 prev 쪽 id다. 그 글의 판정은 prev의 답을 그대로 쓴다. 남은 글의 id는 1부터 다시 매긴다."""
+    def key(item):
+        return json.dumps([item["text"], item["answer"]], ensure_ascii=False, sort_keys=True)
+
+    before = {}
+    for path in sorted((prev / "batches").glob("*.json")):
+        for item in json.loads(path.read_text(encoding="utf-8"))["items"]:
+            before[key(item)] = item["id"]
+    kept, kept_models, unchanged = [], [], []
+    for item, model in zip(found, models):
+        if key(item) in before:
+            unchanged.append(before[key(item)])
+        else:
+            kept.append(item)
+            kept_models.append(model)
+    kept = [{**item, "id": f"{n:04}"} for n, item in enumerate(kept, 1)]
+    return kept, kept_models, {"folder": str(prev), "unchanged": sorted(unchanged)}
 
 
 def score(folder, data):

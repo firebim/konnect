@@ -38,7 +38,7 @@ def done(data, folder, root="processed", sent=None, ocr_names=(), **over):
     }
     text = sent or facts.user_text(post, BOARD, post["category"] is None)[0]
     post.setdefault("extract", {
-        "prompt": "facts-v4", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
+        "prompt": "facts-v8", "model": "llm-x qwen3-27b", "reply_model": "llm-x qwen3-27b",
         "hash": hashlib.sha256(text.encode()).hexdigest(), "apply_start": None, "apply_end": "2026-10-28", "net": True,
     })
     post = {k: v for k, v in post.items() if not (k in ("facts", "extract") and v is None)}
@@ -70,7 +70,7 @@ def test_batch_has_the_masked_text_and_the_answer_with_the_rule_category(data, t
     assert sorted(i["id"] for i in (one, two)) == ["0001", "0002"]  # 글번호는 넣지 않는다(DEC-021)
     assert "1001" not in json.dumps([one, two])
     made = json.loads((tmp_path / "r1/made.json").read_text(encoding="utf-8"))
-    assert made["facts"] == "facts-v4" and made["judge"] == "judge-v2" and made["test_data"] is False
+    assert made["facts"] == "facts-v8" and made["judge"] == "judge-v2" and made["test_data"] is False
     assert made["items"] == 2 and made["models"] == {"llm-x qwen3-27b": 2}
 
 
@@ -349,3 +349,27 @@ def test_test_data_score_warns_when_some_posts_were_left_out_of_the_batches(data
     judge.main(["--score", str(tmp_path / "t1")])
 
     assert "잘못 숨긴 공지 0건을 판정하지 않는다" in capsys.readouterr().out  # 심판이 보지 않은 시험 글이 있다
+
+
+def test_changed_from_keeps_only_posts_whose_sent_text_or_answer_changed(data, tmp_path):
+    # 다듬기 2바퀴부터는 AI 답이 앞 바퀴와 달라진 글만 다시 채점한다(2026-10-24-extraction-test-by-post-date.md).
+    done(data, "1001")
+    done(data, "1002", title="다른 가짜 모집")
+    assert judge.main(["--out", str(tmp_path / "r1")]) == 0
+    same = next(i["id"] for i in items(tmp_path / "r1") if "다른 가짜 모집" not in i["text"])
+    wider = {**FACTS, "conds": [{"type": "grade", "text": "2~3학년", "value": {"min": 1, "max": 3}}]}
+    done(data, "1002", title="다른 가짜 모집", facts=wider)
+
+    assert judge.main(["--out", str(tmp_path / "r2"), "--changed-from", str(tmp_path / "r1")]) == 0
+
+    again = items(tmp_path / "r2")
+    assert [(i["id"], i["answer"]["conds"][0]["value"]) for i in again] == [("0001", {"min": 1, "max": 3})]
+    made = json.loads((tmp_path / "r2/made.json").read_text(encoding="utf-8"))
+    assert made["items"] == 1
+    assert made["changed_from"] == {"folder": str((tmp_path / "r1").resolve()), "unchanged": [same]}
+
+def test_changed_from_needs_a_folder_made_by_out(data, tmp_path):
+    done(data, "1001")
+
+    assert judge.main(["--out", str(tmp_path / "r2"), "--changed-from", str(tmp_path / "없음")]) == 1
+    assert not (tmp_path / "r2").exists()
