@@ -658,9 +658,14 @@ def body_rows(conds, m=None, place="본문", original=False, **facts):
     return verdict, [(c["type"], s) for c, s in got]
 
 
-def test_guide_notice_has_no_verdict():
-    # 1번: '안내' 공지는 판정하지 않는다. 줄(칩)도 없다
-    assert body_rows([GRADE], me(grade=4), notice_type="안내") == ("guide", [])
+def test_guide_notice_verdict():
+    # 1번: '안내' 공지는 판정하지 않는다. 줄(칩)도 없다. 다만 공지가 정한 대상이 아닌 학생에게는 '지원 불가'와 걸린 조건 칩만
+    # 보인다(10/25 사용자 정함, 결정 2026-10-25-guide-notice-not-eligible: 휴학생이 재학생 대상 이수 안내를 보는 경우)
+    on_leave = me(academic_status="휴학")
+    assert body_rows([STATUS], on_leave, notice_type="안내") == ("no", [("status", "fail")])
+    assert body_rows([GRADE, HISTORY], me(grade=4), notice_type="안내") == ("no", [("grade", "fail")])  # 확인 필요 줄은 두지 않는다
+    assert body_rows([], me(**INTL), notice_type="안내", nationality="local_only") == ("no", [("nationality", "fail")])
+    assert body_rows([STATUS, HISTORY], me(), notice_type="안내") == ("guide", [])  # 걸리는 조건이 없으면 판정 없음
     assert body_rows([], notice_type="안내", place="이미지만", original=True) == ("guide", [])
     assert explain("guide", [], me()) == {"reason": None, "conds": [], "asks": []}
 
