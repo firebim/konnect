@@ -10,7 +10,7 @@
 <style>
 :root{
   --ground:#F2F4F6; --surface:#FFFFFF; --fill:#F2F4F6; --text:#191F28; --sub:#4E5968; --muted:#6B7684; --faint:#8B95A1;
-  --line:#E5E8EB; --accent:#004F9F; --accent-press:#003B78; --accent-weak:#E9F0F8; --brand-yellow:#FFCE44; --brand-grey:#575756;
+  --line:#E5E8EB; --accent:#2563EB; --accent-press:#1D4ED8; --accent-weak:#EFF6FF; --brand-yellow:#FFCE44; --brand-grey:#575756;
   --on-accent:#FFFFFF;
   /* 카테고리 대표색(파스텔): 이름표·맞춤 추천 카드·달력 막대의 바탕. 언제나 진한 글자를 얹으므로 테마와 관계없이 하나만 둔다 */
   --f-sch:#FFE08A; --f-job:#FFC9A8; --f-intl:#B4DEB6; --f-club:#B3D3F7; --f-acad:#D5C8F2; --f-kor:#F9C3D7;
@@ -117,7 +117,7 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 .splash-tag{position:absolute;left:0;right:0;top:53%;margin:0;text-align:center;white-space:nowrap;font-size:17px;font-weight:700;letter-spacing:-.02em;color:#1A2232}
 /* 로딩바: 이미지 아래 점 세 개(가로 가운데, 세로 91.9%) 자리를 덮고, 로그인 버튼이 나오기까지 1초 동안 차오른다 */
 .splash-load{position:absolute;left:50%;top:91.9%;transform:translate(-50%,-50%);width:14%;height:6px;border-radius:3px;background:#DCE5F2;overflow:hidden}
-.splash-load div{width:0;height:100%;border-radius:3px;background:#004F9F;animation:splashLoad 1s linear forwards}
+.splash-load div{width:0;height:100%;border-radius:3px;background:#2563EB;animation:splashLoad 1s linear forwards}
 @keyframes splashLoad{to{width:100%}}
 .splash-brand{display:flex;align-items:center;gap:12px}
 .splash-brand img{width:48px;height:48px;border-radius:14px;display:block}
@@ -594,66 +594,119 @@ button.set-row:hover{background:var(--fill)}
 .sn-entry b{font-size:16px;font-weight:800}
 .sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
 .sn-count{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--urgent);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
-.sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
-/* 섹션 제목 옆 개수: 회색 배지(답을 기다리는 후배·리뷰를 기다리는 활동·내가 쓴 리뷰 모두 같은 모양) */
-.sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
-.sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
-/* 졸업생 Home(경험 나누기): 회색 바탕에 흰 카드 */
+/* 졸업생 Home(경험 나누기): 2026-10-25 최종안. 회색 바탕에 흰 카드, 위쪽 줄 왼쪽 로고, 안내 창, 넘기는 후배 카드, 전체보기 */
 .screen.sn-page{background:var(--fill)}
-.sn-card{display:block;width:100%;padding:18px 18px 16px;border-radius:20px;background:var(--surface);text-align:left;box-shadow:0 1px 2px rgba(25,31,40,.04)}
+.sn-page .bar-top{background:color-mix(in srgb,var(--surface) 82%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.sn-page .home-bar{display:flex;align-items:center;justify-content:space-between}
+.sn-h{display:flex;align-items:center;gap:8px;margin:28px 4px 12px;font-size:18px;font-weight:800;letter-spacing:-.02em}
+/* 섹션 제목 옆 개수: 알약. 답을 기다리는 후배(첫 구역)만 파랑, 나머지는 회색 */
+.sn-h em{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 8px;border-radius:999px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:700;letter-spacing:normal}
+.sn-h.first em{background:var(--accent-weak);color:var(--accent)}
+.sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
+/* 카드: 흰 바탕, 옅은 테두리와 부드러운 그림자 */
+.sn-card{position:relative;display:block;width:100%;padding:16px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:16px;background:var(--surface);text-align:left;
+  box-shadow:0 4px 20px -2px rgba(15,23,42,.05),0 2px 6px -1px rgba(15,23,42,.02)}
 .sn-card+.sn-card{margin-top:12px}
 .sn-h.first{margin-top:12px}
-/* 후배 카드: 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
-.sn-wait{display:flex;flex-direction:column;gap:12px}
-.sn-wait-hit{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left}
-.sn-tags{display:flex;flex-wrap:wrap;gap:6px}
-.sn-tag{max-width:100%;padding:5px 9px;border-radius:8px;background:var(--fill);font-size:12px;font-weight:600;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sn-tag.blue{background:var(--accent-weak);color:var(--accent);font-weight:700}
-.sn-wait-q{font-size:17px;font-weight:800;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+/* 후배 카드: 위쪽 파랑→노랑 띠 → 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
+.sn-wait{display:flex;flex-direction:column;gap:14px;padding:20px;overflow:hidden}
+.sn-wait::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#2563EB,#3B82F6,#FFC72C)}
+.sn-wait-hit{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left}
+.sn-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.sn-tag{max-width:100%;padding:4px 10px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:8px;background:var(--fill);font-size:12px;font-weight:500;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn-tag.blue{border-color:color-mix(in srgb,var(--accent) 18%,transparent);background:var(--accent-weak);color:var(--accent);font-weight:600}
+.sn-wait-q{font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
 .sn-wait-from .lock{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
-.sn-fast{padding:12px 14px;border-radius:12px;background:var(--fill)}
-.sn-fast-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:600}
-.sn-fast-top b{color:var(--accent)}
-.sn-fast-top small{flex:none;font-size:13px;font-weight:500;color:var(--sub)}
-.sn-fast-bar{height:6px;margin-top:10px;border-radius:3px;background:var(--line);overflow:hidden}
+/* 응답 기대치 상자: 회색 상자에 '⚡ … +2점'과 파란 알약의 남은 시간, 가는 막대 */
+.sn-fast{padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
+.sn-fast-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--sub)}
+.sn-fast-top>span::before{content:"⚡ "}
+.sn-fast-top b{font-weight:800;color:var(--accent)}
+.sn-fast-top small{flex:none;padding:2px 8px;border-radius:6px;background:var(--accent-weak);font-size:12px;font-weight:600;color:var(--accent)}
+.sn-fast-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
 .sn-fast-bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
-.cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:4px;height:52px;font-size:16px}
-.cta.sn-answer .chev{width:18px;height:18px}
-.sn-pass{align-self:center;padding:2px 0;font-size:14px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
-/* 리뷰를 기다리는 활동: 한 카드 안에 활동 줄들과 맨 아래 '참여했던 활동 추가하기' */
-.sn-todos{padding:4px 18px}
-.sn-todo{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:6px;height:50px;border-radius:12px;font-size:15px;font-weight:700;box-shadow:0 4px 6px -1px rgba(37,99,235,.18)}
+.cta.sn-answer .chev{width:16px;height:16px;opacity:.75}
+/* 답을 기다리는 후배 안내 창: 왼쪽 노랑에서 오른쪽 파랑으로 번지는 바탕과 주황→파랑 테두리, 왼쪽 경광등, 오른쪽 '포인트 UP' 알약 */
+.sn-notice{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:14px 16px;border:1.5px solid transparent;border-radius:18px;
+  background:linear-gradient(90deg,#FFF6DD,#E2EFFA) padding-box,linear-gradient(90deg,#F2A51F,#3B82F6 70%,#2563EB) border-box}
+.sn-notice .siren{flex:none;width:40px;height:40px}
+.sn-notice-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sn-notice-main b{font-size:15px;font-weight:800;line-height:1.35;color:#191F28;word-break:keep-all}
+.sn-notice-main small{font-size:14px;color:#4E5968}
+.sn-notice-main em{font-style:normal;font-weight:800;color:var(--accent);white-space:nowrap}
+.sn-notice-pill{flex:none;padding:6px 12px;border:1px solid #F5D67A;border-radius:999px;background:#FFF1C2;font-size:13px;font-weight:800;color:#B45309;white-space:nowrap}
+@media (prefers-color-scheme: dark){.sn-notice{background:linear-gradient(90deg,#2B2414,#14263D) padding-box,linear-gradient(90deg,#F2A51F,#5C9FE6) border-box}
+  .sn-notice-main b{color:var(--text)}.sn-notice-main small{color:var(--sub)}.sn-notice-main em{color:#7FB2F0}.sn-notice-pill{border-color:#8A6A1E;background:#3A2E12;color:#FBBF24}}
+/* 제목 줄(제목 + 오른쪽 1/N 또는 전체보기) */
+.sn-h-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:28px 4px 12px}
+.sn-h-row.first{margin-top:12px}
+.sn-h-row .sn-h{margin:0}
+.sn-more{flex:none;padding:4px 0;font-size:14px;font-weight:700;color:var(--accent)}
+.sn-pg{flex:none;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;font-weight:700;color:var(--text)}
+.sn-pg small{font-size:12px;font-weight:400;color:var(--muted)}
+/* 여럿이면 옆으로 넘기는 카드: 한 장 폭은 88%라 다음 카드가 오른쪽에 살짝 보인다. 카드 높이는 가장 긴 카드에 맞춘다 */
+.sn-carousel{display:flex;gap:14px;margin:0 -20px;padding:2px 20px 6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sn-carousel::-webkit-scrollbar{display:none}
+.sn-carousel>.sn-card{flex:0 0 88%;margin-top:0;scroll-snap-align:start}
+.sn-carousel .sn-answer{margin-top:auto}
+.sn-dots{display:flex;justify-content:center;gap:6px;padding-top:6px}
+.sn-dots i{width:6px;height:6px;border-radius:3px;background:var(--line);transition:width .3s,background .3s}
+.sn-dots i.on{width:24px;background:var(--accent)}
+@media (prefers-reduced-motion: reduce){.sn-dots i{transition:none}}
+/* 가장 급한 첫 카드: 빨강→주황→파랑 띠, 붉은 응답 상자와 🔥 */
+.sn-wait.urgent::before{background:linear-gradient(90deg,#F43F5E,#F59E0B,#2563EB)}
+.sn-fast.urgent{border-color:rgba(244,63,94,.2);background:rgba(244,63,94,.06);color:#9F1239}
+.sn-fast.urgent .sn-fast-top{color:#9F1239}
+.sn-fast.urgent .sn-fast-top>span::before{content:"🔥 "}
+.sn-fast.urgent .sn-fast-top b{color:#E11D48}
+.sn-fast.urgent .sn-fast-top small{border:1px solid rgba(244,63,94,.3);background:var(--surface);color:#BE123C;font-weight:700}
+.sn-fast.urgent .sn-fast-bar{background:rgba(244,63,94,.18)}
+.sn-fast.urgent .sn-fast-bar i{background:linear-gradient(90deg,#F59E0B,#E11D48)}
+@media (prefers-color-scheme: dark){.sn-fast.urgent .sn-fast-top{color:#FDA4AF}.sn-fast.urgent .sn-fast-top b,.sn-fast.urgent .sn-fast-top small{color:#FB7185}}
+.sn-pass{align-self:center;margin-top:-4px;padding:2px 0;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:4px}
+/* 리뷰를 기다리는 활동: 한 카드 안에 활동 줄들과 맨 아래 가운데 '참여했던 활동 추가하기' */
+.sn-todos{padding:16px}
+.sn-todo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.sn-todo+.sn-todo{padding-top:12px}
 .sn-todo-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.sn-todo-main b{font-size:16px;font-weight:800;line-height:1.4}
-.sn-todo-main small{font-size:13px;color:var(--sub)}
-.sn-todo-main em{font-style:normal;font-weight:800;color:var(--accent)}
-.sn-write{flex:none;display:flex;flex-direction:column;align-items:center;padding:7px 14px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:15px;font-weight:800;line-height:1.2}
+.sn-todo-main b{font-size:14px;font-weight:700;line-height:1.35}
+.sn-todo-main small{font-size:12px;color:var(--sub)}
+.sn-todo-main em{font-style:normal;font-weight:700;color:var(--accent)}
+/* 리뷰 쓰기: 아주 옅은 파랑 바탕, 옅은 파랑 테두리, 밝은 파랑 글자 */
+.sn-write{flex:none;display:flex;flex-direction:column;align-items:center;padding:8px 14px;border:1.5px solid #BFDBFE;border-radius:12px;background:var(--accent-weak);color:var(--accent);font-size:13px;font-weight:800;line-height:1.3}
+@media (prefers-color-scheme: dark){.sn-write{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}}
 .sn-write small{font-size:11px;font-weight:600}
-.sn-todos .sn-none{padding:14px 0;border-bottom:1px solid var(--line)}
-.sn-add{display:flex;align-items:center;gap:8px;width:100%;padding:14px 0;font-size:15px;font-weight:600;color:var(--sub);text-align:left}
-.sn-add .plus-c{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
-/* 내가 쓴 리뷰: 머리(활동 이름·내가 준 별점)와 세 칸(조회수·도움돼요·받은 질문) */
-.sn-done-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.sn-done-head>b{min-width:0;font-size:16px;font-weight:800;line-height:1.4}
-.sn-done-head small{flex:none;font-size:13px;color:var(--sub)}
-.sn-done-head small b{color:var(--text)}
-.sn-done-body{display:flex;align-items:center;gap:8px;margin-top:12px}
-.sn-done-body>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
-.sn-tiles{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.sn-tiles>span{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px;border-radius:12px;background:var(--fill)}
-.sn-tiles b{font-size:18px;font-weight:800}
-.sn-tiles svg{width:18px;height:18px;margin-bottom:2px;color:var(--sub)}
+.sn-todos .sn-none{padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.sn-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;padding:8px 0;border-radius:8px;font-size:12px;font-weight:600;color:var(--sub)}
+.sn-add:hover{background:var(--fill)}
+.sn-add .plus-c{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+/* 내가 쓴 리뷰: 머리(활동 이름·노란 별점 배지)와 한 상자 안 세 칸(그림·이름 위, 숫자 아래). 카드 전체가 누르는 곳이다 */
+.sn-done-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sn-done-head>b{min-width:0;font-size:14px;font-weight:700;line-height:1.4}
+.sn-star{flex:none;display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid rgba(245,158,11,.3);border-radius:8px;background:rgba(245,158,11,.1);font-size:12px;color:#B45309}
+.sn-star svg{width:14px;height:14px;fill:#FBBF24}
+.sn-star b{font-weight:700}
+@media (prefers-color-scheme: dark){.sn-star{color:#FBBF24}}
+.sn-done-body{display:block;margin-top:12px}
+.sn-tiles{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 4px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
+/* 칸 안의 차례는 그림·숫자·이름이지만, 화면에는 그림과 이름을 한 줄에, 숫자를 그 아래에 둔다 */
+.sn-tiles>span{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:4px 4px;padding:4px}
+.sn-tiles>span+span{border-left:1px solid var(--line)}
+.sn-tiles svg{grid-row:1;grid-column:1;width:14px;height:14px;color:var(--muted)}
+.sn-tiles small{grid-row:1;grid-column:2;font-size:11px;font-weight:500;color:var(--muted)}
+.sn-tiles b{grid-row:2;grid-column:1 / -1;justify-self:center;font-size:14px;font-weight:800}
 .sn-tiles .heart,.sn-tiles .ask-ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.sn-tiles .pink b,.sn-tiles .pink svg{color:#E0457B}
-.sn-tiles small{font-size:12px;color:var(--sub)}
+.sn-tiles .pink .heart{fill:#FB7185;stroke:#FB7185}
+.sn-tiles>span:last-child svg,.sn-tiles>span:last-child b{color:var(--accent)}
 /* 맨 아래 내 순위: 한 줄(등수·점수·다음 목표)과 진행 막대. 누르면 랭킹 탭 */
-.sn-rank{margin-top:28px}
+.sn-rank{margin-top:24px}
 .sn-rank-top{display:flex;align-items:center;gap:8px}
-.sn-rank-top>span:first-child{font-size:14px;color:var(--sub)}
-.sn-rank-top>b{font-size:20px;font-weight:900}
-.sn-rank-top>small{flex:1;font-size:14px;color:var(--sub)}
-.sn-rank-top>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.sn-rank-top>span:first-child{font-size:13px;color:var(--sub)}
+.sn-rank-top>b{font-size:18px;font-weight:800}
+.sn-rank-top>small{flex:1;font-size:13px;color:var(--sub)}
+.sn-rank-top>.chev{flex:none;width:16px;height:16px;color:var(--muted)}
 .sn-rank .rk-bar{display:block;margin-top:12px}
 .cta.sm{height:44px;font-size:15px;border-radius:12px}
 /* 선배 Q&A */
@@ -951,6 +1004,47 @@ button.set-row:hover{background:var(--fill)}
 .pf-cam{position:absolute;right:-2px;bottom:-2px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--surface);color:var(--text);border:1px solid var(--line)}
 .pf-photo-acts{display:flex;gap:12px;margin-top:4px}
 .pf-photo-acts .text-btn{padding:0;font-size:13px;cursor:pointer}
+/* 마이페이지 2026-10-25 최종안: 회색 바탕, 왼쪽 'MY PAGE', 흰 카드(머리·칸·묶음), 묶음 제목 앞 그림 */
+.screen.my-screen{background:var(--fill)}
+.my-screen .tab-head{background:color-mix(in srgb,var(--fill) 90%,transparent);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.my-screen .tab-head>span:first-child{display:none}
+.my-screen .tab-head .th-title{justify-self:start;font-size:20px;letter-spacing:-.01em}
+.my-screen .tab-head .bar-actions{grid-column:3}
+.mypage{display:flex;flex-direction:column;gap:22px;padding-top:12px;padding-bottom:32px}
+.mypage .pf-head{align-items:flex-start;gap:16px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.mypage .pf-head .pf-av{width:80px;height:80px;font-size:24px;border:2px solid var(--surface);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.mypage .pf-head .av-def{background:var(--accent-weak);color:var(--accent)}
+.mypage .pf-head>div{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px;row-gap:4px;padding-top:6px}
+.mypage .pf-head b{grid-row:1;grid-column:1;font-size:20px;line-height:1.25}
+.mypage .pf-head small{grid-row:2;grid-column:1 / -1;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mypage .pf-cam{right:-4px;bottom:-4px;width:28px;height:28px;background:#1E293B;color:#fff;border:2px solid var(--surface);box-shadow:0 2px 4px rgba(15,23,42,.2)}
+.mypage .pf-photo-acts{grid-row:1;grid-column:2;gap:10px;margin:0;min-width:0}
+.mypage .pf-photo-acts .text-btn{font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.mypage .pf-tiles{gap:12px}
+.mypage .pf-tile{padding:14px 4px;border-radius:12px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.mypage .pf-tile b{font-size:24px}
+.mypage .pf-tile span{font-size:12px;font-weight:500}
+.mypage .pf-tile:has(.pf-new) b{color:var(--accent)}
+.mypage .pf-tile:has(.pf-new) span{font-weight:600;color:var(--text)}
+.mypage .pf-new{box-shadow:0 0 0 2px var(--surface)}
+.mypage>.sn-entry{margin-top:0;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:12px}
+.mypage>.set-group,.mypage>.set-group:first-of-type{margin-inline:0;padding:0}
+.mypage>.set-group h3{display:flex;align-items:center;gap:6px;margin:0 4px 8px;font-size:14px;font-weight:700;letter-spacing:normal}
+.mypage>.set-group h3 svg{width:16px;height:16px;color:var(--muted)}
+.mypage>.set-group>.set-row{width:100%;margin-inline:0;padding:14px 16px;font-size:14px;background:var(--surface);border:1px solid var(--line);border-top:0;border-bottom-color:color-mix(in srgb,var(--line) 60%,transparent)}
+.mypage>.set-group>h3+.set-row{border-top:1px solid var(--line);border-radius:12px 12px 0 0}
+.mypage>.set-group>.set-row:last-child{border-bottom:1px solid var(--line);border-bottom-left-radius:12px;border-bottom-right-radius:12px}
+.mypage>.set-group>button.set-row:hover{background:var(--fill)}
+.mypage>.set-group>.set-row>span:first-child{color:var(--sub)}
+.mypage>.set-group .set-val{font-size:14px;font-weight:600;color:var(--text)}
+.mypage>.set-group .set-val.none{font-weight:500;color:var(--accent)}
+.mypage>.set-group .set-row .chev{width:16px;height:16px;color:var(--muted)}
+/* 기록이 없을 때: 왼쪽 파란 네모 안 시계 그림과 굵은 안내·설명 */
+.set-row.empty{align-items:flex-start;gap:14px;padding:18px}
+.set-empty-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--accent-weak);color:var(--accent)}
+.set-empty-ic svg{width:20px;height:20px}
+.mypage>.set-group>.set-row.empty>span{flex:1;font-weight:700;color:var(--text)}
+.set-row.empty small{display:block;margin-top:4px;font-size:12px;font-weight:400;line-height:1.5;color:var(--muted);word-break:keep-all}
 /* 경험 나눔 랭킹(마이페이지). 머리와 신분 탭 → 파란 시즌 머리와 시상대 → 4위부터 목록 → 아래에 붙은 내 순위 */
 .rk-top{padding-top:4px}
 .rk-head{display:flex;align-items:center;justify-content:space-between}
@@ -1058,10 +1152,13 @@ button.set-row:hover{background:var(--fill)}
 .rk-goal{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
 .rk-me-card .rk-bar{margin:12px 0}
 .rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.rk-me-btns .cta{height:46px;font-size:14px}
-.cta.rk-write,.cta.rk-write:hover{background:#FFF1C7;color:#191F28}
-/* 답 기다리는 후배 버튼: 진갈색 바탕에 흰 글자(어두운 화면에서도 같은 색) */
-.cta.rk-wait,.cta.rk-wait:hover{background:#4A2E16;color:#fff}
+.rk-me-btns .cta{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;font-size:14px}
+.rk-me-btns .cta svg{flex:none;width:18px;height:18px}
+/* 리뷰 쓰기: 옅은 노랑 바탕에 진한 노랑 테두리, 왼쪽 배지 그림. 답 기다리는 후배: 옅은 파랑 바탕에 대표 파랑 테두리·글자, 왼쪽 말풍선 그림(2026-10-25) */
+.cta.rk-write,.cta.rk-write:hover{border:1.5px solid #E0A800;background:#FFF1C7;color:#191F28}
+.cta.rk-write .badge-ic{color:#C98A00}
+.cta.rk-wait,.cta.rk-wait:hover{border:1.5px solid var(--accent);background:var(--accent-weak);color:var(--accent)}
+@media (prefers-color-scheme: dark){.cta.rk-write,.cta.rk-write:hover{border-color:#B98A1E;background:#3A2E12;color:#FBE7B0}.cta.rk-write .badge-ic{color:#FBBF24}}
 /* 점수 기준 창 */
 .rk-rules{margin:0 0 12px;padding:0;list-style:none}
 .rk-rules li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
@@ -1156,10 +1253,10 @@ button.set-row:hover{background:var(--fill)}
 .fpill{flex:none;display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500;color:var(--sub);white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
 .fpill small{font-size:12px;font-weight:700;color:var(--muted)}
 .fpill svg{width:14px;height:14px;color:var(--brand-yellow)}
-/* 켜진 필터: 연회색 바탕에 검정 글자(굵기는 꺼진 것과 같게 두어 폭이 바뀌지 않음), 개수는 로고 파랑(#004F9F) */
+/* 켜진 필터: 연회색 바탕에 검정 글자(굵기는 꺼진 것과 같게 두어 폭이 바뀌지 않음), 개수는 대표 파랑(#2563EB) */
 .fpill[aria-pressed="true"]{background:#F2F4F6;border-color:#191F28;color:#191F28}
 .fpill[aria-pressed="true"]::before{content:"✓";margin-right:1px;font-weight:800}
-.fpill[aria-pressed="true"] small{color:#004F9F}
+.fpill[aria-pressed="true"] small{color:#2563EB}
 .fpill.reset{border-style:dashed;color:var(--muted)}
 .fsep{flex:none;width:1px;height:18px;background:var(--line);margin:0 4px}
 .sort{display:inline-flex;align-items:center;margin-left:auto;color:var(--sub)}
@@ -1254,7 +1351,7 @@ button.set-row:hover{background:var(--fill)}
 <script>
 /* ── 로고: docs/assets의 Konnect 로고를 줄여서 base64로 넣었다(외부 파일 참조 없음).
    ICON은 앱 아이콘(파란 바탕 흰 K, 192px: 푸시·스플래시·어두운 화면용), WORDMARK는 가로형 로고(480x122, 투명 배경: 홈 상단·사이드 메뉴용).
-   강조색 --accent(#004F9F)와 --brand-yellow(#FFCE44)는 로고 파일에서 뽑은 값이다 */
+   --brand-yellow(#FFCE44)는 로고 파일에서 뽑은 값이다. 강조색 --accent는 로고의 짙은 파랑(#004F9F) 대신 밝은 파랑(#2563EB)이다(2026-10-25) */
 const LOGO_ICON_SRC = 'data:image/jpeg;base64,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';
 const LOGO_WORDMARK_SRC = 'data:image/png;base64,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';
 /* 스플래시 이미지: docs/assets/konnect-splash-light.jpg */
@@ -1293,7 +1390,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], scholars: [], termsView: 'svc', privAgree: {},
   carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '', selDay: null, calMonth: null, calAnimDir: null,
-  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, rankRole: 'student', photo: '', obInfoOpen: false, calNames: true, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, rankRole: 'student', photo: '', obInfoOpen: false, calNames: true, snTodoAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -1776,7 +1873,7 @@ const myRankCard = () => { const { m, goal, need, pct } = rankGoal(), w = senior
     <div class="rk-me-top">${myAv('rk-me-av', '나')}<div class="rk-me-main"><small>내 순위 · ${m.role === 'alumni' ? '졸업생' : '재학생'} ${m.total}명 중</small><b>${m.rank}등 <span>${m.score}점</span></b></div>
       <span class="rk-goal">${goal >= 1 ? `${goal}등까지 ${need}점` : '지금 1등이에요'}</span></div>
     <div class="rk-bar light tier${m.rank <= 3 ? m.rank : 0}"><i style="width:${pct}%"></i></div>
-    <div class="rk-me-btns"><button class="cta rk-write" data-nav="senior">리뷰 쓰기 +${RANK_PTS.reviews}점</button><button class="cta rk-wait" data-nav="senior">${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>
+    <div class="rk-me-btns"><button class="cta rk-write" data-nav="senior">${BADGE_IC}리뷰 쓰기 +${RANK_PTS.reviews}점</button><button class="cta rk-wait" data-nav="senior">${BUBBLE_IC}${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>
   </div>`; };
 /* 랭킹 탭: 화면 아래에 붙은 내 순위 */
 /* 랭킹 탭: 탭바 바로 위에 떠 있는 내 순위. 시상대와 겹치는 동안은 숨긴다(rankDock) */
@@ -1830,7 +1927,12 @@ const requests = [
   { id: 'q2', opp: A.ex, senior: 's2', dir: 'out', status: 'pending', anon: true, msgs: [{ me: true, text: '인턴 기업은 어떻게 정해지나요?', at: at(0, 10, 30) }] },
   { id: 'q3', opp: A.in, senior: 's8', dir: 'out', status: 'declined', anon: false, msgs: [{ me: true, text: '인턴 기간에 수업을 같이 들을 수 있나요?', at: at(-5, 16, 2) }] },
   { id: 'q4', opp: A.ws, dir: 'in', status: 'pending', anon: true, from: { name: '익명 후배', info: '후배의 요청으로 이름을 가렸어요', term: '이번 학기 신청 예정' },
-    msgs: [{ me: false, text: '기부처별 제출 서류는 어디서 확인하나요? 소득분위가 높아도 받을 수 있는지도 궁금해요.', at: at(0, 8, 47) }] }
+    msgs: [{ me: false, text: '기부처별 제출 서류는 어디서 확인하나요? 소득분위가 높아도 받을 수 있는지도 궁금해요.', at: at(0, 8, 47) }] },
+  /* 답을 기다리는 후배가 여럿일 때(넘기는 카드)를 보여 주는 샘플(가짜 내용) */
+  { id: 'q6', opp: A.ex, dir: 'in', status: 'pending', anon: false, from: { name: '박후배', info: '경영학부 24학번', term: '이번 학기 신청 예정' },
+    msgs: [{ me: false, text: '어학 성적은 몇 점 정도면 안정적으로 붙을까요?', at: at(-1, 15, 20) }] },
+  { id: 'q7', opp: A.in, dir: 'in', status: 'pending', anon: true, from: { name: '익명 후배', info: '후배의 요청으로 이름을 가렸어요', term: '이번 학기 신청 예정' },
+    msgs: [{ me: false, text: '인턴 기간에 수업을 같이 들을 수 있었나요? 학점 인정은 어떻게 받으셨는지도 궁금해요.', at: at(0, 10, 5) }] }
 ].filter(x => x.opp && byId(x.opp));
 /* 새 메시지 알림: 보고 있지 않은 대화에 글이 오면 알림함 맨 위에 쌓는다. 시작할 때는 안 읽은 글이 있는 대화마다 하나씩 넣어 둔다 */
 function addMsgAlert(r) {
@@ -2461,10 +2563,23 @@ const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c =>
 
 /* 경험 나눔 랭킹(재학생·졸업생 탭, 1~3등 시상대, 내 순위). 마이페이지 맨 위(타일 위)에 둔다 */
 const RANK_LABEL = { reviews: '리뷰', helpful: "리뷰의 '도움이 됐어요'", answers: '응답', fast: '24시간 안 응답', satisfied: '응답 만족', referred: '추천인' };
-/* 마이페이지 '기록' 묶음: 지난 학기 랭킹 등수와 점수 */
+/* 마이페이지 묶음 제목 앞 그림(2026-10-25 최종안) */
+const gIc = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const GROUP_ICON = {
+  학적: gIc('<path d="M12 4L2 9l10 5 10-5-10-5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/>'),
+  성적: gIc('<path d="M4 20V11M10 20V5M16 20v-7M21 20H3"/>'),
+  장학: gIc('<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.8-2.5 1.9 0 2.6 5 1.5 5 4.2 0 1.1-1.1 1.9-2.5 1.9-1.1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5"/>'),
+  관심: gIc('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>'),
+  기록: gIc('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
+  경력: gIc('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18"/>'),
+  알림: gIc('<path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 004 0"/>'),
+  '개발 확인용': gIc('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>')
+};
+const CLOCK_IC = gIc('<path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4.5V8H7"/><path d="M12 8v4.5l3 2"/>');
+/* 마이페이지 '기록' 묶음: 지난 학기 랭킹 등수와 점수. 없으면 파란 네모 안 시계 그림과 안내 */
 const rankHistoryHtml = () => { const role = state.role === 'alumni' ? 'alumni' : 'student', l = RANK_HISTORY[role];
-  return `<div class="set-group"><h3>기록</h3>${l.length ? l.map(h => `<div class="set-row"><span>${h.term} 랭킹<small>${role === 'alumni' ? '졸업생' : '재학생'} ${h.total}명 중</small></span><span class="set-val">${h.rank}등 · ${h.score}점</span></div>`).join('')
-    : '<div class="set-row"><span>지난 학기 기록이 없어요<small>학기가 끝나면 그 학기의 랭킹 등수와 점수가 여기에 남아요</small></span></div>'}</div>`; };
+  return `<div class="set-group"><h3>${GROUP_ICON.기록}기록</h3>${l.length ? l.map(h => `<div class="set-row"><span>${h.term} 랭킹<small>${role === 'alumni' ? '졸업생' : '재학생'} ${h.total}명 중</small></span><span class="set-val">${h.rank}등 · ${h.score}점</span></div>`).join('')
+    : `<div class="set-row empty"><i class="set-empty-ic">${CLOCK_IC}</i><span>지난 학기 기록이 없어요<small>학기가 끝나면 그 학기의 랭킹 등수와 점수가 여기에 남아요</small></span></div>`}</div>`; };
 /* 내 정보 맨 위: 프로필 사진(누르면 사진 고르기), 사진 바꾸기·기본 이미지로, 이름과 학적 요약 */
 const photoHead = (name, sub) => `<div class="pf-head"><label class="pf-photo" aria-label="프로필 사진 바꾸기">${myAv('pf-av')}<span class="pf-cam" aria-hidden="true">${I.camera}</span><input type="file" id="photoIn" accept="image/*" hidden></label>
   <div><b>${name}</b><small>${sub}</small><span class="pf-photo-acts"><label class="text-btn" for="photoIn">사진 바꾸기</label>${state.photo ? '<button class="text-btn" data-photo-reset>기본 이미지로</button>' : ''}</span></div></div>`;
@@ -2472,19 +2587,19 @@ const photoHead = (name, sub) => `<div class="pf-head"><label class="pf-photo" a
 function alumProfileHtml() {
   const mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length;
   const row = k => { const f = PF[k], v = f.value(P()); return `<button class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val ${v ? '' : 'none'}">${v || '입력 안 함'}</span>${I.chev}</button>`; };
-  return `<div class="screen">
+  return `<div class="screen my-screen">
     ${tabHead('MY PAGE')}
-    <div class="scroll"><div class="col detail">
+    <div class="scroll"><div class="col detail mypage">
       ${photoHead(esc(alumName()), `${alumInfo()}${state.alumGradYear ? ` · ${state.alumGradYear}년 ${state.alumGradTerm} 졸업` : ''}`)}
       <div class="pf-tiles">
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
         <button class="pf-tile" data-go="senior"><b>${myOpps().length}</b><span>참여한 활동</span></button>
         <button class="pf-tile" data-chat-req><b>${chatReqCount()}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>대화 요청</span></button>
       </div>
-      <div class="set-group"><h3>학적</h3>${['myName', 'major', 'alumAdm', 'grad'].map(row).join('')}</div>
+      <div class="set-group"><h3>${GROUP_ICON.학적}학적</h3>${['myName', 'major', 'alumAdm', 'grad'].map(row).join('')}</div>
       ${rankHistoryHtml()}
-      <div class="set-group"><h3>경력</h3>${row('career')}</div>
-      <div class="set-group"><h3>개발 확인용</h3>
+      <div class="set-group"><h3>${GROUP_ICON.경력}경력</h3>${row('career')}</div>
+      <div class="set-group"><h3>${GROUP_ICON['개발 확인용']}개발 확인용</h3>
         <button class="set-row" data-go="login"><span>로그인 처음부터 보기</span>${I.chev}</button>
         <button class="set-row" data-career-age><span>1년 뒤 '정보가 그대로인가요?' 보기</span>${I.chev}</button></div>
     </div></div>${tabbar()}</div>`;
@@ -2715,21 +2830,21 @@ const SCREENS = {
     const mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length, p = P();
     const link = (attr, title, sub, badge = '') => `<div class="row"><button class="row-hit" ${attr}><span class="row-main"><span class="row-title">${title}${badge}</span><span class="row-sub">${sub}</span></span>${I.chev}</button></div>`;
     const groups = PF_GROUPS.map(([name, keys]) => [name, keys.filter(k => !PF[k].only || PF[k].only())]).filter(([, keys]) => keys.length);
-    return `<div class="screen">
+    return `<div class="screen my-screen">
     ${tabHead('MY PAGE')}
-    <div class="scroll"><div class="col detail">
+    <div class="scroll"><div class="col detail mypage">
       ${photoHead(esc(state.myName) || ME.name, `${state.major || '학과 미입력'} · ${p.grade}학년${state.isIntl ? ' · 유학생' : ''}`)}
       <div class="pf-tiles">
         <button class="pf-tile" data-saved-view><b>${planned().length}</b><span>관심 프로그램</span></button>
         <button class="pf-tile" data-nav="myReviews"><b>${mine}</b><span>내 리뷰</span></button>
         <button class="pf-tile" data-chat-req><b>${chatReqCount()}${inbox ? '<i class="pf-new" aria-label="새 요청"></i>' : ''}</b><span>대화 요청</span></button>
       </div>
-      ${state.role === 'alumni' ? '' : seniorEntry()}      ${groups.map(([name, keys]) => `<div class="set-group"><h3>${name}</h3>${keys.map(k => { const f = PF[k], v = f.value(p), gain = v ? 0 : pfGain(k);
+      ${state.role === 'alumni' ? '' : seniorEntry()}      ${groups.map(([name, keys]) => `<div class="set-group"><h3>${GROUP_ICON[name] || ''}${name}</h3>${keys.map(k => { const f = PF[k], v = f.value(p), gain = v ? 0 : pfGain(k);
         return `<button class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val ${v ? '' : 'none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
       ${rankHistoryHtml()}
-      <div class="set-group"><h3>알림</h3>
+      <div class="set-group"><h3>${GROUP_ICON.알림}알림</h3>
         <div class="set-row"><span>마감 알림<small>담은 프로그램의 마감 7일 전과 1일 전</small></span><button class="switch" role="switch" aria-checked="${state.notifyAll}" aria-label="마감 알림" data-notify-all></button></div></div>
-      <div class="set-group"><h3>개발 확인용</h3>
+      <div class="set-group"><h3>${GROUP_ICON['개발 확인용']}개발 확인용</h3>
         <button class="set-row" data-go="ob1"><span>온보딩 처음부터 보기</span>${I.chev}</button>
         <button class="set-row" data-push><span>마감 알림 미리 보기</span>${I.chev}</button></div>
     </div></div>${tabbar()}</div>`;
@@ -2807,35 +2922,45 @@ const SCREENS = {
      졸업생에게는 아래 메뉴의 첫 탭이고, 재학생은 내 정보에서 들어온다 */
   senior: () => {
     const root = state.role === 'alumni';
-    const inReqs = requests.filter(r => r.dir === 'in'), waiting = seniorWaiting(), acts = myOpps(), g = rankGoal();
+    const inReqs = requests.filter(r => r.dir === 'in'), acts = myOpps(), g = rankGoal();
     const mineOf = o => reviews.find(r => r.mine && r.opp === o.id), todo = acts.filter(o => !mineOf(o)), done = acts.filter(mineOf);
     const dur = ms => ms >= 3600000 ? `${Math.floor(ms / 3600000)}시간` : `${Math.max(1, Math.ceil(ms / 60000))}분`;
-    /* 응답 기대치: 아직 답하지 않았고 질문을 받은 지 24시간이 안 됐으면, 남은 시간과 지난 시간 막대 */
-    const fastBox = r => { if (!root || r.msgs.some(x => x.me)) return ''; const gone = nowAt() - r.msgs[0].at, left = FAST_MS - gone; if (left <= 0) return '';
-      return `<div class="sn-fast"><div class="sn-fast-top"><span>24시간 안에 답하면 <b>+${RANK_PTS.fast}점</b></span><small>${dur(left)} 남음</small></div><div class="sn-fast-bar"><i style="width:${Math.round(gone / FAST_MS * 100)}%"></i></div></div>`; };
+    /* 빠른 응답까지 남은 시간(졸업생이 아직 답하지 않은 질문만, 아니면 -1) */
+    const fastLeft = r => !root || r.msgs.some(x => x.me) ? -1 : FAST_MS - (nowAt() - r.msgs[0].at);
+    /* 남은 시간이 가장 짧은 질문을 앞에 둔다. 안내가 없거나 지난 질문은 원래 차례대로 뒤에 둔다 */
+    const rank = r => fastLeft(r) > 0 ? fastLeft(r) : Infinity;
+    const waiting = [...seniorWaiting()].sort((a, b) => rank(a) - rank(b)), many = waiting.length > 1;
+    /* 응답 기대치: 아직 답하지 않았고 질문을 받은 지 24시간이 안 됐으면, 남은 시간과 지난 시간 막대. 넘기는 카드의 첫 카드는 급한 모양 */
+    const fastBox = (r, urgent) => { const left = fastLeft(r); if (left <= 0) return ''; const gone = FAST_MS - left;
+      return `<div class="sn-fast${urgent ? ' urgent' : ''}"><div class="sn-fast-top"><span>24시간 안에 답하면 <b>+${RANK_PTS.fast}점</b></span><small>${dur(left)} 남음</small></div><div class="sn-fast-bar"><i style="width:${Math.round(gone / FAST_MS * 100)}%"></i></div></div>`; };
     /* 후배 카드: 문의 활동(파란 이름표)과 내 리뷰를 보고 온 질문인지(회색 이름표), 질문, 보낸 사람·받은 시각 */
-    const waitCard = r => { const q = [...r.msgs].reverse().find(x => !x.me), fromRv = reviews.some(x => x.mine && x.opp === r.opp);
-      return `<div class="sn-card sn-wait"><button class="sn-wait-hit" data-qa="${r.id}">
+    const waitCard = (r, i) => { const q = [...r.msgs].reverse().find(x => !x.me), fromRv = reviews.some(x => x.mine && x.opp === r.opp), urgent = many && i === 0 && fastLeft(r) > 0;
+      return `<div class="sn-card sn-wait${urgent ? ' urgent' : ''}"><button class="sn-wait-hit" data-qa="${r.id}">
         <span class="sn-tags"><span class="sn-tag blue">${topicOf(r)}</span>${fromRv ? '<span class="sn-tag">내 리뷰를 보고 질문했어요</span>' : ''}</span>
         <span class="sn-wait-q">${q ? q.text : ''}</span>
         <span class="sn-wait-from">${r.anon ? `${LOCK_IC}익명 후배` : `${r.from.name} · ${r.from.info}`}${q ? ` · ${relTime(q.at)}` : ''}</span></button>
-        ${fastBox(r)}
+        ${fastBox(r, urgent)}
         <button class="cta sn-answer" data-answer="${r.id}">답변하기${I.chev}</button>
         ${r.status === 'pending' ? `<button class="sn-pass" data-decline="${r.id}">이번엔 다른 선배에게 넘길게요</button>` : ''}</div>`; };
     /* 리뷰를 기다리는 활동: 기다리는 후배 수를 먼저(파란 굵은 글씨), 오른쪽에 테두리 버튼 '리뷰 쓰기 +10점' */
     const todoRow = o => `<div class="sn-todo"><div class="sn-todo-main"><b>${o.title}</b><small><em>후배 ${savedCount(o)}명</em>이 리뷰를 기다려요 · 리뷰 ${reviewsOf(o.id).length}개</small></div>
         <button class="sn-write" data-review-new="${o.id}">리뷰 쓰기<small>+${RANK_PTS.reviews}점</small></button></div>`;
-    /* 내가 쓴 리뷰: 활동 이름과 내가 준 별점, 조회수·도움돼요(분홍)·받은 질문 세 칸. 누르면 내 리뷰 */
+    /* 내가 쓴 리뷰: 활동 이름과 노란 별점 배지, 조회수·도움돼요·받은 질문 세 칸(그림·이름 위, 숫자 아래). 카드 전체를 누르면 내 리뷰 */
     const doneCard = o => { const r = mineOf(o), asked = inReqs.filter(x => x.opp === o.id).length;
-      return `<button class="sn-card sn-done" data-review="${r.id}"><span class="sn-done-head"><b>${o.title}</b><small>내가 준 별점 <b>${r.score}.0</b></small></span>
-        <span class="sn-done-body"><span class="sn-tiles"><span>${EYE_IC}<b>${r.views || 0}</b><small>조회수</small></span><span class="pink">${HEART_IC}<b>${r.helpful || 0}</b><small>도움돼요</small></span><span>${ASK_IC}<b>${asked}</b><small>받은 질문</small></span></span>${I.chev}</span></button>`; };
+      return `<button class="sn-card sn-done" data-review="${r.id}"><span class="sn-done-head"><b>${o.title}</b><small class="sn-star" aria-label="내가 준 별점 ${r.score}.0">${STAR_IC}<b>${r.score}.0</b></small></span>
+        <span class="sn-done-body"><span class="sn-tiles"><span>${EYE_IC}<b>${r.views || 0}</b><small>조회수</small></span><span class="pink">${HEART_IC}<b>${r.helpful || 0}</b><small>도움돼요</small></span><span>${ASK_IC}<b>${asked}</b><small>받은 질문</small></span></span></span></button>`; };
+    /* 제목 밑 안내 창. 졸업생은 답하면 받는 최대 점수(응답 3 + 빠른 응답 2 + 응답 만족 3)와 '포인트 UP', 재학생은 안내만 */
+    const notice = waiting.length ? `<div class="sn-notice">${SIREN_IC}<span class="sn-notice-main"><b>후배 ${waiting.length}명이 선배님의 조언을 기다리고 있어요!</b>${root ? `<small>24시간 내 답변 시 <em>최대 +${RANK_PTS.answers + RANK_PTS.fast + RANK_PTS.satisfied}점 적립</em></small>` : ''}</span>${root ? '<span class="sn-notice-pill">포인트 UP</span>' : ''}</div>` : '';
+    /* 리뷰를 기다리는 활동: 둘 이상이면 처음 하나만, '전체보기'로 모두 */
+    const shownTodo = state.snTodoAll ? todo : todo.slice(0, 1);
     return `<div class="screen sn-page">
-    ${root ? tabHead('Home') : topbar('경험 나누기')}
+    ${root ? `<div class="col bar-top home-bar">${wordmark()}<div class="bar-actions">${headActions()}</div></div>` : topbar('경험 나누기')}
     <div class="scroll"><div class="col detail">
-      <h3 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>
-      ${waiting.length ? waiting.map(waitCard).join('') : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
-      <h3 class="sn-h">리뷰를 기다리는 활동${todo.length ? `<em>${todo.length}</em>` : ''}</h3>
-      <div class="sn-card sn-todos">${todo.length ? todo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
+      <div class="sn-h-row first"><h3 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h3>${many ? `<span class="sn-pg"><span class="sn-pg-now">1</span><small>/${waiting.length}</small></span>` : ''}</div>
+      ${notice}
+      ${waiting.length ? `<div class="${many ? 'sn-carousel' : ''}">${waiting.map(waitCard).join('')}</div>${many ? `<div class="sn-dots" aria-hidden="true">${waiting.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>` : ''}` : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
+      <div class="sn-h-row"><h3 class="sn-h">리뷰를 기다리는 활동${todo.length ? `<em>${todo.length}</em>` : ''}</h3>${todo.length > 1 ? `<button class="sn-more" data-todo-all aria-expanded="${state.snTodoAll}">${state.snTodoAll ? '접기' : '전체보기'}</button>` : ''}</div>
+      <div class="sn-card sn-todos">${todo.length ? shownTodo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
         <button class="sn-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button></div>
       ${done.length ? `<h3 class="sn-h">내가 쓴 리뷰<em>${done.length}</em></h3>${done.map(doneCard).join('')}` : ''}
       <button class="sn-card sn-rank" data-go="rank" aria-label="랭킹 보기"><span class="sn-rank-top"><span>내 순위</span><b>${g.m.rank}등</b><small>${g.m.score}점</small><span class="rk-goal">${g.text}</span>${I.chev}</span>
@@ -2942,7 +3067,14 @@ const respLine = s => { if (!s) return ''; const r = seniorResp(s); return `<sma
 /* 하트 아이콘(도움이 됐어요). 누르기 전에는 선, 누르면 버튼과 함께 채워진다(색은 CSS) */
 const LOCK_IC = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
 const ASK_IC = '<svg class="ask-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 014.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>';
-const PLUS_CIRCLE_IC = '<svg class="plus-c" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
+/* 내가 쓴 리뷰의 노란 별점 배지 별, 답을 기다리는 후배 안내 창의 경광등, 랭킹 내 순위 버튼의 배지·말풍선(2026-10-25) */
+const STAR_IC = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.05 2.93c.3-.92 1.6-.92 1.9 0l1.07 3.29a1 1 0 00.95.69h3.46c.97 0 1.37 1.24.59 1.81l-2.8 2.03a1 1 0 00-.36 1.12l1.07 3.29c.3.92-.76 1.69-1.54 1.12l-2.8-2.03a1 1 0 00-1.18 0l-2.8 2.03c-.78.57-1.84-.2-1.54-1.12l1.07-3.29a1 1 0 00-.36-1.12L2.98 8.72c-.78-.57-.38-1.81.59-1.81h3.46a1 1 0 00.95-.69l1.07-3.29z"/></svg>';
+const SIREN_IC = '<svg class="siren" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="siren-dome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6B6B"/><stop offset="1" stop-color="#D61F2C"/></linearGradient></defs>' +
+  '<path d="M24 4v5M10.5 9.5l3.4 3.6M37.5 9.5l-3.4 3.6M5 20h4.5M43 20h-4.5" stroke="#FFC233" stroke-width="3" stroke-linecap="round"/><path d="M13 34V25a11 11 0 0122 0v9z" fill="url(#siren-dome)"/>' +
+  '<path d="M18.5 22a5.5 5.5 0 015-4.5" stroke="#fff" stroke-opacity=".75" stroke-width="2.6" stroke-linecap="round" fill="none"/><rect x="9" y="33" width="30" height="7" rx="3" fill="#B9A7F0"/><rect x="9" y="37" width="30" height="3" rx="1.5" fill="#9883E0"/></svg>';
+const BADGE_IC = '<svg class="badge-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.4L7 21l5-2.6 5 2.6-1.6-7.6"/><path d="M12 6.6l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z" fill="currentColor" stroke="none"/></svg>';
+const BUBBLE_IC = '<svg class="bubble-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-5 0-9 3.3-9 7.4 0 2.2 1.1 4.1 2.9 5.5l-.7 3.7 4-2.1c.9.2 1.8.3 2.8.3 5 0 9-3.3 9-7.4S17 3.5 12 3.5z"/></svg>';
+const PLUS_CIRCLE_IC ='<svg class="plus-c" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
 const HEART_IC = '<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2C4.5 7.4 6.7 5.5 9.1 5.5c1.3 0 2.3.6 2.9 1.6.6-1 1.6-1.6 2.9-1.6 2.4 0 4.6 1.9 4.6 4.8 0 5.6-7.5 10.2-7.5 10.2z"/></svg>';
 /* 선배가 대화 요청을 수락해 연결된 상태 */
 const CONN_TAG = '<span class="conn-tag">✓ 연결됨</span>';
@@ -3121,7 +3253,7 @@ function fireConfetti() {
   const cv = document.createElement('canvas'); cv.className = 'confetti'; document.body.appendChild(cv);
   const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight, ctx = cv.getContext('2d');
   cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
-  const colors = ['#004F9F', '#FFCE44', '#F9C3D7', '#B3D3F7', '#B4DEB6', '#FFC9A8', '#D5C8F2'];
+  const colors = ['#2563EB', '#FFCE44', '#F9C3D7', '#B3D3F7', '#B4DEB6', '#FFC9A8', '#D5C8F2'];
   const parts = [];
   [[0, 1], [W, -1]].forEach(([x0, dir]) => { for (let i = 0; i < 70; i++) {
     const a = (50 + Math.random() * 30) * Math.PI / 180, v = 9 + Math.random() * 9;
@@ -3394,6 +3526,8 @@ document.addEventListener('click', e => {
   if (ds.day) { state.selDay = +ds.day; state.layer = 'calDay'; state.popEnter = true; return render(); }
   if (ds.calShift) return calSlide(+ds.calShift);
   if ('calNames' in ds) { state.calNames = !state.calNames; return render(); }
+  /* 리뷰를 기다리는 활동 '전체보기'·'접기' */
+  if ('todoAll' in ds) { state.snTodoAll = !state.snTodoAll; return render(); }
   if ('calAll' in ds) { state.layer = 'calAll'; state.popEnter = true; return render(); }
   /* 달력 머리의 '오늘'은 이번 달로, 일정 창의 '오늘'은 오늘 일정으로 옮긴다 */
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
@@ -3406,6 +3540,14 @@ document.addEventListener('change', e => { if (['alumAdm', 'alumGradYear', 'carI
   if (e.target.id === 'calYearSel' || e.target.id === 'calMonSel') { const cur = state.calMonth || new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
     const next = new Date(+$('#calYearSel').value, +$('#calMonSel').value, 1); state.calAnimDir = next > cur ? 'next' : next < cur ? 'prev' : null; state.calMonth = next; render(); return; } if (e.target.id !== 'sortSel') return; state.sort = e.target.value; $('#listCard').innerHTML = listCardHtml(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
+/* 답을 기다리는 후배의 넘기는 카드: 넘길 때마다 '1/N'과 점을 지금 보이는 카드에 맞춘다 */
+document.addEventListener('scroll', e => {
+  const box = e.target; if (!box.classList || !box.classList.contains('sn-carousel') || !box.firstElementChild) return;
+  const step = box.firstElementChild.offsetWidth + parseFloat(getComputedStyle(box).columnGap || '0');
+  const page = Math.min(box.children.length - 1, Math.max(0, Math.round(box.scrollLeft / step)));
+  const now = $('.sn-pg-now'); if (now) now.textContent = page + 1;
+  document.querySelectorAll('.sn-dots i').forEach((d, i) => d.classList.toggle('on', i === page));
+}, true);
 document.addEventListener('input', e => {
   /* 인증번호 칸: 숫자만 남기고, 6자리가 되면 바로 확인한다. 틀린 뒤 다시 고치기 시작하면 빨간 안내를 지운다 */
   if (e.target.id === 'mailCode') { const v = e.target.value.replace(/[^0-9]/g, ''); if (v !== e.target.value) e.target.value = v;
