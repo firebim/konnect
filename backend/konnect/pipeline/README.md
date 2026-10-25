@@ -11,10 +11,11 @@
 크롤러 → 글자 뽑기(본문·포스터·첨부) → 중복 제거 → 가리기 → AI 추출 → 사람 확인(검토표·메일) → DB 적재.
 그림은 `docs/planning/파이프라인.png`.
 
-- 평일 12시·17시에 돈다. 작업 스케줄러 `konnect-pipeline`이 `C:\konnect-runner\run.cmd`를 부른다.
-  `C:\konnect-runner`는 이 브랜치를 내보낸 실행 전용 복사본이다. 코드를 고치면 저장소 최상위에서
-  `git archive HEAD backend ocr | tar -x -C /c/konnect-runner`로 다시 내보내고 `VERSION`에 커밋을 적는다.
-  OCR 가상환경은 복사하지 않고 `C:\konnect-runner\ocr\.venv`가 저장소의 `ocr\.venv`를 가리킨다(junction).
+- 평일 12시·17시에 돈다. 작업 스케줄러 `konnect-pipeline`이 이 폴더의 `run.cmd`를 부른다.
+- 복사본 없이 개발 폴더의 코드를 그대로 돌린다(10/25). 고친 것이 바로 반영된다. 지금 브랜치가 `feat/new-pipeline`이
+  아니면 돌지 않고 `C:\konnect-data\logs\run.log`에 한 줄 남긴다(머지 뒤에는 `run.cmd`의 BRANCH를 `main`으로).
+  잘못 돌았으면 한 번 다시 돌린다. 다른 코드가 받아 처리한 새 글은 다음 실행이 다시 처리하지 않으므로 그 글만 글자 뽑기부터 다시 한다.
+  잘못 돌아도 승인 전에는 화면에 나가지 않는다(⑥).
 - 실행: `backend` 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`.
 - 결정 기록: `docs/decisions/2026-10-25-new-pipeline-operation.md`.
 
