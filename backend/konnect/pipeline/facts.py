@@ -142,6 +142,8 @@ def _line(v):
 
 
 def _when(v):
+    if isinstance(v, str) and v.endswith("T24:00"):
+        v = v[:-5] + "23:59"  # '11/2 24시 마감'은 그날 끝이다(10/26: 다음 날 0시로 읽힘)
     try:
         return v if v is None or (isinstance(v, str) and WHEN.fullmatch(v) and datetime.fromisoformat(v)) else _BAD
     except ValueError:

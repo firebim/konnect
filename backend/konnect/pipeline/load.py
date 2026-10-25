@@ -115,6 +115,8 @@ def screen_facts(rec, board_name, others=(), contacts=()):
             got["선발 절차"], got["일시"] = got.get("선발 절차") or got["일시"], ""
         if _not_when(got.get("일시", "")):
             got["일시"] = ""  # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김)
+        if not got.get("선발 절차") and (steps := _results(facts.get("tasks") or [])):
+            got["선발 절차"] = steps  # 발표 날짜를 준비할 일에만 넣고 선발 절차를 비우는 답이 많다(10/26 교내활동 검토)
         if not got.get("장소") and (how := got.get("신청 방법", "")):  # 장소가 따로 없으면 신청 방법으로(10/26 사용자)
             got["장소"] = "온라인 지원" if ONLINE.search(how) else "방문·우편 접수" if re.search("방문|우편|등기", how) else ""
         facts["fields"] = [[name, got.get(name, "")] for name in FIELDS]
@@ -147,6 +149,16 @@ FILLER = re.compile(r"명시되지\s*않|기재되지\s*않|알\s*수\s*없|정�
 STEPS = re.compile(r"전형|→|>")  # 전형 절차 모양
 EVENT = re.compile(r"면접|수여식|OT|오리엔테이션|교육|행사|설명회|근무|활동|연수|캠프|발표회|특강|대회")  # 일시에 남길 일
 ONLINE = re.compile(r"온라인|홈페이지|누리집|포털|ON국민|구글|폼|앱|이메일|메일|사이트|링크|http|e-?mail", re.I)  # 온라인 신청
+
+
+def _results(tasks):
+    """준비할 일 가운데 결과·합격자 발표('결과 발표 확인' 12/4)를 '결과 발표 12/4'로 잇는다. 없으면 ""."""
+    out = []
+    for t in tasks:
+        if re.search("발표|결과|합격|선정", t["text"]) and not re.search("보고서|제출", t["text"]):
+            name = re.sub(r"\s*(을|를)?\s*확인$", "", t["text"]).strip()
+            out.append(f"{name} {int(t['date'][5:7])}/{int(t['date'][8:10])}" if t.get("date") else name)
+    return " · ".join(out)
 
 
 def _not_when(text):
