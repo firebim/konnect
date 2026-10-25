@@ -81,7 +81,7 @@
 .cal-pop-track{flex:1;min-width:0;display:flex;gap:10px;transition:transform .22s ease-out;touch-action:pan-y}
 .cal-pop-track .cal-pop-card{flex:0 0 100%;padding-bottom:84px}
 /* '오늘로 돌아가기': 카드 아래쪽 위에 띄우고, 새로 나올 때만 아래에서 살짝 떠오른다 */
-.cal-pop-foot{position:absolute;left:50%;bottom:calc(max(28px, env(safe-area-inset-bottom)) + 18px);transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 10px 26px rgba(0,79,159,.38),0 2px 6px rgba(25,31,40,.22);display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700;animation:footIn .32s ease-out .12s both}
+.cal-pop-foot{position:absolute;left:50%;bottom:calc(max(28px, env(safe-area-inset-bottom)) + 18px);transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 10px 26px rgba(37,99,235,.38),0 2px 6px rgba(25,31,40,.22);display:inline-flex;align-items:center;gap:2px;padding:12px 26px 12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700;animation:footIn .32s ease-out .12s both}
 .cal-pop-foot svg{width:20px;height:20px}
 @keyframes footIn{from{opacity:0;transform:translate(-50%,10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 .pop-sub{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--muted)}
