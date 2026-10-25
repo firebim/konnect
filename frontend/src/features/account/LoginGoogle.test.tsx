@@ -7,12 +7,12 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { Toaster } from '../../components/Toast.tsx'
 import { Login } from './Login.tsx'
 
-// 로그인 화면의 구글 계정 로그인(결정 2026-10-25-google-oauth-login, account 3-2절). 인증번호 로그인은 그대로 두고
-// 구글로 계속하기를 더했다. 서버는 fetch를 가짜로 바꾼다. 인증번호 쪽 시험은 Login.test.tsx에 있다.
+// 로그인 화면의 구글 계정 로그인(결정 2026-10-25-google-oauth-login, account 3-2절). 구글로 시작하기 버튼은 스플래시에 있고
+// (Splash.test.tsx) 이 화면은 이메일 인증번호 쪽이다. 구글이 돌려보낸 오류와 되살리기를 여기서 본다.
+// 서버는 fetch를 가짜로 바꾼다. 인증번호 쪽 시험은 Login.test.tsx에 있다.
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
 })
 
 type Answer = { status?: number; body: unknown }
@@ -39,20 +39,14 @@ function setup(props: Partial<ComponentProps<typeof Login>> = {}) {
 }
 
 const OK = '✓ 인증되었습니다.'
-const googleLink = () => screen.getByRole('link', { name: '구글로 계속하기' })
 const SIGNUP = { sent_to: 's40.hong@kookmin.ac.kr', role: null, department: '경영정보학부', expires_at: '2026-10-26T14:30:00+09:00' }
 
-test('로그인 단계에 구글로 계속하기 링크가 있고 이메일 아이디 칸도 그대로 있다', () => {
+test('로그인 단계는 이메일 쪽만이다: 구글 링크는 없고 아이디 칸과 인증번호 받기가 있다', () => {
   setup()
-  expect(googleLink().getAttribute('href')).toBe('/api/auth/google')
+  expect(screen.queryByRole('link', { name: '구글로 시작하기' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '구글로 계속하기' })).toBeNull()
   expect(screen.getByLabelText('구글 이메일')).toBeTruthy()
   expect(screen.getByRole('button', { name: '인증번호 받기' })).toBeTruthy()
-})
-
-test('교수님 서버처럼 주소 앞부분이 있으면 링크에도 붙는다', () => {
-  vi.stubEnv('BASE_URL', '/konnect/')
-  setup()
-  expect(googleLink().getAttribute('href')).toBe('/konnect/api/auth/google')
 })
 
 // 구글 콜백이 돌려보낸 /login?error=<코드>(결정 기록 '콜백이 화면에 주는 약속'). 아는 코드만 골라 보여 준다.
@@ -94,7 +88,7 @@ test('구글로 가입한 계정이 인증번호로 들어오면 구글로 들�
   setup()
   await userEvent.type(screen.getByLabelText('구글 이메일'), 'konnect.sample01{Enter}')
   await userEvent.type(await screen.findByLabelText('인증번호'), '482913')
-  expect(await screen.findByText('이 계정은 구글로 가입했어요. 위의 "구글로 계속하기"로 들어와 주세요')).toBeTruthy()
+  expect(await screen.findByText('이 계정은 구글로 가입했어요. 이전 화면의 "구글로 시작하기"로 들어와 주세요')).toBeTruthy()
 })
 
 // 구글 로그인으로 처음 온 사람은 /login?signup=1로 와서 가입 중 상태를 되살린다. Gmail이 아닌 주소(학교·회사 구글 계정)는
@@ -106,7 +100,7 @@ test('Gmail이 아닌 구글 계정으로 되살리면 주소와 인증됨, 신�
   expect(screen.getByText('s40.hong@kookmin.ac.kr')).toBeTruthy()
   expect(screen.getAllByRole('radio')).toHaveLength(2)
   expect(screen.queryByLabelText('구글 이메일')).toBeNull()
-  expect(screen.queryByRole('link', { name: '구글로 계속하기' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '구글로 시작하기' })).toBeNull()
   expect(screen.getByRole('link', { name: '다른 구글 계정으로' }).getAttribute('href')).toBe('/api/auth/google')
 })
 

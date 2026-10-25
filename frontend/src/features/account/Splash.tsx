@@ -6,7 +6,8 @@ import splash from './konnect-splash-light.jpg'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 스플래시(account 3-1절, 시안 konnect_ui.html:2543-2546). onStart가 없으면 불러오는 중(1초 동안 차는 막대)이고,
-// 있으면 막대 자리에 시작 버튼이다. 앱을 열 때는 shell이 불러오는 중으로, /login의 첫 화면은 시작 버튼으로 그린다.
+// 있으면 막대 자리에 '구글로 시작하기'(서버의 구글 로그인으로 가는 링크)와 회색 '이메일로 로그인'(onStart, 로그인 단계로)이다.
+// 앱을 열 때는 shell이 불러오는 중으로, /login의 첫 화면은 두 버튼으로 그린다.
 export function Splash({ onStart }: { onStart?: () => void }) {
   return (
     <main className="splash">
@@ -29,9 +30,12 @@ function Start({ onStart }: { onStart: () => void }) {
   const terms = useSheet<TermsArgs>('terms')
   return (
     <div className="splash-login">
-      <button className="cta google-btn" onClick={onStart}>
+      <a className="cta google-btn" href={`${import.meta.env.BASE_URL}api/auth/google`}>
         <GoogleG />
-        구글 이메일로 시작하기
+        구글로 시작하기
+      </a>
+      <button className="splash-email" onClick={onStart}>
+        이메일로 로그인
       </button>
       <p className="splash-with">
         <img src={emblem} alt="국민대학교 엠블럼" />

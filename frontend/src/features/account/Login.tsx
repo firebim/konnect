@@ -11,7 +11,6 @@ import '../../styles/buttons.css'
 import '../../styles/fields.css'
 import '../../styles/login.css'
 import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
-import { GoogleG } from './Splash.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 아이디 검사의 토스트(account 3-2절). 코드는 서버의 400과 같다(6-2절).
@@ -82,7 +81,7 @@ const EXPIRED = '인증 시간이 지났어요. 다시 인증해 주세요'
 const VERIFY_ERROR: Record<string, string> = {
   code_mismatch: '✕ 인증번호를 확인해주세요.',
   code_expired: '인증번호가 만료됐어요. 다시 받아 주세요',
-  use_google: '이 계정은 구글로 가입했어요. 위의 "구글로 계속하기"로 들어와 주세요', // 구글로 가입한 계정은 구글로만 들어온다
+  use_google: '이 계정은 구글로 가입했어요. 이전 화면의 "구글로 시작하기"로 들어와 주세요', // 구글로 가입한 계정은 구글로만 들어온다
 }
 
 type Role = 'student' | 'alumni'
@@ -101,8 +100,9 @@ const BACK = (
 // 로그인(account 3-2절, 시안 konnect_ui.html:2500-2510, 2551-2555). /login에서 스플래시의 시작 버튼 뒤 단계다.
 // 이미 가입한 이메일로 인증하면 onLoggedIn, 처음 가입은 신분을 골라 '다음'을 누르면 onNext다(account 8절).
 // restore면 약관 동의에서 뒤로 온 것이거나 구글 로그인으로 처음 온 것이라 가입 중 상태를 되살린다(DIFF-216).
-// 구글로 계속하기는 서버의 /api/auth/google로 이동한다. 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고,
-// 처음이면 /login?signup=1(restore), 못 이으면 /login?error=<코드>(googleError)로 돌려보낸다.
+// 이 화면은 이메일 인증번호 쪽이다. 구글로 시작하기는 스플래시(Splash.tsx)에 있고 서버의 /api/auth/google로 이동한다.
+// 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고, 처음이면 /login?signup=1(restore)이라 인증번호 칸 없이 신분 고르기만 보이고,
+// 못 이으면 /login?error=<코드>(googleError)로 돌려보낸다.
 export function Login({
   onBack,
   onLoggedIn,
@@ -340,9 +340,9 @@ export function Login({
       <div className="ob-body">
         <div>
           <h1 className="title">{'구글 이메일로\n시작해요'}</h1>
-          <p className="lede">구글 계정으로 바로 시작하거나, 구글 이메일 아이디를 적고 메일로 받은 인증번호를 넣어도 돼요</p>
+          {google === null && <p className="lede">구글 이메일 아이디를 적어 주세요. 메일로 받은 인증번호를 넣으면 로그인돼요</p>}
         </div>
-        {google !== null ? (
+        {google !== null && (
           <div className="google-done">
             <p className="code-msg ok" role="status">
               {OK}
@@ -351,14 +351,6 @@ export function Login({
             <a className="login-switch" href={googleUrl}>
               다른 구글 계정으로
             </a>
-          </div>
-        ) : (
-          <div className="google-login">
-            <a className="cta google-btn" href={googleUrl}>
-              <GoogleG />
-              구글로 계속하기
-            </a>
-            <p className="login-or">또는 인증번호로 시작해요</p>
           </div>
         )}
         {/* 아이디 칸에서 Enter도 보낸다(PLAN-507). */}

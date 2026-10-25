@@ -66,7 +66,7 @@ function open(path: string, basename?: string) {
 
 const heading = (name: string) => screen.findByRole('heading', { name })
 // /login의 첫 화면(스플래시의 시작 버튼, F25)과 로그인 단계(F26)
-const start = () => screen.findByRole('button', { name: '구글 이메일로 시작하기' })
+const start = () => screen.findByRole('button', { name: '이메일로 로그인' })
 const loginStep = () => heading('구글 이메일로\n시작해요')
 const firstTitle = notices.items[0].title
 const home = () => screen.findByText(firstTitle)
@@ -520,7 +520,7 @@ test('로그인돼 있지 않으면 스플래시 1초 뒤 시작 버튼이고, �
   holdSplash()
   const router = open('/')
   await act(() => sleep(900))
-  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
   await userEvent.click(await start())
   expect(await loginStep()).toBeTruthy()
   expect(router.state.location.pathname).toBe('/login')
@@ -530,7 +530,7 @@ test('가입 중 상태가 지나 /join에서 오면 스플래시가 아니라 �
   serve({ '/me': NOT_LOGGED_IN, '/signup': NO_SIGNUP })
   open('/join')
   expect(await loginStep()).toBeTruthy()
-  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
 })
 
 test('앱을 열 때 내 정보를 받지 못해도 스플래시를 1초 둔 뒤 안내다', async () => {
@@ -645,7 +645,7 @@ test('로그인 단계에서 창을 열어도 뒤는 로그인 단계다', async
   await loginStep()
   await userEvent.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
   expect(screen.getByRole('dialog', { name: 'Konnect팀 개인정보 처리방침' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기', hidden: true })).toBeNull()
+  expect(screen.queryByRole('button', { name: '이메일로 로그인', hidden: true })).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: '닫기' }))
   expect(await loginStep()).toBeTruthy()
 })
@@ -667,7 +667,7 @@ test('약관 동의에서 새로고침한 뒤 뒤로 와도 인증된 로그인 
   // 창을 열고 닫아도 그 로그인 단계이고 다시 받지 않는다.
   const before = calls.filter((c) => c === '/signup').length
   await userEvent.click(screen.getByRole('button', { name: '개인정보 처리방침' }))
-  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기', hidden: true })).toBeNull()
+  expect(screen.queryByRole('button', { name: '이메일로 로그인', hidden: true })).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: '닫기' }))
   expect(await screen.findByText(OK)).toBeTruthy()
   expect(calls.filter((c) => c === '/signup')).toHaveLength(before)
@@ -1012,7 +1012,7 @@ test('/login?error=<코드>로 오면 스플래시가 아니라 로그인 단계
   open('/login?error=google_denied')
   expect(await loginStep()).toBeTruthy()
   expect(await screen.findByText('구글 로그인을 취소했어요')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
   // 이전으로 갔다가 다시 시작해도 같은 오류를 또 알리지 않는다.
   await userEvent.click(screen.getByRole('button', { name: '이전' }))
   await userEvent.click(await start())
