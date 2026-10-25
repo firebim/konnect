@@ -9,6 +9,7 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+from konnect.core.departments import DEPARTMENTS
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
@@ -301,10 +302,21 @@ def _settle(c, posted):
         c["type"] = "self"
     elif c["type"] == "unresolved" and re.search(r"활용|능력|역량|경험|정년", text):
         c["type"] = "self"  # 능력·경험·정년은 학생이 스스로 안다
+    elif c["type"] == "unresolved" and re.search(r"(국민대(학교)?|본교)\s*(학부\s*)?(재학생|학생|학부생)", text) \
+            and not re.search(r"국민대(학교)?\s*외|제외|불가|\d\s*학년|학기|학과|전공|평점|성적", text):
+        c["type"] = "always"  # '국민대학교 재학생·교직원·동문'(10/26: 183)
+    elif c["type"] == "unresolved" and re.search(r"대학생|대학\s*재학생|대학\(원\)생", text) \
+            and not re.search(r"졸업|외국|유학|\d\s*학년|학과|전공|제외|불가|거주|컨소시엄|참여\s*(대학|학과)", text):
+        c["type"] = "always"  # '청소년, 대학생'처럼 대학생 누구나(10/26: 185)
+    elif c["type"] == "unresolved" and re.search("불가|제외", text) \
+            and not re.search(r"재학|휴학|졸업|학년|학기|학과|학부|전공|대학|국적|외국인|유학생", text):
+        c["type"] = "self"  # '경진대회 참가 팀 학생은 지원 불가'처럼 본인 이력으로 빼는 조건(10/26: 1072)
     elif c["type"] == "unresolved" and OTHER_SCHOOLS.search(text) and not re.search("휴학|졸업|초과|재학", text):
         c["type"] = "always"  # '원격대학·학점은행제 제외'는 국민대 학부생에게 늘 맞는다
     elif c["type"] == "course" and not re.search("대학원|학부|학사", text):
-        c["type"] = "always"  # '대학 재학생'은 과정 한정이 아니다
+        # '대학 재학생'은 과정 한정이 아니다. 다만 '공과대학 소속 재학생'은 학과 조건이다(10/26: 1072)
+        names = [n for n in [*DEPARTMENTS, *(d for ds in DEPARTMENTS.values() for d in ds)] if n in text]
+        c["type"], c["value"] = ("major", {"majors": names}) if names else ("always", None)
 
 
 def _next_year(text, posted):
