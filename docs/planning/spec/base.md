@@ -475,9 +475,10 @@
 ### 7-6. 토스트와 되돌리기
 
 - 되돌리기: 가볍게 되돌릴 수 있는 일(담기 해제, 최근 검색어 삭제, 프로필 사진을 기본 이미지로)은 확인 창 없이 하고 잠깐 '되돌리기'를 보여준다(PLAN-877). 되돌리기가 무엇을 되살리는지는 그 모듈이다(programs 3-2·3-7절, account 3-8절).
-- (제안) 함수 `toast(글, 버튼?)`(`src/components/Toast.tsx`, 시안 konnect_ui.html:3144-3146):
+- (제안) 함수 `toast(글, 버튼?, 오래?)`(`src/components/Toast.tsx`, 시안 konnect_ui.html:3144-3146):
   - 한 번에 하나다. 새 토스트가 뜨면 앞의 것은 바로 사라진다.
   - 버튼이 없으면 1.8초, 버튼('되돌리기', '켜기' 등)이 있으면 4초 뒤 사라진다. 버튼이 붙으면 '{글} · {버튼}' 모양이고 버튼은 굵은 밑줄 글자다. 누르면 토스트를 닫고 그 일을 한다.
+  - 세 번째 값 `오래`가 참이면 버튼이 없어도 4초 뒤 사라진다. 글이 길어 1.8초에는 다 못 읽는 안내(account 3-2절의 구글 로그인 오류와 가입 마무리의 `account_mismatch`)가 쓴다(2026-10-25 사용자 결정).
   - 화면 읽기 프로그램이 읽도록 `role="status"`를 단다.
 - (제안) 모양(시안 konnect_ui.html:1218-1219, 1229, 1242): 화면 가운데 아래(아래에서 90px, 768px 이상 100px, 사이드 메뉴가 있는 1024px 이상은 32px). 바탕은 글자색(`--text`), 글자는 바탕색(`--surface`)으로 뒤집고, 안쪽 여백 12px·18px, 모서리 14px, 글자 14px.
 - 긴 토스트는 화면 폭에서 좌우 16px씩 뺀 폭 안에서 줄을 바꿔 보인다(DIFF-303). 시안은 한 줄 고정이라 '관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기' 같은 글이 좁은 휴대폰에서 화면 밖으로 나간다.
@@ -519,7 +520,7 @@
 
 - (제안) 모든 모듈에 준다(프론트):
   - 주소(4절)와 `src/api/client.ts`의 `api(방법, 경로, {body, query})`, `ApiError{status, code, detail}`, `src/api/errors.ts`의 `toastApiError(err, 문구?)`(401 `not_logged_in`이면 `onUnauthorized`로 맡긴 함수를 부름), `SAVE_FAILED`(6-1절, 5-3절). 401 뒤 할 일은 shell이 `onUnauthorized(fn)`으로 맡기고, `loader` 안의 401은 shell의 `guard`가 처리한다.
-  - 부품: `Sheet`(`name`, `title`, `variant`: 기본·`blur`·`pop`, `locked`, `onClose(이유)`)·`useSheet(이름)`(`open`, `args`, `show(값)`, `swap(이름, 값)`, `close()`, `goTo(주소)`)(7-4절), `ConfirmDialog`(이름, 제목, 안내, 실행 글, 위험 여부, `onConfirm(): Promise<void | 주소>`)(7-5절), `toast(글, {label, onClick}?)`(7-6절), `CategoryTag`(키)(7-2절), `DDay`(마감, `closed`, 자리 `card`·`detail`)(7-3절), `Locked`(글, 갈 주소)(7-7절), `Loading`·`LoadError`(글, 다시 시도 함수)(7-8절), `Dot`(켜짐, 자리 `menu`·`bell`)(7-9절).
+  - 부품: `Sheet`(`name`, `title`, `variant`: 기본·`blur`·`pop`, `locked`, `onClose(이유)`)·`useSheet(이름)`(`open`, `args`, `show(값)`, `swap(이름, 값)`, `close()`, `goTo(주소)`)(7-4절), `ConfirmDialog`(이름, 제목, 안내, 실행 글, 위험 여부, `onConfirm(): Promise<void | 주소>`)(7-5절), `toast(글, {label, onClick}?, 오래?)`(7-6절), `CategoryTag`(키)(7-2절), `DDay`(마감, `closed`, 자리 `card`·`detail`)(7-3절), `Locked`(글, 갈 주소)(7-7절), `Loading`·`LoadError`(글, 다시 시도 함수)(7-8절), `Dot`(켜짐, 자리 `menu`·`bell`)(7-9절).
   - 함수: `date.ts`의 `today`, `formatDate`, `formatRange`, `formatDateTime`, `untilText`, `daysLeft`, `relDay`, `relTime`, `clock`, `chatTime`, `normDates`, `since`·`NOV6`(7-3절, 5-2절). `category.ts`의 `CATEGORIES`(7-2절).
   - CSS 변수와 버튼 이름(7-1절), 메뉴 아이콘의 선·채움(7-9절).
 - (제안) 모든 모듈에 준다(백엔드): `konnect.core.db.get_conn`(FastAPI 의존성, SQLAlchemy `Connection`, 요청 하나에 거래 하나), `konnect.core.db.engine`(크롤러·운영 명령이 직접 거래를 열 때), `konnect.core.time.now()`·`today()`·`since(날짜)`·`NOV6`(한국 시간 `timezone(timedelta(hours=9))`), `konnect.core.tables`의 `MetaData`, `konnect.api.errors.api_error(상태, 코드, **값)`. 각 모듈은 `api/routers/<모듈>.py`의 라우터를 `api/main.py`에 붙인다(5-2절). 다른 모듈 함수가 받는 `conn`은 이 `Connection`이다(account·programs 8절의 `forget_user(conn, …)` 등).
@@ -560,7 +561,7 @@
   - `Sheet.test.tsx`: 열면 기록이 하나 늘고 주소·스크롤이 그대로다. 브라우저 뒤로·바깥·Esc는 맨 위 창만 닫는다. 창 위에 창을 열고 뒤로 한 번이면 아래 창이 보인다. 열면 초점이 창 안으로 가고 닫으면 연 버튼으로 돌아간다. 뒤로·바깥·Esc·`close()`·`swap`·`goTo` 어느 길로 닫혀도 `onClose`가 그 이유로 한 번 불린다. `locked`면 바깥·Esc로 닫히지 않는다. `load`가 다른 기록으로 돌아오면 창이 열리지 않는다.
   - `ConfirmDialog.test.tsx`: 실행 중에는 두 버튼이 잠기고 바깥·Esc로 닫히지 않는다. 실패하면 창이 남고, 성공하면 닫힌다. `onConfirm`이 주소를 돌려주면 그 주소로 바꿔 쓴 기록이 하나 있다.
   - `DDay.test.tsx`: 7-3절 표의 다섯 줄이 카드·상세에서 그 글과 색이다. `closed`가 아닌데 n < 0이면 '지남', 마감을 모르면 `closed`여도 '마감 확인 필요'다.
-  - `Toast.test.tsx`: 새 토스트가 앞 것을 바꾸고, 버튼이 없으면 1.8초·있으면 4초 뒤 사라진다.
+  - `Toast.test.tsx`: 새 토스트가 앞 것을 바꾸고, 버튼이 없으면 1.8초·있으면 4초 뒤 사라지고, `오래`를 주면 버튼이 없어도 4초다.
   - `CategoryTag.test.tsx`: 키 여섯은 이름을 그리고 `null`과 모르는 키는 아무것도 그리지 않는다. `Loading.test.tsx`: '다시 시도'를 누르면 넘겨받은 함수가 불린다.
 - (제안) `src/lib/date.test.ts`:
   - `formatDate`: 2026-03-09 → '3월 9일(월)', 2025-09-01 → '2025년 9월 1일(월)'(올해를 2026으로 고정).
