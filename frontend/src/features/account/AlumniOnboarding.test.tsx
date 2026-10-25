@@ -127,7 +127,7 @@ test('경력 정보 수집에 동의하지 않았으면 안내와 동의하기�
   const sheet = await screen.findByRole('dialog', { name: '졸업생 경력 정보 수집·이용 동의(선택)' })
   await user.click(within(sheet).getByRole('button', { name: '동의' }))
   expect(await screen.findByText('지금 무엇을 하고 있나요 (선택)')).toBeTruthy()
-  expect(calls.find((c) => c.key === 'PUT /me/consents/opt_career')?.body).toEqual({ agreed: true })
+  expect(calls.find((c) => c.key === 'PUT /me/consents/opt_career')?.body).toEqual({ me_id: alumni.id, agreed: true })
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   // 창이 돌려줄 '동의하기'가 사라졌으므로, 창이 닫힌 뒤 초점을 경력 제목으로 옮긴다
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: '경력' })))
@@ -199,7 +199,7 @@ test('동문 정보 제공에도 동의하면 연차와 이전 경력을 받는�
   const sheet = await screen.findByRole('dialog', { name: '동문 정보 학과 제공 동의(선택)' })
   await user.click(within(sheet).getByRole('button', { name: '동의' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(calls.find((c) => c.key === 'PUT /me/consents/alumni_share')?.body).toEqual({ agreed: true })
+  expect(calls.find((c) => c.key === 'PUT /me/consents/alumni_share')?.body).toEqual({ me_id: alumni.id, agreed: true })
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: '경력' })))
 
   await user.click(screen.getByRole('button', { name: '4~7년 차' }))
