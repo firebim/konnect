@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
+import { onUnauthorized } from '../../api/errors.ts'
 import type { Me } from '../../api/types.ts'
 import { LOAD, useSheet } from '../../components/Sheet.tsx'
 import { Toaster } from '../../components/Toast.tsx'
@@ -33,7 +34,8 @@ function setup(status = 200, hold?: Promise<void>, who = me, now = me) {
     vi.fn(async (input: string, init?: RequestInit) => {
       calls.push({ key: `${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`, body: init?.body && JSON.parse(init.body as string) })
       await hold
-      return new Response(JSON.stringify(status === 200 ? now : {}), { status, headers: { 'Content-Type': 'application/json' } })
+      const body = status === 200 ? now : status === 401 ? { detail: { code: 'not_logged_in' } } : {}
+      return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
     }),
   )
   const onClose = vi.fn()
@@ -183,6 +185,18 @@ test('alumni_share_reask가 거짓이면 기록에서 열린 본문 창에 동�
   await user.click(within(body).getByRole('button', { name: '닫기' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls).toEqual([])
+})
+
+// 로그인이 풀린 뒤 닫으면(창이 화면과 함께 사라지는 경우도 같다) 로그인으로 보내고 PUT은 나가지 않는다.
+test('닫을 때 내 정보가 401이면 로그인으로 보내고 보내지 않는다', async () => {
+  const toLogin = vi.fn()
+  onUnauthorized(toLogin)
+  const { open, user, calls, onClose } = setup(401)
+  await open()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
+  expect(calls).toEqual([GET_ME])
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 test('저장하는 동안 뒤로 닫아도 다시 보내지 않고, 저장이 끝난 뒤 onClose', async () => {
