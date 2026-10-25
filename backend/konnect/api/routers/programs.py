@@ -46,6 +46,7 @@ class ProgramItem(BaseModel):
     info: str | None
     apply_start: str | None
     apply_end: str | None
+    until_filled: bool  # 마감 날짜 없이 채용 시까지(facts.until_filled)
     posted_at: date | None
     closed: bool
     views: int
@@ -99,6 +100,7 @@ class ProgramDetailBase(BaseModel):
     category: str | None
     apply_start: str | None
     apply_end: str | None
+    until_filled: bool
     closed: bool
     url: str
     needs_original: bool

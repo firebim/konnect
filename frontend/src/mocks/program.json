@@ -7,6 +7,7 @@
   "info": "30명 · 시간당 10,320원",
   "apply_start": "2026-10-20",
   "apply_end": "2026-10-30T18:00",
+  "until_filled": false,
   "posted_at": "2026-10-19",
   "closed": false,
   "views": 129,
@@ -25,7 +26,7 @@
     {"label": "소득 8분위 이하", "state": "missing", "tone": "any", "tip": "입력하지 않음"}
   ],
   "asks": [{"field": "income", "text": "소득분위를 알려주시면 판단할 수 있어요"}],
-  "alt": {"id": 41502, "title": "학과 학습 도우미 모집", "dept": "경영정보학부", "category": "sch", "summary": "후배 학습을 돕고 장학금을 받아요", "info": "4명", "apply_start": "2026-10-22", "apply_end": "2026-11-03", "posted_at": "2026-10-22", "closed": false, "views": 31, "saved_count": 2, "saved": false, "notify": null, "verdict": "ok", "reason": null},
+  "alt": {"id": 41502, "title": "학과 학습 도우미 모집", "dept": "경영정보학부", "category": "sch", "summary": "후배 학습을 돕고 장학금을 받아요", "info": "4명", "apply_start": "2026-10-22", "apply_end": "2026-11-03", "until_filled": false, "posted_at": "2026-10-22", "closed": false, "views": 31, "saved_count": 2, "saved": false, "notify": null, "verdict": "ok", "reason": null},
   "tasks": [
     {"no": 1, "date": "2026-10-28", "text": "재학증명서 발급", "done": true, "is_deadline": false},
     {"no": 2, "date": "2026-10-30", "text": "포털에서 신청서 제출", "done": false, "is_deadline": true}

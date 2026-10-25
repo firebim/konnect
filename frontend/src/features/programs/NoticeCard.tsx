@@ -35,7 +35,7 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
       >
         <span className="pc-cat">
           <CategoryTag category={p.category} />
-          <DDay end={p.apply_end} closed={p.closed} place="card" />
+          <DDay end={p.apply_end} closed={p.closed} place="card" untilFilled={p.until_filled} />
         </span>
         <span className="row-title">{p.title}</span>
         <span className="row-sub">{p.summary}</span>
