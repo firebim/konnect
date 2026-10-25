@@ -104,7 +104,7 @@
 - **크롤링**: robots.txt를 지킨다. 막힌 사이트를 우회하지 않는다(Playwright, User-Agent 위장, IP 변경 모두 금지). 새 수집 대상은 `docs/recon/`을 확인하고 개발자와 정한다.
 - **범위 밖**: LinkedIn, 에브리타임, 인스타그램 크롤링, 학교 SSO 로그인, 포상금과 현금성 보상. 요청을 받으면 만들기 전에 범위 밖이라고 알린다.
 - **파일 위치**: 새 파일이나 폴더를 어디에 둘지 모르면 `docs/repo-structure.md`를 먼저 읽는다. 폴더 구조를 바꾸면 그 문서도 같은 PR에서 고친다.
-- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 명세의 근거로 쓰는 기획서 사본(`docs/planning/서비스기획서-AI사본.md`)은 AI가 시안·`시안과-다른-것.md`·`docs/intent.md`에 맞춰 고친다. 시안(`docs/prototypes/konnect_ui.html`)은 팀이 이해하기 쉽게 만든 화면이고 2026-10-16 `32796a9`에서 끝났다. AI는 시안을 고치지 않는다. 시안과 다르게 정한 것은 시안을 고치지 않고 `docs/planning/시안과-다른-것.md`에 적는다(`docs/decisions/2026-10-16-prototype-frozen.md`).
+- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 명세의 근거로 쓰는 기획서 사본(`docs/planning/서비스기획서-AI사본.md`)은 AI가 시안·`시안과-다른-것.md`·`docs/intent.md`에 맞춰 고친다. 시안(`docs/prototypes/konnect_ui.html`)은 팀이 이해하기 쉽게 만든 화면이고 2026-10-25 `fbba794`(#290)에서 끝났다. AI는 시안을 고치지 않는다. 시안과 다르게 정한 것은 시안을 고치지 않고 `docs/planning/시안과-다른-것.md`에 적는다(`docs/decisions/2026-10-25-prototype-final-1025.md`, 처음 동결은 `2026-10-16-prototype-frozen.md`). 명세에 적힌 `시안 konnect_ui.html:줄번호`는 10/16 `32796a9` 파일의 줄이다.
 
 ## 결정 기록
 
