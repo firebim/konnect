@@ -14,8 +14,8 @@ konnect-virid.vercel.app에 바로 보인다(백엔드·화면 코드는 `main`�
 그림은 `docs/planning/파이프라인.png`.
 
 - 평일 12시·17시에 돈다. 작업 스케줄러 `konnect-pipeline`이 이 폴더의 `run.cmd`를 부른다.
-- 복사본 없이 개발 폴더의 코드를 그대로 돌린다(10/25). 고친 것이 바로 반영된다. 지금 브랜치가 `feat/new-pipeline`이
-  아니면 돌지 않고 `C:\konnect-data\logs\run.log`에 한 줄 남긴다(머지 뒤에는 `run.cmd`의 BRANCH를 `main`으로).
+- 복사본 없이 개발 폴더의 코드를 그대로 돌린다(10/25). 고친 것이 바로 반영된다. 지금 열린 브랜치에 `run.cmd`가 없으면
+  (새 파이프라인이 없는 옛 브랜치) 스케줄러가 아무것도 돌리지 못한다. 로그는 `C:\konnect-data\logsun.log`.
   잘못 돌았으면 한 번 다시 돌린다. 다른 코드가 받아 처리한 새 글은 다음 실행이 다시 처리하지 않으므로 그 글만 글자 뽑기부터 다시 한다.
   잘못 돌아도 승인 전에는 화면에 나가지 않는다(⑥).
 - 실행: `backend` 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`.
