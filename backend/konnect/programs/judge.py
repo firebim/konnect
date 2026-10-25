@@ -141,7 +141,9 @@ def _chip(cond, state, me):
     원문 문구다. 칩을 두지 않는 자동 유학생 여부 충족은 None이다."""
     c, s = cond if isinstance(cond, dict) else {}, me["student"]
     kind, v, text = c.get("type"), c.get("value"), c.get("text")
-    label = text or (NO_CONDS if state == "unknown" else NAMES.get(kind))
+    # AI가 준 칩용 짧은 말(collect `label`)이 있으면 그것을 쓰고 원문 문구는 설명에 남긴다(10/25 사용자: 칩이 너무 길다)
+    short = c.get("label").strip() if isinstance(c.get("label"), str) and c.get("label").strip() else None
+    label = short or text or (NO_CONDS if state == "unknown" else NAMES.get(kind))
     tip = {"missing": "입력하지 않음", "unknown": UNKNOWN_TIP, "self": SELF_TIP}.get(state)
     match kind:
         case "nationality" if state == "fail":
@@ -168,8 +170,10 @@ def _chip(cond, state, me):
             _score(t, x) is not None for t, x in v["tests"].items()
         ):
             label, tip = _lang_chip(v["tests"], state, s)
-    if tip is None:  # 충족·미충족
+    if tip is None:  # 충족·미충족. 미충족 설명에는 원문 문구가 이미 들어 있다
         tip = _tip(kind, v, text, state, me)
+    elif short and label == short and text:  # 고정 설명(확인 필요·직접 확인·입력하지 않음) 앞에 원문 문구
+        tip = f"{text} · {tip}"
     return {"label": label, "state": state, "tone": TONES.get(kind, "any"), "tip": tip}
 
 
