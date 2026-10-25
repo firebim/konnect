@@ -1007,17 +1007,20 @@ test('대화방끼리 옮기다 받지 못하면 실패 안내 위에 화면 틀
 })
 
 // 구글 계정 로그인이 돌려보내는 주소(결정 2026-10-25-google-oauth-login). 시작 버튼 없이 바로 로그인 단계다.
-test('/login?error=<코드>로 오면 스플래시가 아니라 로그인 단계이고 오류를 한 번 알린다', async () => {
+test('/login?error=<코드>로 오면 스플래시가 아니라 로그인 단계이고 오류를 한 번 알리고 주소에서 지운다', async () => {
   serve({ '/me': NOT_LOGGED_IN })
-  open('/login?error=google_denied')
+  const router = open('/login?error=google_denied&until=2027-04-26')
   expect(await loginStep()).toBeTruthy()
   expect(await screen.findByText('구글 로그인을 취소했어요')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
-  // 이전으로 갔다가 다시 시작해도 같은 오류를 또 알리지 않는다.
+  // 새로고침해도 같은 오류가 또 뜨지 않게 주소에서 오류를 지운다.
+  await waitFor(() => expect(router.state.location.search).toBe(''))
+  // 토스트가 사라진 뒤 이전으로 갔다가 다시 시작해도 알리지 않는다. 토스트는 한 칸이라 사라질 때까지 기다려야 다시 뜬 것을 안다.
+  await waitFor(() => expect(screen.queryByText('구글 로그인을 취소했어요')).toBeNull(), { timeout: 3000 })
   await userEvent.click(screen.getByRole('button', { name: '이전' }))
   await userEvent.click(await start())
   await loginStep()
-  expect(screen.queryAllByText('구글 로그인을 취소했어요').length).toBeLessThanOrEqual(1)
+  expect(screen.queryByText('구글 로그인을 취소했어요')).toBeNull()
 })
 
 test('/login?signup=1로 오면 가입 중 상태를 되살린 로그인 단계다', async () => {

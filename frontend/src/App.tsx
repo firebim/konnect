@@ -21,7 +21,7 @@ import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster } from './components/Toast.tsx'
 import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
-import { Login } from './features/account/Login.tsx'
+import { Login, type GoogleError } from './features/account/Login.tsx'
 import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
@@ -178,6 +178,17 @@ function LoginSteps() {
   const fromGoogle: LoginStep | undefined = query.get('signup') === '1' ? 'restore' : code ? 'login' : undefined
   // joinLoader가 보낸 단계는 이 기록에 적힐 때까지 fromJoin에서 읽는다.
   const step = fromJoin.step ?? saved ?? fromGoogle ?? 'splash'
+  // 오류는 처음 읽을 때 한 번만 쥐고 주소에서는 지운다. 남겨 두면 새로고침(기록 상태는 버려져 saved가 비는 경우)이나 이전으로 간 스플래시를 새로고침할 때
+  // 같은 오류를 또 알린다. 이전·시작으로 다시 들어온 로그인 단계(saved가 있음)에서도 알리지 않는다.
+  const [googleError, setGoogleError] = useState<GoogleError | undefined>(() =>
+    code && !saved ? { code, until: query.get('until') ?? undefined, open_at: query.get('open_at') ?? undefined } : undefined,
+  )
+  useEffect(() => {
+    if (!code) return
+    const rest = new URLSearchParams(location.search)
+    for (const key of ['error', 'until', 'open_at']) rest.delete(key)
+    void navigate({ pathname: location.pathname, search: rest.toString() }, { replace: true, state: { step: saved ?? 'login', load: LOAD }, preventScrollReset: true })
+  }, [code, saved, location.pathname, location.search, navigate])
   // 로그인 단계에 있다가 joinLoader가 보내 왔으면(가입 중 상태가 지남) 로그인을 처음 상태로 다시 그린다.
   const firstKey = useRef(location.key)
   const [fresh, setFresh] = useState(0)
@@ -215,9 +226,11 @@ function LoginSteps() {
     <Login
       key={fresh}
       restore={step === 'restore'}
-      // 이전·시작으로 다시 들어온 로그인 단계(saved가 있음)에서는 같은 오류를 또 알리지 않는다.
-      googleError={code && !saved ? { code, until: query.get('until') ?? undefined, open_at: query.get('open_at') ?? undefined } : undefined}
-      onBack={() => go('splash')}
+      googleError={googleError}
+      onBack={() => {
+        setGoogleError(undefined) // 이전으로 가면 알린 오류를 비운다. 다시 시작해 들어온 로그인 단계에서 또 알리지 않는다.
+        go('splash')
+      }}
       onLoggedIn={() => navigate('/', { replace: true })}
       onNext={async (signup) => {
         // 약관 동의가 뜨기 전에 이 화면이 맨 위로 튀지 않게 한다.

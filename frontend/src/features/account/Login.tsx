@@ -67,9 +67,12 @@ const GOOGLE_ERROR: Record<string, string> = {
   account_mismatch: '이 이메일은 다른 구글 계정으로 가입돼 있어요. 가입한 구글 계정으로 들어와 주세요',
   in_app_browser: '카카오톡 같은 앱 안에서는 구글 로그인이 안 돼요. 크롬이나 사파리로 열거나 아래에서 인증번호로 시작해 주세요',
 }
+// 주소에 실려 온 날짜는 날짜 모양이고 있는 날일 때만 쓴다. 아니면 "NaN년…"이 뜨거나 formatDate가 다른 날로 굴린다(account 6-13절).
+const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v.slice(0, 10))) ? v.slice(0, 10) : undefined)
 function googleMessage({ code, open_at, until }: GoogleError) {
-  if (code === 'signup_closed') return closed(open_at)
-  if (code === 'terminated' && until) return terminated(until)
+  if (code === 'signup_closed') return closed(day(open_at))
+  const end = day(until)
+  if (code === 'terminated' && end) return terminated(end)
   return Object.hasOwn(GOOGLE_ERROR, code) ? GOOGLE_ERROR[code] : '로그인하지 못했어요. 다시 시도해 주세요'
 }
 
@@ -101,7 +104,8 @@ const BACK = (
 // 이미 가입한 이메일로 인증하면 onLoggedIn, 처음 가입은 신분을 골라 '다음'을 누르면 onNext다(account 8절).
 // restore면 약관 동의에서 뒤로 온 것이거나 구글 로그인으로 처음 온 것이라 가입 중 상태를 되살린다(DIFF-216).
 // 이 화면은 이메일 인증번호 쪽이다. 구글로 시작하기는 스플래시(Splash.tsx)에 있고 서버의 /api/auth/google로 이동한다.
-// 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고, 처음이면 /login?signup=1(restore)이라 인증번호 칸 없이 신분 고르기만 보이고,
+// 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고, 처음이면 /login?signup=1(restore)이다. Gmail이 아닌 주소는 인증번호 칸 없이
+// 신분 고르기만 보이고, Gmail은 아이디 칸과 인증됨으로 되살아나 인증번호 칸이 (비어 있는 채) 보인다. 거기서 '인증번호 다시 받기'를 누르면 구글 가입이 버려지고 인증번호 가입이 된다.
 // 못 이으면 /login?error=<코드>(googleError)로 돌려보낸다.
 export function Login({
   onBack,
@@ -291,11 +295,13 @@ export function Login({
     } catch (e) {
       if (!mounted.current || at !== round.current) return
       if (e instanceof ApiError && e.code === 'no_signup') {
-        setId('')
-        setGoogle(null)
-        unsend()
+        // 누른 '다음'이 흐려져(disabled) 초점을 잃으므로 처음 칸으로 옮긴다. 구글 계정이었으면 칸이 아직 없어 바로 그린 뒤 옮긴다.
+        flushSync(() => {
+          setId('')
+          setGoogle(null)
+          unsend()
+        })
         toast(EXPIRED)
-        // 누른 '다음'이 흐려져(disabled) 초점을 잃으므로 처음 칸으로 옮긴다. 구글 계정이었으면 칸이 아직 없다.
         idRef.current?.focus()
       } else if (e instanceof ApiError && e.code === 'bad_role') toast('입력한 값을 확인해 주세요')
       else toastApiError(e)

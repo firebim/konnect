@@ -14,8 +14,8 @@
 .cta.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1F1F1F;border:1px solid #DADCE0;box-shadow:0 6px 18px rgba(25,31,40,.10)}
 .cta.google-btn:hover{background:#F8F9FA}
 .splash-login a.cta{text-decoration:none}
-/* 구글 버튼 아래 회색 '이메일로 로그인'. #6B7684는 흰 바탕에서 4.5:1을 넘는다 */
-.splash-email{align-self:center;padding:12px 16px;font-size:15px;font-weight:600;color:#6B7684}
+/* 구글 버튼 아래 회색 '이메일로 로그인'. 옆의 처리방침과 같은 #4E5968은 .splash 바탕(#F4F7FB)에서 6.6:1이라 4.5:1을 넘는다(#6B7684는 4.3:1) */
+.splash-email{align-self:center;padding:12px 16px;font-size:15px;font-weight:600;color:#4E5968}
 .g-logo{width:20px;height:20px;flex:none}
 .splash-login{position:absolute;left:50%;bottom:max(28px, env(safe-area-inset-bottom));width:min(100% - 40px, 400px);transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;animation:splashLogin .35s ease-out both}
 .splash-login p{margin:0;text-align:center;font-size:13px;color:#4E5968;word-break:keep-all}

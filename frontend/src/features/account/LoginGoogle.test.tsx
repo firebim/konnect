@@ -39,7 +39,7 @@ function setup(props: Partial<ComponentProps<typeof Login>> = {}) {
 }
 
 const OK = '✓ 인증되었습니다.'
-const SIGNUP = { sent_to: 's40.hong@kookmin.ac.kr', role: null, department: '경영정보학부', expires_at: '2026-10-26T14:30:00+09:00' }
+const SIGNUP = { sent_to: 's40corp01@corp.example.com', role: null, department: '경영정보학부', expires_at: '2026-10-26T14:30:00+09:00' }
 
 test('로그인 단계는 이메일 쪽만이다: 구글 링크는 없고 아이디 칸과 인증번호 받기가 있다', () => {
   setup()
@@ -72,6 +72,19 @@ test('해지된 이메일이면 다시 가입할 수 있는 날까지 알린다'
   expect(await screen.findByText(/^이용 계약이 해지되어 (2027년 )?4월 26일\(월\)까지 다시 가입할 수 없어요$/)).toBeTruthy()
 })
 
+// 주소로 온 날짜는 모양이 맞을 때만 쓴다. 모양이 틀리면 "NaN년 …"을 보이지 않고 날짜 없는 안내로 대신한다.
+test('해지 안내의 날짜가 날짜 모양이 아니면 날짜 없는 안내를 쓴다', async () => {
+  setup({ googleError: { code: 'terminated', until: 'abc' } })
+  expect(await screen.findByText('로그인하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  expect(screen.queryByText(/NaN|undefined/)).toBeNull()
+})
+
+// 없는 날(2026-99-99)은 formatDate가 다른 날로 굴려 NaN도 안 나오므로, 서버가 준 날이 아닌 값은 열리는 날 없이 옛 문구를 쓰는지 본다.
+test('가입 닫힘 안내의 열리는 날이 없는 날이면 그 날을 쓰지 않고 옛 문구를 쓴다', async () => {
+  setup({ googleError: { code: 'signup_closed', open_at: '2026-99-99' } })
+  expect(await screen.findByText('아직 가입을 받지 않아요. 10월 26일부터 가입할 수 있어요')).toBeTruthy()
+})
+
 test('인증번호 받기가 가입 닫힘이면 서버가 준 열리는 날을 쓴다', async () => {
   serve({ status: 403, body: { detail: { code: 'signup_closed', open_at: '2026-10-27T00:00:00+09:00' } } })
   setup()
@@ -97,11 +110,23 @@ test('Gmail이 아닌 구글 계정으로 되살리면 주소와 인증됨, 신�
   serve({ body: SIGNUP })
   setup({ restore: true })
   expect(await screen.findByText(OK)).toBeTruthy()
-  expect(screen.getByText('s40.hong@kookmin.ac.kr')).toBeTruthy()
+  expect(screen.getByText('s40corp01@corp.example.com')).toBeTruthy()
   expect(screen.getAllByRole('radio')).toHaveLength(2)
   expect(screen.queryByLabelText('구글 이메일')).toBeNull()
   expect(screen.queryByRole('link', { name: '구글로 시작하기' })).toBeNull()
   expect(screen.getByRole('link', { name: '다른 구글 계정으로' }).getAttribute('href')).toBe('/api/auth/google')
+})
+
+// 되살린 구글 계정은 아이디 칸이 없다. 가입 시간이 지나 처음 상태로 돌아가면 누른 '다음'이 흐려져 초점을 잃으므로
+// 새로 생긴 아이디 칸으로 옮겨야 한다.
+test('되살린 구글 계정의 가입 시간이 지나 다음이 실패하면 초점을 아이디 칸으로 옮긴다', async () => {
+  serve({ body: SIGNUP }, { status: 401, body: { detail: { code: 'no_signup' } } })
+  setup({ restore: true })
+  await screen.findByText(OK)
+  await userEvent.click(screen.getByRole('radio', { name: /^재학생/ }))
+  await userEvent.click(screen.getByRole('button', { name: '다음' }))
+  const box = await screen.findByLabelText('구글 이메일')
+  await vi.waitFor(() => expect(document.activeElement).toBe(box))
 })
 
 test('되살린 구글 계정은 신분을 골라야 다음이 켜지고, 다음은 신분을 저장해 약관 동의로 넘긴다', async () => {
