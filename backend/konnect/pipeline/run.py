@@ -24,8 +24,8 @@ AUTO_APPROVE_UNTIL = date(2026, 10, 27)  # 이날 전에는 사람 확인 없이
 
 
 def recent_posts(data_dir, boards, today):
-    """켜진 boards의 받아 둔 글 가운데 아직 뽑지 않았고, 고정글이거나 목록·RSS 날짜가 최근 WINDOW_DAYS일 안이거나 그 날짜를
-    모르는 글(상세에서 읽는다)의 [(게시판 key, 글 폴더)]."""
+    """켜진 boards의 받아 둔 글 가운데 아직 뽑지 않았고, 목록·RSS 날짜가 최근 WINDOW_DAYS일 안이거나 그 날짜를
+    모르는 글(상세에서 읽는다)의 [(게시판 key, 글 폴더)]. 고정글도 같다(10/25 사용자)."""
     data_dir, since = Path(data_dir), str(today - timedelta(days=crawler.WINDOW_DAYS))
     out = []
     for board in boards:
@@ -37,7 +37,7 @@ def recent_posts(data_dir, boards, today):
                 continue
             meta = json.loads(path.read_text(encoding="utf-8-sig"))
             day = (meta.get("rss_posted") or "")[:10] or meta.get("list_date")
-            if meta.get("pinned") or not day or day >= since:
+            if not day or day >= since:
                 out.append((board["key"], folder))
     return out
 

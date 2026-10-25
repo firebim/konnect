@@ -12,10 +12,13 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p5"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p10"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
+EITHER_WINDOW = 300
 LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
+FOREIGN_NOTE = "원문에 없는 한자·일본어 글자가 섞임"
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
 CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
 NATIONALITY = ("any", "intl_only", "local_only", "모름")
@@ -28,22 +31,26 @@ WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
 SPOTS = re.compile(r"\[(?:전화|이메일|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
 
 
-def system():
-    return (Path(__file__).with_name("prompts") / f"{PROMPT}.md").read_text(encoding="utf-8")
+def system(prompt=PROMPT):
+    return (Path(__file__).with_name("prompts") / f"{prompt}.md").read_text(encoding="utf-8")
 
 
-def user_text(rec, board, ask_category):
-    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다."""
-    return full_text(rec, board, ask_category)[:LIMIT]
+def user_text(rec, board, ask_category, others=()):
+    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다. others는 같은 공지로 묶인 다른 글 [(게시판 이름, 기록)]."""
+    return full_text(rec, board, ask_category, others)[:LIMIT]
 
 
-def full_text(rec, board, ask_category):
-    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다."""
+def full_text(rec, board, ask_category, others=()):
+    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다. 묶음의 다른 글은 대표 글 뒤에 붙인다
+    (10/25 사용자: 중복 공지는 합집합으로 보인다)."""
     lines =[f"게시판: {board}", f"제목: {rec['title'] or ''}", f"게시일: {rec['posted'] or '모름'}",
              f"분류: {rec['label'] or ''}", f"카테고리 정하기: {'예' if ask_category else '아니오'}", "본문:", rec["body"] or ""]
     for i, t in enumerate(rec["texts"], 1):
         if t["text"]:
             lines += [f"{'포스터' if t['kind'] == 'image' else '첨부'} {i} 글자:", t["text"]]
+    for name, other in others:
+        lines += [f"같은 공지를 함께 올린 다른 게시판 글({name}, 제목: {other['title'] or ''}):", other["body"] or ""]
+        lines += [t["text"] for t in other["texts"] if t["text"]]
     return "\n".join(lines)
 
 
@@ -71,6 +78,9 @@ def read_reply(text, ask_category, rec, sent):
         "fields": take("fields", _rows, []), "tasks": take("tasks", _tasks, []), "conds": take("conds", _conds, []),
         "nationality": take("nationality", lambda v: v if v in NATIONALITY else _BAD, "모름"),
         "notice_type": take("notice_type", lambda v: v if v in NOTICE_TYPES else _BAD, "모름"),
+        # 마감 여럿(적재가 날마다 아직 안 지난 가장 빠른 것을 마감으로 쓴다)과 '채용 시 마감'(10/25 사용자). 옛 판 답에는 없다
+        "deadlines": take("deadlines", _days, []) if "deadlines" in got else [],
+        "until_filled": take("until_filled", lambda v: v if isinstance(v, bool) else _BAD, False) if "until_filled" in got else False,
     }
     if facts["nationality"] in ("local_only", "intl_only") and not re.search("외국|국적|내국|유학생", sent):
         facts["nationality"] = "모름"  # 국적 말이 없는 글을 국적으로 한정하면 공지가 숨는다
@@ -82,8 +92,12 @@ def read_reply(text, ask_category, rec, sent):
     for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
         if c["text"] and _bare(c["text"]) not in source:
             notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
+        elif c["type"] in CHECKS and c["text"] and _in_either_group(c["text"], source):
+            # '아래 중 하나'로 묶인 조건을 AI가 나눠 뽑으면 하나만 맞는 학생이 숨는다(10/25 평가: 같은 판에서도 4번에 2번)
+            notes.append(f"'중 하나' 묶음의 조건이라 확인 필요로 돌림: {c['text'][:60]}")
+            c["type"], c["value"] = "unresolved", None
     if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
-        notes.append("원문에 없는 한자·일본어 글자가 섞임")
+        notes.append(FOREIGN_NOTE)
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
             "apply_end": take("apply_end", _when, None), "notes": notes}
 
@@ -136,9 +150,30 @@ def _rows(v):
     return [[n, kept[n]] for n in FIELDS if n in kept]
 
 
+def _in_either_group(text, source):
+    """조건 문구 바로 앞(원문 EITHER_WINDOW자 안)에 '중 하나'·'하나에 해당'처럼 하나만 맞으면 되는 묶음 말이 있는가.
+    source와 text는 _bare를 거친 글자다. '또는'만으로는 보지 않는다('재학생 또는 휴학생'처럼 한 조건 안에 흔하다)."""
+    at = source.find(_bare(text))
+    return at >= 0 and EITHER.search(source[max(0, at - EITHER_WINDOW):at]) is not None
+
+
 def _bare(text):
     """글자와 숫자만 남긴다. 조건 문구가 원문을 옮긴 것인지 볼 때 띄어쓰기·문장부호·가린 자리 차이는 보지 않는다."""
     return re.sub(r"[\W_]+", "", SPOTS.sub("", text or ""))
+
+
+def _days(v):
+    """["YYYY-MM-DD", ...]. 날짜가 아닌 것은 버리고, 겹치지 않게 순서대로."""
+    if not isinstance(v, list):
+        return _BAD
+    out = set()
+    for d in v:
+        try:
+            if isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and date.fromisoformat(d):
+                out.add(d)
+        except ValueError:
+            pass
+    return sorted(out)
 
 
 def _tasks(v):
@@ -181,6 +216,8 @@ CHECKS = {
         v.get("allowed"), list) and v["allowed"] and all(s in STATUSES for s in v["allowed"]) else None,
     "gpa": lambda v: {"min": v["min"], "scope": v["scope"]} if isinstance(v, dict) and type(v.get("min")) in (int, float)
     and 0 < v["min"] <= 4.5 and v.get("scope") in ("cumulative", "last") else None,
+    "graduation": lambda v: {"by": v["by"]} if isinstance(v, dict) and "by" in v and (
+        v["by"] is None or isinstance(v["by"], str) and re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])", v["by"])) else None,
     "lang": lambda v: {"tests": v["tests"]} if isinstance(v, dict) and isinstance(v.get("tests"), dict) and v["tests"]
     and all(n in LANG_TESTS and (type(s) in (int, float) and 0 < s <= LANG_TESTS[n] or n in ("TOEIC Speaking", "OPIc")
             and isinstance(s, str) and GRADE.fullmatch(s.strip())) for n, s in v["tests"].items()) else None,
@@ -204,7 +241,12 @@ def _conds(v):
         if _too_narrow(kind, text or "", value):
             kind, value = "unresolved", None
         label = _line(c.get("label")) if isinstance(c.get("label"), str) else None
-        out.append({"type": kind, "text": text, "label": label if label and len(label) <= LABEL_MAX else None, "value": value})
+        if not label or len(label) > LABEL_MAX:
+            # 짧은 말이 없거나 길면 원문 문구의 괄호 앞을 쓰고, 그것도 길면 잘라 '…'을 붙인다. 원문 문구는 칩을 누르면 보인다
+            # (10/25: 짧은 말이 빠진 조건이 100자 넘는 칩으로 보였음)
+            head = (text or "").split("(")[0].strip(" ,.·:") or None
+            label = head if not head or len(head) <= LABEL_MAX else head[:LABEL_MAX - 1].rstrip() + "…"
+        out.append({"type": kind, "text": text, "label": label, "value": value})
     return out
 
 
