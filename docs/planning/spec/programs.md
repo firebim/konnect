@@ -292,6 +292,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | `income` | `{"max": 8}` | `student.income` | 소득분위 ≤ `max` | `text` | `any` |
 | `credits` | `{"min": 15}` | `student.credits` | 직전 학기 이수학점 ≥ `min` | `text` | `gpa` |
 | `admission_year` | `{"min": 2026, "max": 2026}`(없는 쪽은 끝 없음) | `student.adm_year` | 범위 안 | `text` | `sem` |
+| `graduation` | `{"by": "2027-02"}`(그 달까지 졸업·졸업예정. 날짜 없는 '대졸'·'학사 졸업자'는 `{"by": null}`) | `student.semesters_done`, `student.academic_status` | 8학기에 졸업한다고 본 졸업 예정 달(휴학이면 다음 학기부터, 졸업예정이면 이번 학기)이 `by` 안이면 충족. 6개월 넘게 늦으면 미충족, 그 사이는 조기졸업이 있을 수 있어 확인 필요. `by`가 null이면 충족 대신 확인 필요(10/25 사용자) | `text`. 미충족 설명은 '나의 졸업 예정 {연}년 {월}월(8학기 기준) · {원문 문구} 대상' | `any` |
 | `lang` | `{"tests": {"TOEIC": 700, "IELTS": 6.5, "OPIc": "IM2"}}` | `student.langs` | 요구한 시험 가운데 가진 것 하나라도 기준 이상. 가진 요구 시험이 하나도 없으면 확인 필요 | 충족이면 충족한 시험과 기준, 아니면 첫 시험과 기준(예: 'TOEIC 700 이상', 시안 konnect_ui.html:1376) | `lang` |
 | `topik` | `{"min": 3}` | `student.topik` | 급 ≥ `min` | 'TOPIK {min}급 이상'(시안 konnect_ui.html:1457) | `lang` |
 | `history` | `null` | 없음 | 늘 확인 필요(PLAN-303) | `text` | `any` |
@@ -499,7 +500,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | `views`, `saved_count` | 정수 | 조회 수, 담은 인원 |
 | `saved` | 참거짓 | 내가 담았는지 |
 | `notify` | 참거짓·`null` | 담았으면 프로그램별 마감 알림 값, 아니면 `null` |
-| `verdict` | `"ok"`·`"no"`·`"need_info"`·`"check"` | 지원 가능·지원 불가·정보 입력 필요·확인 필요. 카드는 `need_info`·`check`를 '담당자 문의 필요'로 보인다 |
+| `verdict` | `"ok"`·`"no"`·`"need_info"`·`"check"`·`"no_conds"`·`"guide"`·`"applies"` | 지원 가능·지원 불가·정보 입력 필요·확인 필요·공지에 지원 조건 없음·판정 없음(안내 공지)·나에게 해당(조건을 모두 충족한 안내 공지, 초록. 10/25 사용자, 시안과-다른-것 89. 결정 2026-10-24-fewer-check-verdicts, 2026-10-25-guide-notice-not-eligible). 카드는 `need_info`·`check`를 '담당자 문의 필요'로 보인다 |
 | `reason` | 문자열·`null` | `verdict`가 `"no"`일 때 이유 한 줄, 아니면 `null` |
 
 ### 6-3. `GET /api/programs/{id}`
