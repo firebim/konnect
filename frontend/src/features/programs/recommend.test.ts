@@ -32,6 +32,8 @@ function row(id: number, fields: Partial<ProgramItem> = {}): ProgramItem {
     notify: null,
     verdict: 'ok',
     reason: null,
+    needs_original: false,
+    original_blocked: false,
     ...fields,
   }
 }

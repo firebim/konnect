@@ -35,22 +35,29 @@ const item = (o: Partial<ProgramItem> = {}): ProgramItem => ({
   notify: null,
   verdict: 'ok',
   reason: null,
+  needs_original: false,
+  original_blocked: false,
   ...o,
 })
 
 const card = (c: HTMLElement) => c.querySelector('.pcard')!
 
-// 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). 지원 불가 카드만 회색이다(PLAN-859, 시안과-다른-것 91번).
+// 결정 2026-10-26-card-verdict-wording: 카드와 상세가 같은 말을 쓰고, 기호는 지원 가능의 ✓만 둔다.
+// 지원 불가 카드만 회색이다(PLAN-859, 시안과-다른-것 91번).
 test.each([
-  ['ok', 'st-badge ok', '지원 가능', false],
-  ['need_info', 'st-badge check', '?담당자 문의 필요', false],
-  ['check', 'st-badge check', '?담당자 문의 필요', false],
-  ['no', 'st-badge no', '지원 불가', true],
-] as const)('verdict %s → %s "%s", 흐림 %s', (verdict, cls, text, off) => {
-  const { container } = render(<NoticeCard item={item({ verdict })} showSaved={false} />)
+  ['ok', false, 'st-badge ok', '지원 가능', false],
+  ['need_info', false, 'st-badge check', '정보 입력 필요', false],
+  ['check', false, 'st-badge check', '담당자 문의 필요', false],
+  ['check', true, 'st-badge none', '원문 확인 필요', false],
+  ['no_conds', false, 'st-badge none', '원문 확인 필요', false],
+  ['no', false, 'st-badge no', '지원 불가', true],
+  ['applies', false, 'st-badge ok', '나에게 해당', false],
+] as const)('verdict %s(원문 못 읽음 %s) → %s "%s", 흐림 %s', (verdict, original, cls, text, off) => {
+  const { container } = render(<NoticeCard item={item({ verdict, needs_original: original })} showSaved={false} />)
   const badge = container.querySelector('.st-badge')!
   expect(badge.className).toBe(cls)
   expect(badge.textContent).toBe(text)
+  expect(badge.querySelector('svg, i') !== null).toBe(verdict === 'ok')
   expect(card(container).classList.contains('off')).toBe(off)
 })
 
@@ -109,23 +116,7 @@ test.each([
   expect(star.className).toBe(cls)
 })
 
-// 결정 2026-10-24-fewer-check-verdicts: 조건 없는 공지는 회색 '공지에 지원 조건 없음', 안내 공지는 지원 상태 줄이 없다.
-test('verdict no_conds → 회색 "공지에 지원 조건 없음", 흐리지 않음', () => {
-  const { container } = render(<NoticeCard item={item({ verdict: 'no_conds' })} showSaved={false} />)
-  const badge = container.querySelector('.st-badge')!
-  expect(badge.className).toBe('st-badge none')
-  expect(badge.textContent).toBe('–공지에 지원 조건 없음')
-  expect(card(container).classList.contains('off')).toBe(false)
-})
-
-test('verdict applies(조건을 모두 충족한 안내 공지) → 초록 "나에게 해당", 흐리지 않음', () => {
-  const { container } = render(<NoticeCard item={item({ verdict: 'applies' })} showSaved={false} />)
-  const badge = container.querySelector('.st-badge')!
-  expect(badge.className).toBe('st-badge ok')
-  expect(badge.textContent).toBe('나에게 해당')
-  expect(card(container).classList.contains('off')).toBe(false)
-})
-
+// 결정 2026-10-24-fewer-check-verdicts: 안내 공지는 지원 상태 줄이 없다.
 test('verdict guide(안내 공지) → 지원 상태 줄이 없다', () => {
   const { container } = render(<NoticeCard item={item({ verdict: 'guide' })} showSaved={false} />)
   expect(container.querySelector('.pc-status, .st-badge')).toBeNull()

@@ -1814,6 +1814,10 @@ export interface components {
             verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide" | "applies";
             /** Reason */
             reason: string | null;
+            /** Needs Original */
+            needs_original: boolean;
+            /** Original Blocked */
+            original_blocked: boolean;
         };
         /** ProgramList */
         ProgramList: {
