@@ -258,7 +258,7 @@ def test_detail(conn, client, login, make, fake_clock):  # 지금 2026-10-26 09:
     _, items = listed(client)
     assert got == items[pid] | {  # 6-2절 줄의 칸이 목록과 같다(목록도 이번 조회를 센다)
         "views": 1, "saved": True, "notify": True, "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
-        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "summary_table": [["모집 인원", "30명"]],
+        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "summary_table": [["모집 인원", "30명"]], "others": [],
         "conds": [{"label": "1~3학년", "state": "fail", "tone": "sem", "tip": "나의 학년 4학년 · 1~3학년 대상"}],
         "asks": [],
         "alt": items[sooner],
@@ -292,6 +292,7 @@ def test_detail_alumni(conn, client, login, make, fake_clock):
     assert detail(client, pid) == {
         "id": pid, "title": "제목", "dept": "부서", "category": "sch", "apply_start": None, "apply_end": "2026-10-30T18:00",
         "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "summary_table": [["모집 인원", "30명"]],
+        "others": [],
     }
     assert viewed(conn, uid) == [(pid, AT)]  # 졸업생도 센다
 
@@ -325,6 +326,21 @@ def test_detail_rep(conn, client, login, make, fake_clock):
     login(other)
     assert detail(client, child)["views"] == 2
     assert viewed(conn, other) == [(rep, AT)]
+
+
+def test_detail_others(conn, client, login, make):
+    # 같은 공지로 묶인 다른 글(대표를 가리키는 줄)의 게시판과 원문 주소를 대표의 상세에 보인다(10/25 사용자: 중복 공지는 합집합)
+    rep = make(dept="경영대 공지", url="https://biz.kookmin.ac.kr/1")
+    other = make(dept="전자공학부 취업정보", url="https://ee.kookmin.ac.kr/2")
+    alone = make()
+    conn.execute(notices.update().where(notices.c.id == other).values(rep_id=rep))
+    shared = [{"dept": "전자공학부 취업정보", "url": "https://ee.kookmin.ac.kr/2"}]
+    login(add_user(conn, email="s25apitest21@gmail.com", **READY))
+    assert detail(client, rep)["others"] == shared
+    assert detail(client, other)["others"] == shared  # 다른 글로 열어도 대표를 돌려준다
+    assert detail(client, alone)["others"] == []
+    login(add_user(conn, email="s25apitest22@gmail.com", role="alumni"))
+    assert detail(client, rep)["others"] == shared  # 졸업생도 같다
 
 
 def test_detail_not_found(conn, client, login, make):

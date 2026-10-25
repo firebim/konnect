@@ -91,6 +91,32 @@ test('공지 요약은 새 탭으로 여는 원문 링크와 글 속 날짜를 �
   expect(screen.queryByText(/포스터나 첨부/)).toBeNull()
 })
 
+// 10/25 사용자 정함: 같은 공지를 여러 게시판이 올리면 하나로 묶고 올린 곳의 원문을 모두 보인다
+test('같은 공지를 함께 올린 다른 게시판의 원문은 공지 요약 제목 아래 한 줄이고 새 탭으로 연다', async () => {
+  const others = [
+    { dept: '전자공학부 취업정보', url: 'https://ee.kookmin.ac.kr/2' },
+    { dept: '경상대 취업활동', url: 'https://kyungsang.kookmin.ac.kr/3' },
+  ]
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, others } } })
+  open('/programs/41230')
+  await title()
+  const line = screen.getByText('같은 공지:').parentElement!
+  expect(line.textContent).toBe('같은 공지: 전자공학부 취업정보 ↗ · 경상대 취업활동 ↗')
+  const link = screen.getByRole('link', { name: '전자공학부 취업정보 ↗' })
+  expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual([
+    'https://ee.kookmin.ac.kr/2',
+    '_blank',
+    'noopener',
+  ])
+})
+
+test('같은 공지가 없으면 다른 게시판 원문 줄이 없다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: program } })
+  open('/programs/41230')
+  await title()
+  expect(screen.queryByText('같은 공지:')).toBeNull()
+})
+
 test('원문 확인 필요면 안내 한 줄, 요약 표가 비면 요약을 만들지 못했다는 안내다', async () => {
   const body = { ...program, needs_original: true, summary_table: [] }
   serve({ '/me': { body: student }, '/programs/41230': { body } })

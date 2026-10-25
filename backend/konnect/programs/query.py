@@ -217,6 +217,13 @@ def is_saved(conn, user_id, rep_id):
     return conn.scalar(select(exists().where(_mine(saved_programs, user_id, rep_id))))
 
 
+def others(conn, rep_id):
+    """같은 공지로 묶인 다른 글(이 대표를 가리키는 줄)의 [{dept, url}]. 원문 주소가 없는 줄은 뺀다(10/25 사용자: 중복 공지는 합집합)."""
+    n = notices.c
+    query = select(n.dept, n.url).where(n.rep_id == rep_id, n.id != rep_id, n.url.is_not(None)).order_by(n.id)
+    return [dict(r) for r in conn.execute(query).mappings()]
+
+
 def views(conn, rep_id):
     """이 대표를 열어 본 사람 수(4-8절). `read`와 같게 센다."""
     v = _counts(program_views)
