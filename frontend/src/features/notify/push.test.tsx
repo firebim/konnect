@@ -83,7 +83,7 @@ function open(path = '/') {
 }
 
 const home = () => screen.findByText(notices.items[0].title)
-const start = () => screen.findByRole('button', { name: '구글 이메일로 시작하기' })
+const start = () => screen.findByRole('button', { name: '이메일로 로그인' })
 const sent = (calls: { key: string; body: unknown }[], key: string) => calls.filter((c) => c.key === key).map((c) => c.body)
 // 기다리지 않고 보낸 요청이 다 끝나도록 미뤄 둔 일을 돌린다.
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))

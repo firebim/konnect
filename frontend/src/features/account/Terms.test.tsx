@@ -175,7 +175,7 @@ test('첫 기록이 아니면 한 칸 돌아가 로그인 단계의 기록까지
   expect(router.state.location.pathname).toBe('/join')
   // 로그인 기록을 /join으로 바꿔 써서 앞에 남은 기록이 없다.
   expect(router.state.historyAction).toBe('REPLACE')
-  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
 })
 
 // 온보딩도 같은 /join이라 '앞으로'는 다시 받지 않고 온보딩 위에 그 기록의 창을 연다. 약관 동의의 창이 온보딩의 창으로
@@ -276,7 +276,7 @@ test('로그인에서 다음으로 왔으면 PUT /api/signup 응답을 쓰고 GE
     'alumni',
     ['/login'],
   )
-  await user.click(await screen.findByRole('button', { name: '구글 이메일로 시작하기' }))
+  await user.click(await screen.findByRole('button', { name: '이메일로 로그인' }))
   await user.type(await screen.findByLabelText('구글 이메일'), 'konnect.sample01{Enter}')
   await user.type(await screen.findByLabelText('인증번호'), '482913')
   await user.click(await screen.findByRole('radio', { name: /^졸업생/ }))
