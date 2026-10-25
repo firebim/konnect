@@ -3,6 +3,7 @@
     후보: 말머리를 뺀 제목이 같거나, 회사·기관 이름을 남긴 화면 제목이 CANDIDATE_RATIO 넘게 닮고 게시일이 CANDIDATE_DAYS일 안인 짝
     바로 묶음: 제목이 같고 본문+포스터·첨부 글자가 SAME_RATIO 이상 닮고 글 속 날짜(월·일)가 모두 같은 짝(AI 안 씀)
     바로 묶음: 제목이 글자까지 같고 한쪽 본문이 제목·링크뿐인 짝(AI 안 씀, 10/26 사용자)
+    사람이 정한 짝: state/dedup-manual.json에 적은 짝은 늘 묶는다(10/26 사용자)
     llm-x 판단: 나머지 후보는 두 글의 게시판·게시일·제목·본문 앞부분(가린 글)을 보내 같은 공지인지 묻는다(prompts/dedup-p1.md).
         같다고 하면 묶고, 다르다고 하거나 묻지 못하면 묶지 않고 서로 dup_suspects에 적는다(사람 확인용)
 
@@ -36,6 +37,7 @@ CANDIDATE_RATIO = 0.8  # 화면 제목이 이만큼 닮으면 후보
 CANDIDATE_DAYS = 30  # 게시일이 이 안이어야 후보
 EXCERPT = 600  # AI에 보내는 본문 앞부분 글자 수
 ASKED = "dedup-ai.json"  # state/에 둔 AI 답
+MANUAL = "dedup-manual.json"  # state/에 둔 사람이 정한 같은 공지 짝 [["게시판/글", "게시판/글"], ...](10/26 사용자)
 SECONDS = 1200  # 한 실행에서 중복 판단에 쓰는 시간 상한
 
 
@@ -73,6 +75,10 @@ def dedup(data_dir, new_posts, ask=True):
                 suspects[b].add(a)
             if a in new or b in new:
                 got["grouped" if same else "suspects"] += 1
+    manual = data_dir / "state" / MANUAL
+    for a, b in json.loads(manual.read_text(encoding="utf-8")) if manual.exists() else []:
+        if a in recs and b in recs:  # 제목이 달라 후보가 되지 않는 같은 행사(M.AX CON 351·544)
+            parent[_root(parent, a)] = _root(parent, b)
     if judge.used:
         swap_in(asked_file, json.dumps(asked, ensure_ascii=False, indent=1))
     groups = defaultdict(list)
