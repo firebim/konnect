@@ -17,7 +17,7 @@ konnect-virid.vercel.app에 바로 보인다(백엔드·화면 코드는 `main`�
 - 복사본 없이 개발 폴더의 코드를 그대로 돌린다(10/25). 고친 것이 바로 반영된다. 지금 열린 브랜치에 `run.cmd`가 없으면
   (새 파이프라인이 없는 옛 브랜치) 스케줄러가 아무것도 돌리지 못한다. 로그는 `C:\konnect-data\logsun.log`.
   잘못 돌았으면 한 번 다시 돌린다. 다른 코드가 받아 처리한 새 글은 다음 실행이 다시 처리하지 않으므로 그 글만 글자 뽑기부터 다시 한다.
-  잘못 돌아도 승인 전에는 화면에 나가지 않는다(⑥).
+  10/27 전에는 바로 올라가므로 잘못 돈 결과도 화면에 보인다. 10/27부터는 승인 전에는 화면에 나가지 않는다(⑥).
 - 실행: `backend` 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`.
 - 수집이 멈추거나 단계가 실패하면 검토표가 없어도 팀 Gmail로 알린다(옛 `crawler/alert.py`에서 가져옴).
 - 결정 기록: `docs/decisions/2026-10-25-new-pipeline-operation.md`.
