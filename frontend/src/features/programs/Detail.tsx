@@ -37,7 +37,7 @@ export function ProgramHead({ data }: { data: ProgramDetail }) {
           )}
           {data.dept}
         </span>
-        <DDay end={data.apply_end} closed={data.closed} place="detail" />
+        <DDay end={data.apply_end} closed={data.closed} place="detail" untilFilled={data.until_filled} />
       </div>
       <h1 className="title">{data.title}</h1>
     </>
@@ -46,7 +46,10 @@ export function ProgramHead({ data }: { data: ProgramDetail }) {
 
 // 모집 기간과 담은 인원. 졸업생 응답에는 담은 인원이 없다(3-6절).
 export function ProgramPeriod({ data }: { data: ProgramDetail }) {
-  const range = formatRange(data.apply_start, data.apply_end) || '모집 기간은 공지 원문에서 확인해 주세요'
+  const range =
+    data.apply_end === null && data.until_filled
+      ? `${data.apply_start ? `${formatDate(data.apply_start)} ~ ` : ''}채용 시 마감`
+      : formatRange(data.apply_start, data.apply_end) || '모집 기간은 공지 원문에서 확인해 주세요'
   return (
     <p className="label">
       {range}

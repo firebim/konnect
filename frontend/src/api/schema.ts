@@ -1754,6 +1754,8 @@ export interface components {
             apply_start: string | null;
             /** Apply End */
             apply_end: string | null;
+            /** Until Filled */
+            until_filled: boolean;
             /** Closed */
             closed: boolean;
             /** Url */
@@ -1791,6 +1793,8 @@ export interface components {
             apply_start: string | null;
             /** Apply End */
             apply_end: string | null;
+            /** Until Filled */
+            until_filled: boolean;
             /** Posted At */
             posted_at: string | null;
             /** Closed */
@@ -2143,6 +2147,8 @@ export interface components {
             apply_start: string | null;
             /** Apply End */
             apply_end: string | null;
+            /** Until Filled */
+            until_filled: boolean;
             /** Closed */
             closed: boolean;
             /** Url */

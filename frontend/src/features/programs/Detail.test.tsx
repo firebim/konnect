@@ -77,6 +77,18 @@ test('카테고리와 모집 기간을 모르면 부서만, 마감 확인 필요
   expect(screen.getByText('모집 기간은 공지 원문에서 확인해 주세요 · 14명이 담음')).toBeTruthy()
 })
 
+test.each([
+  ['2026-10-20', '10월 20일(화) ~ 채용 시 마감 · 14명이 담음'],
+  [null, '채용 시 마감 · 14명이 담음'],
+])('마감 날짜 없이 채용 시까지면(시작 %s) D-day 자리와 모집 기간이 채용 시 마감이다', async (start, period) => {
+  const body = { ...program, apply_start: start, apply_end: null, until_filled: true }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(screen.getByText('채용 시 마감').className).toBe('row-dday unknown')
+  expect(screen.getByText(period)).toBeTruthy()
+})
+
 test('공지 요약은 새 탭으로 여는 원문 링크와 글 속 날짜를 바꾼 표다', async () => {
   serve({ '/me': { body: student }, '/programs/41230': { body: program } })
   open('/programs/41230')
