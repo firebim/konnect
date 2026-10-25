@@ -7,7 +7,7 @@
 """
 
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from konnect.core.tables.notices import boards as t_boards
 from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.pipeline import dedup
+from konnect.pipeline.crawler import WINDOW_DAYS
 from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.facts import FIELDS, LIMIT, full_text
@@ -71,6 +72,9 @@ def _unfit(rec, folder):
         return "제목이나 원문 주소를 모름"
     if rec.get("roster"):
         return "명단 글(학생 실명 목록)"
+    posted, fetched = (rec.get("posted") or "")[:10], (rec.get("fetched_at") or "")[:10]
+    if posted and fetched and date.fromisoformat(posted) < date.fromisoformat(fetched) - timedelta(days=WINDOW_DAYS):
+        return f"받은 날보다 {WINDOW_DAYS}일 넘게 앞서 게시된 글(고정글 포함, 10/25 사용자)"
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))
     if rec.get("template_unknown") and meta.get("final_url"):
         return "로그인·오류 화면으로 옮겨 간 원본"
