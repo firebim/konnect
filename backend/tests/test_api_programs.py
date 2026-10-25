@@ -258,7 +258,7 @@ def test_detail(conn, client, login, make, fake_clock):  # 지금 2026-10-26 09:
     _, items = listed(client)
     assert got == items[pid] | {  # 6-2절 줄의 칸이 목록과 같다(목록도 이번 조회를 센다)
         "views": 1, "saved": True, "notify": True, "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
-        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "summary_table": [["모집 인원", "30명"]], "others": [],
+        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "original_blocked": False, "summary_table": [["모집 인원", "30명"]], "others": [],
         "conds": [{"label": "1~3학년", "state": "fail", "tone": "sem", "tip": "나의 학년 4학년 · 1~3학년 대상"}],
         "asks": [],
         "alt": items[sooner],
@@ -291,10 +291,21 @@ def test_detail_alumni(conn, client, login, make, fake_clock):
     login(uid)
     assert detail(client, pid) == {
         "id": pid, "title": "제목", "dept": "부서", "category": "sch", "apply_start": None, "apply_end": "2026-10-30T18:00",
-        "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "summary_table": [["모집 인원", "30명"]],
+        "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "original_blocked": False, "summary_table": [["모집 인원", "30명"]],
         "others": [],
     }
     assert viewed(conn, uid) == [(pid, AT)]  # 졸업생도 센다
+
+
+def test_detail_original_blocked(conn, client, login, make):
+    # 포스터·첨부가 학교 파일 서버의 robots.txt로 막혀(notice_files '허가 필요') 읽지 못했으면 화면이 까닭을 학교 정책이라고 쓴다
+    login(add_user(conn, email="s25apitest09@gmail.com", **READY))
+    blocked, failed, read_ok = (make(facts=ANYONE, info_location="이미지만") for _ in range(3))
+    conn.execute(notice_files.insert().values(notice_id=blocked, ord=1, kind="image", status="허가 필요", has_text=False))
+    conn.execute(notice_files.insert().values(notice_id=failed, ord=1, kind="image", status="실패", has_text=False))
+    conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
+    got = [detail(client, p) for p in (blocked, failed, read_ok)]
+    assert [(g["needs_original"], g["original_blocked"]) for g in got] == [(True, True), (True, False), (False, False)]
 
 
 def test_detail_views(conn, client, login, make, fake_clock):
@@ -632,11 +643,15 @@ def test_ask_field_is_profile_field():
 def test_guide_and_no_conds_verdicts(conn, client, login, make):
     # 결정 2026-10-24-fewer-check-verdicts: 안내 공지는 판정 없음, 본문을 다 읽었는데 조건이 없으면 '공지에 지원 조건 없음'
     login(add_user(conn, email="s24apitest31@gmail.com", **READY))
-    guide = make(facts=FACTS | {"notice_type": "안내", "conds": GRADE["conds"]})
+    unsure = [{"type": "unresolved", "text": "편입생 제외", "value": None}]
+    guide = make(facts=FACTS | {"notice_type": "안내", "conds": unsure})
+    # 결정 2026-10-25-guide-notice-not-eligible: 대상이 아닌 학생(1~3학년 대상을 보는 4학년)에게는 지원 불가와 걸린 칩만
+    not_for_me = make(facts=FACTS | {"notice_type": "안내", "conds": GRADE["conds"] + unsure})
     no_conds, cut = make(facts=FACTS | {"read_all": True}), make(facts=FACTS | {"read_all": False})
     picture = make(facts=FACTS | {"read_all": True}, info_location="이미지만")
     _, items = listed(client)
-    assert [items[p]["verdict"] for p in (guide, no_conds, cut, picture)] == ["guide", "no_conds", "check", "check"]
+    assert [items[p]["verdict"] for p in (guide, no_conds, cut, picture, not_for_me)] == ["guide", "no_conds", "check", "check", "no"]
     assert {k: detail(client, guide)[k] for k in ("verdict", "reason", "conds", "asks")} == {
         "verdict": "guide", "reason": None, "conds": [], "asks": []}
+    assert [c["label"] for c in detail(client, not_for_me)["conds"]] == ["1~3학년"]
     assert {k: detail(client, no_conds)[k] for k in ("verdict", "conds")} == {"verdict": "no_conds", "conds": []}

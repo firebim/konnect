@@ -128,6 +128,18 @@ test('원문 확인 필요면 안내 한 줄, 요약 표가 비면 요약을 만
   expect(screen.getByText('요약을 만들지 못했어요. 공지 원문에서 확인해 주세요')).toBeTruthy()
 })
 
+test('학교 파일 서버가 막아 원문 확인 필요면 까닭을 학교 정책이라고 한 줄로 쓰고, 요약을 만들지 못했다는 줄은 없다', async () => {
+  const body = { ...program, needs_original: true, original_blocked: true, summary_table: [] }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  const line = screen.getByText(/학교 정책상/)
+  expect(line.textContent).toBe('원문 확인 필요 · 학교 정책상 포스터·첨부를 받을 수 없어 그 내용은 요약하지 못했어요. 공지 원문에서 확인해 주세요')
+  expect(line.querySelector('b')?.textContent).toBe('원문 확인 필요')
+  expect(screen.queryByText(/포스터나 첨부에 있는/)).toBeNull()
+  expect(screen.queryByText('요약을 만들지 못했어요. 공지 원문에서 확인해 주세요')).toBeNull()
+})
+
 test('404 program_not_found면 찾을 수 없는 화면이다', async () => {
   serve({ '/me': { body: student }, '/programs/9': { status: 404, body: { detail: { code: 'program_not_found' } } } })
   open('/programs/9')

@@ -82,7 +82,11 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
       )}
       {data.needs_original && (
         <p className="label">
-          <b>원문 확인 필요</b> · 포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요
+          <b>원문 확인 필요</b> ·{' '}
+          {data.original_blocked
+            ? // 학교 파일 서버의 robots.txt가 받기를 막는다(10/25 사용자, 시안과-다른-것)
+              '학교 정책상 포스터·첨부를 받을 수 없어 그 내용은 요약하지 못했어요. 공지 원문에서 확인해 주세요'
+            : '포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요'}
         </p>
       )}
       {data.summary_table.length ? (
@@ -95,7 +99,8 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
           ))}
         </dl>
       ) : (
-        <p className="label">요약을 만들지 못했어요. 공지 원문에서 확인해 주세요</p>
+        // 학교 정책 줄이 이미 요약하지 못했다고 말한다
+        !data.original_blocked && <p className="label">요약을 만들지 못했어요. 공지 원문에서 확인해 주세요</p>
       )}
     </section>
   )

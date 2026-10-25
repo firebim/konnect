@@ -201,14 +201,15 @@ def files(conn, ids):
 def judged(conn, me, found, mine):
     """[(6-2절 줄, 판정, 판정 줄)]. 목록·상세·판정 물어보기·건수·`verdicts`가 같은 순서(파일 → 원문 확인 필요 → 판정)로
     판정하게 하나로 둔다(S24 리뷰). `me`는 `profile.read_me`, `found`는 `read`의 줄, `mine`은 `my_saved`다.
-    줄에는 상세가 쓰는 `needs_original`도 있다."""
+    줄에는 상세가 쓰는 `needs_original`·`original_blocked`도 있다."""
     got = files(conn, [p["id"] for p in found])
     out = []
     for p in found:
         original = judge.needs_original(p["info_location"], got.get(p["id"], []))
         verdict, rows = judge.judge(p["facts"], me, original, p["info_location"])
         reason = judge.explain(verdict, rows, me)["reason"]
-        item = p | {"needs_original": original, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
+        blocked = judge.original_blocked(p["info_location"], got.get(p["id"], []))
+        item = p | {"needs_original": original, "original_blocked": blocked, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
         out.append((item, verdict, rows))
     return out
 
