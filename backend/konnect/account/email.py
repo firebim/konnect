@@ -43,6 +43,26 @@ def normalize_email(text):
     return s.lower().split("+")[0].replace(".", "") + GMAIL, s + GMAIL
 
 
+GMAIL_DOMAINS = ("gmail.com", "googlemail.com")  # googlemail.com은 Gmail의 다른 이름이라 같은 메일함이다
+# 그 밖의 도메인: 출력 가능한 ASCII만(전각·한글·켈빈 기호는 거절). 빈칸·@는 아이디에 없고, 도메인에는 점이 하나 이상 있다.
+OTHER = re.compile(r"[!-?A-~]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+
+
+def normalize_address(text):
+    """모든 구글 계정의 주소를 정리한다(결정 2026-10-25-google-oauth-login). 아이디만 적었거나 Gmail이면 normalize_email과
+    같은 규칙(이미 쌓인 users.email·해지 기록과 맞는다)이고, 그 밖의 도메인은 소문자로만 맞춘다. 점과 '+'는 도메인마다
+    뜻이 달라 지우지 않는다. 정리한 주소를 다시 넣어도 같은 값이 나온다. 키 없이 돈다."""
+    s = text.strip()
+    local, at, domain = s.rpartition("@")
+    if not at:
+        return normalize_email(s)[0]
+    if domain.lower() in GMAIL_DOMAINS:
+        return normalize_email(local + GMAIL)[0]
+    if len(s) > 254 or not OTHER.fullmatch(s):  # 254자는 메일 주소 규칙(RFC 5321)의 상한이다
+        raise EmailError("email_invalid")
+    return s.lower()
+
+
 def secret(name):
     """키를 부를 때 환경변수에서 읽는다(불러올 때 읽지 않는다). 앞뒤 빈칸은 뗀다(서버를 옮길 때 섞여도 같은 값이 되게).
     비었거나 32자보다 짧거나, 서버(COOKIE_SECURE가 정확히 "0"이 아님)에서 .env.example의 예시 값(dev-only-)이면
@@ -63,5 +83,6 @@ def email_key(address):
 
 
 def email_hash(address):
-    """해지 기록의 이메일 값. HMAC-SHA256(EMAIL_HASH_KEY, 정리한 주소)의 hex 64자(4-1, 4-9절). AUTH_SECRET 없이 돈다."""
-    return hmac.new(secret("EMAIL_HASH_KEY"), normalize_email(address)[0].encode(), hashlib.sha256).hexdigest()
+    """해지 기록의 이메일 값. HMAC-SHA256(EMAIL_HASH_KEY, 정리한 주소)의 hex 64자(4-1, 4-9절). AUTH_SECRET 없이 돈다.
+    모든 구글 계정의 주소를 받는다(normalize_address). Gmail은 전과 같은 값이다."""
+    return hmac.new(secret("EMAIL_HASH_KEY"), normalize_address(address).encode(), hashlib.sha256).hexdigest()

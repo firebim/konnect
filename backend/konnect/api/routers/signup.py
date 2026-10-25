@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account import profile
@@ -81,14 +81,23 @@ def finish(body: SignupIn, response: Response, data: Signup, conn: Conn):
         raise api_error(409, "no_department")
     now = clock.now()
     # 두 번 누르면(동시에 와도) 새로 만들지 않고 이미 있는 계정으로 로그인한다(4-3절). 동의도 처음 것만 남는다.
+    sub = data.get("sub")
     uid = conn.scalar(
         insert(users).values(
-            email=data["email"], role=role, department=dept, created_at=now, terms_version="2026-10-26", terms_agreed_at=now,
+            email=data["email"], google_sub=sub, role=role, department=dept, created_at=now,
+            terms_version="2026-10-26", terms_agreed_at=now,
             notify_deadline=True, is_intl=False, langs={}, scholarships=[], interests=[], purposes=[], alumni_share_reask=False,
-        ).on_conflict_do_nothing(index_elements=["email"]).returning(users.c.id)
+        ).on_conflict_do_nothing().returning(users.c.id)  # 이메일과 구글 번호 어느 쪽이 겹쳐도 넘어간다
     )
     if uid is None:
-        uid = conn.scalar(select(users.c.id).where(users.c.email == data["email"]))
+        # 같은 사람의 계정일 때만 로그인한다. 가입 중에 다른 구글 계정이 이 이메일을 차지했거나, 이 구글 계정이 다른 이메일로
+        # 이미 가입했으면 거절한다(콜백의 account_mismatch와 같은 규칙). 줄을 쓰지 않았으므로 4xx를 내도 된다.
+        row = conn.execute(select(users.c.id, users.c.google_sub).where(users.c.email == data["email"])).first()
+        if row is None or row.google_sub not in (None, sub):
+            raise api_error(409, "account_mismatch")
+        uid = row.id
+        if sub is not None and row.google_sub is None:
+            conn.execute(update(users).where(users.c.id == uid, users.c.google_sub.is_(None)).values(google_sub=sub))
     else:
         for kind in OPTIONAL[role]:
             if agreed.get(kind):  # 가입 때 동의하지 않은 것은 거두기가 아니라 줄을 남기지 않는다(줄이 없으면 동의하지 않은 것)
