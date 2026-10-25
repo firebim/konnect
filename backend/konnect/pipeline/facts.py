@@ -93,7 +93,9 @@ def read_reply(text, ask_category, rec, sent):
     for c in list(facts["conds"]):
         if extra := _settle(c, rec.get("posted")):
             facts["conds"].append(extra)
-    facts["conds"] = [c for c in facts["conds"] if c["type"] != "not_cond"]
+    facts["conds"] = [c for c in facts["conds"] if c["type"] != "not_cond" and not (
+        facts["nationality"] in ("local_only", "intl_only") and c["type"] == "unresolved"
+        and re.search("국적|한국인|내국인|외국인|유학생", f"{c['label']} {c['text']}"))]  # 국적은 nationality 한 곳에(10/26: 184)
     if facts["notice_type"] == "안내" and facts["conds"] and any(re.search("신청|지원|접수", t["text"]) for t in facts["tasks"]):
         facts["notice_type"] = "모집"  # 제목의 '안내'만 보고 신청 공지를 안내로 둔다(10/26: 1099 현장실습)
     source = _bare(sent)
@@ -279,8 +281,10 @@ def _too_narrow(kind, text, value):
 def _settle(c, posted):
     """AI가 p11 규칙을 자주 놓치는 모양을 규칙으로 바로잡는다(10/26 장학·취업 검토). 조건이 아닌 문장은 not_cond로 바꿔 뺀다."""
     text = c["text"] or ""
-    if re.search("환영|우대", text):
+    if re.search(r"환영|우대|관심\s*(있|이\s*있)", text):
         c["type"] = "not_cond"  # 권하는 문장은 자격이 아니다('휴학생·졸업(예정)생 환영'이 학적 조건이 되면 재학생이 숨는다)
+    elif c["type"] == "lang" and c["value"] == "모름":
+        c["type"], c["value"] = "self", None  # 점수 없는 어학('영어로 활동')은 스스로 확인한다(10/26: 184 글로벌 버디)
     elif c["type"] in ("status", "unresolved") and re.search("재학", text) and re.search("휴학", text) \
             and re.search(r"졸업\s*(생|자)", text) and not re.search("제외|불가", text):
         c["type"] = "not_cond"  # '재학생, 휴학생, 졸업생'은 판정받는 학적을 모두 받는다

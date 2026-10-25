@@ -143,7 +143,7 @@ def next_deadline(rec, today):
     return end if end and end[:10] == pick else pick
 
 
-FILLER = re.compile(r"명시되지\s*않|기재되지\s*않|알\s*수\s*없|정보\s*없음|^\s*모름\s*$")
+FILLER = re.compile(r"명시되지\s*않|기재되지\s*않|알\s*수\s*없|정보\s*없음|^\s*모름\s*$|^\s*첨부\S*\s*참고\s*$")
 STEPS = re.compile(r"전형|→|>")  # 전형 절차 모양
 EVENT = re.compile(r"면접|수여식|OT|오리엔테이션|교육|행사|설명회|근무|활동|연수|캠프|발표회|특강|대회")  # 일시에 남길 일
 ONLINE = re.compile(r"온라인|홈페이지|누리집|포털|ON국민|구글|폼|앱|이메일|메일|사이트|링크|http|e-?mail", re.I)  # 온라인 신청
