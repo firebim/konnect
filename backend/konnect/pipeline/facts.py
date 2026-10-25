@@ -18,6 +18,7 @@ EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느�
 EITHER_WINDOW = 300
 LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
+FOREIGN_NOTE = "원문에 없는 한자·일본어 글자가 섞임"
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
 CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
 NATIONALITY = ("any", "intl_only", "local_only", "모름")
@@ -93,7 +94,7 @@ def read_reply(text, ask_category, rec, sent):
             notes.append(f"'중 하나' 묶음의 조건이라 확인 필요로 돌림: {c['text'][:60]}")
             c["type"], c["value"] = "unresolved", None
     if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
-        notes.append("원문에 없는 한자·일본어 글자가 섞임")
+        notes.append(FOREIGN_NOTE)
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
             "apply_end": take("apply_end", _when, None), "notes": notes}
 
@@ -221,7 +222,12 @@ def _conds(v):
         if _too_narrow(kind, text or "", value):
             kind, value = "unresolved", None
         label = _line(c.get("label")) if isinstance(c.get("label"), str) else None
-        out.append({"type": kind, "text": text, "label": label if label and len(label) <= LABEL_MAX else None, "value": value})
+        if not label or len(label) > LABEL_MAX:
+            # 짧은 말이 없거나 길면 원문 문구의 괄호 앞을 쓰고, 그것도 길면 잘라 '…'을 붙인다. 원문 문구는 칩을 누르면 보인다
+            # (10/25: 짧은 말이 빠진 조건이 100자 넘는 칩으로 보였음)
+            head = (text or "").split("(")[0].strip(" ,.·:") or None
+            label = head if not head or len(head) <= LABEL_MAX else head[:LABEL_MAX - 1].rstrip() + "…"
+        out.append({"type": kind, "text": text, "label": label, "value": value})
     return out
 
 

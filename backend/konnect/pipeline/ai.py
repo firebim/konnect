@@ -57,6 +57,14 @@ def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT):
                 except ValueError:  # 답에서 JSON을 읽지 못하면 한 번만 다시 묻는다(10/25: 판마다 1건씩 생김)
                     reply, model = llm.chat(messages)
                     answer = facts.read_reply(reply, ask, rec, text)
+                if facts.FOREIGN_NOTE in answer["notes"]:  # 원문에 없는 한자·일본어가 섞이면 한 번 다시 묻고, 섞이지 않은 답만 쓴다(10/25: 판마다 1건)
+                    again, model2 = llm.chat(messages)
+                    try:
+                        second = facts.read_reply(again, ask, rec, text)
+                    except ValueError:
+                        second = None
+                    if second and facts.FOREIGN_NOTE not in second["notes"]:
+                        reply, model, answer = again, model2, second
             except Unmasked:
                 got["failed"] += 1
                 got["notes"].append(f"{rec['key']} {rec['folder']}: 보낼 글에 개인정보 모양이 남아 보내지 않았다")
