@@ -333,6 +333,15 @@ test('조건 없는 공지(no_conds)의 알약은 회색 "공지에 지원 조�
   expect(pill.textContent).toBe('–공지에 지원 조건 없음')
 })
 
+test('조건을 모두 충족한 안내 공지(applies)의 알약은 초록 "나에게 해당"이다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'applies', conds: [], asks: [], alt: null } } })
+  open('/programs/41230')
+  await title()
+  const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
+  expect(pill.className).toBe('verdict-pill ok')
+  expect(pill.textContent).toBe('나에게 해당')
+})
+
 test('안내 공지(guide)는 판정 줄이 없다', async () => {
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'guide', conds: [], asks: [], alt: null } } })
   open('/programs/41230')

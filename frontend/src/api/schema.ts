@@ -1292,7 +1292,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide";
+            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide" | "applies";
             /** Reason */
             reason: string | null;
             /** Conds */
@@ -1805,7 +1805,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide";
+            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide" | "applies";
             /** Reason */
             reason: string | null;
         };
@@ -2174,7 +2174,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide";
+            verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide" | "applies";
             /** Reason */
             reason: string | null;
             /** Conds */

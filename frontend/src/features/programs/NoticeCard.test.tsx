@@ -116,6 +116,14 @@ test('verdict no_conds → 회색 "공지에 지원 조건 없음", 흐리지 �
   expect(card(container).classList.contains('off')).toBe(false)
 })
 
+test('verdict applies(조건을 모두 충족한 안내 공지) → 초록 "나에게 해당", 흐리지 않음', () => {
+  const { container } = render(<NoticeCard item={item({ verdict: 'applies' })} showSaved={false} />)
+  const badge = container.querySelector('.st-badge')!
+  expect(badge.className).toBe('st-badge ok')
+  expect(badge.textContent).toBe('나에게 해당')
+  expect(card(container).classList.contains('off')).toBe(false)
+})
+
 test('verdict guide(안내 공지) → 지원 상태 줄이 없다', () => {
   const { container } = render(<NoticeCard item={item({ verdict: 'guide' })} showSaved={false} />)
   expect(container.querySelector('.pc-status, .st-badge')).toBeNull()
