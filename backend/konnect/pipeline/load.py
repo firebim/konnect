@@ -32,12 +32,15 @@ def load(data_dir, database_url):
         rec = json.loads(path.read_text(encoding="utf-8"))
         recs[f"{rec['key']}/{rec['folder']}"] = rec
     decision = {rid: (r.get("review") or {}).get("decision") for rid, r in recs.items()}
+    unfit = set()
     for rid, r in recs.items():
         if why := _unfit(r, data_dir / "raw" / r["key"] / r["folder"]):
             decision[rid] = None
+            unfit.add(rid)
             got["skipped"].append(f"{rid}: {why}")
     reps = [rid for rid, r in recs.items() if r.get("rep", rid) == rid and decision[rid] == "approved"]
-    members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps]
+    # 묶음의 다른 글도 넣으면 안 되는 글(30일 넘음 등)은 뺀다. 대표만 걸러 지운 글이 실행마다 다시 들어왔다(10/26)
+    members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps and rid not in unfit]
     rejected = [rid for rid in recs if decision[rid] == "rejected"]
     names = {b["key"]: b for b in load_boards()}
     groups = dedup.members(recs)
