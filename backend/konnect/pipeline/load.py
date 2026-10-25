@@ -51,6 +51,8 @@ def load(data_dir, database_url):
             if rid in reps and "facts" in rec:
                 _facts(conn, ids[rid], rec, names[rec["key"]]["name"])
                 got["facts"] += 1
+            else:  # 추출 결과가 없는 글(명단 글·묶음의 다른 글)에 옛 적재의 결과가 남지 않게 한다
+                conn.execute(notice_facts.delete().where(notice_facts.c.notice_id == ids[rid]))
         for rid in rejected:
             rec = recs[rid]
             got["hidden"] += conn.execute(
