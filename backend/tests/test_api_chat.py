@@ -3,6 +3,7 @@
 """
 
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select, text
@@ -655,8 +656,9 @@ def test_report(conn, client, junior, senior, mails):
 
 
 PURGE = (  # 운영팀이 처리 끝남을 적은 뒤 돌리는 5절 문장
-    "DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND r.to_state IS NOT NULL AND NOT EXISTS "
-    "(SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);"
+    "DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND (r.to_state IS NOT NULL OR "
+    "(r.status = 'declined' AND (r.decided_at IS NULL OR r.decided_at <= now() - interval '60 seconds'))) "
+    "AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.request_id = r.id AND p.done_at IS NULL);"
 )
 
 
@@ -673,6 +675,29 @@ def test_reported_room_is_kept(conn, client, login, junior, senior, mails):
     conn.execute(text(PURGE))
     assert room_row(conn, rid) is None
     assert conn.scalar(select(reports.c.request_id).where(reports.c.reporter_id == junior)) is None  # 신고 줄은 남는다
+
+
+def test_purge_keeps_and_drops(conn, junior, senior):
+    assert PURGE in (Path(__file__).parents[2] / "docs/planning/spec/community.md").read_text(encoding="utf-8")  # 명세와 같은 문장
+    # 5절 문장의 WHERE를 갈래마다 본다. 틀리면 운영 DB에서 남길 방을 지우거나, 거절을 60초 안에 지워 차단이 드러난다
+    db_now = conn.scalar(text("SELECT now()"))  # 문장의 now()와 같은 거래 시각. 가짜 시계가 아니다
+    room = lambda **values: ask(conn, junior, senior, None, **values)  # noqa: E731
+    declined = {"status": "declined", "from_state": "left", "to_state": None}
+    rooms = {
+        "한쪽만 나감": room(status="accepted", from_state="left", to_state=None),
+        "받은 쪽만 나감": room(status="accepted", from_state=None, to_state="left"),
+        "처리 전 신고": room(status="accepted", from_state="left", to_state="left"),
+        "거절 59초": room(**declined, decided_at=db_now - timedelta(seconds=59)),
+        "거절, 보낸 쪽은 아직 미수락으로 봄": room(status="declined", from_state=None, to_state=None, decided_at=db_now - timedelta(days=1)),
+        "두 쪽 나감": room(status="accepted", from_state="left", to_state="left"),
+        "거절 60초": room(**declined, decided_at=db_now - timedelta(seconds=60)),  # 되돌리기는 60초에 닫힌다(undo_decline)
+        "거절 61초": room(**declined, decided_at=db_now - timedelta(seconds=61)),
+        "거절 시각 없음": room(**declined, decided_at=None),
+    }
+    conn.execute(reports.insert().values(kind="chat", request_id=rooms["처리 전 신고"], reporter_id=junior, created_at=clock.now()))
+    conn.execute(text(PURGE))
+    alive = set(conn.scalars(select(chat_requests.c.id).where(chat_requests.c.id.in_(rooms.values()))))
+    assert {name for name, rid in rooms.items() if rid in alive} == {"한쪽만 나감", "받은 쪽만 나감", "처리 전 신고", "거절 59초", "거절, 보낸 쪽은 아직 미수락으로 봄"}
 
 
 def blocks(conn, user_id):
