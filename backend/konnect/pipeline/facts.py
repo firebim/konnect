@@ -12,7 +12,7 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p9"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p10"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
 EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
 EITHER_WINDOW = 300
