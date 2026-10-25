@@ -10,7 +10,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from konnect.pipeline import facts
+from konnect.pipeline import dedup, facts
 from konnect.pipeline.common import KST, load_boards, swap_in
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.llm import LLM, LLMError, StopLLM, Unmasked
@@ -19,8 +19,8 @@ REPLIES = "replies"
 SECONDS = 3600
 
 
-def run(data_dir, seconds=SECONDS):
-    """{called, reused, skipped, failed, stopped, notes}."""
+def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT):
+    """{called, reused, skipped, failed, stopped, notes}. prompt는 지시문 판(평가 score.py가 지난 판을 돌릴 때 바꾼다)."""
     data_dir = Path(data_dir)
     got = {"called": 0, "reused": 0, "skipped": 0, "failed": 0, "stopped": None, "notes": []}
     if not (os.environ.get("LLM_API_KEY", "").strip() and os.environ.get("LLM_BASE_URL", "").strip()):
@@ -28,21 +28,25 @@ def run(data_dir, seconds=SECONDS):
         return got
     boards = {b["key"]: b["name"] for b in load_boards()}
     todo = []
-    for path in sorted((data_dir / OUT).glob("*/*.json")):
-        rec = json.loads(path.read_text(encoding="utf-8"))
+    paths = sorted((data_dir / OUT).glob("*/*.json"))
+    recs = {f"{r['key']}/{r['folder']}": r for r in (json.loads(p.read_text(encoding="utf-8")) for p in paths)}
+    groups = dedup.members(recs)
+    for path in paths:
+        rec = recs[f"{path.parent.name}/{path.stem}"]
         rid = f"{rec['key']}/{rec['folder']}"
         if rec.get("rep", rid) != rid or rec.get("roster"):
             got["skipped"] += 1
             continue
         ask = rec.get("category") is None
-        text = facts.user_text(rec, boards[rec["key"]], ask)
-        if (rec.get("extract") or {}).get("prompt") == facts.PROMPT and rec["extract"].get("hash") == _hash(text):
+        others = [(boards[m["key"]], m) for m in dedup.adds(rec, groups.get(rid, []))]  # 합집합(10/25 사용자)
+        text = facts.user_text(rec, boards[rec["key"]], ask, others)
+        if (rec.get("extract") or {}).get("prompt") == prompt and rec["extract"].get("hash") == _hash(text):
             got["reused"] += 1
             continue
         todo.append((path, rec, ask, text))
     if not todo:
         return got
-    system, llm = facts.system(), LLM(seconds)
+    system, llm = facts.system(prompt), LLM(seconds)
     with llm.client:
         for path, rec, ask, text in todo:
             try:
@@ -64,7 +68,7 @@ def run(data_dir, seconds=SECONDS):
             rec |= {
                 "facts": facts.mask_facts(answer["facts"]),
                 "apply_start": answer["apply_start"], "apply_end": answer["apply_end"],
-                "extract": {"prompt": facts.PROMPT, "model": model, "hash": _hash(text), "notes": answer["notes"],
+                "extract": {"prompt": prompt, "model": model, "hash": _hash(text), "notes": answer["notes"],
                             "extracted_at": datetime.now(KST).isoformat(timespec="seconds")},
             }
             swap_in(path, json.dumps(rec, ensure_ascii=False, indent=2))

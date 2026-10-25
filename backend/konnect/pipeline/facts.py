@@ -28,22 +28,26 @@ WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
 SPOTS = re.compile(r"\[(?:전화|이메일|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
 
 
-def system():
-    return (Path(__file__).with_name("prompts") / f"{PROMPT}.md").read_text(encoding="utf-8")
+def system(prompt=PROMPT):
+    return (Path(__file__).with_name("prompts") / f"{prompt}.md").read_text(encoding="utf-8")
 
 
-def user_text(rec, board, ask_category):
-    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다."""
-    return full_text(rec, board, ask_category)[:LIMIT]
+def user_text(rec, board, ask_category, others=()):
+    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다. others는 같은 공지로 묶인 다른 글 [(게시판 이름, 기록)]."""
+    return full_text(rec, board, ask_category, others)[:LIMIT]
 
 
-def full_text(rec, board, ask_category):
-    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다."""
+def full_text(rec, board, ask_category, others=()):
+    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다. 묶음의 다른 글은 대표 글 뒤에 붙인다
+    (10/25 사용자: 중복 공지는 합집합으로 보인다)."""
     lines =[f"게시판: {board}", f"제목: {rec['title'] or ''}", f"게시일: {rec['posted'] or '모름'}",
              f"분류: {rec['label'] or ''}", f"카테고리 정하기: {'예' if ask_category else '아니오'}", "본문:", rec["body"] or ""]
     for i, t in enumerate(rec["texts"], 1):
         if t["text"]:
             lines += [f"{'포스터' if t['kind'] == 'image' else '첨부'} {i} 글자:", t["text"]]
+    for name, other in others:
+        lines += [f"같은 공지를 함께 올린 다른 게시판 글({name}, 제목: {other['title'] or ''}):", other["body"] or ""]
+        lines += [t["text"] for t in other["texts"] if t["text"]]
     return "\n".join(lines)
 
 

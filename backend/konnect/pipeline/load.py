@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core.tables.notices import boards as t_boards
 from konnect.core.tables.notices import notice_facts, notice_files, notices
+from konnect.pipeline import dedup
 from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.facts import FIELDS, LIMIT, full_text
@@ -37,6 +38,7 @@ def load(data_dir, database_url):
     members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps]
     rejected = [rid for rid in recs if decision[rid] == "rejected"]
     names = {b["key"]: b for b in load_boards()}
+    groups = dedup.members(recs)
     engine = sa.create_engine(database_url)
     with engine.begin() as conn:
         for b in names.values():
@@ -49,7 +51,9 @@ def load(data_dir, database_url):
             _files(conn, ids[rid], data_dir / "raw" / rec["key"] / rec["folder"])
             got["loaded"] += 1
             if rid in reps and "facts" in rec:
-                _facts(conn, ids[rid], rec, names[rec["key"]]["name"])
+                group = groups.get(rid, [])  # 합집합: 묶음의 다른 글(10/25 사용자)
+                others = [(names[m["key"]]["name"], m) for m in dedup.adds(rec, group)]
+                _facts(conn, ids[rid], rec, names[rec["key"]]["name"], others, [c for m in group for c in m.get("contacts") or []])
                 got["facts"] += 1
             else:  # 추출 결과가 없는 글(명단 글·묶음의 다른 글)에 옛 적재의 결과가 남지 않게 한다
                 conn.execute(notice_facts.delete().where(notice_facts.c.notice_id == ids[rid]))
@@ -91,14 +95,20 @@ def _notice(conn, rec, board_name, rep_id):
     return nid
 
 
-def _facts(conn, nid, rec, board_name):
+def screen_facts(rec, board_name, others=(), contacts=()):
+    """DB notice_facts.facts에 넣는(화면이 읽는) 모양. 평가(score.py)도 이 함수로 판정을 계산한다."""
     # read_all: AI가 글 전체를 읽었다. programs가 '공지에 지원 조건 없음'을 가를 때 쓴다(결정 2026-10-24-fewer-check-verdicts 2번)
-    facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None)) <= LIMIT)
+    facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None, others)) <= LIMIT)
     if facts.get("fields"):  # 7항목을 늘 같은 순서로 보이고, 값이 없는 칸은 비운다(10/25 사용자). 표가 빈 글은 화면이 안내 문구를 보인다
         got = dict(facts["fields"])
         facts["fields"] = [[name, got.get(name, "")] for name in FIELDS]
-    if rec.get("contacts"):  # 요약 표 왼쪽 칸(80px)에 맞게 짧은 이름
-        facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(rec["contacts"])]]
+    if found := list(dict.fromkeys([*(rec.get("contacts") or []), *contacts])):  # 묶음 전체의 연락처. 왼쪽 칸(80px)에 맞게 짧은 이름
+        facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(found)]]
+    return facts
+
+
+def _facts(conn, nid, rec, board_name, others=(), contacts=()):
+    facts = screen_facts(rec, board_name, others, contacts)
     ex = rec.get("extract") or {}
     row = {"apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end"), "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
