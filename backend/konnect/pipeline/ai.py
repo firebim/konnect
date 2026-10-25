@@ -19,8 +19,9 @@ REPLIES = "replies"
 SECONDS = 3600
 
 
-def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT):
-    """{called, reused, skipped, failed, stopped, notes}. prompt는 지시문 판(평가 score.py가 지난 판을 돌릴 때 바꾼다)."""
+def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT, only=None):
+    """{called, reused, skipped, failed, stopped, notes}. prompt는 지시문 판(평가 score.py가 지난 판을 돌릴 때 바꾼다).
+    only는 이 글들("게시판/글")만 늘 다시 정제한다(카테고리별 검토용, 10/26)."""
     data_dir = Path(data_dir)
     got = {"called": 0, "reused": 0, "skipped": 0, "failed": 0, "stopped": None, "notes": []}
     if not (os.environ.get("LLM_API_KEY", "").strip() and os.environ.get("LLM_BASE_URL", "").strip()):
@@ -34,13 +35,13 @@ def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT):
     for path in paths:
         rec = recs[f"{path.parent.name}/{path.stem}"]
         rid = f"{rec['key']}/{rec['folder']}"
-        if rec.get("rep", rid) != rid or rec.get("roster"):
+        if rec.get("rep", rid) != rid or rec.get("roster") or only is not None and rid not in only:
             got["skipped"] += 1
             continue
         ask = rec.get("category") is None
         others = [(boards[m["key"]], m) for m in dedup.adds(rec, groups.get(rid, []))]  # 합집합(10/25 사용자)
         text = facts.user_text(rec, boards[rec["key"]], ask, others)
-        if (rec.get("extract") or {}).get("prompt") == prompt and rec["extract"].get("hash") == _hash(text):
+        if only is None and (rec.get("extract") or {}).get("prompt") == prompt and rec["extract"].get("hash") == _hash(text):
             got["reused"] += 1
             continue
         todo.append((path, rec, ask, text))

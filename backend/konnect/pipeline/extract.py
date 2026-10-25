@@ -25,7 +25,7 @@ OCR_PYTHON = OCR_DIR / (".venv/Scripts/python.exe" if os.name == "nt" else ".ven
 # OCR 하위 프로세스에 넘기는 환경 변수. .env의 키·DB 주소는 넘기지 않는다
 ENV_KEEP = ("SYSTEMROOT", "PATH", "TEMP", "TMP", "USERPROFILE", "HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
             "SSL_CERT_FILE", "OMP_NUM_THREADS")
-SHORT = 60  # 빈칸을 뺀 본문이 이보다 짧으면 사실상 본문이 없다
+SHORT = 60  # 읽은 글자(read_chars)가 이보다 적으면 사실상 읽은 내용이 없다
 FILES_UNKNOWN = {"syworks", "lincrise"}  # 첨부 칸을 읽지 못하는 엔진
 
 
@@ -69,7 +69,7 @@ def extract(data_dir, new_posts, seconds=SECONDS):
             "fetched_at": meta["fetched_at"], "posted": _posted(post["posted"], meta),
             "title": masked["title"], "label": masked["label"], "body": masked["body"],
             "texts": [{"file": e["file"], "kind": e["kind"], "text": t} for (e, _, _), t in zip(texts, masked["ocr"])],
-            "contacts": masked["contacts"], "info_location": _info_location(post, boards[key]["engine"]),
+            "contacts": masked["contacts"], "info_location": _info_location(post, boards[key]["engine"], read_chars(masked["title"], masked["body"], masked["ocr"])),
             "template_unknown": post["template_unknown"],
             "roster": roster(post["title"]) or any(roster(f["name"]) for f in post["files"]),
             "category": rule_category(boards[key], label, post["title"]),
@@ -92,11 +92,19 @@ def _posted(detail, meta):
     return None
 
 
-def _info_location(post, engine):
-    """정보가 어디 있는지. 화면은 '이미지만'·'첨부만'인 글에 '원문 확인 필요'를 단다."""
+def read_chars(title, body, texts):
+    """읽은 글자 수: 본문과 포스터·첨부 글자(가린 뒤라 연락처는 빠짐)에서 링크 주소·제목·빈칸을 뺀 것(10/26 사용자:
+    본문·이미지·첨부가 모두 글자가 되니 위치가 아니라 읽은 양으로 본다. 제목 + 링크 한 줄인 글이 '본문'이 되던 것을 막는다)."""
+    text = re.sub(r"https?://\S+", "", " ".join([body or "", *(t or "" for t in texts)]))
+    return len(re.sub(r"\s", "", text.replace(title or "", "")))
+
+
+def _info_location(post, engine, read):
+    """읽은 글자(read_chars)가 SHORT 이상이면 '본문'. 적으면 읽지 못한 조각이 어디 있는지('이미지만'·'첨부만'·'링크만')다.
+    화면은 '이미지만'·'첨부만'이고 그 파일을 읽지 못한 글에 '원문 확인 필요'를 단다."""
     if post["body"] is None:
         return "원문 확인 필요"
-    if len(re.sub(r"\s", "", post["body"])) >= SHORT:
+    if read >= SHORT:
         return "본문"
     if post["images"] or post.get("inline_images"):
         return "이미지만"
