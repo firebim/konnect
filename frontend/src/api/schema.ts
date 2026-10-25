@@ -1205,6 +1205,8 @@ export interface components {
         };
         /** ConsentIn */
         ConsentIn: {
+            /** Me Id */
+            me_id: number;
             /** Agreed */
             agreed: boolean;
         };

@@ -395,7 +395,7 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
 ### [x] S16. [선택] 동의하기·거두기 (6-8, 4-5)
 
 - 완료 기준(시험):
-  - `PUT /api/me/consents/{kind} {"agreed"}`: 신분에 없는 `kind`는 404 `bad_kind`, 학과가 없는 졸업생의 `alumni_share` 동의는 409 `no_department`. S12의 동의 기록 함수로 `consents`에 한 줄씩 쌓고, 동문 정보 줄에는 그때의 받는 학과 이름을 적는다. 응답은 `GET /api/me` 모양.
+  - `PUT /api/me/consents/{kind} {"me_id", "agreed"}`: `me_id`가 세션의 사용자와 다르면 409 `account_changed`(아무것도 바꾸지 않고, `kind` 확인보다 먼저, 결정 기록 `2026-10-25-consent-me-id.md`), 신분에 없는 `kind`는 404 `bad_kind`, 학과가 없는 졸업생의 `alumni_share` 동의는 409 `no_department`. S12의 동의 기록 함수로 `consents`에 한 줄씩 쌓고, 동문 정보 줄에는 그때의 받는 학과 이름을 적는다. 응답은 `GET /api/me` 모양.
   - 거두면 그 값을 바로 지운다: `opt_info`는 평균 학점·직전 학기 이수학점·어학·TOPIK·소득분위·기존 수혜 장학금, `opt_career`는 경력 전부, `alumni_share`는 연차·이전 경력(4-5절).
   - `alumni_share`는 답이 어느 쪽이든 `alumni_share_reask`를 끈다.
   - 시험(10절): `opt_info`를 거두면 6칸이 지워진다. `alumni_share`를 거두면 연차·이전 경력이 지워진다.
