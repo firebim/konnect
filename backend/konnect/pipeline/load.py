@@ -1,4 +1,4 @@
-"""⑥ DB 적재. 사람이 승인한 공지를 백엔드가 읽는 표 넷(boards, notices, notice_facts, notice_files)에 넣는다.
+"""⑦ DB 적재. 사람이 승인한 공지를 백엔드가 읽는 표 넷(boards, notices, notice_facts, notice_files)에 넣는다.
 
 (게시판, 글번호)로 찾아 덮어써 공지 id가 바뀌지 않는다(담기·리뷰가 id를 가리킨다). 중복 묶음의 다른 글은 rep_id로 대표를
 가리키게 넣어 화면에는 대표만 보인다. 빼기(X)로 정한 글이 이미 있으면 지우지 않고 '화면에서 뺌'으로 숨긴다. 담당 부서 칸은

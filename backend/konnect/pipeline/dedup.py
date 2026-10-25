@@ -1,4 +1,4 @@
-"""새 파이프라인 ② 중복 제거. 글자 뽑기가 쓴 pipeline/ 파일끼리 같은 공지를 찾아 대표 하나를 정한다.
+"""③ 중복 제거. 글자 뽑기가 쓴 pipeline/ 파일끼리 같은 공지를 찾아 대표 하나를 정한다.
 
     후보: 말머리를 뺀 제목이 같거나, 회사·기관 이름을 남긴 화면 제목이 CANDIDATE_RATIO 넘게 닮고 게시일이 CANDIDATE_DAYS일 안인 짝
     바로 묶음: 제목이 같고 본문+포스터·첨부 글자가 SAME_RATIO 이상 닮고 글 속 날짜(월·일)가 모두 같은 짝(AI 안 씀)
@@ -82,8 +82,10 @@ def dedup(data_dir, new_posts, ask=True):
         for rid in members:
             path, rec = recs[rid]
             mark = {"rep": rep, "dup_suspects": sorted(suspects[rid] - set(members))}
-            if any(rec.get(k) != v for k, v in mark.items()):
-                swap_in(path, json.dumps(rec | mark, ensure_ascii=False, indent=2))
+            # 묶음의 다른 글이 되면 묶이기 전 정제 결과를 지운다. 대표 글이 합집합으로 정제하고 적재도 쓰지 않는다(10/26)
+            stale = [k for k in ("facts", "extract", "apply_start", "apply_end") if k in rec] if rep != rid else []
+            if stale or any(rec.get(k) != v for k, v in mark.items()):
+                swap_in(path, json.dumps({k: v for k, v in rec.items() if k not in stale} | mark, ensure_ascii=False, indent=2))
     return got
 
 
@@ -165,9 +167,28 @@ class _Judge:
 
 
 def adds(rep, members):
-    """대표 글(rep)에 없는 내용이 있는 묶음의 다른 글. 대표와 SAME_RATIO 넘게 같은 글은 뺀다(AI에 덧붙여 보낼 글)."""
-    base = _text(rep)[:COMPARE_CHARS]
-    return [m for m in members if (t := _text(m)) and difflib.SequenceMatcher(None, base, t[:COMPARE_CHARS]).ratio() < SAME_RATIO]
+    """AI에 대표 글 뒤에 덧붙여 보낼 묶음의 다른 글. 줄 단위 합집합이다(10/26 사용자): 대표 글(제목 포함)과 앞서 붙인 줄에 이미
+    있는 줄은 빼고 없는 줄만 원래 순서로 body에 남긴다. 빈칸·기호('>'·'▶' 등)는 보지 않고, 대표 글이 여러 줄로 나눠 쓴 내용도
+    이어 붙여 견준다. 붙일 줄이 없는 글은 뺀다."""
+    seen = _line_key(" ".join([rep.get("title") or "", *_lines(rep)]))
+    out = []
+    for m in members:
+        new = []
+        for x in _lines(m):
+            if (k := _line_key(x)) and k not in seen:
+                seen += "|" + k
+                new.append(x)
+        if new:
+            out.append({**m, "body": "\n".join(new), "texts": []})
+    return out
+
+
+def _lines(rec):
+    return [x for t in [rec.get("body") or "", *(t["text"] or "" for t in rec.get("texts") or [])] for x in t.split("\n")]
+
+
+def _line_key(line):
+    return re.sub(r"[^가-힣A-Za-z0-9]", "", line)
 
 
 def members(recs):
