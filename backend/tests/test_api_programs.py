@@ -258,7 +258,7 @@ def test_detail(conn, client, login, make, fake_clock):  # 지금 2026-10-26 09:
     _, items = listed(client)
     assert got == items[pid] | {  # 6-2절 줄의 칸이 목록과 같다(목록도 이번 조회를 센다)
         "views": 1, "saved": True, "notify": True, "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
-        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "summary_table": [["모집 인원", "30명"]], "others": [],
+        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "original_blocked": False, "summary_table": [["모집 인원", "30명"]], "others": [],
         "conds": [{"label": "1~3학년", "state": "fail", "tone": "sem", "tip": "나의 학년 4학년 · 1~3학년 대상"}],
         "asks": [],
         "alt": items[sooner],
@@ -291,10 +291,21 @@ def test_detail_alumni(conn, client, login, make, fake_clock):
     login(uid)
     assert detail(client, pid) == {
         "id": pid, "title": "제목", "dept": "부서", "category": "sch", "apply_start": None, "apply_end": "2026-10-30T18:00",
-        "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "summary_table": [["모집 인원", "30명"]],
+        "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "original_blocked": False, "summary_table": [["모집 인원", "30명"]],
         "others": [],
     }
     assert viewed(conn, uid) == [(pid, AT)]  # 졸업생도 센다
+
+
+def test_detail_original_blocked(conn, client, login, make):
+    # 포스터·첨부가 학교 파일 서버의 robots.txt로 막혀(notice_files '허가 필요') 읽지 못했으면 화면이 까닭을 학교 정책이라고 쓴다
+    login(add_user(conn, email="s25apitest09@gmail.com", **READY))
+    blocked, failed, read_ok = (make(facts=ANYONE, info_location="이미지만") for _ in range(3))
+    conn.execute(notice_files.insert().values(notice_id=blocked, ord=1, kind="image", status="허가 필요", has_text=False))
+    conn.execute(notice_files.insert().values(notice_id=failed, ord=1, kind="image", status="실패", has_text=False))
+    conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
+    got = [detail(client, p) for p in (blocked, failed, read_ok)]
+    assert [(g["needs_original"], g["original_blocked"]) for g in got] == [(True, True), (True, False), (False, False)]
 
 
 def test_detail_views(conn, client, login, make, fake_clock):
