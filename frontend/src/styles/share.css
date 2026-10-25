@@ -2,16 +2,18 @@
    위쪽 줄과 아래 메뉴 뒤까지 회색이라 body와 두 줄에 둔다. */
 body:has(.sn-page),body:has(.sn-page) .tabwrap{background:var(--fill)}
 body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
-.sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
-/* 섹션 제목 옆 개수: 회색 배지(답을 기다리는 후배·리뷰를 기다리는 활동·내가 쓴 리뷰 모두 같은 모양) */
-.sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
+.sn-h{display:flex;align-items:center;gap:8px;margin:28px 4px 12px;font-size:18px;font-weight:800;letter-spacing:-.02em}
+/* 섹션 제목 옆 개수: 알약. 답을 기다리는 후배(첫 구역)만 파랑, 나머지는 회색 */
+.sn-h em{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 8px;border-radius:999px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:700;letter-spacing:normal}
+.sn-h.first em{background:var(--accent-weak);color:var(--accent)}
 .sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
 /* 졸업생 Home(경험 나누기): 회색 바탕에 흰 카드 */
 .sn-card{display:block;width:100%;padding:18px 18px 16px;border-radius:20px;background:var(--surface);text-align:left;box-shadow:0 1px 2px rgba(25,31,40,.04)}
 .sn-card+.sn-card{margin-top:12px}
 .sn-h.first{margin-top:12px}
 /* 후배 카드: 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
-.sn-wait{display:flex;flex-direction:column;gap:12px}
+.sn-wait{position:relative;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.sn-wait::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#2563EB,#3B82F6,#FFC72C)}
 .sn-wait-hit{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left}
 .sn-tags{display:flex;flex-wrap:wrap;gap:6px}
 .sn-tag{max-width:100%;padding:5px 9px;border-radius:8px;background:var(--fill);font-size:12px;font-weight:600;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -19,11 +21,15 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-wait-q{font-size:17px;font-weight:800;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
 .sn-wait-from .lock{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
-.sn-fast{padding:12px 14px;border-radius:12px;background:var(--fill)}
-.sn-fast-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:600}
-.sn-fast-top b{color:var(--accent)}
-.sn-fast-top small{flex:none;font-size:13px;font-weight:500;color:var(--sub)}
-.sn-fast-bar{height:6px;margin-top:10px;border-radius:3px;background:var(--line);overflow:hidden}
+/* 응답 기대치 상자: 회색 상자에 '⚡ … +2점'과 파란 알약의 남은 시간, 가는 막대 */
+.sn-fast{padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
+.sn-fast-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--sub)}
+/* 좁은 폭에서 '+2'와 '점'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음) */
+.sn-fast-top>span{word-break:keep-all}
+.sn-fast-top>span::before{content:"⚡ "}
+.sn-fast-top b{font-weight:800;color:var(--accent)}
+.sn-fast-top small{flex:none;padding:2px 8px;border-radius:6px;background:var(--accent-weak);font-size:12px;font-weight:600;color:var(--accent)}
+.sn-fast-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
 .sn-fast-bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:4px;height:52px;font-size:16px}
 .cta.sn-answer .chev{width:18px;height:18px}
@@ -80,3 +86,30 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-notice-pill{flex:none;padding:6px 12px;border:1px solid #F5D67A;border-radius:999px;background:#FFF1C2;font-size:13px;font-weight:800;color:#B45309;white-space:nowrap}
 @media (prefers-color-scheme: dark){.sn-notice{background:linear-gradient(90deg,#2B2414,#14263D) padding-box,linear-gradient(90deg,#F2A51F,#5C9FE6) border-box}
   .sn-notice-main b{color:var(--text)}.sn-notice-main small{color:var(--sub)}.sn-notice-main em{color:#7FB2F0}.sn-notice-pill{border-color:#8A6A1E;background:#3A2E12;color:#FBBF24}}
+/* 제목 줄(제목 + 오른쪽 1/N) */
+.sn-h-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:28px 4px 12px}
+.sn-h-row.first{margin-top:12px}
+.sn-h-row .sn-h{margin:0}
+.sn-pg{flex:none;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;font-weight:700;color:var(--text)}
+.sn-pg small{font-size:12px;font-weight:400;color:var(--muted)}
+/* 여럿이면 옆으로 넘기는 카드: 한 장 폭은 88%라 다음 카드가 오른쪽에 살짝 보인다. 카드 높이는 가장 긴 카드에 맞춘다 */
+.sn-carousel{display:flex;gap:14px;margin:0 -20px;padding:2px 20px 6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sn-carousel::-webkit-scrollbar{display:none}
+.sn-carousel>.sn-card{flex:0 0 88%;margin-top:0;scroll-snap-align:start}
+.sn-carousel .sn-answer{margin-top:auto}
+/* 점은 시안에서 그림일 뿐이지만 PC에서는 넘길 방법이 없어 단추로 둔다. 모양은 시안 그대로이고 누르는 자리만 위아래로 넓힌다 */
+.sn-dots{display:flex;justify-content:center;margin-top:-3px}
+.sn-dots button{padding:9px 3px}
+.sn-dots i{display:block;width:6px;height:6px;border-radius:3px;background:var(--line);transition:width .3s,background .3s}
+.sn-dots [aria-current] i{width:24px;background:var(--accent)}
+@media (prefers-reduced-motion: reduce){.sn-dots i{transition:none}}
+/* 가장 급한 첫 카드: 빨강→주황→파랑 띠, 붉은 응답 상자와 🔥 */
+.sn-wait.urgent::before{background:linear-gradient(90deg,#F43F5E,#F59E0B,#2563EB)}
+.sn-fast.urgent{border-color:rgba(244,63,94,.2);background:rgba(244,63,94,.06);color:#9F1239}
+.sn-fast.urgent .sn-fast-top{color:#9F1239}
+.sn-fast.urgent .sn-fast-top>span::before{content:"🔥 "}
+.sn-fast.urgent .sn-fast-top b{color:#E11D48}
+.sn-fast.urgent .sn-fast-top small{border:1px solid rgba(244,63,94,.3);background:var(--surface);color:#BE123C;font-weight:700}
+.sn-fast.urgent .sn-fast-bar{background:rgba(244,63,94,.18)}
+.sn-fast.urgent .sn-fast-bar i{background:linear-gradient(90deg,#F59E0B,#E11D48)}
+@media (prefers-color-scheme: dark){.sn-fast.urgent .sn-fast-top{color:#FDA4AF}.sn-fast.urgent .sn-fast-top b,.sn-fast.urgent .sn-fast-top small{color:#FB7185}}

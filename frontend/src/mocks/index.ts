@@ -51,7 +51,8 @@ const KEY = 'konnect-mock'
 // noprefs(관심 분야·참여 목적 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
 // photo(2026-11-06 뒤: 사진 바꾸기, '내 리뷰도 모두 지우기', 리뷰 쓰기의 참여 인증 칸 켜짐),
 // empty(리뷰 없음, 경험한 선배 없음, 빈 랭킹·기록·알림함·내 리뷰), hidden(연 리뷰와 내 리뷰가 내 숨긴 리뷰), mine(연 리뷰가 팁을 비운 내 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함),
-// received·sent·declined(대화방이 받은 대기 중·보낸 대기 중·보낸 미수락 요청)
+// received·sent·declined(대화방이 받은 대기 중·보낸 대기 중·보낸 미수락 요청),
+// many(경험 나누기에 답을 기다리는 후배 세 명: 남은 시간 4시간·21시간·없음, 시각은 지금 기준)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
   if (mock.includes('onboarding')) me.onboarded = false
@@ -104,6 +105,18 @@ function chatRoomOf(id: number): Obj {
   }
   const room = m.includes('left') ? chatRoomAnonEnded : m.includes('withdrawn') ? chatRoomWithdrawn : chatRoom
   return thanked.has(id) ? { ...room, id, thanked: true, can_thank: false } : { ...room, id }
+}
+
+// 경험 나누기 ?mock=many. 줄 세우기를 보이려고 일부러 급한 순서가 아니게 둔다.
+function manyWaiting(): Obj[] {
+  const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+  const program = { id: 41533, title: '겨울방학 IT 기업 현장실습생 모집', category: 'job', dept: '경영대학' }
+  const peer = { id: 1024, name: '이후배', role: 'student', department: '경영정보학부', adm_year: 2023, photo_url: null }
+  return [
+    { id: 9001, status: 'accepted', program, from_review: true, question: '면접은 몇 번 보셨어요?', asked_at: at(-30), peer, fast_until: null },
+    { ...share.waiting[0], id: 9002, question: '팀 프로젝트는 어떻게 구하셨어요?', asked_at: at(-3), fast_until: at(21) },
+    { ...share.waiting[0], id: 9003, asked_at: at(-20), fast_until: at(4) },
+  ]
 }
 
 function respond(method: string, path: string, body: Obj): unknown {
@@ -168,11 +181,13 @@ function respond(method: string, path: string, body: Obj): unknown {
       return chat
     case 'GET /chat/{id}':
       return chatRoomOf(id)
-    case 'GET /share':
+    case 'GET /share': {
+      const waiting: Obj[] = state.mock.includes('many') ? manyWaiting() : share.waiting
       return {
         ...share,
-        waiting: share.waiting.filter((w) => !declined.has(w.id)).map((w) => (accepted.has(w.id) ? { ...w, status: 'accepted' } : w)),
+        waiting: waiting.filter((w) => !declined.has(w.id)).map((w) => (accepted.has(w.id) ? { ...w, status: 'accepted' } : w)),
       }
+    }
     case 'GET /rank':
       return empty ? rankEmpty : rank
     case 'GET /me/rank-history':
