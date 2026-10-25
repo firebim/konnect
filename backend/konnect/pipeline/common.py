@@ -60,6 +60,7 @@ def screen_title(title):
         keep = [p.strip() for p in m[1].split("/") if not TAG_DROP.search(p)] if TAG_DROP.search(m[1]) else [m[1].strip()]
         t = "".join(p + " " for p in keep if p) + t[m.end():]
     t = re.sub(r"[「」『』《》]", " ", t)
+    t = re.sub(r"\s*\([^()]*우대[^()]*\)\s*$", "", t)  # 끝의 우대 조건 괄호 '(…수상자 우대)'(10/26 사용자)
     t = re.sub(r"\s*(?:관련\s*)?(?:개최\s*)?(?:안내|공고문?|알림)\s*$", "", t)
     return re.sub(r"\s+", " ", t).strip(" ,-") or title
 
