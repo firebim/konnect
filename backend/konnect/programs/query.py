@@ -201,20 +201,28 @@ def files(conn, ids):
 def judged(conn, me, found, mine):
     """[(6-2절 줄, 판정, 판정 줄)]. 목록·상세·판정 물어보기·건수·`verdicts`가 같은 순서(파일 → 원문 확인 필요 → 판정)로
     판정하게 하나로 둔다(S24 리뷰). `me`는 `profile.read_me`, `found`는 `read`의 줄, `mine`은 `my_saved`다.
-    줄에는 상세가 쓰는 `needs_original`도 있다."""
+    줄에는 상세가 쓰는 `needs_original`·`original_blocked`도 있다."""
     got = files(conn, [p["id"] for p in found])
     out = []
     for p in found:
         original = judge.needs_original(p["info_location"], got.get(p["id"], []))
         verdict, rows = judge.judge(p["facts"], me, original, p["info_location"])
         reason = judge.explain(verdict, rows, me)["reason"]
-        item = p | {"needs_original": original, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
+        blocked = judge.original_blocked(p["info_location"], got.get(p["id"], []))
+        item = p | {"needs_original": original, "original_blocked": blocked, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
         out.append((item, verdict, rows))
     return out
 
 
 def is_saved(conn, user_id, rep_id):
     return conn.scalar(select(exists().where(_mine(saved_programs, user_id, rep_id))))
+
+
+def others(conn, rep_id):
+    """같은 공지로 묶인 다른 글(이 대표를 가리키는 줄)의 [{dept, url}]. 원문 주소가 없는 줄은 뺀다(10/25 사용자: 중복 공지는 합집합)."""
+    n = notices.c
+    query = select(n.dept, n.url).where(n.rep_id == rep_id, n.id != rep_id, n.url.is_not(None)).order_by(n.id)
+    return [dict(r) for r in conn.execute(query).mappings()]
 
 
 def views(conn, rep_id):

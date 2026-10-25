@@ -1592,6 +1592,16 @@ export interface components {
             text: string;
         };
         /**
+         * Original
+         * @description 같은 공지를 함께 올린 다른 게시판의 원문.
+         */
+        Original: {
+            /** Dept */
+            dept: string;
+            /** Url */
+            url: string;
+        };
+        /**
          * Person
          * @description 사람 칸(6-1절).
          */
@@ -1727,7 +1737,7 @@ export interface components {
         };
         /**
          * ProgramDetailBase
-         * @description 상세(6-3절)의 졸업생 응답. 판정·담기·준비할 일 칸이 없다(PLAN-402).
+         * @description 상세(6-3절)의 졸업생 응답. 판정·담기·준비할 일 칸이 없다(PLAN-402). `others`는 같은 공지로 묶인 다른 글의 원문이다.
          */
         ProgramDetailBase: {
             /** Id */
@@ -1748,11 +1758,15 @@ export interface components {
             url: string;
             /** Needs Original */
             needs_original: boolean;
+            /** Original Blocked */
+            original_blocked: boolean;
             /** Summary Table */
             summary_table: [
                 string,
                 string
             ][];
+            /** Others */
+            others: components["schemas"]["Original"][];
         };
         /**
          * ProgramItem
@@ -2133,11 +2147,15 @@ export interface components {
             url: string;
             /** Needs Original */
             needs_original: boolean;
+            /** Original Blocked */
+            original_blocked: boolean;
             /** Summary Table */
             summary_table: [
                 string,
                 string
             ][];
+            /** Others */
+            others: components["schemas"]["Original"][];
             /** Summary */
             summary: string | null;
             /** Info */

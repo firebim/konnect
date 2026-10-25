@@ -66,9 +66,27 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
           공지 원문 ↗
         </a>
       </div>
+      {/* 같은 공지를 함께 올린 다른 게시판의 원문(10/25 사용자 정함: 중복 공지는 하나로 묶고 원문은 모두 보인다) */}
+      {data.others.length > 0 && (
+        <p className="label">
+          <span>같은 공지:</span>{' '}
+          {data.others.map((o, i) => (
+            <Fragment key={o.url}>
+              {i > 0 && ' · '}
+              <a href={o.url} target="_blank" rel="noopener">
+                {o.dept} ↗
+              </a>
+            </Fragment>
+          ))}
+        </p>
+      )}
       {data.needs_original && (
         <p className="label">
-          <b>원문 확인 필요</b> · 포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요
+          <b>원문 확인 필요</b> ·{' '}
+          {data.original_blocked
+            ? // 학교 파일 서버의 robots.txt가 받기를 막는다(10/25 사용자, 시안과-다른-것)
+              '학교 정책상 포스터·첨부를 받을 수 없어 그 내용은 요약하지 못했어요. 공지 원문에서 확인해 주세요'
+            : '포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요'}
         </p>
       )}
       {data.summary_table.length ? (
@@ -81,7 +99,8 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
           ))}
         </dl>
       ) : (
-        <p className="label">요약을 만들지 못했어요. 공지 원문에서 확인해 주세요</p>
+        // 학교 정책 줄이 이미 요약하지 못했다고 말한다
+        !data.original_blocked && <p className="label">요약을 만들지 못했어요. 공지 원문에서 확인해 주세요</p>
       )}
     </section>
   )

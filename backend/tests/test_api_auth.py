@@ -139,7 +139,7 @@ def test_signup_closed_except_test_emails(client, outbox, fake_clock, monkeypatc
 
 def test_bad_signup_settings_stop(client, outbox, fake_clock, monkeypatch):
     monkeypatch.setenv("SIGNUP_OPEN_AT", "2026-10-26T00:00:00+09:00")
-    monkeypatch.setenv("SIGNUP_TEST_EMAILS", "s11tester01, s11.secret@kookmin.ac.kr")
+    monkeypatch.setenv("SIGNUP_TEST_EMAILS", "s11tester01, s11.secret@kookmin")  # 도메인에 점이 없는 항목
     fake_clock.now = datetime(2026, 10, 23, 9, 0, tzinfo=clock.KST)
     with pytest.raises(RuntimeError) as e:
         ask(client, "s11tester01")
@@ -253,3 +253,12 @@ def test_auth_requests_drop_expired(client, outbox, conn, fake_clock):
     ask(client, "s11other01")  # 다른 이메일의 요청이 지난 기록을 먼저 지운다
     assert code_row(conn, "s11old01") is None
     assert conn.execute(select(sessions).where(sessions.c.user_id == uid)).first() is None
+
+
+def test_verify_refuses_google_account(client, conn, outbox, fake_clock):
+    # 구글 계정으로 가입한 사람은 구글로만 들어온다. 메일함만 읽을 수 있는 사람이 인증번호로 들어오지 못하게 한다.
+    add_user(conn, email="s11google01@gmail.com", google_sub="110000000000000000009")
+    assert ask(client, "s11google01").status_code == 200
+    r = verify(client, "s11google01", last_code(outbox))
+    assert error(r) == (403, {"code": "use_google"})
+    assert conn.scalar(select(sessions.c.user_id)) is None
