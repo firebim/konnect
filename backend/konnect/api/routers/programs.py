@@ -83,8 +83,15 @@ class Task(BaseModel):
     is_deadline: bool
 
 
+class Original(BaseModel):
+    """같은 공지를 함께 올린 다른 게시판의 원문."""
+
+    dept: str
+    url: str
+
+
 class ProgramDetailBase(BaseModel):
-    """상세(6-3절)의 졸업생 응답. 판정·담기·준비할 일 칸이 없다(PLAN-402)."""
+    """상세(6-3절)의 졸업생 응답. 판정·담기·준비할 일 칸이 없다(PLAN-402). `others`는 같은 공지로 묶인 다른 글의 원문이다."""
 
     id: int
     title: str
@@ -96,6 +103,7 @@ class ProgramDetailBase(BaseModel):
     url: str
     needs_original: bool
     summary_table: list[tuple[str, str]]
+    others: list[Original]
 
 
 class Judgement(BaseModel):  # 이름은 types.ts와 같다
@@ -231,16 +239,17 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
         query.view(conn, user_id, p["id"])
     facts = p["facts"] or {}
     table = facts.get("fields") or []
+    shared = query.others(conn, p["id"])  # 같은 공지를 함께 올린 다른 게시판의 원문
     if s is None:  # 졸업생에게는 판정 함수를 부르지 않는다(판정 함수는 재학생 값만 받는다, S18 리뷰)
         original = judge.needs_original(p["info_location"], query.files(conn, [p["id"]]).get(p["id"], []))
-        return ProgramDetailBase(**p, needs_original=original, summary_table=table)
+        return ProgramDetailBase(**p, needs_original=original, summary_table=table, others=shared)
     p["views"] = query.views(conn, p["id"])  # 이번 조회와, 거의 동시에 먼저 확정된 같은 사람의 조회를 센다
     mine = query.my_saved(conn, user_id)
     [(item, verdict, rows)] = query.judged(conn, me, [p], mine)
     # 대신 지원은 지원 불가일 때만 고르므로 그때만 마감 전 프로그램을 모두 판정한다(4-6절)
     others = query.judged(conn, me, query.read(conn, s["is_intl"], open_only=True), mine) if verdict == "no" else []
     tasks = query.tasks(p, query.checks(conn, user_id, p["id"]) if item["saved"] else set())
-    return StudentProgram(**(item | judge.explain(verdict, rows, me)), alt=judge.alt(item, verdict, others), tasks=tasks, summary_table=table)
+    return StudentProgram(**(item | judge.explain(verdict, rows, me)), alt=judge.alt(item, verdict, others), tasks=tasks, summary_table=table, others=shared)
 
 
 def _student_program(conn, user_id, program_id):
