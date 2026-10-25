@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from konnect.pipeline import ai, extract, facts
+from konnect.pipeline import ai, dedup, extract, facts
 from konnect.pipeline.common import KST, load_boards
 from konnect.pipeline.load import screen_facts
 from konnect.pipeline.mask import plain
@@ -68,6 +68,13 @@ def prepare(data, work, sample):
         posts.append((key, folder))
     got = extract.extract(work, posts)
     print("글자 뽑기", {k: got[k] for k in ("read", "skipped", "texts", "failed")})
+    # 표본 안의 중복 공지도 정기 실행처럼 묶어 합집합으로 정제한다(10/25: 12515와 5941546). 정기 실행의 AI 답을 다시 쓴다
+    asked = data / "state" / dedup.ASKED
+    if asked.exists():
+        (work / "state").mkdir(parents=True, exist_ok=True)
+        shutil.copy(asked, work / "state" / dedup.ASKED)
+    got = dedup.dedup(work, posts)
+    print("중복 제거", {k: got[k] for k in ("grouped", "suspects", "ai_asked", "ai_same", "ai_failed")})
 
 
 def score(work, sample, gold):
@@ -76,6 +83,10 @@ def score(work, sample, gold):
     for rid in sample:
         key, folder = rid.split("/")
         rec = json.loads((work / extract.OUT / key / f"{folder}.json").read_text(encoding="utf-8"))
+        if rec.get("rep", rid) != rid:  # 묶음의 다른 글이면 화면처럼 대표의 정제 결과로 잰다
+            rk, rf = rec["rep"].split("/")
+            rec = json.loads((work / extract.OUT / rk / f"{rf}.json").read_text(encoding="utf-8"))
+            key, folder = rk, rf
         meta = json.loads((work / "raw" / key / folder / "meta.json").read_text(encoding="utf-8-sig"))
         files = [{"status": e["status"], "has_text": bool(e.get("text"))} for e in meta.get("files") or []]
         f = screen_facts(rec, boards[key]) if rec.get("facts") else None
@@ -107,10 +118,15 @@ def score(work, sample, gold):
 def _layer1(items):
     """정답과 맞나. 판정은 기준 학생 셋마다 센다."""
     out = {"판정 맞음": 0, "판정 수": 0, "잘못 숨김": [], "잘못 보임": [], "판정 사라짐": [],
-           "종류 맞음": 0, "카테고리 맞음": 0, "마감 맞음": 0, "틀린 마감": [], "빠진 마감": [], "할 일 날짜 찾음": 0, "할 일 날짜 정답": 0}
+           "종류 맞음": 0, "카테고리 맞음": 0, "마감 맞음": 0, "틀린 마감": [], "빠진 마감": [], "할 일 날짜 찾음": 0, "할 일 날짜 정답": 0,
+           "종류 수": 0, "카테고리 수": 0, "마감 수": 0, "못 읽는 칸": []}
     for it in items:
         g = it["gold"]
-        for who, pred in it["verdicts"].items():
+        # 서비스가 읽을 수 없는 곳(학교 파일 서버가 막은 이미지, 학교 밖 구글폼)에만 정답이 있는 칸은 세지 않고 따로 적는다(10/25 사용자)
+        skip = set(g.get("unreadable") or ())
+        if skip:
+            out["못 읽는 칸"].append(f"{it['id']} {'·'.join(sorted(skip))}")
+        for who, pred in it["verdicts"].items() if "v" not in skip else ():
             ok = g["v"][who]
             out["판정 수"] += 1
             out["판정 맞음"] += pred in ok
@@ -120,15 +136,21 @@ def _layer1(items):
                 out["잘못 보임"].append(f"{it['id']} {who}")
             elif pred == "guide" and "guide" not in ok:
                 out["판정 사라짐"].append(f"{it['id']} {who}")
-        out["종류 맞음"] += it["type"] in g["type"]
-        out["카테고리 맞음"] += it["cat"] in g["cat"]
-        if it["end"] in g["end"]:
-            out["마감 맞음"] += 1
-        elif it["end"] is None:
-            out["빠진 마감"].append(it["id"])
-        else:
-            out["틀린 마감"].append(f"{it['id']} {it['end']}(정답 {g['end'][0]})")  # 모름보다 나쁘다
-        days = set(g["tasks"])
+        if "type" not in skip:
+            out["종류 수"] += 1
+            out["종류 맞음"] += it["type"] in g["type"]
+        if "cat" not in skip:
+            out["카테고리 수"] += 1
+            out["카테고리 맞음"] += it["cat"] in g["cat"]
+        if "end" not in skip:
+            out["마감 수"] += 1
+            if it["end"] in g["end"]:
+                out["마감 맞음"] += 1
+            elif it["end"] is None:
+                out["빠진 마감"].append(it["id"])
+            else:
+                out["틀린 마감"].append(f"{it['id']} {it['end']}(정답 {g['end'][0]})")  # 모름보다 나쁘다
+        days = set(g["tasks"]) if "tasks" not in skip else set()
         out["할 일 날짜 정답"] += len(days)
         out["할 일 날짜 찾음"] += len(days & set(it["task_days"]))
     return out
@@ -176,9 +198,10 @@ def report(r):
     print("1층 정답과 맞나")
     print(f"  잘못 숨김 {len(one['잘못 숨김'])} | 잘못 보임 {len(one['잘못 보임'])} | 판정 사라짐 {len(one['판정 사라짐'])} | "
           f"판정 맞음 {one['판정 맞음']}/{one['판정 수']}")
-    print(f"  틀린 마감 {len(one['틀린 마감'])} | 빠진 마감 {len(one['빠진 마감'])} | 마감 맞음 {one['마감 맞음']}/{n}")
-    print(f"  종류 맞음 {one['종류 맞음']}/{n} | 카테고리 맞음 {one['카테고리 맞음']}/{n} | 할 일 날짜 찾음 {one['할 일 날짜 찾음']}/{one['할 일 날짜 정답']}")
-    for k in ("잘못 숨김", "잘못 보임", "판정 사라짐", "틀린 마감"):
+    print(f"  틀린 마감 {len(one['틀린 마감'])} | 빠진 마감 {len(one['빠진 마감'])} | 마감 맞음 {one['마감 맞음']}/{one['마감 수']}")
+    print(f"  종류 맞음 {one['종류 맞음']}/{one['종류 수']} | 카테고리 맞음 {one['카테고리 맞음']}/{one['카테고리 수']} | "
+          f"할 일 날짜 찾음 {one['할 일 날짜 찾음']}/{one['할 일 날짜 정답']} | 못 읽어 뺀 공지 {len(one['못 읽는 칸'])}")
+    for k in ("잘못 숨김", "잘못 보임", "판정 사라짐", "틀린 마감", "못 읽는 칸"):
         if one[k]:
             print(f"    {k}: {', '.join(one[k])}")
     s = two["요약 낱말 중 원문에 없음"]
