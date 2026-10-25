@@ -12,7 +12,7 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p7"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p8"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
 EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
 EITHER_WINDOW = 300
@@ -199,6 +199,8 @@ CHECKS = {
         v.get("allowed"), list) and v["allowed"] and all(s in STATUSES for s in v["allowed"]) else None,
     "gpa": lambda v: {"min": v["min"], "scope": v["scope"]} if isinstance(v, dict) and type(v.get("min")) in (int, float)
     and 0 < v["min"] <= 4.5 and v.get("scope") in ("cumulative", "last") else None,
+    "graduation": lambda v: {"by": v["by"]} if isinstance(v, dict) and "by" in v and (
+        v["by"] is None or isinstance(v["by"], str) and re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])", v["by"])) else None,
     "lang": lambda v: {"tests": v["tests"]} if isinstance(v, dict) and isinstance(v.get("tests"), dict) and v["tests"]
     and all(n in LANG_TESTS and (type(s) in (int, float) and 0 < s <= LANG_TESTS[n] or n in ("TOEIC Speaking", "OPIc")
             and isinstance(s, str) and GRADE.fullmatch(s.strip())) for n, s in v["tests"].items()) else None,
