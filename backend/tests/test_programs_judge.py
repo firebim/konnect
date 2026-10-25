@@ -450,6 +450,19 @@ def test_chip_without_text(text):
     assert explained([{**GRADE, "text": text}], me(grade=4))["reason"] == "나의 학년 4학년 · 대상이 아니에요"
 
 
+def test_short_label_chip():
+    # AI가 준 짧은 말(label)이 있으면 칩 글자로 쓰고, 원문 문구는 누르면 보이는 설명에 남긴다(10/25 사용자: 칩이 너무 길다)
+    def short(c, label, m=None):
+        return chip({**c, "label": label}, m)
+
+    assert short(HISTORY, "장학 수혜 이력") == ("장학 수혜 이력", "unknown", "any", f"원문 문구 · {UNKNOWN_TIP}")
+    assert short(cond("self"), "운전면허 소지") == ("운전면허 소지", "self", "any", "원문 문구 · 본인이 해당하는지 직접 확인해 주세요")
+    assert short(STATUS, "재학생만", me(academic_status="휴학")) == ("재학생만", "fail", "any", "학적 휴학 · 원문 문구 대상")
+    assert short(INCOME, "소득 8분위 이하", no_opt(income=3))[::3] == ("소득 8분위 이하", "원문 문구 · 입력하지 않음")
+    assert short(GPA, "학점 기준")[0] == "학점 3.0 이상"  # 값으로 만드는 칩 글자는 그대로
+    assert short(HISTORY, None) == chip(HISTORY)  # 짧은 말이 없으면 지금과 같다
+
+
 def test_lang_label_and_tip():
     def lang(tests, langs):
         return chip(cond("lang", {"tests": tests}), me(langs=langs))

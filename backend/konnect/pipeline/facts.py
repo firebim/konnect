@@ -12,8 +12,9 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p3"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p5"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
 CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
@@ -93,7 +94,7 @@ def mask_facts(facts):
         t = _line(mask_line(t)) if t else t
         return t if t is None or text_ok(t) else None
 
-    conds = [{**c, "text": line(c["text"])} for c in facts["conds"]]
+    conds = [{**c, "text": line(c["text"]), "label": line(c.get("label"))} for c in facts["conds"]]
     for c in conds:
         if isinstance(c["value"], dict) and "majors" in c["value"]:
             majors = [m for m in map(line, c["value"]["majors"]) if m]
@@ -202,7 +203,8 @@ def _conds(v):
             value = CHECKS[kind](value) or "모름"
         if _too_narrow(kind, text or "", value):
             kind, value = "unresolved", None
-        out.append({"type": kind, "text": text, "value": value})
+        label = _line(c.get("label")) if isinstance(c.get("label"), str) else None
+        out.append({"type": kind, "text": text, "label": label if label and len(label) <= LABEL_MAX else None, "value": value})
     return out
 
 

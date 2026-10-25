@@ -2,7 +2,7 @@
 
 (게시판, 글번호)로 찾아 덮어써 공지 id가 바뀌지 않는다(담기·리뷰가 id를 가리킨다). 중복 묶음의 다른 글은 rep_id로 대표를
 가리키게 넣어 화면에는 대표만 보인다. 빼기(X)로 정한 글이 이미 있으면 지우지 않고 '화면에서 뺌'으로 숨긴다. 담당 부서 칸은
-비울 수 없어 게시판 이름을 넣고, 연락처는 공지 요약 표 끝에 '담당자 연락처' 줄로 붙인다.
+비울 수 없어 게시판 이름을 넣고, 연락처는 공지 요약 표 끝에 '연락처' 줄로 붙인다. 요약 표는 7항목을 늘 같은 순서로 보인다.
 제목·원문 주소가 없는 글(목록 API가 500을 낸다)과 로그인·오류 화면이 저장된 글은 넣지 않는다(옛 적재에서 가져옴).
 """
 
@@ -17,7 +17,7 @@ from konnect.core.tables.notices import boards as t_boards
 from konnect.core.tables.notices import notice_facts, notice_files, notices
 from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
-from konnect.pipeline.facts import LIMIT, full_text
+from konnect.pipeline.facts import FIELDS, LIMIT, full_text
 from konnect.pipeline.mask import mask_line
 
 
@@ -65,6 +65,8 @@ def _unfit(rec, folder):
     """넣으면 안 되는 글의 이유. 넣어도 되면 None."""
     if not (rec.get("title") or "").strip() or not rec.get("url"):
         return "제목이나 원문 주소를 모름"
+    if rec.get("roster"):
+        return "명단 글(학생 실명 목록)"
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))
     if rec.get("template_unknown") and meta.get("final_url"):
         return "로그인·오류 화면으로 옮겨 간 원본"
@@ -92,8 +94,11 @@ def _notice(conn, rec, board_name, rep_id):
 def _facts(conn, nid, rec, board_name):
     # read_all: AI가 글 전체를 읽었다. programs가 '공지에 지원 조건 없음'을 가를 때 쓴다(결정 2026-10-24-fewer-check-verdicts 2번)
     facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None)) <= LIMIT)
-    if rec.get("contacts"):
-        facts["fields"] = [*facts.get("fields", []), ["담당자 연락처", ", ".join(rec["contacts"])]]
+    if facts.get("fields"):  # 7항목을 늘 같은 순서로 보이고, 값이 없는 칸은 비운다(10/25 사용자). 표가 빈 글은 화면이 안내 문구를 보인다
+        got = dict(facts["fields"])
+        facts["fields"] = [[name, got.get(name, "")] for name in FIELDS]
+    if rec.get("contacts"):  # 요약 표 왼쪽 칸(80px)에 맞게 짧은 이름
+        facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(rec["contacts"])]]
     ex = rec.get("extract") or {}
     row = {"apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end"), "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",

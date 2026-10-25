@@ -137,7 +137,8 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
           {name}
         </span>
         {/* 화면 읽기는 앞 기호 대신 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다 */}
-        {data.conds.map((c, i) => (
+        {/* 충족한 조건은 칩을 두지 않는다. 걸리는 조건만 보인다(10/25 사용자 정함) */}
+        {data.conds.filter((c) => c.state !== 'pass').map((c, i) => (
           <button
             key={i}
             type="button"
