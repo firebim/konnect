@@ -102,6 +102,7 @@ class ProgramDetailBase(BaseModel):
     closed: bool
     url: str
     needs_original: bool
+    original_blocked: bool  # 원문 확인 필요의 까닭이 학교 파일 서버의 robots.txt
     summary_table: list[tuple[str, str]]
     others: list[Original]
 
@@ -241,8 +242,9 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
     table = facts.get("fields") or []
     shared = query.others(conn, p["id"])  # 같은 공지를 함께 올린 다른 게시판의 원문
     if s is None:  # 졸업생에게는 판정 함수를 부르지 않는다(판정 함수는 재학생 값만 받는다, S18 리뷰)
-        original = judge.needs_original(p["info_location"], query.files(conn, [p["id"]]).get(p["id"], []))
-        return ProgramDetailBase(**p, needs_original=original, summary_table=table, others=shared)
+        got = query.files(conn, [p["id"]]).get(p["id"], [])
+        original, blocked = judge.needs_original(p["info_location"], got), judge.original_blocked(p["info_location"], got)
+        return ProgramDetailBase(**p, needs_original=original, original_blocked=blocked, summary_table=table, others=shared)
     p["views"] = query.views(conn, p["id"])  # 이번 조회와, 거의 동시에 먼저 확정된 같은 사람의 조회를 센다
     mine = query.my_saved(conn, user_id)
     [(item, verdict, rows)] = query.judged(conn, me, [p], mine)

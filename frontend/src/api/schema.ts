@@ -1758,6 +1758,8 @@ export interface components {
             url: string;
             /** Needs Original */
             needs_original: boolean;
+            /** Original Blocked */
+            original_blocked: boolean;
             /** Summary Table */
             summary_table: [
                 string,
@@ -2145,6 +2147,8 @@ export interface components {
             url: string;
             /** Needs Original */
             needs_original: boolean;
+            /** Original Blocked */
+            original_blocked: boolean;
             /** Summary Table */
             summary_table: [
                 string,
