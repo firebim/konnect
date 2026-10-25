@@ -172,6 +172,14 @@ test('본문에 【확인 필요】 표시가 없다', () => {
   for (const { body } of Object.values(TERMS)) expect(body).not.toMatch(/확인 필요|【|】/)
 })
 
+// 선택 정보에 동의하지 않은 학생의 판정은 카드와 상세 모두 '정보 입력 필요'다(결정 2026-10-26-card-verdict-wording)
+test("본문은 동의하지 않을 때의 판정을 화면과 같은 '정보 입력 필요'라고 쓴다", () => {
+  for (const kind of ['privacy', 'opt_info'] as const) {
+    expect(TERMS[kind].body).toContain("'정보 입력 필요'로 안내")
+    expect(TERMS[kind].body).not.toContain('담당자 문의 필요')
+  }
+})
+
 // 연 화면이 동의를 저장하며 agreeable에서 그 kind를 빼도, 닫힐 때까지 잠긴 '동의'를 둔다(창이 닫히기 전에 '닫기'로 바뀌어 보이지 않게).
 test('처리 중에 agreeable에서 빠져도 닫힐 때까지 잠긴 동의를 둔다', async () => {
   const { onAgree, finish } = pending()
