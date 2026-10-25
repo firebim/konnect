@@ -747,3 +747,35 @@ def test_new_chips():
 
 def _chip_of(c, state, m):
     return explain("ok", [(c, state)], m)["conds"][0]
+
+
+def test_graduation_cond(fake_clock):
+    # 졸업 시기 조건(10/25 사용자): 8학기에 졸업한다고 보고 졸업 예정 달을 계산한다. 지금(2026-10-26)은 2학기라 이번 학기는 2027년 2월에 끝난다.
+    # 기준 달까지 졸업하면 충족, 6개월 넘게 늦으면 미충족, 그 사이는 조기졸업이 있을 수 있어 확인 필요다
+    feb, aug, now = cond("graduation", {"by": "2027-02"}), cond("graduation", {"by": "2027-08"}), cond("graduation", {"by": None})
+    cases = [
+        (feb, me(semesters_done=7), "pass"),  # 4학년 2학기 재학 → 2027년 2월 졸업
+        (feb, me(semesters_done=3), "fail"),  # 2학년 재학 → 2029년 2월
+        (feb, me(semesters_done=3, academic_status="휴학"), "fail"),  # 휴학이면 다음 학기부터 센다 → 2029년 8월
+        (feb, me(semesters_done=6, academic_status="졸업예정"), "pass"),  # 졸업예정은 이번 학기에 졸업
+        (aug, me(semesters_done=6), "pass"),  # 2027년 8월
+        (aug, me(semesters_done=5), "unknown"),  # 2028년 2월: 6개월 늦음
+        (aug, me(semesters_done=3), "fail"),
+        (now, me(semesters_done=7), "unknown"),  # 날짜 없는 '대졸'은 이번 학기에 졸업하는 학생도 직접 확인
+        (now, me(semesters_done=6), "unknown"),
+        (now, me(semesters_done=3), "fail"),
+        (feb, me(semesters_done=None), "unknown"),
+        (cond("graduation", {"by": "2월"}), me(semesters_done=7), "unknown"),  # 모양이 아니면 확인 필요
+    ]
+    assert [cond_state(c, m) for c, m, _ in cases] == [want for _, _, want in cases]
+
+
+def test_graduation_chip(fake_clock):
+    # 미충족 설명은 계산한 졸업 예정 달과 원문 문구다
+    c = {"type": "graduation", "text": "2027년 2월 졸업예정자", "label": "2027년 2월 졸업예정", "value": {"by": "2027-02"}}
+    facts = {"notice_type": "모집", "nationality": "any", "conds": [c]}
+    student = me(semesters_done=3)
+    verdict, rows = judge(facts, student, False, "본문")
+    got = explain(verdict, rows, student)
+    assert verdict == "no"
+    assert got["reason"] == "나의 졸업 예정 2029년 2월(8학기 기준) · 2027년 2월 졸업예정자 대상"
