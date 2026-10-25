@@ -18,11 +18,12 @@ from konnect.api.main import app
 from konnect.core.tables.account import sessions
 
 DAY = timedelta(days=1)
-# 로그인이 없어도 되는 (방법, 경로)(4-4절, 6-1절). /api/alumni-files/는 앞부분으로 본다.
+# 로그인이 없어도 되는 (방법, 경로)(4-4절, 6-1절)
 PUBLIC = {
     ("GET", "/api/health"), ("POST", "/api/auth/code"), ("POST", "/api/auth/verify"), ("POST", "/api/auth/logout"),
     ("GET", "/api/signup"), ("PUT", "/api/signup"), ("POST", "/api/signup"),
     ("GET", "/api/auth/google"), ("GET", "/api/auth/google/callback"),  # 구글 로그인(로그인 전에 부르는 경로)
+    ("GET", "/api/alumni-files/{token}"), ("POST", "/api/alumni-files/{token}"),
 }
 
 # 로그인과 로그인이 필요한 요청만 있는 시험용 앱. 진짜 app에 경로를 붙이지 않는다.
@@ -161,7 +162,8 @@ def needs_login(dependant):
 
 def api_routes(routes):
     """(방법, 전체 경로, 로그인 확인이 있나) 목록. include_router가 감싼 라우터도 풀어 접두 경로를 붙여 본다.
-    의존성이 없는 경로(웹소켓, Mount)는 로그인 확인이 없는 것으로 센다."""
+    dependant가 없는 경로(Starlette Route, Mount)는 로그인 확인이 없는 것으로 센다(방법이 없으면 "WS"로 적는다).
+    app.frontend()로 만든 경로는 iter_route_contexts가 내지 않아 보지 못한다(지금은 쓰지 않는다)."""
     return [
         (method, c.path, getattr(c, "dependant", None) is not None and needs_login(c.dependant))
         for c in iter_route_contexts(routes)
@@ -203,7 +205,7 @@ def test_api_routes_need_login():
     found = [r for r in api_routes(app.routes) if r[1].startswith("/api")]
     assert {("GET", "/api/health", False), ("GET", "/api/me", True)} <= set(found)  # 감싼 라우터를 못 보면 0개라 아무것도 못 지킨다
     open_routes = {(m, p) for m, p, ok in found if not ok}
-    assert {r for r in open_routes if r not in PUBLIC and not r[1].startswith("/api/alumni-files/")} == set()
+    assert open_routes - PUBLIC == set()
 
 
 def test_api_routes_shapes():
