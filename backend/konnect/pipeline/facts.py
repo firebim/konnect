@@ -12,8 +12,8 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p10"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
-FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+PROMPT = "facts-p11"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+FIELDS = ("내용", "일시", "장소", "신청 방법", "선발 절차")  # 공지 요약 표 항목과 순서. 모집 분야·기타는 뺌(10/26 사용자)
 EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
 EITHER_WINDOW = 300
 LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
@@ -28,6 +28,8 @@ LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200,
 GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")  # OPIc·TOEIC Speaking 등급
 NO_VALUE = {"course", "history", "unresolved", "none", "self", "always", "not_cond"}
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
+SELF_WORDS = re.compile(r"거주|주소|연고|주민등록|가족|자녀|한부모|선원|북한\s*이탈|수급|차상위|가계\s*곤란|경제적|돌봄")  # 학생이 스스로 확인할 사정
+OTHER_SCHOOLS = re.compile(r"원격대|사이버대|방송통신|학점은행|사관학교|경찰대|대학원대학|외국대학|전문학교")  # 국민대 학부생이 아닌 학교
 SPOTS = re.compile(r"\[(?:전화|이메일|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
 
 
@@ -88,6 +90,8 @@ def read_reply(text, ask_category, rec, sent):
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
         if facts["category"] == "화면에서 뺌" and rec.get("info_location") != "본문":
             facts["category"] = None  # 이미지·첨부를 못 본 채 화면에서 빼면 모집 글이 숨는다
+    for c in facts["conds"]:
+        _settle(c, rec.get("posted"))
     source = _bare(sent)
     for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
         if c["text"] and _bare(c["text"]) not in source:
@@ -145,7 +149,7 @@ def _rows(v):
     kept = {}
     for name, value in (r for r in rows if all(r)):
         name = names.get(name.replace(" ", ""))
-        if name and name not in kept:  # 일곱 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
+        if name and name not in kept:  # 다섯 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
             kept[name] = value
     return [[n, kept[n]] for n in FIELDS if n in kept]
 
@@ -258,9 +262,36 @@ def _too_narrow(kind, text, value):
         or kind == "major" and re.search("별도|제외", text)  # 빼는 학과를 대상 학과로
         or kind == "status" and re.search(r"졸업자|졸업\(예정\)|제외|선발 후", text)  # 졸업자도 받음·빼는 학적·선발 뒤 의무
         or kind == "lang" and isinstance(value, dict) and isinstance(value["tests"].get("TOEIC Speaking"), str) and "점" in text
-        or kind == "grade" and re.search("되는|예정|기준", text)  # 다음 학기 기준 학년
+        or kind == "grade" and re.search("되는|예정|기준", text)  # 다음 학기 기준 학년(가을 글의 다음 해 1학기 기준은 _settle이 바로잡는다)
         or kind in ("grade", "major") and re.search("관심|추천|권장|환영", text)  # 권하는 문장
         or kind == "gpa" and isinstance(value, dict) and value["scope"] == "cumulative"
-        and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text)  # 한 학기 평점을 누적으로
+        and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text) and not re.search(r"누계|전체\s*학기|총\s*평", text)  # 한 학기 평점을 누적으로
         or kind == "always" and re.search("졸업|대졸", text)  # 졸업 조건은 재학생에게 늘 맞지 않는다
     )
+
+
+def _settle(c, posted):
+    """AI가 p11 규칙을 자주 놓치는 모양을 규칙으로 바로잡는다(10/26 장학 검토)."""
+    text = c["text"] or ""
+    if c["type"] in ("grade", "unresolved") and (grade := _next_year(text, posted)):
+        c["type"], c["value"] = "grade", grade
+    elif c["type"] == "unresolved" and (SELF_WORDS.search(text) or re.search(r"재학\s*예정", text)):  # 거주지·가족·경제 사정, 다음 학기 재학 예정은 직접 확인
+        c["type"] = "self"
+    elif c["type"] == "unresolved" and OTHER_SCHOOLS.search(text) and not re.search("휴학|졸업|초과|재학", text):
+        c["type"] = "always"  # '원격대학·학점은행제 제외'는 국민대 학부생에게 늘 맞는다
+    elif c["type"] == "course" and not re.search("대학원|학부|학사", text):
+        c["type"] = "always"  # '대학 재학생'은 과정 한정이 아니다
+
+
+def _next_year(text, posted):
+    """2학기(8월~다음 2월)에 올라온 '2027년 1학기 기준 2·3·4학년'·'3학년 1학기에 등록예정'의 지금 학년. 아니면 None."""
+    month = int(posted[5:7]) if posted else 0
+    if not (month >= 8 or 1 <= month <= 2) or not re.search(r"1\s*학기", text) \
+            or not re.search(r"기준|되는|진학\s*예정|등록\s*예정", text):
+        return None
+    span = "".join(re.findall(r"[1-6](?:\s*[·,~-]\s*[1-6])*\s*학년", text))
+    nums = [int(n) for n in re.findall("[1-6]", span)]
+    if not nums or min(nums) < 2:
+        return None
+    return {"min": None if re.search(r"학년\s*이하", text) else min(nums) - 1,
+            "max": None if re.search(r"학년\s*이상", text) else max(nums) - 1}
