@@ -1006,22 +1006,28 @@ test('대화방끼리 옮기다 받지 못하면 실패 안내 위에 화면 틀
   expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
 })
 
-// 구글 계정 로그인이 돌려보내는 주소(결정 2026-10-25-google-oauth-login). 시작 버튼 없이 바로 로그인 단계다.
-test('/login?error=<코드>로 오면 스플래시가 아니라 로그인 단계이고 오류를 한 번 알리고 주소에서 지운다', async () => {
+// 구글 계정 로그인이 돌려보내는 주소(결정 2026-10-25-google-error-on-splash). 로그인 단계가 아니라 스플래시에서 4초 토스트로 알린다.
+test('/login?error=<코드>로 오면 스플래시이고 오류를 4초 토스트로 한 번 알리고 주소에서 지운다', async () => {
   serve({ '/me': NOT_LOGGED_IN })
   const router = open('/login?error=google_denied&until=2027-04-26')
-  expect(await loginStep()).toBeTruthy()
+  expect(await start()).toBeTruthy()
+  expect(screen.getByRole('link', { name: '구글로 시작하기' })).toBeTruthy()
   expect(await screen.findByText('구글 로그인을 취소했어요')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
+  expect(screen.queryByLabelText('구글 이메일')).toBeNull()
   // 새로고침해도 같은 오류가 또 뜨지 않게 주소에서 오류를 지운다.
   await waitFor(() => expect(router.state.location.search).toBe(''))
-  // 토스트가 사라진 뒤 이전으로 갔다가 다시 시작해도 알리지 않는다. 토스트는 한 칸이라 사라질 때까지 기다려야 다시 뜬 것을 안다.
-  await waitFor(() => expect(screen.queryByText('구글 로그인을 취소했어요')).toBeNull(), { timeout: 3000 })
-  await userEvent.click(screen.getByRole('button', { name: '이전' }))
-  await userEvent.click(await start())
+  // 1.8초가 지나도 남는다(4초).
+  const shown = screen.getByRole('status').firstElementChild
+  await new Promise((r) => setTimeout(r, 2000))
+  expect(screen.getByRole('status').firstElementChild).toBe(shown)
+  // 로그인 단계로 갔다가 이전으로 돌아와도 다시 알리지 않는다. 다시 알리면 같은 글이라도 새 토스트로 그려지므로 같은 요소인지 본다.
+  await userEvent.click(screen.getByRole('button', { name: '이메일로 로그인' }))
   await loginStep()
-  expect(screen.queryByText('구글 로그인을 취소했어요')).toBeNull()
-})
+  await userEvent.click(screen.getByRole('button', { name: '이전' }))
+  await start()
+  const now = screen.getByRole('status').firstElementChild
+  expect(now === null || now === shown).toBe(true)
+}, 10_000)
 
 test('/login?signup=1로 오면 가입 중 상태를 되살린 로그인 단계다', async () => {
   const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: { ...signup, role: null } } })

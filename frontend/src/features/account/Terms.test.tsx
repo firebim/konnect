@@ -241,6 +241,23 @@ test('가입 중 상태가 지났으면 토스트와 로그인 처음 상태다'
   expect((screen.getByLabelText('구글 이메일') as HTMLInputElement).value).toBe('')
 })
 
+// 구글 가입 중에 다른 구글 계정이 이 이메일을 차지했다(account 3-2절, 6-4절). 4초 토스트로 알리고 스플래시로 보낸다.
+test('이미 가입된 계정과 맞지 않으면(account_mismatch) 4초 토스트 뒤 스플래시다', async () => {
+  const { user, answers, router } = open({})
+  await termsReady()
+  await user.click(all())
+  answers['POST /signup'] = fail(409, 'account_mismatch')
+  await user.click(submit())
+  const text = '이미 가입된 계정과 맞지 않아요. 가입한 구글 계정으로 다시 로그인해 주세요'
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(await screen.findByRole('button', { name: '이메일로 로그인' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: '구글로 시작하기' })).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/login')
+  // 1.8초가 지나도 남는다(4초).
+  await new Promise((r) => setTimeout(r, 2000))
+  expect(screen.getByText(text)).toBeTruthy()
+}, 10_000)
+
 test('신분을 고르지 않았다고 하면(role_missing) 인증된 로그인 단계로 돌아간다', async () => {
   const { user, answers } = open({})
   await termsReady()
