@@ -1005,3 +1005,25 @@ test('대화방끼리 옮기다 받지 못하면 실패 안내 위에 화면 틀
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
 })
+
+// 구글 계정 로그인이 돌려보내는 주소(결정 2026-10-25-google-oauth-login). 시작 버튼 없이 바로 로그인 단계다.
+test('/login?error=<코드>로 오면 스플래시가 아니라 로그인 단계이고 오류를 한 번 알린다', async () => {
+  serve({ '/me': NOT_LOGGED_IN })
+  open('/login?error=google_denied')
+  expect(await loginStep()).toBeTruthy()
+  expect(await screen.findByText('구글 로그인을 취소했어요')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '구글 이메일로 시작하기' })).toBeNull()
+  // 이전으로 갔다가 다시 시작해도 같은 오류를 또 알리지 않는다.
+  await userEvent.click(screen.getByRole('button', { name: '이전' }))
+  await userEvent.click(await start())
+  await loginStep()
+  expect(screen.queryAllByText('구글 로그인을 취소했어요').length).toBeLessThanOrEqual(1)
+})
+
+test('/login?signup=1로 오면 가입 중 상태를 되살린 로그인 단계다', async () => {
+  const calls = serve({ '/me': NOT_LOGGED_IN, '/signup': { body: { ...signup, role: null } } })
+  open('/login?signup=1')
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(calls).toContain('/signup')
+  expect(screen.getAllByRole('radio')).toHaveLength(2)
+})

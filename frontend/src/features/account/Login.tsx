@@ -11,6 +11,7 @@ import '../../styles/buttons.css'
 import '../../styles/fields.css'
 import '../../styles/login.css'
 import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
+import { GoogleG } from './Splash.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 아이디 검사의 토스트(account 3-2절). 코드는 서버의 400과 같다(6-2절).
@@ -52,6 +53,27 @@ const SEND_ERROR: Record<string, string> = {
   mail_failed: '메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요',
 }
 
+// 가입을 아직 받지 않을 때의 글. 서버가 준 열리는 날(open_at)을 쓰고, 없으면 옛 문구다.
+const closed = (openAt?: string) =>
+  openAt ? `아직 가입을 받지 않아요. ${formatDate(openAt.slice(0, 10))}부터 가입할 수 있어요` : SEND_ERROR.signup_closed
+const openAtOf = (e: ApiError) => (e.detail as { open_at?: string } | null)?.open_at
+const terminated = (until: string) => `이용 계약이 해지되어 ${formatDate(until)}까지 다시 가입할 수 없어요`
+
+// 구글 계정 로그인이 /login?error=<코드>로 돌려보낸 오류(결정 2026-10-25-google-oauth-login). 아는 코드만 보여 준다.
+export type GoogleError = { code: string; open_at?: string; until?: string }
+const GOOGLE_ERROR: Record<string, string> = {
+  google_failed: '구글 로그인에 실패했어요. 다시 시도해 주세요',
+  google_denied: '구글 로그인을 취소했어요',
+  email_unverified: '구글이 확인하지 않은 이메일이라 쓸 수 없어요. 다른 구글 계정으로 시도해 주세요',
+  account_mismatch: '이 이메일은 다른 구글 계정으로 가입돼 있어요. 가입한 구글 계정으로 들어와 주세요',
+  in_app_browser: '카카오톡 같은 앱 안에서는 구글 로그인이 안 돼요. 크롬이나 사파리로 열거나 아래에서 인증번호로 시작해 주세요',
+}
+function googleMessage({ code, open_at, until }: GoogleError) {
+  if (code === 'signup_closed') return closed(open_at)
+  if (code === 'terminated' && until) return terminated(until)
+  return Object.hasOwn(GOOGLE_ERROR, code) ? GOOGLE_ERROR[code] : '로그인하지 못했어요. 다시 시도해 주세요'
+}
+
 const LOCKED = '인증번호를 5번 틀려서 10분 뒤에 다시 할 수 있어요'
 const OK = '✓ 인증되었습니다.'
 const EXPIRED = '인증 시간이 지났어요. 다시 인증해 주세요'
@@ -60,6 +82,7 @@ const EXPIRED = '인증 시간이 지났어요. 다시 인증해 주세요'
 const VERIFY_ERROR: Record<string, string> = {
   code_mismatch: '✕ 인증번호를 확인해주세요.',
   code_expired: '인증번호가 만료됐어요. 다시 받아 주세요',
+  use_google: '이 계정은 구글로 가입했어요. 위의 "구글로 계속하기"로 들어와 주세요', // 구글로 가입한 계정은 구글로만 들어온다
 }
 
 type Role = 'student' | 'alumni'
@@ -77,17 +100,21 @@ const BACK = (
 
 // 로그인(account 3-2절, 시안 konnect_ui.html:2500-2510, 2551-2555). /login에서 스플래시의 시작 버튼 뒤 단계다.
 // 이미 가입한 이메일로 인증하면 onLoggedIn, 처음 가입은 신분을 골라 '다음'을 누르면 onNext다(account 8절).
-// restore면 약관 동의에서 뒤로 온 것이라 가입 중 상태를 되살린다(DIFF-216).
+// restore면 약관 동의에서 뒤로 온 것이거나 구글 로그인으로 처음 온 것이라 가입 중 상태를 되살린다(DIFF-216).
+// 구글로 계속하기는 서버의 /api/auth/google로 이동한다. 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고,
+// 처음이면 /login?signup=1(restore), 못 이으면 /login?error=<코드>(googleError)로 돌려보낸다.
 export function Login({
   onBack,
   onLoggedIn,
   onNext,
   restore = false,
+  googleError,
 }: {
   onBack: () => void
   onLoggedIn?: () => void
   onNext?: (signup: Signup) => void
   restore?: boolean
+  googleError?: GoogleError
 }) {
   const terms = useSheet<TermsArgs>('terms')
   const [id, setId] = useState('')
@@ -108,6 +135,11 @@ export function Login({
   const [restoring] = useState(restore)
   const [tries, setTries] = useState(0) // 되살리기의 '다시 시도'
   const [failed, setFailed] = useState(false) // 되살릴 값을 받지 못함(서버에 닿지 못함·500대)
+  const [google, setGoogle] = useState<string | null>(null) // 구글로 인증된 Gmail이 아닌 주소(학교·회사 구글 계정). Gmail은 아래 아이디 칸으로 되살린다
+  // 화면을 떠났는지. 구글 계정으로 되살리면 아이디 칸이 없으므로 칸이 아니라 이 값으로 본다.
+  const mounted = useRef(true)
+  const googleShown = useRef(false)
+  const googleUrl = `${import.meta.env.BASE_URL}api/auth/google`
 
   // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
   // 잠금은 그 이메일의 것이기 때문이다(4-2절). 되돌려 적으면 다시 보인다. 같은 메일함인지는 서버처럼 정리한 주소로 본다(4-1절).
@@ -116,7 +148,21 @@ export function Login({
   const typed = current.error ? null : mailbox(current.id)
   const sent = sentTo !== '' && typed === mailbox(sentTo)
   const locked = lock !== null && typed === mailbox(lock.id)
-  const verified = sent && result === OK
+  const verified = google !== null || (sent && result === OK)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  // 구글 로그인이 못 이은 이유를 한 번 알린다.
+  useEffect(() => {
+    if (!googleError || googleShown.current) return
+    googleShown.current = true
+    toast(googleMessage(googleError))
+  }, [googleError])
 
   // 풀리는 시각이 되면 칸과 다시 받기를 다시 켠다.
   useEffect(() => {
@@ -131,15 +177,18 @@ export function Login({
     if (!restoring) return
     api<Signup>('GET', '/signup').then(
       (s) => {
-        if (!idRef.current) return
+        if (!mounted.current) return
         const back = s.sent_to.replace(/@gmail\.com$/i, '')
-        setId(back)
-        setSentTo(back)
-        setResult(OK)
+        if (back === s.sent_to) setGoogle(s.sent_to)
+        else {
+          setId(back)
+          setSentTo(back)
+          setResult(OK)
+        }
         setRole(s.role)
       },
       (e: unknown) => {
-        if (!idRef.current) return
+        if (!mounted.current) return
         if (e instanceof ApiError && e.code === 'no_signup') toast(EXPIRED)
         else setFailed(true)
       },
@@ -169,15 +218,16 @@ export function Login({
       await api('POST', '/auth/code', { body: { email_id: checked.id } })
     } catch (e) {
       // 기다리는 동안 화면을 떠났으면 아무것도 하지 않는다(성공 길은 아래).
-      if (!idRef.current) return
+      if (!mounted.current) return
       if (e instanceof ApiError && e.code === 'locked') setLock({ id: checked.id, until: (e.detail as { until: string }).until })
+      else if (e instanceof ApiError && e.code === 'signup_closed') toast(closed(openAtOf(e)))
       else if (e instanceof ApiError && Object.hasOwn(SEND_ERROR, e.code)) toast(SEND_ERROR[e.code])
       else toastApiError(e)
       return
     } finally {
       sending.current = false
     }
-    if (!idRef.current) return
+    if (!mounted.current) return
     // 다시 받으면 이전 인증 결과를 지운다(PLAN-507). 열린 칸에 초점을 옮기려고 바로 그린다.
     // 기다리는 동안 아이디를 고쳤으면 칸은 닫힌 채다(위의 sent).
     round.current++
@@ -200,7 +250,7 @@ export function Login({
     try {
       res = await api('POST', '/auth/verify', { body: { email_id: sentTo, code: value } })
     } catch (e) {
-      if (!idRef.current || at !== round.current) return
+      if (!mounted.current || at !== round.current) return
       if (e instanceof ApiError && e.code === 'locked') {
         // 칸이 흐려지며(disabled) 초점을 잃으므로 흐린 다시 받기로 옮긴다.
         flushSync(() => {
@@ -209,18 +259,18 @@ export function Login({
         })
         sendRef.current?.focus()
       } else if (e instanceof ApiError && e.code === 'terminated') {
-        setResult(`이용 계약이 해지되어 ${formatDate((e.detail as { until: string }).until)}까지 다시 가입할 수 없어요`)
+        setResult(terminated((e.detail as { until: string }).until))
       } else if (e instanceof ApiError && Object.hasOwn(VERIFY_ERROR, e.code)) {
         setResult(VERIFY_ERROR[e.code])
         // 틀리면 칸의 글자를 골라 둔 채 초점을 둔다(시안 konnect_ui.html:2501).
         if (e.code === 'code_mismatch') codeRef.current?.select()
-      } else if (e instanceof ApiError && e.code === 'signup_closed') toast(SEND_ERROR.signup_closed)
+      } else if (e instanceof ApiError && e.code === 'signup_closed') toast(closed(openAtOf(e)))
       else toastApiError(e)
       return
     } finally {
       busy.current = false
     }
-    if (!idRef.current) return
+    if (!mounted.current) return
     // 이미 가입한 이메일이면 서버가 이미 로그인시켰으므로 다시 받은 뒤 늦게 왔어도 간다.
     if (res.result === 'member') onLoggedIn?.()
     else if (at === round.current) {
@@ -239,20 +289,21 @@ export function Login({
     try {
       signup = await api<Signup>('PUT', '/signup', { body: { role } })
     } catch (e) {
-      if (!idRef.current || at !== round.current) return
+      if (!mounted.current || at !== round.current) return
       if (e instanceof ApiError && e.code === 'no_signup') {
         setId('')
+        setGoogle(null)
         unsend()
         toast(EXPIRED)
-        // 누른 '다음'이 흐려져(disabled) 초점을 잃으므로 처음 칸으로 옮긴다.
-        idRef.current.focus()
+        // 누른 '다음'이 흐려져(disabled) 초점을 잃으므로 처음 칸으로 옮긴다. 구글 계정이었으면 칸이 아직 없다.
+        idRef.current?.focus()
       } else if (e instanceof ApiError && e.code === 'bad_role') toast('입력한 값을 확인해 주세요')
       else toastApiError(e)
       return
     } finally {
       busy.current = false
     }
-    if (idRef.current && at === round.current) onNext?.(signup)
+    if (mounted.current && at === round.current) onNext?.(signup)
   }
 
   // 인증번호 칸 아래 글: 잠금, 인증 결과, 보냈다는 안내 순서다.
@@ -289,46 +340,67 @@ export function Login({
       <div className="ob-body">
         <div>
           <h1 className="title">{'구글 이메일로\n시작해요'}</h1>
-          <p className="lede">구글 이메일 아이디를 적어 주세요. 메일로 받은 인증번호를 넣으면 로그인돼요</p>
+          <p className="lede">구글 계정으로 바로 시작하거나, 구글 이메일 아이디를 적고 메일로 받은 인증번호를 넣어도 돼요</p>
         </div>
-        {/* 아이디 칸에서 Enter도 보낸다(PLAN-507). */}
-        <form
-          className="field"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void send()
-          }}
-        >
-          <label htmlFor="mailId">구글 이메일</label>
-          <div className="mail-box">
-            <input
-              ref={idRef}
-              className="input"
-              id="mailId"
-              type="text"
-              inputMode="email"
-              autoComplete="username"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="아이디"
-              aria-describedby="mailIdMsg"
-              value={id}
-              onChange={(e) => {
-                setId(e.target.value)
-                // 인증된 뒤 고치면 인증을 풀고 다시 받아 인증한다. 다른 주소로 가입되지 않게 한다(DIFF-215).
-                if (result === OK) unsend()
-              }}
-            />
-            <span className="mail-domain">@gmail.com</span>
+        {google !== null ? (
+          <div className="google-done">
+            <p className="code-msg ok" role="status">
+              {OK}
+            </p>
+            <p className="google-mail">{google}</p>
+            <a className="login-switch" href={googleUrl}>
+              다른 구글 계정으로
+            </a>
           </div>
-          {/* 인증번호 칸이 아직 없으면 잠금 안내는 아이디 칸 아래다(6-2절). */}
-          <p className="code-msg no" id="mailIdMsg" role="status">
-            {!sent && locked && LOCKED}
-          </p>
-          <button ref={sendRef} type="submit" className={sent ? 'cta sm mail-send' : 'cta'} aria-disabled={locked}>
-            {sent ? '인증번호 다시 받기' : '인증번호 받기'}
-          </button>
-        </form>
+        ) : (
+          <div className="google-login">
+            <a className="cta google-btn" href={googleUrl}>
+              <GoogleG />
+              구글로 계속하기
+            </a>
+            <p className="login-or">또는 인증번호로 시작해요</p>
+          </div>
+        )}
+        {/* 아이디 칸에서 Enter도 보낸다(PLAN-507). */}
+        {google === null && (
+          <form
+            className="field"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void send()
+            }}
+          >
+            <label htmlFor="mailId">구글 이메일</label>
+            <div className="mail-box">
+              <input
+                ref={idRef}
+                className="input"
+                id="mailId"
+                type="text"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder="아이디"
+                aria-describedby="mailIdMsg"
+                value={id}
+                onChange={(e) => {
+                  setId(e.target.value)
+                  // 인증된 뒤 고치면 인증을 풀고 다시 받아 인증한다. 다른 주소로 가입되지 않게 한다(DIFF-215).
+                  if (result === OK) unsend()
+                }}
+              />
+              <span className="mail-domain">@gmail.com</span>
+            </div>
+            {/* 인증번호 칸이 아직 없으면 잠금 안내는 아이디 칸 아래다(6-2절). */}
+            <p className="code-msg no" id="mailIdMsg" role="status">
+              {!sent && locked && LOCKED}
+            </p>
+            <button ref={sendRef} type="submit" className={sent ? 'cta sm mail-send' : 'cta'} aria-disabled={locked}>
+              {sent ? '인증번호 다시 받기' : '인증번호 받기'}
+            </button>
+          </form>
+        )}
         {sent && (
           // 인증번호 칸에서 Enter도 바로 확인한다(시안 konnect_ui.html:3429).
           <form

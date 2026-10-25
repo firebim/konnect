@@ -171,8 +171,13 @@ function LoginSteps() {
     if (saved === 'restore' && pageState(location.state).step !== 'restore')
       void navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
   }, [location, saved, navigate])
+  // 구글 계정 로그인이 돌려보낸 주소(결정 2026-10-25-google-oauth-login)는 시작 버튼 없이 바로 로그인 단계다.
+  // /login?signup=1은 처음 가입이라 가입 중 상태를 되살리고, /login?error=<코드>는 못 이은 이유를 한 번 알린다.
+  const query = new URLSearchParams(location.search)
+  const code = query.get('error')
+  const fromGoogle: LoginStep | undefined = query.get('signup') === '1' ? 'restore' : code ? 'login' : undefined
   // joinLoader가 보낸 단계는 이 기록에 적힐 때까지 fromJoin에서 읽는다.
-  const step = fromJoin.step ?? saved ?? 'splash'
+  const step = fromJoin.step ?? saved ?? fromGoogle ?? 'splash'
   // 로그인 단계에 있다가 joinLoader가 보내 왔으면(가입 중 상태가 지남) 로그인을 처음 상태로 다시 그린다.
   const firstKey = useRef(location.key)
   const [fresh, setFresh] = useState(0)
@@ -210,6 +215,8 @@ function LoginSteps() {
     <Login
       key={fresh}
       restore={step === 'restore'}
+      // 이전·시작으로 다시 들어온 로그인 단계(saved가 있음)에서는 같은 오류를 또 알리지 않는다.
+      googleError={code && !saved ? { code, until: query.get('until') ?? undefined, open_at: query.get('open_at') ?? undefined } : undefined}
       onBack={() => go('splash')}
       onLoggedIn={() => navigate('/', { replace: true })}
       onNext={async (signup) => {
