@@ -26,6 +26,7 @@ const item = (o: Partial<ProgramItem> = {}): ProgramItem => ({
   info: null,
   apply_start: '2026-10-20',
   apply_end: '2026-10-30T18:00',
+  until_filled: false,
   posted_at: '2026-10-19',
   closed: false,
   views: 128,
@@ -83,6 +84,7 @@ test('카테고리가 null이면 이름표 자리가 비고, 요약이 null이�
 
 test.each([
   ['마감 모름', { apply_end: null }, '마감 확인 필요'],
+  ['마감 날짜 없이 채용 시까지', { apply_end: null, until_filled: true }, '채용 시 마감'],
   ['마감 지남(관심 탭)', { apply_end: '2026-10-15', closed: true, saved: true }, '지남'],
 ])('D-day 자리: %s → %s(DIFF-261, DIFF-275)', (_name, o, text) => {
   render(<NoticeCard item={item(o)} showSaved={false} />)

@@ -33,7 +33,7 @@ export function PolicySheet({ me, onReload }: { me: Me; onReload: () => unknown 
   const kinds: ConsentKind[] = me.role === 'student' ? ['opt_info'] : ['opt_career', 'alumni_share']
 
   async function agree(kind: ConsentKind) {
-    await saveConsent(kind, true)
+    await saveConsent(me.id, kind, true)
     onReload()
   }
 
@@ -70,7 +70,7 @@ export function PolicySheet({ me, onReload }: { me: Me; onReload: () => unknown 
         confirmLabel="동의 거두기"
         danger
         onConfirm={async () => {
-          await saveConsent(off.args!.kind, false)
+          await saveConsent(me.id, off.args!.kind, false)
           toast('동의를 거뒀어요')
           onReload()
         }}

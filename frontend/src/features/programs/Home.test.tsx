@@ -32,6 +32,7 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
     info: null,
     apply_start: null,
     apply_end: `2026-11-${String(i + 1).padStart(2, '0')}`,
+    until_filled: false,
     posted_at: null,
     closed: false,
     views: 0,

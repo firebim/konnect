@@ -187,7 +187,7 @@ def test_list(conn, client, login, make, fake_clock):
     assert set(items) & {no, closed, closed_kept, kept, old, rep, kor, kor_kept} == {no, closed_kept, kept, rep}
     assert items[no] == {
         "id": no, "title": "제목", "dept": "부서", "category": "sch", "summary": "한 줄 요약", "info": "30명",
-        "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "posted_at": None, "closed": False,
+        "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "until_filled": False, "posted_at": None, "closed": False,
         "views": 0, "saved_count": 0, "saved": False, "notify": None,
         "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
     }  # 6-2절 칸이 모두 있다
@@ -291,7 +291,7 @@ def test_detail_alumni(conn, client, login, make, fake_clock):
     login(uid)
     assert detail(client, pid) == {
         "id": pid, "title": "제목", "dept": "부서", "category": "sch", "apply_start": None, "apply_end": "2026-10-30T18:00",
-        "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "original_blocked": False, "summary_table": [["모집 인원", "30명"]],
+        "until_filled": False, "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "original_blocked": False, "summary_table": [["모집 인원", "30명"]],
         "others": [],
     }
     assert viewed(conn, uid) == [(pid, AT)]  # 졸업생도 센다
@@ -306,6 +306,15 @@ def test_detail_original_blocked(conn, client, login, make):
     conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
     got = [detail(client, p) for p in (blocked, failed, read_ok)]
     assert [(g["needs_original"], g["original_blocked"]) for g in got] == [(True, True), (True, False), (False, False)]
+
+
+def test_until_filled(conn, client, login, make):
+    # 마감 날짜 없이 '채용 시까지'인 공지는 화면이 '채용 시 마감'을 보이도록 목록·상세에 until_filled가 참이다(10/25 사용자)
+    login(add_user(conn, email="s25apitest10@gmail.com", **READY))
+    filled, plain = make(facts=ANYONE | {"until_filled": True}), make(facts=ANYONE)
+    _, items = listed(client)
+    assert [items[p]["until_filled"] for p in (filled, plain)] == [True, False]
+    assert [detail(client, p)["until_filled"] for p in (filled, plain)] == [True, False]
 
 
 def test_detail_views(conn, client, login, make, fake_clock):

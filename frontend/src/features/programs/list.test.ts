@@ -21,6 +21,7 @@ const item = (id: number, over: Partial<ProgramItem> = {}): ProgramItem => ({
   info: null,
   apply_start: null,
   apply_end: '2026-10-30',
+  until_filled: false,
   posted_at: '2026-10-20',
   closed: false,
   views: 0,

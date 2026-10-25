@@ -225,6 +225,7 @@ const item = (id: number, category: string): ProgramItem => ({
   info: null,
   apply_start: null,
   apply_end: `2026-10-2${id}`,
+  until_filled: false,
   posted_at: null,
   closed: false,
   views: 0,
