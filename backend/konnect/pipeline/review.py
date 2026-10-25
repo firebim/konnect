@@ -20,7 +20,7 @@ from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
 
-from konnect.pipeline.common import KST, swap_in
+from konnect.pipeline.common import KST, shown_title, swap_in
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.facts import CATEGORIES, WHEN
 
@@ -45,13 +45,14 @@ def pending(data_dir):
 def row(rec):
     f = rec.get("facts") or {}
     conds = " / ".join(f"{c['text'] or c['type']}" for c in f.get("conds") or [])
+    odd = [n for n in (rec.get("extract") or {}).get("notes", []) if n.startswith(("조건 문구", "원문에 없는"))]
     return {
-        "번호": f"{rec['key']}/{rec['folder']}", "승인": "", "원문 링크": rec["url"], "제목": rec["title"] or "",
+        "번호": f"{rec['key']}/{rec['folder']}", "승인": "", "원문 링크": rec["url"], "제목": shown_title(rec) or "",
         "카테고리": rec.get("category") or f.get("category") or "", "모집 시작": rec.get("apply_start") or "",
         "마감": rec.get("apply_end") or "", "한 줄 요약": f.get("summary") or "", "인원·혜택": f.get("info") or "",
         "지원 조건": conds, "준비할 일": " / ".join(t["text"] for t in f.get("tasks") or []),
         "담당자 연락처": ", ".join(rec.get("contacts") or []),
-        "원문 확인 필요": "예" if rec.get("info_location") in ("이미지만", "첨부만", "원문 확인 필요") else "",
+        "원문 확인 필요": " / ".join((["예"] if rec.get("info_location") in ("이미지만", "첨부만", "원문 확인 필요") else []) + odd),
         "중복 의심": ", ".join(rec.get("dup_suspects") or []) + (" 명단 글(AI 안 부름)" if rec.get("roster") else ""),
     }
 

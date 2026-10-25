@@ -12,7 +12,9 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, plain, text_ok
 
-PROMPT = "facts-p1"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p2"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
 CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
 NATIONALITY = ("any", "intl_only", "local_only", "모름")
@@ -49,7 +51,8 @@ def read_reply(text, ask_category, rec, sent):
     """답 글자 → ({facts, apply_start, apply_end, notes}, AI가 알려 준 남은 이름). JSON이 없으면 ValueError."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     try:
-        got = json.loads(text[text.index("{"):text.rindex("}") + 1], parse_constant=lambda _: None)
+        # 첫 JSON 객체만 읽는다(같은 답을 두 번 이어 쓰는 일이 있다)
+        got = json.JSONDecoder(parse_constant=lambda _: None).raw_decode(text[text.index("{"):])[0]
     except (ValueError, RecursionError):
         got = None
     if not isinstance(got, dict):
@@ -77,8 +80,14 @@ def read_reply(text, ask_category, rec, sent):
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
         if facts["category"] == "화면에서 뺌" and rec.get("info_location") != "본문":
             facts["category"] = None  # 이미지·첨부를 못 본 채 화면에서 빼면 모집 글이 숨는다
+    source = _bare(sent)
+    for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
+        if c["text"] and _bare(c["text"]) not in source:
+            notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
+    if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
+        notes.append("원문에 없는 한자·일본어 글자가 섞임")
     words = plain(sent)
-    names = {n for n in got.get("names") or [] if isinstance(n, str) and re.fullmatch("[가-힣]{2,4}", n)
+    names ={n for n in got.get("names") or [] if isinstance(n, str) and re.fullmatch("[가-힣]{2,4}", n)
              and n not in NOT_NAMES and re.search(rf"(?<![가-힣]){re.escape(n)}", words)}
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
             "apply_end": take("apply_end", _when, None), "notes": notes}, names
@@ -123,7 +132,18 @@ def _rows(v):
     if not isinstance(v, list):
         return _BAD
     rows = [[_line(c) for c in row] for row in v if isinstance(row, list) and len(row) == 2 and all(isinstance(c, str) for c in row)]
-    return [r for r in rows if all(r)]
+    names = {n.replace(" ", ""): n for n in FIELDS}  # '신청방법'도 '신청 방법'으로
+    kept = {}
+    for name, value in (r for r in rows if all(r)):
+        name = names.get(name.replace(" ", ""))
+        if name and name not in kept:  # 일곱 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
+            kept[name] = value
+    return [[n, kept[n]] for n in FIELDS if n in kept]
+
+
+def _bare(text):
+    """글자와 숫자만 남긴다. 조건 문구가 원문을 옮긴 것인지 볼 때 띄어쓰기·문장부호·가린 자리 차이는 보지 않는다."""
+    return re.sub(r"[\W_]+", "", SPOTS.sub("", text or ""))
 
 
 def _tasks(v):

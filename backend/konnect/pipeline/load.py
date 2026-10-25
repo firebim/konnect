@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core.tables.notices import boards as t_boards
 from konnect.core.tables.notices import notice_facts, notice_files, notices
-from konnect.pipeline.common import load_boards
+from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.facts import LIMIT, full_text
 
@@ -56,7 +56,7 @@ def load(data_dir, database_url):
 def _notice(conn, rec, board_name, rep_id):
     f = rec.get("facts") or {}
     row = {
-        "title": rec["title"], "posted_at": rec["posted"], "dept": board_name, "board_label": rec.get("label"),
+        "title": shown_title(rec), "posted_at": rec["posted"], "dept": board_name, "board_label": rec.get("label"),
         "url": rec["url"], "raw_path": f"raw/{rec['key']}/{rec['folder']}", "is_pinned": rec.get("pinned", False),
         "category": rec.get("category") or f.get("category"), "info_location": rec.get("info_location"),
         "template_unknown": rec.get("template_unknown", False), "test_data": False,

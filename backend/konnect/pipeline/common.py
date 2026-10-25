@@ -46,6 +46,27 @@ def rule_category(board, label, title):
     return found.pop() if len(found) == 1 else None
 
 
+DATE_PAREN = re.compile(r"\((?=[^()]*(?:\d{1,2}\s*[./]\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|까지|마감))[^()]{0,25}\)")  # (10/19) (접수:10/29) (~10.12 18시 마감!)
+TAG_DROP = re.compile(r"~|\d{1,2}\s*[./]\s*\d{1,2}|까지|마감|모집|홍보|공지|커리어|CAREER|취업데이|이름|장학|사업단|센터|팀$"
+                      r"|지원단|교양대학|국제교육원|캠퍼스타운|공학인증|협력교육|학생기자단")
+
+
+def screen_title(title):
+    """화면에 보일 제목. 날짜 괄호·말머리·꺾쇠·끝의 '안내'를 뺀다. 회사·기관 말머리 '[동원그룹]'은 괄호만 벗긴다.
+    AI를 쓰지 않아 원래 제목에 없는 글자가 생기지 않는다(10/25 사용자)."""
+    t = DATE_PAREN.sub("", re.sub(r"\([월화수목금토일]\)", "", title or ""))
+    if m := re.match(r"\s*\[([^\]]*)\]\s*", t):
+        t = ("" if TAG_DROP.search(m[1]) else m[1].strip() + " ") + t[m.end():]
+    t = re.sub(r"[「」『』《》]", " ", t)
+    t = re.sub(r"\s*(?:관련\s*)?(?:개최\s*)?(?:안내|공고문?|알림)\s*$", "", t)
+    return re.sub(r"\s+", " ", t).strip(" ,-") or title
+
+
+def shown_title(rec):
+    """검토표와 화면의 제목. 사람이 검토표에서 고친 제목은 그대로 쓴다."""
+    return rec["title"] if "title" in rec.get("edited", ()) else screen_title(rec["title"])
+
+
 def roster(text):
     """명단 글 낱말이 빈칸을 지운 text에 있는가('결과 발표'도 잡는다)."""
     return any(w in "".join((text or "").split()) for w in ROSTER)
