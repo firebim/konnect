@@ -12,7 +12,7 @@ from pathlib import Path
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p8"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p9"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
 FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
 EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
 EITHER_WINDOW = 300
@@ -78,6 +78,9 @@ def read_reply(text, ask_category, rec, sent):
         "fields": take("fields", _rows, []), "tasks": take("tasks", _tasks, []), "conds": take("conds", _conds, []),
         "nationality": take("nationality", lambda v: v if v in NATIONALITY else _BAD, "모름"),
         "notice_type": take("notice_type", lambda v: v if v in NOTICE_TYPES else _BAD, "모름"),
+        # 마감 여럿(적재가 날마다 아직 안 지난 가장 빠른 것을 마감으로 쓴다)과 '채용 시 마감'(10/25 사용자). 옛 판 답에는 없다
+        "deadlines": take("deadlines", _days, []) if "deadlines" in got else [],
+        "until_filled": take("until_filled", lambda v: v if isinstance(v, bool) else _BAD, False) if "until_filled" in got else False,
     }
     if facts["nationality"] in ("local_only", "intl_only") and not re.search("외국|국적|내국|유학생", sent):
         facts["nationality"] = "모름"  # 국적 말이 없는 글을 국적으로 한정하면 공지가 숨는다
@@ -157,6 +160,20 @@ def _in_either_group(text, source):
 def _bare(text):
     """글자와 숫자만 남긴다. 조건 문구가 원문을 옮긴 것인지 볼 때 띄어쓰기·문장부호·가린 자리 차이는 보지 않는다."""
     return re.sub(r"[\W_]+", "", SPOTS.sub("", text or ""))
+
+
+def _days(v):
+    """["YYYY-MM-DD", ...]. 날짜가 아닌 것은 버리고, 겹치지 않게 순서대로."""
+    if not isinstance(v, list):
+        return _BAD
+    out = set()
+    for d in v:
+        try:
+            if isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and date.fromisoformat(d):
+                out.add(d)
+        except ValueError:
+            pass
+    return sorted(out)
 
 
 def _tasks(v):

@@ -7,6 +7,7 @@
 """
 
 import json
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -75,6 +76,8 @@ def _unfit(rec, folder):
     posted, fetched = (rec.get("posted") or "")[:10], (rec.get("fetched_at") or "")[:10]
     if posted and fetched and date.fromisoformat(posted) < date.fromisoformat(fetched) - timedelta(days=WINDOW_DAYS):
         return f"받은 날보다 {WINDOW_DAYS}일 넘게 앞서 게시된 글(고정글 포함, 10/25 사용자)"
+    if fetched and _stale(rec, date.fromisoformat(fetched) - timedelta(days=WINDOW_DAYS)):
+        return f"내용의 날짜가 모두 받은 날보다 {WINDOW_DAYS}일 넘게 지난 결과·안내 글"
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))
     if rec.get("template_unknown") and meta.get("final_url"):
         return "로그인·오류 화면으로 옮겨 간 원본"
@@ -114,10 +117,40 @@ def screen_facts(rec, board_name, others=(), contacts=()):
 def _facts(conn, nid, rec, board_name, others=(), contacts=()):
     facts = screen_facts(rec, board_name, others, contacts)
     ex = rec.get("extract") or {}
-    row = {"apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end"), "facts": facts,
+    row = {"apply_start": rec.get("apply_start"), "apply_end": next_deadline(rec, date.today()), "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
            "extracted_at": datetime.fromisoformat(ex["extracted_at"]) if ex.get("extracted_at") else datetime.now().astimezone()}
     conn.execute(insert(notice_facts).values(notice_id=nid, **row).on_conflict_do_update(index_elements=["notice_id"], set_=row))
+
+
+def next_deadline(rec, today):
+    """화면의 마감. 마감이 여럿이면 아직 지나지 않은 가장 빠른 것, 모두 지났으면 마지막 것(10/25 사용자: 서약서 10/25와
+    지급요청서 1/3이 있는 장학 OT). 적재가 실행마다 다시 고른다. 날이 같으면 AI가 준 마감의 시각을 남긴다."""
+    end, days = rec.get("apply_end"), (rec.get("facts") or {}).get("deadlines") or []
+    if not days:
+        return end
+    left = [d for d in days if d >= today.isoformat()]
+    pick = min(left) if left else max(days)
+    return end if end and end[:10] == pick else pick
+
+
+FULL_DATE = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+
+
+def _stale(rec, since):
+    """마감 없는 결과·안내 공지인데 연도까지 적힌 날짜가 모두 since보다 앞서면 참(10/25 사용자: 4~6월 공모전 결과를 9/30에 올린 글).
+    연도 없는 날짜는 내년 날짜일 수 있어 보지 않는다."""
+    f = rec.get("facts") or {}
+    if f.get("notice_type") not in ("결과", "안내") or rec.get("apply_end") or f.get("deadlines"):
+        return False
+    text = "\n".join([rec.get("title") or "", rec.get("body") or "", *(t.get("text") or "" for t in rec.get("texts") or [])])
+    days = []
+    for y, m, d in FULL_DATE.findall(text):
+        try:
+            days.append(date(int(y), int(m), int(d)))
+        except ValueError:
+            pass
+    return bool(days) and max(days) < since
 
 
 def _files(conn, nid, folder):
