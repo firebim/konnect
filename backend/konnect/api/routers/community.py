@@ -58,6 +58,7 @@ class Activities(BaseModel):
 
 class Picks(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-10절)
     # ProgramId와 같은 범위(bigint 밖은 visible_ids에서 500, S38 리뷰). 개수 상한은 AI가 정함
     program_ids: list[Annotated[int, Field(ge=-(2**63), le=2**63 - 1)]] = Field(max_length=100)
 
@@ -72,6 +73,8 @@ def activities(user_id: LoggedIn, conn: Conn) -> Activities:
 def put_activities(body: Picks, user_id: LoggedIn, conn: Conn) -> Activities:
     """직접 고른 것 전부를 바꾼다(6-10절). 보이지 않는 프로그램이 하나라도 있으면 바꾸지 않고 404다.
     pick 목록의 거르기는 보여 주기일 뿐이라 받은 식별자를 다시 거른다(S29 보안 리뷰)."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 고른 것을 덮지 않게 아무것도 읽거나 바꾸기 전에 거절한다
+        raise api_error(409, "account_changed")
     # users 줄을 배타 잠금으로 읽는다. 탈퇴(forget_user)가 고른 것을 지운 뒤 새 줄이 들어가 users 삭제가 막히지 않게 하고,
     # 같은 사람의 PUT 둘이 겹쳐 두 목록이 합쳐지거나 서로 지운 줄을 기다려 교착되지 않게 차례로 한다(리뷰)
     if conn.scalar(select(users.c.id).where(users.c.id == user_id).with_for_update()) is None:

@@ -854,6 +854,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `groups.py`: 프로그램 식별자로 지금의 대표(`rep_id`)를, 대표의 `series_key`로 묶음을 찾는다. 묶음을 이름으로 보일 때는 보는 사람의 `visible_ids`로 거른 대표 가운데 게시일이 가장 늦은 것이다(4-2절, pick과 같은 순서, 2026-10-21 개발자 정함). `series_key`를 처음부터 읽으므로 11/4 묶기(collect) 뒤에 따로 할 일이 없다(2절 11/4).
   - 참여한 활동 = 고른 것(`activity_picks`) + 리뷰를 쓴 것(숨긴 리뷰 포함) + 받은 대화 요청(기타 질문과 차단으로 숨긴 요청 빼고)이고 같은 묶음은 하나다(4-2절). 묶음의 사람(3-7절 목록의 줄, 6-2절 `people_count`)도 여기서 고른다. 보는 사람 자신과 탈퇴한 사람은 없다.
   - `GET /api/me/activities`, `PUT /api/me/activities`(6-10절). 보이지 않는 프로그램이 있으면 404.
+  - (10/26 추가, 결정 기록 `2026-10-26-activities-me-id.md`) `PUT /api/me/activities {"me_id", "program_ids"}`: `me_id`가 세션의 사용자와 다르면 아무것도 바꾸지 않고 409 `account_changed`다. 이 확인이 `users` 줄을 잠그기 전이고 보이지 않는 프로그램의 404보다 먼저다. `me_id`가 빠졌거나 정수가 아니면 422. 시험(`test_api_community.py`): 다른 계정의 번호면 보이지 않는 프로그램을 같이 보내도 409이고 두 계정의 고른 것이 그대로이며, `me_id`가 없거나 `"번호"`·`true`·`null`·번호에 0.5를 더한 값·`5.0` 꼴이면 422이고 저장되지 않는다. 로그인이 없으면 번호가 없어도 401.
   - 시험(10절 '참여한 활동'): 셋이 합쳐지고 같은 묶음은 하나다. 같은 `series_key`의 다른 해 공지는 같은 묶음이다. 같은 묶음에 더 늦은 한국어·문화 대표가 있어도 내국인에게는 보이는 대표의 이름이 나온다.
 - 파일: `konnect/community/groups.py`, `konnect/api/routers/community.py`, `konnect/api/main.py`, `tests/test_community_groups.py`, `tests/test_api_community.py`, `docs/repo-structure.md`(`community/` 폴더, 라우터 목록)
 - 먼저 끝나야 할 것: S38 ①, S39
