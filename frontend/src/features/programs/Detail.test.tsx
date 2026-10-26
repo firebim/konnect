@@ -129,15 +129,15 @@ test('같은 공지가 없으면 다른 게시판 원문 줄이 없다', async (
   expect(screen.queryByText('같은 공지:')).toBeNull()
 })
 
-// 공지 요약 위 까닭 한 줄(10/26 사용자): '[까닭]. 공지 원문에서 확인해 주세요.' 한 줄만 보인다. 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다
+// 공지 요약 위 까닭 한 줄(10/26 사용자): '* [까닭]. 공지 원문에서 확인해 주세요.' 한 줄만 빨간 글씨(reason-note)로 보인다. 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다
 const MSG = {
-  policy: '학교 정책상 포스터·첨부를 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
-  unread: '포스터·첨부의 글자를 읽지 못했어요. 공지 원문에서 확인해 주세요.',
-  noConds: '공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
-  policyNoConds: '학교 정책상 포스터·첨부가 없어 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
-  portal: '로그인이 필요한 첨부파일은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
-  link: '외부 사이트의 내용은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
-  noTable: '공지에서 요약할 내용을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  policy: '* 학교 정책상 포스터·첨부를 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  unread: '* 포스터·첨부의 글자를 읽지 못했어요. 공지 원문에서 확인해 주세요.',
+  noConds: '* 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  policyNoConds: '* 학교 정책상 포스터·첨부가 없어 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  portal: '* 로그인이 필요한 첨부파일은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  link: '* 외부 사이트의 내용은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  noTable: '* 공지에서 요약할 내용을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
 }
 const reasons = () => [...document.querySelectorAll('.section p.label')].map((p) => p.textContent).filter((t) => t?.endsWith('공지 원문에서 확인해 주세요.'))
 
@@ -151,6 +151,7 @@ async function reasonsFor(body: object) {
 test('포스터·첨부 글자를 읽지 못했으면 그 까닭 한 줄만 보이고 굵은 글씨로 원문 확인 필요를 되풀이하지 않는다', async () => {
   expect(await reasonsFor({ needs_original: true, summary_table: [] })).toEqual([MSG.unread])
   expect(screen.getByText(/글자를 읽지 못했어요/).querySelector('b')).toBeNull()
+  expect(screen.getByText(/글자를 읽지 못했어요/).className).toBe('label reason-note')
 })
 
 test('학교 정책으로 포스터·첨부를 못 받았으면 표가 없어도 일부만 비어도 같은 한 줄이다', async () => {

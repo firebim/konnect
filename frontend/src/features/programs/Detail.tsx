@@ -58,7 +58,7 @@ export function ProgramPeriod({ data }: { data: ProgramDetail }) {
   )
 }
 
-// 공지 요약 위 '[까닭]. 공지 원문에서 확인해 주세요.'의 까닭. 한 줄만 보인다(10/26 사용자 문구).
+// 공지 요약 위 '* [까닭]. 공지 원문에서 확인해 주세요.'의 까닭. 한 줄만 보인다(10/26 사용자 문구).
 // 학교 정책(학교 파일 서버의 robots.txt. 본문이 거의 없는 글은 original_blocked, 본문은 받은 글은 left_out의 policy) > 지원 조건 없음 > 글자를 못 읽음 > 본교 첨부·학교 밖 링크(빈 칸이 있을 때) > 표 없음 순이다
 function summaryReason(data: ProgramDetail, hasTable: boolean): string | null {
   const noConds = 'verdict' in data && data.verdict === 'no_conds' // 결정 2026-10-26-card-verdict-wording
@@ -103,8 +103,8 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
         </p>
       )}
       {reason && (
-        // 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다(10/26 사용자)
-        <p className="label">{reason} 공지 원문에서 확인해 주세요.</p>
+        // 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다. 눈에 띄게 * 기호와 빨간 글씨(10/26 사용자)
+        <p className="label reason-note">* {reason} 공지 원문에서 확인해 주세요.</p>
       )}
       {/* 연락처 칸뿐이면 표를 그리지 않는다. 빈 칸은 이름을 두고 '-', 학교 정책으로 포스터·첨부를 못 받은 공지는 '원문 확인'(10/26 사용자) */}
       {hasTable && (
