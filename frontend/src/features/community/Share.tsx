@@ -295,6 +295,7 @@ export function ShareReviewTodo({ data, me, onCountsChanged }: Parts) {
       </div>
       <ActivitiesSheet
         intl={me.role === 'student' && me.student?.is_intl === true}
+        meId={me.id}
         onSaved={() => {
           onCountsChanged()
           void refresh()

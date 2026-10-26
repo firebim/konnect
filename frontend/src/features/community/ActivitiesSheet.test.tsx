@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SAVE_FAILED } from '../../api/errors.ts'
 import { Toaster } from '../../components/Toast.tsx'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { ActivitiesSheet, useActivitiesSheet } from './ActivitiesSheet.tsx'
 
 // 참여한 활동 추가 창(front.md F57 ②, community 3-14절, 6절 activities, programs 6-9절 pick).
@@ -30,6 +32,7 @@ const ACTIVITIES = {
   ],
 }
 const FAILED = { status: 500, body: { detail: { code: 'internal' } } }
+const ME_ID = 1024
 
 // 가짜 서버: 전에 고른 것은 mine을 차례로(마지막 것은 계속), 목록은 picks(부른 값)로, 저장은 put을 준다. 부른 것은 calls에 남는다.
 // picks는 기본으로 q가 제목·부서에 들어 있고 category가 맞는 줄을 준다.
@@ -60,12 +63,15 @@ function setup({
     }),
   )
   const onSaved = vi.fn()
+  let setMeId!: (id: number) => void
   function Screen() {
     const open = useActivitiesSheet()
+    const [meId, set] = useState(ME_ID)
+    setMeId = set
     return (
       <main>
         <button onClick={() => open()}>참여했던 활동 추가하기</button>
-        <ActivitiesSheet intl={intl} onSaved={onSaved} />
+        <ActivitiesSheet intl={intl} meId={meId} onSaved={onSaved} />
       </main>
     )
   }
@@ -83,6 +89,8 @@ function setup({
     onSaved,
     picks: () => calls.filter((c) => c.path === '/api/programs/pick'),
     puts: () => calls.filter((c) => c.method === 'PUT'),
+    // 다른 탭에서 계정이 바뀐 뒤 맨 위 loader가 내 정보를 다시 받은 것처럼 화면의 meId만 바꾼다.
+    changeMe: (id: number) => act(() => setMeId(id)),
     open: async () => {
       await user.click(screen.getByRole('button', { name: '참여했던 활동 추가하기' }))
       return within(await screen.findByRole('dialog', { name: '참여했던 활동' }))
@@ -231,7 +239,36 @@ test('바꾼 뒤 닫으면(Esc) 직접 고른 것 전부를 PUT으로 한 번 �
   await s.user.keyboard('{Escape}')
   await s.closed()
   await waitFor(() => expect(s.onSaved).toHaveBeenCalledTimes(1))
-  expect(s.puts()).toEqual([expect.objectContaining({ path: '/api/me/activities', body: { program_ids: [30122, 41520] } })])
+  expect(s.puts()).toEqual([expect.objectContaining({ path: '/api/me/activities', body: { me_id: ME_ID, program_ids: [30122, 41520] } })])
+})
+
+test('저장은 창을 연 때의 me_id를 싣는다. 열린 동안 화면의 계정이 바뀌어도 새 번호를 싣지 않고, 다시 열면 그때의 번호다', async () => {
+  const s = setup()
+  let sheet = await s.open()
+  await waitFor(() => expect(rows(sheet)).toHaveLength(3))
+  await s.user.click(row(sheet, '데이터 분석 공모전'))
+  s.changeMe(ME_ID + 1)
+  await s.user.click(sheet.getByRole('button', { name: '완료' }))
+  await s.closed()
+  await waitFor(() => expect(s.puts()).toHaveLength(1))
+  sheet = await s.open()
+  await waitFor(() => expect(rows(sheet)).toHaveLength(3))
+  await s.user.click(row(sheet, '데이터 분석 공모전'))
+  await s.user.click(sheet.getByRole('button', { name: '완료' }))
+  await s.closed()
+  await waitFor(() => expect(s.puts()).toHaveLength(2))
+  expect(s.puts().map((c) => (c.body as { me_id: number }).me_id)).toEqual([ME_ID, ME_ID + 1])
+})
+
+test('다른 계정으로 바뀌었다는 409면 그 토스트이고 onSaved를 부르지 않는다(account_changed)', async () => {
+  const s = setup({ put: { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const sheet = await s.open()
+  await waitFor(() => expect(rows(sheet)).toHaveLength(3))
+  await s.user.click(row(sheet, '데이터 분석 공모전'))
+  await s.user.click(sheet.getByRole('button', { name: '완료' }))
+  await screen.findByText(ACCOUNT_CHANGED)
+  expect(screen.queryByText(SAVE_FAILED)).toBeNull()
+  expect(s.onSaved).not.toHaveBeenCalled()
 })
 
 test('저장하지 못하면 공통 토스트이고, 다시 열면 저장 전 상태다', async () => {

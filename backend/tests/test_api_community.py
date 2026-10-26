@@ -5,7 +5,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_chat import ask as send
 from test_community_chat import block, say
@@ -15,6 +15,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
+from konnect.account.session import current_user
 from konnect.api.main import app
 from konnect.core.clock import KST
 from konnect.core.tables.community import activity_picks, rank_history
@@ -32,8 +33,9 @@ def picks(conn, uid):
     return set(conn.execute(select(c.program_id, c.added_at).where(c.user_id == uid)).all())
 
 
-def put(client, *ids):
-    return client.put(ACTIVITIES, json={"program_ids": list(ids)})
+def put(client, *ids, me_id=None):
+    me_id = app.dependency_overrides[current_user]() if me_id is None else me_id  # login(uid)가 정한 사람의 번호
+    return client.put(ACTIVITIES, json={"me_id": me_id, "program_ids": list(ids)})
 
 
 def test_get_activities(conn, client, me, make):
@@ -82,7 +84,39 @@ def test_put_invisible_is_404(conn, client, me, make, fake_clock):
     ],
 )
 def test_put_bad_body(client, me, body):
+    assert client.put(ACTIVITIES, json={"me_id": me} | body).status_code == 422
+
+
+# me_id(6-10절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 저장이 새 계정의 고른 것을 덮지 않는다.
+# 보이지 않는 프로그램(맞는 번호면 404)을 같이 보내도 계정 확인이 먼저다.
+def test_put_other_account_is_409(conn, client, me, make):
+    a, b = make(), make()
+    put(client, a)
+    other = add_user(conn, email="s41apitest03@gmail.com")
+    pick(conn, other, b)
+    before = (picks(conn, me), picks(conn, other))
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    for ids in ([b], [make(category="화면에서 뺌"), 2**63 - 1], []):
+        error(put(client, *ids, me_id=other), 409, "account_changed")
+    assert not any("FOR UPDATE" in sql for sql in sqls)  # users 줄을 잠그기 전에 거절한다
+    assert (picks(conn, me), picks(conn, other)) == before
+
+
+# strict라서 자기 번호와 같은 실수·글자도 422다(strict가 없으면 5.0이 5로 바뀐다).
+@pytest.mark.parametrize("kind", ["missing", "null", "text", "true", "float", "same_float"])
+def test_put_me_id_must_be_int(conn, client, me, make, fake_clock, kind):
+    a = make()
+    put(client, a)
+    me_ids = {"null": None, "text": str(me), "true": True, "float": me + 0.5, "same_float": float(me)}
+    body = {"program_ids": []} | ({} if kind == "missing" else {"me_id": me_ids[kind]})
     assert client.put(ACTIVITIES, json=body).status_code == 422
+    assert picks(conn, me) == {(a, AT)}
+
+
+def test_put_needs_login_even_without_me_id(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    error(client.put(ACTIVITIES, json={"program_ids": []}), 401, "not_logged_in")
 
 
 def test_rank(conn, client, me, make, fake_clock):
