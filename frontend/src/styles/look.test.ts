@@ -42,10 +42,11 @@ describe('만족도 별', () => {
 })
 
 describe('참여했던 활동 창', () => {
-  it('완료 버튼 줄은 창을 스크롤해도 창 아래에 붙는다', () => {
+  it('완료 버튼 줄은 창을 스크롤해도 창 맨 아래에 붙는다', () => {
     const foot = rule(read('activities.css'), '.past-foot')
     expect(foot).toContain('position:sticky')
-    expect(foot).toContain('bottom:0')
+    // 붙는 자리는 창의 아래 여백(20px)을 뺀 안쪽이라, 여백만큼 음수로 주어야 창 맨 아래에 닿아 목록이 그 틈으로 비치지 않는다
+    expect(foot).toContain('bottom:calc(-1 * max(20px, env(safe-area-inset-bottom)))')
   })
 })
 
