@@ -383,9 +383,10 @@ def withdraw(client, conn, uid):
     return post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"delete_reviews": False})
 
 
-def put_share(client, conn, uid, agreed):
+def put_share(client, conn, uid, agreed, me_id=None):
     cookie = f"{SESSION}={session_of(conn, uid)}"
-    return client.put("/api/me/consents/alumni_share", json={"agreed": agreed}, headers={"cookie": cookie})
+    body = {"me_id": uid if me_id is None else me_id, "agreed": agreed}
+    return client.put("/api/me/consents/alumni_share", json=body, headers={"cookie": cookie})
 
 
 def test_withdraw_turns_provisions_into_requests(conn, client, fake_clock, alerts):
@@ -433,6 +434,19 @@ def test_withdraw_alumni_share_requests_destruction(conn, client, fake_clock, al
     assert withdraw(client, conn, uid).status_code == 204
     assert requests(conn) == [(None, "경영정보학부", "김선배", "15", fake_clock.now)]
     assert len(alerts) == 1
+
+
+def test_withdraw_alumni_share_from_other_account_is_refused(conn, client, fake_clock, alerts):
+    # 다른 탭에서 계정이 바뀐 뒤 옛 탭이 거두기를 보내면, 제공 기록이 있어도 파기 요청도 알림도 남기지 않는다(6-8절)
+    uid = add_user(conn, email=EMAIL, **ALUMNI)
+    conn.execute(consents.insert().values(user_id=uid, kind="alumni_share", agreed=True, department="경영정보학부", at=AT))
+    provide(conn, uid)
+    r = put_share(client, conn, uid, False, me_id=uid + 1)
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert requests(conn) == []
+    assert alerts == []
+    assert count(conn, alumni_provisions, uid) == 1
+    assert put_share(client, conn, uid, False).status_code == 200  # 같은 번호면 거두어진다
 
 
 def test_rolled_back_withdrawal_sends_no_alert(conn, client, fake_clock, alerts, monkeypatch):

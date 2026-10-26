@@ -344,7 +344,8 @@ def onboard(client, body, status=200):
 
 
 def put_consent(client, kind, agreed, status=200):
-    r = client.put(f"/api/me/consents/{kind}", json={"agreed": agreed})
+    me_id = app.dependency_overrides[current_user]()  # login(uid)가 정한 사람의 번호
+    r = client.put(f"/api/me/consents/{kind}", json={"me_id": me_id, "agreed": agreed})
     assert r.status_code == status, r.text
     return r.json()
 
@@ -622,7 +623,7 @@ def test_same_answer_adds_no_row(conn, client, login, fake_clock):
 def test_bad_kind(conn, client, login, fake_clock, who, kind):
     uid = add_user(conn, email="s16metest01@gmail.com", **who)
     login(uid)
-    r = client.put(f"/api/me/consents/{kind}", json={"agreed": True})
+    r = client.put(f"/api/me/consents/{kind}", json={"me_id": uid, "agreed": True})
     assert (r.status_code, r.json()) == (404, {"detail": {"code": "bad_kind"}})
     assert consent_rows(conn, uid) == []  # 404는 확정되므로 쓰기 전에 낸다
 
@@ -630,7 +631,7 @@ def test_bad_kind(conn, client, login, fake_clock, who, kind):
 def test_alumni_share_needs_department(conn, client, login, fake_clock):
     uid = add_user(conn, email="s16metest01@gmail.com", **ALUMNI | {"department": None})
     login(uid)
-    r = client.put("/api/me/consents/alumni_share", json={"agreed": True})
+    r = client.put("/api/me/consents/alumni_share", json={"me_id": uid, "agreed": True})
     assert (r.status_code, r.json()) == (409, {"detail": {"code": "no_department"}})
     assert consent_rows(conn, uid) == []
     put_consent(client, "alumni_share", False)  # 거두기는 학과가 없어도 된다
@@ -640,9 +641,43 @@ def test_alumni_share_needs_department(conn, client, login, fake_clock):
 def test_consent_422(conn, client, login, fake_clock, body):
     uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
     login(uid)
+    if body is not None:
+        body = {"me_id": uid} | body
     r = client.put("/api/me/consents/opt_info", content=json.dumps(body), headers={"content-type": "application/json"})
     assert r.status_code == 422
     assert consent_rows(conn, uid) == []
+
+
+@pytest.mark.parametrize("me_id", [None, "1", True, 1.5])  # None은 칸을 뺀다
+def test_consent_me_id_must_be_int(conn, client, login, fake_clock, me_id):
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    r = client.put("/api/me/consents/opt_info", json={"agreed": True} | ({} if me_id is None else {"me_id": me_id}))
+    assert r.status_code == 422
+    assert consent_rows(conn, uid) == []
+
+
+@pytest.mark.parametrize("who, kind, agreed", [(STUDENT, "opt_info", True), (STUDENT, "opt_info", False),
+                                               (ALUMNI, "alumni_share", False), (ALUMNI, "alumni_share", True)])
+def test_consent_other_account_is_refused(conn, client, login, fake_clock, who, kind, agreed):
+    # 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면, 옛 탭의 버튼이 새 계정의 동의를 바꾸지 못한다(6-8절)
+    reask = {"alumni_share_reask": True} if who is ALUMNI else {}
+    uid = add_user(conn, email="s16metest01@gmail.com", **who | reask)
+    other = add_user(conn, email="s16metest02@gmail.com", **who)
+    agree(conn, uid, kind, not agreed)
+    login(uid)
+    before = (consent_rows(conn, uid), saved(conn, uid, "gpa", "langs", "career", "alumni_share_reask"))
+    r = client.put(f"/api/me/consents/{kind}", json={"me_id": other, "agreed": agreed})
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert (consent_rows(conn, uid), saved(conn, uid, "gpa", "langs", "career", "alumni_share_reask")) == before
+    assert consent_rows(conn, other) == []
+
+
+def test_consent_other_account_is_checked_before_kind(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s16metest01@gmail.com", **STUDENT)
+    login(uid)
+    r = client.put("/api/me/consents/alumni_share", json={"me_id": uid + 1, "agreed": True})
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
 
 
 def test_consent_locks_user_before_reading_consents(conn, client, login, fake_clock):

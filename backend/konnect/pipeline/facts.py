@@ -9,13 +9,17 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+from konnect.core.departments import DEPARTMENTS
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p5"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
-FIELDS = ("내용", "일시", "장소", "모집 분야", "신청 방법", "선발 절차", "기타")  # 공지 요약 표 항목과 순서
+PROMPT = "facts-p11"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+FIELDS = ("내용", "일시", "장소", "신청 방법", "선발 절차")  # 공지 요약 표 항목과 순서. 모집 분야·기타는 뺌(10/26 사용자)
+EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
+EITHER_WINDOW = 300
 LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
+FOREIGN_NOTE = "원문에 없는 한자·일본어 글자가 섞임"
 LIMIT = 8000  # 보내는 글자 수 상한(본문 중앙값은 267자)
 CATEGORIES = (*RULE_CATEGORIES, "한국어·문화", "화면에서 뺌")
 NATIONALITY = ("any", "intl_only", "local_only", "모름")
@@ -25,25 +29,31 @@ LANG_TESTS = {"TOEIC": 990, "TOEFL iBT": 120, "IELTS": 9, "TOEIC Speaking": 200,
 GRADE = re.compile(r"(?i:N[LMH]|I[LH]|IM[1-3]?|A[LMH]|Lv\.? ?[1-8])")  # OPIc·TOEIC Speaking 등급
 NO_VALUE = {"course", "history", "unresolved", "none", "self", "always", "not_cond"}
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?")
+SELF_WORDS = re.compile(r"거주|주소|연고|주민등록|가족|자녀|한부모|선원|북한\s*이탈|수급|차상위|가계\s*곤란|경제적|돌봄")  # 학생이 스스로 확인할 사정
+OTHER_SCHOOLS = re.compile(r"원격대|사이버대|방송통신|학점은행|사관학교|경찰대|대학원대학|외국대학|전문학교")  # 국민대 학부생이 아닌 학교
 SPOTS = re.compile(r"\[(?:전화|이메일|주민번호|학번)\]|\(\W*\)")  # 자리 표시와 그것을 뺀 뒤 남은 빈 괄호
 
 
-def system():
-    return (Path(__file__).with_name("prompts") / f"{PROMPT}.md").read_text(encoding="utf-8")
+def system(prompt=PROMPT):
+    return (Path(__file__).with_name("prompts") / f"{prompt}.md").read_text(encoding="utf-8")
 
 
-def user_text(rec, board, ask_category):
-    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다."""
-    return full_text(rec, board, ask_category)[:LIMIT]
+def user_text(rec, board, ask_category, others=()):
+    """pipeline/ 기록 하나로 보낼 글. 틀 줄은 '본문:' 앞에만 둔다. others는 같은 공지로 묶인 다른 글 [(게시판 이름, 기록)]."""
+    return full_text(rec, board, ask_category, others)[:LIMIT]
 
 
-def full_text(rec, board, ask_category):
-    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다."""
+def full_text(rec, board, ask_category, others=()):
+    """LIMIT로 자르기 전의 보낼 글. 이 길이가 LIMIT 안이면 AI가 글 전체를 읽었다. 묶음의 다른 글은 대표 글 뒤에 붙인다
+    (10/25 사용자: 중복 공지는 합집합으로 보인다)."""
     lines =[f"게시판: {board}", f"제목: {rec['title'] or ''}", f"게시일: {rec['posted'] or '모름'}",
              f"분류: {rec['label'] or ''}", f"카테고리 정하기: {'예' if ask_category else '아니오'}", "본문:", rec["body"] or ""]
     for i, t in enumerate(rec["texts"], 1):
         if t["text"]:
             lines += [f"{'포스터' if t['kind'] == 'image' else '첨부'} {i} 글자:", t["text"]]
+    for name, other in others:
+        lines += [f"같은 공지를 함께 올린 다른 게시판 글({name}, 제목: {other['title'] or ''}):", other["body"] or ""]
+        lines += [t["text"] for t in other["texts"] if t["text"]]
     return "\n".join(lines)
 
 
@@ -71,6 +81,9 @@ def read_reply(text, ask_category, rec, sent):
         "fields": take("fields", _rows, []), "tasks": take("tasks", _tasks, []), "conds": take("conds", _conds, []),
         "nationality": take("nationality", lambda v: v if v in NATIONALITY else _BAD, "모름"),
         "notice_type": take("notice_type", lambda v: v if v in NOTICE_TYPES else _BAD, "모름"),
+        # 마감 여럿(적재가 날마다 아직 안 지난 가장 빠른 것을 마감으로 쓴다)과 '채용 시 마감'(10/25 사용자). 옛 판 답에는 없다
+        "deadlines": take("deadlines", _days, []) if "deadlines" in got else [],
+        "until_filled": take("until_filled", lambda v: v if isinstance(v, bool) else _BAD, False) if "until_filled" in got else False,
     }
     if facts["nationality"] in ("local_only", "intl_only") and not re.search("외국|국적|내국|유학생", sent):
         facts["nationality"] = "모름"  # 국적 말이 없는 글을 국적으로 한정하면 공지가 숨는다
@@ -78,12 +91,24 @@ def read_reply(text, ask_category, rec, sent):
         facts["category"] = take("category", lambda v: v if v is None or v in CATEGORIES else _BAD, None)
         if facts["category"] == "화면에서 뺌" and rec.get("info_location") != "본문":
             facts["category"] = None  # 이미지·첨부를 못 본 채 화면에서 빼면 모집 글이 숨는다
+    for c in list(facts["conds"]):
+        if extra := _settle(c, rec.get("posted")):
+            facts["conds"].append(extra)
+    facts["conds"] = [c for c in facts["conds"] if c["type"] != "not_cond" and not (
+        facts["nationality"] in ("local_only", "intl_only") and c["type"] == "unresolved"
+        and re.search("국적|한국인|내국인|외국인|유학생", f"{c['label']} {c['text']}"))]  # 국적은 nationality 한 곳에(10/26: 184)
+    if facts["notice_type"] == "안내" and facts["conds"] and any(re.search("신청|지원|접수", t["text"]) for t in facts["tasks"]):
+        facts["notice_type"] = "모집"  # 제목의 '안내'만 보고 신청 공지를 안내로 둔다(10/26: 1099 현장실습)
     source = _bare(sent)
     for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
         if c["text"] and _bare(c["text"]) not in source:
             notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
+        elif c["type"] in CHECKS and c["text"] and _in_either_group(c["text"], source):
+            # '아래 중 하나'로 묶인 조건을 AI가 나눠 뽑으면 하나만 맞는 학생이 숨는다(10/25 평가: 같은 판에서도 4번에 2번)
+            notes.append(f"'중 하나' 묶음의 조건이라 확인 필요로 돌림: {c['text'][:60]}")
+            c["type"], c["value"] = "unresolved", None
     if FOREIGN.search(json.dumps(facts, ensure_ascii=False)) and not FOREIGN.search(sent):
-        notes.append("원문에 없는 한자·일본어 글자가 섞임")
+        notes.append(FOREIGN_NOTE)
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
             "apply_end": take("apply_end", _when, None), "notes": notes}
 
@@ -117,6 +142,8 @@ def _line(v):
 
 
 def _when(v):
+    if isinstance(v, str) and v.endswith("T24:00"):
+        v = v[:-5] + "23:59"  # '11/2 24시 마감'은 그날 끝이다(10/26: 다음 날 0시로 읽힘)
     try:
         return v if v is None or (isinstance(v, str) and WHEN.fullmatch(v) and datetime.fromisoformat(v)) else _BAD
     except ValueError:
@@ -126,19 +153,42 @@ def _when(v):
 def _rows(v):
     if not isinstance(v, list):
         return _BAD
-    rows = [[_line(c) for c in row] for row in v if isinstance(row, list) and len(row) == 2 and all(isinstance(c, str) for c in row)]
+    # [["내용", 값, "일시", 값]]처럼 한 줄로 이어 쓴 답도 둘씩 짝짓는다(10/26: p11 답 2건)
+    pairs = [row[i:i + 2] for row in v if isinstance(row, list) and len(row) % 2 == 0 for i in range(0, len(row), 2)]
+    rows = [[_line(c) for c in row] for row in pairs if all(isinstance(c, str) for c in row)]
     names = {n.replace(" ", ""): n for n in FIELDS}  # '신청방법'도 '신청 방법'으로
     kept = {}
     for name, value in (r for r in rows if all(r)):
         name = names.get(name.replace(" ", ""))
-        if name and name not in kept:  # 일곱 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
+        if name and name not in kept:  # 다섯 밖의 항목(대상·마감·주최 등)은 화면의 다른 칸과 겹쳐 버린다
             kept[name] = value
     return [[n, kept[n]] for n in FIELDS if n in kept]
+
+
+def _in_either_group(text, source):
+    """조건 문구 바로 앞(원문 EITHER_WINDOW자 안)에 '중 하나'·'하나에 해당'처럼 하나만 맞으면 되는 묶음 말이 있는가.
+    source와 text는 _bare를 거친 글자다. '또는'만으로는 보지 않는다('재학생 또는 휴학생'처럼 한 조건 안에 흔하다)."""
+    at = source.find(_bare(text))
+    return at >= 0 and EITHER.search(source[max(0, at - EITHER_WINDOW):at]) is not None
 
 
 def _bare(text):
     """글자와 숫자만 남긴다. 조건 문구가 원문을 옮긴 것인지 볼 때 띄어쓰기·문장부호·가린 자리 차이는 보지 않는다."""
     return re.sub(r"[\W_]+", "", SPOTS.sub("", text or ""))
+
+
+def _days(v):
+    """["YYYY-MM-DD", ...]. 날짜가 아닌 것은 버리고, 겹치지 않게 순서대로."""
+    if not isinstance(v, list):
+        return _BAD
+    out = set()
+    for d in v:
+        try:
+            if isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and date.fromisoformat(d):
+                out.add(d)
+        except ValueError:
+            pass
+    return sorted(out)
 
 
 def _tasks(v):
@@ -181,6 +231,8 @@ CHECKS = {
         v.get("allowed"), list) and v["allowed"] and all(s in STATUSES for s in v["allowed"]) else None,
     "gpa": lambda v: {"min": v["min"], "scope": v["scope"]} if isinstance(v, dict) and type(v.get("min")) in (int, float)
     and 0 < v["min"] <= 4.5 and v.get("scope") in ("cumulative", "last") else None,
+    "graduation": lambda v: {"by": v["by"]} if isinstance(v, dict) and "by" in v and (
+        v["by"] is None or isinstance(v["by"], str) and re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])", v["by"])) else None,
     "lang": lambda v: {"tests": v["tests"]} if isinstance(v, dict) and isinstance(v.get("tests"), dict) and v["tests"]
     and all(n in LANG_TESTS and (type(s) in (int, float) and 0 < s <= LANG_TESTS[n] or n in ("TOEIC Speaking", "OPIc")
             and isinstance(s, str) and GRADE.fullmatch(s.strip())) for n, s in v["tests"].items()) else None,
@@ -204,7 +256,12 @@ def _conds(v):
         if _too_narrow(kind, text or "", value):
             kind, value = "unresolved", None
         label = _line(c.get("label")) if isinstance(c.get("label"), str) else None
-        out.append({"type": kind, "text": text, "label": label if label and len(label) <= LABEL_MAX else None, "value": value})
+        if not label or len(label) > LABEL_MAX:
+            # 짧은 말이 없거나 길면 원문 문구의 괄호 앞을 쓰고, 그것도 길면 잘라 '…'을 붙인다. 원문 문구는 칩을 누르면 보인다
+            # (10/25: 짧은 말이 빠진 조건이 100자 넘는 칩으로 보였음)
+            head = (text or "").split("(")[0].strip(" ,.·:") or None
+            label = head if not head or len(head) <= LABEL_MAX else head[:LABEL_MAX - 1].rstrip() + "…"
+        out.append({"type": kind, "text": text, "label": label, "value": value})
     return out
 
 
@@ -216,9 +273,68 @@ def _too_narrow(kind, text, value):
         or kind == "major" and re.search("별도|제외", text)  # 빼는 학과를 대상 학과로
         or kind == "status" and re.search(r"졸업자|졸업\(예정\)|제외|선발 후", text)  # 졸업자도 받음·빼는 학적·선발 뒤 의무
         or kind == "lang" and isinstance(value, dict) and isinstance(value["tests"].get("TOEIC Speaking"), str) and "점" in text
-        or kind == "grade" and re.search("되는|예정|기준", text)  # 다음 학기 기준 학년
+        or kind == "grade" and re.search("되는|예정|기준", text)  # 다음 학기 기준 학년(가을 글의 다음 해 1학기 기준은 _settle이 바로잡는다)
         or kind in ("grade", "major") and re.search("관심|추천|권장|환영", text)  # 권하는 문장
         or kind == "gpa" and isinstance(value, dict) and value["scope"] == "cumulative"
-        and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text)  # 한 학기 평점을 누적으로
+        and re.search(r"\d{4}\s*년\s*\d\s*학기|직전|최근|지난\s*학기", text) and not re.search(r"누계|전체\s*학기|총\s*평", text)  # 한 학기 평점을 누적으로
         or kind == "always" and re.search("졸업|대졸", text)  # 졸업 조건은 재학생에게 늘 맞지 않는다
     )
+
+
+def _settle(c, posted):
+    """AI가 p11 규칙을 자주 놓치는 모양을 규칙으로 바로잡는다(10/26 장학·취업 검토). 조건이 아닌 문장은 not_cond로 바꿔 뺀다."""
+    text = c["text"] or ""
+    if re.search(r"환영|우대|관심\s*(있|이\s*있)", text):
+        c["type"] = "not_cond"  # 권하는 문장은 자격이 아니다('휴학생·졸업(예정)생 환영'이 학적 조건이 되면 재학생이 숨는다)
+    elif c["type"] == "lang" and c["value"] == "모름":
+        c["type"], c["value"] = "self", None  # 점수 없는 어학('영어로 활동')은 스스로 확인한다(10/26: 184 글로벌 버디)
+    elif c["type"] in ("status", "unresolved") and re.search("재학", text) and re.search("휴학", text) \
+            and re.search(r"졸업\s*(생|자)", text) and not re.search("제외|불가", text):
+        c["type"] = "not_cond"  # '재학생, 휴학생, 졸업생'은 판정받는 학적을 모두 받는다
+    elif c["type"] in ("grade", "unresolved") and (grade := _next_year(text, posted)):
+        c["type"], c["value"] = "grade", grade
+    elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-9])\s*[~-]\s*([1-9])\s*차", text)):
+        c["type"], c["value"] = "semesters", {"min": int(m[1]) - 1, "max": int(m[2]) - 1}  # '3~7차 학기'는 마친 학기 2~6(10/26: 22)
+    elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-9])\s*차\s*학기\s*이상", text)):
+        c["type"], c["value"] = "semesters", {"min": int(m[1]) - 1, "max": None}
+    elif c["type"] in ("grade", "unresolved") and (m := re.search(r"([1-6])\s*학년\s*([12])\s*학기\s*이상", text)):
+        c["type"], c["value"] = "semesters", {"min": 2 * (int(m[1]) - 1) + int(m[2]) - 1, "max": None}  # 마친 학기
+    elif c["type"] in ("self", "unresolved") and re.search(r"재학생[^./]{0,10}(제외|불가)", text) and not re.search(r"휴학생[^./]{0,10}(제외|불가)", text):
+        # 나이와 '재학생 제외'를 한 직접 확인으로 묶으면 재학생에게 지원 가능으로 보인다. 학적 조건을 따로 더한다(10/26: 1051)
+        return {"type": "status", "text": text, "label": "재학생 제외", "value": {"allowed": ["휴학"]}}
+    elif c["type"] == "unresolved" and (re.search(r"수료|졸업\s*유예|졸업\s*심사|초과\s*학기", text) and not re.search("재학|휴학", text)
+                                        or re.search(r"군\s*휴학", text)):
+        c["type"] = "self"  # 수료·졸업유예·초과학기생을 빼는 조건은 재학생에게 해당하지 않아 스스로 확인한다(10/26: 1099)
+    elif c["type"] == "unresolved" and (SELF_WORDS.search(text) or re.search(r"재학\s*예정", text)):  # 거주지·가족·경제 사정, 다음 학기 재학 예정은 직접 확인
+        c["type"] = "self"
+    elif c["type"] == "unresolved" and re.search(r"활용|능력|역량|경험|정년", text):
+        c["type"] = "self"  # 능력·경험·정년은 학생이 스스로 안다
+    elif c["type"] == "unresolved" and re.search(r"(국민대(학교)?|본교)\s*(학부\s*)?(재학생|학생|학부생)", text) \
+            and not re.search(r"국민대(학교)?\s*외|제외|불가|\d\s*학년|학기|학과|전공|평점|성적", text):
+        c["type"] = "always"  # '국민대학교 재학생·교직원·동문'(10/26: 183)
+    elif c["type"] == "unresolved" and re.search(r"대학생|대학\s*재학생|대학\(원\)생", text) \
+            and not re.search(r"졸업|외국|유학|\d\s*학년|학과|전공|제외|불가|거주|컨소시엄|참여\s*(대학|학과)", text):
+        c["type"] = "always"  # '청소년, 대학생'처럼 대학생 누구나(10/26: 185)
+    elif c["type"] == "unresolved" and re.search("불가|제외", text) \
+            and not re.search(r"재학|휴학|졸업|학년|학기|학과|학부|전공|대학|국적|외국인|유학생", text):
+        c["type"] = "self"  # '경진대회 참가 팀 학생은 지원 불가'처럼 본인 이력으로 빼는 조건(10/26: 1072)
+    elif c["type"] == "unresolved" and OTHER_SCHOOLS.search(text) and not re.search("휴학|졸업|초과|재학", text):
+        c["type"] = "always"  # '원격대학·학점은행제 제외'는 국민대 학부생에게 늘 맞는다
+    elif c["type"] == "course" and not re.search("대학원|학부|학사", text):
+        # '대학 재학생'은 과정 한정이 아니다. 다만 '공과대학 소속 재학생'은 학과 조건이다(10/26: 1072)
+        names = [n for n in [*DEPARTMENTS, *(d for ds in DEPARTMENTS.values() for d in ds)] if n in text]
+        c["type"], c["value"] = ("major", {"majors": names}) if names else ("always", None)
+
+
+def _next_year(text, posted):
+    """2학기(8월~다음 2월)에 올라온 '2027년 1학기 기준 2·3·4학년'·'3학년 1학기에 등록예정'의 지금 학년. 아니면 None."""
+    month = int(posted[5:7]) if posted else 0
+    if not (month >= 8 or 1 <= month <= 2) or not re.search(r"1\s*학기", text) \
+            or not re.search(r"기준|되는|진학\s*예정|등록\s*예정", text):
+        return None
+    span = "".join(re.findall(r"[1-6](?:\s*[·,~-]\s*[1-6])*\s*학년", text))
+    nums = [int(n) for n in re.findall("[1-6]", span)]
+    if not nums or min(nums) < 2:
+        return None
+    return {"min": None if re.search(r"학년\s*이하", text) else min(nums) - 1,
+            "max": None if re.search(r"학년\s*이상", text) else max(nums) - 1}

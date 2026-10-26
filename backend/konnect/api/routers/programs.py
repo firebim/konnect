@@ -46,14 +46,17 @@ class ProgramItem(BaseModel):
     info: str | None
     apply_start: str | None
     apply_end: str | None
+    until_filled: bool  # 마감 날짜 없이 채용 시까지(facts.until_filled)
     posted_at: date | None
     closed: bool
     views: int
     saved_count: int
     saved: bool
     notify: bool | None
-    verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide"]
+    verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide", "applies"]
     reason: str | None
+    needs_original: bool  # 카드가 '원문 확인 필요'를 가른다(결정 2026-10-26-card-verdict-wording)
+    original_blocked: bool  # 원문 확인 필요의 까닭이 학교 파일 서버의 robots.txt
 
 
 class ProgramList(BaseModel):  # 이름은 types.ts와 같다
@@ -99,6 +102,7 @@ class ProgramDetailBase(BaseModel):
     category: str | None
     apply_start: str | None
     apply_end: str | None
+    until_filled: bool
     closed: bool
     url: str
     needs_original: bool
@@ -110,7 +114,7 @@ class ProgramDetailBase(BaseModel):
 class Judgement(BaseModel):  # 이름은 types.ts와 같다
     """판정 물어보기(6-6절)의 응답. 칸의 뜻은 상세(6-3절)와 같다."""
 
-    verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide"]
+    verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide", "applies"]
     reason: str | None
     conds: list[Cond]
     asks: list[Ask]

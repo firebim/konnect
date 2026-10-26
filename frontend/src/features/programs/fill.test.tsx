@@ -225,6 +225,7 @@ const item = (id: number, category: string): ProgramItem => ({
   info: null,
   apply_start: null,
   apply_end: `2026-10-2${id}`,
+  until_filled: false,
   posted_at: null,
   closed: false,
   views: 0,
@@ -233,6 +234,8 @@ const item = (id: number, category: string): ProgramItem => ({
   notify: null,
   verdict: 'ok',
   reason: null,
+  needs_original: false,
+  original_blocked: false,
 })
 const home = { profile_ready: true, items: [item(1, 'club'), item(2, 'sch')] }
 const withPrefs = (interests: string[], purposes: string[]): Me => ({ ...student, student: { ...student.student!, interests, purposes } })
