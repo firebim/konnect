@@ -14,7 +14,9 @@ SEP = r"[^0-9A-Za-z가-힣\n]{0,3}"
 AREA = r"(?:\+82" + SEP + r"(?:0" + SEP + r")?|0)(?:2|[3-6][1-5]|1[016-9]|[5-8]0[0-9]?)"
 PHONE = re.compile(
     rf"(?<![0-9])(?:{AREA}{SEP}[0-9]{{3,4}}{SEP}[0-9]{{4,5}}|\+[0-9]{{1,3}}[ .-][0-9]{{1,4}}[ .-][0-9]{{3,4}}[ .-][0-9]{{4}}"
-    rf"|910{SEP}[0-9]{{4}}|(?:내선(?:번호)?|☎|tel\.?)\s*:?\s*[0-9]{{3,4}})(?![0-9])", re.I)
+    # ☎·내선 뒤 3~4자리는 번호가 더 이어지지 않을 때만(10/26: '☎ 031-789-7621'이 '☎ 031'로 잡혀 뒤 번호가 남았다)
+    rf"|1[5-8][0-9]{{2}}-[0-9]{{4}}(?!년)"  # 대표번호(1588-9090). 하이픈으로 이은 것만(1500~2000명·1600-2000년 같은 수는 아님)
+    rf"|910{SEP}[0-9]{{4}}|(?:내선(?:번호)?|☎|tel\.?)\s*:?\s*[0-9]{{3,4}}(?![-.\s]?[0-9]))(?![0-9])", re.I)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9.]+x\.)(?:[A-Za-z0-9-]+ ?[.。] ?)+[A-Za-z]{2,}(?![A-Za-z0-9-])")
 WIDE_EMAIL = re.compile(r"[\w.%+-]+@(?:[\w-]+\.)+(?:com|net|org|edu|gov|kr)(?![A-Za-z0-9-])", re.I)
 RRN = re.compile(r"(?<![0-9])[0-9]{6}[^0-9A-Za-z가-힣\n]{1,3}[1-4][0-9]{6}(?![0-9])")
@@ -60,7 +62,8 @@ def mask_line(text):
 def mask_post(post):
     """글 하나(제목·부서·라벨·본문·포스터·첨부 글자)를 가린 새 dict와 모은 연락처(contacts). 부서는 버린다."""
     texts = [post.get("body"), *post.get("ocr", [])]
-    contacts = list(dict.fromkeys(c for t in texts for c in split_contacts(t)[1]))
+    heads = "\n".join(post.get("head_contacts") or [])  # 본교 글 머리의 ☎ 전화(sites.sy_detail)
+    contacts = list(dict.fromkeys(c for t in [*texts, heads] for c in split_contacts(t)[1]))
     # 제목·라벨은 한 줄이라 연락처 줄 빼기를 하지 않는다('…담당자 참석) 안내' 같은 제목이 통째로 지워졌다, 10/25)
     return {**post, "title": mask_line(post.get("title")), "dept": None, "label": mask_line(post.get("label")),
             "body": mask_text(post.get("body")), "ocr": [mask_text(t) for t in post.get("ocr", [])], "contacts": contacts}

@@ -123,14 +123,16 @@ def screen_facts(rec, board_name, others=(), contacts=()):
         got = {k: "" if FILLER.search(v) else v for k, v in facts["fields"]}  # "공지에 명시되지 않음" 같은 채움말은 빈칸
         if STEPS.search(got.get("일시", "")) and not re.search(r"\d\s*[./월-]\s*\d", got["일시"]):  # 날짜 없는 전형 절차를 일시에 넣은 것(10/26 취업 검토)
             got["선발 절차"], got["일시"] = got.get("선발 절차") or got["일시"], ""
-        if _not_when(got.get("일시", "")):
-            got["일시"] = ""  # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김)
+        # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김). 그 부분만 빼고 행사 날짜는 남긴다
+        # (10/26 사용자: '접수 …, 결과발표 12/7, 시상식 12/17'이 통째로 지워졌다)
+        got["일시"] = _when_only(got.get("일시", ""))
         if not got.get("선발 절차") and (steps := _results(facts.get("tasks") or [])):
             got["선발 절차"] = steps  # 발표 날짜를 준비할 일에만 넣고 선발 절차를 비우는 답이 많다(10/26 교내활동 검토)
         if not got.get("장소") and (how := got.get("신청 방법", "")):  # 장소가 따로 없으면 신청 방법으로(10/26 사용자)
             got["장소"] = "온라인 지원" if ONLINE.search(how) else "방문·우편 접수" if re.search("방문|우편|등기", how) else ""
         facts["fields"] = [[name, got.get(name, "")] for name in FIELDS]
-    if found := list(dict.fromkeys([*(rec.get("contacts") or []), *contacts])):  # 묶음 전체의 연락처. 왼쪽 칸(80px)에 맞게 짧은 이름
+    found = list(dict.fromkeys([*(rec.get("contacts") or []), *contacts]))  # 묶음 전체의 연락처. 왼쪽 칸(80px)에 맞게 짧은 이름
+    if found or facts.get("fields"):  # 표가 있으면 연락처 칸도 늘 보인다(10/26 사용자: 빈 칸도 이름은 보이게)
         facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(found)]]
     return facts
 
@@ -204,8 +206,15 @@ def _results(tasks):
 
 
 def _not_when(text):
-    """요약 표 '일시'가 행사·면접 날이 아니라 신청 기간·지급일·발표일·지원 학기인가."""
-    return bool(text) and not EVENT.search(text) and bool(re.search(r"신청|접수|모집|지급|서류\s*제출|발표|학기", text))
+    """요약 표 '일시'가 행사·면접 날이 아니라 신청·공고 기간·지급일·발표일·심사·선발·기준 시점·지원 학기인가."""
+    return bool(text) and not EVENT.search(text) and bool(re.search(r"신청|접수|모집|지급|서류\s*제출|발표|심사|선발|공고|시점|학기", text))
+
+
+def _when_only(text):
+    """일시에서 _not_when인 부분(; · 줄바꿈 · ' / ' · 글자가 이어지는 쉼표로 나눈 조각)만 뺀다."""
+    parts = [p.strip() for p in re.split(r"\s*[;\n]\s*|\s+/\s+|,\s*(?=[^\d\s])", text or "") if p.strip()]
+    keep = [p for p in parts if not _not_when(p)]
+    return text if len(keep) == len(parts) else ", ".join(keep)  # 뺀 것이 없으면 원래 글 그대로
 
 
 FULL_DATE = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
