@@ -159,6 +159,15 @@ test('버튼은 답 기다리는 후배가 있으면 그 수를, 없으면 경�
   expect(await screen.findByText('경험 나누기')).toBeTruthy()
 })
 
+test('두 버튼 왼쪽에 그림이 있다: 리뷰 쓰기는 배지, 답 기다리는 후배(경험 나누기)는 말풍선이고 화면 읽기에서는 뺀다', () => {
+  open(DATA, alumni as Me)
+  const write = within(dock()).getByRole('button', { name: '리뷰 쓰기 +10점' })
+  const wait = within(dock()).getByRole('button', { name: '답 기다리는 후배 1명' })
+  expect(write.firstElementChild!.getAttribute('class')).toBe('badge-ic')
+  expect(wait.firstElementChild!.getAttribute('class')).toBe('bubble-ic')
+  for (const b of [write, wait]) expect(b.firstElementChild!.getAttribute('aria-hidden')).toBe('true')
+})
+
 test('후배가 없으면 두 번째 버튼은 경험 나누기다', () => {
   open({ ...DATA, me: { ...DATA.me, waiting: 0 } }, alumni as Me)
   expect(within(dock()).getByRole('button', { name: '경험 나누기' })).toBeTruthy()
