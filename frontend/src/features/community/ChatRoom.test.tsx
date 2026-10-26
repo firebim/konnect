@@ -750,27 +750,75 @@ test('메뉴 창과 확인 창이 열린 동안은 묻지 않는다', async () =
 // 아이폰 사파리는 키보드가 열려도 화면 높이(100dvh)를 줄이지 않고 입력 칸을 보이려고 창 전체를 밀어 올린다(10/26 QA).
 // 보이는 칸(visualViewport)이 줄면 대화방을 그 높이로 맞추고 밀린 창을 되돌린다. jsdom에는 visualViewport가 없어 가짜를 둔다.
 test('키보드가 열려 보이는 칸이 줄면 대화방을 그 높이로 맞추고 밀어 올린 창을 되돌린다. 손가락으로 확대한 동안은 맞추지 않는다', () => {
-  const vv = Object.assign(new EventTarget(), { height: 800, scale: 1 })
+  const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 })
   Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
   const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
+  const resize = () => act(() => void vv.dispatchEvent(new Event('resize')))
   try {
-    open()
+    const { unmount } = render(
+      <RouterProvider
+        router={createMemoryRouter([{ path: '/chat/:id', element: <ChatRoom data={ROOM} onBack={vi.fn()} onCountsChanged={vi.fn()} /> }], {
+          initialEntries: [`/chat/${ROOM.id}`],
+        })}
+      />,
+    )
     const room = document.querySelector<HTMLElement>('.qa-room')!
     expect(room.style.height).toBe('800px')
+    expect(room.style.top).toBe('')
+    // 창이 밀려 올라갔다(scrollY). 되돌리고 줄어든 높이로 맞춘다.
     Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
     vv.height = 450
-    act(() => void vv.dispatchEvent(new Event('resize')))
+    resize()
     expect(room.style.height).toBe('450px')
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    // 창 대신 보이는 칸이 내려가 있으면(offsetTop) 대화방을 그만큼 내린다.
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    scrollTo.mockClear()
+    vv.offsetTop = 300
+    act(() => void vv.dispatchEvent(new Event('scroll')))
+    expect([room.style.height, room.style.top]).toEqual(['450px', '300px'])
+    expect(scrollTo).not.toHaveBeenCalled()
+    // 손가락으로 확대한 동안은 맞추지도 창을 되돌리지도 않는다.
+    Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
     vv.scale = 2
-    vv.height = 400
-    act(() => void vv.dispatchEvent(new Event('resize')))
-    expect(room.style.height).toBe('')
+    resize()
+    expect([room.style.height, room.style.top]).toEqual(['', ''])
+    expect(scrollTo).not.toHaveBeenCalled()
+    // 떠나면 듣기를 그만둔다.
+    vv.scale = 1
+    unmount()
+    resize()
+    expect(scrollTo).not.toHaveBeenCalled()
   } finally {
     Reflect.deleteProperty(window, 'visualViewport')
     if (scrollY) Object.defineProperty(window, 'scrollY', scrollY)
     else Reflect.deleteProperty(window, 'scrollY')
+  }
+})
+
+// 키보드로 글 목록이 줄어도 scroll이 일어나지 않아, 맨 아래를 보고 있었으면 맨 아래에 다시 둔다(3-11절). 올려 보던 중이면 그대로다.
+test('보이는 칸이 줄면 맨 아래를 보던 글 목록만 맨 아래로 다시 둔다', () => {
+  const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  try {
+    open()
+    const list = screen.getByRole('region', { name: '대화' })
+    Object.defineProperty(list, 'scrollHeight', { value: 2000, configurable: true })
+    Object.defineProperty(list, 'clientHeight', { value: 300, configurable: true })
+    let top = 1700 // jsdom은 스크롤하지 않아 위치를 손으로 둔다
+    Object.defineProperty(list, 'scrollTop', { get: () => top, set: (v: number) => void (top = v), configurable: true })
+    act(() => void list.dispatchEvent(new Event('scroll')))
+    vv.height = 450
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(list.scrollTop).toBe(2000)
+    list.scrollTop = 500 // 올려 본다
+    act(() => void list.dispatchEvent(new Event('scroll')))
+    vv.height = 400
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(list.scrollTop).toBe(500)
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
   }
 })
 

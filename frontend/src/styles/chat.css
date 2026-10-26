@@ -24,7 +24,7 @@
    창 대신 글 목록만 안에서 스크롤하도록 화면 높이를 채운다(DEC-570). 글 목록의 바탕은 앱 틀의 좌우 여백 20px(.col)까지 넓힌다.
    사진은 명세대로 동그라미다(시안은 둥근 네모). 숨긴 글은 회색 가운데 글이다(DIFF-330).
    시안은 입력 칸의 초점 테두리를 지웠지만 키보드 초점이 보이게 칸 전체에 둔다 */
-.qa-room{display:flex;flex-direction:column;height:100dvh}
+.qa-room{position:relative;display:flex;flex-direction:column;height:100dvh}
 /* 대화방에는 아래 메뉴가 없어 그 높이만큼의 아래쪽 스크롤 여백(shell.css html)을 두지 않는다. 입력 칸에 초점이 가면 창이 그만큼 더
    밀려 올라갈 수 있다(10/26 QA, 아이폰). 글 목록을 끝까지 넘겨도 창 전체가 따라 움직이지 않게 한다(키보드가 열린 아이폰은 창이 움직인다) */
 html:has(.qa-room){scroll-padding-bottom:0}
