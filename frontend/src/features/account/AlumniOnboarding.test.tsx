@@ -168,6 +168,14 @@ test('추천인을 찾아 한 명이면 그 사람 번호를 referrer_id로 보�
   expect(posted(calls)[0].body).toMatchObject({ referrer_id: 3001 })
 })
 
+test('추천인 찾기 요청에는 내 계정 번호를 me_id로 싣는다', async () => {
+  const { calls, user } = open({ 'POST /referrers/search': { body: { items: [REF], left: 9 } } })
+  await screenReady()
+  await findReferrer(user)
+  await screen.findByText('✓ 김선배 · 경영정보학부 12학번 졸업')
+  expect(calls.find((c) => c.key === 'POST /referrers/search')?.body).toEqual({ me_id: alumni.id, adm_year: 2012, name: '김선배' })
+})
+
 test('여럿을 찾고 고르지 않았거나 고른 뒤 칸을 고쳤으면 referrer_id는 null이다', async () => {
   const { answers, calls, user } = open({
     'POST /referrers/search': { body: { items: [REF, { ...REF, id: 3002, department: '경영학부' }], left: 8 } },
