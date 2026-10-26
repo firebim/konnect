@@ -746,3 +746,50 @@ test('메뉴 창과 확인 창이 열린 동안은 묻지 않는다', async () =
   await tick(9_000)
   expect(calls).toEqual([])
 })
+
+// 아이폰 사파리는 키보드가 열려도 화면 높이(100dvh)를 줄이지 않고 입력 칸을 보이려고 창 전체를 밀어 올린다(10/26 QA).
+// 보이는 칸(visualViewport)이 줄면 대화방을 그 높이로 맞추고 밀린 창을 되돌린다. jsdom에는 visualViewport가 없어 가짜를 둔다.
+test('키보드가 열려 보이는 칸이 줄면 대화방을 그 높이로 맞추고 밀어 올린 창을 되돌린다. 손가락으로 확대한 동안은 맞추지 않는다', () => {
+  const vv = Object.assign(new EventTarget(), { height: 800, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
+  try {
+    open()
+    const room = document.querySelector<HTMLElement>('.qa-room')!
+    expect(room.style.height).toBe('800px')
+    Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
+    vv.height = 450
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(room.style.height).toBe('450px')
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    vv.scale = 2
+    vv.height = 400
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(room.style.height).toBe('')
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+    if (scrollY) Object.defineProperty(window, 'scrollY', scrollY)
+    else Reflect.deleteProperty(window, 'scrollY')
+  }
+})
+
+test('넓은 화면(채팅 목록 옆)의 대화방은 보이는 칸에 맞추지 않는다. 창이 목록과 함께 스크롤하기 때문이다', () => {
+  const vv = Object.assign(new EventTarget(), { height: 450, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  try {
+    render(
+      <RouterProvider
+        router={createMemoryRouter([{ path: '/chat/:id', element: <ChatRoom data={ROOM} wide onBack={vi.fn()} onCountsChanged={vi.fn()} /> }], {
+          initialEntries: [`/chat/${ROOM.id}`],
+        })}
+      />,
+    )
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(document.querySelector<HTMLElement>('.qa-room')!.style.height).toBe('')
+    expect(scrollTo).not.toHaveBeenCalled()
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+  }
+})

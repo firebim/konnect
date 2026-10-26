@@ -92,6 +92,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const asked = useRef(0)
   const waiting = useRef(0) // 끝나지 않은 요청 수
   const list = useRef<HTMLDivElement>(null)
+  const roomRef = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
   const declineSheet = useSheet('chat-decline')
   const personSheet = useSheet('person')
@@ -229,6 +230,30 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     if (el && bottom.current) el.scrollTop = el.scrollHeight
   }, [shown.length])
 
+  // 아이폰 사파리는 키보드가 열려도 화면 높이(100dvh)를 줄이지 않고, 입력 칸을 보이려고 창 전체를 밀어 올린다. 위쪽 줄이 화면 밖으로
+  // 밀리고 키보드를 닫은 뒤에도 밀린 채 남을 수 있다(10/26 QA). 보이는 칸(visualViewport)의 높이로 대화방을 맞추고 밀린 창을 되돌리며,
+  // 맨 아래를 보고 있었으면 줄어든 글 목록도 맨 아래에 둔다. 손가락으로 확대한 동안은 맞추지 않는다.
+  // 넓은 화면은 창이 채팅 목록과 함께 스크롤하므로 하지 않는다(shell 3-6절).
+  useEffect(() => {
+    const vv = window.visualViewport
+    const el = roomRef.current
+    if (wide || !vv || !el) return
+    const fit = () => {
+      el.style.height = vv.scale > 1 ? '' : `${vv.height}px`
+      if (window.scrollY) window.scrollTo(0, 0)
+      const box = list.current
+      if (box && bottom.current) box.scrollTop = box.scrollHeight
+    }
+    fit()
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+      el.style.height = ''
+    }
+  }, [wide])
+
   const send = async (e: FormEvent) => {
     e.preventDefault()
     const text = draft
@@ -261,7 +286,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     </>
   )
   return (
-    <div className="qa-room">
+    <div className="qa-room" ref={roomRef}>
       <header className="bar-top sub qa-bar">
         {wide ? (
           <span />
