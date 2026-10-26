@@ -82,7 +82,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
               </button>
             </div>
           )}
-          <ReferrerField onPick={setReferrer} />
+          <ReferrerField meId={me.id} onPick={setReferrer} />
           <TermsSheet name="terms" onAgree={agree} agreeable={OPT.filter((k) => !consents[k])} />
         </>
       )}

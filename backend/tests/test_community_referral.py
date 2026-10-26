@@ -5,11 +5,13 @@
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from test_api_me import ALUMNI, STUDENT, login  # noqa: F401  login은 시험 도구다
 from test_tables_account import add_user
 
 from konnect.account.delete import PURGE, delete_user
+from konnect.account.session import current_user
+from konnect.api.main import app
 from konnect.community import referral
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
@@ -22,7 +24,8 @@ def alum(conn, n, **values):
 
 
 def search(client, status=200, **body):
-    r = client.post("/api/referrers/search", json={"adm_year": 2015, "name": "김선배"} | body)
+    me_id = app.dependency_overrides[current_user]()  # login(uid)가 정한 사람의 번호
+    r = client.post("/api/referrers/search", json={"me_id": me_id, "adm_year": 2015, "name": "김선배"} | body)
     assert r.status_code == status, r.text
     return r.json()
 
@@ -100,9 +103,42 @@ def test_search_422_is_not_counted(conn, client, login, fake_clock, body):
 
 @pytest.mark.parametrize("missing", ["adm_year", "name"])
 def test_search_missing_field_is_422(conn, client, login, fake_clock, missing):
-    login(alum(conn, 1, name="나"))
-    r = client.post("/api/referrers/search", json={k: v for k, v in {"adm_year": 2015, "name": "김선배"}.items() if k != missing})
+    me = alum(conn, 1, name="나")
+    login(me)
+    r = client.post("/api/referrers/search", json={k: v for k, v in {"me_id": me, "adm_year": 2015, "name": "김선배"}.items() if k != missing})
     assert r.status_code == 422
+
+
+# me_id(6-22절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 찾기가 새 계정의 하루 10번을 쓰지 않는다.
+# 계정 확인이 졸업생 확인(403)보다 먼저이고, users 줄을 읽기 전에 거절한다.
+def test_search_other_account_is_409_and_not_counted(conn, client, login, fake_clock):
+    me, other = alum(conn, 1, name="나"), alum(conn, 2)
+    student = add_user(conn, email="s52reftest03@gmail.com", **STUDENT)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    for session in (me, student):  # 재학생이어도 403이 아니라 409다
+        login(session)
+        assert search(client, 409, me_id=other) == {"detail": {"code": "account_changed"}}
+    assert sqls  # 요청이 이 연결로 나갔다(비어 있으면 아래 검사가 아무것도 못 잡는다)
+    assert not [sql for sql in sqls if "users" in sql]  # users 줄을 읽기 전에 거절한다
+    assert [searches(conn, uid) for uid in (me, other, student)] == [None, None, None]
+
+
+# strict라서 자기 번호와 같은 실수·글자도 422다(strict가 없으면 5.0이 5로 바뀐다).
+@pytest.mark.parametrize("kind", ["missing", "null", "text", "true", "float", "same_float"])
+def test_search_me_id_must_be_int(conn, client, login, fake_clock, kind):
+    me = alum(conn, 1, name="나")
+    login(me)
+    me_ids = {"null": None, "text": str(me), "true": True, "float": me + 0.5, "same_float": float(me)}
+    body = {"adm_year": 2015, "name": "김선배"} | ({} if kind == "missing" else {"me_id": me_ids[kind]})
+    assert client.post("/api/referrers/search", json=body).status_code == 422
+    assert searches(conn, me) is None
+
+
+def test_search_needs_login_even_without_me_id(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    r = client.post("/api/referrers/search", json={"adm_year": 2015, "name": "김선배"})
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
 
 
 def test_search_name_may_be_20_chars(conn, client, login, fake_clock):
