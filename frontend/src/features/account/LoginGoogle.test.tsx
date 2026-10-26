@@ -129,6 +129,15 @@ test('Gmail 구글 계정으로 되살려도 아이디·인증번호 칸 없이 
   expect(screen.getByRole('link', { name: '다른 구글 계정으로' }).getAttribute('href')).toBe('/api/auth/google')
 })
 
+// 인증번호로 시작한 가입(google 거짓)은 약관에서 뒤로 와도 아이디 칸으로 되살아나 아이디를 고칠 수 있다(DIFF-217).
+test('인증번호로 시작한 Gmail 가입은 아이디 칸과 인증됨으로 되살리고 구글 주소 줄은 없다', async () => {
+  serve({ body: { ...SIGNUP, sent_to: 'konnect.sample01@gmail.com', google: false } })
+  setup({ restore: true })
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect((screen.getByLabelText('구글 이메일') as HTMLInputElement).value).toBe('konnect.sample01')
+  expect(screen.queryByRole('link', { name: '다른 구글 계정으로' })).toBeNull()
+})
+
 // 되살린 구글 계정은 아이디 칸이 없다. 가입 시간이 지나 처음 상태로 돌아가면 누른 '다음'이 흐려져 초점을 잃으므로
 // 새로 생긴 아이디 칸으로 옮겨야 한다.
 test('되살린 구글 계정의 가입 시간이 지나 다음이 실패하면 초점을 아이디 칸으로 옮긴다', async () => {

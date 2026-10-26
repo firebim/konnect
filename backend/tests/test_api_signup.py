@@ -82,7 +82,9 @@ def test_state_says_google_signup(client, fake_clock):
     start_signup(response, EMAIL, "S12.Signup01@gmail.com", "s12-google-sub")
     value = SimpleCookie(response.headers["set-cookie"])[SIGNUP].value
     assert send(client, "GET", value).json()["google"] is True
-    assert send(client, "PUT", value, {"role": "student"}).json()["google"] is True
+    r = send(client, "PUT", value, {"role": "student"})
+    assert r.json()["google"] is True
+    assert send(client, "GET", cookies_of(r)[SIGNUP].value).json()["google"] is True  # 약관에서 뒤로 와 다시 읽어도 구글 가입이다
 
 
 @pytest.mark.parametrize(
