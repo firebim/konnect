@@ -1,6 +1,7 @@
 /* 경험 나누기(community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-entry·.sn-count는 mypage.css). 시안의 화면 바탕(.screen.sn-page)은
    위쪽 줄과 아래 메뉴 뒤까지 회색이라 body와 두 줄에 둔다. */
-body:has(.sn-page),body:has(.sn-page) .bar-top,body:has(.sn-page) .tabwrap{background:var(--fill)}
+body:has(.sn-page),body:has(.sn-page) .tabwrap{background:var(--fill)}
+body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 .sn-h{margin:28px 0 10px;font-size:16px;font-weight:800}
 /* 섹션 제목 옆 개수: 회색 배지(답을 기다리는 후배·리뷰를 기다리는 활동·내가 쓴 리뷰 모두 같은 모양) */
 .sn-h em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:800;vertical-align:2px}
@@ -68,3 +69,14 @@ body:has(.sn-page),body:has(.sn-page) .bar-top,body:has(.sn-page) .tabwrap{backg
 .sn-write{text-decoration:none}
 /* 숨긴 글의 안내(시안에 없음). 질문처럼 굵게 두지 않고 흐리게 둔다 */
 .sn-wait-q.sn-hidden{font-size:15px;font-weight:500;color:var(--muted)}
+/* 답을 기다리는 후배 안내 창: 왼쪽 노랑에서 오른쪽 파랑으로 번지는 바탕과 주황→파랑 테두리, 왼쪽 경광등, 오른쪽 '포인트 UP' 알약 */
+.sn-notice{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:14px 16px;border:1.5px solid transparent;border-radius:18px;
+  background:linear-gradient(90deg,#FFF6DD,#E2EFFA) padding-box,linear-gradient(90deg,#F2A51F,#3B82F6 70%,#2563EB) border-box}
+.sn-notice .siren{flex:none;width:40px;height:40px}
+.sn-notice-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sn-notice-main b{font-size:15px;font-weight:800;line-height:1.35;color:#191F28;word-break:keep-all}
+.sn-notice-main small{font-size:14px;color:#4E5968}
+.sn-notice-main em{font-style:normal;font-weight:800;color:var(--accent);white-space:nowrap}
+.sn-notice-pill{flex:none;padding:6px 12px;border:1px solid #F5D67A;border-radius:999px;background:#FFF1C2;font-size:13px;font-weight:800;color:#B45309;white-space:nowrap}
+@media (prefers-color-scheme: dark){.sn-notice{background:linear-gradient(90deg,#2B2414,#14263D) padding-box,linear-gradient(90deg,#F2A51F,#5C9FE6) border-box}
+  .sn-notice-main b{color:var(--text)}.sn-notice-main small{color:var(--sub)}.sn-notice-main em{color:#7FB2F0}.sn-notice-pill{border-color:#8A6A1E;background:#3A2E12;color:#FBBF24}}

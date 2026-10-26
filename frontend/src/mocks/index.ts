@@ -189,9 +189,11 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'PUT /push/subs':
       return null
     // 내 정보와 가입 중 상태를 바꾸는 요청은 보낸 값을 얹어 기억한다.
-    case 'PATCH /me':
-      merge(body)
+    case 'PATCH /me': {
+      const { me_id, ...rest } = body // me_id는 칸이 아니다(account 6-7절)
+      merge(rest)
       return state.me
+    }
     case 'PUT /signup':
       state.signup.role = body.role
       return state.signup
