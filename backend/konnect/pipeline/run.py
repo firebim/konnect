@@ -1,8 +1,8 @@
-"""새 파이프라인 실행 파일. 단계를 차례로 잇는다(그림 docs/planning/파이프라인.png).
+"""새 파이프라인 실행 파일. 단계를 차례로 잇는다(번호는 README.md, 그림 docs/planning/파이프라인.png).
 
-    평소(작업 스케줄러, 평일 12·17시): 지난 검토표 반영 → ① 크롤러 → ② 새 글 글자 뽑기 → ③ 중복 제거 → ④ AI 추출
-    → (10/27 전에는 모두 승인) → ⑤ 승인된 공지를 PILOT_DATABASE_URL(Supabase)에 적재 → 검토표·메일
-    --backfill: 학교 사이트에 요청하지 않고, 받아 둔 원본 가운데 최근 WINDOW_DAYS일 글과 고정글을 글자 뽑기부터 한다
+    평소(작업 스케줄러, 평일 12·17시): 지난 검토표 반영 → ① 크롤러 → ②④ 새 글 글자 뽑기·가리기 → ③ 중복 제거 → ⑤ AI 추출
+    → ⑥ (10/27 전에는 모두 승인) → ⑦ 승인된 공지를 PILOT_DATABASE_URL(Supabase)에 적재 → 검토표·메일
+    --backfill: 학교 사이트에 요청하지 않고, 받아 둔 원본 가운데 최근 WINDOW_DAYS일 글(고정글도 같다)을 글자 뽑기부터 한다
 
 backend 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`
 수집이 멈추거나 단계가 실패하면 검토표가 없어도 메일로 알린다(옛 crawler/alert.py에서 가져옴).
@@ -24,8 +24,8 @@ AUTO_APPROVE_UNTIL = date(2026, 10, 27)  # 이날 전에는 사람 확인 없이
 
 
 def recent_posts(data_dir, boards, today):
-    """켜진 boards의 받아 둔 글 가운데 아직 뽑지 않았고, 고정글이거나 목록·RSS 날짜가 최근 WINDOW_DAYS일 안이거나 그 날짜를
-    모르는 글(상세에서 읽는다)의 [(게시판 key, 글 폴더)]."""
+    """켜진 boards의 받아 둔 글 가운데 아직 뽑지 않았고, 목록·RSS 날짜가 최근 WINDOW_DAYS일 안이거나 그 날짜를
+    모르는 글(상세에서 읽는다)의 [(게시판 key, 글 폴더)]. 고정글도 같다(10/25 사용자)."""
     data_dir, since = Path(data_dir), str(today - timedelta(days=crawler.WINDOW_DAYS))
     out = []
     for board in boards:
@@ -37,7 +37,7 @@ def recent_posts(data_dir, boards, today):
                 continue
             meta = json.loads(path.read_text(encoding="utf-8-sig"))
             day = (meta.get("rss_posted") or "")[:10] or meta.get("list_date")
-            if meta.get("pinned") or not day or day >= since:
+            if not day or day >= since:
                 out.append((board["key"], folder))
     return out
 
@@ -51,7 +51,7 @@ def main(argv=None):
         print("KONNECT_DATA_DIR·CRAWLER_CONTACT가 없다. backend 폴더에서 `uv run --env-file ../.env ...`로 실행한다.")
         return 1
     data_dir = Path(data_dir)
-    held, reason = lock(data_dir / "state" / "run.lock")  # 기존 실행과 같은 잠금
+    held, reason = lock(data_dir / "state" / "run.lock")  # 두 실행이 겹치지 않게
     if not held:
         print(f"멈춤: {reason}")
         return 1

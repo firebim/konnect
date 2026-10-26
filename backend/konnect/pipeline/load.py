@@ -1,13 +1,14 @@
-"""⑥ DB 적재. 사람이 승인한 공지를 백엔드가 읽는 표 넷(boards, notices, notice_facts, notice_files)에 넣는다.
+"""⑦ DB 적재. 사람이 승인한 공지를 백엔드가 읽는 표 넷(boards, notices, notice_facts, notice_files)에 넣는다.
 
 (게시판, 글번호)로 찾아 덮어써 공지 id가 바뀌지 않는다(담기·리뷰가 id를 가리킨다). 중복 묶음의 다른 글은 rep_id로 대표를
 가리키게 넣어 화면에는 대표만 보인다. 빼기(X)로 정한 글이 이미 있으면 지우지 않고 '화면에서 뺌'으로 숨긴다. 담당 부서 칸은
-비울 수 없어 게시판 이름을 넣고, 연락처는 공지 요약 표 끝에 '연락처' 줄로 붙인다. 요약 표는 7항목을 늘 같은 순서로 보인다.
+비울 수 없어 게시판 이름을 넣고, 연락처는 공지 요약 표 끝에 '연락처' 줄로 붙인다. 요약 표는 5항목을 늘 같은 순서로 보인다.
 제목·원문 주소가 없는 글(목록 API가 500을 낸다)과 로그인·오류 화면이 저장된 글은 넣지 않는다(옛 적재에서 가져옴).
 """
 
 import json
-from datetime import datetime
+import re
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -15,6 +16,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from konnect.core.tables.notices import boards as t_boards
 from konnect.core.tables.notices import notice_facts, notice_files, notices
+from konnect.pipeline import dedup
+from konnect.pipeline.crawler import WINDOW_DAYS
 from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
 from konnect.pipeline.facts import FIELDS, LIMIT, full_text
@@ -29,14 +32,18 @@ def load(data_dir, database_url):
         rec = json.loads(path.read_text(encoding="utf-8"))
         recs[f"{rec['key']}/{rec['folder']}"] = rec
     decision = {rid: (r.get("review") or {}).get("decision") for rid, r in recs.items()}
+    unfit = set()
     for rid, r in recs.items():
         if why := _unfit(r, data_dir / "raw" / r["key"] / r["folder"]):
             decision[rid] = None
+            unfit.add(rid)
             got["skipped"].append(f"{rid}: {why}")
     reps = [rid for rid, r in recs.items() if r.get("rep", rid) == rid and decision[rid] == "approved"]
-    members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps]
+    # 묶음의 다른 글도 넣으면 안 되는 글(30일 넘음 등)은 뺀다. 대표만 걸러 지운 글이 실행마다 다시 들어왔다(10/26)
+    members = [rid for rid, r in recs.items() if r.get("rep", rid) != rid and r.get("rep") in reps and rid not in unfit]
     rejected = [rid for rid in recs if decision[rid] == "rejected"]
     names = {b["key"]: b for b in load_boards()}
+    groups = dedup.members(recs)
     engine = sa.create_engine(database_url)
     with engine.begin() as conn:
         for b in names.values():
@@ -49,7 +56,9 @@ def load(data_dir, database_url):
             _files(conn, ids[rid], data_dir / "raw" / rec["key"] / rec["folder"])
             got["loaded"] += 1
             if rid in reps and "facts" in rec:
-                _facts(conn, ids[rid], rec, names[rec["key"]]["name"])
+                group = groups.get(rid, [])  # 합집합: 묶음의 다른 글(10/25 사용자)
+                others = [(names[m["key"]]["name"], m) for m in dedup.adds(rec, group)]
+                _facts(conn, ids[rid], rec, names[rec["key"]]["name"], others, [c for m in group for c in m.get("contacts") or []])
                 got["facts"] += 1
             else:  # 추출 결과가 없는 글(명단 글·묶음의 다른 글)에 옛 적재의 결과가 남지 않게 한다
                 conn.execute(notice_facts.delete().where(notice_facts.c.notice_id == ids[rid]))
@@ -67,6 +76,11 @@ def _unfit(rec, folder):
         return "제목이나 원문 주소를 모름"
     if rec.get("roster"):
         return "명단 글(학생 실명 목록)"
+    posted, fetched = (rec.get("posted") or "")[:10], (rec.get("fetched_at") or "")[:10]
+    if posted and fetched and date.fromisoformat(posted) < date.fromisoformat(fetched) - timedelta(days=WINDOW_DAYS):
+        return f"받은 날보다 {WINDOW_DAYS}일 넘게 앞서 게시된 글(고정글 포함, 10/25 사용자)"
+    if fetched and _stale(rec, date.fromisoformat(fetched) - timedelta(days=WINDOW_DAYS)):
+        return f"내용의 날짜가 모두 받은 날보다 {WINDOW_DAYS}일 넘게 지난 결과·안내 글"
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8-sig"))
     if rec.get("template_unknown") and meta.get("final_url"):
         return "로그인·오류 화면으로 옮겨 간 원본"
@@ -91,19 +105,84 @@ def _notice(conn, rec, board_name, rep_id):
     return nid
 
 
-def _facts(conn, nid, rec, board_name):
+def screen_facts(rec, board_name, others=(), contacts=()):
+    """DB notice_facts.facts에 넣는(화면이 읽는) 모양. 평가(score.py)도 이 함수로 판정을 계산한다."""
     # read_all: AI가 글 전체를 읽었다. programs가 '공지에 지원 조건 없음'을 가를 때 쓴다(결정 2026-10-24-fewer-check-verdicts 2번)
-    facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None)) <= LIMIT)
-    if facts.get("fields"):  # 7항목을 늘 같은 순서로 보이고, 값이 없는 칸은 비운다(10/25 사용자). 표가 빈 글은 화면이 안내 문구를 보인다
-        got = dict(facts["fields"])
+    facts = dict(rec["facts"], read_all=len(full_text(rec, board_name, rec.get("category") is None, others)) <= LIMIT)
+    if facts.get("fields"):  # 5항목을 늘 같은 순서로 보이고, 값이 없는 칸은 비운다(10/25 사용자). 표가 빈 글은 화면이 안내 문구를 보인다
+        got = {k: "" if FILLER.search(v) else v for k, v in facts["fields"]}  # "공지에 명시되지 않음" 같은 채움말은 빈칸
+        if STEPS.search(got.get("일시", "")) and not re.search(r"\d\s*[./월-]\s*\d", got["일시"]):  # 날짜 없는 전형 절차를 일시에 넣은 것(10/26 취업 검토)
+            got["선발 절차"], got["일시"] = got.get("선발 절차") or got["일시"], ""
+        if _not_when(got.get("일시", "")):
+            got["일시"] = ""  # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김)
+        if not got.get("선발 절차") and (steps := _results(facts.get("tasks") or [])):
+            got["선발 절차"] = steps  # 발표 날짜를 준비할 일에만 넣고 선발 절차를 비우는 답이 많다(10/26 교내활동 검토)
+        if not got.get("장소") and (how := got.get("신청 방법", "")):  # 장소가 따로 없으면 신청 방법으로(10/26 사용자)
+            got["장소"] = "온라인 지원" if ONLINE.search(how) else "방문·우편 접수" if re.search("방문|우편|등기", how) else ""
         facts["fields"] = [[name, got.get(name, "")] for name in FIELDS]
-    if rec.get("contacts"):  # 요약 표 왼쪽 칸(80px)에 맞게 짧은 이름
-        facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(rec["contacts"])]]
+    if found := list(dict.fromkeys([*(rec.get("contacts") or []), *contacts])):  # 묶음 전체의 연락처. 왼쪽 칸(80px)에 맞게 짧은 이름
+        facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(found)]]
+    return facts
+
+
+def _facts(conn, nid, rec, board_name, others=(), contacts=()):
+    facts = screen_facts(rec, board_name, others, contacts)
     ex = rec.get("extract") or {}
-    row = {"apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end"), "facts": facts,
+    row = {"apply_start": rec.get("apply_start"), "apply_end": next_deadline(rec, date.today()), "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
            "extracted_at": datetime.fromisoformat(ex["extracted_at"]) if ex.get("extracted_at") else datetime.now().astimezone()}
     conn.execute(insert(notice_facts).values(notice_id=nid, **row).on_conflict_do_update(index_elements=["notice_id"], set_=row))
+
+
+def next_deadline(rec, today):
+    """화면의 마감. 마감이 여럿이면 아직 지나지 않은 가장 빠른 것, 모두 지났으면 마지막 것(10/25 사용자: 서약서 10/25와
+    지급요청서 1/3이 있는 장학 OT). 적재가 실행마다 다시 고른다. 날이 같으면 AI가 준 마감의 시각을 남긴다."""
+    end, days = rec.get("apply_end"), (rec.get("facts") or {}).get("deadlines") or []
+    if not days:
+        return end
+    left = [d for d in days if d >= today.isoformat()]
+    pick = min(left) if left else max(days)
+    return end if end and end[:10] == pick else pick
+
+
+FILLER = re.compile(r"명시되지\s*않|기재되지\s*않|알\s*수\s*없|정보\s*없음|^\s*모름\s*$|^\s*첨부\S*\s*참고\s*$")
+STEPS = re.compile(r"전형|→|>")  # 전형 절차 모양
+EVENT = re.compile(r"면접|수여식|OT|오리엔테이션|교육|행사|설명회|근무|활동|연수|캠프|발표회|특강|대회")  # 일시에 남길 일
+ONLINE = re.compile(r"온라인|홈페이지|누리집|포털|ON국민|구글|폼|앱|이메일|메일|사이트|링크|http|e-?mail", re.I)  # 온라인 신청
+
+
+def _results(tasks):
+    """준비할 일 가운데 결과·합격자 발표('결과 발표 확인' 12/4)를 '결과 발표 12/4'로 잇는다. 없으면 ""."""
+    out = []
+    for t in tasks:
+        if re.search("발표|결과|합격|선정", t["text"]) and not re.search("보고서|제출", t["text"]):
+            name = re.sub(r"\s*(을|를)?\s*확인$", "", t["text"]).strip()
+            out.append(f"{name} {int(t['date'][5:7])}/{int(t['date'][8:10])}" if t.get("date") else name)
+    return " · ".join(out)
+
+
+def _not_when(text):
+    """요약 표 '일시'가 행사·면접 날이 아니라 신청 기간·지급일·발표일·지원 학기인가."""
+    return bool(text) and not EVENT.search(text) and bool(re.search(r"신청|접수|모집|지급|서류\s*제출|발표|학기", text))
+
+
+FULL_DATE = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+
+
+def _stale(rec, since):
+    """마감 없는 결과·안내 공지인데 연도까지 적힌 날짜가 모두 since보다 앞서면 참(10/25 사용자: 4~6월 공모전 결과를 9/30에 올린 글).
+    연도 없는 날짜는 내년 날짜일 수 있어 보지 않는다."""
+    f = rec.get("facts") or {}
+    if f.get("notice_type") not in ("결과", "안내") or rec.get("apply_end") or f.get("deadlines"):
+        return False
+    text = "\n".join([rec.get("title") or "", rec.get("body") or "", *(t.get("text") or "" for t in rec.get("texts") or [])])
+    days = []
+    for y, m, d in FULL_DATE.findall(text):
+        try:
+            days.append(date(int(y), int(m), int(d)))
+        except ValueError:
+            pass
+    return bool(days) and max(days) < since
 
 
 def _files(conn, nid, folder):

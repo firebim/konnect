@@ -21,6 +21,7 @@ const item = (id: number, over: Partial<ProgramItem> = {}): ProgramItem => ({
   info: null,
   apply_start: null,
   apply_end: '2026-10-30',
+  until_filled: false,
   posted_at: '2026-10-20',
   closed: false,
   views: 0,
@@ -29,6 +30,8 @@ const item = (id: number, over: Partial<ProgramItem> = {}): ProgramItem => ({
   notify: null,
   verdict: 'ok',
   reason: null,
+  needs_original: false,
+  original_blocked: false,
   ...over,
 })
 const filter = (over: Partial<Filter> = {}): Filter => ({ tab: 'all', cats: [], query: '', sort: 'due', ...over })

@@ -199,6 +199,17 @@ def test_major_outside_department_list_is_unknown():
     assert cond_state(c, me(department="경영학부")) == "unknown"
 
 
+def test_major_college_name_means_its_departments():
+    """단과대학 이름은 그 소속 학과 전체다(10/26 사용자: KIBS는 KMU International Business School)."""
+    college = cond("major", {"majors": ["경영대학"]})
+    assert cond_state(college, me()) == "pass"
+    assert cond_state(college, me(department="법학부")) == "fail"
+    kibs = cond("major", {"majors": ["경영정보학부", "KIBS"]})
+    assert cond_state(kibs, me()) == "pass"
+    assert cond_state(kibs, me(department="KMU International Business School")) == "pass"
+    assert cond_state(kibs, me(department="법학부")) == "fail"
+
+
 def test_cond_not_dict_is_unknown():
     assert cond_state("gpa", me()) == cond_state(None, me()) == "unknown"
 
@@ -747,3 +758,45 @@ def test_new_chips():
 
 def _chip_of(c, state, m):
     return explain("ok", [(c, state)], m)["conds"][0]
+
+
+def test_guide_notice_applies():
+    # '안내' 공지의 조건을 모두 충족하면 '나에게 해당'(applies, 10/25 사용자: 8차 학기 이상 대상인 졸업사정 안내를 4학년이 보는 경우).
+    # 모르는 조건·직접 확인할 조건이 하나라도 있거나 조건이 없으면 지금처럼 판정 없음
+    eighth = cond("semesters", {"min": 7})
+    assert body_rows([eighth], me(semesters_done=7), notice_type="안내") == ("applies", [("nationality", "pass"), ("semesters", "pass")])
+    assert body_rows([eighth, HISTORY], me(semesters_done=7), notice_type="안내")[0] == "guide"
+    assert body_rows([eighth, cond("self")], me(semesters_done=7), notice_type="안내")[0] == "guide"
+    assert body_rows([], notice_type="안내")[0] == "guide"
+    assert body_rows([eighth], me(semesters_done=3), notice_type="안내")[0] == "no"  # 대상이 아니면 지금처럼 지원 불가
+    assert explain("applies", [({"type": "nationality", "value": "any"}, "pass"), (eighth, "pass")], me(semesters_done=7))["reason"] is None
+def test_graduation_cond(fake_clock):
+    # 졸업 시기 조건(10/25 사용자): 8학기에 졸업한다고 보고 졸업 예정 달을 계산한다. 지금(2026-10-26)은 2학기라 이번 학기는 2027년 2월에 끝난다.
+    # 기준 달까지 졸업하면 충족, 6개월 넘게 늦으면 미충족, 그 사이는 조기졸업이 있을 수 있어 확인 필요다
+    feb, aug, now = cond("graduation", {"by": "2027-02"}), cond("graduation", {"by": "2027-08"}), cond("graduation", {"by": None})
+    cases = [
+        (feb, me(semesters_done=7), "pass"),  # 4학년 2학기 재학 → 2027년 2월 졸업
+        (feb, me(semesters_done=3), "fail"),  # 2학년 재학 → 2029년 2월
+        (feb, me(semesters_done=3, academic_status="휴학"), "fail"),  # 휴학이면 다음 학기부터 센다 → 2029년 8월
+        (feb, me(semesters_done=6, academic_status="졸업예정"), "pass"),  # 졸업예정은 이번 학기에 졸업
+        (aug, me(semesters_done=6), "pass"),  # 2027년 8월
+        (aug, me(semesters_done=5), "unknown"),  # 2028년 2월: 6개월 늦음
+        (aug, me(semesters_done=3), "fail"),
+        (now, me(semesters_done=7), "unknown"),  # 날짜 없는 '대졸'은 이번 학기에 졸업하는 학생도 직접 확인
+        (now, me(semesters_done=6), "unknown"),
+        (now, me(semesters_done=3), "fail"),
+        (feb, me(semesters_done=None), "unknown"),
+        (cond("graduation", {"by": "2월"}), me(semesters_done=7), "unknown"),  # 모양이 아니면 확인 필요
+    ]
+    assert [cond_state(c, m) for c, m, _ in cases] == [want for _, _, want in cases]
+
+
+def test_graduation_chip(fake_clock):
+    # 미충족 설명은 계산한 졸업 예정 달과 원문 문구다
+    c = {"type": "graduation", "text": "2027년 2월 졸업예정자", "label": "2027년 2월 졸업예정", "value": {"by": "2027-02"}}
+    facts = {"notice_type": "모집", "nationality": "any", "conds": [c]}
+    student = me(semesters_done=3)
+    verdict, rows = judge(facts, student, False, "본문")
+    got = explain(verdict, rows, student)
+    assert verdict == "no"
+    assert got["reason"] == "나의 졸업 예정 2029년 2월(8학기 기준) · 2027년 2월 졸업예정자 대상"

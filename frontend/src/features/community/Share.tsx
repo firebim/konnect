@@ -232,7 +232,7 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
                 type="button"
                 aria-label={`${i + 1}번째 후배 카드`}
                 aria-current={i === shown ? 'true' : undefined}
-                onClick={() => box.current!.scrollTo({ left: cardLeft(box.current!, i), behavior: 'smooth' })}
+                onClick={() => box.current!.scrollTo({ left: cardLeft(box.current!, i), behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
               >
                 <i />
               </button>
