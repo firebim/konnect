@@ -530,6 +530,9 @@ test('창에서 활동을 바꿔 저장하면 경험 나누기를 다시 받고 
   await userEvent.click(within(dialog).getByRole('button', { name: '완료' }))
   await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
   expect(calls).toContain('PUT /me/activities')
+  // 저장 요청에는 이 화면이 아는 내 번호가 me_id로 실린다(6-10절).
+  const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT')
+  expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ me_id: alumni.id })
   expect(onCountsChanged).toHaveBeenCalledTimes(1)
 })
 
