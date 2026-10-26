@@ -316,13 +316,29 @@ async def image_body(request: Request, conn: Conn):
     return body, ext
 
 
+def _same_account(user_id: LoggedIn, me_id: int) -> int:
+    """쿼리의 me_id(화면이 아는 내 계정 번호)가 세션의 사용자와 같은지 본다(6-10절). 본문이 그림이라 me_id를 본문에 못 싣는다.
+    다르면 다른 탭에서 계정이 바뀐 것이라 아무것도 하기 전에 거절한다. 빠졌거나 정수가 아니면 FastAPI가 422다."""
+    if me_id != user_id:
+        raise api_error(409, "account_changed")
+    return user_id
+
+
+SameAccount = Annotated[int, Depends(_same_account)]
+
+
+async def _photo_body(request: Request, conn: Conn, _: SameAccount):
+    """계정 확인이 먼저다. me_id가 빠졌거나 다르면 날짜(not_yet)도 본문도 보지 않는다. image_body는 참여 인증 사진(S54)도 쓰므로 me_id는 여기서 본다."""
+    return await image_body(request, conn)
+
+
 class PhotoOut(BaseModel):
     photo_url: str | None
 
 
 @router.put("/me/photo", response_model=PhotoOut, openapi_extra={"requestBody": {"required": True, "content": IMAGE_CONTENT}})
 def put_photo(
-    user_id: LoggedIn, conn: Conn, background: BackgroundTasks, image: Annotated[tuple[bytes, str], Depends(image_body)]
+    user_id: LoggedIn, conn: Conn, background: BackgroundTasks, image: Annotated[tuple[bytes, str], Depends(_photo_body)]
 ):
     """파일 이름 가운데에 짐작할 수 없는 값을 넣어 주소의 v로 쓴다. 옛 파일은 거래를 확정한 뒤(응답 뒤) 지운다."""
     body, ext = image
@@ -338,7 +354,7 @@ def put_photo(
 
 
 @router.delete("/me/photo", response_model=PhotoOut)
-def delete_photo(user_id: LoggedIn, conn: Conn, background: BackgroundTasks):
+def delete_photo(user_id: SameAccount, conn: Conn, background: BackgroundTasks):
     _photo_open()
     old = conn.scalar(select(users.c.photo_path).where(users.c.id == user_id).with_for_update())
     if old:

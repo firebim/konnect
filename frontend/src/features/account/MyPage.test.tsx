@@ -593,6 +593,9 @@ describe('프로필 사진', () => {
     return { calls, keys, loader, drawn, user: userEvent.setup({ applyAccept: false }) }
   }
   const input = () => document.querySelector<HTMLInputElement>('input[type=file]')!
+  // 그림을 올리거나 지운 요청(PUT·DELETE)의 '메서드 주소'. 앞의 BASE_URL·api는 뗀다.
+  const photoUrls = () =>
+    vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method).map(([url, init]) => `${init!.method} ${String(url).replace(/^.*\/api/, '')}`)
 
   afterEach(() => {
     vi.restoreAllMocks()
@@ -714,5 +717,37 @@ describe('프로필 사진', () => {
     await screen.findByText('기본 이미지로 바꿨어요', { exact: false })
     expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '사진 바꾸기' }))
+  })
+
+  // me_id(6-10절). 본문이 그림이라 쿼리로 싣는다. '되돌리기'도 지울 때의 번호를 싣는다.
+  test('올리기·지우기·되돌리기는 쿼리에 me_id를 싣는다', async () => {
+    const { user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
+      'GET /users/1024/photo': 'photo',
+      'PUT /me/photo': { body: { photo_url: PHOTO } },
+      'DELETE /me/photo': { body: { photo_url: null } },
+    })
+    await screen.findByText('홍길동')
+    await user.upload(input(), jpeg)
+    await screen.findByText('프로필 사진을 바꿨어요')
+    await user.click(screen.getByRole('button', { name: '기본 이미지로' }))
+    await user.click(await screen.findByRole('button', { name: '되돌리기' }))
+    await waitFor(() => expect(photoUrls()).toHaveLength(3))
+    expect(photoUrls()).toEqual(['PUT /me/photo?me_id=1024', 'DELETE /me/photo?me_id=1024', 'PUT /me/photo?me_id=1024'])
+  })
+
+  // 다른 탭에서 계정이 바뀌어 서버가 409 account_changed로 거절하면 그 토스트이고, 다시 받지 않는다.
+  test.each<[string, string, Me]>([
+    ['올리기', 'PUT /me/photo', withPhoto()],
+    ['지우기', 'DELETE /me/photo', withPhoto({ photo_url: PHOTO })],
+  ])('%s가 409 account_changed면 계정이 바뀌었다는 토스트이고 다시 받지 않는다', async (what, key, me) => {
+    const { loader, user } = setupPhoto(me, {
+      'GET /users/1024/photo': 'photo',
+      [key]: { status: 409, body: { detail: { code: 'account_changed' } } },
+    })
+    await screen.findByText('홍길동')
+    if (what === '올리기') await user.upload(input(), jpeg)
+    else await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
+    expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+    expect(loader).toHaveBeenCalledTimes(1)
   })
 })
