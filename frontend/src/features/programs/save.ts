@@ -5,6 +5,7 @@ import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { Me, ProgramItem } from '../../api/types.ts'
 import { toast } from '../../components/Toast.tsx'
+import { toastMeError } from '../account/me.ts'
 import { askPush } from '../notify/push.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 
@@ -54,12 +55,12 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
   // (notify 3-7절). 켠 뒤 내 정보를 다시 받아 그다음부터는 '켜기'를 붙이지 않는다.
   const turnOn = () => {
     void askPush('deadline')
-    return api('PATCH', '/me', { body: { notify_deadline: true } }).then(
+    return api('PATCH', '/me', { body: { me_id: me?.id, notify_deadline: true } }).then(
       () => {
         toast('마감 알림을 켰어요')
         void refresh()
       },
-      (err) => toastApiError(err, SAVE_FAILED),
+      (err) => toastMeError(err, SAVE_FAILED),
     )
   }
 

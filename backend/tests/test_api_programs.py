@@ -259,7 +259,7 @@ def test_detail(conn, client, login, make, fake_clock):  # 지금 2026-10-26 09:
     _, items = listed(client)
     assert got == items[pid] | {  # 6-2절 줄의 칸이 목록과 같다(목록도 이번 조회를 센다)
         "views": 1, "saved": True, "notify": True, "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상",
-        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "original_blocked": False, "summary_table": [["모집 인원", "30명"]], "others": [],
+        "url": "https://example.kookmin.ac.kr/1", "needs_original": False, "original_blocked": False, "left_out": [], "summary_table": [["모집 인원", "30명"]], "others": [],
         "conds": [{"label": "1~3학년", "state": "fail", "tone": "sem", "tip": "나의 학년 4학년 · 1~3학년 대상"}],
         "asks": [],
         "alt": items[sooner],
@@ -292,7 +292,7 @@ def test_detail_alumni(conn, client, login, make, fake_clock):
     login(uid)
     assert detail(client, pid) == {
         "id": pid, "title": "제목", "dept": "부서", "category": "sch", "apply_start": None, "apply_end": "2026-10-30T18:00",
-        "until_filled": False, "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "original_blocked": False, "summary_table": [["모집 인원", "30명"]],
+        "until_filled": False, "closed": False, "url": "https://example.kookmin.ac.kr/1", "needs_original": True, "original_blocked": False, "left_out": [], "summary_table": [["모집 인원", "30명"]],
         "others": [],
     }
     assert viewed(conn, uid) == [(pid, AT)]  # 졸업생도 센다
@@ -307,6 +307,13 @@ def test_detail_original_blocked(conn, client, login, make):
     conn.execute(notice_files.insert().values(notice_id=read_ok, ord=1, kind="image", status="받음", has_text=True))
     got = [detail(client, p) for p in (blocked, failed, read_ok)]
     assert [(g["needs_original"], g["original_blocked"]) for g in got] == [(True, True), (True, False), (False, False)]
+
+
+def test_detail_left_out(conn, client, login, make):
+    # 적재가 facts.left_out에 적은 '가져오지 않은 것'(본교 첨부 portal, 학교 밖 link)을 그대로 넘긴다. 없으면 빈 목록(10/26 사용자)
+    login(add_user(conn, email="s25apitest10@gmail.com", **READY))
+    both, none = make(facts=ANYONE | {"left_out": ["portal", "link"]}), make(facts=ANYONE)
+    assert [detail(client, p)["left_out"] for p in (both, none)] == [["portal", "link"], []]
 
 
 def test_until_filled(conn, client, login, make):

@@ -139,7 +139,7 @@
 
 - 마감 알림이 꺼져 있으면 휴대폰 알림 상자 아래에 '마감 알림이 꺼져 있어요 [켜기]'를 보이고, 누르면 휴대폰 알림 허락도 묻는다(PLAN-652). 시안대로 알림함 맨 위의 이 상자를 두고, 이 [켜기]도 휴대폰 알림 허락을 묻는다(DIFF-116, DIFF-068).
 - 모양(시안 konnect_ui.html:2746, 276-277): 회색 둥근 상자에 "마감 알림이 꺼져 있어요"와 오른쪽 글자 버튼 '켜기'. 재학생이고 `notify_deadline`이 `false`일 때만 있다. 졸업생에게는 없다.
-- '켜기': 허락 묻기(`askPush('deadline')`, 3-7절)를 먼저 부르고 account `PATCH /api/me {"notify_deadline": true}`를 보낸다. 성공하면 토스트 "마감 알림을 켰어요"(시안 konnect_ui.html:3299), 상자가 사라지고 알림 목록을 다시 받아 마감 알림 줄이 나타난다. 실패하면 상자를 그대로 두고 토스트 "저장하지 못했어요. 다시 시도해 주세요"(DIFF-247).
+- '켜기': 허락 묻기(`askPush('deadline')`, 3-7절)를 먼저 부르고 account `PATCH /api/me {"me_id": …, "notify_deadline": true}`(`me_id`는 화면이 아는 `me.id`, account 6-7절)를 보낸다. 성공하면 토스트 "마감 알림을 켰어요"(시안 konnect_ui.html:3299), 상자가 사라지고 알림 목록을 다시 받아 마감 알림 줄이 나타난다. 실패하면 상자를 그대로 두고 토스트 "저장하지 못했어요. 다시 시도해 주세요"(DIFF-247), 409 `account_changed`면 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"(account 6-7절).
 
 ### 3-7. 휴대폰 알림 허락 묻기
 
@@ -387,7 +387,7 @@
 
 - (제안) account:
   - `users.role`과 `users.notify_deadline`(재학생만 값, 졸업생 `null`)을 읽는다(account 4-6절, 8절). 화면은 shell이 받아 둔 `GET /api/me`의 `id`, `role`, `notify_deadline`을 쓴다.
-  - 알림함의 '켜기'(3-6절)는 `PATCH /api/me {"notify_deadline": true}`(account 6-7절)를 부른다.
+  - 알림함의 '켜기'(3-6절)는 `PATCH /api/me {"me_id": …, "notify_deadline": true}`(account 6-7절)를 부른다.
   - 로그아웃: `POST /api/auth/logout {"push_endpoint": "<이 기기 구독 주소>"}`(이 기기가 구독하지 않았으면 `{}`)이 세션 없이도 204이고, 주소가 있으면 notify `remove_endpoint`를 부른다(account 6-9절).
   - 탈퇴·해지: `delete_user`가 notify `forget_user(conn, user_id)`를 같은 DB 거래 안에서 부른다(account 4-8절).
 - (제안) programs:

@@ -25,7 +25,7 @@ export function WelcomeDialog({ role }: { role: Me['role'] }) {
 
 // 폭죽(시안 konnect_ui.html:3119-3139): 화면 왼쪽·오른쪽 아래에서 가운데 위쪽으로 색종이를 쏘아 올리고, 중력으로 떨어지며
 // 약 3초 뒤 사라진다. 움직임 줄이기 설정에서는 터뜨리지 않는다. 색은 시안의 것이다.
-const COLORS = ['#004F9F', '#FFCE44', '#F9C3D7', '#B3D3F7', '#B4DEB6', '#FFC9A8', '#D5C8F2']
+const COLORS = ['#2563EB', '#FFCE44', '#F9C3D7', '#B3D3F7', '#B4DEB6', '#FFC9A8', '#D5C8F2']
 
 function fireConfetti() {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return

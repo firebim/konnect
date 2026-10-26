@@ -28,9 +28,23 @@ def load_boards():
     return boards
 
 
+CONTEST = re.compile(r"공모전|경진대회|콘테스트|해커톤|아이디어\s*대회")
+STUDY_FAIR = re.compile(r"유학\s*박람회")
+
+
 def rule_category(board, label, title):
     """게시판 전체("*") → 목록 라벨 → 첫 말머리 순으로 category_codes에서 카테고리를 찾는다. 말머리가 서로 다른
-    카테고리를 가리키거나 못 찾으면 None(AI가 정한다)."""
+    카테고리를 가리키거나 못 찾으면 None(AI가 정한다). '취업' 말머리가 붙은 공모전은 교내활동, 유학박람회는 국제교류다
+    (10/26 데이터 대조: 경영대 취업 말머리 공모전 5건이 취업·인턴으로 갔다)."""
+    code = _rule_category(board, label, title)
+    if code == "취업·인턴" and CONTEST.search(title or ""):
+        return "교내활동"
+    if code == "취업·인턴" and STUDY_FAIR.search(title or ""):
+        return "국제교류"
+    return code
+
+
+def _rule_category(board, label, title):
     codes = board["category_codes"]
     if "*" in codes:
         return codes["*"]
@@ -74,6 +88,14 @@ def shown_title(rec):
 def roster(text):
     """명단 글 낱말이 빈칸을 지운 text에 있는가('결과 발표'도 잡는다)."""
     return any(w in "".join((text or "").split()) for w in ROSTER)
+
+
+ROSTER_LINE = re.compile(r"[가-힣][O○*][가-힣]?\s+20[0-9]{6}(?![0-9])")
+
+
+def roster_body(body):
+    """본문에 '강O준 20262272'처럼 일부 가린 이름과 학번이 이어진 줄이 3줄 넘게 있는가(10/26: 제목이 '선발 안내'인 명단 글 979)."""
+    return sum(bool(ROSTER_LINE.search(line)) for line in (body or "").splitlines()) >= 3
 
 
 def folder(no):

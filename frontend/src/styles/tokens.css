@@ -1,7 +1,7 @@
 /* 시안(docs/prototypes/konnect_ui.html:11-42)의 색 변수를 이름 그대로 옮겼다(base 7-1절). 앱 안의 밝기 스위치는 없어 어두운 화면은 기기 설정만 따른다. */
 :root{
   --ground:#F2F4F6; --surface:#FFFFFF; --fill:#F2F4F6; --text:#191F28; --sub:#4E5968; --muted:#6B7684; --faint:#8B95A1;
-  --line:#E5E8EB; --accent:#004F9F; --accent-press:#003B78; --accent-weak:#E9F0F8; --brand-yellow:#FFCE44; --brand-grey:#575756;
+  --line:#E5E8EB; --accent:#2563EB; --accent-press:#1D4ED8; --accent-weak:#EFF6FF; --brand-yellow:#FFCE44; --brand-grey:#575756;
   --on-accent:#FFFFFF;
   /* 카테고리 대표색(파스텔): 이름표·맞춤 추천 카드·달력 막대의 바탕. 언제나 진한 글자를 얹으므로 테마와 관계없이 하나만 둔다 */
   --f-sch:#FFE08A; --f-job:#FFC9A8; --f-intl:#B4DEB6; --f-club:#B3D3F7; --f-acad:#D5C8F2; --f-kor:#F9C3D7;

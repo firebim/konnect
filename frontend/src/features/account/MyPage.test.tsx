@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -163,7 +164,7 @@ test('줄을 누르면 그 항목 창이고, 저장하면 보낸 칸과 함께 o
   await user.click(within(dialog).getByRole('button', { name: '유학생' }))
   await user.click(within(dialog).getByRole('button', { name: '완료' }))
   await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
-  expect(patches()).toEqual([{ is_intl: true }])
+  expect(patches()).toEqual([{ me_id: student.id, is_intl: true }])
   expect(onReload.mock.calls[0][0]).toEqual({ is_intl: true })
 })
 
@@ -281,7 +282,7 @@ test('졸업생 줄을 누르면 그 항목 창이고, 저장하면 보낸 칸�
   await user.type(within(dialog).getByRole('textbox'), '김새이름')
   await user.click(within(dialog).getByRole('button', { name: '완료' }))
   await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
-  expect(patches()).toEqual([{ name: '김새이름' }])
+  expect(patches()).toEqual([{ me_id: alum.id, name: '김새이름' }])
 })
 
 test('경력 정보에 동의하지 않았으면 경력 줄을 누를 때 동의 본문 창이 먼저다', async () => {
@@ -300,7 +301,7 @@ test('마감 알림 스위치는 먼저 바뀌고 저장한 뒤 토스트와 onR
   expect(onReload).not.toHaveBeenCalled()
   release()
   expect(await screen.findByText('마감 알림을 껐어요')).toBeTruthy()
-  expect(patches()).toEqual([{ notify_deadline: false }])
+  expect(patches()).toEqual([{ me_id: student.id, notify_deadline: false }])
   expect(onReload).toHaveBeenCalledTimes(1)
 })
 
@@ -319,6 +320,15 @@ test('마감 알림을 저장하지 못하면 스위치를 되돌리고 토스�
   expect(onReload).not.toHaveBeenCalled()
 })
 
+test('마감 알림이 다른 계정으로 바뀌었다는 409로 거절되면 스위치를 되돌리고 그 토스트다', async () => {
+  const { user, onReload } = setup(student, GAIN, { 'PATCH /me': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const sw = screen.getByRole('switch', { name: '마감 알림' })
+  await user.click(sw)
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(sw.getAttribute('aria-checked')).toBe('true')
+  expect(onReload).not.toHaveBeenCalled()
+})
+
 test('저장하는 동안 다시 눌러도 한 번만 보낸다', async () => {
   let release!: () => void
   const { user, patches } = setup(student, GAIN, {}, new Promise((r) => (release = r)))
@@ -327,7 +337,7 @@ test('저장하는 동안 다시 눌러도 한 번만 보낸다', async () => {
   await user.click(sw)
   release()
   await screen.findByText('마감 알림을 껐어요')
-  expect(patches()).toEqual([{ notify_deadline: false }])
+  expect(patches()).toEqual([{ me_id: student.id, notify_deadline: false }])
 })
 
 test('맨 아래 네 줄이 이 순서이고, 개인정보 처리방침은 처리방침 본문 창이다', async () => {
@@ -403,7 +413,62 @@ test('탈퇴 확인 창은 제목·본문·11/6 전 안내와 빨간 탈퇴하�
   expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
   const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
   expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
-  expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ delete_reviews: false }])
+  expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ me_id: student.id, delete_reviews: false }])
+})
+
+test('다른 탭에서 계정이 바뀌어 탈퇴가 409 account_changed이면 알리고 창을 그대로 둔다(account 6-9절)', async () => {
+  const { user, router } = setup(student, GAIN, { 'POST /me/withdraw': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
+  // 지운 것이 없으니 첫 화면으로 가지도, 탈퇴했다고 알리지도 않는다.
+  expect(screen.queryByText('탈퇴했어요')).toBeNull()
+  expect(router.state.location.pathname).toBe('/')
+})
+
+// 내 정보를 다시 받아 화면이 아는 me가 다른 계정으로 바뀌는 때를 swap으로 흉내 낸다.
+function setupSwappable() {
+  const calls = serve({ 'POST /me/withdraw': { status: 500 } })
+  let swap!: (m: Me) => void
+  function Page() {
+    const [me, setMe] = useState(student)
+    swap = setMe
+    return <PolicyRows me={me} onReload={() => {}} />
+  }
+  const router = createMemoryRouter([{ path: '/', element: <Page /> }])
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  const other = { ...student, id: student.id + 1 }
+  return { calls, router, user: userEvent.setup(), changeAccount: () => act(() => swap(other)), sent: () => calls.filter((c) => c.key === 'POST /me/withdraw') }
+}
+
+test('창을 연 뒤 화면의 me가 다른 계정으로 바뀌었으면 탈퇴를 보내지 않고 알린다. 창은 그대로 둔다(account 6-9절)', async () => {
+  const { user, changeAccount, sent } = setupSwappable()
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  changeAccount()
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(sent()).toEqual([])
+  const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
+})
+
+test('기록 앞으로로 예전 계정 번호의 탈퇴 창이 다시 열려도, 지금 화면의 계정과 다르면 보내지 않는다(account 6-9절)', async () => {
+  const { user, router, changeAccount, sent } = setupSwappable()
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  await user.click(screen.getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  changeAccount()
+  await act(() => router.navigate(1))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(sent()).toEqual([])
 })
 
 test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않는다', async () => {
@@ -436,7 +501,7 @@ describe('내 리뷰도 모두 지우기', () => {
     await user.click(sw)
     expect(sw.getAttribute('aria-checked')).toBe('true')
     await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
-    await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ delete_reviews: true }]))
+    await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ me_id: student.id, delete_reviews: true }]))
   })
 
   test('켜고 취소한 창이 기록 앞으로로 다시 열려도 꺼져 있다', async () => {
@@ -462,8 +527,8 @@ describe('내 리뷰도 모두 지우기', () => {
     await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
     await waitFor(() =>
       expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([
-        { delete_reviews: false },
-        { delete_reviews: true },
+        { me_id: student.id, delete_reviews: false },
+        { me_id: student.id, delete_reviews: true },
       ]),
     )
   })
