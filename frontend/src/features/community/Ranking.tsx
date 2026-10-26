@@ -155,9 +155,8 @@ function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel
 }
 
 // 랭킹 본문(community 3-15절, 시안 konnect_ui.html:1745-1782). 제목·점수 기준·탭·시즌·시상대·4위부터 목록이다.
-// 시상대와 목록의 사람은 사람 프로필 창, 내 줄은 마이페이지다.
+// 시상대와 목록의 사람은 내 줄도 사람 프로필 창이다(내 창에는 대화 버튼이 없다).
 export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
-  const navigate = useNavigate()
   const openPerson = usePersonSheet()
   const rule = useSheet('rankRule')
   const sentinel = useRef<HTMLDivElement>(null)
@@ -190,7 +189,7 @@ export function RankingBoard({ data, me }: { data: Rank; me: Me }) {
 
   const order: Me['role'][] = me.role === 'alumni' ? ['alumni', 'student'] : ['student', 'alumni']
   const { season } = shown
-  const go = (p: { me: boolean; person: { id: number } }) => (p.me ? navigate('/me') : openPerson(p.person.id))
+  const go = (p: { person: { id: number } }) => openPerson(p.person.id)
   // 시상대 자리는 왼쪽 2등, 가운데 1등, 오른쪽 3등이다. 사람이 없는 자리는 비운다.
   const pods = [1, 0, 2].map((i) => shown.podium[i])
 

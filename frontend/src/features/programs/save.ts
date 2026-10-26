@@ -93,18 +93,5 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
     else toast('관심 프로그램에 담았어요')
   }
 
-  // 상세의 '마감 알림'(3-7절). 담았고 켜져 있으면 담기는 두고 끈다. 그 밖에는 켜고, 담지 않았으면 담기도 한다.
-  const bell = (p: ProgramItem) => {
-    if (p.saved && p.notify) {
-      save(p, false)
-      return toast('마감 알림을 껐어요')
-    }
-    void askPush('deadline')
-    save(p, true)
-    const text = `마감 7일 전과 1일 전에 알려드려요${p.saved ? '' : ' · 관심 프로그램에도 담았어요'}`
-    if (me?.notify_deadline === false) toast(`${text} · 마이페이지에서 마감 알림을 켜야 받아요`, { label: '켜기', onClick: turnOn })
-    else toast(text)
-  }
-
-  return { merge, star, bell }
+  return { merge, star }
 }

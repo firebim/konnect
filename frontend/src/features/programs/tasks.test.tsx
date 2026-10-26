@@ -82,7 +82,7 @@ test('할 일이 없으면 원문에서 확인하라는 안내이고, 담았어�
 })
 
 // 해제한 뒤 다시 담으면 해제 전에 끝낸 표시가 그대로 보인다(programs 4-8절). 담기 전 응답의 done은 모두 거짓이다(6-3절).
-test('담지 않은 상세에서 마감 알림으로 담으면 저장될 때까지 체크 상자가 없고, 저장되면 다시 받아 끝낸 표시를 보인다', async () => {
+test('담지 않은 상세에서 담기 버튼으로 담으면 저장될 때까지 체크 상자가 없고, 저장되면 다시 받아 끝낸 표시를 보인다', async () => {
   const unsaved = { ...program, saved: false, notify: null, tasks: program.tasks.map((t) => ({ ...t, done: false })) }
   let got = 0
   let reply = () => {}
@@ -91,7 +91,7 @@ test('담지 않은 상세에서 마감 알림으로 담으면 저장될 때까�
     'GET /programs/41230': () => ({ body: got++ ? program : unsaved }),
     'PUT /programs/41230/save': () => new Promise<Answer>((r) => (reply = () => r({ body: { saved: true, notify: true, saved_count: 15 } }))),
   })
-  await userEvent.click(screen.getByRole('button', { name: '마감 알림 꺼짐' }))
+  await userEvent.click(screen.getByRole('button', { name: '담기' }))
   expect(screen.queryByRole('checkbox')).toBeNull()
   await act(async () => reply())
   expect(await screen.findByRole('checkbox', { name: '재학증명서 발급 완료' })).toBeTruthy()

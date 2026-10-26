@@ -255,10 +255,28 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
     for uid in (picked, asked, student, ranked_student, *top):
         assert client.get(PEOPLE.format(uid)).status_code == 200
         assert client.get(TOPICS.format(uid)).status_code == 200
-    for uid in (eleventh, only_hidden, last_season, asker, stranger, me, 2**62):  # 가입만 한 사람과 나 자신
+    for uid in (eleventh, only_hidden, last_season, asker, stranger, 2**62):  # 가입만 한 사람
         error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
+    # 나 자신은 프로필만 열 수 있다(랭킹에서 내 줄을 누르면 다른 사람처럼 열린다). 대화 요청 칩은 열 수 없다
+    error(client.get(TOPICS.format(me)), 404, "person_not_found")
     assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "helpful": 0, "satisfied": 0}  # 재학생은 세 칸
+
+
+def test_own_person(conn, client, me, make, fake_clock):
+    """내 프로필: 다른 사람 것과 같은 모양이고, 대화 버튼이 없으며 연결된 것으로 보이지 않는다."""
+    pid = make(title="s50 내 활동")
+    pick(conn, me, pid)
+    done(conn, me, pid)
+    got = client.get(PEOPLE.format(me))
+    assert got.status_code == 200
+    body = got.json()
+    assert body["person"]["id"] == me
+    assert [(p["id"], p["title"]) for p in body["activities"]] == [(pid, "s50 내 활동")]
+    assert body["stats"]["reviews"] == 1
+    assert (body["connected"], body["button"]) == (False, {"kind": "none", "request_id": None})
+    # 대화방 번호를 붙여도 같다
+    assert client.get(PEOPLE.format(me), params={"request_id": 1, "program_id": pid}).json()["button"] == {"kind": "none", "request_id": None}
 
 
 def test_person(conn, client, me, make, fake_clock):

@@ -174,14 +174,15 @@ def openable(conn, viewer, user_id):
 
 
 def profile(conn, viewer, role, user_id, program_id, request_id):
-    """사람 프로필(6-12절). `role`은 보는 사람의 신분이다. 열 수 없는 사람은 404다.
+    """사람 프로필(6-12절). `role`은 보는 사람의 신분이다. 열 수 없는 사람은 404다. 나 자신은 열리고 버튼은 늘 `none`이다.
     버튼과 `connected`는 연 곳의 건 상태다(3-8절). `request_id`는 내가 보낸 그 사람의 방일 때 그 방 주제의 건으로, `program_id`는
     나에게 보이는 프로그램일 때만 쓰고(둘 다 오면 `request_id`, AI가 정함), 그 밖에는 랭킹에서 연 것처럼 답한다.
     익명 질문을 받은 사람이 그 방 번호에 번호를 바꿔 넣어도 답이 달라지지 않게 하려는 것이다."""
     from konnect.community import rank  # rank가 이 파일을 가져오므로 위에서 가져오지 못한다
 
     found = public_profile(conn, [user_id]).get(user_id)  # 먼저 읽어, 그 사이 탈퇴한 사람은 여기서 404다
-    if found is None or not openable(conn, viewer, user_id):
+    own = user_id == viewer  # 랭킹에서 내 줄을 누르면 다른 사람처럼 열린다(10/27 QA). 내 프로필에는 대화 버튼이 없다
+    if found is None or not (own or openable(conn, viewer, user_id)):
         raise api_error(404, "person_not_found")
     student_items = ("reviews", "helpful", "satisfied")
     counts = rank.stats(conn, found["role"], clock.now()).get(user_id)
@@ -203,14 +204,16 @@ def profile(conn, viewer, role, user_id, program_id, request_id):
     room = None
     if request_id is not None:
         room = conn.execute(select(c.program_id).where(c.id == request_id, c.from_user == viewer, c.to_user == user_id)).first()
-    if room is not None:
+    if own:
+        state, rid = "none", None
+    elif room is not None:
         state, rid = chat.status(conn, viewer, user_id, room.program_id)
     elif program_id is not None and visible_ids(conn, viewer, [program_id]):
         state, rid = chat.status(conn, viewer, user_id, program_id)
     else:  # 랭킹에서 연 것: 연결됐어도 '대화 요청'이고, 고를 활동이 하나도 남지 않았으면 잠근다(3-8절)
         states = {t["status"] for t in _topics(conn, viewer, user_id, programs)}
         state, rid = ("blocked" if "blocked" in states else "none" if "none" in states else "request_locked"), None
-    kind = {"none": "request", "connected": "chat"}.get(state, state) if role == "student" else "none"
+    kind = {"none": "request", "connected": "chat"}.get(state, state) if role == "student" and not own else "none"
     return {
         "person": found, "career_line": found["career_line"], "resp": resp(conn, [user_id])[user_id],
         "stats": counts, "score": rank.score(counts), "activities": programs, "recent_reviews": recent,

@@ -83,10 +83,11 @@
 @media (min-width:768px){.detail:has(> .foot){min-height:calc(100dvh - 72px)}}
 /* Tab 키로 옮긴 초점이 버튼 줄에 가리지 않게 한다. 사이드 메뉴가 있는 폭(shell.css html:has(.side))에서도 둔다 */
 html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
-/* 왼쪽 마감 알림(켜지면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
+/* 왼쪽 담기(담으면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
 .foot-row{display:flex;gap:8px}
-.cta.bell{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
-.cta.bell[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
+.cta.save-btn{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+.cta.save-btn svg{width:18px;height:18px}
+.cta.save-btn[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 .apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
 /* 공지 요약 위 까닭 한 줄(가져오지 못한 내용). 지원 불가 알약과 같은 빨강(10/26 사용자) */
 .reason-note{color:var(--urgent)}
