@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { Toaster } from '../../components/Toast.tsx'
 import share from '../../mocks/share.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
-import { shouldReload } from '../shell/nav.ts'
+import { refreshWith, shouldReload } from '../shell/nav.ts'
 import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './Share.tsx'
 
 // 경험 나누기(front.md F57 ①, community 3-13절, shell 3-8절). 오늘은 한국 시각 2026-10-27 12:00이다.
@@ -193,6 +193,126 @@ test('화면을 열어 둔 동안 1분마다 다시 세고, 지나면 안내를 
   expect(document.querySelector('.sn-fast')).toBeNull()
 })
 
+// 넘기는 카드(3-13절, 시안 fbba794). 후배가 여럿이면 카드를 옆으로 넘기고, 남은 시간이 가장 적은 카드가 맨 앞이다.
+const asked = (id: number, fast_until: string | null) => ({ ...SHARE.waiting[0], id, question: `질문 ${id}`, fast_until })
+const THREE: Share = {
+  ...SHARE,
+  waiting: [asked(1, '2026-10-27T13:00:00+09:00'), asked(2, '2026-10-28T09:00:00+09:00'), asked(3, null)],
+}
+const questions = () => [...document.querySelectorAll('.sn-carousel > .sn-wait .sn-wait-q')].map((q) => q.textContent)
+const dots = () => screen.getAllByRole('button', { name: /번째 후배 카드/ })
+const pager = () => document.querySelector('.sn-pg')!.textContent
+// jsdom은 배치를 하지 않아 카드 간격(300)과 밀린 만큼을 손으로 준다.
+function slide(left: number) {
+  const box = document.querySelector<HTMLElement>('.sn-carousel')!
+  ;[...box.children].forEach((c, i) => Object.defineProperty(c, 'offsetLeft', { configurable: true, value: 20 + i * 300 }))
+  Object.defineProperty(box, 'scrollLeft', { configurable: true, value: left })
+  fireEvent.scroll(box)
+  return box
+}
+
+test('후배가 여럿이면 카드를 옆으로 넘기는 상자에 담고, 제목 줄 오른쪽에 1/N과 점이 있다', async () => {
+  open(THREE)
+  await screen.findByText('질문 1')
+  expect(questions()).toEqual(['질문 1', '질문 2', '질문 3'])
+  const row = document.querySelector('.sn-h-row.first')!
+  expect(row.querySelector('h2')!.textContent).toBe('답을 기다리는 후배3')
+  expect(pager()).toBe('1/3')
+  expect(dots().map((d) => d.getAttribute('aria-current'))).toEqual(['true', null, null])
+})
+
+test('후배가 한 명이면 넘기는 상자도 1/N도 점도 없다', async () => {
+  open({ ...SHARE, waiting: [SHARE.waiting[0]] })
+  await screen.findByText('진로를 어떻게 정하셨나요?')
+  expect(document.querySelector('.sn-carousel')).toBeNull()
+  expect(document.querySelector('.sn-pg')).toBeNull()
+  expect(screen.queryAllByRole('button', { name: /번째 후배 카드/ })).toHaveLength(0)
+  expect(document.querySelector('.urgent')).toBeNull()
+})
+
+test('남은 시간이 가장 적은 카드가 맨 앞이고 지났거나 없는 카드는 원래 순서대로 뒤에 간다', async () => {
+  const [a, b, c] = THREE.waiting
+  open({ ...SHARE, waiting: [c, b, asked(4, '2026-10-27T11:00:00+09:00'), a] })
+  await screen.findByText('질문 1')
+  expect(questions()).toEqual(['질문 1', '질문 2', '질문 3', '질문 4'])
+})
+
+test('여럿일 때 맨 앞 카드만 급한 카드이고 응답 상자도 붉다', async () => {
+  open(THREE)
+  await screen.findByText('질문 1')
+  const [first, second] = [...document.querySelectorAll('.sn-carousel > .sn-wait')]
+  expect(first.classList.contains('urgent')).toBe(true)
+  expect(first.querySelector('.sn-fast')!.classList.contains('urgent')).toBe(true)
+  expect(second.classList.contains('urgent')).toBe(false)
+  expect(second.querySelector('.sn-fast')!.classList.contains('urgent')).toBe(false)
+})
+
+test('맨 앞 카드의 시간이 이미 지났으면 급한 카드가 없다', async () => {
+  open({ ...SHARE, waiting: [asked(1, '2026-10-27T11:00:00+09:00'), asked(2, null)] })
+  await screen.findByText('질문 1')
+  expect(document.querySelector('.urgent')).toBeNull()
+})
+
+test('옆으로 넘기면 1/N과 점이 보이는 카드를 따라간다', async () => {
+  open(THREE)
+  await screen.findByText('질문 1')
+  slide(300)
+  expect(pager()).toBe('2/3')
+  expect(dots().map((d) => d.getAttribute('aria-current'))).toEqual([null, 'true', null])
+  // 끝까지 밀어도 카드 한 장 모자라게 멈추는 만큼은 반올림으로 마지막 카드다.
+  slide(590)
+  expect(pager()).toBe('3/3')
+})
+
+test('점을 누르면 그 카드로 옮긴다', async () => {
+  open(THREE)
+  await screen.findByText('질문 1')
+  const box = slide(0)
+  const scrollTo = vi.fn()
+  box.scrollTo = scrollTo
+  await userEvent.click(dots()[2])
+  expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'smooth' })
+})
+
+test('움직임 줄이기를 켠 사람은 점을 눌러도 부드럽게 밀지 않고 바로 옮긴다(base 7-10절)', async () => {
+  // 화면 틀(Frame)이 창 폭을 지켜보므로 addEventListener도 둔다.
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: q === '(prefers-reduced-motion: reduce)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  open(THREE)
+  await screen.findByText('질문 1')
+  const box = slide(0)
+  const scrollTo = vi.fn()
+  box.scrollTo = scrollTo
+  await userEvent.click(dots()[2])
+  expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'auto' })
+})
+
+test('카드가 줄어도 1/N과 점은 남은 카드 안에 머문다', async () => {
+  let loaded = 0
+  const { router } = open(THREE, (_, path) => (path === '/share' && ++loaded > 1 ? json({ ...THREE, waiting: THREE.waiting.slice(0, 2) }) : undefined))
+  await screen.findByText('질문 1')
+  slide(590)
+  expect(pager()).toBe('3/3')
+  await act(() => refreshWith(() => router.revalidate()))
+  await waitFor(() => expect(dots()).toHaveLength(2))
+  expect(pager()).toBe('2/2')
+  expect(dots()[1].getAttribute('aria-current')).toBe('true')
+})
+
+test('열어 둔 동안 맨 앞 카드의 시간이 지나도 순서는 그대로이고 급한 표시만 풀린다', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
+  open({ ...SHARE, waiting: [asked(2, '2026-10-28T09:00:00+09:00'), asked(1, '2026-10-27T12:01:30+09:00')] })
+  await screen.findByText('질문 1')
+  expect(document.querySelector('.sn-carousel > .sn-wait')!.classList.contains('urgent')).toBe(true)
+  await act(async () => void vi.advanceTimersByTime(120_000))
+  expect(questions()).toEqual(['질문 1', '질문 2'])
+  expect(document.querySelector('.urgent')).toBeNull()
+})
+
 test('숨긴 글이면 질문 자리에 흐린 운영팀이 숨긴 메시지예요다', async () => {
   open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], question: '' }] })
   expect((await screen.findByText('운영팀이 숨긴 메시지예요')).className).toBe('sn-wait-q sn-hidden')
@@ -285,6 +405,31 @@ test('리뷰를 기다리는 활동은 후배 수·리뷰 수와 리뷰 쓰기(+
   expect(write.textContent).toBe('리뷰 쓰기+10점')
 })
 
+// 리뷰를 기다리는 활동이 둘 이상이면 처음 하나만 보이고 제목 줄 오른쪽 '전체보기'로 모두 본다(시안 fbba794).
+const TWO_TODO: Share = {
+  ...SHARE,
+  todo: [SHARE.todo[0], { ...SHARE.todo[0], program: { ...SHARE.todo[0].program, id: 30123, title: '교환학생 파견 설명회' } }],
+}
+const todoTitles = () => [...document.querySelectorAll('.sn-todo-main b')].map((b) => b.textContent)
+
+test('활동이 둘 이상이면 처음 하나만 보이고 전체보기를 누르면 모두, 접기를 누르면 다시 하나다', async () => {
+  open(TWO_TODO)
+  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
+  expect(heading('리뷰를 기다리는 활동')!.textContent).toBe('리뷰를 기다리는 활동2')
+  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집'])
+  await userEvent.click(screen.getByRole('button', { name: '전체보기' }))
+  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집', '교환학생 파견 설명회'])
+  await userEvent.click(screen.getByRole('button', { name: '접기' }))
+  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집'])
+  expect(screen.getByRole('button', { name: '전체보기' })).toBeTruthy()
+})
+
+test('활동이 하나이거나 없으면 전체보기가 없다', async () => {
+  open()
+  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
+  expect(screen.queryByRole('button', { name: /전체보기|접기/ })).toBeNull()
+})
+
 test('리뷰 쓰기는 그 프로그램의 리뷰 쓰기 주소다', async () => {
   const { router } = open()
   await userEvent.click(await screen.findByRole('link', { name: /리뷰 쓰기/ }))
@@ -311,6 +456,16 @@ test('내가 쓴 리뷰는 별점과 조회수·도움돼요·받은 질문이�
   expect([...done.querySelectorAll('.sn-tiles > span')].map((t) => t.textContent)).toEqual(['41조회수', '1도움돼요', '2받은 질문'])
   await userEvent.click(done)
   expect(router.state.location.pathname).toBe('/reviews/501')
+})
+
+test('내가 준 별점은 노란 별 배지이고 읽는 글에는 내가 준 별점이 붙으며, 카드에는 화살표가 없다', async () => {
+  open()
+  await screen.findByText('겨울방학 IT 기업 현장실습생 모집', { selector: '.sn-done b' })
+  const star = document.querySelector('.sn-done-head .sn-star')!
+  expect(star.querySelector('svg')).toBeTruthy()
+  expect(star.querySelector('b')!.textContent).toBe('5.0')
+  expect(star.querySelector('.sr-only')!.textContent).toBe('내가 준 별점 ')
+  expect(document.querySelector('.sn-done .chev')).toBeNull()
 })
 
 test('쓴 리뷰가 없으면 내가 쓴 리뷰 구역이 없다', async () => {
