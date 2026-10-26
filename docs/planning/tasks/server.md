@@ -412,10 +412,11 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
 - 완료 기준(시험):
   - `delete_user`: 한 거래 안에서 다른 모듈의 `forget_user`를 `users` 줄을 지우기 전에 부르고(community는 숨긴 메시지 보관에 이메일을 쓴다), `consents`·세션·`users` 줄을 지운다(4-8절 3·4단계). 부를 `forget_user` 목록은 한 곳에 두고 각 모듈 작업이 자기 함수를 더한다(programs는 S22). 인자는 모듈마다 다르다(account 8절: programs `(conn, user_id)`, community `(conn, user_id, delete_reviews, hold_id)`). 해지 판정(1단계)은 S31, 파기 요청 목록(2단계)은 S33, 사진 파일은 S36이 더한다.
   - `POST /api/auth/logout`: 세션이 없어도 204. 세션 줄과 로그인 쿠키 `konnect_session`만 지우고 가입 중 쿠키 `konnect_signup`은 둔다(6-9절: 가입 중에 `/join`을 새로고침하면 notify가 로그아웃을 부를 수 있다). 시험: 가입 중 쿠키를 가진 채 로그아웃해도 `GET /api/signup`이 200이다. `push_endpoint`는 받기만 하고, 구독 지우기는 notify 작업(S55)이 붙인다.
-  - `POST /api/me/withdraw {"delete_reviews"}` → 204, 쿠키를 지운다. 2026-11-06 전에 `true`면 403 `not_yet`.
-  - `POST /api/me/restart` → 온보딩 전에만 `delete_user(reason='처음부터', delete_reviews=False)`로 지우고 세션 쿠키를 지운 뒤 204. 마쳤으면 409 `already_onboarded`이고 지우지 않는다.
+  - `POST /api/me/withdraw {"me_id", "delete_reviews"}` → 204, 쿠키를 지운다. 2026-11-06 전에 `true`면 403 `not_yet`.
+  - `POST /api/me/restart {"me_id"}` → 온보딩 전에만 `delete_user(reason='처음부터', delete_reviews=False)`로 지우고 세션 쿠키를 지운 뒤 204. 마쳤으면 409 `already_onboarded`이고 지우지 않는다.
+  - (10/26 추가, 결정 기록 `2026-10-25-consent-me-id.md` '영향') 두 요청 모두 `me_id`가 세션의 사용자와 다르면 아무것도 지우지 않고 409 `account_changed`다. 이 확인이 `not_yet`·`already_onboarded`보다 먼저고 `users` 줄을 잠그기 전이다. `me_id`가 빠졌거나 정수가 아니면 422. 로그아웃은 `me_id`를 받지 않는다.
   - (front F33 ② 보안 리뷰) 다른 창에서 온보딩을 마치는 것처럼 `restart`와 `POST /api/me/onboarding`(S15)이 함께 올 수 있다. 마친 계정을 지우지 않게 `restart`는 한 거래 안에서 `users` 줄을 잠근 뒤(`SELECT … FOR UPDATE`) `onboarded`를 보고, 온보딩 저장도 같은 줄을 잠그거나 `UPDATE … WHERE onboarded = false`로 한다. 저장할 줄이 이미 지워졌으면 온보딩 저장은 200이 아니라 401이다. 시험: 두 요청을 겹쳐 보내도 온보딩을 마친 계정이 지워지지 않고, 지운 계정이 온보딩되지 않는다.
-  - 시험(10절): 온보딩 전 계정에 `restart`를 보내면 `users` 줄과 세션이 지워지고 같은 이메일로 처음부터 다시 가입된다. 온보딩을 마친 계정이면 409이고 지워지지 않는다. 탈퇴하면 `users`·`consents`·세션이 지워지고 각 모듈의 `forget_user`가 불린다(가짜 모듈로 시험). 탈퇴한 이메일은 바로 다시 가입된다(4-8절).
+  - 시험(10절): 온보딩 전 계정에 `restart`를 보내면 `users` 줄과 세션이 지워지고 같은 이메일로 처음부터 다시 가입된다. 온보딩을 마친 계정이면 409이고 지워지지 않는다. 탈퇴하면 `users`·`consents`·세션이 지워지고 각 모듈의 `forget_user`가 불린다(가짜 모듈로 시험). 탈퇴한 이메일은 바로 다시 가입된다(4-8절). `me_id`가 다른 계정의 번호면 두 요청 모두 409 `account_changed`이고 `users`·`consents`·세션이 그대로이며 `forget_user`가 불리지 않는다.
 - 파일: `konnect/account/delete.py`, `konnect/api/routers/auth.py`, `konnect/api/routers/me.py`, `tests/test_account_delete.py`
 - 보안: 로그인·인증, 개인정보 지우기
 - 먼저 끝나야 할 것: S10, S12

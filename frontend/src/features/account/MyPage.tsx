@@ -353,12 +353,14 @@ async function logout() {
 
 // 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
 // 탈퇴하지 못하면 최근 검색어만 잃는다.
-async function withdraw(deleteReviews: boolean) {
+async function withdraw(meId: number, deleteReviews: boolean) {
   clearRecentSearches()
   try {
-    await api<null>('POST', '/me/withdraw', { body: { delete_reviews: deleteReviews } })
+    await api<null>('POST', '/me/withdraw', { body: { me_id: meId, delete_reviews: deleteReviews } })
   } catch (e) {
-    toastApiError(e)
+    // 다른 탭에서 계정이 바뀌었다(6-9절). 지운 것이 없으니 창을 그대로 둔다.
+    if (e instanceof ApiError && e.code === 'account_changed') toast('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')
+    else toastApiError(e)
     throw e
   }
   toast('탈퇴했어요')
@@ -380,7 +382,7 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   async function confirmWithdraw() {
     setSending(true)
     try {
-      return await withdraw(deleteReviews)
+      return await withdraw(me.id, deleteReviews)
     } catch (e) {
       setSending(false)
       throw e

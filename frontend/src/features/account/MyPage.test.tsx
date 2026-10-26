@@ -387,7 +387,16 @@ test('탈퇴 확인 창은 제목·본문·11/6 전 안내와 빨간 탈퇴하�
   expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
   const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
   expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
-  expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ delete_reviews: false }])
+  expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ me_id: student.id, delete_reviews: false }])
+})
+
+test('다른 탭에서 계정이 바뀌어 탈퇴가 409 account_changed이면 알리고 창을 그대로 둔다(account 6-9절)', async () => {
+  const { user } = setup(student, GAIN, { 'POST /me/withdraw': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
 })
 
 test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않는다', async () => {
@@ -420,7 +429,7 @@ describe('내 리뷰도 모두 지우기', () => {
     await user.click(sw)
     expect(sw.getAttribute('aria-checked')).toBe('true')
     await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
-    await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ delete_reviews: true }]))
+    await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ me_id: student.id, delete_reviews: true }]))
   })
 
   test('켜고 취소한 창이 기록 앞으로로 다시 열려도 꺼져 있다', async () => {
@@ -446,8 +455,8 @@ describe('내 리뷰도 모두 지우기', () => {
     await user.click(within(dialog).getByRole('button', { name: '탈퇴하기' }))
     await waitFor(() =>
       expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([
-        { delete_reviews: false },
-        { delete_reviews: true },
+        { me_id: student.id, delete_reviews: false },
+        { me_id: student.id, delete_reviews: true },
       ]),
     )
   })
