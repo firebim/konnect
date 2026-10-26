@@ -392,6 +392,15 @@ def test_finish_refuses_when_google_account_has_other_email(client, conn, exchan
     assert conn.scalar(select(func.count()).select_from(users).where(users.c.email == EMAIL)) == 0
 
 
+def test_finish_mismatch_drops_signup_cookie(client, conn, exchanged):
+    headers = chosen_signup(client, exchanged)
+    add_user(conn, email=EMAIL, google_sub="999999999999999999999")
+    r = finish(client, headers)
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_mismatch"})
+    assert cookies_of(r)[SIGNUP]["max-age"] == "0"  # 같은 쿠키로는 다시 보내도 같은 409라 지운다(브라우저 '뒤로'로 되풀이되지 않게)
+    assert SIGNUP not in client.cookies  # 쿠키가 Secure라 TestClient는 http 요청에 싣지 않는다. 다시 보내 401을 보는 것으로는 확인할 수 없다
+
+
 def test_finish_twice_logs_in_same_account(client, conn, exchanged):
     headers = chosen_signup(client, exchanged)
     first, second = finish(client, headers), finish(client, headers)
