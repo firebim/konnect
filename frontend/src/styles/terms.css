@@ -7,9 +7,11 @@
 .terms-text ul,.terms-text ol{padding-left:20px}
 .terms-text li+li{margin-top:4px}
 .terms-text b{color:var(--text)}
-/* 약관의 표: 화면 폭에 맞춰 줄바꿈하고, 칸은 얇은 선으로 나눈다 */
-.terms-text table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.55}
-.terms-text th,.terms-text td{padding:8px;border:1px solid var(--line);text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
+/* 약관의 표: 칸마다 글자 자리의 최소 폭을 둬서(base.css의 border-box 대신 content-box) '개인정보'처럼 짧은 단어가 글자
+   사이에서 갈라지지 않게 한다. 끊을 수 있는 건 그보다 긴 덩어리뿐이다. 칸이 많아 화면보다 넓어지는 표는 그 표만
+   가로로 민다(시안에 없음, 시안과-다른-것.md 95번) */
+.terms-text table{display:block;overflow-x:auto;width:100%;border-collapse:collapse;font-size:13px;line-height:1.55}
+.terms-text th,.terms-text td{box-sizing:content-box;min-width:5.5em;padding:8px;border:1px solid var(--line);text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
 .terms-text th{background:var(--fill);font-weight:700;color:var(--text)}
 .sheet .terms-text{font-size:14px;line-height:1.7}
 .sheet .terms-text h3{margin:20px 0 6px;font-size:16px}

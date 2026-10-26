@@ -14,12 +14,17 @@ SEP = r"[^0-9A-Za-z가-힣\n]{0,3}"
 AREA = r"(?:\+82" + SEP + r"(?:0" + SEP + r")?|0)(?:2|[3-6][1-5]|1[016-9]|[5-8]0[0-9]?)"
 PHONE = re.compile(
     rf"(?<![0-9])(?:{AREA}{SEP}[0-9]{{3,4}}{SEP}[0-9]{{4,5}}|\+[0-9]{{1,3}}[ .-][0-9]{{1,4}}[ .-][0-9]{{3,4}}[ .-][0-9]{{4}}"
-    rf"|910{SEP}[0-9]{{4}}|(?:내선(?:번호)?|☎|tel\.?)\s*:?\s*[0-9]{{3,4}})(?![0-9])", re.I)
+    # ☎·내선 뒤 3~4자리는 번호가 더 이어지지 않을 때만(10/26: '☎ 031-789-7621'이 '☎ 031'로 잡혀 뒤 번호가 남았다)
+    rf"|1[5-8][0-9]{{2}}-[0-9]{{4}}(?!년)"  # 대표번호(1588-9090). 하이픈으로 이은 것만(1500~2000명·1600-2000년 같은 수는 아님)
+    rf"|910{SEP}[0-9]{{4}}|(?:내선(?:번호)?|☎|tel\.?)\s*:?\s*[0-9]{{3,4}}(?![-.\s]?[0-9]))(?![0-9])", re.I)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9.]+x\.)(?:[A-Za-z0-9-]+ ?[.。] ?)+[A-Za-z]{2,}(?![A-Za-z0-9-])")
 WIDE_EMAIL = re.compile(r"[\w.%+-]+@(?:[\w-]+\.)+(?:com|net|org|edu|gov|kr)(?![A-Za-z0-9-])", re.I)
 RRN = re.compile(r"(?<![0-9])[0-9]{6}[^0-9A-Za-z가-힣\n]{1,3}[1-4][0-9]{6}(?![0-9])")
 STUDENT_NO = re.compile(r"(?<=학번)(?:[^0-9가-힣\n]|[은는이가을를]|성명){0,6}([0-9]{5,})(?![0-9])")
+ROSTER_NO = re.compile(r"(?<=[가-힣][O○*][가-힣]\s)20[0-9]{6}(?![0-9])|(?<=[가-힣][O○*]\s)20[0-9]{6}(?![0-9])")  # 일부 가린 이름 뒤 8자리 학번(10/26: 979 선발 명단)
 CONTACT = re.compile(r"담당|문의|연락처|작성자|글쓴이|☎|전화|이메일|e-?mail|tel\b|fax|팩스", re.I)
+INQUIRY = re.compile(r"문의|연락처|담당자|담당부서|담당\s*[:：]|작성자|글쓴이|☎|tel\b|fax|팩스|contacts?\b", re.I)  # 문의처 줄
+HOW = re.compile(r"제출|접수|신청|지원|보내|발송|송부|응모|방문|우편|수령|전달")  # 신청·제출 방법 줄
 SHORT = 60  # 연락처 낱말만 있고 전화·메일이 없는 줄은 이보다 짧을 때만 연락처 줄로 본다(긴 줄은 신청 방법 같은 본문이다)
 
 
@@ -37,6 +42,10 @@ def split_contacts(text):
         phones, mails = PHONE.findall(line), EMAIL.findall(line) + WIDE_EMAIL.findall(line)
         if phones or mails or (CONTACT.search(line) and len(line) < SHORT):
             contacts += [p.strip() for p in phones] + [m.replace(" ", "") for m in mails]
+            # 문의처가 아닌 신청·제출 줄('포트폴리오를 이메일로 제출')과 '담당 교수 추천' 같은 줄은 남긴다. 번호·주소는 mask_line이 가린다
+            # (10/26: 연락처 줄로 잘린 뜻 있는 줄 22개)
+            if not INQUIRY.search(line) and (HOW.search(line) or not (phones or mails)):
+                kept.append(line)
         else:
             kept.append(line)
     return "\n".join(kept), contacts
@@ -54,13 +63,15 @@ def mask_line(text):
     text = plain(text)
     for rx, label in ((PHONE, "[전화]"), (EMAIL, "[이메일]"), (WIDE_EMAIL, "[이메일]"), (RRN, "[주민번호]")):
         text = rx.sub(label, text)
+    text = ROSTER_NO.sub("[학번]", text)
     return STUDENT_NO.sub(lambda m: m[0].replace(m[1], "[학번]"), text)
 
 
 def mask_post(post):
     """글 하나(제목·부서·라벨·본문·포스터·첨부 글자)를 가린 새 dict와 모은 연락처(contacts). 부서는 버린다."""
     texts = [post.get("body"), *post.get("ocr", [])]
-    contacts = list(dict.fromkeys(c for t in texts for c in split_contacts(t)[1]))
+    heads = "\n".join(post.get("head_contacts") or [])  # 본교 글 머리의 ☎ 전화(sites.sy_detail)
+    contacts = list(dict.fromkeys(c for t in [*texts, heads] for c in split_contacts(t)[1]))
     # 제목·라벨은 한 줄이라 연락처 줄 빼기를 하지 않는다('…담당자 참석) 안내' 같은 제목이 통째로 지워졌다, 10/25)
     return {**post, "title": mask_line(post.get("title")), "dept": None, "label": mask_line(post.get("label")),
             "body": mask_text(post.get("body")), "ocr": [mask_text(t) for t in post.get("ocr", [])], "contacts": contacts}
@@ -71,4 +82,4 @@ def text_ok(text):
     p = plain(text)
     squeezed = re.sub(r"\s+", " ", p)
     return not (PHONE.search(squeezed) or EMAIL.search(p) or WIDE_EMAIL.search(p) or RRN.search(squeezed)
-                or STUDENT_NO.search(squeezed))
+                or STUDENT_NO.search(squeezed) or ROSTER_NO.search(p))

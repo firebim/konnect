@@ -119,9 +119,23 @@ def _save(conn, user_id, out, **more):
         conn.execute(users.update().where(users.c.id == user_id).values(values))
 
 
+class _MeId(BaseModel):
+    """PATCH 본문의 me_id만 본다(6-7절). 나머지 칸은 validate_patch가 본다."""
+
+    model_config = ConfigDict(strict=True)  # true·"1"을 1로 바꿔 주지 않는다
+    me_id: int
+
+
 @router.patch("/me", response_model=Me)
 def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
     """보낸 칸만 검사해 저장한다(6-7절). 본문을 dict로 받아야 5·null·"abc"가 validate_patch 전에 422가 된다(S13)."""
+    try:
+        me_id = _MeId.model_validate(body).me_id
+    except ValidationError as e:  # input은 앱 전체 422 처리기가 뺀다(S37)
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]) from None
+    if me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 잠그기도, 칸을 검사하기도 전에 거절한다
+        raise api_error(409, "account_changed")
+    del body["me_id"]  # users 칸이 아니라 validate_patch에서 403 not_allowed가 된다
     # 동의 거두기(S16)와 겹쳐 동의 없는 값이 다시 저장되지 않게 먼저 잠근다. 그 뒤 read_me의 문장은 확정된 동의를 본다.
     conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
     _save(conn, user_id, profile.validate_patch(profile.read_me(conn, user_id), body))  # 403은 확정되므로 쓰기 전에 검사한다
@@ -220,8 +234,12 @@ def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn, backg
     return profile.read_me(conn, user_id)
 
 
-class WithdrawIn(BaseModel):
+class MeIdIn(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-9절)
+
+
+class WithdrawIn(MeIdIn):
     delete_reviews: bool
 
 
@@ -229,6 +247,8 @@ class WithdrawIn(BaseModel):
 def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Response:
     """탈퇴(6-9절, 4-8절). '내 리뷰도 모두 지우기'는 2026-11-06부터다(6-10절과 같다).
     파기 요청 알림은 응답 뒤에 보낸다. 요청 거래는 응답 전에 확정되므로(Conn) 되돌려진 줄을 알리지 않는다."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정을 지우지 않게 아무것도 하기 전에 거절한다
+        raise api_error(409, "account_changed")
     if body.delete_reviews and not clock.since(clock.NOV6):
         raise api_error(403, "not_yet")
     _after(background, delete_user(conn, user_id, reason="탈퇴", delete_reviews=body.delete_reviews))
@@ -236,8 +256,10 @@ def withdraw(body: WithdrawIn, user_id: LoggedIn, conn: Conn, background: Backgr
 
 
 @router.post("/me/restart", status_code=204)
-def restart(user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Response:
+def restart(body: MeIdIn, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Response:
     """온보딩을 마치기 전 '처음부터'(6-9절). 잠근 뒤 보므로 다른 창에서 막 마친 온보딩의 계정을 지우지 않는다."""
+    if body.me_id != user_id:  # 계정 확인이 already_onboarded보다 먼저다. 옛 탭이 다른 계정의 마침을 '내 온보딩 마침'으로 읽지 않게 한다
+        raise api_error(409, "account_changed")
     if conn.scalar(select(users.c.onboarded_at).where(users.c.id == user_id).with_for_update()):
         raise api_error(409, "already_onboarded")
     _after(background, delete_user(conn, user_id, reason="처음부터", delete_reviews=False))

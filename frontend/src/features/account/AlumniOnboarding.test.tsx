@@ -281,6 +281,15 @@ test("'<' → '처음부터'면 계정을 지우고 로그인 처음 상태로 �
   expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
 })
 
+test("'처음부터'는 화면이 아는 내 계정 번호(me_id)를 싣는다(account 6-9절)", async () => {
+  const { answers, calls, user } = open({ 'POST /me/restart': { status: 204 } })
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/restart').map((c) => c.body)).toEqual([{ me_id: alumni.id }]))
+})
+
 test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 탭(경험 나누기)으로 바로 간다", async () => {
   const { answers, calls, router, user } = open({
     'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },

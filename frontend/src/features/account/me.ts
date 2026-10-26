@@ -6,6 +6,15 @@ import { toast } from '../../components/Toast.tsx'
 
 export type ConsentKind = 'opt_info' | 'opt_career' | 'alumni_share'
 
+// 다른 탭에서 계정이 바뀌어 요청의 me_id가 세션의 사용자와 어긋났다(account 6-7절·6-8절·6-9절). 서버는 아무것도 바꾸지 않았다.
+export const ACCOUNT_CHANGED = '다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'
+
+// me_id를 싣는 요청의 오류 토스트. toastApiError와 같되 409 account_changed는 위 글이다.
+export function toastMeError(err: unknown, text?: string) {
+  if (err instanceof ApiError && err.code === 'account_changed') toast(ACCOUNT_CHANGED)
+  else toastApiError(err, text)
+}
+
 // [선택] 동의를 저장한다(account 6-8절). meId는 화면이 아는 내 계정 번호이고, 서버는 세션의 사용자와 다르면 거절한다.
 // 실패하면 6-8절 표의 토스트를 띄우고 그대로 던진다.
 export async function saveConsent(meId: number, kind: ConsentKind, agreed: boolean) {
@@ -13,8 +22,7 @@ export async function saveConsent(meId: number, kind: ConsentKind, agreed: boole
     await api('PUT', `/me/consents/${kind}`, { body: { me_id: meId, agreed } })
   } catch (e) {
     if (e instanceof ApiError && e.code === 'no_department') toast('학과가 없어 동문 정보 제공에 동의할 수 없어요')
-    else if (e instanceof ApiError && e.code === 'account_changed') toast('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')
-    else toastApiError(e, e instanceof ApiError && e.code === 'bad_kind' ? '입력한 값을 확인해 주세요' : undefined)
+    else toastMeError(e, e instanceof ApiError && e.code === 'bad_kind' ? '입력한 값을 확인해 주세요' : undefined)
     throw e
   }
 }

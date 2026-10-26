@@ -86,3 +86,5 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .cta.bell{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
 .cta.bell[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 .apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
+/* 공지 요약 위 까닭 한 줄(가져오지 못한 내용). 지원 불가 알약과 같은 빨강(10/26 사용자) */
+.reason-note{color:var(--urgent)}
