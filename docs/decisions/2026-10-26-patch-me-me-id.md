@@ -32,7 +32,7 @@
 
 ## 영향
 
-- account 6-7절·3-6절·3-10절·10절과 notify 3-6절·programs 3-7절의 '켜기'를 이 결정대로 고쳤다. 서버는 `api/routers/me.py`의 `patch_me`, 화면은 `MyPage.tsx`(마감 알림 스위치)·`ProfileSheet.tsx`·`Alerts.tsx`·`programs/save.ts`다. 본문을 `dict`로 받아 OpenAPI 요청 모양이 빈 object이므로 `schema.ts`는 다시 만들지 않는다.
+- account 6-7절·3-8절·3-10절·10절과 notify 3-6절·programs 3-7절의 '켜기'를 이 결정대로 고쳤다. 서버는 `api/routers/me.py`의 `patch_me`, 화면은 `MyPage.tsx`(마감 알림 스위치)·`ProfileSheet.tsx`·`Alerts.tsx`·`programs/save.ts`다. 본문을 `dict`로 받아 OpenAPI 요청 모양이 빈 object이므로 `schema.ts`는 다시 만들지 않는다.
 - 기존 `PATCH /api/me` 시험은 요청 본문·기대 본문에 `me_id`만 더했고 기대값은 바꾸지 않았다(개발자 승인, 2026-10-26).
 - 다음에 `PATCH /api/me`를 부르는 화면이 생기면 `me_id`를 싣고 409를 `me.ts`의 `toastMeError`로 띄운다.
 - 아직 확인이 없는 쓰기 요청: 온보딩 `POST /api/me/onboarding`('시작하기'), `DELETE /api/me/photo`·`PUT /api/me/photo`(11/6 전에 함께), 채팅·리뷰 등 나머지(base, 11/6 시연 전). `2026-10-25-consent-me-id.md`의 '영향'은 고치지 않는다.

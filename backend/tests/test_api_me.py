@@ -325,11 +325,22 @@ def test_patch_other_account_is_409(conn, client, login, fake_clock, body):
     assert (get_me(client, login, uid), get_me(client, login, other)) == before
 
 
-@pytest.mark.parametrize("me_id", [None, "1", True, 1.5])  # None은 칸을 뺀다
-def test_patch_me_id_must_be_int(conn, client, login, fake_clock, me_id):
-    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+def test_patch_other_account_beats_alumni_department_403(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s14metest01@gmail.com", **ALUMNI)
+    other = add_user(conn, email="s14metest02@gmail.com", **ALUMNI)
     before = get_me(client, login, uid)
-    r = client.patch("/api/me", json={"interests": ["club"]} | ({} if me_id is None else {"me_id": me_id}))
+    r = client.patch("/api/me", json={"me_id": other, "department": "경영학부"})  # 맞는 번호면 403 not_allowed다
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert get_me(client, login, uid) == before
+
+
+# strict라서 자기 번호와 같은 실수·글자도 422다(strict가 없으면 5.0이 5로 바뀌어 저장된다).
+@pytest.mark.parametrize("kind", ["missing", "null", "text", "true", "float", "same_float"])
+def test_patch_me_id_must_be_int(conn, client, login, fake_clock, kind):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    me_ids = {"null": None, "text": str(uid), "true": True, "float": uid + 0.5, "same_float": float(uid)}
+    before = get_me(client, login, uid)
+    r = client.patch("/api/me", json={"interests": ["club"]} | ({} if kind == "missing" else {"me_id": me_ids[kind]}))
     assert r.status_code == 422
     assert get_me(client, login, uid) == before
 
