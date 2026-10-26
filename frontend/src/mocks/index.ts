@@ -174,7 +174,8 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'GET /me/activities':
       return activities
     case 'GET /people/{id}':
-      return person
+      // 내 프로필에는 대화 버튼이 없고 연결된 것으로 보이지 않는다(서버와 같다)
+      return id === state.me.id ? { ...person, connected: false, button: { kind: 'none', request_id: null } } : person
     case 'GET /people/{id}/topics':
       return topics
     case 'GET /chat':

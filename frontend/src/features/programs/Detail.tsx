@@ -339,11 +339,15 @@ export function Detail({
         </>
       )}
       {/* 담기를 미리 바꾼 값(data)이 아니라 받은 값(got)으로 그려, 담기가 저장되어 다시 받기 전에는 체크 상자가 없다.
-          담기 전 응답의 done은 모두 거짓이고, 담기가 서버에 닿기 전의 체크는 not_saved가 되기 때문이다 */}
+          담기 전 응답의 done은 모두 거짓이고, 담기가 서버에 닿기 전의 체크는 not_saved가 되기 때문이다.
+          반대로 해제는 미리 바꾼 값을 따라 바로 지운다. 해제 뒤의 체크도 not_saved가 된다 */}
       {'tasks' in got && (
         <>
           <hr className="band" />
-          <ProgramTasks data={{ ...got, tasks: got.tasks.map((t) => check.merge(got.id, t)) }} onCheck={(t) => check.toggle(got.id, t)} />
+          <ProgramTasks
+            data={{ ...got, saved: got.saved && 'saved' in data && data.saved, tasks: got.tasks.map((t) => check.merge(got.id, t)) }}
+            onCheck={(t) => check.toggle(got.id, t)}
+          />
         </>
       )}
       {experience && (

@@ -271,6 +271,20 @@ test('담은 상세의 채운 별 "담음"을 누르면 목록의 별처럼 DELE
   await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
 })
 
+test('담은 상세에서 "담음"으로 해제하면 준비할 것의 체크 상자와 완료 개수도 사라지고, 되돌리기로 다시 담으면 돌아온다', async () => {
+  serve({
+    ...DETAIL,
+    'DELETE /programs/41230/save': { body: { saved: false, notify: null, saved_count: 13 } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await saveButton('담음'))
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+  expect(screen.queryByText(/개 중 \d+개 완료/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+  expect(screen.queryAllByRole('checkbox').length).toBeGreaterThan(0)
+})
+
 test('담지 않은 상세의 빈 별 "담기"를 누르면 PUT {"notify":true}로 담고, 마이페이지 마감 알림이 꺼져 있으면 안내와 켜기가 붙는다', async () => {
   const calls = serve({
     'GET /me': { body: { ...student, notify_deadline: false } },
@@ -296,6 +310,19 @@ test('담아 두었으면 알림을 끈 값이어도 채운 별 "담음"이다',
   serve({ ...DETAIL, 'GET /programs/41230': { body: { ...program, notify: false } } })
   open('/programs/41230')
   expect((await saveButton('담음')).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('알림을 끈 채 담았던 상세를 해제하고 되돌리면 끈 값(notify:false)으로 다시 담는다', async () => {
+  const calls = serve({
+    ...DETAIL,
+    'GET /programs/41230': { body: { ...program, notify: false } },
+    'DELETE /programs/41230/save': { body: { saved: false, notify: null, saved_count: 13 } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await saveButton('담음'))
+  await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":false}'))
 })
 
 test('상세에서 담기 저장에 실패하면 버튼·담은 인원을 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
@@ -334,10 +361,10 @@ test.each([
 
 // 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다(front.md F22 ② 남은 것, shell 4-6절). 화면 틀이 처음 한 번 받는다.
 test.each([
-  ['홈의 별', '/', HOME, '학과 학습 도우미 모집 관심 프로그램에 담기', 'PUT /programs/41502/save'],
-  ['상세의 담기 버튼', '/programs/41230', DETAIL, '담음', 'DELETE /programs/41230/save'],
-])('%s이 저장되면 달력 점을 다시 센다', async (_, path, answers, name, put) => {
-  const calls = serve({ ...answers, [put]: { body: { saved: true, notify: true, saved_count: 3 } } })
+  ['홈의 별', '/', HOME, '학과 학습 도우미 모집 관심 프로그램에 담기', 'PUT /programs/41502/save', { saved: true, notify: true, saved_count: 3 }],
+  ['상세의 담기 버튼', '/programs/41230', DETAIL, '담음', 'DELETE /programs/41230/save', { saved: false, notify: null, saved_count: 13 }],
+])('%s이 저장되면 달력 점을 다시 센다', async (_, path, answers, name, put, reply) => {
+  const calls = serve({ ...answers, [put]: { body: reply } })
   open(path)
   const button = await screen.findByRole('button', { name })
   await waitFor(() => expect(calls.filter((c) => c === 'GET /me/plans')).toHaveLength(1))

@@ -5,6 +5,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, Rank } from '../../api/types.ts'
+import person from '../../mocks/person.json'
 import rankEmpty from '../../mocks/rank-empty.json'
 import rank from '../../mocks/rank.json'
 import alumni from '../../mocks/profile-alumni.json'
@@ -16,6 +17,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const DATA = rank as Rank
 const STUDENT_DATA: Rank = { ...DATA, role: 'student', podium: [], list: [], total: 0 }
+// 내 프로필(3등 김선배). 나 자신은 연결됨도 대화 버튼도 없다(서버가 button.kind를 none으로 준다).
+const OWN_PROFILE = { ...person, connected: false, button: { kind: 'none', request_id: null } }
 
 // jsdom에는 IntersectionObserver가 없다. 시험이 만든 관찰자를 잡아 두고 callback으로 겹침을 흉내 낸다.
 let observer: { cb: (e: unknown[]) => void } | undefined
@@ -41,7 +44,8 @@ function open(data: Rank, me: Me, fetchBody: unknown = STUDENT_DATA) {
     'fetch',
     vi.fn(async (input: string) => {
       calls.push(input)
-      return new Response(JSON.stringify(fetchBody), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      const body = input.includes('/api/people/') ? OWN_PROFILE : fetchBody
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
   const router = createMemoryRouter(
@@ -101,6 +105,9 @@ test('내 줄이 목록에 있으면 (나)를 붙이고 누르면 다른 사람�
   expect(screen.getByText('정동문 (나)')).toBeTruthy()
   await userEvent.click(screen.getByRole('button', { name: /^4/ }))
   await waitFor(() => expect(calls.some((c) => c.includes(`/api/people/${mine.person.id}`))).toBe(true))
+  const w = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))
+  expect(w.queryByText('✓ 연결됨')).toBeNull()
+  expect(w.queryByRole('button', { name: /대화/ })).toBeNull()
   expect(screen.queryByText('마이페이지')).toBeNull()
 })
 
@@ -109,6 +116,8 @@ test('시상대의 내 자리도 프로필 창을 연다', async () => {
   const calls = open(DATA, alumni as Me)
   await userEvent.click(screen.getByRole('button', { name: /^3등 김선배\(나\)/ }))
   await waitFor(() => expect(calls.some((c) => c.includes(`/api/people/${mine.person.id}`))).toBe(true))
+  const w = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))
+  expect(w.queryByRole('button', { name: /대화/ })).toBeNull()
   expect(screen.queryByText('마이페이지')).toBeNull()
 })
 
