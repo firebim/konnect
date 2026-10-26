@@ -56,11 +56,11 @@ function serve(data: Share, answer: (method: string, path: string) => Response |
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 // 화면 틀 없이 네 부품을 그린다. 다시 받기가 GET /share를 다시 부르는지 보려고 loader를 단다.
-function open(data: Share = SHARE, answer?: (method: string, path: string) => Response | undefined) {
+function open(data: Share = SHARE, answer?: (method: string, path: string) => Response | undefined, me: Me = alumni as Me) {
   const calls = serve(data, answer)
   const onCountsChanged = vi.fn()
   function Screen() {
-    const parts = { data: useLoaderData<Share>(), me: alumni as Me, onCountsChanged }
+    const parts = { data: useLoaderData<Share>(), me, onCountsChanged }
     return (
       <>
         <ShareWaiting {...parts} />
@@ -121,6 +121,36 @@ test('답을 기다리는 후배 카드는 주제·내 리뷰 이름표, 질문,
   const named = card('면접은 몇 번 보셨어요?')
   expect(named.querySelector('.sn-tags')!.textContent).toBe('겨울방학 IT 기업 현장실습생 모집내 리뷰를 보고 질문했어요')
   expect(named.querySelector('.sn-wait-from')!.textContent).toBe('이후배 · 경영정보학부 23학번 · 어제')
+})
+
+// 제목 바로 밑, 첫 카드 위에 있는 안내 창(시안과-다른-것.md 83번 행을 시안 fbba794가 이어받음). 졸업생에게만 점수가 붙는다.
+const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+test('답을 기다리는 후배가 있으면 제목 밑 안내 창이 후배 수를 알리고, 졸업생에게는 최대 +8점과 포인트 UP을 더한다', async () => {
+  open()
+  await screen.findByText('진로를 어떻게 정하셨나요?')
+  const notice = document.querySelector('.sn-notice')!
+  expect(notice.querySelector('b')!.textContent).toBe('후배 2명이 선배님의 조언을 기다리고 있어요!')
+  expect(notice.querySelector('small')!.textContent).toBe('24시간 내 답변 시 최대 +8점 적립')
+  expect(notice.querySelector('.sn-notice-pill')!.textContent).toBe('포인트 UP')
+  expect(notice.querySelector('svg.siren')).toBeTruthy()
+  expect(follows(heading('답을 기다리는 후배')!, notice)).toBe(true)
+  expect(follows(notice, card('진로를 어떻게 정하셨나요?'))).toBe(true)
+})
+
+test('재학생이 여는 경험 나누기의 안내 창은 점수와 포인트 UP 없이 안내만이다', async () => {
+  open(SHARE, undefined, student as Me)
+  await screen.findByText('진로를 어떻게 정하셨나요?')
+  const notice = document.querySelector('.sn-notice')!
+  expect(notice.querySelector('b')!.textContent).toBe('후배 2명이 선배님의 조언을 기다리고 있어요!')
+  expect(notice.querySelector('small')).toBeNull()
+  expect(notice.querySelector('.sn-notice-pill')).toBeNull()
+})
+
+test('후배가 없으면 안내 창이 없다', async () => {
+  open({ ...SHARE, waiting: [] })
+  await screen.findByText('지금 답을 기다리는 후배가 없어요')
+  expect(document.querySelector('.sn-notice')).toBeNull()
 })
 
 test('빠른 응답 안내는 fast_until까지 남은 시간과 지난 시간 막대이고, 대기 중이면 넘기기 버튼이 있다', async () => {
