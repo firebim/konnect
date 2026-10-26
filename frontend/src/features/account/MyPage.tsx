@@ -353,13 +353,14 @@ async function logout() {
 
 // 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
 // 탈퇴하지 못하면 최근 검색어만 잃는다.
+const ACCOUNT_CHANGED = '다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'
 async function withdraw(meId: number, deleteReviews: boolean) {
   clearRecentSearches()
   try {
     await api<null>('POST', '/me/withdraw', { body: { me_id: meId, delete_reviews: deleteReviews } })
   } catch (e) {
     // 다른 탭에서 계정이 바뀌었다(6-9절). 지운 것이 없으니 창을 그대로 둔다.
-    if (e instanceof ApiError && e.code === 'account_changed') toast('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')
+    if (e instanceof ApiError && e.code === 'account_changed') toast(ACCOUNT_CHANGED)
     else toastApiError(e)
     throw e
   }
@@ -373,7 +374,8 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   const terms = useSheet<TermsArgs>('terms')
   const policy = useSheet('policy')
   const logoutSheet = useSheet('logout')
-  // 계정 번호는 창을 열 때 잡는다. 누를 때 읽으면 그 사이 내 정보를 다시 받아 바뀐 번호가 실린다(6-9절).
+  // 계정 번호는 창을 열 때 잡고, 누를 때 화면의 번호와 같을 때만 보낸다(6-9절). 누를 때 읽으면 그 사이 내 정보를 다시 받아
+  // 바뀐 번호가 실리고, 기록 '앞으로'로 다시 연 창은 예전 번호를 들고 있다.
   const withdrawSheet = useSheet<{ me_id: number }>('withdraw')
   // '내 리뷰도 모두 지우기'(F44, 2026-11-06부터). 창이 닫히면 끈다. 기록 '앞으로'로 다시 열려도 꺼진 채다(처음엔 꺼짐).
   // 보내는 동안은 잠그고 닫혀도 끄지 않는다. 지운 리뷰는 되돌릴 수 없어 보이는 값이 보낸 값과 같아야 한다.
@@ -381,9 +383,14 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   const [sending, setSending] = useState(false)
   if (!withdrawSheet.open && deleteReviews && !sending) setDeleteReviews(false)
   async function confirmWithdraw() {
+    const meId = withdrawSheet.args?.me_id
+    if (meId !== me.id) {
+      toast(ACCOUNT_CHANGED)
+      throw new Error('account_changed') // 지운 것이 없으니 창을 그대로 둔다(ConfirmDialog가 잡는다)
+    }
     setSending(true)
     try {
-      return await withdraw(withdrawSheet.args?.me_id ?? me.id, deleteReviews)
+      return await withdraw(meId, deleteReviews)
     } catch (e) {
       setSending(false)
       throw e

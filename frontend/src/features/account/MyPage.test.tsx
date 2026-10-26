@@ -392,15 +392,19 @@ test('탈퇴 확인 창은 제목·본문·11/6 전 안내와 빨간 탈퇴하�
 })
 
 test('다른 탭에서 계정이 바뀌어 탈퇴가 409 account_changed이면 알리고 창을 그대로 둔다(account 6-9절)', async () => {
-  const { user } = setup(student, GAIN, { 'POST /me/withdraw': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const { user, router } = setup(student, GAIN, { 'POST /me/withdraw': { status: 409, body: { detail: { code: 'account_changed' } } } })
   await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
   await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
   expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
   const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
   expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
+  // 지운 것이 없으니 첫 화면으로 가지도, 탈퇴했다고 알리지도 않는다.
+  expect(screen.queryByText('탈퇴했어요')).toBeNull()
+  expect(router.state.location.pathname).toBe('/')
 })
 
-test('탈퇴는 창을 연 때의 계정 번호를 보낸다. 창이 열린 뒤 화면의 me가 다른 계정으로 바뀌어도 새 번호를 싣지 않는다(account 6-9절)', async () => {
+// 내 정보를 다시 받아 화면이 아는 me가 다른 계정으로 바뀌는 때를 swap으로 흉내 낸다.
+function setupSwappable() {
   const calls = serve({ 'POST /me/withdraw': { status: 500 } })
   let swap!: (m: Me) => void
   function Page() {
@@ -408,17 +412,38 @@ test('탈퇴는 창을 연 때의 계정 번호를 보낸다. 창이 열린 뒤 
     swap = setMe
     return <PolicyRows me={me} onReload={() => {}} />
   }
+  const router = createMemoryRouter([{ path: '/', element: <Page /> }])
   render(
     <>
-      <RouterProvider router={createMemoryRouter([{ path: '/', element: <Page /> }])} />
+      <RouterProvider router={router} />
       <Toaster />
     </>,
   )
-  const user = userEvent.setup()
+  const other = { ...student, id: student.id + 1 }
+  return { calls, router, user: userEvent.setup(), changeAccount: () => act(() => swap(other)), sent: () => calls.filter((c) => c.key === 'POST /me/withdraw') }
+}
+
+test('창을 연 뒤 화면의 me가 다른 계정으로 바뀌었으면 탈퇴를 보내지 않고 알린다. 창은 그대로 둔다(account 6-9절)', async () => {
+  const { user, changeAccount, sent } = setupSwappable()
   await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
-  act(() => swap({ ...student, id: student.id + 1 }))
+  changeAccount()
   await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
-  await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ me_id: student.id, delete_reviews: false }]))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(sent()).toEqual([])
+  const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
+  expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
+})
+
+test('기록 앞으로로 예전 계정 번호의 탈퇴 창이 다시 열려도, 지금 화면의 계정과 다르면 보내지 않는다(account 6-9절)', async () => {
+  const { user, router, changeAccount, sent } = setupSwappable()
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  await user.click(screen.getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  changeAccount()
+  await act(() => router.navigate(1))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(sent()).toEqual([])
 })
 
 test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않는다', async () => {
