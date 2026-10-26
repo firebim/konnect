@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -146,7 +147,7 @@ test('고르는 즉시 칸이 바뀌고, 완료로 닫을 때 바뀐 칸만 한 
   await user.click(done())
   await closed()
   // 참여 목적은 바꾸지 않아 보내지 않는다
-  await waitFor(() => expect(patches()).toEqual([{ interests: ['job', 'sch'] }]))
+  await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, interests: ['job', 'sch'] }]))
   expect(onSaved).toHaveBeenCalledExactlyOnceWith({ interests: ['job', 'sch'] })
 })
 
@@ -163,7 +164,7 @@ test.each<[string, (s: ReturnType<typeof setup>) => Promise<unknown>]>([
   await close(s)
   await s.closed()
   // 앞뒤 공백은 빼고 보낸다
-  await waitFor(() => expect(s.patches()).toEqual([{ name: '김국민' }]))
+  await waitFor(() => expect(s.patches()).toEqual([{ me_id: student.id, name: '김국민' }]))
 })
 
 test('아무것도 바꾸지 않고 닫으면 보내지 않는다', async () => {
@@ -192,6 +193,7 @@ test('아무것도 바꾸지 않고 닫으면 보내지 않는다', async () => 
 test.each<[string, Answer, string]>([
   ['500', { status: 500 }, '저장하지 못했어요. 다시 시도해 주세요'],
   ['422', { status: 422, body: { detail: [] } }, '입력한 값을 확인해 주세요'],
+  ['409 account_changed', { status: 409, body: { detail: { code: 'account_changed' } } }, '다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'],
   ['403 not_allowed', { status: 403, body: { detail: { code: 'not_allowed', field: 'department' } } }, '바꿀 수 없는 항목이에요'],
 ])('저장이 %s로 실패하면 토스트를 띄우고, 다시 열면 저장 전 값이다', async (_, answer, text) => {
   const { open, user, done, onSaved, closed } = setup(student, { 'PATCH /me': answer })
@@ -236,7 +238,7 @@ test('신분을 바꾸면 새 신분에 없는 관심 분야를 지워 함께 �
   await user.click(within(dialog).getByRole('button', { name: '유학생' }))
   await user.click(done())
   await closed()
-  await waitFor(() => expect(patches()).toEqual([{ is_intl: true, interests: ['job'] }]))
+  await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, is_intl: true, interests: ['job'] }]))
   // 연 쪽(마이페이지)이 받은 칸에 is_intl이 있으면 홈 걸러 보기를 비운다(F36)
   expect(onSaved).toHaveBeenCalledExactlyOnceWith({ is_intl: true, interests: ['job'] })
 })
@@ -264,7 +266,7 @@ test('학과 창은 목록을 받는 동안 불러오는 중이고, 실패하면
   expect(pressed(dialog, '경영학부')).toBe('true')
   await user.click(done())
   await closed()
-  await waitFor(() => expect(patches()).toEqual([{ department: '경영학부' }]))
+  await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, department: '경영학부' }]))
 })
 
 test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, 달을 고치면 보이는 연도로 저장한다', async () => {
@@ -284,7 +286,7 @@ test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, �
   await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
   await user.click(done())
   await closed()
-  await waitFor(() => expect(patches()).toEqual([{ grad_plan: { year, term: 2 } }]))
+  await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, grad_plan: { year, term: 2 } }]))
 })
 
 test('학과 목록이 401이면 다시 시도 대신 로그인으로 보낸다', async () => {
@@ -307,7 +309,33 @@ test('졸업생 졸업 시기는 연도와 달을 함께 저장한다', async ()
   await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 달' }), '8월')
   await user.click(done())
   await closed()
-  await waitFor(() => expect(patches()).toEqual([{ grad_term: 8 }]))
+  await waitFor(() => expect(patches()).toEqual([{ me_id: alumni.id, grad_term: 8 }]))
+})
+
+// 6-7절: 연 때의 계정 번호를 보낸다. 창을 연 뒤 내 정보를 다시 받아 번호가 바뀌어도 예전 계정의 값을 새 번호로 보내지 않는다.
+test('창을 연 뒤 내 정보의 계정이 바뀌어도 창을 연 때의 번호를 보낸다', async () => {
+  const calls = serve({ 'PATCH /me': { body: student }, 'GET /departments': { body: departments } })
+  let reload!: () => void
+  function Screen() {
+    const [me, setMe] = useState(student)
+    reload = () => setMe({ ...student, id: alumni.id })
+    const sheet = useSheet<ProfileArgs>('profile')
+    return (
+      <main>
+        <button onClick={() => sheet.show({ item: 'name' })}>name</button>
+        <ProfileSheet me={me} onSaved={vi.fn()} />
+      </main>
+    )
+  }
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Screen /> }])} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'name' }))
+  const name = within(screen.getByRole('dialog')).getByRole('textbox', { name: '이름' })
+  await user.clear(name)
+  await user.type(name, '김국민')
+  act(() => reload())
+  await user.click(screen.getByRole('button', { name: '완료' }))
+  await waitFor(() => expect(calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body)).toEqual([{ me_id: student.id, name: '김국민' }]))
 })
 
 // ② 연 쪽 자리(front.md F35 ②, account 3-10절·8절). useProfileSheet로 열고 onPreview도 넘긴다.
@@ -395,7 +423,7 @@ test("본문 창의 '동의'가 저장되면 onSaved로 알리고 이어서 그 
   await s.user.type(within(s.dialog()).getByRole('textbox', { name: '평균 학점' }), '3.8')
   await s.user.click(s.done())
   await s.closed()
-  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ gpa: 3.8 }]))
+  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ me_id: student.id, gpa: 3.8 }]))
   expect(s.onSaved).toHaveBeenLastCalledWith({ gpa: 3.8 })
 })
 
@@ -451,7 +479,7 @@ test("경력 창의 '동의하기'는 동문 정보 제공 본문 창을 위에 
   await s.user.click(within(within(d).getByRole('group', { name: '연차' })).getByRole('button', { name: '4~7년 차' }))
   await s.user.click(s.done())
   await s.closed()
-  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ career: { ...alumni.alumni!.career, years: '4~7년 차' } }]))
+  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ me_id: alumni.id, career: { ...alumni.alumni!.career, years: '4~7년 차' } }]))
 })
 
 test('학과가 없어 동문 정보 제공에 동의하지 못하면 그 토스트다', async () => {
@@ -475,7 +503,7 @@ test("경력의 '기타' 글이 비면 완료가 흐리고, 앞뒤 공백을 빼
   await s.user.click(s.done())
   await s.closed()
   const career = { ...alumni.alumni!.career, industry: '기타', industry_etc: '핀테크 연구', prev: null }
-  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ career }]))
+  await waitFor(() => expect(s.sent('PATCH /me')).toEqual([{ me_id: alumni.id, career }]))
 })
 
 test('빈 경력에 이전 경력 칸만 열고 닫으면 경력은 그대로 비어 있어 보내지 않는다', async () => {

@@ -14,7 +14,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from konnect.pipeline import sites
-from konnect.pipeline.common import REPO, load_boards, roster, rule_category, swap_in
+from konnect.pipeline.common import REPO, load_boards, roster, roster_body, rule_category, swap_in
 from konnect.pipeline.mask import mask_post
 
 OUT = "pipeline"
@@ -71,7 +71,7 @@ def extract(data_dir, new_posts, seconds=SECONDS):
             "texts": [{"file": e["file"], "kind": e["kind"], "text": t} for (e, _, _), t in zip(texts, masked["ocr"])],
             "contacts": masked["contacts"], "info_location": _info_location(post, boards[key]["engine"], read_chars(masked["title"], masked["body"], masked["ocr"])),
             "template_unknown": post["template_unknown"],
-            "roster": roster(post["title"]) or any(roster(f["name"]) for f in post["files"]),
+            "roster": roster(post["title"]) or any(roster(f["name"]) for f in post["files"]) or roster_body(post["body"]),
             "category": rule_category(boards[key], label, post["title"]),
         }
         swap_in(data_dir / OUT / key / f"{path.name}.json", json.dumps(record, ensure_ascii=False, indent=2))

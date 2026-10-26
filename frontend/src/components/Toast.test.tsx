@@ -47,6 +47,14 @@ test("버튼이 붙으면 '{글} · {버튼}' 모양이고 4초 뒤 닫힌다", 
   expect(status().textContent).toBe('')
 })
 
+test('세 번째 값 오래를 주면 버튼이 없어도 4초 뒤 닫힌다', () => {
+  act(() => toast('구글 로그인에 실패했어요. 다시 시도해 주세요', undefined, true))
+  wait(3999)
+  expect(status().textContent).toBe('구글 로그인에 실패했어요. 다시 시도해 주세요')
+  wait(1)
+  expect(status().textContent).toBe('')
+})
+
 test('버튼을 누르면 토스트를 닫고 그 일을 한다', () => {
   const undo = vi.fn()
   act(() => toast('관심 프로그램에서 뺐어요', { label: '되돌리기', onClick: undo }))

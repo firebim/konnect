@@ -8,6 +8,7 @@ import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
 import '../../styles/onboarding.css'
 import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
+import { toastMeError } from './me.ts'
 
 // 재학생·졸업생 온보딩이 같이 쓰는 틀(account 3-5절·3-6절, 6-6절, 6-9절): '<'와 처음부터 확인 창, 진행 막대, 제목,
 // '시작하기'. 칸은 children이 그리고, 처리하는 동안(busy)에는 동의 창을 여는 버튼을 잠근다.
@@ -19,13 +20,15 @@ export const BACK = (
   </svg>
 )
 
-// ready는 '시작하기'를 누를 수 있는지, body는 POST /api/me/onboarding에 보낼 값이다. home은 shell이 넘긴 첫 탭 주소다.
+// ready는 '시작하기'를 누를 수 있는지, body는 POST /api/me/onboarding에 보낼 값이다. meId는 화면이 아는 내 계정 번호로
+// '처음부터'에 싣는다(6-9절). home은 shell이 넘긴 첫 탭 주소다.
 // 마치면 onOnboarded로 shell이 첫 탭으로 옮긴다(account 8절).
 export function Onboarding({
   title,
   lede,
   ready,
   body,
+  meId,
   home,
   onOnboarded,
   children,
@@ -34,6 +37,7 @@ export function Onboarding({
   lede: string
   ready: boolean
   body: unknown
+  meId: number
   home: string
   onOnboarded: () => void
   children: (busy: boolean) => ReactNode
@@ -79,14 +83,15 @@ export function Onboarding({
   async function startOver() {
     setBusy(true)
     try {
-      await api<null>('POST', '/me/restart')
+      await api<null>('POST', '/me/restart', { body: { me_id: meId } })
       setLeaveTo({ to: '/login', state: { step: 'login', load: LOAD } })
     } catch (e) {
       // 로그인이 풀렸으면(401) 다른 401처럼 로그인이지만, toastApiError에 맡기면 창의 기록만 바꿔 쓴다.
       if (e instanceof ApiError && e.status === 401 && e.code === 'not_logged_in') return setLeaveTo({ to: '/login' })
       if (!(e instanceof ApiError && e.code === 'already_onboarded')) {
         setBusy(false)
-        toastApiError(e)
+        // 다른 탭에서 계정이 바뀌었다(6-9절). 지운 것이 없으니 창을 그대로 둔다.
+        toastMeError(e)
         throw e
       }
       setLeaveTo({ to: home })

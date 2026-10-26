@@ -346,6 +346,28 @@ test('처음부터에 실패하면 공통 토스트를 띄우고 창을 그대�
   expect(router.state.location.pathname).toBe('/join')
 })
 
+test('처음부터는 화면이 아는 내 계정 번호(me_id)를 싣는다(account 6-9절)', async () => {
+  const { answers, calls, user } = open({ 'POST /me/restart': { status: 204 } })
+  await screenReady()
+  await user.click(back())
+  answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
+  await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/restart').map((c) => c.body)).toEqual([{ me_id: profile.id }]))
+})
+
+test('다른 탭에서 계정이 바뀌어 처음부터가 409 account_changed이면 알리고 창을 그대로 둔다. 첫 탭으로도 로그인으로도 가지 않는다', async () => {
+  const { router, user } = open({ 'POST /me/restart': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const moves = record(router)
+  await screenReady()
+  await user.click(back())
+  const dialog = await restartDialog()
+  await user.click(within(dialog).getByRole('button', { name: '처음부터' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: '처음부터' }).hasAttribute('disabled')).toBe(false)
+  expect(router.state.location.pathname).toBe('/join')
+  expect(moves).toEqual(['PUSH /join'])
+})
+
 // 그 요청의 응답을 release()를 부를 때까지 늦춘다. 처리하는 동안 휴대폰 뒤로로 창을 닫은 경우를 본다(base 7-5절).
 function hold(key: string) {
   let release!: () => void

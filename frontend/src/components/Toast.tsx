@@ -28,11 +28,12 @@ function subscribe(listener: () => void) {
 }
 
 // 한 번에 하나다. 새 토스트가 앞의 것을 바로 바꾸고, 버튼이 없으면 1.8초·있으면 4초 뒤 닫힌다.
-export function toast(text: string, action?: Action) {
+// long이 참이면 버튼이 없어도 4초다(글이 길어 1.8초에는 다 못 읽는 안내).
+export function toast(text: string, action?: Action, long?: boolean) {
   // 번호가 늘 새로우므로 같은 글이 다시 와도 새로 그려 화면 읽기 프로그램이 다시 읽는다.
   show({ id: ++count, text, action })
   returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  timer = setTimeout(() => show(null), action ? 4000 : 1800)
+  timer = setTimeout(() => show(null), action || long ? 4000 : 1800)
 }
 
 export function Toaster() {

@@ -49,6 +49,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
       ready={!check.name(name) && adm !== null && grad !== null && careerOk(career)}
       // 경력은 opt_career에 동의했을 때만 칸이 있어, 동의하지 않았으면 빈 값(null)이다(6-6절).
       body={{ name: name.trim(), adm_year: adm, grad_year: grad, career: cleanCareer(career), referrer_id: referrer }}
+      meId={me.id}
       home={home}
       onOnboarded={onOnboarded}
     >

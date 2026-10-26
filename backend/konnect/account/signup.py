@@ -3,6 +3,7 @@
 
 `PUT /api/signup`(S12)은 `write_cookie(response, SIGNUP, data | {"role": role})`로 exp를 그대로 두고 다시 서명한다.
 인증번호 받기(S11)와 가입 완료(S12)는 `drop_cookie(response, SIGNUP)`로 지운다.
+가입 완료가 409 `account_mismatch`로 거절될 때도 지운다(같은 쿠키로는 다시 보내도 같은 409다).
 """
 
 import os

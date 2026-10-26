@@ -195,7 +195,7 @@ test('창을 닫아 저장하면 상세를 다시 받는다', async () => {
   await user.selectOptions(income(), '5')
   await user.click(screen.getByRole('button', { name: '완료' }))
   await waitFor(() => expect(sent('GET /programs/41230')).toHaveLength(2))
-  expect(sent('PATCH /me')).toEqual([{ income: 5 }])
+  expect(sent('PATCH /me')).toEqual([{ me_id: student.id, income: 5 }])
 })
 
 test("동의하지 않았으면 '입력하기'가 동의 창을 먼저 열고, '동의'가 저장되면 상세를 다시 받는다", async () => {
@@ -256,7 +256,7 @@ test("홈 '수정'은 맞춤 추천 기준 창이고, 고를 때마다 서버에
 
   await user.click(screen.getByRole('button', { name: '완료' }))
   await waitFor(() => expect(sent('GET /programs')).toHaveLength(2))
-  expect(sent('PATCH /me')).toEqual([{ interests: ['club', 'sch'] }])
+  expect(sent('PATCH /me')).toEqual([{ me_id: student.id, interests: ['club', 'sch'] }])
 })
 
 // 연 버튼(고르라는 카드)이 추천으로 바뀌어 없어지므로 닫으면 초점은 맞춤 추천 자리다(DIFF-304).
