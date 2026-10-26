@@ -202,8 +202,8 @@ def test_error_is_small_for_big_body(conn, client, login, fake_clock, role, meth
     if role:
         uid = add_user(conn, email="s37commontest01@gmail.com", role=role)
         login(uid)
-        if method == "PATCH":
-            body = {"me_id": uid} | body  # PATCH /api/me는 me_id를 먼저 본다(6-7절)
+        if method == "PATCH" or path == "/api/me/onboarding":
+            body = {"me_id": uid} | body  # PATCH /api/me와 온보딩은 me_id를 먼저 본다(6-7절, 6-6절)
     r = client.request(method, path, json=body)
     assert r.status_code == status
     assert len(r.content) < 2000
