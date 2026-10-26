@@ -6,6 +6,7 @@
 
 import logging
 import os
+import traceback
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlencode
@@ -14,12 +15,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from konnect.account import codes, google, mail, ops
 from konnect.account.email import EmailError, email_hash, normalize_address, normalize_email
 from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout, write_cookie
 from konnect.account.signup import SIGNUP, signup_open_at, start_signup
-from konnect.api.deps import Conn, api_error
+from konnect.api.deps import Conn, api_error, commit_checked, log_db_error
 from konnect.core import clock, db
 from konnect.core.tables.account import termination_records, users
 from konnect.notify import push
@@ -33,11 +36,28 @@ def drop_expired():
 
     요청 거래와 따로 바로 확정한다. 요청 거래 안에서 지우면 지운 줄의 잠금을 메일을 보내는 동안 쥐어
     그 줄 주인의 받기·확인이 기다린다(S7 리뷰).
+
+    정리 일이라 DB 오류로 실패해도 기록만 남기고 요청을 잇는다(다음 요청이 다시 지운다). 만료는 check_code·current_user·
+    refuse_terminated가 스스로 보므로 건너뛰어도 검사가 약해지지 않는다. 막으면 구글 콜백이 쿠키를 지우기 전에 500이 된다(6-13절).
     """
-    with db.open_session() as s, s.begin():
-        codes.drop_expired_codes(s)
-        drop_expired_sessions(s)
-        s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
+    try:
+        with db.open_session() as s, s.begin():
+            codes.drop_expired_codes(s)
+            drop_expired_sessions(s)
+            s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
+    except (DBAPIError, PoolTimeout) as e:  # DB 오류뿐이다. 문장을 잘못 만든 것 같은 코드 버그는 삼키지 않는다
+        log_failed("drop_expired", e)
+
+
+def log_failed(where, e):
+    """DB 오류는 종류·SQLSTATE·제약 이름만(log_db_error), 그 밖의 예외는 종류와 난 자리(파일·줄·함수)만 남긴다.
+    오류 글에는 이메일 같은 값이 있을 수 있어 싣지 않는다."""
+    if isinstance(e, DBAPIError):
+        log_db_error(where, e)
+        return
+    frames = traceback.extract_tb(e.__traceback__)
+    spot = f" {os.path.basename(frames[-1].filename)}:{frames[-1].lineno} {frames[-1].name}" if frames else ""
+    log.error("%s 오류: %s%s", where, type(e).__name__, spot)
 
 
 router = APIRouter(prefix="/auth", dependencies=[Depends(drop_expired), Depends(ops.run_queue)])
@@ -77,7 +97,8 @@ def check_open(email):
     """가입 막기(2-2절). SIGNUP_OPEN_AT 전에는 시험 명단(정리한 주소로 견준다) 밖의 이메일에 403 signup_closed.
     받기·확인과 가입 완료(S12)가 부른다.
 
-    설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError(500)다. 문장에는 변수 이름만 적는다. 연 뒤에는 명단을 읽지 않는다.
+    설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError다(받기·확인은 500, 구글 콜백은 google_failed). 문장에는 변수 이름만 적는다.
+    연 뒤에는 명단을 읽지 않는다.
     """
     open_at = signup_open_at()
     if clock.now() >= open_at:
@@ -177,38 +198,49 @@ def google_callback(
         log.warning("구글 로그인을 이을 수 없다: %s", reason)  # 문장에는 실패 종류만 있다
         return back("/login?" + urlencode({"error": reason, **query}))
 
-    if error:
-        # 취소(access_denied)만 '취소'로 보이고, 학교 관리자가 외부 앱을 막은 경우 같은 나머지는 원인을 기록에 남긴다
-        log.warning("구글이 로그인을 돌려보내지 않았다: %.64r", error)
-        return refused("google_denied" if error == "access_denied" else "google_failed")
+    def sign_in():
+        if error:
+            # 취소(access_denied)만 '취소'로 보이고, 학교 관리자가 외부 앱을 막은 경우 같은 나머지는 원인을 기록에 남긴다
+            log.warning("구글이 로그인을 돌려보내지 않았다: %.64r", error)
+            return refused("google_denied" if error == "access_denied" else "google_failed")
+        try:
+            sub, address = google.finish(request, code, state)
+            email = normalize_address(address)
+        except google.GoogleError as e:
+            return refused(e.code)
+        except EmailError:
+            return refused("google_failed")
+        try:
+            check_open(email)
+            refuse_terminated(conn, email)
+        except HTTPException as e:
+            return refused(e.detail["code"], **{k: v for k, v in e.detail.items() if k in ("until", "open_at")})
+        c = users.c
+        uid = conn.scalar(select(c.id).where(c.google_sub == sub))
+        if uid is None and email.endswith("@gmail.com"):
+            # 인증번호로 가입한 옛 계정(Gmail, 구글 번호가 비어 있음)을 이어 번호를 채운다. 한 문장이라 동시에 와도 한 번만 채운다.
+            uid = conn.scalar(
+                update(users).where(c.email == email, c.google_sub.is_(None)).values(google_sub=sub).returning(c.id)
+            )
+        if uid is None and conn.scalar(select(c.id).where(c.email == email)) is not None:
+            return refused("account_mismatch")  # 다른 구글 계정의 이메일이다. 이메일이 다른 사람에게 넘어간 것일 수 있다
+        if uid is None:
+            response = back("/login?signup=1")
+            start_signup(response, email, address, sub)
+        else:
+            response = back("/")
+            login(conn, response, uid)  # 맨 끝에 부른다(S9)
+        return response
+
     try:
-        sub, address = google.finish(request, code, state)
-        email = normalize_address(address)
-    except google.GoogleError as e:
-        return refused(e.code)
-    except EmailError:
-        return refused("google_failed")
-    try:
-        check_open(email)
-        refuse_terminated(conn, email)
-    except HTTPException as e:
-        return refused(e.detail["code"], **{k: v for k, v in e.detail.items() if k in ("until", "open_at")})
-    c = users.c
-    uid = conn.scalar(select(c.id).where(c.google_sub == sub))
-    if uid is None and email.endswith("@gmail.com"):
-        # 인증번호로 가입한 옛 계정(Gmail, 구글 번호가 비어 있음)을 이어 번호를 채운다. 한 문장이라 동시에 와도 한 번만 채운다.
-        uid = conn.scalar(
-            update(users).where(c.email == email, c.google_sub.is_(None)).values(google_sub=sub).returning(c.id)
-        )
-    if uid is None and conn.scalar(select(c.id).where(c.email == email)) is not None:
-        return refused("account_mismatch")  # 다른 구글 계정의 이메일이다. 이메일이 다른 사람에게 넘어간 것일 수 있다
-    if uid is None:
-        response = back("/login?signup=1")
-        start_signup(response, email, address, sub)
-    else:
-        response = back("/")
-        login(conn, response, uid)  # 맨 끝에 부른다(S9)
-    return response
+        response = sign_in()
+        commit_checked(conn)  # get_conn의 확정은 경로가 끝난 뒤라 여기서 실패하면 500이 되어 쿠키를 지우는 응답이 버려진다
+        return response
+    except Exception as e:
+        log_failed("google_callback", e)  # 되돌리기가 또 실패해 500이 나도 처음 오류는 남도록 앞에 한다
+    # except 밖에서 되돌린다. 안에서 하면 되돌리기가 DB 오류가 아닌 예외로 실패할 때 처음 오류의 글(이메일 등)이 사슬째 기록된다.
+    conn.rollback()  # 깨진 거래는 get_conn이 확정하지 못해 500을 내므로, 되돌려야 쿠키를 지우는 응답이 나간다
+    return refused("google_failed")
 
 
 @router.post("/logout", status_code=204)
