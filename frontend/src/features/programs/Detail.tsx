@@ -98,12 +98,13 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
           <b>원문 확인 필요</b> · 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요
         </p>
       )}
-      {data.summary_table.length ? (
+      {/* 연락처 칸뿐이면 표를 그리지 않는다. 빈 칸은 이름을 두고 '-', 학교 정책으로 포스터·첨부를 못 받은 공지는 '원문 확인'(10/26 사용자) */}
+      {data.summary_table.some(([k]) => k !== '연락처') ? (
         <dl className="kv">
           {data.summary_table.map(([k, v], i) => (
             <Fragment key={i}>
               <dt>{k}</dt>
-              <dd>{normDates(v, posted)}</dd>
+              <dd>{v.trim() ? normDates(v, posted) : data.original_blocked ? '원문 확인' : '-'}</dd>
             </Fragment>
           ))}
         </dl>

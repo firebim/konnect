@@ -152,6 +152,34 @@ test('학교 파일 서버가 막아 원문 확인 필요면 까닭을 학교 �
   expect(screen.queryByText('요약을 만들지 못했어요. 공지 원문에서 확인해 주세요')).toBeNull()
 })
 
+// 10/26 사용자: 빈 칸도 이름은 보이고 값은 '-'. 학교 정책으로 포스터·첨부를 못 받은 공지는 '원문 확인'. 연락처뿐이면 표를 그리지 않는다
+const summary = () => screen.getByRole('heading', { name: '공지 요약' }).closest('section')!
+const table = () => [...summary().querySelectorAll('dl.kv dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])
+
+test('요약 표의 빈 칸은 이름을 두고 값을 -로 보인다', async () => {
+  const body = { ...program, summary_table: [['내용', '근로장학생 모집'], ['일시', ''], ['연락처', '']] }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(table()).toEqual([['내용', '근로장학생 모집'], ['일시', '-'], ['연락처', '-']])
+})
+
+test('학교 정책으로 포스터·첨부를 못 받은 공지는 빈 칸을 원문 확인으로 보인다', async () => {
+  const body = { ...program, needs_original: true, original_blocked: true, summary_table: [['내용', '채용'], ['일시', '']] }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(table()).toEqual([['내용', '채용'], ['일시', '원문 확인']])
+})
+
+test('요약 표에 연락처 칸뿐이면 표를 그리지 않는다', async () => {
+  const body = { ...program, needs_original: true, original_blocked: true, summary_table: [['연락처', '02-000-0000']] }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(summary().querySelector('dl.kv')).toBeNull()
+})
+
 test('404 program_not_found면 찾을 수 없는 화면이다', async () => {
   serve({ '/me': { body: student }, '/programs/9': { status: 404, body: { detail: { code: 'program_not_found' } } } })
   open('/programs/9')

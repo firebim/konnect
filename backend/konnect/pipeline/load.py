@@ -6,6 +6,7 @@
 제목·원문 주소가 없는 글(목록 API가 500을 낸다)과 로그인·오류 화면이 저장된 글은 넣지 않는다(옛 적재에서 가져옴).
 """
 
+import hashlib
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -25,8 +26,9 @@ from konnect.pipeline.mask import mask_line
 
 
 def load(data_dir, database_url):
-    """{loaded, facts, hidden, skipped: ["게시판/글: 이유"]}."""
-    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0, "skipped": []}
+    """{loaded, facts, hidden, skipped: ["게시판/글: 이유"], fixed, stale_fixes}."""
+    data_dir, got = Path(data_dir), {"loaded": 0, "facts": 0, "hidden": 0, "skipped": [], "fixed": 0, "stale_fixes": []}
+    fixes = _fixes(data_dir)
     recs = {}
     for path in (data_dir / OUT).glob("*/*.json"):
         rec = json.loads(path.read_text(encoding="utf-8"))
@@ -52,13 +54,21 @@ def load(data_dir, database_url):
         ids = {}
         for rid in reps + members:
             rec = recs[rid]
+            fix = fixes.get(rid)
+            if fix and fix.get("source") != source_hash(rec):
+                got["stale_fixes"].append(rid)  # 원문이 바뀌었으면 고친 값을 쓰지 않고 다시 확인한다
+                fix = None
+            if fix and ("category" in fix or "title" in fix):
+                rec = {**rec, **{k: fix[k] for k in ("category", "title") if k in fix},
+                       "edited": [*rec.get("edited", ()), *(["title"] if "title" in fix else [])]}
             ids[rid] = _notice(conn, rec, names[rec["key"]]["name"], ids.get(rec.get("rep")))
             _files(conn, ids[rid], data_dir / "raw" / rec["key"] / rec["folder"])
             got["loaded"] += 1
             if rid in reps and "facts" in rec:
                 group = groups.get(rid, [])  # 합집합: 묶음의 다른 글(10/25 사용자)
                 others = [(names[m["key"]]["name"], m) for m in dedup.adds(rec, group)]
-                _facts(conn, ids[rid], rec, names[rec["key"]]["name"], others, [c for m in group for c in m.get("contacts") or []])
+                _facts(conn, ids[rid], rec, names[rec["key"]]["name"], others, [c for m in group for c in m.get("contacts") or []], fix)
+                got["fixed"] += bool(fix)
                 got["facts"] += 1
             else:  # 추출 결과가 없는 글(명단 글·묶음의 다른 글)에 옛 적재의 결과가 남지 않게 한다
                 conn.execute(notice_facts.delete().where(notice_facts.c.notice_id == ids[rid]))
@@ -113,20 +123,54 @@ def screen_facts(rec, board_name, others=(), contacts=()):
         got = {k: "" if FILLER.search(v) else v for k, v in facts["fields"]}  # "공지에 명시되지 않음" 같은 채움말은 빈칸
         if STEPS.search(got.get("일시", "")) and not re.search(r"\d\s*[./월-]\s*\d", got["일시"]):  # 날짜 없는 전형 절차를 일시에 넣은 것(10/26 취업 검토)
             got["선발 절차"], got["일시"] = got.get("선발 절차") or got["일시"], ""
-        if _not_when(got.get("일시", "")):
-            got["일시"] = ""  # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김)
+        # 신청 기간·지급일·지원 학기는 일시가 아니다(10/26 장학 검토: 지시문을 자주 어김). 그 부분만 빼고 행사 날짜는 남긴다
+        # (10/26 사용자: '접수 …, 결과발표 12/7, 시상식 12/17'이 통째로 지워졌다)
+        got["일시"] = _when_only(got.get("일시", ""))
         if not got.get("선발 절차") and (steps := _results(facts.get("tasks") or [])):
             got["선발 절차"] = steps  # 발표 날짜를 준비할 일에만 넣고 선발 절차를 비우는 답이 많다(10/26 교내활동 검토)
         if not got.get("장소") and (how := got.get("신청 방법", "")):  # 장소가 따로 없으면 신청 방법으로(10/26 사용자)
             got["장소"] = "온라인 지원" if ONLINE.search(how) else "방문·우편 접수" if re.search("방문|우편|등기", how) else ""
         facts["fields"] = [[name, got.get(name, "")] for name in FIELDS]
-    if found := list(dict.fromkeys([*(rec.get("contacts") or []), *contacts])):  # 묶음 전체의 연락처. 왼쪽 칸(80px)에 맞게 짧은 이름
+    found = list(dict.fromkeys([*(rec.get("contacts") or []), *contacts]))  # 묶음 전체의 연락처. 왼쪽 칸(80px)에 맞게 짧은 이름
+    if found or facts.get("fields"):  # 표가 있으면 연락처 칸도 늘 보인다(10/26 사용자: 빈 칸도 이름은 보이게)
         facts["fields"] = [*facts.get("fields", []), ["연락처", ", ".join(found)]]
     return facts
 
 
-def _facts(conn, nid, rec, board_name, others=(), contacts=()):
+OVERRIDES = "overrides.json"  # state/에 둔 원문과 대조해 고친 값(10/26 사용자: 오류 0 데이터). 다시 정제해도 이 값이 이긴다
+
+
+def _fixes(data_dir):
+    """{"게시판/글": {"source": 원문 지문, "why": 까닭, 고친 칸...}}. 칸은 apply_fix가 읽는다."""
+    path = data_dir / "state" / OVERRIDES
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def source_hash(rec):
+    """고친 값이 기준으로 삼은 원문(제목·본문·포스터·첨부 글자)의 지문."""
+    text = "\n".join([rec.get("title") or "", rec.get("body") or "", *(t.get("text") or "" for t in rec.get("texts") or [])])
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def apply_fix(facts, rec, fix):
+    """screen_facts 뒤에 고친 값을 덮어쓴다. fields는 {칸 이름: 값}으로 그 칸만, 나머지 칸은 통째로 바꾼다.
+    apply_start·apply_end·deadlines는 마감 고르기(next_deadline)가 rec에서 읽는다."""
+    facts = dict(facts)
+    if "fields" in fix:
+        got = dict(facts.get("fields") or [])
+        got.update(fix["fields"])
+        facts["fields"] = [[n, got.get(n, "")] for n in FIELDS] + [r for r in facts.get("fields") or [] if r[0] == "연락처"]
+    for key in ("summary", "info", "tasks", "conds", "nationality", "notice_type", "deadlines", "until_filled"):
+        if key in fix:
+            facts[key] = fix[key]
+    dates = {k: fix[k] for k in ("apply_start", "apply_end") if k in fix}
+    return facts, {**rec, **dates, "facts": {**rec["facts"], "deadlines": facts.get("deadlines") or []}}
+
+
+def _facts(conn, nid, rec, board_name, others=(), contacts=(), fix=None):
     facts = screen_facts(rec, board_name, others, contacts)
+    if fix:
+        facts, rec = apply_fix(facts, rec, fix)
     ex = rec.get("extract") or {}
     row = {"apply_start": rec.get("apply_start"), "apply_end": next_deadline(rec, date.today()), "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
@@ -162,8 +206,15 @@ def _results(tasks):
 
 
 def _not_when(text):
-    """요약 표 '일시'가 행사·면접 날이 아니라 신청 기간·지급일·발표일·지원 학기인가."""
-    return bool(text) and not EVENT.search(text) and bool(re.search(r"신청|접수|모집|지급|서류\s*제출|발표|학기", text))
+    """요약 표 '일시'가 행사·면접 날이 아니라 신청·공고 기간·지급일·발표일·심사·선발·기준 시점·지원 학기인가."""
+    return bool(text) and not EVENT.search(text) and bool(re.search(r"신청|접수|모집|지급|서류\s*제출|발표|심사|선발|공고|시점|학기", text))
+
+
+def _when_only(text):
+    """일시에서 _not_when인 부분(; · 줄바꿈 · ' / ' · 글자가 이어지는 쉼표로 나눈 조각)만 뺀다."""
+    parts = [p.strip() for p in re.split(r"\s*[;\n]\s*|\s+/\s+|,\s*(?=[^\d\s])", text or "") if p.strip()]
+    keep = [p for p in parts if not _not_when(p)]
+    return text if len(keep) == len(parts) else ", ".join(keep)  # 뺀 것이 없으면 원래 글 그대로
 
 
 FULL_DATE = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
