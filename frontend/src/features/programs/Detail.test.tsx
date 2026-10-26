@@ -129,17 +129,17 @@ test('같은 공지가 없으면 다른 게시판 원문 줄이 없다', async (
   expect(screen.queryByText('같은 공지:')).toBeNull()
 })
 
-// 공지 요약 위 까닭 한 줄(10/26 사용자): '원문 확인 필요 · [까닭]. 공지 원문에서 확인해 주세요.' 한 줄만 보인다
+// 공지 요약 위 까닭 한 줄(10/26 사용자): '[까닭]. 공지 원문에서 확인해 주세요.' 한 줄만 보인다. 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다
 const MSG = {
-  policy: '원문 확인 필요 · 학교 정책상 포스터·첨부를 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
-  unread: '원문 확인 필요 · 포스터·첨부의 글자를 읽지 못했어요. 공지 원문에서 확인해 주세요.',
-  noConds: '원문 확인 필요 · 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
-  policyNoConds: '원문 확인 필요 · 학교 정책상 포스터·첨부가 없어 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
-  portal: '원문 확인 필요 · 로그인이 필요한 첨부파일은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
-  link: '원문 확인 필요 · 외부 사이트의 내용은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
-  noTable: '원문 확인 필요 · 공지에서 요약할 내용을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  policy: '학교 정책상 포스터·첨부를 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  unread: '포스터·첨부의 글자를 읽지 못했어요. 공지 원문에서 확인해 주세요.',
+  noConds: '공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  policyNoConds: '학교 정책상 포스터·첨부가 없어 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  portal: '로그인이 필요한 첨부파일은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  link: '외부 사이트의 내용은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  noTable: '공지에서 요약할 내용을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
 }
-const reasons = () => [...document.querySelectorAll('.section p.label')].map((p) => p.textContent).filter((t) => t?.startsWith('원문 확인 필요 ·'))
+const reasons = () => [...document.querySelectorAll('.section p.label')].map((p) => p.textContent).filter((t) => t?.endsWith('공지 원문에서 확인해 주세요.'))
 
 async function reasonsFor(body: object) {
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, ...body } } })
@@ -148,9 +148,9 @@ async function reasonsFor(body: object) {
   return reasons()
 }
 
-test('포스터·첨부 글자를 읽지 못했으면 그 까닭 한 줄만 보이고 굵은 글씨는 원문 확인 필요다', async () => {
+test('포스터·첨부 글자를 읽지 못했으면 그 까닭 한 줄만 보이고 굵은 글씨로 원문 확인 필요를 되풀이하지 않는다', async () => {
   expect(await reasonsFor({ needs_original: true, summary_table: [] })).toEqual([MSG.unread])
-  expect(screen.getByText(/글자를 읽지 못했어요/).querySelector('b')?.textContent).toBe('원문 확인 필요')
+  expect(screen.getByText(/글자를 읽지 못했어요/).querySelector('b')).toBeNull()
 })
 
 test('학교 정책으로 포스터·첨부를 못 받았으면 표가 없어도 일부만 비어도 같은 한 줄이다', async () => {
@@ -213,6 +213,22 @@ test('요약 표에 연락처 칸뿐이면 표를 그리지 않는다', async ()
   open('/programs/41230')
   await title()
   expect(summary().querySelector('dl.kv')).toBeNull()
+})
+
+test('판정이 원문 확인 필요면 회색 알약만 보이고 조건 칩은 보이지 않는다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'check', needs_original: true } } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.detail-top .verdict-pill')?.textContent).toBe('원문 확인 필요')
+  expect(document.querySelectorAll('.detail-top .match-chip')).toHaveLength(0)
+})
+
+test('판정이 담당자 문의 필요면 걸리는 조건 칩은 그대로 보인다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'check' } } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.detail-top .verdict-pill')?.textContent).toBe('담당자 문의 필요')
+  expect(document.querySelectorAll('.detail-top .match-chip').length).toBeGreaterThan(0)
 })
 
 test('404 program_not_found면 찾을 수 없는 화면이다', async () => {

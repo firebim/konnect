@@ -193,6 +193,14 @@ def test_status_expected_graduate():
     assert cond_state(cond("status", {"allowed": ["휴학"]}), me(academic_status="졸업예정")) == "fail"
 
 
+def test_status_that_does_not_mention_leave_asks_leave_students():
+    # 원문이 휴학생을 받는지 빼는지 말하지 않으면('재학생') 휴학생은 담당자 문의(확인 필요)다(10/26 사용자)
+    ask = cond("status", {"allowed": ["재학"], "ask": ["휴학"]})
+    assert cond_state(ask, me(academic_status="휴학")) == "unknown"
+    assert cond_state(ask, me(academic_status="재학")) == "pass"
+    assert cond_state(ask, me(academic_status="졸업예정")) == "pass"
+
+
 def test_status_that_excludes_expected_graduates():
     # 원문이 졸업예정자를 분명히 빼면('졸업심사대상자 신청 불가', 10/26 사용자) 재학 조건이어도 졸업예정은 미충족이다
     no_grad = cond("status", {"allowed": ["재학", "휴학"], "exclude": ["졸업예정"]})
@@ -430,6 +438,12 @@ def test_missing_chip():
     assert chip(GPA, me(gpa=None)) == ("학점 3.0 이상", "missing", "gpa", "입력하지 않음")
     assert chip(LANG, me(langs={})) == ("TOEIC 700 이상", "missing", "lang", "입력하지 않음")
     assert chip(INCOME, no_opt(income=3)) == ("원문 문구", "missing", "any", "입력하지 않음")
+
+
+def test_leave_student_chip_says_to_ask():
+    # '재학생'만 쓴 공지의 휴학생 칩은 담당자에게 물어보라고 한다(10/26 사용자)
+    ask = cond("status", {"allowed": ["재학"], "ask": ["휴학"]})
+    assert chip(ask, me(academic_status="휴학"))[1:] == ("unknown", "any", "휴학생도 지원할 수 있는지 공지에 없어요. 담당자에게 문의해 주세요")
 
 
 def test_unknown_chip():

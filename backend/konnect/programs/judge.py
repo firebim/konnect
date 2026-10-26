@@ -167,6 +167,8 @@ def _chip(cond, state, me):
             label, tip = "유학생 지원 가능", "유학생"
         case "nationality":
             return None  # 그 밖의 충족은 칩을 두지 않는다
+        case "status" if state == "unknown" and isinstance(v, dict) and "휴학" in (v.get("ask") or []):
+            tip = "휴학생도 지원할 수 있는지 공지에 없어요. 담당자에게 문의해 주세요"  # 10/26 사용자
         case "needs_original":
             label, tip = "원문 확인 필요", "포스터나 첨부에만 있어 읽지 못했어요. 공지 원문에서 확인해 주세요"
         case "no_conds":
@@ -289,6 +291,8 @@ def cond_state(cond, me):
             return _compare(s["adm_year"], lambda x: _within(x, v))
         case "status" if _names(v.get("allowed"), STATUSES):
             ok, out = v["allowed"], v.get("exclude") or []  # exclude: 원문이 분명히 뺀 학적(10/26 사용자: '졸업심사대상자 신청 불가')
+            if s["academic_status"] in (v.get("ask") or []):
+                return "unknown"  # ask: 원문이 받는지 빼는지 말하지 않은 학적. '재학생'만 쓴 공지의 휴학생은 담당자 문의(10/26 사용자)
             return _compare(s["academic_status"], lambda x: x not in out and (x in ok or (x == "졸업예정" and "재학" in ok)))
         # 단과대학 이름('경영대학', 'KIBS')은 소속 학과 전체로 본다(10/26 사용자). 학과 목록 밖 이름이 있으면 확인 필요(DIFF-256)
         case "major" if _names(majors := _departments(v.get("majors")), DEPARTMENT_NAMES):
