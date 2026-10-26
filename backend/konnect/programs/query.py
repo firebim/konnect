@@ -125,7 +125,8 @@ def _program(p, now):
     facts = p["facts"] or {}
     p["category"] = CATEGORY_KEYS.get(p["category"])  # 표에 없는 이름은 빈 값처럼 다룬다(5절)
     p["apply_start"] = p["apply_start"] and p["apply_start"][:10]  # 시각이 있어도 날짜만(6-1절)
-    return p | {"summary": facts.get("summary"), "info": facts.get("info"), "closed": _closed(p, now)}
+    until_filled = facts.get("until_filled") is True  # 마감 날짜 없이 채용 시까지(화면은 '채용 시 마감')
+    return p | {"summary": facts.get("summary"), "info": facts.get("info"), "until_filled": until_filled, "closed": _closed(p, now)}
 
 
 def _closed(p, now):

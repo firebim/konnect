@@ -77,6 +77,18 @@ test('카테고리와 모집 기간을 모르면 부서만, 마감 확인 필요
   expect(screen.getByText('모집 기간은 공지 원문에서 확인해 주세요 · 14명이 담음')).toBeTruthy()
 })
 
+test.each([
+  ['2026-10-20', '10월 20일(화) ~ 채용 시 마감 · 14명이 담음'],
+  [null, '채용 시 마감 · 14명이 담음'],
+])('마감 날짜 없이 채용 시까지면(시작 %s) D-day 자리와 모집 기간이 채용 시 마감이다', async (start, period) => {
+  const body = { ...program, apply_start: start, apply_end: null, until_filled: true }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(screen.getByText('채용 시 마감').className).toBe('row-dday unknown')
+  expect(screen.getByText(period)).toBeTruthy()
+})
+
 test('공지 요약은 새 탭으로 여는 원문 링크와 글 속 날짜를 바꾼 표다', async () => {
   serve({ '/me': { body: student }, '/programs/41230': { body: program } })
   open('/programs/41230')
@@ -189,23 +201,27 @@ test('받지 못하면(500) 그 자리에 안내와 다시 시도다', async () 
 // 판정 줄, 비어 있는 내 정보 줄, 대신 지원(front.md F16, programs 3-5절)
 const chip = (name: string) => screen.getByRole('button', { name })
 
+// 결정 2026-10-26-card-verdict-wording: 카드와 같은 말이고, 기호는 지원 가능의 ✓만 둔다.
 test.each([
-  ['ok', '지원 가능', 'ok', 'M5 12l5 5L20 7'],
-  ['no', '지원 불가', 'no', 'M6 6l12 12M18 6L6 18'],
-  ['need_info', '?정보 입력 필요', 'wait', undefined],
-  ['check', '?확인 필요', 'wait', undefined],
-])('판정 %s의 알약은 모집 기간 아래 줄에 있고 이름·색·기호가 그 판정이다', async (verdict, name, color, path) => {
-  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict } } })
+  ['ok', false, '지원 가능', 'ok', 'M5 12l5 5L20 7'],
+  ['no', false, '지원 불가', 'no', undefined],
+  ['need_info', false, '정보 입력 필요', 'wait', undefined],
+  ['check', false, '담당자 문의 필요', 'wait', undefined],
+  ['check', true, '원문 확인 필요', 'none', undefined],
+] as const)('판정 %s(원문 못 읽음 %s)의 알약은 모집 기간 아래 줄에 있고 이름·색·기호가 그 판정이다', async (verdict, original, name, color, path) => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict, needs_original: original } } })
   open('/programs/41230')
   await title()
   const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
   expect(pill.textContent).toBe(name)
   expect(pill.className).toBe(`verdict-pill ${color}`)
   expect(pill.querySelector('path')?.getAttribute('d')).toBe(path)
+  expect(pill.querySelector('i')).toBeNull()
 })
 
 // 10/25 사용자 정함: 충족한 조건의 칩은 숨긴다(걸리는 조건만 보인다)
-test('충족 칩은 숨기고 나머지 칩은 모두 보인다. 미충족은 앞에 ✕, 정보 없음·확인 필요는 앞에 ?이고 화면 읽기 이름에 상태가 붙는다', async () => {
+// 칩 앞 기호(✕, ?)는 두지 않는다(10/26 사용자). 상태는 칩 색과 화면 읽기 이름으로 안다
+test('충족 칩은 숨기고 나머지 칩은 모두 보인다. 칩 앞에 기호가 없고 화면 읽기 이름에 상태가 붙는다', async () => {
   const unknown = { label: '수혜 이력 없음', state: 'unknown', tone: 'any', tip: '내 정보로는 판단할 수 없어 직접 확인이 필요해요' }
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, conds: [...program.conds, unknown] } } })
   open('/programs/41230')
@@ -216,10 +232,11 @@ test('충족 칩은 숨기고 나머지 칩은 모두 보인다. 미충족은 �
     'match-chip match-chip--missing',
     'match-chip match-chip--unknown',
   ])
-  expect(screen.getByRole('button', { name: '1~3학년 미충족', description: '나의 학년 4학년 · 1~3학년 대상' }).textContent).toMatch(/^✕ 1~3학년/)
+  expect(screen.getByRole('button', { name: '1~3학년 미충족', description: '나의 학년 4학년 · 1~3학년 대상' }).textContent).toMatch(/^1~3학년/)
   expect(screen.queryByRole('button', { name: '학점 3.0 이상 충족' })).toBeNull()
-  expect(chip('소득 8분위 이하 정보 없음').textContent).toMatch(/^\? 소득 8분위 이하/)
-  expect(chip('수혜 이력 없음 확인 필요').textContent).toMatch(/^\? 수혜 이력 없음/)
+  expect(chip('소득 8분위 이하 정보 없음').textContent).toMatch(/^소득 8분위 이하/)
+  expect(chip('수혜 이력 없음 확인 필요').textContent).toMatch(/^수혜 이력 없음/)
+  expect(document.querySelector('.mc-mark')).toBeNull()
 })
 
 test('칩을 누르면 설명이 뜨고 한 번에 하나다. 다시 누르거나 바깥을 누르거나 Esc면 닫힌다', async () => {
@@ -323,14 +340,27 @@ test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async 
   expect(chip('1~3학년 미충족').getAttribute('aria-expanded')).toBe('false')
 })
 
-// 결정 2026-10-24-fewer-check-verdicts
-test('조건 없는 공지(no_conds)의 알약은 회색 "공지에 지원 조건 없음"이다', async () => {
+// 결정 2026-10-24-fewer-check-verdicts의 조건 없는 공지는 '원문 확인 필요'로 보인다(결정 2026-10-26-card-verdict-wording)
+test('조건 없는 공지(no_conds)의 알약은 회색 "원문 확인 필요"이고 공지 요약에 조건을 찾지 못했다는 한 줄이 있다', async () => {
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'no_conds', conds: [], asks: [] } } })
   open('/programs/41230')
   await title()
   const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
   expect(pill.className).toBe('verdict-pill none')
-  expect(pill.textContent).toBe('–공지에 지원 조건 없음')
+  expect(pill.textContent).toBe('원문 확인 필요')
+  expect(screen.getByText(/공지에서 지원 조건을 찾지 못했어요/).textContent).toBe(
+    '원문 확인 필요 · 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요',
+  )
+})
+
+test('조건을 모두 충족한 안내 공지(applies)의 알약은 초록 "나에게 해당"이다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'applies', conds: [], asks: [], alt: null } } })
+  open('/programs/41230')
+  await title()
+  const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
+  expect(pill.className).toBe('verdict-pill ok')
+  expect(pill.textContent).toBe('나에게 해당')
+  expect(pill.querySelector('svg')).toBeNull()
 })
 
 test('안내 공지(guide)는 판정 줄이 없다', async () => {

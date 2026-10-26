@@ -95,7 +95,7 @@
 .rk-goal{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
 .rk-me-card .rk-bar{margin:12px 0}
 .rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-/* 좁은 폭에서 '1'과 '명'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음, 시안과-다른-것.md 91번) */
+/* 좁은 폭에서 '1'과 '명'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음, 시안과-다른-것.md 95번) */
 .rk-me-btns .cta{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;font-size:14px;line-height:1.25;word-break:keep-all}
 .rk-me-btns .cta svg{flex:none;width:18px;height:18px}
 /* 리뷰 쓰기: 옅은 노랑 바탕에 진한 노랑 테두리, 왼쪽 배지 그림. 답 기다리는 후배: 옅은 파랑 바탕에 대표 파랑 테두리·글자, 왼쪽 말풍선 그림(시안 10/25 최종안) */

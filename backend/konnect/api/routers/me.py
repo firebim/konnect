@@ -184,6 +184,7 @@ def departments(user_id: LoggedIn):
 
 class ConsentIn(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")  # "true"·1은 참거짓이 아니다(가입과 같다)
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-8절)
     agreed: bool
 
 
@@ -191,6 +192,8 @@ class ConsentIn(BaseModel):
 def put_consent(kind: str, body: ConsentIn, user_id: LoggedIn, conn: Conn, background: BackgroundTasks):
     """[선택] 동의하기·거두기(6-8절). 바뀔 때만 한 줄 쌓고, 거두면 그 동의로 받은 값을 바로 지운다(4-5절).
     alumni_share를 거두면 정보를 준 학과를 파기 요청 목록에 올리고 응답 뒤(확정한 뒤) 알린다(5-3절, S33)."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 아무것도 읽거나 바꾸기 전에 거절한다
+        raise api_error(409, "account_changed")
     # 같이 온 PATCH(S14)가 지운 값을 다시 쓰지 않게 먼저 잠근다. 오류는 쓰기 전에 낸다(get_conn은 4xx에서도 확정한다).
     career = conn.scalar(select(users.c.career).where(users.c.id == user_id).with_for_update())
     me = profile.read_me(conn, user_id)
