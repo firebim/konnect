@@ -244,7 +244,7 @@ test('마우스로 카드 줄을 끌어 넘기면 그 뒤로는 저절로 넘기
   Object.defineProperty(strip(), 'scrollWidth', { value: 900 })
   Object.defineProperty(strip(), 'clientWidth', { value: 300 })
   strip().setPointerCapture = vi.fn()
-  const mouse = { pointerType: 'mouse', pointerId: 1, button: 0 }
+  const mouse = { pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1 }
   fireEvent.pointerDown(strip(), { ...mouse, clientX: 400 })
   fireEvent.pointerMove(strip(), { ...mouse, clientX: 100 })
   fireEvent.scroll(strip())

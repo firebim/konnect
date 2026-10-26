@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { useRef, useState } from 'react'
+import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useDragScroll } from './dragScroll.ts'
 
@@ -43,7 +43,7 @@ afterEach(() => {
     Reflect.deleteProperty(HTMLElement.prototype, key)
 })
 
-const mouse = { pointerType: 'mouse', pointerId: 1, button: 0 }
+const mouse = { pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1 }
 // 버튼 '나' 위에서 누르고 x만큼 옮긴 뒤 놓는다. 브라우저처럼 놓은 뒤 click이 온다.
 function drag(dx: number, at = '나') {
   const target = screen.getByRole('button', { name: at })
@@ -64,6 +64,29 @@ test('마우스로 끌면 끈 만큼 넘어가고, 끈 뒤에는 클릭이 나�
   // 끈 다음의 누르기는 그대로 클릭이다.
   fireEvent.click(screen.getByRole('button', { name: '다' }))
   expect(clicked).toHaveBeenCalledWith('다')
+})
+
+// 개발 서버는 StrictMode라 effect를 붙였다 떼고 다시 붙인다. 그 뒤에도 끌려야 한다.
+test('StrictMode에서도 끌린다', () => {
+  render(
+    <StrictMode>
+      <Row />
+    </StrictMode>,
+  )
+  drag(-150)
+  expect(left).toBe(150)
+})
+
+// 줄 안에서 누른 채 줄 밖으로 나가 놓으면 pointerup이 줄에 오지 않는다. 단추를 뗀 채 지나가기만 해서는 끌리지 않는다.
+test('단추를 뗀 채 줄 위를 지나가기만 하면 끌리지 않는다', () => {
+  const onDrag = vi.fn()
+  render(<Row onDrag={onDrag} />)
+  const target = screen.getByRole('button', { name: '나' })
+  fireEvent.pointerDown(target, { ...mouse, clientX: 200 })
+  fireEvent.pointerMove(target, { ...mouse, buttons: 0, clientX: 100 })
+  fireEvent.pointerMove(target, { ...mouse, clientX: 50 })
+  expect(left).toBe(0)
+  expect(onDrag).not.toHaveBeenCalled()
 })
 
 test('조금(5px 미만) 움직이며 누르면 끌기가 아니라 클릭이다', () => {

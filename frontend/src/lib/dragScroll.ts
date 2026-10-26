@@ -29,6 +29,11 @@ function listen(el: HTMLElement, snap: boolean, onDrag: () => void) {
   }
   const move = (e: PointerEvent) => {
     if (press?.id !== e.pointerId) return
+    // 끌기 전에 줄 밖에서 단추를 놓으면 pointerup이 줄에 오지 않는다. 단추를 뗀 채 지나가기만 해도 끌리지 않게 잊는다.
+    if (!(e.buttons & 1)) {
+      press = null
+      return
+    }
     const dx = e.clientX - press.x
     if (!dragged) {
       if (Math.abs(dx) < SLOP) return
@@ -57,7 +62,8 @@ function listen(el: HTMLElement, snap: boolean, onDrag: () => void) {
     e.preventDefault()
     e.stopPropagation()
   }
-  const noSelect = (e: Event) => press && e.preventDefault() // 끄는 동안 글자가 골라지지 않게
+  // 마우스로 누른 동안은 줄 안의 글자를 고르지 않는다. 고르기가 먼저 시작되면 끄는 동안 글자가 칠해진다(이 줄들은 넘기는 줄이다).
+  const noSelect = (e: Event) => press && e.preventDefault()
   const noDrag = (e: Event) => e.preventDefault() // 링크·그림을 끌어 옮기지 않게
   const on: [string, EventListener, boolean?][] = [
     ['pointerdown', down as EventListener],
@@ -86,5 +92,12 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>, { snap = false
     on.current?.off()
     on.current = el && { el, off: listen(el, snap, () => dragStarted()) }
   })
-  useEffect(() => () => on.current?.off(), [])
+  useEffect(
+    () => () => {
+      // 비워야 StrictMode가 effect를 다시 돌릴 때 위 effect가 새로 붙인다.
+      on.current?.off()
+      on.current = null
+    },
+    [],
+  )
 }
