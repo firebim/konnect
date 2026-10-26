@@ -5,6 +5,7 @@ import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { Me, Share } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { relTime } from '../../lib/date.ts'
+import { useDragScroll } from '../../lib/dragScroll.ts'
 import '../../styles/rank.css'
 import '../../styles/share.css'
 import { CHEV } from '../account/fields/common.tsx'
@@ -124,6 +125,7 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
   const n = sorted.length
   const many = n > 1
   const box = useRef<HTMLDivElement>(null)
+  useDragScroll(box, { snap: true }) // PC 마우스로 끌어 넘기고 놓으면 카드에 맞춘다
   const [page, setPage] = useState(0)
   // 한 장으로 줄어 상자가 없어지면 다음에 다시 여럿이 될 때 처음부터 보인다. 카드가 줄어도 남은 카드 안에 머문다.
   if (!many && page !== 0) setPage(0)

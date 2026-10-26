@@ -237,6 +237,24 @@ test('손가락을 댄 채 카드 줄을 옆으로 밀면 그 뒤로는 저절�
   expect(count()).toBe('2 / 3')
 })
 
+// PC 마우스로 끌어 넘기는 것도 손가락으로 민 것과 같다(10/26 QA). jsdom에는 포인터 잡기가 없어 손으로 둔다.
+test('마우스로 카드 줄을 끌어 넘기면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
+  // 카드 3장(300px 간격)이 한 장 폭(300px) 줄에 있다.
+  Object.defineProperty(strip(), 'scrollWidth', { value: 900 })
+  Object.defineProperty(strip(), 'clientWidth', { value: 300 })
+  strip().setPointerCapture = vi.fn()
+  const mouse = { pointerType: 'mouse', pointerId: 1, button: 0 }
+  fireEvent.pointerDown(strip(), { ...mouse, clientX: 400 })
+  fireEvent.pointerMove(strip(), { ...mouse, clientX: 100 })
+  fireEvent.scroll(strip())
+  fireEvent.pointerUp(strip(), { ...mouse, clientX: 100 })
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior: 'smooth' })
+  expect(count()).toBe('2 / 3')
+  await wait(30000)
+  expect(count()).toBe('2 / 3')
+})
+
 test('카드에 손가락을 대고 페이지를 세로로 내리기만 하면 멈추지 않는다', async () => {
   carousel()
   fireEvent.pointerDown(strip(), { pointerType: 'touch' })
