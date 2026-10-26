@@ -398,8 +398,7 @@ def test_finish_mismatch_drops_signup_cookie(client, conn, exchanged):
     r = finish(client, headers)
     assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_mismatch"})
     assert cookies_of(r)[SIGNUP]["max-age"] == "0"  # 같은 쿠키로는 다시 보내도 같은 409라 지운다(브라우저 '뒤로'로 되풀이되지 않게)
-    again = client.post("/api/signup", json={"agreements": {"age14": True, "service": True}})
-    assert (again.status_code, again.json()["detail"]) == (401, {"code": "no_signup"})
+    assert SIGNUP not in client.cookies  # 쿠키가 Secure라 TestClient는 http 요청에 싣지 않는다. 다시 보내 401을 보는 것으로는 확인할 수 없다
 
 
 def test_finish_twice_logs_in_same_account(client, conn, exchanged):

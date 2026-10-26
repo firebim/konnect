@@ -94,11 +94,12 @@ def finish(body: SignupIn, response: Response, data: Signup, conn: Conn):
         # 이미 가입했으면 거절한다(콜백의 account_mismatch와 같은 규칙). 줄을 쓰지 않았으므로 4xx를 내도 된다.
         row = conn.execute(select(users.c.id, users.c.google_sub).where(users.c.email == data["email"])).first()
         if row is None or row.google_sub not in (None, sub):
-            # 이 쿠키로는 다시 보내도 같은 409다. 지워서 브라우저 '뒤로'로 약관에 돌아와도 되풀이되지 않게 한다(4-3절).
-            # 오류 응답에는 response에 붙인 헤더가 실리지 않아 오류에 직접 싣는다.
-            drop_cookie(response, SIGNUP)
+            # 이 쿠키로는 다시 보내도 같은 409다. 지워서 브라우저 '뒤로'로 로그인 단계에 돌아와 다시 약관까지 가도 되풀이되지 않게 한다(4-3절).
+            # 오류 응답에는 response에 붙인 헤더가 실리지 않아, 지우기 전용 Response를 따로 만들어 그 헤더를 오류에 직접 싣는다.
+            gone = Response()
+            drop_cookie(gone, SIGNUP)
             err = api_error(409, "account_mismatch")
-            err.headers = {"set-cookie": response.headers["set-cookie"]}
+            err.headers = {"set-cookie": gone.headers["set-cookie"]}
             raise err
         uid = row.id
         if sub is not None and row.google_sub is None:
