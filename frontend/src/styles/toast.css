@@ -38,3 +38,9 @@
 body:has(.side) .toast {
   bottom: 32px;
 }
+
+/* 스플래시는 아래쪽에 '구글로 시작하기'와 '이메일로 로그인'이 있어 구글 오류 안내(4초)가 그 버튼을 가린다. 스플래시에서만 위쪽에 띄운다. */
+body:has(.splash-login) .toast {
+  top: max(24px, env(safe-area-inset-top));
+  bottom: auto;
+}
