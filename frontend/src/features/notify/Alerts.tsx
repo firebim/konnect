@@ -1,12 +1,13 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useLoaderData, useNavigate, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
 import type { AlertItem, AlertKind, Alerts, Me } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { daysAgo, relTime } from '../../lib/date.ts'
+import { toastMeError } from '../account/me.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { askPush, pushState, type PushState } from './push.ts'
 import '../../styles/alerts.css'
@@ -115,13 +116,13 @@ export function AlertsPage() {
     saving.current = true
     void askPush('deadline').then(() => setPushBox((n) => n + 1))
     try {
-      await api('PATCH', '/me', { body: { notify_deadline: true } })
+      await api('PATCH', '/me', { body: { me_id: me.id, notify_deadline: true } })
       toast('마감 알림을 켰어요')
       // 누른 버튼이 사라지므로 초점이 아직 거기 있으면 화면 자리로 옮긴다. 그 사이 다른 곳으로 옮겼으면 두고 본다.
       if (document.activeElement === button) document.getElementById('screen')?.focus()
       await refresh()
     } catch (e) {
-      toastApiError(e, SAVE_FAILED)
+      toastMeError(e, SAVE_FAILED)
     } finally {
       saving.current = false
     }

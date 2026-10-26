@@ -14,6 +14,7 @@ import { working } from './fields/Alumni.tsx'
 import { CHEV, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
+import { ACCOUNT_CHANGED, toastMeError } from './me.ts'
 import { PolicySheet } from './PolicySheet.tsx'
 import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from './ProfileSheet.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
@@ -306,11 +307,11 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
     if (next) void askPush('deadline')
     setSaving(next)
     try {
-      await api('PATCH', '/me', { body: { notify_deadline: next } })
+      await api('PATCH', '/me', { body: { me_id: me.id, notify_deadline: next } })
       toast(next ? '마감 알림을 켰어요' : '마감 알림을 껐어요')
       await onReload()
     } catch (e) {
-      toastApiError(e, SAVE_FAILED)
+      toastMeError(e, SAVE_FAILED)
     } finally {
       setSaving(undefined)
     }
@@ -353,12 +354,13 @@ async function logout() {
 
 // 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
 // 탈퇴하지 못하면 최근 검색어만 잃는다.
-async function withdraw(deleteReviews: boolean) {
+async function withdraw(meId: number, deleteReviews: boolean) {
   clearRecentSearches()
   try {
-    await api<null>('POST', '/me/withdraw', { body: { delete_reviews: deleteReviews } })
+    await api<null>('POST', '/me/withdraw', { body: { me_id: meId, delete_reviews: deleteReviews } })
   } catch (e) {
-    toastApiError(e)
+    // 다른 탭에서 계정이 바뀌었다(6-9절). 지운 것이 없으니 창을 그대로 둔다.
+    toastMeError(e)
     throw e
   }
   toast('탈퇴했어요')
@@ -371,16 +373,23 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   const terms = useSheet<TermsArgs>('terms')
   const policy = useSheet('policy')
   const logoutSheet = useSheet('logout')
-  const withdrawSheet = useSheet('withdraw')
+  // 계정 번호는 창을 열 때 잡고, 누를 때 화면의 번호와 같을 때만 보낸다(6-9절). 누를 때 읽으면 그 사이 내 정보를 다시 받아
+  // 바뀐 번호가 실리고, 기록 '앞으로'로 다시 연 창은 예전 번호를 들고 있다.
+  const withdrawSheet = useSheet<{ me_id: number }>('withdraw')
   // '내 리뷰도 모두 지우기'(F44, 2026-11-06부터). 창이 닫히면 끈다. 기록 '앞으로'로 다시 열려도 꺼진 채다(처음엔 꺼짐).
   // 보내는 동안은 잠그고 닫혀도 끄지 않는다. 지운 리뷰는 되돌릴 수 없어 보이는 값이 보낸 값과 같아야 한다.
   const [deleteReviews, setDeleteReviews] = useState(false)
   const [sending, setSending] = useState(false)
   if (!withdrawSheet.open && deleteReviews && !sending) setDeleteReviews(false)
   async function confirmWithdraw() {
+    const meId = withdrawSheet.args?.me_id
+    if (meId !== me.id) {
+      toast(ACCOUNT_CHANGED)
+      throw new Error('account_changed') // 지운 것이 없으니 창을 그대로 둔다(ConfirmDialog가 잡는다)
+    }
     setSending(true)
     try {
-      return await withdraw(deleteReviews)
+      return await withdraw(meId, deleteReviews)
     } catch (e) {
       setSending(false)
       throw e
@@ -390,7 +399,7 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
     ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
     ['약관 및 정책', () => policy.show()],
     ['로그아웃', () => logoutSheet.show()],
-    ['탈퇴하기', () => withdrawSheet.show()],
+    ['탈퇴하기', () => withdrawSheet.show({ me_id: me.id })],
   ]
   return (
     <div className="set-group">

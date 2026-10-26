@@ -58,9 +58,28 @@ export function ProgramPeriod({ data }: { data: ProgramDetail }) {
   )
 }
 
+// 공지 요약 위 '* [까닭]. 공지 원문에서 확인해 주세요.'의 까닭. 한 줄만 보인다(10/26 사용자 문구).
+// 학교 정책(학교 파일 서버의 robots.txt. 본문이 거의 없는 글은 original_blocked, 본문은 받은 글은 left_out의 policy) > 지원 조건 없음 > 글자를 못 읽음 > 본교 첨부·학교 밖 링크(빈 칸이 있을 때) > 표 없음 순이다
+function summaryReason(data: ProgramDetail, hasTable: boolean): string | null {
+  const noConds = 'verdict' in data && data.verdict === 'no_conds' // 결정 2026-10-26-card-verdict-wording
+  const blank = !hasTable || data.summary_table.some(([k, v]) => k !== '연락처' && !v.trim())
+  const out = data.left_out ?? []
+  if (data.original_blocked || (out.includes('policy') && (blank || noConds)))
+    return noConds ? '학교 정책상 포스터·첨부가 없어 조건을 찾지 못했어요.' : '학교 정책상 포스터·첨부를 가져오지 못했어요.'
+  if (noConds) return '공지에서 지원 조건을 찾지 못했어요.'
+  if (data.needs_original) return '포스터·첨부의 글자를 읽지 못했어요.'
+  if (blank && out.includes('portal')) return '로그인이 필요한 첨부파일은 가져오지 못했어요.'
+  if (blank && out.includes('link')) return '외부 사이트의 내용은 가져오지 못했어요.'
+  if (!hasTable) return '공지에서 요약할 내용을 찾지 못했어요.'
+  return null
+}
+
 // 공지 요약과 공지 원문 링크(3-5절)
 export function ProgramSummary({ data }: { data: ProgramDetail }) {
   const posted = 'posted_at' in data ? data.posted_at : null
+  const hasTable = data.summary_table.some(([k]) => k !== '연락처')
+  const reason = summaryReason(data, hasTable)
+  const policy = data.original_blocked || (data.left_out ?? []).includes('policy')
   return (
     <section className="section">
       <div className="h-row">
@@ -83,33 +102,20 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
           ))}
         </p>
       )}
-      {data.needs_original && (
-        <p className="label">
-          <b>원문 확인 필요</b> ·{' '}
-          {data.original_blocked
-            ? // 학교 파일 서버의 robots.txt가 받기를 막는다(10/25 사용자, 시안과-다른-것)
-              '학교 정책상 포스터·첨부를 받을 수 없어 그 내용은 요약하지 못했어요. 공지 원문에서 확인해 주세요'
-            : '포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요'}
-        </p>
+      {reason && (
+        // 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다. 눈에 띄게 * 기호와 빨간 글씨(10/26 사용자)
+        <p className="label reason-note">* {reason} 공지 원문에서 확인해 주세요.</p>
       )}
-      {'verdict' in data && data.verdict === 'no_conds' && (
-        // 원문에서 조건을 찾지 못한 공지도 '원문 확인 필요'다(결정 2026-10-26-card-verdict-wording)
-        <p className="label">
-          <b>원문 확인 필요</b> · 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요
-        </p>
-      )}
-      {data.summary_table.length ? (
+      {/* 연락처 칸뿐이면 표를 그리지 않는다. 빈 칸은 이름을 두고 '-', 학교 정책으로 포스터·첨부를 못 받은 공지는 '원문 확인'(10/26 사용자) */}
+      {hasTable && (
         <dl className="kv">
           {data.summary_table.map(([k, v], i) => (
             <Fragment key={i}>
               <dt>{k}</dt>
-              <dd>{normDates(v, posted)}</dd>
+              <dd>{v.trim() ? normDates(v, posted) : policy ? '원문 확인' : '-'}</dd>
             </Fragment>
           ))}
         </dl>
-      ) : (
-        // 학교 정책 줄이 이미 요약하지 못했다고 말한다
-        !data.original_blocked && <p className="label">요약을 만들지 못했어요. 공지 원문에서 확인해 주세요</p>
       )}
     </section>
   )
@@ -174,8 +180,8 @@ export function ProgramVerdict({
           {name}
         </span>
         {/* 화면 읽기는 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다. 칩 앞 기호는 두지 않는다(10/26 사용자) */}
-        {/* 충족한 조건은 칩을 두지 않는다. 걸리는 조건만 보인다(10/25 사용자 정함) */}
-        {data.conds.filter((c) => c.state !== 'pass').map((c, i) => (
+        {/* 충족한 조건은 칩을 두지 않는다. 걸리는 조건만 보인다(10/25 사용자 정함). 원문 확인 필요면 알약만 둔다(10/26 사용자) */}
+        {(name === '원문 확인 필요' ? [] : data.conds.filter((c) => c.state !== 'pass')).map((c, i) => (
           <button
             key={i}
             type="button"

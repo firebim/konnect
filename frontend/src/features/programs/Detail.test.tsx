@@ -100,7 +100,7 @@ test('공지 요약은 새 탭으로 여는 원문 링크와 글 속 날짜를 �
   expect(link.getAttribute('rel')).toBe('noopener')
   expect(screen.getByText('모집 인원')).toBeTruthy()
   expect(screen.getByText('11월 2일(월) ~ 12월 18일(금)')).toBeTruthy()
-  expect(screen.queryByText(/포스터나 첨부/)).toBeNull()
+  expect(reasons()).toEqual([])
 })
 
 // 10/25 사용자 정함: 같은 공지를 여러 게시판이 올리면 하나로 묶고 올린 곳의 원문을 모두 보인다
@@ -129,27 +129,107 @@ test('같은 공지가 없으면 다른 게시판 원문 줄이 없다', async (
   expect(screen.queryByText('같은 공지:')).toBeNull()
 })
 
-test('원문 확인 필요면 안내 한 줄, 요약 표가 비면 요약을 만들지 못했다는 안내다', async () => {
-  const body = { ...program, needs_original: true, summary_table: [] }
-  serve({ '/me': { body: student }, '/programs/41230': { body } })
+// 공지 요약 위 까닭 한 줄(10/26 사용자): '* [까닭]. 공지 원문에서 확인해 주세요.' 한 줄만 빨간 글씨(reason-note)로 보인다. 판정 알약이 이미 '원문 확인 필요'라 앞에 되풀이하지 않는다
+const MSG = {
+  policy: '* 학교 정책상 포스터·첨부를 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  unread: '* 포스터·첨부의 글자를 읽지 못했어요. 공지 원문에서 확인해 주세요.',
+  noConds: '* 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  policyNoConds: '* 학교 정책상 포스터·첨부가 없어 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+  portal: '* 로그인이 필요한 첨부파일은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  link: '* 외부 사이트의 내용은 가져오지 못했어요. 공지 원문에서 확인해 주세요.',
+  noTable: '* 공지에서 요약할 내용을 찾지 못했어요. 공지 원문에서 확인해 주세요.',
+}
+const reasons = () => [...document.querySelectorAll('.section p.label')].map((p) => p.textContent).filter((t) => t?.endsWith('공지 원문에서 확인해 주세요.'))
+
+async function reasonsFor(body: object) {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, ...body } } })
   open('/programs/41230')
   await title()
-  const line = screen.getByText(/포스터나 첨부/)
-  expect(line.textContent).toBe('원문 확인 필요 · 포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요')
-  expect(line.querySelector('b')?.textContent).toBe('원문 확인 필요')
-  expect(screen.getByText('요약을 만들지 못했어요. 공지 원문에서 확인해 주세요')).toBeTruthy()
+  return reasons()
+}
+
+test('포스터·첨부 글자를 읽지 못했으면 그 까닭 한 줄만 보이고 굵은 글씨로 원문 확인 필요를 되풀이하지 않는다', async () => {
+  expect(await reasonsFor({ needs_original: true, summary_table: [] })).toEqual([MSG.unread])
+  expect(screen.getByText(/글자를 읽지 못했어요/).querySelector('b')).toBeNull()
+  expect(screen.getByText(/글자를 읽지 못했어요/).className).toBe('label reason-note')
 })
 
-test('학교 파일 서버가 막아 원문 확인 필요면 까닭을 학교 정책이라고 한 줄로 쓰고, 요약을 만들지 못했다는 줄은 없다', async () => {
-  const body = { ...program, needs_original: true, original_blocked: true, summary_table: [] }
+test('학교 정책으로 포스터·첨부를 못 받았으면 표가 없어도 일부만 비어도 같은 한 줄이다', async () => {
+  expect(await reasonsFor({ needs_original: true, original_blocked: true, summary_table: [] })).toEqual([MSG.policy])
+})
+
+test('학교 정책으로 못 받았고 지원 조건도 없으면 두 까닭을 한 줄로 합친다', async () => {
+  const body = { needs_original: true, original_blocked: true, verdict: 'no_conds', conds: [], asks: [] }
+  expect(await reasonsFor(body)).toEqual([MSG.policyNoConds])
+})
+
+test('본문은 받고 포스터·첨부만 학교 정책으로 못 받은 공지는 빈 칸이 있으면 학교 정책 줄과 원문 확인 칸이다', async () => {
+  expect(await reasonsFor({ left_out: ['policy', 'link'], summary_table: [['내용', '채용'], ['일시', '']] })).toEqual([MSG.policy])
+  expect(table()).toEqual([['내용', '채용'], ['일시', '원문 확인']])
+})
+
+test('포스터·첨부만 학교 정책으로 못 받았어도 빈 칸이 없으면 까닭 줄이 없다', async () => {
+  expect(await reasonsFor({ left_out: ['policy'], summary_table: [['내용', '채용']] })).toEqual([])
+})
+
+test('본교 첨부를 가져오지 않은 공지는 빈 칸이 있을 때만 그 까닭을 보인다', async () => {
+  expect(await reasonsFor({ left_out: ['portal'], summary_table: [['내용', '모집'], ['일시', '']] })).toEqual([MSG.portal])
+})
+
+test('본교 첨부를 가져오지 않았어도 빈 칸이 없으면 까닭 줄이 없다', async () => {
+  expect(await reasonsFor({ left_out: ['portal'], summary_table: [['내용', '모집']] })).toEqual([])
+})
+
+test('학교 밖 링크에 내용이 있는 공지는 빈 칸이 있을 때 그 까닭을 보인다', async () => {
+  expect(await reasonsFor({ left_out: ['link'], summary_table: [['내용', '채용'], ['일시', '']] })).toEqual([MSG.link])
+})
+
+test('다른 까닭 없이 요약 표가 없으면 요약할 내용을 찾지 못했다는 한 줄이다', async () => {
+  expect(await reasonsFor({ summary_table: [] })).toEqual([MSG.noTable])
+})
+
+// 10/26 사용자: 빈 칸도 이름은 보이고 값은 '-'. 학교 정책으로 포스터·첨부를 못 받은 공지는 '원문 확인'. 연락처뿐이면 표를 그리지 않는다
+const summary = () => screen.getByRole('heading', { name: '공지 요약' }).closest('section')!
+const table = () => [...summary().querySelectorAll('dl.kv dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])
+
+test('요약 표의 빈 칸은 이름을 두고 값을 -로 보인다', async () => {
+  const body = { ...program, summary_table: [['내용', '근로장학생 모집'], ['일시', ''], ['연락처', '']] }
   serve({ '/me': { body: student }, '/programs/41230': { body } })
   open('/programs/41230')
   await title()
-  const line = screen.getByText(/학교 정책상/)
-  expect(line.textContent).toBe('원문 확인 필요 · 학교 정책상 포스터·첨부를 받을 수 없어 그 내용은 요약하지 못했어요. 공지 원문에서 확인해 주세요')
-  expect(line.querySelector('b')?.textContent).toBe('원문 확인 필요')
-  expect(screen.queryByText(/포스터나 첨부에 있는/)).toBeNull()
-  expect(screen.queryByText('요약을 만들지 못했어요. 공지 원문에서 확인해 주세요')).toBeNull()
+  expect(table()).toEqual([['내용', '근로장학생 모집'], ['일시', '-'], ['연락처', '-']])
+})
+
+test('학교 정책으로 포스터·첨부를 못 받은 공지는 빈 칸을 원문 확인으로 보인다', async () => {
+  const body = { ...program, needs_original: true, original_blocked: true, summary_table: [['내용', '채용'], ['일시', '']] }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(table()).toEqual([['내용', '채용'], ['일시', '원문 확인']])
+})
+
+test('요약 표에 연락처 칸뿐이면 표를 그리지 않는다', async () => {
+  const body = { ...program, needs_original: true, original_blocked: true, summary_table: [['연락처', '02-000-0000']] }
+  serve({ '/me': { body: student }, '/programs/41230': { body } })
+  open('/programs/41230')
+  await title()
+  expect(summary().querySelector('dl.kv')).toBeNull()
+})
+
+test('판정이 원문 확인 필요면 회색 알약만 보이고 조건 칩은 보이지 않는다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'check', needs_original: true } } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.detail-top .verdict-pill')?.textContent).toBe('원문 확인 필요')
+  expect(document.querySelectorAll('.detail-top .match-chip')).toHaveLength(0)
+})
+
+test('판정이 담당자 문의 필요면 걸리는 조건 칩은 그대로 보인다', async () => {
+  serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'check' } } })
+  open('/programs/41230')
+  await title()
+  expect(document.querySelector('.detail-top .verdict-pill')?.textContent).toBe('담당자 문의 필요')
+  expect(document.querySelectorAll('.detail-top .match-chip').length).toBeGreaterThan(0)
 })
 
 test('404 program_not_found면 찾을 수 없는 화면이다', async () => {
@@ -348,9 +428,7 @@ test('조건 없는 공지(no_conds)의 알약은 회색 "원문 확인 필요"�
   const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
   expect(pill.className).toBe('verdict-pill none')
   expect(pill.textContent).toBe('원문 확인 필요')
-  expect(screen.getByText(/공지에서 지원 조건을 찾지 못했어요/).textContent).toBe(
-    '원문 확인 필요 · 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요',
-  )
+  expect(reasons()).toEqual([MSG.noConds])
 })
 
 test('조건을 모두 충족한 안내 공지(applies)의 알약은 초록 "나에게 해당"이다', async () => {

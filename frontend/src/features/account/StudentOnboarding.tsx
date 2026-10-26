@@ -98,6 +98,7 @@ export function StudentOnboarding({
         income: f.income,
         scholarships: f.scholarships,
       }}
+      meId={me.id}
       home={home}
       onOnboarded={onOnboarded}
     >

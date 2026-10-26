@@ -18,10 +18,10 @@ import { onUnauthorized } from './api/errors.ts'
 import type { Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
-import { Toaster } from './components/Toast.tsx'
+import { Toaster, toast } from './components/Toast.tsx'
 import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
-import { Login, type GoogleError } from './features/account/Login.tsx'
+import { Login, googleMessage, type GoogleError } from './features/account/Login.tsx'
 import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
@@ -171,23 +171,27 @@ function LoginSteps() {
     if (saved === 'restore' && pageState(location.state).step !== 'restore')
       void navigate(location, { replace: true, state: { step: 'restore', load: LOAD }, preventScrollReset: true })
   }, [location, saved, navigate])
-  // 구글 계정 로그인이 돌려보낸 주소(결정 2026-10-25-google-oauth-login)는 시작 버튼 없이 바로 로그인 단계다.
-  // /login?signup=1은 처음 가입이라 가입 중 상태를 되살리고, /login?error=<코드>는 못 이은 이유를 한 번 알린다.
+  // 구글 계정 로그인이 돌려보낸 주소(결정 2026-10-25-google-oauth-login). /login?signup=1은 처음 가입이라 시작 버튼 없이
+  // 가입 중 상태를 되살린 로그인 단계다. /login?error=<코드>는 스플래시 그대로이고 못 이은 이유를 4초 토스트로 한 번 알린다
+  // (결정 2026-10-25-google-error-on-splash).
   const query = new URLSearchParams(location.search)
   const code = query.get('error')
-  const fromGoogle: LoginStep | undefined = query.get('signup') === '1' ? 'restore' : code ? 'login' : undefined
+  const fromGoogle: LoginStep | undefined = query.get('signup') === '1' ? 'restore' : undefined
   // joinLoader가 보낸 단계는 이 기록에 적힐 때까지 fromJoin에서 읽는다.
   const step = fromJoin.step ?? saved ?? fromGoogle ?? 'splash'
   // 오류는 처음 읽을 때 한 번만 쥐고 주소에서는 지운다. 남겨 두면 새로고침(기록 상태는 버려져 saved가 비는 경우)이나 이전으로 간 스플래시를 새로고침할 때
-  // 같은 오류를 또 알린다. 이전·시작으로 다시 들어온 로그인 단계(saved가 있음)에서도 알리지 않는다.
-  const [googleError, setGoogleError] = useState<GoogleError | undefined>(() =>
+  // 같은 오류를 또 알린다. 이전·시작으로 다시 들어온 단계(saved가 있음)에서도 알리지 않는다.
+  const [googleError] = useState<GoogleError | undefined>(() =>
     code && !saved ? { code, until: query.get('until') ?? undefined, open_at: query.get('open_at') ?? undefined } : undefined,
   )
+  useEffect(() => {
+    if (googleError) toast(googleMessage(googleError), undefined, true)
+  }, [googleError])
   useEffect(() => {
     if (!code) return
     const rest = new URLSearchParams(location.search)
     for (const key of ['error', 'until', 'open_at']) rest.delete(key)
-    void navigate({ pathname: location.pathname, search: rest.toString() }, { replace: true, state: { step: saved ?? 'login', load: LOAD }, preventScrollReset: true })
+    void navigate({ pathname: location.pathname, search: rest.toString() }, { replace: true, state: { step: saved ?? 'splash', load: LOAD }, preventScrollReset: true })
   }, [code, saved, location.pathname, location.search, navigate])
   // 로그인 단계에 있다가 joinLoader가 보내 왔으면(가입 중 상태가 지남) 로그인을 처음 상태로 다시 그린다.
   const firstKey = useRef(location.key)
@@ -226,11 +230,7 @@ function LoginSteps() {
     <Login
       key={fresh}
       restore={step === 'restore'}
-      googleError={googleError}
-      onBack={() => {
-        setGoogleError(undefined) // 이전으로 가면 알린 오류를 비운다. 다시 시작해 들어온 로그인 단계에서 또 알리지 않는다.
-        go('splash')
-      }}
+      onBack={() => go('splash')}
       onLoggedIn={() => navigate('/', { replace: true })}
       onNext={async (signup) => {
         // 약관 동의가 뜨기 전에 이 화면이 맨 위로 튀지 않게 한다.

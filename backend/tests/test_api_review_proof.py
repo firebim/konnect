@@ -133,10 +133,10 @@ def test_deferred_delete_removes_proof_now(conn, client, rid, proof_dir):
 
 
 @pytest.mark.parametrize("delete_reviews", [False, True])
-def test_withdraw_removes_proof(conn, client, rid, proof_dir, delete_reviews):
+def test_withdraw_removes_proof(conn, client, me, rid, proof_dir, delete_reviews):
     # '탈퇴한 사용자'로 남는 리뷰에도 사진이 남지 않는다(4-10절, S54 ②)
     assert put(client, rid, JPEG).status_code == 204
-    assert client.post("/api/me/withdraw", json={"delete_reviews": delete_reviews}).status_code == 204
+    assert client.post("/api/me/withdraw", json={"me_id": me, "delete_reviews": delete_reviews}).status_code == 204
     assert files(proof_dir) == [] and proofs(conn) == []
 
 

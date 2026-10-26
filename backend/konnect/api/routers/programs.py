@@ -107,6 +107,7 @@ class ProgramDetailBase(BaseModel):
     url: str
     needs_original: bool
     original_blocked: bool  # 원문 확인 필요의 까닭이 학교 파일 서버의 robots.txt
+    left_out: list[str] = []  # 그 밖에 가져오지 않은 것: portal(본교 첨부)·link(학교 밖 링크). 적재의 facts.left_out(10/26 사용자)
     summary_table: list[tuple[str, str]]
     others: list[Original]
 
@@ -248,14 +249,16 @@ def program(program_id: ProgramId, request: Request, user_id: LoggedIn, conn: Co
     if s is None:  # 졸업생에게는 판정 함수를 부르지 않는다(판정 함수는 재학생 값만 받는다, S18 리뷰)
         got = query.files(conn, [p["id"]]).get(p["id"], [])
         original, blocked = judge.needs_original(p["info_location"], got), judge.original_blocked(p["info_location"], got)
-        return ProgramDetailBase(**p, needs_original=original, original_blocked=blocked, summary_table=table, others=shared)
+        return ProgramDetailBase(**p, needs_original=original, original_blocked=blocked, summary_table=table, others=shared,
+                                 left_out=facts.get("left_out") or [])
     p["views"] = query.views(conn, p["id"])  # 이번 조회와, 거의 동시에 먼저 확정된 같은 사람의 조회를 센다
     mine = query.my_saved(conn, user_id)
     [(item, verdict, rows)] = query.judged(conn, me, [p], mine)
     # 대신 지원은 지원 불가일 때만 고르므로 그때만 마감 전 프로그램을 모두 판정한다(4-6절)
     others = query.judged(conn, me, query.read(conn, s["is_intl"], open_only=True), mine) if verdict == "no" else []
     tasks = query.tasks(p, query.checks(conn, user_id, p["id"]) if item["saved"] else set())
-    return StudentProgram(**(item | judge.explain(verdict, rows, me)), alt=judge.alt(item, verdict, others), tasks=tasks, summary_table=table, others=shared)
+    return StudentProgram(**(item | judge.explain(verdict, rows, me)), alt=judge.alt(item, verdict, others), tasks=tasks, summary_table=table, others=shared,
+                          left_out=facts.get("left_out") or [])
 
 
 def _student_program(conn, user_id, program_id):

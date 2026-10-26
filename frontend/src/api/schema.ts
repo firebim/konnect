@@ -1449,6 +1449,11 @@ export interface components {
              */
             term: 2 | 8;
         };
+        /** MeIdIn */
+        MeIdIn: {
+            /** Me Id */
+            me_id: number;
+        };
         /** MeStudent */
         MeStudent: {
             /** Is Intl */
@@ -1764,6 +1769,11 @@ export interface components {
             needs_original: boolean;
             /** Original Blocked */
             original_blocked: boolean;
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out?: string[];
             /** Summary Table */
             summary_table: [
                 string,
@@ -2161,6 +2171,11 @@ export interface components {
             needs_original: boolean;
             /** Original Blocked */
             original_blocked: boolean;
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out?: string[];
             /** Summary Table */
             summary_table: [
                 string,
@@ -2291,6 +2306,8 @@ export interface components {
         };
         /** WithdrawIn */
         WithdrawIn: {
+            /** Me Id */
+            me_id: number;
             /** Delete Reviews */
             delete_reviews: boolean;
         };
@@ -3302,7 +3319,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeIdIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -3310,6 +3331,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
