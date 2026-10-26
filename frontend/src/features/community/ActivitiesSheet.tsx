@@ -105,9 +105,11 @@ export function ActivitiesSheet({ intl, meId, onSaved }: { intl: boolean; meId: 
         />
       )}
       {edit && <Picker intl={intl} picked={edit.picked} onChange={(picked) => setEdit((e) => e && { ...e, picked })} />}
-      <button type="button" className="cta" onClick={close}>
-        완료
-      </button>
+      <div className="past-foot">
+        <button type="button" className="cta" onClick={close}>
+          완료
+        </button>
+      </div>
     </Sheet>
   )
 }
