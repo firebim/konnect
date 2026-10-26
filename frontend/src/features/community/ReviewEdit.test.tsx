@@ -153,7 +153,8 @@ test("필수 셋(만족도, 15자 이상의 실제 활동 내용, 추천)을 채
   await userEvent.clear(body)
   await userEvent.type(body, '  가나다라마바사아자차카타파하  ')
   expect(submit()).toHaveProperty('disabled', true)
-  await userEvent.type(body, '!')
+  await userEvent.clear(body)
+  await userEvent.type(body, '  가나다라마바사아자차카타파하!  ')
   // 팁도 참여 시기도 비워도 된다.
   expect(submit()).toHaveProperty('disabled', false)
 })
@@ -314,6 +315,15 @@ test('옛 자유글 참여 시기는 칩을 고르면 연도-학기 모양으로
   await userEvent.click(submit('수정 완료'))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/502'))
   expect((sent[0] as { term: string }).term).toBe('2026-2학기')
+})
+
+test('옛 자유글 참여 시기는 연도만 바꿔서는 지워지지 않는다(학기를 고르지 않았으니 건드린 것이 아니다)', async () => {
+  const { sent } = serve(() => json(MINE))
+  const { router } = open(EDIT, ['/me/reviews', '/reviews/502/edit'])
+  await userEvent.selectOptions(year(), '2024')
+  await userEvent.click(submit('수정 완료'))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/502'))
+  expect((sent[0] as { term: string }).term).toBe(MINE.term)
 })
 
 test('연도-학기 모양으로 저장된 참여 시기는 연도와 칩에 채워 열고, 칩을 풀면 빈 글자로 보낸다', async () => {

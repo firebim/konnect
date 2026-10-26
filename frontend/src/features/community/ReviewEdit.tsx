@@ -41,7 +41,7 @@ const SEASONS = ['1학기', '여름방학', '2학기', '겨울방학'] as const
 // 참여 시기는 '2026-1학기' 모양으로 저장한다. 이 모양이 아닌 옛 글은 칩에 나타내지 못한다
 const TERM = /^(\d{4})-(1학기|여름방학|2학기|겨울방학)$/
 const YEARS = 10 // 올해부터 몇 해 전까지 고르나
-// 실제 활동 내용의 최소 글자 수. 서버(reviews.py Body)와 같게 앞뒤 공백을 빼고 글자(이모지도 하나)로 센다
+// 실제 활동 내용의 최소 글자 수. 서버(reviews.py Body)와 같게 앞뒤 공백을 빼고 코드 포인트 하나를 한 글자로 센다
 const BODY_MIN = 15
 
 // photo는 내 정보의 features.photo다(2026-11-06부터 참이고 그때만 참여 인증 칸이 보인다, 3-5절).
@@ -57,7 +57,7 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
   const parsed = TERM.exec(r?.term ?? '')
   const [year, setYear] = useState(parsed ? +parsed[1] : thisYear())
   const [season, setSeason] = useState<string | null>(parsed?.[2] ?? null)
-  const [touched, setTouched] = useState(false) // 참여 시기를 건드렸나. 옛 글은 건드리지 않으면 그대로 보낸다
+  const [touched, setTouched] = useState(false) // 학기 칩을 눌렀나. 옛 글은 칩을 누르기 전에는 그대로 보낸다(연도만 바꾼 것은 시기가 아니다)
   const [score, setScore] = useState(r?.score ?? 0)
   const [body, setBody] = useState(r?.body ?? '')
   const [tip, setTip] = useState(r?.tip ?? '')
@@ -152,10 +152,7 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
           className="input"
           aria-label="참여 연도"
           value={year}
-          onChange={(e) => {
-            setYear(+e.target.value)
-            setTouched(true)
-          }}
+          onChange={(e) => setYear(+e.target.value)}
         >
           {years.map((y) => (
             <option key={y}>{y}</option>

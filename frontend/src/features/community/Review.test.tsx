@@ -131,6 +131,14 @@ test('본인 리뷰를 다 채우지 않았으면 팁까지 채우면 점수를 
   expect(screen.getByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요')).toBeTruthy()
 })
 
+test.each([
+  ['참여 시기만 비었으면', { term: '' }, '참여 시기까지 채우면 랭킹 점수 10점을 받아요'],
+  ['참여 시기와 팁이 모두 비었으면', { term: '', tip: '' }, '참여 시기와 지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요'],
+])('본인 리뷰의 점수 안내는 비어 있는 칸만 말한다: %s', (_, empty, text) => {
+  open({ ...MINE, ...empty, complete: false })
+  expect(screen.getByText(text)).toBeTruthy()
+})
+
 test("숨긴 본인 리뷰는 제목 아래 숨김 이름표와 '삭제'만이고 점수 안내가 없다", () => {
   open({ ...MINE, hidden: true, tip: '', complete: false })
   expect(screen.getByText('운영팀이 숨긴 리뷰예요 · 다른 사람에게 보이지 않아요')).toBeTruthy()

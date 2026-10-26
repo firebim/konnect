@@ -172,10 +172,13 @@ def test_term_is_optional(client, me, make):
     rid = write(client, make()).json()["id"]
     got = client.patch(f"/api/reviews/{rid}", json={"term": ""})
     assert (got.status_code, got.json()["term"]) == (200, "")
+    # 팁을 채워도 참여 시기가 비어 있으면 다 채운 리뷰가 아니다(랭킹 점수가 되지 않는다)
+    got = write(client, make(), term="", tip="팁")
+    assert (got.status_code, got.json()["complete"]) == (201, False)
 
 
 def test_body_needs_15_chars(client, me, make):
-    """실제 활동 내용은 앞뒤 공백을 뺀 15자부터다. 글자 수로 세므로 이모지도 하나다."""
+    """실제 활동 내용은 앞뒤 공백을 뺀 15자부터다. 글자 수(유니코드 코드 포인트)로 센다."""
     for body in ("가" * 15, " " + "가" * 15 + " ", "😀" * 15):
         got = write(client, make(), body=body)
         assert (got.status_code, got.json()["body"]) == (201, body.strip())

@@ -135,7 +135,11 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
           </div>
         )}
         {/* 숨긴 리뷰는 고칠 수 없어 안내하지 않는다 */}
-        {r.mine && !r.complete && !r.hidden && <p className="rv-pts">지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요</p>}
+        {r.mine && !r.complete && !r.hidden && (
+          <p className="rv-pts">
+            {[!r.term && '참여 시기', !r.tip && '지원서·면접 준비 팁'].filter(Boolean).join('와 ')}까지 채우면 랭킹 점수 10점을 받아요
+          </p>
+        )}
         <p className="rv-note">
           {r.term && `${r.term} 기준 `}개인의 경험이에요. 올해 요건과 일정은 공지 원문에서 확인하세요.
         </p>
