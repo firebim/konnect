@@ -388,7 +388,7 @@ test("본문 창의 '동의'가 저장되면 onSaved로 알리고 이어서 그 
   await s.open('gpa')
   await s.user.click(within(s.dialog()).getByRole('button', { name: '동의' }))
   await waitFor(() => expect(s.dialog().getAttribute('aria-label')).toBe('평균 학점'))
-  expect(s.sent('PUT /me/consents/opt_info')).toEqual([{ agreed: true }])
+  expect(s.sent('PUT /me/consents/opt_info')).toEqual([{ me_id: student.id, agreed: true }])
   // 값을 바꾸지 않았어도 동의만으로 판정이 바뀐다(8절)
   expect(s.onSaved).toHaveBeenCalledExactlyOnceWith({})
 
@@ -434,7 +434,7 @@ test('경력 정보에 동의하지 않은 졸업생은 그 본문 창이 먼저
   expect(s.dialog().getAttribute('aria-label')).toBe(CAREER)
   await s.user.click(within(s.dialog()).getByRole('button', { name: '동의' }))
   await waitFor(() => expect(s.dialog().getAttribute('aria-label')).toBe('경력'))
-  expect(s.sent('PUT /me/consents/opt_career')).toEqual([{ agreed: true }])
+  expect(s.sent('PUT /me/consents/opt_career')).toEqual([{ me_id: alumni.id, agreed: true }])
 })
 
 test("경력 창의 '동의하기'는 동문 정보 제공 본문 창을 위에 열고, 동의하면 돌아와 연차를 받는다", async () => {
@@ -443,7 +443,7 @@ test("경력 창의 '동의하기'는 동문 정보 제공 본문 창을 위에 
   await s.user.click(within(s.dialog()).getByRole('button', { name: '동의하기' }))
   await s.user.click(within(s.dialog(SHARE)).getByRole('button', { name: '동의' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: SHARE })).toBeNull())
-  expect(s.sent('PUT /me/consents/alumni_share')).toEqual([{ agreed: true }])
+  expect(s.sent('PUT /me/consents/alumni_share')).toEqual([{ me_id: alumni.id, agreed: true }])
   expect(s.onSaved).toHaveBeenCalledExactlyOnceWith({})
   const d = s.dialog('경력')
   // 초점을 돌려받을 '동의하기'가 사라져서 안내로 옮긴다

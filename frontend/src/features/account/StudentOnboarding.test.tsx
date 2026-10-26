@@ -130,7 +130,7 @@ test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동�
   await user.click(within(sheet).getByRole('button', { name: '동의' }))
   const note = await screen.findByText('성적·장학 정보는 다른 사람에게 보이지 않아요')
   expect(screen.getByRole('textbox', { name: '평균 학점' })).toBeTruthy()
-  expect(calls.find((c) => c.key === 'PUT /me/consents/opt_info')?.body).toEqual({ agreed: true })
+  expect(calls.find((c) => c.key === 'PUT /me/consents/opt_info')?.body).toEqual({ me_id: profile.id, agreed: true })
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   // 창이 돌려줄 '동의하기'가 사라졌으므로, 창이 닫힌 뒤 초점을 안내로 옮긴다
   await waitFor(() => expect(document.activeElement).toBe(note))
@@ -329,7 +329,7 @@ test('로그인이 풀려 처음부터가 401이면 로그인으로 가고, 뒤�
   await user.click(back())
   answers['GET /me'] = unauthorized
   await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
-  await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
+  await screen.findByRole('button', { name: /이메일로 로그인/ })
   // 창의 기록만 바꿔 쓰면 아래에 온보딩 기록이 남는다(shell 4-3절)
   expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /login'])
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -418,7 +418,7 @@ test('온보딩을 마친 사이 로그인이 풀렸으면 환영 인사를 열�
   answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
   await user.click(start())
   // 스플래시를 그린 뒤라 Root의 효과까지 돈 뒤다. 창은 기록 하나를 더하므로, 열었다면 PUSH가 남는다.
-  await screen.findByRole('button', { name: /구글 이메일로 시작하기/ })
+  await screen.findByRole('button', { name: /이메일로 로그인/ })
   expect(moves).toEqual(['REPLACE /login'])
 })
 

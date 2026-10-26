@@ -25,6 +25,7 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
     info: `${i + 1}명 · 활동 인증서`,
     apply_start: null,
     apply_end: `2026-10-${28 + i}`,
+    until_filled: false,
     posted_at: null,
     closed: false,
     views: 0,
@@ -33,6 +34,8 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
     notify: null,
     verdict: 'ok',
     reason: null,
+    needs_original: false,
+    original_blocked: false,
     ...o,
   }))
 

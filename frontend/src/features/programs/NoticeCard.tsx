@@ -14,11 +14,36 @@ export const STAR = <svg {...svg} fill="currentColor"><path d="M12 2.5l2.9 6 6.6
 const STAR_LINE = <svg {...svg} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z" /></svg>
 const EYE = <svg {...svg} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
 
+// 판정 알약의 이름(결정 2026-10-26-card-verdict-wording). 카드와 상세가 같은 말을 쓴다. 원문을 못 읽은 확인 필요와
+// 조건을 찾지 못한 공지는 '원문 확인 필요', 내 정보가 빈 것은 '정보 입력 필요', 공지 조건을 판단 못 한 것만 '담당자 문의 필요'다.
+const NAMES = {
+  ok: '지원 가능',
+  applies: '나에게 해당', // 조건을 모두 충족한 안내 공지(10/25 사용자, 시안과-다른-것)
+  no: '지원 불가',
+  need_info: '정보 입력 필요',
+  no_conds: '원문 확인 필요',
+  check: '담당자 문의 필요',
+  guide: '', // 안내 공지는 알약을 그리지 않는다
+} as const
+export type VerdictName = (typeof NAMES)[keyof typeof NAMES] | '원문 확인 필요'
+export const verdictName = (verdict: ProgramItem['verdict'], needsOriginal: boolean): VerdictName =>
+  verdict === 'check' && needsOriginal ? '원문 확인 필요' : NAMES[verdict]
+const CARD_TONE: Record<VerdictName, string> = {
+  '지원 가능': 'ok',
+  '나에게 해당': 'ok',
+  '지원 불가': 'no',
+  '정보 입력 필요': 'check',
+  '담당자 문의 필요': 'check',
+  '원문 확인 필요': 'none',
+  '': 'none',
+}
+
 // 홈 목록의 프로그램 카드 하나(programs 3-4절). 누르면 상세로 가는 링크다.
 // showSaved: 관심 탭이면 조회 수 옆에 담은 인원도 보인다(PLAN-313). onOpen: 카드를 열 때(가운데 클릭으로 새 탭에 열 때도).
 // shortcut: 오른쪽 클릭 메뉴나 휴대폰에서 길게 눌러 새 탭으로 여는 길은 알 수 없어 onOpen을 부르지 않는다.
 export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; showSaved: boolean; onOpen?: () => void }) {
   const statusId = useId()
+  const name = verdictName(p.verdict, p.needs_original)
   return (
     <div className={p.verdict === 'no' ? 'pcard off' : 'pcard'}>
       <SaveStar item={p} />
@@ -35,31 +60,19 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
       >
         <span className="pc-cat">
           <CategoryTag category={p.category} />
-          <DDay end={p.apply_end} closed={p.closed} place="card" />
+          <DDay end={p.apply_end} closed={p.closed} place="card" untilFilled={p.until_filled} />
         </span>
         <span className="row-title">{p.title}</span>
         <span className="row-sub">{p.summary}</span>
       </Link>
-      {/* 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050).
-          안내 공지는 지원 상태 줄이 없고, 조건 없는 공지는 회색이다(결정 2026-10-24-fewer-check-verdicts). */}
+      {/* 안내 공지는 지원 상태 줄이 없다(결정 2026-10-24-fewer-check-verdicts). 지원 불가의 이유는 카드에 보이지 않는다.
+          다른 카드와 알약 높이가 같게(10/26 사용자, 시안과-다른-것 91번) */}
       {p.verdict !== 'guide' && (
         <div className="pc-status" id={statusId}>
-          {p.verdict === 'ok' ? (
-            <span className="st-badge ok">{CHECK}지원 가능</span>
-          ) : p.verdict === 'no' ? (
-            <>
-              <span className="st-badge no">{X}지원 불가</span>
-              <span className="st-why">{p.reason}</span>
-            </>
-          ) : p.verdict === 'no_conds' ? (
-            <span className="st-badge none">
-              <i aria-hidden="true">–</i>공지에 지원 조건 없음
-            </span>
-          ) : (
-            <span className="st-badge check">
-              <i aria-hidden="true">?</i>담당자 문의 필요
-            </span>
-          )}
+          <span className={`st-badge ${CARD_TONE[name]}`}>
+            {p.verdict === 'ok' && CHECK}
+            {name}
+          </span>
         </div>
       )}
       <div className="pc-foot">

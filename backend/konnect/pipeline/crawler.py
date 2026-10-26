@@ -18,7 +18,7 @@ from konnect.pipeline import sites
 from konnect.pipeline.common import KST, check_data_dir, folder, roster, swap_in
 from konnect.pipeline.fetch import SkipHost, StopCrawl
 
-WINDOW_DAYS = 30  # 이 날수 안에 게시된 일반글만 받는다(고정글은 날짜와 관계없이). 30일은 발표 시연용 첫 데이터 기준이다
+WINDOW_DAYS = 30  # 이 날수 안에 게시된 글만 받는다. 고정글도 같다(10/25 사용자). 30일은 발표 시연용 첫 데이터 기준이다
 DAY_FILE = "pipeline-crawl-day.txt"  # state/에 마지막으로 끝까지 돈 날. 오늘이 아니면 그날 첫 실행이다
 RESERVE = 30  # 남은 요청 수가 이보다 적으면 포스터·첨부는 다음 실행에 넘긴다
 FAIL_TRIES = 3
@@ -73,7 +73,7 @@ def _board(b, fetcher, data_dir, today, first, now):
     for no in dict.fromkeys([*rss, *rows]):
         row, item = rows.get(no, {}), rss.get(no)
         day = item["posted"].date() if item else row.get("list_date")
-        if folder(no) in known or not (row.get("pinned") or day is None or day >= since):
+        if folder(no) in known or (day is not None and day < since):  # 목록에 날짜가 없으면 상세를 받아 적재가 거른다
             continue
         if roster((item or row).get("title")):  # 명단 글(합격자·결과 발표)은 학생 실명 목록이라 상세도 받지 않는다(10/25)
             continue
