@@ -15,13 +15,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from konnect.account import codes, google, mail, ops
 from konnect.account.email import EmailError, email_hash, normalize_address, normalize_email
 from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout, write_cookie
 from konnect.account.signup import SIGNUP, signup_open_at, start_signup
-from konnect.api.deps import Conn, api_error, log_db_error
+from konnect.api.deps import Conn, api_error, commit_checked, log_db_error
 from konnect.core import clock, db
 from konnect.core.tables.account import termination_records, users
 from konnect.notify import push
@@ -44,7 +45,7 @@ def drop_expired():
             codes.drop_expired_codes(s)
             drop_expired_sessions(s)
             s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
-    except SQLAlchemyError as e:
+    except (DBAPIError, PoolTimeout) as e:  # DB 오류뿐이다. 문장을 잘못 만든 것 같은 코드 버그는 삼키지 않는다
         log_failed("drop_expired", e)
 
 
@@ -233,12 +234,13 @@ def google_callback(
 
     try:
         response = sign_in()
-        conn.commit()  # get_conn의 확정은 경로가 끝난 뒤라 여기서 실패하면 500이 되어 쿠키를 지우는 응답이 버려진다
+        commit_checked(conn)  # get_conn의 확정은 경로가 끝난 뒤라 여기서 실패하면 500이 되어 쿠키를 지우는 응답이 버려진다
         return response
     except Exception as e:
         log_failed("google_callback", e)  # 되돌리기가 또 실패해 500이 나도 처음 오류는 남도록 앞에 한다
-        conn.rollback()  # 깨진 거래는 get_conn이 확정하지 못해 500을 내므로, 되돌려야 쿠키를 지우는 응답이 나간다
-        return refused("google_failed")
+    # except 밖에서 되돌린다. 안에서 하면 되돌리기가 DB 오류가 아닌 예외로 실패할 때 처음 오류의 글(이메일 등)이 사슬째 기록된다.
+    conn.rollback()  # 깨진 거래는 get_conn이 확정하지 못해 500을 내므로, 되돌려야 쿠키를 지우는 응답이 나간다
+    return refused("google_failed")
 
 
 @router.post("/logout", status_code=204)

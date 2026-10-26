@@ -30,6 +30,7 @@ def get_conn():
     DB 오류를 잡아 응답을 내는 갈래는 그 문장을 `with session.begin_nested():`로 감싼다. 감싸지 않으면
     PostgreSQL이 거래 전체를 깨뜨리고, 깨진 거래를 확정하면 오류 없이 앞서 쓴 줄까지 사라진다. 그래서 깨진 거래는 500을 낸다.
     요청 전체를 되돌리고 DB를 쓰지 않는 응답을 낼 때는 `session.rollback()` 뒤에 응답한다(auth.google_callback). 앞서 쓴 줄까지 지워야 해서다.
+    확정이 실패해도 응답을 골라야 하는 경로는 경로 안에서 `commit_checked(session)`까지 한다(auth.google_callback). 그 뒤 이 함수의 확정은 할 일이 없다.
     DB 오류를 다른 예외로 바꿀 때는 `from None`으로 낸다. 500이 되면 예외 사슬째 기록돼 오류 글의 DETAIL(이메일 등)이 남는다.
     연결은 첫 문장을 보낼 때 연다.
     """
@@ -38,12 +39,12 @@ def get_conn():
             yield session
         except HTTPException as e:
             if e.status_code < 500:
-                _commit(session)
+                commit_checked(session)
             raise
-        _commit(session)
+        commit_checked(session)
 
 
-def _commit(session):
+def commit_checked(session):
     if session.in_transaction():
         status = session.connection().connection.driver_connection.info.transaction_status
         if status == pq.TransactionStatus.INERROR:

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import InvalidRequestError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 from test_tables_account import add_user
@@ -395,6 +395,31 @@ def test_rollback_failure_still_logs_first_error(client, conn, exchanged, monkey
     monkeypatch.setattr(Session, "rollback", broken)
     assert go(client, exchanged).status_code == 500
     assert "RuntimeError" in caplog.text and EMAIL not in caplog.text
+
+
+def test_rollback_failure_does_not_chain_first_error(monkeypatch):
+    # 되돌리기가 DB 오류가 아닌 예외로 실패하면 server_error가 예외를 다시 던져 사슬째 기록된다. 처음 오류의 글(이메일 등)이
+    # 사슬로 붙지 않게 되돌리기를 except 밖에서 한다. TestClient는 예외를 다시 감싸 사슬을 바꾸므로 경로 함수를 직접 부른다.
+    def boom(*args):
+        raise RuntimeError(f"{EMAIL} 내부 오류")
+
+    def broken():
+        raise ValueError("되돌리기 실패")
+
+    monkeypatch.setattr(google, "finish", boom)
+    with pytest.raises(ValueError) as raised:
+        auth.google_callback(request=None, conn=SimpleNamespace(rollback=broken), code="c", state="s", error=None)
+    assert raised.value.__context__ is None
+
+
+def test_cleanup_code_bug_is_not_swallowed(client, monkeypatch):
+    # 지우기에서 삼키는 것은 DB 오류뿐이다. 문장을 잘못 만든 것 같은 코드 버그는 500으로 드러나야 한다.
+    def broken(conn):
+        raise InvalidRequestError("코드 버그")
+
+    monkeypatch.setattr(codes, "drop_expired_codes", broken)
+    with pytest.raises(InvalidRequestError):
+        client.post("/api/auth/logout", json={})
 
 
 @pytest.mark.parametrize("error", [db_error(), PoolTimeout("QueuePool limit")])
