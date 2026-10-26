@@ -37,7 +37,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
 
   // '동의'(본문 창)가 저장되면 그 자리에 칸을 펼친다. 실패하면 saveConsent가 토스트를 띄우고 본문 창을 그대로 둔다.
   async function agree(kind: Exclude<TermsKind, 'privacy'>) {
-    await saveConsent(kind as ConsentKind, true)
+    await saveConsent(me.id, kind as ConsentKind, true)
     setRefocus(true)
     setConsents((c) => ({ ...c, [kind]: true }))
   }

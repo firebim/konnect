@@ -7,6 +7,7 @@
 
 import re
 
+from konnect.core import clock
 from konnect.core.departments import DEPARTMENTS
 
 DEPARTMENT_NAMES = {name for names in DEPARTMENTS.values() for name in names}
@@ -27,7 +28,7 @@ STUDENT_TIP = "국민대 학부 재학생은 해당돼요"  # always와 과정 '
 NO_CONDS = "지원 자격 확인 필요"
 # 원문 문구가 빈 조건(가리기에 걸린 것 등)의 칩 글자. 확인 필요 칩은 NO_CONDS다(2026-10-19 사용자 정함).
 NAMES = {"semesters": "이수 학기", "grade": "학년", "status": "학적", "major": "전공", "income": "소득분위"}
-NAMES |= {"credits": "이수 학점", "admission_year": "입학년도", "none": "누구나"}
+NAMES |= {"credits": "이수 학점", "admission_year": "입학년도", "none": "누구나", "graduation": "졸업 시기"}
 NAMES |= {"self": "직접 확인할 자격", "always": "재학생", "course": "대상 과정"}
 # 정보 없음일 때 묻는 칸(`GET /api/me` 칸 이름)과 질문 문장(4-3절 표). 어학 문장은 요구 시험으로 만든다.
 ASKS = {
@@ -52,12 +53,13 @@ def original_blocked(info_location, files):
 
 
 def judge(facts, me, original, info_location=None):
-    """판정("ok"·"no"·"need_info"·"check"·"no_conds"·"guide")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면
+    """판정("ok"·"no"·"need_info"·"check"·"no_conds"·"guide"·"applies")과 줄 [(조건, 상태)]. `facts`는 `notice_facts.facts`(줄이 없으면
     None), `original`은 `needs_original`의 값, `info_location`은 `notices.info_location`이다.
 
     결정 2026-10-24-fewer-check-verdicts: '안내' 공지는 판정하지 않고("guide", 줄 없음), 본문을 AI가 다 읽었는데 조건이 없는
     공지는 '공지에 지원 조건 없음'("no_conds")이다. 조건이 아닌 문장(`not_cond`)은 줄로 두지 않는다.
     결정 2026-10-25-guide-notice-not-eligible: 다만 '안내' 공지가 정한 대상이 아닌 학생에게는 "no"와 걸린(미충족) 줄만 돌려준다.
+    조건을 모두 충족하면 '나에게 해당'("applies")이다(10/25 사용자).
 
     줄 순서는 자동 유학생 여부(`nationality`) → collect가 준 조건 → 덧붙는 '원문 확인 필요'(`needs_original`)·
     '지원 자격 확인 필요'(`no_conds`)다. 줄의 상태는 동의 규칙의 빈 값을 쓴 것이고, 판정만 동의 규칙을 더 쓴다.
@@ -78,9 +80,11 @@ def judge(facts, me, original, info_location=None):
     read_all = facts is not None and info_location == "본문" and facts.get("read_all") is True and not original
     if not conds and not read_all:
         rows.append(({"type": "no_conds"}, "unknown"))  # DIFF-253
-    if guide:  # 안내 공지: 대상이 아니면 걸린 조건만 보이고, 아니면 판정 줄이 없다
+    if guide:  # 안내 공지: 대상이 아니면 걸린 조건만, 조건을 모두 충족하면 '나에게 해당', 아니면 판정 줄이 없다
         fails = [(c, s) for c, s in rows if s == "fail"]
-        return ("no", fails) if fails else ("guide", [])
+        if fails:
+            return "no", fails
+        return ("applies", rows) if conds and all(s == "pass" for _, s in rows) else ("guide", [])
     # 내 칸을 실제로 쓰는 조건만 빈 값에서 missing이 된다. 유학생 어학 같은 것은 그 앞에서 unknown이다.
     if not agreed and any(s == "missing" and c["type"] in OPT_TYPES for c, s in rows):
         return "need_info", rows  # 다른 조건이 미충족이어도(DIFF-259)
@@ -216,6 +220,9 @@ def _tip(kind, v, text, state, me):
             have, gap = f"{s['adm_year']}학년도 입학", target
         case "topik":
             have, gap = f"내 TOPIK {s['topik']}급", f"TOPIK {v['min']}급 이상 필요"
+        case "graduation":
+            y, m = divmod(_graduate_month(s) - 1, 12)
+            have, gap = f"나의 졸업 예정 {y}년 {m + 1}월({GRADUATE_AFTER}학기 기준)", target
     return have if state == "pass" else f"{have} · {gap}"
 
 
@@ -283,8 +290,9 @@ def cond_state(cond, me):
         case "status" if _names(v.get("allowed"), STATUSES):
             ok = v["allowed"]
             return _compare(s["academic_status"], lambda x: x in ok or (x == "졸업예정" and "재학" in ok))
-        case "major" if _names(v.get("majors"), DEPARTMENT_NAMES):  # 학과 목록 밖 이름이 있으면 확인 필요(DIFF-256)
-            return _compare(me["department"], lambda x: x in v["majors"])
+        # 단과대학 이름('경영대학', 'KIBS')은 소속 학과 전체로 본다(10/26 사용자). 학과 목록 밖 이름이 있으면 확인 필요(DIFF-256)
+        case "major" if _names(majors := _departments(v.get("majors")), DEPARTMENT_NAMES):
+            return _compare(me["department"], lambda x: x in majors)
         case "income" if _num(v.get("max")):
             return _compare(s["income"], lambda x: x <= v["max"])
         case "credits" if _num(v.get("min")):
@@ -295,8 +303,41 @@ def cond_state(cond, me):
             return _compare(s["topik"] or None, lambda x: x >= v["min"])  # 0('아직 없어요')도 정보 없음
         case "lang" if isinstance(v.get("tests"), dict) and v["tests"]:
             return _lang(v["tests"], s)
+        case "graduation" if v.get("by") is None or re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", str(v["by"])):
+            return _graduation(v["by"], s)
         case _:
             return "unknown"
+
+
+GRADUATE_AFTER = 8  # 졸업 시기 조건은 8학기에 졸업한다고 본다(10/25 사용자)
+
+
+def _graduation(by, s):
+    """졸업 시기 조건(10/25 사용자). by는 "YYYY-MM"(그 달까지 졸업·졸업예정) 또는 None(날짜 없는 '대졸'·'학사 졸업자').
+    졸업 예정 달이 by 안이면 충족, 6개월 넘게 늦으면 미충족, 그 사이는 조기졸업이 있을 수 있어 확인 필요다."""
+    if (graduate := _graduate_month(s)) is None:
+        return "unknown"
+    limit = _term_end() if by is None else int(by[:4]) * 12 + int(by[5:])
+    if graduate <= limit:
+        return "pass" if by else "unknown"  # 날짜 없는 '대졸'은 이번 학기에 졸업해도 받는지 공지마다 달라 직접 확인
+    return "unknown" if graduate - limit <= 6 else "fail"
+
+
+def _term_end():
+    """이번 학기가 끝나는 달(연도×12+달). 3~8월은 1학기(8월에 끝남), 9~2월은 2학기(2월에 끝남)."""
+    today = clock.today()
+    year = today.year - (today.month <= 2)
+    return year * 12 + 8 if 3 <= today.month <= 8 else (year + 1) * 12 + 2
+
+
+def _graduate_month(s):
+    """8학기에 졸업한다고 본 졸업 예정 달(연도×12+달). 휴학이면 다음 학기부터 다닌다. 마친 학기를 모르면 None."""
+    done = s["semesters_done"]
+    if not isinstance(done, int):
+        return None
+    end = _term_end() + (6 if s["academic_status"] == "휴학" else 0)
+    left = 0 if s["academic_status"] == "졸업예정" else max(0, GRADUATE_AFTER - (done + 1))
+    return end + 6 * left
 
 
 def _lang(tests, s):
@@ -346,6 +387,13 @@ def _bounds(v):
 
 def _within(x, v):
     return (v.get("min") is None or x >= v["min"]) and (v.get("max") is None or x <= v["max"])
+
+
+def _departments(xs):
+    """학과 이름 목록에서 단과대학 이름을 그 소속 학과들로 바꾼다. 목록이 아니면 그대로 둔다."""
+    if not isinstance(xs, list):
+        return xs
+    return [d for x in xs for d in (DEPARTMENTS[x] if isinstance(x, str) and x in DEPARTMENTS else [x])]
 
 
 def _names(xs, allowed):
