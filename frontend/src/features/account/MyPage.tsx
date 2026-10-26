@@ -11,7 +11,7 @@ import { askPush, pushEndpoint } from '../notify/push.ts'
 import { clearRecentSearches } from '../programs/recent.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { working } from './fields/Alumni.tsx'
-import { CHEV, REQ } from './fields/common.tsx'
+import { CHEV, GROUP_ICON, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
 import { ACCOUNT_CHANGED, toastMeError } from './me.ts'
@@ -205,7 +205,10 @@ export function InfoGroups({ me, gain, onReload }: { me: Me; gain: Gain; onReloa
     <>
       {GROUPS.map(([name, rows]) => (
         <div key={name} className="set-group">
-          <h2>{name}</h2>
+          <h2>
+            {GROUP_ICON[name]}
+            {name}
+          </h2>
           {rows
             .filter((r) => r !== hidden)
             .map((r) => {
@@ -267,7 +270,9 @@ export function AlumniAcademicGroup({ me }: { me: Me }) {
   const a = me.alumni!
   return (
     <div className="set-group">
-      <h2>학적</h2>
+      <h2>
+        {GROUP_ICON.학적}학적
+      </h2>
       <AlumRow me={me} item="name" value={me.name ?? ''} />
       <AlumRow me={me} item="department" value={me.department ?? ''} />
       <AlumRow me={me} item="alum_adm" value={`${a.adm_year}년`} />
@@ -281,7 +286,9 @@ export function AlumniCareerGroup({ me }: { me: Me }) {
   const off = !me.consents.opt_career
   return (
     <div className="set-group">
-      <h2>경력</h2>
+      <h2>
+        {GROUP_ICON.경력}경력
+      </h2>
       <AlumRow
         me={me}
         item="career"
@@ -318,7 +325,9 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
   }
   return (
     <div className="set-group">
-      <h2>알림</h2>
+      <h2>
+        {GROUP_ICON.알림}알림
+      </h2>
       <div className="set-row">
         <span>
           마감 알림<small id={noteId}>담은 프로그램의 마감 7일 전과 1일 전</small>

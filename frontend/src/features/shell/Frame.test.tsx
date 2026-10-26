@@ -109,6 +109,17 @@ test('졸업생 Home(경험 나누기) 위쪽 줄은 왼쪽에 로고를 두고,
   expect(screen.getByRole('banner').querySelector('.wordmark')).not.toBeNull()
 })
 
+test('마이페이지의 위쪽 줄은 이름 MY PAGE를 왼쪽에 크게 두고, 다른 탭은 가운데에 둔다', async () => {
+  serve(student)
+  open('/me')
+  const title = await heading('MY PAGE')
+  expect(title.classList.contains('sr-only')).toBe(false)
+  expect(screen.getByRole('banner').classList.contains('left-title')).toBe(true)
+  await act(() => router!.navigate('/ranking'))
+  await heading('Ranking')
+  expect(screen.getByRole('banner').classList.contains('left-title')).toBe(false)
+})
+
 test('다른 탭(Calendar)은 위쪽 줄에 로고 없이 이름이 보인다', async () => {
   serve(student)
   open('/calendar')

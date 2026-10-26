@@ -156,13 +156,14 @@ export const useWide = () => useSyncExternalStore(watchWide, isWide)
 
 // 탭 화면의 위쪽 줄(shell 3-1절 표): 가운데 이름과 오른쪽 종·사람. 이름이 없으면 홈이라 이름 대신 로고이고 내용과 함께
 // 올라간다. 종은 기록에 쌓고 사람은 지나온 기록을 비운다(shell 4-3절). 폭 1024px 이상의 채팅은 목록 위에 둔다(3-6절).
-export function TabBar({ name, withLogo }: { name?: string; withLogo?: boolean }) {
+export function TabBar({ name, withLogo, left }: { name?: string; withLogo?: boolean; left?: boolean }) {
   const { bell } = useContext(CountsContext)
   const navigate = useNavigate()
   const goRoot = useGoRoot()
   // withLogo(졸업생 Home): 이름 대신 왼쪽에 로고를 두고 이름은 화면 읽기 프로그램만 읽게 하며, 홈과 달리 위에 붙어 있다.
+  // left(마이페이지): 이름을 가운데가 아니라 왼쪽에 크게 둔다.
   return (
-    <header className={`col bar-top enter${withLogo ? ' logo-bar' : name ? '' : ' home'}`}>
+    <header className={`col bar-top enter${withLogo ? ' logo-bar' : left ? ' left-title' : name ? '' : ' home'}`}>
       {withLogo ? (
         <span className="wordmark" aria-hidden="true">
           {logo}
@@ -262,7 +263,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
       {/* 위쪽 줄과 내용 열은 주소가 바뀌면 새로 그려 들어오는 움직임(.enter)을 다시 건다. 같은 주소에서 창을 열고 닫을 때는 그대로다(shell 4-3절 끝) */}
       <Fragment key={chatWide ? '/chat' : path}>
         {loading || split ? null : tab ? (
-          <TabBar name={path === '/' ? undefined : tab} withLogo={path === '/share'} />
+          <TabBar name={path === '/' ? undefined : tab} withLogo={path === '/share'} left={path === '/me'} />
         ) : handle.ownBar && !failed ? null : (
           <header className="col bar-top sub enter">
             <button type="button" className="icon-btn back" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
