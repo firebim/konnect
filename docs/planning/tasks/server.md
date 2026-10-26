@@ -385,6 +385,7 @@ S14·S15 리뷰에서 넘어온 일이다. FastAPI 기본 422는 빠진 칸마�
   - S13으로 검사하고 온보딩 마친 시각을 적은 뒤 `GET /api/me` 모양. 이미 마쳤으면 409 `already_onboarded`.
   - `referrer_id`: 가입한 졸업생이 아니면 400 `bad_referrer`. 저장은 community의 함수다(8절). 그 함수가 생기기 전에는 `null`이 아닌 값을 400 `bad_referrer`로 거절한다(AI가 정함: 받은 값을 조용히 버리지 않으려고. front F34도 그때까지 `null`을 보낸다).
   - 시험: 재학생·졸업생 온보딩 뒤 `onboarded: true`, 두 번째는 409.
+  - (10/26 추가, 결정 기록 `2026-10-26-onboarding-me-id.md`) `POST /api/me/onboarding {"me_id", …}`: `me_id`가 세션의 사용자와 다르면 아무것도 저장하지 않고 409 `account_changed`다. 이 확인이 `users` 줄을 잠그기 전이고 `already_onboarded`·403·422 검사보다 먼저다. `me_id`가 빠졌거나 정수가 아니면 422. `me_id`는 `users` 칸이 아니므로 검사 전에 본문에서 뺀다. 시험(account 10절): 다른 계정의 번호면 온보딩 전 계정도 마친 계정도 `users` 줄이 그대로이고 동의 없는 칸을 같이 보내도 409이며, `me_id`가 없거나 `"1024"`·`true`·`null`이면 422이고 저장되지 않는다.
 - 파일: `konnect/api/routers/me.py`, `tests/test_api_me.py`
 - 보안: 개인정보, 외부 입력
 - 먼저 끝나야 할 것: S10, S13
