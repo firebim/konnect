@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AcademicStatus, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { NameField, SemAdmField, StatusField } from './fields/Academic.tsx'
-import { GpaCreditsField, IncomeField, LangField, ScholarshipsField } from './fields/Grades.tsx'
+import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField } from './fields/Grades.tsx'
 import { InterestsField, PurposesField } from './fields/Profile.tsx'
 import { saveConsent } from './me.ts'
 import { Onboarding } from './Onboarding.tsx'
@@ -140,11 +140,11 @@ export function StudentOnboarding({
               <p className="label ob-note" tabIndex={-1} ref={note}>
                 성적·장학 정보는 다른 사람에게 보이지 않아요
               </p>
-              <GpaCreditsField
-                gpa={f.gpa}
-                credits={f.credits}
-                onGpa={(gpa) => set({ gpa })}
-                onCredits={(credits) => set({ credits })}
+              <GpaField value={f.gpa} onChange={(gpa) => set({ gpa })} placeholder="예: 3.8" />
+              <CreditsField
+                value={f.credits}
+                onChange={(credits) => set({ credits })}
+                hint="바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요"
               />
               <LangField value={f.langs} onChange={(langs) => set({ langs })} />
               <IncomeField value={f.income} onChange={(income) => set({ income })} hint="소득 기준이 있는 장학금을 가릴 때만 써요" />

@@ -142,7 +142,6 @@ const ITEMS = {
     note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
     keys: ['adm_year'],
     ok: (d) => !check.admYear(d.adm_year),
-    typed: true,
     field: (d, set) => <AdmYearField value={d.adm_year} onChange={(adm_year) => set({ adm_year })} />,
   },
   gpa: {
@@ -155,7 +154,7 @@ const ITEMS = {
   },
   credits: {
     title: '직전 학기 이수학점',
-    note: '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
+    note: '바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요. 장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
     keys: ['credits'],
     ok: (d) => !check.credits(d.credits),
     consent: 'opt_info',

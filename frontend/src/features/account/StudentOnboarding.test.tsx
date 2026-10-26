@@ -52,7 +52,7 @@ const posted = (calls: { key: string; body: unknown }[]) => calls.filter((c) => 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '이름' }), '홍길동')
   await user.type(screen.getByRole('textbox', { name: '몇 학기 차' }), '3')
-  await user.type(screen.getByRole('textbox', { name: '입학년도' }), '2025')
+  await user.selectOptions(screen.getByRole('combobox', { name: '입학년도' }), '2025')
 }
 
 // 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
@@ -90,7 +90,13 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   await user.click(more)
   // 누른 버튼이 사라지므로 초점을 안내로 옮긴다
   expect(document.activeElement).toBe(screen.getByText('성적·장학 정보는 다른 사람에게 보이지 않아요'))
+  // 평균 학점과 직전 학기 이수학점은 두 줄이고, 이수학점 아래 안내가 칸의 설명으로 읽힌다
   expect(screen.getByRole('textbox', { name: '평균 학점' })).toBeTruthy()
+  expect(screen.queryByRole('group', { name: /평균 학점/ })).toBeNull()
+  const credits = screen.getByRole('textbox', { name: '직전 학기 이수학점' })
+  expect(document.getElementById(credits.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+    '바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요',
+  )
   expect(screen.getByRole('group', { name: '어학 성적' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: '소득분위' })).toBeTruthy()
   // 장학금 칸의 작은 안내는 칩 묶음의 설명으로 읽힌다
