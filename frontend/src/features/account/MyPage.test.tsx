@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -397,6 +398,27 @@ test('다른 탭에서 계정이 바뀌어 탈퇴가 409 account_changed이면 �
   expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
   const after = screen.getByRole('dialog', { name: '탈퇴할까요?' })
   expect(within(after).getByRole('button', { name: '탈퇴하기' }).hasAttribute('disabled')).toBe(false)
+})
+
+test('탈퇴는 창을 연 때의 계정 번호를 보낸다. 창이 열린 뒤 화면의 me가 다른 계정으로 바뀌어도 새 번호를 싣지 않는다(account 6-9절)', async () => {
+  const calls = serve({ 'POST /me/withdraw': { status: 500 } })
+  let swap!: (m: Me) => void
+  function Page() {
+    const [me, setMe] = useState(student)
+    swap = setMe
+    return <PolicyRows me={me} onReload={() => {}} />
+  }
+  render(
+    <>
+      <RouterProvider router={createMemoryRouter([{ path: '/', element: <Page /> }])} />
+      <Toaster />
+    </>,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  act(() => swap({ ...student, id: student.id + 1 }))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/withdraw').map((c) => c.body)).toEqual([{ me_id: student.id, delete_reviews: false }]))
 })
 
 test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않는다', async () => {

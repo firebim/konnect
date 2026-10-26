@@ -373,7 +373,8 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   const terms = useSheet<TermsArgs>('terms')
   const policy = useSheet('policy')
   const logoutSheet = useSheet('logout')
-  const withdrawSheet = useSheet('withdraw')
+  // 계정 번호는 창을 열 때 잡는다. 누를 때 읽으면 그 사이 내 정보를 다시 받아 바뀐 번호가 실린다(6-9절).
+  const withdrawSheet = useSheet<{ me_id: number }>('withdraw')
   // '내 리뷰도 모두 지우기'(F44, 2026-11-06부터). 창이 닫히면 끈다. 기록 '앞으로'로 다시 열려도 꺼진 채다(처음엔 꺼짐).
   // 보내는 동안은 잠그고 닫혀도 끄지 않는다. 지운 리뷰는 되돌릴 수 없어 보이는 값이 보낸 값과 같아야 한다.
   const [deleteReviews, setDeleteReviews] = useState(false)
@@ -382,7 +383,7 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
   async function confirmWithdraw() {
     setSending(true)
     try {
-      return await withdraw(me.id, deleteReviews)
+      return await withdraw(withdrawSheet.args?.me_id ?? me.id, deleteReviews)
     } catch (e) {
       setSending(false)
       throw e
@@ -392,7 +393,7 @@ export function PolicyRows({ me, onReload }: { me: Me; onReload: () => unknown }
     ['개인정보 처리방침', () => terms.show({ kind: 'privacy' })],
     ['약관 및 정책', () => policy.show()],
     ['로그아웃', () => logoutSheet.show()],
-    ['탈퇴하기', () => withdrawSheet.show()],
+    ['탈퇴하기', () => withdrawSheet.show({ me_id: me.id })],
   ]
   return (
     <div className="set-group">

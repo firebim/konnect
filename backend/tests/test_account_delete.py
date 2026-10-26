@@ -226,6 +226,7 @@ def test_onboarding_after_restart_is_401(conn, client, fake_clock, monkeypatch):
     "path, body, onboarded_at",
     [
         ("/api/me/withdraw", {"delete_reviews": False}, AT),
+        ("/api/me/withdraw", {"delete_reviews": False}, None),
         ("/api/me/withdraw", {"delete_reviews": True}, AT),  # 11/6 전의 not_yet(403)보다 먼저다
         ("/api/me/restart", {}, None),
         ("/api/me/restart", {}, AT),  # already_onboarded(409)가 아니라 account_changed여야 옛 탭이 첫 탭으로 가 버리지 않는다
