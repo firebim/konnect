@@ -82,7 +82,7 @@
    ✓는 aria-pressed와 겹치므로 화면 읽기에서 뺀다(/ ""). 그 문법을 모르는 브라우저는 앞의 content를 쓴다 */
 .fpill[aria-pressed="true"]{background:#F2F4F6;border-color:#191F28;color:#191F28}
 .fpill[aria-pressed="true"]::before{content:"✓";content:"✓" / "";margin-right:1px;font-weight:800}
-.fpill[aria-pressed="true"] small{color:#004F9F}
+.fpill[aria-pressed="true"] small{color:#2563EB}
 .fpill.reset{border-style:dashed;color:var(--muted)}
 .sort{flex:none;display:inline-flex;align-items:center;margin-left:auto;color:var(--sub)}
 .sort select{appearance:none;border:0;background:none;font-size:14px;font-weight:500;padding:4px 20px 4px 4px;cursor:pointer}
