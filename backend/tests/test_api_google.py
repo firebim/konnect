@@ -12,9 +12,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
+from sqlalchemy.orm import Session
 from test_tables_account import add_user
 
-from konnect.account import google
+from konnect.account import codes, google
 from konnect.account.email import email_hash
 from konnect.account.google import OAUTH, GoogleError
 from konnect.account.session import SESSION
@@ -337,8 +340,10 @@ def test_unexpected_error_drops_oauth_cookie_and_undoes_writes(client, conn, exc
 
     monkeypatch.setattr(auth, "login", boom)
     failed(go(client, exchanged), "google_failed")
-    assert conn.scalar(select(users.c.google_sub).where(users.c.email == EMAIL)) is None
-    assert "RuntimeError" in caplog.text and EMAIL not in caplog.text  # 오류 글에는 이메일이 있을 수 있어 종류만 남긴다
+    assert conn.execute(select(users.c.google_sub).where(users.c.email == EMAIL)).one() == (None,)  # 줄은 있고 번호만 되돌려졌다
+    # 오류 글에는 이메일이 있을 수 있어 종류와 난 자리(파일·줄·함수)만 남긴다
+    assert "RuntimeError" in caplog.text and "test_api_google.py" in caplog.text and " boom" in caplog.text
+    assert EMAIL not in caplog.text
 
 
 def test_db_error_drops_oauth_cookie(client, conn, exchanged, monkeypatch, caplog):
@@ -349,6 +354,70 @@ def test_db_error_drops_oauth_cookie(client, conn, exchanged, monkeypatch, caplo
     monkeypatch.setattr(auth, "refuse_terminated", broken)
     failed(go(client, exchanged), "google_failed")
     assert "22012" in caplog.text  # division_by_zero. DB 오류는 SQLSTATE만 남긴다
+
+
+def db_error():
+    return OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+
+def test_commit_failure_drops_oauth_cookie(client, conn, exchanged, monkeypatch):
+    # 거래 확정이 경로를 마친 뒤 get_conn에서 실패하면 500이 되어 쿠키를 지우는 응답이 버려진다. 확정도 try 안에서 한다.
+    add_user(conn, email=EMAIL)
+
+    real, calls = Session.commit, []
+
+    def broken(self):
+        calls.append(1)
+        if len(calls) == 1:  # 되돌린 뒤 get_conn의 빈 확정까지 터지게 하지 않는다
+            raise db_error()
+        real(self)
+
+    _, query, oauth = begin(client)  # 시작 요청은 그대로 두고 콜백만 확정을 터뜨린다
+    exchanged.token = id_token(query["nonce"])
+    monkeypatch.setattr(Session, "commit", broken)
+    r = client.get("/api/auth/google/callback", params={"code": "c", "state": query["state"]},
+                   headers={"cookie": f"{OAUTH}={oauth}"}, follow_redirects=False)
+    failed(r, "google_failed")
+    assert conn.execute(select(users.c.google_sub).where(users.c.email == EMAIL)).one() == (None,)
+
+
+def test_rollback_failure_still_logs_first_error(client, conn, exchanged, monkeypatch, caplog):
+    # 되돌리다 또 실패해 500이 나도, 처음 오류의 기록은 남는다(기록을 되돌리기 앞에 한다).
+    add_user(conn, email=EMAIL)
+
+    def boom(*args):
+        raise RuntimeError(f"{EMAIL} 내부 오류")
+
+    def broken(self):
+        raise db_error()
+
+    monkeypatch.setattr(auth, "login", boom)
+    monkeypatch.setattr(Session, "rollback", broken)
+    assert go(client, exchanged).status_code == 500
+    assert "RuntimeError" in caplog.text and EMAIL not in caplog.text
+
+
+@pytest.mark.parametrize("error", [db_error(), PoolTimeout("QueuePool limit")])
+@pytest.mark.parametrize("send", [lambda c: c.get("/api/me"), lambda c: c.post("/api/auth/logout", json={})],
+                         ids=["me", "logout"])
+def test_expired_cleanup_failure_does_not_stop_requests(client, monkeypatch, caplog, error, send):
+    # 지난 번호·세션 지우기는 정리 일이다. DB 오류로 실패해도 기록만 남기고 요청은 이어 간다(다음 요청이 다시 지운다).
+    def broken(conn):
+        raise error
+
+    monkeypatch.setattr(codes, "drop_expired_codes", broken)
+    assert send(client).status_code in (204, 401)  # 로그아웃 상태의 정상 응답. 500이 아니다
+    assert "drop_expired" in caplog.text
+
+
+def test_db_down_callback_ends_as_google_failed(client, exchanged, monkeypatch):
+    # DB에 닿지 못할 때(지우기도 첫 DB 문장도 실패)도 주소창에 500이 아니라 로그인 화면의 오류로 돌려보내고 쿠키를 지운다.
+    def broken(*args):
+        raise db_error()
+
+    monkeypatch.setattr(codes, "drop_expired_codes", broken)
+    monkeypatch.setattr(auth, "refuse_terminated", broken)
+    failed(go(client, exchanged), "google_failed")
 
 
 def test_signup_closed_before_open(client, conn, exchanged, monkeypatch, fake_clock):

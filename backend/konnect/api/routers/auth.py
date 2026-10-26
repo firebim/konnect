@@ -6,6 +6,7 @@
 
 import logging
 import os
+import traceback
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlencode
@@ -14,7 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from konnect.account import codes, google, mail, ops
 from konnect.account.email import EmailError, email_hash, normalize_address, normalize_email
@@ -34,11 +35,28 @@ def drop_expired():
 
     요청 거래와 따로 바로 확정한다. 요청 거래 안에서 지우면 지운 줄의 잠금을 메일을 보내는 동안 쥐어
     그 줄 주인의 받기·확인이 기다린다(S7 리뷰).
+
+    정리 일이라 DB 오류로 실패해도 기록만 남기고 요청을 잇는다(다음 요청이 다시 지운다). 만료는 check_code·current_user·
+    refuse_terminated가 스스로 보므로 건너뛰어도 검사가 약해지지 않는다. 막으면 구글 콜백이 쿠키를 지우기 전에 500이 된다(6-13절).
     """
-    with db.open_session() as s, s.begin():
-        codes.drop_expired_codes(s)
-        drop_expired_sessions(s)
-        s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
+    try:
+        with db.open_session() as s, s.begin():
+            codes.drop_expired_codes(s)
+            drop_expired_sessions(s)
+            s.execute(delete(termination_records).where(ended.expires_at <= clock.now().date()))
+    except SQLAlchemyError as e:
+        log_failed("drop_expired", e)
+
+
+def log_failed(where, e):
+    """DB 오류는 종류·SQLSTATE·제약 이름만(log_db_error), 그 밖의 예외는 종류와 난 자리(파일·줄·함수)만 남긴다.
+    오류 글에는 이메일 같은 값이 있을 수 있어 싣지 않는다."""
+    if isinstance(e, DBAPIError):
+        log_db_error(where, e)
+        return
+    frames = traceback.extract_tb(e.__traceback__)
+    spot = f" {os.path.basename(frames[-1].filename)}:{frames[-1].lineno} {frames[-1].name}" if frames else ""
+    log.error("%s 오류: %s%s", where, type(e).__name__, spot)
 
 
 router = APIRouter(prefix="/auth", dependencies=[Depends(drop_expired), Depends(ops.run_queue)])
@@ -78,7 +96,8 @@ def check_open(email):
     """가입 막기(2-2절). SIGNUP_OPEN_AT 전에는 시험 명단(정리한 주소로 견준다) 밖의 이메일에 403 signup_closed.
     받기·확인과 가입 완료(S12)가 부른다.
 
-    설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError(500)다. 문장에는 변수 이름만 적는다. 연 뒤에는 명단을 읽지 않는다.
+    설정이 없거나 틀리면 막기를 풀지 않고 RuntimeError다(받기·확인은 500, 구글 콜백은 google_failed). 문장에는 변수 이름만 적는다.
+    연 뒤에는 명단을 읽지 않는다.
     """
     open_at = signup_open_at()
     if clock.now() >= open_at:
@@ -213,13 +232,12 @@ def google_callback(
         return response
 
     try:
-        return sign_in()
+        response = sign_in()
+        conn.commit()  # get_conn의 확정은 경로가 끝난 뒤라 여기서 실패하면 500이 되어 쿠키를 지우는 응답이 버려진다
+        return response
     except Exception as e:
+        log_failed("google_callback", e)  # 되돌리기가 또 실패해 500이 나도 처음 오류는 남도록 앞에 한다
         conn.rollback()  # 깨진 거래는 get_conn이 확정하지 못해 500을 내므로, 되돌려야 쿠키를 지우는 응답이 나간다
-        if isinstance(e, DBAPIError):
-            log_db_error("google_callback", e)
-        else:
-            log.error("구글 로그인 콜백이 예상 밖 오류로 멈췄다: %s", type(e).__name__)  # 오류 글에 이메일이 있을 수 있어 종류만 남긴다
         return refused("google_failed")
 
 
