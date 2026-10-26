@@ -10,7 +10,7 @@ import { formatDate, formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
 import { ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from '../account/ProfileSheet.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
-import { CHECK, NoticeCard, X } from './NoticeCard.tsx'
+import { CHECK, NoticeCard, verdictName, type VerdictName } from './NoticeCard.tsx'
 import { StarContext, useSaves } from './save.ts'
 import { useTaskChecks } from './tasks.ts'
 
@@ -37,7 +37,7 @@ export function ProgramHead({ data }: { data: ProgramDetail }) {
           )}
           {data.dept}
         </span>
-        <DDay end={data.apply_end} closed={data.closed} place="detail" />
+        <DDay end={data.apply_end} closed={data.closed} place="detail" untilFilled={data.until_filled} />
       </div>
       <h1 className="title">{data.title}</h1>
     </>
@@ -46,7 +46,10 @@ export function ProgramHead({ data }: { data: ProgramDetail }) {
 
 // 모집 기간과 담은 인원. 졸업생 응답에는 담은 인원이 없다(3-6절).
 export function ProgramPeriod({ data }: { data: ProgramDetail }) {
-  const range = formatRange(data.apply_start, data.apply_end) || '모집 기간은 공지 원문에서 확인해 주세요'
+  const range =
+    data.apply_end === null && data.until_filled
+      ? `${data.apply_start ? `${formatDate(data.apply_start)} ~ ` : ''}채용 시 마감`
+      : formatRange(data.apply_start, data.apply_end) || '모집 기간은 공지 원문에서 확인해 주세요'
   return (
     <p className="label">
       {range}
@@ -89,6 +92,12 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
             : '포스터나 첨부에 있는 내용은 읽지 못했어요. 공지 원문에서 확인해 주세요'}
         </p>
       )}
+      {'verdict' in data && data.verdict === 'no_conds' && (
+        // 원문에서 조건을 찾지 못한 공지도 '원문 확인 필요'다(결정 2026-10-26-card-verdict-wording)
+        <p className="label">
+          <b>원문 확인 필요</b> · 공지에서 지원 조건을 찾지 못했어요. 공지 원문에서 확인해 주세요
+        </p>
+      )}
       {data.summary_table.length ? (
         <dl className="kv">
           {data.summary_table.map(([k, v], i) => (
@@ -106,24 +115,31 @@ export function ProgramSummary({ data }: { data: ProgramDetail }) {
   )
 }
 
-const ASK = <i aria-hidden="true">?</i>
-// 판정 알약의 색·기호·이름(programs 3-5절, 시안 konnect_ui.html:2634-2638)
-const VERDICT = {
-  ok: ['ok', CHECK, '지원 가능'],
-  no: ['no', X, '지원 불가'],
-  need_info: ['wait', ASK, '정보 입력 필요'],
-  check: ['wait', ASK, '확인 필요'],
-  // 안내 공지(guide)는 판정 줄을 그리지 않는다. 조건 없는 공지는 회색(결정 2026-10-24-fewer-check-verdicts)
-  no_conds: ['none', <i aria-hidden="true">–</i>, '공지에 지원 조건 없음'],
-  // 조건을 모두 충족한 안내 공지(10/25 사용자, 시안과-다른-것)
-  applies: ['ok', CHECK, '나에게 해당'],
-} as const
+// 판정 알약의 색(programs 3-5절, 시안 konnect_ui.html:2634-2638). 이름은 카드와 같고(verdictName), 기호는 지원 가능의 ✓만
+// 둔다(결정 2026-10-26-card-verdict-wording). 안내 공지(guide)는 판정 줄을 그리지 않는다
+const PILL_TONE: Record<VerdictName, string> = {
+  '지원 가능': 'ok',
+  '나에게 해당': 'ok',
+  '지원 불가': 'no',
+  '정보 입력 필요': 'wait',
+  '담당자 문의 필요': 'wait',
+  '원문 확인 필요': 'none',
+  '': 'none',
+}
 // 조건 하나의 상태(programs 4-3절). 화면 읽기가 칩 이름 뒤에 읽는다
 const STATE = { pass: '충족', fail: '미충족', missing: '정보 없음', unknown: '확인 필요', self: '직접 확인' } as const
 
 // 판정 알약과 조건 칩, 비어 있는 내 정보 줄(3-5절). 칩 설명은 누른 칩 하나만 열린다.
-// onAsk는 '입력하기'를 누르면 그 줄의 칸(GET /api/me 칸 이름)으로 부른다.
-export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (field: ProfileItem) => void }) {
+// onAsk는 '입력하기'를 누르면 그 줄의 칸(GET /api/me 칸 이름)으로 부른다. original은 원문을 못 읽었는지(needs_original)다.
+export function ProgramVerdict({
+  data,
+  original,
+  onAsk,
+}: {
+  data: Judgement
+  original: boolean
+  onAsk?: (field: ProfileItem) => void
+}) {
   const [open, setOpen] = useState<{ i: number; edge?: 'start' | 'end' } | null>(null)
   const id = useId()
   // 가운데에 두면 말풍선이 화면 밖으로 나갈 칩은 넘치는 쪽 끝에 맞춘다(줄의 첫 칩은 왼쪽, 마지막 칩은 오른쪽).
@@ -149,15 +165,15 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
     }
   }, [open])
   // guide는 부르는 쪽(Detail)이 그리지 않는다
-  const [color, icon, name] = VERDICT[data.verdict as keyof typeof VERDICT]
+  const name = verdictName(data.verdict, original)
   return (
     <>
       <div className="row-chips">
-        <span className={`verdict-pill ${color}`}>
-          {icon}
+        <span className={`verdict-pill ${PILL_TONE[name]}`}>
+          {data.verdict === 'ok' && CHECK}
           {name}
         </span>
-        {/* 화면 읽기는 앞 기호 대신 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다 */}
+        {/* 화면 읽기는 '{칩 글자} {상태}'를 읽고 그 뒤에 설명을 읽는다. 칩 앞 기호는 두지 않는다(10/26 사용자) */}
         {/* 충족한 조건은 칩을 두지 않는다. 걸리는 조건만 보인다(10/25 사용자 정함) */}
         {data.conds.filter((c) => c.state !== 'pass').map((c, i) => (
           <button
@@ -170,7 +186,6 @@ export function ProgramVerdict({ data, onAsk }: { data: Judgement; onAsk?: (fiel
             data-edge={open?.i === i ? open.edge : undefined}
             onClick={(e) => toggle(i, e.currentTarget)}
           >
-            {c.state !== 'pass' && c.state !== 'self' && <span className="mc-mark">{c.state === 'fail' ? '✕ ' : '? '}</span>}
             {c.label}
             <span className="mc-tip" id={`${id}-tip${i}`}>
               {c.tip}
@@ -305,7 +320,7 @@ export function Detail({
         {reviewLine}
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
-        {j && j.verdict !== 'guide' && <ProgramVerdict key={data.id} data={j} onAsk={ask} />}
+        {j && j.verdict !== 'guide' && <ProgramVerdict key={data.id} data={j} original={data.needs_original} onAsk={ask} />}
       </div>
       <hr className="band" />
       <ProgramSummary data={data} />

@@ -393,7 +393,7 @@ export function ProfileSheet({
   // 닫혀 경력 창으로 돌아간다. 실패하면 토스트를 띄우고 본문 창을 그대로 둔다.
   async function agree(kind: Exclude<TermsKind, 'privacy'>): Promise<TermsNext | void> {
     const next = consent.args?.item
-    await saveConsent(kind as ConsentKind, true)
+    await saveConsent(me.id, kind as ConsentKind, true)
     // 값을 바꾸지 않았어도 동의만으로 판정이 바뀐다(8절).
     onSaved?.({})
     if (next) return { sheet: 'profile', args: { item: next } }

@@ -199,6 +199,17 @@ def test_major_outside_department_list_is_unknown():
     assert cond_state(c, me(department="경영학부")) == "unknown"
 
 
+def test_major_college_name_means_its_departments():
+    """단과대학 이름은 그 소속 학과 전체다(10/26 사용자: KIBS는 KMU International Business School)."""
+    college = cond("major", {"majors": ["경영대학"]})
+    assert cond_state(college, me()) == "pass"
+    assert cond_state(college, me(department="법학부")) == "fail"
+    kibs = cond("major", {"majors": ["경영정보학부", "KIBS"]})
+    assert cond_state(kibs, me()) == "pass"
+    assert cond_state(kibs, me(department="KMU International Business School")) == "pass"
+    assert cond_state(kibs, me(department="법학부")) == "fail"
+
+
 def test_cond_not_dict_is_unknown():
     assert cond_state("gpa", me()) == cond_state(None, me()) == "unknown"
 

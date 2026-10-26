@@ -47,7 +47,7 @@ def rule_category(board, label, title):
 
 
 DATE_PAREN = re.compile(r"\((?=[^()]*(?:\d{1,2}\s*[./]\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|까지|마감))[^()]{0,25}\)")  # (10/19) (접수:10/29) (~10.12 18시 마감!)
-TAG_DROP = re.compile(r"~|\d{1,2}\s*[./]\s*\d{1,2}|까지|마감|모집|홍보|공지|커리어|CAREER|취업데이|이름|장학|사업단|센터|팀$"
+TAG_DROP = re.compile(r"~|\d{1,2}\s*[./]\s*\d{1,2}|까지|마감|모집|홍보|공지|커리어|CAREER|취업데이|이름|장학|사업단|지원센터|상담센터|팀$"
                       r"|지원단|교양대학|국제교육원|캠퍼스타운|공학인증|협력교육|학생기자단")
 
 
@@ -56,8 +56,12 @@ def screen_title(title):
     AI를 쓰지 않아 원래 제목에 없는 글자가 생기지 않는다(10/25 사용자)."""
     t = DATE_PAREN.sub("", re.sub(r"\([월화수목금토일]\)", "", title or ""))
     if m := re.match(r"\s*\[([^\]]*)\]\s*", t):
-        t = ("" if TAG_DROP.search(m[1]) else m[1].strip() + " ") + t[m.end():]
+        # '[11.07. / 현대자동차]'처럼 '/'로 나뉜 말머리는 날짜·학교 부서 조각만 빼고 회사 이름은 남긴다.
+        keep = [p.strip() for p in m[1].split("/") if not TAG_DROP.search(p)] if TAG_DROP.search(m[1]) else [m[1].strip()]
+        t = "".join(p + " " for p in keep if p) + t[m.end():]
     t = re.sub(r"[「」『』《》]", " ", t)
+    t = re.sub(r"\s*\[[^\[\]]*(?:\d{1,2}\s*[./]\s*\d{1,2}|까지|마감)[^\[\]]*\]\s*$", "", t)  # 끝의 대괄호 날짜 '[11/1]'(10/26 사용자)
+    t = re.sub(r"\s*\([^()]*우대[^()]*\)\s*$", "", t)  # 끝의 우대 조건 괄호 '(…수상자 우대)'(10/26 사용자)
     t = re.sub(r"\s*(?:관련\s*)?(?:개최\s*)?(?:안내|공고문?|알림)\s*$", "", t)
     return re.sub(r"\s+", " ", t).strip(" ,-") or title
 

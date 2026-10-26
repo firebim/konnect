@@ -23,6 +23,7 @@ function row(id: number, fields: Partial<ProgramItem> = {}): ProgramItem {
     info: null,
     apply_start: null,
     apply_end: '2026-11-20',
+    until_filled: false,
     posted_at: '2026-10-20',
     closed: false,
     views: 0,
@@ -31,6 +32,8 @@ function row(id: number, fields: Partial<ProgramItem> = {}): ProgramItem {
     notify: null,
     verdict: 'ok',
     reason: null,
+    needs_original: false,
+    original_blocked: false,
     ...fields,
   }
 }

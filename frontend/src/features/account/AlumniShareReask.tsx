@@ -37,7 +37,7 @@ export function AlumniShareReaskDialog({ me, onClose }: { me: Me; onClose: () =>
             throw e
           })
         : me
-      if (now.id === me.id && now.alumni_share_reask) await saveConsent('alumni_share', agreed)
+      if (now.id === me.id && now.alumni_share_reask) await saveConsent(me.id, 'alumni_share', agreed)
     } catch (e) {
       sent.current = false
       setBusy(false)

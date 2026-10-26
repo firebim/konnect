@@ -1205,6 +1205,8 @@ export interface components {
         };
         /** ConsentIn */
         ConsentIn: {
+            /** Me Id */
+            me_id: number;
             /** Agreed */
             agreed: boolean;
         };
@@ -1752,6 +1754,8 @@ export interface components {
             apply_start: string | null;
             /** Apply End */
             apply_end: string | null;
+            /** Until Filled */
+            until_filled: boolean;
             /** Closed */
             closed: boolean;
             /** Url */
@@ -1789,6 +1793,8 @@ export interface components {
             apply_start: string | null;
             /** Apply End */
             apply_end: string | null;
+            /** Until Filled */
+            until_filled: boolean;
             /** Posted At */
             posted_at: string | null;
             /** Closed */
@@ -1808,6 +1814,10 @@ export interface components {
             verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide" | "applies";
             /** Reason */
             reason: string | null;
+            /** Needs Original */
+            needs_original: boolean;
+            /** Original Blocked */
+            original_blocked: boolean;
         };
         /** ProgramList */
         ProgramList: {
@@ -2141,6 +2151,8 @@ export interface components {
             apply_start: string | null;
             /** Apply End */
             apply_end: string | null;
+            /** Until Filled */
+            until_filled: boolean;
             /** Closed */
             closed: boolean;
             /** Url */
