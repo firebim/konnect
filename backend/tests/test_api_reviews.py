@@ -151,7 +151,8 @@ S21 = "가" * 21
     "values",
     [
         {"score": 0}, {"score": 6}, {"score": True}, {"score": 4.0}, {"score": "5"},
-        {"term": ""}, {"term": "  "}, {"term": S21}, {"body": " "}, {"body": "가" * 2001}, {"tip": "가" * 1001},
+        {"term": S21}, {"body": " "}, {"body": "가" * 14}, {"body": " " + "가" * 14 + " "}, {"body": "😀" * 14},
+        {"body": "가" * 2001}, {"tip": "가" * 1001},
         {"recommend": "true"}, {"recommend": None}, {"body": "a\x00b"}, {"extra": 1},
     ],
 )
@@ -161,6 +162,25 @@ def test_bad_values(client, me, make, values):
     assert write(client, pid, **values).status_code == 422
     rid = write(client, pid).json()["id"]
     assert client.patch(f"/api/reviews/{rid}", json=values).status_code == 422
+
+
+def test_term_is_optional(client, me, make):
+    """참여 시기는 안 골라도 된다. 비거나 공백뿐인 값은 빈 글자로 저장하고, 고치기로 비울 수도 있다."""
+    for term in ("", "  "):
+        got = write(client, make(), term=term)
+        assert (got.status_code, got.json()["term"]) == (201, "")
+    rid = write(client, make()).json()["id"]
+    got = client.patch(f"/api/reviews/{rid}", json={"term": ""})
+    assert (got.status_code, got.json()["term"]) == (200, "")
+
+
+def test_body_needs_15_chars(client, me, make):
+    """실제 활동 내용은 앞뒤 공백을 뺀 15자부터다. 글자 수로 세므로 이모지도 하나다."""
+    for body in ("가" * 15, " " + "가" * 15 + " ", "😀" * 15):
+        got = write(client, make(), body=body)
+        assert (got.status_code, got.json()["body"]) == (201, body.strip())
+    rid = write(client, make()).json()["id"]
+    assert client.patch(f"/api/reviews/{rid}", json={"body": "가" * 15}).status_code == 200
 
 
 def test_bad_patch(client, me, make):
