@@ -81,7 +81,7 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   // 가입 때는 내국인이라 '한국어·문화'가 없다
   const interests = screen.getByRole('group', { name: '관심 분야' })
   expect(within(interests).queryByRole('button', { name: '한국어·문화' })).toBeNull()
-  expect(screen.getByRole('group', { name: '참여 목적' })).toBeTruthy()
+  expect(screen.queryByRole('group', { name: '참여 목적' })).toBeNull()
   // 접힌 버튼에 지금 모르는 프로그램 수(GET /api/programs/gain의 unknown_total). 처음 데이터라 그릴 때 이미 있다.
   const more = screen.getByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ })
   expect(more.textContent).toContain('입력하면 장학금의 지원 가능 여부를 알려드려요 · 지금 모르는 프로그램 15개')
@@ -146,7 +146,6 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
 
   await user.click(screen.getByRole('button', { name: '졸업예정' }))
   await user.click(within(screen.getByRole('group', { name: '관심 분야' })).getByRole('button', { name: '장학' }))
-  await user.click(screen.getByRole('button', { name: '진로 탐색' }))
   await user.click(screen.getByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ }))
   await user.type(screen.getByRole('textbox', { name: '평균 학점' }), '3.8')
   await user.selectOptions(screen.getByRole('combobox', { name: '소득분위' }), '3')
@@ -164,7 +163,6 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
       semester_now: 3,
       adm_year: 2025,
       interests: ['sch'],
-      purposes: ['진로 탐색'],
       gpa: 3.8,
       credits: null,
       langs: {},

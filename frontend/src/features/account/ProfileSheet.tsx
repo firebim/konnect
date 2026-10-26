@@ -9,7 +9,7 @@ import '../../styles/buttons.css'
 import { AdmYearField, NameField, SemesterStepper, StatusField } from './fields/Academic.tsx'
 import { AlumAdmField, CareerField, careerOk, cleanCareer, GradTermField } from './fields/Alumni.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField, TopikField } from './fields/Grades.tsx'
-import { DeptField, interestKeys, IntlField, InterestsField, PurposesField } from './fields/Profile.tsx'
+import { DeptField, interestKeys, IntlField, InterestsField } from './fields/Profile.tsx'
 import { saveConsent, toastMeError, type ConsentKind } from './me.ts'
 import { TermsSheet, type TermsArgs, type TermsNext } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
@@ -36,7 +36,6 @@ type Draft = {
   income: number | null
   scholarships: string[]
   interests: string[]
-  purposes: string[]
   grad_year: number
   grad_term: 2 | 8
   career: Career | null
@@ -60,7 +59,6 @@ function draftOf(me: Me): Draft {
     income: s?.income ?? null,
     scholarships: s?.scholarships ?? [],
     interests: s?.interests ?? [],
-    purposes: s?.purposes ?? [],
     grad_year: a?.grad_year ?? 0,
     grad_term: a?.grad_term ?? 2,
     career: a?.career ?? null,
@@ -196,23 +194,12 @@ const ITEMS = {
     keys: ['interests'],
     field: (d, set) => <InterestsField intl={d.is_intl} value={d.interests} onChange={(interests) => set({ interests })} />,
   },
-  purposes: {
-    title: '참여 목적',
-    note: PREFS,
-    keys: ['purposes'],
-    field: (d, set) => <PurposesField value={d.purposes} onChange={(purposes) => set({ purposes })} />,
-  },
   // 홈 맞춤 추천의 '수정'과 고르라는 안내 카드에서만 연다(programs 3-1절). 안내는 DIFF-211이다.
   rec: {
     title: '맞춤 추천 기준',
-    note: `${PREFS}. 관심 분야에 맞는 프로그램을 먼저, 참여 목적만 맞는 프로그램을 그다음에 추천해요`,
-    keys: ['interests', 'purposes'],
-    field: (d, set) => (
-      <>
-        <InterestsField intl={d.is_intl} value={d.interests} onChange={(interests) => set({ interests })} />
-        <PurposesField value={d.purposes} onChange={(purposes) => set({ purposes })} />
-      </>
-    ),
+    note: `${PREFS}. 관심 분야에 맞는 프로그램을 추천해요`,
+    keys: ['interests'],
+    field: (d, set) => <InterestsField intl={d.is_intl} value={d.interests} onChange={(interests) => set({ interests })} />,
   },
   alum_adm: {
     title: '입학년도',

@@ -75,7 +75,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
   // 앱의 주소 표에서는 맨 위 주소가 내 정보를 받는다(App.tsx).
   const me = useRouteLoaderData('root') as Me | null | undefined
   const v = useSyncExternalStore(subscribe, () => view)
-  // 맞춤 추천 기준 창에서 고르는 동안의 관심 분야·참여 목적. 서버에 묻지 않고 이 값으로 추천을 다시 계산한다(3-1절, 4-5절).
+  // 맞춤 추천 기준 창에서 고르는 동안의 관심 분야. 서버에 묻지 않고 이 값으로 추천을 다시 계산한다(3-1절, 4-5절).
   // 저장하면 목록과 내 정보를 다시 받는다(8절).
   const [prefs, setPrefs] = useState<Patch>({})
   const recSheet = useSheet<ProfileArgs>('profile')
@@ -105,7 +105,6 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
             ready={profile_ready}
             query={v.query}
             interests={prefs.interests ?? me?.student?.interests ?? []}
-            purposes={prefs.purposes ?? me?.student?.purposes ?? []}
             onEdit={() => recSheet.show({ item: 'rec' })}
           />
         </div>
