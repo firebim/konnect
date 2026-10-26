@@ -819,8 +819,13 @@ def photo_user(conn, login, fake_clock, photo_dir):
     return uid
 
 
+def photo_api():
+    """me_id를 실은 사진 올리기·지우기 주소(6-10절). login(uid)가 정한 사람의 번호를 싣는다."""
+    return f"/api/me/photo?me_id={app.dependency_overrides[current_user]()}"
+
+
 def put_photo(client, body):
-    return client.put("/api/me/photo", content=body, headers={"content-type": "image/jpeg"})
+    return client.put(photo_api(), content=body, headers={"content-type": "image/jpeg"})
 
 
 def files(photo_dir):
@@ -831,7 +836,7 @@ def test_photo_before_nov6_is_403(conn, client, login, fake_clock, photo_dir):
     fake_clock.now = NOV6 - timedelta(seconds=1)
     uid = add_user(conn, email="s36metest01@gmail.com", **STUDENT)
     login(uid)
-    for r in (put_photo(client, JPEG), client.delete("/api/me/photo"), client.get(f"/api/users/{uid}/photo")):
+    for r in (put_photo(client, JPEG), client.delete(photo_api()), client.get(f"/api/users/{uid}/photo")):
         assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_yet"}})
     assert files(photo_dir) == []
 
@@ -893,8 +898,8 @@ def test_put_photo_up_to_5mb(conn, client, photo_user, photo_dir):
 
 def test_put_photo_without_length_counts_bytes(conn, client, photo_user, photo_dir):
     # 길이를 알리지 않는 본문(chunked)도 읽은 바이트로 센다. 64KB 상한(S37)에서도 빠진다
-    assert client.put("/api/me/photo", content=iter([JPEG, b"\0" * (MB5 - len(JPEG))])).status_code == 200
-    r = client.put("/api/me/photo", content=iter([PNG, b"\0" * (MB5 - len(PNG) + 1)]))
+    assert client.put(photo_api(), content=iter([JPEG, b"\0" * (MB5 - len(JPEG))])).status_code == 200
+    r = client.put(photo_api(), content=iter([PNG, b"\0" * (MB5 - len(PNG) + 1)]))
     assert (r.status_code, r.json()) == (413, {"detail": {"code": "too_large"}})
     assert [len(b) for b in files(photo_dir)] == [MB5]
 
@@ -909,13 +914,13 @@ def test_put_photo_after_withdrawal_is_401(conn, client, photo_user, photo_dir):
 
 def test_delete_photo(conn, client, photo_user, photo_dir):
     url = put_photo(client, JPEG).json()["photo_url"]
-    r = client.delete("/api/me/photo")
+    r = client.delete(photo_api())
     assert (r.status_code, r.json()) == (200, {"photo_url": None})
     assert files(photo_dir) == []
     assert client.get("/api/me").json()["photo_url"] is None
     r = client.get(url)
     assert (r.status_code, r.json()) == (404, {"detail": {"code": "no_photo"}})
-    assert client.delete("/api/me/photo").json() == {"photo_url": None}  # 없어도 된다
+    assert client.delete(photo_api()).json() == {"photo_url": None}  # 없어도 된다
 
 
 def test_get_photo_without_photo_or_file_is_404(conn, client, photo_user):
@@ -977,7 +982,7 @@ def test_put_photo_reads_body_after_commit(conn, client, photo_user, monkeypatch
         open_while_reading.append(conn.in_nested_transaction())
         yield JPEG
 
-    assert client.put("/api/me/photo", content=body()).status_code == 200
+    assert client.put(f"/api/me/photo?me_id={photo_user}", content=body()).status_code == 200  # 로그인을 바꿔치웠으므로 번호는 직접 싣는다
     assert open_while_reading == [False]
 
 
@@ -986,3 +991,55 @@ def test_photo_openapi():
     body = paths["/api/me/photo"]["put"]["requestBody"]["content"]
     assert set(body) == {"image/jpeg", "image/png"}
     assert set(paths["/api/users/{uid}/photo"]["get"]["responses"]["200"]["content"]) == {"image/jpeg", "image/png"}
+
+
+# me_id(6-10절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 사진 올리기·지우기가 새 계정의 사진을 바꾸지 않는다.
+# 계정 확인이 not_yet·본문 검사(400·413)보다 먼저라, 본문을 읽기 전에 거절한다.
+@pytest.mark.parametrize("body", [PNG, b"<html>", PNG.ljust(MB5 + 1, b"\0")], ids=["그림", "그림이_아님", "5MB_넘음"])
+def test_put_photo_other_account_is_409(conn, client, photo_user, photo_dir, body):
+    other = add_user(conn, email="s36metest02@gmail.com")
+    url = put_photo(client, JPEG).json()["photo_url"]
+    r = client.put(f"/api/me/photo?me_id={other}", content=body, headers={"content-type": "image/png"})
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert files(photo_dir) == [JPEG]
+    assert client.get("/api/me").json()["photo_url"] == url
+
+
+def test_delete_photo_other_account_is_409(conn, client, photo_user, photo_dir):
+    other = add_user(conn, email="s36metest02@gmail.com")
+    url = put_photo(client, JPEG).json()["photo_url"]
+    r = client.delete(f"/api/me/photo?me_id={other}")
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert files(photo_dir) == [JPEG]
+    assert client.get("/api/me").json()["photo_url"] == url
+
+
+# 번호가 없거나 정수가 아니면 422이고, 본문(5MB를 넘는 것)도 날짜(not_yet)도 보기 전이다.
+@pytest.mark.parametrize("query", ["", "?me_id=", "?me_id=abc", "?me_id=true", "?me_id=1.5"])
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_photo_me_id_must_be_int(conn, client, photo_user, photo_dir, method, query):
+    body = PNG.ljust(MB5 + 1, b"\0") if method == "PUT" else None
+    r = client.request(method, f"/api/me/photo{query}", content=body)
+    assert r.status_code == 422
+    assert files(photo_dir) == []
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_photo_me_id_checked_before_not_yet(conn, client, login, fake_clock, photo_dir, method):
+    fake_clock.now = NOV6 - timedelta(seconds=1)
+    uid = add_user(conn, email="s36metest01@gmail.com", **STUDENT)
+    other = add_user(conn, email="s36metest02@gmail.com")
+    login(uid)
+    body = JPEG if method == "PUT" else None
+    r = client.request(method, f"/api/me/photo?me_id={other}", content=body)
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert client.request(method, "/api/me/photo", content=body).status_code == 422
+    r = client.request(method, f"/api/me/photo?me_id={uid}", content=body)  # 맞는 번호면 11/6 전이라 403이다
+    assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_yet"}})
+
+
+def test_photo_openapi_me_id():
+    paths = app.openapi()["paths"]
+    for method in ("put", "delete"):
+        me_id = next(p for p in paths["/api/me/photo"][method]["parameters"] if p["name"] == "me_id")
+        assert (me_id["in"], me_id["required"], me_id["schema"]["type"]) == ("query", True, "integer")

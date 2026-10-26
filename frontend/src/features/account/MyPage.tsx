@@ -62,10 +62,11 @@ const OPT_INFO = ['성적', '장학']
 
 const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
 
-// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다.
+// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다
+// (409 account_changed는 다른 탭에서 계정이 바뀐 것이라 그 안내다, 6-10절).
 function photoFailed(e: unknown) {
   if (e instanceof ApiError && (e.code === 'bad_image' || e.code === 'too_large')) toast(PHOTO_FAILED)
-  else toastApiError(e)
+  else toastMeError(e)
 }
 
 // 머리(3-8절, 3-9절). 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다. 졸업생의 학번은 입학년도 끝 두 자리다.
@@ -110,7 +111,7 @@ export function ProfileHead({ me }: { me: Me }) {
     }
   }
   async function put(body: Blob) {
-    await api('PUT', '/me/photo', { body })
+    await api('PUT', '/me/photo', { body, query: { me_id: me.id } }) // 본문이 그림이라 me_id는 쿼리로 싣는다(6-10절)
     await refresh()
   }
   function pick(e: ChangeEvent<HTMLInputElement>) {
@@ -143,12 +144,12 @@ export function ProfileHead({ me }: { me: Me }) {
         .then((r) => (r.ok && r.headers.get('Content-Type')?.startsWith('image/') ? r.blob() : null))
         .catch(() => null)
       try {
-        await api('DELETE', '/me/photo')
+        await api('DELETE', '/me/photo', { query: { me_id: me.id } })
         pickBtn.current?.focus()
         await refresh()
         toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
       } catch (err) {
-        toastApiError(err)
+        toastMeError(err)
       }
     })
   }
