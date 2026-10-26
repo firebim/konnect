@@ -8,6 +8,7 @@ import { toast } from '../../components/Toast.tsx'
 import '../../styles/buttons.css'
 import '../../styles/onboarding.css'
 import '../../styles/shell.css' // 뒤로 버튼(.icon-btn.back)
+import { toastMeError } from './me.ts'
 
 // 재학생·졸업생 온보딩이 같이 쓰는 틀(account 3-5절·3-6절, 6-6절, 6-9절): '<'와 처음부터 확인 창, 진행 막대, 제목,
 // '시작하기'. 칸은 children이 그리고, 처리하는 동안(busy)에는 동의 창을 여는 버튼을 잠근다.
@@ -90,8 +91,7 @@ export function Onboarding({
       if (!(e instanceof ApiError && e.code === 'already_onboarded')) {
         setBusy(false)
         // 다른 탭에서 계정이 바뀌었다(6-9절). 지운 것이 없으니 창을 그대로 둔다.
-        if (e instanceof ApiError && e.code === 'account_changed') toast('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')
-        else toastApiError(e)
+        toastMeError(e)
         throw e
       }
       setLeaveTo({ to: home })

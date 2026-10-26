@@ -119,9 +119,23 @@ def _save(conn, user_id, out, **more):
         conn.execute(users.update().where(users.c.id == user_id).values(values))
 
 
+class _MeId(BaseModel):
+    """PATCH 본문의 me_id만 본다(6-7절). 나머지 칸은 validate_patch가 본다."""
+
+    model_config = ConfigDict(strict=True)  # true·"1"을 1로 바꿔 주지 않는다
+    me_id: int
+
+
 @router.patch("/me", response_model=Me)
 def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
     """보낸 칸만 검사해 저장한다(6-7절). 본문을 dict로 받아야 5·null·"abc"가 validate_patch 전에 422가 된다(S13)."""
+    try:
+        me_id = _MeId.model_validate(body).me_id
+    except ValidationError as e:  # input은 앱 전체 422 처리기가 뺀다(S37)
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in e.errors(include_url=False)]) from None
+    if me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 잠그기도, 칸을 검사하기도 전에 거절한다
+        raise api_error(409, "account_changed")
+    del body["me_id"]  # users 칸이 아니라 validate_patch에서 403 not_allowed가 된다
     # 동의 거두기(S16)와 겹쳐 동의 없는 값이 다시 저장되지 않게 먼저 잠근다. 그 뒤 read_me의 문장은 확정된 동의를 본다.
     conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update())
     _save(conn, user_id, profile.validate_patch(profile.read_me(conn, user_id), body))  # 403은 확정되므로 쓰기 전에 검사한다
