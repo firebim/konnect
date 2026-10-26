@@ -95,9 +95,14 @@
 .rk-goal{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
 .rk-me-card .rk-bar{margin:12px 0}
 .rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.rk-me-btns .cta{height:46px;font-size:14px}
-.cta.rk-write,.cta.rk-write:hover{background:#FFF1C7;color:#191F28}
-.cta.rk-wait,.cta.rk-wait:hover{background:#4A2E16;color:#fff}
+/* 좁은 폭에서 '1'과 '명'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음, 시안과-다른-것.md 98번) */
+.rk-me-btns .cta{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;font-size:14px;line-height:1.25;word-break:keep-all}
+.rk-me-btns .cta svg{flex:none;width:18px;height:18px}
+/* 리뷰 쓰기: 옅은 노랑 바탕에 진한 노랑 테두리, 왼쪽 배지 그림. 답 기다리는 후배: 옅은 파랑 바탕에 대표 파랑 테두리·글자, 왼쪽 말풍선 그림(시안 10/25 최종안) */
+.cta.rk-write,.cta.rk-write:hover{border:1.5px solid #E0A800;background:#FFF1C7;color:#191F28}
+.cta.rk-write .badge-ic{color:#C98A00}
+.cta.rk-wait,.cta.rk-wait:hover{border:1.5px solid var(--accent);background:var(--accent-weak);color:var(--accent)}
+@media (prefers-color-scheme: dark){.cta.rk-write,.cta.rk-write:hover{border-color:#B98A1E;background:#3A2E12;color:#FBE7B0}.cta.rk-write .badge-ic{color:#FBBF24}}
 .rk-rules{margin:0 0 12px;padding:0;list-style:none}
 .rk-rules li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .rk-rules small{margin-left:4px;font-size:12px;color:var(--muted)}

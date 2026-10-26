@@ -101,6 +101,33 @@ test('재학생 아래 메뉴는 Home·Chat·Calendar·Ranking이고 지금 화�
   expect(buttons.map((b) => b.getAttribute('aria-current'))).toEqual(['page', null, null, null])
 })
 
+test('졸업생 Home(경험 나누기) 위쪽 줄은 왼쪽에 로고를 두고, Home 제목은 화면 읽기 프로그램만 읽는다', async () => {
+  serve(alumni)
+  open('/share')
+  const title = await heading('Home')
+  expect(title.classList.contains('sr-only')).toBe(true)
+  expect(screen.getByRole('banner').querySelector('.wordmark')).not.toBeNull()
+})
+
+test('마이페이지의 위쪽 줄은 이름 MY PAGE를 왼쪽에 크게 두고, 다른 탭은 가운데에 둔다', async () => {
+  serve(student)
+  open('/me')
+  const title = await heading('MY PAGE')
+  expect(title.classList.contains('sr-only')).toBe(false)
+  expect(screen.getByRole('banner').classList.contains('left-title')).toBe(true)
+  await act(() => router!.navigate('/ranking'))
+  await heading('Ranking')
+  expect(screen.getByRole('banner').classList.contains('left-title')).toBe(false)
+})
+
+test('다른 탭(Calendar)은 위쪽 줄에 로고 없이 이름이 보인다', async () => {
+  serve(student)
+  open('/calendar')
+  const title = await heading('Calendar')
+  expect(title.classList.contains('sr-only')).toBe(false)
+  expect(screen.getByRole('banner').querySelector('.wordmark')).toBeNull()
+})
+
 test('졸업생 아래 메뉴는 Home·Chat·Ranking이고 Home이 경험 나누기다', async () => {
   serve(alumni)
   open('/share')

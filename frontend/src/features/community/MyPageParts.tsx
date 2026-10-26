@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { RankHistoryList } from '../../api/types.ts'
 import '../../styles/mypage.css'
-import { CHEV } from '../account/fields/common.tsx'
+import { CHEV, CLOCK_IC, GROUP_ICON } from '../account/fields/common.tsx'
 
 // 마이페이지의 community 부분(community 3-18절, 8-2절). 배치는 shell 3-9절이다.
 
@@ -40,7 +40,9 @@ export function SeniorEntry({ waiting }: { waiting: number | null }) {
 export function RankHistory({ data }: { data: RankHistoryList }) {
   return (
     <div className="set-group">
-      <h2>기록</h2>
+      <h2>
+        {GROUP_ICON.기록}기록
+      </h2>
       {data.items.length ? (
         data.items.map((h) => (
           <div key={`${h.season}-${h.role}`} className="set-row">
@@ -52,7 +54,8 @@ export function RankHistory({ data }: { data: RankHistoryList }) {
           </div>
         ))
       ) : (
-        <div className="set-row">
+        <div className="set-row empty">
+          <i className="set-empty-ic">{CLOCK_IC}</i>
           <span>
             지난 학기 기록이 없어요<small>학기가 끝나면 그 학기의 랭킹 등수와 점수가 여기에 남아요</small>
           </span>

@@ -19,6 +19,20 @@ const CROWN = (
   </svg>
 )
 
+// 내 순위의 두 버튼 앞 그림(시안 konnect_ui.html의 BADGE_IC·BUBBLE_IC, 2026-10-25 최종안)
+const BADGE_IC = (
+  <svg className="badge-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="9" r="5.5" />
+    <path d="M8.6 13.4L7 21l5-2.6 5 2.6-1.6-7.6" />
+    <path d="M12 6.6l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z" fill="currentColor" stroke="none" />
+  </svg>
+)
+const BUBBLE_IC = (
+  <svg className="bubble-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3.5c-5 0-9 3.3-9 7.4 0 2.2 1.1 4.1 2.9 5.5l-.7 3.7 4-2.1c.9.2 1.8.3 2.8.3 5 0 9-3.3 9-7.4S17 3.5 12 3.5z" />
+  </svg>
+)
+
 const ROLE_NAME = { student: '재학생', alumni: '졸업생' }
 
 // 등수 변화(base PLAN-864): 오르면 빨간 ▲, 내리면 파란 ▼, 같으면 '-'.
@@ -37,6 +51,12 @@ const RULES: [name: string, alumOnly: boolean, points: number][] = [
   ['응답 만족', false, 3],
   ['추천인', true, 5],
 ]
+
+// 후배의 질문에 답해 받을 수 있는 점수의 합(응답 + 24시간 안 응답 + 응답 만족). 경험 나누기의 안내 창이 쓴다.
+export const ANSWER_MAX_POINTS = RULES.filter(([name]) => ['응답', '24시간 안 응답', '응답 만족'].includes(name)).reduce(
+  (sum, [, , points]) => sum + points,
+  0,
+)
 
 function RuleSheet() {
   const { close } = useSheet('rankRule')
@@ -121,9 +141,10 @@ function MyRankDock({ mine, me, sentinel }: { mine: Rank['me']; me: Me; sentinel
           </div>
           <div className="rk-me-btns">
             <button className="cta rk-write" onClick={() => navigate('/share')}>
-              리뷰 쓰기 +10점
+              {BADGE_IC}리뷰 쓰기 +10점
             </button>
             <button className="cta rk-wait" onClick={() => navigate('/share')}>
+              {BUBBLE_IC}
               {mine.waiting > 0 ? `답 기다리는 후배 ${mine.waiting}명` : '경험 나누기'}
             </button>
           </div>
