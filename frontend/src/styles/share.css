@@ -8,18 +8,19 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-h.first em{background:var(--accent-weak);color:var(--accent)}
 .sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
 /* 졸업생 Home(경험 나누기): 회색 바탕에 흰 카드 */
-.sn-card{display:block;width:100%;padding:18px 18px 16px;border-radius:20px;background:var(--surface);text-align:left;box-shadow:0 1px 2px rgba(25,31,40,.04)}
+.sn-card{position:relative;display:block;width:100%;padding:16px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:16px;background:var(--surface);text-align:left;
+  box-shadow:0 4px 20px -2px rgba(15,23,42,.05),0 2px 6px -1px rgba(15,23,42,.02)}
 .sn-card+.sn-card{margin-top:12px}
 .sn-h.first{margin-top:12px}
 /* 후배 카드: 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
-.sn-wait{position:relative;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.sn-wait{display:flex;flex-direction:column;gap:14px;padding:20px;overflow:hidden}
 .sn-wait::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#2563EB,#3B82F6,#FFC72C)}
-.sn-wait-hit{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left}
-.sn-tags{display:flex;flex-wrap:wrap;gap:6px}
-.sn-tag{max-width:100%;padding:5px 9px;border-radius:8px;background:var(--fill);font-size:12px;font-weight:600;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sn-tag.blue{background:var(--accent-weak);color:var(--accent);font-weight:700}
-.sn-wait-q{font-size:17px;font-weight:800;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+.sn-wait-hit{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left}
+.sn-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.sn-tag{max-width:100%;padding:4px 10px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:8px;background:var(--fill);font-size:12px;font-weight:500;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn-tag.blue{border-color:color-mix(in srgb,var(--accent) 18%,transparent);background:var(--accent-weak);color:var(--accent);font-weight:600}
+.sn-wait-q{font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
 .sn-wait-from .lock{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
 /* 응답 기대치 상자: 회색 상자에 '⚡ … +2점'과 파란 알약의 남은 시간, 가는 막대 */
 .sn-fast{padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
@@ -31,42 +32,50 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-fast-top small{flex:none;padding:2px 8px;border-radius:6px;background:var(--accent-weak);font-size:12px;font-weight:600;color:var(--accent)}
 .sn-fast-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
 .sn-fast-bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
-.cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:4px;height:52px;font-size:16px}
-.cta.sn-answer .chev{width:18px;height:18px}
-.sn-pass{align-self:center;padding:2px 0;font-size:14px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+.cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:6px;height:50px;border-radius:12px;font-size:15px;font-weight:700;box-shadow:0 4px 6px -1px rgba(37,99,235,.18)}
+.cta.sn-answer .chev{width:16px;height:16px;opacity:.75}
+.sn-pass{align-self:center;margin-top:-4px;padding:2px 0;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:4px}
 /* 리뷰를 기다리는 활동: 한 카드 안에 활동 줄들과 맨 아래 '참여했던 활동 추가하기' */
-.sn-todos{padding:4px 18px}
-.sn-todo{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.sn-todos{padding:16px}
+.sn-todo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.sn-todo+.sn-todo{padding-top:12px}
 .sn-todo-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.sn-todo-main b{font-size:16px;font-weight:800;line-height:1.4}
-.sn-todo-main small{font-size:13px;color:var(--sub)}
-.sn-todo-main em{font-style:normal;font-weight:800;color:var(--accent)}
-.sn-write{flex:none;display:flex;flex-direction:column;align-items:center;padding:7px 14px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:15px;font-weight:800;line-height:1.2}
+.sn-todo-main b{font-size:14px;font-weight:700;line-height:1.35}
+.sn-todo-main small{font-size:12px;color:var(--sub)}
+.sn-todo-main em{font-style:normal;font-weight:700;color:var(--accent)}
+/* 리뷰 쓰기: 아주 옅은 파랑 바탕, 옅은 파랑 테두리, 밝은 파랑 글자 */
+.sn-write{flex:none;display:flex;flex-direction:column;align-items:center;padding:8px 14px;border:1.5px solid #BFDBFE;border-radius:12px;background:var(--accent-weak);color:var(--accent);font-size:13px;font-weight:800;line-height:1.3}
+@media (prefers-color-scheme: dark){.sn-write{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}}
 .sn-write small{font-size:11px;font-weight:600}
-.sn-todos .sn-none{padding:14px 0;border-bottom:1px solid var(--line)}
-.sn-add{display:flex;align-items:center;gap:8px;width:100%;padding:14px 0;font-size:15px;font-weight:600;color:var(--sub);text-align:left}
-.sn-add .plus-c{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
+.sn-todos .sn-none{padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.sn-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;padding:8px 0;border-radius:8px;font-size:12px;font-weight:600;color:var(--sub)}
+.sn-add:hover{background:var(--fill)}
+.sn-add .plus-c{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 /* 내가 쓴 리뷰: 머리(활동 이름·내가 준 별점)와 세 칸(조회수·도움돼요·받은 질문) */
-.sn-done-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.sn-done-head>b{min-width:0;font-size:16px;font-weight:800;line-height:1.4}
-.sn-done-head small{flex:none;font-size:13px;color:var(--sub)}
-.sn-done-head small b{color:var(--text)}
-.sn-done-body{display:flex;align-items:center;gap:8px;margin-top:12px}
-.sn-done-body>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
-.sn-tiles{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.sn-tiles>span{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px;border-radius:12px;background:var(--fill)}
-.sn-tiles b{font-size:18px;font-weight:800}
-.sn-tiles svg{width:18px;height:18px;margin-bottom:2px;color:var(--sub)}
+.sn-done-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sn-done-head>b{min-width:0;font-size:14px;font-weight:700;line-height:1.4}
+.sn-star{flex:none;display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid rgba(245,158,11,.3);border-radius:8px;background:rgba(245,158,11,.1);font-size:12px;color:#B45309}
+.sn-star svg{width:14px;height:14px;fill:#FBBF24}
+.sn-star b{font-weight:700}
+@media (prefers-color-scheme: dark){.sn-star{color:#FBBF24}}
+.sn-done-body{display:block;margin-top:12px}
+.sn-tiles{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 4px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
+/* 칸 안의 차례는 그림·숫자·이름이지만, 화면에는 그림과 이름을 한 줄에, 숫자를 그 아래에 둔다 */
+.sn-tiles>span{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:4px 4px;padding:4px}
+.sn-tiles>span+span{border-left:1px solid var(--line)}
+.sn-tiles b{grid-row:2;grid-column:1 / -1;justify-self:center;font-size:14px;font-weight:800}
+.sn-tiles svg{grid-row:1;grid-column:1;width:14px;height:14px;color:var(--muted)}
 .sn-tiles .heart,.sn-tiles .ask-ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.sn-tiles .pink b,.sn-tiles .pink svg{color:#E0457B}
-.sn-tiles small{font-size:12px;color:var(--sub)}
+.sn-tiles .pink .heart{fill:#FB7185;stroke:#FB7185}
+.sn-tiles>span:last-child svg,.sn-tiles>span:last-child b{color:var(--accent)}
+.sn-tiles small{grid-row:1;grid-column:2;font-size:11px;font-weight:500;color:var(--muted)}
 /* 맨 아래 내 순위: 한 줄(등수·점수·다음 목표)과 진행 막대. 누르면 랭킹 탭 */
-.sn-rank{margin-top:28px}
+.sn-rank{margin-top:24px}
 .sn-rank-top{display:flex;align-items:center;gap:8px}
-.sn-rank-top>span:first-child{font-size:14px;color:var(--sub)}
-.sn-rank-top>b{font-size:20px;font-weight:900}
-.sn-rank-top>small{flex:1;font-size:14px;color:var(--sub)}
-.sn-rank-top>.chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.sn-rank-top>span:first-child{font-size:13px;color:var(--sub)}
+.sn-rank-top>b{font-size:18px;font-weight:800}
+.sn-rank-top>small{flex:1;font-size:13px;color:var(--sub)}
+.sn-rank-top>.chev{flex:none;width:16px;height:16px;color:var(--muted)}
 .sn-rank .rk-bar{display:block;margin-top:12px}
 /* 0점이면 등수 자리의 안내(시안에 없음). 굵은 20px 등수보다 작게 둔다 */
 .sn-rank-top>.sn-rank-none{flex:1;font-size:15px;font-weight:800}
@@ -90,6 +99,7 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-h-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:28px 4px 12px}
 .sn-h-row.first{margin-top:12px}
 .sn-h-row .sn-h{margin:0}
+.sn-more{flex:none;padding:4px 0;font-size:14px;font-weight:700;color:var(--accent)}
 .sn-pg{flex:none;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;font-weight:700;color:var(--text)}
 .sn-pg small{font-size:12px;font-weight:400;color:var(--muted)}
 /* 여럿이면 옆으로 넘기는 카드: 한 장 폭은 88%라 다음 카드가 오른쪽에 살짝 보인다. 카드 높이는 가장 긴 카드에 맞춘다 */

@@ -8,6 +8,7 @@ import { relTime } from '../../lib/date.ts'
 import '../../styles/rank.css'
 import '../../styles/share.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { STAR } from '../programs/NoticeCard.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { ActivitiesSheet, useActivitiesSheet } from './ActivitiesSheet.tsx'
 import { DeclineDialog, toastDeclined } from './ChatRoom.tsx'
@@ -252,11 +253,20 @@ export function ShareReviewTodo({ data, me, onCountsChanged }: Parts) {
   const { todo } = data
   const refresh = useRefreshScreen()
   const openActivities = useActivitiesSheet()
+  // 둘 이상이면 처음 하나만 보이고 '전체보기'로 모두 본다(시안 fbba794). 버튼 이름이 곧 상태라 aria-expanded는 두지 않는다.
+  const [all, setAll] = useState(false)
   return (
     <>
-      <h2 className="sn-h">
-        리뷰를 기다리는 활동{todo.length > 0 && <em>{todo.length}</em>}
-      </h2>
+      <div className="sn-h-row">
+        <h2 className="sn-h">
+          리뷰를 기다리는 활동{todo.length > 0 && <em>{todo.length}</em>}
+        </h2>
+        {todo.length > 1 && (
+          <button type="button" className="sn-more" onClick={() => setAll(!all)}>
+            {all ? '접기' : '전체보기'}
+          </button>
+        )}
+      </div>
       <div className="sn-card sn-todos">
         {todo.length === 0 && (
           <p className="sn-none">
@@ -265,7 +275,7 @@ export function ShareReviewTodo({ data, me, onCountsChanged }: Parts) {
               : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}
           </p>
         )}
-        {todo.map((t) => (
+        {(all ? todo : todo.slice(0, 1)).map((t) => (
           <div key={t.program.id} className="sn-todo">
             <div className="sn-todo-main">
               <b>{t.program.title}</b>
@@ -306,8 +316,10 @@ export function ShareMyReviews({ data }: Parts) {
         <Link key={d.review_id} className="sn-card sn-done" to={`/reviews/${d.review_id}`}>
           <span className="sn-done-head">
             <b>{d.program.title}</b>
-            <small>
-              내가 준 별점 <b>{`${d.score}.0`}</b>
+            <small className="sn-star">
+              {STAR}
+              <span className="sr-only">내가 준 별점 </span>
+              <b>{`${d.score}.0`}</b>
             </small>
           </span>
           <span className="sn-done-body">
@@ -328,7 +340,6 @@ export function ShareMyReviews({ data }: Parts) {
                 <small>받은 질문</small>
               </span>
             </span>
-            {CHEV}
           </span>
         </Link>
       ))}
