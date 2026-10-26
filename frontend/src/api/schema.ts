@@ -1651,6 +1651,8 @@ export interface components {
         };
         /** Picks */
         Picks: {
+            /** Me Id */
+            me_id: number;
             /** Program Ids */
             program_ids: number[];
         };

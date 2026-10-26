@@ -5,6 +5,7 @@ import type { Activities, PickList } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
+import { toastMeError } from '../account/me.ts'
 import '../../styles/card.css'
 import '../../styles/fields.css'
 import '../../styles/activities.css'
@@ -35,8 +36,9 @@ export function useActivitiesSheet() {
 
 // 참여한 활동 추가 창(community 3-14절, 시안 konnect_ui.html:3017, 2520-2537). 경험 나누기의 '참여했던 활동 추가하기'가 연다.
 // intl은 유학생 재학생인지다(한국어·문화 칩, programs 4-2절). 저장은 닫을 때(완료·바깥·Esc) 바뀐 때만 한 번 하고, 성공하면 onSaved를 부른다.
-// 실패하면 토스트만 띄운다. 다시 열 때 서버에서 새로 받으므로 저장 전 상태로 돌아간다.
-export function ActivitiesSheet({ intl, onSaved }: { intl: boolean; onSaved: () => void }) {
+// meId는 화면이 아는 내 계정 번호이고 요청에 me_id로 싣는다(6-10절). 실패하면 토스트만 띄운다.
+// 다시 열 때 서버에서 새로 받으므로 저장 전 상태로 돌아간다.
+export function ActivitiesSheet({ intl, meId, onSaved }: { intl: boolean; meId: number; onSaved: () => void }) {
   const { open, close } = useSheet(NAME)
   const noteId = useId()
   // undefined는 받는 중, null은 실패. 받기 전이나 받지 못했으면 닫아도 저장하지 않는다(고른 것을 모르고 덮어쓰지 않게).
@@ -75,10 +77,10 @@ export function ActivitiesSheet({ intl, onSaved }: { intl: boolean; onSaved: () 
     // 골랐다 다시 빼면 같은 것이다. 고른 순서는 견주지 않는다.
     if (ids.length === edit.start.length && ids.every((id) => edit.start.includes(id))) return
     try {
-      await api('PUT', '/me/activities', { body: { program_ids: ids } })
+      await api('PUT', '/me/activities', { body: { me_id: meId, program_ids: ids } })
     } catch (e) {
-      // 보이지 않게 된 프로그램(404 program_not_found)도 공통 토스트다(6-1절).
-      return toastApiError(e, SAVE_FAILED)
+      // 보이지 않게 된 프로그램(404 program_not_found)도 공통 토스트다(6-1절). 409 account_changed는 toastMeError의 토스트다.
+      return toastMeError(e, SAVE_FAILED)
     }
     onSaved()
   }
