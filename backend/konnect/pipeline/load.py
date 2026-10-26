@@ -171,11 +171,38 @@ def _facts(conn, nid, rec, board_name, others=(), contacts=(), fix=None):
     facts = screen_facts(rec, board_name, others, contacts)
     if fix:
         facts, rec = apply_fix(facts, rec, fix)
+    end = next_deadline(rec, date.today())
+    blocked = conn.scalar(sa.select(sa.func.count()).where(notice_files.c.notice_id == nid, notice_files.c.status == "허가 필요"))
+    facts = {**_recruit_when(facts, rec.get("apply_start"), end), "left_out": (["policy"] if blocked else []) + _left_out(rec)}
     ex = rec.get("extract") or {}
-    row = {"apply_start": rec.get("apply_start"), "apply_end": next_deadline(rec, date.today()), "facts": facts,
+    row = {"apply_start": rec.get("apply_start"), "apply_end": end, "facts": facts,
            "model": ex.get("model") or "사람 확인", "prompt_version": ex.get("prompt") or "사람 확인",
            "extracted_at": datetime.fromisoformat(ex["extracted_at"]) if ex.get("extracted_at") else datetime.now().astimezone()}
     conn.execute(insert(notice_facts).values(notice_id=nid, **row).on_conflict_do_update(index_elements=["notice_id"], set_=row))
+
+
+def _recruit_when(facts, start, end):
+    """행사 날짜가 없는 모집 공지는 요약 표 '일시'에 모집 기간을 보인다(10/26 사용자: 준비할 것에는 마감이 있는데 일시가 비었다)."""
+    got = dict(facts.get("fields") or [])
+    if "일시" not in got or got["일시"].strip() or facts.get("notice_type") != "모집" or not (start or end):
+        return facts
+    when = f"모집 {(start or '')[:10]} ~ {(end or '')[:10]}".replace("  ", " ").strip()
+    return {**facts, "fields": [[k, when if k == "일시" else v] for k, v in facts["fields"]]}
+
+
+ATTACH_WORD = re.compile(r"첨부|붙임")
+
+
+def _left_out(rec):
+    """학교 정책(robots.txt, _facts가 notice_files의 '허가 필요'로 policy를 붙인다) 말고 가져오지 않은 것. 화면이 빈 칸의 까닭을 한 줄로 보인다(10/26 사용자).
+    portal: 본교 글의 첨부(로그인이 필요한 학교 시스템. 본문이 첨부·붙임을 말할 때만), link: 학교 밖 사이트 링크."""
+    body = rec.get("body") or ""
+    out = []
+    if rec["key"].startswith("www-") and ATTACH_WORD.search(body):
+        out.append("portal")
+    if any("kookmin.ac.kr" not in u for u in re.findall(r"https?://[^\s)\]>]+", body)):
+        out.append("link")
+    return out
 
 
 def next_deadline(rec, today):
