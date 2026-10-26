@@ -274,6 +274,22 @@ test('점을 누르면 그 카드로 옮긴다', async () => {
   expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'smooth' })
 })
 
+test('움직임 줄이기를 켠 사람은 점을 눌러도 부드럽게 밀지 않고 바로 옮긴다(base 7-10절)', async () => {
+  // 화면 틀(Frame)이 창 폭을 지켜보므로 addEventListener도 둔다.
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: q === '(prefers-reduced-motion: reduce)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  open(THREE)
+  await screen.findByText('질문 1')
+  const box = slide(0)
+  const scrollTo = vi.fn()
+  box.scrollTo = scrollTo
+  await userEvent.click(dots()[2])
+  expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'auto' })
+})
+
 test('카드가 줄어도 1/N과 점은 남은 카드 안에 머문다', async () => {
   let loaded = 0
   const { router } = open(THREE, (_, path) => (path === '/share' && ++loaded > 1 ? json({ ...THREE, waiting: THREE.waiting.slice(0, 2) }) : undefined))

@@ -26,7 +26,7 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-fast-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--sub)}
 /* 좁은 폭에서 '+2'와 '점'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음) */
 .sn-fast-top>span{word-break:keep-all}
-.sn-fast-top>span::before{content:"⚡ "}
+.sn-fast-top>span::before{content:"⚡ " / ""}
 .sn-fast-top b{font-weight:800;color:var(--accent)}
 .sn-fast-top small{flex:none;padding:2px 8px;border-radius:6px;background:var(--accent-weak);font-size:12px;font-weight:600;color:var(--accent)}
 .sn-fast-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
@@ -107,7 +107,7 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .sn-wait.urgent::before{background:linear-gradient(90deg,#F43F5E,#F59E0B,#2563EB)}
 .sn-fast.urgent{border-color:rgba(244,63,94,.2);background:rgba(244,63,94,.06);color:#9F1239}
 .sn-fast.urgent .sn-fast-top{color:#9F1239}
-.sn-fast.urgent .sn-fast-top>span::before{content:"🔥 "}
+.sn-fast.urgent .sn-fast-top>span::before{content:"🔥 " / ""}
 .sn-fast.urgent .sn-fast-top b{color:#E11D48}
 .sn-fast.urgent .sn-fast-top small{border:1px solid rgba(244,63,94,.3);background:var(--surface);color:#BE123C;font-weight:700}
 .sn-fast.urgent .sn-fast-bar{background:rgba(244,63,94,.18)}
