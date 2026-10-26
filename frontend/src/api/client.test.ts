@@ -237,6 +237,11 @@ test('가짜 응답: PATCH /me는 보낸 칸을 얹고 기억한다', async () =
   expect(await api('GET', '/me')).toEqual(want)
 })
 
+test('가짜 응답: PATCH /me에 실은 me_id는 칸으로 얹지 않는다', async () => {
+  const api = await mocked()
+  expect(await api('PATCH', '/me', { body: { me_id: profile.id, notify_deadline: false } })).toEqual({ ...profile, notify_deadline: false })
+})
+
 test('가짜 응답: PUT /me/consents/{kind}는 동의 값을 얹고 기억한다', async () => {
   const api = await mocked()
   expect(await api('PUT', '/me/consents/opt_info', { body: { agreed: false } })).toMatchObject({ consents: { opt_info: false } })

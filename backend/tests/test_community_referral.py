@@ -153,7 +153,7 @@ def test_restart_after_search(conn, client, login, fake_clock):
     uid = alum(conn, 1, onboarded_at=None)
     login(uid)
     search(client)
-    assert client.post("/api/me/restart").status_code == 204
+    assert client.post("/api/me/restart", json={"me_id": uid}).status_code == 204
     assert conn.scalar(select(users.c.id).where(users.c.id == uid)) is None
 
 
@@ -161,6 +161,6 @@ def test_withdraw_as_referrer(conn, client, login, fake_clock):
     me, fan = alum(conn, 1), alum(conn, 2, onboarded_at=None)
     referral.save_referral(conn, fan, me)
     login(me)
-    assert client.post("/api/me/withdraw", json={"delete_reviews": False}).status_code == 204
+    assert client.post("/api/me/withdraw", json={"me_id": me, "delete_reviews": False}).status_code == 204
     assert conn.execute(select(referrals)).all() == []
     assert conn.scalar(select(users.c.id).where(users.c.id == fan)) == fan

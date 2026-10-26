@@ -141,7 +141,7 @@ def test_logout_without_session(client, fake_clock, cookie):
 def test_withdraw(conn, client, fake_clock, forgot, board):
     uid = with_rows(conn, email=EMAIL)
     record(conn, uid, add_notice(conn))
-    r = post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"delete_reviews": False})
+    r = post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid, "delete_reviews": False})
     assert r.status_code == 204
     assert set_cookies(r) == [(SESSION, "", "0")]  # 늘린 쿠키는 싣지 않고 지우는 줄만 낸다(S9 리뷰)
     assert left(conn, uid) == GONE
@@ -155,7 +155,7 @@ def test_withdraw(conn, client, fake_clock, forgot, board):
 
 def test_withdraw_delete_reviews_before_nov6(conn, client, fake_clock, forgot):
     uid = with_rows(conn, email="s17deltest01@gmail.com")
-    r = post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"delete_reviews": True})
+    r = post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid, "delete_reviews": True})
     assert (r.status_code, r.json()["detail"]) == (403, {"code": "not_yet"})
     assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 2}
     assert forgot == []
@@ -164,7 +164,7 @@ def test_withdraw_delete_reviews_before_nov6(conn, client, fake_clock, forgot):
 def test_withdraw_delete_reviews_from_nov6(conn, client, fake_clock, forgot):
     fake_clock.now = NOV6
     uid = with_rows(conn, email="s17deltest01@gmail.com")
-    r = post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"delete_reviews": True})
+    r = post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid, "delete_reviews": True})
     assert r.status_code == 204
     assert forgot == [(uid, True, None, True)]
 
@@ -184,7 +184,7 @@ def test_needs_login(client, fake_clock, path):
 
 def test_restart(conn, client, fake_clock, forgot):
     uid = with_rows(conn, email=EMAIL, onboarded_at=None)
-    r = post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}")
+    r = post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid})
     assert (r.status_code, set_cookies(r)) == (204, [(SESSION, "", "0")])
     assert left(conn, uid) == GONE
     assert forgot == [(uid, False, None, True)]
@@ -194,7 +194,7 @@ def test_restart(conn, client, fake_clock, forgot):
 
 def test_restart_after_onboarding(conn, client, fake_clock, forgot):
     uid = with_rows(conn, email="s17deltest01@gmail.com", onboarded_at=AT)
-    r = post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}")
+    r = post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid})
     assert (r.status_code, r.json()["detail"]) == (409, {"code": "already_onboarded"})
     assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 2}
     assert forgot == []
@@ -206,7 +206,7 @@ def test_restart_locks_before_reading_onboarded(conn, client, fake_clock):
     cookie = f"{SESSION}={session_of(conn, uid)}"
     sqls = []
     event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
-    assert post(client, "/api/me/restart", cookie).status_code == 204
+    assert post(client, "/api/me/restart", cookie, {"me_id": uid}).status_code == 204
     first = next(sql for sql in sqls if "FROM users" in sql)
     assert "onboarded_at" in first and "FOR UPDATE" in first
 
@@ -214,11 +214,63 @@ def test_restart_locks_before_reading_onboarded(conn, client, fake_clock):
 def test_onboarding_after_restart_is_401(conn, client, fake_clock, monkeypatch):
     # 로그인 확인을 지난 다른 창의 온보딩이 처음부터 뒤에 와도 지운 계정을 되살리지 않는다(F33 ② 보안 리뷰)
     uid = add_user(conn, email="s17deltest01@gmail.com")
-    assert post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}").status_code == 204
+    assert post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid}).status_code == 204
     monkeypatch.setitem(app.dependency_overrides, current_user, lambda: uid)
     r = client.post("/api/me/onboarding", json=NEW_STUDENT)
     assert (r.status_code, r.json()["detail"]) == (401, {"code": "not_logged_in"})
     assert count(conn, users, uid) == 0
+
+
+# 탈퇴·처음부터의 me_id(6-9절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭이 새 계정을 지우지 못한다.
+@pytest.mark.parametrize(
+    "path, body, onboarded_at",
+    [
+        ("/api/me/withdraw", {"delete_reviews": False}, AT),
+        ("/api/me/withdraw", {"delete_reviews": False}, None),
+        ("/api/me/withdraw", {"delete_reviews": True}, AT),  # 11/6 전의 not_yet(403)보다 먼저다
+        ("/api/me/restart", {}, None),
+        ("/api/me/restart", {}, AT),  # already_onboarded(409)가 아니라 account_changed여야 옛 탭이 첫 탭으로 가 버리지 않는다
+    ],
+)
+def test_other_account_is_refused(conn, client, fake_clock, forgot, path, body, onboarded_at):
+    uid = with_rows(conn, email="s17deltest01@gmail.com", onboarded_at=onboarded_at)
+    other = with_rows(conn, email="s17deltest02@gmail.com")
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    r = post(client, path, f"{SESSION}={session_of(conn, uid)}", {"me_id": other} | body)
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert set_cookies(r) == []  # 로그인 쿠키도 지우지 않는다
+    assert left(conn, uid) == {"users": 1, "consents": 1, "sessions": 2}
+    assert left(conn, other) == {"users": 1, "consents": 1, "sessions": 1}
+    assert forgot == []
+    assert not any("FOR UPDATE" in sql for sql in sqls)  # users 줄을 잠그기 전에 거절한다
+
+
+@pytest.mark.parametrize("path, body", [("/api/me/withdraw", {"delete_reviews": False}), ("/api/me/restart", {})])
+@pytest.mark.parametrize("me_id", [None, "1", True, 1.5])  # None은 칸을 뺀다
+def test_me_id_must_be_int(conn, client, fake_clock, forgot, path, body, me_id):
+    uid = add_user(conn, email="s17deltest01@gmail.com", onboarded_at=None)
+    r = post(client, path, f"{SESSION}={session_of(conn, uid)}", body | ({} if me_id is None else {"me_id": me_id}))
+    assert r.status_code == 422
+    assert count(conn, users, uid) == 1
+    assert forgot == []
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("/api/me/withdraw", {}),
+        ("/api/me/withdraw", {"delete_reviews": "true"}),
+        ("/api/me/withdraw", {"delete_reviews": False, "x": 1}),
+        ("/api/me/restart", {"x": 1}),
+    ],
+)
+def test_body_shape_with_me_id_is_422(conn, client, fake_clock, forgot, path, body):
+    # me_id가 맞아도 나머지 칸이 틀리면 지우지 않는다(me_id 때문이 아니라 이 칸 때문에 422인지 본다)
+    uid = add_user(conn, email="s17deltest01@gmail.com", onboarded_at=None)
+    assert post(client, path, f"{SESSION}={session_of(conn, uid)}", {"me_id": uid} | body).status_code == 422
+    assert count(conn, users, uid) == 1
+    assert forgot == []
 
 
 # 해지 판정(4-8절 1단계, 4-9절, S31). 한국 시각 8시는 UTC로 전날이라, 날짜를 한국 시간으로 세는지 함께 본다.
@@ -380,7 +432,7 @@ def requests(conn):
 
 
 def withdraw(client, conn, uid):
-    return post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"delete_reviews": False})
+    return post(client, "/api/me/withdraw", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid, "delete_reviews": False})
 
 
 def put_share(client, conn, uid, agreed, me_id=None):

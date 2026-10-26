@@ -65,11 +65,11 @@ const GOOGLE_ERROR: Record<string, string> = {
   google_denied: '구글 로그인을 취소했어요',
   email_unverified: '구글이 확인하지 않은 이메일이라 쓸 수 없어요. 다른 구글 계정으로 시도해 주세요',
   account_mismatch: '이 이메일은 다른 구글 계정으로 가입돼 있어요. 가입한 구글 계정으로 들어와 주세요',
-  in_app_browser: '카카오톡 같은 앱 안에서는 구글 로그인이 안 돼요. 크롬이나 사파리로 열거나 아래에서 인증번호로 시작해 주세요',
+  in_app_browser: "카카오톡 같은 앱 안에서는 구글 로그인이 안 돼요. 크롬이나 사파리로 열거나 '이메일로 로그인'을 눌러 주세요",
 }
 // 주소에 실려 온 날짜는 날짜 모양이고 있는 날일 때만 쓴다. 아니면 "NaN년…"이 뜨거나 formatDate가 다른 날로 굴린다(account 6-13절).
 const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v.slice(0, 10))) ? v.slice(0, 10) : undefined)
-function googleMessage({ code, open_at, until }: GoogleError) {
+export function googleMessage({ code, open_at, until }: GoogleError) {
   if (code === 'signup_closed') return closed(day(open_at))
   const end = day(until)
   if (code === 'terminated' && end) return terminated(end)
@@ -106,19 +106,17 @@ const BACK = (
 // 이 화면은 이메일 인증번호 쪽이다. 구글로 시작하기는 스플래시(Splash.tsx)에 있고 서버의 /api/auth/google로 이동한다.
 // 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고, 처음이면 /login?signup=1(restore)이다. Gmail이 아닌 주소는 인증번호 칸 없이
 // 신분 고르기만 보이고, Gmail은 아이디 칸과 인증됨으로 되살아나 인증번호 칸이 (비어 있는 채) 보인다. 거기서 '인증번호 다시 받기'를 누르면 구글 가입이 버려지고 인증번호 가입이 된다.
-// 못 이으면 /login?error=<코드>(googleError)로 돌려보낸다.
+// 못 이으면 /login?error=<코드>로 돌려보내고, 그 글은 스플래시(App.tsx의 LoginSteps)가 googleMessage로 알린다.
 export function Login({
   onBack,
   onLoggedIn,
   onNext,
   restore = false,
-  googleError,
 }: {
   onBack: () => void
   onLoggedIn?: () => void
   onNext?: (signup: Signup) => void
   restore?: boolean
-  googleError?: GoogleError
 }) {
   const terms = useSheet<TermsArgs>('terms')
   const [id, setId] = useState('')
@@ -142,7 +140,6 @@ export function Login({
   const [google, setGoogle] = useState<string | null>(null) // 구글로 인증된 Gmail이 아닌 주소(학교·회사 구글 계정). Gmail은 아래 아이디 칸으로 되살린다
   // 화면을 떠났는지. 구글 계정으로 되살리면 아이디 칸이 없으므로 칸이 아니라 이 값으로 본다.
   const mounted = useRef(true)
-  const googleShown = useRef(false)
   const googleUrl = `${import.meta.env.BASE_URL}api/auth/google`
 
   // 인증번호 칸과 잠금은 칸에 적힌 아이디가 보낸·잠긴 아이디일 때만 보인다. 다른 주소로 인증되지 않고(DIFF-215와 같은 뜻),
@@ -160,13 +157,6 @@ export function Login({
       mounted.current = false
     }
   }, [])
-
-  // 구글 로그인이 못 이은 이유를 한 번 알린다.
-  useEffect(() => {
-    if (!googleError || googleShown.current) return
-    googleShown.current = true
-    toast(googleMessage(googleError))
-  }, [googleError])
 
   // 풀리는 시각이 되면 칸과 다시 받기를 다시 켠다.
   useEffect(() => {

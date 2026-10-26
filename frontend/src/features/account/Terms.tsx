@@ -25,6 +25,7 @@ const CHECK = (
 
 const NO_DEPT = '학과가 없어 동문 정보 제공에 동의할 수 없어요'
 const EXPIRED = '인증 시간이 지났어요. 다시 인증해 주세요'
+const MISMATCH = '이미 가입된 계정과 맞지 않아요. 가입한 구글 계정으로 다시 로그인해 주세요'
 
 // 열쇠는 POST /api/signup의 agreements 이름이다. doc은 '보기 >'로 여는 본문이다.
 type Key = 'age14' | 'service' | 'opt_info' | 'opt_career' | 'alumni_share'
@@ -79,6 +80,11 @@ export function Terms({ signup, onBack, onAgreed }: { signup: Signup; onBack: ()
       if (code === 'no_signup') {
         toast(EXPIRED)
         return void navigate('/login', { replace: true, state: { step: 'login', load: LOAD } })
+      }
+      if (code === 'account_mismatch') {
+        // 구글 가입 중에 다른 구글 계정이 이 이메일을 차지했다. 스플래시에서 구글 계정 고르기부터 다시 시작한다(account 3-2절).
+        toast(MISMATCH, undefined, true)
+        return void navigate('/login', { replace: true, state: { step: 'splash', load: LOAD } })
       }
       if (code === 'role_missing') return onBack()
       if (code === 'no_department') return toast(NO_DEPT)

@@ -79,7 +79,7 @@ test('마이페이지 마감 알림이 꺼져 있으면 담을 때 안내와 켜
   expect(toastText()).toBe('관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
   await userEvent.click(screen.getByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
-  expect(calls).toContain('PATCH /me {"notify_deadline":true}')
+  expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
   // 내 정보를 다시 받아도 담은 별은 그대로다.
   await waitFor(() => expect(calls.filter((c) => c === 'GET /me')).toHaveLength(2))
   expect(star('학과 학습 도우미 모집 담기 해제')).toBeTruthy()
@@ -216,6 +216,19 @@ test('켜기가 실패하면 "저장하지 못했어요. 다시 시도해 주세
   await waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
 })
 
+test('켜기가 다른 계정으로 바뀌었다는 409로 거절되면 그 토스트다', async () => {
+  serve({
+    'GET /me': { body: { ...student, notify_deadline: false } },
+    'GET /programs': { body: notices },
+    'PATCH /me': { status: 409, body: { detail: { code: 'account_changed' } } },
+    'PUT /programs/41502/save': { body: { saved: true, notify: true, saved_count: 3 } },
+  })
+  open('/')
+  await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
+  await userEvent.click(screen.getByRole('button', { name: '켜기' }))
+  await waitFor(() => expect(toastText()).toBe('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'))
+})
+
 test('대신 지원 카드의 별도 목록의 별과 같게 담는다', async () => {
   const calls = serve({
     'GET /me': { body: student },
@@ -261,7 +274,7 @@ test('담지 않은 상세에서 마감 알림을 누르면 PUT {"notify":true}�
   await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
   await userEvent.click(screen.getByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
-  expect(calls).toContain('PATCH /me {"notify_deadline":true}')
+  expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
 })
 
 test('담았지만 알림을 끈 상세에서 누르면 켜고 "마감 7일 전과 1일 전에 알려드려요"다', async () => {
