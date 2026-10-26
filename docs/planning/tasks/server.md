@@ -779,6 +779,7 @@ Supabase 기간(10/25부터 이사를 마칠 때까지)에는 개발 담당이 S
   - `PUT /api/me/photo`: 본문은 그림 그대로(multipart를 쓰지 않는다). 파일 앞 바이트로 JPEG·PNG를 확인하고(아니면 400 `bad_image`), 5MB를 넘으면 413 `too_large`. 응답 `{"photo_url": "/api/users/{id}/photo?v=…"}`(주소 앞부분 없이).
   - `DELETE /api/me/photo` → `{"photo_url": null}`. `GET /api/users/{id}/photo`는 그림, 사진이 없으면 404.
   - 2026-11-06 전에는 셋 다 403 `not_yet`(AI가 정함: 6-10절 표가 API를 가르지 않는다).
+  - (10/26 사용자 정함) `PUT`·`DELETE`는 쿼리 `me_id`(필수 정수)를 받는다. 세션의 사용자와 다르면 409 `account_changed`, 빠졌거나 정수가 아니면 422이고, 이 확인이 `not_yet`과 본문 읽기보다 먼저다(결정 기록 `2026-10-26-photo-me-id.md`, `me.py`의 `_same_account`·`_photo_body`). `image_body`는 참여 인증 사진(S54)도 쓰므로 그 안에는 넣지 않았다. 시험: 다른 번호는 그림·그림 아님·5MB 넘는 본문 모두 409이고 파일·`photo_url`이 그대로, 번호 없음·글자·참거짓·1.5는 422, 11/6 전에도 409·422가 403보다 먼저, 로그인 없으면 번호가 없어도 401.
   - 파일은 `PHOTO_DIR`에 두고, `delete_user`가 사진 파일을 지운다(4-8절 4단계).
   - `.env.example`에 `PHOTO_DIR`.
   - (F43 보안 리뷰) 화면은 사진을 다시 그려 EXIF(찍은 위치 등)를 빼지만(시안과-다른-것 79번), API를 바로 부르면 원본이 저장되어 남에게 보인다. 서버에서도 뺄지 정한다. 사진 응답은 확인한 형식의 `Content-Type`으로 고정하고 `X-Content-Type-Options: nosniff`를 붙인다(앞 바이트 검사만으로는 그림에 섞은 HTML을 막지 못한다).
