@@ -1928,6 +1928,8 @@ export interface components {
         };
         /** ReferrerSearch */
         ReferrerSearch: {
+            /** Me Id */
+            me_id: number;
             /** Adm Year */
             adm_year: number;
             /** Name */

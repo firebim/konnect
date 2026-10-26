@@ -1028,7 +1028,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
 ### [x] F59. 졸업생 온보딩의 추천인 칸 (community 3-19)
 
 - 완료 기준(시험):
-  - `ReferrerField({onPick})`: 입학년도 네 자리와 이름 20자. 둘 다 차면 '찾기' → `POST /api/referrers/search`. 한 명이면 바로 '✓ {이름} · {학과} {nn}학번 졸업', 여럿이면 목록에서 고르고, 고른 뒤 '다시 찾기'. 없으면 빨간 "가입한 졸업생 중에서 찾을 수 없어요". 429면 "오늘은 더 찾을 수 없어요. 추천인 없이 시작할 수 있어요"와 흐린 '찾기'. 칸을 고치면 고른 추천인을 지운다.
+  - `ReferrerField({meId, onPick})`: 입학년도 네 자리와 이름 20자. 둘 다 차면 '찾기' → `POST /api/referrers/search`(본문에 칸이 붙을 때 잡은 `meId`를 `me_id`로 싣는다. 409 `account_changed`면 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요", 2026-10-26 개발자가 정함). 한 명이면 바로 '✓ {이름} · {학과} {nn}학번 졸업', 여럿이면 목록에서 고르고, 고른 뒤 '다시 찾기'. 없으면 빨간 "가입한 졸업생 중에서 찾을 수 없어요". 429면 "오늘은 더 찾을 수 없어요. 추천인 없이 시작할 수 있어요"와 흐린 '찾기'. 칸을 고치면 고른 추천인을 지운다.
   - 졸업생 온보딩(F34) 맨 아래에 두고 고른 번호를 `referrer_id`로 보낸다. 고르지 않으면 `null`이다.
 - 파일: `src/features/community/`, `src/features/account/AlumniOnboarding.tsx`, 시험
 - 먼저 끝나야 할 것: F46

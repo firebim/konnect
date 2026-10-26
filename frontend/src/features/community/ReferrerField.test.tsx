@@ -6,6 +6,7 @@ import { ReferrerField } from './ReferrerField.tsx'
 
 // 졸업생 온보딩의 추천인 칸(front.md F59, community 3-19절, 6-22절).
 type Answer = { status?: number; body?: unknown; hold?: Promise<void> }
+const ME = 2001 // 화면이 아는 내 계정 번호
 const ONE = { items: [{ id: 3001, name: '김선배', department: '경영정보학부', adm_year: 2012 }], left: 9 }
 const TWO = {
   items: [
@@ -29,13 +30,14 @@ function setup(...answers: Answer[]) {
     }),
   )
   const onPick = vi.fn()
-  render(
+  const view = (meId: number) => (
     <>
-      <ReferrerField onPick={onPick} />
+      <ReferrerField meId={meId} onPick={onPick} />
       <Toaster />
-    </>,
+    </>
   )
-  return { calls, onPick, user: userEvent.setup() }
+  const { rerender } = render(view(ME))
+  return { calls, onPick, user: userEvent.setup(), changeMe: (meId: number) => rerender(view(meId)) }
 }
 
 const adm = () => screen.getByRole<HTMLInputElement>('textbox', { name: '추천인 입학년도' })
@@ -83,7 +85,7 @@ test("한 명이면 바로 골라 '✓ 이름 · 학과 nn학번 졸업'이고, 
   await user.click(find())
   expect(await screen.findByText('✓ 김선배 · 경영정보학부 12학번 졸업')).toBeTruthy()
   // 이름은 앞뒤 빈칸을 빼고 본문으로 보낸다(4-8절)
-  expect(calls).toEqual([{ adm_year: 2012, name: '김선배' }])
+  expect(calls).toEqual([{ me_id: ME, adm_year: 2012, name: '김선배' }])
   expect(onPick).toHaveBeenLastCalledWith(3001)
   expect(find().textContent).toBe('다시 찾기')
 })
@@ -156,6 +158,27 @@ test('오늘 10번을 넘으면(429) 안내와 흐린 찾기이고, 칸을 고�
   await user.click(find())
   expect(calls).toHaveLength(1)
   expect(screen.getByText('오늘은 더 찾을 수 없어요. 추천인 없이 시작할 수 있어요')).toBeTruthy()
+})
+
+// me_id(6-22절). 칸이 붙을 때의 계정 번호를 싣는다. 그 뒤 화면의 계정이 바뀌어도 새 번호로 옛 입력을 보내지 않는다.
+test('칸이 붙을 때 잡은 계정 번호를 me_id로 싣고, 그 뒤 meId가 바뀌어도 그대로다', async () => {
+  const { calls, changeMe, user } = setup({ body: ONE })
+  changeMe(ME + 1)
+  await fill(user)
+  await user.click(find())
+  await screen.findByText('✓ 김선배 · 경영정보학부 12학번 졸업')
+  expect(calls).toEqual([{ me_id: ME, adm_year: 2012, name: '김선배' }])
+})
+
+test('다른 계정으로 바뀌었으면(409) 그 토스트이고, 찾은 것도 막힌 것도 없다', async () => {
+  const { onPick, user } = setup({ status: 409, body: { detail: { code: 'account_changed' } } })
+  await fill(user)
+  await user.click(find())
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(onPick).not.toHaveBeenCalledWith(expect.any(Number))
+  // 10번을 넘은 것(429)이 아니므로 안내도 흐린 찾기도 없다
+  expect(screen.queryByText('오늘은 더 찾을 수 없어요. 추천인 없이 시작할 수 있어요')).toBeNull()
+  expect(find().getAttribute('aria-disabled')).toBe('false')
 })
 
 test('서버에 닿지 못하면 공통 토스트다', async () => {

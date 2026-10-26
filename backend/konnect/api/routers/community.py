@@ -87,6 +87,7 @@ def put_activities(body: Picks, user_id: LoggedIn, conn: Conn) -> Activities:
 
 class ReferrerSearch(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-22절)
     adm_year: Annotated[int, Field(ge=1000, le=9999)]
     name: Name  # 저장된 이름과 같은 규칙. NUL 같은 글자는 PostgreSQL이 거절해 500이 되므로 422로 막는다
 
@@ -106,6 +107,8 @@ class ReferrerList(BaseModel):
 @router.post("/referrers/search", response_model=ReferrerList)
 def search_referrers(user_id: LoggedIn, conn: Conn, body: ReferrerSearch):
     """졸업생 온보딩의 추천인 찾기(6-22절). 이름이 접속 기록에 남지 않게 본문으로 받는다."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 하루 10번을 쓰지 않게 아무것도 읽거나 쓰기 전에 거절한다
+        raise api_error(409, "account_changed")
     # 졸업생이 아니면 횟수를 쓰기 전에 막는다. 4xx도 확정되므로 429에서도 횟수는 그대로 남는다.
     # 탈퇴(forget_user)와 겹쳐 횟수를 넣을 때 외래 키 오류(500)가 나지 않게 users 줄을 FOR SHARE로 읽는다(programs.py와 같다).
     role = conn.scalar(select(users.c.role).where(users.c.id == user_id).with_for_update(read=True))

@@ -1036,7 +1036,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 ### [x] S52. 추천인 찾기와 저장 (4-8, 6-22, 3-19, account 6-6)
 
 - 완료 기준(시험):
-  - `POST /api/referrers/search`(본문 `adm_year`, `name`): 온보딩을 마친 졸업생 가운데 입학년도와 이름(앞뒤 공백을 뺀 그대로)이 같은 사람, 나 자신 빼고. 졸업생만 부른다(그 밖은 403 `alumni_only`). 찾을 때마다 그날(한국 시간) 수를 1 올리고 10을 넘으면 429 `search_limit`. 응답에 `left`.
+  - `POST /api/referrers/search`(본문 `me_id`, `adm_year`, `name`. `me_id`가 세션의 사용자와 다르면 아무것도 읽거나 쓰기 전에 409 `account_changed`, 2026-10-26 개발자가 정함): 온보딩을 마친 졸업생 가운데 입학년도와 이름(앞뒤 공백을 뺀 그대로)이 같은 사람, 나 자신 빼고. 졸업생만 부른다(그 밖은 403 `alumni_only`). 찾을 때마다 그날(한국 시간) 수를 1 올리고 10을 넘으면 429 `search_limit`. 응답에 `left`.
   - `referral.save_referral(conn, user_id, referrer_id)`: 온보딩을 마친 졸업생이 아니거나 나 자신이면 `BadReferrer`. 한 사람에 한 번이다.
   - S15에 잇기: 온보딩이 `validate_patch` 뒤, `users`를 쓰기 전에 `save_referral`을 부르고 `BadReferrer`면 400 `bad_referrer`. `referrer_id`가 정수(`true` 빼고)도 `null`도 아니면 422다(S15 리뷰에서 넘어온 것). 지금의 'null이 아니면 모두 400'을 바꾸므로, 이미 있는 S15 시험을 고쳐야 하면 AGENTS.md '멈추고 개발자에게 넘길 때'대로 한다.
   - 시험(10절 '추천인'): 졸업생이 아닌 사람·온보딩 전 사람·나 자신은 찾기에 없다. 하루 11번째는 429이고 다음 날 다시 된다.

@@ -1,19 +1,22 @@
 import { useId, useRef, useState } from 'react'
 import { ApiError, api } from '../../api/client.ts'
-import { toastApiError } from '../../api/errors.ts'
 import type { Referrer, ReferrerSearch } from '../../api/types.ts'
 import '../../styles/fields.css'
+import { toastMeError } from '../account/me.ts'
 import { personText } from './person.tsx'
 
 // 졸업생 온보딩 맨 아래의 추천인 칸(community 3-19절, 6-22절, 시안 konnect_ui.html:1583-1587).
 // 고른 사람 번호를 onPick으로 넘기고, 고른 사람이 없어지면 null을 넘긴다. 요청에 싣는 것은 account다(account 6-6절).
 // 찾을 때마다 하루 10번 가운데 한 번이다. 그래서 칸을 다 채워야 찾고, 저절로 찾지 않는다.
+// meId는 화면이 아는 내 계정 번호이고, 칸이 붙을 때의 값을 요청에 me_id로 싣는다(6-22절).
 
 // '{이름} · {학과} {nn}학번 졸업'. 찾은 사람은 모두 졸업생이다.
 const label = (r: Referrer) => `${r.name} · ${personText({ ...r, role: 'alumni', photo_url: null }, { grad: true }).info}`
 
-export function ReferrerField({ onPick }: { onPick: (id: number | null) => void }) {
+export function ReferrerField({ meId, onPick }: { meId: number; onPick: (id: number | null) => void }) {
   const id = useId()
+  // 칸이 붙을 때의 계정 번호. 그 뒤 화면의 계정이 바뀌어도 앞 계정이 적은 칸을 새 번호로 보내지 않는다.
+  const [openedAs] = useState(meId)
   const [adm, setAdm] = useState('')
   const [name, setName] = useState('')
   const [found, setFound] = useState<Referrer[] | null>(null) // 찾기 전 null, 없으면 빈 목록
@@ -46,14 +49,16 @@ export function ReferrerField({ onPick }: { onPick: (id: number | null) => void 
     setFound(null)
     setBusy(true)
     try {
-      const res = await api<ReferrerSearch>('POST', '/referrers/search', { body: { adm_year: Number(adm), name: name.trim() } })
+      const res = await api<ReferrerSearch>('POST', '/referrers/search', {
+        body: { me_id: openedAs, adm_year: Number(adm), name: name.trim() },
+      })
       if (r !== round.current) return
       setFound(res.items)
       if (res.items.length === 1) pick(res.items[0])
     } catch (e) {
       if (r !== round.current) return
       if (e instanceof ApiError && e.code === 'search_limit') setLimited(true)
-      else toastApiError(e)
+      else toastMeError(e) // 409 account_changed는 다른 탭에서 계정이 바뀐 것이다(6-22절)
     } finally {
       if (r === round.current) setBusy(false)
     }
