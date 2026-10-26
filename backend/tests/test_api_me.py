@@ -1031,7 +1031,8 @@ def test_photo_me_id_checked_before_not_yet(conn, client, login, fake_clock, pho
     other = add_user(conn, email="s36metest02@gmail.com")
     login(uid)
     body = JPEG if method == "PUT" else None
-    assert client.request(method, f"/api/me/photo?me_id={other}", content=body).status_code == 409
+    r = client.request(method, f"/api/me/photo?me_id={other}", content=body)
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
     assert client.request(method, "/api/me/photo", content=body).status_code == 422
     r = client.request(method, f"/api/me/photo?me_id={uid}", content=body)  # 맞는 번호면 11/6 전이라 403이다
     assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_yet"}})

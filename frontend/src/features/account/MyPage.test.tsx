@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, useLoaderData } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Career, Gain, Me, Student } from '../../api/types.ts'
@@ -583,9 +583,13 @@ describe('프로필 사진', () => {
     } as never)
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(SMALL))
     const loader = vi.fn(() => null)
+    // loader가 내 정보를 돌려주면 그 값으로 다시 그린다(다른 탭에서 계정이 바뀐 뒤 다시 받은 것). null이면 처음 me 그대로다.
+    function Head() {
+      return <ProfileHead me={(useLoaderData() as Me | null) ?? me} />
+    }
     render(
       <>
-        <RouterProvider router={createMemoryRouter([{ path: '/', loader, element: <ProfileHead me={me} /> }])} />
+        <RouterProvider router={createMemoryRouter([{ path: '/', loader, Component: Head }])} />
         <Toaster />
       </>,
     )
@@ -595,7 +599,10 @@ describe('프로필 사진', () => {
   const input = () => document.querySelector<HTMLInputElement>('input[type=file]')!
   // 그림을 올리거나 지운 요청(PUT·DELETE)의 '메서드 주소'. 앞의 BASE_URL·api는 뗀다.
   const photoUrls = () =>
-    vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method).map(([url, init]) => `${init!.method} ${String(url).replace(/^.*\/api/, '')}`)
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === 'PUT' || init?.method === 'DELETE')
+      .map(([url, init]) => `${init!.method} ${String(url).replace(/^.*\/api/, '')}`)
 
   afterEach(() => {
     vi.restoreAllMocks()
@@ -733,6 +740,23 @@ describe('프로필 사진', () => {
     await user.click(await screen.findByRole('button', { name: '되돌리기' }))
     await waitFor(() => expect(photoUrls()).toHaveLength(3))
     expect(photoUrls()).toEqual(['PUT /me/photo?me_id=1024', 'DELETE /me/photo?me_id=1024', 'PUT /me/photo?me_id=1024'])
+  })
+
+  // '되돌리기'는 지우기를 누른 때의 번호를 싣는다. 지운 뒤 다시 받은 내 정보가 다른 계정(2048)이어도 새 번호를 싣지 않고,
+  // 서버가 409로 거절하면 계정이 바뀌었다는 토스트이고 다시 받지 않는다(6-10절). 번호는 1024가 아닌 77로 두어 고정한 값과 가른다.
+  test('되돌리기는 다시 받은 계정이 아니라 지우기를 누른 때의 me_id를 싣고, 409면 토스트이고 다시 받지 않는다', async () => {
+    const { loader, user } = setupPhoto(withPhoto({ id: 77, photo_url: PHOTO }), {
+      'GET /users/1024/photo': 'photo',
+      'DELETE /me/photo': { body: { photo_url: null } },
+      'PUT /me/photo': { status: 409, body: { detail: { code: 'account_changed' } } },
+    })
+    await screen.findByText('홍길동')
+    loader.mockReturnValue({ ...student, id: 2048 } as never) // 지운 뒤 다시 받으면 다른 계정이다
+    await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
+    await user.click(await screen.findByRole('button', { name: '되돌리기' }))
+    expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+    expect(photoUrls()).toEqual(['DELETE /me/photo?me_id=77', 'PUT /me/photo?me_id=77'])
+    expect(loader).toHaveBeenCalledTimes(2) // 처음과 지운 뒤 한 번. 되돌리기가 거절돼 다시 받지 않는다
   })
 
   // 다른 탭에서 계정이 바뀌어 서버가 409 account_changed로 거절하면 그 토스트이고, 다시 받지 않는다.
