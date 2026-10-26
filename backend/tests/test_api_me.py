@@ -583,30 +583,50 @@ def test_onboarding_locks_user_before_reading(conn, client, login, fake_clock):
     ({}, NEW_STUDENT),
     ({}, NEW_STUDENT | {"gpa": 3.5}),  # opt_info 동의 없음
     ({}, NEW_STUDENT | {"semester_now": 9}),
-    ({"role": "alumni"}, NEW_ALUMNI),
-    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER}),  # opt_career 동의 없음
-    ({"role": "alumni"}, NEW_ALUMNI | {"referrer_id": 5}),
+    ({"role": "alumni"}, NEW_ALUMNI),  # opt_career에 동의했으니 me_id가 맞으면 저장되는 본문이다
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER}),  # alumni_share 동의 없음
 ])
 def test_onboarding_other_account_is_409(conn, client, login, fake_clock, user, body):
     uid = add_user(conn, email="s15metest01@gmail.com", **user)
     other = add_user(conn, email="s15metest02@gmail.com", **user)
-    before = (get_me(client, login, uid), get_me(client, login, other))
+    if user:
+        agree(conn, uid, "opt_career")
+    # read_me는 동의하지 않은 칸을 비워 보여 주므로 DB 칸도 본다
+    cols = ("name", "onboarded_at", "semesters_done", "gpa", "career")
+    before = (get_me(client, login, uid), get_me(client, login, other), saved(conn, uid, *cols), saved(conn, other, *cols))
     login(uid)
     sqls = []
     event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
     r = client.post("/api/me/onboarding", json={"me_id": other} | body)
     assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
     assert not any("FOR UPDATE" in sql for sql in sqls)  # users 줄을 잠그기 전에 거절한다
-    assert (get_me(client, login, uid), get_me(client, login, other)) == before
+    assert (get_me(client, login, uid), get_me(client, login, other), saved(conn, uid, *cols), saved(conn, other, *cols)) == before
+
+
+def test_onboarding_other_account_saves_no_referral(conn, client, login, fake_clock):
+    # 맞는 번호였다면 저장될 진짜 추천인을 실어도 계정 확인이 먼저라 referrals에 쓰지 않는다
+    referrer = referrer_user(conn, 1)
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    other = add_user(conn, email="s15metest02@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    r = client.post("/api/me/onboarding", json={"me_id": other} | NEW_ALUMNI | {"referrer_id": referrer})
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert conn.execute(select(referrals)).all() == []
 
 
 def test_onboarding_other_account_beats_already_onboarded(conn, client, login, fake_clock):
     # 마친 계정에 다른 번호를 보내도 already_onboarded가 아니라 account_changed다. 그래야 옛 탭이 첫 탭으로 가 버려 모르는 일이 없다.
     uid = add_user(conn, email="s15metest01@gmail.com", **STUDENT)
     other = add_user(conn, email="s15metest02@gmail.com", **STUDENT)
+    before = (get_me(client, login, uid), get_me(client, login, other))
     login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
     r = client.post("/api/me/onboarding", json={"me_id": other} | NEW_STUDENT)
     assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert not any("FOR UPDATE" in sql for sql in sqls)
+    assert (get_me(client, login, uid), get_me(client, login, other)) == before
 
 
 # strict라서 자기 번호와 같은 실수·글자도 422다(6-6절).

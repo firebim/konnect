@@ -34,5 +34,7 @@
 
 - account 3-5절·3-6절·6-6절·10절, front.md F33·F34, server.md S15를 이 결정대로 고쳤다. 서버는 `api/routers/me.py`의 `onboarding`과 `_check_me_id`(`patch_me`도 같은 함수), 화면은 `Onboarding.tsx`가 `me_id`를 싣는다. 본문을 `dict`로 받아 OpenAPI 요청 모양이 빈 object이므로 `schema.ts`는 다시 만들지 않는다.
 - 기존 온보딩 시험은 요청 본문·보낸 본문의 기대값에 `me_id`만 더했고 기대 응답과 상태는 바꾸지 않았다(개발자 승인, 2026-10-26). 서버 `test_api_me.py`·`test_account_delete.py`·`test_api_common.py`, 화면 `StudentOnboarding`·`AlumniOnboarding`·`client` 시험이다.
-- 아직 확인이 없는 쓰기 요청: `DELETE /api/me/photo`·`PUT /api/me/photo`(11/6 전에 별도 PR, `me_id`를 어디에 실을지 먼저 정한다), 채팅·리뷰 등 나머지(base, 11/6 시연 전). `2026-10-26-patch-me-me-id.md`의 '영향'은 고치지 않는다.
+- 아직 확인이 없는 쓰기 요청: `DELETE /api/me/photo`·`PUT /api/me/photo`(11/6 전에 별도 PR, `me_id`를 어디에 실을지 먼저 정한다), 추천인 찾기 `POST /api/referrers/search`(옛 탭의 찾기가 새 계정의 하루 10번을 쓴다. 고른 추천인은 온보딩 409에 막혀 저장되지 않는다), 활동 `PUT /api/me/activities`, 채팅·리뷰 등 나머지(base, 11/6 시연 전). `2026-10-26-patch-me-me-id.md`의 '영향'은 고치지 않는다.
+- 온보딩 화면은 `meId`를 맨 위 주소의 `me.id`에서 그때그때 읽는다. 온보딩에서 `me.id`가 바뀌는 경로는 지금 없다(`/join`에서 창을 열고 닫아도 내 정보를 다시 받지 않는다, shell `shouldReload` 규칙 3). `/join`에 내 정보 다시 받기를 넣게 되면 `meId`를 화면을 열 때 잡거나 `StudentOnboarding`·`AlumniOnboarding`에 `key={me.id}`를 붙인다. 안 그러면 앞 계정이 입력한 값이 새 계정 번호로 저장된다.
+- 이 변경을 배포하기 전에 열어 둔 온보딩 탭은 `me_id` 없이 '시작하기'를 보내 422(토스트 "입력한 값을 확인해 주세요")가 된다. 저장되지 않고 새로 고치면 풀린다.
 - '이유'와 '버린 안'은 AI가 정리한 것이라 개발자 확인이 필요하다.

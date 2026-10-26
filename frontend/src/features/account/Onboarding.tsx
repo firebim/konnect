@@ -50,7 +50,7 @@ export function Onboarding({
   async function submit() {
     setBusy(true)
     try {
-      await api('POST', '/me/onboarding', { body: { me_id: meId, ...body } })
+      await api('POST', '/me/onboarding', { body: { ...body, me_id: meId } })
       onOnboarded()
     } catch (e) {
       // 다른 창에서 이미 마쳤으면 환영 인사 없이 첫 탭이다(6-6절). 옮기는 동안 잠가 둔다.

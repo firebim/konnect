@@ -127,6 +127,7 @@ class _MeId(BaseModel):
 
 
 def _check_me_id(body: dict, user_id: int) -> None:
+    """본문의 me_id가 세션의 사용자와 같은지 본다. 같으면 body에서 me_id를 지운다(호출한 쪽이 이 본문을 그대로 쓴다)."""
     try:
         me_id = _MeId.model_validate(body).me_id
     except ValidationError as e:  # input은 앱 전체 422 처리기가 뺀다(S37)
