@@ -82,6 +82,7 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   const interests = screen.getByRole('group', { name: '관심 분야' })
   expect(within(interests).queryByRole('button', { name: '한국어·문화' })).toBeNull()
   expect(screen.queryByRole('group', { name: '참여 목적' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '진로 탐색' })).toBeNull()
   // 접힌 버튼에 지금 모르는 프로그램 수(GET /api/programs/gain의 unknown_total). 처음 데이터라 그릴 때 이미 있다.
   const more = screen.getByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ })
   expect(more.textContent).toContain('입력하면 장학금의 지원 가능 여부를 알려드려요 · 지금 모르는 프로그램 15개')

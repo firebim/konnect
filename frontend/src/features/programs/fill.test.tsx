@@ -238,6 +238,7 @@ const item = (id: number, category: string): ProgramItem => ({
   original_blocked: false,
 })
 const home = { profile_ready: true, items: [item(1, 'club'), item(2, 'sch')] }
+// 가짜 응답(profile.json)에는 옛 참여 목적이 남아 있다. 관심 분야가 비었으면 참여 목적이 있어도 고르라는 카드다.
 const withPrefs = (interests: string[]): Me => ({ ...student, student: { ...student.student!, interests } })
 const recTitles = () => [...document.querySelectorAll('.rc-title')].map((e) => e.textContent)
 

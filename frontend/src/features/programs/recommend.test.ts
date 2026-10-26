@@ -84,6 +84,16 @@ test('마감을 모르면 맨 뒤다', () => {
   expect(ids(recommend(items, ['club']))).toEqual([3, 2, 1])
 })
 
+test('마감일이 같거나 둘 다 모르면 목록에 온 순서를 지킨다', () => {
+  const items = [
+    row(1, { apply_end: null }),
+    row(2, { apply_end: '2026-11-03' }),
+    row(3, { apply_end: null }),
+    row(4, { apply_end: '2026-11-03' }),
+  ]
+  expect(ids(recommend(items, ['club']))).toEqual([2, 4, 1])
+})
+
 test('꼬리표는 #관심분야, #지원가능, 마감 순이다', () => {
   const [first] = recommend([row(1, { apply_end: '2026-10-30' })], ['club'])
   expect(first.tags).toEqual(['#관심분야', '#지원가능', '#마감5일전'])

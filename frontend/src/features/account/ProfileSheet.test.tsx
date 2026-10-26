@@ -109,6 +109,7 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
     (d) => {
       expect(within(d).getByRole('group', { name: '관심 분야' })).toBeTruthy()
       expect(within(d).queryByRole('group', { name: '참여 목적' })).toBeNull()
+      expect(within(d).queryByRole('button', { name: '진로 탐색' })).toBeNull()
     },
   ],
   ['alum_adm', alumni, '입학년도', null, (d) => expect(valueOf(d, 'combobox', '입학년도')).toBe('2015')],

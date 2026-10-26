@@ -13,8 +13,9 @@ export function recommend(items: ProgramItem[], interests: string[]) {
     if (item.closed || days < 0 || item.verdict !== 'ok' || item.saved || !category) continue
     if (!interests.includes(category)) continue
     const deadline = days === 0 ? '오늘 마감' : days >= 1 && days <= 7 ? `마감 ${days}일 전` : null
-    // 꼬리표는 관심 분야, 지원 가능, 마감 순이고 빈칸을 빼고 '#'를 붙인다.
-    const tags = ['관심 분야', '지원 가능', deadline].filter((n) => typeof n === 'string').map((n) => `#${n.replaceAll(' ', '')}`)
+    // 꼬리표는 #관심분야, #지원가능, 마감 순이다. 마감은 빈칸을 빼고 '#'를 붙인다.
+    const tags = ['#관심분야', '#지원가능']
+    if (deadline) tags.push(`#${deadline.replaceAll(' ', '')}`)
     picked.push({ item, tags, days })
   }
   picked.sort((a, b) => a.days - b.days)
