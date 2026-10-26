@@ -125,7 +125,7 @@ test.each<[string, Me, string, string]>([
     'opt_info',
     student,
     '[선택] 지원 조건 판단용 정보 수집',
-    '입력한 학점·어학·소득분위·장학금이 지워지고, 그 조건이 있는 프로그램은 담당자 문의 필요로 보여요',
+    '입력한 학점·어학·소득분위·장학금이 지워지고, 그 조건이 있는 프로그램은 정보 입력 필요로 보여요',
   ],
   ['opt_career', alumni, '[선택] 졸업생 경력 정보 수집', '입력한 경력이 모두 지워져요'],
   [
@@ -145,7 +145,7 @@ test.each<[string, Me, string, string]>([
   expect(off.className).toContain('danger')
   await user.click(off)
   expect(await screen.findByText('동의를 거뒀어요')).toBeTruthy()
-  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([{ key: `PUT /me/consents/${kind}`, body: { agreed: false } }])
+  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([{ key: `PUT /me/consents/${kind}`, body: { me_id: me.id, agreed: false } }])
   expect(onReload).toHaveBeenCalledTimes(1)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '동의를 거둘까요?' })).toBeNull())
 })
@@ -193,7 +193,7 @@ test('동의하기 → 본문 창의 동의 → PUT agreed true → 다시 받�
   const share = screen.getByRole('dialog', { name: TERMS.alumni_share.title })
   await user.click(within(share).getByRole('button', { name: '동의' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: TERMS.alumni_share.title })).toBeNull())
-  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { agreed: true } }])
+  expect(calls.filter((c) => c.key.startsWith('PUT'))).toEqual([{ key: 'PUT /me/consents/alumni_share', body: { me_id: alumni.id, agreed: true } }])
   expect(onReload).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('dialog', { name: '약관 및 정책' })).toBeTruthy()
 })
@@ -205,5 +205,27 @@ test('학과가 없어 동의하지 못하면(409 no_department) 토스트이고
   await user.click(within(screen.getByRole('dialog', { name: TERMS.alumni_share.title })).getByRole('button', { name: '동의' }))
   expect(await screen.findByText('학과가 없어 동문 정보 제공에 동의할 수 없어요')).toBeTruthy()
   expect(screen.getByRole('dialog', { name: TERMS.alumni_share.title })).toBeTruthy()
+  expect(onReload).not.toHaveBeenCalled()
+})
+
+test('다른 계정으로 바뀌었으면(409 account_changed) 토스트이고 본문 창을 둔다', async () => {
+  const { user, open, onReload } = setup(alumni, { 'PUT /me/consents/alumni_share': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  await open()
+  await user.click(action(SHARE))
+  await user.click(within(screen.getByRole('dialog', { name: TERMS.alumni_share.title })).getByRole('button', { name: '동의' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: TERMS.alumni_share.title })).toBeTruthy()
+  expect(onReload).not.toHaveBeenCalled()
+})
+
+test('다른 계정으로 바뀌었으면(409 account_changed) 거두지 않고 확인 창을 둔다', async () => {
+  const on = { ...alumni, consents: { opt_career: true, alumni_share: true } }
+  const { user, open, onReload } = setup(on, { 'PUT /me/consents/alumni_share': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  await open()
+  await user.click(action(SHARE))
+  await user.click(within(screen.getByRole('dialog', { name: '동의를 거둘까요?' })).getByRole('button', { name: '동의 거두기' }))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: '동의를 거둘까요?' })).toBeTruthy()
+  expect(screen.queryByText('동의를 거뒀어요')).toBeNull()
   expect(onReload).not.toHaveBeenCalled()
 })

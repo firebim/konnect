@@ -26,6 +26,7 @@ const item = (o: Partial<ProgramItem> = {}): ProgramItem => ({
   info: null,
   apply_start: '2026-10-20',
   apply_end: '2026-10-30T18:00',
+  until_filled: false,
   posted_at: '2026-10-19',
   closed: false,
   views: 128,
@@ -34,37 +35,44 @@ const item = (o: Partial<ProgramItem> = {}): ProgramItem => ({
   notify: null,
   verdict: 'ok',
   reason: null,
+  needs_original: false,
+  original_blocked: false,
   ...o,
 })
 
 const card = (c: HTMLElement) => c.querySelector('.pcard')!
 
-// 정보 입력 필요와 확인 필요는 카드에서 '담당자 문의 필요' 하나다(DIFF-050). 지원 불가 카드만 흐리다(PLAN-859).
+// 결정 2026-10-26-card-verdict-wording: 카드와 상세가 같은 말을 쓰고, 기호는 지원 가능의 ✓만 둔다.
+// 지원 불가 카드만 회색이다(PLAN-859, 시안과-다른-것 91번).
 test.each([
-  ['ok', 'st-badge ok', '지원 가능', false],
-  ['need_info', 'st-badge check', '?담당자 문의 필요', false],
-  ['check', 'st-badge check', '?담당자 문의 필요', false],
-  ['no', 'st-badge no', '지원 불가', true],
-] as const)('verdict %s → %s "%s", 흐림 %s', (verdict, cls, text, off) => {
-  const { container } = render(<NoticeCard item={item({ verdict })} showSaved={false} />)
+  ['ok', false, 'st-badge ok', '지원 가능', false],
+  ['need_info', false, 'st-badge check', '정보 입력 필요', false],
+  ['check', false, 'st-badge check', '담당자 문의 필요', false],
+  ['check', true, 'st-badge none', '원문 확인 필요', false],
+  ['no_conds', false, 'st-badge none', '원문 확인 필요', false],
+  ['no', false, 'st-badge no', '지원 불가', true],
+  ['applies', false, 'st-badge ok', '나에게 해당', false],
+] as const)('verdict %s(원문 못 읽음 %s) → %s "%s", 흐림 %s', (verdict, original, cls, text, off) => {
+  const { container } = render(<NoticeCard item={item({ verdict, needs_original: original })} showSaved={false} />)
   const badge = container.querySelector('.st-badge')!
   expect(badge.className).toBe(cls)
   expect(badge.textContent).toBe(text)
+  expect(badge.querySelector('svg, i') !== null).toBe(verdict === 'ok')
   expect(card(container).classList.contains('off')).toBe(off)
-  // 이유 줄은 지원 불가에만 있다.
-  expect(container.querySelector('.st-why') !== null).toBe(off)
 })
 
-test('지원 불가는 배지 아래 reason 한 줄', () => {
+// 이유 줄이 있으면 지원 불가 알약만 다른 카드보다 한 줄 위로 올라가 보였다. 이유는 상세의 조건 칩에서 본다(10/26 사용자, 시안과-다른-것 91번)
+test('지원 불가 카드에는 reason 줄이 없다', () => {
   const { container } = render(
     <NoticeCard item={item({ verdict: 'no', reason: '나의 학년 4학년 · 1~3학년 대상' })} showSaved={false} />,
   )
-  expect(container.querySelector('.st-why')!.textContent).toBe('나의 학년 4학년 · 1~3학년 대상')
+  expect(container.querySelector('.st-why')).toBeNull()
+  expect(container.textContent).not.toContain('1~3학년 대상')
 })
 
 test('카드 누름 자리의 화면 읽기 설명은 지원 상태 줄이다', () => {
   render(<NoticeCard item={item({ verdict: 'no', reason: '1~3학년 대상' })} showSaved={false} />)
-  expect(screen.getByRole('link', { name: /교내 근로장학생 추가 모집/, description: /지원 불가.*1~3학년 대상/ })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /교내 근로장학생 추가 모집/, description: '지원 불가' })).toBeTruthy()
 })
 
 test('카테고리·D-day·제목·요약', () => {
@@ -83,6 +91,7 @@ test('카테고리가 null이면 이름표 자리가 비고, 요약이 null이�
 
 test.each([
   ['마감 모름', { apply_end: null }, '마감 확인 필요'],
+  ['마감 날짜 없이 채용 시까지', { apply_end: null, until_filled: true }, '채용 시 마감'],
   ['마감 지남(관심 탭)', { apply_end: '2026-10-15', closed: true, saved: true }, '지남'],
 ])('D-day 자리: %s → %s(DIFF-261, DIFF-275)', (_name, o, text) => {
   render(<NoticeCard item={item(o)} showSaved={false} />)
@@ -107,15 +116,7 @@ test.each([
   expect(star.className).toBe(cls)
 })
 
-// 결정 2026-10-24-fewer-check-verdicts: 조건 없는 공지는 회색 '공지에 지원 조건 없음', 안내 공지는 지원 상태 줄이 없다.
-test('verdict no_conds → 회색 "공지에 지원 조건 없음", 흐리지 않음', () => {
-  const { container } = render(<NoticeCard item={item({ verdict: 'no_conds' })} showSaved={false} />)
-  const badge = container.querySelector('.st-badge')!
-  expect(badge.className).toBe('st-badge none')
-  expect(badge.textContent).toBe('–공지에 지원 조건 없음')
-  expect(card(container).classList.contains('off')).toBe(false)
-})
-
+// 결정 2026-10-24-fewer-check-verdicts: 안내 공지는 지원 상태 줄이 없다.
 test('verdict guide(안내 공지) → 지원 상태 줄이 없다', () => {
   const { container } = render(<NoticeCard item={item({ verdict: 'guide' })} showSaved={false} />)
   expect(container.querySelector('.pc-status, .st-badge')).toBeNull()
