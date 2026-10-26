@@ -290,8 +290,9 @@ def cond_state(cond, me):
         case "status" if _names(v.get("allowed"), STATUSES):
             ok = v["allowed"]
             return _compare(s["academic_status"], lambda x: x in ok or (x == "졸업예정" and "재학" in ok))
-        case "major" if _names(v.get("majors"), DEPARTMENT_NAMES):  # 학과 목록 밖 이름이 있으면 확인 필요(DIFF-256)
-            return _compare(me["department"], lambda x: x in v["majors"])
+        # 단과대학 이름('경영대학', 'KIBS')은 소속 학과 전체로 본다(10/26 사용자). 학과 목록 밖 이름이 있으면 확인 필요(DIFF-256)
+        case "major" if _names(majors := _departments(v.get("majors")), DEPARTMENT_NAMES):
+            return _compare(me["department"], lambda x: x in majors)
         case "income" if _num(v.get("max")):
             return _compare(s["income"], lambda x: x <= v["max"])
         case "credits" if _num(v.get("min")):
@@ -386,6 +387,13 @@ def _bounds(v):
 
 def _within(x, v):
     return (v.get("min") is None or x >= v["min"]) and (v.get("max") is None or x <= v["max"])
+
+
+def _departments(xs):
+    """학과 이름 목록에서 단과대학 이름을 그 소속 학과들로 바꾼다. 목록이 아니면 그대로 둔다."""
+    if not isinstance(xs, list):
+        return xs
+    return [d for x in xs for d in (DEPARTMENTS[x] if isinstance(x, str) and x in DEPARTMENTS else [x])]
 
 
 def _names(xs, allowed):

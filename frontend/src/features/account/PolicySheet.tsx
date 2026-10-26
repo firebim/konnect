@@ -18,7 +18,7 @@ const TITLE: Record<ConsentKind, string> = {
 }
 // 확인 창 제목 아래 안내(DIFF-237). 제목이 '동의를 거둘까요?'라 14번 안내의 첫 물음은 뺀다.
 const OFF_NOTE: Record<ConsentKind, string> = {
-  opt_info: '입력한 학점·어학·소득분위·장학금이 지워지고, 그 조건이 있는 프로그램은 담당자 문의 필요로 보여요',
+  opt_info: '입력한 학점·어학·소득분위·장학금이 지워지고, 그 조건이 있는 프로그램은 정보 입력 필요로 보여요',
   opt_career: '입력한 경력이 모두 지워져요',
   alumni_share: '그 뒤로는 학과에 주지 않고, 이미 받은 학과에는 지우도록 요청해요. 입력한 연차·이전 경력도 지워져요',
 }

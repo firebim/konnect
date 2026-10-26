@@ -46,6 +46,7 @@ class ProgramItem(BaseModel):
     info: str | None
     apply_start: str | None
     apply_end: str | None
+    until_filled: bool  # 마감 날짜 없이 채용 시까지(facts.until_filled)
     posted_at: date | None
     closed: bool
     views: int
@@ -54,6 +55,8 @@ class ProgramItem(BaseModel):
     notify: bool | None
     verdict: Literal["ok", "no", "need_info", "check", "no_conds", "guide", "applies"]
     reason: str | None
+    needs_original: bool  # 카드가 '원문 확인 필요'를 가른다(결정 2026-10-26-card-verdict-wording)
+    original_blocked: bool  # 원문 확인 필요의 까닭이 학교 파일 서버의 robots.txt
 
 
 class ProgramList(BaseModel):  # 이름은 types.ts와 같다
@@ -99,6 +102,7 @@ class ProgramDetailBase(BaseModel):
     category: str | None
     apply_start: str | None
     apply_end: str | None
+    until_filled: bool
     closed: bool
     url: str
     needs_original: bool

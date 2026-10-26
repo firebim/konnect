@@ -5,6 +5,7 @@
   "category": "sch",
   "apply_start": "2026-10-20",
   "apply_end": "2026-10-30T18:00",
+  "until_filled": false,
   "closed": false,
   "url": "https://www.example.ac.kr/notice/41230",
   "needs_original": false,

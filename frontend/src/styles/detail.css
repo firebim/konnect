@@ -43,7 +43,6 @@
 .verdict-pill.ok{background:var(--ok)}
 .verdict-pill.no{background:var(--urgent)}
 .verdict-pill.wait{background:#C26100}
-.verdict-pill i{font-style:normal;font-weight:900}
 /* 충족한 칩은 tone 색으로 채우고, 미충족·정보 없음·확인 필요는 점선 테두리 */
 /* 원문 문구를 그대로 쓰는 칩 글자가 줄 폭보다 길면 칩 안에서 줄을 바꾼다(시안은 nowrap) */
 .match-chip{position:relative;display:inline-flex;align-items:center;max-width:100%;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid transparent;background:var(--fill);color:var(--sub)}
@@ -56,7 +55,6 @@
 .match-chip--unknown,.match-chip--missing{background:transparent;border:1px dashed var(--line);color:var(--sub)}
 .match-chip--self{background:var(--fill);color:var(--sub)}
 /* 앞 기호 '✕ '·'? '. 칩이 flex라 기호 뒤 빈칸이 지워지지 않게 둔다 */
-.mc-mark{white-space:pre}
 /* 칩 설명: 누른 칩 위의 검정 말풍선. 시안의 마우스를 올리면 뜨는 것은 명세(누르면 뜬다)에 없어 뺐다.
    닫힌 말풍선은 자리도 차지하지 않게 빼서(display) 줄 끝 칩의 보이지 않는 말풍선이 화면을 옆으로 넓히지 않게 한다 */
 .mc-tip{--tip-x:-50%;display:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(var(--tip-x));background:var(--text);color:var(--surface);font-size:12px;font-weight:500;padding:6px 10px;border-radius:8px;white-space:normal;max-width:240px;width:max-content;text-align:center;line-height:1.5;z-index:3}
