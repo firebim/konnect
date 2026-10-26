@@ -168,7 +168,7 @@ test('추천인을 찾아 한 명이면 그 사람 번호를 referrer_id로 보�
   expect(posted(calls)[0].body).toMatchObject({ referrer_id: 3001 })
 })
 
-test('추천인 찾기 요청에는 온보딩과 같은 내 계정 번호를 me_id로 싣는다', async () => {
+test('추천인 찾기 요청에는 내 계정 번호를 me_id로 싣는다', async () => {
   const { calls, user } = open({ 'POST /referrers/search': { body: { items: [REF], left: 9 } } })
   await screenReady()
   await findReferrer(user)

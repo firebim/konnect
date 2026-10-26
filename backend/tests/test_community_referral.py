@@ -119,7 +119,8 @@ def test_search_other_account_is_409_and_not_counted(conn, client, login, fake_c
     for session in (me, student):  # 재학생이어도 403이 아니라 409다
         login(session)
         assert search(client, 409, me_id=other) == {"detail": {"code": "account_changed"}}
-    assert not any("FOR SHARE" in sql for sql in sqls)
+    assert sqls  # 요청이 이 연결로 나갔다(비어 있으면 아래 검사가 아무것도 못 잡는다)
+    assert not [sql for sql in sqls if "users" in sql]  # users 줄을 읽기 전에 거절한다
     assert [searches(conn, uid) for uid in (me, other, student)] == [None, None, None]
 
 

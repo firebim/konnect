@@ -16,7 +16,7 @@
 
 순서는 로그인(401), 본문 형식(`me_id`·`adm_year`·`name`, 422), `me_id` 일치(409), `users` 줄 읽기(401), 졸업생 확인(403), 횟수(429)다. 그래서 재학생이 다른 계정의 번호를 보내도 403이 아니라 409이고, 찾기 횟수는 누구의 것도 오르지 않는다.
 
-화면은 `ReferrerField`가 `meId`를 받아 칸이 화면에 붙을 때의 값을 `useState`로 잡아 싣는다(`ActivitiesSheet`의 `openedAs`와 같은 뜻이다. 이 칸은 창이 아니라 졸업생 온보딩 안의 칸이라 '열 때' 대신 '붙을 때'다). 그 뒤 화면의 계정이 바뀌어도 앞 계정이 적은 칸을 새 번호로 보내지 않는다. 409의 토스트 문구는 `me.ts`의 `toastMeError`를 쓴다.
+화면은 `ReferrerField`가 `meId`를 받아 칸이 화면에 붙을 때의 값을 `useState`로 잡아 싣는다(`ActivitiesSheet`의 `openedAs`와 같은 뜻이다. 이 칸은 창이 아니라 졸업생 온보딩 안의 칸이라 '열 때' 대신 '붙을 때'다). 그 뒤 화면의 계정이 바뀌어도 찾기 요청은 앞 계정이 적은 칸을 새 번호로 보내지 않는다. 409의 토스트 문구는 `me.ts`의 `toastMeError`를 쓴다.
 
 ## 이유
 
@@ -37,6 +37,7 @@
 
 - community 3-19절·4-8절·6-22절·10절, server.md S52, front.md F59를 이 결정대로 고쳤다. 서버는 `api/routers/community.py`의 `ReferrerSearch`·`search_referrers`, 화면은 `ReferrerField.tsx`(`meId`)와 `AlumniOnboarding.tsx`다. `schema.ts`는 `ReferrerSearch`에 `me_id`만 더했다(전체를 다시 만들면 구글 로그인 경로 97줄이 딸려 들어온다).
 - 기존 추천인 찾기 시험은 요청 본문에 `me_id`만 더했고 기대값은 바꾸지 않았다(개발자 승인, 2026-10-26). 서버 `test_community_referral.py`의 `search()` 도우미와 직접 보내는 `test_search_missing_field_is_422`, 화면 `ReferrerField.test.tsx`의 `setup()`과 보낸 본문 기대다.
-- 이 변경을 배포하기 전에 열어 둔 온보딩 탭은 `me_id` 없이 보내 422(공통 저장 실패 토스트)가 된다. 새로 고치면 풀린다. 고른 추천인도 없던 일이 되므로 잃는 것은 없다.
+- 이 변경을 배포하기 전에 열어 둔 온보딩 탭은 `me_id` 없이 보내 422가 되고, 공통 토스트 "입력한 값을 확인해 주세요"가 뜬다(저장 실패 글이 아니다). 새로 고치면 풀린다. 고른 추천인도 없던 일이 되므로 잃는 것은 없다.
+- '칸이 붙을 때 계정 번호를 잡는다'는 찾기 요청에만 맞다. 고른 추천인은 `AlumniOnboarding`의 상태를 거쳐 '시작하기'(`Onboarding`)가 그때그때의 `me.id`로 저장한다. 온보딩에서 `me.id`가 바뀌는 경로는 지금 없어(`2026-10-26-onboarding-me-id.md`의 '영향') 둘이 늘 같다. `/join`에 내 정보 다시 받기를 넣는 날에는 그 기록의 해법(`key={me.id}`)을 `AlumniOnboarding`에 함께 붙여야 앞 계정이 고른 추천인이 새 계정에 저장되지 않는다.
 - 아직 확인이 없는 쓰기 요청: 채팅·리뷰·프로그램 저장과 판정·알림 읽음과 구독 등 나머지(base, 11/6 시연 전). `2026-10-26-activities-me-id.md`의 '영향'은 고치지 않는다.
 - '이유'와 '버린 안'은 AI가 정리한 것이라 개발자 확인이 필요하다.

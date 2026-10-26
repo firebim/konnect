@@ -15,7 +15,8 @@ const label = (r: Referrer) => `${r.name} · ${personText({ ...r, role: 'alumni'
 
 export function ReferrerField({ meId, onPick }: { meId: number; onPick: (id: number | null) => void }) {
   const id = useId()
-  // 칸이 붙을 때의 계정 번호. 그 뒤 화면의 계정이 바뀌어도 앞 계정이 적은 칸을 새 번호로 보내지 않는다.
+  // 칸이 붙을 때의 계정 번호. 그 뒤 화면의 계정이 바뀌어도 찾기 요청은 앞 계정이 적은 칸을 새 번호로 보내지 않는다.
+  // 고른 추천인의 저장은 Onboarding의 meId를 따르므로, /join에 내 정보 다시 받기를 넣으면 AlumniOnboarding에 key={me.id}가 필요하다.
   const [openedAs] = useState(meId)
   const [adm, setAdm] = useState('')
   const [name, setName] = useState('')
