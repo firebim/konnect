@@ -1,4 +1,4 @@
-import { useEffect, useId, useReducer } from 'react'
+import { useEffect, useId, useMemo, useReducer, useRef, useState, type UIEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
@@ -77,18 +77,13 @@ const DAY = 24 * HOUR
 const msLeft = (until: string) => Date.parse(until) - Date.now()
 
 // 빠른 응답 안내(3-13절, 시안 konnect_ui.html:2814). fast_until까지 남은 시간과 첫 질문부터 지난 시간 막대이고, 지났으면 숨긴다(DEC-338).
-// 열어 둔 동안 1분마다 다시 센다. 기기 시계가 늦어도 남은 시간은 24시간을 넘지 않는다.
-function FastBox({ until }: { until: string }) {
-  const [, tick] = useReducer((n: number) => n + 1, 0)
-  useEffect(() => {
-    const timer = setInterval(tick, 60_000)
-    return () => clearInterval(timer)
-  }, [])
+// 기기 시계가 늦어도 남은 시간은 24시간을 넘지 않는다. urgent는 여러 장 중 가장 급한 첫 카드의 붉은 모양이다.
+function FastBox({ until, urgent }: { until: string; urgent: boolean }) {
   const left = Math.min(msLeft(until), DAY)
   if (left <= 0) return null
   const text = left >= HOUR ? `${Math.floor(left / HOUR)}시간` : `${Math.max(1, Math.ceil(left / 60_000))}분`
   return (
-    <div className="sn-fast">
+    <div className={urgent ? 'sn-fast urgent' : 'sn-fast'}>
       <div className="sn-fast-top">
         <span>
           24시간 안에 답하면 <b>+2점</b>
@@ -102,13 +97,37 @@ function FastBox({ until }: { until: string }) {
   )
 }
 
+// 남은 시간이 적은 카드가 앞이다. 지났거나 없는 카드는 Infinity라 원래 순서대로 뒤에 간다(정렬은 안정이다).
+const fastKey = (w: Share['waiting'][number]) => {
+  const left = w.fast_until ? msLeft(w.fast_until) : 0
+  return left > 0 ? Math.min(left, DAY) : Infinity
+}
+// 넘기는 상자 안에서 i번째 카드가 첫 카드보다 오른쪽으로 떨어진 거리
+const cardLeft = (box: HTMLElement, i: number) => (box.children[i] as HTMLElement).offsetLeft - (box.children[0] as HTMLElement).offsetLeft
+
 // ① 답을 기다리는 후배(3-13절, 시안 konnect_ui.html:2814-2824, 2835-2836). 카드의 질문 부분과 답변하기는 대화방이고,
 // 답변하기는 대기 중이면 수락한 뒤 간다. 대기 중이면 다른 선배에게 넘기기(요청 거절 확인 창)가 있다.
+// 여럿이면 카드를 옆으로 넘기고(1/N과 점이 따라간다) 남은 시간이 가장 적은 카드가 맨 앞이다. 줄 세우기는 받을 때 한 번만 해서 보는 동안 카드가 자리를 옮기지 않는다.
+// 열어 둔 동안 1분마다 다시 센다.
 export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
   const navigate = useNavigate()
   const refresh = useRefreshScreen()
   const declineSheet = useSheet<number>('chat-decline')
   const { waiting } = data
+  const [, tick] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const timer = setInterval(tick, 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  const sorted = useMemo(() => [...waiting].sort((a, b) => fastKey(a) - fastKey(b) || 0), [waiting])
+  const n = sorted.length
+  const many = n > 1
+  const box = useRef<HTMLDivElement>(null)
+  const [page, setPage] = useState(0)
+  // 한 장으로 줄어 상자가 없어지면 다음에 다시 여럿이 될 때 처음부터 보인다. 카드가 줄어도 남은 카드 안에 머문다.
+  if (!many && page !== 0) setPage(0)
+  const shown = Math.min(page, n - 1)
+  const slide = (e: UIEvent<HTMLDivElement>) => setPage(Math.min(n - 1, Math.max(0, Math.round(e.currentTarget.scrollLeft / cardLeft(e.currentTarget, 1)))))
   // 수락·거절이 실패했다. 404(지워진 요청)·409(이미 처리됨)는 다른 기기 등에서 바뀐 것이라 다시 받고, 그 밖은 공통 저장 실패 문구다(6-17절).
   const gone = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 409)
   const failed = (e: unknown) => (gone(e) ? void refresh() : toastApiError(e, SAVE_FAILED))
@@ -139,11 +158,51 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
     toastDeclined(id, changed)
   }
 
+  const cards = sorted.map((w, i) => {
+    const p = personText(w.peer, { grad: true })
+    const from = w.peer && 'anon' in w.peer ? <>{LOCK}익명 후배</> : p.info ? `${p.name} · ${p.info}` : p.name
+    // 가장 급한 카드는 여럿일 때 맨 앞이면서 아직 시간이 남은 카드 하나다.
+    const urgent = many && i === 0 && !!w.fast_until && msLeft(w.fast_until) > 0
+    return (
+      <div key={w.id} className={urgent ? 'sn-card sn-wait urgent' : 'sn-card sn-wait'}>
+        <Link className="sn-wait-hit" to={`/chat/${w.id}`}>
+          <span className="sn-tags">
+            <span className="sn-tag blue">{w.program?.title ?? '기타 질문'}</span>
+            {w.from_review && <span className="sn-tag">내 리뷰를 보고 질문했어요</span>}
+          </span>
+          {/* 숨긴 글이면 서버가 빈 값을 준다. 대화방과 같은 문구다(AI가 정함). */}
+          {w.question ? <span className="sn-wait-q">{w.question}</span> : <span className="sn-wait-q sn-hidden">운영팀이 숨긴 메시지예요</span>}
+          <span className="sn-wait-from">
+            {from}
+            {` · ${relTime(w.asked_at)}`}
+          </span>
+        </Link>
+        {w.fast_until && <FastBox until={w.fast_until} urgent={urgent} />}
+        <button type="button" className="cta sn-answer" onClick={() => answer(w)}>
+          답변하기{CHEV}
+        </button>
+        {w.status === 'pending' && (
+          <button type="button" className="sn-pass" onClick={() => declineSheet.show(w.id)}>
+            이번엔 다른 선배에게 넘길게요
+          </button>
+        )}
+      </div>
+    )
+  })
+
   return (
     <>
-      <h2 className="sn-h first">
-        답을 기다리는 후배{waiting.length > 0 && <em>{waiting.length}</em>}
-      </h2>
+      <div className="sn-h-row first">
+        <h2 className="sn-h first">
+          답을 기다리는 후배{waiting.length > 0 && <em>{waiting.length}</em>}
+        </h2>
+        {many && (
+          <span className="sn-pg" aria-hidden="true">
+            {shown + 1}
+            <small>{`/${n}`}</small>
+          </span>
+        )}
+      </div>
       {/* 안내 창: 졸업생에게는 답하면 받는 최대 점수와 '포인트 UP'을 더한다(시안과 같다). 재학생은 응답 점수가 없어 안내만이다. */}
       {waiting.length > 0 && (
         <div className="sn-notice">
@@ -160,35 +219,28 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
         </div>
       )}
       {waiting.length === 0 && <p className="sn-none">지금 답을 기다리는 후배가 없어요</p>}
-      {waiting.map((w) => {
-        const p = personText(w.peer, { grad: true })
-        const from = w.peer && 'anon' in w.peer ? <>{LOCK}익명 후배</> : p.info ? `${p.name} · ${p.info}` : p.name
-        return (
-          <div key={w.id} className="sn-card sn-wait">
-            <Link className="sn-wait-hit" to={`/chat/${w.id}`}>
-              <span className="sn-tags">
-                <span className="sn-tag blue">{w.program?.title ?? '기타 질문'}</span>
-                {w.from_review && <span className="sn-tag">내 리뷰를 보고 질문했어요</span>}
-              </span>
-              {/* 숨긴 글이면 서버가 빈 값을 준다. 대화방과 같은 문구다(AI가 정함). */}
-              {w.question ? <span className="sn-wait-q">{w.question}</span> : <span className="sn-wait-q sn-hidden">운영팀이 숨긴 메시지예요</span>}
-              <span className="sn-wait-from">
-                {from}
-                {` · ${relTime(w.asked_at)}`}
-              </span>
-            </Link>
-            {w.fast_until && <FastBox until={w.fast_until} />}
-            <button type="button" className="cta sn-answer" onClick={() => answer(w)}>
-              답변하기{CHEV}
-            </button>
-            {w.status === 'pending' && (
-              <button type="button" className="sn-pass" onClick={() => declineSheet.show(w.id)}>
-                이번엔 다른 선배에게 넘길게요
-              </button>
-            )}
+      {many ? (
+        <>
+          <div className="sn-carousel" ref={box} onScroll={slide}>
+            {cards}
           </div>
-        )
-      })}
+          <div className="sn-dots">
+            {sorted.map((w, i) => (
+              <button
+                key={w.id}
+                type="button"
+                aria-label={`${i + 1}번째 후배 카드`}
+                aria-current={i === shown ? 'true' : undefined}
+                onClick={() => box.current!.scrollTo({ left: cardLeft(box.current!, i), behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+              >
+                <i />
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        cards
+      )}
       <DeclineDialog onConfirm={decline} />
     </>
   )
