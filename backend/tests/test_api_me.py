@@ -221,7 +221,8 @@ def test_career_line_needs_opt_career(conn, fake_clock):
 
 
 def patch_me(client, body, status=200):
-    r = client.patch("/api/me", json=body)
+    me_id = app.dependency_overrides[current_user]()  # login(uid)가 정한 사람의 번호
+    r = client.patch("/api/me", json={"me_id": me_id} | body)
     assert r.status_code == status, r.text
     return r.json()
 
@@ -285,7 +286,7 @@ def test_patch_alumni(conn, client, login, fake_clock):
 def test_patch_403_saves_nothing(conn, client, login, fake_clock):
     uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)  # opt_info 동의 없음
     login(uid)
-    r = client.patch("/api/me", json={"name": "새이름", "gpa": 4.0})
+    r = client.patch("/api/me", json={"me_id": uid, "name": "새이름", "gpa": 4.0})
     assert (r.status_code, r.json()) == (403, {"detail": {"code": "consent_required", "consent": "opt_info"}})
     assert get_me(client, login, uid)["name"] == "홍길동"  # 403은 확정되므로 쓰기 전에 검사한다
 
@@ -293,7 +294,7 @@ def test_patch_403_saves_nothing(conn, client, login, fake_clock):
 def test_patch_alumni_department_not_allowed(conn, client, login, fake_clock):
     uid = add_user(conn, email="s14metest01@gmail.com", **ALUMNI)
     login(uid)
-    r = client.patch("/api/me", json={"department": "경영학부"})
+    r = client.patch("/api/me", json={"me_id": uid, "department": "경영학부"})
     assert (r.status_code, r.json()) == (403, {"detail": {"code": "not_allowed", "field": "department"}})
 
 
@@ -303,8 +304,34 @@ def test_patch_422(conn, client, login, fake_clock, body):
     uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
     agree(conn, uid, "opt_info")
     login(uid)
-    r = client.patch("/api/me", content=json.dumps(body), headers={"content-type": "application/json"})
+    sent = {"me_id": uid} | body if isinstance(body, dict) else body  # dict가 아닌 본문은 me_id를 실을 수 없다
+    r = client.patch("/api/me", content=json.dumps(sent), headers={"content-type": "application/json"})
     assert r.status_code == 422
+
+
+# me_id(6-7절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 저장이 새 계정에 붙지 않는다.
+# 같이 보낸 칸이 403(동의 없음, 신분에 없는 칸)·422 감이어도 계정 확인이 먼저다.
+@pytest.mark.parametrize("body", [{"interests": ["club"]}, {"gpa": 3.9}, {"gpa": 4.6}, {"no_such_field": 1}])
+def test_patch_other_account_is_409(conn, client, login, fake_clock, body):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)  # opt_info 동의 없음
+    other = add_user(conn, email="s14metest02@gmail.com", **STUDENT)
+    before = (get_me(client, login, uid), get_me(client, login, other))
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    r = client.patch("/api/me", json={"me_id": other} | body)
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert not any("FOR UPDATE" in sql for sql in sqls)  # users 줄을 잠그기 전에 거절한다
+    assert (get_me(client, login, uid), get_me(client, login, other)) == before
+
+
+@pytest.mark.parametrize("me_id", [None, "1", True, 1.5])  # None은 칸을 뺀다
+def test_patch_me_id_must_be_int(conn, client, login, fake_clock, me_id):
+    uid = add_user(conn, email="s14metest01@gmail.com", **STUDENT)
+    before = get_me(client, login, uid)
+    r = client.patch("/api/me", json={"interests": ["club"]} | ({} if me_id is None else {"me_id": me_id}))
+    assert r.status_code == 422
+    assert get_me(client, login, uid) == before
 
 
 def test_patch_response_model_in_openapi():

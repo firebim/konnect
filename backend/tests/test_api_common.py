@@ -200,7 +200,10 @@ def test_422_drops_input_and_keeps_first_ten(api):
 )
 def test_error_is_small_for_big_body(conn, client, login, fake_clock, role, method, path, body, status):
     if role:
-        login(add_user(conn, email="s37commontest01@gmail.com", role=role))
+        uid = add_user(conn, email="s37commontest01@gmail.com", role=role)
+        login(uid)
+        if method == "PATCH":
+            body = {"me_id": uid} | body  # PATCH /api/me는 me_id를 먼저 본다(6-7절)
     r = client.request(method, path, json=body)
     assert r.status_code == status
     assert len(r.content) < 2000
@@ -210,16 +213,17 @@ def test_error_is_small_for_big_body(conn, client, login, fake_clock, role, meth
 @pytest.mark.parametrize(
     ("sent", "status", "detail"),
     [
-        (rb'{"\ud800": 1}', 403, {"code": "not_allowed", "field": "\ud800"}),
-        (rb'{"name": "\ud800"}', 422, [{
+        (rb'{"me_id": %d, "\ud800": 1}', 403, {"code": "not_allowed", "field": "\ud800"}),
+        (rb'{"me_id": %d, "name": "\ud800"}', 422, [{
             "type": "string_unicode", "loc": ["body", "name"],
             "msg": "Input should be a valid string, unable to parse raw data as a unicode string",
         }]),
     ],
 )
 def test_lone_surrogate_is_not_500(conn, client, login, fake_clock, sent, status, detail):
-    login(add_user(conn, email="s37commontest01@gmail.com"))
-    r = client.patch("/api/me", content=sent, headers={"content-type": "application/json"})
+    uid = add_user(conn, email="s37commontest01@gmail.com")
+    login(uid)
+    r = client.patch("/api/me", content=sent % uid, headers={"content-type": "application/json"})
     assert (r.status_code, r.json()["detail"]) == (status, detail)
 
 
@@ -258,5 +262,5 @@ def test_full_patch_passes(conn, client, login, fake_clock):
         "langs": {"TOEIC": "850", "OPIc": "IM2"}, "topik": None, "income": 3, "scholarships": ["국가장학금"],
         "interests": ["job", "club"], "purposes": ["진로 탐색", "프로젝트 경험"], "notify_deadline": True,
     }
-    r = client.patch("/api/me", json=full)
+    r = client.patch("/api/me", json={"me_id": uid} | full)
     assert r.status_code == 200, r.text

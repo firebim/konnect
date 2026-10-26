@@ -164,7 +164,7 @@ test('줄을 누르면 그 항목 창이고, 저장하면 보낸 칸과 함께 o
   await user.click(within(dialog).getByRole('button', { name: '유학생' }))
   await user.click(within(dialog).getByRole('button', { name: '완료' }))
   await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
-  expect(patches()).toEqual([{ is_intl: true }])
+  expect(patches()).toEqual([{ me_id: student.id, is_intl: true }])
   expect(onReload.mock.calls[0][0]).toEqual({ is_intl: true })
 })
 
@@ -266,7 +266,7 @@ test('졸업생 줄을 누르면 그 항목 창이고, 저장하면 보낸 칸�
   await user.type(within(dialog).getByRole('textbox'), '김새이름')
   await user.click(within(dialog).getByRole('button', { name: '완료' }))
   await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
-  expect(patches()).toEqual([{ name: '김새이름' }])
+  expect(patches()).toEqual([{ me_id: alum.id, name: '김새이름' }])
 })
 
 test('경력 정보에 동의하지 않았으면 경력 줄을 누를 때 동의 본문 창이 먼저다', async () => {
@@ -285,7 +285,7 @@ test('마감 알림 스위치는 먼저 바뀌고 저장한 뒤 토스트와 onR
   expect(onReload).not.toHaveBeenCalled()
   release()
   expect(await screen.findByText('마감 알림을 껐어요')).toBeTruthy()
-  expect(patches()).toEqual([{ notify_deadline: false }])
+  expect(patches()).toEqual([{ me_id: student.id, notify_deadline: false }])
   expect(onReload).toHaveBeenCalledTimes(1)
 })
 
@@ -304,6 +304,15 @@ test('마감 알림을 저장하지 못하면 스위치를 되돌리고 토스�
   expect(onReload).not.toHaveBeenCalled()
 })
 
+test('마감 알림이 다른 계정으로 바뀌었다는 409로 거절되면 스위치를 되돌리고 그 토스트다', async () => {
+  const { user, onReload } = setup(student, GAIN, { 'PATCH /me': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const sw = screen.getByRole('switch', { name: '마감 알림' })
+  await user.click(sw)
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(sw.getAttribute('aria-checked')).toBe('true')
+  expect(onReload).not.toHaveBeenCalled()
+})
+
 test('저장하는 동안 다시 눌러도 한 번만 보낸다', async () => {
   let release!: () => void
   const { user, patches } = setup(student, GAIN, {}, new Promise((r) => (release = r)))
@@ -312,7 +321,7 @@ test('저장하는 동안 다시 눌러도 한 번만 보낸다', async () => {
   await user.click(sw)
   release()
   await screen.findByText('마감 알림을 껐어요')
-  expect(patches()).toEqual([{ notify_deadline: false }])
+  expect(patches()).toEqual([{ me_id: student.id, notify_deadline: false }])
 })
 
 test('맨 아래 네 줄이 이 순서이고, 개인정보 처리방침은 처리방침 본문 창이다', async () => {

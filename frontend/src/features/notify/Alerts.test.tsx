@@ -234,7 +234,7 @@ test("'켜기'는 PATCH /api/me 뒤 \"마감 알림을 켰어요\"이고, 상자
   open()
   await userEvent.click(await screen.findByRole('button', { name: '켜기' }))
   await waitFor(() => expect(screen.queryByText(OFF)).toBeNull())
-  expect(calls).toContain('PATCH /me {"notify_deadline":true}')
+  expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
   expect(toastText()).toBe('마감 알림을 켰어요')
   // 화면 틀의 종 점(F63 ②)도 처음에 한 번 GET /alerts를 묻는다.
   expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(3)
@@ -299,6 +299,18 @@ test("'켜기'를 저장하지 못하면 상자를 두고 저장 실패 토스�
   expect(screen.getByText(OFF)).toBeTruthy()
   // 화면 틀의 종 점(F63 ②)도 처음에 한 번 GET /alerts를 묻는다.
   expect(calls.filter((c) => c === 'GET /alerts')).toHaveLength(2)
+})
+
+test("'켜기'가 다른 계정으로 바뀌었다는 409로 거절되면 상자를 두고 그 토스트를 띄운다", async () => {
+  serve({
+    ...STUDENT,
+    'GET /me': { body: { ...student, notify_deadline: false } },
+    'PATCH /me': { status: 409, body: { detail: { code: 'account_changed' } } },
+  })
+  open()
+  await userEvent.click(await screen.findByRole('button', { name: '켜기' }))
+  await waitFor(() => expect(toastText()).toBe('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'))
+  expect(screen.getByText(OFF)).toBeTruthy()
 })
 
 test('다른 화면에서 알림함으로 옮길 때 0.3초가 넘게 걸리면 화면 자리가 "불러오는 중이에요"다', async () => {

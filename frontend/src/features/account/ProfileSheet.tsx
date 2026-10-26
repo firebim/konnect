@@ -10,7 +10,7 @@ import { AdmYearField, NameField, SemesterStepper, StatusField } from './fields/
 import { AlumAdmField, CareerField, careerOk, cleanCareer, GradTermField } from './fields/Alumni.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField, TopikField } from './fields/Grades.tsx'
 import { DeptField, interestKeys, IntlField, InterestsField, PurposesField } from './fields/Profile.tsx'
-import { saveConsent, type ConsentKind } from './me.ts'
+import { saveConsent, toastMeError, type ConsentKind } from './me.ts'
 import { TermsSheet, type TermsArgs, type TermsNext } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
 import { check, checkLang } from './validate.ts'
@@ -299,7 +299,8 @@ function DeptItem({ value, onChange }: { value: string | null; onChange: (v: str
   return <DeptField value={value} colleges={colleges} onChange={onChange} />
 }
 
-type Edit = { item: ProfileItem; start: Draft; draft: Draft; share: boolean }
+// meId는 창을 열 때의 계정 번호다. 그 사이 내 정보를 다시 받아 화면의 계정이 바뀌어도 예전 계정의 값을 새 번호로 보내지 않는다(6-7절).
+type Edit = { item: ProfileItem; start: Draft; draft: Draft; share: boolean; meId: number }
 
 // 칩은 껐다 켜면 맨 뒤로 가므로 순서는 견주지 않는다. 목록은 정렬하고, 어학 성적·졸업 예정 시점은 키를 정렬한다.
 const norm = (v: unknown): unknown =>
@@ -336,7 +337,7 @@ export function ProfileSheet({
     setWasOpen(open)
     if (args) {
       const start = draftOf(me)
-      setEdit({ item: args.item, start, draft: start, share: me.consents.alumni_share === true })
+      setEdit({ item: args.item, start, draft: start, share: me.consents.alumni_share === true, meId: me.id })
     }
   }
   const item: Item | undefined = edit && ITEMS[edit.item]
@@ -369,11 +370,11 @@ export function ProfileSheet({
     const body = changes(item.keys, edit.start, edit.draft)
     if (!Object.keys(body).length) return revert()
     try {
-      await api('PATCH', '/me', { body })
+      await api('PATCH', '/me', { body: { me_id: edit.meId, ...body } })
     } catch (e) {
       // 6-7절 표. 그 밖의 실패는 저장하지 못한 것이다(3-10절).
       if (e instanceof ApiError && e.code === 'not_allowed') toast('바꿀 수 없는 항목이에요')
-      else toastApiError(e, e instanceof ApiError && e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
+      else toastMeError(e, e instanceof ApiError && e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
       return revert()
     }
     onSaved?.(body)

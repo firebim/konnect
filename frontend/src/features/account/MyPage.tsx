@@ -14,6 +14,7 @@ import { working } from './fields/Alumni.tsx'
 import { CHEV, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
+import { ACCOUNT_CHANGED, toastMeError } from './me.ts'
 import { PolicySheet } from './PolicySheet.tsx'
 import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from './ProfileSheet.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
@@ -306,11 +307,11 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
     if (next) void askPush('deadline')
     setSaving(next)
     try {
-      await api('PATCH', '/me', { body: { notify_deadline: next } })
+      await api('PATCH', '/me', { body: { me_id: me.id, notify_deadline: next } })
       toast(next ? '마감 알림을 켰어요' : '마감 알림을 껐어요')
       await onReload()
     } catch (e) {
-      toastApiError(e, SAVE_FAILED)
+      toastMeError(e, SAVE_FAILED)
     } finally {
       setSaving(undefined)
     }
@@ -353,15 +354,13 @@ async function logout() {
 
 // 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
 // 탈퇴하지 못하면 최근 검색어만 잃는다.
-const ACCOUNT_CHANGED = '다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'
 async function withdraw(meId: number, deleteReviews: boolean) {
   clearRecentSearches()
   try {
     await api<null>('POST', '/me/withdraw', { body: { me_id: meId, delete_reviews: deleteReviews } })
   } catch (e) {
     // 다른 탭에서 계정이 바뀌었다(6-9절). 지운 것이 없으니 창을 그대로 둔다.
-    if (e instanceof ApiError && e.code === 'account_changed') toast(ACCOUNT_CHANGED)
-    else toastApiError(e)
+    toastMeError(e)
     throw e
   }
   toast('탈퇴했어요')
