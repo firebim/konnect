@@ -14,12 +14,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import DBAPIError
 
 from konnect.account import codes, google, mail, ops
 from konnect.account.email import EmailError, email_hash, normalize_address, normalize_email
 from konnect.account.session import drop_cookie, drop_expired_sessions, logged_out, login, logout, write_cookie
 from konnect.account.signup import SIGNUP, signup_open_at, start_signup
-from konnect.api.deps import Conn, api_error
+from konnect.api.deps import Conn, api_error, log_db_error
 from konnect.core import clock, db
 from konnect.core.tables.account import termination_records, users
 from konnect.notify import push
@@ -177,38 +178,49 @@ def google_callback(
         log.warning("구글 로그인을 이을 수 없다: %s", reason)  # 문장에는 실패 종류만 있다
         return back("/login?" + urlencode({"error": reason, **query}))
 
-    if error:
-        # 취소(access_denied)만 '취소'로 보이고, 학교 관리자가 외부 앱을 막은 경우 같은 나머지는 원인을 기록에 남긴다
-        log.warning("구글이 로그인을 돌려보내지 않았다: %.64r", error)
-        return refused("google_denied" if error == "access_denied" else "google_failed")
+    def sign_in():
+        if error:
+            # 취소(access_denied)만 '취소'로 보이고, 학교 관리자가 외부 앱을 막은 경우 같은 나머지는 원인을 기록에 남긴다
+            log.warning("구글이 로그인을 돌려보내지 않았다: %.64r", error)
+            return refused("google_denied" if error == "access_denied" else "google_failed")
+        try:
+            sub, address = google.finish(request, code, state)
+            email = normalize_address(address)
+        except google.GoogleError as e:
+            return refused(e.code)
+        except EmailError:
+            return refused("google_failed")
+        try:
+            check_open(email)
+            refuse_terminated(conn, email)
+        except HTTPException as e:
+            return refused(e.detail["code"], **{k: v for k, v in e.detail.items() if k in ("until", "open_at")})
+        c = users.c
+        uid = conn.scalar(select(c.id).where(c.google_sub == sub))
+        if uid is None and email.endswith("@gmail.com"):
+            # 인증번호로 가입한 옛 계정(Gmail, 구글 번호가 비어 있음)을 이어 번호를 채운다. 한 문장이라 동시에 와도 한 번만 채운다.
+            uid = conn.scalar(
+                update(users).where(c.email == email, c.google_sub.is_(None)).values(google_sub=sub).returning(c.id)
+            )
+        if uid is None and conn.scalar(select(c.id).where(c.email == email)) is not None:
+            return refused("account_mismatch")  # 다른 구글 계정의 이메일이다. 이메일이 다른 사람에게 넘어간 것일 수 있다
+        if uid is None:
+            response = back("/login?signup=1")
+            start_signup(response, email, address, sub)
+        else:
+            response = back("/")
+            login(conn, response, uid)  # 맨 끝에 부른다(S9)
+        return response
+
     try:
-        sub, address = google.finish(request, code, state)
-        email = normalize_address(address)
-    except google.GoogleError as e:
-        return refused(e.code)
-    except EmailError:
+        return sign_in()
+    except Exception as e:
+        conn.rollback()  # 깨진 거래는 get_conn이 확정하지 못해 500을 내므로, 되돌려야 쿠키를 지우는 응답이 나간다
+        if isinstance(e, DBAPIError):
+            log_db_error("google_callback", e)
+        else:
+            log.error("구글 로그인 콜백이 예상 밖 오류로 멈췄다: %s", type(e).__name__)  # 오류 글에 이메일이 있을 수 있어 종류만 남긴다
         return refused("google_failed")
-    try:
-        check_open(email)
-        refuse_terminated(conn, email)
-    except HTTPException as e:
-        return refused(e.detail["code"], **{k: v for k, v in e.detail.items() if k in ("until", "open_at")})
-    c = users.c
-    uid = conn.scalar(select(c.id).where(c.google_sub == sub))
-    if uid is None and email.endswith("@gmail.com"):
-        # 인증번호로 가입한 옛 계정(Gmail, 구글 번호가 비어 있음)을 이어 번호를 채운다. 한 문장이라 동시에 와도 한 번만 채운다.
-        uid = conn.scalar(
-            update(users).where(c.email == email, c.google_sub.is_(None)).values(google_sub=sub).returning(c.id)
-        )
-    if uid is None and conn.scalar(select(c.id).where(c.email == email)) is not None:
-        return refused("account_mismatch")  # 다른 구글 계정의 이메일이다. 이메일이 다른 사람에게 넘어간 것일 수 있다
-    if uid is None:
-        response = back("/login?signup=1")
-        start_signup(response, email, address, sub)
-    else:
-        response = back("/")
-        login(conn, response, uid)  # 맨 끝에 부른다(S9)
-    return response
 
 
 @router.post("/logout", status_code=204)

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from test_tables_account import add_user
 
 from konnect.account import google
@@ -19,6 +19,7 @@ from konnect.account.email import email_hash
 from konnect.account.google import OAUTH, GoogleError
 from konnect.account.session import SESSION
 from konnect.account.signup import SIGNUP
+from konnect.api.routers import auth
 from konnect.core import clock
 from konnect.core.tables.account import sessions, termination_records, users
 
@@ -325,6 +326,29 @@ def test_non_gmail_row_without_sub_is_not_linked(client, conn, exchanged):
     add_user(conn, email="s40corp01@corp.example.com")
     failed(go(client, exchanged, email="s40corp01@corp.example.com"), "account_mismatch")
     assert conn.scalar(select(users.c.google_sub).where(users.c.email == "s40corp01@corp.example.com")) is None
+
+
+def test_unexpected_error_drops_oauth_cookie_and_undoes_writes(client, conn, exchanged, monkeypatch, caplog):
+    # 계정을 잇는 문장까지 쓴 뒤 로그인에서 터져도 500으로 끝나지 않는다. 쿠키를 지우고 쓴 줄은 되돌린다(명세 6-13절).
+    add_user(conn, email=EMAIL)
+
+    def boom(*args):
+        raise RuntimeError(f"{EMAIL} 내부 오류")
+
+    monkeypatch.setattr(auth, "login", boom)
+    failed(go(client, exchanged), "google_failed")
+    assert conn.scalar(select(users.c.google_sub).where(users.c.email == EMAIL)) is None
+    assert "RuntimeError" in caplog.text and EMAIL not in caplog.text  # 오류 글에는 이메일이 있을 수 있어 종류만 남긴다
+
+
+def test_db_error_drops_oauth_cookie(client, conn, exchanged, monkeypatch, caplog):
+    # 깨진 거래는 get_conn이 확정하지 못해 500을 내므로, 되돌려야 쿠키를 지우는 응답이 나간다.
+    def broken(conn, email):
+        conn.execute(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr(auth, "refuse_terminated", broken)
+    failed(go(client, exchanged), "google_failed")
+    assert "22012" in caplog.text  # division_by_zero. DB 오류는 SQLSTATE만 남긴다
 
 
 def test_signup_closed_before_open(client, conn, exchanged, monkeypatch, fake_clock):
