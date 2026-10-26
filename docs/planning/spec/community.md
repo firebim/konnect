@@ -855,10 +855,10 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 | 테이블 | 담는 것 | (제안) 칸 |
 |---|---|---|
 | `activity_picks` | 직접 고른 참여한 활동 | `user_id`, `program_id`(둘이 기본 키), `added_at` |
-| `reviews` | 리뷰 하나가 한 줄 | `id`(리뷰 번호), `user_id`(탈퇴하면 빈 값), `program_id`, `term`, `score`(1~5), `recommend`, `body`, `tip`, `verified`, `view_count`, `created_at`, `updated_at`, `completed_at`(처음 다 채운 때), `hidden_at`, `hidden_reason`, `hold_id`, `deleted_at`(처리 전 신고가 있어 지우기를 미룬 리뷰) |
-| `review_helpful` | 리뷰의 도움이 됐어요 | `review_id`, `user_id`(둘이 기본 키), `created_at` |
-| `review_proofs` | 참여 인증 사진(2026-11-06부터, 확인하면 지움) | `review_id`(기본 키), `path`, `uploaded_at` |
-| `chat_requests` | 대화 요청 하나가 대화방 하나 | `id`(대화 번호), `from_user`·`to_user`(그 사람이 탈퇴하면 빈 값), `program_id`(기타 질문은 빈 값), `anon`, `status`(`pending`·`accepted`·`declined`), `silent`(차단으로 받는 쪽에 숨김), `created_at`, `decided_at`, `thanked_at`, `from_state`, `to_state`(빈 값·`left`·`blocked`·`withdrawn`), `from_read_id`, `to_read_id` |
+| `reviews` | 리뷰 하나가 한 줄 | `id`(리뷰 번호), `user_id`(탈퇴하면 빈 값), `program_id`, `term`, `score`(1~5), `recommend`, `body`, `tip`, `verified`, `view_count`, `created_at`, `updated_at`, `completed_at`(처음 다 채운 때), `hidden_at`, `hidden_reason`, `hold_id`(FK 없음), `deleted_at`(처리 전 신고가 있어 지우기를 미룬 리뷰) |
+| `review_helpful` | 리뷰의 도움이 됐어요 | `review_id`(`ON DELETE CASCADE`), `user_id`(둘이 기본 키), `created_at` |
+| `review_proofs` | 참여 인증 사진(2026-11-06부터, 확인하면 지움) | `review_id`(기본 키, `ON DELETE CASCADE`), `path`, `uploaded_at` |
+| `chat_requests` | 대화 요청 하나가 대화방 하나 | `id`(대화 번호), `from_user`·`to_user`(그 사람이 탈퇴하면 빈 값), `program_id`(기타 질문은 빈 값), `anon`, `status`(`pending`·`accepted`·`declined`), `silent`(차단으로 받는 쪽에 숨김), `created_at`, `decided_at`, `thanked_at`, `from_state`, `to_state`(빈 값·`left`·`blocked`·`withdrawn`), `from_read_id`, `to_read_id`(둘 다 FK 없음) |
 | `chat_messages` | 대화의 글. 첫 질문이 첫 글 | `id`, `request_id`(`ON DELETE CASCADE`), `side`(`from`·`to`), `text`, `created_at`, `hidden_at` |
 | `chat_blocks` | 차단 | `id`, `user_id`(차단한 사람), `blocked_id`, `anon_only`(익명으로 온 질문의 방에서 한 차단이면 참, 사람 단위면 거짓), `created_at` |
 | `reports` | 신고 | `id`, `kind`(`review`·`chat`), `review_id`·`request_id`(그 리뷰·대화가 지워지면 빈 값, `ON DELETE SET NULL`), `reporter_id`, `created_at`, `done_at` |
@@ -869,6 +869,9 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 | `rank_history` | 지난 학기 기록 | `season`, `user_id`(둘이 기본 키), `role`, `rank`, `total`, `score` |
 | `career_checks` | 경력 확인(11/6 뒤) | `user_id`(기본 키), `checked_at` |
 
+- 리뷰에 딸린 줄은 리뷰와 함께 지운다: `review_helpful.review_id`와 `review_proofs.review_id`도 `chat_messages.request_id`처럼 `ON DELETE CASCADE`다(DEC-1138). 5절의 운영 문장으로 도움이 됐어요나 인증 사진이 달린 리뷰를 바로 지워도 FK 오류가 나지 않게 하려는 것이다. `reports.review_id`·`request_id`는 `ON DELETE SET NULL`이다(DEC-1139). (결정 기록 `2026-10-21-community-delete-cascade.md`)
+- `reviews.hold_id`(`objection_holds.id`)와 `chat_requests.from_read_id`·`to_read_id`(`chat_messages.id`)는 FK 없이 번호만 둔다(DEC-1140). `hold_id`는 `release_hold`가 번호로 찾아 지우고, 읽은 위치에 FK를 걸면 `chat_requests`와 `chat_messages`가 서로를 가리켜 운영팀이 글 하나를 지울 때 막히기 때문이다. 계정 쪽 칸(`users.id`를 가리키는 칸)에는 연쇄 삭제가 없다(DEC-1141).
+- 운영 문장으로 리뷰를 지우면 `review_proofs` 줄은 사라지지만 `PROOF_DIR`의 사진 파일은 남는다. 파일을 지우는 길은 S54가 만든다(DEC-1142). 계정 쪽에 연쇄 삭제가 없으므로, 처리 전 신고 때문에 남겨 두는 리뷰·대화방에서도 탈퇴한 사람 칸을 비워야 `users` 줄을 지울 수 있다(DEC-1143, 4-10절).
 - (제안) 수(점수, 리뷰 수, 평균, 응답 정보)는 따로 저장하지 않고 읽을 때 센다. `reviews.view_count`만 숫자 칸이다.
 - 처리방침 제2조 '서비스 이용 중 생성'의 '재학생이 고른 참여한 활동, 작성한 리뷰와 만족도, '도움이 됐어요' 기록, 대화 요청·대화 내용·읽은 위치, 신고·차단 기록, 랭킹 점수와 지난 학기 랭킹 기록'이 위 테이블이다(참고 `docs/planning/약관-처리방침.md`). (제안) 처리방침의 '재학생이 고른 참여한 활동'과 '졸업생 학적의 참여했던 활동'이 `activity_picks` 하나다.
 
