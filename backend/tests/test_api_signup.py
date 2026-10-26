@@ -71,7 +71,18 @@ def test_get_state(client, fake_clock):
     r = send(client, "GET", started())
     assert r.status_code == 200
     # 정리한 주소(EMAIL)는 주지 않는다
-    assert r.json() == {"sent_to": SENT_TO, "role": None, "department": "경영정보학부", "expires_at": "2026-10-26T09:30:00+09:00"}
+    assert r.json() == {
+        "sent_to": SENT_TO, "role": None, "department": "경영정보학부", "expires_at": "2026-10-26T09:30:00+09:00", "google": False,
+    }
+
+
+def test_state_says_google_signup(client, fake_clock):
+    # 구글 로그인으로 온 가입(쿠키에 sub가 있음)이면 Gmail이어도 화면이 아이디·인증번호 칸 없이 연다(account 3-2절)
+    response = Response()
+    start_signup(response, EMAIL, "S12.Signup01@gmail.com", "s12-google-sub")
+    value = SimpleCookie(response.headers["set-cookie"])[SIGNUP].value
+    assert send(client, "GET", value).json()["google"] is True
+    assert send(client, "PUT", value, {"role": "student"}).json()["google"] is True
 
 
 @pytest.mark.parametrize(
@@ -91,7 +102,9 @@ def test_put_role_keeps_exp(client, fake_clock):
     value = started()
     fake_clock.now += timedelta(minutes=10)
     r = send(client, "PUT", value, {"role": "alumni"})
-    assert r.json() == {"sent_to": SENT_TO, "role": "alumni", "department": "경영정보학부", "expires_at": "2026-10-26T09:30:00+09:00"}
+    assert r.json() == {
+        "sent_to": SENT_TO, "role": "alumni", "department": "경영정보학부", "expires_at": "2026-10-26T09:30:00+09:00", "google": False,
+    }
     cookie = cookies_of(r)[SIGNUP]
     assert cookie["max-age"] == str(20 * 60)  # 30분이 늘지 않는다
     assert send(client, "GET", cookie.value).json()["role"] == "alumni"

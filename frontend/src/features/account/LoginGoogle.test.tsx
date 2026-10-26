@@ -39,7 +39,7 @@ function setup(props: Partial<ComponentProps<typeof Login>> = {}) {
 }
 
 const OK = '✓ 인증되었습니다.'
-const SIGNUP = { sent_to: 's40corp01@corp.example.com', role: null, department: '경영정보학부', expires_at: '2026-10-26T14:30:00+09:00' }
+const SIGNUP = { sent_to: 's40corp01@corp.example.com', role: null, department: '경영정보학부', expires_at: '2026-10-26T14:30:00+09:00', google: true }
 
 test('로그인 단계는 이메일 쪽만이다: 구글 링크는 없고 아이디 칸과 인증번호 받기가 있다', () => {
   setup()
@@ -113,6 +113,19 @@ test('Gmail이 아닌 구글 계정으로 되살리면 주소와 인증됨, 신�
   expect(screen.getAllByRole('radio')).toHaveLength(2)
   expect(screen.queryByLabelText('구글 이메일')).toBeNull()
   expect(screen.queryByRole('link', { name: '구글로 시작하기' })).toBeNull()
+  expect(screen.getByRole('link', { name: '다른 구글 계정으로' }).getAttribute('href')).toBe('/api/auth/google')
+})
+
+// Gmail도 구글로 가입하면 인증번호를 받지 않으므로 아이디 칸·인증번호 다시 받기·빈 인증번호 칸 없이 주소를 그대로 보인다(10/26 QA).
+test('Gmail 구글 계정으로 되살려도 아이디·인증번호 칸 없이 주소와 인증됨, 다른 구글 계정으로만 보인다', async () => {
+  serve({ body: { ...SIGNUP, sent_to: 'Konnect.Sample01@gmail.com' } })
+  setup({ restore: true })
+  expect(await screen.findByText(OK)).toBeTruthy()
+  expect(screen.getByText('Konnect.Sample01@gmail.com')).toBeTruthy()
+  expect(screen.getAllByRole('radio')).toHaveLength(2)
+  expect(screen.queryByLabelText('구글 이메일')).toBeNull()
+  expect(screen.queryByLabelText('인증번호')).toBeNull()
+  expect(screen.queryByRole('button', { name: /인증번호/ })).toBeNull()
   expect(screen.getByRole('link', { name: '다른 구글 계정으로' }).getAttribute('href')).toBe('/api/auth/google')
 })
 

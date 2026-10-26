@@ -31,6 +31,7 @@ class State(BaseModel):
     role: Literal["student", "alumni"] | None
     department: str | None
     expires_at: datetime
+    google: bool  # 구글 로그인으로 온 가입(쿠키에 sub가 있음). 화면은 Gmail이어도 아이디·인증번호 칸 없이 연다(3-2절)
 
 
 class RoleIn(BaseModel):
@@ -46,7 +47,9 @@ class SignupIn(BaseModel):
 def _state(data):
     """정리한 주소(email)는 주지 않는다."""
     expires_at = datetime.fromtimestamp(data["exp"], clock.KST)
-    return State(sent_to=data["sent_to"], role=data["role"], department=department(), expires_at=expires_at)
+    return State(
+        sent_to=data["sent_to"], role=data["role"], department=department(), expires_at=expires_at, google="sub" in data,
+    )
 
 
 @router.get("")
