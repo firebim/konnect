@@ -15,7 +15,8 @@ html{scrollbar-gutter:stable}
 /* 글이 길어 창 안에서 스크롤할 때 손잡이가 눌려 사라지거나 버튼이 납작해지지 않게 창 안의 칸은 줄지 않는다 */
 .sheet>*{flex-shrink:0}
 .grip{width:40px;height:4px;border-radius:2px;background:var(--line);align-self:center}
-.sheet h2{margin:0;font-size:20px;font-weight:800}
+/* 띄어쓰기에서만 줄을 바꿔 긴 제목의 끝 글자('요?')만 다음 줄로 내려가지 않게 한다 */
+.sheet h2{margin:0;font-size:20px;font-weight:800;word-break:keep-all}
 
 /* blur: 흐린 뒤 위의 틀. 틀 안의 제목·카드·넘기기 버튼은 programs가 그리고, 빈 곳을 누르면 뒤(scrim)가 받는다 */
 .sheet-blur{position:fixed;inset:0;margin-inline:auto;max-width:600px;z-index:9;display:flex;flex-direction:column;padding:max(64px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom));pointer-events:none}
