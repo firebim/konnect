@@ -147,7 +147,9 @@ def sy_detail(html, url):
             posted = _ymd(t, r"(\d{4})\.(\d{2})\.(\d{2})")
         elif t.startswith("담당부서"):
             dept = t.removeprefix("담당부서").strip() or None
-    return _detail(no, url, title, posted, body, dept, text_of(head, "span.ctg_name"))
+    # 담당자 칸의 ☎ 전화만 연락처로 넘긴다(이름은 읽지 않는다. 10/26 사용자: 본교 글은 연락처가 머리에만 있다)
+    phones = [clean(em.get_text()) for em in head.select("div.board_etc > span em") if "☎" in em.get_text()]
+    return {**_detail(no, url, title, posted, body, dept, text_of(head, "span.ctg_name")), "head_contacts": phones}
 
 
 # ── board-v2 ─────────────────────────────────────────────────────────

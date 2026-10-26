@@ -1769,6 +1769,11 @@ export interface components {
             needs_original: boolean;
             /** Original Blocked */
             original_blocked: boolean;
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out?: string[];
             /** Summary Table */
             summary_table: [
                 string,
@@ -2166,6 +2171,11 @@ export interface components {
             needs_original: boolean;
             /** Original Blocked */
             original_blocked: boolean;
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out?: string[];
             /** Summary Table */
             summary_table: [
                 string,
