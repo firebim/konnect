@@ -225,7 +225,7 @@ function respond(method: string, path: string, body: Obj): unknown {
       return state.me
     case 'POST /me/onboarding': {
       // 온보딩은 몇 학기 차(semester_now)를 받아 1을 뺀 이수 학기로 둔다(account 6-6절).
-      const { semester_now, ...rest } = body
+      const { semester_now, me_id, ...rest } = body // me_id는 칸이 아니다(6-6절)
       merge(semester_now == null ? rest : { ...rest, semesters_done: semester_now - 1 })
       state.me.onboarded = true
       return state.me

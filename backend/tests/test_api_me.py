@@ -376,7 +376,8 @@ def test_patch_locks_user_before_reading_consents(conn, client, login, fake_cloc
 
 
 def onboard(client, body, status=200):
-    r = client.post("/api/me/onboarding", json=body)
+    me_id = app.dependency_overrides[current_user]()  # login(uid)가 정한 사람의 번호
+    r = client.post("/api/me/onboarding", json={"me_id": me_id} | body)
     assert r.status_code == status, r.text
     return r.json()
 
@@ -413,7 +414,7 @@ def test_onboarding_student(conn, client, login, fake_clock):
         "재학", None, 2, 2, 2025, ["job", "club"], ["진로 탐색"],
     ]
     assert get_me(client, login, uid) == got
-    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    r = client.post("/api/me/onboarding", json={"me_id": uid} | NEW_STUDENT)
     assert (r.status_code, r.json()) == (409, {"detail": {"code": "already_onboarded"}})
 
 
@@ -555,7 +556,7 @@ def test_onboarding_403_saves_nothing(conn, client, login, fake_clock, user, bod
 
 def test_onboarding_missing_user_is_401(client, login, fake_clock):
     login(2**62)  # 로그인을 확인한 뒤 처음부터(S17)나 탈퇴가 먼저 확정됐다
-    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    r = client.post("/api/me/onboarding", json={"me_id": 2**62} | NEW_STUDENT)
     assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
 
 
@@ -574,6 +575,69 @@ def test_onboarding_locks_user_before_reading(conn, client, login, fake_clock):
     lock = next(i for i, sql in enumerate(sqls) if "FOR UPDATE" in sql)
     assert "FROM users" in sqls[lock]
     assert lock < next(i for i, sql in enumerate(sqls) if "FROM consents" in sql)
+
+
+# me_id(6-6절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 '시작하기'가 새 계정에 저장되지 않는다.
+# 같이 보낸 칸이 403(동의 없음)·422 감이어도 계정 확인이 먼저다.
+@pytest.mark.parametrize(("user", "body"), [
+    ({}, NEW_STUDENT),
+    ({}, NEW_STUDENT | {"gpa": 3.5}),  # opt_info 동의 없음
+    ({}, NEW_STUDENT | {"semester_now": 9}),
+    ({"role": "alumni"}, NEW_ALUMNI),  # opt_career에 동의했으니 me_id가 맞으면 저장되는 본문이다
+    ({"role": "alumni"}, NEW_ALUMNI | {"career": CAREER}),  # alumni_share 동의 없음
+])
+def test_onboarding_other_account_is_409(conn, client, login, fake_clock, user, body):
+    uid = add_user(conn, email="s15metest01@gmail.com", **user)
+    other = add_user(conn, email="s15metest02@gmail.com", **user)
+    if user:
+        agree(conn, uid, "opt_career")
+    # read_me는 동의하지 않은 칸을 비워 보여 주므로 DB 칸도 본다
+    cols = ("name", "onboarded_at", "semesters_done", "gpa", "career")
+    before = (get_me(client, login, uid), get_me(client, login, other), saved(conn, uid, *cols), saved(conn, other, *cols))
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    r = client.post("/api/me/onboarding", json={"me_id": other} | body)
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert not any("FOR UPDATE" in sql for sql in sqls)  # users 줄을 잠그기 전에 거절한다
+    assert (get_me(client, login, uid), get_me(client, login, other), saved(conn, uid, *cols), saved(conn, other, *cols)) == before
+
+
+def test_onboarding_other_account_saves_no_referral(conn, client, login, fake_clock):
+    # 맞는 번호였다면 저장될 진짜 추천인을 실어도 계정 확인이 먼저라 referrals에 쓰지 않는다
+    referrer = referrer_user(conn, 1)
+    uid = add_user(conn, email="s15metest01@gmail.com", role="alumni")
+    other = add_user(conn, email="s15metest02@gmail.com", role="alumni")
+    agree(conn, uid, "opt_career")
+    login(uid)
+    r = client.post("/api/me/onboarding", json={"me_id": other} | NEW_ALUMNI | {"referrer_id": referrer})
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert conn.execute(select(referrals)).all() == []
+
+
+def test_onboarding_other_account_beats_already_onboarded(conn, client, login, fake_clock):
+    # 마친 계정에 다른 번호를 보내도 already_onboarded가 아니라 account_changed다. 그래야 옛 탭이 첫 탭으로 가 버려 모르는 일이 없다.
+    uid = add_user(conn, email="s15metest01@gmail.com", **STUDENT)
+    other = add_user(conn, email="s15metest02@gmail.com", **STUDENT)
+    before = (get_me(client, login, uid), get_me(client, login, other))
+    login(uid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    r = client.post("/api/me/onboarding", json={"me_id": other} | NEW_STUDENT)
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert not any("FOR UPDATE" in sql for sql in sqls)
+    assert (get_me(client, login, uid), get_me(client, login, other)) == before
+
+
+# strict라서 자기 번호와 같은 실수·글자도 422다(6-6절).
+@pytest.mark.parametrize("kind", ["missing", "null", "text", "true", "float", "same_float"])
+def test_onboarding_me_id_must_be_int(conn, client, login, fake_clock, kind):
+    uid = add_user(conn, email="s15metest01@gmail.com")
+    login(uid)
+    me_ids = {"null": None, "text": str(uid), "true": True, "float": uid + 0.5, "same_float": float(uid)}
+    r = client.post("/api/me/onboarding", json=NEW_STUDENT | ({} if kind == "missing" else {"me_id": me_ids[kind]}))
+    assert r.status_code == 422
+    assert get_me(client, login, uid)["onboarded"] is False
 
 
 def saved(conn, uid, *cols):

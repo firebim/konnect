@@ -157,6 +157,7 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
   expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
   expect(posted(calls).map((c) => c.body)).toEqual([
     {
+      me_id: profile.id,
       name: '홍길동',
       academic_status: '졸업예정',
       grad_plan: nextGradPlan(),
@@ -271,6 +272,17 @@ test('이미 온보딩을 마쳤으면(409) 첫 탭으로 간다', async () => {
   expect(router.state.location.pathname).toBe('/')
   // 다른 창에서 마친 것이라 환영 인사는 없다(6-6절)
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('다른 탭에서 계정이 바뀌었으면(409 account_changed) 토스트를 띄우고 화면 값은 그대로 둔다', async () => {
+  const { router, user } = open({ 'POST /me/onboarding': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  await screenReady()
+  await fillRequired(user)
+  await user.click(start())
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect((screen.getByRole('textbox', { name: '이름' }) as HTMLInputElement).value).toBe('홍길동')
+  expect(start().disabled).toBe(false)
+  expect(router.state.location.pathname).toBe('/join') // already_onboarded처럼 첫 탭으로 가지 않는다
 })
 
 // 처음부터(F33 ②, account 3-5절, 6-9절)

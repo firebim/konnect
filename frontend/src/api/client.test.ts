@@ -284,7 +284,7 @@ test('가짜 응답: PUT …/save는 보낸 notify를 돌려준다', async () =>
 
 test('가짜 응답: POST /me/onboarding은 보낸 칸을 얹고 onboarded를 참으로 기억한다', async () => {
   const api = await mocked('?mock=onboarding')
-  const body = { name: '고길동', academic_status: '재학', semester_now: 3, interests: ['sch'] }
+  const body = { me_id: profile.id, name: '고길동', academic_status: '재학', semester_now: 3, interests: ['sch'] }
   const want = {
     ...profile,
     name: '고길동',

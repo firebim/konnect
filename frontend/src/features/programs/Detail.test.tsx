@@ -216,7 +216,7 @@ test('요약 표에 연락처 칸뿐이면 표를 그리지 않는다', async ()
   expect(summary().querySelector('dl.kv')).toBeNull()
 })
 
-test('판정이 원문 확인 필요면 회색 알약만 보이고 조건 칩은 보이지 않는다', async () => {
+test('판정이 원문 확인 필요면 알약만 보이고 조건 칩은 보이지 않는다', async () => {
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'check', needs_original: true } } })
   open('/programs/41230')
   await title()
@@ -285,9 +285,9 @@ const chip = (name: string) => screen.getByRole('button', { name })
 test.each([
   ['ok', false, '지원 가능', 'ok', 'M5 12l5 5L20 7'],
   ['no', false, '지원 불가', 'no', undefined],
-  ['need_info', false, '정보 입력 필요', 'wait', undefined],
+  ['need_info', false, '정보 입력 필요', 'info', undefined],
   ['check', false, '담당자 문의 필요', 'wait', undefined],
-  ['check', true, '원문 확인 필요', 'none', undefined],
+  ['check', true, '원문 확인 필요', 'wait', undefined],
 ] as const)('판정 %s(원문 못 읽음 %s)의 알약은 모집 기간 아래 줄에 있고 이름·색·기호가 그 판정이다', async (verdict, original, name, color, path) => {
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict, needs_original: original } } })
   open('/programs/41230')
@@ -421,12 +421,12 @@ test('다른 프로그램으로 옮기면 열린 말풍선을 닫는다', async 
 })
 
 // 결정 2026-10-24-fewer-check-verdicts의 조건 없는 공지는 '원문 확인 필요'로 보인다(결정 2026-10-26-card-verdict-wording)
-test('조건 없는 공지(no_conds)의 알약은 회색 "원문 확인 필요"이고 공지 요약에 조건을 찾지 못했다는 한 줄이 있다', async () => {
+test('조건 없는 공지(no_conds)의 알약은 주황 "원문 확인 필요"이고 공지 요약에 조건을 찾지 못했다는 한 줄이 있다', async () => {
   serve({ '/me': { body: student }, '/programs/41230': { body: { ...program, verdict: 'no_conds', conds: [], asks: [] } } })
   open('/programs/41230')
   await title()
   const pill = document.querySelector('.detail-top .row-chips .verdict-pill')!
-  expect(pill.className).toBe('verdict-pill none')
+  expect(pill.className).toBe('verdict-pill wait')
   expect(pill.textContent).toBe('원문 확인 필요')
   expect(reasons()).toEqual([MSG.noConds])
 })

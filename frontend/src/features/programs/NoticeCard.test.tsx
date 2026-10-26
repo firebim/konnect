@@ -44,12 +44,13 @@ const card = (c: HTMLElement) => c.querySelector('.pcard')!
 
 // 결정 2026-10-26-card-verdict-wording: 카드와 상세가 같은 말을 쓰고, 기호는 지원 가능의 ✓만 둔다.
 // 지원 불가 카드만 회색이다(PLAN-859, 시안과-다른-것 91번).
+// 정보 입력 필요는 파랑(정보만 넣으면 풀린다), 담당자 문의·원문 확인 필요는 주황(학생이 직접 알아본다)(10/26 사용자, 시안과-다른-것 99번)
 test.each([
   ['ok', false, 'st-badge ok', '지원 가능', false],
-  ['need_info', false, 'st-badge check', '정보 입력 필요', false],
+  ['need_info', false, 'st-badge info', '정보 입력 필요', false],
   ['check', false, 'st-badge check', '담당자 문의 필요', false],
-  ['check', true, 'st-badge none', '원문 확인 필요', false],
-  ['no_conds', false, 'st-badge none', '원문 확인 필요', false],
+  ['check', true, 'st-badge check', '원문 확인 필요', false],
+  ['no_conds', false, 'st-badge check', '원문 확인 필요', false],
   ['no', false, 'st-badge no', '지원 불가', true],
   ['applies', false, 'st-badge ok', '나에게 해당', false],
 ] as const)('verdict %s(원문 못 읽음 %s) → %s "%s", 흐림 %s', (verdict, original, cls, text, off) => {

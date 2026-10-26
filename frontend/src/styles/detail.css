@@ -43,6 +43,8 @@
 .verdict-pill.ok{background:var(--ok)}
 .verdict-pill.no{background:var(--urgent)}
 .verdict-pill.wait{background:#C26100}
+/* 정보 입력 필요(카드와 같은 파랑). 흰 글자가 읽히게 어두운 화면에서도 같은 진하기(5:1 넘음)로 둔다 */
+.verdict-pill.info{background:#2563EB}
 /* 충족한 칩은 tone 색으로 채우고, 미충족·정보 없음·확인 필요는 점선 테두리 */
 /* 원문 문구를 그대로 쓰는 칩 글자가 줄 폭보다 길면 칩 안에서 줄을 바꾼다(시안은 nowrap) */
 .match-chip{position:relative;display:inline-flex;align-items:center;max-width:100%;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid transparent;background:var(--fill);color:var(--sub)}

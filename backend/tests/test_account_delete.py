@@ -216,7 +216,7 @@ def test_onboarding_after_restart_is_401(conn, client, fake_clock, monkeypatch):
     uid = add_user(conn, email="s17deltest01@gmail.com")
     assert post(client, "/api/me/restart", f"{SESSION}={session_of(conn, uid)}", {"me_id": uid}).status_code == 204
     monkeypatch.setitem(app.dependency_overrides, current_user, lambda: uid)
-    r = client.post("/api/me/onboarding", json=NEW_STUDENT)
+    r = client.post("/api/me/onboarding", json={"me_id": uid} | NEW_STUDENT)
     assert (r.status_code, r.json()["detail"]) == (401, {"code": "not_logged_in"})
     assert count(conn, users, uid) == 0
 

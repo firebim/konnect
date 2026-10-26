@@ -104,6 +104,7 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
   // 졸업 달은 보내지 않고, 추천인을 고르지 않았으면 null이다
   expect(posted(calls).map((c) => c.body)).toEqual([
     {
+      me_id: alumni.id,
       name: '김선배',
       adm_year: 2015,
       grad_year: 2021,
