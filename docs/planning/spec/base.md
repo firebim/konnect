@@ -106,6 +106,10 @@
 
 - 10/27 시연까지는 화면과 FastAPI를 Vercel에, DB를 Supabase(PostgreSQL 17)에 둔다(DEC-281). '11/6 서버'는 10/28부터 옮겨 가는 교수님 서버를 말한다(PLAN-460).
 - 화면 주소 앞부분이 Vercel은 `/`다(DEC-293, 4절). Vercel의 새로고침 규칙과 `/api` 연결 규칙은 `vercel.json`에 둔다(DEC-294).
+- Vercel에서 화면을 빌드할 때는 Vercel 기본값 Node 24를 쓴다. 저장소의 Node 26 고정(`.nvmrc`, 개발 PC, CI, 교수님 서버의 `deploy.ps1`)은 바꾸지 않는다(DEC-1126). Vercel은 `.nvmrc`를 읽지 않고 공식 문서가 빌드에 쓸 Node를 24.x(기본값)와 22.x로만 적기 때문이다(결정 기록 `2026-10-19-vercel-build-node24.md`).
+  - `frontend/package.json`에 `engines.node`를 26으로 적지 않는다. 적으면 Vercel 빌드가 깨진다(DEC-1127).
+  - 화면에 Node 26에서만 되는 빌드 도구나 설정을 넣으면 Vercel 빌드가 깨진다. 넣기 전에 위 결정 기록을 본다(DEC-1128).
+  - 이사 뒤 교수님 서버의 빌드는 Node 26이다. Vercel이 26을 지원하게 되면 위 결정 기록을 대체한다(DEC-1129).
 - (제안) Vercel 프로젝트 하나에서 화면과 FastAPI를 같은 주소로 낸다. `vercel.json`에는 아래만 둔다.
   - `regions: ["icn1"]`(DEC-200)
   - `/api/(.*)`는 FastAPI 함수로, 그 밖의 파일이 없는 주소는 `/index.html`로(새로고침해도 화면이 열린다). 빌드 결과에 있는 파일(`assets/`, notify의 `sw.js`·`manifest.webmanifest`, 아이콘)은 이 규칙에 잡히지 않고 파일 그대로 나간다(notify 8절). Vercel은 파일이 있으면 규칙보다 파일을 먼저 내는 것으로 알려져 있고, 만들 때 공식 문서로 확인한다. 아니면 규칙에서 점(.)이 든 주소를 뺀다.
