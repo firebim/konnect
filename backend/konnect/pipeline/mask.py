@@ -21,7 +21,10 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+ ?(?:@|\(at\)|\[at\]) ?(?![0-9.]+x\.)(?:[A
 WIDE_EMAIL = re.compile(r"[\w.%+-]+@(?:[\w-]+\.)+(?:com|net|org|edu|gov|kr)(?![A-Za-z0-9-])", re.I)
 RRN = re.compile(r"(?<![0-9])[0-9]{6}[^0-9A-Za-z가-힣\n]{1,3}[1-4][0-9]{6}(?![0-9])")
 STUDENT_NO = re.compile(r"(?<=학번)(?:[^0-9가-힣\n]|[은는이가을를]|성명){0,6}([0-9]{5,})(?![0-9])")
+ROSTER_NO = re.compile(r"(?<=[가-힣][O○*][가-힣]\s)20[0-9]{6}(?![0-9])|(?<=[가-힣][O○*]\s)20[0-9]{6}(?![0-9])")  # 일부 가린 이름 뒤 8자리 학번(10/26: 979 선발 명단)
 CONTACT = re.compile(r"담당|문의|연락처|작성자|글쓴이|☎|전화|이메일|e-?mail|tel\b|fax|팩스", re.I)
+INQUIRY = re.compile(r"문의|연락처|담당자|담당부서|담당\s*[:：]|작성자|글쓴이|☎|tel\b|fax|팩스|contacts?\b", re.I)  # 문의처 줄
+HOW = re.compile(r"제출|접수|신청|지원|보내|발송|송부|응모|방문|우편|수령|전달")  # 신청·제출 방법 줄
 SHORT = 60  # 연락처 낱말만 있고 전화·메일이 없는 줄은 이보다 짧을 때만 연락처 줄로 본다(긴 줄은 신청 방법 같은 본문이다)
 
 
@@ -39,6 +42,10 @@ def split_contacts(text):
         phones, mails = PHONE.findall(line), EMAIL.findall(line) + WIDE_EMAIL.findall(line)
         if phones or mails or (CONTACT.search(line) and len(line) < SHORT):
             contacts += [p.strip() for p in phones] + [m.replace(" ", "") for m in mails]
+            # 문의처가 아닌 신청·제출 줄('포트폴리오를 이메일로 제출')과 '담당 교수 추천' 같은 줄은 남긴다. 번호·주소는 mask_line이 가린다
+            # (10/26: 연락처 줄로 잘린 뜻 있는 줄 22개)
+            if not INQUIRY.search(line) and (HOW.search(line) or not (phones or mails)):
+                kept.append(line)
         else:
             kept.append(line)
     return "\n".join(kept), contacts
@@ -56,6 +63,7 @@ def mask_line(text):
     text = plain(text)
     for rx, label in ((PHONE, "[전화]"), (EMAIL, "[이메일]"), (WIDE_EMAIL, "[이메일]"), (RRN, "[주민번호]")):
         text = rx.sub(label, text)
+    text = ROSTER_NO.sub("[학번]", text)
     return STUDENT_NO.sub(lambda m: m[0].replace(m[1], "[학번]"), text)
 
 
@@ -74,4 +82,4 @@ def text_ok(text):
     p = plain(text)
     squeezed = re.sub(r"\s+", " ", p)
     return not (PHONE.search(squeezed) or EMAIL.search(p) or WIDE_EMAIL.search(p) or RRN.search(squeezed)
-                or STUDENT_NO.search(squeezed))
+                or STUDENT_NO.search(squeezed) or ROSTER_NO.search(p))

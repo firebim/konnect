@@ -193,6 +193,13 @@ def test_status_expected_graduate():
     assert cond_state(cond("status", {"allowed": ["휴학"]}), me(academic_status="졸업예정")) == "fail"
 
 
+def test_status_that_excludes_expected_graduates():
+    # 원문이 졸업예정자를 분명히 빼면('졸업심사대상자 신청 불가', 10/26 사용자) 재학 조건이어도 졸업예정은 미충족이다
+    no_grad = cond("status", {"allowed": ["재학", "휴학"], "exclude": ["졸업예정"]})
+    assert cond_state(no_grad, me(academic_status="졸업예정")) == "fail"
+    assert cond_state(no_grad, me(academic_status="재학")) == "pass"
+
+
 def test_major_outside_department_list_is_unknown():
     c = cond("major", {"majors": ["경영정보학부", "빅데이터경영학과"]})
     assert cond_state(c, me()) == "unknown"

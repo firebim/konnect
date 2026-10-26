@@ -227,7 +227,9 @@ CHECKS = {
     "credits": _one("min", 1, 30), "income": _one("max", 0, 10), "topik": _one("min", 1, 6),
     "major": lambda v: {"majors": [m.strip() for m in v["majors"]]} if isinstance(v, dict) and isinstance(
         v.get("majors"), list) and v["majors"] and all(isinstance(m, str) and m.strip() for m in v["majors"]) else None,
-    "status": lambda v: {"allowed": list(dict.fromkeys(v["allowed"]))} if isinstance(v, dict) and isinstance(
+    # exclude: 원문이 분명히 뺀 학적(10/26: '졸업심사대상자 신청 불가'). 판정이 졸업예정을 재학으로 넘기지 않게 한다
+    "status": lambda v: {"allowed": list(dict.fromkeys(v["allowed"])),
+                         **({"exclude": ["졸업예정"]} if "졸업예정" in (v.get("exclude") or []) else {})} if isinstance(v, dict) and isinstance(
         v.get("allowed"), list) and v["allowed"] and all(s in STATUSES for s in v["allowed"]) else None,
     "gpa": lambda v: {"min": v["min"], "scope": v["scope"]} if isinstance(v, dict) and type(v.get("min")) in (int, float)
     and 0 < v["min"] <= 4.5 and v.get("scope") in ("cumulative", "last") else None,

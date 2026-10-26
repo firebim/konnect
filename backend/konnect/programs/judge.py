@@ -288,8 +288,8 @@ def cond_state(cond, me):
         case "admission_year" if _bounds(v):
             return _compare(s["adm_year"], lambda x: _within(x, v))
         case "status" if _names(v.get("allowed"), STATUSES):
-            ok = v["allowed"]
-            return _compare(s["academic_status"], lambda x: x in ok or (x == "졸업예정" and "재학" in ok))
+            ok, out = v["allowed"], v.get("exclude") or []  # exclude: 원문이 분명히 뺀 학적(10/26 사용자: '졸업심사대상자 신청 불가')
+            return _compare(s["academic_status"], lambda x: x not in out and (x in ok or (x == "졸업예정" and "재학" in ok)))
         # 단과대학 이름('경영대학', 'KIBS')은 소속 학과 전체로 본다(10/26 사용자). 학과 목록 밖 이름이 있으면 확인 필요(DIFF-256)
         case "major" if _names(majors := _departments(v.get("majors")), DEPARTMENT_NAMES):
             return _compare(me["department"], lambda x: x in majors)
