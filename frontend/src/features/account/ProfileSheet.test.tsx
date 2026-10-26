@@ -84,7 +84,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const pressed =(el: HTMLElement, name: string) => within(el).getByRole('button', { name }).getAttribute('aria-pressed')
+const pressed = (el: HTMLElement, name: string) => within(el).getByRole('button', { name }).getAttribute('aria-pressed')
 const valueOf = (el: HTMLElement, role: 'textbox' | 'combobox', name: string) =>
   (within(el).getByRole(role, { name }) as HTMLInputElement).value
 

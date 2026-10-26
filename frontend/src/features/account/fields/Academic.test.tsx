@@ -162,6 +162,20 @@ describe('학사상태', () => {
   })
 
   test.each([
+    ['2026-01-15', ['2026', '2027', '2028', '2029'], ['2월', '8월']],
+    ['2026-02-10', ['2026', '2027', '2028', '2029'], ['8월']],
+    ['2026-07-31', ['2026', '2027', '2028', '2029'], ['8월']],
+    ['2026-08-01', ['2027', '2028', '2029'], ['2월', '8월']],
+    ['2026-12-31', ['2027', '2028', '2029'], ['2월', '8월']],
+  ])('오늘이 %s면 연도 목록은 %o, 첫 해의 달은 %o', (day, years, terms) => {
+    vi.setSystemTime(new Date(`${day}T12:00:00+09:00`))
+    render(<Status start={['졸업예정', null]} />)
+    const text = (name: string) => [...(screen.getByRole('combobox', { name }) as HTMLSelectElement).options].map((o) => o.text)
+    expect(text('졸업 예정 연도')).toEqual(years)
+    expect(text('졸업 예정 달')).toEqual(terms)
+  })
+
+  test.each([
     ['2026-01-15', { year: 2026, term: 2 }],
     ['2026-02-10', { year: 2026, term: 8 }],
     ['2026-07-31', { year: 2026, term: 8 }],

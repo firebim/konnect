@@ -19,7 +19,7 @@ export function NameField({ value, onChange }: { value: string; onChange: (v: st
 }
 
 const STATUSES: readonly AcademicStatus[] = ['재학', '휴학', '졸업예정']
-const TERMS: GradPlan['term'][] = [2, 8]
+const TERMS: readonly GradPlan['term'][] = [2, 8]
 
 // 졸업 예정 시점의 처음 값: 오늘 뒤에 오는 가장 가까운 2월이나 8월(DIFF-228). 이번 달은 치지 않는다.
 export function nextGradPlan(): GradPlan {
@@ -99,6 +99,7 @@ export function StatusField({
 
 // 재학생 입학년도 고르기: 올해부터 1990년까지, 최신 연도가 위. 처음엔 흐린 '선택'이고 고른 뒤에는 되돌리지 못한다.
 function AdmSelect({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; id?: string; 'aria-label'?: string }) {
+  const year = thisYear()
   return (
     <select
       className={value ? 'input' : 'input unpicked'}
@@ -110,7 +111,7 @@ function AdmSelect({ value, onChange, ...rest }: { value: string; onChange: (v: 
       <option value="" disabled hidden>
         선택
       </option>
-      {Array.from({ length: thisYear() - 1990 + 1 }, (_, i) => thisYear() - i).map((y) => (
+      {Array.from({ length: year - 1990 + 1 }, (_, i) => year - i).map((y) => (
         <option key={y}>{y}</option>
       ))}
     </select>
