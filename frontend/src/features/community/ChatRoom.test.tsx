@@ -10,6 +10,7 @@ import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
 import person from '../../mocks/person.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { ChatRoom } from './ChatRoom.tsx'
 
 // 대화방(front.md F55, community 3-11절, 4-11절, 6-15~6-17절). 오늘은 한국 날짜 2026-10-27이다.
@@ -18,6 +19,7 @@ import { ChatRoom } from './ChatRoom.tsx'
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
+  me.id = 1024
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -29,17 +31,28 @@ const ROOM = chatRoom as ChatRoomData
 const ANON = anonEnded as ChatRoomData
 
 // 화면 틀(Frame) 없이 그린다. 문의한 활동 줄이 상세로 가는지 보려고 메모리 라우터에 둔다.
-function open(data: ChatRoomData = ROOM) {
+// root는 앱처럼 내 정보(번호 1024)를 준다. hydrationData라서 처음부터 있다. 창을 여는 옮기기마다 다시 받으면 창이 한 박자 늦게 열려
+// 열자마자 찾는 시험이 깨지므로, reload가 아니면 다시 받지 않는다. reload면 router.revalidate()가 loader의 값(me.id)을 받는다.
+const me = { id: 1024 }
+function open(data: ChatRoomData = ROOM, { reload = false } = {}) {
   const onBack = vi.fn()
   const onCountsChanged = vi.fn()
   const router = createMemoryRouter(
     [
-      { path: '/chat/:id', element: <ChatRoom data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
-      { path: '/programs/:id', element: <p>상세</p> },
-      { path: '/programs/:id/seniors', element: <p>선배에게 질문하기</p> },
-      { path: '/chat', element: <p>채팅 목록</p> },
+      {
+        id: 'root',
+        path: '/',
+        loader: () => ({ ...me }),
+        shouldRevalidate: reload ? undefined : () => false,
+        children: [
+          { path: 'chat/:id', element: <ChatRoom data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
+          { path: 'programs/:id', element: <p>상세</p> },
+          { path: 'programs/:id/seniors', element: <p>선배에게 질문하기</p> },
+          { path: 'chat', element: <p>채팅 목록</p> },
+        ],
+      },
     ],
-    { initialEntries: [`/chat/${data.id}`] },
+    { initialEntries: [`/chat/${data.id}`], hydrationData: { loaderData: { root: { ...me } } } },
   )
   render(
     <>
@@ -147,7 +160,7 @@ test('Enter로 보내면 글이 먼저 보이고 POST …/messages로 저장한�
   await userEvent.type(input(), '서류는 언제 준비하셨어요?{Enter}')
   expect(texts('.qa-line.me .qa-msg')).toContain('서류는 언제 준비하셨어요?')
   expect(input().value).toBe('')
-  expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/messages', body: { text: '서류는 언제 준비하셨어요?' } }])
+  expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/messages', body: { me_id: 1024, text: '서류는 언제 준비하셨어요?' } }])
   await act(async () => reply(json(msg(70106, true, '서류는 언제 준비하셨어요?', '2026-10-27T12:00:00+09:00'), 201)))
   expect(texts('.qa-msg').filter((t) => t === '서류는 언제 준비하셨어요?')).toHaveLength(1)
 })
@@ -169,6 +182,27 @@ test('409 room_closed면 방을 다시 받는다', async () => {
   await userEvent.type(input(), '고마워요{Enter}')
   await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
   expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages', 'GET /chat/9001'])
+})
+
+// me_id(6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 글이 새 계정의 방에 남지 않는다.
+test('409 account_changed면 글을 입력 칸에 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다. 방은 다시 받지 않는다', async () => {
+  pollTimers() // 3초 묻기가 끼어들어 부른 경로 목록을 흔들지 않게
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  open()
+  await userEvent.type(input(), '고마워요{Enter}')
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(texts('.qa-msg')).not.toContain('고마워요')
+  expect(input().value).toBe('고마워요')
+  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages'])
+})
+
+test('글의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  const calls = serve((method) => (method === 'POST' ? json(msg(70106, true, '고마워요', '2026-10-27T12:00:00+09:00'), 201) : json({})))
+  const { router } = open(ROOM, { reload: true })
+  me.id = 2048
+  await act(() => router.revalidate())
+  await userEvent.type(input(), '고마워요{Enter}')
+  await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ me_id: 1024, text: '고마워요' }))
 })
 
 test('열면 읽음이 바뀌어 onCountsChanged를 부르고, 3초마다 마지막 글 뒤의 새 글만 물어 붙인다. 받지 못하면 가진 값을 둔다', async () => {
@@ -745,4 +779,99 @@ test('메뉴 창과 확인 창이 열린 동안은 묻지 않는다', async () =
   await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
   await tick(9_000)
   expect(calls).toEqual([])
+})
+
+// 아이폰 사파리는 키보드가 열려도 화면 높이(100dvh)를 줄이지 않고 입력 칸을 보이려고 창 전체를 밀어 올린다(10/26 QA).
+// 보이는 칸(visualViewport)이 줄면 대화방을 그 높이로 맞추고 밀린 창을 되돌린다. jsdom에는 visualViewport가 없어 가짜를 둔다.
+test('키보드가 열려 보이는 칸이 줄면 대화방을 그 높이로 맞추고 밀어 올린 창을 되돌린다. 손가락으로 확대한 동안은 맞추지 않는다', () => {
+  const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
+  const resize = () => act(() => void vv.dispatchEvent(new Event('resize')))
+  try {
+    const { unmount } = render(
+      <RouterProvider
+        router={createMemoryRouter([{ path: '/chat/:id', element: <ChatRoom data={ROOM} onBack={vi.fn()} onCountsChanged={vi.fn()} /> }], {
+          initialEntries: [`/chat/${ROOM.id}`],
+        })}
+      />,
+    )
+    const room = document.querySelector<HTMLElement>('.qa-room')!
+    expect(room.style.height).toBe('800px')
+    expect(room.style.top).toBe('')
+    // 창이 밀려 올라갔다(scrollY). 되돌리고 줄어든 높이로 맞춘다.
+    Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
+    vv.height = 450
+    resize()
+    expect(room.style.height).toBe('450px')
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    // 창 대신 보이는 칸이 내려가 있으면(offsetTop) 대화방을 그만큼 내린다.
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    scrollTo.mockClear()
+    vv.offsetTop = 300
+    act(() => void vv.dispatchEvent(new Event('scroll')))
+    expect([room.style.height, room.style.top]).toEqual(['450px', '300px'])
+    expect(scrollTo).not.toHaveBeenCalled()
+    // 손가락으로 확대한 동안은 맞추지도 창을 되돌리지도 않는다.
+    Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
+    vv.scale = 2
+    resize()
+    expect([room.style.height, room.style.top]).toEqual(['', ''])
+    expect(scrollTo).not.toHaveBeenCalled()
+    // 떠나면 듣기를 그만둔다.
+    vv.scale = 1
+    unmount()
+    resize()
+    expect(scrollTo).not.toHaveBeenCalled()
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+    if (scrollY) Object.defineProperty(window, 'scrollY', scrollY)
+    else Reflect.deleteProperty(window, 'scrollY')
+  }
+})
+
+// 키보드로 글 목록이 줄어도 scroll이 일어나지 않아, 맨 아래를 보고 있었으면 맨 아래에 다시 둔다(3-11절). 올려 보던 중이면 그대로다.
+test('보이는 칸이 줄면 맨 아래를 보던 글 목록만 맨 아래로 다시 둔다', () => {
+  const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  try {
+    open()
+    const list = screen.getByRole('region', { name: '대화' })
+    Object.defineProperty(list, 'scrollHeight', { value: 2000, configurable: true })
+    Object.defineProperty(list, 'clientHeight', { value: 300, configurable: true })
+    let top = 1700 // jsdom은 스크롤하지 않아 위치를 손으로 둔다
+    Object.defineProperty(list, 'scrollTop', { get: () => top, set: (v: number) => void (top = v), configurable: true })
+    act(() => void list.dispatchEvent(new Event('scroll')))
+    vv.height = 450
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(list.scrollTop).toBe(2000)
+    list.scrollTop = 500 // 올려 본다
+    act(() => void list.dispatchEvent(new Event('scroll')))
+    vv.height = 400
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(list.scrollTop).toBe(500)
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+  }
+})
+
+test('넓은 화면(채팅 목록 옆)의 대화방은 보이는 칸에 맞추지 않는다. 창이 목록과 함께 스크롤하기 때문이다', () => {
+  const vv = Object.assign(new EventTarget(), { height: 450, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  try {
+    render(
+      <RouterProvider
+        router={createMemoryRouter([{ path: '/chat/:id', element: <ChatRoom data={ROOM} wide onBack={vi.fn()} onCountsChanged={vi.fn()} /> }], {
+          initialEntries: [`/chat/${ROOM.id}`],
+        })}
+      />,
+    )
+    act(() => void vv.dispatchEvent(new Event('resize')))
+    expect(document.querySelector<HTMLElement>('.qa-room')!.style.height).toBe('')
+    expect(scrollTo).not.toHaveBeenCalled()
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+  }
 })

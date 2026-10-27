@@ -3,6 +3,7 @@ import { useLocation, useNavigate, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ReviewDetail, Reviews } from '../../api/types.ts'
+import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { canGoBack } from '../../lib/history.ts'
 import { shrink } from '../../lib/image.ts'
@@ -10,6 +11,7 @@ import '../../styles/detail.css' // .detail·.foot
 import '../../styles/person.css' // .area
 import '../../styles/reviews.css'
 import { Chips } from '../account/fields/common.tsx'
+import { thisYear } from '../account/validate.ts'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { isGone } from './Review.tsx'
@@ -36,6 +38,12 @@ export async function reviewEditLoader({ params, request }: LoaderFunctionArgs):
 }
 
 const REC = ['네', '아니요'] as const
+const SEASONS = ['1학기', '여름방학', '2학기', '겨울방학'] as const
+// 참여 시기는 '2026-1학기' 모양으로 저장한다. 이 모양이 아닌 옛 글은 칩에 나타내지 못한다
+const TERM = /^(\d{4})-(1학기|여름방학|2학기|겨울방학)$/
+const YEARS = 10 // 올해부터 몇 해 전까지 고르나
+// 실제 활동 내용의 최소 글자 수. 서버(reviews.py Body)와 같게 앞뒤 공백을 빼고 코드 포인트 하나를 한 글자로 센다
+const BODY_MIN = 15
 
 // photo는 내 정보의 features.photo다(2026-11-06부터 참이고 그때만 참여 인증 칸이 보인다, 3-5절).
 type Props = { data: ReviewEditData; photo: boolean; onCountsChanged: () => void }
@@ -47,7 +55,10 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
   const refresh = useRefreshScreen()
   // 리뷰 화면의 '수정'으로 왔다(Review.tsx가 state에 싣는다).
   const fromReview = (useLocation().state as { fromReview?: boolean } | null)?.fromReview === true
-  const [term, setTerm] = useState(r?.term ?? '')
+  const parsed = TERM.exec(r?.term ?? '')
+  const [year, setYear] = useState(parsed ? +parsed[1] : thisYear())
+  const [season, setSeason] = useState<string | null>(parsed?.[2] ?? null)
+  const [touched, setTouched] = useState(false) // 학기 칩을 눌렀나. 옛 글은 칩을 누르기 전에는 그대로 보낸다(연도만 바꾼 것은 시기가 아니다)
   const [score, setScore] = useState(r?.score ?? 0)
   const [body, setBody] = useState(r?.body ?? '')
   const [tip, setTip] = useState(r?.tip ?? '')
@@ -81,6 +92,7 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
 
   async function save() {
     setBusy(true)
+    const term = r?.term && !parsed && !touched ? r.term : season ? `${year}-${season}` : ''
     const sent = { term, score, recommend, body, tip }
     let saved: ReviewDetail
     try {
@@ -123,7 +135,9 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
     e.target.value = '' // 같은 파일을 다시 골라도 바뀌게
     if (file) setProof(file)
   }
-  const ok = term.trim() && score && body.trim() && recommend !== null
+  const ok = score && [...body.trim()].length >= BODY_MIN && recommend !== null
+  // 고르는 연도는 올해부터 YEARS개. 저장된 연도가 그 밖이어도 고를 수 있게 넣는다
+  const years = [...new Set([...Array.from({ length: YEARS }, (_, i) => thisYear() - i), year])].sort((a, b) => b - a)
   return (
     <main className="detail rv-edit">
       <div className="detail-top">
@@ -132,15 +146,26 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
         <p className="rv-pts">참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 10점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요</p>
       </div>
       <div className="field">
-        <label htmlFor={`${id}t`}>참여 시기</label>
-        <input
+        <span className="label" id={`${id}t`}>
+          참여 시기 (선택)
+        </span>
+        <Select
           className="input"
-          id={`${id}t`}
-          autoComplete="off"
-          maxLength={20}
-          placeholder="예: 2026-1학기"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
+          title="참여 연도"
+          aria-label="참여 연도"
+          options={years.map((y) => ({ value: y, label: String(y) }))}
+          value={year}
+          onChange={setYear}
+        />
+        {/* 고른 칩을 다시 누르면 고르지 않은 것으로 돌아간다 */}
+        <Chips
+          options={SEASONS}
+          picked={season ? [season] : []}
+          onPick={(s) => {
+            setSeason(s === season ? null : s)
+            setTouched(true)
+          }}
+          labelledBy={`${id}t`}
         />
       </div>
       <div className="field">
@@ -163,9 +188,13 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
           rows={5}
           maxLength={2000}
           placeholder="무엇을 했는지, 기대와 달랐던 점은 무엇인지 적어 주세요"
+          aria-describedby={`${id}h`}
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />
+        <p className="label" id={`${id}h`}>
+          {BODY_MIN}자 이상 적어 주세요
+        </p>
       </div>
       <div className="field">
         <label htmlFor={`${id}p`}>지원서·면접 준비 팁</label>

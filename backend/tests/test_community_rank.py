@@ -112,6 +112,15 @@ def test_review_needs_tip_and_visibility(conn, make):
     assert stats(conn, "alumni", NOW)[me] == {"reviews": 1, "helpful": 1, "answers": 0, "fast": 0, "satisfied": 0, "referred": 0}
 
 
+def test_review_needs_term(conn, make):
+    """참여 시기가 비어 있는 리뷰는 팁과 completed_at이 있어도 세지 않는다(참여 시기는 안 골라도 등록되지만 점수는 받지 못한다)."""
+    me = person(conn, 1)
+    done(conn, me, make(), term="")
+    assert me not in stats(conn, "alumni", NOW)
+    done(conn, me, make())
+    assert stats(conn, "alumni", NOW)[me]["reviews"] == 1
+
+
 def test_answers_and_fast(conn):
     me, junior = person(conn, 1), person(conn, 2, "student")
     hour = timedelta(hours=1)

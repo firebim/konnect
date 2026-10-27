@@ -110,11 +110,11 @@ def stats(conn, role, until, since=None):
 
 def _reviews(conn, shown, since, until):
     """{user_id: 다 채운 리뷰 수}. 한 묶음에 다 채운 리뷰가 둘 이상이면 `completed_at`이 가장 이른 하나만 센다(4-7절).
-    다 채운 리뷰는 지금 팁이 있는 리뷰다(4-3절. 다른 칸은 늘 차 있다)."""
+    다 채운 리뷰는 지금 팁과 참여 시기가 있는 리뷰다(4-3절. 다른 칸은 늘 차 있다)."""
     r = reviews.c
     # completed_at이 빈 줄은 S42가 만들지 않지만, DB에서 손으로 넣은 한 줄로 랭킹 전체가 500이 되지 않게 거른다(리뷰)
     query = select(r.user_id, r.program_id, r.completed_at)
-    rows = conn.execute(query.where(shown, r.tip != "", r.completed_at.is_not(None), r.user_id.is_not(None))).all()
+    rows = conn.execute(query.where(shown, r.tip != "", r.term != "", r.completed_at.is_not(None), r.user_id.is_not(None))).all()
     group = keys(conn, [pid for _, pid, _ in rows])
     first = {}
     for uid, pid, at in rows:
