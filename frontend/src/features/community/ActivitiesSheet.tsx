@@ -5,6 +5,7 @@ import type { Activities, PickList } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
+import { useDragScroll } from '../../lib/dragScroll.ts'
 import { toastMeError } from '../account/me.ts'
 import '../../styles/card.css'
 import '../../styles/fields.css'
@@ -122,6 +123,8 @@ function Picker({ intl, picked, onChange }: { intl: boolean; picked: Chosen[]; o
   const chipsId = useId()
   const search = useRef<HTMLInputElement>(null)
   const chips = useRef<HTMLDivElement>(null)
+  const catRow = useRef<HTMLDivElement>(null)
+  useDragScroll(catRow) // PC 마우스로 끌어 넘긴다
   // 뺀 칩의 자리. 누른 칩이 사라지므로 초점을 그 자리의 다음 칩으로, 남은 칩이 없으면 검색 칸으로 옮긴다.
   const dropped = useRef<number | null>(null)
   useLayoutEffect(() => {
@@ -194,7 +197,7 @@ function Picker({ intl, picked, onChange }: { intl: boolean; picked: Chosen[]; o
           />
         </label>
       </div>
-      <div className="past-cats" role="group" aria-label="카테고리">
+      <div className="past-cats" role="group" aria-label="카테고리" ref={catRow}>
         {cats.map((c) => (
           <button key={c.key ?? ''} type="button" className="chip" aria-pressed={category === c.key} onClick={() => setCategory(c.key)}>
             {c.name}

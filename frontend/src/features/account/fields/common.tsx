@@ -108,13 +108,16 @@ export function useCheck(
   }, [shown])
   const id = useId()
   const error = touched ? check(value) : null
+  // 값을 바로 받는 고르기 칸(Select)은 이 함수로 바꾼다.
+  const pick = (v: string) => {
+    setTouched(true)
+    onChange(v)
+  }
   return {
+    pick,
     input: {
       value,
-      onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        setTouched(true)
-        onChange(e.target.value)
-      },
+      onChange: (e: ChangeEvent<HTMLInputElement>) => pick(e.target.value),
       'aria-invalid': !!error,
       'aria-describedby': [hint, error && id].filter(Boolean).join(' ') || undefined,
     },

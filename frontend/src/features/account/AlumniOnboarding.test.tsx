@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import { pickOption, shown } from '../../components/selectTestUtils.ts'
 import { LOAD } from '../../components/Sheet.tsx'
 import alumni from '../../mocks/profile-alumni.json'
 
@@ -45,8 +46,8 @@ const posted = (calls: { key: string; body: unknown }[]) => calls.filter((c) => 
 // 필수(이름, 입학년도, 졸업년도)를 채운다.
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '이름' }), '김선배')
-  await user.selectOptions(screen.getByRole('combobox', { name: '입학년도' }), '2015')
-  await user.selectOptions(screen.getByRole('combobox', { name: '졸업년도' }), '2021')
+  await pickOption(user, screen.getByRole('combobox', { name: '입학년도' }), '2015')
+  await pickOption(user, screen.getByRole('combobox', { name: '졸업년도' }), '2021')
 }
 
 // 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
@@ -71,8 +72,8 @@ test('이름·입학년도·졸업년도와 경력, 맨 아래 추천인이 있�
   await screenReady()
   expect(screen.getByText("후배에게 '경영정보학부 22학번'처럼 보여요")).toBeTruthy()
   expect(screen.getByRole('textbox', { name: '이름' })).toBeTruthy()
-  expect((screen.getByRole('combobox', { name: '입학년도' }) as HTMLSelectElement).value).toBe('')
-  expect((screen.getByRole('combobox', { name: '졸업년도' }) as HTMLSelectElement).value).toBe('')
+  expect(shown(screen.getByRole('combobox', { name: '입학년도' }))).toBe('선택')
+  expect(shown(screen.getByRole('combobox', { name: '졸업년도' }))).toBe('선택')
   expect(screen.queryByRole('combobox', { name: '졸업 달' })).toBeNull()
   expect(screen.getByRole('heading', { name: '경력' })).toBeTruthy()
   expect(screen.getByText('지금 무엇을 하고 있나요 (선택)')).toBeTruthy()
@@ -83,14 +84,13 @@ test('이름·입학년도·졸업년도와 경력, 맨 아래 추천인이 있�
 
 test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있고, 누르면 경험 나누기와 환영 인사(선배님)다', async () => {
   const { answers, calls, router, user } = open({ 'POST /me/onboarding': { body: alumni } })
-  const moves = record(router)
   await screenReady()
   expect(start().disabled).toBe(true)
   await fillRequired(user)
   expect(start().disabled).toBe(false)
 
   await user.click(screen.getByRole('button', { name: '재직 중' }))
-  await user.selectOptions(screen.getByRole('combobox', { name: '업종' }), '기타')
+  await pickOption(user, screen.getByRole('combobox', { name: '업종' }), '기타')
   // '기타'를 고르고 적지 않았으면 막힌다
   expect(start().disabled).toBe(true)
   await user.type(screen.getByRole('textbox', { name: '기타 업종' }), ' 핀테크 ')
@@ -98,6 +98,8 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
   await user.click(screen.getByRole('button', { name: '기획' }))
 
   answers['GET /me'] = { body: alumni }
+  // 고르기 창을 열고 닫은 기록은 빼고, 시작하기를 누른 뒤의 이동만 본다
+  const moves = record(router)
   await user.click(start())
   const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
   expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n선배님 환영합니다!')
@@ -213,7 +215,7 @@ test('동문 정보 제공에도 동의하면 연차와 이전 경력을 받는�
 
   await user.click(screen.getByRole('button', { name: '4~7년 차' }))
   await user.click(screen.getByRole('button', { name: '+ 이전 경력 추가 (선택)' }))
-  await user.selectOptions(screen.getAllByRole('combobox', { name: '업종' })[1], '금융')
+  await pickOption(user, screen.getAllByRole('combobox', { name: '업종' })[1], '금융')
   answers['GET /me'] = { body: alumni }
   await user.click(start())
   await screen.findByRole('dialog', { name: '환영 인사' })
@@ -246,10 +248,11 @@ test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 
   const { answers, calls, router, user } = open({
     'POST /me/onboarding': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
-  const moves = record(router)
   await screenReady()
   await fillRequired(user)
   answers['GET /me'] = { body: alumni }
+  // 고르기 창을 열고 닫은 기록은 빼고, 시작하기를 누른 뒤의 이동만 본다
+  const moves = record(router)
   await user.click(start())
   await waitFor(() => expect(router.state.location.pathname).toBe('/share'))
   expect(screen.queryByRole('dialog')).toBeNull()

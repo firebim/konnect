@@ -104,8 +104,8 @@ const BACK = (
 // 이미 가입한 이메일로 인증하면 onLoggedIn, 처음 가입은 신분을 골라 '다음'을 누르면 onNext다(account 8절).
 // restore면 약관 동의에서 뒤로 온 것이거나 구글 로그인으로 처음 온 것이라 가입 중 상태를 되살린다(DIFF-216).
 // 이 화면은 이메일 인증번호 쪽이다. 구글로 시작하기는 스플래시(Splash.tsx)에 있고 서버의 /api/auth/google로 이동한다.
-// 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고, 처음이면 /login?signup=1(restore)이다. Gmail이 아닌 주소는 인증번호 칸 없이
-// 신분 고르기만 보이고, Gmail은 아이디 칸과 인증됨으로 되살아나 인증번호 칸이 (비어 있는 채) 보인다. 거기서 '인증번호 다시 받기'를 누르면 구글 가입이 버려지고 인증번호 가입이 된다.
+// 이미 가입한 구글 계정은 서버가 로그인시켜 /로 돌려보내고, 처음이면 /login?signup=1(restore)이다. 구글로 온 가입(GET /api/signup의 google)은
+// Gmail이어도 아이디·인증번호 칸 없이 인증됨과 주소, 신분 고르기만 보인다.
 // 못 이으면 /login?error=<코드>로 돌려보내고, 그 글은 스플래시(App.tsx의 LoginSteps)가 googleMessage로 알린다.
 export function Login({
   onBack,
@@ -137,7 +137,7 @@ export function Login({
   const [restoring] = useState(restore)
   const [tries, setTries] = useState(0) // 되살리기의 '다시 시도'
   const [failed, setFailed] = useState(false) // 되살릴 값을 받지 못함(서버에 닿지 못함·500대)
-  const [google, setGoogle] = useState<string | null>(null) // 구글로 인증된 Gmail이 아닌 주소(학교·회사 구글 계정). Gmail은 아래 아이디 칸으로 되살린다
+  const [google, setGoogle] = useState<string | null>(null) // 구글로 인증된 주소(Gmail·학교·회사 구글 계정)
   // 화면을 떠났는지. 구글 계정으로 되살리면 아이디 칸이 없으므로 칸이 아니라 이 값으로 본다.
   const mounted = useRef(true)
   const googleUrl = `${import.meta.env.BASE_URL}api/auth/google`
@@ -172,9 +172,9 @@ export function Login({
     api<Signup>('GET', '/signup').then(
       (s) => {
         if (!mounted.current) return
-        const back = s.sent_to.replace(/@gmail\.com$/i, '')
-        if (back === s.sent_to) setGoogle(s.sent_to)
+        if (s.google) setGoogle(s.sent_to)
         else {
+          const back = s.sent_to.replace(/@gmail\.com$/i, '')
           setId(back)
           setSentTo(back)
           setResult(OK)

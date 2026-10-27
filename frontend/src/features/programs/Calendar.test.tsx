@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Plans } from '../../api/types.ts'
+import { optionLabels, pickOption, shown } from '../../components/selectTestUtils.ts'
 
 // 오늘은 한국 날짜 2026-10-26(월)이다.
 beforeEach(() => {
@@ -103,19 +104,19 @@ test('오늘은 동그라미이고 앞뒤 달의 날은 누를 수 없다', asyn
 test('연도·월을 고르면 그 달로 넘어오고 다른 달이면 오늘이 보인다', async () => {
   const user = userEvent.setup()
   await open()
-  expect(within(year()).getAllByRole('option').map((o) => o.textContent)).toEqual(['2025', '2026'])
-  expect((month() as HTMLSelectElement).value).toBe('10')
+  expect(await optionLabels(user, year())).toEqual(['2025', '2026'])
+  expect([shown(year()), shown(month())]).toEqual(['2026', '10'])
   expect(screen.queryByRole('button', { name: '오늘' })).toBeNull()
 
   // 뒤 달은 오른쪽에서 넘어온다.
-  await user.selectOptions(month(), '11')
+  await pickOption(user, month(), '11')
   cell('11월 30일')
   expect(cell('11월 30일').closest('.cal-month')!.classList).toContain('dir-next')
   // 앞 달은 왼쪽에서 넘어온다.
-  await user.selectOptions(year(), '2025')
+  await pickOption(user, year(), '2025')
   expect(cell('11월 30일').closest('.cal-month')!.classList).toContain('dir-prev')
 
-  // '오늘'은 이번 달로 돌아오고 사라진다. 초점은 옆의 활동명 스위치로 간다(월 고르기면 아이폰에서 목록이 열림).
+  // '오늘'은 이번 달로 돌아오고 사라진다. 초점은 옆의 활동명 스위치로 간다.
   await user.click(screen.getByRole('button', { name: '오늘' }))
   expect(cell('10월 26일').classList).toContain('today')
   expect(screen.queryByRole('button', { name: '오늘' })).toBeNull()
@@ -143,11 +144,11 @@ test('담은 것이 없으면 안내한다', async () => {
 test('보던 달과 활동명은 앱 안에서 다른 화면에 다녀와도 지킨다', async () => {
   const user = userEvent.setup()
   const { view } = await open()
-  await user.selectOptions(month(), '12')
+  await pickOption(user, month(), '12')
   await user.click(screen.getByRole('switch', { name: '활동명 보기' }))
   view.unmount()
 
   await open()
-  expect((month() as HTMLSelectElement).value).toBe('12')
+  expect(shown(month())).toBe('12')
   expect(screen.getByRole('switch', { name: '활동명 보기' }).getAttribute('aria-checked')).toBe('false')
 })

@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { api } from '../../api/client.ts'
 import type { PlanTask, Plans } from '../../api/types.ts'
+import { Select } from '../../components/Select.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { today } from '../../lib/date.ts'
 import { hasCat, monthWeeks, weekBars } from './calendar.ts'
@@ -53,23 +54,25 @@ export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsC
         <div className="week-range">
           <div className="cal-title">
             <label className="cal-pick">
-              <select aria-label="연도 고르기" value={year} onChange={(e) => go(+e.target.value, month)}>
-                {Array.from({ length: thisYear - 2024 }, (_, i) => 2025 + i).map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+              <Select
+                className="cal-pick-btn"
+                title="연도 고르기"
+                aria-label="연도 고르기"
+                options={Array.from({ length: thisYear - 2024 }, (_, i) => ({ value: 2025 + i, label: String(2025 + i) }))}
+                value={year}
+                onChange={(y) => go(y, month)}
+              />
               년
             </label>
             <label className="cal-pick">
-              <select aria-label="월 고르기" value={month} onChange={(e) => go(year, +e.target.value)}>
-                {Array.from({ length: 12 }, (_, i) => (
-                  <option key={i} value={i + 1}>
-                    {i + 1}
-                  </option>
-                ))}
-              </select>
+              <Select
+                className="cal-pick-btn"
+                title="월 고르기"
+                aria-label="월 고르기"
+                options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: String(i + 1) }))}
+                value={month}
+                onChange={(m) => go(year, m)}
+              />
               월
             </label>
           </div>
@@ -79,7 +82,7 @@ export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsC
                 type="button"
                 className="text-btn"
                 onClick={() => {
-                  // 누른 버튼이 사라지므로 초점을 옆의 활동명 스위치로 옮긴다. 월 고르기로 옮기면 아이폰에서 목록이 열릴 수 있다.
+                  // 누른 버튼이 사라지므로 초점을 옆의 활동명 스위치로 옮긴다.
                   namesSwitch.current?.focus()
                   go(+now.slice(0, 4), +now.slice(5, 7))
                 }}

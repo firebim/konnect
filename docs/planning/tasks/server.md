@@ -566,9 +566,9 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 ### [x] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
 - 완료 기준(시험, 10절):
-  - `PUT /api/programs/{id}/save {"notify"}`: 담지 않았으면 담고, 담았으면 알림 값만 바꾼다. 마감이 지난 것도 담는다. 응답 `saved`, `notify`, `saved_count`. `DELETE`는 담지 않았어도 같은 모양으로 답하고, 줄을 지우되 `task_checks`는 남긴다.
+  - `PUT /api/programs/{id}/save {"me_id", "notify"}`(`DELETE`는 쿼리 `?me_id=`. `me_id`가 세션의 사용자와 다르면 아무것도 읽기 전에 409 `account_changed`, 2026-10-26 개발자가 정함): 담지 않았으면 담고, 담았으면 알림 값만 바꾼다. 마감이 지난 것도 담는다. 응답 `saved`, `notify`, `saved_count`. `DELETE`는 담지 않았어도 같은 모양으로 답하고, 줄을 지우되 `task_checks`는 남긴다.
   - 같은 사람이 두 번 담아도 담은 인원은 1이다. `PUT {"notify": false}`는 담은 채 알림만 끈다. 해제 뒤 체크가 남는다.
-  - `PUT /api/programs/{id}/tasks/{no} {"done"}`: 응답은 보낸 값. 담지 않았으면 409 `not_saved`, 그 순서의 할 일이 없으면 404 `task_not_found`. 끝낸 표시에 그때의 할 일 글자를 함께 두고, 풀면 줄을 지운다.
+  - `PUT /api/programs/{id}/tasks/{no} {"me_id", "done"}`(`me_id`가 다르면 409 `account_changed`): 응답은 보낸 값(`done`만). 담지 않았으면 409 `not_saved`, 그 순서의 할 일이 없으면 404 `task_not_found`. 끝낸 표시에 그때의 할 일 글자를 함께 두고, 풀면 줄을 지운다.
   - 졸업생 403 `students_only`, 없는 프로그램 404 `program_not_found`.
 - 파일: `konnect/programs/query.py`, `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 개인정보(담기·체크 기록)
@@ -581,7 +581,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 ### [x] S27. 판정 물어보기 (6-6, 4-4)
 
 - 완료 기준(시험, 10절):
-  - `POST /api/programs/{id}/judge`: 보낸 값을 `validate_patch`(S13)로 검사해 저장된 내 정보 위에 얹고 판정한다. 응답 `verdict`, `reason`, `conds`, `asks`, `alt`. DB의 내 정보는 바꾸지 않는다(DEC-512).
+  - `POST /api/programs/{id}/judge`(본문 `me_id`가 다르면 졸업생 확인보다 먼저 409 `account_changed`, 보낸 값에서 `me_id`는 뺀다): 보낸 값을 `validate_patch`(S13)로 검사해 저장된 내 정보 위에 얹고 판정한다. 응답 `verdict`, `reason`, `conds`, `asks`, `alt`. DB의 내 정보는 바꾸지 않는다(DEC-512).
   - 저장하지 않은 값으로 판정이 바뀌고 DB는 그대로다. 범위 밖 422, 동의하지 않은 칸 403 `consent_required`, 바꿀 수 없는 칸 403 `not_allowed`, 없는 프로그램 404.
   - 졸업생은 값을 검사하기 전에 403 `students_only`(6-1절 표, 10절 '졸업생').
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
