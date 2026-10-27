@@ -7,6 +7,7 @@ import { Locked } from '../../components/Locked.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
+import { useDragScroll } from '../../lib/dragScroll.ts'
 import { ProfileSheet, type Patch, type ProfileArgs } from '../account/ProfileSheet.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
@@ -241,6 +242,7 @@ function HomeSearch({ query, id }: { query: string; id: number | undefined }) {
 // 그 탭을 골랐을 때 카테고리 건수를 숨긴다(PLAN-560). 한국어·문화는 유학생에게만 보인다(PLAN-566).
 function HomeFilterBar({ items, filter, ready, intl }: { items: ProgramItem[]; filter: Filter; ready: boolean; intl: boolean }) {
   const pills = useRef<HTMLDivElement>(null)
+  useDragScroll(pills) // PC 마우스로 끌어 넘긴다
   const { tabCounts, catCounts } = homeList(items, filter)
   const count = (n: number) => (
     <>

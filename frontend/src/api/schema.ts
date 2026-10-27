@@ -2153,6 +2153,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Google */
+            google: boolean;
         };
         /**
          * StudentProgram
