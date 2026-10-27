@@ -245,6 +245,7 @@ test('409 account_changed면 창을 그대로 두고 "다른 계정으로 바뀌
   await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
   await s.user.click(sendButton(sheet))
   await screen.findByText(ACCOUNT_CHANGED)
+  expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label'))).toEqual(['김선배 선배에게 무엇을 물어볼까요?']) // 창이 그대로다
   expect(sheet.getByRole('textbox', { name: '첫 질문' })).toHaveProperty('value', '질문')
   expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('false')
 })

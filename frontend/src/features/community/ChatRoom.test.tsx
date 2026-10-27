@@ -186,6 +186,7 @@ test('409 room_closed면 방을 다시 받는다', async () => {
 
 // me_id(6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 글이 새 계정의 방에 남지 않는다.
 test('409 account_changed면 글을 입력 칸에 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다. 방은 다시 받지 않는다', async () => {
+  pollTimers() // 3초 묻기가 끼어들어 부른 경로 목록을 흔들지 않게
   const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
   open()
   await userEvent.type(input(), '고마워요{Enter}')

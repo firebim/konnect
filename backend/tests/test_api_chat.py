@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select, text
-from test_api_programs import error, login, mine  # noqa: F401  login은 시험 도구다
+from test_api_programs import error, login, mine as logged_in_id  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask, block, person, read_to, say
 from test_community_groups import pick
 from test_community_rank import done
@@ -47,7 +47,7 @@ def senior(conn):
 
 
 def send(client, to_user, pid, anon=False, question=QUESTION):
-    return client.post("/api/chat", json={"me_id": mine(), "to_user": to_user, "program_id": pid, "anon": anon, "question": question})
+    return client.post("/api/chat", json={"me_id": logged_in_id(), "to_user": to_user, "program_id": pid, "anon": anon, "question": question})
 
 
 def row(conn, rid):
@@ -396,7 +396,7 @@ def test_room_not_found(conn, client, junior, senior, viewed, calls):
         say(conn, rid, "from")
     for rid in [*rooms, 2**62]:
         error(client.get(f"/api/chat/{rid}"), 404, "room_not_found")
-        error(client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "글"}), 404, "room_not_found")
+        error(client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "글"}), 404, "room_not_found")
     assert (viewed, calls) == ([], [])
     assert client.get(f"/api/chat/{2**63}").status_code == 422  # bigint 밖은 500이 아니라 422
     assert client.get(f"/api/chat/{rooms[0]}", params={"after": 2**63}).status_code == 422
@@ -405,14 +405,14 @@ def test_room_not_found(conn, client, junior, senior, viewed, calls):
 def test_send_message(conn, client, login, junior, senior, fake_clock, calls):
     rid = ask(conn, junior, senior, None, status="accepted")
     say(conn, rid, "from", QUESTION)
-    got = client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "  서류는 언제 준비하셨어요?\n"})
+    got = client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "  서류는 언제 준비하셨어요?\n"})
     assert got.status_code == 201
     mid = got.json()["id"]
     assert got.json() == {"id": mid, "mine": True, "text": "서류는 언제 준비하셨어요?", "at": "2026-10-26T09:00:00+09:00", "hidden": False}
     m = chat_messages.c
     assert tuple(conn.execute(select(m.side, m.text).where(m.id == mid)).one()) == ("from", "서류는 언제 준비하셨어요?")
     login(senior)
-    sid = client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "마감 일주일 전에요."}).json()["id"]
+    sid = client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "마감 일주일 전에요."}).json()["id"]
     assert calls == [
         ("message_sent", senior, rid, mid, "김후배", False, False, "서류는 언제 준비하셨어요?"),
         ("message_sent", junior, rid, sid, "박선배", False, True, "마감 일주일 전에요."),  # from_senior는 글쓴이가 받은 쪽인지
@@ -421,9 +421,9 @@ def test_send_message(conn, client, login, junior, senior, fake_clock, calls):
 
 def test_send_message_anon(conn, client, login, junior, senior, calls):
     rid = ask(conn, junior, senior, None, anon=True, status="accepted")
-    client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "글"})
+    client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "글"})
     login(senior)
-    client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "답"})
+    client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "답"})
     # notify에 넘기는 이름에도 익명으로 보낸 사람이 없다(10절 '익명')
     assert [c[4:6] for c in calls] == [("익명 후배", True), ("박선배", True)]
 
@@ -431,8 +431,8 @@ def test_send_message_anon(conn, client, login, junior, senior, calls):
 @pytest.mark.parametrize("text", ["", "   ", pytest.param("가" * 1001, id="1001자"), pytest.param("글" + chr(0), id="NUL")])
 def test_send_message_bad_text(conn, client, junior, senior, calls, text):
     rid = ask(conn, junior, senior, None, status="accepted")
-    assert client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": text}).status_code == 422
-    assert client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "가" * 1000}).status_code == 201
+    assert client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": text}).status_code == 422
+    assert client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "가" * 1000}).status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -449,7 +449,7 @@ def test_send_message_bad_text(conn, client, junior, senior, calls, text):
 def test_send_message_room_closed(conn, client, junior, senior, calls, values):
     rid = ask(conn, junior, None if values.get("to_state") == "withdrawn" else senior, None, **values)
     say(conn, rid, "from", QUESTION)
-    error(client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "글"}), 409, "room_closed")
+    error(client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "글"}), 409, "room_closed")
     assert conn.scalar(select(chat_messages.c.id).where(chat_messages.c.request_id == rid, chat_messages.c.text == "글")) is None
     assert calls == []
 
@@ -457,20 +457,20 @@ def test_send_message_room_closed(conn, client, junior, senior, calls, values):
 def test_pending_receiver_cannot_send(conn, client, login, junior, senior, calls):
     rid = ask(conn, junior, senior, None)
     login(senior)
-    error(client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "글"}), 409, "room_closed")  # 대기 중에는 받은 쪽도 못 보낸다(4-4절)
+    error(client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "글"}), 409, "room_closed")  # 대기 중에는 받은 쪽도 못 보낸다(4-4절)
 
 
 def test_send_message_pushes(conn, client, login, junior, senior, sent, fake_clock):
     # 글 휴대폰 알림은 확정·응답 뒤 BackgroundTasks가 보낸다. 상대가 그 대화방을 보고 있으면 보내지 않는다(S46 'S56에서 넘김')
     rid = ask(conn, junior, senior, None, status="accepted")
     push.save(conn, senior, FCM, **KEYS)
-    client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "첫 글"})
+    client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "첫 글"})
     note = {"title": "김후배 님이 메시지를 보냈어요", "body": "첫 글", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
     assert sent_to(sent) == [(FCM, note)]
     login(senior)
     client.get(f"/api/chat/{rid}")  # 선배가 대화방을 연다
     login(junior)
-    client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "둘째 글"})
+    client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "둘째 글"})
     assert len(sent.calls) == 1
 
 
@@ -596,7 +596,7 @@ def test_leave_and_delete(conn, client, login, junior, senior, sent):
     rid = ask(conn, junior, senior, None, status="accepted")
     say(conn, rid, "from", QUESTION)
     login(senior)
-    client.post(f"/api/chat/{rid}/messages", json={"me_id": mine(), "text": "답"})  # 후배에게 새 메시지 알림 줄이 생긴다
+    client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "답"})  # 후배에게 새 메시지 알림 줄이 생긴다
     client.get(f"/api/chat/{rid}")  # 선배의 보는 중 줄이 생긴다
     login(junior)
     got = act(client, rid, "leave")
