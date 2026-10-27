@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import type { AcademicStatus, GradPlan } from '../../../api/types.ts'
+import { Select } from '../../../components/Select.tsx'
 import { today } from '../../../lib/date.ts'
 import { check, thisYear } from '../validate.ts'
 import { Chips, REQ, useCheck } from './common.tsx'
@@ -65,31 +66,22 @@ export function StatusField({
           <span className="label">졸업 예정 시점</span>
           {/* 연도는 첫 시점의 해부터 올해로부터 3년 뒤까지(DIFF-227) */}
           <div className="input-row">
-            <select
+            <Select
               className="input"
+              title="졸업 예정 연도"
               aria-label="졸업 예정 연도"
+              options={years.map((y) => ({ value: y, label: String(y) }))}
               value={shown.year}
-              onChange={(e) => {
-                const y = +e.target.value
-                onChange(status, { year: y, term: terms(y).includes(shown.term) ? shown.term : first.term })
-              }}
-            >
-              {years.map((y) => (
-                <option key={y}>{y}</option>
-              ))}
-            </select>
-            <select
+              onChange={(y) => onChange(status, { year: y, term: terms(y).includes(shown.term) ? shown.term : first.term })}
+            />
+            <Select
               className="input"
+              title="졸업 예정 달"
               aria-label="졸업 예정 달"
+              options={terms(shown.year).map((t) => ({ value: t, label: `${t}월` }))}
               value={shown.term}
-              onChange={(e) => onChange(status, { ...shown, term: +e.target.value as GradPlan['term'] })}
-            >
-              {terms(shown.year).map((t) => (
-                <option key={t} value={t}>
-                  {t}월
-                </option>
-              ))}
-            </select>
+              onChange={(term) => onChange(status, { ...shown, term })}
+            />
           </div>
         </div>
       )}
@@ -101,20 +93,16 @@ export function StatusField({
 function AdmSelect({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; id?: string; 'aria-label'?: string }) {
   const year = thisYear()
   return (
-    <select
-      className={value ? 'input' : 'input unpicked'}
-      value={value}
+    <Select
+      className="input"
+      title="입학년도"
+      placeholder="선택"
       aria-required
-      onChange={(e) => onChange(e.target.value)}
+      options={Array.from({ length: year - 1990 + 1 }, (_, i) => String(year - i)).map((y) => ({ value: y, label: y }))}
+      value={value || null}
+      onChange={onChange}
       {...rest}
-    >
-      <option value="" disabled hidden>
-        선택
-      </option>
-      {Array.from({ length: year - 1990 + 1 }, (_, i) => year - i).map((y) => (
-        <option key={y}>{y}</option>
-      ))}
-    </select>
+    />
   )
 }
 

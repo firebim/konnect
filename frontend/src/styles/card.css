@@ -88,8 +88,8 @@
 .fpill[aria-pressed="true"] small{color:#2563EB}
 .fpill.reset{border-style:dashed;color:var(--muted)}
 .sort{flex:none;display:inline-flex;align-items:center;margin-left:auto;color:var(--sub)}
-.sort select{appearance:none;border:0;background:none;font-size:14px;font-weight:500;padding:4px 20px 4px 4px;cursor:pointer}
-.sort select:focus-visible{outline:2px solid var(--accent);border-radius:6px}
+.sort .sort-btn{font-size:14px;font-weight:500;padding:4px 20px 4px 4px}
+.sort .sort-btn:focus-visible{outline:2px solid var(--accent);border-radius:6px}
 .sort svg{width:14px;height:14px;margin-left:-18px;transform:rotate(90deg);color:var(--muted);pointer-events:none}
 
 /* 홈 목록: 두 칸 격자. 같은 줄 두 상자는 높이를 맞추고, 더보기는 두 칸을 다 쓴다(시안 konnect_ui.html:1114-1115) */

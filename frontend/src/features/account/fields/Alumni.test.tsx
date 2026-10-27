@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Career } from '../../../api/types.ts'
+import { optionLabels, pickOption, renderWithRouter as render, shown } from '../../../components/selectTestUtils.ts'
 import { Toaster } from '../../../components/Toast.tsx'
 import { AlumAdmField, AlumGradField, CareerField, GradTermField, careerOk } from './Alumni.tsx'
 
@@ -15,9 +16,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const select = (name: string, root: HTMLElement = document.body) =>
-  within(root).getByRole('combobox', { name }) as HTMLSelectElement
-const options = (name: string, root?: HTMLElement) => [...select(name, root).options].map((o) => o.text)
+const select = (name: string, root: HTMLElement = document.body) => within(root).getByRole('combobox', { name })
+// 칸을 눌러 목록 창을 열고 선택지 이름을 읽은 뒤 닫는다.
+const options = (user: ReturnType<typeof userEvent.setup>, name: string, root?: HTMLElement) => optionLabels(user, select(name, root))
 // to년부터 from년까지 내림차순
 const years = (to: number, from: number) => Array.from({ length: to - from + 1 }, (_, i) => String(to - i))
 const pressed = (group: HTMLElement) =>
@@ -44,23 +45,24 @@ describe('입학년도·졸업년도(온보딩)', () => {
     )
   }
 
-  test("처음에는 '선택', 입학은 1980~작년·졸업은 1981~올해를 최근 해부터", () => {
+  test("처음에는 흐린 '선택', 입학은 1980~작년·졸업은 1981~올해를 최근 해부터", async () => {
+    const user = userEvent.setup()
     render(<Years />)
-    expect(select('입학년도').value).toBe('')
-    expect(select('졸업년도').value).toBe('')
-    expect(options('입학년도')).toEqual(['선택', ...years(2025, 1980)])
-    expect(options('졸업년도')).toEqual(['선택', ...years(2026, 1981)])
+    expect([shown(select('입학년도')), shown(select('졸업년도'))]).toEqual(['선택', '선택'])
+    expect(select('입학년도').className).toContain('unpicked')
+    expect(await options(user, '입학년도')).toEqual(years(2025, 1980))
+    expect(await options(user, '졸업년도')).toEqual(years(2026, 1981))
     expect(screen.getAllByText('년')).toHaveLength(2)
   })
 
   test('하나를 고르면 다른 쪽 목록을 걸러 거꾸로 고르지 못한다', async () => {
     const user = userEvent.setup()
     render(<Years />)
-    await user.selectOptions(select('입학년도'), '2015')
-    expect(options('졸업년도')).toEqual(['선택', ...years(2026, 2016)])
-    await user.selectOptions(select('졸업년도'), '2020')
-    expect(options('입학년도')).toEqual(['선택', ...years(2019, 1980)])
-    expect([select('입학년도').value, select('졸업년도').value]).toEqual(['2015', '2020'])
+    await pickOption(user, select('입학년도'), '2015')
+    expect(await options(user, '졸업년도')).toEqual(years(2026, 2016))
+    await pickOption(user, select('졸업년도'), '2020')
+    expect(await options(user, '입학년도')).toEqual(years(2019, 1980))
+    expect([shown(select('입학년도')), shown(select('졸업년도'))]).toEqual(['2015', '2020'])
   })
 })
 
@@ -70,12 +72,12 @@ describe('졸업 시기(내 정보 항목 창)', () => {
     const onChange = vi.fn()
     render(<GradTermField year={2021} term={2} adm={2015} onChange={onChange} />)
     expect(screen.getByRole('group', { name: '졸업 시기' })).toBeTruthy()
-    expect(options('졸업 연도')).toEqual(['선택', ...years(2026, 2016)])
-    expect(options('졸업 달')).toEqual(['2월', '8월'])
-    expect([select('졸업 연도').value, select('졸업 달').value]).toEqual(['2021', '2'])
-    await user.selectOptions(select('졸업 달'), '8월')
+    expect(await options(user, '졸업 연도')).toEqual(years(2026, 2016))
+    expect(await options(user, '졸업 달')).toEqual(['2월', '8월'])
+    expect([shown(select('졸업 연도')), shown(select('졸업 달'))]).toEqual(['2021', '2월'])
+    await pickOption(user, select('졸업 달'), '8월')
     expect(onChange).toHaveBeenLastCalledWith(2021, 8)
-    await user.selectOptions(select('졸업 연도'), '2023')
+    await pickOption(user, select('졸업 연도'), '2023')
     expect(onChange).toHaveBeenLastCalledWith(2023, 2)
   })
 })
@@ -144,7 +146,7 @@ describe('경력', () => {
     const onChange = vi.fn()
     render(<CareerBox onChange={onChange} />)
     await pickStatus(user, '재직 중')
-    expect(options('업종')).toEqual([
+    expect(await options(user, '업종')).toEqual([
       '선택',
       'IT·플랫폼',
       'IT 서비스·SI·컨설팅',
@@ -158,8 +160,8 @@ describe('경력', () => {
       '교육·연구',
       '기타',
     ])
-    expect(select('업종').value).toBe('')
-    await user.selectOptions(select('업종'), '금융')
+    expect(shown(select('업종'))).toBe('선택')
+    await pickOption(user, select('업종'), '금융')
     expect(screen.getByText('예: 은행, 증권, 보험, 카드, 핀테크')).toBeTruthy()
 
     const years = screen.getByRole('group', { name: '연차' })
@@ -181,7 +183,7 @@ describe('경력', () => {
     const onChange = vi.fn()
     render(<CareerBox onChange={onChange} />)
     await pickStatus(user, '창업 또는 프리랜서')
-    await user.selectOptions(select('업종'), '기타')
+    await pickOption(user, select('업종'), '기타')
     const etc = screen.getByRole('textbox', { name: '기타 업종' })
     expect(etc.getAttribute('placeholder')).toBe('업종을 적어 주세요')
     expect(etc.getAttribute('maxlength')).toBe('30')
@@ -193,7 +195,7 @@ describe('경력', () => {
     expect(errorOf(etc)).toBeUndefined()
     await user.clear(etc)
     expect(errorOf(etc)).toBe('1자부터 30자까지 적어 주세요')
-    await user.selectOptions(select('업종'), 'IT·플랫폼')
+    await pickOption(user, select('업종'), 'IT·플랫폼')
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ industry: 'IT·플랫폼', industry_etc: null }))
     expect(screen.queryByRole('textbox', { name: '기타 업종' })).toBeNull()
   })
@@ -202,7 +204,7 @@ describe('경력', () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<CareerBox start={WORKING} onChange={onChange} />)
-    await user.selectOptions(select('업종'), '선택')
+    await pickOption(user, select('업종'), '선택')
     expect(onChange).toHaveBeenLastCalledWith({ ...WORKING, industry: null })
     expect(screen.queryByText(/^예: /)).toBeNull()
   })
@@ -261,7 +263,7 @@ describe('경력', () => {
     expect(screen.queryByRole('combobox', { name: '업종' })).toBeNull()
     expect(screen.queryByRole('group', { name: '연차' })).toBeNull()
     await pickStatus(user, '재직 중')
-    expect(select('업종').value).toBe('')
+    expect(shown(select('업종'))).toBe('선택')
   })
 
   test("'+ 이전 경력 추가'를 누르면 제목·'지우기'·업종·직무가 열리고, '지우기'로 없앤다", async () => {
@@ -272,7 +274,7 @@ describe('경력', () => {
     // 누른 버튼이 사라지므로 초점을 새로 열린 제목으로 옮긴다.
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: '이전 경력 (선택)' }))
     const prev = screen.getByRole('group', { name: '이전 경력 (선택)' })
-    await user.selectOptions(select('업종', prev), '금융')
+    await pickOption(user, select('업종', prev), '금융')
     await user.click(within(jobsGroup(prev)).getByRole('button', { name: '개발' }))
     expect(onChange).toHaveBeenLastCalledWith({
       ...WORKING,

@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { Me } from '../../api/types.ts'
+import { pickOption } from '../../components/selectTestUtils.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { Toaster } from '../../components/Toast.tsx'
 import departments from '../../mocks/departments.json'
@@ -85,8 +86,11 @@ afterEach(() => {
 })
 
 const pressed = (el: HTMLElement, name: string) => within(el).getByRole('button', { name }).getAttribute('aria-pressed')
-const valueOf = (el: HTMLElement, role: 'textbox' | 'combobox', name: string) =>
-  (within(el).getByRole(role, { name }) as HTMLInputElement).value
+// 고르기 칸(combobox)은 단추라 보이는 글자가 지금 값이다
+const valueOf = (el: HTMLElement, role: 'textbox' | 'combobox', name: string) => {
+  const field = within(el).getByRole(role, { name })
+  return role === 'combobox' ? field.textContent : (field as HTMLInputElement).value
+}
 
 test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
   ['name', student, '이름', '리뷰와 대화에 보이는 이름이에요', (d) => expect(valueOf(d, 'textbox', '이름')).toBe('홍길동')],
@@ -126,7 +130,7 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
     null,
     (d) => {
       expect(valueOf(d, 'combobox', '졸업 연도')).toBe('2021')
-      expect(valueOf(d, 'combobox', '졸업 달')).toBe('2')
+      expect(valueOf(d, 'combobox', '졸업 달')).toBe('2월')
     },
   ],
 ])('%s 항목 창은 제목·안내·지금 값의 칸과 완료다', async (item, me, title, note, field) => {
@@ -292,7 +296,7 @@ test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, �
   expect(patches()).toEqual([])
 
   dialog = await open('academic_status')
-  await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
+  await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
   await user.click(done())
   await closed()
   await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, grad_plan: { year, term: 2 } }]))
@@ -315,7 +319,7 @@ test('학과 목록의 401이 로그인 풀림이 아니면 그 자리에 다시
 test('졸업생 졸업 시기는 연도와 달을 함께 저장한다', async () => {
   const { open, user, done, patches, closed } = setup(alumni)
   const dialog = await open('alum_grad')
-  await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 달' }), '8월')
+  await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 달' }), '8월')
   await user.click(done())
   await closed()
   await waitFor(() => expect(patches()).toEqual([{ me_id: alumni.id, grad_term: 8 }]))
@@ -504,7 +508,7 @@ test("경력의 '기타' 글이 비면 완료가 흐리고, 앞뒤 공백을 빼
   const s = opener(shareOn)
   await s.open('career')
   const d = s.dialog()
-  await s.user.selectOptions(within(d).getByRole('combobox', { name: '업종' }), '기타')
+  await pickOption(s.user, within(d).getByRole('combobox', { name: '업종' }), '기타')
   expect(s.done().disabled).toBe(true)
   await s.user.type(within(d).getByRole('textbox', { name: '기타 업종' }), '  핀테크 연구  ')
   expect(s.done().disabled).toBe(false)

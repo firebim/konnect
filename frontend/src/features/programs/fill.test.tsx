@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { Judgement, Me, ProgramItem } from '../../api/types.ts'
+import { pickOption } from '../../components/selectTestUtils.ts'
 import experienceEmpty from '../../mocks/experience-empty.json'
 import profile from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
@@ -68,14 +69,14 @@ async function askIncome(me: Me, judge: Answer | (() => Answer | Promise<Answer>
   return { sent, user }
 }
 const income = () => within(screen.getByRole('dialog')).getByRole('combobox', { name: '소득분위' })
-const undo = (user: ReturnType<typeof userEvent.setup>) => user.selectOptions(income(), '입력 안 함')
+const undo = (user: ReturnType<typeof userEvent.setup>) => pickOption(user, income(), '입력 안 함')
 
 test("상세 '입력하기'는 그 칸의 항목 창이고, 고를 때마다 판정을 물어 판정 줄과 대신 지원을 바꾼다", async () => {
   const { sent, user } = await askIncome(noIncome)
   expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('소득분위')
   expect(pill()).toBe('지원 불가')
 
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   expect(sent(JUDGE)).toEqual([{ income: 5 }])
   expect(screen.queryByText('소득분위를 알려주시면 판단할 수 있어요')).toBeNull()
@@ -84,7 +85,7 @@ test("상세 '입력하기'는 그 칸의 항목 창이고, 고를 때마다 판
   expect(sent('PATCH /me')).toEqual([])
 
   // 처음 값으로 되돌리면 묻지 않고 받은 판정으로 돌아간다
-  await user.selectOptions(income(), '입력 안 함')
+  await pickOption(user, income(), '입력 안 함')
   await waitFor(() => expect(pill()).toBe('지원 불가'))
   expect(sent(JUDGE)).toHaveLength(1)
   expect(screen.getByText(ALT)).toBeTruthy()
@@ -95,8 +96,8 @@ test('늦게 온 앞 응답은 버린다', async () => {
   const late = new Promise<Answer>((r) => (release = r))
   const answers = [() => late, () => ({ body: ok })]
   const { sent, user } = await askIncome(noIncome, () => answers.shift()!())
-  await user.selectOptions(income(), '9')
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '9')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   await act(async () => {
     release({ body: { ...ok, verdict: 'no', reason: '소득 9분위 · 8분위 이하 대상' } })
@@ -119,7 +120,7 @@ test('마감 알림을 바꾼 뒤에도 고른 값의 판정이 보인다', asyn
   await user.click(await screen.findByRole('button', { name: '마감 알림 켜짐' }))
   await waitFor(() => expect(sent('PUT /programs/41230/save')).toHaveLength(1))
   await user.click(screen.getByRole('button', { name: '입력하기' }))
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   await undo(user)
   // '마감 알림을 껐어요' 토스트가 다음 시험에 남지 않게 닫힐 때(1.8초)까지 기다린다.
@@ -128,7 +129,7 @@ test('마감 알림을 바꾼 뒤에도 고른 값의 판정이 보인다', asyn
 
 test('판정을 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285)', async () => {
   const { sent, user } = await askIncome(noIncome, { status: 500, body: { code: 'server_error' } })
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
   expect(pill()).toBe('지원 불가')
   expect(screen.getByText('소득분위를 알려주시면 판단할 수 있어요')).toBeTruthy()
@@ -140,14 +141,14 @@ test('판정을 물을 때 로그인이 풀렸으면 로그인으로 보낸다(b
   const { user } = await askIncome(noIncome, { status: 401, body: { detail: { code: 'not_logged_in' } } })
   const toLogin = vi.fn()
   onUnauthorized(toLogin)
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(toLogin).toHaveBeenCalledOnce())
   await undo(user)
 })
 
 test('판정을 물을 때 로그인 풀림이 아닌 401이면 토스트도 없다(DIFF-285)', async () => {
   const { sent, user } = await askIncome(noIncome, { status: 401 })
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
   expect(document.querySelector('.toast')).toBeNull()
   await undo(user)
@@ -155,7 +156,7 @@ test('판정을 물을 때 로그인 풀림이 아닌 401이면 토스트도 없
 
 test("고른 값으로 '입력하기' 줄이 없어지면 창을 닫을 때 초점은 상세 위로 간다(DIFF-304)", async () => {
   const { user } = await askIncome(noIncome)
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   await user.click(screen.getByRole('button', { name: '완료' }))
   await waitFor(() => expect(document.activeElement?.className).toBe('detail-top'))
@@ -185,14 +186,14 @@ test("'동의' 뒤 항목 창은 상세를 다시 받은 뒤 열리고, 고른 �
   expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('지원 조건 판단용 정보 수집·이용 동의(선택)')
   release()
   await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('소득분위'))
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   await undo(user)
 })
 
 test('창을 닫아 저장하면 상세를 다시 받는다', async () => {
   const { sent, user } = await askIncome(noIncome)
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await user.click(screen.getByRole('button', { name: '완료' }))
   await waitFor(() => expect(sent('GET /programs/41230')).toHaveLength(2))
   expect(sent('PATCH /me')).toEqual([{ me_id: student.id, income: 5 }])

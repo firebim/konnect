@@ -1,5 +1,6 @@
 import { useId, type InputHTMLAttributes } from 'react'
 import type { LangType, Langs } from '../../../api/types.ts'
+import { Select } from '../../../components/Select.tsx'
 import { check, checkLang } from '../validate.ts'
 import { Chips, useCheck } from './common.tsx'
 
@@ -72,12 +73,18 @@ function PickRow({
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="input-row">
-        <select className={value ? 'input' : 'input unpicked'} id={id} {...c.input}>
-          <option value="">선택</option>
-          {options.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
+        <Select
+          className="input"
+          id={id}
+          title={label}
+          placeholder="선택"
+          empty="선택"
+          options={options.map((o) => ({ value: o, label: o }))}
+          value={value || null}
+          onChange={(v) => c.pick(v ?? '')}
+          aria-invalid={c.input['aria-invalid']}
+          aria-describedby={c.input['aria-describedby']}
+        />
         <span className="unit">{unit}</span>
       </div>
       {c.error}
@@ -147,18 +154,16 @@ export function IncomeField({ value, onChange, hint }: Field<number | null> & Hi
     <div className="field">
       <label htmlFor={id}>소득분위</label>
       <div className="input-row">
-        <select
+        <Select
           className="input"
           id={id}
-          value={value ?? ''}
+          title="소득분위"
+          empty="입력 안 함"
+          options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: String(n) }))}
+          value={value}
           aria-describedby={hint && `${id}-hint`}
-          onChange={(e) => onChange(e.target.value ? +e.target.value : null)}
-        >
-          <option value="">입력 안 함</option>
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
+          onChange={onChange}
+        />
         <span className="unit">분위</span>
       </div>
       {hint && (

@@ -4,6 +4,7 @@ import { useLoaderData, useRouteLoaderData, useSearchParams } from 'react-router
 import { api } from '../../api/client.ts'
 import type { Me, ProgramItem, ProgramList } from '../../api/types.ts'
 import { Locked } from '../../components/Locked.tsx'
+import { Select } from '../../components/Select.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
@@ -30,6 +31,11 @@ const CHEV = (
     <path d="M9 18l6-6-6-6" />
   </svg>
 )
+const SORTS: { value: Filter['sort']; label: string }[] = [
+  { value: 'due', label: '마감순' },
+  { value: 'new', label: '최신순' },
+  { value: 'popular', label: '인기순' },
+]
 
 // 홈의 걸러 보기와 더보기(DEC-564). 상세에 다녀와도 같은 목록을 그리도록 앱이 열려 있는 동안 메모리에 두고,
 // 앱을 새로 열면 처음 값(전체·마감순·카테고리 없음·검색어 없음)이다.
@@ -286,11 +292,7 @@ function HomeFilterBar({ items, filter, ready, intl }: { items: ProgramItem[]; f
           ))}
         </div>
         <label className="sort">
-          <select aria-label="정렬" value={filter.sort} onChange={(e) => setView({ sort: e.target.value as Filter['sort'] })}>
-            <option value="due">마감순</option>
-            <option value="new">최신순</option>
-            <option value="popular">인기순</option>
-          </select>
+          <Select className="sort-btn" title="정렬" aria-label="정렬" options={SORTS} value={filter.sort} onChange={(sort) => setView({ sort })} />
           {CHEV}
         </label>
       </div>
