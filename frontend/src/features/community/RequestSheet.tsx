@@ -5,6 +5,7 @@ import type { ChatTopics } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
+import { useDragScroll } from '../../lib/dragScroll.ts'
 import { askPush } from '../notify/push.ts'
 import '../../styles/detail.css'
 import '../../styles/fields.css'
@@ -70,6 +71,8 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
   const [anon, setAnon] = useState(false)
   const [busy, setBusy] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const suggest = useRef<HTMLDivElement>(null)
+  useDragScroll(suggest) // PC 마우스로 끌어 넘긴다
   const chipsId = useId()
   const anonId = useId()
   // 이 창이 아직 열려 있는지. 창을 닫으면 칸과 함께 사라진다.
@@ -173,7 +176,7 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      <div className="suggest" role="group" aria-label="추천 질문">
+      <div className="suggest" role="group" aria-label="추천 질문" ref={suggest}>
         {(topic === null ? TIPS_ETC : TIPS).map((q) => (
           <button
             key={q}
