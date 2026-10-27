@@ -297,12 +297,12 @@ test('판정의 me_id는 상세가 붙을 때의 계정 번호다. 저장 뒤 �
   })
   const user = open('/programs/41230')
   await user.click(await screen.findByRole('button', { name: '입력하기' }))
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
   await user.click(screen.getByRole('button', { name: '완료' })) // 저장한 뒤 내 정보를 다시 받는다(번호가 바뀐다)
   await waitFor(() => expect(sent('GET /me')).toHaveLength(2))
   await user.click(await screen.findByRole('button', { name: '입력하기' }))
-  await user.selectOptions(income(), '6')
+  await pickOption(user, income(), '6')
   await waitFor(() => expect(sent(JUDGE)).toHaveLength(2))
   expect(sent(JUDGE)).toEqual([
     { me_id: noIncome.id, income: 5 },
@@ -313,7 +313,7 @@ test('판정의 me_id는 상세가 붙을 때의 계정 번호다. 저장 뒤 �
 
 test('판정을 물을 때 409 account_changed여도 판정을 그대로 두고 토스트도 없다(DIFF-285)', async () => {
   const { sent, user } = await askIncome(noIncome, { status: 409, body: { detail: { code: 'account_changed' } } })
-  await user.selectOptions(income(), '5')
+  await pickOption(user, income(), '5')
   await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
   expect(pill()).toBe('지원 불가')
   expect(document.querySelector('.toast')).toBeNull()
