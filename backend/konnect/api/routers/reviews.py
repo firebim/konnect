@@ -23,7 +23,7 @@ def _text(lo, hi):
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=lo, max_length=hi, pattern=r"^[^\x00]*$")]
 
 
-Term, Body, Tip = _text(1, 20), _text(1, 2000), _text(0, 1000)
+Term, Body, Tip = _text(0, 20), _text(15, 2000), _text(0, 1000)  # 참여 시기는 안 골라도 되고, 활동 내용은 15자 이상
 Score = Annotated[int, Field(ge=1, le=5)]
 
 

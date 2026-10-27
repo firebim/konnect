@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
+import { optionLabels, pickOption, shown } from '../../components/selectTestUtils.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './Home.tsx'
 import type { Filter } from './list.ts'
@@ -91,7 +92,7 @@ function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/' } 
 // 탭과 카테고리 알약은 이름 뒤에 건수가 붙는다(입력 전에는 붙지 않기도 한다).
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}( \\d+)?$`) })
 const pill = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}( \\d+)?$`) })
-const sort = () => screen.getByRole<HTMLSelectElement>('combobox', { name: '정렬' })
+const sort = () => screen.getByRole('combobox', { name: '정렬' })
 const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent)
 const titles = () => cards().map((c) => c.textContent?.match(/프로그램 \d+/)?.[0])
 
@@ -132,8 +133,8 @@ test.each<[string, () => Promise<void>]>([
     await userEvent.click(pill('장학'))
   }],
   ['정렬을', async () => {
-    await userEvent.selectOptions(sort(), '최신순')
-    await userEvent.selectOptions(sort(), '마감순')
+    await pickOption(userEvent, sort(), '최신순')
+    await pickOption(userEvent, sort(), '마감순')
   }],
 ])('더보기를 누른 뒤 %s 바꾸면 다시 8개다', async (_, change) => {
   openHome(items(10))
@@ -206,8 +207,8 @@ test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카�
   await screen.findByRole('tablist')
   expect(tabNames()).toEqual(['전체 5', '지원 가능 4', '관심 1'])
   expect(tab('전체').getAttribute('aria-selected')).toBe('true')
-  expect(sort().value).toBe('due')
-  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['마감순', '최신순', '인기순'])
+  expect(shown(sort())).toBe('마감순')
+  expect(await optionLabels(userEvent, sort())).toEqual(['마감순', '최신순', '인기순'])
   // 한국어·문화는 유학생에게만 보인다.
   expect(screen.queryByRole('button', { name: /^한국어·문화/ })).toBeNull()
   expect(pill('장학').textContent).toBe('장학 3')
@@ -232,7 +233,7 @@ test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카�
 test('정렬을 바꾸면 그 순서로 보인다', async () => {
   openHome(FIVE)
   await screen.findByRole('tablist')
-  await userEvent.selectOptions(sort(), '인기순')
+  await pickOption(userEvent, sort(), '인기순')
   expect(titles()).toEqual(['프로그램 5', '프로그램 4', '프로그램 3', '프로그램 2', '프로그램 1'])
 })
 
@@ -267,7 +268,7 @@ test('본인정보 입력 전이면 지원 가능 탭 건수를 숨기고, 그 �
 test('상세에 다녀오면 탭·카테고리·정렬·더보기를 지킨다(DEC-564)', async () => {
   const router = openHome(items(12, { saved: true }))
   await screen.findByRole('tablist')
-  await userEvent.selectOptions(sort(), '인기순')
+  await pickOption(userEvent, sort(), '인기순')
   await userEvent.click(tab('관심'))
   await userEvent.click(pill('장학'))
   await userEvent.click(more()!)
@@ -275,7 +276,7 @@ test('상세에 다녀오면 탭·카테고리·정렬·더보기를 지킨다(D
   await screen.findByText('상세 화면')
   await act(() => router.navigate(-1))
   await screen.findByRole('tablist')
-  expect(sort().value).toBe('popular')
+  expect(shown(sort())).toBe('인기순')
   expect(tab('관심').getAttribute('aria-selected')).toBe('true')
   expect(pill('장학').getAttribute('aria-pressed')).toBe('true')
   expect(cards()).toHaveLength(12)
@@ -308,13 +309,13 @@ test('clearHomeCats()는 홈 카테고리를 모두 끈다(신분이 바뀌면 F
   expect(pill('장학').getAttribute('aria-pressed')).toBe('false')
 })
 
-test('홈 맨 위에 내 관심 분야·참여 목적으로 고른 맞춤 추천이 있다(F14)', async () => {
+test('홈 맨 위에 내 관심 분야로 고른 맞춤 추천이 있다(F14)', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ profile_ready: true, items: FIVE })))
   const router = createMemoryRouter([
     {
       id: 'root',
       path: '/',
-      loader: () => ({ student: { is_intl: false, interests: ['job'], purposes: [] } }),
+      loader: () => ({ student: { is_intl: false, interests: ['job'] } }),
       children: [{ index: true, loader: homeLoader, element: <Home /> }],
     },
   ])
@@ -326,7 +327,7 @@ test('홈 맨 위에 내 관심 분야·참여 목적으로 고른 맞춤 추천
 // 검색창(front.md F23 ①, programs 3-2절)
 const search = () => screen.getByRole<HTMLInputElement>('searchbox', { name: '프로그램 검색' })
 const clear = () => screen.queryByRole('button', { name: '검색어 지우기' })
-const REC_HINT = '관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요'
+const REC_HINT = '관심 분야를 고르면 맞는 프로그램을 추천해 드려요'
 
 test('검색창은 늘 보이고, 글자를 칠 때마다 목록과 탭·카테고리 건수가 바뀌며 맞춤 추천을 숨긴다', async () => {
   openHome(FIVE)

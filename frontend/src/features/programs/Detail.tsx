@@ -295,6 +295,8 @@ export function Detail({
   }, [data.id, id, navigate])
   const me = useRouteLoaderData('root') as Me
   const ask = useProfileSheet(me)
+  // 화면이 붙을 때의 계정 번호. 저장 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정의 창으로 새 번호의 판정을 묻지 않는다(6-6절).
+  const [meId] = useState(me.id)
   // 항목 창에서 고른 값으로 물은 판정(4-4절). 물을 때 받은 상세(of)에만 쓰므로, 저장·동의 뒤 다시 받거나 다른 프로그램으로
   // 옮기면 받은 상세의 판정으로 돌아간다. 담기 값을 얹은 data는 그릴 때마다 새 객체일 수 있어 got으로 견준다.
   // 다시 받는 동안에는 창을 열 수 없어(여는 것도 주소 옮기기라 loader를 기다린다) 고른 값은 늘 지금 상세로 묻는다.
@@ -305,7 +307,7 @@ export function Detail({
     const n = ++asked.current
     // 빈 칸이면 저장된 값이라 묻지 않는다.
     if (!Object.keys(changed).length) return setJudged(undefined)
-    api<Judgement>('POST', `/programs/${data.id}/judge`, { body: changed }).then(
+    api<Judgement>('POST', `/programs/${data.id}/judge`, { body: { me_id: meId, ...changed } }).then(
       (j) => n === asked.current && setJudged({ of: got, j }),
       // 묻지 못하면 판정을 그대로 두고 토스트도 없다(DIFF-285). 로그인이 풀렸으면 로그인으로 보낸다(base 5-3절).
       (e: unknown) => {

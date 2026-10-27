@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { College } from '../../../api/types.ts'
-import { CATEGORIES, PURPOSES } from '../../../lib/category.ts'
+import { CATEGORIES } from '../../../lib/category.ts'
 import { Chips } from './common.tsx'
 
-// 학과·신분·관심 분야·참여 목적 칸(account 3-5절, 3-10절 표, 4-6절, 시안 konnect_ui.html:1321-1326, 2087, 2092-2093, 2426).
+// 학과·신분·관심 분야 칸(account 3-5절, 3-10절 표, 4-6절, 시안 konnect_ui.html:1321-1326, 2087, 2092-2093, 2426).
 // 값은 연 쪽(온보딩·내 정보 항목 창)이 들고 있다.
 
 const toggle = <T,>(list: readonly T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
@@ -127,18 +127,6 @@ export function InterestsField({
           )
         }
       />
-    </div>
-  )
-}
-
-export function PurposesField({ value, onChange }: { value: readonly string[]; onChange: (v: string[]) => void }) {
-  const id = useId()
-  return (
-    <div className="field">
-      <span className="label" id={id}>
-        참여 목적
-      </span>
-      <Chips options={PURPOSES} picked={value} labelledBy={id} onPick={(p) => onChange(toggle(value, p))} />
     </div>
   )
 }

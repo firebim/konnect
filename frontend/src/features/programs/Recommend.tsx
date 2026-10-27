@@ -4,6 +4,7 @@ import type { ProgramItem } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { Locked } from '../../components/Locked.tsx'
+import { useDragScroll } from '../../lib/dragScroll.ts'
 import '../../styles/card.css'
 import { SaveStar } from './NoticeCard.tsx'
 import { recommend } from './recommend.ts'
@@ -24,25 +25,24 @@ type Props = {
   ready: boolean // profile_ready
   query: string
   interests: string[] // student.interests(카테고리 키)
-  purposes: string[] // student.purposes
   onEdit?: () => void // '수정'과 고르라는 카드. 홈이 맞춤 추천 기준 창을 연다
 }
 
 // 홈 맨 위 맞춤 추천 자리(programs 3-1절). 위에서 먼저 맞는 것 하나를 보인다.
-export function HomeRecommend({ items, ready, query, interests, purposes, onEdit }: Props) {
+export function HomeRecommend({ items, ready, query, interests, onEdit }: Props) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 추천이 바뀌어 카드 줄을 새로 그려도 그대로다.
   const [stopped, setStopped] = useState(false)
   if (query.trim()) return null
   if (!ready) return <Locked text="본인정보를 입력하면 추천 정보를 받을 수 있어요!" to="/me" />
-  if (!interests.length && !purposes.length)
+  if (!interests.length)
     return (
       <button type="button" className="rec-hint" onClick={onEdit}>
-        <span>관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요</span>
+        <span>관심 분야를 고르면 맞는 프로그램을 추천해 드려요</span>
         {CHEV}
       </button>
     )
-  const recs = recommend(items, interests, purposes)
+  const recs = recommend(items, interests)
   if (!recs.length) return null
   return (
     <section className="rec" aria-labelledby={titleId}>
@@ -102,6 +102,8 @@ function RecCards({ recs, stopped, onStop }: CardsProps) {
     setOut(false)
     setAuto(false)
   }
+  // PC 마우스로 끌어 넘기고 놓으면 카드에 맞춘다. 손가락으로 민 것처럼 저절로 넘기기를 그만둔다.
+  useDragScroll(strip, { snap: true, onDrag: stop })
   // 끝에서 처음(처음에서 끝)으로 갈 때와 저절로 넘길 때는 옆으로 휙 지나가지 않게 흐려졌다 나타난다.
   const fadeTo = (i: number, byItself = false) => {
     const place = () => {

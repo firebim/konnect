@@ -35,7 +35,7 @@ function ReviewCard({ r, program, hidden }: { r: ReviewItem; program?: string; h
       {program !== undefined && <b className="rv-prog">{program}</b>}
       {hidden && <span className="rv-hidden">운영팀이 숨긴 리뷰예요 · 다른 사람에게 보이지 않아요</span>}
       <span className="exp-head">
-        <b className="rv-term">{r.term}</b>
+        {r.term && <b className="rv-term">{r.term}</b>}
         {r.verified && <span className="vf-tag">✓ 참여 인증</span>}
         {r.mine && program === undefined && <span className="rv-mine">내 리뷰</span>}
         <Stars n={r.score} />

@@ -6,20 +6,20 @@ import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { Me } from '../../api/types.ts'
+import { pickOption } from '../../components/selectTestUtils.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { Toaster } from '../../components/Toast.tsx'
 import departments from '../../mocks/departments.json'
 import alumniJson from '../../mocks/profile-alumni.json'
 import profile from '../../mocks/profile.json'
 import { ProfileSheet, useProfileSheet, type ProfileArgs, type ProfileItem } from './ProfileSheet.tsx'
-import { thisYear } from './validate.ts'
 
 // 내 정보 항목 창(front.md F35 ①, account 3-10절, 6-7절).
 const student = profile as Me
 const alumni = alumniJson as Me
 const ITEMS: ProfileItem[] = [
   'name', 'is_intl', 'department', 'academic_status', 'semesters_done', 'adm_year', 'gpa', 'credits', 'langs', 'topik',
-  'income', 'scholarships', 'interests', 'purposes', 'rec', 'alum_adm', 'alum_grad',
+  'income', 'scholarships', 'interests', 'rec', 'alum_adm', 'alum_grad',
 ]
 
 type Answer = { status?: number; body?: unknown }
@@ -82,34 +82,44 @@ function setup(me: Me = student, extra: Record<string, Answer> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const pressed = (el: HTMLElement, name: string) => within(el).getByRole('button', { name }).getAttribute('aria-pressed')
-const valueOf = (el: HTMLElement, role: 'textbox' | 'combobox', name: string) =>
-  (within(el).getByRole(role, { name }) as HTMLInputElement).value
+// 고르기 칸(combobox)은 단추라 보이는 글자가 지금 값이다
+const valueOf = (el: HTMLElement, role: 'textbox' | 'combobox', name: string) => {
+  const field = within(el).getByRole(role, { name })
+  return role === 'combobox' ? field.textContent : (field as HTMLInputElement).value
+}
 
 test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
   ['name', student, '이름', '리뷰와 대화에 보이는 이름이에요', (d) => expect(valueOf(d, 'textbox', '이름')).toBe('홍길동')],
   ['is_intl', student, '신분', null, (d) => expect(pressed(d, '내국인')).toBe('true')],
   ['academic_status', student, '학사 상태', null, (d) => expect(valueOf(d, 'combobox', '졸업 예정 연도')).toBe('2027')],
   ['semesters_done', student, '이수 학기', '마친 학기 수예요. 학년은 여기서 계산돼요', (d) => expect(d.querySelector('.stepper b')!.textContent).toBe('6학기')],
-  ['adm_year', student, '입학년도', '신입생·편입생 대상 프로그램을 가릴 때 써요', (d) => expect(valueOf(d, 'textbox', '입학년도')).toBe('2023')],
+  ['adm_year', student, '입학년도', '신입생·편입생 대상 프로그램을 가릴 때 써요', (d) => expect(valueOf(d, 'combobox', '입학년도')).toBe('2023')],
   ['gpa', student, '평균 학점', null, (d) => expect(valueOf(d, 'textbox', '평균 학점')).toBe('3.52')],
-  ['credits', student, '직전 학기 이수학점', '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요', (d) => expect(valueOf(d, 'textbox', '직전 학기 이수학점')).toBe('18')],
+  [
+    'credits',
+    student,
+    '직전 학기 이수학점',
+    '바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요. 장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
+    (d) => expect(valueOf(d, 'textbox', '직전 학기 이수학점')).toBe('18'),
+  ],
   ['langs', student, '어학 성적', null, (d) => expect(valueOf(d, 'textbox', 'TOEIC')).toBe('850')],
   ['topik', student, 'TOPIK', null, (d) => expect(pressed(d, '아직 없어요')).toBe('false')],
   ['income', student, '소득분위', '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요', (d) => expect(valueOf(d, 'combobox', '소득분위')).toBe('3')],
   ['scholarships', student, '기존 수혜 장학금', '같이 받을 수 없는 장학금을 가릴 때 써요. 다른 사람에게 보이지 않아요', (d) => expect(pressed(d, '국가장학금')).toBe('true')],
   ['interests', student, '관심 분야', '맞춤 추천에만 써요', (d) => expect(pressed(d, '교내활동')).toBe('true')],
-  ['purposes', student, '참여 목적', '맞춤 추천에만 써요', (d) => expect(pressed(d, '진로 탐색')).toBe('true')],
   [
     'rec',
     student,
     '맞춤 추천 기준',
-    '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 먼저, 참여 목적만 맞는 프로그램을 그다음에 추천해요',
+    '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 추천해요',
     (d) => {
       expect(within(d).getByRole('group', { name: '관심 분야' })).toBeTruthy()
-      expect(within(d).getByRole('group', { name: '참여 목적' })).toBeTruthy()
+      expect(within(d).queryByRole('group', { name: '참여 목적' })).toBeNull()
+      expect(within(d).queryByRole('button', { name: '진로 탐색' })).toBeNull()
     },
   ],
   ['alum_adm', alumni, '입학년도', null, (d) => expect(valueOf(d, 'combobox', '입학년도')).toBe('2015')],
@@ -120,7 +130,7 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
     null,
     (d) => {
       expect(valueOf(d, 'combobox', '졸업 연도')).toBe('2021')
-      expect(valueOf(d, 'combobox', '졸업 달')).toBe('2')
+      expect(valueOf(d, 'combobox', '졸업 달')).toBe('2월')
     },
   ],
 ])('%s 항목 창은 제목·안내·지금 값의 칸과 완료다', async (item, me, title, note, field) => {
@@ -146,7 +156,7 @@ test('고르는 즉시 칸이 바뀌고, 완료로 닫을 때 바뀐 칸만 한 
 
   await user.click(done())
   await closed()
-  // 참여 목적은 바꾸지 않아 보내지 않는다
+  // 바꾸지 않은 칸은 보내지 않는다
   await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, interests: ['job', 'sch'] }]))
   expect(onSaved).toHaveBeenCalledExactlyOnceWith({ interests: ['job', 'sch'] })
 })
@@ -169,12 +179,12 @@ test.each<[string, (s: ReturnType<typeof setup>) => Promise<unknown>]>([
 
 test('아무것도 바꾸지 않고 닫으면 보내지 않는다', async () => {
   const { open, user, done, patches, onSaved, closed } = setup()
-  let dialog = await open('purposes')
+  let dialog = await open('interests')
   // 눌렀다가 되돌려도 바뀐 것이 없다. 껐다 켜서 순서만 바뀐 것도 같다
-  await user.click(within(dialog).getByRole('button', { name: '해외 경험' }))
-  await user.click(within(dialog).getByRole('button', { name: '해외 경험' }))
-  await user.click(within(dialog).getByRole('button', { name: '진로 탐색' }))
-  await user.click(within(dialog).getByRole('button', { name: '진로 탐색' }))
+  await user.click(within(dialog).getByRole('button', { name: '장학' }))
+  await user.click(within(dialog).getByRole('button', { name: '장학' }))
+  await user.click(within(dialog).getByRole('button', { name: '취업·인턴' }))
+  await user.click(within(dialog).getByRole('button', { name: '취업·인턴' }))
   await user.click(done())
   await closed()
   dialog = await open('langs')
@@ -269,10 +279,13 @@ test('학과 창은 목록을 받는 동안 불러오는 중이고, 실패하면
   await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, department: '경영학부' }]))
 })
 
-test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, 달을 고치면 보이는 연도로 저장한다', async () => {
+test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, 달을 고치면 보이는 시점으로 저장한다', async () => {
   // 지난 시점은 졸업생으로 바꾸기를 묻는 데 쓰므로(3-16절) 열고 닫기만 해서는 옮기지 않는다
-  const year = thisYear()
-  const me = { ...student, student: { ...student.student!, grad_plan: { year: year - 1, term: 8 as const } } }
+  // 지금을 한국 시각 2026-10-26으로 고정한다. 첫 시점은 2027년 2월이라 올해 2월·8월은 고를 수 없다.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
+  const year = 2027
+  const me = { ...student, student: { ...student.student!, grad_plan: { year: 2025, term: 8 as const } } }
   const { open, user, done, patches, closed } = setup(me)
   let dialog = await open('academic_status')
   expect(valueOf(dialog, 'combobox', '졸업 예정 연도')).toBe(String(year))
@@ -282,8 +295,15 @@ test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, �
   await closed()
   expect(patches()).toEqual([])
 
+  // 칸에 보이는 연도를 그대로 다시 골라도 고친 것이 아니다
   dialog = await open('academic_status')
-  await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
+  await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 예정 연도' }), String(year))
+  await user.click(done())
+  await closed()
+  expect(patches()).toEqual([])
+
+  dialog = await open('academic_status')
+  await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
   await user.click(done())
   await closed()
   await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, grad_plan: { year, term: 2 } }]))
@@ -306,7 +326,7 @@ test('학과 목록의 401이 로그인 풀림이 아니면 그 자리에 다시
 test('졸업생 졸업 시기는 연도와 달을 함께 저장한다', async () => {
   const { open, user, done, patches, closed } = setup(alumni)
   const dialog = await open('alum_grad')
-  await user.selectOptions(within(dialog).getByRole('combobox', { name: '졸업 달' }), '8월')
+  await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 달' }), '8월')
   await user.click(done())
   await closed()
   await waitFor(() => expect(patches()).toEqual([{ me_id: alumni.id, grad_term: 8 }]))
@@ -495,7 +515,7 @@ test("경력의 '기타' 글이 비면 완료가 흐리고, 앞뒤 공백을 빼
   const s = opener(shareOn)
   await s.open('career')
   const d = s.dialog()
-  await s.user.selectOptions(within(d).getByRole('combobox', { name: '업종' }), '기타')
+  await pickOption(s.user, within(d).getByRole('combobox', { name: '업종' }), '기타')
   expect(s.done().disabled).toBe(true)
   await s.user.type(within(d).getByRole('textbox', { name: '기타 업종' }), '  핀테크 연구  ')
   expect(s.done().disabled).toBe(false)
@@ -521,13 +541,10 @@ test('칩을 고를 때마다 저장 전 값과 달라진 칸으로 onPreview를
   expect(s.onPreview).not.toHaveBeenCalled()
   await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
   expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'] })
-  await s.user.click(within(s.dialog()).getByRole('button', { name: '해외 경험' }))
-  expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'], purposes: ['진로 탐색', '프로젝트 경험', '해외 경험'] })
   // 되돌리면 달라진 칸이 없다
   await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
-  await s.user.click(within(s.dialog()).getByRole('button', { name: '해외 경험' }))
   expect(s.onPreview).toHaveBeenLastCalledWith({})
-  expect(s.onPreview).toHaveBeenCalledTimes(4)
+  expect(s.onPreview).toHaveBeenCalledTimes(2)
 })
 
 test('글자 칸은 0.3초 멈춘 뒤 한 번 부르고, 올바르지 않은 값이면 저장된 값({})으로 돌린다', async () => {

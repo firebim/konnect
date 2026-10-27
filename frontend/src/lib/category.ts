@@ -7,6 +7,3 @@ export const CATEGORIES = [
   { key: 'acad', name: '학사·전공' },
   { key: 'kor', name: '한국어·문화' },
 ] as const
-
-// 참여 목적(account 4-6절, 시안 konnect_ui.html:1865). account의 칩과 programs의 맞춤 추천이 같이 쓴다.
-export const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화'] as const

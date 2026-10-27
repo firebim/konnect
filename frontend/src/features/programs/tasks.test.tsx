@@ -9,6 +9,7 @@ import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import programAlumni from '../../mocks/program-alumni.json'
 import program from '../../mocks/program.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 
 // 상세의 준비할 것(front.md F18, programs 3-5절, 6-5절). 앱의 주소 표로 연다. 오늘은 한국 날짜 2026-10-19다.
 beforeEach(() => {
@@ -116,7 +117,7 @@ test('체크하면 화면을 먼저 바꾸고 PUT …/tasks/{no}로 저장하며
   await userEvent.click(box('포털에서 신청서 제출 완료'))
   expect(checked('포털에서 신청서 제출 완료')).toBe('true')
   expect(screen.getByText('2개 중 2개 완료')).toBeTruthy()
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/tasks/2 {"done":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/tasks/2 {"me_id":${student.id},"done":true}`))
   expect(dots(calls)).toBe(1)
   await act(async () => reply())
   await waitFor(() => expect(dots(calls)).toBe(2))
@@ -193,11 +194,11 @@ test('같은 할 일을 빨리 두 번 누르면 요청을 누른 차례대로 �
   const left = toastEl()
   await userEvent.click(box('재학증명서 발급 완료'))
   await userEvent.click(box('재학증명서 발급 완료'))
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/tasks/1 {"done":false}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/tasks/1 {"me_id":${student.id},"done":false}`))
   expect(calls.filter((c) => c.startsWith('PUT'))).toHaveLength(1)
   // 앞 요청이 실패해도 뒤에 누른 것이 화면을 정하므로 그대로이고 토스트도 없다.
   await act(async () => fails[0]())
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/tasks/1 {"done":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/tasks/1 {"me_id":${student.id},"done":true}`))
   expect(checked('재학증명서 발급 완료')).toBe('true')
   expect(toastEl() ?? left).toBe(left)
   await act(async () => fails[1]())
@@ -211,4 +212,34 @@ test('같은 할 일을 빨리 두 번 누르면 요청을 누른 차례대로 �
 test('졸업생 상세에는 준비할 것이 없다', async () => {
   await open({ 'GET /me': { body: alumni }, 'GET /programs/41230': { body: programAlumni } })
   expect(screen.queryByRole('heading', { name: '준비할 것' })).toBeNull()
+})
+
+// me_id(programs 6-5절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 체크가 새 계정에 닿지 않는다.
+test('체크는 화면이 붙을 때의 계정 번호를 me_id로 싣는다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호다', async () => {
+  const again = { ...program, tasks: [{ no: 1, date: '2026-10-29', text: '추천서 받기', done: false, is_deadline: false }] }
+  let gotMe = 0
+  let gotProgram = 0
+  const calls = await open({
+    'GET /me': () => ({ body: { ...student, id: student.id + gotMe++ } }),
+    'GET /programs/41230': () => ({ body: gotProgram++ ? again : program }),
+    'PUT /programs/41230/tasks/2': { status: 404, body: { detail: { code: 'task_not_found' } } },
+    'PUT /programs/41230/tasks/1': { body: { done: true } },
+  })
+  await userEvent.click(box('포털에서 신청서 제출 완료')) // task_not_found로 다시 받는다(번호가 바뀐다)
+  expect(await screen.findByRole('checkbox', { name: '추천서 받기 완료' })).toBeTruthy()
+  await waitFor(() => expect(calls.filter((c) => c === 'GET /me')).toHaveLength(2))
+  await userEvent.click(box('추천서 받기 완료'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/tasks/1 {"me_id":${student.id},"done":true}`))
+})
+
+test('409 account_changed면 체크와 완료 개수를 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다', async () => {
+  await open({ ...DETAIL, 'PUT /programs/41230/tasks/1': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const left = toastEl()
+  await userEvent.click(box('재학증명서 발급 완료'))
+  await waitFor(() => {
+    expect(toastEl()).not.toBe(left)
+    expect(toastEl()?.textContent).toBe(ACCOUNT_CHANGED)
+  })
+  expect(checked('재학증명서 발급 완료')).toBe('true')
+  expect(screen.getByText('2개 중 1개 완료')).toBeTruthy()
 })

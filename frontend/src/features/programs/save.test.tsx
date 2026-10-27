@@ -9,6 +9,7 @@ import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import programAlumni from '../../mocks/program-alumni.json'
 import program from '../../mocks/program.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { resetHomeView } from './Home.tsx'
 
 // 별로 담기(front.md F17 ①, programs 3-7절). 앱의 주소 표로 연다. 오늘은 한국 날짜 2026-10-19다.
@@ -59,7 +60,7 @@ test('목록 카드의 별을 누르면 별·관심 탭 건수를 먼저 바꾸�
   expect(star('학과 학습 도우미 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
   expect(savedTab().textContent).toBe('관심 3')
   expect(toastText()).toBe('관심 프로그램에 담았어요')
-  await waitFor(() => expect(calls).toContain('PUT /programs/41502/save {"notify":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41502/save {"me_id":${student.id},"notify":true}`))
 })
 
 test('마이페이지 마감 알림이 꺼져 있으면 담을 때 안내와 켜기가 붙고, 켜기는 PATCH /api/me 뒤 "마감 알림을 켰어요"이며 그 뒤로는 붙지 않는다', async () => {
@@ -104,7 +105,7 @@ test('담은 별을 누르면 DELETE와 "담기를 해제했어요 · 되돌리�
   await waitFor(() => expect(calls).toContain('DELETE /programs/41290/save'))
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
   expect(star('2학기 교환학생 추가 선발 담기 해제')).toBeTruthy()
-  await waitFor(() => expect(calls).toContain('PUT /programs/41290/save {"notify":false}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41290/save {"me_id":${student.id},"notify":false}`))
 })
 
 test('저장에 실패하면 별·담은 인원·관심 탭 건수를 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
@@ -137,7 +138,7 @@ test('맞춤 추천 카드의 별도 목록의 별과 같게 담고, 담은 프�
   expect(within(rec).queryByRole('link', { name: new RegExp(title) })).toBeNull()
   expect(document.activeElement).toBe(stars()[0])
   expect(toastText()).toBe('관심 프로그램에 담았어요')
-  await waitFor(() => expect(calls).toContain(`PUT /programs/${id}/save {"notify":true}`))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/${id}/save {"me_id":${student.id},"notify":true}`))
 })
 
 test('맞춤 추천의 마지막 장을 담아 추천 칸이 없어지면 초점은 고른 탭으로 간다', async () => {
@@ -174,7 +175,7 @@ test('같은 별을 빨리 두 번 누르면 요청을 누른 차례대로 하�
   expect(calls.filter((c) => c.includes('/programs/41230/save'))).toEqual(['DELETE /programs/41230/save'])
   // 앞 요청이 실패해도 뒤에 누른 것이 화면을 정하므로 그대로이고 토스트도 바꾸지 않는다.
   await act(async () => fails[0]())
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
   expect(star('2026학년도 2학기 교내 근로장학생 추가 모집 담기 해제')).toBeTruthy()
   expect(toastText()).toBe('관심 프로그램에 담았어요')
   await act(async () => fails[1]())
@@ -239,7 +240,7 @@ test('대신 지원 카드의 별도 목록의 별과 같게 담는다', async (
   await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
   expect(star('학과 학습 도우미 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
   expect(toastText()).toBe('관심 프로그램에 담았어요')
-  await waitFor(() => expect(calls).toContain('PUT /programs/41502/save {"notify":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41502/save {"me_id":${student.id},"notify":true}`))
 })
 
 // 상세 아래 버튼 줄(front.md F17 ②, programs 3-5·3-7절). 왼쪽 버튼은 목록의 별과 똑같이 담고 해제한다(빈 별 '담기' ↔ 채운 별 '담음').
@@ -268,7 +269,7 @@ test('담은 상세의 채운 별 "담음"을 누르면 목록의 별처럼 DELE
   // 되돌리기는 해제 전의 알림 값으로 다시 담는다(목록의 별과 같다)
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
   expect(screen.getByRole('button', { name: '담음' })).toBeTruthy()
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
 })
 
 test('담은 상세에서 "담음"으로 해제하면 준비할 것의 체크 상자와 완료 개수도 사라지고, 되돌리기로 다시 담으면 돌아온다', async () => {
@@ -300,7 +301,7 @@ test('담지 않은 상세의 빈 별 "담기"를 누르면 PUT {"notify":true}�
   expect([on.getAttribute('aria-pressed'), fill(on)]).toEqual(['true', 'currentColor'])
   expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
   expect(toastText()).toBe('관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":true}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
   await userEvent.click(screen.getByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
   expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
@@ -322,7 +323,7 @@ test('알림을 끈 채 담았던 상세를 해제하고 되돌리면 끈 값(no
   open('/programs/41230')
   await userEvent.click(await saveButton('담음'))
   await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
-  await waitFor(() => expect(calls).toContain('PUT /programs/41230/save {"notify":false}'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":false}`))
 })
 
 test('상세에서 담기 저장에 실패하면 버튼·담은 인원을 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
@@ -370,4 +371,73 @@ test.each([
   await waitFor(() => expect(calls.filter((c) => c === 'GET /me/plans')).toHaveLength(1))
   await userEvent.click(button)
   await waitFor(() => expect(calls.filter((c) => c === 'GET /me/plans')).toHaveLength(2))
+})
+
+// me_id(programs 6-4절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 담기가 새 계정에 닿지 않는다.
+// 담기(PUT)는 본문에, 해제(DELETE)는 본문이 없어 쿼리에 싣는다.
+test('담기 해제 DELETE는 본문이 없어 쿼리 me_id를 싣는다', async () => {
+  serve({ ...HOME, 'DELETE /programs/41290/save': { body: { saved: false, notify: null, saved_count: 24 } } })
+  open('/')
+  await userEvent.click(await screen.findByRole('tab', { name: /^관심/ }))
+  await userEvent.click(star('2학기 교환학생 추가 선발 담기 해제'))
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain(`/api/programs/41290/save?me_id=${student.id}`))
+})
+
+test('me_id는 화면이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  let got = 0
+  const calls = serve({
+    'GET /me': () => ({ body: { ...student, notify_deadline: false, id: student.id + got++ } }),
+    'GET /programs': { body: notices },
+    'PATCH /me': { body: student },
+    'PUT /programs/41502/save': { body: { saved: true, notify: true, saved_count: 3 } },
+    'PUT /programs/41561/save': { body: { saved: true, notify: true, saved_count: 2 } },
+  })
+  open('/')
+  await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
+  await userEvent.click(screen.getByRole('button', { name: '켜기' })) // PATCH 뒤 내 정보를 다시 받는다(번호가 바뀐다)
+  await waitFor(() => expect(calls.filter((c) => c === 'GET /me')).toHaveLength(2))
+  await userEvent.click(star('전공 학술제 발표팀 모집 관심 프로그램에 담기'))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41561/save {"me_id":${student.id},"notify":true}`))
+  // 마감 알림 '켜기'도 같은 번호다(내 정보를 다시 받은 뒤의 번호가 아니다).
+  await userEvent.click(screen.getByRole('button', { name: '켜기' }))
+  await waitFor(() => expect(calls.filter((c) => c.startsWith('PATCH /me'))).toHaveLength(2))
+  expect(calls.filter((c) => c.startsWith('PATCH /me'))).toEqual(Array(2).fill(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`))
+})
+
+test('담기가 409 account_changed면 별·관심 탭 건수를 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다', async () => {
+  serve({ ...HOME, 'PUT /programs/41502/save': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  open('/')
+  await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  await waitFor(() => {
+    expect(star('학과 학습 도우미 모집 관심 프로그램에 담기').getAttribute('aria-pressed')).toBe('false')
+    expect(savedTab().textContent).toBe('관심 2')
+  })
+})
+
+test('해제가 409 account_changed면 별·관심 탭 건수를 되돌리고 같은 안내 토스트다', async () => {
+  serve({ ...HOME, 'DELETE /programs/41290/save': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  open('/')
+  await userEvent.click(await screen.findByRole('tab', { name: /^관심/ }))
+  await userEvent.click(star('2학기 교환학생 추가 선발 담기 해제'))
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  await waitFor(() => {
+    expect(star('2학기 교환학생 추가 선발 담기 해제').getAttribute('aria-pressed')).toBe('true')
+    expect(savedTab().textContent).toBe('관심 2')
+  })
+})
+
+test('상세 담기가 409 account_changed면 버튼·담은 인원을 되돌리고 같은 안내 토스트다', async () => {
+  serve({
+    'GET /me': { body: student },
+    'GET /programs/41230': { body: unsaved },
+    'PUT /programs/41230/save': { status: 409, body: { detail: { code: 'account_changed' } } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await saveButton('담기'))
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: '담기' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
+  })
 })

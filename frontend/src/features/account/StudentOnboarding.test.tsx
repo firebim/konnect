@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
+import { pickOption } from '../../components/selectTestUtils.ts'
 import { LOAD } from '../../components/Sheet.tsx'
 import notices from '../../mocks/notices.json'
 import profile from '../../mocks/profile.json'
@@ -52,7 +53,7 @@ const posted = (calls: { key: string; body: unknown }[]) => calls.filter((c) => 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '이름' }), '홍길동')
   await user.type(screen.getByRole('textbox', { name: '몇 학기 차' }), '3')
-  await user.type(screen.getByRole('textbox', { name: '입학년도' }), '2025')
+  await pickOption(user, screen.getByRole('combobox', { name: '입학년도' }), '2025')
 }
 
 // 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
@@ -81,7 +82,8 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   // 가입 때는 내국인이라 '한국어·문화'가 없다
   const interests = screen.getByRole('group', { name: '관심 분야' })
   expect(within(interests).queryByRole('button', { name: '한국어·문화' })).toBeNull()
-  expect(screen.getByRole('group', { name: '참여 목적' })).toBeTruthy()
+  expect(screen.queryByRole('group', { name: '참여 목적' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '진로 탐색' })).toBeNull()
   // 접힌 버튼에 지금 모르는 프로그램 수(GET /api/programs/gain의 unknown_total). 처음 데이터라 그릴 때 이미 있다.
   const more = screen.getByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ })
   expect(more.textContent).toContain('입력하면 장학금의 지원 가능 여부를 알려드려요 · 지금 모르는 프로그램 15개')
@@ -90,7 +92,13 @@ test('한 화면에 학적·관심·지원 조건 정보가 있고, 지원 조�
   await user.click(more)
   // 누른 버튼이 사라지므로 초점을 안내로 옮긴다
   expect(document.activeElement).toBe(screen.getByText('성적·장학 정보는 다른 사람에게 보이지 않아요'))
+  // 평균 학점과 직전 학기 이수학점은 두 줄이고, 이수학점 아래 안내가 칸의 설명으로 읽힌다
   expect(screen.getByRole('textbox', { name: '평균 학점' })).toBeTruthy()
+  expect(screen.queryByRole('group', { name: /평균 학점/ })).toBeNull()
+  const credits = screen.getByRole('textbox', { name: '직전 학기 이수학점' })
+  expect(document.getElementById(credits.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+    '바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요',
+  )
   expect(screen.getByRole('group', { name: '어학 성적' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: '소득분위' })).toBeTruthy()
   // 장학금 칸의 작은 안내는 칩 묶음의 설명으로 읽힌다
@@ -138,7 +146,6 @@ test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동�
 
 test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩을 저장하고 홈과 환영 인사다', async () => {
   const { answers, calls, router, user } = open({ 'POST /me/onboarding': { body: profile } })
-  const moves = record(router)
   await screenReady()
   expect(start().disabled).toBe(true)
   await fillRequired(user)
@@ -146,13 +153,14 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
 
   await user.click(screen.getByRole('button', { name: '졸업예정' }))
   await user.click(within(screen.getByRole('group', { name: '관심 분야' })).getByRole('button', { name: '장학' }))
-  await user.click(screen.getByRole('button', { name: '진로 탐색' }))
   await user.click(screen.getByRole('button', { name: /학점·어학·소득분위·장학금 입력하기/ }))
   await user.type(screen.getByRole('textbox', { name: '평균 학점' }), '3.8')
-  await user.selectOptions(screen.getByRole('combobox', { name: '소득분위' }), '3')
+  await pickOption(user, screen.getByRole('combobox', { name: '소득분위' }), '3')
   await user.click(screen.getByRole('button', { name: '국가장학금' }))
 
   answers['GET /me'] = { body: profile }
+  // 고르기 창을 열고 닫은 기록은 빼고, 시작하기를 누른 뒤의 이동만 본다
+  const moves = record(router)
   await user.click(start())
   expect(await screen.findByText(notices.items[0].title)).toBeTruthy()
   expect(posted(calls).map((c) => c.body)).toEqual([
@@ -164,7 +172,6 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
       semester_now: 3,
       adm_year: 2025,
       interests: ['sch'],
-      purposes: ['진로 탐색'],
       gpa: 3.8,
       credits: null,
       langs: {},
@@ -446,10 +453,11 @@ test('휴대폰·브라우저 뒤로는 확인 창을 띄우지 않고 기록대
 
 test('온보딩을 마친 사이 로그인이 풀렸으면 환영 인사를 열지 않는다', async () => {
   const { answers, router, user } = open({ 'POST /me/onboarding': { body: profile } })
-  const moves = record(router)
   await screenReady()
   await fillRequired(user)
   answers['GET /me'] = { status: 401, body: { detail: { code: 'not_logged_in' } } }
+  // 고르기 창을 열고 닫은 기록은 빼고, 시작하기를 누른 뒤의 이동만 본다
+  const moves = record(router)
   await user.click(start())
   // 스플래시를 그린 뒤라 Root의 효과까지 돈 뒤다. 창은 기록 하나를 더하므로, 열었다면 PUSH가 남는다.
   await screen.findByRole('button', { name: /이메일로 로그인/ })

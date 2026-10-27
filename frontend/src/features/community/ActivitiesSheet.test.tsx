@@ -320,3 +320,11 @@ test('늦게 온 옛 목록은 버린다', async () => {
   await new Promise((r) => setTimeout(r, 50))
   expect(rows(sheet)).toHaveLength(3)
 })
+
+// 창이 길어 스크롤해도 '완료'가 창 아래에 붙어 있도록 버튼 줄(.past-foot, activities.css)에 담는다.
+test('완료 버튼은 창 아래에 붙는 줄에 있다', async () => {
+  const s = setup()
+  const sheet = await s.open()
+  await waitFor(() => expect(rows(sheet)).toHaveLength(3))
+  expect(sheet.getByRole('button', { name: '완료' }).closest('.past-foot')).not.toBeNull()
+})

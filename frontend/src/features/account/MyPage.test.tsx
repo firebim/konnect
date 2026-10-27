@@ -98,7 +98,6 @@ test.each<[keyof Student | 'name' | 'department', Me, string]>([
   ['interests', withStudent({ interests: ['job', 'club', 'sch'] }), '취업·인턴 외 2'],
   ['interests', withStudent({ interests: ['club'] }), '교내활동'],
   ['interests', withStudent({ interests: [] }), ''],
-  ['purposes', student, '진로 탐색 외 1'],
 ])('%s 값 모양(%#)', (key, me, text) => {
   expect(infoValue(me, key as Parameters<typeof infoValue>[1])).toBe(text)
 })
@@ -130,7 +129,7 @@ test('내 정보 묶음 넷과 줄. 학적은 필수 별이고, 내국인은 어
     ['이름*', '신분*', '학과*', '학사 상태*', '이수 학기*', '입학년도*'],
     ['평균 학점', '직전 학기 이수학점', '어학 성적'],
     ['소득분위', '기존 수혜 장학금'],
-    ['관심 분야', '참여 목적'],
+    ['관심 분야'],
   ])
   expect(shown('평균 학점')).toBe('3.52 / 4.5')
 })

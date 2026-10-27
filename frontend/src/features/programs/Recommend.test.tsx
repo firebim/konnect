@@ -41,7 +41,7 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
 
 type Props = Parameters<typeof HomeRecommend>[0]
 function open(props: Partial<Props> = {}) {
-  const all: Props = { items: items(3), ready: true, query: '', interests: ['club'], purposes: [], ...props }
+  const all: Props = { items: items(3), ready: true, query: '', interests: ['club'], ...props }
   const router = createMemoryRouter([
     { path: '/', element: <HomeRecommend {...all} /> },
     { path: '/programs/:id', element: <p>상세 화면</p> },
@@ -52,7 +52,7 @@ function open(props: Partial<Props> = {}) {
 }
 
 const LOCK = '본인정보를 입력하면 추천 정보를 받을 수 있어요!'
-const HINT = '관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요'
+const HINT = '관심 분야를 고르면 맞는 프로그램을 추천해 드려요'
 
 test('검색어가 있으면 자리를 통째로 숨긴다(본인정보 입력 전이어도)', () => {
   const { view } = open({ query: '장학', ready: false })
@@ -66,8 +66,8 @@ test('본인정보 입력 전이면 빗금 안내이고 누르면 /me로 간다'
   expect(router.state.location.pathname).toBe('/me')
 })
 
-test('관심 분야와 참여 목적이 둘 다 비었으면 고르라는 카드다', () => {
-  open({ interests: [], purposes: [] })
+test('관심 분야가 비었으면 고르라는 카드다', () => {
+  open({ interests: [] })
   expect(screen.getByRole('button', { name: HINT })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: '맞춤 추천' })).toBeNull()
 })
@@ -78,12 +78,12 @@ test('추천할 것이 없으면 제목·수정과 함께 숨는다', () => {
 })
 
 test("추천 카드는 이름표·D-day·제목·요약·인원·혜택·꼬리표를 보이고, 머리에 '맞춤 추천'과 '수정'이 있다", () => {
-  open({ items: items(1), purposes: ['프로젝트 경험'] })
+  open({ items: items(1) })
   expect(screen.getByRole('heading', { name: '맞춤 추천' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '수정' })).toBeTruthy()
   const link = screen.getByRole('link')
   expect(link.getAttribute('href')).toBe('/programs/1')
-  expect(link.textContent).toBe('교내활동D-2프로그램 1요약 11명 · 활동 인증서#프로젝트경험 #관심분야 #지원가능 #마감2일전')
+  expect(link.textContent).toBe('교내활동D-2프로그램 1요약 11명 · 활동 인증서#관심분야 #지원가능 #마감2일전')
   expect(screen.getByRole('button', { name: '프로그램 1 관심 프로그램에 담기' })).toBeTruthy()
 })
 
@@ -129,7 +129,7 @@ test('손으로 밀면 붙은 장을 따라 점과 장 번호가 바뀐다', () 
 test('추천이 바뀌면(담음) 첫 장부터 보인다(DIFF-279)', () => {
   const home = (list: ProgramItem[]) => (
     <MemoryRouter>
-      <HomeRecommend items={list} ready query="" interests={['club']} purposes={[]} />
+      <HomeRecommend items={list} ready query="" interests={['club']} />
     </MemoryRouter>
   )
   const view = render(home(items(4)))
@@ -215,7 +215,7 @@ test('카드를 누르면 그 뒤로는 저절로 넘기지 않고, 담아서 �
   vi.useFakeTimers({ now: new Date('2026-10-26T12:00:00+09:00') })
   const home = (list: ProgramItem[]) => (
     <MemoryRouter>
-      <HomeRecommend items={list} ready query="" interests={['club']} purposes={[]} />
+      <HomeRecommend items={list} ready query="" interests={['club']} />
     </MemoryRouter>
   )
   const view = render(home(items(4)))
@@ -233,6 +233,24 @@ test('손가락을 댄 채 카드 줄을 옆으로 밀면 그 뒤로는 저절�
   fireEvent.touchStart(strip())
   swipe(1)
   fireEvent.touchEnd(strip())
+  await wait(30000)
+  expect(count()).toBe('2 / 3')
+})
+
+// PC 마우스로 끌어 넘기는 것도 손가락으로 민 것과 같다(10/26 QA). jsdom에는 포인터 잡기가 없어 손으로 둔다.
+test('마우스로 카드 줄을 끌어 넘기면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
+  // 카드 3장(300px 간격)이 한 장 폭(300px) 줄에 있다.
+  Object.defineProperty(strip(), 'scrollWidth', { value: 900 })
+  Object.defineProperty(strip(), 'clientWidth', { value: 300 })
+  strip().setPointerCapture = vi.fn()
+  const mouse = { pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1 }
+  fireEvent.pointerDown(strip(), { ...mouse, clientX: 400 })
+  fireEvent.pointerMove(strip(), { ...mouse, clientX: 100 })
+  fireEvent.scroll(strip())
+  fireEvent.pointerUp(strip(), { ...mouse, clientX: 100 })
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior: 'smooth' })
+  expect(count()).toBe('2 / 3')
   await wait(30000)
   expect(count()).toBe('2 / 3')
 })
