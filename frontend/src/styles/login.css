@@ -40,6 +40,6 @@
 .role-check:has(input:checked) .radio{border:7px solid var(--accent)}
 .role-check b{display:block;font-size:16px;font-weight:700}
 .role-check small{display:block;margin-top:2px;font-size:13px;color:var(--sub);word-break:keep-all}
-/* 구글로 인증된 Gmail이 아닌 주소(학교·회사 구글 계정). 인증됨 글 아래에 주소를 그대로 보인다 */
+/* 구글로 인증된 주소(Gmail·학교·회사 구글 계정). 인증됨 글 아래에 주소를 그대로 보인다 */
 .google-mail{margin:6px 0 0;font-size:17px;font-weight:600;word-break:break-all}
 .login-switch{display:inline-block;margin-top:10px;padding:8px 0;font-size:14px;font-weight:700;color:var(--sub);text-decoration:underline}
