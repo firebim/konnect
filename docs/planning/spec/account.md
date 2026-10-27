@@ -813,7 +813,7 @@ account가 그리는 부분만 적는다. 위쪽 사람 아이콘 진입, 바로
 ### 6-7. `PATCH /api/me`
 
 - 보낸 칸만 바꾼다. 재학생: `name`, `department`, `is_intl`, `academic_status`, `grad_plan`, `semesters_done`, `adm_year`, `gpa`, `credits`, `langs`, `topik`, `income`, `scholarships`, `interests`, `purposes`, `notify_deadline`. 졸업생: `name`, `adm_year`, `grad_year`, `grad_term`, `career`. 선택 칸은 `null`(목록은 `[]`, `langs`는 `{}`)로 비운다. 필수 칸은 비울 수 없다.
-- 같은 칸·같은 검사를 programs의 판정 물어보기(`POST /api/programs/{id}/judge`)도 쓴다(DEC-512). `me_id`는 `PATCH`만 받는다(판정 물어보기는 저장하지 않는다).
+- 같은 칸·같은 검사를 programs의 판정 물어보기(`POST /api/programs/{id}/judge`)도 쓴다(DEC-512). `me_id`는 `PATCH`와 판정 물어보기가 받는다(판정은 저장하지 않지만 보낸 값을 새 계정의 저장된 정보에 얹어 판정하므로, 다른 탭에서 계정이 바뀐 요청을 같은 409로 거절한다. programs 6-6절).
 - `me_id`(정수, 필수): 화면이 아는 내 계정 번호(`GET /api/me`의 `id`). 세션의 사용자와 다르면 아무것도 바꾸지 않고 409 `account_changed`로 거절한다. 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했을 때 옛 탭의 저장이 새 계정의 정보를 덮어쓰거나 마감 알림을 바꾸지 못하게 하려는 것이다(결정 기록 `2026-10-26-patch-me-me-id.md`, 6-8절·6-9절과 같은 방식). `me_id`는 `users` 칸이 아니므로 검사·저장 전에 본문에서 뺀다. 순서: `me_id`가 빠졌거나 정수가 아니면 422, 다르면 409, 그다음에 `users` 줄을 잠그고 칸을 검사한다. 그래서 같이 보낸 칸이 403·422 감이어도 계정이 어긋났으면 409가 먼저다.
 - (제안) 화면은 `me_id`에 `me.id`를 싣는다. 항목 창(3-10절)은 창을 열 때 잡은 번호를 싣는다. 그 사이 내 정보를 다시 받아 화면의 계정이 바뀌면, 예전 계정의 값을 새 계정에 보내지 않고 서버가 거절하게 하려는 것이다.
 

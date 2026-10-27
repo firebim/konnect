@@ -183,8 +183,9 @@ def test_other_account_is_409_and_nothing_changes(conn, client, login, make):
         login(session)
         for name, response in with_me_id(client, pid, other).items():
             assert (name, response.status_code, response.json()) == (name, 409, {"detail": {"code": "account_changed"}})
-        error(client.put(f"/api/programs/{2**63 - 1}/save", json={"me_id": other, "notify": True}), 409, "account_changed")  # 404보다 먼저다
-    assert sqls  # 요청이 이 연결로 나갔다(비어 있으면 아래 검사가 아무것도 못 잡는다)
+        for name, response in with_me_id(client, 2**63 - 1, other).items():  # 없는 프로그램이어도 404보다 먼저다
+            assert (name, response.status_code, response.json()) == (name, 409, {"detail": {"code": "account_changed"}})
+    assert sqls  # 앱 세션이 이 연결을 쓴다(retry_cleanup이 보낸 문장이 담긴다). 비어 있으면 아래 검사가 아무것도 못 잡는다
     assert not [sql for sql in sqls if "users" in sql]  # users 줄을 읽기 전에 거절한다
     assert (saved(conn, me), checks(conn, me), saved(conn, other), checks(conn, other)) == ([(pid, True, AT)], [], [], [])
 

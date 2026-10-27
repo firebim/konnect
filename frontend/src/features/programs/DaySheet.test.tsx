@@ -183,3 +183,24 @@ test('프로그램 줄을 누르면 상세로 가고, 뒤로 오면 창은 닫�
   await screen.findByRole('button', { name: '10월 28일 일정 보기' })
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+// me_id(programs 6-5절). 위 시험은 root 주소 없이 달력만 붙여 meId가 비어 있다. 앱에서는 root가 내 정보를 주므로 그 번호를 싣는다.
+test('체크는 root의 내 정보 번호를 me_id로 싣는다', async () => {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => (url === '/api/me/plans' ? Response.json(PLANS) : Response.json(JSON.parse(String(init?.body)))))
+  vi.stubGlobal('fetch', fetch)
+  const { CalendarCard, loadPlans } = await import('./Calendar.tsx')
+  const Page = () => <CalendarCard data={useLoaderData<Plans>()} />
+  const router = createMemoryRouter(
+    [{ id: 'root', path: '/', loader: () => ({ id: 1024 }), children: [{ path: 'calendar', loader: loadPlans, Component: Page }] }],
+    { initialEntries: ['/calendar'] },
+  )
+  render(<RouterProvider router={router} />)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: '10월 28일 일정 보기' }))
+  await waitFor(() => box('재학증명서 발급')) // 카드가 뜰 때까지
+  await user.click(box('재학증명서 발급'))
+  await waitFor(() => {
+    const [url, init] = fetch.mock.calls.at(-1)!
+    expect([url, init?.method, init?.body]).toEqual(['/api/programs/41230/tasks/1', 'PUT', '{"me_id":1024,"done":false}'])
+  })
+})

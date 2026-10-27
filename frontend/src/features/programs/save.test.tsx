@@ -362,12 +362,46 @@ test('me_id는 화면이 붙을 때의 계정 번호다. 그 뒤 내 정보를 �
   await waitFor(() => expect(calls.filter((c) => c === 'GET /me')).toHaveLength(2))
   await userEvent.click(star('전공 학술제 발표팀 모집 관심 프로그램에 담기'))
   await waitFor(() => expect(calls).toContain(`PUT /programs/41561/save {"me_id":${student.id},"notify":true}`))
+  // 마감 알림 '켜기'도 같은 번호다(내 정보를 다시 받은 뒤의 번호가 아니다).
+  await userEvent.click(screen.getByRole('button', { name: '켜기' }))
+  await waitFor(() => expect(calls.filter((c) => c.startsWith('PATCH /me'))).toHaveLength(2))
+  expect(calls.filter((c) => c.startsWith('PATCH /me'))).toEqual(Array(2).fill(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`))
 })
 
-test('409 account_changed면 별·담은 인원을 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다', async () => {
+test('담기가 409 account_changed면 별·관심 탭 건수를 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다', async () => {
   serve({ ...HOME, 'PUT /programs/41502/save': { status: 409, body: { detail: { code: 'account_changed' } } } })
   open('/')
   await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
   await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
-  expect(star('학과 학습 도우미 모집 관심 프로그램에 담기').getAttribute('aria-pressed')).toBe('false')
+  await waitFor(() => {
+    expect(star('학과 학습 도우미 모집 관심 프로그램에 담기').getAttribute('aria-pressed')).toBe('false')
+    expect(savedTab().textContent).toBe('관심 2')
+  })
+})
+
+test('해제가 409 account_changed면 별·관심 탭 건수를 되돌리고 같은 안내 토스트다', async () => {
+  serve({ ...HOME, 'DELETE /programs/41290/save': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  open('/')
+  await userEvent.click(await screen.findByRole('tab', { name: /^관심/ }))
+  await userEvent.click(star('2학기 교환학생 추가 선발 담기 해제'))
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  await waitFor(() => {
+    expect(star('2학기 교환학생 추가 선발 담기 해제').getAttribute('aria-pressed')).toBe('true')
+    expect(savedTab().textContent).toBe('관심 2')
+  })
+})
+
+test('상세 마감 알림이 409 account_changed면 버튼·담은 인원을 되돌리고 같은 안내 토스트다', async () => {
+  serve({
+    'GET /me': { body: student },
+    'GET /programs/41230': { body: unsaved },
+    'PUT /programs/41230/save': { status: 409, body: { detail: { code: 'account_changed' } } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await bell('마감 알림 꺼짐'))
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: '마감 알림 꺼짐' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
+  })
 })
