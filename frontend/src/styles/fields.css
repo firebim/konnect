@@ -11,11 +11,8 @@
 .input{border:0;border-bottom:2px solid var(--line);padding:8px 0;font-size:22px;font-weight:700;background:transparent;width:100%;border-radius:0}
 .input:focus{outline:none;border-color:var(--accent)}
 .input::placeholder{color:var(--faint);font-weight:400}
-/* 오른쪽 ⌄ 표시는 배경 그림이다(고르기 칸이라는 것을 알린다). 밝고 어두운 화면에서 모두 보이는 회색이고, 글자는 표시 아래로 들어가지 않게 비운다 */
-select.input{appearance:none;cursor:pointer;padding-right:28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238B95A1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 2px center;background-size:20px 20px}
-/* 아직 고르지 않은 고르기('선택'). 펼친 목록의 보기는 흐리게 물려받지 않게 본래 색으로 둔다 */
+/* 아직 고르지 않은 고르기('선택') */
 .input.unpicked{color:var(--muted);font-weight:500}
-.input.unpicked option{color:var(--text)}
 .input-row{display:flex;align-items:baseline;gap:8px}
 .unit{font-size:20px;color:var(--muted);font-weight:700;white-space:nowrap}
 /* 몇 학기 차 / 입학년도 한 줄과 추천인 입학년도 / 이름 한 줄. 학기 칸만 좁게 */

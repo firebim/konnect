@@ -24,9 +24,9 @@ describe('마이페이지 바탕', () => {
   })
 })
 
-describe('고르기 칸(select.input)', () => {
+describe('고르기 칸(.input.select-btn)', () => {
   it('오른쪽에 ⌄ 표시가 있고 글자가 표시를 가리지 않는다', () => {
-    const select = rule(read('fields.css'), 'select.input')
+    const select = rule(read('select.css'), '.input.select-btn')
     expect(select).toMatch(/background-image:\s*url\(/)
     expect(select).toMatch(/background-position:\s*right/)
     expect(select).toMatch(/padding-right:/)
