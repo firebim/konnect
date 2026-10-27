@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Toaster } from '../../components/Toast.tsx'
 import person from '../../mocks/person.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { askPush } from '../notify/push.ts'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 import { useRequestSheet } from './RequestSheet.tsx'
@@ -12,9 +13,11 @@ import { useRequestSheet } from './RequestSheet.tsx'
 // 대화 요청 창(front.md F53, community 3-9절, 6-12절, 6-13절).
 // 휴대폰 알림 허락 묻기는 부른 순서만 본다(jsdom에는 Notification이 없다).
 vi.mock('../notify/push.ts', async (actual) => ({ ...(await actual<typeof import('../notify/push.ts')>()), askPush: vi.fn() }))
+const me = { id: 1024 }
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.mocked(askPush).mockClear()
+  me.id = 1024
 })
 
 type Answer = { status?: number; body?: unknown; hold?: Promise<void> }
@@ -36,7 +39,8 @@ function setup({
   post = { status: 201, body: { id: 9010, status: 'pending' } },
   profiles = [{ body: profile }],
   chips = [{ body: topics }],
-}: { post?: Answer; profiles?: Answer[]; chips?: Answer[] } = {}) {
+  reload = false,
+}: { post?: Answer; profiles?: Answer[]; chips?: Answer[]; reload?: boolean } = {}) {
   const calls: Call[] = []
   const next = (list: Answer[]) => (list.length > 1 ? list.shift()! : list[0])
   vi.stubGlobal(
@@ -60,7 +64,12 @@ function setup({
       </main>
     )
   }
-  const router = createMemoryRouter([{ path: '/', element: <Screen /> }])
+  // root는 앱처럼 내 정보(번호 1024)를 준다. hydrationData라서 처음부터 있다. 창을 여는 옮기기마다 다시 받지 않고(창이 늦게 열린다),
+  // reload면 router.revalidate()가 loader의 값(me.id)을 받는다.
+  const router = createMemoryRouter(
+    [{ id: 'root', path: '/', loader: () => ({ ...me }), shouldRevalidate: reload ? undefined : () => false, element: <Screen /> }],
+    { hydrationData: { loaderData: { root: { ...me } } } },
+  )
   render(
     <>
       <RouterProvider router={router} />
@@ -70,6 +79,7 @@ function setup({
   const user = userEvent.setup()
   const dialog = () => screen.findByRole('dialog', { name: '김선배 선배에게 무엇을 물어볼까요?' })
   return {
+    router,
     calls,
     user,
     dialog,
@@ -168,7 +178,7 @@ test("보내면 창을 닫고 '질문을 보냈어요', 프로필을 다시 받�
   expect(s.calls.find((c) => c.method === 'POST')).toEqual({
     method: 'POST',
     url: '/api/chat',
-    body: { to_user: 2048, program_id: 41533, anon: false, question: '준비는 언제 시작하셨나요?' },
+    body: { me_id: 1024, to_user: 2048, program_id: 41533, anon: false, question: '준비는 언제 시작하셨나요?' },
   })
   const profileSheet = within(screen.getByRole('dialog', { name: '김선배 프로필' }))
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
@@ -184,7 +194,7 @@ test("익명으로 보내면 anon이 참이고 '익명으로 질문을 보냈어
   await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '진로가 궁금해요')
   await s.user.click(sheet.getByRole('button', { name: '대화 요청 보내기' }))
   await screen.findByText('익명으로 질문을 보냈어요')
-  expect(s.calls.find((c) => c.method === 'POST')?.body).toEqual({ to_user: 2048, program_id: null, anon: true, question: '진로가 궁금해요' })
+  expect(s.calls.find((c) => c.method === 'POST')?.body).toEqual({ me_id: 1024, to_user: 2048, program_id: null, anon: true, question: '진로가 궁금해요' })
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   await s.fromList()
   sheet = within(await s.dialog())
@@ -224,6 +234,32 @@ test.each([
   expect(sheet.getByRole('textbox', { name: '첫 질문' })).toHaveProperty('value', '질문')
   expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('false')
   expect(document.activeElement).toBe(sendButton(sheet))
+})
+
+// me_id(6-13절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 질문이 새 계정의 이름으로 나가지 않는다.
+test('409 account_changed면 창을 그대로 두고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다', async () => {
+  const s = setup({ post: { status: 409, body: { detail: { code: 'account_changed' } } } })
+  await s.fromList()
+  const sheet = within(await s.dialog())
+  await sheet.findByRole('button', { name: '기타 질문' })
+  await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
+  await s.user.click(sendButton(sheet))
+  await screen.findByText(ACCOUNT_CHANGED)
+  expect(sheet.getByRole('textbox', { name: '첫 질문' })).toHaveProperty('value', '질문')
+  expect(sendButton(sheet).getAttribute('aria-disabled')).toBe('false')
+})
+
+test('me_id는 창이 열릴 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  const s = setup({ reload: true })
+  await s.fromList()
+  const sheet = within(await s.dialog())
+  await s.user.click(await sheet.findByRole('button', { name: '기타 질문' }))
+  me.id = 2048
+  await act(() => s.router.revalidate())
+  await s.user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '질문')
+  await s.user.click(sendButton(sheet))
+  await screen.findByText('질문을 보냈어요')
+  expect(s.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ me_id: 1024 })
 })
 
 test('칩을 받기 전에는 보내기를 흐리고, 눌러도 고르라는 토스트를 띄우지 않는다', async () => {

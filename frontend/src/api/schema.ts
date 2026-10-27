@@ -1588,6 +1588,8 @@ export interface components {
         };
         /** NewChat */
         NewChat: {
+            /** Me Id */
+            me_id: number;
             /** To User */
             to_user: number;
             /** Program Id */
@@ -1599,6 +1601,8 @@ export interface components {
         };
         /** NewMessage */
         NewMessage: {
+            /** Me Id */
+            me_id: number;
             /** Text */
             text: string;
         };
