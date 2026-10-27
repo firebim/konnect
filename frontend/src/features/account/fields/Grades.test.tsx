@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import type { Langs } from '../../../api/types.ts'
+import { optionLabels, pickOption, renderWithRouter as render, shown } from '../../../components/selectTestUtils.ts'
 import {
   CreditsField,
   GpaField,
@@ -19,7 +20,6 @@ const errorOf = (input: HTMLElement) =>
     .map((id) => document.getElementById(id)!)
     .find((el) => el.getAttribute('role') === 'status')?.textContent
 const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed')
-const options = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent)
 
 describe('평균 학점·직전 학기 이수학점', () => {
   function Item({ field: Field }: { field: typeof GpaField }) {
@@ -132,18 +132,26 @@ describe('어학 성적', () => {
     render(<Lang onChange={onChange} />)
     await user.click(screen.getByRole('button', { name: 'IELTS' }))
     const ielts = screen.getByRole('combobox', { name: 'IELTS' })
-    expect(options(ielts)).toEqual(['선택', '4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'])
+    expect(await optionLabels(user, ielts)).toEqual(['선택', '4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'])
+    expect(shown(ielts)).toBe('선택')
     expect(screen.getByText('밴드')).toBeTruthy()
     expect(onChange).toHaveBeenLastCalledWith({ IELTS: '' })
     expect(errorOf(ielts)).toBe('밴드를 골라 주세요')
-    await user.selectOptions(ielts, '7.5')
+    await pickOption(user, ielts, '7.5')
     expect(onChange).toHaveBeenLastCalledWith({ IELTS: '7.5' })
+    expect(shown(ielts)).toBe('7.5')
     expect(errorOf(ielts)).toBeUndefined()
+    // 골랐다가 '선택'으로 되돌리면 다시 빨간 안내
+    await pickOption(user, ielts, '선택')
+    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '' })
+    expect(errorOf(ielts)).toBe('밴드를 골라 주세요')
+    // 다른 종류를 더해도 이미 고른 점수는 남아야 하므로 값을 다시 골라 둔 채로 더한다.
+    await pickOption(user, ielts, '7.5')
 
     await user.click(screen.getByRole('button', { name: 'OPIc' }))
     const opic = screen.getByRole('combobox', { name: 'OPIc' })
     // AL이 위, NL이 아래
-    expect(options(opic)).toEqual(['선택', 'AL', 'IH', 'IM3', 'IM2', 'IM1', 'IL', 'NH', 'NM', 'NL'])
+    expect(await optionLabels(user, opic)).toEqual(['선택', 'AL', 'IH', 'IM3', 'IM2', 'IM1', 'IL', 'NH', 'NM', 'NL'])
     expect(screen.getByText('등급')).toBeTruthy()
     expect(onChange).toHaveBeenLastCalledWith({ IELTS: '7.5', OPIc: '' })
     expect(errorOf(opic)).toBe('등급을 골라 주세요')
@@ -209,12 +217,17 @@ describe('소득분위', () => {
     const onChange = vi.fn()
     render(<Income onChange={onChange} />)
     const select = screen.getByRole('combobox', { name: '소득분위' })
-    expect(options(select)).toEqual(['입력 안 함', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+    // 비어 있으면 '입력 안 함'이 흐리지 않은 글자로 보인다
+    expect(shown(select)).toBe('입력 안 함')
+    expect(select.className).not.toContain('unpicked')
+    expect(await optionLabels(user, select)).toEqual(['입력 안 함', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
     expect(screen.getByText('분위')).toBeTruthy()
-    await user.selectOptions(select, '3')
+    await pickOption(user, select, '3')
     expect(onChange).toHaveBeenLastCalledWith(3)
-    await user.selectOptions(select, '입력 안 함')
+    expect(shown(select)).toBe('3')
+    await pickOption(user, select, '입력 안 함')
     expect(onChange).toHaveBeenLastCalledWith(null)
+    expect(shown(select)).toBe('입력 안 함')
   })
 })
 
