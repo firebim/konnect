@@ -11,10 +11,8 @@
 .input{border:0;border-bottom:2px solid var(--line);padding:8px 0;font-size:22px;font-weight:700;background:transparent;width:100%;border-radius:0}
 .input:focus{outline:none;border-color:var(--accent)}
 .input::placeholder{color:var(--faint);font-weight:400}
-select.input{appearance:none;cursor:pointer}
-/* 아직 고르지 않은 고르기('선택'). 펼친 목록의 보기는 흐리게 물려받지 않게 본래 색으로 둔다 */
+/* 아직 고르지 않은 고르기('선택') */
 .input.unpicked{color:var(--muted);font-weight:500}
-.input.unpicked option{color:var(--text)}
 .input-row{display:flex;align-items:baseline;gap:8px}
 .unit{font-size:20px;color:var(--muted);font-weight:700;white-space:nowrap}
 /* 몇 학기 차 / 입학년도 한 줄과 추천인 입학년도 / 이름 한 줄. 학기 칸만 좁게 */

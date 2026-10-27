@@ -4,7 +4,7 @@
 .rv-hero>div{display:flex;flex-direction:column;gap:5px}
 .rv-hero small{font-size:13px;color:var(--muted)}
 .stars{display:inline-flex;gap:1px;color:var(--line)}
-.stars .on{color:var(--text)}
+.stars .on{color:var(--brand-yellow)}
 .stars svg{width:14px;height:14px;display:block}
 .rv-hero .stars svg{width:18px;height:18px}
 .rv-note{margin:0;padding:12px 0 4px;font-size:13px;line-height:1.5;color:var(--muted)}
@@ -55,7 +55,7 @@
 .rv-edit .detail-top{padding-bottom:0}
 .rv-edit .star-input{display:flex;gap:6px}
 .rv-edit .star-input label{position:relative;color:var(--line);padding:2px;border-radius:8px;cursor:pointer;transition:color .12s,transform .1s}
-.rv-edit .star-input .on{color:var(--text)}
+.rv-edit .star-input .on{color:var(--brand-yellow)}
 .rv-edit .star-input label:active{transform:scale(.9)}
 .rv-edit .star-input label:has(:focus-visible){outline:2px solid var(--accent)}
 .rv-edit .star-input input{position:absolute;opacity:0;width:1px;height:1px;margin:0}

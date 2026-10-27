@@ -1,7 +1,7 @@
 /* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)에 2026-10-25 최종안(1005-1047줄)을 얹어 옮겼다:
-   회색 바탕, 왼쪽 큰 'MY PAGE', 흰 카드(머리·칸·묶음), 묶음 제목 앞 그림. 묶음과 줄은 시안처럼 .mypage 바로 아래의 것만 카드 모양이고, 약관 및 정책 창(.sheet)의 묶음은 아래 줄 모양을 쓴다. */
-body:has(.mypage),body:has(.mypage) .tabwrap{background:var(--fill)}
-.bar-top.left-title{background:color-mix(in srgb,var(--fill) 90%,transparent);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+   왼쪽 큰 'MY PAGE', 흰 카드(머리·칸·묶음), 묶음 제목 앞 그림. 묶음과 줄은 시안처럼 .mypage 바로 아래의 것만 카드 모양이고, 약관 및 정책 창(.sheet)의 묶음은 아래 줄 모양을 쓴다.
+   바탕은 다른 화면처럼 흰색이다(시안은 회색, 10/26 사용자 정함). */
+.bar-top.left-title{border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .bar-top.left-title>span:first-child{display:none}
 .bar-top.left-title h1{justify-self:start;font-size:20px;letter-spacing:-.01em}
 .bar-top.left-title .bar-actions{grid-column:3}
