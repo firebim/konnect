@@ -295,6 +295,13 @@ test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, �
   await closed()
   expect(patches()).toEqual([])
 
+  // 칸에 보이는 연도를 그대로 다시 골라도 고친 것이 아니다
+  dialog = await open('academic_status')
+  await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 예정 연도' }), String(year))
+  await user.click(done())
+  await closed()
+  expect(patches()).toEqual([])
+
   dialog = await open('academic_status')
   await pickOption(user, within(dialog).getByRole('combobox', { name: '졸업 예정 달' }), '2월')
   await user.click(done())

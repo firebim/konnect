@@ -145,13 +145,15 @@ describe('어학 성적', () => {
     await pickOption(user, ielts, '선택')
     expect(onChange).toHaveBeenLastCalledWith({ IELTS: '' })
     expect(errorOf(ielts)).toBe('밴드를 골라 주세요')
+    // 다른 종류를 더해도 이미 고른 점수는 남아야 하므로 값을 다시 골라 둔 채로 더한다.
+    await pickOption(user, ielts, '7.5')
 
     await user.click(screen.getByRole('button', { name: 'OPIc' }))
     const opic = screen.getByRole('combobox', { name: 'OPIc' })
     // AL이 위, NL이 아래
     expect(await optionLabels(user, opic)).toEqual(['선택', 'AL', 'IH', 'IM3', 'IM2', 'IM1', 'IL', 'NH', 'NM', 'NL'])
     expect(screen.getByText('등급')).toBeTruthy()
-    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '', OPIc: '' })
+    expect(onChange).toHaveBeenLastCalledWith({ IELTS: '7.5', OPIc: '' })
     expect(errorOf(opic)).toBe('등급을 골라 주세요')
   })
 

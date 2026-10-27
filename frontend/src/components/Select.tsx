@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Sheet, useSheet } from './Sheet.tsx'
 import '../styles/select.css'
 
@@ -43,6 +43,18 @@ export function Select<V extends string | number>({ options, value, title, place
 
   const rows: { value: V | null; label: string }[] = [...(empty === undefined ? [] : [{ value: null, label: empty }]), ...options]
   const current = rows.findIndex((r) => r.value === value)
+  // Tab으로 들어가는 줄 하나. 열 때는 고른 줄(없으면 첫 줄)이고, 화살표로 옮기면 따라간다. 나머지 줄은 Tab에서 건너뛴다.
+  const [tab, setTab] = useState(0)
+
+  // 화살표·Home·End로 줄을 옮긴다. 줄이 많은 입학년도(1990~)를 Tab으로 하나씩 지나지 않게 한다.
+  const move = (e: KeyboardEvent<HTMLElement>) => {
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    items[Math.min(Math.max(to, 0), items.length - 1)]?.focus()
+  }
   // 목록 밖의 값(해가 바뀌어 사라진 연도)도 칸에는 적는다.
   const text = current >= 0 && value !== null ? rows[current].label : value !== null ? String(value) : (placeholder ?? empty ?? '')
   const unpicked = value === null && placeholder !== undefined
@@ -53,12 +65,15 @@ export function Select<V extends string | number>({ options, value, title, place
         type="button"
         role="combobox"
         className={['select-btn', className, unpicked && 'unpicked'].filter(Boolean).join(' ')}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={sheet.open}
         aria-controls={sheet.open ? listId : undefined}
         {...aria}
-        onClick={() => {
+        onClick={(e) => {
           picked.current = null
+          setTab(Math.max(current, 0))
+          // 사파리와 아이폰은 단추를 눌러도 초점이 오지 않는다. 창이 닫힐 때 이 칸으로 돌아오도록 초점을 먼저 준다.
+          e.currentTarget.focus()
           sheet.show()
         }}
       >
@@ -70,10 +85,11 @@ export function Select<V extends string | number>({ options, value, title, place
         onClose={() => {
           const p = picked.current
           picked.current = null
-          if (p) (onChange as (v: V | null) => void)(p.value)
+          // 고른 줄을 다시 눌러 닫는 것은 값이 바뀐 것이 아니다. 알리면 호출한 곳이 딸린 값(업종 '기타' 글, 지난 졸업 시점)을 덮어쓴다.
+          if (p && p.value !== value) (onChange as (v: V | null) => void)(p.value)
         }}
       >
-        <div className="sel-list" role="listbox" id={listId} aria-label={title}>
+        <div className="sel-list" role="listbox" id={listId} aria-label={title} onKeyDown={move}>
           {rows.map((r, i) => (
             <button
               key={r.value ?? ''}
@@ -81,6 +97,8 @@ export function Select<V extends string | number>({ options, value, title, place
               role="option"
               className="sel-opt"
               aria-selected={i === current}
+              tabIndex={i === tab ? 0 : -1}
+              onFocus={() => setTab(i)}
               // 고른 줄에 초점을 두어 목록이 길어도 그 줄이 보이고, 키보드로 이어서 고른다. 고른 것이 없으면 첫 줄이다.
               autoFocus={i === Math.max(current, 0)}
               onClick={() => {

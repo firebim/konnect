@@ -116,7 +116,7 @@ test('연도·월을 고르면 그 달로 넘어오고 다른 달이면 오늘�
   await pickOption(user, year(), '2025')
   expect(cell('11월 30일').closest('.cal-month')!.classList).toContain('dir-prev')
 
-  // '오늘'은 이번 달로 돌아오고 사라진다. 초점은 옆의 활동명 스위치로 간다(월 고르기면 아이폰에서 목록이 열림).
+  // '오늘'은 이번 달로 돌아오고 사라진다. 초점은 옆의 활동명 스위치로 간다.
   await user.click(screen.getByRole('button', { name: '오늘' }))
   expect(cell('10월 26일').classList).toContain('today')
   expect(screen.queryByRole('button', { name: '오늘' })).toBeNull()

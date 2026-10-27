@@ -200,6 +200,16 @@ describe('경력', () => {
     expect(screen.queryByRole('textbox', { name: '기타 업종' })).toBeNull()
   })
 
+  test("업종을 '기타' 그대로 다시 골라도 적은 글은 지워지지 않는다", async () => {
+    const user = userEvent.setup()
+    render(<CareerBox onChange={vi.fn()} />)
+    await pickStatus(user, '창업 또는 프리랜서')
+    await pickOption(user, select('업종'), '기타')
+    await user.type(screen.getByRole('textbox', { name: '기타 업종' }), '물류')
+    await pickOption(user, select('업종'), '기타')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: '기타 업종' }).value).toBe('물류')
+  })
+
   test("업종은 '선택'으로 다시 비울 수 있다", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()

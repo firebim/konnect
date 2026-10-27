@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -54,12 +54,12 @@ const labels = () => within(screen.getByRole('listbox')).getAllByRole('option').
 test('칸은 고른 값의 이름을 보이고, 누르면 목록 창이 열린다는 것을 알린다', () => {
   setup({ value: 8 })
   expect(shown(trigger())).toBe('8월')
-  expect(trigger().getAttribute('aria-haspopup')).toBe('listbox')
+  expect(trigger().getAttribute('aria-haspopup')).toBe('dialog')
   expect(trigger().getAttribute('aria-expanded')).toBe('false')
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('고른 값이 없으면 흐린 자리표시를 보이고, 목록 밖의 값은 그대로 적는다', () => {
+test('고른 값이 없으면 흐린 자리표시를 보인다', () => {
   setup({ placeholder: '선택' })
   expect(shown(trigger())).toBe('선택')
   expect(trigger().className).toContain('unpicked')
@@ -92,11 +92,58 @@ test('고르면 창이 닫히고 그 값(숫자는 숫자 그대로)을 한 번 
   expect(document.activeElement).toBe(trigger())
 })
 
-test('이미 고른 값을 다시 골라도 창은 닫힌다', async () => {
+test('이미 고른 값을 다시 골라도 창은 닫히고 값은 알리지 않는다', async () => {
   const { user, onChange } = setup({ value: 8 })
   await pickOption(user, trigger(), '8월')
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(onChange).toHaveBeenCalledWith(8)
+  expect(onChange).not.toHaveBeenCalled()
+  // 다른 값을 고르면 그때 한 번 알린다.
+  await pickOption(user, trigger(), '2월')
+  expect(onChange).toHaveBeenCalledTimes(1)
+})
+
+test('단추를 눌러도 초점이 오지 않는 브라우저(사파리)에서도 닫으면 초점이 칸으로 돌아온다', async () => {
+  const { user } = setup({ value: 8 })
+  fireEvent.click(trigger())
+  await screen.findByRole('listbox')
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  expect(document.activeElement).toBe(trigger())
+})
+
+test('값은 목록 창이 닫힌 뒤에 알린다', async () => {
+  const { user, onChange } = setup({ value: 8 })
+  const dialogs: (HTMLElement | null)[] = []
+  onChange.mockImplementation(() => dialogs.push(screen.queryByRole('dialog')))
+  await pickOption(user, trigger(), '2월')
+  expect(dialogs).toEqual([null])
+})
+
+test('키보드: Enter로 열고, 화살표·Home·End로 줄을 옮기며, Tab에는 한 줄만 걸린다', async () => {
+  const { user, onChange } = setup({ value: 8 })
+  trigger().focus()
+  await user.keyboard('{Enter}')
+  const rows = await screen.findAllByRole('option')
+  // 고른 줄에서 시작한다.
+  expect(document.activeElement).toBe(rows[1])
+  expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0])
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(rows[0])
+  // 끝에서 더 가도 돌아가지 않는다.
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(rows[0])
+  await user.keyboard('{End}')
+  expect(document.activeElement).toBe(rows[1])
+  await user.keyboard('{Home}')
+  expect(document.activeElement).toBe(rows[0])
+  expect(rows.map((r) => r.tabIndex)).toEqual([0, -1])
+  await user.keyboard('{ArrowDown}{Enter}')
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  expect(onChange).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  await user.keyboard('{Home}{Enter}')
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith(2))
+  expect(document.activeElement).toBe(trigger())
 })
 
 test.each([
