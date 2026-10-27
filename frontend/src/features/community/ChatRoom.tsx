@@ -1,14 +1,15 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
+import type { ChatMessage, ChatRoomData, Me } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { toastMeError } from '../account/me.ts'
 import { Avatar, personText } from './person.tsx'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
@@ -83,6 +84,9 @@ type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsC
 // key로 새로 그린다. wide면 채팅 목록 옆이라 뒤로 버튼은 빼고 자리만 둔다(shell 7절).
 export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
+  const me = useRouteLoaderData('root') as Me | null | undefined
+  // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글을 새 번호로 보내지 않는다(6-16절).
+  const [meId] = useState(me?.id)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
   const [seen, setSeen] = useState(data.messages.at(-1)?.id ?? 0)
   // 보내는 중인 글(0 아래 번호). 저장하면 받은 글로 바뀌고, 못 하면 지우고 입력 칸에 되돌린다(DIFF-310).
@@ -92,6 +96,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const asked = useRef(0)
   const waiting = useRef(0) // 끝나지 않은 요청 수
   const list = useRef<HTMLDivElement>(null)
+  const roomRef = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
   const declineSheet = useSheet('chat-decline')
   const personSheet = useSheet('person')
@@ -229,6 +234,37 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     if (el && bottom.current) el.scrollTop = el.scrollHeight
   }, [shown.length])
 
+  // 아이폰 사파리는 키보드가 열려도 화면 높이(100dvh)를 줄이지 않고, 입력 칸을 보이려고 창 전체를 밀어 올린다. 위쪽 줄이 화면 밖으로
+  // 밀리고 키보드를 닫은 뒤에도 밀린 채 남을 수 있다(10/26 QA). 보이는 칸(visualViewport)의 높이로 대화방을 맞추고 밀린 창을 되돌린다.
+  // 창 대신 보이는 칸이 레이아웃 안에서 내려가 있으면(offsetTop) 대화방도 그만큼 내린다. 대화방 안의 창(Sheet)이 position:fixed라
+  // transform이 아니라 top으로 옮긴다(shell.css .enter와 같은 까닭). 맨 아래를 보고 있었으면 줄어든 글 목록도 맨 아래에 둔다.
+  // 손가락으로 확대한 동안은 아무것도 하지 않는다. 넓은 화면은 창이 채팅 목록과 함께 스크롤하므로 하지 않는다(shell 3-6절).
+  useEffect(() => {
+    const vv = window.visualViewport
+    const el = roomRef.current
+    if (wide || !vv || !el) return
+    const reset = () => {
+      el.style.height = ''
+      el.style.top = ''
+    }
+    const fit = () => {
+      if (vv.scale > 1) return reset()
+      el.style.height = `${vv.height}px`
+      if (window.scrollY) window.scrollTo(0, 0)
+      el.style.top = vv.offsetTop ? `${vv.offsetTop}px` : ''
+      const box = list.current
+      if (box && bottom.current) box.scrollTop = box.scrollHeight
+    }
+    fit()
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+      reset()
+    }
+  }, [wide])
+
   const send = async (e: FormEvent) => {
     e.preventDefault()
     const text = draft
@@ -238,12 +274,12 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     setDraft('')
     setSending((s) => [...s, draftMsg])
     try {
-      const saved = await api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { text } })
+      const saved = await api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { me_id: meId, text } })
       setRoom((r) => ({ ...r, messages: merge(r.messages, [saved]) }))
     } catch (err) {
       // 그 사이 입력 칸에 쓴 글이 있으면 그 앞에 붙여 둘 다 남긴다.
       setDraft((d) => (d ? `${text} ${d}` : text))
-      toastApiError(err, SAVE_FAILED)
+      toastMeError(err, SAVE_FAILED) // 409 account_changed는 다른 탭에서 계정이 바뀐 것이다
       // 상대가 나갔거나 요청이 바뀌어 닫힌 방이면 방을 다시 받는다(6-16절).
       if (err instanceof ApiError && err.status === 409 && err.code === 'room_closed') fetchRoom(true)
     } finally {
@@ -261,7 +297,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     </>
   )
   return (
-    <div className="qa-room">
+    <div className="qa-room" ref={roomRef}>
       <header className="bar-top sub qa-bar">
         {wide ? (
           <span />

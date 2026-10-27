@@ -4,6 +4,7 @@ import type { ProgramItem } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { DDay } from '../../components/DDay.tsx'
 import { Locked } from '../../components/Locked.tsx'
+import { useDragScroll } from '../../lib/dragScroll.ts'
 import '../../styles/card.css'
 import { SaveStar } from './NoticeCard.tsx'
 import { recommend } from './recommend.ts'
@@ -101,6 +102,8 @@ function RecCards({ recs, stopped, onStop }: CardsProps) {
     setOut(false)
     setAuto(false)
   }
+  // PC 마우스로 끌어 넘기고 놓으면 카드에 맞춘다. 손가락으로 민 것처럼 저절로 넘기기를 그만둔다.
+  useDragScroll(strip, { snap: true, onDrag: stop })
   // 끝에서 처음(처음에서 끝)으로 갈 때와 저절로 넘길 때는 옆으로 휙 지나가지 않게 흐려졌다 나타난다.
   const fadeTo = (i: number, byItself = false) => {
     const place = () => {

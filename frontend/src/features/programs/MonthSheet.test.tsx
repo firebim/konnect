@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Plans } from '../../api/types.ts'
+import { pickOption } from '../../components/selectTestUtils.ts'
 
 // 오늘은 한국 날짜 2026-10-26(월)이다.
 beforeEach(() => {
@@ -45,7 +46,7 @@ async function open(reply = (body: string) => Response.json(JSON.parse(body)), m
   )
   render(<RouterProvider router={router} />)
   const user = userEvent.setup()
-  if (month) await user.selectOptions(await screen.findByRole('combobox', { name: '월 고르기' }), month)
+  if (month) await pickOption(user, await screen.findByRole('combobox', { name: '월 고르기' }), month)
   await user.click(await screen.findByRole('button', { name: '목록으로 보기' }))
   return { fetch, router, user, counts }
 }

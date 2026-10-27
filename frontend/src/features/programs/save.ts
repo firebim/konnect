@@ -2,7 +2,7 @@ import { createContext, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
 import type { Me, ProgramItem } from '../../api/types.ts'
 import { toast } from '../../components/Toast.tsx'
 import { toastMeError } from '../account/me.ts'
@@ -22,6 +22,8 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
   // 프로그램마다 보낸 요청: 앞 요청(last), 누른 횟수(n), 서버에 있다고 아는 마지막 값(ok)
   const sent = useRef<Record<number, { last: Promise<unknown>; n: number; ok: Saved }>>({})
   const me = useRouteLoaderData('root') as Me | null | undefined
+  // 화면이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 누른 담기를 새 번호로 보내지 않는다(6-4절).
+  const [meId] = useState(me?.id)
   const refresh = useRefreshScreen()
   const merge = <T extends { id: number }>(p: T): T => (saves[p.id] ? { ...p, ...saves[p.id] } : p)
 
@@ -35,7 +37,10 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
     const n = ++q.n
     const saved = notify !== null
     set({ saved, notify, saved_count: p.saved_count + (saved === p.saved ? 0 : saved ? 1 : -1) })
-    const send = () => (saved ? api<Saved>('PUT', `/programs/${p.id}/save`, { body: { notify } }) : api<Saved>('DELETE', `/programs/${p.id}/save`))
+    const send = () =>
+      saved
+        ? api<Saved>('PUT', `/programs/${p.id}/save`, { body: { me_id: meId, notify } })
+        : api<Saved>('DELETE', `/programs/${p.id}/save`, { query: { me_id: meId } })
     q.last = q.last.then(send, send).then(
       (s) => {
         q.ok = s
@@ -46,7 +51,7 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
         if (q.n !== n) return
         set(q.ok)
         // 졸업생 전용 막힘은 토스트 없이 무시한다(programs 6-1절).
-        if (!(err instanceof ApiError && err.code === 'students_only')) toastApiError(err, SAVE_FAILED)
+        if (!(err instanceof ApiError && err.code === 'students_only')) toastMeError(err, SAVE_FAILED)
       },
     )
   }
@@ -55,7 +60,7 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
   // (notify 3-7절). 켠 뒤 내 정보를 다시 받아 그다음부터는 '켜기'를 붙이지 않는다.
   const turnOn = () => {
     void askPush('deadline')
-    return api('PATCH', '/me', { body: { me_id: me?.id, notify_deadline: true } }).then(
+    return api('PATCH', '/me', { body: { me_id: meId, notify_deadline: true } }).then(
       () => {
         toast('마감 알림을 켰어요')
         void refresh()

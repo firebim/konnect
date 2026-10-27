@@ -72,7 +72,6 @@ html:has(.sp-list){scroll-padding-top:124px}
 .sp-list .ch-tabs{position:sticky;top:72px;z-index:4;margin-inline:-20px;padding-inline:20px;background:var(--surface)}
 .sp-list .ch-row[aria-current="true"]{background:var(--fill)}
 .sp-main{flex:1;min-width:0;position:sticky;top:0;height:100dvh;display:flex;flex-direction:column}
-.sp-main .qa-scroll{overscroll-behavior:contain}
 .sp-empty{margin:auto;color:var(--muted);font-size:15px}
 
 /* 새 화면이 0.2초 동안 6px 아래에서 또렷해진다(shell 4-3절 끝, base 7-10절, 시안 konnect_ui.html:72-73).

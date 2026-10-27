@@ -19,8 +19,8 @@ import { check, checkLang } from './validate.ts'
 // 열고, 항목 하나만 고친다. 고른 값은 창이 들고 있다가 닫힐 때(완료·바깥·Esc·휴대폰 뒤로) 바뀐 칸만 PATCH /api/me로 한 번
 // 저장한다. 저장하기 전까지 연 쪽의 내 정보는 그대로라, 실패하면 저장 전 값이 남는다.
 
-// 창이 들고 있는 값. 글자 칸(이름, 재학생 입학년도, 평균 학점, 직전 학기 이수학점)은 적은 글자 그대로이고,
-// 졸업생 입학년도도 같은 adm_year 칸에 글자로 둔다.
+// 창이 들고 있는 값. 글자 칸(이름, 평균 학점, 직전 학기 이수학점)은 적은 글자 그대로이고,
+// 재학생·졸업생 입학년도는 고른 연도를 같은 adm_year 칸에 글자로 둔다.
 type Draft = {
   name: string
   department: string | null
@@ -140,7 +140,6 @@ const ITEMS = {
     note: '신입생·편입생 대상 프로그램을 가릴 때 써요',
     keys: ['adm_year'],
     ok: (d) => !check.admYear(d.adm_year),
-    typed: true,
     field: (d, set) => <AdmYearField value={d.adm_year} onChange={(adm_year) => set({ adm_year })} />,
   },
   gpa: {
@@ -153,7 +152,7 @@ const ITEMS = {
   },
   credits: {
     title: '직전 학기 이수학점',
-    note: '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
+    note: '바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요. 장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
     keys: ['credits'],
     ok: (d) => !check.credits(d.credits),
     consent: 'opt_info',
@@ -316,7 +315,7 @@ export function ProfileSheet({
   const { open, args, close } = useSheet<ProfileArgs>('profile')
   const consent = useSheet<ConsentArgs>(CONSENT)
   // 열릴 때마다 지금 내 정보로 새로 채운다. 닫힌 뒤에도 저장(onClose)이 읽도록 남겨 둔다.
-  // 지난 졸업 예정 시점은 학사 상태 칸이 올해로 맞춰 보이기만 하고, 고치지 않으면 저장하지 않는다(졸업생으로 바꾸기를 묻는 데
+  // 지난 졸업 예정 시점은 학사 상태 칸이 첫 시점으로 맞춰 보이기만 하고, 고치지 않으면 저장하지 않는다(졸업생으로 바꾸기를 묻는 데
   // 쓴다, 3-16절).
   const [wasOpen, setWasOpen] = useState(false)
   const [edit, setEdit] = useState<Edit>()

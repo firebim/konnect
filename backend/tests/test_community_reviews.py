@@ -51,6 +51,24 @@ def test_completed_at_stays(conn, make, fake_clock):
     assert completed(conn, write(conn, me, {"program_id": make()} | NEW | {"tip": "팁"})) == fake_clock.now
 
 
+def test_term_needed_for_complete(conn, make, fake_clock):
+    """참여 시기가 비어 있으면 팁이 있어도 다 채운 리뷰가 아니다. 참여 시기를 처음 채운 때 `completed_at`을 적는다."""
+    [me] = people(conn, 1)
+    rid = write(conn, me, {"program_id": make()} | NEW | {"term": "", "tip": "팁"})
+    assert (view(conn, me, rid)["complete"], completed(conn, rid)) == (False, None)
+    fake_clock.now += timedelta(days=1)
+    first = fake_clock.now
+    edit(conn, me, rid, {"term": "2026-1학기"})
+    assert (view(conn, me, rid)["complete"], completed(conn, rid)) == (True, first)
+    fake_clock.now += timedelta(days=1)
+    edit(conn, me, rid, {"term": ""})  # 비우면 complete만 거짓이고 completed_at은 그대로다
+    assert (view(conn, me, rid)["complete"], completed(conn, rid)) == (False, first)
+    # 팁이 비어 있으면 참여 시기를 채워도 아니다
+    rid = write(conn, me, {"program_id": make()} | NEW | {"term": ""})
+    edit(conn, me, rid, {"term": "2026-1학기"})
+    assert (view(conn, me, rid)["complete"], completed(conn, rid)) == (False, None)
+
+
 def test_delete_waits_for_report(conn, make, fake_clock):
     me, other = people(conn, 2)
     plain, reported, done = (write(conn, me, {"program_id": make()} | NEW) for _ in range(3))

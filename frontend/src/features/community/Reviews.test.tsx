@@ -60,6 +60,16 @@ test('평균은 화면과 화면 읽기 모두 소수 한 자리다', async () =
   expect(hero.closest('.rv-hero')!.querySelector('b')!.textContent).toBe('4.3')
 })
 
+test('참여 시기가 비어 있는 카드는 참여 시기 글자를 그리지 않는다', async () => {
+  const items = reviews.items.map((r, i) => (i === 0 ? { ...r, term: '' } : r))
+  open({ ...reviews, items })
+  await screen.findByRole('heading', { level: 1, name: '참여 리뷰' })
+  const [first, second] = cards()
+  expect(first.querySelector('.rv-term')).toBeNull()
+  expect(within(first).getByText('내 리뷰')).toBeTruthy()
+  expect(second.querySelector('.rv-term')!.textContent).toBe('2024 겨울방학 참가')
+})
+
 test('카드는 참여 시기, 내 리뷰 이름표, 별, 본문, 쓴 사람이고 순서는 받은 그대로다', async () => {
   open(reviews)
   await screen.findByRole('heading', { level: 1, name: '참여 리뷰' })

@@ -1,5 +1,6 @@
 import { useId, useRef } from 'react'
 import type { Career, CareerPart, CareerStatus } from '../../../api/types.ts'
+import { Select as ListSelect } from '../../../components/Select.tsx'
 import { toast } from '../../../components/Toast.tsx'
 import { check, thisYear } from '../validate.ts'
 import { Chips, REQ, useCheck } from './common.tsx'
@@ -22,26 +23,20 @@ function Select<T extends string | number>({
   value: T | null
   onChange: (v: T | null) => void
   required?: boolean
+  title: string
   id?: string
   'aria-label'?: string
 }) {
-  return (
-    <select
-      className={value ? 'input' : 'input unpicked'}
-      value={value ?? ''}
-      aria-required={required || undefined}
-      // 맨 앞 칸은 '선택'이다.
-      onChange={(e) => onChange(options[e.target.selectedIndex - 1] ?? null)}
-      {...rest}
-    >
-      <option value="" disabled={required} hidden={required}>
-        선택
-      </option>
-      {options.map((o) => (
-        <option key={o}>{o}</option>
-      ))}
-    </select>
-  )
+  const common = {
+    ...rest,
+    className: 'input',
+    placeholder: '선택',
+    'aria-required': required || undefined,
+    options: options.map((o) => ({ value: o, label: String(o) })),
+    value,
+  }
+  // 필수가 아니면 목록 맨 앞에 값을 비우는 '선택' 줄이 있다.
+  return required ? <ListSelect {...common} onChange={onChange} /> : <ListSelect {...common} empty="선택" onChange={onChange} />
 }
 
 function YearField({
@@ -63,7 +58,7 @@ function YearField({
         {REQ}
       </label>
       <div className="input-row">
-        <Select id={id} options={years} value={value} onChange={(v) => v !== null && onChange(v)} required />
+        <Select id={id} title={label} options={years} value={value} onChange={(v) => v !== null && onChange(v)} required />
         <span className="unit">년</span>
       </div>
     </div>
@@ -103,11 +98,18 @@ export function GradTermField({
         졸업 시기{REQ}
       </span>
       <div className="input-row">
-        <Select aria-label="졸업 연도" options={gradYears(adm)} value={year} onChange={(y) => y !== null && onChange(y, term)} required />
-        <select className="input" aria-label="졸업 달" value={term} onChange={(e) => onChange(year, +e.target.value as 2 | 8)}>
-          <option value={2}>2월</option>
-          <option value={8}>8월</option>
-        </select>
+        <Select title="졸업 연도" aria-label="졸업 연도" options={gradYears(adm)} value={year} onChange={(y) => y !== null && onChange(y, term)} required />
+        <ListSelect
+          className="input"
+          title="졸업 달"
+          aria-label="졸업 달"
+          options={[
+            { value: 2, label: '2월' },
+            { value: 8, label: '8월' },
+          ]}
+          value={term}
+          onChange={(t) => onChange(year, t)}
+        />
       </div>
     </div>
   )
@@ -170,7 +172,7 @@ function PartFields<P extends CareerPart>({ value, onChange }: { value: P; onCha
     <>
       <div className="field">
         <label htmlFor={ind}>업종</label>
-        <Select id={ind} options={Object.keys(INDUSTRIES)} value={value.industry} onChange={(v) => onChange({ ...value, industry: v, industry_etc: null })} />
+        <Select id={ind} title="업종" options={Object.keys(INDUSTRIES)} value={value.industry} onChange={(v) => onChange({ ...value, industry: v, industry_etc: null })} />
         {value.industry === '기타' ? (
           <EtcInput label="기타 업종" placeholder="업종을 적어 주세요" value={value.industry_etc} onChange={(v) => onChange({ ...value, industry_etc: v })} />
         ) : (

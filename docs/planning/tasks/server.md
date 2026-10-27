@@ -566,9 +566,9 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 ### [x] S26. 담기와 준비할 일 체크 (6-4, 6-5, 4-8)
 
 - 완료 기준(시험, 10절):
-  - `PUT /api/programs/{id}/save {"notify"}`: 담지 않았으면 담고, 담았으면 알림 값만 바꾼다. 마감이 지난 것도 담는다. 응답 `saved`, `notify`, `saved_count`. `DELETE`는 담지 않았어도 같은 모양으로 답하고, 줄을 지우되 `task_checks`는 남긴다.
+  - `PUT /api/programs/{id}/save {"me_id", "notify"}`(`DELETE`는 쿼리 `?me_id=`. `me_id`가 세션의 사용자와 다르면 아무것도 읽기 전에 409 `account_changed`, 2026-10-26 개발자가 정함): 담지 않았으면 담고, 담았으면 알림 값만 바꾼다. 마감이 지난 것도 담는다. 응답 `saved`, `notify`, `saved_count`. `DELETE`는 담지 않았어도 같은 모양으로 답하고, 줄을 지우되 `task_checks`는 남긴다.
   - 같은 사람이 두 번 담아도 담은 인원은 1이다. `PUT {"notify": false}`는 담은 채 알림만 끈다. 해제 뒤 체크가 남는다.
-  - `PUT /api/programs/{id}/tasks/{no} {"done"}`: 응답은 보낸 값. 담지 않았으면 409 `not_saved`, 그 순서의 할 일이 없으면 404 `task_not_found`. 끝낸 표시에 그때의 할 일 글자를 함께 두고, 풀면 줄을 지운다.
+  - `PUT /api/programs/{id}/tasks/{no} {"me_id", "done"}`(`me_id`가 다르면 409 `account_changed`): 응답은 보낸 값(`done`만). 담지 않았으면 409 `not_saved`, 그 순서의 할 일이 없으면 404 `task_not_found`. 끝낸 표시에 그때의 할 일 글자를 함께 두고, 풀면 줄을 지운다.
   - 졸업생 403 `students_only`, 없는 프로그램 404 `program_not_found`.
 - 파일: `konnect/programs/query.py`, `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
 - 보안: 개인정보(담기·체크 기록)
@@ -581,7 +581,7 @@ DB를 읽지 않는 함수다. 4-2절로 거른 프로그램 목록과 판정을
 ### [x] S27. 판정 물어보기 (6-6, 4-4)
 
 - 완료 기준(시험, 10절):
-  - `POST /api/programs/{id}/judge`: 보낸 값을 `validate_patch`(S13)로 검사해 저장된 내 정보 위에 얹고 판정한다. 응답 `verdict`, `reason`, `conds`, `asks`, `alt`. DB의 내 정보는 바꾸지 않는다(DEC-512).
+  - `POST /api/programs/{id}/judge`(본문 `me_id`가 다르면 졸업생 확인보다 먼저 409 `account_changed`, 보낸 값에서 `me_id`는 뺀다): 보낸 값을 `validate_patch`(S13)로 검사해 저장된 내 정보 위에 얹고 판정한다. 응답 `verdict`, `reason`, `conds`, `asks`, `alt`. DB의 내 정보는 바꾸지 않는다(DEC-512).
   - 저장하지 않은 값으로 판정이 바뀌고 DB는 그대로다. 범위 밖 422, 동의하지 않은 칸 403 `consent_required`, 바꿀 수 없는 칸 403 `not_allowed`, 없는 프로그램 404.
   - 졸업생은 값을 검사하기 전에 403 `students_only`(6-1절 표, 10절 '졸업생').
 - 파일: `konnect/api/routers/programs.py`, `tests/test_api_programs.py`
@@ -898,6 +898,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 완료 기준(시험):
   - `chat.py`의 건 상태 함수 하나(보내는 사람, 받는 사람, 묶음 또는 기타 질문 → `none`·`pending`·`declined`·`connected`·`blocked`)를 선배 목록·사람 프로필·대화 요청 창의 칩·채팅이 같이 쓴다(4-4절).
   - `POST /api/chat`(6-13절): 졸업생이 보내면 403 `alumni_cannot_request`, 자기에게 400 `self`, 받는 사람의 참여한 활동이 아닌 주제 400 `bad_topic`, 같은 건에 끝나지 않은 요청이 있으면 409 `already_requested`(익명이어도), 내가 차단한 사람 409 `blocked_by_me`. 첫 질문은 첫 글로 저장한다.
+  - (10/27 추가, 결정 기록 `2026-10-27-chat-send-me-id.md`) `POST /api/chat {"me_id", …}`: `me_id`가 세션의 사용자와 다르면 아무것도 읽거나 저장하지 않고 409 `account_changed`다. 이 확인이 403·400·404 검사보다 먼저이고 notify도 부르지 않는다. `me_id`가 빠졌거나 정수가 아니면 422. 시험(community 10절, `test_api_chat.py`): 다른 계정의 번호면 자기에게 보내는 요청도 409이고 요청이 저장되지 않으며 notify 호출이 없고, `me_id`가 없거나 `"번호"`·`true`·`null`·번호에 0.5를 더한 값·`5.0` 꼴이면 422이고 저장되지 않는다. 로그인이 없으면 번호가 없어도 401.
   - 나를 차단한 사람에게 보내면(실명은 사람 단위 차단, 익명은 그 선배의 `anon_only` 차단) 똑같이 201 `pending`이고 `silent`로 둔다. 보낸 쪽에는 24시간 동안 `pending`, 그 뒤 `declined`다(12절 질문 3·4). 시험은 `chat_blocks` 줄을 직접 넣는다(차단 API는 S48).
   - notify: 저장한 뒤 `request_received`를 한 번 부르고, `silent`면 부르지 않는다. 첫 질문에는 `message_sent`를 부르지 않는다.
   - 시험(10절 '대화 요청'): 다른 활동이면 같은 선배에게도 된다. 보낸 쪽이 나간 뒤에는 같은 건으로 다시 되고 새 방이 생긴다.
@@ -912,6 +913,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 - 완료 기준(시험):
   - ① `GET /api/chat/{id}?after=`(6-15절): `after` 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다. 숨긴 글은 `text`가 빈 값이다. 내가 나간 방·낄 수 없는 방은 404 `room_not_found`. 열 때와 `after`로 물을 때마다 notify `chat_viewing`을 부른다(4-11절).
   - ① `POST /api/chat/{id}/messages`(6-16절): 수락됐고 두 사람 모두 방에 있을 때만, 아니면 409 `room_closed`. 저장한 뒤 notify `message_sent`를 부른다(`from_senior`는 글쓴이가 요청을 받은 쪽인지).
+  - (10/27 추가, 결정 기록 `2026-10-27-chat-send-me-id.md`) `POST /api/chat/{id}/messages {"me_id", "text"}`: `me_id`가 세션의 사용자와 다르면 아무것도 읽거나 저장하지 않고 409 `account_changed`다. 이 확인이 404 `room_not_found`·409 `room_closed`보다 먼저이고 notify도 부르지 않는다. `me_id`가 빠졌거나 정수가 아니면 422. 시험은 위 `POST /api/chat`과 같다(닫힌 방·없는 방이어도 409, 글이 저장되지 않음).
   - ② `GET /api/chat`(6-14절): `rooms`·`received`·`sent`, 묶음마다 마지막 글이 최근인 순, `unread`, `ended`, 보낸 쪽 `status`(차단으로 숨긴 요청은 24시간 뒤 `declined`).
   - ② notify가 부르는 `chat_alert_items(conn, user_id, msg_ids)`(8-2절): `asks`(`silent` 빼고), `accepted`(내가 끝낸 대화 빼고), `messages`(지금도 볼 수 있는 대화의 글과 `read`).
   - 시험(10절 '익명'): 받는 사람에게 주는 채팅 목록·대화방·`chat_alert_items`·notify에 넘기는 `name` 어디에도 보낸 사람의 `id`·이름·학과·학번·사진이 없다.
