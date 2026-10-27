@@ -108,18 +108,18 @@ def write(conn, user_id, values):
         raise api_error(409, "review_exists", review_id=found.id, hidden=found.hidden)
     now = clock.now()
     row = {"user_id": user_id, "verified": False, "view_count": 0, "created_at": now, "updated_at": now}
-    row["completed_at"] = now if values["tip"] else None
+    row["completed_at"] = now if values["tip"] and values["term"] else None
     return conn.scalar(reviews.insert().values(values | row).returning(reviews.c.id))
 
 
 def edit(conn, user_id, review_id, values):
-    """보낸 칸만 바꾼다(6-5절). 팁을 처음 채운 때만 `completed_at`을 적는다(4-3절. 다른 칸은 늘 차 있다)."""
+    """보낸 칸만 바꾼다(6-5절). 팁과 참여 시기를 처음 다 채운 때만 `completed_at`을 적는다(4-3절. 다른 칸은 늘 차 있다)."""
     r = _mine(conn, user_id, review_id)
     if r.hidden_at is not None:
         raise api_error(403, "hidden_review")
     _program(conn, user_id, r.program_id)  # 4xx도 확정되므로 쓰기 전에 본다
     values = values | {"updated_at": clock.now()}
-    if values.get("tip", r.tip):
+    if values.get("tip", r.tip) and values.get("term", r.term):
         values["completed_at"] = func.coalesce(reviews.c.completed_at, clock.now())
     conn.execute(update(reviews).where(reviews.c.id == r.id).values(values))
 
@@ -205,7 +205,7 @@ def view(conn, viewer, review_id):
         "author": public_profile(conn, [r.user_id]).get(r.user_id),  # 탈퇴한 사람은 None이다(6-1절)
         "mine": mine,
         **{k: r._mapping[k] for k in ("term", "score", "recommend", "body", "tip", "verified")},
-        "complete": r.tip != "",
+        "complete": r.tip != "" and r.term != "",
         "hidden": r.hidden_at is not None,
         "helpful_count": helpful,
         "helped_by_me": helped,

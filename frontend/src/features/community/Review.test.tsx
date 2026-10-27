@@ -102,6 +102,12 @@ test("탈퇴한 사람의 리뷰는 '탈퇴한 사용자의 경험'이고 그 �
   expect(screen.getByText('2024 겨울방학 참가')).toBeTruthy()
 })
 
+test('참여 시기가 비어 있으면 쓴 사람 줄과 안내에서 참여 시기를 뺀다', () => {
+  open({ ...OTHER, term: '' })
+  expect(document.querySelector('.rv-who')!.textContent).toBe('경영정보학부 15학번 졸업')
+  expect(document.querySelector('.rv-note')!.textContent).toBe('개인의 경험이에요. 올해 요건과 일정은 공지 원문에서 확인하세요.')
+})
+
 test("참여 인증을 받은 리뷰는 제목 옆에 '✓ 참여 인증'이다", () => {
   open({ ...OTHER, verified: true })
   expect(screen.getByText('✓ 참여 인증')).toBeTruthy()
@@ -123,6 +129,14 @@ test("본인 리뷰는 '내가 남긴 리뷰'와 아래 '삭제'·'수정'(→ �
 test('본인 리뷰를 다 채우지 않았으면 팁까지 채우면 점수를 받는다는 안내다', () => {
   open({ ...MINE, tip: '', complete: false })
   expect(screen.getByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요')).toBeTruthy()
+})
+
+test.each([
+  ['참여 시기만 비었으면', { term: '' }, '참여 시기까지 채우면 랭킹 점수 10점을 받아요'],
+  ['참여 시기와 팁이 모두 비었으면', { term: '', tip: '' }, '참여 시기와 지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요'],
+])('본인 리뷰의 점수 안내는 비어 있는 칸만 말한다: %s', (_, empty, text) => {
+  open({ ...MINE, ...empty, complete: false })
+  expect(screen.getByText(text)).toBeTruthy()
 })
 
 test("숨긴 본인 리뷰는 제목 아래 숨김 이름표와 '삭제'만이고 점수 안내가 없다", () => {
