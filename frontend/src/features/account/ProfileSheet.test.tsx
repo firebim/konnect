@@ -12,7 +12,6 @@ import departments from '../../mocks/departments.json'
 import alumniJson from '../../mocks/profile-alumni.json'
 import profile from '../../mocks/profile.json'
 import { ProfileSheet, useProfileSheet, type ProfileArgs, type ProfileItem } from './ProfileSheet.tsx'
-import { thisYear } from './validate.ts'
 
 // 내 정보 항목 창(front.md F35 ①, account 3-10절, 6-7절).
 const student = profile as Me
@@ -82,6 +81,7 @@ function setup(me: Me = student, extra: Record<string, Answer> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const pressed = (el: HTMLElement, name: string) => within(el).getByRole('button', { name }).getAttribute('aria-pressed')
@@ -93,9 +93,15 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
   ['is_intl', student, '신분', null, (d) => expect(pressed(d, '내국인')).toBe('true')],
   ['academic_status', student, '학사 상태', null, (d) => expect(valueOf(d, 'combobox', '졸업 예정 연도')).toBe('2027')],
   ['semesters_done', student, '이수 학기', '마친 학기 수예요. 학년은 여기서 계산돼요', (d) => expect(d.querySelector('.stepper b')!.textContent).toBe('6학기')],
-  ['adm_year', student, '입학년도', '신입생·편입생 대상 프로그램을 가릴 때 써요', (d) => expect(valueOf(d, 'textbox', '입학년도')).toBe('2023')],
+  ['adm_year', student, '입학년도', '신입생·편입생 대상 프로그램을 가릴 때 써요', (d) => expect(valueOf(d, 'combobox', '입학년도')).toBe('2023')],
   ['gpa', student, '평균 학점', null, (d) => expect(valueOf(d, 'textbox', '평균 학점')).toBe('3.52')],
-  ['credits', student, '직전 학기 이수학점', '장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요', (d) => expect(valueOf(d, 'textbox', '직전 학기 이수학점')).toBe('18')],
+  [
+    'credits',
+    student,
+    '직전 학기 이수학점',
+    '바로 앞 학기에 들은 학점이에요. 지금까지 쌓은 총 학점이 아니에요. 장학금 가운데 직전 학기 이수학점 기준이 있는 것을 가릴 때 써요',
+    (d) => expect(valueOf(d, 'textbox', '직전 학기 이수학점')).toBe('18'),
+  ],
   ['langs', student, '어학 성적', null, (d) => expect(valueOf(d, 'textbox', 'TOEIC')).toBe('850')],
   ['topik', student, 'TOPIK', null, (d) => expect(pressed(d, '아직 없어요')).toBe('false')],
   ['income', student, '소득분위', '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요', (d) => expect(valueOf(d, 'combobox', '소득분위')).toBe('3')],
@@ -269,10 +275,13 @@ test('학과 창은 목록을 받는 동안 불러오는 중이고, 실패하면
   await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, department: '경영학부' }]))
 })
 
-test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, 달을 고치면 보이는 연도로 저장한다', async () => {
+test('지난 졸업 예정 시점은 손대지 않으면 저장하지 않고, 달을 고치면 보이는 시점으로 저장한다', async () => {
   // 지난 시점은 졸업생으로 바꾸기를 묻는 데 쓰므로(3-16절) 열고 닫기만 해서는 옮기지 않는다
-  const year = thisYear()
-  const me = { ...student, student: { ...student.student!, grad_plan: { year: year - 1, term: 8 as const } } }
+  // 지금을 한국 시각 2026-10-26으로 고정한다. 첫 시점은 2027년 2월이라 올해 2월·8월은 고를 수 없다.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
+  const year = 2027
+  const me = { ...student, student: { ...student.student!, grad_plan: { year: 2025, term: 8 as const } } }
   const { open, user, done, patches, closed } = setup(me)
   let dialog = await open('academic_status')
   expect(valueOf(dialog, 'combobox', '졸업 예정 연도')).toBe(String(year))

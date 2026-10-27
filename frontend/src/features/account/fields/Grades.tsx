@@ -14,15 +14,17 @@ function NumField({
   unit,
   check,
   shown,
+  hint,
   value,
   onChange,
   ...input
-}: Field<string> & { label: string; unit: string; check: (v: string) => string | null; shown?: boolean } & Pick<
+}: Field<string> & { label: string; unit: string; check: (v: string) => string | null; shown?: boolean; hint?: string } & Pick<
     InputHTMLAttributes<HTMLInputElement>,
     'inputMode' | 'maxLength' | 'placeholder'
   >) {
   const id = useId()
-  const c = useCheck(value, onChange, check, undefined, shown)
+  const hintId = useId()
+  const c = useCheck(value, onChange, check, hint ? hintId : undefined, shown)
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -31,58 +33,29 @@ function NumField({
         <span className="unit">{unit}</span>
       </div>
       {c.error}
+      {hint && (
+        <p className="label" id={hintId}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
 
-// 내 정보 항목 창의 평균 학점과 직전 학기 이수학점. 안내는 창이 제목 아래에 둔다.
-export const GpaField = (p: Field<string>) => (
+// 평균 학점과 직전 학기 이수학점. 내 정보 항목 창은 안내를 창 제목 아래에 두고, 온보딩은 칸 아래에 hint로 둔다.
+type Extra = Hint & Pick<InputHTMLAttributes<HTMLInputElement>, 'placeholder'>
+export const GpaField = (p: Field<string> & Extra) => (
   <NumField label="평균 학점" unit="/ 4.5" inputMode="decimal" maxLength={4} check={check.gpa} {...p} />
 )
-export const CreditsField = (p: Field<string>) => (
+export const CreditsField = (p: Field<string> & Extra) => (
   <NumField label="직전 학기 이수학점" unit="학점" inputMode="numeric" maxLength={2} placeholder="예: 18" check={check.credits} {...p} />
 )
-
-// 온보딩의 '평균 학점 / 직전 학기 이수학점' 한 줄. 사이의 '/'와 헷갈리지 않게 학점 단위는 '점'이다(시안).
-export function GpaCreditsField({
-  gpa,
-  credits,
-  onGpa,
-  onCredits,
-}: {
-  gpa: string
-  credits: string
-  onGpa: (v: string) => void
-  onCredits: (v: string) => void
-}) {
-  const id = useId()
-  const g = useCheck(gpa, onGpa, check.gpa)
-  const c = useCheck(credits, onCredits, check.credits)
-  return (
-    <div className="field" role="group" aria-labelledby={id}>
-      <span className="label" id={id}>
-        평균 학점(4.5 만점) / 직전 학기 이수학점
-      </span>
-      <div className="input-row pair-row">
-        <input className="input" inputMode="decimal" maxLength={4} placeholder="예: 3.8" aria-label="평균 학점" {...g.input} />
-        <span className="unit">점</span>
-        <span className="slash" aria-hidden="true">
-          /
-        </span>
-        <input className="input" inputMode="numeric" maxLength={2} placeholder="예: 18" aria-label="직전 학기 이수학점" {...c.input} />
-        <span className="unit">학점</span>
-      </div>
-      {g.error}
-      {c.error}
-    </div>
-  )
-}
 
 export const LANG_TYPES: readonly LangType[] = ['TOEIC', 'TOEFL iBT', 'IELTS', 'TOEIC Speaking', 'OPIc']
 // 고르기로 받는 성적. 처음엔 '선택'이다.
 const LANG_PICK = {
   IELTS: { unit: '밴드', options: ['4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0'] },
-  OPIc: { unit: '등급', options: ['NL', 'NM', 'NH', 'IL', 'IM1', 'IM2', 'IM3', 'IH', 'AL'] },
+  OPIc: { unit: '등급', options: ['AL', 'IH', 'IM3', 'IM2', 'IM1', 'IL', 'NH', 'NM', 'NL'] },
 }
 
 function PickRow({

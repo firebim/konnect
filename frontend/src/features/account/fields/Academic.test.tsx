@@ -85,7 +85,7 @@ describe('학사상태', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
-  test('졸업예정을 고르면 연도는 올해~3년 뒤, 처음 값은 오늘 뒤 가장 가까운 2월이나 8월', async () => {
+  test('졸업예정을 고르면 연도는 처음 시점의 해~올해로부터 3년 뒤, 처음 값은 오늘 뒤 가장 가까운 2월이나 8월', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<Status onChange={onChange} />)
@@ -93,7 +93,8 @@ describe('학사상태', () => {
     expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2027, term: 2 })
     const year = screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement
     const term = screen.getByRole('combobox', { name: '졸업 예정 달' }) as HTMLSelectElement
-    expect([...year.options].map((o) => o.text)).toEqual(['2026', '2027', '2028', '2029'])
+    // 이미 지난 올해 2월·8월은 나오지 않는다
+    expect([...year.options].map((o) => o.text)).toEqual(['2027', '2028', '2029'])
     expect([...term.options].map((o) => o.text)).toEqual(['2월', '8월'])
     expect([year.value, term.value]).toEqual(['2027', '2'])
 
@@ -119,9 +120,36 @@ describe('학사상태', () => {
     const onChange = vi.fn()
     render(<Status onChange={onChange} start={['졸업예정', { year: 2025, term: 8 }]} />)
     const year = screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement
-    expect(year.value).toBe('2026')
+    expect(year.value).toBe('2027')
     await user.selectOptions(screen.getByRole('combobox', { name: '졸업 예정 달' }), '2월')
-    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2026, term: 2 })
+    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2027, term: 2 })
+  })
+
+  test('올해 안에 아직 안 온 달만 보인다: 첫 시점이 올해 8월이면 올해는 8월뿐이고, 올해로 옮기면 8월로 간다', async () => {
+    vi.setSystemTime(new Date('2026-03-10T12:00:00+09:00'))
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<Status onChange={onChange} start={['졸업예정', null]} />)
+    const year = screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement
+    const term = screen.getByRole('combobox', { name: '졸업 예정 달' }) as HTMLSelectElement
+    expect([...year.options].map((o) => o.text)).toEqual(['2026', '2027', '2028', '2029'])
+    expect([...term.options].map((o) => o.text)).toEqual(['8월'])
+
+    await user.selectOptions(year, '2028')
+    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2028, term: 8 })
+    expect([...term.options].map((o) => o.text)).toEqual(['2월', '8월'])
+    await user.selectOptions(term, '2월')
+    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2028, term: 2 })
+    await user.selectOptions(year, '2026')
+    expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2026, term: 8 })
+    expect([...term.options].map((o) => o.text)).toEqual(['8월'])
+  })
+
+  test('저장된 시점이 이미 지났으면 첫 시점으로 보인다', () => {
+    vi.setSystemTime(new Date('2026-03-10T12:00:00+09:00'))
+    render(<Status start={['졸업예정', { year: 2026, term: 2 }]} />)
+    expect((screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement).value).toBe('2026')
+    expect((screen.getByRole('combobox', { name: '졸업 예정 달' }) as HTMLSelectElement).value).toBe('8')
   })
 
   test('졸업예정인데 시점이 비어 있으면 처음 값을 보이고, 달만 바꿔도 그 연도로 보낸다', async () => {
@@ -131,6 +159,20 @@ describe('학사상태', () => {
     expect((screen.getByRole('combobox', { name: '졸업 예정 연도' }) as HTMLSelectElement).value).toBe('2027')
     await user.selectOptions(screen.getByRole('combobox', { name: '졸업 예정 달' }), '8월')
     expect(onChange).toHaveBeenLastCalledWith('졸업예정', { year: 2027, term: 8 })
+  })
+
+  test.each([
+    ['2026-01-15', ['2026', '2027', '2028', '2029'], ['2월', '8월']],
+    ['2026-02-10', ['2026', '2027', '2028', '2029'], ['8월']],
+    ['2026-07-31', ['2026', '2027', '2028', '2029'], ['8월']],
+    ['2026-08-01', ['2027', '2028', '2029'], ['2월', '8월']],
+    ['2026-12-31', ['2027', '2028', '2029'], ['2월', '8월']],
+  ])('오늘이 %s면 연도 목록은 %o, 첫 해의 달은 %o', (day, years, terms) => {
+    vi.setSystemTime(new Date(`${day}T12:00:00+09:00`))
+    render(<Status start={['졸업예정', null]} />)
+    const text = (name: string) => [...(screen.getByRole('combobox', { name }) as HTMLSelectElement).options].map((o) => o.text)
+    expect(text('졸업 예정 연도')).toEqual(years)
+    expect(text('졸업 예정 달')).toEqual(terms)
   })
 
   test.each([
@@ -152,30 +194,40 @@ describe('몇 학기 차 / 입학년도', () => {
     return <SemAdmField sem={sem} adm={adm} onSem={setSem} onAdm={setAdm} />
   }
 
+  // 올해부터 1990년까지, 최신 연도가 위
+  const years = Array.from({ length: 2026 - 1990 + 1 }, (_, i) => String(2026 - i))
+  const optionsOf = (select: HTMLElement) => [...(select as HTMLSelectElement).options].map((o) => o.text)
+
   test('한 줄 두 칸과 아래 작은 글씨', () => {
     render(<SemAdm />)
     expect(screen.getByRole('group', { name: '몇 학기 차 / 입학년도' })).toBeTruthy()
     expect(screen.getByRole('textbox', { name: '몇 학기 차' }).getAttribute('placeholder')).toBe('예: 5')
-    expect(screen.getByRole('textbox', { name: '입학년도' }).getAttribute('placeholder')).toBe('예: 2023')
+    const adm = screen.getByRole('combobox', { name: '입학년도' })
+    expect(screen.getByText('년')).toBeTruthy()
     const hint = screen.getByText('휴학 중이면 돌아가서 다닐 학기를 적어 주세요')
     expect(describedBy(screen.getByRole('textbox', { name: '몇 학기 차' }))).toEqual([hint])
+    expect(adm.getAttribute('aria-required')).toBe('true')
   })
 
-  test('범위 밖이면 칸마다 빨간 안내, 고치면 사라진다', async () => {
+  test('입학년도는 처음엔 "선택", 올해부터 1990년까지 최신 연도가 위인 고르기', async () => {
+    const user = userEvent.setup()
+    render(<SemAdm />)
+    const adm = screen.getByRole('combobox', { name: '입학년도' }) as HTMLSelectElement
+    expect(optionsOf(adm)).toEqual(['선택', ...years])
+    expect(adm.value).toBe('')
+    await user.selectOptions(adm, '2023')
+    expect(adm.value).toBe('2023')
+  })
+
+  test('몇 학기 차가 범위 밖이면 빨간 안내, 고치면 사라진다', async () => {
     const user = userEvent.setup()
     render(<SemAdm />)
     const sem = screen.getByRole('textbox', { name: '몇 학기 차' })
-    const adm = screen.getByRole('textbox', { name: '입학년도' })
     await user.type(sem, '9')
-    await user.type(adm, '1989')
     expect(errorOf(sem)).toBe('1학기부터 8학기까지 적어 주세요')
-    expect(errorOf(adm)).toBe('1990년부터 올해까지 네 자리로 적어 주세요')
     await user.clear(sem)
     await user.type(sem, '5')
-    await user.clear(adm)
-    await user.type(adm, '2023')
     expect(errorOf(sem)).toBeUndefined()
-    expect(errorOf(adm)).toBeUndefined()
   })
 })
 
@@ -185,15 +237,15 @@ describe('입학년도(내 정보 항목 창)', () => {
     return <AdmYearField value={v} onChange={setV} />
   }
 
-  test('네 자리 칸과 단위 년, 범위 밖이면 빨간 안내', async () => {
+  test('지금 값이 골라진 고르기 칸과 단위 년, 올해부터 1990년까지 최신 연도가 위', async () => {
     const user = userEvent.setup()
     render(<Adm />)
-    const input = screen.getByRole('textbox', { name: '입학년도' })
-    expect(input.getAttribute('maxlength')).toBe('4')
+    const select = screen.getByRole('combobox', { name: '입학년도' }) as HTMLSelectElement
     expect(screen.getByText('년')).toBeTruthy()
-    await user.clear(input)
-    await user.type(input, '2027')
-    expect(errorOf(input)).toBe('1990년부터 올해까지 네 자리로 적어 주세요')
+    expect([...select.options].map((o) => o.text)).toEqual(['선택', ...Array.from({ length: 37 }, (_, i) => String(2026 - i))])
+    expect(select.value).toBe('2023')
+    await user.selectOptions(select, '2026')
+    expect(select.value).toBe('2026')
   })
 })
 
