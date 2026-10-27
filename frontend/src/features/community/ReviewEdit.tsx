@@ -3,6 +3,7 @@ import { useLocation, useNavigate, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ReviewDetail, Reviews } from '../../api/types.ts'
+import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { canGoBack } from '../../lib/history.ts'
 import { shrink } from '../../lib/image.ts'
@@ -148,16 +149,14 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
         <span className="label" id={`${id}t`}>
           참여 시기 (선택)
         </span>
-        <select
+        <Select
           className="input"
+          title="참여 연도"
           aria-label="참여 연도"
+          options={years.map((y) => ({ value: y, label: String(y) }))}
           value={year}
-          onChange={(e) => setYear(+e.target.value)}
-        >
-          {years.map((y) => (
-            <option key={y}>{y}</option>
-          ))}
-        </select>
+          onChange={setYear}
+        />
         {/* 고른 칩을 다시 누르면 고르지 않은 것으로 돌아간다 */}
         <Chips
           options={SEASONS}

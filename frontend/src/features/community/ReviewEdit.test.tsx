@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-rou
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import type { ReviewDetail } from '../../api/types.ts'
+import { optionLabels, pickOption, shown } from '../../components/selectTestUtils.ts'
 import { toast, Toaster } from '../../components/Toast.tsx'
 import student from '../../mocks/profile.json'
 import mineHidden from '../../mocks/review-mine-hidden.json'
@@ -87,7 +88,7 @@ const sentinel = () => act(() => toast('앞 토스트'))
 // 실제 활동 내용은 15자 이상이다(24자).
 const BODY = '과제를 풀면서 팀원과 함께 발표를 준비했어요'
 const TERM_GROUP = '참여 시기 (선택)'
-const year = () => screen.getByRole('combobox', { name: '참여 연도' }) as HTMLSelectElement
+const year = () => screen.getByRole('combobox', { name: '참여 연도' })
 const season = (name: string) => screen.getByRole('button', { name })
 
 // 필수 셋(만족도, 실제 활동 내용, 추천)을 채우고, 참여 시기는 올해 겨울방학으로 고른다. withTerm이 거짓이면 고르지 않는다.
@@ -98,14 +99,14 @@ async function fill(withTerm = true) {
   await userEvent.click(screen.getByRole('button', { name: '네' }))
 }
 
-test('리뷰 쓰기는 부서, 프로그램 제목, 점수 안내와 3-5절 칸이고 처음엔 비어 있다', () => {
+test('리뷰 쓰기는 부서, 프로그램 제목, 점수 안내와 3-5절 칸이고 처음엔 비어 있다', async () => {
   open(NEW)
   expect(screen.getByText('경영대학')).toBeTruthy()
   expect(screen.getByRole('heading', { level: 2, name: '겨울방학 IT 기업 현장실습생 모집' })).toBeTruthy()
   expect(screen.getByText('참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 10점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요')).toBeTruthy()
   // 참여 시기는 올해부터 10년 전까지 연도를 고르고 학기 칩을 고른다. 안 골라도 된다.
-  expect(year().value).toBe('2026')
-  expect([...year().options].map((o) => o.text)).toEqual(Array.from({ length: 10 }, (_, i) => String(2026 - i)))
+  expect(shown(year())).toBe('2026')
+  expect(await optionLabels(userEvent, year())).toEqual(Array.from({ length: 10 }, (_, i) => String(2026 - i)))
   const terms = screen.getByRole('group', { name: TERM_GROUP })
   expect(within(terms).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
     ['1학기', 'false'],
@@ -171,7 +172,7 @@ test('이모지는 한 글자로 센다(서버는 글자 수로 센다)', async 
 
 test("연도와 학기 칩으로 참여 시기를 고르고, 칩을 다시 누르면 고르지 않은 것으로 돌아간다", async () => {
   open(NEW)
-  await userEvent.selectOptions(year(), '2025')
+  await pickOption(userEvent, year(), '2025')
   await userEvent.click(season('1학기'))
   expect(season('1학기').getAttribute('aria-pressed')).toBe('true')
   await userEvent.click(season('2학기'))
@@ -213,7 +214,7 @@ test('참여 시기를 안 골랐으면 빈 글자로 보낸다', async () => {
 test('연도만 바꾸고 학기를 안 골랐으면 참여 시기는 빈 글자다', async () => {
   const { sent } = serve(() => json({ ...MINE, id: 9001 }, 201))
   const { router } = open(NEW)
-  await userEvent.selectOptions(year(), '2024')
+  await pickOption(userEvent, year(), '2024')
   await fill(false)
   await userEvent.click(submit())
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/9001'))
@@ -223,7 +224,7 @@ test('연도만 바꾸고 학기를 안 골랐으면 참여 시기는 빈 글자
 test('고른 연도와 학기가 "2025-1학기" 모양으로 간다', async () => {
   const { sent } = serve(() => json({ ...MINE, id: 9001 }, 201))
   const { router } = open(NEW)
-  await userEvent.selectOptions(year(), '2025')
+  await pickOption(userEvent, year(), '2025')
   await userEvent.click(season('1학기'))
   await fill(false)
   await userEvent.click(submit())
@@ -286,7 +287,7 @@ test("리뷰 수정은 쓴 값으로 채워 열고 '수정 완료' → PATCH, �
   const { calls, sent } = serve(() => json({ ...MINE, score: 2 }))
   const { router, onCountsChanged } = open(EDIT, ['/me/reviews', '/reviews/502/edit'])
   // 옛 자유글 참여 시기(연도-학기 모양이 아님)는 칩에 나타나지 않지만, 손대지 않으면 그대로 보낸다.
-  expect(year().value).toBe('2026')
+  expect(shown(year())).toBe('2026')
   expect(within(screen.getByRole('group', { name: TERM_GROUP })).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual([
     'false',
     'false',
@@ -320,7 +321,7 @@ test('옛 자유글 참여 시기는 칩을 고르면 연도-학기 모양으로
 test('옛 자유글 참여 시기는 연도만 바꿔서는 지워지지 않는다(학기를 고르지 않았으니 건드린 것이 아니다)', async () => {
   const { sent } = serve(() => json(MINE))
   const { router } = open(EDIT, ['/me/reviews', '/reviews/502/edit'])
-  await userEvent.selectOptions(year(), '2024')
+  await pickOption(userEvent, year(), '2024')
   await userEvent.click(submit('수정 완료'))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/502'))
   expect((sent[0] as { term: string }).term).toBe(MINE.term)
@@ -329,7 +330,7 @@ test('옛 자유글 참여 시기는 연도만 바꿔서는 지워지지 않는�
 test('연도-학기 모양으로 저장된 참여 시기는 연도와 칩에 채워 열고, 칩을 풀면 빈 글자로 보낸다', async () => {
   const { sent } = serve(() => json(MINE))
   const { router } = open({ ...EDIT, review: { ...MINE, term: '2025-2학기' } }, ['/me/reviews', '/reviews/502/edit'])
-  expect(year().value).toBe('2025')
+  expect(shown(year())).toBe('2025')
   expect(season('2학기').getAttribute('aria-pressed')).toBe('true')
   await userEvent.click(season('2학기'))
   await userEvent.click(submit('수정 완료'))
@@ -340,7 +341,7 @@ test('연도-학기 모양으로 저장된 참여 시기는 연도와 칩에 채
 test('참여 시기가 비어 있는 리뷰는 올해에 칩 없이 열고, 손대지 않으면 빈 글자로 보낸다', async () => {
   const { sent } = serve(() => json(MINE))
   const { router } = open({ ...EDIT, review: { ...MINE, term: '' } }, ['/me/reviews', '/reviews/502/edit'])
-  expect(year().value).toBe('2026')
+  expect(shown(year())).toBe('2026')
   expect(season('겨울방학').getAttribute('aria-pressed')).toBe('false')
   await userEvent.click(submit('수정 완료'))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/502'))
