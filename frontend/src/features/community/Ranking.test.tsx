@@ -5,6 +5,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, Rank } from '../../api/types.ts'
+import person from '../../mocks/person.json'
 import rankEmpty from '../../mocks/rank-empty.json'
 import rank from '../../mocks/rank.json'
 import alumni from '../../mocks/profile-alumni.json'
@@ -16,6 +17,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const DATA = rank as Rank
 const STUDENT_DATA: Rank = { ...DATA, role: 'student', podium: [], list: [], total: 0 }
+// 내 프로필(3등 김선배). 나 자신은 연결됨도 대화 버튼도 없다(서버가 button.kind를 none으로 준다).
+const OWN_PROFILE = { ...person, connected: false, button: { kind: 'none', request_id: null } }
 
 // jsdom에는 IntersectionObserver가 없다. 시험이 만든 관찰자를 잡아 두고 callback으로 겹침을 흉내 낸다.
 let observer: { cb: (e: unknown[]) => void } | undefined
@@ -41,7 +44,8 @@ function open(data: Rank, me: Me, fetchBody: unknown = STUDENT_DATA) {
     'fetch',
     vi.fn(async (input: string) => {
       calls.push(input)
-      return new Response(JSON.stringify(fetchBody), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      const body = input.includes('/api/people/') ? OWN_PROFILE : fetchBody
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
   const router = createMemoryRouter(
@@ -94,12 +98,27 @@ test('4위부터 목록은 칭호와 등수 변화(▲ 오름, ▼ 내림)를 �
   expect(rows[0].textContent).toContain('▲ 1')
 })
 
-test('내 줄이 목록에 있으면 (나)를 붙이고 누르면 마이페이지로 간다', async () => {
+// 내 줄도 다른 사람처럼 프로필 창을 연다(마이페이지로 가지 않는다). 내 창에는 대화 버튼이 없다(서버가 button.kind를 none으로 준다).
+test('내 줄이 목록에 있으면 (나)를 붙이고 누르면 다른 사람처럼 프로필 창을 연다', async () => {
   const mine = { ...DATA.list[0], me: true }
-  open({ ...DATA, list: [mine] }, alumni as Me)
+  const calls = open({ ...DATA, list: [mine] }, alumni as Me)
   expect(screen.getByText('정동문 (나)')).toBeTruthy()
   await userEvent.click(screen.getByRole('button', { name: /^4/ }))
-  expect(await screen.findByText('마이페이지')).toBeTruthy()
+  await waitFor(() => expect(calls.some((c) => c.includes(`/api/people/${mine.person.id}`))).toBe(true))
+  const w = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))
+  expect(w.queryByText('✓ 연결됨')).toBeNull()
+  expect(w.queryByRole('button', { name: /대화/ })).toBeNull()
+  expect(screen.queryByText('마이페이지')).toBeNull()
+})
+
+test('시상대의 내 자리도 프로필 창을 연다', async () => {
+  const mine = DATA.podium.find((p) => p.me)!
+  const calls = open(DATA, alumni as Me)
+  await userEvent.click(screen.getByRole('button', { name: /^3등 김선배\(나\)/ }))
+  await waitFor(() => expect(calls.some((c) => c.includes(`/api/people/${mine.person.id}`))).toBe(true))
+  const w = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))
+  expect(w.queryByRole('button', { name: /대화/ })).toBeNull()
+  expect(screen.queryByText('마이페이지')).toBeNull()
 })
 
 test('아무도 없으면 안내를 보이고 4위부터 제목은 없다', () => {

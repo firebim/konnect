@@ -109,21 +109,21 @@ test('늦게 온 앞 응답은 버린다', async () => {
 })
 
 // 담기 값을 얹은 상세는 그릴 때마다 새 객체라 받은 상세로 견줘야 한다(F17 ②와 합침).
-test('마감 알림을 바꾼 뒤에도 고른 값의 판정이 보인다', async () => {
+test('담기를 바꾼 뒤에도 고른 값의 판정이 보인다', async () => {
   const sent = serve({
     'GET /me': { body: noIncome },
-    'GET /programs/41230': { body: program },
-    'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } },
+    'GET /programs/41230': { body: { ...program, saved: false, notify: null, saved_count: 13 } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
     [JUDGE]: { body: ok },
   })
   const user = open('/programs/41230')
-  await user.click(await screen.findByRole('button', { name: '마감 알림 켜짐' }))
+  await user.click(await screen.findByRole('button', { name: '담기' }))
   await waitFor(() => expect(sent('PUT /programs/41230/save')).toHaveLength(1))
   await user.click(screen.getByRole('button', { name: '입력하기' }))
   await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   await undo(user)
-  // '마감 알림을 껐어요' 토스트가 다음 시험에 남지 않게 닫힐 때(1.8초)까지 기다린다.
+  // '관심 프로그램에 담았어요' 토스트가 다음 시험에 남지 않게 닫힐 때(1.8초)까지 기다린다.
   await waitFor(() => expect(document.querySelector('.toast')).toBeNull(), { timeout: 3000 })
 })
 

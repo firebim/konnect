@@ -378,16 +378,19 @@ test.each([
   if (asks) askedFirst(note.requestPermission, calls, 'PATCH /me')
 })
 
-test("상세의 '마감 알림'을 켤 때는 저장보다 먼저 허락을 묻는다", async () => {
+test("상세의 '담기' 버튼은 별과 같게 deadline_push가 참이면 저장보다 먼저 허락을 묻는다", async () => {
   const { note } = device({ permission: 'default', answer: 'default' })
   const calls = serve({
     ...STUDENT,
+    'GET /push/key': { body: { ...KEY, deadline_push: true } },
     'GET /programs/41601': { body: { ...program, id: 41601, saved: false, notify: null } },
     'GET /programs/41601/experience': { body: experienceEmpty },
     'PUT /programs/41601/save': { body: { saved: true, notify: true, saved_count: 1 } },
   })
   open('/programs/41601')
-  await userEvent.click(await screen.findByRole('button', { name: '마감 알림 꺼짐' }))
+  await waitFor(() => expect(calls.map((c) => c.key)).toContain('GET /push/key'))
+  await settle()
+  await userEvent.click(await screen.findByRole('button', { name: '담기' }))
   await waitFor(() => expect(sent(calls, 'PUT /programs/41601/save')).toHaveLength(1))
   askedFirst(note.requestPermission, calls, 'PUT /programs/41601/save')
 })

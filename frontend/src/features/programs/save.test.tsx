@@ -243,24 +243,50 @@ test('대신 지원 카드의 별도 목록의 별과 같게 담는다', async (
   await waitFor(() => expect(calls).toContain(`PUT /programs/41502/save {"me_id":${student.id},"notify":true}`))
 })
 
-// 상세 아래 버튼 줄(front.md F17 ②, programs 3-5·3-7절). 가짜 상세는 담았고 알림이 켜져 있으며 14명이 담았다.
+// 상세 아래 버튼 줄(front.md F17 ②, programs 3-5·3-7절). 왼쪽 버튼은 목록의 별과 똑같이 담고 해제한다(빈 별 '담기' ↔ 채운 별 '담음').
+// 가짜 상세는 담았고 알림이 켜져 있으며 14명이 담았다.
 const DETAIL = { 'GET /me': { body: student }, 'GET /programs/41230': { body: program } }
 const unsaved = { ...program, saved: false, notify: null, saved_count: 13 }
-const bell = (name: string) => screen.findByRole('button', { name })
+const saveButton = (name: string) => screen.findByRole('button', { name })
+// 별 그림: 채운 별은 fill이 currentColor, 빈 별은 none이다(NoticeCard의 STAR·STAR_LINE).
+const fill = (button: HTMLElement) => button.querySelector('svg')?.getAttribute('fill')
 
-test('상세의 마감 알림이 켜져 있으면 누를 때 담기는 두고 PUT {"notify":false}로 끄며 "마감 알림을 껐어요"다', async () => {
-  const calls = serve({ ...DETAIL, 'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } } })
+test('담은 상세의 채운 별 "담음"을 누르면 목록의 별처럼 DELETE로 해제하고 "담기를 해제했어요 · 되돌리기"다', async () => {
+  const calls = serve({
+    ...DETAIL,
+    'DELETE /programs/41230/save': { body: { saved: false, notify: null, saved_count: 13 } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
+  })
   open('/programs/41230')
-  const on = await bell('마감 알림 켜짐')
-  expect(on.getAttribute('aria-pressed')).toBe('true')
+  const on = await saveButton('담음')
+  expect([on.getAttribute('aria-pressed'), fill(on)]).toEqual(['true', 'currentColor'])
   await userEvent.click(on)
-  expect(screen.getByRole('button', { name: '마감 알림 꺼짐' }).getAttribute('aria-pressed')).toBe('false')
-  expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
-  expect(toastText()).toBe('마감 알림을 껐어요')
-  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":false}`))
+  const off = screen.getByRole('button', { name: '담기' })
+  expect([off.getAttribute('aria-pressed'), fill(off)]).toEqual(['false', 'none'])
+  expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
+  expect(toastText()).toBe('담기를 해제했어요 · 되돌리기')
+  await waitFor(() => expect(calls).toContain('DELETE /programs/41230/save'))
+  // 되돌리기는 해제 전의 알림 값으로 다시 담는다(목록의 별과 같다)
+  await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+  expect(screen.getByRole('button', { name: '담음' })).toBeTruthy()
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
 })
 
-test('담지 않은 상세에서 마감 알림을 누르면 PUT {"notify":true}로 담기도 하고, 마이페이지 마감 알림이 꺼져 있으면 안내와 켜기가 붙는다', async () => {
+test('담은 상세에서 "담음"으로 해제하면 준비할 것의 체크 상자와 완료 개수도 사라지고, 되돌리기로 다시 담으면 돌아온다', async () => {
+  serve({
+    ...DETAIL,
+    'DELETE /programs/41230/save': { body: { saved: false, notify: null, saved_count: 13 } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await saveButton('담음'))
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+  expect(screen.queryByText(/개 중 \d+개 완료/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+  expect(screen.queryAllByRole('checkbox').length).toBeGreaterThan(0)
+})
+
+test('담지 않은 상세의 빈 별 "담기"를 누르면 PUT {"notify":true}로 담고, 마이페이지 마감 알림이 꺼져 있으면 안내와 켜기가 붙는다', async () => {
   const calls = serve({
     'GET /me': { body: { ...student, notify_deadline: false } },
     'GET /programs/41230': { body: unsaved },
@@ -268,29 +294,39 @@ test('담지 않은 상세에서 마감 알림을 누르면 PUT {"notify":true}�
     'PATCH /me': { body: student },
   })
   open('/programs/41230')
-  await userEvent.click(await bell('마감 알림 꺼짐'))
-  expect(screen.getByRole('button', { name: '마감 알림 켜짐' }).getAttribute('aria-pressed')).toBe('true')
+  const off = await saveButton('담기')
+  expect([off.getAttribute('aria-pressed'), fill(off)]).toEqual(['false', 'none'])
+  await userEvent.click(off)
+  const on = screen.getByRole('button', { name: '담음' })
+  expect([on.getAttribute('aria-pressed'), fill(on)]).toEqual(['true', 'currentColor'])
   expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
-  expect(toastText()).toBe('마감 7일 전과 1일 전에 알려드려요 · 관심 프로그램에도 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
+  expect(toastText()).toBe('관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
   await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
   await userEvent.click(screen.getByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
   expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
 })
 
-test('담았지만 알림을 끈 상세에서 누르면 켜고 "마감 7일 전과 1일 전에 알려드려요"다', async () => {
-  const calls = serve({
-    'GET /me': { body: student },
-    'GET /programs/41230': { body: { ...program, notify: false } },
-    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
-  })
+test('담아 두었으면 알림을 끈 값이어도 채운 별 "담음"이다', async () => {
+  serve({ ...DETAIL, 'GET /programs/41230': { body: { ...program, notify: false } } })
   open('/programs/41230')
-  await userEvent.click(await bell('마감 알림 꺼짐'))
-  expect(toastText()).toBe('마감 7일 전과 1일 전에 알려드려요')
-  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
+  expect((await saveButton('담음')).getAttribute('aria-pressed')).toBe('true')
 })
 
-test('마감 알림 저장에 실패하면 버튼·담은 인원을 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
+test('알림을 끈 채 담았던 상세를 해제하고 되돌리면 끈 값(notify:false)으로 다시 담는다', async () => {
+  const calls = serve({
+    ...DETAIL,
+    'GET /programs/41230': { body: { ...program, notify: false } },
+    'DELETE /programs/41230/save': { body: { saved: false, notify: null, saved_count: 13 } },
+    'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await saveButton('담음'))
+  await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":false}`))
+})
+
+test('상세에서 담기 저장에 실패하면 버튼·담은 인원을 되돌리고 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
   let fail = () => {}
   serve({
     'GET /me': { body: student },
@@ -298,11 +334,11 @@ test('마감 알림 저장에 실패하면 버튼·담은 인원을 되돌리고
     'PUT /programs/41230/save': () => new Promise<Answer>((r) => (fail = () => r({ status: 500, body: {} }))),
   })
   open('/programs/41230')
-  await userEvent.click(await bell('마감 알림 꺼짐'))
+  await userEvent.click(await saveButton('담기'))
   expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
   await act(async () => fail())
   await waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
-  expect(screen.getByRole('button', { name: '마감 알림 꺼짐' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: '담기' }).getAttribute('aria-pressed')).toBe('false')
   expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
 })
 
@@ -320,16 +356,16 @@ test.each([
   serve({ 'GET /me': { body: me }, 'GET /programs/41230': { body } })
   open('/programs/41230')
   await screen.findByRole('heading', { level: 1, name: program.title })
-  expect(screen.queryByRole('button', { name: /^마감 알림/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^담(기|음)$/ })).toBeNull()
   expect(screen.queryByRole('link', { name: '공지 보고 지원하기' })).toBeNull()
 })
 
 // 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다(front.md F22 ② 남은 것, shell 4-6절). 화면 틀이 처음 한 번 받는다.
 test.each([
-  ['홈의 별', '/', HOME, '학과 학습 도우미 모집 관심 프로그램에 담기', 'PUT /programs/41502/save'],
-  ['상세의 마감 알림', '/programs/41230', DETAIL, '마감 알림 켜짐', 'PUT /programs/41230/save'],
-])('%s이 저장되면 달력 점을 다시 센다', async (_, path, answers, name, put) => {
-  const calls = serve({ ...answers, [put]: { body: { saved: true, notify: true, saved_count: 3 } } })
+  ['홈의 별', '/', HOME, '학과 학습 도우미 모집 관심 프로그램에 담기', 'PUT /programs/41502/save', { saved: true, notify: true, saved_count: 3 }],
+  ['상세의 담기 버튼', '/programs/41230', DETAIL, '담음', 'DELETE /programs/41230/save', { saved: false, notify: null, saved_count: 13 }],
+])('%s이 저장되면 달력 점을 다시 센다', async (_, path, answers, name, put, reply) => {
+  const calls = serve({ ...answers, [put]: { body: reply } })
   open(path)
   const button = await screen.findByRole('button', { name })
   await waitFor(() => expect(calls.filter((c) => c === 'GET /me/plans')).toHaveLength(1))
@@ -391,17 +427,17 @@ test('해제가 409 account_changed면 별·관심 탭 건수를 되돌리고 �
   })
 })
 
-test('상세 마감 알림이 409 account_changed면 버튼·담은 인원을 되돌리고 같은 안내 토스트다', async () => {
+test('상세 담기가 409 account_changed면 버튼·담은 인원을 되돌리고 같은 안내 토스트다', async () => {
   serve({
     'GET /me': { body: student },
     'GET /programs/41230': { body: unsaved },
     'PUT /programs/41230/save': { status: 409, body: { detail: { code: 'account_changed' } } },
   })
   open('/programs/41230')
-  await userEvent.click(await bell('마감 알림 꺼짐'))
+  await userEvent.click(await saveButton('담기'))
   await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: '마감 알림 꺼짐' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: '담기' }).getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
   })
 })

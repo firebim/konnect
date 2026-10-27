@@ -10,7 +10,7 @@ import { formatDate, formatRange, normDates } from '../../lib/date.ts'
 import '../../styles/detail.css'
 import { ProfileSheet, useProfileSheet, type Patch, type ProfileItem } from '../account/ProfileSheet.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
-import { CHECK, NoticeCard, verdictName, type VerdictName } from './NoticeCard.tsx'
+import { CHECK, NoticeCard, STAR, STAR_LINE, verdictName, type VerdictName } from './NoticeCard.tsx'
 import { StarContext, useSaves } from './save.ts'
 import { useTaskChecks } from './tasks.ts'
 
@@ -245,18 +245,14 @@ export function ProgramTasks({ data, onCheck }: { data: StudentProgram; onCheck:
   )
 }
 
-// 상세 아래 버튼 줄(3-5절, 시안 konnect_ui.html:1959-1960, 2675). 꺼져 있으면 빗금 친 종이다.
-export function ProgramActions({ data, onBell }: { data: StudentProgram; onBell: () => void }) {
-  const on = data.saved && !!data.notify
+// 상세 아래 버튼 줄(3-5절, 시안 konnect_ui.html:1959-1960, 2675). 왼쪽 버튼은 목록의 별과 똑같이 담고 해제한다:
+// 담기 전에는 빈 별과 '담기', 담은 뒤에는 채운 별과 '담음'이다(10/26 사용자 정함, 시안의 '마감 알림' 종 버튼을 대신한다).
+export function ProgramActions({ data, onSave }: { data: StudentProgram; onSave: (el: HTMLElement) => void }) {
   return (
     <div className="foot foot-row">
-      <button type="button" className="cta weak bell" aria-pressed={on} aria-label={`마감 알림 ${on ? '켜짐' : '꺼짐'}`} onClick={onBell}>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
-          <path d="M10 19a2 2 0 004 0" />
-          {!on && <path d="M4 3l16 18" />}
-        </svg>
-        마감 알림
+      <button type="button" className="cta weak save-btn" aria-pressed={data.saved} onClick={(e) => onSave(e.currentTarget)}>
+        {data.saved ? STAR : STAR_LINE}
+        {data.saved ? '담음' : '담기'}
       </button>
       <a className="cta apply-cta" href={data.url} target="_blank" rel="noopener">
         공지 보고 지원하기
@@ -284,7 +280,7 @@ export function Detail({
   const refresh = useRefreshScreen()
   // 받은 상세가 담기 전이면 이 프로그램의 담기가 저장된 뒤 다시 받아 해제 전에 끝낸 준비할 일 표시를 받는다(programs 4-8절).
   // 대신 지원 카드의 별로 다른 프로그램을 담았을 때는 다시 받지 않는다.
-  const { merge, star, bell } = useSaves((saved) => {
+  const { merge, star } = useSaves((saved) => {
     onCountsChanged?.()
     if (saved === got.id && 'saved' in got && !got.saved) void refresh()
   })
@@ -345,11 +341,15 @@ export function Detail({
         </>
       )}
       {/* 담기를 미리 바꾼 값(data)이 아니라 받은 값(got)으로 그려, 담기가 저장되어 다시 받기 전에는 체크 상자가 없다.
-          담기 전 응답의 done은 모두 거짓이고, 담기가 서버에 닿기 전의 체크는 not_saved가 되기 때문이다 */}
+          담기 전 응답의 done은 모두 거짓이고, 담기가 서버에 닿기 전의 체크는 not_saved가 되기 때문이다.
+          반대로 해제는 미리 바꾼 값을 따라 바로 지운다. 해제 뒤의 체크도 not_saved가 된다 */}
       {'tasks' in got && (
         <>
           <hr className="band" />
-          <ProgramTasks data={{ ...got, tasks: got.tasks.map((t) => check.merge(got.id, t)) }} onCheck={(t) => check.toggle(got.id, t)} />
+          <ProgramTasks
+            data={{ ...got, saved: got.saved && 'saved' in data && data.saved, tasks: got.tasks.map((t) => check.merge(got.id, t)) }}
+            onCheck={(t) => check.toggle(got.id, t)}
+          />
         </>
       )}
       {experience && (
@@ -359,7 +359,7 @@ export function Detail({
         </>
       )}
       {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}
-      {'saved' in data && !data.closed && <ProgramActions data={data} onBell={() => bell(data)} />}
+      {'saved' in data && !data.closed && <ProgramActions data={data} onSave={(el) => star(data, el)} />}
       {j && <ProfileSheet me={me} onPreview={preview} onSaved={refresh} />}
     </main>
   )
