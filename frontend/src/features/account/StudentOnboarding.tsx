@@ -3,7 +3,7 @@ import type { AcademicStatus, GradPlan, LangType, Langs, Me } from '../../api/ty
 import { useSheet } from '../../components/Sheet.tsx'
 import { NameField, SemAdmField, StatusField } from './fields/Academic.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField } from './fields/Grades.tsx'
-import { InterestsField, PurposesField } from './fields/Profile.tsx'
+import { InterestsField } from './fields/Profile.tsx'
 import { saveConsent } from './me.ts'
 import { Onboarding } from './Onboarding.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
@@ -26,7 +26,6 @@ const EMPTY = {
   sem: '',
   adm: '',
   interests: [] as string[],
-  purposes: [] as string[],
   gpa: '',
   credits: '',
   langs: {} as Langs,
@@ -91,7 +90,6 @@ export function StudentOnboarding({
         semester_now: +f.sem,
         adm_year: +f.adm,
         interests: f.interests,
-        purposes: f.purposes,
         gpa: f.gpa ? +f.gpa : null,
         credits: f.credits ? +f.credits : null,
         langs: f.langs,
@@ -118,7 +116,6 @@ export function StudentOnboarding({
           </h2>
           <p className="label ob-note">맞춤 추천에만 써요</p>
           <InterestsField intl={false} value={f.interests} onChange={(interests) => set({ interests })} />
-          <PurposesField value={f.purposes} onChange={(purposes) => set({ purposes })} />
 
           <h2 className="ob-sub">
             지원 조건 정보 <small>(선택)</small>

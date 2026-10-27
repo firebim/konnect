@@ -309,13 +309,13 @@ test('clearHomeCats()는 홈 카테고리를 모두 끈다(신분이 바뀌면 F
   expect(pill('장학').getAttribute('aria-pressed')).toBe('false')
 })
 
-test('홈 맨 위에 내 관심 분야·참여 목적으로 고른 맞춤 추천이 있다(F14)', async () => {
+test('홈 맨 위에 내 관심 분야로 고른 맞춤 추천이 있다(F14)', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ profile_ready: true, items: FIVE })))
   const router = createMemoryRouter([
     {
       id: 'root',
       path: '/',
-      loader: () => ({ student: { is_intl: false, interests: ['job'], purposes: [] } }),
+      loader: () => ({ student: { is_intl: false, interests: ['job'] } }),
       children: [{ index: true, loader: homeLoader, element: <Home /> }],
     },
   ])
@@ -327,7 +327,7 @@ test('홈 맨 위에 내 관심 분야·참여 목적으로 고른 맞춤 추천
 // 검색창(front.md F23 ①, programs 3-2절)
 const search = () => screen.getByRole<HTMLInputElement>('searchbox', { name: '프로그램 검색' })
 const clear = () => screen.queryByRole('button', { name: '검색어 지우기' })
-const REC_HINT = '관심 분야와 참여 목적을 고르면 맞는 프로그램을 추천해 드려요'
+const REC_HINT = '관심 분야를 고르면 맞는 프로그램을 추천해 드려요'
 
 test('검색창은 늘 보이고, 글자를 칠 때마다 목록과 탭·카테고리 건수가 바뀌며 맞춤 추천을 숨긴다', async () => {
   openHome(FIVE)

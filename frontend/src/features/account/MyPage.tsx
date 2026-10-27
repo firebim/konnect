@@ -44,7 +44,6 @@ const VALUES = {
   income: (s) => (s.income ? `${s.income}분위` : ''),
   scholarships: (s) => s.scholarships.join(', '),
   interests: (s) => firstAnd(s.interests.map(catName)),
-  purposes: (s) => firstAnd(s.purposes),
 } satisfies Record<string, (s: Student, me: Me) => string>
 
 type Row = keyof typeof VALUES
@@ -55,7 +54,7 @@ const GROUPS: [name: string, rows: Row[]][] = [
   ['학적', ['name', 'is_intl', 'department', 'academic_status', 'semesters_done', 'adm_year']],
   ['성적', ['gpa', 'credits', 'langs', 'topik']],
   ['장학', ['income', 'scholarships']],
-  ['관심', ['interests', 'purposes']],
+  ['관심', ['interests']],
 ]
 // 지원 조건 판단용 정보(opt_info)로 받는 묶음. 동의하지 않았으면 빈 값 대신 '동의 안 함'이다(DIFF-233).
 const OPT_INFO = ['성적', '장학']

@@ -19,7 +19,7 @@ const student = profile as Me
 const alumni = alumniJson as Me
 const ITEMS: ProfileItem[] = [
   'name', 'is_intl', 'department', 'academic_status', 'semesters_done', 'adm_year', 'gpa', 'credits', 'langs', 'topik',
-  'income', 'scholarships', 'interests', 'purposes', 'rec', 'alum_adm', 'alum_grad',
+  'income', 'scholarships', 'interests', 'rec', 'alum_adm', 'alum_grad',
 ]
 
 type Answer = { status?: number; body?: unknown }
@@ -111,15 +111,15 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
   ['income', student, '소득분위', '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요', (d) => expect(valueOf(d, 'combobox', '소득분위')).toBe('3')],
   ['scholarships', student, '기존 수혜 장학금', '같이 받을 수 없는 장학금을 가릴 때 써요. 다른 사람에게 보이지 않아요', (d) => expect(pressed(d, '국가장학금')).toBe('true')],
   ['interests', student, '관심 분야', '맞춤 추천에만 써요', (d) => expect(pressed(d, '교내활동')).toBe('true')],
-  ['purposes', student, '참여 목적', '맞춤 추천에만 써요', (d) => expect(pressed(d, '진로 탐색')).toBe('true')],
   [
     'rec',
     student,
     '맞춤 추천 기준',
-    '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 먼저, 참여 목적만 맞는 프로그램을 그다음에 추천해요',
+    '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 추천해요',
     (d) => {
       expect(within(d).getByRole('group', { name: '관심 분야' })).toBeTruthy()
-      expect(within(d).getByRole('group', { name: '참여 목적' })).toBeTruthy()
+      expect(within(d).queryByRole('group', { name: '참여 목적' })).toBeNull()
+      expect(within(d).queryByRole('button', { name: '진로 탐색' })).toBeNull()
     },
   ],
   ['alum_adm', alumni, '입학년도', null, (d) => expect(valueOf(d, 'combobox', '입학년도')).toBe('2015')],
@@ -156,7 +156,7 @@ test('고르는 즉시 칸이 바뀌고, 완료로 닫을 때 바뀐 칸만 한 
 
   await user.click(done())
   await closed()
-  // 참여 목적은 바꾸지 않아 보내지 않는다
+  // 바꾸지 않은 칸은 보내지 않는다
   await waitFor(() => expect(patches()).toEqual([{ me_id: student.id, interests: ['job', 'sch'] }]))
   expect(onSaved).toHaveBeenCalledExactlyOnceWith({ interests: ['job', 'sch'] })
 })
@@ -179,12 +179,12 @@ test.each<[string, (s: ReturnType<typeof setup>) => Promise<unknown>]>([
 
 test('아무것도 바꾸지 않고 닫으면 보내지 않는다', async () => {
   const { open, user, done, patches, onSaved, closed } = setup()
-  let dialog = await open('purposes')
+  let dialog = await open('interests')
   // 눌렀다가 되돌려도 바뀐 것이 없다. 껐다 켜서 순서만 바뀐 것도 같다
-  await user.click(within(dialog).getByRole('button', { name: '해외 경험' }))
-  await user.click(within(dialog).getByRole('button', { name: '해외 경험' }))
-  await user.click(within(dialog).getByRole('button', { name: '진로 탐색' }))
-  await user.click(within(dialog).getByRole('button', { name: '진로 탐색' }))
+  await user.click(within(dialog).getByRole('button', { name: '장학' }))
+  await user.click(within(dialog).getByRole('button', { name: '장학' }))
+  await user.click(within(dialog).getByRole('button', { name: '취업·인턴' }))
+  await user.click(within(dialog).getByRole('button', { name: '취업·인턴' }))
   await user.click(done())
   await closed()
   dialog = await open('langs')
@@ -541,13 +541,10 @@ test('칩을 고를 때마다 저장 전 값과 달라진 칸으로 onPreview를
   expect(s.onPreview).not.toHaveBeenCalled()
   await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
   expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'] })
-  await s.user.click(within(s.dialog()).getByRole('button', { name: '해외 경험' }))
-  expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'], purposes: ['진로 탐색', '프로젝트 경험', '해외 경험'] })
   // 되돌리면 달라진 칸이 없다
   await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
-  await s.user.click(within(s.dialog()).getByRole('button', { name: '해외 경험' }))
   expect(s.onPreview).toHaveBeenLastCalledWith({})
-  expect(s.onPreview).toHaveBeenCalledTimes(4)
+  expect(s.onPreview).toHaveBeenCalledTimes(2)
 })
 
 test('글자 칸은 0.3초 멈춘 뒤 한 번 부르고, 올바르지 않은 값이면 저장된 값({})으로 돌린다', async () => {

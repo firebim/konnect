@@ -239,11 +239,12 @@ const item = (id: number, category: string): ProgramItem => ({
   original_blocked: false,
 })
 const home = { profile_ready: true, items: [item(1, 'club'), item(2, 'sch')] }
-const withPrefs = (interests: string[], purposes: string[]): Me => ({ ...student, student: { ...student.student!, interests, purposes } })
+// 가짜 응답(profile.json)에는 옛 참여 목적이 남아 있다. 관심 분야가 비었으면 참여 목적이 있어도 고르라는 카드다.
+const withPrefs = (interests: string[]): Me => ({ ...student, student: { ...student.student!, interests } })
 const recTitles = () => [...document.querySelectorAll('.rc-title')].map((e) => e.textContent)
 
 test("홈 '수정'은 맞춤 추천 기준 창이고, 고를 때마다 서버에 묻지 않고 추천을 다시 계산하며, 저장하면 목록을 다시 받는다", async () => {
-  const me = withPrefs(['club'], [])
+  const me = withPrefs(['club'])
   const sent = serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
   const user = open('/')
   await user.click(await screen.findByRole('button', { name: '수정' }))
@@ -262,10 +263,10 @@ test("홈 '수정'은 맞춤 추천 기준 창이고, 고를 때마다 서버에
 
 // 연 버튼(고르라는 카드)이 추천으로 바뀌어 없어지므로 닫으면 초점은 맞춤 추천 자리다(DIFF-304).
 test('고르라는 카드도 맞춤 추천 기준 창을 열고, 고르면 그 자리에 추천이 보인다', async () => {
-  const me = withPrefs([], [])
+  const me = withPrefs([])
   serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
   const user = open('/')
-  await user.click(await screen.findByRole('button', { name: /관심 분야와 참여 목적을 고르면/ }))
+  await user.click(await screen.findByRole('button', { name: /관심 분야를 고르면/ }))
   const sheet = screen.getByRole('dialog')
   expect(sheet.getAttribute('aria-label')).toBe('맞춤 추천 기준')
   await user.click(within(sheet).getByRole('button', { name: '교내활동' }))
@@ -275,7 +276,7 @@ test('고르라는 카드도 맞춤 추천 기준 창을 열고, 고르면 그 �
 })
 
 test("고르다가 '수정'이 없어지면 창을 닫을 때 초점은 맞춤 추천 자리로 간다(DIFF-304)", async () => {
-  const me = withPrefs(['club'], [])
+  const me = withPrefs(['club'])
   serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
   const user = open('/')
   await user.click(await screen.findByRole('button', { name: '수정' }))

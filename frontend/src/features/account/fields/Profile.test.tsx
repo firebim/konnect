@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import departments from '../../../mocks/departments.json'
-import { DeptField, IntlField, InterestsField, PurposesField } from './Profile.tsx'
+import { DeptField, IntlField, InterestsField } from './Profile.tsx'
 
 const pressed = () =>
   screen
@@ -142,27 +142,5 @@ describe('관심 분야', () => {
     render(<InterestsField intl value={['intl', 'job']} onChange={onChange} />)
     await user.click(screen.getByRole('button', { name: '장학' }))
     expect(onChange).toHaveBeenLastCalledWith(['job', 'sch'])
-  })
-})
-
-describe('참여 목적', () => {
-  test('여섯 칩을 여러 개 고른다', async () => {
-    const user = userEvent.setup()
-    function Purposes() {
-      const [v, setV] = useState<string[]>([])
-      return <PurposesField value={v} onChange={setV} />
-    }
-    render(<Purposes />)
-    expect(within(screen.getByRole('group', { name: '참여 목적' })).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      '진로 탐색',
-      '프로젝트 경험',
-      '취업 준비',
-      '해외 경험',
-      '장학·생활비',
-      '전공 심화',
-    ])
-    await user.click(screen.getByRole('button', { name: '취업 준비' }))
-    await user.click(screen.getByRole('button', { name: '전공 심화' }))
-    expect(pressed()).toEqual(['취업 준비', '전공 심화'])
   })
 })
