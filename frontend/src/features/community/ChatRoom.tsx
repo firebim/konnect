@@ -1,14 +1,15 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
+import type { ChatMessage, ChatRoomData, Me } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { toastMeError } from '../account/me.ts'
 import { Avatar, personText } from './person.tsx'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
@@ -83,6 +84,9 @@ type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsC
 // key로 새로 그린다. wide면 채팅 목록 옆이라 뒤로 버튼은 빼고 자리만 둔다(shell 7절).
 export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
+  const me = useRouteLoaderData('root') as Me | null | undefined
+  // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글을 새 번호로 보내지 않는다(6-16절).
+  const [meId] = useState(me?.id)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
   const [seen, setSeen] = useState(data.messages.at(-1)?.id ?? 0)
   // 보내는 중인 글(0 아래 번호). 저장하면 받은 글로 바뀌고, 못 하면 지우고 입력 칸에 되돌린다(DIFF-310).
@@ -270,12 +274,12 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     setDraft('')
     setSending((s) => [...s, draftMsg])
     try {
-      const saved = await api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { text } })
+      const saved = await api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { me_id: meId, text } })
       setRoom((r) => ({ ...r, messages: merge(r.messages, [saved]) }))
     } catch (err) {
       // 그 사이 입력 칸에 쓴 글이 있으면 그 앞에 붙여 둘 다 남긴다.
       setDraft((d) => (d ? `${text} ${d}` : text))
-      toastApiError(err, SAVE_FAILED)
+      toastMeError(err, SAVE_FAILED) // 409 account_changed는 다른 탭에서 계정이 바뀐 것이다
       // 상대가 나갔거나 요청이 바뀌어 닫힌 방이면 방을 다시 받는다(6-16절).
       if (err instanceof ApiError && err.status === 409 && err.code === 'room_closed') fetchRoom(true)
     } finally {

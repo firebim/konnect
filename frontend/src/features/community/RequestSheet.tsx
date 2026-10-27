@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { ChatTopics } from '../../api/types.ts'
+import type { ChatTopics, Me } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { useDragScroll } from '../../lib/dragScroll.ts'
+import { toastMeError } from '../account/me.ts'
 import { askPush } from '../notify/push.ts'
 import '../../styles/detail.css'
 import '../../styles/fields.css'
@@ -70,6 +72,9 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
   const [text, setText] = useState('')
   const [anon, setAnon] = useState(false)
   const [busy, setBusy] = useState(false)
+  const me = useRouteLoaderData('root') as Me | null | undefined
+  // 창이 열릴 때(이 칸이 붙을 때)의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 질문을 새 번호로 보내지 않는다(6-13절).
+  const [meId] = useState(me?.id)
   const area = useRef<HTMLTextAreaElement>(null)
   const suggest = useRef<HTMLDivElement>(null)
   useDragScroll(suggest) // PC 마우스로 끌어 넘긴다
@@ -121,15 +126,15 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
     void askPush('chat')
     setBusy(true)
     try {
-      await api('POST', '/chat', { body: { to_user: id, program_id: picked.program_id, anon, question: text } })
+      await api('POST', '/chat', { body: { me_id: meId, to_user: id, program_id: picked.program_id, anon, question: text } })
       toast(anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요')
     } catch (e) {
       setBusy(false)
       if (!(e instanceof ApiError)) throw e
       if (e.status === 404) toast('찾을 수 없는 사람이에요')
       else if (e.status === 409 && e.code === 'already_requested') toast('이미 이 활동으로 요청했어요')
-      // 400 bad_topic·self(6-13절)와 422(6-1절). 그 밖은 저장 실패 공통 문구다(3절).
-      else return toastApiError(e, e.status === 400 || e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
+      // 400 bad_topic·self(6-13절)와 422(6-1절). 409 account_changed는 다른 탭에서 계정이 바뀐 것이다. 그 밖은 저장 실패 공통 문구다(3절).
+      else return toastMeError(e, e.status === 400 || e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
     }
     onDone(open.current)
   }

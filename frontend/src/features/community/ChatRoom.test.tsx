@@ -10,6 +10,7 @@ import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
 import person from '../../mocks/person.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { ChatRoom } from './ChatRoom.tsx'
 
 // 대화방(front.md F55, community 3-11절, 4-11절, 6-15~6-17절). 오늘은 한국 날짜 2026-10-27이다.
@@ -18,6 +19,7 @@ import { ChatRoom } from './ChatRoom.tsx'
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
+  me.id = 1024
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -29,17 +31,28 @@ const ROOM = chatRoom as ChatRoomData
 const ANON = anonEnded as ChatRoomData
 
 // 화면 틀(Frame) 없이 그린다. 문의한 활동 줄이 상세로 가는지 보려고 메모리 라우터에 둔다.
-function open(data: ChatRoomData = ROOM) {
+// root는 앱처럼 내 정보(번호 1024)를 준다. hydrationData라서 처음부터 있다. 창을 여는 옮기기마다 다시 받으면 창이 한 박자 늦게 열려
+// 열자마자 찾는 시험이 깨지므로, reload가 아니면 다시 받지 않는다. reload면 router.revalidate()가 loader의 값(me.id)을 받는다.
+const me = { id: 1024 }
+function open(data: ChatRoomData = ROOM, { reload = false } = {}) {
   const onBack = vi.fn()
   const onCountsChanged = vi.fn()
   const router = createMemoryRouter(
     [
-      { path: '/chat/:id', element: <ChatRoom data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
-      { path: '/programs/:id', element: <p>상세</p> },
-      { path: '/programs/:id/seniors', element: <p>선배에게 질문하기</p> },
-      { path: '/chat', element: <p>채팅 목록</p> },
+      {
+        id: 'root',
+        path: '/',
+        loader: () => ({ ...me }),
+        shouldRevalidate: reload ? undefined : () => false,
+        children: [
+          { path: 'chat/:id', element: <ChatRoom data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
+          { path: 'programs/:id', element: <p>상세</p> },
+          { path: 'programs/:id/seniors', element: <p>선배에게 질문하기</p> },
+          { path: 'chat', element: <p>채팅 목록</p> },
+        ],
+      },
     ],
-    { initialEntries: [`/chat/${data.id}`] },
+    { initialEntries: [`/chat/${data.id}`], hydrationData: { loaderData: { root: { ...me } } } },
   )
   render(
     <>
@@ -147,7 +160,7 @@ test('Enter로 보내면 글이 먼저 보이고 POST …/messages로 저장한�
   await userEvent.type(input(), '서류는 언제 준비하셨어요?{Enter}')
   expect(texts('.qa-line.me .qa-msg')).toContain('서류는 언제 준비하셨어요?')
   expect(input().value).toBe('')
-  expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/messages', body: { text: '서류는 언제 준비하셨어요?' } }])
+  expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/messages', body: { me_id: 1024, text: '서류는 언제 준비하셨어요?' } }])
   await act(async () => reply(json(msg(70106, true, '서류는 언제 준비하셨어요?', '2026-10-27T12:00:00+09:00'), 201)))
   expect(texts('.qa-msg').filter((t) => t === '서류는 언제 준비하셨어요?')).toHaveLength(1)
 })
@@ -169,6 +182,27 @@ test('409 room_closed면 방을 다시 받는다', async () => {
   await userEvent.type(input(), '고마워요{Enter}')
   await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
   expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages', 'GET /chat/9001'])
+})
+
+// me_id(6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 글이 새 계정의 방에 남지 않는다.
+test('409 account_changed면 글을 입력 칸에 되돌리고 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"다. 방은 다시 받지 않는다', async () => {
+  pollTimers() // 3초 묻기가 끼어들어 부른 경로 목록을 흔들지 않게
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  open()
+  await userEvent.type(input(), '고마워요{Enter}')
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(texts('.qa-msg')).not.toContain('고마워요')
+  expect(input().value).toBe('고마워요')
+  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages'])
+})
+
+test('글의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  const calls = serve((method) => (method === 'POST' ? json(msg(70106, true, '고마워요', '2026-10-27T12:00:00+09:00'), 201) : json({})))
+  const { router } = open(ROOM, { reload: true })
+  me.id = 2048
+  await act(() => router.revalidate())
+  await userEvent.type(input(), '고마워요{Enter}')
+  await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ me_id: 1024, text: '고마워요' }))
 })
 
 test('열면 읽음이 바뀌어 onCountsChanged를 부르고, 3초마다 마지막 글 뒤의 새 글만 물어 붙인다. 받지 못하면 가진 값을 둔다', async () => {

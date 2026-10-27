@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
-from konnect.api.deps import Conn
+from konnect.api.deps import Conn, api_error
 from konnect.api.routers.community import Anon, Person, Program
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat, reports
@@ -18,6 +18,7 @@ router = APIRouter()
 
 class NewChat(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-13절)
     to_user: Annotated[int, Field(**BIGINT)]
     program_id: Annotated[int, Field(**BIGINT)] | None  # 빈 값이면 기타 질문
     anon: bool
@@ -33,6 +34,8 @@ class Asked(BaseModel):
 @router.post("/chat", status_code=201)
 def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Asked:
     """대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절)."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 이름으로 나가지 않게 아무것도 읽거나 쓰기 전에 거절한다
+        raise api_error(409, "account_changed")
     rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Asked(id=rid, status="pending")
@@ -93,6 +96,7 @@ class ChatRoom(BaseModel):
 
 class NewMessage(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-16절)
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=r"^[^\x00]*$")]
 
 
@@ -105,6 +109,8 @@ def room(chat_id: ChatId, user_id: LoggedIn, conn: Conn, after: Annotated[int | 
 @router.post("/chat/{chat_id}/messages", status_code=201)
 def write(chat_id: ChatId, body: NewMessage, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> Message:
     """글 보내기(6-16절). 409 `room_closed`면 화면이 방을 다시 받는다."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 방에 글이 남지 않게 아무것도 읽거나 쓰기 전에 거절한다
+        raise api_error(409, "account_changed")
     msg, note = chat.write(conn, user_id, chat_id, body.text)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Message(**msg)
