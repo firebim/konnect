@@ -850,7 +850,10 @@ export interface paths {
         /** Save */
         put: operations["save_api_programs__program_id__save_put"];
         post?: never;
-        /** Unsave */
+        /**
+         * Unsave
+         * @description me_id는 쿼리다. 본문이 없어 본문에 싣지 못한다(6-4절). 빠졌거나 정수가 아니면 FastAPI가 422다.
+         */
         delete: operations["unsave_api_programs__program_id__save_delete"];
         options?: never;
         head?: never;
@@ -887,6 +890,7 @@ export interface paths {
          * Judge Preview
          * @description 보낸 값을 저장된 내 정보 위에 얹어 이 프로그램을 판정한다(6-6절, 4-4절). DB는 바꾸지 않는다(DEC-512).
          *     본문을 dict로 받아야 5·null이 validate_patch 전에 422가 된다(S13). 본문이 dict면 졸업생 403은 값을 검사하기 전이다.
+         *     본문의 me_id는 그보다도 먼저 본다(PATCH /me와 같다). 보낸 값에서는 me_id를 뺀다.
          */
         post: operations["judge_preview_api_programs__program_id__judge_post"];
         delete?: never;
@@ -2027,6 +2031,8 @@ export interface components {
         };
         /** Save */
         Save: {
+            /** Me Id */
+            me_id: number;
             /** Notify */
             notify: boolean;
         };
@@ -2256,6 +2262,13 @@ export interface components {
             done: boolean;
             /** Is Deadline */
             is_deadline: boolean;
+        };
+        /** TaskCheck */
+        TaskCheck: {
+            /** Me Id */
+            me_id: number;
+            /** Done */
+            done: boolean;
         };
         /** Thanked */
         Thanked: {
@@ -3712,7 +3725,9 @@ export interface operations {
     };
     unsave_api_programs__program_id__save_delete: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 program_id: number;
@@ -3753,7 +3768,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Done"];
+                "application/json": components["schemas"]["TaskCheck"];
             };
         };
         responses: {

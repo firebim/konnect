@@ -77,7 +77,7 @@ test("상세 '입력하기'는 그 칸의 항목 창이고, 고를 때마다 판
 
   await user.selectOptions(income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
-  expect(sent(JUDGE)).toEqual([{ income: 5 }])
+  expect(sent(JUDGE)).toEqual([{ me_id: student.id, income: 5 }])
   expect(screen.queryByText('소득분위를 알려주시면 판단할 수 있어요')).toBeNull()
   expect(screen.queryByText(ALT)).toBeNull()
   // 묻기만 하고 저장하지 않는다(DEC-510)
@@ -283,4 +283,38 @@ test("고르다가 '수정'이 없어지면 창을 닫을 때 초점은 맞춤 �
   expect(recTitles()).toEqual([])
   await user.click(screen.getByRole('button', { name: '완료' }))
   await waitFor(() => expect(document.activeElement?.className).toBe('home-rec'))
+})
+
+// me_id(programs 6-6절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭이 새 계정의 정보로 판정을 받지 않는다.
+test('판정의 me_id는 상세가 붙을 때의 계정 번호다. 저장 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  let got = 0
+  const sent = serve({
+    'GET /me': () => ({ body: { ...noIncome, id: noIncome.id + got++ } }),
+    'GET /programs/41230': { body: program },
+    [JUDGE]: { body: ok },
+    'PATCH /me': { body: noIncome },
+  })
+  const user = open('/programs/41230')
+  await user.click(await screen.findByRole('button', { name: '입력하기' }))
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
+  await user.click(screen.getByRole('button', { name: '완료' })) // 저장한 뒤 내 정보를 다시 받는다(번호가 바뀐다)
+  await waitFor(() => expect(sent('GET /me')).toHaveLength(2))
+  await user.click(await screen.findByRole('button', { name: '입력하기' }))
+  await user.selectOptions(income(), '6')
+  await waitFor(() => expect(sent(JUDGE)).toHaveLength(2))
+  expect(sent(JUDGE)).toEqual([
+    { me_id: noIncome.id, income: 5 },
+    { me_id: noIncome.id, income: 6 },
+  ])
+  await undo(user)
+})
+
+test('판정을 물을 때 409 account_changed여도 판정을 그대로 두고 토스트도 없다(DIFF-285)', async () => {
+  const { sent, user } = await askIncome(noIncome, { status: 409, body: { detail: { code: 'account_changed' } } })
+  await user.selectOptions(income(), '5')
+  await waitFor(() => expect(sent(JUDGE)).toHaveLength(1))
+  expect(pill()).toBe('지원 불가')
+  expect(document.querySelector('.toast')).toBeNull()
+  await undo(user)
 })
