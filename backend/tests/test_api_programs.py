@@ -5,7 +5,7 @@
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_programs_query import FACTS, make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
@@ -39,16 +39,20 @@ def me(conn, login):
     return uid
 
 
+def mine():
+    return app.dependency_overrides[current_user]()  # login(uid)가 정한 사람의 번호
+
+
 def save(client, pid, notify=True):
-    return client.put(f"/api/programs/{pid}/save", json={"notify": notify})
+    return client.put(f"/api/programs/{pid}/save", json={"me_id": mine(), "notify": notify})
 
 
 def unsave(client, pid):
-    return client.delete(f"/api/programs/{pid}/save")
+    return client.delete(f"/api/programs/{pid}/save", params={"me_id": mine()})
 
 
 def check(client, pid, no, done=True):
-    return client.put(f"/api/programs/{pid}/tasks/{no}", json={"done": done})
+    return client.put(f"/api/programs/{pid}/tasks/{no}", json={"me_id": mine(), "done": done})
 
 
 def error(response, status, code):
@@ -153,7 +157,78 @@ def test_program_not_found(conn, client, me, make):
         for response in (save(client, pid), unsave(client, pid), check(client, pid, 1)):
             error(response, 404, "program_not_found")
     assert save(client, 2**63).status_code == 422  # bigint 밖을 DB에 넘기면 500이다(S23 리뷰)
-    assert client.put(f"/api/programs/{hidden}/save", json={"notify": "false"}).status_code == 422
+    assert client.put(f"/api/programs/{hidden}/save", json={"me_id": mine(), "notify": "false"}).status_code == 422
+
+
+# me_id(6-4~6-6절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 담기·해제·체크·판정이 새 계정에 닿지 않는다.
+# 담기·체크·판정은 본문에, 해제는 본문이 없어 쿼리에 싣는다.
+def with_me_id(client, pid, me_id):
+    return {
+        "save": client.put(f"/api/programs/{pid}/save", json={"me_id": me_id, "notify": True}),
+        "check": client.put(f"/api/programs/{pid}/tasks/1", json={"me_id": me_id, "done": True}),
+        "judge": client.post(f"/api/programs/{pid}/judge", json={"me_id": me_id}),
+        "unsave": client.delete(f"/api/programs/{pid}/save", params={"me_id": me_id}),
+    }
+
+
+# 계정 확인이 졸업생 확인(403)·찾기(404)보다 먼저이고, users 줄을 읽기 전에 거절한다.
+def test_other_account_is_409_and_nothing_changes(conn, client, login, make):
+    pid = make(facts=TASKS)
+    me, other = add_user(conn, email="s61apitest01@gmail.com"), add_user(conn, email="s61apitest02@gmail.com")
+    alumni = add_user(conn, email="s61apitest03@gmail.com", role="alumni")
+    keep(conn, me, pid)
+    sqls = []
+    event.listen(conn, "before_cursor_execute", lambda _c, _cur, sql, *_: sqls.append(sql))
+    for session in (me, alumni):  # 졸업생이어도 403이 아니라 409다
+        login(session)
+        for name, response in with_me_id(client, pid, other).items():
+            assert (name, response.status_code, response.json()) == (name, 409, {"detail": {"code": "account_changed"}})
+        error(client.put(f"/api/programs/{2**63 - 1}/save", json={"me_id": other, "notify": True}), 409, "account_changed")  # 404보다 먼저다
+    assert sqls  # 요청이 이 연결로 나갔다(비어 있으면 아래 검사가 아무것도 못 잡는다)
+    assert not [sql for sql in sqls if "users" in sql]  # users 줄을 읽기 전에 거절한다
+    assert (saved(conn, me), checks(conn, me), saved(conn, other), checks(conn, other)) == ([(pid, True, AT)], [], [], [])
+
+
+def test_own_me_id_passes(conn, client, me, make):
+    pid = make(facts=TASKS)
+    assert {name: response.status_code for name, response in with_me_id(client, pid, me).items()} == {"save": 200, "check": 200, "judge": 200, "unsave": 200}
+    assert (saved(conn, me), checks(conn, me)) == ([], [(pid, 1, "재학증명서 발급")])  # 해제해도 체크는 남는다
+
+
+# strict라서 자기 번호와 같은 실수·글자도 422다(strict가 없으면 5.0이 5로 바뀐다).
+@pytest.mark.parametrize("kind", ["missing", "null", "text", "true", "float", "same_float"])
+def test_me_id_must_be_int_in_body(conn, client, me, make, kind):
+    pid = make(facts=TASKS)
+    keep(conn, me, pid)
+    me_ids = {"null": None, "text": str(me), "true": True, "float": me + 0.5, "same_float": float(me)}
+    extra = {} if kind == "missing" else {"me_id": me_ids[kind]}
+    for response in (
+        client.put(f"/api/programs/{pid}/save", json={"notify": False} | extra),
+        client.put(f"/api/programs/{pid}/tasks/1", json={"done": True} | extra),
+        client.post(f"/api/programs/{pid}/judge", json=extra),
+    ):
+        assert response.status_code == 422
+    assert (saved(conn, me), checks(conn, me)) == ([(pid, True, AT)], [])
+
+
+@pytest.mark.parametrize("params", [{}, {"me_id": "abc"}, {"me_id": ""}])
+def test_me_id_must_be_int_in_query(conn, client, me, make, params):
+    pid = make()
+    keep(conn, me, pid)
+    assert client.delete(f"/api/programs/{pid}/save", params=params).status_code == 422
+    assert saved(conn, me) == [(pid, True, AT)]
+
+
+@pytest.mark.parametrize("name", ["save", "unsave", "check", "judge"])
+def test_login_comes_before_me_id(client, monkeypatch, name):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    response = {  # me_id 없이도 로그인이 먼저다
+        "save": lambda: client.put("/api/programs/1/save", json={"notify": True}),
+        "unsave": lambda: client.delete("/api/programs/1/save"),
+        "check": lambda: client.put("/api/programs/1/tasks/1", json={"done": True}),
+        "judge": lambda: client.post("/api/programs/1/judge", json={}),
+    }[name]()
+    assert (response.status_code, response.json()) == (401, {"detail": {"code": "not_logged_in"}})
 
 
 def listed(client):
@@ -430,7 +505,7 @@ def test_detail_shapes_in_openapi():
 
 
 def judge(client, pid, body):
-    return client.post(f"/api/programs/{pid}/judge", json=body)
+    return client.post(f"/api/programs/{pid}/judge", json={"me_id": mine()} | body)
 
 
 def test_judge(conn, client, login, make, fake_clock):

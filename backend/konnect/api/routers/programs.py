@@ -10,6 +10,7 @@ from sqlalchemy import select
 from konnect.account import profile
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
+from konnect.api.routers.me import check_me_id
 from konnect.core.tables.account import users
 from konnect.programs import judge, query
 
@@ -21,10 +22,17 @@ ProgramId = Annotated[int, Path(ge=-(2**63), le=2**63 - 1)]
 
 class Save(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-4절)
     notify: bool
 
 
-class Done(BaseModel):  # 요청과 응답이 같은 모양이다(6-5절)
+class TaskCheck(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-5절)
+    done: bool
+
+
+class Done(BaseModel):  # 응답이다. 요청(TaskCheck)은 me_id가 더 있다(6-5절)
     model_config = ConfigDict(strict=True, extra="forbid")
     done: bool
 
@@ -280,20 +288,27 @@ def _student_program(conn, user_id, program_id):
 
 @router.put("/programs/{program_id}/save")
 def save(program_id: ProgramId, body: Save, user_id: LoggedIn, conn: Conn) -> Saved:
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 담기를 바꾸지 않게 아무것도 읽거나 쓰기 전에 거절한다
+        raise api_error(409, "account_changed")
     rep = _student_program(conn, user_id, program_id)["id"]
     query.save(conn, user_id, rep, body.notify)
     return Saved(saved=True, notify=body.notify, saved_count=query.saved_count(conn, rep))
 
 
 @router.delete("/programs/{program_id}/save")
-def unsave(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Saved:
+def unsave(program_id: ProgramId, me_id: int, user_id: LoggedIn, conn: Conn) -> Saved:
+    """me_id는 쿼리다. 본문이 없어 본문에 싣지 못한다(6-4절). 빠졌거나 정수가 아니면 FastAPI가 422다."""
+    if me_id != user_id:
+        raise api_error(409, "account_changed")
     rep = _student_program(conn, user_id, program_id)["id"]
     query.unsave(conn, user_id, rep)
     return Saved(saved=False, notify=None, saved_count=query.saved_count(conn, rep))
 
 
 @router.put("/programs/{program_id}/tasks/{no}")
-def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, conn: Conn) -> Done:
+def check_task(program_id: ProgramId, no: int, body: TaskCheck, user_id: LoggedIn, conn: Conn) -> Done:
+    if body.me_id != user_id:
+        raise api_error(409, "account_changed")
     program = _student_program(conn, user_id, program_id)
     if not query.is_saved(conn, user_id, program["id"]):
         raise api_error(409, "not_saved")
@@ -305,13 +320,15 @@ def check_task(program_id: ProgramId, no: int, body: Done, user_id: LoggedIn, co
         query.check_task(conn, user_id, program["id"], no, text)
     else:
         query.uncheck_task(conn, user_id, program["id"], no)
-    return body
+    return Done(done=body.done)
 
 
 @router.post("/programs/{program_id}/judge")
 def judge_preview(program_id: ProgramId, user_id: LoggedIn, conn: Conn, body: dict = Body()) -> Judgement:
     """보낸 값을 저장된 내 정보 위에 얹어 이 프로그램을 판정한다(6-6절, 4-4절). DB는 바꾸지 않는다(DEC-512).
-    본문을 dict로 받아야 5·null이 validate_patch 전에 422가 된다(S13). 본문이 dict면 졸업생 403은 값을 검사하기 전이다."""
+    본문을 dict로 받아야 5·null이 validate_patch 전에 422가 된다(S13). 본문이 dict면 졸업생 403은 값을 검사하기 전이다.
+    본문의 me_id는 그보다도 먼저 본다(PATCH /me와 같다). 보낸 값에서는 me_id를 뺀다."""
+    check_me_id(body, user_id)
     p = _student_program(conn, user_id, program_id)
     me = profile.read_me(conn, user_id)
     sent = profile.validate_patch(me, body)
