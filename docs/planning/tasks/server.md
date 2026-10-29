@@ -16,7 +16,7 @@
   - 10/26부터 이사를 마칠 때까지: 실제 이용자 정보가 있어 DB에 직접 접속하지 않는다(결정 기록 `2026-10-17-terms-review-followups.md` 결정 3). `alembic upgrade <Supabase의 지금 판>:head --sql`로 뽑은 SQL을 개발 담당이 SQL 편집기에서 돌리고 접속 대장에 적는다. 그래서 이 기간에 쓸 테이블은 되도록 10/26 전에 만든다.
   - 적용한 뒤 anon 키로 새 표가 읽히지 않고, 서비스 DB 계정으로 읽고 쓰기가 되는지 본다(S3).
   - Supabase 주소(`MIGRATION_DATABASE_URL`)는 테이블을 만들 때만 개발 담당 PC의 `.env`에 넣고 끝나면 지운다(S2, base 6-4절). 개발 PC의 `DATABASE_URL`은 늘 개발 DB다.
-- `docs/repo-structure.md`를 고치는 작업은 PR 본문 '확인하지 못한 것'에 "원문-목록 맞추기 필요"를 적는다(AGENTS.md '원문을 고치면').
+- `docs/repo-structure.md`를 고쳐도 원문-목록은 11/6 뒤에 한꺼번에 맞춘다. PR 본문에 따로 적지 않는다(AGENTS.md '원문-목록').
 - 라이브러리: S1에서 `fastapi`, `uvicorn`, `sqlalchemy`를, S2에서 `alembic`을, S55에서 `pywebpush`를 `uv add`로 넣는다. 그 밖에는 더하지 않는다(account 9절, programs 9절, community 9절, notify 9절). 넣을 때 결정 기록을 남길지 묻는다(`pywebpush`는 결정 기록 `2026-10-13-web-push-notifications.md`에 이미 있다).
 - `.env` 항목: 그 항목을 처음 쓰는 작업이 `.env.example`에 이름과 가짜 값만 더한다(account 9절). 실제 값은 각자 `.env`와 Vercel 환경변수 화면에만 둔다. Vercel 화면은 개발 담당이 넣는다.
 
