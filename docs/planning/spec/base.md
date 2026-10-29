@@ -146,7 +146,7 @@
 
 #### deploy 폴더
 
-- `deploy/`에는 `iis/web.config`(`/api` 요청을 FastAPI로 넘기는 규칙, URL Rewrite + ARR), `deploy.ps1`(코드 받기 → 빌드 → 재시작을 한 번에), `install-services.ps1`(FastAPI를 Windows 서비스로 등록, 최초 1회), `konnect-api.xml`(WinSW 서비스 설정), `backup-db.ps1`(매일 DB 백업, 작업 스케줄러로 실행)을 둔다(STR-022). 크롤러의 `crawler-task.xml`은 collect다(STR-036). 지금은 `deploy/iis/.gitkeep`만 있다.
+- `deploy/`에는 `iis/web.config`(`/api` 요청을 FastAPI로 넘기는 규칙, URL Rewrite + ARR), `deploy.ps1`(코드 받기 → 빌드 → 재시작을 한 번에), `install-services.ps1`(FastAPI를 Windows 서비스로 등록, 최초 1회), `konnect-api.xml`(WinSW 서비스 설정), `backup-db.ps1`(매일 DB 백업, 작업 스케줄러로 실행)을 둔다(STR-022). 크롤러의 `crawler-task.xml`은 collect다(STR-036). 지금은 `iis/web.config`, `crawler-task.xml`, `db-roles.sql`만 있다.
 - `deploy/install-services.ps1`은 WinSW로 서비스를 등록한다(최초 1회, 관리자 권한)(DEC-503). WinSW 서비스 등록은 `deploy/`를 바꾸는 일이라 개발자 확인이 필요하고, CI가 검사하지 않으므로 서버에서 직접 돌려 본다(DEC-504). `deploy/`를 바꿀 때는 개발자 확인이 필요하다(AGT-010).
 - (제안) 더하는 파일: `cleanup-logs.ps1`(3-7절 기록 지우기: IIS·uvicorn 14일, PostgreSQL 1년, 매일), `db-roles.sql`(6-4절 DB 계정, DB마다 한 번 손으로), Supabase의 Data API를 끌 수 없을 때만 `supabase-rls.sql`(2-1절), 정기 작업 등록 XML(`backup-task.xml`, `cleanup-task.xml`). `docs/repo-structure.md`의 deploy 절도 같은 PR에서 고친다(AGT-019).
 - (제안) `konnect-api.xml`은 `uv run --env-file ..\.env uvicorn konnect.api.main:app --host 127.0.0.1 --port 8000`을 `backend` 폴더에서 돌리고, 멈추면 다시 켜며, 표준 출력(uvicorn 접속 기록)을 날짜별 파일로 나눠 `logpath`(`C:\konnect-logs\api`)에 남긴다.
