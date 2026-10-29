@@ -85,7 +85,7 @@ type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsC
 export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
   const me = useRouteLoaderData('root') as Me | null | undefined
-  // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글을 새 번호로 보내지 않는다(6-16절).
+  // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글·차단·나가기·신고를 새 번호로 보내지 않는다(6-16·6-17절).
   const [meId] = useState(me?.id)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
   const [seen, setSeen] = useState(data.messages.at(-1)?.id ?? 0)
@@ -161,11 +161,12 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   }, [leaving, sheetOpen])
 
   // 대화방 동작이 실패했다. 404는 지워진 방이라 돌아가고, 409는 다른 기기 등에서 상태가 바뀐 것이라 방을 다시 받는다(6-17절).
+  // 409 account_changed는 방이 아니라 계정이 바뀐 것이라 다시 받지 않고 토스트로 새로 고치라고 알린다.
   // 그 밖은 공통 저장 실패 문구다(3절 첫머리).
   const failed = (e: unknown) => {
     if (e instanceof ApiError && e.status === 404) setLeaving(true)
-    else if (e instanceof ApiError && e.status === 409) fetchRoom(true)
-    else toastApiError(e, SAVE_FAILED)
+    else if (e instanceof ApiError && e.status === 409 && e.code !== 'account_changed') fetchRoom(true)
+    else toastMeError(e, SAVE_FAILED)
   }
 
   // 응답의 방으로 바꾼다. 그 전에 보낸 묻기의 응답은 대기 중인 옛 상태라 버린다.
@@ -181,14 +182,14 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     }, failed)
 
   // 거절·차단·나가기 확인 창이 부른다. 해냈으면 참이다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이거나
-  // 대기 중·미수락 방이면(409) 창을 닫고 방을 다시 받고, 지워진 방이면 창을 닫고 돌아간다.
-  const confirmed = async (path: string) => {
+  // 대기 중·미수락 방이면(409) 창을 닫고 방을 다시 받고, 지워진 방이면 창을 닫고 돌아간다. 계정이 바뀐 409는 창을 그대로 둔다.
+  const confirmed = async (path: string, query?: { me_id: number | undefined }) => {
     try {
-      await api('POST', `/chat/${room.id}/${path}`)
+      await api('POST', `/chat/${room.id}/${path}`, { query })
       return true
     } catch (e) {
       failed(e)
-      if (e instanceof ApiError && (e.status === 404 || e.status === 409)) return false
+      if (e instanceof ApiError && e.code !== 'account_changed' && (e.status === 404 || e.status === 409)) return false
       throw e
     }
   }
@@ -213,13 +214,13 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   // 메뉴 창을 닫고 신고한다. 대화는 그대로다(3-12절).
   const report = () => {
     menu.close()
-    api('POST', `/chat/${room.id}/report`).then(() => toast('신고를 접수했어요'), failed)
+    api('POST', `/chat/${room.id}/report`, { query: { me_id: meId } }).then(() => toast('신고를 접수했어요'), failed)
   }
 
   // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다). 상위 화면이라 지나온 기록을 비운다(shell 4-3절).
   const end = END[endSheet.args === 'leave' ? 'leave' : room.anon && !room.asker ? 'anonBlock' : 'block']
   const finish = async () => {
-    if (!(await confirmed(end.path))) return
+    if (!(await confirmed(end.path, { me_id: meId }))) return
     onCountsChanged()
     toast(end.done)
     return { root: '/chat' }
