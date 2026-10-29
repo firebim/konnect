@@ -47,7 +47,7 @@ frontend/
 ├─ index.html               ← 화면 틀
 ├─ .env.example             ← 환경 설정 예시 (VITE_USE_MOCKS). 내 PC의 값은 .env.local에 둔다
 ├─ public/
-│  ├─ web.config            ← (추가) IIS용: 모르는 주소는 index.html로
+│  ├─ web.config            ← 교수님 서버 IIS용: 모르는 주소는 index.html로(api/는 빼고), .webmanifest MIME
 │  ├─ sw.js                 ← 휴대폰 알림 서비스 워커(받기와 누르기만, notify 3-8절)
 │  ├─ manifest.webmanifest  ← 홈 화면 앱 이름·아이콘(notify 9절)
 │  ├─ konnect-app-icon.jpg  ← 카카오톡 공유 미리 보기 그림(공유 창이 절대 주소로 넘긴다, shell 3-12절)
