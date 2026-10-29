@@ -663,7 +663,7 @@ test("'신고하기' → POST …/report, 창을 닫고 토스트 '신고를 접
   expect(await screen.findByText('신고를 접수했어요')).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(input()).toBeTruthy()
-  expect(paths(calls)).toEqual(['POST /chat/9001/report'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
 })
 
 test("'차단하기' → 차단 확인 창(실명 방) → POST …/block, 채팅 목록으로 가고 토스트 '차단했어요'다", async () => {
@@ -681,7 +681,7 @@ test("'차단하기' → 차단 확인 창(실명 방) → POST …/block, 채�
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('차단했어요')
-  expect(paths(calls)).toEqual(['POST /chat/9001/block'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/block?me_id=1024'])
   expect(onCountsChanged).toHaveBeenCalledTimes(2)
   expect(onBack).not.toHaveBeenCalled()
 })
@@ -713,7 +713,7 @@ test("'대화방 나가기' → 나가기 확인 창 → POST …/leave, 채팅 
   await userEvent.click(within(dialog).getByRole('button', { name: '나가기' }))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
   expect(screen.getByRole('status').textContent).toBe('대화방에서 나갔어요')
-  expect(paths(calls)).toEqual(['POST /chat/9005/leave'])
+  expect(paths(calls)).toEqual(['POST /chat/9005/leave?me_id=1024'])
 })
 
 test('신고·나가기가 실패하면(503) 공통 저장 실패 토스트이고 나가기 확인 창은 그대로다', async () => {
@@ -750,6 +750,47 @@ test('신고가 404면(지워진 방) 저장 실패 토스트 없이 돌아간�
   await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
   await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
   expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+})
+
+// me_id(6-17절). 차단·나가기·신고는 본문이 없어 쿼리로 싣는다. 409 account_changed는 방을 다시 받지 않고 토스트만 띄운다.
+test('409 account_changed면 신고는 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"뿐이고 방을 다시 받지 않는다', async () => {
+  pollTimers() // 3초 묻기가 끼어들어 부른 경로 목록을 흔들지 않게
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  const { onBack } = open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
+  expect(onBack).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['차단하기', '이 사람을 차단할까요?', 'block'],
+  ['대화방 나가기', '대화방에서 나갈까요?', 'leave'],
+])("409 account_changed면 '%s'는 토스트를 띄우고 확인 창을 그대로 두며 방을 다시 받지 않고 이동하지 않는다", async (menu, title, path) => {
+  pollTimers()
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  const { router, onBack, onCountsChanged } = open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: menu }))
+  const dialog = screen.getByRole('dialog', { name: title })
+  await userEvent.click(within(dialog).getByRole('button', { name: menu === '차단하기' ? '차단하기' : '나가기' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: menu === '차단하기' ? '차단하기' : '나가기' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: title })).toBeTruthy()
+  expect(paths(calls)).toEqual([`POST /chat/9001/${path}?me_id=1024`])
+  expect(router.state.location.pathname).toBe('/chat/9001')
+  expect([onBack, onCountsChanged].map((f) => f.mock.calls.length)).toEqual([0, 1]) // 열 때 한 번뿐이다
+})
+
+test('신고의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  const calls = serve(noContent)
+  const { router } = open(ROOM, { reload: true })
+  me.id = 2048
+  await act(() => router.revalidate())
+  await userEvent.click(more())
+  await userEvent.click(await screen.findByRole('button', { name: '신고하기' })) // 창을 여는 옮기기가 root를 다시 받아 한 박자 늦게 열린다
+  await vi.waitFor(() => expect(paths(calls)).toContain('POST /chat/9001/report?me_id=1024'))
 })
 
 test('차단·나가기 뒤 채팅 목록으로 가면 지나온 기록을 비운다(shell 4-3절, DIFF-351)', async () => {

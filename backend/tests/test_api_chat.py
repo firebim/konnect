@@ -482,8 +482,8 @@ def test_chat_list_room_without_messages(conn, client, junior, senior, fake_cloc
 
 
 def act(client, rid, action):
-    """대화방 동작(6-17절)."""
-    return client.post(f"/api/chat/{rid}/{action}")
+    """대화방 동작(6-17절). `leave`·`block`·`report`는 쿼리 `me_id`를 받는다(다른 동작은 모른 채 넘긴다)."""
+    return client.post(f"/api/chat/{rid}/{action}", params={"me_id": logged_in_id()})
 
 
 def room_row(conn, rid):
@@ -919,3 +919,34 @@ def test_send_needs_login_even_without_me_id(client, monkeypatch):
     for url, body in (("/api/chat", asking), ("/api/chat/1/messages", {"text": "글"})):
         r = client.post(url, json=body)
         assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+# me_id(6-17절). 본문이 없는 차단·나가기·신고는 쿼리로 받는다. 같은 방에 있는 두 계정에서 옛 탭의 요청이 새 계정으로 처리되지 않는다.
+# 계정 확인이 방 확인(404, 409 not_allowed)보다 먼저이고, 아무것도 바꾸거나 알리지 않는다.
+@pytest.mark.parametrize("action", ["leave", "block", "report"])
+def test_end_other_account_is_409_and_changes_nothing(conn, client, junior, senior, mails, action):
+    accepted = ask(conn, junior, senior, None, status="accepted")
+    say(conn, accepted, "to", "답")
+    pending = ask(conn, junior, senior, None)  # 나가기·차단은 409 not_allowed인 방
+    for rid in (accepted, pending, 2**62):  # 막힌 방(409 not_allowed)·없는 방(404)도 account_changed가 먼저다
+        error(client.post(f"/api/chat/{rid}/{action}", params={"me_id": senior}), 409, "account_changed")
+    assert [(r.from_state, r.to_state) for r in (room_row(conn, accepted), room_row(conn, pending))] == [(None, None)] * 2
+    assert blocks(conn, junior) + blocks(conn, senior) == []
+    assert conn.scalar(select(func.count()).select_from(reports)) == 0
+    assert mails == []
+
+
+@pytest.mark.parametrize("action", ["leave", "block", "report"])
+@pytest.mark.parametrize("params", [{}, {"me_id": "text"}, {"me_id": ""}])
+def test_end_me_id_must_be_int(conn, client, junior, senior, mails, action, params):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    assert client.post(f"/api/chat/{rid}/{action}", params=params).status_code == 422  # 배포 전에 열어 둔 옛 탭
+    assert (room_row(conn, rid).from_state, blocks(conn, junior), mails) == (None, [], [])
+    assert conn.scalar(select(func.count()).select_from(reports)) == 0
+
+
+@pytest.mark.parametrize("action", ["leave", "block", "report"])
+def test_end_needs_login_even_without_me_id(client, monkeypatch, action):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    r = client.post(f"/api/chat/1/{action}")
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})

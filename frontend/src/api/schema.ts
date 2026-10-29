@@ -2781,7 +2781,9 @@ export interface operations {
     };
     leave_api_chat__chat_id__leave_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;
@@ -2810,7 +2812,9 @@ export interface operations {
     };
     block_api_chat__chat_id__block_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;
@@ -2839,7 +2843,9 @@ export interface operations {
     };
     report_api_chat__chat_id__report_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;
