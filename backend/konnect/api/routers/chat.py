@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.community import Anon, Person, Program
+from konnect.api.routers.me import SameAccount
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat, reports
 from konnect.notify import push
@@ -153,20 +154,21 @@ def thank(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Thanked:
     return Thanked(thanked=True)
 
 
+# 나가기·차단·신고는 본문이 없어 me_id를 쿼리로 받는다(6-17절). 빠졌거나 다르면 방을 보기 전에 거절한다.
 @router.post("/chat/{chat_id}/leave", status_code=204)
-def leave(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
+def leave(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> None:
     """대화방 나가기(6-17절). 화면은 채팅 목록으로 간다."""
     chat.leave(conn, user_id, chat_id)
 
 
 @router.post("/chat/{chat_id}/block", status_code=204)
-def block(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> None:
+def block(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> None:
     """차단(6-17절). 되돌릴 수 없다. 화면은 채팅 목록으로 간다."""
     chat.block(conn, user_id, chat_id)
 
 
 @router.post("/chat/{chat_id}/report", status_code=204)
-def report(chat_id: ChatId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
+def report(chat_id: ChatId, user_id: SameAccount, conn: Conn, background: BackgroundTasks) -> None:
     """대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다."""
     if (report_id := chat.report(conn, user_id, chat_id)) is not None:
         background.add_task(reports.alert, "chat", chat_id, report_id)  # 확정한 뒤 응답 뒤에 보낸다
