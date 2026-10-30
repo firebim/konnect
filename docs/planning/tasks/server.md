@@ -944,6 +944,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `POST /api/chat/{id}/accept`(저장한 뒤 notify `request_accepted`), `…/decline`, `…/undo-decline`(거절 뒤 60초 안, 지나면 409 `too_late`), `…/thanks`(보낸 쪽만, 마지막 글이 상대 글일 때 한 번, 아니면 409 `cannot_thank`), `…/leave`, `…/report`(S44의 함수). 한쪽만 되는 동작을 다른 쪽이 부르면 404다(6-17절).
   - 나가기: 나간 쪽 `*_state`를 `left`로 적고 상대에게는 `ended: "left"`. 두 쪽이 다 차면 방과 글을 그 자리에서 지운다. 처리 전 신고가 있으면 두었다가 처리 끝남을 적은 뒤 5절 문장으로 지운다(2-1절, DEC-208).
   - 시험(10절 '나가기와 지우기', '거절', '도움이 됐어요(대화)').
+  - (10/29 추가) `…/accept`·`…/decline`·`…/undo-decline`·`…/thanks`도 같은 쿼리 `me_id`(필수 정수)를 받는다(`SameAccount`). 새 계정이 그 방의 실제 상대이면 `me_id` 없이 통과하던 길을 막는다. 시험은 일곱 동작을 한 목록으로 돌리고, 실제 상대로 로그인한 쪽의 다른 번호가 409이며 맞는 번호는 통과하는 것을 본다.
   - (10/29 추가) `…/leave`·`…/block`·`…/report`는 쿼리 `me_id`(필수 정수)를 받는다(`me.py`의 `SameAccount`를 쓴다). 세션의 사용자와 다르면 방을 보기 전에 409 `account_changed`이고 방 상태·차단 기록·신고 줄·신고 메일이 그대로다. 이 확인이 404·409 `not_allowed`보다 먼저다. `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '차단·나가기·신고의 `me_id`').
 - 파일: `konnect/community/chat.py`, `konnect/api/routers/chat.py`, 시험
 - 먼저 끝나야 할 것: S46 ①, S44
