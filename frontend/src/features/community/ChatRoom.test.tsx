@@ -418,7 +418,7 @@ test("받은 대기 중 요청은 '거절'과 '수락'이다. 수락하면 받�
   expect(await screen.findByText('요청을 수락했어요')).toBeTruthy()
   expect(input()).toBeTruthy()
   expect(screen.queryByRole('button', { name: '수락' })).toBeNull()
-  expect(paths(calls)).toEqual(['POST /chat/9001/accept'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/accept?me_id=1024'])
   expect(onCountsChanged).toHaveBeenCalledTimes(2)
 })
 
@@ -429,12 +429,12 @@ test('수락이 409 not_pending이면(이미 처리됨) 방을 다시 받는다'
   open(RECEIVED)
   await userEvent.click(screen.getByRole('button', { name: '수락' }))
   expect(await screen.findByRole('textbox', { name: '메시지 입력' })).toBeTruthy()
-  expect(paths(calls)).toEqual(['POST /chat/9001/accept', 'GET /chat/9001'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/accept?me_id=1024', 'GET /chat/9001'])
 })
 
 test("거절하면 확인 창을 거쳐 POST …/decline, 창을 닫고 onBack, 토스트 '요청을 거절했어요'와 '되돌리기'(→ undo-decline)다", async () => {
   pollTimers()
-  const calls = serve((_, path) => json({ status: path.endsWith('/undo-decline') ? 'pending' : 'declined' }))
+  const calls = serve((_, path) => json({ status: path.includes('/undo-decline') ? 'pending' : 'declined' }))
   const { onBack, onCountsChanged } = open(RECEIVED)
   await userEvent.click(screen.getByRole('button', { name: '거절' }))
   const dialog = screen.getByRole('dialog', { name: '정말 거절하시겠습니까?' })
@@ -446,16 +446,16 @@ test("거절하면 확인 창을 거쳐 POST …/decline, 창을 닫고 onBack, 
   expect(onCountsChanged).toHaveBeenCalledTimes(2)
   // 돌아가는 동안 더 묻지 않는다(거절한 방이 404여도 두 번 돌아가지 않게).
   await tick(9_000)
-  expect(paths(calls)).toEqual(['POST /chat/9001/decline'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/decline?me_id=1024'])
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
-  expect(paths(calls)).toEqual(['POST /chat/9001/decline', 'POST /chat/9001/undo-decline'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/decline?me_id=1024', 'POST /chat/9001/undo-decline?me_id=1024'])
   await vi.waitFor(() => expect(onCountsChanged).toHaveBeenCalledTimes(3))
   expect(onBack).toHaveBeenCalledOnce()
 })
 
 test("되돌리기가 409 too_late면(60초 지남) '되돌리지 못했어요'다", async () => {
   serve((_, path) =>
-    path.endsWith('/undo-decline') ? json({ detail: { code: 'too_late' } }, 409) : json({ status: 'declined' }),
+    path.includes('/undo-decline') ? json({ detail: { code: 'too_late' } }, 409) : json({ status: 'declined' }),
   )
   open(RECEIVED)
   await userEvent.click(screen.getByRole('button', { name: '거절' }))
@@ -473,7 +473,7 @@ test('거절이 409 not_pending이면 창을 닫고 방을 다시 받으며 돌�
   await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
   expect(await screen.findByRole('textbox', { name: '메시지 입력' })).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(paths(calls)).toEqual(['POST /chat/9001/decline', 'GET /chat/9001'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/decline?me_id=1024', 'GET /chat/9001'])
   expect(onBack).not.toHaveBeenCalled()
 })
 
@@ -484,7 +484,7 @@ test("보낸 쪽은 마지막 글이 상대 글이면 '도움이 됐어요'다. 
   expect(await screen.findByText('선배에게 고마움을 전했어요')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '도움이 됐어요' })).toBeNull()
   expect(screen.getByText('도움이 됐다고 인사를 전했어요')).toBeTruthy()
-  expect(paths(calls)).toEqual(['POST /chat/9001/thanks'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/thanks?me_id=1024'])
 })
 
 test("내가 글을 보내 마지막 글이 내 글이면 '도움이 됐어요'가 바로 없어진다", async () => {
@@ -501,7 +501,7 @@ test('도움이 됐어요가 409 cannot_thank면 방을 다시 받는다', async
   open()
   await userEvent.click(screen.getByRole('button', { name: '도움이 됐어요' }))
   await vi.waitFor(() => expect(screen.queryByRole('button', { name: '도움이 됐어요' })).toBeNull())
-  expect(paths(calls)).toEqual(['POST /chat/9001/thanks', 'GET /chat/9001'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/thanks?me_id=1024', 'GET /chat/9001'])
 })
 
 test("받은 쪽에는 '도움이 됐어요'가 없고, 인사를 받았으면 '후배가 도움이 됐다고 인사를 전했어요'다", () => {
@@ -524,7 +524,7 @@ test('수락·거절·도움이 됐어요가 실패하면(503) 공통 저장 실
 })
 
 test('되돌리기가 too_late 말고 실패하면 공통 저장 실패 토스트다', async () => {
-  serve((_, path) => (path.endsWith('/undo-decline') ? json({}, 503) : json({ status: 'declined' })))
+  serve((_, path) => (path.includes('/undo-decline') ? json({}, 503) : json({ status: 'declined' })))
   open(RECEIVED)
   await userEvent.click(screen.getByRole('button', { name: '거절' }))
   await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
@@ -781,6 +781,58 @@ test.each([
   expect(paths(calls)).toEqual([`POST /chat/9001/${path}?me_id=1024`])
   expect(router.state.location.pathname).toBe('/chat/9001')
   expect([onBack, onCountsChanged].map((f) => f.mock.calls.length)).toEqual([0, 1]) // 열 때 한 번뿐이다
+})
+
+// 수락·거절·되돌리기·도움이 됐어요도 같다. 새 계정이 그 방의 실제 상대여도 옛 탭의 버튼이 통과하지 못한다(10/29 리뷰).
+test('409 account_changed면 수락은 토스트뿐이고 방을 다시 받지 않으며 버튼이 그대로다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '수락' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9001/accept?me_id=1024'])
+  expect(screen.getByRole('button', { name: '수락' })).toBeTruthy()
+})
+
+test('409 account_changed면 거절은 토스트를 띄우고 확인 창을 그대로 두며 방을 다시 받지 않고 돌아가지 않는다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  const { onBack } = open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: '거절하기' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: '정말 거절하시겠습니까?' })).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9001/decline?me_id=1024'])
+  expect(onBack).not.toHaveBeenCalled()
+})
+
+test('409 account_changed면 도움이 됐어요는 토스트뿐이고 방을 다시 받지 않으며 버튼이 그대로다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  open()
+  await userEvent.click(screen.getByRole('button', { name: '도움이 됐어요' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9001/thanks?me_id=1024'])
+  expect(screen.getByRole('button', { name: '도움이 됐어요' })).toBeTruthy()
+})
+
+test("되돌리기가 409 account_changed면 '저장하지 못했어요'가 아니라 계정이 바뀌었다는 토스트다", async () => {
+  serve((_, path) => (path.includes('/undo-decline') ? json({ detail: { code: 'account_changed' } }, 409) : json({ status: 'declined' })))
+  open(RECEIVED)
+  await userEvent.click(screen.getByRole('button', { name: '거절' }))
+  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+})
+
+test('수락의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  const calls = serve(() => json({ ...RECEIVED, status: 'accepted' }))
+  const { router } = open(RECEIVED, { reload: true })
+  me.id = 2048
+  await act(() => router.revalidate())
+  await userEvent.click(screen.getByRole('button', { name: '수락' }))
+  await vi.waitFor(() => expect(paths(calls)).toContain('POST /chat/9001/accept?me_id=1024'))
 })
 
 test('신고의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {

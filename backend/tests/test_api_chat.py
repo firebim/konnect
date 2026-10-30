@@ -482,7 +482,7 @@ def test_chat_list_room_without_messages(conn, client, junior, senior, fake_cloc
 
 
 def act(client, rid, action):
-    """대화방 동작(6-17절). `leave`·`block`·`report`는 쿼리 `me_id`를 받는다(다른 동작은 모른 채 넘긴다)."""
+    """대화방 동작(6-17절). 일곱 동작 모두 쿼리 `me_id`를 받는다."""
     return client.post(f"/api/chat/{rid}/{action}", params={"me_id": logged_in_id()})
 
 
@@ -921,10 +921,13 @@ def test_send_needs_login_even_without_me_id(client, monkeypatch):
         assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
 
 
-# me_id(6-17절). 본문이 없는 차단·나가기·신고는 쿼리로 받는다. 같은 방에 있는 두 계정에서 옛 탭의 요청이 새 계정으로 처리되지 않는다.
-# 계정 확인이 방 확인(404, 409 not_allowed)보다 먼저이고, 아무것도 바꾸거나 알리지 않는다.
-@pytest.mark.parametrize("action", ["leave", "block", "report"])
-def test_end_other_account_is_409_and_changes_nothing(conn, client, junior, senior, mails, action):
+# me_id(6-17절). 본문이 없는 대화방 동작은 쿼리로 받는다. 같은 방에 있는 두 계정에서 옛 탭의 요청이 새 계정으로 처리되지 않는다.
+# 계정 확인이 방 확인(404, 409 not_allowed 등)보다 먼저이고, 아무것도 바꾸거나 알리지 않는다.
+ME_ID_ACTIONS = ["accept", "decline", "undo-decline", "thanks", "leave", "block", "report"]
+
+
+@pytest.mark.parametrize("action", ME_ID_ACTIONS)
+def test_action_other_account_is_409_and_changes_nothing(conn, client, junior, senior, mails, action):
     accepted = ask(conn, junior, senior, None, status="accepted")
     say(conn, accepted, "to", "답")
     pending = ask(conn, junior, senior, None)  # 나가기·차단은 409 not_allowed인 방
@@ -936,17 +939,40 @@ def test_end_other_account_is_409_and_changes_nothing(conn, client, junior, seni
     assert mails == []
 
 
-@pytest.mark.parametrize("action", ["leave", "block", "report"])
+# 새 계정이 그 방의 실제 상대여도(옛 탭의 3초 묻기가 새 계정 시점의 방을 받아 버튼이 나타난다, 10/29 리뷰) 번호가 다르면 통과하지 못한다.
+# 같은 요청을 맞는 번호로 보내면 통과하므로 막은 것은 번호 확인이다.
+def test_decide_as_real_counterpart_needs_matching_me_id(conn, client, login, junior, senior, fake_clock):
+    pending = ask(conn, junior, senior, None)
+    declined = ask(conn, junior, senior, None, status="declined", decided_at=fake_clock.now - timedelta(seconds=1))
+    accepted = ask(conn, junior, senior, None, status="accepted")
+    say(conn, accepted, "from", QUESTION)
+    say(conn, accepted, "to", "답", minutes=1)
+    wrong = (
+        (senior, junior, pending, "accept"),
+        (senior, junior, pending, "decline"),
+        (senior, junior, declined, "undo-decline"),
+        (junior, senior, accepted, "thanks"),
+    )
+    for who, other, rid, action in wrong:
+        login(who)
+        error(client.post(f"/api/chat/{rid}/{action}", params={"me_id": other}), 409, "account_changed")
+    assert (room_row(conn, pending).status, room_row(conn, declined).status, room_row(conn, accepted).thanked_at) == ("pending", "declined", None)
+    for who, rid, action in ((senior, pending, "decline"), (senior, declined, "undo-decline"), (junior, accepted, "thanks")):
+        login(who)
+        assert act(client, rid, action).status_code == 200
+
+
+@pytest.mark.parametrize("action", ME_ID_ACTIONS)
 @pytest.mark.parametrize("params", [{}, {"me_id": "text"}, {"me_id": ""}])
-def test_end_me_id_must_be_int(conn, client, junior, senior, mails, action, params):
+def test_action_me_id_must_be_int(conn, client, junior, senior, mails, action, params):
     rid = ask(conn, junior, senior, None, status="accepted")
     assert client.post(f"/api/chat/{rid}/{action}", params=params).status_code == 422  # 배포 전에 열어 둔 옛 탭
     assert (room_row(conn, rid).from_state, blocks(conn, junior), mails) == (None, [], [])
     assert conn.scalar(select(func.count()).select_from(reports)) == 0
 
 
-@pytest.mark.parametrize("action", ["leave", "block", "report"])
-def test_end_needs_login_even_without_me_id(client, monkeypatch, action):
+@pytest.mark.parametrize("action", ME_ID_ACTIONS)
+def test_action_needs_login_even_without_me_id(client, monkeypatch, action):
     monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
     r = client.post(f"/api/chat/1/{action}")
     assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})

@@ -8,6 +8,7 @@ import { Toaster } from '../../components/Toast.tsx'
 import share from '../../mocks/share.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { refreshWith, shouldReload } from '../shell/nav.ts'
 import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './Share.tsx'
 
@@ -330,7 +331,7 @@ test('대기 중 요청의 답변하기는 수락하고 대화방이며 onCounts
   await userEvent.click(within(card('진로를 어떻게 정하셨나요?')).getByRole('button', { name: '답변하기' }))
   await screen.findByText('대화방')
   expect(router.state.location.pathname).toBe('/chat/9003')
-  expect(calls).toContain('POST /chat/9003/accept')
+  expect(calls).toContain(`POST /chat/9003/accept?me_id=${alumni.id}`)
   expect(onCountsChanged).toHaveBeenCalled()
 })
 
@@ -361,7 +362,7 @@ test('수락이 실패하면 공통 저장 실패 토스트이고, 409면 다시
 
 test('넘기기는 요청 거절 확인 창을 거쳐 거절하고, 다시 받으며 onCountsChanged와 되돌리기 토스트다', async () => {
   const { calls, onCountsChanged } = open(SHARE, (method, path) =>
-    method === 'POST' ? json({ status: path.endsWith('/undo-decline') ? 'pending' : 'declined' }) : undefined,
+    method === 'POST' ? json({ status: path.includes('/undo-decline') ? 'pending' : 'declined' }) : undefined,
   )
   await screen.findByText('진로를 어떻게 정하셨나요?')
   await userEvent.click(screen.getByRole('button', { name: '이번엔 다른 선배에게 넘길게요' }))
@@ -369,7 +370,7 @@ test('넘기기는 요청 거절 확인 창을 거쳐 거절하고, 다시 받�
   expect(dialog.textContent).toContain("거절하면 후배에게는 '미수락'으로 보여요")
   await userEvent.click(within(dialog).getByRole('button', { name: '거절하기' }))
   expect((await screen.findByRole('status')).textContent).toBe('요청을 거절했어요 · 되돌리기')
-  expect(calls).toContain('POST /chat/9003/decline')
+  expect(calls).toContain(`POST /chat/9003/decline?me_id=${alumni.id}`)
   expect(onCountsChanged).toHaveBeenCalledTimes(1)
   // 창이 닫히는 옮기기와 겹쳐 두 번 받을 수 있어 수는 세지 않는다.
   await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
@@ -377,7 +378,7 @@ test('넘기기는 요청 거절 확인 창을 거쳐 거절하고, 다시 받�
   const before = loads(calls)
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
   await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(before))
-  expect(calls).toContain('POST /chat/9003/undo-decline')
+  expect(calls).toContain(`POST /chat/9003/undo-decline?me_id=${alumni.id}`)
   expect(onCountsChanged).toHaveBeenCalledTimes(2)
 })
 
@@ -393,6 +394,27 @@ test('거절이 409면 창을 닫고 다시 받으며, 503이면 저장 실패 �
   await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
   await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
+})
+
+// me_id(6-17절). 새 계정이 그 방의 실제 상대여도 옛 탭의 수락·거절이 통과하지 못한다. 계정이 바뀐 409는 다시 받지 않고 토스트만 띄운다.
+test('수락이 409 account_changed면 토스트뿐이고 다시 받지 않으며 대화방으로 가지 않는다', async () => {
+  const { calls, router } = open(SHARE, (method) => (method === 'POST' ? json({ detail: { code: 'account_changed' } }, 409) : undefined))
+  await screen.findByText('진로를 어떻게 정하셨나요?')
+  await userEvent.click(within(card('진로를 어떻게 정하셨나요?')).getByRole('button', { name: '답변하기' }))
+  expect((await screen.findByRole('status')).textContent).toBe(ACCOUNT_CHANGED)
+  expect(loads(calls)).toBe(1)
+  expect(router.state.location.pathname).toBe('/share')
+})
+
+test('거절이 409 account_changed면 토스트를 띄우고 창이 그대로이며 다시 받지 않는다', async () => {
+  const { calls } = open(SHARE, (method) => (method === 'POST' ? json({ detail: { code: 'account_changed' } }, 409) : undefined))
+  await screen.findByText('진로를 어떻게 정하셨나요?')
+  await userEvent.click(screen.getByRole('button', { name: '이번엔 다른 선배에게 넘길게요' }))
+  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
+  expect((await screen.findByRole('status')).textContent).toBe(ACCOUNT_CHANGED)
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: '거절하기' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: '정말 거절하시겠습니까?' })).toBeTruthy()
+  expect(loads(calls)).toBe(1)
 })
 
 test('리뷰를 기다리는 활동은 후배 수·리뷰 수와 리뷰 쓰기(+10점)이다', async () => {

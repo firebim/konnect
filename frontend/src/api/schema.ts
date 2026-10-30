@@ -2657,7 +2657,9 @@ export interface operations {
     };
     accept_api_chat__chat_id__accept_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;
@@ -2688,7 +2690,9 @@ export interface operations {
     };
     decline_api_chat__chat_id__decline_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;
@@ -2719,7 +2723,9 @@ export interface operations {
     };
     undo_decline_api_chat__chat_id__undo_decline_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;
@@ -2750,7 +2756,9 @@ export interface operations {
     };
     thank_api_chat__chat_id__thanks_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 chat_id: number;

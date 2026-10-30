@@ -68,12 +68,12 @@ export function DeclineDialog({ onConfirm }: { onConfirm: () => Promise<void> })
   )
 }
 
-// 거절한 뒤의 토스트. '되돌리기'는 60초 안에만 대기 중으로 돌린다(4-4절). 되돌리면 onChanged다.
-export function toastDeclined(id: number, onChanged: () => void) {
+// 거절한 뒤의 토스트. '되돌리기'는 60초 안에만 대기 중으로 돌린다(4-4절). 되돌리면 onChanged다. meId는 거절한 때의 계정 번호다.
+export function toastDeclined(id: number, meId: number | undefined, onChanged: () => void) {
   const undo = () =>
-    api('POST', `/chat/${id}/undo-decline`).then(
+    api('POST', `/chat/${id}/undo-decline`, { query: { me_id: meId } }).then(
       () => onChanged(),
-      (e: unknown) => (e instanceof ApiError && e.code === 'too_late' ? toast('되돌리지 못했어요') : toastApiError(e, SAVE_FAILED)),
+      (e: unknown) => (e instanceof ApiError && e.code === 'too_late' ? toast('되돌리지 못했어요') : toastMeError(e, SAVE_FAILED)),
     )
   toast('요청을 거절했어요', { label: '되돌리기', onClick: () => void undo() })
 }
@@ -85,7 +85,7 @@ type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsC
 export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props) {
   const [room, setRoom] = useState(data)
   const me = useRouteLoaderData('root') as Me | null | undefined
-  // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글·차단·나가기·신고를 새 번호로 보내지 않는다(6-16·6-17절).
+  // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 낸 글·수락·거절·도움이 됐어요·차단·나가기·신고를 새 번호로 보내지 않는다(6-16·6-17절).
   const [meId] = useState(me?.id)
   // 마지막으로 받은 글 번호. 보내기 응답으로 붙인 내 글은 세지 않는다. 그 사이 온 상대 글을 다음 묻기에서 놓치지 않게.
   const [seen, setSeen] = useState(data.messages.at(-1)?.id ?? 0)
@@ -172,7 +172,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   // 응답의 방으로 바꾼다. 그 전에 보낸 묻기의 응답은 대기 중인 옛 상태라 버린다.
   // 누른 버튼이 사라지므로 초점을 글 목록으로 옮긴다(토스트가 닫힐 때 돌려줄 자리도 된다).
   const accept = () =>
-    api<ChatRoomData>('POST', `/chat/${room.id}/accept`).then((got) => {
+    api<ChatRoomData>('POST', `/chat/${room.id}/accept`, { query: { me_id: meId } }).then((got) => {
       asked.current++
       setRoom(got)
       if (got.messages.length) setSeen(got.messages.at(-1)!.id)
@@ -183,9 +183,9 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
 
   // 거절·차단·나가기 확인 창이 부른다. 해냈으면 참이다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이거나
   // 대기 중·미수락 방이면(409) 창을 닫고 방을 다시 받고, 지워진 방이면 창을 닫고 돌아간다. 계정이 바뀐 409는 창을 그대로 둔다.
-  const confirmed = async (path: string, query?: { me_id: number | undefined }) => {
+  const confirmed = async (path: string) => {
     try {
-      await api('POST', `/chat/${room.id}/${path}`, { query })
+      await api('POST', `/chat/${room.id}/${path}`, { query: { me_id: meId } })
       return true
     } catch (e) {
       failed(e)
@@ -198,13 +198,13 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     if (!(await confirmed('decline'))) return
     onCountsChanged()
     // 대화방은 닫혀 있으므로 되돌리면 대기 중으로 돌리기만 한다.
-    toastDeclined(room.id, onCountsChanged)
+    toastDeclined(room.id, meId, onCountsChanged)
     setLeaving(true)
   }
 
   // 되돌릴 수 없다(4-4절). 그 전에 보낸 묻기의 응답은 옛 상태라 버린다.
   const thank = () =>
-    api('POST', `/chat/${room.id}/thanks`).then(() => {
+    api('POST', `/chat/${room.id}/thanks`, { query: { me_id: meId } }).then(() => {
       asked.current++
       setRoom((r) => ({ ...r, thanked: true, can_thank: false }))
       list.current?.focus()
@@ -220,7 +220,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다). 상위 화면이라 지나온 기록을 비운다(shell 4-3절).
   const end = END[endSheet.args === 'leave' ? 'leave' : room.anon && !room.asker ? 'anonBlock' : 'block']
   const finish = async () => {
-    if (!(await confirmed(end.path, { me_id: meId }))) return
+    if (!(await confirmed(end.path))) return
     onCountsChanged()
     toast(end.done)
     return { root: '/chat' }
