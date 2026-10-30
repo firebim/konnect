@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  FastAPI(uvicorn)를 Windows 서비스 konnect-api로 돌리는 WinSW v2.12.0 설정(base 명세 3-4절, 결정 기록 2026-10-12-fastapi-winsw-service.md).
+  install-services.ps1이 WinSW를 이 파일 옆에 konnect-api.exe로 받아 등록한다. WinSW는 이름이 같은 exe와 xml을 짝으로 읽는다.
+  서비스는 저장소를 가진 서버 계정으로 돌고, uv.exe는 그 계정의 PATH에서 찾는다. 서비스가 켜지지 않고
+  C:\konnect-logs\api의 wrapper 기록에 파일을 못 찾는다고 나오면 executable을 uv.exe의 전체 경로로 바꾼다.
+  이 파일은 서비스가 켜질 때마다 읽는다. id·name·startmode·onfailure를 바꾸면 konnect-api.exe uninstall 뒤 다시 등록한다.
+  uv는 가상환경을 고치지 않고(no-sync, uv sync는 deploy.ps1이 한다), uvicorn은 작업자 하나로 돈다(notify 반복 일이 두 번 돌지 않게).
+  기록은 날짜별 파일로 남고 WinSW는 지우지 않는다. 14일 지난 기록 지우기는 cleanup-logs.ps1(3-7절)이 맡는다.
+-->
+<service>
+  <id>konnect-api</id>
+  <name>konnect API</name>
+  <description>konnect FastAPI (uvicorn 127.0.0.1:8000). IIS passes /konnect/api here.</description>
+  <executable>uv.exe</executable>
+  <arguments>run --no-sync --env-file ..\.env uvicorn konnect.api.main:app --host 127.0.0.1 --port 8000</arguments>
+  <workingdirectory>%BASE%\..\backend</workingdirectory>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <logpath>C:\konnect-logs\api</logpath>
+  <log mode="roll-by-time">
+    <pattern>yyyyMMdd</pattern>
+  </log>
+</service>
