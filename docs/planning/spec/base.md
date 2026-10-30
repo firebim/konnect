@@ -131,7 +131,7 @@
 - (제안) FastAPI는 `127.0.0.1:8000`에서만 듣고, PostgreSQL도 `127.0.0.1`에서만 접속을 받는다. 바깥 요청은 IIS를 거쳐서만 들어온다.
 - (제안) uvicorn은 작업자(worker) 하나로 돈다. FastAPI 안에서 반복하는 일(notify)이 두 번 돌지 않게 하려는 것이다. 11/2 부하 시험(10절)에서 느리면, 작업자를 늘리기 전에 그 반복 일을 작업 스케줄러로 뺀다.
 - 서버의 Python은 환경변수 `PYTHONUTF8=1`로 실행한다(DEC-072). Windows 서버에서는 한글 깨짐을 막으려고 이 값을 설정한다(STR-021). (제안) 시스템 환경변수로 둔다. 그래야 Windows 서비스와 작업 스케줄러로 도는 Python에도 적용된다.
-- (제안) Windows 서비스와 정기 작업은 사람 계정이 아니라 서비스용 Windows 계정 하나로 돈다. 서버의 `.env`(저장소 최상위)는 이 계정과 관리자만 읽을 수 있게 한다.
+- FastAPI 서비스와 (제안) 정기 작업은 저장소를 가진 서버 접속 계정(`alumni`, 관리자 아님) 하나로 돈다(서비스는 10/29 사용자 정함). 저장소·uv·`.env`가 그 계정의 사용자 폴더에 있어 따로 읽기 권한을 맞추지 않는다. 서버의 `.env`(저장소 최상위)는 이 계정과 관리자만 읽을 수 있게 한다.
 - (제안) 서버에서도 저장소 최상위에서 `setup.ps1`을 돌려 uv, Python, Node, 라이브러리를 맞춘다. 마지막의 Docker 설치 안내는 무시한다(DEC-093). Node 26은 서버에서 화면을 빌드하는 데 필요하다.
 
 #### web.config 두 자리
@@ -146,11 +146,12 @@
 
 #### deploy 폴더
 
-- `deploy/`에는 `iis/web.config`(`/api` 요청을 FastAPI로 넘기는 규칙, URL Rewrite + ARR), `deploy.ps1`(코드 받기 → 빌드 → 재시작을 한 번에), `install-services.ps1`(FastAPI를 Windows 서비스로 등록, 최초 1회), `konnect-api.xml`(WinSW 서비스 설정), `backup-db.ps1`(매일 DB 백업, 작업 스케줄러로 실행)을 둔다(STR-022). 크롤러의 `crawler-task.xml`은 collect다(STR-036). 지금은 `iis/web.config`, `crawler-task.xml`, `db-roles.sql`만 있다.
+- `deploy/`에는 `iis/web.config`(`/api` 요청을 FastAPI로 넘기는 규칙, URL Rewrite + ARR), `deploy.ps1`(코드 받기 → 빌드 → 재시작을 한 번에), `install-services.ps1`(FastAPI를 Windows 서비스로 등록, 최초 1회), `konnect-api.xml`(WinSW 서비스 설정), `backup-db.ps1`(매일 DB 백업, 작업 스케줄러로 실행)을 둔다(STR-022). 크롤러의 `crawler-task.xml`은 collect다(STR-036). 지금은 `iis/web.config`, `deploy.ps1`, `install-services.ps1`, `konnect-api.xml`, `crawler-task.xml`, `db-roles.sql`이 있다.
 - `deploy/install-services.ps1`은 WinSW로 서비스를 등록한다(최초 1회, 관리자 권한)(DEC-503). WinSW 서비스 등록은 `deploy/`를 바꾸는 일이라 개발자 확인이 필요하고, CI가 검사하지 않으므로 서버에서 직접 돌려 본다(DEC-504). `deploy/`를 바꿀 때는 개발자 확인이 필요하다(AGT-010).
 - (제안) 더하는 파일: `cleanup-logs.ps1`(3-7절 기록 지우기: IIS·uvicorn 14일, PostgreSQL 1년, 매일), `db-roles.sql`(6-4절 DB 계정, DB마다 한 번 손으로), Supabase의 Data API를 끌 수 없을 때만 `supabase-rls.sql`(2-1절), 정기 작업 등록 XML(`backup-task.xml`, `cleanup-task.xml`). `docs/repo-structure.md`의 deploy 절도 같은 PR에서 고친다(AGT-019).
-- (제안) `konnect-api.xml`은 `uv run --env-file ..\.env uvicorn konnect.api.main:app --host 127.0.0.1 --port 8000`을 `backend` 폴더에서 돌리고, 멈추면 다시 켜며, 표준 출력(uvicorn 접속 기록)을 날짜별 파일로 나눠 `logpath`(`C:\konnect-logs\api`)에 남긴다.
-- (제안) `deploy.ps1` 순서: `git pull --ff-only` → `backend`에서 `uv sync --locked`와 `alembic upgrade head`(6-4절) → `frontend`에서 `npm ci`와 `$env:VITE_BASE = '/konnect/'`를 둔 `npm run build` → 빌드 결과를 `C:\inetpub\wwwroot\konnect\`에 복사(`api` 폴더는 두고)하고 `deploy/iis/web.config`를 `api\` 자리에 복사 → FastAPI 서비스 재시작. 중간에 실패하면 멈추고 서비스는 재시작하지 않는다. 관리자 권한 창에서 돌린다.
+- `konnect-api.xml`(WinSW v2.12.0)은 `uv run --no-sync --env-file ..\.env uvicorn konnect.api.main:app --host 127.0.0.1 --port 8000`을 `backend` 폴더에서 돌리고(가상환경은 `deploy.ps1`이 맞춘다), 멈추면 10초 뒤 다시 켜며, 표준 출력·오류를 날짜별 파일로 나눠 `logpath`(`C:\konnect-logs\api`)에 남긴다. WinSW는 지난 기록을 지우지 않는다.
+- `install-services.ps1`은 교수님이 관리자 창에서 `-User alumni`로 한 번 돌린다. WinSW를 받아 체크섬을 확인하고, 서비스를 그 계정으로 등록하고(LocalSystem으로 등록되면 지운다), 그 계정에 이 서비스 하나의 켜기·끄기 권한만 준다.
+- `deploy.ps1` 순서: `git pull --ff-only` → `frontend`에서 `npm ci`와 `$env:VITE_BASE = '/konnect/'`를 둔 `npm run build`, `deploy/iis/web.config`를 빌드 결과의 `api\`에 복사 → FastAPI 서비스 멈춤(도는 서비스가 쥔 `.venv` 파일을 `uv sync`가 바꾸지 못한다) → `backend`에서 `uv sync --locked`와 `alembic upgrade head`(6-4절) → 빌드 결과를 `C:\inetpub\wwwroot\konnect\`에 그대로 맞춰 복사 → 서비스 켜기와 `/api/health` 확인. 서비스를 멈춘 뒤 실패하면 새 코드를 옛 DB 구조로 켜지 않도록 서비스는 멈춘 채로 둔다. 관리자 창 없이 서비스 계정으로 돌린다.
 - 서버에 이 저장소만 읽을 수 있는 배포 키(GitHub deploy key, 쓰기 권한 없음)를 두고 `git pull`로 코드를 받는다(DEC-532). 배포 키는 GitHub 저장소 설정에 넣는다. AI는 저장소 설정을 바꾸지 않으므로 개발자가 직접 넣는다(DEC-533). 배포 키의 개인 키 파일은 서버에만 두고 저장소, 메신저, 문서에 올리지 않는다(DEC-534). 배포 키가 새면 GitHub에서 그 키를 지우고 새로 만든다(DEC-535).
 
 #### 교수님께 부탁할 일

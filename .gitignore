@@ -18,6 +18,9 @@ data/
 *.dump
 *.backup
 
+# install-services.ps1이 받는 WinSW
+deploy/konnect-api.exe
+
 # 로그, 편집기
 *.log
 .DS_Store
