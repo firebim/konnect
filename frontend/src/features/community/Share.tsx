@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type UIEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
 import type { Me, Share } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { relTime } from '../../lib/date.ts'
@@ -9,6 +9,7 @@ import { useDragScroll } from '../../lib/dragScroll.ts'
 import '../../styles/rank.css'
 import '../../styles/share.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { toastMeError } from '../account/me.ts'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { ActivitiesSheet, useActivitiesSheet } from './ActivitiesSheet.tsx'
@@ -132,8 +133,9 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
   const shown = Math.min(page, n - 1)
   const slide = (e: UIEvent<HTMLDivElement>) => setPage(Math.min(n - 1, Math.max(0, Math.round(e.currentTarget.scrollLeft / cardLeft(e.currentTarget, 1)))))
   // 수락·거절이 실패했다. 404(지워진 요청)·409(이미 처리됨)는 다른 기기 등에서 바뀐 것이라 다시 받고, 그 밖은 공통 저장 실패 문구다(6-17절).
-  const gone = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 409)
-  const failed = (e: unknown) => (gone(e) ? void refresh() : toastApiError(e, SAVE_FAILED))
+  // 409 account_changed는 요청이 바뀐 것이 아니라 계정이 바뀐 것이라 다시 받지 않고 토스트로 새로 고치라고 알린다.
+  const gone = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 409) && e.code !== 'account_changed'
+  const failed = (e: unknown) => (gone(e) ? void refresh() : toastMeError(e, SAVE_FAILED))
   const changed = () => {
     onCountsChanged()
     void refresh()
@@ -141,7 +143,7 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
 
   const answer = (w: Share['waiting'][number]) => {
     if (w.status === 'accepted') return void navigate(`/chat/${w.id}`)
-    api('POST', `/chat/${w.id}/accept`).then(() => {
+    api('POST', `/chat/${w.id}/accept`, { query: { me_id: me.id } }).then(() => {
       onCountsChanged()
       void navigate(`/chat/${w.id}`)
     }, failed)
@@ -151,14 +153,14 @@ export function ShareWaiting({ data, me, onCountsChanged }: Parts) {
   const decline = async () => {
     const id = declineSheet.args!
     try {
-      await api('POST', `/chat/${id}/decline`)
+      await api('POST', `/chat/${id}/decline`, { query: { me_id: me.id } })
     } catch (e) {
       failed(e)
       if (gone(e)) return
       throw e
     }
     changed()
-    toastDeclined(id, changed)
+    toastDeclined(id, me.id, changed)
   }
 
   const cards = sorted.map((w, i) => {

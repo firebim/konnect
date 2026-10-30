@@ -125,8 +125,9 @@ class Thanked(BaseModel):
     thanked: Literal[True]
 
 
+# 수락·거절·되돌리기·도움이 됐어요·나가기·차단·신고는 본문이 없어 me_id를 쿼리로 받는다(6-17절). 빠졌거나 다르면 방을 보기 전에 거절한다.
 @router.post("/chat/{chat_id}/accept")
-def accept(chat_id: ChatId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> ChatRoom:
+def accept(chat_id: ChatId, user_id: SameAccount, conn: Conn, background: BackgroundTasks) -> ChatRoom:
     """수락(6-17절). 409 `not_pending`이면 화면이 방을 다시 받는다."""
     shown, note = chat.accept(conn, user_id, chat_id)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
@@ -134,27 +135,26 @@ def accept(chat_id: ChatId, user_id: LoggedIn, conn: Conn, background: Backgroun
 
 
 @router.post("/chat/{chat_id}/decline")
-def decline(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Decided:
+def decline(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> Decided:
     """거절(6-17절). 화면은 4초 동안 '되돌리기'를 보인다."""
     chat.decline(conn, user_id, chat_id)
     return Decided(status="declined")
 
 
 @router.post("/chat/{chat_id}/undo-decline")
-def undo_decline(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Decided:
+def undo_decline(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> Decided:
     """거절 되돌리기(6-17절). 60초가 지났으면 409 `too_late`."""
     chat.undo_decline(conn, user_id, chat_id)
     return Decided(status="pending")
 
 
 @router.post("/chat/{chat_id}/thanks")
-def thank(chat_id: ChatId, user_id: LoggedIn, conn: Conn) -> Thanked:
+def thank(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> Thanked:
     """도움이 됐어요(6-17절). 되돌릴 수 없다."""
     chat.thank(conn, user_id, chat_id)
     return Thanked(thanked=True)
 
 
-# 나가기·차단·신고는 본문이 없어 me_id를 쿼리로 받는다(6-17절). 빠졌거나 다르면 방을 보기 전에 거절한다.
 @router.post("/chat/{chat_id}/leave", status_code=204)
 def leave(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> None:
     """대화방 나가기(6-17절). 화면은 채팅 목록으로 간다."""
