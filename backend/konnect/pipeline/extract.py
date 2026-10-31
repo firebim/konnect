@@ -1,4 +1,4 @@
-"""② 글자 뽑기(④ 가리기 포함). 크롤러가 넘긴 새 글마다 본문·포스터·첨부 글자를 꺼내 가린 뒤 pipeline/<게시판>/<글>.json에 저장한다.
+"""② 글자 뽑기(④ 가리기 포함). 크롤러가 넘긴 새 글(과 못 읽은 파일이 남은 글)마다 본문·포스터·첨부 글자를 꺼내 가린 뒤 pipeline/<게시판>/<글>.json에 저장한다.
 
     새 글마다: 상세 읽기 → 안 읽은 포스터·첨부를 OCR 환경(ocr/read.py)에서 읽기 → 가리기·연락처 모으기 → 저장
 
@@ -74,7 +74,9 @@ def extract(data_dir, new_posts, seconds=SECONDS):
             "roster": roster(post["title"]) or any(roster(f["name"]) for f in post["files"]) or roster_body(post["body"]),
             "category": rule_category(boards[key], label, post["title"]),
         }
-        swap_in(data_dir / OUT / key / f"{path.name}.json", json.dumps(record, ensure_ascii=False, indent=2))
+        dest = data_dir / OUT / key / f"{path.name}.json"  # 다시 읽은 글은 정제 결과·승인·묶음 칸을 남기고 이 칸들만 바꾼다
+        old = json.loads(dest.read_text(encoding="utf-8-sig")) if dest.exists() else {}
+        swap_in(dest, json.dumps({**old, **record}, ensure_ascii=False, indent=2))
         got["read"] += 1
     return got
 
