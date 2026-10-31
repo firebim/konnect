@@ -168,6 +168,7 @@ BV_LAYOUTS = [
     [("table tbody tr:has(> :is(td.subject, td.title))", ":is(td.subject, td.title) a[href]",  # L2
       ":is(td.subject, td.title) a[href]", ":scope > td:nth-of-type(4)", "tr.notice, td.notice-line")],
 ]
+XML_INVALID = re.compile(r"[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")  # XML 1.0이 받지 않는 글자(U+FFFE·U+FFFF 등)
 XML_BAD = bytes.maketrans(bytes([*range(9), 11, 12, *range(14, 32)]), b" " * 29)  # XML이 받지 않는 제어 글자
 
 
@@ -183,7 +184,9 @@ def _bv_url(page_url, href):
 def parse_rss(xml, rss_url):
     """board-v2 RSS의 [{no, url, title, posted(한국 시간)}]."""
     try:
-        items = ET.fromstring(xml.translate(XML_BAD)).findall("channel/item")
+        # XML이 받지 않는 글자는 빈칸으로(10/31: 경영대 RSS 제목의 U+FFFF 한 글자로 RSS 전체를 못 읽어 새 글을 놓쳤다)
+        text = XML_INVALID.sub(" ", xml.translate(XML_BAD).decode("utf-8", "replace"))
+        items = ET.fromstring(re.sub(r"^\s*<\?xml[^>]*\?>", "", text)).findall("channel/item")
     except (ET.ParseError, LookupError) as e:
         raise ValueError(f"board-v2 RSS를 읽지 못했다: {rss_url}") from e
     out = []
