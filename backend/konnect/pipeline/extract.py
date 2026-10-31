@@ -26,7 +26,7 @@ OCR_PYTHON = OCR_DIR / (".venv/Scripts/python.exe" if os.name == "nt" else ".ven
 ENV_KEEP = ("SYSTEMROOT", "PATH", "TEMP", "TMP", "USERPROFILE", "HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
             "SSL_CERT_FILE", "OMP_NUM_THREADS")
 SHORT = 60  # 읽은 글자(read_chars)가 이보다 적으면 사실상 읽은 내용이 없다
-FILES_UNKNOWN = {"syworks", "lincrise"}  # 첨부 칸을 읽지 못하는 엔진
+FILES_UNKNOWN = {"syworks"}  # 첨부 칸을 읽지 못하는 엔진
 
 
 def extract(data_dir, new_posts, seconds=SECONDS):

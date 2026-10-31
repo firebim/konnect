@@ -2,6 +2,7 @@
 # enabled: 수집 여부. 10/25 경영정보학부 학생 기준으로 다른 단과대·학과 19곳과 닫힌 LINC를 껐다(전교생으로 넓힐 때 다시 켠다).
 #   목요특강·교내행사(template specbbs)는 목록을 읽지 못해 껐다.
 #   10/31 30일치에 모집 글이 없던 5곳(본교 시스템, 학생생활상담센터, RISE NEWS, 대학혁신추진단, 정보통신처)을 껐다.
+#   linc/rise(engine lincrise) 읽기 코드는 10/31 지웠다. 두 줄은 DB 게시판 표를 '꺼짐'으로 맞추려고 남긴다. 켜려면 git 기록에서 되살린다.
 # files: 포스터·첨부 받기. category_codes: 분류 이름(목록 라벨·말머리) → 카테고리, "*"는 게시판 전체.
 boards:
   - {key: www-notice-4, name: 본교 학사, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/4/index.do", enabled: true, files: true, category_codes: {}}

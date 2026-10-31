@@ -64,7 +64,7 @@ def crawl(boards, fetcher, data_dir, now=lambda: datetime.now(KST)):
 def _board(b, fetcher, data_dir, today, first, now, result):
     raw = data_dir / "raw" / b["key"]
     known = {p.parent.name for p in raw.glob("*/meta.json")}
-    since, saved = today - timedelta(days=WINDOW_DAYS), []
+    since = today - timedelta(days=WINDOW_DAYS)
     rss, rows = {}, {}
     if b["engine"] == "boardv2":
         rss = {p["no"]: p for p in sites.parse_rss(_get(fetcher, b["list_url"] + "rss").content, b["list_url"] + "rss")}
@@ -96,8 +96,7 @@ def _board(b, fetcher, data_dir, today, first, now, result):
         path.mkdir(parents=True, exist_ok=True)
         (path / "detail.html").write_bytes(r.content)
         swap_in(path / "meta.json", json.dumps(meta, ensure_ascii=False, indent=2))
-        saved.append(folder(no))
-    return saved
+        yield folder(no)  # 받는 대로 넘긴다. 수집이 도중에 멈춰도 이미 받은 글은 다음 단계로 간다
 
 
 def _rows(b, fetcher, known, since):
@@ -132,19 +131,16 @@ def _get(fetcher, url):
 
 
 def _ok(b, kind, url, post_no):
-    """출처마다 받기로 한 주소인가: 본교 포스터(kep), cms 본문 이미지·같은 글의 첨부, rise 본문 이미지."""
+    """출처마다 받기로 한 주소인가: 본교 포스터(kep), cms 본문 이미지·같은 글의 첨부."""
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.port or parts.username or "%" in parts.path:
         return False
     if kind == "image":
         if b["engine"] == "syworks":
             return KEP.fullmatch(url) is not None
-        if b["engine"] == "kmucms":
-            tail = parts.path.removeprefix("/_attach/kookmin/editor-image/")
-            return parts.netloc == b["site"] and tail != parts.path and not parts.query and re.fullmatch(
-                rf"({SEGMENT}/)*{SEGMENT}\.(?i:png|jpe?g|gif|webp)", tail) is not None and ".." not in tail
-        return b["site"] == "rise.kookmin.ac.kr" == parts.netloc and parts.path.startswith("/r/") and not parts.query \
-            and re.fullmatch(SEGMENT, parts.path[3:]) is not None
+        tail = parts.path.removeprefix("/_attach/kookmin/editor-image/")
+        return b["engine"] == "kmucms" and parts.netloc == b["site"] and tail != parts.path and not parts.query \
+            and re.fullmatch(rf"({SEGMENT}/)*{SEGMENT}\.(?i:png|jpe?g|gif|webp)", tail) is not None and ".." not in tail
     m = re.fullmatch(r"mode=download&articleNo=([1-9][0-9]{0,8})&attachNo=([1-9][0-9]{0,8})", parts.query)
     return b["engine"] == "kmucms" and parts.netloc == b["site"] and parts.path == urlsplit(b["list_url"]).path \
         and m is not None and m[1] == post_no
