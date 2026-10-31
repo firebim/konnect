@@ -3917,7 +3917,9 @@ export interface operations {
     };
     delete_api_reviews__review_id__delete: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 review_id: number;
@@ -4097,7 +4099,9 @@ export interface operations {
     };
     helpful_api_reviews__review_id__helpful_put: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 review_id: number;
@@ -4128,7 +4132,9 @@ export interface operations {
     };
     unhelpful_api_reviews__review_id__helpful_delete: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 review_id: number;
@@ -4159,7 +4165,9 @@ export interface operations {
     };
     report_api_reviews__review_id__report_post: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 review_id: number;

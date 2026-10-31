@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import func, select
-from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
+from test_api_programs import error, login, me, mine as logged_in_id  # noqa: F401  login·me는 시험 도구다
 from test_community_groups import REVIEW, pick, review
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
@@ -114,6 +114,11 @@ def test_invisible_program(conn, client, login, me, make):
     assert views(conn, rid) == 0
 
 
+def delete(client, rid):
+    """지우기(6-5절). 본문이 없어 쿼리 `me_id`를 받는다."""
+    return client.delete(f"/api/reviews/{rid}", params={"me_id": logged_in_id()})
+
+
 def test_not_found_and_not_mine(conn, client, login, me, make):
     other = add_user(conn, email="s42apitest02@gmail.com")
     pid = make()
@@ -124,15 +129,15 @@ def test_not_found_and_not_mine(conn, client, login, me, make):
     theirs, their_hidden = mine(conn, other)
     my_hidden, my_deleted = mine(conn, me)
     error(client.patch(f"/api/reviews/{theirs}", json={"score": 1}), 403, "not_mine")
-    error(client.delete(f"/api/reviews/{theirs}"), 403, "not_mine")
+    error(delete(client, theirs), 403, "not_mine")
     # 없는 리뷰, 지운 리뷰(쓴 사람에게도), 남이 쓴 숨긴 리뷰는 404다(6-1절)
     for rid in (2**63 - 1, my_deleted, their_hidden):
-        for response in (client.get(f"/api/reviews/{rid}"), client.patch(f"/api/reviews/{rid}", json={}), client.delete(f"/api/reviews/{rid}")):
+        for response in (client.get(f"/api/reviews/{rid}"), client.patch(f"/api/reviews/{rid}", json={}), delete(client, rid)):
             error(response, 404, "review_not_found")
     # 숨긴 내 리뷰는 나에게 보이고 고칠 수 없고 지울 수 있다(12절 질문 2)
     assert client.get(f"/api/reviews/{my_hidden}").json()["hidden"] is True
     error(client.patch(f"/api/reviews/{my_hidden}", json={"score": 1}), 403, "hidden_review")
-    assert client.delete(f"/api/reviews/{my_hidden}").status_code == 204
+    assert delete(client, my_hidden).status_code == 204
     assert mine(conn, me) == [my_deleted]
     assert client.get(f"/api/reviews/{2**63}").status_code == 422  # bigint 밖
 
@@ -203,7 +208,7 @@ def test_edge_lengths(conn, client, me, make):
 
 
 def report(client, rid):
-    return client.post(f"/api/reviews/{rid}/report")
+    return client.post(f"/api/reviews/{rid}/report", params={"me_id": logged_in_id()})
 
 
 def reported(conn, uid):
@@ -380,7 +385,7 @@ def test_after_graduation(conn, client, login, make):
 
 
 def helpful(client, rid, on=True):
-    return client.request("PUT" if on else "DELETE", f"/api/reviews/{rid}/helpful")
+    return client.request("PUT" if on else "DELETE", f"/api/reviews/{rid}/helpful", params={"me_id": logged_in_id()})
 
 
 def test_helpful(conn, client, me, make):
@@ -406,3 +411,38 @@ def test_helpful_refused(conn, client, me, make):
             error(helpful(client, rid, on), 404, "review_not_found")
         error(helpful(client, kor, on), 404, "program_not_found")  # 내국인에게 보이지 않는 프로그램
     assert conn.scalar(select(func.count()).where(review_helpful.c.user_id == me)) == 0
+
+
+# me_id(6-5~6-7절). 본문이 없는 지우기·도움이 됐어요·신고는 쿼리로 받는다. 같은 브라우저의 옛 탭이 보낸 요청이 새 계정으로 처리되지 않는다.
+# 계정 확인이 리뷰 확인(404, 403 not_mine)보다 먼저이고, 아무것도 바꾸거나 알리지 않는다.
+ME_ID_ACTIONS = [("DELETE", ""), ("PUT", "/helpful"), ("DELETE", "/helpful"), ("POST", "/report")]
+
+
+@pytest.mark.parametrize(("method", "tail"), ME_ID_ACTIONS)
+def test_action_other_account_is_409_and_changes_nothing(conn, client, me, make, sent, method, tail):
+    writer = add_user(conn, email="s43apitest02@gmail.com")
+    theirs, own = add(conn, writer, make()), add(conn, me, make())
+    conn.execute(review_helpful.insert().values(review_id=theirs, user_id=me, created_at=AT))  # 취소가 지울 줄
+    for rid in (theirs, own, 2**62):  # 남의 리뷰·내 리뷰·없는 리뷰도 account_changed가 먼저다
+        error(client.request(method, f"/api/reviews/{rid}{tail}", params={"me_id": writer}), 409, "account_changed")
+    assert (mine(conn, writer), mine(conn, me)) == ([theirs], [own])
+    assert conn.scalar(select(func.count()).select_from(review_helpful)) == 1
+    assert (reported(conn, me), sent) == (0, [])
+
+
+@pytest.mark.parametrize(("method", "tail"), ME_ID_ACTIONS)
+@pytest.mark.parametrize("params", [{}, {"me_id": "text"}, {"me_id": ""}])
+def test_action_me_id_must_be_int(conn, client, me, make, sent, method, tail, params):
+    theirs, own = add(conn, add_user(conn, email="s43apitest02@gmail.com"), make()), add(conn, me, make())
+    for rid in (theirs, own):
+        assert client.request(method, f"/api/reviews/{rid}{tail}", params=params).status_code == 422  # 배포 전에 열어 둔 옛 탭
+    assert mine(conn, me) == [own]
+    assert conn.scalar(select(func.count()).select_from(review_helpful)) == 0
+    assert (reported(conn, me), sent) == (0, [])
+
+
+@pytest.mark.parametrize(("method", "tail"), ME_ID_ACTIONS)
+def test_action_needs_login_even_without_me_id(client, monkeypatch, method, tail):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    r = client.request(method, f"/api/reviews/1{tail}")
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})

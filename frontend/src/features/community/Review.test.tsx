@@ -1,17 +1,21 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import type { ReviewDetail } from '../../api/types.ts'
 import { toast, Toaster } from '../../components/Toast.tsx'
 import student from '../../mocks/profile.json'
 import mineHidden from '../../mocks/review-mine-hidden.json'
 import other from '../../mocks/review.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { ReviewScreen } from './Review.tsx'
 
 // 리뷰(front.md F49, community 3-3·3-4·3-6절, 6-4·6-6·6-7절).
 // 가짜 응답: 501은 김선배(졸업생)의 남의 리뷰, 502는 내 숨긴 리뷰다.
+beforeEach(() => {
+  me.id = 1024
+})
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -20,16 +24,27 @@ const OTHER = other as ReviewDetail
 const MINE: ReviewDetail = { ...(mineHidden as ReviewDetail), hidden: false }
 
 // 화면 틀(Frame) 없이 그린다. 링크가 가는 곳을 보려고 메모리 라우터에 둔다.
-function open(data: ReviewDetail = OTHER) {
+// root는 앱처럼 내 정보(번호 1024)를 준다. hydrationData라서 처음부터 있고, reload가 아니면 다시 받지 않는다.
+// reload면 router.revalidate()가 loader의 값(me.id)을 받는다.
+const me = { id: 1024 }
+function open(data: ReviewDetail = OTHER, { reload = false } = {}) {
   const onBack = vi.fn()
   const onCountsChanged = vi.fn()
   const router = createMemoryRouter(
     [
-      { path: '/reviews/:id', element: <ReviewScreen data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
-      { path: '/reviews/:id/edit', element: <p>리뷰 수정</p> },
-      { path: '/programs/:id', element: <p>상세</p> },
+      {
+        id: 'root',
+        path: '/',
+        loader: () => ({ ...me }),
+        shouldRevalidate: reload ? undefined : () => false,
+        children: [
+          { path: 'reviews/:id', element: <ReviewScreen data={data} onBack={onBack} onCountsChanged={onCountsChanged} /> },
+          { path: 'reviews/:id/edit', element: <p>리뷰 수정</p> },
+          { path: 'programs/:id', element: <p>상세</p> },
+        ],
+      },
     ],
-    { initialEntries: [`/reviews/${data.id}`] },
+    { initialEntries: [`/reviews/${data.id}`], hydrationData: { loaderData: { root: { ...me } } } },
   )
   render(
     <>
@@ -40,14 +55,14 @@ function open(data: ReviewDetail = OTHER) {
   return { router, onBack, onCountsChanged }
 }
 
-// 가짜 서버. 부른 요청을 'METHOD 경로'로 남긴다.
+// 가짜 서버. 부른 요청을 'METHOD 경로?물음'으로 남긴다.
 function serve(answer: (method: string, path: string) => Response | Promise<Response>) {
   const calls: string[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
-      const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
+      const path = /\/api(\/.*)$/.exec(input)?.[1] ?? input
       calls.push(`${method} ${path}`)
       return answer(method, path)
     }),
@@ -160,9 +175,9 @@ test('도움이 됐어요를 누르면 화면을 먼저 바꾸고 PUT으로 저�
   expect(helpful().textContent).toBe('도움이 됐어요 · 2')
   expect(helpful().getAttribute('aria-pressed')).toBe('true')
   release()
-  await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful']))
+  await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful?me_id=1024']))
   await userEvent.click(helpful())
-  await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful', 'DELETE /reviews/501/helpful']))
+  await vi.waitFor(() => expect(calls).toEqual(['PUT /reviews/501/helpful?me_id=1024', 'DELETE /reviews/501/helpful?me_id=1024']))
   expect(helpful().textContent).toBe('도움이 됐어요 · 1')
   expect(helpful().getAttribute('aria-pressed')).toBe('false')
   expect(screen.getByRole('status').textContent).toBe('앞 토스트')
@@ -196,7 +211,7 @@ test('저장하는 동안 다시 누른 도움이 됐어요는 무시한다', as
   expect(helpful().getAttribute('aria-pressed')).toBe('true')
   release()
   await vi.waitFor(() => expect(helpful().textContent).toBe('도움이 됐어요 · 2'))
-  expect(calls).toEqual(['PUT /reviews/501/helpful'])
+  expect(calls).toEqual(['PUT /reviews/501/helpful?me_id=1024'])
 })
 
 test("'더보기' → 리뷰 메뉴 창(빨간 '신고하기', '닫기')이다", async () => {
@@ -216,7 +231,7 @@ test("'신고하기' → POST …/report, 창을 닫고 토스트 '신고를 접
   await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
   expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(calls).toEqual(['POST /reviews/501/report'])
+  expect(calls).toEqual(['POST /reviews/501/report?me_id=1024'])
   expect(router.state.location.pathname).toBe('/reviews/501')
   expect(onBack).not.toHaveBeenCalled()
 })
@@ -241,7 +256,7 @@ test("'삭제' → 삭제 확인 창 → DELETE, 창을 닫고 이전 화면(onB
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('리뷰를 삭제했어요')
   expect(onCountsChanged).toHaveBeenCalledOnce()
-  expect(calls).toEqual(['DELETE /reviews/502'])
+  expect(calls).toEqual(['DELETE /reviews/502?me_id=1024'])
 })
 
 test('삭제하지 못하면 공통 저장 실패 토스트이고 창은 그대로이며 돌아가지 않는다', async () => {
@@ -321,6 +336,81 @@ test('삭제가 404 review_not_found면(이미 지워짐) 지운 것과 같아 �
   await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('앞 토스트')
+})
+
+// me_id(6-5~6-7절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 도움이 됐어요·신고·삭제가 새 계정으로 처리되지 않는다.
+// 409 account_changed는 토스트뿐이다. 화면을 다시 받지 않고(번호가 바뀐 것이지 리뷰가 바뀐 것이 아니다), 이동하지 않는다.
+const changed = () => json({ detail: { code: 'account_changed' } }, 409)
+
+test('도움이 됐어요가 409 account_changed면 되돌리고 계정 토스트이며 화면을 다시 받지 않는다', async () => {
+  const calls = serve(changed)
+  const { onBack } = open()
+  await userEvent.click(helpful())
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(helpful().textContent).toBe('도움이 됐어요 · 1')
+  expect(helpful().getAttribute('aria-pressed')).toBe('false')
+  expect(calls).toEqual(['PUT /reviews/501/helpful?me_id=1024'])
+  expect(onBack).not.toHaveBeenCalled()
+})
+
+test('신고가 409 account_changed면 계정 토스트뿐이고 화면을 다시 받지 않는다', async () => {
+  const calls = serve(changed)
+  const { router, onBack } = open()
+  await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(calls).toEqual(['POST /reviews/501/report?me_id=1024'])
+  expect(router.state.location.pathname).toBe('/reviews/501')
+  expect(onBack).not.toHaveBeenCalled()
+})
+
+test('삭제가 409 account_changed면 계정 토스트이고 창은 그대로이며 돌아가지 않는다', async () => {
+  const calls = serve(changed)
+  const { onBack, onCountsChanged } = open(MINE)
+  await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+  const dialog = screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: '삭제' })).toHaveProperty('disabled', false))
+  expect(screen.getByRole('dialog', { name: '리뷰를 삭제할까요?' })).toBeTruthy()
+  expect(calls).toEqual(['DELETE /reviews/502?me_id=1024'])
+  expect([onBack, onCountsChanged].map((f) => f.mock.calls.length)).toEqual([0, 0])
+})
+
+// me_id는 리뷰 화면이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 낸 요청을 새 번호로 보내지 않는다.
+test.each([
+  [
+    '도움이 됐어요',
+    OTHER,
+    () => userEvent.click(helpful()),
+    'PUT /reviews/501/helpful?me_id=1024',
+  ],
+  [
+    '신고',
+    OTHER,
+    async () => {
+      await userEvent.click(screen.getByRole('button', { name: '더보기' }))
+      await userEvent.click(await screen.findByRole('button', { name: '신고하기' })) // 창을 여는 옮기기가 root를 다시 받아 한 박자 늦게 열린다
+    },
+    'POST /reviews/501/report?me_id=1024',
+  ],
+  [
+    '삭제',
+    MINE,
+    async () => {
+      await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+      const dialog = await screen.findByRole('dialog', { name: '리뷰를 삭제할까요?' })
+      await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+    },
+    'DELETE /reviews/502?me_id=1024',
+  ],
+])('%s의 me_id는 리뷰 화면이 붙을 때의 계정 번호다', async (_, data, press, sent) => {
+  const calls = serve(() => (data === OTHER ? json({ helpful_count: 2, helped_by_me: true }) : noContent()))
+  const { router } = open(data, { reload: true })
+  me.id = 2048
+  await act(() => router.revalidate())
+  await press()
+  await vi.waitFor(() => expect(calls).toContain(sent))
 })
 
 // 앱의 주소 표로 연다(받기 함수와 위쪽 줄).

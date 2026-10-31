@@ -790,6 +790,7 @@ community 명세(`docs/planning/spec/community.md`)의 화면이다. 부품·받
   - `ReviewScreen`·`reviewLoader`(`/reviews/:id`, 제목 '리뷰'): 3-3절 모양. 프로그램 제목을 누르면 상세. 본인 리뷰이고 다 채우지 않았으면 "지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요". 404면 찾을 수 없는 화면.
   - 남의 리뷰: '도움이 됐어요 · {n}'(`aria-pressed`)은 화면을 먼저 바꾸고 저장하고, 실패하면 되돌린다. 그 오른쪽 '더보기' → 리뷰 메뉴 창 → '신고하기' → `POST …/report`, 토스트 "신고를 접수했어요. 운영팀이 확인할게요", 그 화면에 머문다.
   - 본인 리뷰: 아래 '삭제'와 '수정'(→ `/reviews/<번호>/edit`). 숨긴 본인 리뷰는 숨김 이름표와 '삭제'만. 삭제 창 → `DELETE` → 이전 화면(그 리뷰와 수정 화면은 뒤로 가기 기록에서 뺀다), 토스트 "리뷰를 삭제했어요", `onCountsChanged`.
+  - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) 도움이 됐어요 `PUT`·`DELETE`, 신고 `POST`, 삭제 `DELETE`의 주소에 리뷰 화면이 붙을 때의 `me.id`를 쿼리 `me_id`로 싣는다(community 6-5~6-7절). 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다. 409 `account_changed`는 `toastMeError`의 토스트이고 다시 받지 않으며 이동하지 않고, 도움이 됐어요는 되돌리고 삭제 창은 그대로 둔다. 시험은 세 요청의 주소에 `me_id`, 붙을 때의 번호, 세 409 토스트를 본다.
 - 파일: `src/features/community/`, `src/api/types.ts`, `src/mocks/index.ts`, `src/styles/reviews.css`, `src/App.tsx`, 시험
 - 먼저 끝나야 할 것: F48(①만. ①이 둔 `/reviews/:id` 빈 자리를 바꾼다)
 - `/reviews/:id`에 받기 함수를 달면 상세 시험(`programs/Detail.test.tsx`의 '대표가 아닌 공지')이 들어오기 전 화면으로 쓰는 `/reviews/1`도 응답이 있어야 한다. 그 시험의 가짜 서버도 같이 바꾼다(2026-10-22 사용자 결정). → F49: 찾을 수 없는 화면에도 위쪽 줄 h1 '리뷰'가 남아(F8 남은 것) 그 시험은 바꾸지 않아도 통과해 두었다.

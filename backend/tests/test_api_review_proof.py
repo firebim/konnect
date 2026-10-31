@@ -12,7 +12,7 @@ from sqlalchemy import select
 from test_api_common import BACKEND
 from test_api_me import JPEG, MB5, NOV6, PNG
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
-from test_api_reviews import mine
+from test_api_reviews import delete, mine
 from test_community_groups import review
 from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
@@ -118,7 +118,7 @@ def test_logged_out_is_401_before_reading_body(conn, client, rid, proof_dir, mon
 
 def test_delete_review_removes_proof(conn, client, rid, proof_dir):
     assert put(client, rid, JPEG).status_code == 204
-    assert client.delete(f"/api/reviews/{rid}").status_code == 204
+    assert delete(client, rid).status_code == 204
     assert files(proof_dir) == [] and proofs(conn) == []
 
 
@@ -127,7 +127,7 @@ def test_deferred_delete_removes_proof_now(conn, client, rid, proof_dir):
     assert put(client, rid, JPEG).status_code == 204
     reporter = add_user(conn, email="s54prooftest03@gmail.com")
     conn.execute(reports.insert().values(reporter_id=reporter, kind="review", review_id=rid, created_at=AT))
-    assert client.delete(f"/api/reviews/{rid}").status_code == 204
+    assert delete(client, rid).status_code == 204
     assert conn.scalar(select(reviews.c.deleted_at).where(reviews.c.id == rid)) is not None
     assert files(proof_dir) == [] and proofs(conn) == []
 

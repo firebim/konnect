@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn
 from konnect.api.routers.community import Person, Program
-from konnect.api.routers.me import IMAGE_CONTENT, image_body
+from konnect.api.routers.me import IMAGE_CONTENT, SameAccount, image_body
 from konnect.api.routers.programs import ProgramId
 from konnect.community import reports, reviews
 
@@ -82,8 +82,9 @@ def edit(review_id: ReviewId, body: Edit, user_id: LoggedIn, conn: Conn) -> Revi
     return reviews.view(conn, user_id, review_id)
 
 
+# 지우기·도움이 됐어요·신고는 본문이 없어 me_id를 쿼리로 받는다(6-5~6-7절). 빠졌거나 다르면 리뷰를 보기 전에 거절한다.
 @router.delete("/reviews/{review_id}", status_code=204)
-def delete(review_id: ReviewId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
+def delete(review_id: ReviewId, user_id: SameAccount, conn: Conn, background: BackgroundTasks) -> None:
     _unlink_later(background, reviews.delete(conn, user_id, review_id))
 
 
@@ -164,16 +165,16 @@ def my_reviews(user_id: LoggedIn, conn: Conn) -> MyReviews:
 
 
 @router.put("/reviews/{review_id}/helpful")
-def helpful(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> Helpful:
+def helpful(review_id: ReviewId, user_id: SameAccount, conn: Conn) -> Helpful:
     return reviews.helpful(conn, user_id, review_id, True)
 
 
 @router.delete("/reviews/{review_id}/helpful")
-def unhelpful(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> Helpful:
+def unhelpful(review_id: ReviewId, user_id: SameAccount, conn: Conn) -> Helpful:
     return reviews.helpful(conn, user_id, review_id, False)
 
 
 @router.post("/reviews/{review_id}/report", status_code=204)
-def report(review_id: ReviewId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> None:
+def report(review_id: ReviewId, user_id: SameAccount, conn: Conn, background: BackgroundTasks) -> None:
     if (report_id := reviews.report(conn, user_id, review_id)) is not None:
         background.add_task(reports.alert, "review", review_id, report_id)  # 확정한 뒤 응답 뒤에 보낸다
