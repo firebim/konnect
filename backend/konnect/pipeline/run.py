@@ -1,7 +1,7 @@
 """새 파이프라인 실행 파일. 단계를 차례로 잇는다(번호는 README.md, 그림 docs/planning/파이프라인.png).
 
     평소(작업 스케줄러, 평일 12·17시): 지난 검토표 반영 → ① 크롤러 → ②④ 새 글 글자 뽑기·가리기 → ③ 중복 제거 → ⑤ AI 추출
-    → ⑥ (10/27 전에는 모두 승인) → ⑦ 승인된 공지를 PILOT_DATABASE_URL(Supabase)에 적재 → 검토표·메일
+    → ⑥ (걸리지 않은 새 글은 자동 승인) → ⑦ 승인된 공지를 PILOT_DATABASE_URL(Supabase)에 적재 → 검토표·메일
     --backfill: 학교 사이트에 요청하지 않고, 받아 둔 원본 가운데 최근 WINDOW_DAYS일 글(고정글도 같다)을 글자 뽑기부터 한다
 
 backend 폴더에서 `uv run --env-file ../.env python -m konnect.pipeline.run [--backfill]`
@@ -12,7 +12,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from konnect.pipeline import ai, crawler, dedup, extract, load, review
@@ -20,7 +20,6 @@ from konnect.pipeline.common import KST, load_boards, lock
 from konnect.pipeline.fetch import Fetcher
 
 MAX_SECONDS = 2 * 3600  # 수집의 실행 시간 상한
-AUTO_APPROVE_UNTIL = date(2026, 10, 27)  # 이날 전에는 사람 확인 없이 모두 올린다(10/25 사용자: 사이트에서 바로 보고 고친다)
 
 
 def recent_posts(data_dir, boards, today):
@@ -100,8 +99,7 @@ def main(argv=None):
             problems += [f"글자 뽑기 실패 {e['failed']}건"] if e["failed"] else []
             problems += [f"AI 멈춤: {a['stopped']}"] if a["stopped"] else []
             problems += [f"AI 실패 {a['failed']}건"] if a["failed"] else []
-            if started.date() < AUTO_APPROVE_UNTIL:
-                log["auto_approved"] = review.approve_all(data_dir)
+            log["review_auto"] = review.auto_approve(data_dir)  # 걸리지 않은 새 글은 바로 공개, 걸린 글만 검토표로(10/31 사용자)
             if os.environ.get("PILOT_DATABASE_URL"):
                 log["load"] = load.load(data_dir, os.environ["PILOT_DATABASE_URL"])
             sheet, rows = review.make(data_dir, started)
@@ -112,9 +110,12 @@ def main(argv=None):
             log.setdefault("review", {"sheet": None, "rows": 0})
     log["problems"] = problems
     print(f"새 글 {len(new) if 'extract' in log else '?'}건, " + (f"문제 {len(problems)}개: {'; '.join(problems)}" if problems else "문제 없음"))
-    if sheet or problems:
-        summary = "\n".join([f"실행 {started:%m/%d %H:%M}", *(f"- {p}" for p in problems or ["문제 없음"])]
-                            + ([f"확인할 글 {len(rows)}건"] if sheet else []))
+    report = _report(log)  # 메일이 안 가도 보이게 실행 결과에 찍는다(10/31 사용자: 11/6까지는 직접 돌린다)
+    if report:
+        print("\n".join(report))
+    if sheet or problems or report:
+        summary = "\n".join([f"실행 {started:%m/%d %H:%M}", *(f"- {p}" for p in problems or ["문제 없음"]), *report]
+                            + ([f"검토표: {sheet}"] if sheet else []))
         try:
             log["review"]["mail"] = review.mail(summary, sheet, rows) or "보냄"
         except OSError as err:  # smtplib 오류 포함. 메일을 못 보내도 기록은 남는다
@@ -126,6 +127,15 @@ def main(argv=None):
         json.dumps(log, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
     )
     return 1 if problems else 0
+
+
+def _report(log):
+    """보류한 글(사람이 검토표에서 O·X)과 바뀐 칸만 고친 공지 목록."""
+    held, patched = (log.get("review_auto") or {}).get("held", []), (log.get("ai") or {}).get("patched", [])
+    out = [f"보류 {len(held)}건(검토표에서 O·X):", *(f"  {rid}: {', '.join(why)}" for rid, why in held)] if held else []
+    if patched:
+        out += [f"바뀐 칸만 고친 공지 {len(patched)}건:", *(f"  {rid}: {', '.join(keys)}" for rid, keys in patched)]
+    return out
 
 
 if __name__ == "__main__":
