@@ -130,11 +130,13 @@ def main(argv=None):
 
 
 def _report(log):
-    """보류한 글(사람이 검토표에서 O·X)과 바뀐 칸만 고친 공지 목록."""
+    """보류한 글(사람이 검토표에서 O·X), 바뀐 칸만 고친 공지, 손으로 고친 값이 꺼진 공지 목록."""
     held, patched = (log.get("review_auto") or {}).get("held", []), (log.get("ai") or {}).get("patched", [])
     out = [f"보류 {len(held)}건(검토표에서 O·X):", *(f"  {rid}: {', '.join(why)}" for rid, why in held)] if held else []
     if patched:
         out += [f"바뀐 칸만 고친 공지 {len(patched)}건:", *(f"  {rid}: {', '.join(keys)}" for rid, keys in patched)]
+    if stale := (log.get("load") or {}).get("stale_fixes"):  # 원문이 바뀌어 손으로 고친 값을 쓰지 않은 공지. 다시 대조한다
+        out += [f"고친 값이 꺼진 공지 {len(stale)}건(원문이 바뀜, 원문과 다시 대조):", *(f"  {rid}" for rid in stale)]
     return out
 
 
