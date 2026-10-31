@@ -2,7 +2,9 @@
 
     게시판마다: (board-v2는 RSS) + 목록 1쪽 → 원본에 없는 글의 상세 저장 → 받아도 되는 포스터·첨부 받기
 
-목록은 1쪽만 본다(평일 하루 두 번 돌면 새 글은 1쪽 안에 있다). board-v2 목록(고정글 확인용)은 그날 첫 실행에만 본다. 저장: raw/<게시판>/<글>/meta.json·detail.html·files/. meta.json을 마지막에 쓰므로
+목록은 1쪽만 본다(평일 하루 두 번 돌면 새 글은 1쪽 안에 있다). 본교·cms는 1쪽의 고정글 아닌 글이 모두 처음 보는 30일 안의
+글이면 다음 쪽도 본다(실행이 며칠 비었을 때, 3쪽까지). board-v2는 RSS가 100건이라 넘기지 않고, 목록(고정글 확인용)은
+그날 첫 실행에만 본다. 저장: raw/<게시판>/<글>/meta.json·detail.html·files/. meta.json을 마지막에 쓰므로
 meta.json이 있으면 다 받은 글이다.
 """
 
@@ -26,6 +28,8 @@ FILE_TYPES = ("pdf", "hwp", "hwpx", "png", "jpg", "jpeg", "gif", "webp")
 SEGMENT = r"[A-Za-z0-9._~-]+"
 KEP = re.compile(r"https://kep\.kookmin\.ac\.kr/com/cmsv/FileCtr/findUploadImg\.do\?fileNo=[0-9a-f]{32}")  # 본교 포스터
 ARCHIVE = re.compile(r"application/(x-)?(zip|7z|rar|gzip|tar|bzip2|xz|zstd|alz)", re.I)
+MAX_PAGES = 3  # 목록을 넘기는 쪽 수 상한(10/31 사용자: 1쪽만 보던 것은 속도·최신성 때문, 빈 날이 있으면 더 본다)
+PAGE = {"syworks": "?currentPageNo={n}", "kmucms": "?mode=list&articleLimit=10&article.offset={offset}"}  # 2쪽부터
 
 
 def crawl(boards, fetcher, data_dir, now=lambda: datetime.now(KST)):
@@ -39,10 +43,10 @@ def crawl(boards, fetcher, data_dir, now=lambda: datetime.now(KST)):
         for b in boards:
             if not b["enabled"]:
                 continue
-            result = {"key": b["key"], "new": 0, "error": None}
+            result = {"key": b["key"], "new": 0, "error": None, "missed": False}
             got["boards"].append(result)
             try:
-                for name in _board(b, fetcher, data_dir, today, first, now):
+                for name in _board(b, fetcher, data_dir, today, first, now, result):
                     got["new"].append((b["key"], name))
                     result["new"] += 1
             except (ValueError, SkipHost, httpx.HTTPError) as e:  # 그 게시판만 실패
@@ -57,19 +61,19 @@ def crawl(boards, fetcher, data_dir, now=lambda: datetime.now(KST)):
     return got
 
 
-def _board(b, fetcher, data_dir, today, first, now):
+def _board(b, fetcher, data_dir, today, first, now, result):
     raw = data_dir / "raw" / b["key"]
     known = {p.parent.name for p in raw.glob("*/meta.json")}
+    since, saved = today - timedelta(days=WINDOW_DAYS), []
     rss, rows = {}, {}
     if b["engine"] == "boardv2":
         rss = {p["no"]: p for p in sites.parse_rss(_get(fetcher, b["list_url"] + "rss").content, b["list_url"] + "rss")}
     if b["engine"] != "boardv2" or first:
         try:
-            rows = {p["no"]: p for p in sites.LIST[b["engine"]](_get(fetcher, b["list_url"]).content, b["list_url"])}
+            rows, result["missed"] = _rows(b, fetcher, known, since)
         except ValueError:
             if b["engine"] != "boardv2":
                 raise  # board-v2는 목록을 못 읽어도 RSS로 고른다
-    since, saved = today - timedelta(days=WINDOW_DAYS), []
     for no in dict.fromkeys([*rss, *rows]):
         row, item = rows.get(no, {}), rss.get(no)
         day = item["posted"].date() if item else row.get("list_date")
@@ -94,6 +98,25 @@ def _board(b, fetcher, data_dir, today, first, now):
         swap_in(path / "meta.json", json.dumps(meta, ensure_ascii=False, indent=2))
         saved.append(folder(no))
     return saved
+
+
+def _rows(b, fetcher, known, since):
+    """(목록 글, 놓쳤을 수 있음). 본교·cms는 한 쪽의 고정글 아닌 글이 모두 처음 보는 30일 안의 글이면 다음 쪽을 본다."""
+    rows = {}
+    for n in range(1, (MAX_PAGES if b["engine"] in PAGE else 1) + 1):
+        url = b["list_url"] + ("" if n == 1 else PAGE[b["engine"]].format(n=n, offset=10 * (n - 1)))
+        try:
+            page = sites.LIST[b["engine"]](_get(fetcher, url).content, url)
+        except (ValueError, httpx.HTTPError):
+            if n == 1:
+                raise
+            return rows, True  # 다음 쪽을 못 읽었다
+        for p in page:
+            rows.setdefault(p["no"], p)
+        posts = [p for p in page if not p["pinned"]]
+        if not posts or any(folder(p["no"]) in known or (p["list_date"] and p["list_date"] < since) for p in posts):
+            return rows, False
+    return rows, b["engine"] in PAGE  # 끝 쪽까지 모두 새 글
 
 
 def _get(fetcher, url):

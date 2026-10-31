@@ -72,6 +72,8 @@ def main(argv=None):
                 new = log["crawl"]["new"]
                 problems += [f"수집 멈춤: {log['crawl']['reason']}"] if log["crawl"]["reason"] else []
                 problems += [f"게시판 {b['key']}: {b['error']}" for b in log["crawl"]["boards"] if b["error"]]
+                problems += [f"게시판 {b['key']}: 목록 {crawler.MAX_PAGES}쪽까지 모두 새 글이라 놓친 글이 있을 수 있음"
+                             for b in log["crawl"]["boards"] if b["missed"]]
             log["extract"] = extract.extract(data_dir, new)
             log["dedup"] = dedup.dedup(data_dir, new)
             log["ai"] = ai.run(data_dir)
