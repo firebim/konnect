@@ -27,10 +27,10 @@ SECONDS = 3600
 
 
 def run(data_dir, seconds=SECONDS, prompt=facts.PROMPT, only=None):
-    """{called, reused, skipped, failed, stopped, notes}. prompt는 지시문 판(평가 score.py가 지난 판을 돌릴 때 바꾼다).
+    """{called, reused, skipped, failed, stopped, notes, patched: [(글, 바뀐 칸)]}. prompt는 지시문 판(평가 score.py가 지난 판을 돌릴 때 바꾼다).
     only는 이 글들("게시판/글")만 늘 다시 정제한다(카테고리별 검토용, 10/26)."""
     data_dir = Path(data_dir)
-    got = {"called": 0, "reused": 0, "skipped": 0, "failed": 0, "stopped": None, "notes": []}
+    got = {"called": 0, "reused": 0, "skipped": 0, "failed": 0, "stopped": None, "notes": [], "patched": []}
     if not (os.environ.get("LLM_API_KEY", "").strip() and os.environ.get("LLM_BASE_URL", "").strip()):
         got["stopped"] = "LLM_API_KEY·LLM_BASE_URL이 없어 부르지 않았다"
         return got
@@ -158,6 +158,7 @@ def _patch(llm, system, data_dir, path, rec, ask, text, lines, got):
                 "patched": {"keys": sorted({*was.get("keys", []), *answer["keys"]}), "at": now, "moved": moved,
                             "tasks": [*was.get("tasks", []), *answer["added"]],
                             "from": sorted({*was.get("from", []), *([old["source"]] if old.get("source") else [])})}}
+        got["patched"].append((f"{rec['key']}/{rec['folder']}", answer["keys"] + (["tasks+"] if answer["added"] else [])))
     rec["extract"] = old | {"hash": _hash(text), "text": text, "source": source_hash(rec), "patched_at": now,
                             "notes": [*old.get("notes", []), *answer["notes"]]}
     swap_in(path, json.dumps(rec, ensure_ascii=False, indent=2))
