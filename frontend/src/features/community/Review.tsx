@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Link, type LoaderFunctionArgs } from 'react-router'
+import { Link, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { Helpful, ReviewDetail } from '../../api/types.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
+import type { Helpful, Me, ReviewDetail } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
@@ -10,6 +10,7 @@ import '../../styles/chat.css' // .sheet-menu·.sheet-item(메뉴 창)
 import '../../styles/detail.css' // .detail·.detail-top·.section·.foot
 import '../../styles/reviews.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { toastMeError } from '../account/me.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { personText } from './person.tsx'
 import { Stars } from './Reviews.tsx'
@@ -48,6 +49,9 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   const menu = useSheet('review-menu')
   const delSheet = useSheet('review-delete')
   const refresh = useRefreshScreen()
+  const me = useRouteLoaderData('root') as Me | null | undefined
+  // 리뷰 화면이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 낸 도움이 됐어요·신고·삭제를 새 번호로 보내지 않는다(6-5~6-7절).
+  const [meId] = useState(me?.id)
   // 지웠다(이미 지워진 리뷰였어도 같다). 삭제 창이 닫힌 뒤 이전 화면으로 간다. 창의 기록을 먼저 빼야 리뷰 앞 화면으로 간다
   // (대화방의 거절과 같다).
   const [gone, setGone] = useState(false)
@@ -57,10 +61,10 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   }, [gone, delSheet.open])
 
   // 도움이 됐어요·신고가 실패했다. 다른 곳에서 지웠거나 숨긴 리뷰면 화면을 다시 받아 찾을 수 없는 화면을 보이고(6-1절 표),
-  // 그 밖(보이지 않게 된 프로그램의 program_not_found 포함)은 공통 저장 실패 문구다.
+  // 그 밖(보이지 않게 된 프로그램의 program_not_found 포함)은 공통 저장 실패 문구다. 409 account_changed는 계정 토스트뿐이다.
   const failed = (e: unknown) => {
     if (isGone(e)) void refresh()
-    else toastApiError(e, SAVE_FAILED)
+    else toastMeError(e, SAVE_FAILED)
   }
 
   // 화면을 먼저 바꾸고(수 ±1) 저장하며, 저장하지 못하면 되돌린다. 토스트는 없고 받은 수로 맞춘다(3-3절).
@@ -71,7 +75,7 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
     const was = helped
     setHelped({ on: !was.on, count: was.count + (was.on ? -1 : 1) })
     try {
-      const got = await api<Helpful>(was.on ? 'DELETE' : 'PUT', `/reviews/${r.id}/helpful`)
+      const got = await api<Helpful>(was.on ? 'DELETE' : 'PUT', `/reviews/${r.id}/helpful`, { query: { me_id: meId } })
       setHelped({ on: got.helped_by_me, count: got.helpful_count })
     } catch (e) {
       setHelped(was)
@@ -84,17 +88,17 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
   // 메뉴 창을 닫고 신고한다. 그 화면에 머문다(3-4절).
   const report = () => {
     menu.close()
-    api('POST', `/reviews/${r.id}/report`).then(() => toast('신고를 접수했어요. 운영팀이 확인할게요'), failed)
+    api('POST', `/reviews/${r.id}/report`, { query: { me_id: meId } }).then(() => toast('신고를 접수했어요. 운영팀이 확인할게요'), failed)
   }
 
   // 삭제 창이 부른다. 이미 지워진 리뷰면 지운 것과 같아 토스트 없이 창을 닫고 돌아간다. 그 밖의 실패는 공통 저장 실패
   // 문구를 띄우고 던져 창을 그대로 둔다(ConfirmDialog).
   const remove = async () => {
     try {
-      await api('DELETE', `/reviews/${r.id}`)
+      await api('DELETE', `/reviews/${r.id}`, { query: { me_id: meId } })
     } catch (e) {
       if (isGone(e)) return setGone(true)
-      toastApiError(e, SAVE_FAILED)
+      toastMeError(e, SAVE_FAILED)
       throw e
     }
     toast('리뷰를 삭제했어요')

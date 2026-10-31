@@ -868,6 +868,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 다 채운 리뷰: 팁을 비우면 `complete`만 거짓이 되고, 다시 채워도 `completed_at`은 처음 그대로다.
   - 조회수: 쓴 사람 밖의 사람이 열 때마다 1 늘고, 누가 열었는지 남기지 않는다. 남의 숨긴 리뷰와 지운 리뷰는 404 `review_not_found`다.
   - 지우기: 리뷰와 도움이 됐어요를 지운다. 처리 전 신고(`reports.done_at`이 빈 값)가 있으면 `deleted_at`만 적어 모두에게 지운 것처럼 다룬다(화면·수·'한 활동에 하나'). 시험: 처리 끝남을 적고 5절 문장을 돌리면 리뷰가 없고, 신고 줄은 `review_id`가 빈 채 남는다.
+  - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) `DELETE /api/reviews/{id}`는 쿼리 `me_id`(필수 정수)를 받는다(`SameAccount`). 세션의 사용자와 다르면 리뷰를 보기 전에 409 `account_changed`이고 리뷰가 그대로다(404·403 `not_mine`보다 먼저). `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '지우기·도움이 됐어요·신고의 `me_id`').
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, `konnect/api/main.py`, `tests/test_community_reviews.py`, `tests/test_api_reviews.py`
 - 먼저 끝나야 할 것: S41
 
@@ -877,6 +878,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `GET /api/programs/{id}/experience`(6-2절. `people_count`는 S41 묶음의 사람 수라 리뷰가 없어도 0이 아닐 수 있다. `tip`은 3-1절의 팁 한 줄), `GET /api/programs/{id}/reviews`(6-3절. 묶음의 리뷰 전부를 3-2절 순서로, `my_review_id`·`my_review_hidden`), `GET /api/me/reviews`(6-8절. 숨긴 것도 `hidden: true`).
   - `PUT`·`DELETE /api/reviews/{id}/helpful`(6-6절): 두 번 눌러도 1, 취소하면 0. 자기 리뷰는 403 `own_review`, 숨긴 리뷰는 403 `hidden_review`.
   - 시험(10절 '숨김'): 숨긴 리뷰는 남의 목록·평균·수에 없다. 숨긴 리뷰뿐인 묶음에서는 `my_review_hidden`이 참이다.
+  - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) `PUT`·`DELETE …/helpful`도 쿼리 `me_id`(필수 정수)를 받는다(`SameAccount`). 세션의 사용자와 다르면 리뷰를 보기 전에 409 `account_changed`이고 도움이 됐어요 줄이 그대로다(403 `own_review`·404보다 먼저). `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '지우기·도움이 됐어요·신고의 `me_id`').
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, 시험
 - 먼저 끝나야 할 것: S42
 - S42에서 넘김(리뷰): 리뷰의 프로그램이 쓴 사람에게 보이지 않게 되면(화면에서 뺀 공지, 유학생이 졸업생이 되어 한국어·문화) S42의 `GET /api/reviews/{id}`가 쓴 사람에게도 404 `program_not_found`여서, 화면에서 그 리뷰를 열어 지울 길이 없다(`DELETE`는 보이는지 보지 않는다). `GET /api/me/reviews`에 그런 리뷰를 넣을지와 함께 정한다. → 넣지 않는다(10/21 사용자 결정). 4-2절대로 보이지 않는 프로그램은 빼고, 지울 길이 없는 것은 community 11절 알려진 한계에 적었다.
@@ -887,6 +889,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - `reports.py`의 신고 함수 하나를 리뷰(`POST /api/reviews/{id}/report`)와 대화(S47의 `…/report`)가 같이 쓴다. `reports`에 한 줄을 넣고 팀 Gmail로 4-9절 제목·본문의 메일 한 통을 보낸다(account `mail.send_team`). 메일을 보내지 못해도 204다.
   - 같은 사람이 같은 대상을 처리 전에 다시 신고하면 줄·메일을 더 만들지 않는다.
   - 시험(10절 '신고'): 메일 제목·본문에 리뷰·대화 내용과 이름이 없다.
+  - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) `POST /api/reviews/{id}/report`도 쿼리 `me_id`(필수 정수)를 받는다(`SameAccount`). 세션의 사용자와 다르면 리뷰를 보기 전에 409 `account_changed`이고 신고 줄·신고 메일이 그대로다(내 리뷰라 204이던 요청도 409). `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '지우기·도움이 됐어요·신고의 `me_id`').
 - 파일: `konnect/community/reports.py`, `konnect/api/routers/reviews.py`, `tests/test_community_reports.py`, `tests/test_api_reviews.py`
 - 보안: 바깥으로 보내는 메일(내용·이름을 넣지 않는다)
 - 먼저 끝나야 할 것: S42
