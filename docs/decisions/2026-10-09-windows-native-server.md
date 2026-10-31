@@ -1,7 +1,7 @@
 # 운영 서버는 Windows Server + IIS에서 네이티브로 운영한다
 
 - 날짜: 2026-10-09
-- 상태: 확정
+- 상태: 대체됨 → 2026-10-31-homecoming-on-vercel-then-kislab.md
 - 정한 사람: firebim(개발 담당), 교수님(IIS 사용 지시)
 
 ## 배경

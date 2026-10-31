@@ -1,7 +1,7 @@
 # 서버의 FastAPI는 WinSW로 Windows 서비스에 등록한다
 
 - 날짜: 2026-10-12
-- 상태: 확정
+- 상태: 대체됨 → 2026-10-31-homecoming-on-vercel-then-kislab.md
 - 정한 사람: firebim(개발 담당)
 
 ## 배경
