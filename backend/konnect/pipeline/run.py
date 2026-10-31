@@ -60,6 +60,7 @@ def unread_posts(data_dir, boards, today):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m konnect.pipeline.run", description="새 파이프라인을 돌린다.")
     parser.add_argument("--backfill", action="store_true", help="학교 사이트에 요청하지 않고 받아 둔 최근 글을 채운다")
+    parser.add_argument("--no-load", action="store_true", help="DB에 적재하지 않는다(대조 전 시험 실행, 10/31)")
     args = parser.parse_args(argv)
     data_dir, contact = os.environ.get("KONNECT_DATA_DIR"), os.environ.get("CRAWLER_CONTACT")
     if not data_dir or not (contact or args.backfill):
@@ -71,7 +72,7 @@ def main(argv=None):
         print(f"멈춤: {reason}")
         return 1
     started = datetime.now(KST)
-    log = {"started_at": started.isoformat(timespec="seconds"), "backfill": args.backfill}
+    log = {"started_at": started.isoformat(timespec="seconds"), "backfill": args.backfill, "no_load": args.no_load}
     boards = [b for b in load_boards() if b["enabled"]]
     problems = []
     with held:
@@ -100,7 +101,7 @@ def main(argv=None):
             problems += [f"AI 멈춤: {a['stopped']}"] if a["stopped"] else []
             problems += [f"AI 실패 {a['failed']}건"] if a["failed"] else []
             log["review_auto"] = review.auto_approve(data_dir)  # 걸리지 않은 새 글은 바로 공개, 걸린 글만 검토표로(10/31 사용자)
-            if os.environ.get("PILOT_DATABASE_URL"):
+            if os.environ.get("PILOT_DATABASE_URL") and not args.no_load:
                 log["load"] = load.load(data_dir, os.environ["PILOT_DATABASE_URL"])
             sheet, rows = review.make(data_dir, started)
             log["review"] = {"sheet": str(sheet) if sheet else None, "rows": len(rows)}

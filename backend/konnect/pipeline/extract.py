@@ -76,7 +76,8 @@ def extract(data_dir, new_posts, seconds=SECONDS):
         }
         dest = data_dir / OUT / key / f"{path.name}.json"  # 다시 읽은 글은 정제 결과·승인·묶음 칸을 남기고 이 칸들만 바꾼다
         old = json.loads(dest.read_text(encoding="utf-8-sig")) if dest.exists() else {}
-        swap_in(dest, json.dumps({**old, **record}, ensure_ascii=False, indent=2))
+        kept = {k: old[k] for k in old.get("edited", []) if k in old}  # 검토표에서 사람이 고친 칸(10/31: 카테고리가 지워졌다)
+        swap_in(dest, json.dumps({**old, **record, **kept}, ensure_ascii=False, indent=2))
         got["read"] += 1
     return got
 
