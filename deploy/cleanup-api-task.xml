@@ -1,0 +1,47 @@
+<!--
+  uvicorn 기록 지우기(base 명세 3-7절). 매일 4시에 C:\konnect-logs\api(konnect-api.xml의 logpath)에서 만든 지 14일이 지난 파일을 지운다.
+  서비스 계정으로 돈다. 이 폴더는 서비스 계정이 고칠 수 있어서 SYSTEM으로 돌리면, 폴더를 연결 폴더로 바꿔
+  SYSTEM이 다른 곳의 파일을 지우게 할 수 있다. IIS·PostgreSQL 기록은 cleanup-task.xml(SYSTEM)이 지운다.
+  날 수를 바꾸면 cleanup-task.xml의 IIS 날 수와 처리방침 제4조도 함께 고치고 작업을 다시 등록한다.
+  하루 한 번 도므로 파일은 14일보다 최대 하루 더 남는다.
+  맨 위에 encoding 선언을 두지 않는다(cleanup-task.xml 참고).
+
+  등록(교수님 서버, 관리자 PowerShell, 저장소 최상위에서. -User는 install-services.ps1의 -User와 같은 계정):
+    1. Register-ScheduledTask -TaskName konnect-cleanup-api-logs -Xml (Get-Content deploy\cleanup-api-task.xml -Raw -Encoding UTF8) -User alumni
+    2. 작업 스케줄러에서 한 번 '실행'하고 '마지막 실행 결과'가 0x0인지 본다.
+  S4U는 로그인하지 않아도 돌고 비밀번호를 저장하지 않는다. 그 계정에 '일괄 작업으로 로그온' 권한이 있어야 한다.
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>konnect: delete uvicorn log files older than 14 days</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-10-31T04:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>S4U</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</Command>
+      <Arguments>-NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath 'C:\konnect-logs\api' -File | Where-Object CreationTime -lt (Get-Date).AddDays(-14) | Remove-Item"</Arguments>
+    </Exec>
+  </Actions>
+</Task>

@@ -1,0 +1,58 @@
+<!--
+  서버 기록 지우기(base 명세 3-7절). 매일 4시에 만든 지 정한 날 수가 지난 파일을 지운다.
+    IIS 접속 기록 14일, PostgreSQL 기록(데이터 폴더의 log) 366일. uvicorn 기록은 cleanup-api-task.xml이 지운다.
+  날 수를 바꾸면(3개월로 늘리기 등, 3-7절) cleanup-api-task.xml의 날 수와 처리방침 제4조도 함께 고치고 작업을 다시 등록한다.
+
+  SYSTEM으로 돈다. 두 폴더는 서비스 계정이 지울 수 없고, 지울 수 있게 하면 기록되는 쪽이 기록을 고칠 수 있다.
+  명령을 저장소의 스크립트가 아니라 이 XML에 둔다. 등록하면 작업 스케줄러가 사본을 가지므로 서비스 계정이 저장소를 고쳐도
+  SYSTEM으로 도는 명령은 바뀌지 않는다. 서비스 계정이 고칠 수 있는 폴더는 이 작업에 넣지 않는다. 폴더를 연결 폴더로 바꿔
+  SYSTEM이 다른 곳의 파일을 지우게 할 수 있다.
+  하루 한 번 도므로 파일은 정한 날 수보다 최대 하루 더 남는다.
+  맨 위에 <?xml ... encoding="UTF-8"?> 선언을 두지 않는다. Register-ScheduledTask -Xml은 글을 UTF-16 문자열로 받아서
+  선언이 있으면 'unable to switch the encoding'으로 등록되지 않는다.
+
+  등록(교수님 서버, 관리자 PowerShell, 저장소 최상위에서):
+    1. IIS 관리자에서 kitri.kookmin.ac.kr 사이트의 ID를 보고, 1이 아니면 아래 W3SVC1의 숫자를 고친다.
+       PostgreSQL 데이터 폴더가 C:\Program Files\PostgreSQL\17\data가 아니면 아래 경로를 고친다.
+    2. Register-ScheduledTask -TaskName konnect-cleanup-logs -Xml (Get-Content deploy\cleanup-task.xml -Raw -Encoding UTF8)
+    3. 작업 스케줄러에서 한 번 '실행'하고 '마지막 실행 결과'가 0x0인지 본다. 0x1이면 경로가 없거나 지우지 못한 파일이 있다.
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>konnect: delete old IIS (14d) and PostgreSQL (366d) log files</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-10-31T04:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <!-- 4시에 서버가 꺼져 있었으면 켜진 뒤 돈다. -->
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</Command>
+      <Arguments>-NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath 'C:\inetpub\logs\LogFiles\W3SVC1' -File | Where-Object CreationTime -lt (Get-Date).AddDays(-14) | Remove-Item"</Arguments>
+    </Exec>
+    <Exec>
+      <Command>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</Command>
+      <Arguments>-NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath 'C:\Program Files\PostgreSQL\17\data\log' -File | Where-Object CreationTime -lt (Get-Date).AddDays(-366) | Remove-Item"</Arguments>
+    </Exec>
+  </Actions>
+</Task>
