@@ -173,7 +173,7 @@ test("보내면 창을 닫고 '질문을 보냈어요', 프로필을 다시 받�
   // 허락 묻기는 같은 누름 처리 안에서 POST보다 먼저 부르고 기다리지 않는다(3-9절, notify 3-7절).
   const fetchMock = vi.mocked(fetch)
   const post = fetchMock.mock.calls.findIndex(([, init]) => init?.method === 'POST')
-  expect(vi.mocked(askPush).mock.calls).toEqual([['chat']])
+  expect(vi.mocked(askPush).mock.calls).toEqual([['chat', 1024]])
   expect(vi.mocked(askPush).mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[post])
   expect(s.calls.find((c) => c.method === 'POST')).toEqual({
     method: 'POST',

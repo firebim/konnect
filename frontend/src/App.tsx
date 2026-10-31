@@ -96,8 +96,8 @@ function Root() {
   const meId = me?.id
   const onboarded = me?.onboarded
   useEffect(() => {
-    if (meId !== undefined) syncPush(true)
-    else if (!opened.current) syncPush(false)
+    if (meId !== undefined) syncPush(meId)
+    else if (!opened.current) syncPush(null)
     opened.current = true
   }, [meId, onboarded])
   // 앱 안에서 다른 화면으로 옮길 때는 새 화면의 데이터를 받을 때까지 지금 화면을 두고, 0.3초가 넘으면 화면 자리를

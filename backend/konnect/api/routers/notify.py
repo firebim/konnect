@@ -24,9 +24,10 @@ class Keys(BaseModel):
 
 
 class SubIn(BaseModel):
-    """브라우저의 PushSubscription.toJSON() 그대로(6-5절)."""
+    """브라우저의 PushSubscription.toJSON()에 me_id를 더한 것(6-5절)."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-5절)
     endpoint: str  # 모양·길이는 경로가 보고 400 bad_endpoint를 낸다
     keys: Keys
     expirationTime: float | None = None  # 브라우저가 넣는 칸. 받고 쓰지 않는다
@@ -53,6 +54,7 @@ ID = "[0-9]{1,18}"  # 자릿수를 둬 아주 긴 값이 500이 아니라 422로
 
 class ReadIn(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-3절)
     key: Annotated[str, Field(pattern=rf"^(?:(?:msg|req|acc|rec):{ID}|(?:due|task):{ID}:{ID})$")]  # 4-1절 모양
 
 
@@ -65,6 +67,8 @@ def alert_list(user_id: LoggedIn, conn: Conn) -> Alerts:
 @router.post("/alerts/read", status_code=204)
 def read(body: ReadIn, user_id: LoggedIn, conn: Conn) -> None:
     """알림 하나를 읽음으로 적는다(6-3절). 이미 읽었거나 지금 목록에 없는 키도 204다."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 알림을 읽음으로 적지 않게 아무것도 읽거나 쓰기 전에 거절한다
+        raise api_error(409, "account_changed")
     alerts.mark_read(conn, user_id, body.key)
 
 
@@ -85,6 +89,8 @@ def push_key(user_id: LoggedIn) -> PushKey:
 @router.put("/push/subs", status_code=204)
 def save_sub(body: SubIn, user_id: LoggedIn, conn: Conn) -> None:
     """이 기기의 구독을 저장한다(6-5절, 5-1절)."""
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 이 기기의 구독이 새 계정으로 옮겨지지 않게 주소를 보기 전에 거절한다
+        raise api_error(409, "account_changed")
     if not push.valid_endpoint(body.endpoint):
         raise api_error(400, "bad_endpoint")
     push.save(conn, user_id, body.endpoint, body.keys.p256dh, body.keys.auth)

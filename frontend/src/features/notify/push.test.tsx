@@ -9,6 +9,7 @@ import experienceEmpty from '../../mocks/experience-empty.json'
 import notices from '../../mocks/notices.json'
 import student from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { DeadlineAlertGroup } from '../account/MyPage.tsx'
 import { resetHomeView } from '../programs/Home.tsx'
 import { refreshWith } from '../shell/nav.ts'
@@ -47,6 +48,9 @@ const fakeSub = (endpoint: string) => ({
   toJSON: () => ({ endpoint, expirationTime: null, keys: { p256dh: 'BFakeP256dhKey0000', auth: 'FakeAuth0000' } }),
 })
 const SUB = fakeSub('https://fcm.googleapis.com/fcm/send/fake-endpoint-0001')
+// PUT /api/push/subs의 본문: 구독 JSON에 화면이 아는 내 계정 번호를 더한 것(notify 6-5절)
+const subBody = (sub: typeof SUB, me_id = student.id) => ({ ...sub.toJSON(), me_id })
+const CHANGED: Answer = { status: 409, body: { detail: { code: 'account_changed' } } }
 
 type Device = {
   permission?: NotificationPermission
@@ -106,7 +110,7 @@ test('앱을 열어 로그인돼 있으면 서비스 워커를 등록하고 공�
   const calls = serve(STUDENT)
   open('/')
   await home()
-  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toEqual([SUB.toJSON()]))
+  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toEqual([subBody(SUB)]))
   expect(sw.register).toHaveBeenCalledWith('/sw.js', { updateViaCache: 'none' })
   expect(calls.map((c) => c.key)).toContain('GET /push/key')
   expect(reg.pushManager.subscribe).not.toHaveBeenCalled()
@@ -116,7 +120,7 @@ test('허락됐는데 구독이 없으면 받은 공개 키로 새로 구독해 
   const { reg, made } = device({ sub: null })
   const calls = serve(STUDENT)
   open('/')
-  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toEqual([made.toJSON()]))
+  await waitFor(() => expect(sent(calls, 'PUT /push/subs')).toEqual([subBody(made)]))
   expect(reg.pushManager.subscribe).toHaveBeenCalledWith({
     userVisibleOnly: true,
     applicationServerKey: new Uint8Array([1, 2, 3, 0xfb, 0xff]),
@@ -270,7 +274,7 @@ test("상자의 '켜기'는 허락 창을 띄우고, 구독해 저장하면 \"�
   await userEvent.click(await pushOn())
   await waitFor(() => expect(toastText()).toBe('휴대폰 알림을 켰어요'))
   expect(note.requestPermission).toHaveBeenCalledTimes(1)
-  expect(sent(calls, 'PUT /push/subs')).toEqual([made.toJSON()])
+  expect(sent(calls, 'PUT /push/subs')).toEqual([subBody(made)])
   expect(screen.queryByText(NOTE.off)).toBeNull()
 })
 
@@ -307,16 +311,39 @@ test("허락 창을 그냥 닫으면 상자가 그대로이고, '켜기'는 누�
 test('마감 알림 켜기·대화 요청 보내기의 허락 창은 까닭마다 이 기기에서 처음 한 번만 띄운다', async () => {
   const { note } = device({ permission: 'default', answer: 'default' })
   serve(STUDENT)
-  for (const reason of ['deadline', 'deadline', 'chat', 'chat'] as const) await askPush(reason)
+  for (const reason of ['deadline', 'deadline', 'chat', 'chat'] as const) await askPush(reason, student.id)
   expect(note.requestPermission).toHaveBeenCalledTimes(2)
 })
 
 test('이미 허락된 기기는 창 없이 구독해 저장한다', async () => {
   const { note } = device()
   const calls = serve(STUDENT)
-  await askPush('deadline')
+  await askPush('deadline', student.id)
   expect(note.requestPermission).not.toHaveBeenCalled()
-  expect(sent(calls, 'PUT /push/subs')).toEqual([SUB.toJSON()])
+  expect(sent(calls, 'PUT /push/subs')).toEqual([subBody(SUB)])
+})
+
+test('구독 저장에는 부른 쪽이 넘긴 계정 번호를 싣는다', async () => {
+  device()
+  const calls = serve(STUDENT)
+  await askPush('deadline', 777)
+  expect(sent(calls, 'PUT /push/subs')).toEqual([subBody(SUB, 777)])
+})
+
+test("다른 탭에서 계정이 바뀌어 저장하지 못하면(409) 상자의 '켜기'는 다시 시도하라는 말 대신 계정 안내를 띄운다", async () => {
+  device({ permission: 'default', sub: null })
+  serve({ ...ALERTS, 'PUT /push/subs': CHANGED })
+  open('/alerts')
+  await userEvent.click(await pushOn())
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  expect(screen.queryByText(NOTE.off)).toBeNull()
+})
+
+test('다른 탭에서 계정이 바뀌어 저장하지 못해도 상자 밖의 허락 묻기는 아무것도 띄우지 않는다(원래 버튼의 토스트만 보인다)', async () => {
+  device()
+  serve({ ...STUDENT, 'PUT /push/subs': CHANGED })
+  expect(await askPush('chat', student.id)).toBeUndefined()
+  expect(toastText()).toBeUndefined()
 })
 
 test.each<[string, Device]>([
@@ -325,7 +352,7 @@ test.each<[string, Device]>([
 ])('%s에서는 묻지도 구독하지도 않는다', async (_, d) => {
   const { note, reg } = device(d)
   const calls = serve(STUDENT)
-  await askPush('deadline')
+  await askPush('deadline', student.id)
   expect(note.requestPermission).not.toHaveBeenCalled()
   expect(reg.pushManager.getSubscription).not.toHaveBeenCalled()
   expect(sent(calls, 'PUT /push/subs')).toEqual([])
@@ -336,14 +363,14 @@ test('별로 담기는 공개 키의 deadline_push가 참일 때(2026-11-06부�
   const answers = { ...STUDENT }
   serve(answers)
   // 앱을 열 때처럼 공개 키를 받아 둔다. pushEndpoint()는 그 일이 끝나기를 기다린다.
-  syncPush(true)
+  syncPush(student.id)
   await pushEndpoint()
-  await askPush('save')
+  await askPush('save', student.id)
   expect(note.requestPermission).not.toHaveBeenCalled()
   answers['GET /push/key'] = { body: { ...KEY, deadline_push: true } }
-  syncPush(true)
+  syncPush(student.id)
   await pushEndpoint()
-  await askPush('save')
+  await askPush('save', student.id)
   expect(note.requestPermission).toHaveBeenCalledTimes(1)
 })
 
@@ -447,7 +474,7 @@ function slowSubscribe() {
 test('허락 묻기가 구독하는 중에 구독 주소를 물으면 끝날 때까지 기다려 막 만든 주소를 준다', async () => {
   const { made, release } = slowSubscribe()
   serve(STUDENT)
-  void askPush('deadline')
+  void askPush('deadline', student.id)
   const endpoint = pushEndpoint()
   await settle()
   release()
@@ -458,7 +485,7 @@ test('허락 창이 떠 있는 동안에는 구독 주소를 물어도 기다리
   const { note } = device({ permission: 'default' })
   note.requestPermission.mockReturnValue(new Promise(() => {}))
   serve(STUDENT)
-  void askPush('box')
+  void askPush('box', student.id)
   const waited = new Promise((r) => setTimeout(() => r('기다림'), 1000))
   expect(await Promise.race([pushEndpoint(), waited])).toBe(SUB.endpoint)
 })
@@ -466,7 +493,7 @@ test('허락 창이 떠 있는 동안에는 구독 주소를 물어도 기다리
 test('다시 구독하는 중에 구독 주소를 물으면 끝날 때까지 기다려 막 만든 주소를 준다', async () => {
   const { made, release } = slowSubscribe()
   serve(STUDENT)
-  syncPush(true)
+  syncPush(student.id)
   const endpoint = pushEndpoint()
   await settle()
   release()
@@ -478,7 +505,7 @@ test('다시 구독이 5초 안에 끝나지 않으면 더 기다리지 않고 �
   onTestFinished(() => void vi.useRealTimers())
   slowSubscribe()
   serve(STUDENT)
-  syncPush(true)
+  syncPush(student.id)
   let endpoint: string | null | undefined
   void pushEndpoint().then((e) => (endpoint = e))
   await vi.advanceTimersByTimeAsync(4900)

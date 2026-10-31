@@ -12,6 +12,7 @@ import notices from '../../mocks/notices.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { resetHomeView } from '../programs/Home.tsx'
 
 // 알림함(front.md F63 ①, notify 3-1·3-3·3-6절). 앱의 주소 표로 연다. 지금은 명세 예시처럼 한국 시각 2026-10-27(화) 15:00이다.
@@ -151,7 +152,7 @@ test('누르면 먼저 흰 바탕으로 바꾸고 POST /api/alerts/read를 보�
   await userEvent.click(await screen.findByText('겨울 계절학기 학습 튜터 모집'))
   expect(isNew('겨울 계절학기 학습 튜터 모집')).toBe(false)
   expect(within(row('겨울 계절학기 학습 튜터 모집')).queryByText('읽지 않음')).toBeNull()
-  expect(calls).toContain('POST /alerts/read {"key":"rec:41601"}')
+  expect(calls).toContain(`POST /alerts/read {"me_id":${student.id},"key":"rec:41601"}`)
   // 가는 곳의 데이터를 받는 중이라 아직 알림함이다.
   expect(router.state.location.pathname).toBe('/alerts')
   arrive()
@@ -175,6 +176,14 @@ test('읽음을 적지 못해도 토스트 없이 간다', async () => {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   await waitFor(() => expect(router.state.location.pathname).toBe('/programs/41601'))
   expect(toastText()).toBeUndefined()
+})
+
+test('다른 탭에서 계정이 바뀌어 읽음을 적지 못하면(409) 그래도 가되 계정 안내 토스트를 띄운다', async () => {
+  serve({ ...STUDENT, ...DETAIL, 'POST /alerts/read': { status: 409, body: { detail: { code: 'account_changed' } } } })
+  const router = open()
+  await userEvent.click(await screen.findByText('겨울 계절학기 학습 튜터 모집'))
+  await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/programs/41601'))
 })
 
 test('알림이 없으면 재학생에게는 담기 안내를 보인다', async () => {

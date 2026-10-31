@@ -1151,9 +1151,10 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `PUT /api/push/subs`(6-5절): `https://`이고 알려진 알림 서버 호스트(5-1절)가 아니면 400 `bad_endpoint`. 같은 주소면 키를 바꾸고 지금 계정으로 옮긴다. `GET /api/push/key`(6-4절): `deadline_push`는 `since(NOV6)`이다.
   - `push.py`의 보내기(5-2절): TTL 1일, 구독 하나에 5초까지, 내용 `{"title", "body", "path", "tag"}`. 404·410이면 그 구독을 지우고, 그 밖의 실패는 받는 사람 번호와 상태 코드만 기록한다(알림 글을 남기지 않는다).
   - account에 잇기: 로그아웃(S17)이 받은 `push_endpoint`로 `remove_endpoint`를 부른다. `forget_user(conn, user_id)`(5-4절)를 `account/delete.py`의 `FORGET`에 더한다.
-  - S17 리뷰에서 넘어온 것: `push_endpoint`의 길이 상한을 정한다. 세션이 있을 때 그 사람의 줄로 좁히자는 리뷰와 명세 8-2절('누구의 것이든 지운다', 로그인이 풀린 기기의 `syncPush(false)`가 세션 없이 부른다)이 다르므로 코드를 쓰기 전에 개발자와 정한다.
+  - S17 리뷰에서 넘어온 것: `push_endpoint`의 길이 상한을 정한다. 세션이 있을 때 그 사람의 줄로 좁히자는 리뷰와 명세 8-2절('누구의 것이든 지운다', 로그인이 풀린 기기의 `syncPush(null)`가 세션 없이 부른다)이 다르므로 코드를 쓰기 전에 개발자와 정한다.
   - S40에서 넘김(DB 리뷰): `push_subs.endpoint`는 길이 제한 없는 글에 유일 색인이 있어, 아주 긴 주소(약 2.7KB 넘음)는 400이 아니라 500이 된다. `PUT /api/push/subs`의 `endpoint`에도 위 길이 상한을 둔다.
   - 시험(10절 '구독', '보내기', '`remove_endpoint`', '`GET /api/push/key`', '지우기'의 앞 문장).
+  - (10/30 추가) `PUT /api/push/subs`는 본문에 `me_id`(필수 정수)를 더 받는다. 세션의 사용자와 다르면 주소·키를 보기 전에 409 `account_changed`이고 어느 계정의 구독도 바뀌지 않는다(`bad_endpoint` 400보다 먼저). `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '구독의 `me_id`'). 결정 기록 `2026-10-30-alerts-push-me-id.md`.
 - 파일: `backend/pyproject.toml`, `backend/uv.lock`, `konnect/notify/push.py`, `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `konnect/api/routers/auth.py`, `konnect/api/main.py`, `konnect/account/delete.py`, `tests/test_notify.py`, `tests/test_api_notify.py`, `.env.example`, `docs/repo-structure.md`(`notify/` 폴더, 라우터 목록)
 - 보안: 외부 입력(서버가 그 주소로 요청을 보낸다), 비밀값(VAPID 개인 키)
 - 먼저 끝나야 할 것: S40, S17
@@ -1187,6 +1188,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - ① `GET /api/alerts`의 대화 셋(새 메시지·새 질문·대화 연결)과 `POST /api/alerts/read`(6-3절). 대화 셋은 community `chat_alert_items`(S46 ②)가 준 그대로이고 문구는 3-2절 표다. 졸업생은 새 메시지·새 질문만. 온 시각이 30일 안인 것만, 늦은 순, 같으면 표의 순서, 그다음 `key` 순. 읽음은 `alerts` 줄의 `read`이고, 새 메시지는 community가 준 `read`도 본다. `key` 모양이 틀리면 422, 줄이 없는 `msg:` 키는 204이고 줄을 만들지 않는다. 누른 시각을 남기지 않는다.
   - ② 재학생의 programs 셋(마감 알림·준비할 일·새 프로그램, 4-2절)을 S38의 함수로 만든다. 마감 표시는 base 7절 마감 글과 같은 규칙의 Python 함수다(9절). '다음 준비'는 끝내지 않은 가장 빠른 할 일이고 할 일이 없으면 "공지 원문에서 준비할 것을 확인해 주세요". 온 시각은 오늘 0시, 오늘 담았으면 담은 때. 새 프로그램은 대표 공지, 게시일 오늘·어제, 지원 가능, 담지 않음, 마감 전이고 온 시각은 `fetched_at`이다.
   - 시험(10절 '종류', '마감 알림', '준비할 일', '새 프로그램', '대화', '정렬', '읽음').
+  - (10/30 추가) `POST /api/alerts/read`도 본문에 `me_id`(필수 정수)를 받는다. 다르면 목록을 만들거나 줄을 적기 전에 409 `account_changed`이고 `alerts` 줄이 그대로다. 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '읽음의 `me_id`'). 결정 기록 `2026-10-30-alerts-push-me-id.md`.
 - 파일: `konnect/notify/alerts.py`, `konnect/api/routers/notify.py`, `tests/test_notify.py`, `tests/test_api_notify.py`
 - 먼저 끝나야 할 것: ① S56, S46 ②, ② S38 ②
 - S40에서 넘김(DB 리뷰): `alerts.key`는 길이 제한 없는 글이고 기본 키다. 6-3절의 `key` 모양 검사는 숫자 자릿수를 제한해 아주 긴 값이 422로 끝나게 한다(500이 되지 않게).

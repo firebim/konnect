@@ -924,7 +924,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
     - `accepted`: 내가 보낸 요청 가운데 수락된 것. 줄마다 `request_id`, `name`, `topic`, `at`. 내가 끝낸 대화는 뺀다. `at`은 수락한 때(`decided_at`)다.
     - `messages`: `msg_ids` 가운데 지금도 내가 볼 수 있는 대화의 글. 줄마다 `msg_id`, `request_id`, `name`, `from_senior`, `text`, `at`, `read`. `read`는 내 읽은 위치(`*_read_id`)가 그 글 이상이면 참이다. (제안) 숨긴 글이면 `text`는 빈 값이다.
     - 이름은 익명 규칙(4-1절)을 지킨 것이고, 탈퇴한 사람이면 '탈퇴한 사용자'다. 익명 규칙은 이 함수가 지킨다. notify는 `chat_requests`·`chat_messages`를 직접 읽지 않는다.
-  - 대화 요청 창의 '대화 요청 보내기'를 누른 처리 안에서, `POST /api/chat`을 보내기 전에 notify의 `askPush('chat')`를 부른다(3-9절, PLAN-834, DIFF-067). 아이폰은 누른 그때에만 허락 창이 뜨기 때문이다.
+  - 대화 요청 창의 '대화 요청 보내기'를 누른 처리 안에서, `POST /api/chat`을 보내기 전에 notify의 `askPush('chat', meId)`를 부른다(`meId`는 창이 열릴 때 잡은 번호로 `POST /api/chat`에 싣는 것과 같다)(3-9절, PLAN-834, DIFF-067). 아이폰은 누른 그때에만 허락 창이 뜨기 때문이다.
   - 탈퇴는 notify가 자기 `forget_user`로 알림을 지운다(account 4-8절).
 - (제안) shell(shell 8절. 부품 이름과 props는 shell이 쓰는 대로다):
   - 받기 함수(`loader`가 부른다, 공통 DEC-562): 상세 `loadExperience(id)`(`GET /api/programs/{id}/experience`), 경험 나누기 `loadShare()`, 랭킹 `loadRanking()`, 채팅 `loadChat()`, 대화방 `loadChatRoom(id)`(`/chat/<대화 번호>`에서는 폭과 관계없이 `loadChat()`도 함께 받는다), 마이페이지 기록 `loadRankHistory()`, 점·칸 수 `loadCommunitySummary()`(`GET /api/community/summary`).

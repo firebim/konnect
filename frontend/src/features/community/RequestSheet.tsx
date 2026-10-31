@@ -123,7 +123,7 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
       return toast('질문을 입력해 주세요')
     }
     // 누름 처리의 첫 await보다 먼저 부르고 기다리지 않는다. 아이폰은 누른 그때만 허락 창이 뜬다(notify 3-7절, PLAN-834).
-    void askPush('chat')
+    void askPush('chat', meId)
     setBusy(true)
     try {
       await api('POST', '/chat', { body: { me_id: meId, to_user: id, program_id: picked.program_id, anon, question: text } })
