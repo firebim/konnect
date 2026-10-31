@@ -184,6 +184,8 @@ deploy/
 ├─ install-services.ps1     ← FastAPI를 Windows 서비스로 등록 (최초 1회)
 ├─ konnect-api.xml          ← WinSW 서비스 설정 (2026-10-12 추가)
 ├─ crawler-task.xml         ← 작업 스케줄러 등록 설정 (하루 N회)
+├─ cleanup-task.xml         ← 서버 기록 지우기 (IIS 14일, PostgreSQL 366일, 매일 SYSTEM으로)
+├─ cleanup-api-task.xml     ← uvicorn 기록 지우기 (14일, 매일 서비스 계정으로)
 ├─ backup-db.ps1            ← 매일 DB 백업 (작업 스케줄러로 실행)
 └─ db-roles.sql             ← 서비스 DB 계정 konnect_app과 기본 권한. Supabase와 교수님 서버에서 한 번씩 손으로 돌린다
 ```

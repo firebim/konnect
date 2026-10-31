@@ -146,9 +146,9 @@
 
 #### deploy 폴더
 
-- `deploy/`에는 `iis/web.config`(`/api` 요청을 FastAPI로 넘기는 규칙, URL Rewrite + ARR), `deploy.ps1`(코드 받기 → 빌드 → 재시작을 한 번에), `install-services.ps1`(FastAPI를 Windows 서비스로 등록, 최초 1회), `konnect-api.xml`(WinSW 서비스 설정), `backup-db.ps1`(매일 DB 백업, 작업 스케줄러로 실행)을 둔다(STR-022). 크롤러의 `crawler-task.xml`은 collect다(STR-036). 지금은 `iis/web.config`, `deploy.ps1`, `install-services.ps1`, `konnect-api.xml`, `crawler-task.xml`, `db-roles.sql`이 있다.
+- `deploy/`에는 `iis/web.config`(`/api` 요청을 FastAPI로 넘기는 규칙, URL Rewrite + ARR), `deploy.ps1`(코드 받기 → 빌드 → 재시작을 한 번에), `install-services.ps1`(FastAPI를 Windows 서비스로 등록, 최초 1회), `konnect-api.xml`(WinSW 서비스 설정), `backup-db.ps1`(매일 DB 백업, 작업 스케줄러로 실행)을 둔다(STR-022). 크롤러의 `crawler-task.xml`은 collect다(STR-036). 지금은 `iis/web.config`, `deploy.ps1`, `install-services.ps1`, `konnect-api.xml`, `crawler-task.xml`, `cleanup-task.xml`, `cleanup-api-task.xml`, `db-roles.sql`이 있다.
 - `deploy/install-services.ps1`은 WinSW로 서비스를 등록한다(최초 1회, 관리자 권한)(DEC-503). WinSW 서비스 등록은 `deploy/`를 바꾸는 일이라 개발자 확인이 필요하고, CI가 검사하지 않으므로 서버에서 직접 돌려 본다(DEC-504). `deploy/`를 바꿀 때는 개발자 확인이 필요하다(AGT-010).
-- (제안) 더하는 파일: `cleanup-logs.ps1`(3-7절 기록 지우기: IIS·uvicorn 14일, PostgreSQL 1년, 매일), `db-roles.sql`(6-4절 DB 계정, DB마다 한 번 손으로), Supabase의 Data API를 끌 수 없을 때만 `supabase-rls.sql`(2-1절), 정기 작업 등록 XML(`backup-task.xml`, `cleanup-task.xml`). `docs/repo-structure.md`의 deploy 절도 같은 PR에서 고친다(AGT-019).
+- (제안) 더하는 파일: `db-roles.sql`(6-4절 DB 계정, DB마다 한 번 손으로), Supabase의 Data API를 끌 수 없을 때만 `supabase-rls.sql`(2-1절), 정기 작업 등록 XML(`backup-task.xml`). `docs/repo-structure.md`의 deploy 절도 같은 PR에서 고친다(AGT-019).
 - `konnect-api.xml`(WinSW v2.12.0)은 `uv run --no-sync --env-file ..\.env uvicorn konnect.api.main:app --host 127.0.0.1 --port 8000`을 `backend` 폴더에서 돌리고(가상환경은 `deploy.ps1`이 맞춘다), 멈추면 10초 뒤 다시 켜며, 표준 출력·오류를 날짜별 파일로 나눠 `logpath`(`C:\konnect-logs\api`)에 남긴다. WinSW는 지난 기록을 지우지 않는다.
 - `install-services.ps1`은 교수님이 관리자 창에서 `-User alumni`로 한 번 돌린다. WinSW를 받아 체크섬을 확인하고, 서비스를 그 계정으로 등록하고(LocalSystem으로 등록되면 지운다), 그 계정에 이 서비스 하나의 켜기·끄기 권한만 준다.
 - `deploy.ps1` 순서: `git pull --ff-only` → `frontend`에서 `npm ci`와 `$env:VITE_BASE = '/konnect/'`를 둔 `npm run build`, `deploy/iis/web.config`를 빌드 결과의 `api\`에 복사 → FastAPI 서비스 멈춤(도는 서비스가 쥔 `.venv` 파일을 `uv sync`가 바꾸지 못한다) → `backend`에서 `uv sync --locked`와 `alembic upgrade head`(6-4절) → 빌드 결과를 `C:\inetpub\wwwroot\konnect\`에 그대로 맞춰 복사 → 서비스 켜기와 `/api/health` 확인. 서비스를 멈춘 뒤 실패하면 새 코드를 옛 DB 구조로 켜지 않도록 서비스는 멈춘 채로 둔다. 관리자 창 없이 서비스 계정으로 돌린다.
@@ -216,8 +216,11 @@
 - (제안) PostgreSQL 기록 파일 설정: `logging_collector = on`, `log_filename = 'postgresql-%Y-%m-%d.log'`, `log_rotation_age = 1d`(하루 한 파일), `log_rotation_size = 0`. 기록 폴더는 데이터 폴더의 `log`(기본값)다.
 - 10/28 뒤 교수님 서버는 접속 기록(접속 IP, 시각, 요청 주소)을 14일 남기고 지운다(DEC-961). 개인정보 유출 시도를 찾기 위해서다(PLAN-898, INT-079). 이사 때 IIS·uvicorn 접속 기록을 14일 보관하고 자동으로 지우게 설정한다(DEC-993, INT-089).
 - (제안) IIS 기록은 사이트별 W3C 기록(날짜별 파일)으로 켜고, 남기는 칸을 접속 IP·시각·요청 주소에 맞춰 `date`, `time`, `c-ip`, `cs-method`, `cs-uri-stem`, `sc-status`만 고른다(DEC-961). 쿼리 문자열(`cs-uri-query`), User-Agent, Referer, 쿠키, 사용자 이름은 남기지 않는다. 주소와 쿼리에는 개인정보를 넣지 않는다(6-1절). uvicorn 접속 기록은 WinSW가 날짜별 파일로 남긴다(3-4절). IIS 뒤라 uvicorn 기록의 접속 IP는 `127.0.0.1`이므로 실제 접속 IP와 시각은 IIS 기록으로 본다.
-- (제안) 기록 지우기: `deploy/cleanup-logs.ps1 -Path <폴더> -Days <날 수>`가 그 폴더에서 만든 지 그 날 수가 지난 파일을 지운다. 작업 스케줄러에 매일 셋을 등록한다. IIS 기록(`C:\inetpub\logs\LogFiles`) 14일과 uvicorn 기록(`konnect-api.xml`의 `logpath`, `C:\konnect-logs\api`) 14일은 서비스용 Windows 계정으로, PostgreSQL 기록(데이터 폴더의 `log`) 366일은 PostgreSQL 서비스 계정으로 돌린다. PostgreSQL 기록 폴더를 그 계정만 쓸 수 있게 둔 채(DEC-217) 1년 보관(DEC-215) 뒤 지우려는 것이다. 폴더와 날 수는 등록 XML(`cleanup-task.xml`)의 인자로 고정한다.
-- 법률가 확인에서 통신비밀보호법의 기록 보관 의무가 있다고 나오면 서버 접속 기록 보관을 3개월로 늘린다(DEC-983). (제안) 그때는 `cleanup-task.xml`의 IIS·uvicorn 날 수와 처리방침 제4조를 함께 고친다.
+- (제안) 기록 지우기: 작업 스케줄러의 작업 둘이 매일 4시에 만든 지 정한 날 수가 지난 파일을 지운다. 폴더와 날 수는 XML 안의 명령에 고정하고, 하위 폴더로 들어가지 않는다.
+  - `deploy/cleanup-task.xml`은 SYSTEM으로 IIS 기록(`C:\inetpub\logs\LogFiles\W3SVC<사이트 ID>`) 14일과 PostgreSQL 기록(데이터 폴더의 `log`) 366일을 지운다. 두 폴더는 서비스 계정이 지울 수 없고, 지울 수 있게 하면 기록되는 쪽이 기록을 고칠 수 있다(DEC-217). PostgreSQL 기록 폴더는 그 서비스 계정만 쓸 수 있게 둔 채 1년 보관(DEC-215) 뒤 지운다. 명령은 저장소의 스크립트가 아니라 XML에 둔다. 등록하면 작업 스케줄러가 사본을 가지므로 서비스 계정이 저장소를 고쳐도 SYSTEM으로 도는 명령은 바뀌지 않는다.
+  - `deploy/cleanup-api-task.xml`은 서비스 계정으로 uvicorn 기록(`konnect-api.xml`의 `logpath`, `C:\konnect-logs\api`) 14일을 지운다. 서비스 계정이 고칠 수 있는 폴더라 SYSTEM으로 돌리면, 폴더를 연결 폴더로 바꿔 SYSTEM이 다른 곳의 파일을 지우게 할 수 있다.
+  - 등록은 교수님이 관리자 창에서 한 번 한다(3-4절 '교수님께 부탁할 일'의 작업 스케줄러 등록). 하루 한 번 돌아서 파일은 정한 날 수보다 최대 하루 더 남는다.
+- 법률가 확인에서 통신비밀보호법의 기록 보관 의무가 있다고 나오면 서버 접속 기록 보관을 3개월로 늘린다(DEC-983). (제안) 그때는 `cleanup-task.xml`의 IIS 날 수, `cleanup-api-task.xml`의 uvicorn 날 수와 처리방침 제4조를 함께 고친다.
 - 원격 접속은 팀원마다 계정을 따로 쓰고 밖에서 들어올 때 안전한 인증을 쓴다(INT-072, INT-073, DEC-254). 이사를 마친 뒤 신고 확인 등은 DB 프로그램으로 본다(community).
 
 ## 4. 주소

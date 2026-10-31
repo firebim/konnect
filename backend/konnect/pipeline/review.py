@@ -1,6 +1,11 @@
-"""⑥ 사람 확인(HITL). 승인한 공지만 화면에 나간다(10/25 사용자: 실행마다 메일로 받아 직접 고친다).
+"""⑥ 사람 확인(HITL). 승인한 공지만 화면에 나간다.
 
-    실행마다: 지난 검토표 반영(승인 O만, 고친 값으로) → 아직 승인 안 된 글로 새 검토표 review/<날짜-시각>.csv → 메일 알림
+    실행마다: 지난 검토표 반영(승인 O만, 고친 값으로) → 걸리지 않은 새 글은 자동 승인 → 걸린 글로 새 검토표
+    review/<날짜-시각>.csv → 실행 결과와 메일에 보류 목록
+
+걸린 글만 사람이 본다(10/31 사용자, 피드백: 자동 검사로 거르고 사람은 위험한 것만). 걸리는 것은 판정·마감이 틀릴 수 있는
+글이다(hold): 조건 문구가 원문과 다름, '중 하나' 묶음 조건, AI 답의 칸 빠짐, 원문에 없는 외국 글자. 포스터를 못 받은 글(화면이
+'원문 확인 필요'를 붙인다)과 중복 의심 글은 걸지 않는다. 10/31 기록 253건에 대면 13건이 걸린다.
 
 검토표는 엑셀로 연다(UTF-8 BOM). '승인' 칸에 O(공개)·X(빼기)를 적고, 고칠 수 있는 칸(제목·카테고리·모집 기간·요약·
 인원·혜택·담당자 연락처)은 바로 고친다. 비워 두면 다음 검토표에 다시 올라온다. 반영한 표는 review/done/으로 옮긴다.
@@ -26,7 +31,7 @@ from konnect.pipeline.facts import CATEGORIES, WHEN
 
 DIR = "review"
 COLUMNS = ["번호", "승인", "원문 링크", "제목", "카테고리", "모집 시작", "마감", "한 줄 요약", "인원·혜택", "지원 조건",
-           "준비할 일", "담당자 연락처", "원문 확인 필요", "중복 의심"]
+           "준비할 일", "담당자 연락처", "원문 확인 필요", "중복 의심", "보류 까닭"]
 EDITABLE = {"제목": "title", "카테고리": "category", "모집 시작": "apply_start", "마감": "apply_end",
             "한 줄 요약": "summary", "인원·혜택": "info", "담당자 연락처": "contacts"}
 
@@ -42,6 +47,29 @@ def pending(data_dir):
     return out
 
 
+HOLD = {"조건 문구": "조건 문구가 원문과 다름", "'중 하나'": "'중 하나' 묶음 조건", "없음·모양 틀림": "AI 답에 칸이 빠짐",
+        "한자·일본어": "원문에 없는 외국 글자"}  # 정제 검토 메모의 낱말 → 보류 까닭
+
+
+def hold(rec):
+    """이 글을 사람이 봐야 하는 까닭들. 없으면 []."""
+    notes = (rec.get("extract") or {}).get("notes", [])
+    return [why for word, why in HOLD.items() if any(word in n for n in notes)]
+
+
+def auto_approve(data_dir):
+    """걸리지 않은 새 글을 승인한다. {approved, held: [(글, 까닭들)]}."""
+    got = {"approved": 0, "held": []}
+    for path, rec in pending(data_dir):
+        if why := hold(rec):
+            got["held"].append((f"{rec['key']}/{rec['folder']}", why))
+            continue
+        rec["review"] = {"decision": "approved", "at": datetime.now(KST).isoformat(timespec="seconds"), "sheet": "auto"}
+        swap_in(path, json.dumps(rec, ensure_ascii=False, indent=2))
+        got["approved"] += 1
+    return got
+
+
 def row(rec):
     f = rec.get("facts") or {}
     conds = " / ".join(f"{c['text'] or c['type']}" for c in f.get("conds") or [])
@@ -54,6 +82,7 @@ def row(rec):
         "담당자 연락처": ", ".join(rec.get("contacts") or []),
         "원문 확인 필요": " / ".join((["예"] if rec.get("info_location") in ("이미지만", "첨부만", "원문 확인 필요") else []) + odd),
         "중복 의심": ", ".join(rec.get("dup_suspects") or []),
+        "보류 까닭": " / ".join(hold(rec)),
     }
 
 
@@ -140,7 +169,7 @@ def mail(summary, path=None, rows=()):
     msg["From"], msg["To"] = os.environ.get("MAIL_FROM", user).strip() or user, to
     text = summary + (f"\n\n검토표: {path}\n'승인' 칸에 O(공개)·X(빼기)를 적고 저장하면 다음 실행에서 반영합니다.\n" if path else "\n")
     msg.set_content(text)
-    cells = ["제목", "카테고리", "모집 시작", "마감", "한 줄 요약", "지원 조건", "담당자 연락처", "원문 확인 필요", "중복 의심"]
+    cells = ["보류 까닭", "제목", "카테고리", "모집 시작", "마감", "한 줄 요약", "지원 조건", "담당자 연락처", "원문 확인 필요", "중복 의심"]
     body = "".join(
         f"<tr><td><a href='{html.escape(r['원문 링크'])}'>원문</a></td>"
         + "".join(f"<td>{html.escape(r[c])}</td>" for c in cells) + "</tr>" for r in rows)

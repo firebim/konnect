@@ -1,6 +1,8 @@
 # 수집할 게시판 목록. 코드를 고치지 않고 이 파일로 게시판을 더하거나 끈다.
 # enabled: 수집 여부. 10/25 경영정보학부 학생 기준으로 다른 단과대·학과 19곳과 닫힌 LINC를 껐다(전교생으로 넓힐 때 다시 켠다).
 #   목요특강·교내행사(template specbbs)는 목록을 읽지 못해 껐다.
+#   10/31 30일치에 모집 글이 없던 5곳(본교 시스템, 학생생활상담센터, RISE NEWS, 대학혁신추진단, 정보통신처)을 껐다.
+#   linc/rise(engine lincrise) 읽기 코드는 10/31 지웠다. 두 줄은 DB 게시판 표를 '꺼짐'으로 맞추려고 남긴다. 켜려면 git 기록에서 되살린다.
 # files: 포스터·첨부 받기. category_codes: 분류 이름(목록 라벨·말머리) → 카테고리, "*"는 게시판 전체.
 boards:
   - {key: www-notice-4, name: 본교 학사, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/4/index.do", enabled: true, files: true, category_codes: {}}
@@ -10,7 +12,7 @@ boards:
   - {key: www-notice-8, name: 본교 사회봉사, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/8/index.do", enabled: true, files: true, category_codes: {"*": 교내활동}}
   - {key: www-notice-9, name: 본교 공모·행사, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/9/index.do", enabled: true, files: true, category_codes: {공모: 교내활동, 행사: 교내활동, 활동: 교내활동, 전시: 교내활동}}
   - {key: www-notice-11, name: 본교 교외채용, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/11/index.do", enabled: true, files: true, category_codes: {}}
-  - {key: www-notice-16, name: 본교 시스템, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/16/index.do", enabled: true, files: true, category_codes: {}}
+  - {key: www-notice-16, name: 본교 시스템, site: www.kookmin.ac.kr, engine: syworks, template: syworks, list_url: "https://www.kookmin.ac.kr/user/kmuNews/notice/16/index.do", enabled: false, files: true, category_codes: {}}
   - {key: www-thursday-lecture, name: 목요특강, site: www.kookmin.ac.kr, engine: syworks, template: specbbs, list_url: "https://www.kookmin.ac.kr/user/kmuNews/specBbs/thursdayLecture/index.do", enabled: false, files: true, category_codes: {"*": 교내활동}}
   - {key: www-school-events, name: 교내행사, site: www.kookmin.ac.kr, engine: syworks, template: specbbs, list_url: "https://www.kookmin.ac.kr/user/kmuNews/specBbs/schoolEvents/index.do", enabled: false, files: true, category_codes: {"*": 교내활동}}
   - {key: iat-international-notice, name: 국제교류 공지, site: iat.kookmin.ac.kr, engine: boardv2, template: A, list_url: "https://iat.kookmin.ac.kr/international/community/notice/", enabled: true, files: true, category_codes: {}}
@@ -29,7 +31,7 @@ boards:
   - {key: dormitory-notice, name: 생활관 공지, site: dormitory.kookmin.ac.kr, engine: boardv2, template: C, list_url: "https://dormitory.kookmin.ac.kr/notice/notice/", enabled: true, files: true, category_codes: {}}
   - {key: cieek-notice, name: 공학교육혁신센터, site: cieek.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://cieek.kookmin.ac.kr/community/notice/", enabled: true, files: true, category_codes: {공학인증: 학사·전공, 교내활동: 교내활동, 교외활동: 교내활동}}
   - {key: startup-notice, name: 창업교육센터, site: startup.kookmin.ac.kr, engine: boardv2, template: unknown, list_url: "https://startup.kookmin.ac.kr/board/notice/", enabled: true, files: true, category_codes: {창업정보알림: 교내활동}}
-  - {key: innovation-notice, name: 대학혁신추진단, site: innovation.kookmin.ac.kr, engine: boardv2, template: A, list_url: "https://innovation.kookmin.ac.kr/board/notice/", enabled: true, files: true, category_codes: {}}
+  - {key: innovation-notice, name: 대학혁신추진단, site: innovation.kookmin.ac.kr, engine: boardv2, template: A, list_url: "https://innovation.kookmin.ac.kr/board/notice/", enabled: false, files: true, category_codes: {}}
   - {key: art-notice, name: 예술대, site: art.kookmin.ac.kr, engine: boardv2, template: D, list_url: "https://art.kookmin.ac.kr/community/notice/", enabled: false, files: true, category_codes: {공모: 교내활동, 공모전: 교내활동, 워크숍: 교내활동, 전시: 교내활동}}
   - {key: cst-notice, name: 과학기술대, site: cst.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://cst.kookmin.ac.kr/community/notice/", enabled: false, files: true, category_codes: {}}
   - {key: culture-notice, name: 교양대, site: culture.kookmin.ac.kr, engine: boardv2, template: B, list_url: "https://culture.kookmin.ac.kr/community/notice/", enabled: true, files: true, category_codes: {}}
@@ -43,11 +45,11 @@ boards:
   - {key: humanities-english, name: 글로벌인문대 영어영문, site: humanities.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://humanities.kookmin.ac.kr/humanities/notice/notice_english.do", enabled: false, files: true, category_codes: {}}
   - {key: humanities-college, name: 글로벌인문대 학과·단과대 공지, site: humanities.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://humanities.kookmin.ac.kr/humanities/notice/notice_college.do", enabled: false, files: true, category_codes: {학사: 학사·전공}}
   - {key: software-notice, name: SW중심대학사업단, site: software.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://software.kookmin.ac.kr/software/bulletin/notice.do", enabled: true, files: true, category_codes: {산학협력: 취업·인턴, 프로그램 및 행사: 교내활동}}
-  - {key: kmcounsel-notice, name: 학생생활상담센터, site: kmcounsel.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://kmcounsel.kookmin.ac.kr/kmcounsel/board/notice.do", enabled: true, files: true, category_codes: {}}
+  - {key: kmcounsel-notice, name: 학생생활상담센터, site: kmcounsel.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://kmcounsel.kookmin.ac.kr/kmcounsel/board/notice.do", enabled: false, files: true, category_codes: {}}
   - {key: coss-notice, name: 미래자동차사업단, site: coss.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://coss.kookmin.ac.kr/fvedu/community/notice.do", enabled: true, files: true, category_codes: {}}
   - {key: law-notice, name: 법과대학, site: law.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://law.kookmin.ac.kr/law/etc-board/notice01.do", enabled: false, files: true, category_codes: {장학: 장학, 학사: 학사·전공, 등록: 학사·전공, 교직: 학사·전공, 특강: 교내활동, 행사: 교내활동, 모의재판: 교내활동, 공모전: 교내활동}}
   - {key: polisci-notice, name: 정치외교학과, site: polisci.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://polisci.kookmin.ac.kr/polisci/etc-board/board02.do", enabled: false, files: true, category_codes: {}}
   - {key: paap-notice, name: 행정학과, site: paap.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://paap.kookmin.ac.kr/paap/notice/notice.do", enabled: false, files: true, category_codes: {장학: 장학, 학사: 학사·전공, 행사: 교내활동}}
-  - {key: kist-notice, name: 정보통신처 일반공지, site: kist.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://kist.kookmin.ac.kr/kist_new/board/notice01.do", enabled: true, files: true, category_codes: {}}
+  - {key: kist-notice, name: 정보통신처 일반공지, site: kist.kookmin.ac.kr, engine: kmucms, template: kmucms, list_url: "https://kist.kookmin.ac.kr/kist_new/board/notice01.do", enabled: false, files: true, category_codes: {}}
   - {key: linc-notice, name: LINC 공지, site: linc.kookmin.ac.kr, engine: lincrise, template: lincrise, list_url: "https://linc.kookmin.ac.kr/main/menu?gc=605XOAS", enabled: false, files: true, category_codes: {}}
-  - {key: rise-news, name: RISE NEWS, site: rise.kookmin.ac.kr, engine: lincrise, template: lincrise, list_url: "https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO", enabled: true, files: true, category_codes: {}}
+  - {key: rise-news, name: RISE NEWS, site: rise.kookmin.ac.kr, engine: lincrise, template: lincrise, list_url: "https://rise.kookmin.ac.kr/main/menu?gc=1167FYHO", enabled: false, files: true, category_codes: {}}

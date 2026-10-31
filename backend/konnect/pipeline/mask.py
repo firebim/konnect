@@ -2,6 +2,8 @@
 
 1. 연락처 줄(전화·메일이 있는 줄, '담당·문의·연락처'가 든 짧은 줄)은 글에서 통째로 뺀다. 그 줄의 사무실 전화와 메일만
    contacts로 따로 모아 화면에 '담당자 연락처'로 보인다(공용 휴대폰도 있어 휴대폰도 넣는다, 10/25 사용자).
+   다만 공지 요약을 채울 정보는 살린다(10/31 사용자): 전화·메일·깨진 연락처가 없는 우편 주소와 안내 문장은 남기고,
+   '/'·'★'로 이어 쓴 줄은 연락처·문의 조각만 뺀다. OCR로 깨진 연락처('02)91-6477')가 든 줄은 문장이어도 뺀다.
 2. 남은 글에서 전화·메일·주민등록번호·학번 모양을 [전화]·[이메일]·[주민번호]·[학번]으로 바꾼다.
 사람 이름은 가리지 않는다(10/25 사용자: 필요 없음. llm-x는 학교 연구실 컴퓨터에서 직접 돌린다).
 AI로 보내기 직전에는 text_ok로 한 번 더 본다.
@@ -26,6 +28,11 @@ CONTACT = re.compile(r"담당|문의|연락처|작성자|글쓴이|☎|전화|�
 INQUIRY = re.compile(r"문의|연락처|담당자|담당부서|담당\s*[:：]|작성자|글쓴이|☎|tel\b|fax|팩스|contacts?\b", re.I)  # 문의처 줄
 HOW = re.compile(r"제출|접수|신청|지원|보내|발송|송부|응모|방문|우편|수령|전달")  # 신청·제출 방법 줄
 SHORT = 60  # 연락처 낱말만 있고 전화·메일이 없는 줄은 이보다 짧을 때만 연락처 줄로 본다(긴 줄은 신청 방법 같은 본문이다)
+# 연락처 줄에서도 살리는 것(10/31 사용자: 공지 요약을 채울 정보가 연락처와 같은 줄이라 함께 지워지지 않게)
+POSTAL = re.compile(r"\(\d{5}\)|[가-힣]+[시구]\s+[가-힣0-9]+(?:로|길)\s*\d")  # 우편 접수 주소(기관 주소)
+SENTENCE = re.compile(r"(?:다|요|가능|바람|것|됨|함)[.)\]]*\s*$")  # 안내 문장('…담당자에게 확인 받은 후 이용 가능')
+GARBLED = re.compile(r"\d{2,4}\s*[)\-.]\s*\d{2,4}\s*[-.]\s*\d{3,4}|\d{3,4}\s*[-.]\s*\d{4}|[A-Za-z0-9]\.(?:ac\.kr|co\.kr|com|net|kr)\b|@")  # OCR로 깨진 연락처
+PIECES = re.compile(r"\s+/\s+|\s*[★☆■□▶▷●○◆◇※]\s*")  # 한 줄에 여러 내용을 이어 쓸 때의 나눔 표
 
 
 def plain(text):
@@ -46,9 +53,19 @@ def split_contacts(text):
             # (10/26: 연락처 줄로 잘린 뜻 있는 줄 22개)
             if not INQUIRY.search(line) and (HOW.search(line) or not (phones or mails)):
                 kept.append(line)
+            elif not (phones or mails or GARBLED.search(line)) and (POSTAL.search(line) or SENTENCE.search(line)):
+                kept.append(line)  # 전화·메일이 없는 우편 주소와 안내 문장
+            elif len(pieces := [p for p in PIECES.split(line) if p.strip()]) > 1 and (rest := [
+                    p.strip() for p in pieces if re.search(r"[가-힣A-Za-z]{2}", p) and not _contact_piece(p)]):
+                kept.append(" / ".join(rest))  # '★ 비교과시간인정: 1시간 이내 / ★ 문의: ☎ …'에서 앞 조각
         else:
             kept.append(line)
     return "\n".join(kept), contacts
+
+
+def _contact_piece(piece):
+    return bool(PHONE.search(piece) or EMAIL.search(piece) or WIDE_EMAIL.search(piece) or GARBLED.search(piece)
+                or INQUIRY.search(piece) or CONTACT.search(piece))
 
 
 def mask_text(text):
