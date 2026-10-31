@@ -1902,6 +1902,8 @@ export interface components {
         };
         /** ReadIn */
         ReadIn: {
+            /** Me Id */
+            me_id: number;
             /** Key */
             key: string;
         };
@@ -2230,9 +2232,11 @@ export interface components {
         };
         /**
          * SubIn
-         * @description 브라우저의 PushSubscription.toJSON() 그대로(6-5절).
+         * @description 브라우저의 PushSubscription.toJSON()에 me_id를 더한 것(6-5절).
          */
         SubIn: {
+            /** Me Id */
+            me_id: number;
             /** Endpoint */
             endpoint: string;
             keys: components["schemas"]["Keys"];

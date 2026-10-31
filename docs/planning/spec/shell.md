@@ -333,7 +333,7 @@
 
 - (제안) 부르는 곳: 맨 위 주소의 `loader`가 `fetchMe()` 뒤에 `entryRedirect`를 부르고, 갈 주소가 있으면 React Router의 `replace(주소)`(지금 기록을 바꿔 쓰는 옮기기)를 던진다. 맨 위 `loader`는 앱을 열 때, 처음 절차(`/login`·`/join`)에 들어가거나 나올 때, 다시 받기 때 돈다(4-4절). 그래서 앱 안에서 `/login`·`/join`으로 옮길 때(인증, 약관 동의, 처음부터, 로그아웃·탈퇴)와 처음 절차를 마칠 때도 같은 표를 따른다.
 - (제안) `pathname`은 하위 경로를 뗀 앱 안 주소다. `request.url`의 경로에서 `import.meta.env.BASE_URL`(끝의 `/` 빼고)을 뗀다(`/konnect/programs/1` → `/programs/1`). 던지는 주소에도 하위 경로를 붙이지 않는다. React Router가 `basename`을 붙이는지는 만들 때 React Router 문서로 확인한다.
-- (제안) 휴대폰 알림 다시 구독: 맨 위 주소의 `loader`가 앱을 열어 `GET /api/me`를 받으면 notify의 `syncPush(true)`, 401이면 `syncPush(false)`를 부른다. 앱을 연 채 로그인(다시 로그인 포함)이나 온보딩을 마쳐 처음 절차에서 첫 탭으로 나올 때도 `syncPush(true)`를 부른다(DIFF-019, notify 3-9절).
+- (제안) 휴대폰 알림 다시 구독: 맨 위 주소의 `loader`가 앱을 열어 `GET /api/me`를 받으면 notify의 `syncPush(me.id)`, 401이면 `syncPush(null)`를 부른다. 앱을 연 채 로그인(다시 로그인 포함)이나 온보딩을 마쳐 처음 절차에서 첫 탭으로 나올 때도 `syncPush(me.id)`를 부른다(DIFF-019, notify 3-9절).
 - 로그인한 뒤 가는 곳은 account 규칙(첫 탭, 온보딩 전이면 온보딩)이다(DIFF-170, DIFF-171). (제안) 로그인이 풀린 채 휴대폰 알림이나 주소로 들어온 사람도 로그인 뒤에는 첫 탭으로 간다(11절).
 - `role`로 아래 메뉴를 고른다(account 8절). `alumni_share_reask`가 참이면 탭 화면이 처음 보일 때 account의 동문 정보 제공 다시 묻기 창(account 3-15절, PLAN-807)을 띄운다(account 8절). (제안) 앱을 연 동안 한 번만 띄운다. 닫은 뒤 다시 묻지 않는 것은 account가 서버 값으로 한다.
 - (제안) 졸업생으로 바꾸기 창(account 3-16절, PLAN-802)은 2027년 2월 전에 만들 때 같은 때(탭 화면이 처음 보일 때) 띄운다.
@@ -499,7 +499,7 @@ shell이 받는 것이다. 이미 머지된 account·programs 명세의 8절 she
 - (제안) notify(동시에 쓰이는 명세라 이름을 제안한다):
   - `AlertsPage`(`/alerts` 화면의 안쪽. 위의 뒤로·제목 틀은 shell)와 그 `loader` `loadAlerts()`(notify가 더한다). 알림 줄을 누르면 갈 주소는 notify가 정하고 그 주소로 `navigate`한다(프로그램 상세 또는 대화방).
   - 종 점: notify가 기기 저장소와 `GET /api/alerts`로 계산한다(notify 3-4절, PLAN-548). shell은 notify가 주는 받기 함수(예: `loadAlertDot(): Promise<boolean>`)를 4-6절의 묻는 때마다 부른다. 종의 화면 읽기 이름은 3-1절이다.
-  - `syncPush(loggedIn: boolean)`: shell이 앱을 열어 `GET /api/me`를 받은 뒤 `syncPush(true)`, 401이면 `syncPush(false)`를 부른다. 앱을 연 채 로그인(다시 로그인 포함)이나 온보딩을 마치고 첫 탭으로 갈 때도 `syncPush(true)`다(4-2절, DIFF-019, notify 3-9절).
+  - `syncPush(meId: number | null)`: shell이 앱을 열어 `GET /api/me`를 받은 뒤 `syncPush(me.id)`, 401이면 `syncPush(null)`를 부른다. 앱을 연 채 로그인(다시 로그인 포함)이나 온보딩을 마치고 첫 탭으로 갈 때도 `syncPush(me.id)`다(4-2절, DIFF-019, notify 3-9절).
   - `clearAlertSeen()`: 앱을 쓰는 중 401로 `/login`에 보낼 때 부른다(4-2절).
   - 휴대폰 알림을 누르면 그 주소로 앱을 연다(PLAN-396). 앱을 열 때 가는 곳은 4-2절(DIFF-296)이다.
 

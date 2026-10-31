@@ -1111,12 +1111,13 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - ① `AlertsPage`·`loadAlerts()`(`/alerts`, '<' '알림'). 가짜 응답 `alerts.json`·`alerts-alumni.json`·`alerts-empty.json`·`push-key.json`(6-1절). 묶음 '오늘'·'이번 주'·'지난 알림'(줄이 없는 묶음은 제목도 없음), 줄 모양(종류별 그림과 색, 이름표, 제목, 아래 글 두 줄까지 '…', 새 프로그램은 카테고리 색 글자, 상대 시각), 안 읽은 줄은 파란 바탕. 누르면 먼저 흰 바탕으로 바꾸고 `POST /api/alerts/read`를 기다리지 않고 `link`로 간다(실패해도 토스트 없음). 빈 화면(재학생·졸업생 문구), 불러오는 중, "알림을 불러오지 못했어요"와 '다시 시도'.
   - ① 재학생이고 `notify_deadline`이 거짓이면 '마감 알림이 꺼져 있어요 [켜기]' → `PATCH /api/me {"me_id", "notify_deadline": true}`(`me.id`를 싣는다) → 토스트 "마감 알림을 켰어요", 상자가 사라지고 목록을 다시 받는다. 실패하면 상자를 두고 저장 실패 토스트, 409 `account_changed`면 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요". 허락 묻기는 F64 ②가 앞에 붙인다.
   - ② `loadAlertDot()`과 종 점(3-4절): `loadAlerts()`가 받은 목록의 가장 늦은 온 시각을 기기 저장소에 하나 적고, 그보다 늦게 온 안 읽은 줄이 있으면 점이다. 저장소를 못 쓰면 앱을 연 동안만 기억한다. 종 이름 '알림 (새 알림 있음)'. F60의 묻는 때에 함께 묻는다.
-  - ② `clearAlertSeen()`을 부르는 곳: 로그아웃에 성공했을 때와 탈퇴를 보내기 전(최근 검색어를 지우는 자리, `MyPage.tsx`의 `logout`·`withdraw`, account 3-13·3-14절, F39는 머지됨), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것), 앱을 열었는데 401일 때의 `syncPush(false)`(`push.ts`의 `syncPush`, notify 8-2절. F64 ①이 이 함수보다 먼저 만들어 남겼다).
+  - ② `clearAlertSeen()`을 부르는 곳: 로그아웃에 성공했을 때와 탈퇴를 보내기 전(최근 검색어를 지우는 자리, `MyPage.tsx`의 `logout`·`withdraw`, account 3-13·3-14절, F39는 머지됨), `onUnauthorized`로 맡긴 함수(`App.tsx`), `guard`(`nav.ts`), 다시 받기에서 맨 위 `loader`가 내 정보 `null`로 `/login`에 보낼 때, 온보딩 '처음부터'의 401(`Onboarding.tsx`의 `startOver`), `myData`의 `replace('/login')`(F36 남은 것), 앱을 열었는데 401일 때의 `syncPush(null)`(`push.ts`의 `syncPush`, notify 8-2절. F64 ①이 이 함수보다 먼저 만들어 남겼다).
 - 파일: `src/features/notify/`, `src/mocks/`, `src/App.tsx`, `src/features/shell/`, `src/features/account/`, 시험
 - 먼저 끝나야 할 것: ① F46, ② F60
 - 정한 것(①):
   - 처음 받기가 실패하면 `/alerts`의 `ErrorBoundary`(`ScreenError`)가 화면 전체를 "알림을 불러오지 못했어요"와 '다시 시도'로 바꾼다. 홈·달력과 같은 모양이라 휴대폰 알림 상자(F64 ②)와 '마감 알림이 꺼져 있어요'도 그동안은 보이지 않는다.
   - 읽음은 이미 읽은 줄도 누르면 `POST /api/alerts/read`를 보낸다(명세 3-3절 그대로. 서버는 이미 읽은 `key`도 204).
+  - (10/30 추가) `POST /api/alerts/read`는 본문에 `me_id`(`me.id`)를 싣는다(6-3절). 409 `account_changed`면 이동은 하고 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"를 띄운다. 다른 실패는 그대로 토스트가 없다(결정 기록 `2026-10-30-alerts-push-me-id.md`). 시험은 `Alerts.test.tsx`.
   - 가짜 응답 `alerts.json`에는 명세 6-2절 예시에 없는 `msg:198`(2026-10-08) 한 줄을 더했다. 명세 2절의 10/21 기준이 '지난 알림' 묶음이 보이는 것이라서다(날짜는 이 PC에서 열어도 7일 넘게 앞서도록 골랐다).
   - 안 읽은 줄은 파란 바탕 말고도 화면 읽기 프로그램에 "읽지 않음"으로 읽힌다(색만으로 알리지 않기). '켜기'는 저장하는 동안 다시 눌러도 한 번만 보내고, 성공하면 초점을 화면 자리로 옮긴다.
 - 남은 것(①):
@@ -1137,9 +1138,10 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 
 - 완료 기준(시험):
   - ① `frontend/public/sw.js`(알림을 띄우고, 누르면 열린 Konnect 창을 그 주소로 옮겨 앞으로, 없으면 새 창. 화면 파일을 저장해 두지 않는다), `manifest.webmanifest`(이름 'Konnect', `start_url`·`scope` `./`, `display: standalone`), `public/icons/`(앱 아이콘 180·192·512px), `index.html`의 manifest·`apple-touch-icon` 링크.
-  - ① `syncPush(loggedIn)`: 맨 위 `loader`가 `GET /api/me`를 받으면 `true`, 401이면 `false`로 부르고, 처음 절차를 마쳐 첫 탭으로 나올 때도 `true`. `true`면 서비스 워커를 등록(`updateViaCache: 'none'`)하고 공개 키를 받아 두고, 허락이 `granted`면 구독을 `PUT /api/push/subs`로 다시 저장한다. `false`면 `clearAlertSeen()`과, 구독 주소가 있으면 `POST /api/auth/logout {"push_endpoint"}`. 실패해도 아무것도 띄우지 않는다.
+  - ① `syncPush(meId)`: 맨 위 `loader`가 `GET /api/me`를 받으면 그 `id`, 401이면 `null`로 부르고, 처음 절차를 마쳐 첫 탭으로 나올 때도 `id`. 번호가 있으면 서비스 워커를 등록(`updateViaCache: 'none'`)하고 공개 키를 받아 두고, 허락이 `granted`면 구독을 `PUT /api/push/subs {"me_id", …}`로 다시 저장한다. `null`이면 `clearAlertSeen()`과, 구독 주소가 있으면 `POST /api/auth/logout {"push_endpoint"}`. 실패해도 아무것도 띄우지 않는다.
   - ① `pushEndpoint()`를 F39(머지됨)의 로그아웃 본문에 넣는다. 지금은 `{}`다.
-  - ② `askPush(reason)`(3-7절): 3-5절 1~4번 기기면 아무것도 하지 않고, `'save'`는 `deadline_push`가 참일 때만 한다. `default`면 허락 창, `granted`면 구독하고 저장한다. 상자의 '켜기'(`'box'`)는 늘, 그 밖에는 까닭마다 그 기기에서 처음 한 번. 원래 일을 막거나 기다리게 하지 않는다.
+  - ② `askPush(reason, meId)`(3-7절): 3-5절 1~4번 기기면 아무것도 하지 않고, `'save'`는 `deadline_push`가 참일 때만 한다. `default`면 허락 창, `granted`면 구독하고 저장한다. 상자의 '켜기'(`'box'`)는 늘, 그 밖에는 까닭마다 그 기기에서 처음 한 번. 원래 일을 막거나 기다리게 하지 않는다.
+  - (10/30 추가) `meId`는 부른 화면이 같은 누름 처리에서 보내는 요청에 싣는 내 계정 번호다. 구독 저장 `PUT /api/push/subs`는 이것을 본문 `me_id`로 싣고(6-5절), 409 `account_changed`면 서버에 저장되지 않는다. 상자의 '켜기'만 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"를 보이고 다른 까닭은 아무것도 띄우지 않는다(결정 기록 `2026-10-30-alerts-push-me-id.md`). 시험은 `push.test.tsx`.
   - ② 휴대폰 알림 상자(3-5절 1~6번과 가르는 법, 문구). '켜기' → "휴대폰 알림을 켰어요" 또는 "휴대폰 알림을 켜지 못했어요. 다시 시도해 주세요". 가짜 응답 모드에서만 `?push=ios|old_ios|unsupported|denied|default`로 고른다.
   - ② `askPush`를 잇는다: F63 ①의 '켜기'와 F36 마감 알림 스위치, F17 상세 '마감 알림'과 '켜기'(`'deadline'`, 누름 처리의 첫 `await`보다 먼저), 별로 담기(`'save'`), F53 '대화 요청 보내기'(`'chat'`, 나중에 하는 쪽이 잇는다).
   - jsdom에는 서비스 워커·`PushManager`·`Notification`이 없어 시험은 가짜로 바꾼다. 실제 기기는 QA에서 본다.
@@ -1149,8 +1151,8 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
 - 개발 밖: VAPID 서버 키(server.md S55, 10/23 전), 시험할 iOS 16.4 이상 아이폰이 팀에 있는지(notify 11절, 10/21까지).
 - 정한 것(①, 2026-10-21 AI가 정함):
   - `syncPush`는 맨 위 `loader`가 아니라 맨 위 화면(`App.tsx`의 `Root`)이 내 정보의 `id`나 `onboarded`가 바뀔 때 부른다. 앱을 열 때(로그인돼 있으면 `true`, 401이면 `false`), 앱을 연 채 로그인·가입하거나 온보딩을 마칠 때(`true`)다. 다시 받기마다 `loader`가 돌아 `PUT`을 다시 보내지 않게 하려는 것이다. 로그아웃은 확인 창이 구독 주소를 담으므로 그 뒤 `/login`에서는 부르지 않는다.
-  - `clearAlertSeen()`은 아직 없어(F63 ②) `syncPush(false)`는 로그아웃 보내기만 한다. F63 ②의 부르는 곳에 적어 두었다.
-  - 휴대폰 알림을 받을 수 없는 기기(서비스 워커·`PushManager`·`Notification` 가운데 하나라도 없음, 3-5절 1~3번)에서는 `syncPush(true)`가 서비스 워커도 등록하지 않는다.
+  - `clearAlertSeen()`은 아직 없어(F63 ②) `syncPush(null)`는 로그아웃 보내기만 한다. F63 ②의 부르는 곳에 적어 두었다.
+  - 휴대폰 알림을 받을 수 없는 기기(서비스 워커·`PushManager`·`Notification` 가운데 하나라도 없음, 3-5절 1~3번)에서는 `syncPush(me.id)`가 서비스 워커도 등록하지 않는다.
   - 구독은 동작 중인 서비스 워커가 있어야 만들 수 있어 `navigator.serviceWorker.ready`로 받는다. 공개 키는 URL용 base64를 바이트로 바꿔 넘긴다.
   - `sw.js`는 설치되면 바로 바꾸고(`skipWaiting`) 열린 창을 맡는다(`clients.claim`). 맡지 않은 창은 누를 때 그 주소로 옮길 수 없다. `fetch`를 다루지 않아 화면은 그대로다. 머리 그림은 192px 아이콘이다.
   - (F64 ① 리뷰) 같은 `tag`의 알림이 앞의 것을 바꿀 때 다시 울린다(`renotify`, 2026-10-21 사용자가 정함). 같은 대화의 두 번째 글부터도 소리·진동이 있다. 아이폰은 이 설정을 쓰지 않는다.
@@ -1161,7 +1163,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 화면과 shell 명세에서 �
   - (F64 ① 재리뷰) Chrome은 알림을 누른 뒤 창을 앞으로 가져오기·새 창 열기를 한 번만 허락할 수 있어, 앞으로 가져온 창을 옮기지 못했을 때의 새 창 열기가 막힐 수 있다. 10/24 QA ④에서 알림을 눌러 그 대화방이 열리는지 안드로이드와 아이폰에서 본다.
   - (F64 ① 재리뷰, 서버 쪽) 로그아웃과 `PUT /api/push/subs`가 서버에서 동시에 처리되면 저장이 지우기 뒤에 끝나 줄이 남을 수 있다. 화면은 기다려서 막지만 서버 처리 순서는 S55가 본다.
   - (F64 ① 리뷰, 안 고침) 앱을 쓰는 중 401로 로그인 화면에 가면 구독을 끊지 않는다. 명세(notify 3-9절, shell 4-2절)는 앱을 열었을 때의 401만 끊는다. 앱을 다시 열거나 다시 로그인할 때까지 그 기기로 대화 알림이 갈 수 있어, 바꾸려면 명세에서 정한다.
-  - (F64 ① 리뷰, 서버 쪽) 서버 로그아웃이 세션이 없어도 로그인 쿠키를 지우는 응답을 보내면, 가입 중 새로고침 때의 `syncPush(false)` 로그아웃 응답이 늦게 와 그 사이 만든 가입 세션을 지울 수 있다. 서버가 세션이 없을 때 쿠키를 지우지 않으면 막힌다.
+  - (F64 ① 리뷰, 서버 쪽) 서버 로그아웃이 세션이 없어도 로그인 쿠키를 지우는 응답을 보내면, 가입 중 새로고침 때의 `syncPush(null)` 로그아웃 응답이 늦게 와 그 사이 만든 가입 세션을 지울 수 있다. 서버가 세션이 없을 때 쿠키를 지우지 않으면 막힌다.
   - 이미 있는 구독은 공개 키를 견주지 않고 다시 저장한다. 서버 키는 바꾸지 않는다고 정해(DEC-587) 그대로 두었다.
   - 실제 기기(안드로이드 Chrome, 홈 화면에 추가한 아이폰)는 QA(notify 2절 10/24)에서 본다.
 - 정한 것(②, 2026-10-22 AI가 정함):

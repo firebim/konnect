@@ -7,7 +7,7 @@ import { CategoryTag } from '../../components/CategoryTag.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { daysAgo, relTime } from '../../lib/date.ts'
-import { toastMeError } from '../account/me.ts'
+import { ACCOUNT_CHANGED, toastMeError } from '../account/me.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { askPush, pushState, type PushState } from './push.ts'
 import '../../styles/alerts.css'
@@ -54,7 +54,7 @@ const PUSH_NOTES: Partial<Record<PushState, string>> = {
 
 // 휴대폰 알림 상자(3-5절). '켜기'는 늘 허락을 묻고, 허락되면 저장 결과로 토스트를 고른다. 허락됐으면 저장이 실패해도
 // 상자를 숨기고 앱을 다시 열 때 다시 저장한다. 막으면 차단 안내로 바뀌고, 창을 그냥 닫으면 그대로다.
-function PushBox() {
+function PushBox({ meId }: { meId: number }) {
   const [state, setState] = useState(pushState)
   const asking = useRef(false)
   const noteId = useId()
@@ -63,7 +63,7 @@ function PushBox() {
   async function turnOn(button: HTMLElement) {
     if (asking.current) return
     asking.current = true
-    const ok = await askPush('box')
+    const ok = await askPush('box', meId)
     asking.current = false
     if (ok !== undefined) toast(ok ? '휴대폰 알림을 켰어요' : '휴대폰 알림을 켜지 못했어요. 다시 시도해 주세요')
     const next = ok === undefined ? pushState() : 'granted'
@@ -101,11 +101,13 @@ export function AlertsPage() {
   // 마감 알림 '켜기'의 허락 묻기가 끝나면 휴대폰 알림 상자를 새로 그려 기기 상태를 다시 읽는다.
   const [pushBox, setPushBox] = useState(0)
 
-  // 읽음 적기는 기다리지 않고, 못 적어도 토스트 없이 간다(3-3절). ApiError가 아닌 것은 코드 실수라 감추지 않는다.
+  // 읽음 적기는 기다리지 않고, 못 적어도 토스트 없이 간다(3-3절). 다른 탭에서 계정이 바뀌어 거절당했을 때(409)만 계정 안내를
+  // 띄운다. ApiError가 아닌 것은 코드 실수라 감추지 않는다.
   function open(a: AlertItem) {
     setOpened((keys) => [...keys, a.key])
-    api<null>('POST', '/alerts/read', { body: { key: a.key } }).catch((e: unknown) => {
+    api<null>('POST', '/alerts/read', { body: { me_id: me.id, key: a.key } }).catch((e: unknown) => {
       if (!(e instanceof ApiError)) throw e
+      if (e.code === 'account_changed') toast(ACCOUNT_CHANGED)
     })
     void navigate(a.link)
   }
@@ -114,7 +116,7 @@ export function AlertsPage() {
   async function turnOn(button: HTMLElement) {
     if (saving.current) return
     saving.current = true
-    void askPush('deadline').then(() => setPushBox((n) => n + 1))
+    void askPush('deadline', me.id).then(() => setPushBox((n) => n + 1))
     try {
       await api('PATCH', '/me', { body: { me_id: me.id, notify_deadline: true } })
       toast('마감 알림을 켰어요')
@@ -130,7 +132,7 @@ export function AlertsPage() {
 
   return (
     <main>
-      <PushBox key={pushBox} />
+      <PushBox key={pushBox} meId={me.id} />
       {me.role === 'student' && me.notify_deadline === false && (
         <div className="al-off">
           <span id={noteId}>마감 알림이 꺼져 있어요</span>

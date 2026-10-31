@@ -27,24 +27,24 @@ def test_push_key(client, login, two, fake_clock, monkeypatch):
     assert client.get("/api/push/key").json() == {"public_key": PUBLIC_KEY, "deadline_push": True}
 
 
-def put(client, endpoint=FCM, **extra):
-    return client.put("/api/push/subs", json={"endpoint": endpoint, "keys": KEYS, **extra})
+def put(client, me_id, endpoint=FCM, **extra):
+    return client.put("/api/push/subs", json={"me_id": me_id, "endpoint": endpoint, "keys": KEYS, **extra})
 
 
 def test_put_subs(conn, client, login, two):
     me, you = two
     login(me)
-    assert put(client, expirationTime=None).status_code == 204  # 브라우저 toJSON()에 있는 칸
+    assert put(client, me, expirationTime=None).status_code == 204  # 브라우저 toJSON()에 있는 칸
     assert endpoints(conn, me) == [FCM]
     login(you)
-    assert put(client).status_code == 204  # 같은 주소면 지금 계정으로 옮긴다
+    assert put(client, you).status_code == 204  # 같은 주소면 지금 계정으로 옮긴다
     assert (endpoints(conn, me), endpoints(conn, you)) == ([], [FCM])
 
 
 @pytest.mark.parametrize("endpoint", BAD)
 def test_put_subs_bad_endpoint(conn, client, login, two, endpoint):
     login(two[0])
-    r = put(client, endpoint)
+    r = put(client, two[0], endpoint)
     assert (r.status_code, r.json()) == (400, {"detail": {"code": "bad_endpoint"}})
     assert endpoints(conn, two[0]) == []
 
@@ -61,7 +61,7 @@ def test_put_subs_bad_endpoint(conn, client, login, two, endpoint):
 )
 def test_put_subs_bad_body(client, login, two, body):
     login(two[0])
-    assert client.put("/api/push/subs", json=body).status_code == 422
+    assert client.put("/api/push/subs", json={"me_id": two[0]} | body).status_code == 422
 
 
 def logout(client, conn, uid, endpoint):
@@ -103,14 +103,14 @@ def test_get_alerts_and_read(client, login, two, box):
         "category": None, "at": "2026-10-27T08:47:00+09:00", "read": False, "link": "/chat/12",
     }
     assert client.get("/api/alerts").json() == {"items": [item]}
-    r = client.post("/api/alerts/read", json={"key": "req:12"})
+    r = client.post("/api/alerts/read", json={"me_id": two[0], "key": "req:12"})
     assert (r.status_code, r.content) == (204, b"")
     assert client.get("/api/alerts").json() == {"items": [item | {"read": True}]}
 
 
 def test_read_msg_without_row(conn, client, login, two):
     login(two[0])
-    assert client.post("/api/alerts/read", json={"key": "msg:301"}).status_code == 204
+    assert client.post("/api/alerts/read", json={"me_id": two[0], "key": "msg:301"}).status_code == 204
     assert msg_rows(conn, two[0]) == []
 
 
@@ -131,4 +131,43 @@ def test_read_msg_without_row(conn, client, login, two):
 )
 def test_read_bad_key(client, login, two, body):
     login(two[0])
-    assert client.post("/api/alerts/read", json=body).status_code == 422
+    assert client.post("/api/alerts/read", json={"me_id": two[0]} | body).status_code == 422
+
+
+# me_id(6-3·6-5절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 요청이 새 계정으로 처리되지 않는다.
+# 계정 확인이 다른 검사(400 bad_endpoint)보다 먼저이고, 아무것도 저장하거나 옮기지 않는다.
+def test_put_subs_other_account_is_409_and_saves_nothing(conn, client, login, two):
+    me, you = two
+    push.save(conn, you, FCM, **KEYS)  # 옛 탭 계정(you)이 저장해 둔 이 기기의 구독
+    login(me)  # 새 계정
+    for endpoint in (FCM, APPLE, BAD[0]):  # 옮기려는 주소, 새 주소, 틀린 주소 모두 409가 먼저다
+        r = put(client, you, endpoint)
+        assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert (endpoints(conn, me), endpoints(conn, you)) == ([], [FCM])
+
+
+def test_read_other_account_is_409_and_saves_nothing(client, login, two, box):
+    me, you = two
+    box.asks = [ask(12, at=datetime(2026, 10, 27, 8, 47, tzinfo=KST))]
+    login(me)
+    r = client.post("/api/alerts/read", json={"me_id": you, "key": "req:12"})
+    assert (r.status_code, r.json()) == (409, {"detail": {"code": "account_changed"}})
+    assert [i["read"] for i in client.get("/api/alerts").json()["items"]] == [False]
+
+
+# strict라서 자기 번호와 같은 실수·글자도 422다(strict가 없으면 5.0이 5로 바뀐다).
+@pytest.mark.parametrize("kind", ["missing", "null", "text", "true", "float", "same_float"])
+def test_me_id_must_be_int(conn, client, login, two, kind):
+    me = two[0]
+    login(me)
+    me_ids = {"null": None, "text": str(me), "true": True, "float": me + 0.5, "same_float": float(me)}
+    me_id = {} if kind == "missing" else {"me_id": me_ids[kind]}
+    assert client.put("/api/push/subs", json={"endpoint": FCM, "keys": KEYS} | me_id).status_code == 422
+    assert client.post("/api/alerts/read", json={"key": "req:12"} | me_id).status_code == 422
+    assert endpoints(conn, me) == []
+
+
+def test_needs_login_even_without_me_id(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    for r in (client.put("/api/push/subs", json={"endpoint": FCM, "keys": KEYS}), client.post("/api/alerts/read", json={"key": "req:12"})):
+        assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})

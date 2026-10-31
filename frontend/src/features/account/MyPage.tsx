@@ -311,7 +311,7 @@ export function DeadlineAlertGroup({ me, onReload }: { me: Me; onReload: () => u
   async function flip() {
     if (saving !== undefined) return
     const next = !on
-    if (next) void askPush('deadline')
+    if (next) void askPush('deadline', me.id)
     setSaving(next)
     try {
       await api('PATCH', '/me', { body: { me_id: me.id, notify_deadline: next } })
