@@ -156,9 +156,38 @@ def read_patch(text, ask_category, rec, sent):
         elif k in ("apply_start", "apply_end"):
             out[k] = answer[k]
             changed.append(k)
+    # 글자 칸은 새로 쓴 낱말이 원문에 있을 때만 받는다(10/31: 메리츠증권 카드 설명에 원문에 없는 '5개'를 넣고 말만 바꿈)
+    dropped, before = [], dict(old.get("fields") or [])
+    for k in ("summary", "info"):
+        if k in changed and not _grounded(facts[k], old.get(k), sent):
+            facts[k] = old.get(k)
+            changed.remove(k)
+            dropped.append(k)
+    for n, v in list(facts.get("fields") or []):
+        if f"fields:{n}" in changed and not _grounded(v, before.get(n), sent):
+            # 있던 칸이면 옛 값으로 되돌리고, 새로 채운 칸이면 뺀다
+            facts["fields"] = [[m, before[m] if m == n else w] for m, w in facts["fields"] if m != n or n in before]
+            changed.remove(f"fields:{n}")
+            dropped.append(f"fields:{n}")
+    notes = [n for n in answer["notes"] if not re.match(r"(\w+) 없음·모양 틀림", n) or n.split(" ")[0] in keys]
     out |= {"facts": facts, "keys": changed,
-            "notes": [n for n in answer["notes"] if not re.match(r"(\w+) 없음·모양 틀림", n) or n.split(" ")[0] in keys]}
+            "notes": notes + ([f"원문에 없는 말을 쓴 고침은 버림: {', '.join(dropped)}"] if dropped else [])}
     return out
+
+
+JOSA = "을를이가은는의에와과도로만"
+# 지시문이 쓰게 하는 말(장소 대신 쓰는 말, 카드 설명의 명사형 끝말)은 원문에 없어도 된다
+STOCK = {"온라인", "지원", "방문", "우편", "접수", "지급", "제공", "선발", "진행", "모집", "운영", "채용", "신청", "안내", "참가", "대상"}
+
+
+def _grounded(new, old, sent):
+    """new에서 old에 없던 낱말이 모두 원문(sent)에 있는가. 한글 낱말은 끝의 조사 한 글자를 떼고도 본다."""
+    source, had = _bare(sent), set(re.findall(r"[가-힣A-Za-z0-9]+", old or "")) | STOCK
+    for w in re.findall(r"[가-힣A-Za-z0-9]+", new or ""):
+        if w in had or w in source or (len(w) >= 3 and re.fullmatch(r"[가-힣]+", w) and w[-1] in JOSA and w[:-1] in source):
+            continue
+        return False
+    return True
 
 
 def ends(facts, apply_end):
