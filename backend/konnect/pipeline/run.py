@@ -42,6 +42,22 @@ def recent_posts(data_dir, boards, today):
     return out
 
 
+def unread_posts(data_dir, boards, today):
+    """켜진 boards의 뽑아 둔 글 가운데 받은 포스터·첨부를 아직 글자로 읽지 않은 최근 WINDOW_DAYS일 안의 글(10/31: 글자 읽기
+    30분 상한·OCR 환경 실패·다음 실행에 다시 받은 첨부). 다시 뽑으면 글이 바뀌어 AI가 다시 정제한다."""
+    since, out = str(today - timedelta(days=crawler.WINDOW_DAYS)), []
+    for board in boards:
+        for path in sorted((data_dir / extract.OUT / board["key"]).glob("*.json")):
+            rec = json.loads(path.read_text(encoding="utf-8-sig"))
+            meta = data_dir / "raw" / board["key"] / rec["folder"] / "meta.json"
+            if (rec.get("posted") or "") < since or not meta.exists():
+                continue
+            files = json.loads(meta.read_text(encoding="utf-8-sig")).get("files") or []
+            if any(e.get("status") == "받음" and extract.READABLE.fullmatch(e.get("file", "")) and "text" not in e for e in files):
+                out.append((board["key"], rec["folder"]))
+    return out
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m konnect.pipeline.run", description="새 파이프라인을 돌린다.")
     parser.add_argument("--backfill", action="store_true", help="학교 사이트에 요청하지 않고 받아 둔 최근 글을 채운다")
@@ -62,6 +78,7 @@ def main(argv=None):
     with held:
         try:
             log["review_applied"] = review.apply(data_dir)  # 지난 검토표의 승인·고친 값
+            changed = []  # 학교가 고친, 이미 받은 글(10/31). 기존 공지에 바뀐 칸만 반영한다
             if args.backfill:
                 new = recent_posts(data_dir, boards, started.date())
             else:
@@ -69,11 +86,15 @@ def main(argv=None):
                 with fetcher.client:
                     log["crawl"] = crawler.crawl(boards, fetcher, data_dir)
                 log["requests"] = fetcher.count
-                new = log["crawl"]["new"]
+                new, changed = log["crawl"]["new"], log["crawl"]["changed"]
                 problems += [f"수집 멈춤: {log['crawl']['reason']}"] if log["crawl"]["reason"] else []
                 problems += [f"게시판 {b['key']}: {b['error']}" for b in log["crawl"]["boards"] if b["error"]]
-            log["extract"] = extract.extract(data_dir, new)
-            log["dedup"] = dedup.dedup(data_dir, new)
+                problems += [f"게시판 {b['key']}: 목록 {crawler.MAX_PAGES}쪽까지 모두 새 글이라 놓친 글이 있을 수 있음"
+                             for b in log["crawl"]["boards"] if b["missed"]]
+            reread = [p for p in unread_posts(data_dir, boards, started.date()) if p not in new + changed]
+            log["reread"] = len(reread)
+            log["extract"] = extract.extract(data_dir, new + changed + reread)
+            log["dedup"] = dedup.dedup(data_dir, new + changed + reread)  # 이 글들이 낀 짝만 AI에게 묻는다
             log["ai"] = ai.run(data_dir)
             e, a = log["extract"], log["ai"]
             problems += [f"글자 뽑기 실패 {e['failed']}건"] if e["failed"] else []

@@ -13,7 +13,10 @@ from konnect.core.departments import DEPARTMENTS
 from konnect.pipeline.common import CATEGORIES as RULE_CATEGORIES
 from konnect.pipeline.mask import mask_line, text_ok
 
-PROMPT = "facts-p11"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다
+PROMPT = "facts-p12"  # 지시문 = prompts/<판>.md. 고치면 새 파일을 만든다. 새 판은 새 글에만 쓴다(10/31 사용자, ai.py)
+PATCH_PROMPT = "facts-patch-p1"  # 이미 정리한 공지에 새 줄이 들어오면 바뀐 칸만 고친다(10/31 사용자). 정제 지시문 뒤에 붙인다
+PATCH_KEYS = ("apply_start", "apply_end", "deadlines", "until_filled", "summary", "info", "fields", "conds",
+              "nationality", "notice_type", "category")  # tasks는 AI가 다시 쓰지 않는다(10/31: 고친 할 일 문구가 바뀌고 빠졌다)
 FIELDS = ("내용", "일시", "장소", "신청 방법", "선발 절차")  # 공지 요약 표 항목과 순서. 모집 분야·기타는 뺌(10/26 사용자)
 EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
 EITHER_WINDOW = 300
@@ -111,6 +114,71 @@ def read_reply(text, ask_category, rec, sent):
         notes.append(FOREIGN_NOTE)
     return {"facts": facts, "apply_start": take("apply_start", _when, None),
             "apply_end": take("apply_end", _when, None), "notes": notes}
+
+
+def patch_text(sent, rec, new_lines):
+    """바뀐 칸만 고칠 때 보내는 글: 지금 공지 글 전체, 지금 정리 결과, 앞서 정리할 때 없던 줄."""
+    shown = {**rec["facts"], "apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end")}
+    return "\n".join(["공지 글:", sent, "", "지금 정리 결과:", json.dumps(shown, ensure_ascii=False), "", "새로 생긴 줄:", *new_lines])
+
+
+def read_patch(text, ask_category, rec, sent):
+    """바뀐 칸만 쓴 답 → {facts, apply_start, apply_end, notes, keys, added}. keys는 바뀐 칸(요약 표는 "fields:항목")이고 없으면 [].
+    added는 새로 생긴 할 일(new_tasks). 답의 칸은 read_reply와 같은 검사를 거친다. JSON이 없으면 ValueError."""
+    clean = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    try:
+        got = json.JSONDecoder(parse_constant=lambda _: None).raw_decode(clean[clean.index("{"):])[0]
+    except (ValueError, RecursionError):
+        got = None
+    if not isinstance(got, dict):
+        raise ValueError("답에서 JSON 객체를 읽지 못함")
+    old, keys = rec["facts"], [k for k in PATCH_KEYS if k in got and (k != "category" or ask_category)]
+    added = _tasks(got.get("new_tasks")) if "new_tasks" in got else []
+    added = [] if added is _BAD else [t for t in added if t["text"] not in {x["text"] for x in old.get("tasks") or []}]
+    out = {"facts": old, "apply_start": rec.get("apply_start"), "apply_end": rec.get("apply_end"), "notes": [], "keys": [],
+           "added": added}
+    if not keys:
+        return out
+    # 검사가 함께 보는 국적·종류·할 일은 바꾸지 않았으면 지금 값을 넣어 둔다(조건은 다시 넣으면 _settle이 겹쳐 더한다)
+    keep = {k: old.get(k) for k in ("nationality", "notice_type", "tasks") if k not in keys}
+    answer = read_reply(json.dumps(keep | {k: got[k] for k in keys}, ensure_ascii=False), ask_category, rec, sent)
+    facts, changed = dict(old), []
+    for k in keys:
+        if k == "fields":
+            rows = dict(answer["facts"]["fields"])
+            facts["fields"] = [[n, rows.get(n, v)] for n, v in old.get("fields") or []] + [
+                [n, rows[n]] for n in FIELDS if n in rows and n not in dict(old.get("fields") or [])]
+            facts["fields"] = sorted(facts["fields"], key=lambda r: FIELDS.index(r[0]) if r[0] in FIELDS else len(FIELDS))
+            changed += [f"fields:{n}" for n in rows]
+        elif k in answer["facts"]:
+            facts[k] = answer["facts"][k]
+            changed.append(k)
+        elif k in ("apply_start", "apply_end"):
+            out[k] = answer[k]
+            changed.append(k)
+    out |= {"facts": facts, "keys": changed,
+            "notes": [n for n in answer["notes"] if not re.match(r"(\w+) 없음·모양 틀림", n) or n.split(" ")[0] in keys]}
+    return out
+
+
+def ends(facts, apply_end):
+    """마감 날짜들: deadlines와 apply_end의 날."""
+    return {*(facts.get("deadlines") or []), *([apply_end[:10]] if apply_end else [])}
+
+
+def moved_days(old, new):
+    """마감이 바뀌었을 때 {옛 마감 날: 새 마감 날}. 수가 같으면 차례대로, 다르면 가장 늦은 날끼리."""
+    gone, came = sorted(set(old) - set(new)), sorted(set(new) - set(old))
+    if not gone or not came:
+        return {}
+    return dict(zip(gone, came)) if len(gone) == len(came) else {gone[-1]: came[-1]}
+
+
+def move_tasks(tasks, moved, added=()):
+    """준비할 일 가운데 옛 마감 날의 날짜를 새 마감 날로 옮기고, 새로 생긴 할 일(added)을 끝에 붙여 차례를 다시 매긴다."""
+    tasks = [t | {"date": moved.get(t.get("date"), t.get("date"))} for t in tasks or []]
+    tasks += [t for t in added if t["text"] not in {x["text"] for x in tasks}]
+    return [t | {"ord": n} for n, t in enumerate(tasks, 1)]
 
 
 def mask_facts(facts):

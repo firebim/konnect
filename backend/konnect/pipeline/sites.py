@@ -1,4 +1,4 @@
-"""학교 게시판 읽기. 엔진 넷(본교 syworks, board-v2, cms, linc/rise)의 목록·RSS·상세에서 칸을 꺼낸다.
+"""학교 게시판 읽기. 엔진 셋(본교 syworks, board-v2, cms)의 목록·RSS·상세에서 칸을 꺼낸다.
 
 칸 위치는 docs/recon/detail-structure.md를 따른다. 작성자·담당자 칸은 실명이 있어 읽지 않는다.
 켜진 게시판이 쓰는 모양만 둔다(10/25): board-v2 목록 L1·L2·L5·L7, 상세 A·B·C·E. 모르는 모양은 처음 보는 템플릿으로 읽는다.
@@ -320,52 +320,5 @@ def cms_detail(html, url):
                    label.strip("[] ") or None if label else None, files)
 
 
-# ── linc/rise ────────────────────────────────────────────────────────
-
-LR_BODY = ".board_view > .content_wrap"
-
-
-def _lr_url(url, base):
-    parts, home = urlsplit(url), urlsplit(base)
-    q = parse_qs(parts.query)
-    gcs, ids = q.get("gc", []), q.get("bwrite_id", [])
-    if parts.scheme != "https" or not SCHOOL.fullmatch(parts.netloc.lower()) or (parts.netloc, parts.path) != (
-            home.netloc, home.path) or len(gcs) != 1 or parse_qs(home.query).get("gc") != gcs \
-            or q.get("do") != ["view"] or len(ids) != 1 or not re.fullmatch(r"[1-9][0-9]{0,8}|[0-9A-Za-z]{12}", ids[0]):
-        raise ValueError(f"linc/rise 글 주소가 아니다: {url!r}")
-    return ids[0], f"https://{parts.netloc}{parts.path}?gc={gcs[0]}&do=view&bwrite_id={ids[0]}"
-
-
-def lr_list(html, list_url):
-    rows = BeautifulSoup(html, "html.parser").select("ul.content_wrap > li, table.board_list > tbody > tr")
-    if not rows:
-        raise ValueError(f"linc/rise 목록에서 글 행을 찾지 못했다: {list_url}")
-    out = []
-    for row in rows:
-        no, url = _lr_url(urljoin(list_url, row.select_one("a[href]")["href"].strip()), list_url)
-        title = row.select_one("p.tit0, td.article_title")
-        for icon in title.select(".icon_notice"):
-            icon.decompose()
-        text = clean(title.get_text())
-        title.decompose()  # 날짜 모양 제목을 목록 날짜로 읽지 않게
-        out.append({"no": no, "url": url, "title": text or None, "pinned": row.select_one(".icon_notice") is not None,
-                    "label": None, "list_date": next((_ymd(c) for c in map(clean, row.stripped_strings)
-                                                      if re.fullmatch(r"\d{4}-\d{2}-\d{2}", c)), None)})
-    return out
-
-
-def lr_detail(html, url):
-    no, url = _lr_url(url, url)
-    soup = BeautifulSoup(html, "html.parser")
-    body = soup.select_one(LR_BODY)
-    head = body.find_previous_sibling(class_="tit_wrap") if body else None
-    title = text_of(head, ".tit")
-    if title is None:
-        return _unknown(soup, no, url, LR_BODY, ".tit_wrap")
-    posted = next((_ymd(s) for s in (clean(x.get_text()) for x in head.select(".name > span"))
-                   if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s)), None)
-    return _detail(no, url, title, posted, body)
-
-
-LIST = {"syworks": sy_list, "boardv2": bv_list, "kmucms": cms_list, "lincrise": lr_list}
-DETAIL = {"syworks": sy_detail, "boardv2": bv_detail, "kmucms": cms_detail, "lincrise": lr_detail}
+LIST = {"syworks": sy_list, "boardv2": bv_list, "kmucms": cms_list}
+DETAIL = {"syworks": sy_detail, "boardv2": bv_detail, "kmucms": cms_detail}

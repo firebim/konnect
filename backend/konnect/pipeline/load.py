@@ -21,7 +21,7 @@ from konnect.pipeline import dedup
 from konnect.pipeline.crawler import WINDOW_DAYS
 from konnect.pipeline.common import load_boards, shown_title
 from konnect.pipeline.extract import OUT
-from konnect.pipeline.facts import FIELDS, LIMIT, full_text
+from konnect.pipeline.facts import FIELDS, LIMIT, full_text, move_tasks
 from konnect.pipeline.mask import mask_line
 
 
@@ -54,10 +54,12 @@ def load(data_dir, database_url):
         ids = {}
         for rid in reps + members:
             rec = recs[rid]
-            fix = fixes.get(rid)
-            if fix and fix.get("source") != source_hash(rec):
+            fix, patched = fixes.get(rid), rec.get("patched") or {}
+            if fix and fix.get("source") != source_hash(rec) and fix.get("source") not in patched.get("from", []):
                 got["stale_fixes"].append(rid)  # 원문이 바뀌었으면 고친 값을 쓰지 않고 다시 확인한다
                 fix = None
+            if fix and patched:  # 새 내용으로 바뀐 칸은 새 값이 이긴다. 바뀌지 않은 칸은 고친 값을 그대로 쓴다(10/31 사용자)
+                fix = _without(fix, patched["keys"])
             if fix and ("category" in fix or "title" in fix):
                 rec = {**rec, **{k: fix[k] for k in ("category", "title") if k in fix},
                        "edited": [*rec.get("edited", ()), *(["title"] if "title" in fix else [])]}
@@ -152,6 +154,17 @@ def source_hash(rec):
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def _without(fix, keys):
+    """고친 값에서 바뀐 칸(ai.py patched.keys, 요약 표는 "fields:항목")을 뺀다. 마감 셋(apply_start·apply_end·deadlines)은 함께 뺀다."""
+    keys = set(keys)
+    if keys & {"apply_start", "apply_end", "deadlines"}:
+        keys |= {"apply_start", "apply_end", "deadlines"}
+    out = {k: v for k, v in fix.items() if k not in keys}
+    if "fields" in out:
+        out["fields"] = {n: v for n, v in out["fields"].items() if f"fields:{n}" not in keys}
+    return out
+
+
 def apply_fix(facts, rec, fix):
     """screen_facts 뒤에 고친 값을 덮어쓴다. fields는 {칸 이름: 값}으로 그 칸만, 나머지 칸은 통째로 바꾼다.
     apply_start·apply_end·deadlines는 마감 고르기(next_deadline)가 rec에서 읽는다."""
@@ -171,6 +184,8 @@ def _facts(conn, nid, rec, board_name, others=(), contacts=(), fix=None):
     facts = screen_facts(rec, board_name, others, contacts)
     if fix:
         facts, rec = apply_fix(facts, rec, fix)
+    if patched := rec.get("patched"):  # 마감이 바뀌면 사람이 고친 할 일도 날짜를 옮기고, 새 할 일을 붙인다(10/31)
+        facts["tasks"] = move_tasks(facts.get("tasks"), patched.get("moved", {}), patched.get("tasks", []))
     end = next_deadline(rec, date.today())
     blocked = conn.scalar(sa.select(sa.func.count()).where(notice_files.c.notice_id == nid, notice_files.c.status == "허가 필요"))
     facts = {**_recruit_when(facts, rec.get("apply_start"), end), "left_out": (["policy"] if blocked else []) + _left_out(rec)}
