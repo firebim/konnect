@@ -78,6 +78,7 @@ def main(argv=None):
     with held:
         try:
             log["review_applied"] = review.apply(data_dir)  # 지난 검토표의 승인·고친 값
+            changed = []  # 학교가 고친, 이미 받은 글(10/31). 기존 공지에 바뀐 칸만 반영한다
             if args.backfill:
                 new = recent_posts(data_dir, boards, started.date())
             else:
@@ -85,15 +86,15 @@ def main(argv=None):
                 with fetcher.client:
                     log["crawl"] = crawler.crawl(boards, fetcher, data_dir)
                 log["requests"] = fetcher.count
-                new = log["crawl"]["new"]
+                new, changed = log["crawl"]["new"], log["crawl"]["changed"]
                 problems += [f"수집 멈춤: {log['crawl']['reason']}"] if log["crawl"]["reason"] else []
                 problems += [f"게시판 {b['key']}: {b['error']}" for b in log["crawl"]["boards"] if b["error"]]
                 problems += [f"게시판 {b['key']}: 목록 {crawler.MAX_PAGES}쪽까지 모두 새 글이라 놓친 글이 있을 수 있음"
                              for b in log["crawl"]["boards"] if b["missed"]]
-            reread = [p for p in unread_posts(data_dir, boards, started.date()) if p not in new]
+            reread = [p for p in unread_posts(data_dir, boards, started.date()) if p not in new + changed]
             log["reread"] = len(reread)
-            log["extract"] = extract.extract(data_dir, new + reread)
-            log["dedup"] = dedup.dedup(data_dir, new)
+            log["extract"] = extract.extract(data_dir, new + changed + reread)
+            log["dedup"] = dedup.dedup(data_dir, new + changed + reread)  # 이 글들이 낀 짝만 AI에게 묻는다
             log["ai"] = ai.run(data_dir)
             e, a = log["extract"], log["ai"]
             problems += [f"글자 뽑기 실패 {e['failed']}건"] if e["failed"] else []

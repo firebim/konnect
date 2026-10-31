@@ -1,11 +1,14 @@
 """③ 중복 제거. 글자 뽑기가 쓴 pipeline/ 파일끼리 같은 공지를 찾아 대표 하나를 정한다.
 
-    후보: 말머리를 뺀 제목이 같거나, 회사·기관 이름을 남긴 화면 제목이 CANDIDATE_RATIO 넘게 닮고 게시일이 CANDIDATE_DAYS일 안인 짝
+    후보: 말머리를 뺀 제목이 같거나, 회사·기관 이름을 남긴 화면 제목이 CANDIDATE_RATIO 넘게 닮거나, 드문 낱말(RARE_DOCS건 이하의
+        제목에만 나오는 낱말: 메리츠증권·SSAFY·17기)을 RARE_SHARED개 이상 같이 쓰고, 게시일이 CANDIDATE_DAYS일 안인 짝(10/31)
     바로 묶음: 제목이 같고 본문+포스터·첨부 글자가 SAME_RATIO 이상 닮고 글 속 날짜(월·일)가 모두 같은 짝(AI 안 씀)
     바로 묶음: 제목이 글자까지 같고 한쪽 본문이 제목·링크뿐인 짝(AI 안 씀, 10/26 사용자)
     사람이 정한 짝: state/dedup-manual.json에 적은 짝은 늘 묶는다(10/26 사용자)
-    llm-x 판단: 나머지 후보는 두 글의 게시판·게시일·제목·본문 앞부분(가린 글)을 보내 같은 공지인지 묻는다(prompts/dedup-p1.md).
-        같다고 하면 묶고, 다르다고 하거나 묻지 못하면 묶지 않고 서로 dup_suspects에 적는다(사람 확인용)
+    llm-x 판단: 나머지 후보는 두 글의 게시판·게시일·제목·본문 앞부분(가린 글)을 보내 같은 공지인지 묻는다(prompts/dedup-p2.md,
+        기간 연장·정정 공지도 같은 공지). 같다고 하면 묶고, 다르다고 하거나 묻지 못하면 묶지 않고 서로 dup_suspects에 적는다(사람 확인용)
+    이미 있는 글끼리(10/31 사용자: 화면의 공지는 다시 묶거나 풀지 않는다): 이번 실행의 새 글·바뀐 글이 끼지 않은 짝은 다시 묻지
+        않고 저장한 답을 쓴다(답이 없으면 묶지 않는다). 대표였던 글은 계속 대표다. 새 글은 그 아래에 붙고, 새 줄만 대표에 반영된다(ai.py)
 
 10/25 사용자: 제목 규칙만으로는 같은 채용을 여러 게시판이 올린 것(괄호 모양만 다름)을 놓치고, 회차·절차가 다른 글을 잘못 묶을
 수 있어 경계는 llm-x가 판단한다. 확실하지 않으면 묶지 않는다(같은 제목의 다른 기수·차수가 화면에서 사라지지 않게).
@@ -18,7 +21,7 @@ import hashlib
 import json
 import os
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -32,9 +35,10 @@ COMPARE_CHARS = 3000  # 닮은 정도는 빈칸을 뺀 앞 이만큼으로 잰�
 MIN_CHARS = 30  # 글자가 이보다 적으면 견줄 수 없어 애매로 둔다
 HEAD = re.compile(r"\[[^\]]*\]")  # 말머리
 DATE = re.compile(r"(\d{1,2})\s*[./월]\s*(\d{1,2})")
-PROMPT = "dedup-p1"  # 같은 공지인지 묻는 지시문
+PROMPT = "dedup-p2"  # 같은 공지인지 묻는 지시문. p2(10/31): 기간 연장·정정 공지도 같은 공지
 CANDIDATE_RATIO = 0.8  # 화면 제목이 이만큼 닮으면 후보
-CANDIDATE_DAYS = 30  # 게시일이 이 안이어야 후보
+RARE_DOCS, RARE_SHARED = 3, 2  # 10/31 잰 값: 사람이 묶은 짝 4개 중 3개를 잡고 후보는 10짝 늘었다(닮음 기준을 0.6으로 낮추면 123짝)
+CANDIDATE_DAYS = 60  # 게시일이 이 안이어야 후보. 10/31 30→60: 기간 연장 공지는 원래 공고보다 한 달쯤 뒤에 올라온다(지금 데이터로 늘어나는 후보 0)
 EXCERPT = 600  # AI에 보내는 본문 앞부분 글자 수
 ASKED = "dedup-ai.json"  # state/에 둔 AI 답
 MANUAL = "dedup-manual.json"  # state/에 둔 사람이 정한 같은 공지 짝 [["게시판/글", "게시판/글"], ...](10/26 사용자)
@@ -62,10 +66,10 @@ def dedup(data_dir, new_posts, ask=True):
             ra, rb = recs[a][1], recs[b][1]
             same = _same(ra, rb)
             if not same:
-                key, fp = f"{a}|{b}", _fingerprint(ra, rb)
-                if (old := asked.get(key)) and old["fp"] == fp:
+                key, fp, fresh = f"{a}|{b}", _fingerprint(ra, rb), a in new or b in new
+                if (old := asked.get(key)) and (old["fp"] == fp or not fresh):
                     same = old["same"]
-                elif (answer := judge.same(ra, rb, got)) is not None:
+                elif fresh and (answer := judge.same(ra, rb, got)) is not None:
                     asked[key] = {"same": answer, "fp": fp}
                     same = answer
             if same:
@@ -85,7 +89,8 @@ def dedup(data_dir, new_posts, ask=True):
     for rid in recs:
         groups[_root(parent, rid)].append(rid)
     for members in groups.values():
-        rep = max(members, key=lambda r: (len(_text(recs[r][1])), _earlier(recs[r][1]), r))
+        was = [r for r in members if recs[r][1].get("rep") == r]  # 앞 실행에서 대표였던 글. 새 글은 rep이 없다
+        rep = max(was or members, key=lambda r: (len(_text(recs[r][1])), _earlier(recs[r][1]), r))
         for rid in members:
             path, rec = recs[rid]
             mark = {"rep": rep, "dup_suspects": sorted(suspects[rid] - set(members))}
@@ -100,16 +105,28 @@ def _candidates(recs):
     """비교할 짝 [(a, b)]. a < b."""
     heads = {rid: re.sub(r"\s", "", HEAD.sub("", rec.get("title") or "")) for rid, (_, rec) in recs.items()}
     keys = {rid: _key(rec.get("title")) for rid, (_, rec) in recs.items()}
+    words = {rid: _words(rec.get("title")) for rid, (_, rec) in recs.items()}
+    docs = Counter(w for ws in words.values() for w in ws)
+    rare = {rid: {w for w in ws if docs[w] <= RARE_DOCS} for rid, ws in words.items()}
     out = []
     for a, b in combinations(sorted(recs), 2):
         ra, rb = recs[a][1], recs[b][1]
         if heads[a] and heads[a] == heads[b]:
             out.append((a, b))
-        elif min(len(keys[a]), len(keys[b])) >= 6 and _close(ra, rb):
+        elif not _close(ra, rb):
+            continue
+        elif len(rare[a] & rare[b]) >= RARE_SHARED:
+            out.append((a, b))
+        elif min(len(keys[a]), len(keys[b])) >= 6:
             m = difflib.SequenceMatcher(None, keys[a], keys[b])
             if m.quick_ratio() >= CANDIDATE_RATIO and m.ratio() >= CANDIDATE_RATIO:
                 out.append((a, b))
     return out
+
+
+def _words(title):
+    """화면 제목의 두 글자 이상 낱말(숫자만인 것은 뺀다)."""
+    return {w for w in re.findall(r"[가-힣A-Za-z0-9]+", screen_title(title) or "") if len(w) >= 2 and not w.isdigit()}
 
 
 def _key(title):
