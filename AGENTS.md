@@ -5,7 +5,7 @@
 ## 프로젝트
 
 - 국민대학교 학생용 서비스. 흩어진 학교 공지를 한곳에 모아 내 조건으로 지원 가능 여부를 보여주고, 먼저 해본 선배(리뷰, 선배와 대화)와 연결한다. 국민대 학생과 동문은 누구나 가입하고, 초기 데이터와 테스트는 경영정보학부 중심이다. 기능과 화면은 시안(`docs/prototypes/konnect_ui.html`)이 기준이고, 시안과 다르게 정한 것은 `docs/planning/시안과-다른-것.md`를 따른다.
-- 스택: 프론트 React + TypeScript(Vite), 백엔드 FastAPI(Python), DB PostgreSQL. 지금은 Vercel(화면·FastAPI)과 Supabase(DB)에서 돌리고, 11/6 시연 전에 운영 서버인 교수님 컴퓨터(Windows Server 2022, IIS)로 옮긴다(이사 날짜는 아직 안 정함).
+- 스택: 프론트 React + TypeScript(Vite), 백엔드 FastAPI(Python), DB PostgreSQL. 11/6 홈커밍까지 Vercel(화면·FastAPI)과 Supabase(DB)에서 돌리고 서버·주소 구성은 바꾸지 않는다. 홈커밍 뒤 KISLAB 연구실 컴퓨터(Linux)와 학교 하위 도메인으로 옮긴다(`docs/decisions/2026-10-31-homecoming-on-vercel-then-kislab.md`).
 - 일정: 2026-10-27 파일럿 공개(끝남), 2026-11-06 시연과 홈커밍.
 - 자세한 내용: `README.md`(시작하기), `docs/repo-structure.md`(폴더 구조), `docs/decisions/`(결정 기록), `docs/recon/`(공지 사이트 정찰).
 
