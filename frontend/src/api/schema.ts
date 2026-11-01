@@ -945,7 +945,8 @@ export interface paths {
         get?: never;
         /**
          * Proof
-         * @description 참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다(image_body는 로그인 뒤에 둔다).
+         * @description 참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다. 본문이 그림이라 me_id는 쿼리로 받고,
+         *     image_body(11/6 전 403, 본문 읽기)는 로그인과 계정 확인 뒤에 둔다.
          */
         put: operations["proof_api_reviews__review_id__proof_put"];
         post?: never;
@@ -1232,6 +1233,8 @@ export interface components {
          * @description 보낸 칸만 바꾼다. 기본값은 검사하지 않으므로 빈 값(null)을 보내면 422다. `program_id`는 바꿀 수 없다(6-5절).
          */
         Edit: {
+            /** Me Id */
+            me_id: number;
             /** Term */
             term?: string;
             /** Score */
@@ -1561,6 +1564,8 @@ export interface components {
         };
         /** New */
         "New-Input": {
+            /** Me Id */
+            me_id: number;
             /** Program Id */
             program_id: number;
             /** Term */
@@ -3983,7 +3988,9 @@ export interface operations {
     };
     proof_api_reviews__review_id__proof_put: {
         parameters: {
-            query?: never;
+            query: {
+                me_id: number;
+            };
             header?: never;
             path: {
                 review_id: number;

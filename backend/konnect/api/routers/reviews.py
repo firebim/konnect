@@ -6,9 +6,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from konnect.account.session import LoggedIn
-from konnect.api.deps import Conn
+from konnect.api.deps import Conn, api_error
 from konnect.api.routers.community import Person, Program
-from konnect.api.routers.me import IMAGE_CONTENT, SameAccount, image_body
+from konnect.api.routers.me import IMAGE_CONTENT, SameAccount, _photo_body
 from konnect.api.routers.programs import ProgramId
 from konnect.community import reports, reviews
 
@@ -47,6 +47,7 @@ class Review(BaseModel):
 
 class New(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-3절)
     program_id: Annotated[int, Field(**BIGINT)]
     term: Term
     score: Score
@@ -59,6 +60,7 @@ class Edit(BaseModel):
     """보낸 칸만 바꾼다. 기본값은 검사하지 않으므로 빈 값(null)을 보내면 422다. `program_id`는 바꿀 수 없다(6-5절)."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 6-5절. 보낸 칸만 바꾸지만 me_id는 늘 보낸다
     term: Term = None
     score: Score = None
     recommend: bool = None
@@ -68,7 +70,9 @@ class Edit(BaseModel):
 
 @router.post("/reviews", status_code=201)
 def write(body: New, user_id: LoggedIn, conn: Conn) -> Review:
-    return reviews.view(conn, user_id, reviews.write(conn, user_id, body.model_dump()))
+    if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 리뷰가 생기지 않게 프로그램을 보기 전에 거절한다
+        raise api_error(409, "account_changed")
+    return reviews.view(conn, user_id, reviews.write(conn, user_id, body.model_dump(exclude={"me_id"})))
 
 
 @router.get("/reviews/{review_id}")
@@ -78,7 +82,9 @@ def review(review_id: ReviewId, user_id: LoggedIn, conn: Conn) -> Review:
 
 @router.patch("/reviews/{review_id}")
 def edit(review_id: ReviewId, body: Edit, user_id: LoggedIn, conn: Conn) -> Review:
-    reviews.edit(conn, user_id, review_id, body.model_dump(exclude_unset=True))
+    if body.me_id != user_id:  # 리뷰 확인(404, 403 not_mine)보다 먼저다. 옛 탭이 계정이 바뀐 줄 알게 한다
+        raise api_error(409, "account_changed")
+    reviews.edit(conn, user_id, review_id, body.model_dump(exclude_unset=True, exclude={"me_id"}))
     return reviews.view(conn, user_id, review_id)
 
 
@@ -90,10 +96,11 @@ def delete(review_id: ReviewId, user_id: SameAccount, conn: Conn, background: Ba
 
 @router.put("/reviews/{review_id}/proof", status_code=204, openapi_extra={"requestBody": {"required": True, "content": IMAGE_CONTENT}})
 def proof(
-    review_id: ReviewId, user_id: LoggedIn, conn: Conn, background: BackgroundTasks,
-    image: Annotated[tuple[bytes, str], Depends(image_body)],
+    review_id: ReviewId, user_id: SameAccount, conn: Conn, background: BackgroundTasks,
+    image: Annotated[tuple[bytes, str], Depends(_photo_body)],
 ) -> None:
-    """참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다(image_body는 로그인 뒤에 둔다)."""
+    """참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다. 본문이 그림이라 me_id는 쿼리로 받고,
+    _photo_body가 me_id가 없거나 달라도 날짜(11/6 전 403)와 본문 읽기를 하지 않게 한다."""
     _unlink_later(background, reviews.put_proof(conn, user_id, review_id, *image))
 
 

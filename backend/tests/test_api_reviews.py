@@ -20,7 +20,13 @@ BODY = {"term": "2024 겨울방학 참가", "score": 5, "recommend": True, "body
 
 
 def write(client, pid, **values):
-    return client.post("/api/reviews", json={"program_id": pid} | BODY | values)
+    """쓰기(6-3절). JSON 본문에 `me_id`를 싣는다."""
+    return client.post("/api/reviews", json={"me_id": logged_in_id(), "program_id": pid} | BODY | values)
+
+
+def edit(client, rid, values):
+    """고치기(6-5절). JSON 본문에 `me_id`를 싣는다."""
+    return client.patch(f"/api/reviews/{rid}", json={"me_id": logged_in_id()} | values)
 
 
 def mine(conn, uid):
@@ -128,15 +134,15 @@ def test_not_found_and_not_mine(conn, client, login, me, make):
     review(conn, me, make(), deleted_at=AT)
     theirs, their_hidden = mine(conn, other)
     my_hidden, my_deleted = mine(conn, me)
-    error(client.patch(f"/api/reviews/{theirs}", json={"score": 1}), 403, "not_mine")
+    error(edit(client, theirs, {"score": 1}), 403, "not_mine")
     error(delete(client, theirs), 403, "not_mine")
     # 없는 리뷰, 지운 리뷰(쓴 사람에게도), 남이 쓴 숨긴 리뷰는 404다(6-1절)
     for rid in (2**63 - 1, my_deleted, their_hidden):
-        for response in (client.get(f"/api/reviews/{rid}"), client.patch(f"/api/reviews/{rid}", json={}), delete(client, rid)):
+        for response in (client.get(f"/api/reviews/{rid}"), edit(client, rid, {}), delete(client, rid)):
             error(response, 404, "review_not_found")
     # 숨긴 내 리뷰는 나에게 보이고 고칠 수 없고 지울 수 있다(12절 질문 2)
     assert client.get(f"/api/reviews/{my_hidden}").json()["hidden"] is True
-    error(client.patch(f"/api/reviews/{my_hidden}", json={"score": 1}), 403, "hidden_review")
+    error(edit(client, my_hidden, {"score": 1}), 403, "hidden_review")
     assert delete(client, my_hidden).status_code == 204
     assert mine(conn, me) == [my_deleted]
     assert client.get(f"/api/reviews/{2**63}").status_code == 422  # bigint 밖
@@ -144,7 +150,7 @@ def test_not_found_and_not_mine(conn, client, login, me, make):
 
 def test_patch_only_sent(conn, client, me, make):
     rid = write(client, make()).json()["id"]
-    got = client.patch(f"/api/reviews/{rid}", json={"score": 3, "tip": " 면접 팁 "})
+    got = edit(client, rid, {"score": 3, "tip": " 면접 팁 "})
     assert got.status_code == 200
     assert {k: got.json()[k] for k in ("term", "score", "tip", "complete")} == {"term": BODY["term"], "score": 3, "tip": "면접 팁", "complete": True}
 
@@ -166,7 +172,7 @@ def test_bad_values(client, me, make, values):
     pid = make()
     assert write(client, pid, **values).status_code == 422
     rid = write(client, pid).json()["id"]
-    assert client.patch(f"/api/reviews/{rid}", json=values).status_code == 422
+    assert edit(client, rid, values).status_code == 422
 
 
 def test_term_is_optional(client, me, make):
@@ -175,7 +181,7 @@ def test_term_is_optional(client, me, make):
         got = write(client, make(), term=term)
         assert (got.status_code, got.json()["term"]) == (201, "")
     rid = write(client, make()).json()["id"]
-    got = client.patch(f"/api/reviews/{rid}", json={"term": ""})
+    got = edit(client, rid, {"term": ""})
     assert (got.status_code, got.json()["term"]) == (200, "")
     # 팁을 채워도 참여 시기가 비어 있으면 다 채운 리뷰가 아니다(랭킹 점수가 되지 않는다)
     got = write(client, make(), term="", tip="팁")
@@ -188,7 +194,7 @@ def test_body_needs_15_chars(client, me, make):
         got = write(client, make(), body=body)
         assert (got.status_code, got.json()["body"]) == (201, body.strip())
     rid = write(client, make()).json()["id"]
-    assert client.patch(f"/api/reviews/{rid}", json={"body": "가" * 15}).status_code == 200
+    assert edit(client, rid, {"body": "가" * 15}).status_code == 200
 
 
 def test_bad_patch(client, me, make):
@@ -196,8 +202,8 @@ def test_bad_patch(client, me, make):
     rid = write(client, pid).json()["id"]
     # 프로그램은 바꿀 수 없고, 빈 값(null)으로 칸을 지울 수 없다(6-5절)
     for values in ({"program_id": pid}, {"term": None}, {"tip": None}):
-        assert client.patch(f"/api/reviews/{rid}", json=values).status_code == 422
-    assert client.post("/api/reviews", json={"program_id": pid} | {k: BODY[k] for k in ("term", "score", "recommend")}).status_code == 422
+        assert edit(client, rid, values).status_code == 422
+    assert client.post("/api/reviews", json={"me_id": logged_in_id(), "program_id": pid} | {k: BODY[k] for k in ("term", "score", "recommend")}).status_code == 422
     assert write(client, 2**63).status_code == 422
 
 
@@ -446,3 +452,34 @@ def test_action_needs_login_even_without_me_id(client, monkeypatch, method, tail
     monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
     r = client.request(method, f"/api/reviews/1{tail}")
     assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+# 쓰기·고치기는 본문이 JSON이라 me_id를 본문에 싣는다(6-3절, 6-5절). 계정 확인이 프로그램·리뷰 확인(404, 403 not_mine)보다 먼저이고 아무것도 바꾸지 않는다.
+def snapshot(conn):
+    return conn.execute(select(reviews).order_by(reviews.c.id)).all()
+
+
+def test_write_edit_other_account_is_409_and_changes_nothing(conn, client, me, make):
+    writer = add_user(conn, email="s42apitest02@gmail.com")
+    theirs, own = add(conn, writer, make()), add(conn, me, make())
+    before = snapshot(conn)
+    for rid in (theirs, own, 2**62):  # 남의 리뷰·내 리뷰·없는 리뷰도 account_changed가 먼저다
+        error(client.patch(f"/api/reviews/{rid}", json={"me_id": writer, "score": 1}), 409, "account_changed")
+    for pid in (make(), 2**62):  # 없는 프로그램도 같다
+        error(client.post("/api/reviews", json={"me_id": writer, "program_id": pid} | BODY), 409, "account_changed")
+    assert snapshot(conn) == before
+
+
+@pytest.mark.parametrize("me_id", [None, "text", "", 1.5, True, "1"])  # None은 칸을 뺀다. 배포 전에 열어 둔 옛 탭도 같다
+def test_write_edit_me_id_must_be_int(conn, client, me, make, me_id):
+    own = add(conn, me, make())
+    before, values = snapshot(conn), {} if me_id is None else {"me_id": me_id}
+    assert client.patch(f"/api/reviews/{own}", json={"score": 1} | values).status_code == 422
+    assert client.post("/api/reviews", json={"program_id": make()} | BODY | values).status_code == 422
+    assert snapshot(conn) == before
+
+
+def test_write_edit_need_login_even_without_me_id(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    for r in (client.post("/api/reviews", json={"program_id": 1} | BODY), client.patch("/api/reviews/1", json={"score": 1})):
+        assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})

@@ -11,12 +11,14 @@ import student from '../../mocks/profile.json'
 import mineHidden from '../../mocks/review-mine-hidden.json'
 import other from '../../mocks/review.json'
 import reviewsEmpty from '../../mocks/reviews-empty.json'
+import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { ReviewEditScreen, type ReviewEditData } from './ReviewEdit.tsx'
 
 // 리뷰 쓰기·수정(front.md F50, community 3-5절, 6-5절).
 // 가짜 응답: 502는 내 리뷰(review-mine-hidden.json의 숨김을 푼 것), 501은 김선배의 남의 리뷰다.
 // 지금을 한국 시각 2026-10-27로 고정한다(참여 연도의 처음 값이 올해다).
 beforeEach(() => {
+  me.id = 1024
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
 })
@@ -40,17 +42,28 @@ const WRITE: InitialEntry[] = ['/programs/41533/reviews', '/reviews/new?program=
 
 // 화면 틀(Frame) 없이 그린다. 쓰기는 참여 리뷰에서 들어온 기록 위다. 고칠 리뷰가 없으면 수정 주소는 빈 자리다.
 // photo는 내 정보의 features.photo다(참여 인증 칸, 2026-11-06부터).
-function open(data: ReviewEditData, entries: InitialEntry[] = WRITE, photo = false) {
+// root는 앱처럼 내 정보(번호 1024)를 준다. hydrationData라서 처음부터 있고, reload가 아니면 다시 받지 않는다.
+// reload면 router.revalidate()가 loader의 값(me.id)을 받는다.
+const me = { id: 1024 }
+function open(data: ReviewEditData, entries: InitialEntry[] = WRITE, photo = false, reload = false) {
   const onCountsChanged = vi.fn()
   const edit = <ReviewEditScreen data={data} photo={photo} onCountsChanged={onCountsChanged} />
   const router = createMemoryRouter(
     [
-      { path: '/reviews/new', element: edit },
-      { path: '/reviews/:id/edit', element: data.review ? edit : <p>수정 화면</p> },
-      { path: '/reviews/:id', element: <p>리뷰 화면</p> },
-      { path: '/programs/:id/reviews', element: <p>참여 리뷰</p> },
+      {
+        id: 'root',
+        path: '/',
+        loader: () => ({ ...me }),
+        shouldRevalidate: reload ? undefined : () => false,
+        children: [
+          { path: 'reviews/new', element: edit },
+          { path: 'reviews/:id/edit', element: data.review ? edit : <p>수정 화면</p> },
+          { path: 'reviews/:id', element: <p>리뷰 화면</p> },
+          { path: 'programs/:id/reviews', element: <p>참여 리뷰</p> },
+        ],
+      },
     ],
-    { initialEntries: entries, initialIndex: entries.length - 1 },
+    { initialEntries: entries, initialIndex: entries.length - 1, hydrationData: { loaderData: { root: { ...me } } } },
   )
   // 개발 모드(main.tsx)처럼 화면에 들어온 뒤의 효과를 두 번 돌린다.
   render(
@@ -62,7 +75,7 @@ function open(data: ReviewEditData, entries: InitialEntry[] = WRITE, photo = fal
   return { router, onCountsChanged }
 }
 
-// 가짜 서버. 부른 요청을 'METHOD 경로'로, 보낸 본문을 sent에 남긴다(그림은 JSON으로 읽지 않고 그대로).
+// 가짜 서버. 부른 요청을 'METHOD 경로?물음'으로, 보낸 본문을 sent에 남긴다(그림은 JSON으로 읽지 않고 그대로).
 function serve(answer: (method: string, path: string) => Response | Promise<Response>) {
   const calls: string[] = []
   const sent: unknown[] = []
@@ -70,7 +83,7 @@ function serve(answer: (method: string, path: string) => Response | Promise<Resp
     'fetch',
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
-      const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
+      const path = /\/api(\/.*)$/.exec(input)?.[1] ?? input
       calls.push(`${method} ${path}`)
       if (init?.body) sent.push(init.body instanceof Blob ? init.body : JSON.parse(String(init.body)))
       return answer(method, path)
@@ -194,7 +207,7 @@ test("'리뷰 등록' → POST /api/reviews, 쓰기 기록을 새 리뷰로 바�
   await userEvent.click(submit())
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/9001'))
   expect(calls).toEqual(['POST /reviews'])
-  expect(sent).toEqual([{ program_id: 41533, term: '2026-겨울방학', score: 4, recommend: true, body: BODY, tip: '미리 준비하세요' }])
+  expect(sent).toEqual([{ me_id: 1024, program_id: 41533, term: '2026-겨울방학', score: 4, recommend: true, body: BODY, tip: '미리 준비하세요' }])
   expect(status()).toBe('리뷰를 등록했어요')
   expect(onCountsChanged).toHaveBeenCalledOnce()
   // 뒤로 가면 쓰기 화면이 아니라 참여 리뷰다.
@@ -208,7 +221,7 @@ test('참여 시기를 안 골랐으면 빈 글자로 보낸다', async () => {
   await fill(false)
   await userEvent.click(submit())
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/9001'))
-  expect(sent).toEqual([{ program_id: 41533, term: '', score: 4, recommend: true, body: BODY, tip: '' }])
+  expect(sent).toEqual([{ me_id: 1024, program_id: 41533, term: '', score: 4, recommend: true, body: BODY, tip: '' }])
 })
 
 test('연도만 바꾸고 학기를 안 골랐으면 참여 시기는 빈 글자다', async () => {
@@ -304,7 +317,7 @@ test("리뷰 수정은 쓴 값으로 채워 열고 '수정 완료' → PATCH, �
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/502'))
   expect(router.state.historyAction).toBe('REPLACE')
   expect(calls).toEqual(['PATCH /reviews/502'])
-  expect(sent).toEqual([{ term: MINE.term, score: 2, recommend: true, body: MINE.body, tip: MINE.tip }])
+  expect(sent).toEqual([{ me_id: 1024, term: MINE.term, score: 2, recommend: true, body: MINE.body, tip: MINE.tip }])
   expect(status()).toBe('리뷰를 수정했어요')
   expect(onCountsChanged).toHaveBeenCalledOnce()
 })
@@ -368,6 +381,40 @@ test.each([
   await vi.waitFor(() => expect(router.state.location.pathname).toBe(to))
   expect(router.state.historyAction).toBe('REPLACE')
   expect(status()).toBe('앞 토스트')
+})
+
+// me_id(6-3절, 6-5절, 6-9절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 쓰기·고치기·사진이 새 계정으로 처리되지 않는다.
+// 409 account_changed는 토스트뿐이다. 화면을 다시 받지 않고(번호가 바뀐 것이지 리뷰가 바뀐 것이 아니다), 이동하지 않으며, 글은 그대로 두어 다시 누를 수 있다.
+const changed = () => json({ detail: { code: 'account_changed' } }, 409)
+
+test.each<[string, ReviewEditData, InitialEntry[], string, string]>([
+  ['쓰기', NEW, WRITE, '리뷰 등록', '/reviews/new'],
+  ['수정', EDIT, ['/me/reviews', '/reviews/502/edit'], '수정 완료', '/reviews/502/edit'],
+])('%s가 409 account_changed면 계정 토스트뿐이고 화면을 다시 받지도 이동하지도 않는다', async (_, data, entries, name, path) => {
+  const { calls } = serve(changed)
+  const { router, onCountsChanged } = open(data, entries)
+  if (!data.review) await fill()
+  await userEvent.click(submit(name))
+  await vi.waitFor(() => expect(status()).toBe(ACCOUNT_CHANGED))
+  await vi.waitFor(() => expect(submit(name)).toHaveProperty('disabled', false))
+  expect(calls).toHaveLength(1)
+  expect(router.state.location.pathname).toBe(path)
+  expect(onCountsChanged).not.toHaveBeenCalled()
+})
+
+// me_id는 화면이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글을 새 번호로 보내지 않는다.
+test.each<[string, ReviewEditData, InitialEntry[], string]>([
+  ['쓰기', NEW, WRITE, '리뷰 등록'],
+  ['수정', EDIT, ['/me/reviews', '/reviews/502/edit'], '수정 완료'],
+])('%s의 me_id는 화면이 붙을 때의 계정 번호다', async (_, data, entries, name) => {
+  const { sent } = serve(() => json({ ...MINE, id: 9001 }, 201))
+  const { router } = open(data, entries, false, true)
+  me.id = 2048
+  await act(() => router.revalidate())
+  if (!data.review) await fill()
+  await userEvent.click(submit(name))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect((sent[0] as { me_id: number }).me_id).toBe(1024)
 })
 
 // 앱의 주소 표로 연다(받기 함수와 위쪽 줄).
@@ -503,7 +550,7 @@ describe('참여 인증', () => {
     await userEvent.upload(input(), jpeg)
     await userEvent.click(submit())
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/reviews/9001'))
-    expect(calls).toEqual(['POST /reviews', 'PUT /reviews/9001/proof'])
+    expect(calls).toEqual(['POST /reviews', 'PUT /reviews/9001/proof?me_id=1024'])
     expect(sent[1]).toBe(SMALL)
     expect(drawn).toEqual([[2048, 1536]])
     expect(status()).toBe('리뷰를 등록했어요')
@@ -520,9 +567,20 @@ describe('참여 인증', () => {
     await userEvent.upload(input(), jpeg)
     await userEvent.click(submit(name))
     await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/reviews/${id}`))
-    expect(calls).toEqual([data.review ? 'PATCH /reviews/502' : 'POST /reviews', `PUT /reviews/${id}/proof`])
+    expect(calls).toEqual([data.review ? 'PATCH /reviews/502' : 'POST /reviews', `PUT /reviews/${id}/proof?me_id=1024`])
     expect(status()).toBe(failed(done))
     expect(onCountsChanged).toHaveBeenCalledOnce()
+  })
+
+  test('사진의 me_id도 화면이 붙을 때의 계정 번호다', async () => {
+    const { calls } = serve((method) => (method === 'PUT' ? noContent() : json({ ...MINE, id: 9001 }, 201)))
+    const { router } = open(NEW, WRITE, true, true)
+    me.id = 2048
+    await act(() => router.revalidate())
+    await fill()
+    await userEvent.upload(input(), jpeg)
+    await userEvent.click(submit())
+    await vi.waitFor(() => expect(calls).toEqual(['POST /reviews', 'PUT /reviews/9001/proof?me_id=1024']))
   })
 
   test('JPEG·PNG가 아닌 파일은 보내지 않고 같은 토스트다', async () => {
