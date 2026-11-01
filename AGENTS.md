@@ -4,7 +4,7 @@
 
 ## 프로젝트
 
-- 국민대학교 학생용 서비스. 흩어진 학교 공지를 한곳에 모아 내 조건으로 지원 가능 여부를 보여주고, 먼저 해본 선배(리뷰, 선배와 대화)와 연결한다. 국민대 학생과 동문은 누구나 가입하고, 초기 데이터와 테스트는 경영정보학부 중심이다. 기능과 화면은 시안(`docs/prototypes/konnect_ui.html`)이 기준이고, 시안과 다르게 정한 것은 `docs/planning/시안과-다른-것.md`를 따른다.
+- 국민대학교 학생용 서비스. 흩어진 학교 공지를 한곳에 모아 내 조건으로 지원 가능 여부를 보여주고, 먼저 해본 선배(리뷰, 선배와 대화)와 연결한다. 국민대 학생과 동문은 누구나 가입하고, 초기 데이터와 테스트는 경영정보학부 중심이다. 기능과 화면은 시안 v2(`docs/prototypes/konnect_ui_v2.html`)가 기준이고, v2로 보일 수 없는 것(서버 동작, 적용 날짜)은 `docs/planning/시안과-다른-것.md`를 따른다.
 - 스택: 프론트 React + TypeScript(Vite), 백엔드 FastAPI(Python), DB PostgreSQL. 11/6 홈커밍까지 Vercel(화면·FastAPI)과 Supabase(DB)에서 돌리고 서버·주소 구성은 바꾸지 않는다. 홈커밍 뒤 KISLAB 연구실 컴퓨터(Linux)와 학교 하위 도메인으로 옮긴다(`docs/decisions/2026-10-31-homecoming-on-vercel-then-kislab.md`).
 - 일정: 2026-10-27 파일럿 공개(끝남), 2026-11-06 시연과 홈커밍.
 - 자세한 내용: `README.md`(시작하기), `docs/repo-structure.md`(폴더 구조), `docs/decisions/`(결정 기록), `docs/recon/`(공지 사이트 정찰).
@@ -91,7 +91,7 @@
 - **크롤링**: robots.txt를 지킨다. 막힌 사이트를 우회하지 않는다(Playwright, User-Agent 위장, IP 변경 모두 금지). 새 수집 대상은 `docs/recon/`을 확인하고 개발자와 정한다.
 - **범위 밖**: LinkedIn, 에브리타임, 인스타그램 크롤링, 학교 SSO 로그인, 포상금과 현금성 보상. 요청을 받으면 만들기 전에 범위 밖이라고 알린다.
 - **파일 위치**: 새 파일이나 폴더를 어디에 둘지 모르면 `docs/repo-structure.md`를 먼저 읽는다. 폴더 구조를 바꾸면 그 문서도 같은 PR에서 고친다.
-- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 명세의 근거로 쓰는 기획서 사본(`docs/planning/서비스기획서-AI사본.md`)은 AI가 시안·`시안과-다른-것.md`·`docs/intent.md`에 맞춰 고친다. 시안(`docs/prototypes/konnect_ui.html`)은 팀이 이해하기 쉽게 만든 화면이고 2026-10-16 `32796a9`에서 끝났다. AI는 시안을 고치지 않는다. 시안과 다르게 정한 것은 시안을 고치지 않고 `docs/planning/시안과-다른-것.md`에 적는다(`docs/decisions/2026-10-16-prototype-frozen.md`).
+- **기획서와 시안**: 원본 기획서(`docs/planning/서비스기획서.md`)는 팀원이 직접 쓴다. AI는 원본 기획서를 고치지 않는다. 명세의 근거로 쓰는 기획서 사본(`docs/planning/서비스기획서-AI사본.md`)은 AI가 시안 v2·`시안과-다른-것.md`·`docs/intent.md`에 맞춰 고친다. 화면을 바꾸려면 시안 v2(`docs/prototypes/konnect_ui_v2.html`)를 고치고(팀원·AI 모두), 개발자가 그 v2를 보고 `frontend`에 옮긴다. 프론트에서 먼저 화면을 바꾼 PR은 같은 PR에서 v2도 맞춘다. v2로 보일 수 없는 것(서버 동작, 적용 날짜)만 `docs/planning/시안과-다른-것.md`에 적는다. 처음 시안(`docs/prototypes/konnect_ui.html`)은 2026-10-16 `32796a9` 판 기록이라 고치지 않는다(`docs/decisions/2026-11-01-prototype-v2-baseline.md`).
 
 ## 결정 기록
 

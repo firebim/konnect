@@ -7,7 +7,7 @@ const path = require('path');
 
 const ROOT = __dirname;
 const PORT = Number(process.argv[2]) || 5500;
-const INDEX = 'konnect_ui.html';
+const INDEX = 'konnect_ui_v2.html'; // 화면 기준인 시안 v2를 먼저 연다(처음 시안은 /konnect_ui.html)
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const RELOAD = `<script>new EventSource('/__reload').onmessage = () => location.reload();</script>`;
 

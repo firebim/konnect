@@ -88,7 +88,7 @@ frontend/
 | 참여 리뷰·선배와 대화·경험 나누기 | 참여 리뷰·리뷰, 선배에게 질문하기, 채팅·대화방, 경험 나누기, HOT의 랭킹 |
 | 공통 절차 | 스플래시 겸 로그인, 확인(재학생·졸업생), 온보딩, 마이페이지 |
 
-- 기능과 화면은 시안(`docs/prototypes/konnect_ui.html`)을 따르고, 시안과 다르게 정한 것은 `docs/planning/시안과-다른-것.md`를 따른다(2026-10-16 고침). 채팅은 선배·후배 대화이고 AI 챗봇이 아니다.
+- 기능과 화면은 시안 v2(`docs/prototypes/konnect_ui_v2.html`)를 따르고, v2로 보일 수 없는 것은 `docs/planning/시안과-다른-것.md`를 따른다(2026-11-01 고침). 채팅은 선배·후배 대화이고 AI 챗봇이 아니다.
 - 동문 가입은 기획서의 졸업생 확인·온보딩으로 하고, 따로 동문 가입·동문 찾기 화면을 두지 않는다. 11/6 홈커밍 현장에서 동문이 QR로 들어오는 방법은 기능 명세에서 정한다.
 
 ### 하위 경로 배포 주의
@@ -203,12 +203,12 @@ docs/
 │  ├─ 서비스기획서.md         ← 서비스 개요, 문제 정의, 핵심 기능, 화면 구성. 근거 자료: problem_definition_evidence.md, kmunews.md
 │  ├─ 서비스기획서-AI사본.md   ← 원본 기획서를 시안·시안과-다른-것.md·intent.md에 맞춰 AI가 고친 사본. 기능 명세의 근거
 │  ├─ 기획서-시안-대조표.md    ← 기획서와 시안(prototypes/konnect_ui.html)을 한 줄씩 맞춘 표. 기능 명세로 넘길 항목도 표시
-│  ├─ 시안과-다른-것.md       ← 시안(10/16에 끝남, 고치지 않음)과 다르게 정한 것
+│  ├─ 시안과-다른-것.md       ← 처음 시안(10/16에 끝남, 고치지 않음)과 다르게 정한 것. 지금은 시안 v2로 보일 수 없는 것(서버 동작, 적용 날짜)을 적는다
 │  ├─ 약관-처리방침.md        ← 서비스 이용약관·개인정보 처리방침·[선택] 동의 본문. 시안 속 팀 초안을 법률 검토로 고친 판
 │  ├─ 약관-처리방침-검토.md    ← 약관·처리방침 마지막 검토 기록. 작성지침 기준표와 판정, 법령 대조, 지적과 처리, 법률가에게 물을 것
 │  ├─ spec/                 ← 기능 명세. 모듈 지도, 모듈별 명세(<모듈>.md), 원문 목록, 빠짐 검사(check.js)·틀림 검사(verify.js)와 검증 지시문
 │  └─ tasks/                ← 모듈별 작업 목록(<모듈>.md, 큰 모듈은 <모듈>-<단계>.md). 명세를 PR 하나 크기의 작업으로 자른 것과 진행 표시. 화면 작업 목록은 모듈을 가리지 않고 front.md 한 파일에, 서버 API·테이블 작업 목록은 server.md 한 파일에 둔다
-├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구. konnect_ui_v2.html은 지금 프론트(frontend/src)와 같은 화면을 손으로 고칠 수 있는 HTML로 모은 한 파일이고, konnect_ui.html처럼 고쳐서 개발자에게 넘기는 용도다. `node docs/prototypes/build_v2.mjs`가 앱을 가짜 응답으로 띄워 화면마다 그려진 HTML을 꺼내 다시 만든다(Chrome 필요, 다시 만들면 고친 내용은 덮인다). v2/는 그 앱 진입 파일, 화면 목록(screens.mjs), 화면 넘기기(viewer.*)
+├─ prototypes/              ← 화면 시안. 화면 기준은 konnect_ui_v2.html이고 konnect_ui.html은 10/16 판 기록이다. 둘 다 한 파일로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구. konnect_ui_v2.html은 konnect_ui.html을 복제해 지금 프론트(frontend/src)의 화면·동작에 맞춘 시안이다. konnect_ui.html처럼 한 파일로 동작하고, 팀이 손으로 고쳐 개발자에게 넘기는 용도다(`node docs/prototypes/serve.js` 뒤 `/konnect_ui_v2.html`). 기준이 된 코드 시점과 이 파일에만 있는 것은 파일 맨 위 주석에 있다
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
 ├─ data-pipeline.md         ← 데이터 파이프라인(수집 → 가공 → 적재 → 채점) 한눈에 보기. 평가·인수인계용 요약
