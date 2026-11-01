@@ -208,7 +208,7 @@ docs/
 │  ├─ 약관-처리방침-검토.md    ← 약관·처리방침 마지막 검토 기록. 작성지침 기준표와 판정, 법령 대조, 지적과 처리, 법률가에게 물을 것
 │  ├─ spec/                 ← 기능 명세. 모듈 지도, 모듈별 명세(<모듈>.md), 원문 목록, 빠짐 검사(check.js)·틀림 검사(verify.js)와 검증 지시문
 │  └─ tasks/                ← 모듈별 작업 목록(<모듈>.md, 큰 모듈은 <모듈>-<단계>.md). 명세를 PR 하나 크기의 작업으로 자른 것과 진행 표시. 화면 작업 목록은 모듈을 가리지 않고 front.md 한 파일에, 서버 API·테이블 작업 목록은 server.md 한 파일에 둔다
-├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구
+├─ prototypes/              ← 화면 시안. konnect_ui.html 하나로 동작한다(브라우저로 바로 열거나 `node docs/prototypes/serve.js`). build_data.js는 시안에 넣을 공지 데이터를 다시 뽑는 도구. konnect_ui_v2.html은 지금 프론트(frontend/src)를 가짜 응답으로 띄운 한 파일 화면이고 Figma로 가져가는 용도다. 손으로 고치지 않고 `node docs/prototypes/build_v2.mjs`로 다시 만든다. v2/는 그 진입 파일과 화면 넘기기 막대
 ├─ assets/                  ← 로고 원본 (심볼, 가로형, 앱 아이콘, 스플래시)
 ├─ intent.md                ← 확정한 의도 정리
 ├─ data-pipeline.md         ← 데이터 파이프라인(수집 → 가공 → 적재 → 채점) 한눈에 보기. 평가·인수인계용 요약
