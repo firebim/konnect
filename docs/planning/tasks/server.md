@@ -869,6 +869,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 조회수: 쓴 사람 밖의 사람이 열 때마다 1 늘고, 누가 열었는지 남기지 않는다. 남의 숨긴 리뷰와 지운 리뷰는 404 `review_not_found`다.
   - 지우기: 리뷰와 도움이 됐어요를 지운다. 처리 전 신고(`reports.done_at`이 빈 값)가 있으면 `deleted_at`만 적어 모두에게 지운 것처럼 다룬다(화면·수·'한 활동에 하나'). 시험: 처리 끝남을 적고 5절 문장을 돌리면 리뷰가 없고, 신고 줄은 `review_id`가 빈 채 남는다.
   - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) `DELETE /api/reviews/{id}`는 쿼리 `me_id`(필수 정수)를 받는다(`SameAccount`). 세션의 사용자와 다르면 리뷰를 보기 전에 409 `account_changed`이고 리뷰가 그대로다(404·403 `not_mine`보다 먼저). `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '지우기·도움이 됐어요·신고의 `me_id`').
+  - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) `POST /api/reviews`·`PATCH /api/reviews/{id}`는 본문 `me_id`(필수 정수)를 받는다(`New`·`Edit`의 칸). 세션의 사용자와 다르면 프로그램·리뷰를 보기 전에 409 `account_changed`이고 리뷰가 그대로다(404·403 `not_mine`보다 먼저, 없는 프로그램도 같다). `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험(10절 '쓰기·고치기·증빙 사진의 `me_id`'): `tests/test_api_reviews.py`. 이미 있는 시험은 요청에 `me_id`만 더했다.
 - 파일: `konnect/community/reviews.py`, `konnect/api/routers/reviews.py`, `konnect/api/main.py`, `tests/test_community_reviews.py`, `tests/test_api_reviews.py`
 - 먼저 끝나야 할 것: S41
 
@@ -1115,6 +1116,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
   - 운영 명령 `python -m konnect.community.ops proofs`, `verify --review <번호>`, `reject-proof --review <번호>`(5절): 배지를 붙이든 아니든 사진을 바로 지운다.
   - 리뷰를 지우거나 탈퇴하면(S53) 남은 사진을 지운다.
   - `.env.example`에 `PROOF_DIR`.
+  - (10/31 추가, 결정 기록 `2026-10-31-review-me-id.md`) `PUT /api/reviews/{id}/proof`는 쿼리 `me_id`(필수 정수)를 받는다(`SameAccount`). 본문이 그림이라 본문에 싣지 못한다. 세션의 사용자와 다르면 409 `account_changed`이고, 403 `not_yet`과 본문 읽기(5MB)보다 먼저라 파일·줄이 생기지 않는다. `me_id`가 없거나 정수가 아니면 422, 로그인이 없으면 번호가 없어도 401. 시험: `tests/test_api_review_proof.py`.
 - 파일: `konnect/community/reviews.py`, `konnect/community/ops.py`, `konnect/community/forget.py`, `konnect/api/routers/reviews.py`, 시험, `.env.example`
 - 보안: 외부 입력(파일), 개인정보
 - 먼저 끝나야 할 것: S53, S36

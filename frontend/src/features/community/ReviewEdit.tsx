@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent } from 'react'
-import { useLocation, useNavigate, type LoaderFunctionArgs } from 'react-router'
+import { useLocation, useNavigate, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { ReviewDetail, Reviews } from '../../api/types.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
+import type { Me, ReviewDetail, Reviews } from '../../api/types.ts'
 import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { canGoBack } from '../../lib/history.ts'
@@ -11,6 +11,7 @@ import '../../styles/detail.css' // .detail·.foot
 import '../../styles/person.css' // .area
 import '../../styles/reviews.css'
 import { Chips } from '../account/fields/common.tsx'
+import { toastMeError } from '../account/me.ts'
 import { thisYear } from '../account/validate.ts'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
@@ -53,6 +54,9 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
   const r = data.review
   const navigate = useNavigate()
   const refresh = useRefreshScreen()
+  const me = useRouteLoaderData('root') as Me | null | undefined
+  // 쓰기·수정 화면이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 쓴 글과 사진을 새 번호로 보내지 않는다(6-3절, 6-5절, 6-9절).
+  const [meId] = useState(me?.id)
   // 리뷰 화면의 '수정'으로 왔다(Review.tsx가 state에 싣는다).
   const fromReview = (useLocation().state as { fromReview?: boolean } | null)?.fromReview === true
   const parsed = TERM.exec(r?.term ?? '')
@@ -97,8 +101,8 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
     let saved: ReviewDetail
     try {
       saved = r
-        ? await api<ReviewDetail>('PATCH', `/reviews/${r.id}`, { body: sent })
-        : await api<ReviewDetail>('POST', '/reviews', { body: { program_id: data.program.id, ...sent } })
+        ? await api<ReviewDetail>('PATCH', `/reviews/${r.id}`, { body: { me_id: meId, ...sent } })
+        : await api<ReviewDetail>('POST', '/reviews', { body: { me_id: meId, program_id: data.program.id, ...sent } })
     } catch (e) {
       setBusy(false)
       if (e instanceof ApiError && e.code === 'review_exists') {
@@ -107,7 +111,7 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
       }
       // 다른 곳에서 지운 리뷰면 화면을 다시 받아 찾을 수 없는 화면이다(6-1절 표).
       if (isGone(e)) return void refresh()
-      return toastApiError(e, SAVE_FAILED)
+      return toastMeError(e, SAVE_FAILED) // 409 account_changed는 계정 토스트뿐이다. 글은 그대로 두고 화면도 바꾸지 않는다
     }
     const did = r ? '수정했어요' : '등록했어요'
     toast((await putProof(saved.id)) ? `리뷰를 ${did}` : `리뷰는 ${did}. 인증 사진은 올리지 못했어요. 리뷰 수정에서 다시 올려 주세요`)
@@ -122,7 +126,7 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
     try {
       // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다.
       if (proof.type !== 'image/jpeg' && proof.type !== 'image/png') return false
-      await api<null>('PUT', `/reviews/${review}/proof`, { body: await shrink(proof, 2048) })
+      await api<null>('PUT', `/reviews/${review}/proof`, { query: { me_id: meId }, body: await shrink(proof, 2048) })
       return true
     } catch {
       return false
