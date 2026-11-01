@@ -102,8 +102,9 @@ class NewMessage(BaseModel):
 
 
 @router.get("/chat/{chat_id}")
-def room(chat_id: ChatId, user_id: LoggedIn, conn: Conn, after: Annotated[int | None, Query(**BIGINT)] = None) -> ChatRoom:
-    """대화방(6-15절). 화면이 열려 있는 동안 3초마다 `after`로 새 글만 묻는다(4-11절)."""
+def room(chat_id: ChatId, user_id: SameAccount, conn: Conn, after: Annotated[int | None, Query(**BIGINT)] = None) -> ChatRoom:
+    """대화방(6-15절). 화면이 열려 있는 동안 3초마다 `after`로 새 글만 묻는다(4-11절).
+    받을 때마다 읽은 위치와 '보는 중'을 옮기므로 읽기지만 쿼리 me_id를 받는다. 다르면 방을 보기 전에 거절한다."""
     return ChatRoom(**chat.room(conn, user_id, chat_id, after))
 
 

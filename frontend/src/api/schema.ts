@@ -120,6 +120,7 @@ export interface paths {
         /**
          * Room
          * @description 대화방(6-15절). 화면이 열려 있는 동안 3초마다 `after`로 새 글만 묻는다(4-11절).
+         *     받을 때마다 읽은 위치와 '보는 중'을 옮기므로 읽기지만 쿼리 me_id를 받는다. 다르면 방을 보기 전에 거절한다.
          */
         get: operations["room_api_chat__chat_id__get"];
         put?: never;
@@ -2598,7 +2599,8 @@ export interface operations {
     };
     room_api_chat__chat_id__get: {
         parameters: {
-            query?: {
+            query: {
+                me_id: number;
                 after?: number | null;
             };
             header?: never;
