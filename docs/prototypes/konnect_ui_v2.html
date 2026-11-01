@@ -1501,29 +1501,6 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .push .mark img{width:100%;height:100%;object-fit:cover;display:block}
 .sheet.still{animation:none}
 @media (min-width:768px){.push{left:auto;right:24px;top:24px;width:380px}}
-/* ── 선배 화면 개선안(konnect_ui_senior.html에서 옮김) ── */
-/* 졸업생 Home: 맨 위로 올린 내 순위, 내가 쓴 리뷰 합계 한 줄 */
-.sn-rank.sn-rank-top-card{margin-top:12px}
-.sn-sum{margin:0 4px 10px;font-size:13px;color:var(--sub)}
-.sn-sum b{color:var(--text);font-weight:800}
-/* People 탭 */
-.pp-filters{display:flex;gap:6px;overflow-x:auto;margin-inline:-20px;padding:0 20px 4px;scrollbar-width:none}
-.pp-filters::-webkit-scrollbar{display:none}
-.pp-sel{flex:none;max-width:180px;height:36px;padding:0 30px 0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238B95A1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center/12px;font:inherit;font-size:14px;color:var(--text);-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
-.pp-sel.on{border-color:var(--text);font-weight:700}
-.pp-meta{display:flex;justify-content:space-between;margin:14px 0 4px;font-size:13px;color:var(--muted)}
-.pp-note{margin:6px 0 4px;padding:10px 12px;border-radius:10px;background:var(--fill);font-size:13px;line-height:1.5;color:var(--sub);word-break:keep-all}
-.pp-row{display:flex;align-items:center;gap:14px;width:100%;padding:14px 0;border-bottom:1px solid var(--line);text-align:left}
-.pp-av{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--fill);font-size:18px;font-weight:700}
-.pp-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.pp-who b{font-size:15px;font-weight:800}
-.pp-who small{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pp-who .pp-job{color:var(--muted)}
-.pp-sc{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.pp-sc b{font-size:15px;font-weight:800}
-.pp-sc small{font-size:12px;color:var(--muted)}
-.pp-empty{padding:48px 0;text-align:center;font-size:15px;color:var(--muted)}
-.pp-empty p{margin:0}
 </style>
 </head>
 <body>
@@ -1567,8 +1544,6 @@ const view = $('#root');
 const SKIP_INTRO = false;
 const state = {
   screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, role: 'student', alumGradYear: '', alumGradTerm: '2월', pastOpps: [], pastQuery: '', pastCat: '',
-  /* People 탭(개선안): 보고 있는 신분 탭(비었으면 내 신분의 반대쪽)과 거르기 값 */
-  ppRole: '', ppYear: '', ppJob: '', ppClub: '', ppAct: '',
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
   status: '재학', gradYear: '2027', gradTerm: '2월',
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
@@ -2096,14 +2071,6 @@ const personOf = sid => {
 };
 /* 랭킹에 오르는 사람들(재학생 또는 졸업생). 같은 사람은 한 번만 센다 */
 const people = role => [...new Map(seniors.map(x => [x.name + x.info, x.id])).values()].map(personOf).filter(p => p.role === role);
-/* 개선안 People 탭의 거르기 값(가짜). 실제로는 온보딩에서 받는다.
-   졸업생: 업종·직무(지금도 받는 값, 공유에 동의한 사람만). 재학생: 희망 진로(지금은 받지 않는 새 항목).
-   학회: 온보딩에 새로 더할 항목(E-bizen·ITIS·SITA·X-ville·무소속). 경영정보학부가 아니면 무소속으로 둔다 */
-const PP_CLUBS = ['E-bizen', 'ITIS', 'SITA', 'X-ville', '무소속'];
-const ppInfo = p => { const h = [...(p.name + p.info)].reduce((a, c) => a + c.charCodeAt(0), 0), named = l => l.map(x => x[0]).filter(x => !x.includes('기타'));
-  const jobs = named(JOBS), inds = named(INDUSTRIES);
-  return { adm: (p.info.match(/(\d{2})학번/) || [])[1] || '', job: jobs[h % jobs.length], ind: inds[h % inds.length], years: CAREER_YEARS[h % CAREER_YEARS.length],
-    club: p.info.startsWith('경영정보학부') ? PP_CLUBS[h % PP_CLUBS.length] : '무소속' }; };
 /* 연결 요청: dir 'out'은 내가 선배에게 보낸 요청, 'in'은 후배가 나에게 보낸 요청. status는 pending(대기)·accepted(수락)·declined(미수락).
    anon이면 질문자의 실명을 상대에게 공개하지 않는다. msgs의 me는 내가 쓴 글인지 여부. 요청과 함께 보낸 질문이 msgs의 첫 글이다 */
 /* 대화 시각. 시안의 '오늘'(TODAY)을 기준으로 며칠 전·몇 시인지로 만든다. 새로 보내는 글은 오늘 날짜에 실제 시계의 시·분을 쓴다 */
@@ -2344,7 +2311,7 @@ const SCREEN_META = {
   myReviews: { title: '내 리뷰' }, senior: { title: '경험 나누기' }, alerts: { title: '알림' }, qa: { ownBar: true },
 };
 /* 탭 화면의 이름. 홈은 이름 대신 로고, 졸업생 Home(경험 나누기)은 왼쪽 로고, 마이페이지는 왼쪽에 큰 이름이다 */
-const TAB_NAME = { home: '', chat: 'Chat', plan: 'Calendar', people: 'People', rank: 'Ranking', senior: 'Home', profile: 'MY PAGE' };
+const TAB_NAME = { home: '', chat: 'Chat', plan: 'Calendar', rank: 'Ranking', senior: 'Home', profile: 'MY PAGE' };
 const isTab = s => s === 'profile' || menu().some(([id]) => id === s);
 /* 폭 1024px 이상이면 아래 메뉴 대신 왼쪽 사이드 메뉴다. 창 폭이 바뀌면 다시 그린다 */
 const WIDE = matchMedia('(min-width: 1024px)');
@@ -2391,8 +2358,7 @@ function switchNationality(isIntl) {
 /* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 '홈' 자리에 '경험 나누기'를 둔다 */
 /* HOT(랭킹과 많이 본 프로그램)은 재학생·졸업생 모두에게 둔다. 담은 프로그램은 홈의 '관심' 탭에서 본다 */
 /* 선배(졸업생)는 지원 일정을 관리하지 않으므로 달력 메뉴를 두지 않는다 */
-/* 개선안: 두 신분 모두 Ranking 앞에 People(사람 찾기)을 더한다. 랭킹은 그대로 둔다 */
-const menu = () => [state.role === 'alumni' ? ['senior', 'Home'] : ['home', 'Home'], ['chat', 'Chat'], ...(state.role === 'alumni' ? [] : [['plan', 'Calendar']]), ['people', 'People'], ['rank', 'Ranking']];
+const menu = () => [state.role === 'alumni' ? ['senior', 'Home'] : ['home', 'Home'], ['chat', 'Chat'], ...(state.role === 'alumni' ? [] : [['plan', 'Calendar']]), ['rank', 'Ranking']];
 /* 메뉴 아이콘: 같은 모양을 꺼져 있을 때는 선으로만, 지금 화면일 때는 안을 채워 그린다(선 굵기가 같아 크기가 변하지 않음) */
 const MENU_IC = {
   home: () => '<path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z"/>',
@@ -2401,8 +2367,6 @@ const MENU_IC = {
   rank: () => '<path d="M8.5 21V10.5h7V21z"/><path d="M2.8 21v-6.5h5.7V21zM15.5 21v-4.5h5.7V21z"/><path d="M12 3.2l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/>',
   /* 졸업생 첫 탭(경험 나누기 화면)은 이름이 Home이라 집 아이콘을 쓴다 */
   senior: on => MENU_IC.home(on),
-  /* People: 두 사람(앞사람은 크게, 뒷사람은 작게) */
-  people: () => '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c0-3.7 2.9-6 6.5-6s6.5 2.3 6.5 6z"/><path d="M15.5 4.6a3.3 3.3 0 010 6.6M17.6 14.2c2.4.6 3.9 2.6 3.9 5.8h-3" fill="none"/>',
 };
 const menuIc = (id, on) => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU_IC[id](on)}</svg>`;
 /* 메뉴 아이콘의 점(Frame.tsx dots). 켜졌으면 화면 읽기 이름 뒤 괄호에 붙일 말을 돌려준다. 개수는 읽지 않는다.
@@ -2548,6 +2512,8 @@ const VERDICT_NAME = { ok: '지원 가능', no: '지원 불가', need_info: '정
 const VERDICT_TONE = { ok: 'ok', no: 'no', need_info: 'info', check: 'check' };
 /* 카드의 D-day(frontend/src/components/DDay.tsx place="card"). 3일 이내는 빨강, 당일은 '오늘 마감' 배지 */
 const ddayHtml = n => n < 0 ? '<span class="dday">지남</span>' : n === 0 ? '<span class="dday today">오늘 마감</span>' : `<span class="${n <= 3 ? 'dday soon' : 'dday'}">D-${n}</span>`;
+/* 카카오톡 공유 버튼(frontend/src/features/shell/KakaoShare.tsx): 아래 메뉴 바로 위 오른쪽에 떠 있다. 재학생 홈과 졸업생 Home(경험 나누기)에 둔다 */
+const kakaoFab = () => '<button type="button" class="kakao-fab" data-share aria-label="카카오톡으로 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c-5.3 0-9.5 3.4-9.5 7.7 0 2.3 1.2 4.3 3.2 5.7l-.8 3.9 4.2-2.2c.9.2 1.9.3 2.9.3 5.3 0 9.5-3.4 9.5-7.7S17.3 3.2 12 3.2z"/></svg></button>';
 /* 별로 담기(SaveStar). 목록 카드, 맞춤 추천 카드, 대신 지원 카드가 같이 쓴다 */
 const saveStar = o => `<button type="button" class="${o.added ? 'pc-star on' : 'pc-star'}" data-add="${o.id}" aria-pressed="${!!o.added}" aria-label="${o.title} ${o.added ? '담기 해제' : '관심 프로그램에 담기'}">${o.added ? I.star : I.starLine}</button>`;
 /* 홈 목록의 프로그램 카드 하나(NoticeCard). 카드 어디를 눌러도 상세로 간다. showSaved: 관심 탭이면 담은 인원도 보인다 */
@@ -2701,7 +2667,7 @@ PF.grad = { title: '졸업 시기', req: true, value: () => state.alumGradYear ?
   body: () => `<div class="field"><div class="input-row">${gradSelect()}
     ${selBtn('alumGradTerm', state.alumGradTerm, '졸업 달')}</div></div>` };
 /* 졸업생 경력: 한 줄을 누르면 온보딩과 같은 입력 창이 열린다(창 안 칸 이름이 보이도록 한 겹 감싼다) */
-PF.career = { title: '경력', value: () => careerSummary(), note: '이직하거나 상태가 바뀌면 여기서 바로 고쳐 주세요', body: () => `<div class="pf-career">${careerForm()}</div>` };
+PF.career = { title: '경력', value: () => careerSummary(), note: '이직하거나 상태가 바뀌면 여기서 바로 고쳐 주세요', body: () => `<div class="career">${careerForm()}</div>` };
 PF.scholars = { title: '기존 수혜 장학금', value: () => state.scholars.join(', '), note: '같이 받을 수 없는 장학금을 가릴 때 써요. 다른 사람에게 보이지 않아요', body: () => F.scholars() };
 /* 이름: 리뷰·대화에 보이는 이름 */
 PF.myName = { title: '이름', req: true, value: () => state.myName, note: '리뷰와 대화에 보이는 이름이에요',
@@ -2893,7 +2859,7 @@ const SCREENS = {
       ${searchHtml()}<div id="recentWrap">${recentHtml()}</div>
       <div class="fbar" id="fbar">${fbarHtml()}</div>
       <div id="home-list" role="tabpanel" aria-labelledby="home-tab-${scopeOf()}">${listCardHtml()}</div>
-      ${''/* 카카오톡 공유 버튼: 아래 메뉴 바로 위 오른쪽에 떠 있다(KakaoShare.tsx) */}<button type="button" class="kakao-fab" data-share aria-label="카카오톡으로 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c-5.3 0-9.5 3.4-9.5 7.7 0 2.3 1.2 4.3 3.2 5.7l-.8 3.9 4.2-2.2c.9.2 1.9.3 2.9.3 5.3 0 9.5-3.4 9.5-7.7S17.3 3.2 12 3.2z"/></svg></button>
+      ${kakaoFab()}
     </main>`;
   },
 
@@ -2960,35 +2926,6 @@ const SCREENS = {
 
   /* 랭킹 탭: 경험 나눔 랭킹만 길게 둔다. 내 순위는 화면 아래에 붙어 있다 */
   rank: () => `<main>${rankPageHtml()}${myRankBar()}</main>`,
-
-  /* 개선안 People 탭(새 메뉴): 재학생·졸업생을 조건으로 찾아보는 목록. 기본 정렬은 활동이 많은 순(랭킹 점수 순).
-     위에 신분 탭(내 신분의 반대쪽이 먼저), 그 아래 거르기(학번·직무 또는 희망 진로·학회·참여한 활동), 사람 수와 정렬, 목록.
-     줄: 왼쪽 동그란 사진, 오른쪽에 굵은 이름 / 학과·학번·학회 / 졸업생은 업종·직무, 재학생은 희망 진로. 맨 오른쪽 점수.
-     줄을 누르면 지금 있는 사람 프로필 창(참여한 활동·최근 리뷰·대화 요청)이 열린다 */
-  people: () => {
-    const role = state.ppRole || (state.role === 'alumni' ? 'student' : 'alumni'), alum = role === 'alumni';
-    const all = people(role).map(p => ({ p, x: ppInfo(p), s: rankScore(p) }));
-    const uniq = l => [...new Set(l)].sort();
-    const sel = (key, label, opts, names) => `<select class="pp-sel${state[key] ? ' on' : ''}" data-ppsel="${key}" aria-label="${label}"><option value="">${label}</option>${opts.map((o, i) => `<option value="${o}"${state[key] === o ? ' selected' : ''}>${names ? names[i] : o}</option>`).join('')}</select>`;
-    const acts = uniq(all.flatMap(({ p }) => p.acts)), years = uniq(all.map(({ x }) => x.adm));
-    const list = all.filter(({ p, x }) => (!state.ppYear || x.adm === state.ppYear) && (!state.ppJob || x.job === state.ppJob) && (!state.ppClub || x.club === state.ppClub) && (!state.ppAct || p.acts.includes(state.ppAct)))
-      .sort((a, b) => b.s - a.s || a.p.name.localeCompare(b.p.name));
-    const any = state.ppYear || state.ppJob || state.ppClub || state.ppAct;
-    const row = ({ p, x, s }) => `<button type="button" class="pp-row" data-person="${p.senior}"><span class="pp-av" aria-hidden="true">${p.name[0]}</span>
-      <span class="pp-who"><b>${p.name}</b><small>${p.info}${x.club !== '무소속' ? ` · ${x.club}` : ''}</small><small class="pp-job">${alum ? `${x.ind} · ${x.job} · ${x.years}` : `희망 진로 · ${x.job}`}</small></span>
-      <span class="pp-sc"><b>${s}점</b><small>${alum ? `응답 ${p.answers}` : `리뷰 ${p.reviews}`}</small></span></button>`;
-    return `<main>
-      <div class="rk-tabs" role="tablist">${(state.role === 'alumni' ? [['student', '재학생'], ['alumni', '졸업생']] : [['alumni', '졸업생'], ['student', '재학생']]).map(([id, l]) => `<button type="button" role="tab" data-pp-role="${id}" aria-selected="${role === id}">${l}</button>`).join('')}</div>
-      <div class="pp-filters">${any ? '<button type="button" class="fpill reset" data-pp-clear>초기화</button>' : ''}
-        ${sel('ppYear', '학번', years, years.map(a => `${a}학번`))}
-        ${sel('ppJob', alum ? '직무' : '희망 진로', uniq(all.map(({ x }) => x.job)))}
-        ${sel('ppClub', '학회', PP_CLUBS)}
-        ${sel('ppAct', '참여한 활동', acts, acts.map(id => byId(id)?.title || id))}</div>
-      <div class="pp-meta"><span>${list.length}명</span><span>활동 많은 순</span></div>
-      ${state.role === 'alumni' && !alum ? '<p class="pp-note">지금 규칙에서는 졸업생이 먼저 대화를 요청하지 않아요. 프로필에서 후배의 활동을 볼 수 있고, 후배가 요청하면 Chat에서 받아요</p>' : ''}
-      ${list.length ? list.map(row).join('') : '<div class="pp-empty"><p>조건에 맞는 사람이 없어요</p><p>거르기를 줄여 보세요</p></div>'}
-    </main>`;
-  },
 
   /* 마이페이지(기본정보): 위쪽 사람 아이콘으로 온다. 프로필 사진 바꾸기, 바로가기 칸, 내 조건 항목, 기록, 알림.
      줄 하나를 누르면 그 항목 하나만 묻는 창이 열린다(긴 양식 한 장으로 묻지 않는다). 비어 있는 항목에는 입력하면 판정이 가능해지는 건수를 적는다 */
@@ -3102,25 +3039,21 @@ const SCREENS = {
     const doneCard = o => { const r = mineOf(o), asked = inReqs.filter(x => x.opp === o.id).length;
       return `<button class="sn-card sn-done" data-review="${r.id}"><span class="sn-done-head"><b>${o.title}</b><small class="sn-star">${STAR_IC}<span class="sr-only">내가 준 별점</span><b>${r.score}.0</b></small></span>
         <span class="sn-done-body"><span class="sn-tiles"><span>${EYE_IC}<b>${r.views || 0}</b><small>조회수</small></span><span class="pink">${HEART_IC}<b>${r.helpful || 0}</b><small>도움돼요</small></span><span>${ASK_IC}<b>${asked}</b><small>받은 질문</small></span></span></span></button>`; };
-    /* 개선안 ②: 리뷰를 모두 펼치지 않고, 내 리뷰 전체의 조회수·도움돼요·받은 질문 합계 한 줄과 첫 리뷰 하나만 둔다. 나머지는 '전체보기'(내 리뷰) */
-    const doneSum = () => { const rs = done.map(mineOf), sum = k => rs.reduce((n, r) => n + (r[k] || 0), 0), asked = inReqs.filter(x => done.some(o => o.id === x.opp)).length;
-      return `<p class="sn-sum">리뷰 ${done.length}개 합계 · 조회 <b>${sum('views')}</b> · 도움돼요 <b>${sum('helpful')}</b> · 받은 질문 <b>${asked}</b></p>`; };
     /* 제목 밑 안내 창. 졸업생은 답하면 받는 최대 점수(응답 3 + 빠른 응답 2 + 응답 만족 3)와 '포인트 UP', 재학생은 안내만 */
     const notice = waiting.length ? `<div class="sn-notice">${SIREN_IC}<span class="sn-notice-main"><b>후배 ${waiting.length}명이 선배님의 조언을 기다리고 있어요!</b>${root ? `<small>24시간 내 답변 시 <em>최대 +${RANK_PTS.answers + RANK_PTS.fast + RANK_PTS.satisfied}점 적립</em></small>` : ''}</span>${root ? '<span class="sn-notice-pill">포인트 UP</span>' : ''}</div>` : '';
     /* 리뷰를 기다리는 활동: 둘 이상이면 처음 하나만, '전체보기'로 모두 */
     const shownTodo = state.snTodoAll ? todo : todo.slice(0, 1);
     return `<main class="sn-page">
-      <!-- 개선안 ①: 맨 아래에 있던 내 순위를 맨 위 한 줄로 올린다. 누르면 랭킹 탭 -->
-      <button type="button" class="sn-card sn-rank sn-rank-top-card" data-go="rank"><span class="sn-rank-top"><span>내 순위</span><b>${g.m.rank}등</b><small>${g.m.score}점</small><span class="rk-goal">${g.text}</span>${I.chev}</span>
-        <span class="rk-bar light${g.m.rank <= 3 ? ` tier${g.m.rank}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></span></button>
-      <div class="sn-h-row"><h2 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h2>${many ? `<span class="sn-pg" aria-hidden="true"><span class="sn-pg-now">1</span><small>/${waiting.length}</small></span>` : ''}</div>
+      <div class="sn-h-row first"><h2 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h2>${many ? `<span class="sn-pg" aria-hidden="true"><span class="sn-pg-now">1</span><small>/${waiting.length}</small></span>` : ''}</div>
       ${notice}
       ${waiting.length ? `<div class="${many ? 'sn-carousel' : ''}">${waiting.map(waitCard).join('')}</div>${many ? `<div class="sn-dots">${waiting.map((_, i) => `<button type="button" aria-label="${i + 1}번째 후배 카드" data-sn-dot="${i}"${i === 0 ? ' aria-current="true"' : ''}><i></i></button>`).join('')}</div>` : ''}` : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
       <div class="sn-h-row"><h2 class="sn-h">리뷰를 기다리는 활동${todo.length ? `<em>${todo.length}</em>` : ''}</h2>${todo.length > 1 ? `<button type="button" class="sn-more" data-todo-all aria-expanded="${state.snTodoAll}">${state.snTodoAll ? '접기' : '전체보기'}</button>` : ''}</div>
       <div class="sn-card sn-todos">${todo.length ? shownTodo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
         <button class="sn-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button></div>
-      ${done.length ? `<div class="sn-h-row"><h2 class="sn-h">내가 쓴 리뷰<em>${done.length}</em></h2>${done.length > 1 ? '<button type="button" class="sn-more" data-nav="myReviews">전체보기</button>' : ''}</div>
-      ${doneSum()}${doneCard(done[0])}` : ''}
+      ${done.length ? `<h2 class="sn-h">내가 쓴 리뷰<em>${done.length}</em></h2>${done.map(doneCard).join('')}` : ''}
+      <button type="button" class="sn-card sn-rank" data-go="rank"><span class="sn-rank-top"><span>내 순위</span><b>${g.m.rank}등</b><small>${g.m.score}점</small><span class="rk-goal">${g.text}</span>${I.chev}</span>
+        <span class="rk-bar light${g.m.rank <= 3 ? ` tier${g.m.rank}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></span></button>
+      ${root ? kakaoFab() : ''/* 졸업생의 Home이라 공유 버튼이 있다. 재학생의 경험 나누기는 마이페이지 입구의 별도 화면이다 */}
     </main>`;
   },
 
@@ -3721,10 +3654,6 @@ document.addEventListener('click', e => {
   if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; state.listAll = false; return render(); }
   if ('listMore' in ds) { state.listAll = true; return render(); }
   if (ds.rankRole) { state.rankRole = ds.rankRole; return render(); }
-  /* People 탭: 신분 탭을 바꾸면 거르기를 비운다(직무와 희망 진로는 값이 다르다) */
-  const ppReset = () => Object.assign(state, { ppYear: '', ppJob: '', ppClub: '', ppAct: '' });
-  if (ds.ppRole) { state.ppRole = ds.ppRole; ppReset(); return render(); }
-  if ('ppClear' in ds) { ppReset(); return render(); }
   if ('rankRule' in ds) { state.layer = 'rankRule'; return render(); }
   if ('photoReset' in ds) { const prev = state.photo; state.photo = ''; render(); return toast('기본 이미지로 바꿨어요', { label: '되돌리기', fn: () => { state.photo = prev; render(); } }); }
   if (ds.person) { state.personId = ds.person; state.layer = 'person'; return render(); }
@@ -3761,8 +3690,6 @@ document.addEventListener('click', e => {
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
 });
 /* 프로필 사진: 고른 사진을 이 기기 화면에서만 보여 준다(시안이라 서버에 올리지 않음) */
-/* People 탭의 거르기 고르기 */
-document.addEventListener('change', e => { const k = e.target.dataset?.ppsel; if (k) { state[k] = e.target.value; render(); } });
 document.addEventListener('change', e => { if (e.target.id !== 'photoIn' || !e.target.files[0]) return; const r = new FileReader();
   r.onload = () => { state.photo = r.result; render(); toast('프로필 사진을 바꿨어요'); }; r.readAsDataURL(e.target.files[0]); });
 document.addEventListener('change', e => { if (['alumAdm', 'alumGradYear', 'carInd', 'prevInd'].includes(e.target.id)) { saveInputs(); render(); return; }
