@@ -11,7 +11,7 @@ import chatRoom from '../../mocks/chat-room.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
 import person from '../../mocks/person.json'
 import { ACCOUNT_CHANGED } from '../account/me.ts'
-import { ChatRoom } from './ChatRoom.tsx'
+import { ChatRoom, loadChatRoom } from './ChatRoom.tsx'
 
 // 대화방(front.md F55, community 3-11절, 4-11절, 6-15~6-17절). 오늘은 한국 날짜 2026-10-27이다.
 // 가짜 응답: 9001은 내가 보낸 수락된 실명 방(김선배, 현장실습), 마지막 글 70105는 숨긴 글이다.
@@ -181,7 +181,7 @@ test('409 room_closed면 방을 다시 받는다', async () => {
   open()
   await userEvent.type(input(), '고마워요{Enter}')
   await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
-  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages', 'GET /chat/9001'])
+  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages', 'GET /chat/9001?me_id=1024'])
 })
 
 // me_id(6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 글이 새 계정의 방에 남지 않는다.
@@ -214,13 +214,43 @@ test('열면 읽음이 바뀌어 onCountsChanged를 부르고, 3초마다 마지
   await tick(2_999)
   expect(calls).toEqual([])
   await tick(1)
-  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105'])
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024&after=70105'])
   expect(await screen.findByText('새 글이에요')).toBeTruthy()
   expect(onCountsChanged).toHaveBeenCalledTimes(2)
   answer = json({}, 503)
   await tick(3_000)
-  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105', '/chat/9001?after=70106'])
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024&after=70105', '/chat/9001?me_id=1024&after=70106'])
   expect(screen.getByText('새 글이에요')).toBeTruthy()
+})
+
+// me_id(6-15절). 방을 받을 때마다 서버가 읽은 위치와 '보는 중'을 옮기므로 옛 탭의 묻기가 새 계정에 닿지 않게 한다.
+test('대화방 loader는 내 번호를 me_id로 싣는다', async () => {
+  const calls = serve(() => json(ROOM))
+  await loadChatRoom('9001', 1024)
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024'])
+})
+
+test('묻기의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 번호를 싣는다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ ...ROOM, messages: [] }))
+  const { router } = open(ROOM, { reload: true })
+  me.id = 2048
+  await act(() => router.revalidate())
+  await tick(3_000)
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024&after=70105'])
+})
+
+test('묻다가 409 account_changed면 토스트뿐이다. 더 묻지 않고, 돌아가지 않으며, 받은 글은 그대로다', async () => {
+  pollTimers()
+  const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
+  const { onBack } = open()
+  await tick(3_000)
+  expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  await tick(9_000)
+  expect(calls).toHaveLength(1)
+  expect(screen.getAllByText(ACCOUNT_CHANGED)).toHaveLength(1)
+  expect(onBack).not.toHaveBeenCalled()
+  expect(screen.getByText('직무 경험이 없어도 참가할 수 있을까요?')).toBeTruthy()
 })
 
 test('보내기 응답으로 붙인 내 글은 다음 묻기의 기준이 아니다. 그 사이 온 상대 글을 놓치지 않는다', async () => {
@@ -235,7 +265,7 @@ test('보내기 응답으로 붙인 내 글은 다음 묻기의 기준이 아니
   await userEvent.type(input(), '고마워요{Enter}')
   await vi.waitFor(() => expect(calls).toHaveLength(1))
   await tick(3_000)
-  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages', 'GET /chat/9001?after=70105'])
+  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /chat/9001/messages', 'GET /chat/9001?me_id=1024&after=70105'])
   expect(await screen.findByText('그 사이 온 글')).toBeTruthy()
   expect(texts('.qa-msg').slice(-2)).toEqual(['그 사이 온 글', '고마워요'])
 })
@@ -258,7 +288,7 @@ test('앱이 보이지 않으면 묻지 않고, 다시 보이면 바로 묻는�
   expect(calls).toEqual([])
   hidden = false
   await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
-  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105'])
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024&after=70105'])
 })
 
 test('열면 글 목록의 맨 아래이고, 새 글은 맨 아래를 보고 있을 때만 따라간다', async () => {
@@ -296,11 +326,11 @@ test('앞 묻기가 끝나지 않았으면 다음 묻기를 건너뛰고, 늦게
   open()
   await tick(3_000)
   await tick(3_000)
-  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105'])
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024&after=70105'])
   await act(async () => reply(json({ ...ROOM, messages: [msg(70106, false, '늦게 온 글', '2026-10-27T11:59:00+09:00')] })))
   expect(await screen.findByText('늦게 온 글')).toBeTruthy()
   await tick(3_000)
-  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?after=70105', '/chat/9001?after=70106'])
+  expect(calls.map((c) => c.path)).toEqual(['/chat/9001?me_id=1024&after=70105', '/chat/9001?me_id=1024&after=70106'])
 })
 
 test('묻다가 404면(다른 기기에서 나감 등) 나가기처럼 채팅 목록으로 돌아가고 더 묻지 않는다', async () => {
@@ -429,7 +459,7 @@ test('수락이 409 not_pending이면(이미 처리됨) 방을 다시 받는다'
   open(RECEIVED)
   await userEvent.click(screen.getByRole('button', { name: '수락' }))
   expect(await screen.findByRole('textbox', { name: '메시지 입력' })).toBeTruthy()
-  expect(paths(calls)).toEqual(['POST /chat/9001/accept?me_id=1024', 'GET /chat/9001'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/accept?me_id=1024', 'GET /chat/9001?me_id=1024'])
 })
 
 test("거절하면 확인 창을 거쳐 POST …/decline, 창을 닫고 onBack, 토스트 '요청을 거절했어요'와 '되돌리기'(→ undo-decline)다", async () => {
@@ -473,7 +503,7 @@ test('거절이 409 not_pending이면 창을 닫고 방을 다시 받으며 돌�
   await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
   expect(await screen.findByRole('textbox', { name: '메시지 입력' })).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(paths(calls)).toEqual(['POST /chat/9001/decline?me_id=1024', 'GET /chat/9001'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/decline?me_id=1024', 'GET /chat/9001?me_id=1024'])
   expect(onBack).not.toHaveBeenCalled()
 })
 
@@ -501,7 +531,7 @@ test('도움이 됐어요가 409 cannot_thank면 방을 다시 받는다', async
   open()
   await userEvent.click(screen.getByRole('button', { name: '도움이 됐어요' }))
   await vi.waitFor(() => expect(screen.queryByRole('button', { name: '도움이 됐어요' })).toBeNull())
-  expect(paths(calls)).toEqual(['POST /chat/9001/thanks?me_id=1024', 'GET /chat/9001'])
+  expect(paths(calls)).toEqual(['POST /chat/9001/thanks?me_id=1024', 'GET /chat/9001?me_id=1024'])
 })
 
 test("받은 쪽에는 '도움이 됐어요'가 없고, 인사를 받았으면 '후배가 도움이 됐다고 인사를 전했어요'다", () => {

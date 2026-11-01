@@ -353,8 +353,12 @@ function ShareScreen() {
 
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
 // 좁게 열었다 넓혀도 다시 받지 않고 나란히 놓는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
-async function chatData({ params }: LoaderFunctionArgs) {
-  const [room, chat] = await Promise.all([params.id === undefined ? null : loadChatRoom(params.id), loadChat()])
+// 대화방은 내 번호를 싣고 받는다(community 6-15절). 신분을 알려고 GET /api/me를 한 번 더 받고(myData와 같다), 로그인이 풀렸으면
+// 번호 없이 보내도 서버가 401이라 guard가 로그인으로 보낸다.
+async function chatData({ params, request }: LoaderFunctionArgs) {
+  const { id } = params
+  const me = id === undefined ? null : await fetchMe(request)
+  const [room, chat] = await Promise.all([id === undefined ? null : loadChatRoom(id, me?.id), loadChat()])
   return { room, chat }
 }
 
