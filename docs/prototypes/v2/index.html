@@ -3,15 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Konnect 화면 (현재 코드 기준)</title>
-    <!-- 운영 앱은 글꼴을 우리 주소에서 내지만(@fontsource), 한 파일에 담으면 너무 커서 시안처럼 Google 글꼴을 쓴다.
-         Figma도 'Noto Sans KR'이라는 이름으로 글꼴을 찾는다. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <title>Konnect</title>
+    <!-- 화면을 꺼낼 때만 여는 앱이다. 글꼴은 konnect_ui_v2.html과 같은 Google 글꼴이다. -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&display=swap" />
+    <style>body{font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}</style>
   </head>
   <body>
-    <div id="v2-nav"></div>
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>
