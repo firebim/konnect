@@ -51,6 +51,7 @@ import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { CountsContext, Frame, isTabScreen, refreshDots, TabBar, useWide } from './features/shell/Frame.tsx'
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
+import { KakaoShare } from './features/shell/KakaoShare.tsx'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import { Shortcuts } from './features/shell/Shortcuts.tsx'
@@ -347,6 +348,7 @@ function ShareScreen() {
       <ShareReviewTodo {...parts} />
       <ShareMyReviews {...parts} />
       <ShareMyRank {...parts} />
+      <KakaoShare />
     </main>
   )
 }
