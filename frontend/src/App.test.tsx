@@ -151,6 +151,21 @@ test('졸업생으로 앱을 열면 그 기기의 최근 검색어를 지우고,
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
 })
 
+// 졸업생의 Home은 경험 나누기(/share)라 카카오톡 공유 버튼도 거기에 있어야 한다(shell 3-12절, 동문 초대).
+test('졸업생의 Home(경험 나누기)에도 카카오톡 공유 버튼이 있다', async () => {
+  serve({ '/me': { body: alumni } })
+  open('/share')
+  expect(await screen.findByRole('button', { name: '카카오톡으로 공유' })).toBeTruthy()
+})
+
+// 재학생의 /share는 마이페이지 입구로 들어가는 별도 화면이라 Home이 아니다(shell 3-10절).
+test('재학생이 마이페이지로 들어간 경험 나누기에는 카카오톡 공유 버튼이 없다', async () => {
+  serve({ '/me': { body: student } })
+  open('/share')
+  expect(await heading('경험 나누기')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull()
+})
+
 test('상세 주소로 열면 상세다', async () => {
   serve({ '/me': { body: alumni }, '/programs/1': { body: { ...programAlumni, id: 1 } } })
   open('/programs/1')

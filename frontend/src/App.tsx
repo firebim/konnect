@@ -51,6 +51,7 @@ import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { CountsContext, Frame, isTabScreen, refreshDots, TabBar, useWide } from './features/shell/Frame.tsx'
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
+import { KakaoShare } from './features/shell/KakaoShare.tsx'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import { Shortcuts } from './features/shell/Shortcuts.tsx'
@@ -347,6 +348,8 @@ function ShareScreen() {
       <ShareReviewTodo {...parts} />
       <ShareMyReviews {...parts} />
       <ShareMyRank {...parts} />
+      {/* 졸업생의 Home이라 공유 버튼이 있다. 재학생의 /share는 마이페이지 입구의 별도 화면이다. */}
+      {parts.me.role === 'alumni' && <KakaoShare />}
     </main>
   )
 }
