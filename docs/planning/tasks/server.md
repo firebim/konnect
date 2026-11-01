@@ -915,7 +915,7 @@ community 명세(`docs/planning/spec/community.md`)의 서버다. 규칙은 새 
 ### [x] S46. 대화방과 채팅 목록 (6-14, 6-15, 6-16, 4-4 '읽음'·'글', 4-11)
 
 - 완료 기준(시험):
-  - ① `GET /api/chat/{id}?after=`(6-15절): `after` 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다. 숨긴 글은 `text`가 빈 값이다. 내가 나간 방·낄 수 없는 방은 404 `room_not_found`. 열 때와 `after`로 물을 때마다 notify `chat_viewing`을 부른다(4-11절).
+  - ① `GET /api/chat/{id}?me_id=&after=`(6-15절): `after` 뒤 글만 담고 나머지 칸은 늘 준다. 받을 때마다 내 읽은 위치를 옮긴다. 쿼리 `me_id`(필수 정수, `SameAccount`)가 세션의 사용자와 다르면 방을 보기 전에 409 `account_changed`이고 읽은 위치도 `chat_viewing`도 옮기지 않는다(2026-11-01 개발자가 정함, `test_api_chat.py`의 `test_room_other_account_is_409_and_reads_nothing`). 숨긴 글은 `text`가 빈 값이다. 내가 나간 방·낄 수 없는 방은 404 `room_not_found`. 열 때와 `after`로 물을 때마다 notify `chat_viewing`을 부른다(4-11절).
   - ① `POST /api/chat/{id}/messages`(6-16절): 수락됐고 두 사람 모두 방에 있을 때만, 아니면 409 `room_closed`. 저장한 뒤 notify `message_sent`를 부른다(`from_senior`는 글쓴이가 요청을 받은 쪽인지).
   - (10/27 추가, 결정 기록 `2026-10-27-chat-send-me-id.md`) `POST /api/chat/{id}/messages {"me_id", "text"}`: `me_id`가 세션의 사용자와 다르면 아무것도 읽거나 저장하지 않고 409 `account_changed`다. 이 확인이 404 `room_not_found`·409 `room_closed`보다 먼저이고 notify도 부르지 않는다. `me_id`가 빠졌거나 정수가 아니면 422. 시험은 위 `POST /api/chat`과 같다(닫힌 방·없는 방이어도 409, 글이 저장되지 않음).
   - ② `GET /api/chat`(6-14절): `rooms`·`received`·`sent`, 묶음마다 마지막 글이 최근인 순, `unread`, `ended`, 보낸 쪽 `status`(차단으로 숨긴 요청은 24시간 뒤 `declined`).

@@ -14,9 +14,10 @@ import { Avatar, personText } from './person.tsx'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
-export async function loadChatRoom(id: string) {
+// 서버는 방을 받을 때마다 읽은 위치를 옮기므로 내 계정 번호(me_id)를 싣는다(6-15절).
+export async function loadChatRoom(id: string, meId: number | undefined) {
   if (!/^\d+$/.test(id)) throw new ApiError(404, 'room_not_found', null)
-  return api<ChatRoomData>('GET', `/chat/${id}`)
+  return api<ChatRoomData>('GET', `/chat/${id}`, { query: { me_id: meId } })
 }
 
 // 주기적으로 묻기. 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다(community 4-11절).
@@ -95,6 +96,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const temp = useRef(0)
   const asked = useRef(0)
   const waiting = useRef(0) // 끝나지 않은 요청 수
+  const changed = useRef(false) // 다른 탭에서 계정이 바뀌어 묻기가 409 account_changed를 받았다. 더 묻지 않는다
   const list = useRef<HTMLDivElement>(null)
   const roomRef = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
@@ -112,12 +114,13 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   // 방을 받아 붙이고 나머지 칸으로 상태 바뀜을 따라간다. full이면 처음부터 받아 바꾼다.
   // 앞 요청이 끝나지 않았으면 새 글 묻기는 건너뛴다. 응답이 3초보다 늦을 때 늘 뒤 요청에 밀려 버려지지 않게.
   // 처음부터 받기는 끝나지 않은 묻기의 값을 버린다. 받지 못하면 토스트 없이 가진 값을 두고(채팅 목록과 같다),
-  // 401이면 로그인으로 간다(shell 4-2절).
+  // 401이면 로그인으로 간다(shell 4-2절). 409 account_changed는 방이 아니라 계정이 바뀐 것이라 토스트만 띄우고 더 묻지 않는다.
+  // 계속 물으면 서버가 새 계정의 읽은 위치와 '보는 중'을 옮긴다(6-15절).
   const fetchRoom = (full: boolean) => {
-    if (!full && waiting.current) return
+    if (changed.current || (!full && waiting.current)) return
     const mine = ++asked.current
     waiting.current++
-    api<ChatRoomData>('GET', `/chat/${room.id}`, { query: { after: full ? null : seen } })
+    api<ChatRoomData>('GET', `/chat/${room.id}`, { query: { me_id: meId, after: full ? null : seen } })
       .then(
         (got) => {
           if (mine !== asked.current) return
@@ -130,6 +133,10 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
           if (!(e instanceof ApiError)) throw e
           if (e.status === 404) setLeaving(true)
           if (e.status === 401 && e.code === 'not_logged_in') toastApiError(e)
+          if (e.code === 'account_changed' && !changed.current) {
+            changed.current = true
+            toastMeError(e)
+          }
         },
       )
       .finally(() => waiting.current--)
