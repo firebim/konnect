@@ -891,10 +891,6 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .rc .pc-star{color:rgba(25,31,40,.35)}
 .rc .pc-star:hover{color:rgba(25,31,40,.6)}
 .rc .pc-star.on,.rc .pc-star.on:hover{color:var(--d)}
-/* 관심 분야를 고르라는 카드: 화면 끝까지 가는 윗선의 흰 줄 하나와 오른쪽 '>'.
-   좌우 -20px은 앱 틀(F8)의 좌우 여백 20px까지 넓힌다(시안 konnect_ui.html:311, 925) */
-.rec-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;width:calc(100% + 40px);margin-inline:-20px;padding:16px 20px;border-top:1px solid var(--line);background:var(--surface);font-size:14px;color:var(--sub);text-align:left;word-break:keep-all}
-.rec-hint svg{flex:none;width:20px;height:20px}
 
 /* ── frontend/src/styles/detail.css ── */
 /* 프로그램 상세(programs 3-5절). 값은 시안을 따른다(konnect_ui.html:92, 396-399, 409-410, 473, 739-744, 1176). */
@@ -929,11 +925,12 @@ html:has(.qa-room){scroll-padding-bottom:0}
 /* community가 그리는 리뷰 한 줄과 참여 경험(community 3-1절, 시안 konnect_ui.html:470-471, 481-484). 리뷰 한 줄은 링크라 밑줄을 뺀다.
    팁은 명세대로 한 줄이고 넘치면 '…'다(시안은 두 줄) */
 .rev-line{display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:0;font-size:14px;font-weight:600;color:var(--sub);text-decoration:none}
+/* 참여 경험 한 줄: 리뷰 쪽과 선배 쪽을 가는 세로선으로 나눈다 */
+.rev-row{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px}
+.rev-sep{width:1px;height:12px;margin-top:6px;background:var(--line)}
 .rev-line .chev{width:16px;height:16px;color:var(--muted)}
 .rv-star{display:inline-flex;align-items:center;gap:2px;color:var(--text)}
 .rv-star svg{width:14px;height:14px;color:var(--brand-yellow)}
-.kv-quote{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;font-size:14px;color:var(--sub)}
-.kv-none{color:var(--muted)}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -982,9 +979,10 @@ html:has(.qa-room){scroll-padding-bottom:0}
 @media (min-width:768px){.detail:has(> .foot){min-height:calc(100dvh - 72px)}}
 /* Tab 키로 옮긴 초점이 버튼 줄에 가리지 않게 한다. 사이드 메뉴가 있는 폭(shell.css html:has(.side))에서도 둔다 */
 html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
-/* 왼쪽 담기(담으면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
+/* 왼쪽 찜하고 달력에 추가하기(찜하면 연한 파랑), 오른쪽 공지 보고 지원하기. 글 길이만큼 폭을 잡고 남는 폭을 나눠 가진다(글은 한 줄) */
 .foot-row{display:flex;gap:8px}
-.cta.save-btn{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+.cta.save-btn{flex:1 1 auto;min-width:0;width:auto;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:14px;letter-spacing:-.03em;white-space:nowrap}
+.foot-row .apply-cta{flex:1 1 auto;width:auto;padding:0 8px;font-size:15px;white-space:nowrap}
 .cta.save-btn svg{width:18px;height:18px}
 .cta.save-btn[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 .apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
@@ -1507,15 +1505,16 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}
 .bd-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .bd-card.mourn{background:var(--fill)}
+.bd-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bd-open:hover .bd-title{text-decoration:underline}
 .bd-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bd-title,.bd-when{display:block}
 .bd-cat{padding:3px 8px;border-radius:6px;font-size:12px;font-weight:700}
 .bd-ev{background:#EAF2FF;color:#1D4ED8}
 .bd-job{background:#E3F6EE;color:#0B7A53}
 .bd-joy{background:#FDECF2;color:#C0265E}
 .bd-sad{background:#E9EBEE;color:#4B5563}
 .bd-meet{background:#F3ECFF;color:#6D28D9}
-.bd-src{font-size:12px;color:var(--muted)}
-.bd-src::before{content:"· 출처 "}
 .bd-due{margin-left:auto;font-size:12px;font-weight:800;color:var(--urgent)}
 .bd-title{margin:10px 0 0;font-size:16px;font-weight:800;line-height:1.4}
 .bd-when{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--sub)}
@@ -1541,6 +1540,16 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 @keyframes bd-credits{from{transform:translateY(170px)}to{transform:translateY(-100%)}}
 @media (prefers-reduced-motion:reduce){.bd-cr-roll{overflow-y:auto}.bd-cr-track{animation:none}}
 .bw-in{font-size:16px;font-weight:600}
+/* 글 상세: 내용은 줄바꿈을 살려 다 보이고, 반응 버튼은 눌리면 파랗게 */
+.bd-detail .bd-cat{font-size:13px}
+.bd-full{margin:0;font-size:16px;line-height:1.7;white-space:pre-line}
+.bd-react-big{flex:1}
+.bd-react-big+.cta{flex:2}
+.bd-react-big[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
+/* 채용 문의 창 위의 공고 요약 */
+.jr-sum{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--fill)}
+.jr-sum b{font-size:15px}
+.jr-sum small{font-size:12px;color:var(--muted)}
 .kakao-card{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:14px}
 .kakao-card img{width:48px;height:48px;border-radius:12px;flex-shrink:0}
 .kakao-card b{font-size:15px}
@@ -2167,10 +2176,10 @@ const BOARD = [
   { id: 'b3', cat: '행사', sub: '멘토링', src: '공지 크롤링', title: '경영대학 연결고리 멘토링 2기 멘토·멘티 모집', when: '11/20(목)까지 신청', due: 18, who: '경영대학', at: 3, react: 27, body: '졸업생 멘토 한 명과 재학생 멘티 서너 명이 한 학기 동안 만나요. 멘토로 참여할 선배를 찾고 있어요.' },
   { id: 'b4', cat: '행사', sub: '취업박람회', src: '공지 크롤링', title: '2026 국민대 하반기 취업박람회', when: '11/18(화)~19(수) · 국제관', due: 16, who: '경력개발지원단', at: 4, react: 31, body: '기업 부스와 현직자 상담이 열려요. 동문 기업 부스로 참여하고 싶다면 신청해 주세요.' },
   { id: 'b5', cat: '행사', sub: '학회 정규 모임', src: '학부 인스타그램', title: 'SITA 정규 세션 (OB 환영)', when: '매주 화 19:00 · 경영관 304', who: 'SITA', at: 5, react: 9, body: '이번 주 주제는 생성형 AI 서비스 기획이에요. OB 선배님들의 피드백을 기다려요.' },
-  { id: 'b6', cat: '채용', sub: '인턴', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 12학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
-  { id: 'b7', cat: '채용', sub: '계약직', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '졸업생'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
-  { id: 'b8', cat: '채용', sub: '알바', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 16학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
-  { id: 'b9', cat: '채용', sub: '정규직', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 13학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
+  { id: 'b6', cat: '채용', sub: '인턴', sid: 's21', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 12학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
+  { id: 'b7', cat: '채용', sub: '계약직', sid: 's14', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '졸업생'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
+  { id: 'b8', cat: '채용', sub: '알바', sid: 's20', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 16학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
+  { id: 'b9', cat: '채용', sub: '정규직', sid: 's12', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 13학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
   { id: 'n1', cat: '경조사', sub: '결혼', title: '배○○(15학번) 결혼합니다', when: '12/7(일) 12:30 · 서울 강남', who: '배○○ · 15학번 졸업', at: 1, react: 36, body: '바쁘시더라도 오셔서 축하해 주시면 감사하겠습니다.' },
   { id: 'n2', cat: '경조사', sub: '부고', title: '장○○(14학번) 부친상', when: '발인 11/4(화) · ○○병원 장례식장', who: '장○○ · 14학번 졸업', at: 0, react: 24, body: '삼가 고인의 명복을 빕니다.' },
   { id: 'n3', cat: '모임', sub: '학번', title: '15학번 송년 모임', when: '12/13(토) 19:00 · 정릉 ○○식당', who: '배○○ · 15학번 졸업', at: 2, react: 12, body: '오랜만에 15학번끼리 모여요. 참여할래요를 눌러 주시면 자리를 잡을게요.' },
@@ -2179,13 +2188,17 @@ const BOARD = [
 ];
 /* 글마다 누르는 반응 하나(세부가 있으면 세부 기준) */
 const BOARD_REACT = { 행사: '함께 가요', 채용: '관심 있어요', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' };
-const boardCard = b => { const on = state.boardReacted.includes(b.id), n = b.react + (on ? 1 : 0), act = BOARD_REACT[b.sub] || BOARD_REACT[b.cat];
-  return `<article class="bd-card${b.sub === '부고' ? ' mourn' : ''}">
-    <div class="bd-top"><span class="bd-cat bd-${{ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' }[b.cat]}">${b.cat} · ${b.sub}</span>${b.src ? `<span class="bd-src">${b.src}</span>` : ''}${b.due != null ? `<span class="bd-due">D-${b.due}</span>` : ''}</div>
-    <h3 class="bd-title">${esc(b.title)}</h3>
-    ${b.when ? `<p class="bd-when">${esc(b.when)}</p>` : ''}${b.tags ? `<div class="bd-tags">${b.tags.map((t, i) => `<span>${i ? `대상 ${t}` : t}</span>`).join('')}</div>` : ''}
-    <p class="bd-body">${esc(b.body)}</p>
-    <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small><button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${act} <b>${n}</b></button></div></article>`; };
+const boardAct = b => BOARD_REACT[b.sub] || BOARD_REACT[b.cat];
+const boardCls = b => ({ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' })[b.cat];
+const boardReacts = b => { const on = state.boardReacted.includes(b.id); return { on, n: b.react + (on ? 1 : 0) }; };
+/* 글 카드: 위쪽 내용(종류·출처·D-day, 제목, 일시·장소, 태그, 내용 세 줄)을 누르면 글 상세로 간다. 아래 줄의 반응 버튼은 따로 누른다 */
+const boardCard = b => { const { on, n } = boardReacts(b);
+  return `<article class="bd-card${b.sub === '부고' ? ' mourn' : ''}"><button type="button" class="bd-open" data-post="${b.id}" aria-label="${esc(b.title)} 자세히 보기">
+    <span class="bd-top"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span>${b.due != null ? `<span class="bd-due">D-${b.due}</span>` : ''}</span>
+    <span class="bd-title">${esc(b.title)}</span>
+    ${b.when ? `<span class="bd-when">${esc(b.when)}</span>` : ''}${b.tags ? `<span class="bd-tags">${b.tags.map((t, i) => `<span>${i ? `대상 ${t}` : t}</span>`).join('')}</span>` : ''}
+    <span class="bd-body">${esc(b.body)}</span></button>
+    <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small><button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${boardAct(b)} <b>${n}</b></button></div></article>`; };
 /* 졸업 정보: 올해 졸업한 사람을 학회별로 엔딩 크레딧처럼 아래에서 위로 올린다(학회에서 받은 명단, 시안은 가짜 이름).
    움직임 줄이기 설정이면 멈춘 채로 안에서 넘겨 본다 */
 const GRADS = [['E-bizen', ['김민준', '이서연', '박지호']], ['ITIS', ['최유진', '정하늘', '강도윤', '윤서아']], ['SITA', ['조현우', '한지민']], ['X-ville', ['오세영', '임채원', '신동현']], ['한사랑', ['서예린', '권태민']]];
@@ -2239,7 +2252,7 @@ requests.filter(r => r.unread).forEach(addMsgAlert);
 /* 마이페이지 '대화 요청' 칸의 숫자: 채팅 요청 탭과 같은 기준(받은 요청 가운데 대기 중 + 보낸 요청 가운데 아직 수락되지 않은 것) */
 const chatReqCount = () => requests.filter(r => r.dir === 'in' ? r.status === 'pending' : r.status !== 'accepted').length;
 /* 대화의 주제: 고른 활동 이름, 활동 없이 보낸 질문이면 '기타 질문' */
-const topicOf = r => byId(r.opp)?.title || '기타 질문';
+const topicOf = r => r.topic || byId(r.opp)?.title || '기타 질문';
 /* 지난 알림 예시: 이미 연결된 대화는 선배가 수락했을 때(선배의 첫 답 시각)의 '대화 연결' 알림을 읽은 상태로 남겨 둔다 */
 requests.filter(r => r.dir === 'out' && r.status === 'accepted').forEach(r => { const m = r.msgs.find(x => !x.me), s = seniors.find(x => x.id === r.senior); if (!m || !s) return;
   state.msgAlerts.push({ key: `acc:${r.id}`, kind: 'req', label: '대화 연결', qa: r.id, at: m.at, title: `${s.name} 선배가 대화 요청을 수락했어요`, sub: `${topicOf(r)} · 지금 대화를 시작할 수 있어요` });
@@ -2258,7 +2271,7 @@ const seniorEntry = () => { const w = seniorWaiting().length;
   return `<button type="button" class="sn-entry" data-nav="senior"><span><b>경험 나누기</b><small>${w ? `답을 기다리는 후배가 ${w}명 있어요` : '참여한 활동의 리뷰와 후배 질문을 모아 봐요'}</small></span>${w ? `<i class="sn-count" aria-hidden="true">${w}</i>` : ''}${I.chev}</button>`; };
 const STATUS_LABEL = { pending: '수락 대기 중', accepted: '연결됨', declined: '미수락' };
 /* 프로그램 상세의 참여 경험 요약: 리뷰 수·평균 만족도·첫 리뷰의 준비 팁 한 줄·연결 가능한 선배 */
-const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), quote: f ? f.tip : '', by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
+const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
 /* 맞춤 추천에 쓰는 참여 목적과, 목적별로 어울리는 카테고리 */
 const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화'];
 const PURPOSE_CATS = { '진로 탐색': ['취업·인턴', '교내활동'], '프로젝트 경험': ['교내활동'], '취업 준비': ['취업·인턴'], '해외 경험': ['국제교류'], '장학·생활비': ['장학'], '전공 심화': ['학사·전공'] };
@@ -2443,7 +2456,7 @@ const SCREEN_META = {
   detail: {}, reviews: { title: '참여 리뷰' }, review: { title: '리뷰' },
   seniors: { title: () => state.role === 'alumni' ? '함께 경험한 사람' : '선배에게 질문하기' },
   reviewEdit: { title: () => state.draft?.id ? '리뷰 수정' : '리뷰 쓰기' },
-  myReviews: { title: '내 리뷰' }, profile: { title: '내 정보 수정' }, senior: { title: '경험 나누기' }, alerts: { title: '알림' }, qa: { ownBar: true },
+  myReviews: { title: '내 리뷰' }, profile: { title: '내 정보 수정' }, post: { title: () => state.boardTab === 'news' ? '전달합니다' : 'Konnect Board' }, senior: { title: '경험 나누기' }, alerts: { title: '알림' }, qa: { ownBar: true },
 };
 /* 탭 화면의 이름. 홈은 이름 대신 로고, 졸업생 Home은 왼쪽 로고, 마이페이지는 왼쪽에 큰 이름이다 */
 const TAB_NAME = { home: '', chat: 'Chat', plan: 'Calendar', rank: 'Contact', board: 'Board', senior: 'Review', me: 'MY PAGE' };
@@ -2676,21 +2689,20 @@ const row = (o, showSaved = false) => {
 </div>`;
 };
 
-/* 맞춤 추천(frontend/src/features/programs/recommend.ts). 마감 전·지원 가능·담지 않은 것 가운데 관심 분야가 맞는 것을
-   마감이 빠른 순으로 최대 3개. 꼬리표는 #관심분야, #지원가능, 마감 7일 이내면 #마감N일전(당일은 #오늘마감) */
-const recommended = () => okOpps().filter(o => !o.added && diff(o.due) >= 0 && state.interests.includes(o.cat)).map(o => {
-  const n = diff(o.due);
-  return { o, tags: ['#관심분야', '#지원가능', ...(n === 0 ? ['#오늘마감'] : n <= 7 ? [`#마감${n}일전`] : [])] };
-}).sort((a, b) => a.o.due - b.o.due).slice(0, 3);
-/* 추천 카드: 그 카테고리의 파스텔 바탕에 아래쪽이 검게 짙어지는 포스터(Recommend.tsx RecCard) */
-const recCard = ({ o, tags }) => `<div class="rc" style="--bg: var(--f-${catKey(o.cat)}); --d: var(--d-${catKey(o.cat)});">
-  ${saveStar(o)}
-  <button type="button" class="rc-hit" data-open="${o.id}">
-    <span class="rc-top">${catWord(o.cat)}${ddayHtml(diff(o.due))}</span>
-    <span class="rc-title">${o.title}</span>
-    <span class="rc-desc"><b>${o.sub}</b>${o.info ? `<span>${o.info}</span>` : ''}</span>
+/* 재학생 홈 맨 위 슬라이드: 개인 맞춤 추천 대신, 졸업생 Board의 Konnect Board에 올라온 행사·채용을 모아 보여준다(선배와의 연결).
+   행사는 모두, 채용은 대상이 재학생·누구나인 것만. 둘이 고루 보이도록 Board 순서대로 행사·채용을 번갈아 최대 5개(예: 홈커밍데이가 맨 앞) */
+const boardPicks = () => { const ev = BOARD.filter(b => b.cat === '행사'), jb = BOARD.filter(b => b.cat === '채용' && b.tags?.[1] !== '졸업생');
+  return Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat().filter(Boolean).slice(0, 5); };
+/* 슬라이드 카드: 예전 추천 카드와 같은 포스터 모양(행사는 교내활동 색, 채용은 취업·인턴 색). 누르면 그 글의 상세 */
+const boardRecCard = b => { const k = catKey(b.cat === '채용' ? '취업·인턴' : '교내활동'), { n } = boardReacts(b);
+  const tags = b.cat === '채용' ? ['#동문채용', `#${b.tags[0]}`, `#대상${b.tags[1]}`] : ['#선후배행사', `#${n}명이함께가요`];
+  return `<div class="rc" style="--bg: var(--f-${k}); --d: var(--d-${k});">
+  <button type="button" class="rc-hit" data-post="${b.id}">
+    <span class="rc-top">${b.cat} · ${b.sub}${b.due != null ? ddayHtml(b.due) : ''}</span>
+    <span class="rc-title">${esc(b.title)}</span>
+    <span class="rc-desc"><b>${esc(b.when || '')}</b><span>${esc(b.who)}</span></span>
     <span class="rc-hash">${tags.join(' ')}</span>
-  </button></div>`;
+  </button></div>`; };
 
 /* 알림함: 홈 상단 종 버튼으로 연다. 따로 쌓아 두지 않고 지금 상태에서 만든다.
    마감 알림(알림을 켠 관심 프로그램의 마감 7일 이내), 오늘·내일까지인 준비할 일, 새로 올라온 지원 가능 프로그램 순.
@@ -2800,10 +2812,7 @@ const PF = {
   income: { title: '소득분위', consent: 'optInfo', value: () => state.income ? `${state.income}분위` : '', note: '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요',
     body: () => `<div class="field"><div class="input-row">${selBtn('income', state.income, '소득분위', '입력 안 함')}<span class="unit">분위</span></div></div>` },
   interests: { title: '관심 분야', value: () => firstAnd(state.interests), note: '맞춤 추천에만 써요', body: () => F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS) },
-  purposes: { title: '참여 목적', value: () => firstAnd(state.purposes), note: '맞춤 추천에 써요', body: () => F.purposes() },
-  /* 홈 맞춤 추천의 '수정'과 고르라는 카드에서만 연다(내 정보 목록에는 나오지 않음). 고르는 즉시 뒤의 추천이 바뀐다 */
-  recPrefs: { title: '맞춤 추천 기준', value: () => '', note: '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 추천해요',
-    body: () => F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS) }
+  purposes: { title: '참여 목적', value: () => firstAnd(state.purposes), note: '맞춤 추천에 써요', body: () => F.purposes() }
 };
 /* 졸업생 학적: 입학년도는 1980년부터 고르고, 졸업 시기는 연도와 2월·8월로 고른다(졸업생 온보딩과 같은 칸) */
 PF.alumAdm = { title: '입학년도', req: true, value: () => state.admYear ? `${state.admYear}년` : '',
@@ -3013,15 +3022,13 @@ const SCREENS = {
     </div>
     <div class="foot"><button type="button" class="cta" id="obDone" data-ob-done ${obReady() ? '' : 'disabled'}>시작하기</button></div></main>`; },
 
-  /* 홈(frontend/src/features/programs/Home.tsx): 맞춤 추천 자리, 검색창과 최근 검색어 창, 탭·정렬·카테고리, 두 칸 카드 목록, 카카오톡 공유 버튼 */
+  /* 홈(frontend/src/features/programs/Home.tsx): 선배와 함께하는 행사·채용 슬라이드, 검색창과 최근 검색어 창, 탭·정렬·카테고리, 두 칸 카드 목록, 카카오톡 공유 버튼 */
   home: () => {
-    const recs = recommended();
-    /* 맞춤 추천 자리(Recommend.tsx). 검색어가 있으면 숨기고, 본인정보 입력 전이면 잠금 상자, 관심 분야를 안 골랐으면 고르라는 카드 */
-    const rec = state.query.trim() ? '' : !profileReady() ? recLockHtml()
-      : !state.interests.length ? `<button type="button" class="rec-hint" data-pf="recPrefs"><span>관심 분야를 고르면 맞는 프로그램을 추천해 드려요</span>${I.chev}</button>`
-      : !recs.length ? '' : `<section class="rec" aria-labelledby="rec-title"><div class="rec-head"><h2 id="rec-title">맞춤 추천</h2><button type="button" class="text-btn" data-pf="recPrefs">수정</button></div>
-          <div class="rec-stage"><div class="rec-strip">${recs.map(recCard).join('')}</div>
-          ${recs.length > 1 ? `<button type="button" class="rec-nav prev" data-rec-nav="-1" aria-label="이전 추천">${I.back}</button><button type="button" class="rec-nav next" data-rec-nav="1" aria-label="다음 추천">${I.back}</button>` : ''}</div>
+    const recs = boardPicks();
+    /* 맨 위 슬라이드 자리(예전 맞춤 추천 자리와 같은 모양). 검색어가 있으면 숨긴다. 본인정보·관심 분야와 관계없이 모두에게 같다 */
+    const rec = state.query.trim() || !recs.length ? '' : `<section class="rec" aria-labelledby="rec-title"><div class="rec-head"><h2 id="rec-title">선배가 공유한 행사·채용</h2></div>
+          <div class="rec-stage"><div class="rec-strip">${recs.map(boardRecCard).join('')}</div>
+          ${recs.length > 1 ? `<button type="button" class="rec-nav prev" data-rec-nav="-1" aria-label="이전 글">${I.back}</button><button type="button" class="rec-nav next" data-rec-nav="1" aria-label="다음 글">${I.back}</button>` : ''}</div>
           ${recs.length > 1 ? `<div class="rec-foot"><div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div><span class="rec-count" aria-live="polite" aria-atomic="true"><b>${state.recIdx + 1}</b> / ${recs.length}</span></div>` : ''}
         </section>`;
     return `<main>
@@ -3043,28 +3050,26 @@ const SCREENS = {
     /* 판정 알약 색(PILL_TONE)과 칩의 화면 읽기 상태 이름. 충족한 조건은 칩을 두지 않는다 */
     const PILL = { ok: 'ok', no: 'no', need_info: 'info', check: 'wait' }, STATE = { fail: '미충족', missing: '정보 없음', unknown: '확인 필요' };
     const chips = j.res.filter(r => r.status !== 'pass');
-    /* 제목 아래 리뷰 한 줄(ReviewLine): ★ 만족도 · 리뷰 수 · 경험한 선배 수. 누르면 참여 리뷰로 간다 */
+    /* 제목 아래 참여 경험 한 줄(평점·리뷰·선배는 여기 한 번만 둔다). 왼쪽 '★ 만족도 · 리뷰 N'은 참여 리뷰로,
+       오른쪽 '선배 N명에게 질문'(졸업생은 '경험한 사람 N명')은 선배 목록으로 간다. 공지 요약·준비할 것보다 작게 한 줄만 쓴다 */
     const avg = ex.reviews ? ex.score.toFixed(1) : '';
-    const rest = [avg ? `리뷰 ${ex.reviews}개` : '아직 리뷰가 없어요', ex.names.length ? `경험한 ${alum ? '사람' : '선배'} ${ex.names.length}명` : ''].filter(Boolean).join(' · ');
+    const revLine = `<div class="rev-row"><button type="button" class="rev-line" data-nav="reviews">${avg ? `<span class="rv-star">${I.star}${avg}</span> · 리뷰 ${ex.reviews}` : alum ? '리뷰 쓰기' : '아직 리뷰가 없어요'}${I.chev}</button>
+      ${ex.names.length ? `<span class="rev-sep" aria-hidden="true"></span><button type="button" class="rev-line" data-nav="seniors">${alum ? `경험한 사람 ${ex.names.length}명` : `선배 ${ex.names.length}명에게 질문`}${I.chev}</button>` : ''}</div>`;
     const sec = (title, body, link = '') => `<hr class="band"><section class="section"><div class="h-row"><h2>${title}</h2>${link}</div>${body}</section>`;
     return `<main class="detail">
       <div class="detail-top" tabindex="-1">
         <div class="dt-head"><span class="dt-meta">${o.cat ? `${catWord(o.cat)} · ` : ''}${o.dept}</span><span class="row-dday big">${dn < 0 ? '지남' : dn === 0 ? 'D-DAY' : `D-${dn}`}</span></div>
         <h1 class="title">${o.title}</h1>
-        <button type="button" class="rev-line" data-nav="reviews"${avg ? ` aria-label="만족도 ${avg} · ${rest}"` : ''}>${avg ? `<span class="rv-star">${I.star}${avg}</span> · ` : ''}${rest}${I.chev}</button>
-        <p class="label">${fmt(o.open)} ~ ${fmt(o.due)}${alum ? '' : ` · ${savedCount(o)}명이 담음`}</p>
+        ${revLine}
+        <p class="label">${fmt(o.open)} ~ ${fmt(o.due)}${alum ? '' : ` · ${savedCount(o)}명이 찜함`}</p>
         ${alum ? '' : `<div class="row-chips"><span class="verdict-pill ${PILL[v]}">${v === 'ok' ? I.check : ''}${VERDICT_NAME[v]}</span>${chips.map(r => `<button type="button" class="match-chip match-chip--${r.status}" data-chip-toggle="${o.id}-${r.id}" aria-label="${r.label} ${STATE[r.status]}" aria-expanded="${state.openChip === `${o.id}-${r.id}`}">${r.label}<span class="mc-tip">${r.tip}</span></button>`).join('')}</div>
         ${[...new Map(j.res.filter(r => r.status === 'missing').map(r => [r.field || 'gpa', r])).values()].map(r => `<div class="ask-row"><span>${r.ask}</span><button type="button" class="text-btn" data-pf="${r.field || 'gpa'}">입력하기</button></div>`).join('')}`}
       </div>
       ${sec('공지 요약', `<dl class="kv">${o.fields.map(([k, x]) => `<dt>${k}</dt><dd>${normDates(x) || '-'}</dd>`).join('')}</dl>`, `<a class="h-link" href="${o.url}" target="_blank" rel="noopener">공지 원문 ↗</a>`)}
       ${alt && !alum ? `<hr class="band"><section class="section"><h2>대신 이건 지원할 수 있어요</h2>${row(alt)}</section>` : ''}
       ${alum ? '' : sec('준비할 것', o.tasks.length ? `<dl class="kv kv-date">${o.tasks.map((t, i) => `<dt>${fmt(t.due)}</dt><dd class="kv-flex ${t.done ? 'done' : ''}"><span>${t.t}</span>${o.added ? `<button type="button" class="kv-check" role="checkbox" aria-checked="${t.done}" aria-label="${t.t} 완료" data-task="${o.id}:${i}">${I.check}</button>` : ''}</dd>`).join('')}</dl>` : '<p class="label">정리된 준비할 일이 없어요. 공지 원문에서 확인해 주세요</p>', o.added && o.tasks.length ? `<small>${o.tasks.length}개 중 ${doneN}개 완료</small>` : '')}
-      ${sec('참여 경험', `<dl class="kv">
-          <dt>리뷰</dt><dd>${avg ? `만족도 ${avg} · ${ex.reviews}개${ex.quote ? `<span class="kv-quote">“${ex.quote}”</span>` : ''}` : '<span class="kv-none">아직 없어요</span>'}</dd>
-          <dt>${alum ? '경험한 사람' : '선배'}</dt><dd class="kv-flex">${ex.names.length ? `<span>${alum ? '' : '경험한 선배 '}${ex.names.length}명</span><button type="button" class="h-link" data-nav="seniors">${alum ? '보기' : '질문하기'}</button>` : `<span class="kv-none">${alum ? '아직 없어요' : '아직 연결할 선배가 없어요'}</span>`}</dd>
-        </dl>`, `<button type="button" class="h-link" data-nav="reviews">${avg ? '리뷰 모두 보기' : '리뷰 쓰기'}</button>`)}
-      ${''/* 맨 아래: 담기(별로 담기와 같다)와 공지 보고 지원하기. 마감이 지났으면 버튼 줄이 없다 */}
-      ${alum || dn < 0 ? '' : `<div class="foot foot-row"><button type="button" class="cta weak save-btn" aria-pressed="${!!o.added}" data-add="${o.id}">${o.added ? I.star : I.starLine}${o.added ? '담음' : '담기'}</button><a class="cta apply-cta" href="${o.url}" target="_blank" rel="noopener">공지 보고 지원하기</a></div>`}
+      ${''/* 맨 아래: 찜하고 달력에 추가하기(별로 담기와 같다)와 공지 보고 지원하기(누르면 찜·달력 추가도 같이). 마감이 지났으면 버튼 줄이 없다 */}
+      ${alum || dn < 0 ? '' : `<div class="foot foot-row"><button type="button" class="cta weak save-btn" aria-pressed="${!!o.added}" data-add="${o.id}">${o.added ? I.star : I.starLine}${o.added ? '찜함 · 달력에 추가됨' : '찜하고 달력에 추가하기'}</button><a class="cta apply-cta" href="${o.url}" target="_blank" rel="noopener" data-apply="${o.id}">공지 보고 지원하기</a></div>`}
     </main>`;
   },
 
@@ -3238,6 +3243,24 @@ const SCREENS = {
         <span class="rk-bar light${g.m.rank <= 3 ? ` tier${g.m.rank}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></span></button>
     </main>`;
   },
+
+  /* Board 글 상세(프로그램 상세처럼): 종류·D-day → 제목 → 올린 사람·반응 수 → 정보(일시·장소/마감, 고용 형태·대상, 주최/올린 사람, 올린 날) → 내용.
+     행사를 어디서 모았는지(src)는 화면에 보이지 않는다. 맨 아래 반응 버튼과, 채용은 '문의하기'(올린 선배에게 대화 요청, 보낸 뒤엔 요청 상태), 그 밖은 '카카오톡으로 공유' */
+  post: () => { const b = BOARD.find(x => x.id === state.postId);
+    if (!b) return '<main class="detail"><p class="bd-empty">글을 찾을 수 없어요</p></main>';
+    const { on, n } = boardReacts(b), act = boardAct(b), job = b.cat === '채용', picked = KB_CATS.includes(b.cat) && !job;
+    const kv = [[job ? '마감' : '일시·장소', b.when], ...(job ? [['고용 형태', b.tags?.[0]], ['대상', b.tags?.[1]]] : []), [picked ? '주최' : '올린 사람', b.who], ['올린 날', b.at ? `${b.at}일 전` : '오늘']].filter(([, v]) => v);
+    const sent = job && requests.find(r => r.dir === 'out' && r.jobPost === b.id);
+    const ask = !sent ? `<button type="button" class="cta" data-post-ask="${b.id}">문의하기</button>` : sent.status === 'accepted' ? `<button type="button" class="cta" data-qa="${sent.id}">대화하기</button>` : `<button type="button" class="cta" disabled>${STATUS_LABEL[sent.status]}</button>`;
+    return `<main class="detail bd-detail">
+      <div class="detail-top" tabindex="-1">
+        <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}</div>
+        <h1 class="title">${esc(b.title)}</h1>
+        <p class="label">${esc(b.who)} · ${n}명이 ${act}</p></div>
+      <hr class="band"><section class="section"><h2>정보</h2><dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>
+      <hr class="band"><section class="section"><h2>내용</h2><p class="bd-full">${esc(b.body)}</p></section>
+      <div class="foot foot-row"><button type="button" class="cta weak bd-react-big" data-board-react="${b.id}" aria-pressed="${on}">${act} ${n}</button>${job ? ask : '<button type="button" class="cta" data-share>카카오톡으로 공유</button>'}</div>
+    </main>`; },
 
   /* 졸업생 Board(첫 탭): 네트워킹·커뮤니티 게시판으로 선배가 자주 들어오게 한다. 위 전환 탭 [Konnect Board | 전달합니다].
      Konnect Board: 전체/행사/채용 칩(기본 전체). 행사는 공지 크롤링·학부 인스타그램·학부 단톡방에서 모은 것, 채용은 졸업생이 직접 올린다.
@@ -3458,6 +3481,16 @@ const layerHtml = () => {
     return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${sel.title}"><span class="grip"></span><h2>${sel.title}</h2>
       <div class="sel-list" role="listbox" aria-label="${sel.title}">${sel.options.map(([v, t], i) => `<button type="button" role="option" class="sel-opt" aria-selected="${v === sel.value}" data-sel-pick="${i}">${t}${v === sel.value ? I.check : ''}</button>`).join('')}</div></div>`; }
   /* 가입 직후 환영 인사: 재학생은 '학우님', 졸업생은 '선배님' */
+  /* 채용 공고 문의(대화 요청) 창: 공고 요약 → 해 온 것(필수) → 지원하고 싶은 이유(필수) → 궁금한 점(선택).
+     보내면 세 칸이 한 글로 묶여 선배가 받는 대화 요청의 첫 글이 된다(익명 없음) */
+  if (state.layer === 'jobReq') { const b = BOARD.find(x => x.id === state.jrPost), s = seniors.find(x => x.id === b.sid);
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${s.name} 선배에게 대화 요청" tabindex="-1"><span class="grip"></span><h2>${s.name} 선배에게 대화 요청</h2>
+    <p class="label">선배가 내 소개를 보고 수락하면 대화가 시작돼요</p>
+    <div class="jr-sum"><span class="bd-cat bd-job">채용 · ${b.sub}</span><b>${esc(b.title)}</b><small>${esc(b.when || '')}</small></div>
+    <div class="field"><label for="jrDid">지금까지 해 온 것${REQ}</label><textarea class="area" id="jrDid" rows="3" maxlength="500" placeholder="예: 학회에서 서비스 기획 프로젝트 2번, 데이터 분석 공모전 수상">${esc(state.jrDid)}</textarea></div>
+    <div class="field"><label for="jrWhy">이 자리에 지원하고 싶은 이유${REQ}</label><textarea class="area" id="jrWhy" rows="3" maxlength="500" placeholder="예: 핀테크 서비스를 직접 기획해 보고 싶어요">${esc(state.jrWhy)}</textarea></div>
+    <div class="field"><label for="jrAsk">궁금한 점 (선택)</label><textarea class="area" id="jrAsk" rows="2" maxlength="300" placeholder="예: 인턴 기간에 주로 어떤 일을 하나요?">${esc(state.jrAsk)}</textarea></div>
+    <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-job-req-ok>대화 요청 보내기</button></div></div>`; }
   /* Board 글쓰기 창: Konnect Board는 채용(고용 형태·대상), 전달합니다는 경조사(결혼·부고)·모임(학회·학번·취미).
      제목, 일시·장소(채용은 마감), 내용을 적어 올리면 목록 맨 위에 내 글로 붙는다 */
   if (state.layer === 'boardWrite') { const job = state.bwCat === '채용';
@@ -3630,7 +3663,7 @@ function previewDueAlert() {
   showPush(`${o.title} 마감이 ${diff(o.due)}일 남았어요`, next ? `다음 준비: ${next.t} · ${when(next.due)}` : '준비할 일을 모두 마쳤어요. 공식 경로로 지원하세요', o.id);
 }
 
-const TOAST_SAVED = '관심 프로그램에 담았어요', TOAST_UNSAVED = '담기를 해제했어요';
+const TOAST_SAVED = '찜하고 달력에 추가했어요', TOAST_UNSAVED = '찜을 해제하고 달력에서 뺐어요';
 
 /* ── 리뷰 작성·수정 ── */
 /* 한 활동에는 리뷰를 하나만 쓴다. 이미 쓴 활동에서 새로 쓰려 하면 쓴 리뷰의 수정으로 연다 */
@@ -3669,10 +3702,12 @@ const rerenderIf = (...screens) => { if (screens.includes(state.screen)) render(
 const qaBottom = () => { const s = $('#qaScroll'); if (s) s.scrollTop = s.scrollHeight; };
 /* 대화방을 다시 그려도 쓰던 글이 지워지지 않게 한다 */
 const refreshQa = () => { const v = $('#qaInput')?.value; render(); qaBottom(); const inp = $('#qaInput'); if (inp && v) inp.value = v; };
-function requestSenior(sid) {
+/* job: Board 채용 공고에서 보내는 요청(topic: 대화 주제, jobPost: 공고 id, text: 내 소개 글). 없으면 활동 질문 요청 */
+function requestSenior(sid, job) {
   const s = seniors.find(x => x.id === sid);
-  const r = { id: `q${++seq}`, opp: state.reqOpp === 'etc' ? null : state.reqOpp, senior: sid, dir: 'out', status: 'pending', anon: state.anonReq, msgs: [{ me: true, text: state.reqAsk.trim(), at: nowAt() }] };
-  requests.unshift(r); render(); toast(r.anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요');
+  const r = job ? { id: `q${++seq}`, opp: null, topic: job.topic, jobPost: job.jobPost, senior: sid, dir: 'out', status: 'pending', anon: false, msgs: [{ me: true, text: job.text, at: nowAt() }] }
+    : { id: `q${++seq}`, opp: state.reqOpp === 'etc' ? null : state.reqOpp, senior: sid, dir: 'out', status: 'pending', anon: state.anonReq, msgs: [{ me: true, text: state.reqAsk.trim(), at: nowAt() }] };
+  requests.unshift(r); render(); toast(job ? `${s.name} 선배에게 대화 요청을 보냈어요` : r.anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요');
   /* 프로토타입에서는 잠시 뒤 선배가 수락한 것으로 처리해 다음 흐름을 확인할 수 있게 한다 */
   setTimeout(() => {
     if (!requests.includes(r)) return;
@@ -3711,7 +3746,7 @@ function saveInputs() {
   if ($('#semNow')) { const n = $('#semNow').value.trim(); state.semesters = /^[1-8]$/.test(n) ? String(n - 1) : ''; }
   if ($('#gradTerm')) state.gradTerm = $('#gradTerm').value;
   if ($('#credits')) state.credits = $('#credits').value;
-  ['carInd', 'carIndEtc', 'carJobEtc', 'prevInd', 'prevIndEtc', 'prevJobEtc', 'myName', 'refAdm', 'refName', 'intro', 'wish', 'fbBody', 'bwTitle', 'bwWhen', 'bwBody'].forEach(k => { if ($('#' + k)) state[k] = $('#' + k).value.trim(); });
+  ['carInd', 'carIndEtc', 'carJobEtc', 'prevInd', 'prevIndEtc', 'prevJobEtc', 'myName', 'refAdm', 'refName', 'intro', 'wish', 'fbBody', 'bwTitle', 'bwWhen', 'bwBody', 'jrDid', 'jrWhy', 'jrAsk'].forEach(k => { if ($('#' + k)) state[k] = $('#' + k).value.trim(); });
   if ($('#income')) state.income = $('#income').value;
   if ($('#reqAsk')) state.reqAsk = $('#reqAsk').value;
   if ($('#mailId')) state.mailId = $('#mailId').value.trim();
@@ -3723,6 +3758,10 @@ function saveInputs() {
 }
 document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { saveInputs(); if (state.layer === 'pf' && state.pfField === 'career') state.careerChecked = TODAY.getTime(); state.layer = state.layerBack || null; state.layerBack = null; render(); return; }
+  /* 프로그램 상세의 '공지 보고 지원하기': 공지 원문은 새 창으로 열고, 아직 찜하지 않았으면 찜하고 달력에도 추가한다.
+     링크가 열린 뒤 다시 그리도록 그리기는 미룬다 */
+  const ap = e.target.closest('a[data-apply]');
+  if (ap) { const o = byId(ap.dataset.apply); if (!o.added) { o.added = true; o.notify = true; setTimeout(() => { render(); toast('지원하면서 찜하고 달력에 추가했어요'); }); } return; }
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const ds = b.dataset;
   /* 알림함의 알림을 누르면 읽은 것으로 친다(이동은 아래 data-open·data-qa가 맡는다) */
@@ -3765,6 +3804,14 @@ document.addEventListener('click', e => {
   if ('feedback' in ds) { state.layer = 'feedback'; return render(); }
   /* Board: 게시판 전환(칩은 '전체'로), 반응 누르기/취소, 글쓰기 창 열기, 올리기 */
   if (ds.boardTab) { state.boardTab = ds.boardTab; state.boardCat = '전체'; return render(); }
+  if (ds.post) { state.postId = ds.post; return go('post'); }
+  /* 채용 '문의하기': 올린 선배에게 보내는 대화 요청 창. 내가 올린 글이면 열지 않는다 */
+  if (ds.postAsk) { const b = BOARD.find(x => x.id === ds.postAsk); if (!b.sid) return toast('내가 올린 공고예요');
+    state.jrPost = b.id; state.jrDid = state.jrWhy = state.jrAsk = ''; state.layer = 'jobReq'; return render(); }
+  if ('jobReqOk' in ds) { saveInputs(); if (!state.jrDid || !state.jrWhy) return toast('해 온 것과 지원하고 싶은 이유를 적어 주세요');
+    const b = BOARD.find(x => x.id === state.jrPost);
+    const text = `[해 온 것]\n${state.jrDid}\n\n[지원하고 싶은 이유]\n${state.jrWhy}${state.jrAsk ? `\n\n[궁금한 점]\n${state.jrAsk}` : ''}`;
+    state.layer = null; return requestSenior(b.sid, { topic: `채용 · ${b.title}`, jobPost: b.id, anon: false, text }); }
   if (ds.boardReact) { const l = state.boardReacted; state.boardReacted = l.includes(ds.boardReact) ? l.filter(x => x !== ds.boardReact) : [...l, ds.boardReact]; return render(); }
   if ('boardWrite' in ds) { const news = state.boardTab === 'news';
     state.bwCat = news ? (state.boardCat === '모임' ? '모임' : '경조사') : '채용'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
