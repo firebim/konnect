@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import activities from '../mocks/activities.json'
+import boardKonnect from '../mocks/board-konnect.json'
+import boardNews from '../mocks/board-news.json'
 import chatRoomAnonEnded from '../mocks/chat-room-anon-ended.json'
 import chatRoomWithdrawn from '../mocks/chat-room-withdrawn.json'
 import chatRoom from '../mocks/chat-room.json'
@@ -458,4 +460,18 @@ test('상황: ?mock=received·sent·declined는 첫 질문 하나뿐인 받은 �
   expect(await api('GET', '/chat/9001')).toMatchObject({ status: 'accepted' })
   expect(await (await mocked('?mock=sent'))('GET', '/chat/9001')).toMatchObject({ asker: true, status: 'pending', messages: [ask] })
   expect(await (await mocked('?mock=declined'))('GET', '/chat/9001')).toMatchObject({ status: 'declined', messages: [ask] })
+})
+
+// Board 목록은 ?tab=으로 게시판을 고르고, 누른 반응은 다시 받아도 남는다(front.md F70, v2-1106 7절).
+test('가짜 Board 목록은 tab으로 고르고 반응을 기억한다', async () => {
+  const api = await mocked('?mock=alumni')
+  type List = { items: { id: number; reactions: number; reacted: boolean }[] }
+  expect(await api<List>('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
+  expect(await api<List>('GET', '/board', { query: { tab: 'news' } })).toEqual(boardNews)
+  const first = boardKonnect.items[0]
+  expect(await api('PUT', `/board/${first.id}/reaction`, { query: { me_id: 2048 } })).toEqual({ reactions: first.reactions + 1, reacted: true })
+  const again = await api<List>('GET', '/board', { query: { tab: 'konnect' } })
+  expect(again.items[0]).toMatchObject({ reactions: first.reactions + 1, reacted: true })
+  expect(await api('DELETE', `/board/${first.id}/reaction`)).toEqual({ reactions: first.reactions, reacted: false })
+  expect(await api('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
 })

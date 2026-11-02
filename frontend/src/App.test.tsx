@@ -11,6 +11,7 @@ import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import alerts from './mocks/alerts.json'
 import chatRoom from './mocks/chat-room.json'
+import boardKonnect from './mocks/board-konnect.json'
 import chat from './mocks/chat.json'
 import experienceEmpty from './mocks/experience-empty.json'
 import gain from './mocks/gain.json'
@@ -154,7 +155,7 @@ test('졸업생으로 앱을 열면 그 기기의 최근 검색어를 지우고,
 // 졸업생의 첫 탭은 Board라 카카오톡 공유 버튼도 거기에 있다(shell 3-12절 동문 초대, 시안 v2 board의 kakaoFab).
 // v2의 경험 나누기(senior)에는 없다.
 test('졸업생 Board에는 카카오톡 공유 버튼이 있고 Review(경험 나누기)에는 없다', async () => {
-  serve({ '/me': { body: alumni } })
+  serve({ '/me': { body: alumni }, '/board': { body: { items: [] } } })
   const router = open('/board')
   expect(await screen.findByRole('button', { name: '카카오톡으로 공유' })).toBeTruthy()
   await act(() => router.navigate('/share'))
@@ -1065,4 +1066,12 @@ test('/login?signup=1로 오면 가입 중 상태를 되살린 로그인 단계�
   expect(await screen.findByText(OK)).toBeTruthy()
   expect(calls).toContain('/signup')
   expect(screen.getAllByRole('radio')).toHaveLength(2)
+})
+
+// Board는 처음에 Konnect Board 목록을 받는다(front.md F70, v2-1106 4절).
+test('졸업생 Board는 Konnect Board 목록을 받아 그린다', async () => {
+  const calls = serve({ '/me': { body: alumni }, '/board': { body: boardKonnect } })
+  open('/board')
+  expect(await screen.findByText(boardKonnect.items[0].title)).toBeTruthy()
+  expect(calls).toContain('/board')
 })
