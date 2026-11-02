@@ -26,7 +26,7 @@ COLUMNS = {
     "review_proofs": "review_id int8, path text, uploaded_at timestamptz",
     "chat_requests": "id int8, from_user int8?, to_user int8?, program_id int8?, anon bool, status text, silent bool, "
     "created_at timestamptz, decided_at timestamptz?, thanked_at timestamptz?, from_state text?, to_state text?, "
-    "from_read_id int8?, to_read_id int8?",
+    "from_read_id int8?, to_read_id int8?, board_post_id int8?",
     "chat_messages": "id int8, request_id int8, side text, text text, created_at timestamptz, hidden_at timestamptz?",
     "chat_blocks": "id int8, user_id int8, blocked_id int8, anon_only bool, created_at timestamptz",
     "reports": "id int8, kind text, review_id int8?, request_id int8?, reporter_id int8, created_at timestamptz, "
@@ -111,6 +111,7 @@ def test_keys_and_indexes(conn):
         ("chat_requests", "from_user", "users", None),
         ("chat_requests", "to_user", "users", None),
         ("chat_requests", "program_id", "notices", None),
+        ("chat_requests", "board_post_id", "board_posts", "SET NULL"),  # 글을 지우면 기타 질문처럼(v2-1106 2절)
         ("chat_messages", "request_id", "chat_requests", "CASCADE"),
         ("chat_blocks", "user_id", "users", None),
         ("chat_blocks", "blocked_id", "users", None),

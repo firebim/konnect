@@ -18,6 +18,10 @@ metadata = MetaData(
 )
 
 
+# 순위에 드는 다섯 학회와 그 순서(v2-1106 2절). users.society는 무소속까지 여섯을 받는다.
+SOCIETIES = ("E-bizen", "ITIS", "SITA", "X-ville", "한사랑")
+
+
 def address_check(column):
     """정리한 이메일 주소의 모양(account 명세 4-1절, 결정 2026-10-25-google-oauth-login). normalize_address와 같다.
     Gmail은 아이디가 영문·숫자뿐인 gmail.com, 그 밖의 도메인은 소문자 ASCII 주소다. googlemail.com은 gmail.com으로 정리해야 한다."""
