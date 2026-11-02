@@ -9,6 +9,7 @@ import { loadPlans } from '../programs/Calendar.tsx'
 import { calendarDot } from '../programs/calendar.ts'
 import '../../styles/shell.css'
 import { firstTabPath } from './entry.ts'
+import { Feedback } from './Feedback.tsx'
 import icon from './konnect-app-icon.jpg'
 import { appPath } from './nav.ts'
 import wordmark from './konnect-wordmark.png'
@@ -285,6 +286,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
           </nav>
         </div>
       )}
+      {/* 피드백·문의 버튼은 재학생 Home과 졸업생 Board 탭에만 띄운다(시안 v2 frameHtml) */}
+      {tab && (path === '/' || path === '/board') && <Feedback />}
     </CountsContext>
   )
 }

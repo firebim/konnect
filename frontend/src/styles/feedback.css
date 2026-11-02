@@ -1,0 +1,6 @@
+/* 피드백·문의 버튼(시안 v2 .fb-fab). 크기·그림자·그림 크기는 카카오톡 버튼(.kakao-fab, kakao.css) 값 그대로이고 색만 파랑이다.
+   카카오톡 버튼 위로 12px 띄워 쌓는다(카카오 자리 + 56px + 12px) */
+.fb-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 14px + 56px + 12px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+.fb-fab svg{width:28px;height:28px}
+@media (min-width:1024px){.fb-fab{bottom:calc(14px + 56px + 12px);right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
+.fb-area{margin-top:12px}
