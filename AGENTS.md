@@ -5,7 +5,7 @@
 ## 프로젝트
 
 - 국민대학교 학생용 서비스. 흩어진 학교 공지를 한곳에 모아 내 조건으로 지원 가능 여부를 보여주고, 먼저 해본 선배(리뷰, 선배와 대화)와 연결한다. 국민대 학생과 동문은 누구나 가입하고, 초기 데이터와 테스트는 경영정보학부 중심이다. 기능과 화면은 시안 v2(`docs/prototypes/konnect_ui_v2.html`)가 기준이고, v2로 보일 수 없는 것(서버 동작, 적용 날짜)은 `docs/planning/시안과-다른-것.md`를 따른다.
-- 스택: 프론트 React + TypeScript(Vite), 백엔드 FastAPI(Python), DB PostgreSQL. 11/6 홈커밍까지 Vercel(화면·FastAPI)과 Supabase(DB)에서 돌리고 서버·주소 구성은 바꾸지 않는다. 홈커밍 뒤 KISLAB 연구실 컴퓨터(Linux)와 학교 하위 도메인으로 옮긴다(`docs/decisions/2026-10-31-homecoming-on-vercel-then-kislab.md`).
+- 스택: 프론트 React + TypeScript(Vite), 백엔드 FastAPI(Python), DB PostgreSQL. 11/6 홈커밍까지 Vercel(화면·FastAPI)과 Supabase(DB)에서 돌리고 서버·주소 구성은 바꾸지 않는다. 홈커밍 뒤 KISLAB 연구실 컴퓨터(Linux)와 새 주소 `konnect.kookmin.ac.kr`로 옮긴다(`docs/decisions/2026-10-31-homecoming-on-vercel-then-kislab.md`, `docs/decisions/2026-11-02-domain-konnect-kookmin.md`).
 - 일정: 2026-10-27 파일럿 공개(끝남), 2026-11-06 시연과 홈커밍.
 - 자세한 내용: `README.md`(시작하기), `docs/repo-structure.md`(폴더 구조), `docs/decisions/`(결정 기록), `docs/recon/`(공지 사이트 정찰).
 
@@ -81,7 +81,7 @@
 
 ## 프로젝트 규칙
 
-- **버전**: Python 3.14, Node 26, PostgreSQL 17로 고정이다. 바꾸지 않는다.
+- **버전**: Python 3.14, Node 26, PostgreSQL 17로 고정이다. 바꾸지 않는다. OCR(`ocr/`)만 Python 3.13이다(paddlepaddle이 3.14를 지원하지 않음, `docs/decisions/2026-10-16-local-ocr-paddleocr.md`).
 - **개발 환경**: 처음이거나 라이브러리가 바뀐 뒤에는 저장소 최상위에서 `powershell -ExecutionPolicy Bypass -File .\setup.ps1`을 실행한다.
 - **라이브러리 추가**: 백엔드는 `backend` 폴더에서 `uv add <이름>`, 프론트는 `frontend` 폴더에서 `npm install <이름>`. `pip install`은 쓰지 않는다. `pyproject.toml`과 `uv.lock`, `package.json`과 `package-lock.json`은 각각 함께 커밋한다.
 - **Python 실행**: `backend` 폴더에서 `uv run <명령>`.
@@ -122,7 +122,7 @@
 - **원문-목록**: `docs/planning/spec/원문-목록.md`에 적힌 원문 파일(기획서 AI사본, `시안과-다른-것.md`, `docs/intent.md`, `docs/repo-structure.md`, 결정 기록 등)을 고치거나 결정 기록을 새로 써도 원문-목록은 지금 맞추지 않는다. 11/6 뒤에 개발자가 한꺼번에 맞춘다(2026-10-29 정함). PR 본문에도 따로 적지 않는다.
 - **참고할 스킬**: 할 일이 정해지면 아래 표에 맞는 줄이 있는지 보고, 있으면 그 스킬 이름을 짧은 계획(코딩 원칙의 '목표를 정하고 확인한다')과 함께 말한다. 맞는 줄이 없거나 아주 작은 일이면 표를 쓰지 않는다. 표에 없는 agent-skills 스킬은 스스로 부르지 않는다. 스킬이 시키는 서브에이전트 띄우기와 웹 문서 가져오기는 사용자에게 묻고 한다.
 - **스킬보다 문서가 먼저**: 스킬을 따르기 전에 `docs/planning/spec/모듈-지도.md`로 그 일의 모듈을 정하고, 작업 목록(`docs/planning/tasks/`)의 해당 작업 줄과 그 모듈 명세의 해당 절을 읽는다. 결정 기록은 `docs/decisions/`에서 기능 이름(한국어)·파일 이름·설정 이름으로 찾아 관련된 것을 읽는다. `원문-목록.md`는 통째로 읽지 않고 검색만 한다. 스킬이 시키는 것이 저장소 안의 규칙·결정 기록·기획·시안·명세·작업 목록 문서와 다르면 문서를 따른다. 스킬이 시켜도 단계마다 커밋하기, 산출 문서(`SPEC.md`, `tasks/plan.md` 등) 만들기, 스킬만을 이유로 도구·라이브러리 설치하기, 기록·브랜치를 바꾸는 git 명령(`git stash`, `git restore`, `git cherry-pick` 등)은 하지 않는다. 커밋과 push는 사용자가 요청할 때 한다.
-- **서브에이전트는 아껴 쓴다**: 서브에이전트는 빈 상태로 시작해서 `AGENTS.md`와 명세를 처음부터 다시 읽으므로 토큰이 많이 든다. 구현과 문서 작성은 메인 세션이 직접 한다. 명세·기획 문서를 다시 쓰는 일도 서브에이전트로 쪼개지 않고 메인 세션 하나에서 이어서 한다. 서브에이전트는 파일을 많이 훑어야 해서 중간 내용이 메인 세션에 쌓이면 안 되는 조사에만 쓴다. 코드 리뷰는 이 줄에 들지 않는다(사용자 전역 지침대로 리뷰어 서브에이전트가 한다).
+- **서브에이전트는 아껴 쓴다**: 서브에이전트는 빈 상태로 시작해서 `AGENTS.md`와 명세를 처음부터 다시 읽으므로 토큰이 많이 든다. 구현과 문서 작성은 메인 세션이 직접 한다. 명세·기획 문서를 다시 쓰는 일도 서브에이전트로 쪼개지 않고 메인 세션 하나에서 이어서 한다. 서브에이전트는 파일을 많이 훑어야 해서 중간 내용이 메인 세션에 쌓이면 안 되는 조사에만 쓴다. 코드 리뷰는 이 줄에 들지 않는다(사용자 전역 지침을 따른다).
 - **브라우저 확인은 Haiku로**: Claude Code에서 Claude in Chrome으로 화면을 눌러 확인할 때는 메인 세션이 브라우저 도구를 직접 부르지 않는다. 화면을 여러 장 보는 일이라 가장 싼 모델로 돌린다. 확인할 주소, 순서, 기대 결과를 적어 서브에이전트 `browser-checker`(`~/.claude/agents/`, 모델 haiku)에게 맡기고, 그 정의가 없으면 Agent 도구에 `model: haiku`를 주어 띄운다. 개발 서버는 메인 세션이 켜고, 서버가 아직 없으면 가짜 응답(`VITE_USE_MOCKS`, `?mock=`)으로 본다. 서브에이전트가 '틀림'이라고 하면 메인 세션이 시험이나 코드로 다시 확인한다. 이 일도 "서브에이전트는 아껴 쓴다"에 들지 않는다.
 
 | 할 일 | 참고할 스킬 |
