@@ -262,17 +262,15 @@ export function ProgramActions({ data, onSave }: { data: StudentProgram; onSave:
 }
 
 // 프로그램 상세(programs 3-5·3-6절). data는 loadProgram(id)의 값이고 주소 표(shell)가 상세 loader로 받아 넘긴다.
-// reviewLine·experience는 community가 그리는 리뷰 한 줄과 참여 경험이다. 자리는 제목과 모집 기간 사이, 준비할 것 아래다(shell 3-4절).
+// reviewLine은 community가 그리는 참여 경험 한 줄이다. 자리는 제목과 모집 기간 사이다(shell 3-4절, 시안 v2 detail).
 // onCountsChanged: 담기·알림·준비할 일 체크가 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
 export function Detail({
   data: got,
   reviewLine,
-  experience,
   onCountsChanged,
 }: {
   data: ProgramDetail
   reviewLine?: ReactNode
-  experience?: ReactNode
   onCountsChanged?: () => void
 }) {
   const { id } = useParams()
@@ -350,12 +348,6 @@ export function Detail({
             data={{ ...got, saved: got.saved && 'saved' in data && data.saved, tasks: got.tasks.map((t) => check.merge(got.id, t)) }}
             onCheck={(t) => check.toggle(got.id, t)}
           />
-        </>
-      )}
-      {experience && (
-        <>
-          <hr className="band" />
-          {experience}
         </>
       )}
       {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}
