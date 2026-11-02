@@ -1619,7 +1619,7 @@ const SKIP_INTRO = false;
 const state = {
   screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, role: 'student', alumGradYear: '', alumGradTerm: '2월', pastOpps: [], pastQuery: '', pastCat: '',
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
-  status: '재학', society: '', intro: '', wish: '', fbType: '피드백', fbBody: '',
+  status: '재학', society: '', askSoc: '', intro: '', wish: '', fbType: '피드백', fbBody: '',
   boardTab: 'konnect', boardCat: '전체', boardReacted: [], bwCat: '', bwSub: '', bwTarget: '', bwTitle: '', bwWhen: '', bwBody: '', gradYear: '2027', gradTerm: '2월',
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
@@ -2387,6 +2387,8 @@ let splashTimer = null;
 let lastSheet = '';
 const sheetKey = () => state.layer ? `${state.layer}:${state.pfField || ''}` : '';
 function render() {
+  /* 온보딩을 마쳤는데(인트로 화면이 아님) 학회가 비었으면 학회 다시 묻는 창을 연다. 그릴 때마다 보므로 Esc·화면 이동으로 창이 지워져도 저장할 때까지 다시 뜬다 */
+  if (!state.layer && !isIntro(state.screen) && !state.society) state.layer = 'askSociety';
   /* 앱처럼 창 전체가 스크롤한다. 같은 화면을 다시 그리면 창의 스크롤 위치가 그대로 남는다 */
   const keepSheet = !!sheetKey() && sheetKey() === lastSheet, sheetTop = $('#layer .sheet')?.scrollTop;
   const enteringSplash = state.screen === 'splash' && state.enter && !state.splashReady;
@@ -3521,6 +3523,8 @@ const layerHtml = () => {
     <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세고, 질문을 받은 지 24시간 안에 첫 답을 보내면 2점을 더 받아요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
     <button type="button" class="cta weak" data-close>닫기</button></div>`;
   if (state.layer === 'rvMenu') return '<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 메뉴" tabindex="-1"><span class="grip"></span><h2>리뷰 메뉴</h2><div class="sheet-menu"><button type="button" class="sheet-item danger" data-rv-report>신고하기</button></div><button type="button" class="cta weak" data-close>닫기</button></div>';
+  /* 학회 다시 묻는 창(v2-1106 3-1절): 닫기 버튼·손잡이가 없고 뒤를 눌러도 닫히지 않는다. 고른 값은 askSoc에 두었다가 저장할 때만 학회에 넣는다 */
+  if (state.layer === 'askSociety') return `<div class="scrim"></div><div class="sheet" role="dialog" aria-label="소속 학회" tabindex="-1"><h2>소속 학회를 골라 주세요</h2><p class="label">고르면 Contact 연락처 목록과 프로필에 이름·학과·학번·학회가 보여요</p>${chips(SOCIETIES, state.askSoc, false, 'askSoc')}<button type="button" class="cta" data-ask-soc-save${state.askSoc ? '' : ' disabled'}>저장</button></div>`;
   if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="sheet-pop" role="dialog" aria-label="환영 인사" tabindex="-1"><img src="${LOGO_ICON_SRC}" alt=""><h2>국민대학교 경영정보학부\n${state.role === 'alumni' ? '선배님' : '학우님'} 환영합니다!</h2><button type="button" class="cta" data-close>시작하기</button></div>`;
   if (state.layer === 'addPast') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여했던 활동" tabindex="-1"><span class="grip"></span><h2>참여했던 활동</h2><p class="label">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 리뷰를 쓰거나 질문을 받은 활동은 저절로 들어가요</p>${pastPicker()}<div class="past-foot"><button type="button" class="cta" data-close>완료</button></div></div>`;
   if (state.layer === 'calDay' || state.layer === 'calAll') return calPopHtml();
@@ -3828,6 +3832,7 @@ document.addEventListener('click', e => {
   if ('shareSend' in ds) { state.layer = null; render(); return toast('카카오톡 공유 창이 열려요(시안이라 실제로 보내지 않아요)'); }
   /* 졸업생 경력: 이전 경력 칸 열기·지우기, 1년 확인 창의 대답, 개발 확인용 1년 뒤 보기 */
   if ('carPrev' in ds) { saveInputs(); state.carPrev = !state.carPrev; if (!state.carPrev) Object.assign(state, { prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '' }); return render(); }
+  if ('askSocSave' in ds) { state.society = state.askSoc; state.layer = null; render(); return toast('학회를 저장했어요'); }
   if ('careerOk' in ds) { state.careerChecked = TODAY.getTime(); state.layer = null; render(); return toast('확인했어요. 1년 뒤에 다시 물어볼게요'); }
   if ('careerEdit' in ds) { state.pfField = 'career'; state.layer = 'pf'; return render(); }
   if ('careerAge' in ds) { state.careerChecked = TODAY.getTime() - YEAR_MS; return go('senior'); }
@@ -3901,6 +3906,7 @@ document.addEventListener('click', e => {
     saveInputs();
     if (ds.chip === 'status') state.status = ds.val;
     else if (ds.chip === 'society') state.society = ds.val;
+    else if (ds.chip === 'askSoc') state.askSoc = ds.val;
     else if (ds.chip === 'fbType') state.fbType = ds.val;
     else if (ds.chip === 'boardCat') state.boardCat = ds.val;
     else if (ds.chip === 'bwCat') { state.bwCat = ds.val; state.bwSub = BW_SUBS[ds.val][0]; }
@@ -4049,7 +4055,8 @@ document.addEventListener('pointercancel', calDragEnd);
 document.addEventListener('click', e => { if (calDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
 
 /* 개발 확인용: 주소 뒤에 ?saved=8 을 붙이면 마감이 빠른 순으로 프로그램 8개를 담은 상태로, ?screen=plan 을 붙이면 그 화면에서 시작한다.
-   예: http://localhost:5500/?saved=8&screen=plan */
+   예: http://localhost:5500/?saved=8&screen=plan
+   ?screen= 으로 시작하면 학회를 아직 고르지 않은 기존 가입자라 학회 다시 묻는 창이 먼저 뜬다 */
 if (typeof location !== 'undefined') {
   const q = new URLSearchParams(location.search), n = +q.get('saved');
   if (n) [...opps].sort((a, b) => a.due - b.due).forEach((o, i) => { o.added = i < n; });
