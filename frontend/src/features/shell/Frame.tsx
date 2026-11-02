@@ -15,9 +15,11 @@ import wordmark from './konnect-wordmark.png'
 
 // 주소 표(App.tsx)의 handle. bare면 메뉴와 위쪽 줄 없이 그린다(처음 절차, 찾을 수 없는 화면). 메뉴가 아닌 화면은
 // title을 '<' 옆에 두고(신분마다 다르면 신분별 표), '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
+// title이 함수면 그 주소가 받은 데이터로 정한다(받지 못했으면 빈 값을 넘긴다).
 // ownBar면 위쪽 줄을 그 화면이 그린다(대화방, shell 3-6절). 처음 데이터를 받지 못해 실패 안내일 때는 '<'를 둔다.
 // split이면 폭 1024px 이상에서 그 화면이 목록 위의 탭 줄과 나란히 놓기를 그린다(채팅, shell 3-6절). 실패 안내일 때는 다른 화면과 같다.
-type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string; ownBar?: boolean; split?: boolean }
+type Title = string | Record<Me['role'], string> | ((data: never) => string | undefined)
+type Handle = { bare?: boolean; title?: Title; back?: string; ownBar?: boolean; split?: boolean }
 
 // 메뉴 아이콘(시안 v2 MENU_IC, base 7-9절). 지금 화면이면 안을 채운다.
 const HOME = () => <path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z" />
@@ -246,6 +248,8 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   if (tab && path !== lastRoot) setLastRoot(path)
   // 켜진 메뉴. 메뉴가 아닌 화면은 마지막으로 연 상위 화면이고, 연 적이 없으면 돌아갈 메뉴다. 마이페이지면 켜진 줄이 없다(shell 3-1절).
   const at = tab ? path : (lastRoot ?? handle.back ?? firstTabPath(me.role))
+  const t = handle.title
+  const title = typeof t === 'function' ? (t as (data: unknown) => string | undefined)(match?.loaderData) : typeof t === 'string' ? t : t?.[me.role]
   // 메뉴 점(shell 3-1절 '점'). 켜졌으면 화면 읽기 이름 뒤 괄호에 붙일 말이다. 개수는 읽지 않는다(DIFF-358).
   const dots: Record<string, string | false> = {
     '/chat': !!counts.summary?.chat_dot && '새 글·요청 있음',
@@ -306,7 +310,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
                 <path d="M15 18l-6-6 6-6" />
               </svg>
             </button>
-            {handle.title && <h1>{typeof handle.title === 'string' ? handle.title : handle.title[me.role]}</h1>}
+            {title && <h1>{title}</h1>}
           </header>
         )}
         <div className={split ? 'enter' : tab && !wide ? 'col enter with-tabs' : 'col enter'}>

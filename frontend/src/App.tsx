@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { BoardList, Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
+import type { BoardList, BoardPost, Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster, toast } from './components/Toast.tsx'
@@ -30,6 +30,7 @@ import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { BoardPage, loadBoard } from './features/community/Board.tsx'
+import { boardTitle, BoardPostPage, loadBoardPost } from './features/community/BoardPost.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
@@ -359,6 +360,14 @@ function BoardScreen() {
   return <BoardPage data={useLoaderData<BoardList>()} me={useRouteLoaderData('root') as Me} />
 }
 
+// Board 글 상세(시안 v2 post). 졸업생은 Board에서, 재학생은 홈 슬라이드에서 들어온다. 404면 찾을 수 없는 화면이다.
+const boardPostData = ({ params }: LoaderFunctionArgs) => loadBoardPost(params.id ?? '')
+
+function BoardPostScreen() {
+  const data = useLoaderData<BoardPost>()
+  return <BoardPostPage key={data.id} data={data} me={useRouteLoaderData('root') as Me} />
+}
+
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
 // 좁게 열었다 넓혀도 다시 받지 않고 나란히 놓는다. 하나라도 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
 // 대화방은 내 번호를 싣고 받는다(community 6-15절). 신분을 알려고 GET /api/me를 한 번 더 받고(myData와 같다), 로그인이 풀렸으면
@@ -577,6 +586,14 @@ export const routes: RouteObject[] = [
         loader: guard(boardData),
         shouldRevalidate: shouldReload,
         Component: BoardScreen,
+        ErrorBoundary: ScreenError,
+      },
+      {
+        path: 'board/:id',
+        handle: { title: boardTitle },
+        loader: guard(boardPostData),
+        shouldRevalidate: shouldReload,
+        Component: BoardPostScreen,
         ErrorBoundary: ScreenError,
       },
       // 졸업생에게는 Review 메뉴이고, 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
