@@ -3856,7 +3856,7 @@ document.addEventListener('click', e => {
     if (ds.qaAct === 'report') { refreshQa(); return toast('신고를 접수했어요'); }
     const r = requests.find(x => x.id === state.qaId), anon = r.anon && r.dir === 'in';
     const END = { block: anon ? { title: '이 대화방을 차단할까요?', message: '차단하면 이 대화방만 지워지고, 이 질문을 보낸 사람은 익명으로 다시 요청할 수 없어요. 되돌릴 수 없어요', label: '차단하기', done: '차단했어요' }
-      : { title: '이 사람을 차단할까요?', message: '차단하면 이 사람과의 대화방이 모두 지워지고 어느 활동으로도 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요', label: '차단하기', done: '차단했어요' },
+      : { title: '이 사람을 차단할까요?', message: '차단하면 이 사람과의 실명 대화방이 모두 지워지고 어느 활동으로도 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요', label: '차단하기', done: '차단했어요' },
       leave: { title: '대화방에서 나갈까요?', message: '나가면 내 화면에서 대화가 지워져요. 상대의 대화방에는 남아요. 되돌릴 수 없어요', label: '나가기', done: '대화방에서 나갔어요' } }[ds.qaAct];
     return askConfirm({ ...END, danger: true, fn: () => { requests.splice(requests.indexOf(r), 1); go('chat'); toast(END.done); } }); }
   if ('qaConfirm' in ds) { const act = state.qaPending; state.layer = null; requests.splice(requests.findIndex(x => x.id === state.qaId), 1); go('chat');
