@@ -74,6 +74,8 @@ export function Feedback() {
           aria-label={`${label} 내용`}
           placeholder={label === '문의사항' ? '궁금한 점을 적어 주세요. 답변은 알림으로 알려 드려요' : '좋았던 점, 불편했던 점, 바라는 기능을 편하게 적어 주세요'}
           value={text}
+          // 보내는 동안 고친 글이 성공 뒤 비우기로 함께 사라지지 않게 잠근다.
+          readOnly={busy}
           onChange={(e) => setText(e.target.value)}
         />
         <div className="confirm-actions">

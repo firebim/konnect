@@ -13,13 +13,14 @@ afterEach(() => {
 
 type Call = { method: string; url: string; body?: unknown }
 
-// 가짜 서버: 보내기는 answer를 준다. 부른 것은 calls에 남는다. root는 앱처럼 내 정보(번호 1024)를 준다.
-function setup(answer: { status: number; body: unknown } = { status: 201, body: { id: 31 } }) {
+// 가짜 서버: 보내기는 answer를 준다(hold가 있으면 그것이 끝난 뒤). 부른 것은 calls에 남는다. root는 앱처럼 내 정보(번호 1024)를 준다.
+function setup(answer: { status: number; body: unknown; hold?: Promise<void> } = { status: 201, body: { id: 31 } }) {
   const calls: Call[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ method: init.method!, url, body: init.body && JSON.parse(init.body as string) })
+      await answer.hold
       return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -109,4 +110,19 @@ test('취소로 닫아도 적던 글과 고른 종류는 남는다', async () =>
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   const again = await open()
   expect((again.getByRole('textbox', { name: '문의사항 내용' }) as HTMLTextAreaElement).value).toBe('적던 글')
+})
+
+test('보내는 동안에는 글을 고칠 수 없어, 응답 뒤 보낸 적 없는 글이 지워지지 않는다', async () => {
+  let resolve!: () => void
+  const hold = new Promise<void>((r) => (resolve = r))
+  const { open, user, calls } = setup({ status: 201, body: { id: 31 }, hold })
+  const sheet = await open()
+  const area = () => sheet.getByRole('textbox') as HTMLTextAreaElement
+  await user.type(area(), 'A')
+  await user.click(sheet.getByRole('button', { name: '보내기' }))
+  await waitFor(() => expect(calls.length).toBe(1))
+  await user.type(area(), 'B')
+  expect(area().value).toBe('A')
+  resolve()
+  await screen.findByText('의견 고마워요. 더 나은 Konnect를 만드는 데 쓸게요')
 })
