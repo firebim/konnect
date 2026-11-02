@@ -88,9 +88,10 @@ const VERIFY_ERROR: Record<string, string> = {
 }
 
 type Role = 'student' | 'alumni'
-const ROLES: [Role, string, string][] = [
+// 졸업생은 설명이 없다(v2 mailFields)
+const ROLES: [Role, string, string?][] = [
   ['student', '재학생', '휴학생·졸업예정자도 재학생이에요'],
-  ['alumni', '졸업생', '참여했던 활동의 리뷰를 남기고 후배 질문에 답해요'],
+  ['alumni', '졸업생'],
 ]
 
 // 그림은 시안의 것이다(konnect_ui.html:1954).
@@ -435,7 +436,7 @@ export function Login({
                 <span className="radio" />
                 <span>
                   <b>{name}</b>
-                  <small>{hint}</small>
+                  {hint && <small>{hint}</small>}
                 </span>
               </label>
             ))}

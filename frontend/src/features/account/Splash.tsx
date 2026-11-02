@@ -13,7 +13,7 @@ export function Splash({ onStart }: { onStart?: () => void }) {
     <main className="splash">
       <div className="splash-frame">
         <img className="splash-img" src={splash} alt="Konnect" />
-        <p className="splash-tag">흩어진 공지와 경험을 하나로 잇다</p>
+        <p className="splash-tag">기회와 경험을 하나로 연결하다</p>
         {!onStart && (
           <div className="splash-load" role="progressbar" aria-label="불러오는 중">
             <div />
