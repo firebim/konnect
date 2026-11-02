@@ -94,7 +94,12 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
     if (tab === shown.tab) return
     let stale = false
     loadBoard(tab).then(
-      (next) => !stale && setShown({ tab, items: next.items }),
+      (next) => {
+        if (stale) return
+        setShown({ tab, items: next.items })
+        // 받는 동안 앞 게시판의 칩을 눌렀어도 새 게시판은 전체로 시작한다.
+        setCat(null)
+      },
       (err) => {
         if (stale) return
         setTab(shown.tab)

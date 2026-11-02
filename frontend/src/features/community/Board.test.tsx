@@ -31,7 +31,7 @@ type Answer = { status?: number; body: unknown }
 const json = (body: unknown, status = 200): Answer => ({ status, body })
 
 // 가짜 서버. 부른 방법과 주소(쿼리 포함)를 calls에 남기고, answer가 그 요청의 응답을 정한다.
-function open(data: BoardList, answer: (method: string, url: string) => Answer = () => json(NEWS)) {
+function open(data: BoardList, answer: (method: string, url: string) => Answer | Promise<Answer> = () => json(NEWS)) {
   const calls: string[] = []
   vi.stubGlobal(
     'fetch',
@@ -39,7 +39,7 @@ function open(data: BoardList, answer: (method: string, url: string) => Answer =
       const method = init?.method ?? 'GET'
       const url = input.replace(/^.*\/api/, '')
       calls.push(`${method} ${url}`)
-      const a = answer(method, url)
+      const a = await answer(method, url)
       return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -122,6 +122,17 @@ test('칩을 고르면 그 종류만 보이고 전달합니다로 바꾸면 그 
   expect(cards()).toHaveLength(5)
   await userEvent.click(chip('모임'))
   expect(cards()).toHaveLength(3)
+})
+
+test('전달합니다를 받는 동안 앞 게시판의 칩을 눌러도 받은 뒤에는 전체다', async () => {
+  let arrive: (a: Answer) => void = () => {}
+  open(KONNECT, () => new Promise<Answer>((resolve) => (arrive = resolve)))
+  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await userEvent.click(chip('행사'))
+  arrive(json(NEWS))
+  expect(await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')).toBeTruthy()
+  expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
+  expect(cards()).toHaveLength(5)
 })
 
 test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요(회색 카드), 모임 참여할래요', async () => {
