@@ -2,6 +2,7 @@
 // 본문을 고치는 PR은 그 문서와 이 파일을 함께 고친다. 【확인 필요】 표시는 옮기지 않는다.
 // 열쇠 가운데 opt_info·opt_career·alumni_share는 동의 API의 kind(account 6-8절)와 같다.
 // 값이 【확인 필요】뿐인 표 줄은 줄째 뺐다: 처리방침 제2조 끝 '공개된 학교 공지' 표의 '보유 기간'(원문 '확인 필요 7곳' 표 첫 줄).
+// 같은 까닭으로 '학회에서 받는 졸업 정보' 표의 '보유 기간'도 뺐다.
 // 기간이 정해지면 그 줄을 '처리 방법' 다음에 다시 넣는다.
 
 export type TermsKind = 'service' | 'privacy' | 'opt_info' | 'opt_career' | 'alumni_share'
