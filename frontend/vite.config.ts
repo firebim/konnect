@@ -31,5 +31,6 @@ export default defineConfig({
     globals: true,
     // 내 PC의 .env.local이 가짜 응답을 켜도 시험은 서버 쪽으로 돈다. 가짜 응답 시험은 vi.stubEnv로 켠다.
     env: { VITE_USE_MOCKS: 'false' },
+    setupFiles: ['./src/test-clock.ts'],
   },
 })
