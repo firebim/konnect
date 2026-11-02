@@ -1254,7 +1254,7 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 레인(밤샘 자동 실행): 레인마다 작업 폴더 하나에서 위부터 차례로 한다. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다. 막히면 묻지 않고 그 작업 폴더의 `BLOCKED.md`에 적고 다음 작업으로 간다.
   - 레인 3(프론트 공지): F66 → F67 → F68 → F81 → F82
   - 레인 4(프론트 Board): F69 → F70 → F71 → F80 → F72 → F73 → F74
-  - 레인 5(프론트 Contact): F75 → F76 → F77 → F78 → F79
+  - 레인 5(프론트 Contact): F75 → F76 → F77 → F83 → F78 → F79
 - 서버를 기다리지 않는다: `v2-1106.md` 7절의 가짜 응답(`VITE_USE_MOCKS`)으로 만든다. 새 API 자료형은 `src/api/types.ts`에 손으로 적고 `// shortcut: 서버(S6x) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다`를 단다. 아침에 서버를 머지하고 `npm run gen:api`로 바꾼다.
 - 아래 메뉴(`Frame`·`nav`)는 F69만 고친다(F81은 떠 있는 버튼을 붙이는 한 줄만). 다른 작업이 메뉴를 바꿔야 하면 `BLOCKED.md`에 적는다.
 - 시험: 고친 파일의 시험만 돌린다(`npx vitest run <파일>`). v2 때문에 바뀌는 기존 시험의 기대값은 고치거나 지워도 되고, PR 본문에 고친 시험을 적는다.
@@ -1333,11 +1333,17 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 파일: `features/account/MyPage.tsx`, `ProfileSheet.tsx`, `features/community/PersonSheet.tsx`, `MyPageParts.tsx`와 시험
 - 먼저 끝나야 할 것: F76
 
+### [ ] F83. 누구나 대화 요청 (`seniors` 3287, `callName` 2273, `layer === 'req'` 3533, `layer === 'person'` 3545)
+
+- 완료 기준(시험): 졸업생이 봐도 선배 목록(함께 경험한 사람)과 사람 프로필 창에 '대화 요청'·요청 상태·'대화하기'가 있다. 선배 목록의 졸업생 안내 문구, 대화 요청 창 제목('○○ 선배에게'·'○○님에게')·안내('상대가 질문을 보고…')·익명 설명('상대에게 내 이름이…')이 v2대로다. 서버 응답은 S65 ①의 `button.kind`다.
+- 파일: `features/community/Seniors.tsx`, `PersonSheet.tsx`, `RequestSheet.tsx`와 시험
+- 먼저 끝나야 할 것: F77
+
 ### [ ] F78. Contact 학회별 랭킹 (`rankPageHtml` 2088, `myRankCard` 2130, `rankRule` 3515)
 
 - 완료 기준(시험): 시즌 머리, 학회 시상대(1등 왕관·'최고의 학회'·도움 받은 후배 수, 눌러도 창이 열리지 않음), 아래에 붙은 우리 학회 카드(무소속·빈 값이면 순위 없음), 점수 기준 창은 v2 문구. 응답은 `v2-1106.md` 4절의 `GET /api/rank`다.
 - 파일: `features/community/Ranking.tsx`와 시험, `mocks/rank*.json`
-- 먼저 끝나야 할 것: F77
+- 먼저 끝나야 할 것: F83
 
 ### [ ] F79. 연락처 목록 (`contactListHtml` 2111)
 

@@ -1269,13 +1269,14 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S63
 
-### [ ] S65. 채용 문의 (3-6)
+### [ ] S65. 대화 요청 누구나와 채용 문의 (3-6)
 
-- 완료 기준(시험): 졸업생이 졸업생 대상 채용에 201, 재학생이 재학생 대상 채용에 201, 내 글이면 400 `self`, `anon` 참이면 400 `bad_topic`, `program_id`와 같이 오면 400, 볼 수 없는 글 404 `post_not_found`, 1500자는 되고 1501자는 422(글 요청이 아니면 지금처럼 500자), 끝나지 않은 요청이 있으면 409 `already_requested`. `GET /api/chat`과 대화방에 `board_post` 칸, 글 상세의 `request` 칸. 지금의 `alumni_cannot_request` 시험은 그대로 통과한다.
-- 확인할 것: 대화 코드에 '보낸 사람은 재학생'이라고 가정한 곳(점수의 응답·응답 만족, 답 기다리는 후배 수, 선배 목록, 알림 문구)을 찾아, 졸업생끼리 요청에서 틀린 값이 나오지 않는지 시험을 하나씩 더한다. 고칠 곳이 명세에 없는 동작이면 `BLOCKED.md`에 적는다.
-- 파일: `konnect/community/chat.py`, `api/routers/chat.py`, `konnect/community/board.py`, `tests/test_api_chat.py`
+- 완료 기준(시험) ①(누구나 누구에게나, PR 하나): 졸업생→재학생·졸업생→졸업생·재학생→재학생 요청이 201, 익명도 누구나, 나 자신은 지금처럼 400 `self`. 사람 프로필 `button.kind`는 졸업생이 봐도 요청 상태대로, 선배 목록도 졸업생에게 버튼 칸. 새 질문 알림은 받은 사람에게, 대화 연결 알림은 보낸 사람에게(신분 무관). `waiting`은 신분과 관계없이 받은 대기 중 요청 수. 점수는 그대로(재학생이 답해도 응답 점수 없음). 지금의 `alumni_cannot_request` 시험은 v2 때문에 바꾸거나 지운다.
+- 완료 기준(시험) ②(채용 문의, PR 하나): 졸업생이 졸업생 대상 채용에 201, 재학생이 재학생 대상 채용에 201, 내 글이면 400 `self`, `anon` 참이면 400 `bad_topic`, `program_id`와 같이 오면 400, 볼 수 없는 글 404 `post_not_found`, 1500자는 되고 1501자는 422(글 요청이 아니면 지금처럼 500자), 끝나지 않은 요청이 있으면 409 `already_requested`. `GET /api/chat`과 대화방에 `board_post` 칸, 글 상세의 `request` 칸. 
+- 확인할 것(①): 대화 코드에 '보낸 사람은 재학생, 받는 사람은 졸업생'이라고 가정한 곳(점수의 응답·응답 만족, 답 기다리는 후배 수, 선배 목록, 알림, 차단, 탈퇴)을 찾아, 새 방향의 요청에서 틀린 값이 나오지 않는지 시험을 하나씩 더한다. 고칠 곳이 명세에 없는 동작이면 `BLOCKED.md`에 적는다.
+- 파일: `konnect/community/chat.py`, `api/routers/chat.py`, `api/routers/community.py`, `konnect/notify/alerts.py`, `konnect/community/board.py`, `tests/test_api_chat.py`, `tests/test_api_community.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S64
-- 보안: 대화 요청 권한이 넓어진다(졸업생이 보냄).
+- 보안: 대화 요청 권한이 넓어진다(누구나 누구에게나, 익명 포함).
 
 ### [ ] S66. 졸업 정보와 Board 운영 명령 (3-7, 5)
 
