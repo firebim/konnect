@@ -65,8 +65,14 @@ test('목록 카드의 별을 누르면 별·관심 탭 건수를 먼저 바꾸�
 
 test('마이페이지 마감 알림이 꺼져 있으면 담을 때 안내와 켜기가 붙고, 켜기는 PATCH /api/me 뒤 "마감 알림을 켰어요"이며 그 뒤로는 붙지 않는다', async () => {
   const me = { ...student, notify_deadline: false }
+  let answered = 0
   const calls = serve({
-    'GET /me': () => ({ body: me }),
+    // 내 정보를 늦게 받아도 시험이 흔들리지 않는지 보려고 150ms 늦춘다. 응답이 나간 뒤 받았다는 표시를 남긴다.
+    'GET /me': async () => {
+      await new Promise((r) => setTimeout(r, 150))
+      answered++
+      return { body: me }
+    },
     'GET /programs': { body: notices },
     'PATCH /me': (b) => {
       Object.assign(me, b)
@@ -82,7 +88,11 @@ test('마이페이지 마감 알림이 꺼져 있으면 담을 때 안내와 켜
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
   expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
   // 내 정보를 다시 받아도 담은 별은 그대로다.
-  await waitFor(() => expect(calls.filter((c) => c === 'GET /me')).toHaveLength(2))
+  // 요청이 나간 것(calls)이 아니라 응답이 돌아온 것을 기다린 뒤, 화면이 새 내 정보를 반영할 틈을 한 번 준다.
+  await waitFor(() => expect(answered).toBe(2))
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
   expect(star('학과 학습 도우미 모집 담기 해제')).toBeTruthy()
   await userEvent.click(star('전공 학술제 발표팀 모집 관심 프로그램에 담기'))
   expect(toastText()).toBe('관심 프로그램에 담았어요')
