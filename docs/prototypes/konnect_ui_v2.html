@@ -891,10 +891,6 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .rc .pc-star{color:rgba(25,31,40,.35)}
 .rc .pc-star:hover{color:rgba(25,31,40,.6)}
 .rc .pc-star.on,.rc .pc-star.on:hover{color:var(--d)}
-/* 관심 분야를 고르라는 카드: 화면 끝까지 가는 윗선의 흰 줄 하나와 오른쪽 '>'.
-   좌우 -20px은 앱 틀(F8)의 좌우 여백 20px까지 넓힌다(시안 konnect_ui.html:311, 925) */
-.rec-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;width:calc(100% + 40px);margin-inline:-20px;padding:16px 20px;border-top:1px solid var(--line);background:var(--surface);font-size:14px;color:var(--sub);text-align:left;word-break:keep-all}
-.rec-hint svg{flex:none;width:20px;height:20px}
 
 /* ── frontend/src/styles/detail.css ── */
 /* 프로그램 상세(programs 3-5절). 값은 시안을 따른다(konnect_ui.html:92, 396-399, 409-410, 473, 739-744, 1176). */
@@ -929,11 +925,12 @@ html:has(.qa-room){scroll-padding-bottom:0}
 /* community가 그리는 리뷰 한 줄과 참여 경험(community 3-1절, 시안 konnect_ui.html:470-471, 481-484). 리뷰 한 줄은 링크라 밑줄을 뺀다.
    팁은 명세대로 한 줄이고 넘치면 '…'다(시안은 두 줄) */
 .rev-line{display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:0;font-size:14px;font-weight:600;color:var(--sub);text-decoration:none}
+/* 참여 경험 한 줄: 리뷰 쪽과 선배 쪽을 가는 세로선으로 나눈다 */
+.rev-row{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px}
+.rev-sep{width:1px;height:12px;margin-top:6px;background:var(--line)}
 .rev-line .chev{width:16px;height:16px;color:var(--muted)}
 .rv-star{display:inline-flex;align-items:center;gap:2px;color:var(--text)}
 .rv-star svg{width:14px;height:14px;color:var(--brand-yellow)}
-.kv-quote{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;font-size:14px;color:var(--sub)}
-.kv-none{color:var(--muted)}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -982,9 +979,10 @@ html:has(.qa-room){scroll-padding-bottom:0}
 @media (min-width:768px){.detail:has(> .foot){min-height:calc(100dvh - 72px)}}
 /* Tab 키로 옮긴 초점이 버튼 줄에 가리지 않게 한다. 사이드 메뉴가 있는 폭(shell.css html:has(.side))에서도 둔다 */
 html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
-/* 왼쪽 담기(담으면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
+/* 왼쪽 찜하고 달력에 추가하기(찜하면 연한 파랑), 오른쪽 공지 보고 지원하기. 글 길이만큼 폭을 잡고 남는 폭을 나눠 가진다(글은 한 줄) */
 .foot-row{display:flex;gap:8px}
-.cta.save-btn{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+.cta.save-btn{flex:1 1 auto;min-width:0;width:auto;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:14px;letter-spacing:-.03em;white-space:nowrap}
+.foot-row .apply-cta{flex:1 1 auto;width:auto;padding:0 8px;font-size:15px;white-space:nowrap}
 .cta.save-btn svg{width:18px;height:18px}
 .cta.save-btn[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 .apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
@@ -2273,7 +2271,7 @@ const seniorEntry = () => { const w = seniorWaiting().length;
   return `<button type="button" class="sn-entry" data-nav="senior"><span><b>경험 나누기</b><small>${w ? `답을 기다리는 후배가 ${w}명 있어요` : '참여한 활동의 리뷰와 후배 질문을 모아 봐요'}</small></span>${w ? `<i class="sn-count" aria-hidden="true">${w}</i>` : ''}${I.chev}</button>`; };
 const STATUS_LABEL = { pending: '수락 대기 중', accepted: '연결됨', declined: '미수락' };
 /* 프로그램 상세의 참여 경험 요약: 리뷰 수·평균 만족도·첫 리뷰의 준비 팁 한 줄·연결 가능한 선배 */
-const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), quote: f ? f.tip : '', by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
+const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
 /* 맞춤 추천에 쓰는 참여 목적과, 목적별로 어울리는 카테고리 */
 const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화'];
 const PURPOSE_CATS = { '진로 탐색': ['취업·인턴', '교내활동'], '프로젝트 경험': ['교내활동'], '취업 준비': ['취업·인턴'], '해외 경험': ['국제교류'], '장학·생활비': ['장학'], '전공 심화': ['학사·전공'] };
@@ -2691,21 +2689,20 @@ const row = (o, showSaved = false) => {
 </div>`;
 };
 
-/* 맞춤 추천(frontend/src/features/programs/recommend.ts). 마감 전·지원 가능·담지 않은 것 가운데 관심 분야가 맞는 것을
-   마감이 빠른 순으로 최대 3개. 꼬리표는 #관심분야, #지원가능, 마감 7일 이내면 #마감N일전(당일은 #오늘마감) */
-const recommended = () => okOpps().filter(o => !o.added && diff(o.due) >= 0 && state.interests.includes(o.cat)).map(o => {
-  const n = diff(o.due);
-  return { o, tags: ['#관심분야', '#지원가능', ...(n === 0 ? ['#오늘마감'] : n <= 7 ? [`#마감${n}일전`] : [])] };
-}).sort((a, b) => a.o.due - b.o.due).slice(0, 3);
-/* 추천 카드: 그 카테고리의 파스텔 바탕에 아래쪽이 검게 짙어지는 포스터(Recommend.tsx RecCard) */
-const recCard = ({ o, tags }) => `<div class="rc" style="--bg: var(--f-${catKey(o.cat)}); --d: var(--d-${catKey(o.cat)});">
-  ${saveStar(o)}
-  <button type="button" class="rc-hit" data-open="${o.id}">
-    <span class="rc-top">${catWord(o.cat)}${ddayHtml(diff(o.due))}</span>
-    <span class="rc-title">${o.title}</span>
-    <span class="rc-desc"><b>${o.sub}</b>${o.info ? `<span>${o.info}</span>` : ''}</span>
+/* 재학생 홈 맨 위 슬라이드: 개인 맞춤 추천 대신, 졸업생 Board의 Konnect Board에 올라온 행사·채용을 모아 보여준다(선배와의 연결).
+   행사는 모두, 채용은 대상이 재학생·누구나인 것만. 둘이 고루 보이도록 Board 순서대로 행사·채용을 번갈아 최대 5개(예: 홈커밍데이가 맨 앞) */
+const boardPicks = () => { const ev = BOARD.filter(b => b.cat === '행사'), jb = BOARD.filter(b => b.cat === '채용' && b.tags?.[1] !== '졸업생');
+  return Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat().filter(Boolean).slice(0, 5); };
+/* 슬라이드 카드: 예전 추천 카드와 같은 포스터 모양(행사는 교내활동 색, 채용은 취업·인턴 색). 누르면 그 글의 상세 */
+const boardRecCard = b => { const k = catKey(b.cat === '채용' ? '취업·인턴' : '교내활동'), { n } = boardReacts(b);
+  const tags = b.cat === '채용' ? ['#동문채용', `#${b.tags[0]}`, `#대상${b.tags[1]}`] : ['#선후배행사', `#${n}명이함께가요`];
+  return `<div class="rc" style="--bg: var(--f-${k}); --d: var(--d-${k});">
+  <button type="button" class="rc-hit" data-post="${b.id}">
+    <span class="rc-top">${b.cat} · ${b.sub}${b.due != null ? ddayHtml(b.due) : ''}</span>
+    <span class="rc-title">${esc(b.title)}</span>
+    <span class="rc-desc"><b>${esc(b.when || '')}</b><span>${esc(b.who)}</span></span>
     <span class="rc-hash">${tags.join(' ')}</span>
-  </button></div>`;
+  </button></div>`; };
 
 /* 알림함: 홈 상단 종 버튼으로 연다. 따로 쌓아 두지 않고 지금 상태에서 만든다.
    마감 알림(알림을 켠 관심 프로그램의 마감 7일 이내), 오늘·내일까지인 준비할 일, 새로 올라온 지원 가능 프로그램 순.
@@ -2815,10 +2812,7 @@ const PF = {
   income: { title: '소득분위', consent: 'optInfo', value: () => state.income ? `${state.income}분위` : '', note: '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요',
     body: () => `<div class="field"><div class="input-row">${selBtn('income', state.income, '소득분위', '입력 안 함')}<span class="unit">분위</span></div></div>` },
   interests: { title: '관심 분야', value: () => firstAnd(state.interests), note: '맞춤 추천에만 써요', body: () => F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS) },
-  purposes: { title: '참여 목적', value: () => firstAnd(state.purposes), note: '맞춤 추천에 써요', body: () => F.purposes() },
-  /* 홈 맞춤 추천의 '수정'과 고르라는 카드에서만 연다(내 정보 목록에는 나오지 않음). 고르는 즉시 뒤의 추천이 바뀐다 */
-  recPrefs: { title: '맞춤 추천 기준', value: () => '', note: '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 추천해요',
-    body: () => F.interests(state.isIntl ? INTL_INTERESTS : LOCAL_INTERESTS) }
+  purposes: { title: '참여 목적', value: () => firstAnd(state.purposes), note: '맞춤 추천에 써요', body: () => F.purposes() }
 };
 /* 졸업생 학적: 입학년도는 1980년부터 고르고, 졸업 시기는 연도와 2월·8월로 고른다(졸업생 온보딩과 같은 칸) */
 PF.alumAdm = { title: '입학년도', req: true, value: () => state.admYear ? `${state.admYear}년` : '',
@@ -3028,15 +3022,13 @@ const SCREENS = {
     </div>
     <div class="foot"><button type="button" class="cta" id="obDone" data-ob-done ${obReady() ? '' : 'disabled'}>시작하기</button></div></main>`; },
 
-  /* 홈(frontend/src/features/programs/Home.tsx): 맞춤 추천 자리, 검색창과 최근 검색어 창, 탭·정렬·카테고리, 두 칸 카드 목록, 카카오톡 공유 버튼 */
+  /* 홈(frontend/src/features/programs/Home.tsx): 선배와 함께하는 행사·채용 슬라이드, 검색창과 최근 검색어 창, 탭·정렬·카테고리, 두 칸 카드 목록, 카카오톡 공유 버튼 */
   home: () => {
-    const recs = recommended();
-    /* 맞춤 추천 자리(Recommend.tsx). 검색어가 있으면 숨기고, 본인정보 입력 전이면 잠금 상자, 관심 분야를 안 골랐으면 고르라는 카드 */
-    const rec = state.query.trim() ? '' : !profileReady() ? recLockHtml()
-      : !state.interests.length ? `<button type="button" class="rec-hint" data-pf="recPrefs"><span>관심 분야를 고르면 맞는 프로그램을 추천해 드려요</span>${I.chev}</button>`
-      : !recs.length ? '' : `<section class="rec" aria-labelledby="rec-title"><div class="rec-head"><h2 id="rec-title">맞춤 추천</h2><button type="button" class="text-btn" data-pf="recPrefs">수정</button></div>
-          <div class="rec-stage"><div class="rec-strip">${recs.map(recCard).join('')}</div>
-          ${recs.length > 1 ? `<button type="button" class="rec-nav prev" data-rec-nav="-1" aria-label="이전 추천">${I.back}</button><button type="button" class="rec-nav next" data-rec-nav="1" aria-label="다음 추천">${I.back}</button>` : ''}</div>
+    const recs = boardPicks();
+    /* 맨 위 슬라이드 자리(예전 맞춤 추천 자리와 같은 모양). 검색어가 있으면 숨긴다. 본인정보·관심 분야와 관계없이 모두에게 같다 */
+    const rec = state.query.trim() || !recs.length ? '' : `<section class="rec" aria-labelledby="rec-title"><div class="rec-head"><h2 id="rec-title">선배가 공유한 행사·채용</h2></div>
+          <div class="rec-stage"><div class="rec-strip">${recs.map(boardRecCard).join('')}</div>
+          ${recs.length > 1 ? `<button type="button" class="rec-nav prev" data-rec-nav="-1" aria-label="이전 글">${I.back}</button><button type="button" class="rec-nav next" data-rec-nav="1" aria-label="다음 글">${I.back}</button>` : ''}</div>
           ${recs.length > 1 ? `<div class="rec-foot"><div class="rec-dots" aria-hidden="true">${recs.map((_, i) => `<span class="${i === state.recIdx ? 'on' : ''}"></span>`).join('')}</div><span class="rec-count" aria-live="polite" aria-atomic="true"><b>${state.recIdx + 1}</b> / ${recs.length}</span></div>` : ''}
         </section>`;
     return `<main>
@@ -3058,28 +3050,26 @@ const SCREENS = {
     /* 판정 알약 색(PILL_TONE)과 칩의 화면 읽기 상태 이름. 충족한 조건은 칩을 두지 않는다 */
     const PILL = { ok: 'ok', no: 'no', need_info: 'info', check: 'wait' }, STATE = { fail: '미충족', missing: '정보 없음', unknown: '확인 필요' };
     const chips = j.res.filter(r => r.status !== 'pass');
-    /* 제목 아래 리뷰 한 줄(ReviewLine): ★ 만족도 · 리뷰 수 · 경험한 선배 수. 누르면 참여 리뷰로 간다 */
+    /* 제목 아래 참여 경험 한 줄(평점·리뷰·선배는 여기 한 번만 둔다). 왼쪽 '★ 만족도 · 리뷰 N'은 참여 리뷰로,
+       오른쪽 '선배 N명에게 질문'(졸업생은 '경험한 사람 N명')은 선배 목록으로 간다. 공지 요약·준비할 것보다 작게 한 줄만 쓴다 */
     const avg = ex.reviews ? ex.score.toFixed(1) : '';
-    const rest = [avg ? `리뷰 ${ex.reviews}개` : '아직 리뷰가 없어요', ex.names.length ? `경험한 ${alum ? '사람' : '선배'} ${ex.names.length}명` : ''].filter(Boolean).join(' · ');
+    const revLine = `<div class="rev-row"><button type="button" class="rev-line" data-nav="reviews">${avg ? `<span class="rv-star">${I.star}${avg}</span> · 리뷰 ${ex.reviews}` : alum ? '리뷰 쓰기' : '아직 리뷰가 없어요'}${I.chev}</button>
+      ${ex.names.length ? `<span class="rev-sep" aria-hidden="true"></span><button type="button" class="rev-line" data-nav="seniors">${alum ? `경험한 사람 ${ex.names.length}명` : `선배 ${ex.names.length}명에게 질문`}${I.chev}</button>` : ''}</div>`;
     const sec = (title, body, link = '') => `<hr class="band"><section class="section"><div class="h-row"><h2>${title}</h2>${link}</div>${body}</section>`;
     return `<main class="detail">
       <div class="detail-top" tabindex="-1">
         <div class="dt-head"><span class="dt-meta">${o.cat ? `${catWord(o.cat)} · ` : ''}${o.dept}</span><span class="row-dday big">${dn < 0 ? '지남' : dn === 0 ? 'D-DAY' : `D-${dn}`}</span></div>
         <h1 class="title">${o.title}</h1>
-        <button type="button" class="rev-line" data-nav="reviews"${avg ? ` aria-label="만족도 ${avg} · ${rest}"` : ''}>${avg ? `<span class="rv-star">${I.star}${avg}</span> · ` : ''}${rest}${I.chev}</button>
-        <p class="label">${fmt(o.open)} ~ ${fmt(o.due)}${alum ? '' : ` · ${savedCount(o)}명이 담음`}</p>
+        ${revLine}
+        <p class="label">${fmt(o.open)} ~ ${fmt(o.due)}${alum ? '' : ` · ${savedCount(o)}명이 찜함`}</p>
         ${alum ? '' : `<div class="row-chips"><span class="verdict-pill ${PILL[v]}">${v === 'ok' ? I.check : ''}${VERDICT_NAME[v]}</span>${chips.map(r => `<button type="button" class="match-chip match-chip--${r.status}" data-chip-toggle="${o.id}-${r.id}" aria-label="${r.label} ${STATE[r.status]}" aria-expanded="${state.openChip === `${o.id}-${r.id}`}">${r.label}<span class="mc-tip">${r.tip}</span></button>`).join('')}</div>
         ${[...new Map(j.res.filter(r => r.status === 'missing').map(r => [r.field || 'gpa', r])).values()].map(r => `<div class="ask-row"><span>${r.ask}</span><button type="button" class="text-btn" data-pf="${r.field || 'gpa'}">입력하기</button></div>`).join('')}`}
       </div>
       ${sec('공지 요약', `<dl class="kv">${o.fields.map(([k, x]) => `<dt>${k}</dt><dd>${normDates(x) || '-'}</dd>`).join('')}</dl>`, `<a class="h-link" href="${o.url}" target="_blank" rel="noopener">공지 원문 ↗</a>`)}
       ${alt && !alum ? `<hr class="band"><section class="section"><h2>대신 이건 지원할 수 있어요</h2>${row(alt)}</section>` : ''}
       ${alum ? '' : sec('준비할 것', o.tasks.length ? `<dl class="kv kv-date">${o.tasks.map((t, i) => `<dt>${fmt(t.due)}</dt><dd class="kv-flex ${t.done ? 'done' : ''}"><span>${t.t}</span>${o.added ? `<button type="button" class="kv-check" role="checkbox" aria-checked="${t.done}" aria-label="${t.t} 완료" data-task="${o.id}:${i}">${I.check}</button>` : ''}</dd>`).join('')}</dl>` : '<p class="label">정리된 준비할 일이 없어요. 공지 원문에서 확인해 주세요</p>', o.added && o.tasks.length ? `<small>${o.tasks.length}개 중 ${doneN}개 완료</small>` : '')}
-      ${sec('참여 경험', `<dl class="kv">
-          <dt>리뷰</dt><dd>${avg ? `만족도 ${avg} · ${ex.reviews}개${ex.quote ? `<span class="kv-quote">“${ex.quote}”</span>` : ''}` : '<span class="kv-none">아직 없어요</span>'}</dd>
-          <dt>${alum ? '경험한 사람' : '선배'}</dt><dd class="kv-flex">${ex.names.length ? `<span>${alum ? '' : '경험한 선배 '}${ex.names.length}명</span><button type="button" class="h-link" data-nav="seniors">${alum ? '보기' : '질문하기'}</button>` : `<span class="kv-none">${alum ? '아직 없어요' : '아직 연결할 선배가 없어요'}</span>`}</dd>
-        </dl>`, `<button type="button" class="h-link" data-nav="reviews">${avg ? '리뷰 모두 보기' : '리뷰 쓰기'}</button>`)}
-      ${''/* 맨 아래: 담기(별로 담기와 같다)와 공지 보고 지원하기. 마감이 지났으면 버튼 줄이 없다 */}
-      ${alum || dn < 0 ? '' : `<div class="foot foot-row"><button type="button" class="cta weak save-btn" aria-pressed="${!!o.added}" data-add="${o.id}">${o.added ? I.star : I.starLine}${o.added ? '담음' : '담기'}</button><a class="cta apply-cta" href="${o.url}" target="_blank" rel="noopener">공지 보고 지원하기</a></div>`}
+      ${''/* 맨 아래: 찜하고 달력에 추가하기(별로 담기와 같다)와 공지 보고 지원하기(누르면 찜·달력 추가도 같이). 마감이 지났으면 버튼 줄이 없다 */}
+      ${alum || dn < 0 ? '' : `<div class="foot foot-row"><button type="button" class="cta weak save-btn" aria-pressed="${!!o.added}" data-add="${o.id}">${o.added ? I.star : I.starLine}${o.added ? '찜함 · 달력에 추가됨' : '찜하고 달력에 추가하기'}</button><a class="cta apply-cta" href="${o.url}" target="_blank" rel="noopener" data-apply="${o.id}">공지 보고 지원하기</a></div>`}
     </main>`;
   },
 
@@ -3673,7 +3663,7 @@ function previewDueAlert() {
   showPush(`${o.title} 마감이 ${diff(o.due)}일 남았어요`, next ? `다음 준비: ${next.t} · ${when(next.due)}` : '준비할 일을 모두 마쳤어요. 공식 경로로 지원하세요', o.id);
 }
 
-const TOAST_SAVED = '관심 프로그램에 담았어요', TOAST_UNSAVED = '담기를 해제했어요';
+const TOAST_SAVED = '찜하고 달력에 추가했어요', TOAST_UNSAVED = '찜을 해제하고 달력에서 뺐어요';
 
 /* ── 리뷰 작성·수정 ── */
 /* 한 활동에는 리뷰를 하나만 쓴다. 이미 쓴 활동에서 새로 쓰려 하면 쓴 리뷰의 수정으로 연다 */
@@ -3768,6 +3758,10 @@ function saveInputs() {
 }
 document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { saveInputs(); if (state.layer === 'pf' && state.pfField === 'career') state.careerChecked = TODAY.getTime(); state.layer = state.layerBack || null; state.layerBack = null; render(); return; }
+  /* 프로그램 상세의 '공지 보고 지원하기': 공지 원문은 새 창으로 열고, 아직 찜하지 않았으면 찜하고 달력에도 추가한다.
+     링크가 열린 뒤 다시 그리도록 그리기는 미룬다 */
+  const ap = e.target.closest('a[data-apply]');
+  if (ap) { const o = byId(ap.dataset.apply); if (!o.added) { o.added = true; o.notify = true; setTimeout(() => { render(); toast('지원하면서 찜하고 달력에 추가했어요'); }); } return; }
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const ds = b.dataset;
   /* 알림함의 알림을 누르면 읽은 것으로 친다(이동은 아래 data-open·data-qa가 맡는다) */
