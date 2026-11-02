@@ -1507,15 +1507,16 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 .bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}
 .bd-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .bd-card.mourn{background:var(--fill)}
+.bd-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bd-open:hover .bd-title{text-decoration:underline}
 .bd-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bd-title,.bd-when{display:block}
 .bd-cat{padding:3px 8px;border-radius:6px;font-size:12px;font-weight:700}
 .bd-ev{background:#EAF2FF;color:#1D4ED8}
 .bd-job{background:#E3F6EE;color:#0B7A53}
 .bd-joy{background:#FDECF2;color:#C0265E}
 .bd-sad{background:#E9EBEE;color:#4B5563}
 .bd-meet{background:#F3ECFF;color:#6D28D9}
-.bd-src{font-size:12px;color:var(--muted)}
-.bd-src::before{content:"· 출처 "}
 .bd-due{margin-left:auto;font-size:12px;font-weight:800;color:var(--urgent)}
 .bd-title{margin:10px 0 0;font-size:16px;font-weight:800;line-height:1.4}
 .bd-when{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--sub)}
@@ -1541,6 +1542,16 @@ body:has(.sn-page) .bar-top{background:color-mix(in srgb,var(--surface) 82%,tran
 @keyframes bd-credits{from{transform:translateY(170px)}to{transform:translateY(-100%)}}
 @media (prefers-reduced-motion:reduce){.bd-cr-roll{overflow-y:auto}.bd-cr-track{animation:none}}
 .bw-in{font-size:16px;font-weight:600}
+/* 글 상세: 내용은 줄바꿈을 살려 다 보이고, 반응 버튼은 눌리면 파랗게 */
+.bd-detail .bd-cat{font-size:13px}
+.bd-full{margin:0;font-size:16px;line-height:1.7;white-space:pre-line}
+.bd-react-big{flex:1}
+.bd-react-big+.cta{flex:2}
+.bd-react-big[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
+/* 채용 문의 창 위의 공고 요약 */
+.jr-sum{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--fill)}
+.jr-sum b{font-size:15px}
+.jr-sum small{font-size:12px;color:var(--muted)}
 .kakao-card{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:14px}
 .kakao-card img{width:48px;height:48px;border-radius:12px;flex-shrink:0}
 .kakao-card b{font-size:15px}
@@ -2167,10 +2178,10 @@ const BOARD = [
   { id: 'b3', cat: '행사', sub: '멘토링', src: '공지 크롤링', title: '경영대학 연결고리 멘토링 2기 멘토·멘티 모집', when: '11/20(목)까지 신청', due: 18, who: '경영대학', at: 3, react: 27, body: '졸업생 멘토 한 명과 재학생 멘티 서너 명이 한 학기 동안 만나요. 멘토로 참여할 선배를 찾고 있어요.' },
   { id: 'b4', cat: '행사', sub: '취업박람회', src: '공지 크롤링', title: '2026 국민대 하반기 취업박람회', when: '11/18(화)~19(수) · 국제관', due: 16, who: '경력개발지원단', at: 4, react: 31, body: '기업 부스와 현직자 상담이 열려요. 동문 기업 부스로 참여하고 싶다면 신청해 주세요.' },
   { id: 'b5', cat: '행사', sub: '학회 정규 모임', src: '학부 인스타그램', title: 'SITA 정규 세션 (OB 환영)', when: '매주 화 19:00 · 경영관 304', who: 'SITA', at: 5, react: 9, body: '이번 주 주제는 생성형 AI 서비스 기획이에요. OB 선배님들의 피드백을 기다려요.' },
-  { id: 'b6', cat: '채용', sub: '인턴', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 12학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
-  { id: 'b7', cat: '채용', sub: '계약직', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '졸업생'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
-  { id: 'b8', cat: '채용', sub: '알바', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 16학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
-  { id: 'b9', cat: '채용', sub: '정규직', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 13학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
+  { id: 'b6', cat: '채용', sub: '인턴', sid: 's21', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 12학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
+  { id: 'b7', cat: '채용', sub: '계약직', sid: 's14', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '졸업생'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
+  { id: 'b8', cat: '채용', sub: '알바', sid: 's20', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 16학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
+  { id: 'b9', cat: '채용', sub: '정규직', sid: 's12', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 13학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
   { id: 'n1', cat: '경조사', sub: '결혼', title: '배○○(15학번) 결혼합니다', when: '12/7(일) 12:30 · 서울 강남', who: '배○○ · 15학번 졸업', at: 1, react: 36, body: '바쁘시더라도 오셔서 축하해 주시면 감사하겠습니다.' },
   { id: 'n2', cat: '경조사', sub: '부고', title: '장○○(14학번) 부친상', when: '발인 11/4(화) · ○○병원 장례식장', who: '장○○ · 14학번 졸업', at: 0, react: 24, body: '삼가 고인의 명복을 빕니다.' },
   { id: 'n3', cat: '모임', sub: '학번', title: '15학번 송년 모임', when: '12/13(토) 19:00 · 정릉 ○○식당', who: '배○○ · 15학번 졸업', at: 2, react: 12, body: '오랜만에 15학번끼리 모여요. 참여할래요를 눌러 주시면 자리를 잡을게요.' },
@@ -2179,13 +2190,17 @@ const BOARD = [
 ];
 /* 글마다 누르는 반응 하나(세부가 있으면 세부 기준) */
 const BOARD_REACT = { 행사: '함께 가요', 채용: '관심 있어요', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' };
-const boardCard = b => { const on = state.boardReacted.includes(b.id), n = b.react + (on ? 1 : 0), act = BOARD_REACT[b.sub] || BOARD_REACT[b.cat];
-  return `<article class="bd-card${b.sub === '부고' ? ' mourn' : ''}">
-    <div class="bd-top"><span class="bd-cat bd-${{ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' }[b.cat]}">${b.cat} · ${b.sub}</span>${b.src ? `<span class="bd-src">${b.src}</span>` : ''}${b.due != null ? `<span class="bd-due">D-${b.due}</span>` : ''}</div>
-    <h3 class="bd-title">${esc(b.title)}</h3>
-    ${b.when ? `<p class="bd-when">${esc(b.when)}</p>` : ''}${b.tags ? `<div class="bd-tags">${b.tags.map((t, i) => `<span>${i ? `대상 ${t}` : t}</span>`).join('')}</div>` : ''}
-    <p class="bd-body">${esc(b.body)}</p>
-    <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small><button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${act} <b>${n}</b></button></div></article>`; };
+const boardAct = b => BOARD_REACT[b.sub] || BOARD_REACT[b.cat];
+const boardCls = b => ({ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' })[b.cat];
+const boardReacts = b => { const on = state.boardReacted.includes(b.id); return { on, n: b.react + (on ? 1 : 0) }; };
+/* 글 카드: 위쪽 내용(종류·출처·D-day, 제목, 일시·장소, 태그, 내용 세 줄)을 누르면 글 상세로 간다. 아래 줄의 반응 버튼은 따로 누른다 */
+const boardCard = b => { const { on, n } = boardReacts(b);
+  return `<article class="bd-card${b.sub === '부고' ? ' mourn' : ''}"><button type="button" class="bd-open" data-post="${b.id}" aria-label="${esc(b.title)} 자세히 보기">
+    <span class="bd-top"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span>${b.due != null ? `<span class="bd-due">D-${b.due}</span>` : ''}</span>
+    <span class="bd-title">${esc(b.title)}</span>
+    ${b.when ? `<span class="bd-when">${esc(b.when)}</span>` : ''}${b.tags ? `<span class="bd-tags">${b.tags.map((t, i) => `<span>${i ? `대상 ${t}` : t}</span>`).join('')}</span>` : ''}
+    <span class="bd-body">${esc(b.body)}</span></button>
+    <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small><button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${boardAct(b)} <b>${n}</b></button></div></article>`; };
 /* 졸업 정보: 올해 졸업한 사람을 학회별로 엔딩 크레딧처럼 아래에서 위로 올린다(학회에서 받은 명단, 시안은 가짜 이름).
    움직임 줄이기 설정이면 멈춘 채로 안에서 넘겨 본다 */
 const GRADS = [['E-bizen', ['김민준', '이서연', '박지호']], ['ITIS', ['최유진', '정하늘', '강도윤', '윤서아']], ['SITA', ['조현우', '한지민']], ['X-ville', ['오세영', '임채원', '신동현']], ['한사랑', ['서예린', '권태민']]];
@@ -2239,7 +2254,7 @@ requests.filter(r => r.unread).forEach(addMsgAlert);
 /* 마이페이지 '대화 요청' 칸의 숫자: 채팅 요청 탭과 같은 기준(받은 요청 가운데 대기 중 + 보낸 요청 가운데 아직 수락되지 않은 것) */
 const chatReqCount = () => requests.filter(r => r.dir === 'in' ? r.status === 'pending' : r.status !== 'accepted').length;
 /* 대화의 주제: 고른 활동 이름, 활동 없이 보낸 질문이면 '기타 질문' */
-const topicOf = r => byId(r.opp)?.title || '기타 질문';
+const topicOf = r => r.topic || byId(r.opp)?.title || '기타 질문';
 /* 지난 알림 예시: 이미 연결된 대화는 선배가 수락했을 때(선배의 첫 답 시각)의 '대화 연결' 알림을 읽은 상태로 남겨 둔다 */
 requests.filter(r => r.dir === 'out' && r.status === 'accepted').forEach(r => { const m = r.msgs.find(x => !x.me), s = seniors.find(x => x.id === r.senior); if (!m || !s) return;
   state.msgAlerts.push({ key: `acc:${r.id}`, kind: 'req', label: '대화 연결', qa: r.id, at: m.at, title: `${s.name} 선배가 대화 요청을 수락했어요`, sub: `${topicOf(r)} · 지금 대화를 시작할 수 있어요` });
@@ -2443,7 +2458,7 @@ const SCREEN_META = {
   detail: {}, reviews: { title: '참여 리뷰' }, review: { title: '리뷰' },
   seniors: { title: () => state.role === 'alumni' ? '함께 경험한 사람' : '선배에게 질문하기' },
   reviewEdit: { title: () => state.draft?.id ? '리뷰 수정' : '리뷰 쓰기' },
-  myReviews: { title: '내 리뷰' }, profile: { title: '내 정보 수정' }, senior: { title: '경험 나누기' }, alerts: { title: '알림' }, qa: { ownBar: true },
+  myReviews: { title: '내 리뷰' }, profile: { title: '내 정보 수정' }, post: { title: () => state.boardTab === 'news' ? '전달합니다' : 'Konnect Board' }, senior: { title: '경험 나누기' }, alerts: { title: '알림' }, qa: { ownBar: true },
 };
 /* 탭 화면의 이름. 홈은 이름 대신 로고, 졸업생 Home은 왼쪽 로고, 마이페이지는 왼쪽에 큰 이름이다 */
 const TAB_NAME = { home: '', chat: 'Chat', plan: 'Calendar', rank: 'Contact', board: 'Board', senior: 'Review', me: 'MY PAGE' };
@@ -3239,6 +3254,24 @@ const SCREENS = {
     </main>`;
   },
 
+  /* Board 글 상세(프로그램 상세처럼): 종류·D-day → 제목 → 올린 사람·반응 수 → 정보(일시·장소/마감, 고용 형태·대상, 주최/올린 사람, 올린 날) → 내용.
+     행사를 어디서 모았는지(src)는 화면에 보이지 않는다. 맨 아래 반응 버튼과, 채용은 '문의하기'(올린 선배에게 대화 요청, 보낸 뒤엔 요청 상태), 그 밖은 '카카오톡으로 공유' */
+  post: () => { const b = BOARD.find(x => x.id === state.postId);
+    if (!b) return '<main class="detail"><p class="bd-empty">글을 찾을 수 없어요</p></main>';
+    const { on, n } = boardReacts(b), act = boardAct(b), job = b.cat === '채용', picked = KB_CATS.includes(b.cat) && !job;
+    const kv = [[job ? '마감' : '일시·장소', b.when], ...(job ? [['고용 형태', b.tags?.[0]], ['대상', b.tags?.[1]]] : []), [picked ? '주최' : '올린 사람', b.who], ['올린 날', b.at ? `${b.at}일 전` : '오늘']].filter(([, v]) => v);
+    const sent = job && requests.find(r => r.dir === 'out' && r.jobPost === b.id);
+    const ask = !sent ? `<button type="button" class="cta" data-post-ask="${b.id}">문의하기</button>` : sent.status === 'accepted' ? `<button type="button" class="cta" data-qa="${sent.id}">대화하기</button>` : `<button type="button" class="cta" disabled>${STATUS_LABEL[sent.status]}</button>`;
+    return `<main class="detail bd-detail">
+      <div class="detail-top" tabindex="-1">
+        <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}</div>
+        <h1 class="title">${esc(b.title)}</h1>
+        <p class="label">${esc(b.who)} · ${n}명이 ${act}</p></div>
+      <hr class="band"><section class="section"><h2>정보</h2><dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>
+      <hr class="band"><section class="section"><h2>내용</h2><p class="bd-full">${esc(b.body)}</p></section>
+      <div class="foot foot-row"><button type="button" class="cta weak bd-react-big" data-board-react="${b.id}" aria-pressed="${on}">${act} ${n}</button>${job ? ask : '<button type="button" class="cta" data-share>카카오톡으로 공유</button>'}</div>
+    </main>`; },
+
   /* 졸업생 Board(첫 탭): 네트워킹·커뮤니티 게시판으로 선배가 자주 들어오게 한다. 위 전환 탭 [Konnect Board | 전달합니다].
      Konnect Board: 전체/행사/채용 칩(기본 전체). 행사는 공지 크롤링·학부 인스타그램·학부 단톡방에서 모은 것, 채용은 졸업생이 직접 올린다.
      전달합니다: 맨 위 올해 졸업 정보(엔딩 크레딧, 학회에서 받음) → 전체/경조사/모임 칩 → 직접 올린 경조사·모임 글.
@@ -3458,6 +3491,16 @@ const layerHtml = () => {
     return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${sel.title}"><span class="grip"></span><h2>${sel.title}</h2>
       <div class="sel-list" role="listbox" aria-label="${sel.title}">${sel.options.map(([v, t], i) => `<button type="button" role="option" class="sel-opt" aria-selected="${v === sel.value}" data-sel-pick="${i}">${t}${v === sel.value ? I.check : ''}</button>`).join('')}</div></div>`; }
   /* 가입 직후 환영 인사: 재학생은 '학우님', 졸업생은 '선배님' */
+  /* 채용 공고 문의(대화 요청) 창: 공고 요약 → 해 온 것(필수) → 지원하고 싶은 이유(필수) → 궁금한 점(선택).
+     보내면 세 칸이 한 글로 묶여 선배가 받는 대화 요청의 첫 글이 된다(익명 없음) */
+  if (state.layer === 'jobReq') { const b = BOARD.find(x => x.id === state.jrPost), s = seniors.find(x => x.id === b.sid);
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${s.name} 선배에게 대화 요청" tabindex="-1"><span class="grip"></span><h2>${s.name} 선배에게 대화 요청</h2>
+    <p class="label">선배가 내 소개를 보고 수락하면 대화가 시작돼요</p>
+    <div class="jr-sum"><span class="bd-cat bd-job">채용 · ${b.sub}</span><b>${esc(b.title)}</b><small>${esc(b.when || '')}</small></div>
+    <div class="field"><label for="jrDid">지금까지 해 온 것${REQ}</label><textarea class="area" id="jrDid" rows="3" maxlength="500" placeholder="예: 학회에서 서비스 기획 프로젝트 2번, 데이터 분석 공모전 수상">${esc(state.jrDid)}</textarea></div>
+    <div class="field"><label for="jrWhy">이 자리에 지원하고 싶은 이유${REQ}</label><textarea class="area" id="jrWhy" rows="3" maxlength="500" placeholder="예: 핀테크 서비스를 직접 기획해 보고 싶어요">${esc(state.jrWhy)}</textarea></div>
+    <div class="field"><label for="jrAsk">궁금한 점 (선택)</label><textarea class="area" id="jrAsk" rows="2" maxlength="300" placeholder="예: 인턴 기간에 주로 어떤 일을 하나요?">${esc(state.jrAsk)}</textarea></div>
+    <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-job-req-ok>대화 요청 보내기</button></div></div>`; }
   /* Board 글쓰기 창: Konnect Board는 채용(고용 형태·대상), 전달합니다는 경조사(결혼·부고)·모임(학회·학번·취미).
      제목, 일시·장소(채용은 마감), 내용을 적어 올리면 목록 맨 위에 내 글로 붙는다 */
   if (state.layer === 'boardWrite') { const job = state.bwCat === '채용';
@@ -3669,10 +3712,12 @@ const rerenderIf = (...screens) => { if (screens.includes(state.screen)) render(
 const qaBottom = () => { const s = $('#qaScroll'); if (s) s.scrollTop = s.scrollHeight; };
 /* 대화방을 다시 그려도 쓰던 글이 지워지지 않게 한다 */
 const refreshQa = () => { const v = $('#qaInput')?.value; render(); qaBottom(); const inp = $('#qaInput'); if (inp && v) inp.value = v; };
-function requestSenior(sid) {
+/* job: Board 채용 공고에서 보내는 요청(topic: 대화 주제, jobPost: 공고 id, text: 내 소개 글). 없으면 활동 질문 요청 */
+function requestSenior(sid, job) {
   const s = seniors.find(x => x.id === sid);
-  const r = { id: `q${++seq}`, opp: state.reqOpp === 'etc' ? null : state.reqOpp, senior: sid, dir: 'out', status: 'pending', anon: state.anonReq, msgs: [{ me: true, text: state.reqAsk.trim(), at: nowAt() }] };
-  requests.unshift(r); render(); toast(r.anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요');
+  const r = job ? { id: `q${++seq}`, opp: null, topic: job.topic, jobPost: job.jobPost, senior: sid, dir: 'out', status: 'pending', anon: false, msgs: [{ me: true, text: job.text, at: nowAt() }] }
+    : { id: `q${++seq}`, opp: state.reqOpp === 'etc' ? null : state.reqOpp, senior: sid, dir: 'out', status: 'pending', anon: state.anonReq, msgs: [{ me: true, text: state.reqAsk.trim(), at: nowAt() }] };
+  requests.unshift(r); render(); toast(job ? `${s.name} 선배에게 대화 요청을 보냈어요` : r.anon ? '익명으로 질문을 보냈어요' : '질문을 보냈어요');
   /* 프로토타입에서는 잠시 뒤 선배가 수락한 것으로 처리해 다음 흐름을 확인할 수 있게 한다 */
   setTimeout(() => {
     if (!requests.includes(r)) return;
@@ -3711,7 +3756,7 @@ function saveInputs() {
   if ($('#semNow')) { const n = $('#semNow').value.trim(); state.semesters = /^[1-8]$/.test(n) ? String(n - 1) : ''; }
   if ($('#gradTerm')) state.gradTerm = $('#gradTerm').value;
   if ($('#credits')) state.credits = $('#credits').value;
-  ['carInd', 'carIndEtc', 'carJobEtc', 'prevInd', 'prevIndEtc', 'prevJobEtc', 'myName', 'refAdm', 'refName', 'intro', 'wish', 'fbBody', 'bwTitle', 'bwWhen', 'bwBody'].forEach(k => { if ($('#' + k)) state[k] = $('#' + k).value.trim(); });
+  ['carInd', 'carIndEtc', 'carJobEtc', 'prevInd', 'prevIndEtc', 'prevJobEtc', 'myName', 'refAdm', 'refName', 'intro', 'wish', 'fbBody', 'bwTitle', 'bwWhen', 'bwBody', 'jrDid', 'jrWhy', 'jrAsk'].forEach(k => { if ($('#' + k)) state[k] = $('#' + k).value.trim(); });
   if ($('#income')) state.income = $('#income').value;
   if ($('#reqAsk')) state.reqAsk = $('#reqAsk').value;
   if ($('#mailId')) state.mailId = $('#mailId').value.trim();
@@ -3765,6 +3810,14 @@ document.addEventListener('click', e => {
   if ('feedback' in ds) { state.layer = 'feedback'; return render(); }
   /* Board: 게시판 전환(칩은 '전체'로), 반응 누르기/취소, 글쓰기 창 열기, 올리기 */
   if (ds.boardTab) { state.boardTab = ds.boardTab; state.boardCat = '전체'; return render(); }
+  if (ds.post) { state.postId = ds.post; return go('post'); }
+  /* 채용 '문의하기': 올린 선배에게 보내는 대화 요청 창. 내가 올린 글이면 열지 않는다 */
+  if (ds.postAsk) { const b = BOARD.find(x => x.id === ds.postAsk); if (!b.sid) return toast('내가 올린 공고예요');
+    state.jrPost = b.id; state.jrDid = state.jrWhy = state.jrAsk = ''; state.layer = 'jobReq'; return render(); }
+  if ('jobReqOk' in ds) { saveInputs(); if (!state.jrDid || !state.jrWhy) return toast('해 온 것과 지원하고 싶은 이유를 적어 주세요');
+    const b = BOARD.find(x => x.id === state.jrPost);
+    const text = `[해 온 것]\n${state.jrDid}\n\n[지원하고 싶은 이유]\n${state.jrWhy}${state.jrAsk ? `\n\n[궁금한 점]\n${state.jrAsk}` : ''}`;
+    state.layer = null; return requestSenior(b.sid, { topic: `채용 · ${b.title}`, jobPost: b.id, anon: false, text }); }
   if (ds.boardReact) { const l = state.boardReacted; state.boardReacted = l.includes(ds.boardReact) ? l.filter(x => x !== ds.boardReact) : [...l, ds.boardReact]; return render(); }
   if ('boardWrite' in ds) { const news = state.boardTab === 'news';
     state.bwCat = news ? (state.boardCat === '모임' ? '모임' : '경조사') : '채용'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
