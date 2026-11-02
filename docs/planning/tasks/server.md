@@ -1230,7 +1230,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 리뷰: 전역 리뷰 규칙(PR당 최대 2번, 고친다·안 고친다·넘긴다). '보안' 줄이 있는 작업은 security-reviewer를 더하고 `xhigh`다.
 - v2 때문에 바뀌는 기존 시험의 기대값은 고치거나 지워도 된다. PR 본문 '무엇을 바꿨나'에 고친 시험을 적는다(결정 기록 2026-11-02 '영향').
 
-### [ ] S59. v2 반영 마이그레이션 하나 (2절)
+### [x] S59. v2 반영 마이그레이션 하나 (2절)
 
 - 완료 기준(시험): `alembic upgrade head`와 `alembic check`가 통과하고 `core/tables`가 같은 칸이다. `tests/test_tables_v2.py`: 학회 여섯 값 밖 거절, 한 줄 소개 41자·희망 진로 31자 거절, 행사에 `author_id`가 있거나 채용에 `target`이 없으면 거절, `program_id`와 `board_post_id`가 둘 다 있으면 거절, `users` 줄을 지우면 그 사람의 글·반응·피드백이 함께 지워짐, 글을 지우면 `chat_requests.board_post_id`가 빈 값.
 - 파일: `migrations/versions/20261102_*_v2_port.py`, `konnect/core/tables/account.py`(`users` 세 칸, `feedback`), `konnect/core/tables/community.py`(`board_posts`, `board_reactions`, `grad_credits`, `chat_requests.board_post_id`), `tests/test_tables_v2.py`

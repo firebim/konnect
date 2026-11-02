@@ -4,6 +4,7 @@
 시각은 DB now()가 아니라 clock.now()로 넣는다(가짜 시계, S1). ops_queue와 경고·해지 알림은 사람이 SQL 편집기로 넣으므로
 기본값을 둔다(5-1절).
 연쇄 삭제를 걸지 않는다. delete_user(4-8절)가 동의·세션·경고·해지 알림·제공 기록을 먼저 지우고 users 줄을 지운다.
+feedback만은 v2-1106 2절대로 users 줄을 지우면 함께 지워진다(CASCADE).
 해시와 키(token_hash, email_key, code_hash, email_hash)는 16진 글자다. 원래 주소나 번호가 잘못 들어가지 않게 token_hash 밖의 셋은
 CHECK로 막는다(token_hash는 원래 토큰과 모양이 같을 수 있다).
 jsonb 칸은 none_as_null로 None을 JSON 'null'이 아니라 빈 값으로 넣는다.
@@ -29,9 +30,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
-from konnect.core.tables import address_check, metadata
+from konnect.core.tables import SOCIETIES, address_check, metadata
 
 _HEX = "'^[0-9a-f]{64}$'"  # HMAC-SHA256 hexdigest
+_SOCIETY = ", ".join(f"'{s}'" for s in (*SOCIETIES, "무소속"))
 # 받는 주소는 학교 도메인만 막는다. 학과 공식 주소인지(DEC-245)는 보내는 쪽(S35)이 본다. 학과 고치기(S32)가 이 주소로 이름·학번을 보낸다
 _KOOKMIN = r"sent_to ~ '^[a-z0-9._-]+@kookmin\.ac\.kr$'"
 
@@ -71,9 +73,16 @@ users = Table(
     # 구글 계정의 고유 번호(id_token의 sub). 이메일은 다른 사람에게 넘어갈 수 있어 구글이 식별자로 쓰지 말라고 한다.
     # 인증번호로 가입한 계정은 비어 있고, 처음 구글로 로그인할 때 채운다.
     Column("google_sub", Text, unique=True),
+    # 학회·한 줄 소개·희망 진로(v2-1106 2절). 기존 가입자는 학회가 비어 있고 다시 묻는 창에서 고른다(3-1절).
+    Column("society", Text),
+    Column("intro", Text),
+    Column("wish", Text),
     # 마지막 로그인 시각·IP 칸은 두지 않는다(4-4절).
     CheckConstraint(address_check("email"), name="address"),
     CheckConstraint("role IN ('student', 'alumni')", name="role"),
+    CheckConstraint(f"society IN ({_SOCIETY})", name="society"),
+    CheckConstraint("char_length(intro) <= 40", name="intro"),
+    CheckConstraint("char_length(wish) <= 30", name="wish"),
 )
 
 # [선택] 동의·거두기를 한 줄씩 쌓는다. 지금 상태는 kind마다 마지막 줄이다(4-5절).
@@ -234,6 +243,22 @@ destruction_requests = Table(
         unique=True,
         postgresql_where=text("user_id IS NOT NULL"),
     ),
+)
+
+# 피드백·문의(v2-1106 2절, 3-8절). 답은 운영 명령(feedback-reply)이 적는다.
+feedback = Table(
+    "feedback",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("user_id", BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("body", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("answer", Text),
+    Column("answered_at", DateTime(timezone=True)),
+    CheckConstraint("kind IN ('feedback', 'inquiry')", name="kind"),
+    CheckConstraint("char_length(body) BETWEEN 1 AND 1000", name="body"),
+    CheckConstraint("char_length(answer) <= 500", name="answer"),
 )
 
 # 동문 정보 파일(5-2절, S35). 한 번 쓰는 링크의 토큰은 해시만 둔다.

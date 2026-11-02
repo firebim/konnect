@@ -28,7 +28,7 @@ COLUMNS = {
     "academic_status text?, grad_plan_year int4?, grad_plan_term int4?, semesters_done int4?, adm_year int4?, "
     "gpa numeric?, credits int4?, langs jsonb, topik int4?, income int4?, scholarships _text, interests _text, "
     "purposes _text, alum_grad_year int4?, alum_grad_term int4?, career jsonb?, photo_path text?, "
-    "alumni_share_reask bool, google_sub text?",
+    "alumni_share_reask bool, google_sub text?, society text?, intro text?, wish text?",
     "consents": "id int8, user_id int8, kind text, agreed bool, department text?, at timestamptz",
     "sessions": "token_hash text, user_id int8, max_expires_at timestamptz",
     "login_codes": "email_key text, code_hash text?, code_expires_at timestamptz, sent_at timestamptz, "
