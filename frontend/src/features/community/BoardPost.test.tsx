@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -117,6 +118,27 @@ test('보낸 문의가 대기·미수락이면 v2 상태 글로 잠기고, 수�
   const accepted = open({ ...JOB, request: { id: 9010, status: 'accepted' } })
   await userEvent.click(button('대화하기'))
   expect(accepted.router.state.location.pathname).toBe('/chat/9010')
+})
+
+test('같은 글을 다시 받으면 새 값(문의 상태·반응 수)으로 그린다', async () => {
+  // 다시 받기(shell 4-4절)로 같은 주소의 데이터가 바뀌는 것을 부모가 새 값을 넘기는 것으로 흉내 낸다.
+  function Host() {
+    const [d, setD] = useState<BoardPost>({ ...JOB, request: { id: 9010, status: 'pending' } })
+    return (
+      <>
+        <button type="button" onClick={() => setD({ ...JOB, reactions: 20, request: { id: 9010, status: 'accepted' } })}>
+          다시 받기
+        </button>
+        <BoardPostPage data={d} me={ME} />
+      </>
+    )
+  }
+  const router = createMemoryRouter([{ path: '/board/:id', element: <Host /> }], { initialEntries: ['/board/6'] })
+  render(<RouterProvider router={router} />)
+  expect(button('수락 대기 중')).toBeTruthy()
+  await userEvent.click(button('다시 받기'))
+  expect(button('대화하기')).toBeTruthy()
+  expect(button('관심 있어요 20')).toBeTruthy()
 })
 
 test('반응을 누르면 PUT, 다시 누르면 DELETE이고 버튼과 위 줄의 숫자가 바로 바뀐다', async () => {

@@ -27,6 +27,12 @@ const STATUS = { pending: '수락 대기 중', declined: '미수락' }
 export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const navigate = useNavigate()
   const [p, setP] = useState(data)
+  // 다시 받기로 새 값이 오면 그 값으로 바꾼다(렌더 중에 맞추는 방식, 목록과 같다).
+  const [from, setFrom] = useState(data)
+  if (from !== data) {
+    setFrom(data)
+    setP(data)
+  }
   // 화면이 붙을 때의 계정 번호와 저장 중 표시(목록과 같다).
   const [meId] = useState(me.id)
   const saving = useRef(false)
