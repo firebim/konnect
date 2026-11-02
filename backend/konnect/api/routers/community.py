@@ -290,11 +290,10 @@ class Seniors(BaseModel):
 
 @router.get("/programs/{program_id}/seniors")
 def seniors(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Seniors:
-    """선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 보면 `status`·`request_id`가 `null`이다."""
-    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
-    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    """선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 봐도 `status`·`request_id`를 준다(v2-1106 3-6절)."""
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return share.seniors(conn, user_id, role, program_id)
+    return share.seniors(conn, user_id, program_id)
 
 
 class Button(BaseModel):
@@ -338,10 +337,9 @@ FromId = Annotated[int | None, Query(ge=-(2**63), le=2**63 - 1)]  # 조건에 �
 @router.get("/people/{person_id}")
 def person(person_id: PersonId, user_id: LoggedIn, conn: Conn, program_id: FromId = None, request_id: FromId = None) -> Profile:
     """사람 프로필(6-12절). 선배 목록에서 열면 `program_id`, 대화방에서 열면 `request_id`, 랭킹에서 열면 둘 다 없다."""
-    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
-    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return share.profile(conn, user_id, role, person_id, program_id, request_id)
+    return share.profile(conn, user_id, person_id, program_id, request_id)
 
 
 @router.get("/people/{person_id}/topics")
