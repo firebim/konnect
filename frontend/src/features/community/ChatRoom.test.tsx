@@ -705,7 +705,7 @@ test("'차단하기' → 차단 확인 창(실명 방) → POST …/block, 채�
   const dialog = screen.getByRole('dialog')
   expect(dialog.getAttribute('aria-label')).toBe('이 사람을 차단할까요?')
   expect(dialog.textContent).toContain(
-    '차단하면 이 사람과의 대화방이 모두 지워지고 어느 활동으로도 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요',
+    '차단하면 이 사람과의 실명 대화방이 모두 지워지고 어느 활동으로도 서로 대화를 요청할 수 없어요. 되돌릴 수 없어요',
   )
   await userEvent.click(within(dialog).getByRole('button', { name: '차단하기' }))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
