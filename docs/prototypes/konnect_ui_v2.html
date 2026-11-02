@@ -2269,6 +2269,8 @@ const myOpps = () => [...new Set([...state.pastOpps, ...reviews.filter(r => r.mi
 /* 경험 나누기 입구 카드: 재학생의 내 정보에 둔다(졸업생은 아래 메뉴 첫 탭으로 들어온다) */
 const seniorEntry = () => { const w = seniorWaiting().length;
   return `<button type="button" class="sn-entry" data-nav="senior"><span><b>경험 나누기</b><small>${w ? `답을 기다리는 후배가 ${w}명 있어요` : '참여한 활동의 리뷰와 후배 질문을 모아 봐요'}</small></span>${w ? `<i class="sn-count" aria-hidden="true">${w}</i>` : ''}${I.chev}</button>`; };
+/* 대화 요청 창의 받는 사람 부르기: 졸업생은 '○○ 선배', 재학생은 '○○님' */
+const callName = s => s.info.includes('졸업') ? `${s.name} 선배` : `${s.name}님`;
 const STATUS_LABEL = { pending: '수락 대기 중', accepted: '연결됨', declined: '미수락' };
 /* 프로그램 상세의 참여 경험 요약: 리뷰 수·평균 만족도·첫 리뷰의 준비 팁 한 줄·연결 가능한 선배 */
 const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
@@ -3284,13 +3286,13 @@ const SCREENS = {
   /* ── 선배 Q&A ── */
   seniors: () => {
     const o = byId(state.openId), l = seniorsOf(o.id);
-    /* 졸업생에게는 같은 활동을 경험한 사람을 보여주기만 한다(졸업생은 후배 질문을 받는 쪽이라 먼저 요청하지 않는다) */
+    /* 재학생·졸업생 모두 같은 활동을 경험한 사람에게 대화를 요청할 수 있다(2026-11-02 누구나 누구에게나) */
     const alum = state.role === 'alumni';
-    const right = s => { if (alum) return ''; const r = requests.find(x => x.dir === 'out' && x.senior === s.id);
+    const right = s => { const r = requests.find(x => x.dir === 'out' && x.senior === s.id);
       return !r ? `<button type="button" class="mini-btn line" data-req="${s.id}">대화 요청</button>` : r.status === 'accepted' ? `<span class="sn-cta"><span class="conn-tag">연결됨</span><button type="button" class="mini-btn fill" data-qa="${r.id}">대화하기</button></span>` : `<span class="st-tag ${r.status}">${STATUS_LABEL[r.status]}</span>`; };
     return `<main class="detail">
       <div class="detail-top"><p class="label">${o.dept}</p><h2 class="title">${o.title}</h2>
-        <p class="sn-lede">${alum ? '이 프로그램을 경험한 재학생·졸업생이에요. 이름을 누르면 프로필을 볼 수 있어요. 후배 질문은 경험 나누기에서 받아요.' : '이 프로그램을 경험한 선배에게 궁금한 점을 적어 대화를 요청하세요. 선배가 질문을 보고 수락하면 대화가 시작돼요.'}</p></div>
+        <p class="sn-lede">${alum ? '이 프로그램을 경험한 재학생·졸업생이에요. 궁금한 점을 적어 대화를 요청할 수 있어요.' : '이 프로그램을 경험한 선배에게 궁금한 점을 적어 대화를 요청하세요. 선배가 질문을 보고 수락하면 대화가 시작돼요.'}</p></div>
       ${l.length ? `<ul class="sn-list">${l.map(s => { const rv = reviews.find(r => r.opp === s.opp && r.who === s.name);
         return `<li class="sn-row">${avatar('sn-av')}<span class="exp-s-main"><button type="button" class="sn-name" data-person="${s.id}"><b>${s.name}</b>${I.chev}</button><small>${[s.term, s.info].filter(Boolean).join(' · ')}</small>${respLine(s)}${s.thanks ? `<small>후배 ${s.thanks}명에게 도움이 됐어요</small>` : ''}${rv ? `<button type="button" class="sn-rv" data-review="${rv.id}">${I.star}${rv.score}.0 · 이 ${alum ? '사람' : '선배'}의 리뷰 보기</button>` : ''}</span>${right(s)}</li>`; }).join('')}</ul>
       ${alum ? '' : '<p class="rv-note">미수락은 선배가 요청을 받지 않았다는 뜻이에요. 공지와 리뷰는 선배 연결과 관계없이 볼 수 있어요.</p>'}`
@@ -3531,20 +3533,20 @@ const layerHtml = () => {
   if (state.layer === 'req') { const s = seniors.find(x => x.id === state.reqSenior), acts = personOf(s.id).acts.map(byId).filter(Boolean);
     const asked = v => requests.find(r => r.dir === 'out' && peer(r).name === s.name && (r.opp || 'etc') === v);
     const pick = (v, t) => { const r = asked(v); return `<button type="button" class="chip" aria-pressed="${state.reqOpp === v}" data-req-opp="${v}" ${r ? 'disabled' : ''}>${t}${r ? ` · ${r.status === 'accepted' ? '연결됨' : STATUS_LABEL[r.status]}` : ''}</button>`; };
-    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${s.name} 선배에게 무엇을 물어볼까요?" tabindex="-1"><span class="grip"></span><h2>${s.name} 선배에게 무엇을 물어볼까요?</h2><p class="label">선배가 질문을 보고 수락하면 대화가 시작돼요</p>
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${callName(s)}에게 무엇을 물어볼까요?" tabindex="-1"><span class="grip"></span><h2>${callName(s)}에게 무엇을 물어볼까요?</h2><p class="label">상대가 질문을 보고 수락하면 대화가 시작돼요</p>
       <div class="field"><span class="label">어떤 활동에 대한 질문인가요</span><div class="chips" role="group">${acts.map(o => pick(o.id, o.title)).join('')}${pick('etc', '기타 질문')}</div></div>
       <textarea class="area" id="reqAsk" rows="3" maxlength="500" aria-label="첫 질문" placeholder="궁금한 점을 적어 주세요">${esc(state.reqAsk)}</textarea>
       <div class="suggest" id="reqSuggest" role="group" aria-label="추천 질문">${reqTipsHtml()}</div>
-      <div class="ask-row"><span>익명으로 요청하기<small>선배에게 내 이름이 보이지 않아요</small></span><button type="button" class="switch" role="switch" aria-checked="${state.anonReq}" aria-label="익명으로 요청하기" data-anon></button></div>
+      <div class="ask-row"><span>익명으로 요청하기<small>상대에게 내 이름이 보이지 않아요</small></span><button type="button" class="switch" role="switch" aria-checked="${state.anonReq}" aria-label="익명으로 요청하기" data-anon></button></div>
       <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-req-ok>대화 요청 보내기</button></div></div>`; }
   /* 사람 프로필: 랭킹 시상대, 프로그램의 선배 목록, 대화방 머리의 이름을 누르면 같은 창이 열린다.
      앱 안의 활동에서 나온 정보(리뷰·도움이 됐어요·답변 수, 참여한 활동, 최근 리뷰)만 보여준다.
      아직 연결하지 않았으면 '대화 요청'(첫 질문을 쓰는 연결 요청 창), 연결됐으면 '대화하기'(대화방)로 이어진다 */
   if (state.layer === 'person') { const p = personOf(state.personId), r = requests.find(x => x.dir === 'out' && x.senior === p.senior);
     const acts = p.acts.map(byId).filter(Boolean);
-    /* 오른쪽 버튼: 연결됐으면 '대화하기', 재학생이 아직 요청하지 않았으면 테두리 '대화 요청', 처리 중·미수락이면 잠근 상태. 졸업생은 먼저 요청하지 않는다 */
+    /* 오른쪽 버튼: 연결됐으면 '대화하기', 아직 요청하지 않았으면 테두리 '대화 요청', 처리 중·미수락이면 잠근 상태. 재학생·졸업생 누구나 요청한다(2026-11-02) */
     const cta = r && r.status === 'accepted' ? `<button type="button" class="cta" data-qa="${r.id}">대화하기</button>`
-      : state.role === 'alumni' || !p.senior ? '' : !r ? `<button type="button" class="cta line" data-req="${p.senior}">대화 요청</button>` : `<button type="button" class="cta" disabled>${STATUS_LABEL[r.status]}</button>`;
+      : !p.senior ? '' : !r ? `<button type="button" class="cta line" data-req="${p.senior}">대화 요청</button>` : `<button type="button" class="cta" disabled>${STATUS_LABEL[r.status]}</button>`;
     return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${p.name} 프로필" tabindex="-1"><span class="grip"></span><h2>${p.name} 프로필</h2>
       ${profCard({ av: avatar('pc-av'), name: p.name, badge: r && r.status === 'accepted' ? '<span class="conn-tag">✓ 연결됨</span>' : '', intro: p.intro,
         sub: `${p.info} · ${p.role === 'alumni' ? '졸업생' : '재학생'}`, extra: p.senior ? respLine(seniors.find(s => s.id === p.senior)) : '',
