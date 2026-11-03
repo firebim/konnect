@@ -5,6 +5,7 @@
 .bd-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px}
 .bd-write{flex:none;font-weight:700;color:var(--accent)}
 .bd-list{display:flex;flex-direction:column;gap:12px}
+.bw-in{font-size:16px;font-weight:600} /* 글쓰기 창의 제목·일시 칸(F72) */
 .bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}
 .bd-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .bd-card.mourn{background:var(--fill)}

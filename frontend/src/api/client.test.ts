@@ -476,6 +476,19 @@ test('가짜 Board 목록은 tab으로 고르고 반응을 기억한다', async 
   expect(await api('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
 })
 
+// 올린 글은 내 글로 그 게시판 맨 앞에 붙는다(front.md F72).
+test('가짜 Board 글쓰기는 올린 글을 그 게시판 맨 앞에 내 글로 붙인다', async () => {
+  const api = await mocked('?mock=alumni')
+  type List = { items: { id: number; title: string; mine: boolean; target: string | null; author: { name: string } | null }[] }
+  const body = { cat: 'meetup', sub: '학번', title: '08학번 동기 모임', schedule: '', body: '오랜만에 봐요' }
+  const { id } = await api<{ id: number }>('POST', '/board', { query: { me_id: 2048 }, body })
+  const got = await api<List>('GET', '/board', { query: { tab: 'news' } })
+  expect(got.items[0]).toMatchObject({ id, title: '08학번 동기 모임', mine: true, target: null, author: { name: '김선배' } })
+  expect(got.items).toHaveLength(boardNews.items.length + 1)
+  expect(await api<List>('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
+  expect(await api(`GET`, `/board/${id}`)).toMatchObject({ id, sub: '학번' })
+})
+
 test('가짜 홈 슬라이드는 행사와 재학생·누구나 채용을 번갈아 앞의 5개이고, empty면 비었다', async () => {
   type List = { items: { id: number }[] }
   const api = await mocked('')
