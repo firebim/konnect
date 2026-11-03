@@ -1012,14 +1012,6 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
   background:radial-gradient(ellipse at center,rgba(255,196,90,.22),transparent 65%);border-top:1px solid rgba(255,214,150,.18)}
 .rk-season{position:relative;display:flex;justify-content:center}
 .rk-dday{flex:none;padding:4px 10px;border-radius:999px;background:#FFCB3D;color:#2A1A08;font-size:12px;font-weight:800;box-shadow:0 0 16px rgba(255,203,61,.35)}
-.rk-bar{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
-.rk-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#E9A92C,#FFE3A0)}
-.rk-bar.light{background:var(--fill)}
-/* 내 순위 막대 색: 1등 금, 2등 은, 3등 동, 그 밖은 진갈색 */
-.rk-bar.light i{background:var(--deep-brown)}
-.rk-bar.light.tier1 i{background:linear-gradient(90deg,#C9901F,#F4C752 60%,#FFE3A0)}
-.rk-bar.light.tier2 i{background:linear-gradient(90deg,#76756F,#A3A29B 60%,#C4C3BC)}
-.rk-bar.light.tier3 i{background:linear-gradient(90deg,#86492A,#C07D50 60%,#E0A378)}
 .rk-podium{position:relative;display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:end;gap:6px;margin-top:6px}
 .rk-pd{--ring:#E9E7DF;--ink:#F3F1EA;display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;color:#fff}
 .rk-pd1{--ring:#F2BE3A;--ink:#FFD45E}
@@ -1042,7 +1034,7 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .rk-pd1 .rk-block{height:64px;--body:linear-gradient(90deg,#7A4E10,#D49B30 18%,#F7DA7E 42%,#E2AA3A 62%,#9A6414 85%,#6A420C);--top:radial-gradient(ellipse at 50% 35%,#FFF6CC,#F4C752 55%,#C9901F)}
 .rk-pd2 .rk-block{height:46px;--body:linear-gradient(90deg,#6E6D68,#BDBCB5 20%,#F1F0EA 42%,#C9C8C1 62%,#8C8B85 85%,#5E5D58);--top:radial-gradient(ellipse at 50% 35%,#FFFFFF,#E2E1DA 55%,#AFAEA7)}
 .rk-pd3 .rk-block{height:44px;--body:linear-gradient(90deg,#5C3018,#A8653C 20%,#E0A378 42%,#C07D50 62%,#86492A 85%,#4E2814);--top:radial-gradient(ellipse at 50% 35%,#FADBC4,#D99A6E 55%,#A9673E)}
-.rk-list{position:relative;z-index:1;padding-top:18px;padding-bottom:260px} /* 아래 260px은 떠 있는 내 순위 카드 높이만큼 비운다 */
+.rk-list{position:relative;z-index:1;padding-top:18px;padding-bottom:120px}
 /* Contact 탭의 연락처 목록: 'Contact' 제목 → 재학생·졸업생 탭 → 검색칸 → 학번 묶음. 제목은 위 랭킹 제목(.rk-head h2)과 같은 글자 */
 .ct-title{margin:0;font-size:20px;font-weight:800}
 .ct-tabs{margin:12px 0}
@@ -1065,34 +1057,9 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .av-img.rk-soc.fit{object-fit:contain;padding:4px}
 .rk-pav svg,.rk-av svg{width:60%;height:60%}
 .rk-empty{padding:28px 0 20px;text-align:center;font-size:14px;color:#D9C29A}
-.rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
-.rk-me-top{display:flex;align-items:center;gap:10px}
-.rk-me-av{flex:none;width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
-.rk-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
-.rk-me-main small{font-size:12px;color:var(--sub)}
-.rk-me-main b{font-size:20px;font-weight:900}
-.rk-me-main b span{margin-left:2px;font-size:14px;font-weight:600;color:var(--sub)}
-.rk-goal{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
-.rk-me-card .rk-bar{margin:12px 0}
-.rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-/* 좁은 폭에서 '1'과 '명'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음, 시안과-다른-것.md 98번) */
-.rk-me-btns .cta{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;font-size:14px;line-height:1.25;word-break:keep-all}
-.rk-me-btns .cta svg{flex:none;width:18px;height:18px}
-/* 리뷰 쓰기: 옅은 노랑 바탕에 진한 노랑 테두리, 왼쪽 배지 그림. 답 기다리는 후배: 옅은 파랑 바탕에 대표 파랑 테두리·글자, 왼쪽 말풍선 그림(시안 10/25 최종안) */
-.cta.rk-write,.cta.rk-write:hover{border:1.5px solid #E0A800;background:#FFF1C7;color:#191F28}
-.cta.rk-write .badge-ic{color:#C98A00}
-.cta.rk-wait,.cta.rk-wait:hover{border:1.5px solid var(--accent);background:var(--accent-weak);color:var(--accent)}
-@media (prefers-color-scheme: dark){.cta.rk-write,.cta.rk-write:hover{border-color:#B98A1E;background:#3A2E12;color:#FBE7B0}.cta.rk-write .badge-ic{color:#FBBF24}}
 .rk-rules{margin:0 0 12px;padding:0;list-style:none}
 .rk-rules li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .rk-rules small{margin-left:4px;font-size:12px;color:var(--muted)}
-/* 내 순위 카드는 탭바 바로 위에 떠 있다. 폭 1024px 이상에는 아래 탭바가 없어 바닥에 붙는다. 시안은 따로 있는 스크롤 영역을 쓰지만 여기는 창이 스크롤한다. */
-.rk-me{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2;padding:8px 0 10px;background:linear-gradient(to bottom,transparent,var(--surface) 30%);
-  transform:translateY(0);opacity:1;transition:transform .25s ease,opacity .2s ease}
-.rk-me.is-hidden{transform:translateY(calc(100% + 100px));opacity:0;pointer-events:none}
-@media (min-width:1024px){.rk-me{bottom:0;left:240px}}
-@media (prefers-reduced-motion: reduce){.rk-me{transition:none}.rk-me.is-hidden{transform:none}}
-.rk-sentinel{height:1px;margin-top:-1px}
 .rk-rule-note{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--sub)}
 
 /* ── frontend/src/styles/reviews.css ── */
@@ -2021,10 +1988,10 @@ const rankPageHtml = () => {
       <b>${x.name}</b>
       <span class="rk-block"><strong>${x.r}<sup>${['st', 'nd', 'rd'][x.r - 1] || 'th'}</sup></strong><span>${x.s}점</span></span></div>`; };
   return `<div class="col rk-top">
-      <div class="rk-head"><h2>학회별 경험 나눔 랭킹</h2><button type="button" class="rk-rule-btn" data-rank-rule>점수 기준 <span aria-hidden="true">ⓘ</span></button></div></div>
+      <div class="rk-head"><h2>Konnect Ranking</h2><button type="button" class="rk-rule-btn" data-rank-rule>점수 기준 <span aria-hidden="true">ⓘ</span></button></div></div>
     <section class="rk-hero"><div class="col">
       <div class="rk-season"><span class="rk-dday">시즌 종료 D-${left}</span></div>
-      <div class="rk-podium">${pd(1)}${pd(0)}${pd(2)}</div></div></section><div class="rk-sentinel" aria-hidden="true"></div>
+      <div class="rk-podium">${pd(1)}${pd(0)}${pd(2)}</div></div></section>
     <div class="col rk-list">
       <h2 class="ct-title">Contact</h2>
       <div class="rk-tabs ct-tabs" role="tablist">${[['student', '재학생'], ['alumni', '졸업생']].map(([id, l]) => `<button type="button" role="tab" data-contact-role="${id}" aria-selected="${state.contactRole === id}">${l}</button>`).join('')}</div>
@@ -2049,38 +2016,6 @@ const contactListHtml = () => {
     `<button type="button" class="${p.me ? 'rk-row me' : 'rk-row'}" ${p.me ? 'data-go="me"' : `data-person="${p.senior}"`} aria-label="${p.name}${p.me ? '(나)' : ' 프로필 보기'}, ${p.info}">${avatar('rk-av')}
       <span class="rk-who"><span><b>${p.name}${p.me ? ' (나)' : ''}</b></span><small>${p.info}</small></span>${I.chev}</button>`).join('')}`).join('');
 };
-/* 우리 학회 순위: 학회별 랭킹(societyRanks)에서 내 학회(m)와 바로 위 등수 학회(up), 그 학회까지 남은 점수와 진행 막대 비율.
-   무소속이거나 학회를 고르지 않았으면 m이 없다. Contact 탭의 순위 카드와 경험 나누기 맨 아래 카드가 같이 쓴다 */
-const societyGoal = () => { const list = societyRanks(), m = list.find(x => x.name === state.society);
-  const up = m && list.filter(x => x.s > m.s).pop(), pct = !m ? 0 : up ? Math.min(100, Math.round(m.s / up.s * 100)) : 100;
-  return { list, m, pct, text: up ? `${up.r}등까지 ${up.s - m.s}점` : '지금 1등이에요' }; };
-/* Contact 탭의 우리 학회 순위 카드: 내 학회의 등수와 합산 점수, 바로 위 등수까지 남은 점수와 진행 막대,
-   할 일 두 개(리뷰 쓰기·답 기다리는 후배). 무소속이거나 학회를 고르지 않았으면 순위 없이 보인다 */
-const myRankCard = () => { const { list, m, pct, text } = societyGoal(), w = seniorWaiting().length;
-  return `<div class="rk-me-card">
-    <div class="rk-me-top">${m ? `<img class="av-img rk-me-av rk-soc${m.name === 'E-bizen' ? ' fit' : ''}" src="${SOCIETY_IMG[m.name]}" alt="">` : avatar('rk-me-av')}<div class="rk-me-main"><small>우리 학회 순위 · 학회 ${list.length}개 중</small>${m ? `<b>${m.r}등 <span>${m.name} · ${m.s}점</span></b>` : `<b>순위 없음 <span>${state.society || '학회 미입력'}</span></b>`}</div>
-      ${m ? `<span class="rk-goal">${text}</span>` : ''}</div>
-    <div class="rk-bar light${m && m.r <= 3 ? ` tier${m.r}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-    <div class="rk-me-btns"><button type="button" class="cta rk-write" data-nav="senior">${BADGE_IC}리뷰 쓰기 +${RANK_PTS.reviews}점</button><button type="button" class="cta rk-wait" data-nav="senior">${BUBBLE_IC}${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>
-  </div>`; };
-/* 랭킹 탭: 화면 아래에 붙은 내 순위 */
-/* 랭킹 탭: 탭바 바로 위에 떠 있는 내 순위. 시상대와 겹치는 동안은 숨긴다(rankDock) */
-const myRankBar = () => `<div class="rk-me"><div class="col">${myRankCard()}</div></div>`;
-/* 시상대와 내 순위 카드가 겹치는지: 시상대 아래 끝의 감지용 요소(.rk-sentinel)가 카드 위쪽 끝보다 아래에 있으면 겹친다.
-   IntersectionObserver의 기준(root)은 스크롤 영역(.rk-scroll)이다. 이 시안에서는 탭바가 스크롤 영역 아래에 따로 있어서 스크롤 영역의 아래 끝이 곧 탭바 위쪽 끝이다.
-   그래서 아래쪽 rootMargin을 -(카드 높이)로 잡으면 '화면 아래에서 카드·탭바 자리를 뺀 영역'이 된다(탭바 높이는 기준 영역에서 이미 빠져 있다).
-   감지용 요소가 그 영역 안에 있거나(시상대 끝이 카드 위) 위로 지나갔으면 보이고, 영역 아래에 있으면 숨긴다.
-   화면을 다시 그릴 때(재학생·졸업생 탭 전환 포함)와 창 크기가 바뀔 때마다 새로 잰다 */
-let rankObs = null;
-function rankDock() {
-  rankObs?.disconnect(); rankObs = null;
-  const me = $('.rk-me'), sen = $('.rk-sentinel'); if (!me || !sen) return;  const lift = parseFloat(getComputedStyle(me).bottom) || 0;
-  const setHidden = hide => { me.classList.toggle('is-hidden', hide); me.toggleAttribute('inert', hide); };
-  rankObs = new IntersectionObserver(es => { const e = es[es.length - 1]; setHidden(!e.isIntersecting && e.rootBounds != null && e.boundingClientRect.top >= e.rootBounds.bottom - 1); },
-    { rootMargin: `0px 0px -${me.offsetHeight + lift}px 0px` });
-  rankObs.observe(sen);
-}
-addEventListener('resize', () => { if (state.screen === 'rank') rankDock(); });
 /* 한 사람의 정보: 선배 목록에서 이름+학번이 같은 줄을 모두 모으고, 리뷰 목록에서 그 사람이 쓴 리뷰를 센다.
    랭킹 시상대, 사람 프로필, 선배 목록이 모두 이 함수 하나를 거친다 */
 /* 사람마다 학회(시안 샘플 값). 표에 없는 사람은 무소속 */
@@ -2373,7 +2308,6 @@ function render() {
   const sheet = $('#layer .sheet'); if (sheet && keepSheet) { sheet.classList.add('still'); sheet.scrollTop = sheetTop || 0; }
   lastSheet = sheetKey();
   recGo(state.recIdx);
-  if (state.screen === 'rank') rankDock(); else { rankObs?.disconnect(); rankObs = null; }
   if (enteringSplash) {
     clearTimeout(splashTimer);
     splashTimer = setTimeout(leaveSplash, 1000);
@@ -3098,7 +3032,7 @@ const SCREENS = {
   },
 
   /* 랭킹 탭: 경험 나눔 랭킹만 길게 둔다. 내 순위는 화면 아래에 붙어 있다 */
-  rank: () => `<main>${rankPageHtml()}${myRankBar()}</main>`,
+  rank: () => `<main>${rankPageHtml()}</main>`,
 
   /* MY PAGE: 위쪽 사람 아이콘, Contact의 내 줄, 홈의 본인정보 안내로 온다. 맨 위는 사람 프로필 창과 같은 프로필 카드(myCard),
      그 아래 내 활동(myActsHtml), 내 조건 항목, 기록, 알림.
@@ -3180,7 +3114,7 @@ const SCREENS = {
   },
 
   /* 경험 나누기(Request 탭): 할 일 받은편지함처럼 후배가 나에게 기다리는 요청을 한 목록에 모은다(기획서 5.3 경험 공유·선배 Q&A).
-     맨 위 큰 한 문장(기다리는 후배 수와 '편할 때 답해 주세요' 안내) → 답변을 기다리는 질문(빠른 응답까지 남은 시간이 짧은 것부터)
+     맨 위 큰 한 문장(기다리는 후배 수와 감사 인사) → 답변을 기다리는 질문(빠른 응답까지 남은 시간이 짧은 것부터)
      → 굵은 회색 띠 → 리뷰를 기다리는 활동(첫 리뷰, 기다리는 후배가 많은 것부터) . 큰 제목 아래 폭 전체 참여했던 활동 추가 버튼. 묶음은 상자에 세 줄씩, 넘치면 상자 안 스크롤. 학회 순위는 Contact 탭에 있다.
      졸업생에게는 아래 메뉴의 둘째 탭이고, 재학생은 내 정보에서 들어온다 */
   senior: () => { const t = snTasks();
@@ -3333,8 +3267,6 @@ const respLine = s => { if (!s) return ''; const r = seniorResp(s); return `<sma
 /* 하트 아이콘(도움이 됐어요). 누르기 전에는 선, 누르면 버튼과 함께 채워진다(색은 CSS) */
 const LOCK_IC = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
 /* 랭킹 내 순위 버튼의 배지·말풍선(2026-10-25) */
-const BADGE_IC = '<svg class="badge-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.4L7 21l5-2.6 5 2.6-1.6-7.6"/><path d="M12 6.6l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z" fill="currentColor" stroke="none"/></svg>';
-const BUBBLE_IC = '<svg class="bubble-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-5 0-9 3.3-9 7.4 0 2.2 1.1 4.1 2.9 5.5l-.7 3.7 4-2.1c.9.2 1.8.3 2.8.3 5 0 9-3.3 9-7.4S17 3.5 12 3.5z"/></svg>';
 const PLUS_CIRCLE_IC ='<svg class="plus-c" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
 const HEART_IC = '<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2C4.5 7.4 6.7 5.5 9.1 5.5c1.3 0 2.3.6 2.9 1.6.6-1 1.6-1.6 2.9-1.6 2.4 0 4.6 1.9 4.6 4.8 0 5.6-7.5 10.2-7.5 10.2z"/></svg>';
 /* 선배가 대화 요청을 수락해 연결된 상태 */
