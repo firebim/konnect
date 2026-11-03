@@ -43,7 +43,7 @@ function Chips<T extends string>({ label, opts, value, locked, onPick }: ChipsPr
       </span>
       <div className="chips" role="group" aria-labelledby={id}>
         {(Object.keys(opts) as T[]).map((v) => (
-          <button key={v} type="button" className="chip" aria-pressed={value === v} onClick={() => !locked && onPick(v)}>
+          <button key={v} type="button" className="chip" aria-pressed={value === v} aria-disabled={locked} onClick={() => !locked && onPick(v)}>
             {opts[v]}
           </button>
         ))}

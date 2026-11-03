@@ -497,6 +497,13 @@ test('가짜 홈 슬라이드에는 올린 재학생·누구나 채용도 들어
   expect(picks.items.map((p) => p.id)).toContain(id)
 })
 
+test('가짜 홈 슬라이드는 empty여도 올린 채용은 들어간다', async () => {
+  const api = await mocked('?mock=alumni,empty')
+  const body = { cat: 'job', sub: '인턴', target: 'anyone', title: '첫 인턴', schedule: '', body: '내용' }
+  const { id } = await api<{ id: number }>('POST', '/board', { query: { me_id: 2048 }, body })
+  expect((await api<{ items: { id: number }[] }>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([id])
+})
+
 test('가짜 홈 슬라이드는 행사와 재학생·누구나 채용을 번갈아 앞의 5개이고, empty면 비었다', async () => {
   type List = { items: { id: number }[] }
   const api = await mocked('')

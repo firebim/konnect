@@ -188,6 +188,11 @@ test('올리는 동안 다시 눌러도 한 번만 보낸다', async () => {
   await userEvent.click(post)
   await userEvent.click(post)
   expect(calls.filter((c) => c.startsWith('POST'))).toHaveLength(1)
+  // 올리는 동안 칩은 눌러도 바뀌지 않고, 화면 읽기에도 쓸 수 없는 버튼으로 알린다.
+  const chip = within(dialog()).getByRole('button', { name: '정규직' })
+  expect(chip.getAttribute('aria-disabled')).toBe('true')
+  await userEvent.click(chip)
+  expect(chip.getAttribute('aria-pressed')).toBe('false')
   done(json({ id: 3000 }, 201))
   expect(await screen.findByText('글을 올렸어요')).toBeTruthy()
 })
