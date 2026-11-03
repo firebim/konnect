@@ -1,10 +1,12 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardList, Me } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
+import credits from '../../mocks/board-credits.json'
+import creditsEmpty from '../../mocks/board-credits-empty.json'
 import empty from '../../mocks/board-empty.json'
 import konnect from '../../mocks/board-konnect.json'
 import news from '../../mocks/board-news.json'
@@ -31,7 +33,12 @@ type Answer = { status?: number; body: unknown }
 const json = (body: unknown, status = 200): Answer => ({ status, body })
 
 // 가짜 서버. 부른 방법과 주소(쿼리 포함)를 calls에 남기고, answer가 그 요청의 응답을 정한다.
-function open(data: BoardList, answer: (method: string, url: string) => Answer | Promise<Answer> = () => json(NEWS)) {
+// 전달합니다의 졸업 정보(GET /board/credits)는 grads가 답한다(처음은 빈 값이라 칸이 없다).
+function open(
+  data: BoardList,
+  answer: (method: string, url: string) => Answer | Promise<Answer> = () => json(NEWS),
+  grads: unknown = creditsEmpty,
+) {
   const calls: string[] = []
   vi.stubGlobal(
     'fetch',
@@ -39,7 +46,7 @@ function open(data: BoardList, answer: (method: string, url: string) => Answer |
       const method = init?.method ?? 'GET'
       const url = input.replace(/^.*\/api/, '')
       calls.push(`${method} ${url}`)
-      const a = await answer(method, url)
+      const a = url === '/board/credits' ? json(grads) : await answer(method, url)
       return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -133,6 +140,20 @@ test('전달합니다를 받는 동안 앞 게시판의 칩을 눌러도 받은 
   expect(await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')).toBeTruthy()
   expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
   expect(cards()).toHaveLength(5)
+})
+
+test('전달합니다 맨 위(칩 위)에만 졸업 정보 엔딩 크레딧이 있다', async () => {
+  const { calls } = open(KONNECT, () => json(NEWS), credits)
+  expect(screen.queryByRole('region', { name: /졸업 정보/ })).toBeNull()
+  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  const box = await screen.findByRole('region', { name: '2026년 졸업 정보' })
+  expect(calls).toContain('GET /board/credits')
+  expect(within(box).getByRole('heading', { name: '2026년 졸업을 축하합니다' })).toBeTruthy()
+  // 안내 한 줄 → 크레딧 → 칩 순서(v2 board).
+  expect(screen.getByText('졸업·경조사·모임 소식을 동문에게 전해요').nextElementSibling).toBe(box)
+  expect(box.nextElementSibling!.contains(screen.getByRole('group'))).toBe(true)
+  await userEvent.click(screen.getByRole('tab', { name: 'Konnect Board' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: /졸업 정보/ })).toBeNull())
 })
 
 test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요(회색 카드), 모임 참여할래요', async () => {

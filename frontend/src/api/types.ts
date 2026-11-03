@@ -173,3 +173,6 @@ export type BoardPost = {
 export type BoardList = { items: BoardPost[] }
 // PUT·DELETE /api/board/{id}/reaction
 export type BoardReaction = { reactions: number; reacted: boolean }
+// shortcut: 서버(S66) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// GET /api/board/credits(v2-1106 3-7절·4절). 올해(한국 날짜) 졸업 정보를 학회별로 묶은 것이다. 학회는 SOCIETIES 순서, 이름은 넣은 순서다.
+export type BoardCredits = { year: number; total: number; groups: { society: string; names: string[] }[] }
