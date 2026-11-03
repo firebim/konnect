@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardPost } from '../../api/types.ts'
 import { BoardPicks } from './BoardPicks.tsx'
 
-// 재학생 홈 맨 위 '선배가 공유한 행사·채용' 슬라이드(front.md F80, v2-1106 3-5절, 시안 v2 boardRecCard·home).
+// 재학생 홈 맨 위 'Konnect Board' 슬라이드(front.md F80, v2-1106 3-5절, 시안 v2 boardRecCard·home).
 // 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -44,9 +44,9 @@ test('검색어가 있거나 글이 없으면 자리를 통째로 숨긴다', ()
   expect(open([]).view.container.textContent).toBe('')
 })
 
-test("머리는 '선배가 공유한 행사·채용'이고 맞춤 추천의 '수정'이 없다", () => {
+test("머리는 'Konnect Board'이고 맞춤 추천의 '수정'이 없다", () => {
   open()
-  expect(screen.getByRole('region', { name: '선배가 공유한 행사·채용' })).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'Konnect Board' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: '수정' })).toBeNull()
   expect(screen.queryByText('맞춤 추천')).toBeNull()
 })

@@ -82,7 +82,7 @@ test('Konnect Board에서 열면 채용 공고 올리기: 고용 형태·대상 
 test('전달합니다에서 열면 소식 올리기: 종류 경조사·모임, 세부, 일시·장소이고 종류를 바꾸면 세부가 첫 칸이다', async () => {
   open(() => json(NEWS))
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')
+  await screen.findByRole('button', { name: '경조사' })
   await write()
   expect(within(dialog()).getByRole('heading').textContent).toBe('소식 올리기')
   expect(groupButtons('종류')).toEqual(['경조사*', '모임'])
@@ -101,7 +101,7 @@ test('전달합니다에서 열면 소식 올리기: 종류 경조사·모임, �
 test('전달합니다에서 모임 칩을 고른 채 열면 종류가 모임이다', async () => {
   open(() => json(NEWS))
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')
+  await screen.findByRole('button', { name: '경조사' })
   await userEvent.click(screen.getByRole('button', { name: '모임' }))
   await write()
   expect(groupButtons('종류')).toEqual(['경조사', '모임*'])
@@ -154,7 +154,7 @@ test('전달합니다에서 올리면 target 없이 보내고 전달합니다를
     return json(posted ? after : NEWS)
   })
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')
+  await screen.findByRole('button', { name: '경조사' })
   await write()
   await userEvent.click(within(dialog()).getByRole('button', { name: '모임' }))
   await userEvent.click(within(dialog()).getByRole('button', { name: '학번' }))

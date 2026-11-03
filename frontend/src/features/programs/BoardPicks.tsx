@@ -20,7 +20,7 @@ const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').
 // 홈 슬라이드의 글(v2-1106 3-5절). 행사·채용을 번갈아 최대 5개를 서버가 고른다.
 export const loadBoardPicks = () => api<BoardList>('GET', '/board/picks')
 
-// 재학생 홈 맨 위 '선배가 공유한 행사·채용'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다.
+// 재학생 홈 맨 위 'Konnect Board'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다.
 export function BoardPicks({ items, query }: { items: BoardPost[]; query: string }) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 검색어를 쳐서 숨었다 다시 보여도 그대로다.
@@ -29,7 +29,7 @@ export function BoardPicks({ items, query }: { items: BoardPost[]; query: string
   return (
     <section className="rec" aria-labelledby={titleId}>
       <div className="rec-head">
-        <h2 id={titleId}>선배가 공유한 행사·채용</h2>
+        <h2 id={titleId}>Konnect Board</h2>
       </div>
       <RecCards items={items} stopped={stopped} onStop={() => setStopped(true)} />
     </section>
