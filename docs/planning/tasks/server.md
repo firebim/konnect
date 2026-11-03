@@ -1279,11 +1279,12 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 보안: 대화 요청 권한이 넓어진다(누구나 누구에게나, 익명 포함).
 - ②에서 문서에 없어 AI가 정함: 채용 문의는 글마다 따로인 건이고 같은 사람의 기타 질문과 섞지 않는다(`chat.status`). 볼 수 있는 채용 글의 글쓴이에게 보내므로 사람 프로필을 열 수 있는지(6-12절)는 보지 않는다. 볼 수 없는 글의 글쓴이가 드러나지 않게 404 `post_not_found`를 `self`·`bad_topic`(받는 사람이 글쓴이가 아님)보다 먼저 본다. `board_post`와 알림의 주제('채용 · {제목}', v2 `topic`)는 보는 사람이 지금 볼 수 있는 글만이고, 숨긴 글은 지운 글처럼 기타 질문으로 보인다. 글 상세의 `request`는 건 상태가 `none`(내가 나갔거나 상대가 끝낸 방, 내가 차단해 닫은 방)이면 `null`이라 다시 문의할 수 있다.
 
-### [ ] S66. 졸업 정보와 Board 운영 명령 (3-7, 5)
+### [x] S66. 졸업 정보와 Board 운영 명령 (3-7, 5)
 
 - 완료 기준(시험): `GET /api/board/credits`는 올해 것만, 학회 순서(SOCIETIES)와 넣은 순서, 없으면 `groups` 빈 목록, 재학생 403. 운영 명령 `board-event`(필수 칸 검사), `board-hide`·`board-unhide`, `credits-add`·`credits-clear`.
 - 파일: `konnect/community/board.py`, `konnect/community/ops.py`, `api/routers/board.py`, `tests/test_api_board.py`, `tests/test_community_ops.py`
 - 먼저 끝나야 할 것: S65
+- 문서에 없어 AI가 정함: `board-event`의 필수 칸은 제목·세부·주최·일시·본문이고 앞뒤 공백을 지운 빈 글은 거절한다. `--due`는 v2 b5(매주 정규 모임)처럼 뺄 수 있다. 글자 수는 DB 제약이 막는다. `board-hide`는 이미 숨긴 글이면 처음 숨긴 때를 두고, 없는 글 번호는 두 명령 모두 거절한다. `credits-add`는 이름을 한 줄씩 넣어 적은 순서가 번호 순서가 되고, 이름은 화면에 다시 찍지 않는다. Board 명령은 PROOF_DIR가 없어도 돈다. `total`은 올해 이름 수다.
 
 ### [ ] S67. 피드백·문의와 답 알림 (3-8, 5)
 
