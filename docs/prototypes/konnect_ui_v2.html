@@ -3455,7 +3455,7 @@ const layerHtml = () => {
   if (state.layer === 'select') { const sel = state.select;
     return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${sel.title}"><span class="grip"></span><h2>${sel.title}</h2>
       <div class="sel-list" role="listbox" aria-label="${sel.title}">${sel.options.map(([v, t], i) => `<button type="button" role="option" class="sel-opt" aria-selected="${v === sel.value}" data-sel-pick="${i}">${t}${v === sel.value ? I.check : ''}</button>`).join('')}</div></div>`; }
-  /* 가입 직후 환영 인사: 재학생은 '학우님', 졸업생은 '선배님' */
+  /* 가입 직후 환영 인사: 온보딩에서 입력한 이름으로 부른다(재학생·졸업생 같음) */
   /* 채용 공고 문의(대화 요청) 창: 공고 요약 → 해 온 것(필수) → 지원하고 싶은 이유(필수) → 궁금한 점(선택).
      보내면 세 칸이 한 글로 묶여 선배가 받는 대화 요청의 첫 글이 된다(익명 없음) */
   if (state.layer === 'jobReq') { const b = BOARD.find(x => x.id === state.jrPost), s = seniors.find(x => x.id === b.sid);
@@ -3497,7 +3497,7 @@ const layerHtml = () => {
     <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 아직 리뷰가 없는 활동에 첫 리뷰를 쓰면 ${RANK_PTS.firstReview}점을 더 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세고, 질문을 받은 지 24시간 안에 첫 답을 보내면 2점을 더 받아요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
     <button type="button" class="cta weak" data-close>닫기</button></div>`;
   if (state.layer === 'rvMenu') return '<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 메뉴" tabindex="-1"><span class="grip"></span><h2>리뷰 메뉴</h2><div class="sheet-menu"><button type="button" class="sheet-item danger" data-rv-report>신고하기</button></div><button type="button" class="cta weak" data-close>닫기</button></div>';
-  if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="sheet-pop" role="dialog" aria-label="환영 인사" tabindex="-1"><img src="${LOGO_ICON_SRC}" alt=""><h2>국민대학교 경영정보학부\n${state.role === 'alumni' ? '선배님' : '학우님'} 환영합니다!</h2><button type="button" class="cta" data-close>시작하기</button></div>`;
+  if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="sheet-pop" role="dialog" aria-label="환영 인사" tabindex="-1"><img src="${LOGO_ICON_SRC}" alt=""><h2>환영합니다 ${esc(state.myName)}님!</h2><button type="button" class="cta" data-close>시작하기</button></div>`;
   if (state.layer === 'addPast') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여했던 활동" tabindex="-1"><span class="grip"></span><h2>참여했던 활동</h2><p class="label">고른 활동에서 후배가 리뷰를 보고 질문을 보낼 수 있어요. 리뷰를 쓰거나 질문을 받은 활동은 저절로 들어가요</p>${pastPicker()}<div class="past-foot"><button type="button" class="cta" data-close>완료</button></div></div>`;
   if (state.layer === 'calDay' || state.layer === 'calAll') return calPopHtml();
   if (state.layer === 'pf' && PF[state.pfField]) { const f = PF[state.pfField];
