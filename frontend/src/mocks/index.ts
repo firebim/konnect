@@ -1,6 +1,6 @@
 // 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community·notify 명세 6-1절의 예시다.
 // 주소 뒤 ?mock=으로 고른 상황과 바꾼 값은 sessionStorage에 두어 그 탭이 열려 있는 동안 기억한다.
-// 요청의 query(?role=, ?after=)는 받지 않아 늘 같은 파일이다.
+// 요청의 query는 연락처의 ?role=만 받는다. 그 밖의 ?after= 같은 값은 받지 않아 늘 같은 파일이다.
 import { ApiError } from '../api/client.ts'
 import activities from './activities.json'
 import alertsAlumni from './alerts-alumni.json'
@@ -10,6 +10,9 @@ import chatRoomAnonEnded from './chat-room-anon-ended.json'
 import chatRoomWithdrawn from './chat-room-withdrawn.json'
 import chatRoom from './chat-room.json'
 import chat from './chat.json'
+import contactsAlumni from './contacts-alumni.json'
+import contactsEmpty from './contacts-empty.json'
+import contactsStudent from './contacts-student.json'
 import departments from './departments.json'
 import experienceEmpty from './experience-empty.json'
 import experience from './experience.json'
@@ -119,7 +122,7 @@ function manyWaiting(): Obj[] {
   ]
 }
 
-function respond(method: string, path: string, body: Obj): unknown {
+function respond(method: string, path: string, body: Obj, query: Obj): unknown {
   if (!state.loggedIn && !/^\/(auth|signup)\b/.test(path)) {
     throw new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })
   }
@@ -193,6 +196,12 @@ function respond(method: string, path: string, body: Obj): unknown {
     }
     case 'GET /rank':
       return empty ? rankEmpty : rank
+    case 'GET /contacts': {
+      if (empty) return contactsEmpty
+      // 내 줄은 내 번호와 같은 사람이다(서버와 같다).
+      const items = (query.role === 'alumni' ? contactsAlumni : contactsStudent).items
+      return { items: items.map((c) => ({ ...c, me: c.person.id === state.me.id })) }
+    }
     case 'GET /me/rank-history':
       return empty ? rankHistoryEmpty : rankHistory
     case 'GET /community/summary':
@@ -305,8 +314,8 @@ function respond(method: string, path: string, body: Obj): unknown {
   throw new Error(`가짜 응답이 없다: ${method} ${path}`)
 }
 
-export function mockApi(method: string, path: string, body: unknown): unknown {
-  const res = respond(method, path, (body ?? {}) as Obj)
+export function mockApi(method: string, path: string, body: unknown, query: Obj = {}): unknown {
+  const res = respond(method, path, (body ?? {}) as Obj, query)
   try {
     sessionStorage.setItem(KEY, JSON.stringify(state))
   } catch {

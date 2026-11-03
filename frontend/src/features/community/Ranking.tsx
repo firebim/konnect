@@ -5,6 +5,7 @@ import type { Me, MyRank, SocietyRank } from '../../api/types.ts'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import '../../styles/buttons.css'
 import '../../styles/rank.css'
+import { ContactList } from './Contacts.tsx'
 import { Avatar } from './person.tsx'
 import { SOCIETY_IMG } from './societies/index.ts'
 
@@ -155,7 +156,7 @@ function MyRankDock({ data, me, sentinel }: { data: SocietyRank; me: Me; sentine
 }
 
 // 랭킹 본문(front.md F78, 시안 v2 rankPageHtml). 제목·점수 기준·시즌 머리·학회 시상대와 아래에 붙은 우리 학회 카드다.
-// 시상대는 눌러도 창이 열리지 않는다. 시상대 아래 연락처 목록은 F79가 붙인다.
+// 시상대는 눌러도 창이 열리지 않는다. 시상대 아래에 연락처 목록(F79)이 붙는다.
 export function RankingBoard({ data, me }: { data: SocietyRank; me: Me }) {
   const rule = useSheet('rankRule')
   const sentinel = useRef<HTMLDivElement>(null)
@@ -211,6 +212,7 @@ export function RankingBoard({ data, me }: { data: SocietyRank; me: Me }) {
         </div>
       </section>
       <div className="rk-sentinel" ref={sentinel} aria-hidden="true" />
+      <ContactList me={me} />
       <MyRankDock data={data} me={me} sentinel={sentinel} />
       <RuleSheet />
     </>

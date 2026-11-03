@@ -96,6 +96,12 @@ export type SocietyRank = {
   }
 }
 
+// v2-1106.md 4절 GET /api/contacts?role=. 순서는 정하지 않고 화면이 묶고 정렬한다. 학번을 입력하지 않은 사람은 adm_year가 null이고,
+// me가 참인 줄은 내 줄이다. shortcut: 서버(S62) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type ContactList = {
+  items: { person: Omit<Person, 'adm_year'> & { adm_year: number | null }; society: Society | null; me: boolean }[]
+}
+
 // community 6-18절 GET /api/share. waiting은 오래 기다린 순이고 question은 후배의 가장 최근 글(숨긴 글이면 빈 값), asked_at은 그 글의 시각이다.
 // fast_until은 빠른 응답 안내가 없으면 null이다. todo·done의 program은 programs brief의 칸이다. career_check는 11/6 뒤에 쓴다.
 // my_rank는 MyRank다.
