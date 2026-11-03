@@ -133,14 +133,14 @@ def test_rank(conn, client, me, make, fake_clock):
     assert response.json() == {
         "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 125, "progress": 30},
         "societies": [
-            {"name": "ITIS", "members": 1, "score": 10, "rank": 1, "helped": 0},
+            {"name": "ITIS", "members": 1, "score": 15, "rank": 1, "helped": 0},
             *({"name": name} | zero for name in ("한사랑", "E-bizen", "SITA", "X-ville")),
         ],
         "me": {"society": None, "rank": None, "score": None, "goal_rank": None, "goal_left": None, "progress": None, "waiting": 1},
     }
     conn.execute(update(users).where(users.c.id == me).values(onboarded_at=AT, society="E-bizen"))
     assert client.get(RANK).json()["me"] == {
-        "society": "E-bizen", "rank": 2, "score": 0, "goal_rank": 1, "goal_left": 10, "progress": 0, "waiting": 1,
+        "society": "E-bizen", "rank": 2, "score": 0, "goal_rank": 1, "goal_left": 15, "progress": 0, "waiting": 1,
     }
 
 
@@ -157,11 +157,11 @@ def test_rank_history(conn, client, me, make, fake_clock):
     done(conn, other, make(), at=fake_clock.now)
     done(conn, other, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
-    autumn = {"season": "2026-2학기", "role": "student", "rank": 2, "total": 2, "score": 10}
+    autumn = {"season": "2026-2학기", "role": "student", "rank": 2, "total": 2, "score": 15}
     assert client.get(HISTORY).json() == {"items": [autumn]}
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 9, 1, 9, 0, tzinfo=KST)
-    spring = {"season": "2027-1학기", "role": "student", "rank": 1, "total": 1, "score": 10}
+    spring = {"season": "2027-1학기", "role": "student", "rank": 1, "total": 1, "score": 15}
     assert client.get(HISTORY).json() == {"items": [spring, autumn]}
 
 
@@ -174,7 +174,7 @@ def test_rank_closes_last_season(conn, client, me, make, fake_clock):
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
     assert client.get(RANK).status_code == 200
-    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 15
 
 
 @pytest.mark.parametrize("path", ["/api/share", "/api/community/summary"])
@@ -183,7 +183,7 @@ def test_share_and_summary_close_last_season(conn, client, me, make, fake_clock,
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
     assert client.get(path).status_code == 200
-    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 15
 
 
 def test_seniors(conn, client, me, login, make):
@@ -253,7 +253,7 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
     pick(conn, student, pid)
     top = [alumni(conn, n) for n in range(20, 30)]
     for uid in [*top, ranked_student]:
-        done(conn, uid, hidden)  # 이번 시즌 10점. 보이지 않는 프로그램이라 선배 목록에는 없다
+        done(conn, uid, hidden)  # 이번 시즌 10점(맨 앞 사람은 첫 리뷰라 15점). 보이지 않는 프로그램이라 선배 목록에는 없다
     refer(conn, alumni(conn, 9), eleventh)  # 이번 시즌 5점이지만 졸업생 랭킹 자리 11번째라 화면에 없다
     send(conn, me, asked, None, anon=True)  # 내가 익명으로 보낸 기타 질문
     pick(conn, only_hidden, hidden)
@@ -267,7 +267,7 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
     # 나 자신은 프로필만 열 수 있다(랭킹에서 내 줄을 누르면 다른 사람처럼 열린다). 대화 요청 칩은 열 수 없다
     error(client.get(TOPICS.format(me)), 404, "person_not_found")
-    assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "helpful": 0, "satisfied": 0}  # 재학생은 세 칸
+    assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "first_review": 0, "helpful": 0, "satisfied": 0}  # 재학생은 네 칸
 
 
 def test_people_open_contacts(conn, client, me, fake_clock):
@@ -376,8 +376,8 @@ def test_person(conn, client, me, make, fake_clock):
         "career_line": None,
         "society": None, "intro": None, "wish": None,
         "resp": None,
-        "stats": {"reviews": 3, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 1},
-        "score": 35,
+        "stats": {"reviews": 3, "first_review": 3, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 1},
+        "score": 50,
         "recent_reviews": [  # 처음 쓴 때가 늦은 2개
             {"id": rc, "program_title": "s50 다", "score": 4, "body": "둘째"},
             {"id": rb, "program_title": "s50 나", "score": 5, "body": "좋았어요"},

@@ -882,9 +882,9 @@ def test_block_keeps_rank(conn, client, login, junior, senior, make, fake_clock)
     def scores():
         return {s["name"]: s["score"] for s in client.get("/api/rank").json()["societies"] if s["score"]}
 
-    assert scores() == {"ITIS": 10, "SITA": 10}
+    assert scores() == {"ITIS": 15, "SITA": 15}
     login(senior)
-    assert scores() == {"ITIS": 10, "SITA": 10}
+    assert scores() == {"ITIS": 15, "SITA": 15}
 
 
 # me_id(6-13·6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 보내기가 새 계정의 이름으로 나가지 않는다.
