@@ -1216,40 +1216,37 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 /* 경험 나누기(Request 탭, community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-count는 mypage.css).
    화면 바탕·위쪽 줄·아래 메뉴는 Board 탭과 같은 흰색이다(시안의 회색 바탕, 반투명 위쪽 줄과 그 밑줄은 쓰지 않음).
    2026-11-03 할 일 받은편지함 모양으로 바꿨다. 11-04 학회 순위·검색·정렬·묶음 알약·점수를 빼고 답변·리뷰 두 상자(세 줄씩, 넘치면 상자 안 스크롤)로 줄였다 */
-/* 받은 요청 제목과 오른쪽 끝의 항목 개수(참고 화면의 '모든 항목 … 항목 0개') */
-.tk-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 0 10px}
-.tk-head h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
-.tk-head h2 small{margin-left:2px;font-size:15px;font-weight:700;color:var(--accent)}
-/* 한 줄 항목: 질문은 왼쪽에 남은 시간 상자, 가운데 위 줄(보낸 사람·시간·새 요청)·질문(두 줄까지)·활동 이름(한 줄). 리뷰는 활동 이름과 아래 줄 */
-.tk-list{margin-inline:-20px}
-/* 묶음 상자(Board 카드 .bd-card와 같은 테두리·모서리). 딱 세 줄 높이이고 넘치면 상자 안에서 스크롤한다 */
-.tk-box{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow-y:auto;overscroll-behavior:contain}
-.tk-box.ans{max-height:260px}
-.tk-box.rv{max-height:209px}
-.tk-box .tk-list{margin-inline:0}
-.tk-box .tk-row{padding:11px 16px}
-.tk-box .tk-row:last-child{border-bottom:0}
-.tk-row{display:flex;align-items:flex-start;gap:12px;width:100%;padding:14px 20px;border-bottom:1px solid var(--line);text-align:left}
-.tk-row:hover{background:var(--fill)}
-/* 빠른 응답까지 남은 시간: 파랑, 6시간 안이면 빨강(지원 불가 알약과 같은 색), 지났으면 회색 */
-.tk-time{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 0;border-radius:12px;background:var(--accent-weak);color:var(--accent)}
-.tk-time b{font-size:15px;font-weight:800;line-height:1.2;white-space:nowrap}
-.tk-time small{font-size:11px;font-weight:600}
-.tk-time.urgent{background:#FDE7E9;color:#C4313D}
-.tk-time.over{background:var(--fill);color:var(--sub)}
-.tk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.tk-main b{font-size:15px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tk-main small{font-size:12px;line-height:1.5;color:var(--muted)}
-.tk-main .lock{width:13px;height:13px;margin-right:2px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8}
-.tk-foot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tk-main small .cat-word{margin-right:4px}
-.tk-new{font-style:normal;font-weight:500;color:var(--accent)}
-/* 비었을 때: 참고 화면처럼 목록 자리 위쪽 가운데 한 줄 */
-.tk-empty{margin:0;padding:24px 0;text-align:center;font-size:14px;font-weight:600;color:var(--sub)}
-/* 목록 아래 '참여했던 활동 추가하기' */
-.sn-add{flex:none;display:inline-flex;align-items:center;gap:4px;padding:6px 8px;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub)}
-.sn-add:hover{background:var(--fill)}
-.sn-add .plus-c{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+/* 11-04 토스 스타일로 다시 정리: 맨 위 큰 한 문장(지금 상태) → 테두리 없는 목록 두 묶음(굵은 회색 띠로 나눔). 색은 급한 시간 빨강과 새 요청·추가 파랑만 */
+.tk-hero{padding:20px 0 8px}
+.tk-hero h2{margin:0;font-size:24px;font-weight:800;line-height:1.35;letter-spacing:-.03em}
+.tk-hero p{margin:6px 0 0;font-size:15px;line-height:1.5;color:var(--sub);word-break:keep-all;text-wrap:balance}
+.tk-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:24px 0 10px}
+.tk-sec h3{margin:0;font-size:15px;font-weight:700;color:var(--sub)}
+/* 질문 묶음 제목 옆 빠른 답변 보너스 알약 */
+.tk-bonus{flex:none;padding:4px 10px;border-radius:999px;background:var(--accent-weak);font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap}
+.tk-gap{height:10px;margin:20px -20px 0;border:0;background:var(--fill)}
+/* 한 줄: 왼쪽 동그라미(보낸 사람 첫 글자·자물쇠·리뷰 연필, 새 요청이면 파란 점) → 제목(두 줄까지)과 회색 한 줄 → 오른쪽 남은 시간이나 > */
+.tk-row{display:flex;align-items:flex-start;gap:14px;width:100%;padding:14px 0;text-align:left}
+.tk-av{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--fill);font-size:15px;font-weight:700;color:var(--sub)}
+.tk-av svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+.tk-av.new::after{content:'';position:absolute;top:0;right:0;width:10px;height:10px;border:2px solid var(--surface);border-radius:50%;background:var(--accent)}
+.tk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.tk-main b{font-size:16px;font-weight:600;line-height:1.45;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tk-main small{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-side{flex:none;padding-top:2px;font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
+/* 도와주면 받는 점수: 파란 굵은 '⚡ +5점'·'+10점', 그 밑 회색 작은 글씨로 '7분 안'·'첫 리뷰' */
+.tk-fast{display:flex;flex-direction:column;align-items:flex-end;gap:1px;color:var(--accent)}
+.tk-fast b{font-size:14px;font-weight:800}
+.tk-fast small{font-size:11px;font-weight:500;color:var(--muted)}
+.tk-side .chev{width:18px;height:18px;color:var(--faint)}
+/* 맨 위 큰 제목 아래 폭 전체 버튼 '참여했던 활동 추가하기'(연한 파랑, 첫 화면에서 보이게) */
+.tk-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:48px;margin-top:16px;border-radius:14px;background:var(--accent-weak);font-size:15px;font-weight:700;color:var(--accent)}
+.tk-add .plus-c{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+/* 묶음 상자: 둥근 테두리 안에 딱 세 줄 높이, 넘치면 상자 안에서 스크롤한다. 줄 사이는 옅은 선 */
+.tk-box{max-height:295px;padding:0 16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-y:auto;overscroll-behavior:contain}
+.tk-box .tk-row+.tk-row{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+/* 비었을 때 한 줄 안내 */
+.tk-empty{margin:0;padding:16px 0;font-size:14px;color:var(--muted)}
 
 /* ── frontend/src/styles/activities.css ── */
 /* 참여한 활동 추가 창(community 3-14절). 값은 시안 konnect_ui.html:203-213, 855, 2526을 옮겼다. 검색 칸은 card.css의 .search, 칩은 fields.css의 .chip이다 */
@@ -2942,32 +2939,29 @@ const pastPicker = () => {
 /* 리뷰 하나로 받는 점수: 기본 10점에 첫 리뷰면 5점 더. 이미 쓴 리뷰(r)는 쓸 때 남긴 first를, 새로 쓸 리뷰는 지금 그 활동에 리뷰가 없는지를 본다 */
 const reviewPts = (opp, r) => RANK_PTS.reviews + ((r ? r.first : !reviewsOf(opp).length) ? RANK_PTS.firstReview : 0);
 /* Request 탭(경험 나누기)의 받은 요청 두 묶음: 답변(내 답을 기다리는 후배 질문)과 리뷰(후배가 내 리뷰를 기다리는 활동).
-   항목 하나: 종류(kind), 제목, 위 줄(meta), 아래 줄(foot), 누르면 할 일(attr), 정렬용 점수(pts, 화면에는 보이지 않음), 빠른 응답까지 남은 시간(left).
+   항목 하나: 종류(kind), 왼쪽 동그라미(av, 새 요청이면 isNew), 제목, 회색 한 줄(sub), 오른쪽(side), 누르면 할 일(attr), 정렬용 점수(pts, 화면에는 안 보임), 빠른 응답까지 남은 시간(left).
    답변은 빠른 응답까지 남은 시간이 짧은 것부터, 리뷰는 점수가 높은(첫 리뷰) 것과 기다리는 후배가 많은 것부터 */
 const taskDur = ms => ms >= 3600000 ? `${Math.floor(ms / 3600000)}시간` : `${Math.max(1, Math.ceil(ms / 60000))}분`;
 const snTasks = () => {
   const waiting = seniorWaiting(), acts = myOpps(), mineOf = o => reviews.find(r => r.mine && r.opp === o.id);
-  const lastQ = r => [...r.msgs].reverse().find(x => !x.me), who = r => r.anon ? `${LOCK_IC}익명 후배` : esc(r.from.name);
+  const lastQ = r => [...r.msgs].reverse().find(x => !x.me);
   /* 빠른 응답까지 남은 시간(졸업생이 아직 답하지 않은 질문만, 아니면 0) */
   const fastLeft = r => state.role !== 'alumni' || r.msgs.some(x => x.me) ? 0 : Math.max(0, FAST_MS - (nowAt() - r.msgs[0].at));
-  /* 질문: 위 줄 '보낸 사람 · 시간(· 수락 전이면 새 요청)', 제목은 질문, 아래 줄은 활동 이름 */
+  /* 질문: 동그라미는 보낸 사람 첫 글자(익명은 자물쇠), 제목은 질문, 회색 줄은 '보낸 사람 · 활동 이름', 오른쪽은 도와주면 받는 점수(번개는 점수 표시. 하루 안이면 빠른 답변 2점을 더한 '⚡ +5점'과 'N시간 안', 지나면 '⚡ +3점'). 마감처럼 읽히지 않게 '남음'·빨강을 쓰지 않는다 */
   const ans = waiting.map(r => { const q = lastQ(r), left = fastLeft(r);
-    return { kind: 'ans', title: q ? q.text : topicOf(r), meta: `${who(r)}${q ? ` · ${relTime(q.at)}` : ''}${r.status === 'pending' ? ' · <em class="tk-new">새 요청</em>' : ''}`, foot: esc(topicOf(r)),
+    return { kind: 'ans', av: r.anon ? LOCK_IC : esc(r.from.name[0]), isNew: r.status === 'pending', title: q ? q.text : topicOf(r),
+      sub: `${r.anon ? '익명 후배' : esc(r.from.name)} · ${esc(topicOf(r))}`, side: `<span class="tk-fast"><b>⚡ +${RANK_PTS.answers + (left ? RANK_PTS.fast : 0)}점</b>${left ? `<small>${taskDur(left)} 안</small>` : ''}</span>`,
       attr: `data-qa="${r.id}"`, pts: RANK_PTS.answers + (left ? RANK_PTS.fast : 0), left }; });
-  /* 리뷰: 재학생 공지 카드처럼 위 줄에 카테고리 이름표와 기다리는 후배 수·리뷰 수(아직 리뷰가 없으면 '첫 리뷰'), 그 아래 활동 이름 */
+  /* 리뷰: 동그라미는 연필, 제목은 활동 이름, 회색 줄은 '후배 N명이 기다려요 · 카테고리', 오른쪽은 받는 점수(번개는 점수 표시. 첫 리뷰면 '⚡ +15점'과 '첫 리뷰') */
   const rv = acts.filter(o => !mineOf(o)).map(o => { const n = reviewsOf(o.id).length;
-    return { kind: 'rv', title: o.title, meta: `${catWord(o.cat)}후배 ${savedCount(o)}명이 기다려요 · ${n ? `리뷰 ${n}개` : '<em class="tk-new">첫 리뷰</em>'}`,
+    return { kind: 'rv', av: PENCIL_IC, title: o.title, sub: `후배 ${savedCount(o)}명이 기다려요 · ${o.cat}`, side: `<span class="tk-fast"><b>⚡ +${reviewPts(o.id)}점</b>${n ? '' : '<small>첫 리뷰</small>'}</span>`,
       attr: `data-review-new="${o.id}"`, pts: reviewPts(o.id), left: 0, wait: savedCount(o) }; });
   return { ans: ans.sort((a, b) => (a.left || Infinity) - (b.left || Infinity) || b.pts - a.pts), rv: rv.sort((a, b) => b.pts - a.pts || b.wait - a.wait) };
 };
-/* 한 줄 항목. 질문은 왼쪽 상자에 빠른 응답까지 남은 시간(6시간 안이면 빨강, 지났으면 회색 '24시간 지남'), 오른쪽에 위 줄·질문(두 줄까지)·활동 이름.
-   리뷰는 위 줄(카테고리·기다리는 후배)과 활동 이름(두 줄까지). 비었으면 가운데 한 줄 안내 */
-const taskListHtml = l => {
-  if (!l.length) return '<p class="tk-empty">처리할 작업이 없어요</p>';
-  const timeBox = x => x.left ? `<span class="tk-time${x.left < 6 * 3600000 ? ' urgent' : ''}"><b>${taskDur(x.left)}</b><small>남음</small></span>` : '<span class="tk-time over"><b>24시간</b><small>지남</small></span>';
-  return `<div class="tk-list">${l.map(x => `<button type="button" class="tk-row" ${x.attr}>${x.kind === 'ans' ? timeBox(x) : ''}
-    <span class="tk-main">${x.meta ? `<small>${x.meta}</small>` : ''}<b>${esc(x.title)}</b>${x.foot ? `<small class="tk-foot">${x.foot}</small>` : ''}</span></button>`).join('')}</div>`;
-};
+/* 한 줄 항목(토스 목록처럼 테두리 없이): 왼쪽 동그라미 → 제목(두 줄까지)과 회색 한 줄 → 오른쪽 빠른 답변까지 남은 시간이나 받은 때나 >. 비었으면 한 줄 안내 */
+const taskListHtml = l => !l.length ? '<p class="tk-empty">처리할 일이 없어요</p>'
+  : l.map(x => `<button type="button" class="tk-row" ${x.attr}><span class="tk-av${x.isNew ? ' new' : ''}"${x.isNew ? ' aria-label="새 요청"' : ''}>${x.av}</span>
+    <span class="tk-main"><b>${esc(x.title)}</b><small>${x.sub}</small></span><span class="tk-side">${x.side}</span></button>`).join('');
 const SCREENS = {
   /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 온보딩 한 장(재학생 ob1, 졸업생 oba1) → 메인과 환영 인사.
      진행 막대는 로그인 화면부터 끝까지 이어진다 */
@@ -3195,16 +3189,20 @@ const SCREENS = {
   },
 
   /* 경험 나누기(Request 탭): 할 일 받은편지함처럼 후배가 나에게 기다리는 요청을 한 목록에 모은다(기획서 5.3 경험 공유·선배 Q&A).
-     할 일이 몇 개뿐이라 검색·정렬·묶음 알약 없이 두 묶음을 차례로 보인다: 답변을 기다리는 질문(빠른 응답까지 남은 시간이 짧은 것부터)
-     → 리뷰를 기다리는 활동(점수가 높은 첫 리뷰, 기다리는 후배가 많은 것부터) → 참여했던 활동 추가. 학회 순위는 Contact 탭에 있다.
+     맨 위 큰 한 문장(기다리는 후배 수와 '편할 때 답해 주세요' 안내) → 답변을 기다리는 질문(빠른 응답까지 남은 시간이 짧은 것부터)
+     → 굵은 회색 띠 → 리뷰를 기다리는 활동(첫 리뷰, 기다리는 후배가 많은 것부터) . 큰 제목 아래 폭 전체 참여했던 활동 추가 버튼. 묶음은 상자에 세 줄씩, 넘치면 상자 안 스크롤. 학회 순위는 Contact 탭에 있다.
      졸업생에게는 아래 메뉴의 둘째 탭이고, 재학생은 내 정보에서 들어온다 */
   senior: () => { const t = snTasks();
-    /* 묶음마다 Board 카드 같은 둥근 상자에 담고 딱 세 줄만 보인다. 넘치면 상자 안에서 스크롤해서, 두 묶음이 휴대폰 한 화면에 들어온다.
-       참여했던 활동 추가는 리뷰 묶음 제목 오른쪽의 작은 버튼이다 */
-    const group = (id, title, side = '') => `<div class="tk-head"><h2>${title} <small>${t[id].length}</small></h2>${side}</div><div class="tk-box ${id}">${taskListHtml(t[id])}</div>`;
+    /* 맨 위 큰 한 문장: 기다리는 후배 수, 그 아래 감사 인사. 빠른 답변 보너스는 질문 묶음 제목 옆 알약에 둔다(독촉처럼 읽히지 않게 남은 시간은 말하지 않는다) */
+    const hero = t.ans.length ? `<h2>후배 ${t.ans.length}명이 답을 기다려요</h2><p>선배님의 답변 하나하나가 후배들에게 큰 도움이 돼요</p>`
+      : `<h2>지금은 기다리는 질문이 없어요</h2><p>${t.rv.length ? `참여한 활동 ${t.rv.length}개에 리뷰를 남겨 보세요` : '참여했던 활동을 더하면 후배 질문을 받을 수 있어요'}</p>`;
+    /* 묶음마다 둥근 상자에 담고 딱 세 줄 높이로, 넘치면 상자 안에서 스크롤한다 */
+    const group = (id, title, side = '') => `<section class="tk-sec"><div class="tk-sec-head"><h3>${title}</h3>${side}</div><div class="tk-box ${id}">${taskListHtml(t[id])}</div></section>`;
     return `<main class="sn-page">
-      ${group('ans', '답변을 기다리는 질문')}
-      ${group('rv', '리뷰를 기다리는 활동', `<button type="button" class="sn-add" data-add-past>${PLUS_CIRCLE_IC}활동 추가</button>`)}
+      <section class="tk-hero">${hero}<button type="button" class="tk-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button></section>
+      ${group('ans', '답변을 기다리는 질문', t.ans.length ? `<span class="tk-bonus">하루 안에 답하면 ⚡ ${RANK_PTS.fast}점 더!</span>` : '')}
+      <hr class="tk-gap">
+      ${group('rv', '리뷰를 기다리는 활동')}
     </main>`;
   },
 
