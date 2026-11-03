@@ -53,13 +53,13 @@ const star = (name: string) => screen.getByRole('button', { name })
 const savedTab = () => screen.getByRole('tab', { name: /^관심/ })
 const toastText = () => document.querySelector('.toast')?.textContent
 
-test('목록 카드의 별을 누르면 별·관심 탭 건수를 먼저 바꾸고 PUT …/save {"notify":true}를 보내며 "관심 프로그램에 담았어요"다', async () => {
+test('목록 카드의 별을 누르면 별·관심 탭 건수를 먼저 바꾸고 PUT …/save {"notify":true}를 보내며 "찜하고 달력에 추가했어요"다', async () => {
   const calls = serve({ ...HOME, 'PUT /programs/41502/save': { body: { saved: true, notify: true, saved_count: 3 } } })
   open('/')
   await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
   expect(star('학과 학습 도우미 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
   expect(savedTab().textContent).toBe('관심 3')
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요')
   await waitFor(() => expect(calls).toContain(`PUT /programs/41502/save {"me_id":${student.id},"notify":true}`))
 })
 
@@ -83,7 +83,7 @@ test('마이페이지 마감 알림이 꺼져 있으면 담을 때 안내와 켜
   })
   open('/')
   await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
-  expect(toastText()).toBe('관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
   await userEvent.click(screen.getByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
   expect(calls).toContain(`PATCH /me {"me_id":${student.id},"notify_deadline":true}`)
@@ -95,10 +95,10 @@ test('마이페이지 마감 알림이 꺼져 있으면 담을 때 안내와 켜
   })
   expect(star('학과 학습 도우미 모집 담기 해제')).toBeTruthy()
   await userEvent.click(star('전공 학술제 발표팀 모집 관심 프로그램에 담기'))
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요')
 })
 
-test('담은 별을 누르면 DELETE와 "담기를 해제했어요 · 되돌리기"이고, 되돌리기는 해제 전 알림 값으로 다시 담는다', async () => {
+test('담은 별을 누르면 DELETE와 "찜을 해제하고 달력에서 뺐어요 · 되돌리기"이고, 되돌리기는 해제 전 알림 값으로 다시 담는다', async () => {
   const calls = serve({
     ...HOME,
     'DELETE /programs/41290/save': { body: { saved: false, notify: null, saved_count: 24 } },
@@ -111,7 +111,7 @@ test('담은 별을 누르면 DELETE와 "담기를 해제했어요 · 되돌리�
   expect(screen.queryByRole('button', { name: /^2학기 교환학생 추가 선발 / })).toBeNull()
   expect(document.activeElement).toBe(star('2026학년도 2학기 교내 근로장학생 추가 모집 담기 해제'))
   expect(savedTab().textContent).toBe('관심 1')
-  expect(toastText()).toBe('담기를 해제했어요 · 되돌리기')
+  expect(toastText()).toBe('찜을 해제하고 달력에서 뺐어요 · 되돌리기')
   await waitFor(() => expect(calls).toContain('DELETE /programs/41290/save'))
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
   expect(star('2학기 교환학생 추가 선발 담기 해제')).toBeTruthy()
@@ -147,7 +147,7 @@ test('맞춤 추천 카드의 별도 목록의 별과 같게 담고, 담은 프�
   await userEvent.click(stars()[1])
   expect(within(rec).queryByRole('link', { name: new RegExp(title) })).toBeNull()
   expect(document.activeElement).toBe(stars()[0])
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요')
   await waitFor(() => expect(calls).toContain(`PUT /programs/${id}/save {"me_id":${student.id},"notify":true}`))
 })
 
@@ -187,7 +187,7 @@ test('같은 별을 빨리 두 번 누르면 요청을 누른 차례대로 하�
   await act(async () => fails[0]())
   await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
   expect(star('2026학년도 2학기 교내 근로장학생 추가 모집 담기 해제')).toBeTruthy()
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요')
   await act(async () => fails[1]())
   await waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
   expect(star('2026학년도 2학기 교내 근로장학생 추가 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
@@ -211,7 +211,7 @@ test('졸업생 전용 막힘(403 students_only)이면 되돌리고 토스트는
   open('/')
   await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
   await waitFor(() => expect(star('학과 학습 도우미 모집 관심 프로그램에 담기').getAttribute('aria-pressed')).toBe('false'))
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요')
 })
 
 test('켜기가 실패하면 "저장하지 못했어요. 다시 시도해 주세요"다', async () => {
@@ -249,11 +249,11 @@ test('대신 지원 카드의 별도 목록의 별과 같게 담는다', async (
   open('/programs/41230')
   await userEvent.click(await screen.findByRole('button', { name: '학과 학습 도우미 모집 관심 프로그램에 담기' }))
   expect(star('학과 학습 도우미 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
+  expect(toastText()).toBe('찜하고 달력에 추가했어요')
   await waitFor(() => expect(calls).toContain(`PUT /programs/41502/save {"me_id":${student.id},"notify":true}`))
 })
 
-// 상세 아래 버튼 줄(front.md F17 ②, programs 3-5·3-7절). 왼쪽 버튼은 목록의 별과 똑같이 담고 해제한다(빈 별 '담기' ↔ 채운 별 '담음').
+// 상세 아래 버튼 줄(front.md F17 ②, programs 3-5·3-7절). 왼쪽 버튼은 목록의 별과 똑같이 담고 해제한다(빈 별 '찜하고 달력에 추가하기' ↔ 채운 별 '찜함 · 달력에 추가됨').
 // 가짜 상세는 담았고 알림이 켜져 있으며 14명이 담았다.
 const DETAIL = { 'GET /me': { body: student }, 'GET /programs/41230': { body: program } }
 const unsaved = { ...program, saved: false, notify: null, saved_count: 13 }
@@ -261,24 +261,24 @@ const saveButton = (name: string) => screen.findByRole('button', { name })
 // 별 그림: 채운 별은 fill이 currentColor, 빈 별은 none이다(NoticeCard의 STAR·STAR_LINE).
 const fill = (button: HTMLElement) => button.querySelector('svg')?.getAttribute('fill')
 
-test('담은 상세의 채운 별 "담음"을 누르면 목록의 별처럼 DELETE로 해제하고 "담기를 해제했어요 · 되돌리기"다', async () => {
+test('찜한 상세의 채운 별 "찜함 · 달력에 추가됨"을 누르면 목록의 별처럼 DELETE로 해제하고 "찜을 해제하고 달력에서 뺐어요 · 되돌리기"다', async () => {
   const calls = serve({
     ...DETAIL,
     'DELETE /programs/41230/save': { body: { saved: false, notify: null, saved_count: 13 } },
     'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
   })
   open('/programs/41230')
-  const on = await saveButton('담음')
+  const on = await saveButton('찜함 · 달력에 추가됨')
   expect([on.getAttribute('aria-pressed'), fill(on)]).toEqual(['true', 'currentColor'])
   await userEvent.click(on)
-  const off = screen.getByRole('button', { name: '담기' })
+  const off = screen.getByRole('button', { name: '찜하고 달력에 추가하기' })
   expect([off.getAttribute('aria-pressed'), fill(off)]).toEqual(['false', 'none'])
-  expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
-  expect(toastText()).toBe('담기를 해제했어요 · 되돌리기')
+  expect(screen.getByText(/ · 13명이 찜함$/)).toBeTruthy()
+  expect(toastText()).toBe('찜을 해제하고 달력에서 뺐어요 · 되돌리기')
   await waitFor(() => expect(calls).toContain('DELETE /programs/41230/save'))
   // 되돌리기는 해제 전의 알림 값으로 다시 담는다(목록의 별과 같다)
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
-  expect(screen.getByRole('button', { name: '담음' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '찜함 · 달력에 추가됨' })).toBeTruthy()
   await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
 })
 
@@ -289,7 +289,7 @@ test('담은 상세에서 "담음"으로 해제하면 준비할 것의 체크 �
     'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
   })
   open('/programs/41230')
-  await userEvent.click(await saveButton('담음'))
+  await userEvent.click(await saveButton('찜함 · 달력에 추가됨'))
   expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
   expect(screen.queryByText(/개 중 \d+개 완료/)).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
@@ -304,13 +304,13 @@ test('담지 않은 상세의 빈 별 "담기"를 누르면 PUT {"notify":true}�
     'PATCH /me': { body: student },
   })
   open('/programs/41230')
-  const off = await saveButton('담기')
+  const off = await saveButton('찜하고 달력에 추가하기')
   expect([off.getAttribute('aria-pressed'), fill(off)]).toEqual(['false', 'none'])
   await userEvent.click(off)
-  const on = screen.getByRole('button', { name: '담음' })
+  const on = screen.getByRole('button', { name: '찜함 · 달력에 추가됨' })
   expect([on.getAttribute('aria-pressed'), fill(on)]).toEqual(['true', 'currentColor'])
-  expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
-  expect(toastText()).toBe('관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
+  expect(screen.getByText(/ · 14명이 찜함$/)).toBeTruthy()
+  expect(toastText()).toBe('찜하고 달력에 추가했어요 · 마이페이지에서 마감 알림을 켜야 받아요 · 켜기')
   await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
   await userEvent.click(screen.getByRole('button', { name: '켜기' }))
   await waitFor(() => expect(toastText()).toBe('마감 알림을 켰어요'))
@@ -320,7 +320,7 @@ test('담지 않은 상세의 빈 별 "담기"를 누르면 PUT {"notify":true}�
 test('담아 두었으면 알림을 끈 값이어도 채운 별 "담음"이다', async () => {
   serve({ ...DETAIL, 'GET /programs/41230': { body: { ...program, notify: false } } })
   open('/programs/41230')
-  expect((await saveButton('담음')).getAttribute('aria-pressed')).toBe('true')
+  expect((await saveButton('찜함 · 달력에 추가됨')).getAttribute('aria-pressed')).toBe('true')
 })
 
 test('알림을 끈 채 담았던 상세를 해제하고 되돌리면 끈 값(notify:false)으로 다시 담는다', async () => {
@@ -331,7 +331,7 @@ test('알림을 끈 채 담았던 상세를 해제하고 되돌리면 끈 값(no
     'PUT /programs/41230/save': { body: { saved: true, notify: false, saved_count: 14 } },
   })
   open('/programs/41230')
-  await userEvent.click(await saveButton('담음'))
+  await userEvent.click(await saveButton('찜함 · 달력에 추가됨'))
   await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
   await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":false}`))
 })
@@ -344,12 +344,12 @@ test('상세에서 담기 저장에 실패하면 버튼·담은 인원을 되돌
     'PUT /programs/41230/save': () => new Promise<Answer>((r) => (fail = () => r({ status: 500, body: {} }))),
   })
   open('/programs/41230')
-  await userEvent.click(await saveButton('담기'))
-  expect(screen.getByText(/ · 14명이 담음$/)).toBeTruthy()
+  await userEvent.click(await saveButton('찜하고 달력에 추가하기'))
+  expect(screen.getByText(/ · 14명이 찜함$/)).toBeTruthy()
   await act(async () => fail())
   await waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
-  expect(screen.getByRole('button', { name: '담기' }).getAttribute('aria-pressed')).toBe('false')
-  expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: '찜하고 달력에 추가하기' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByText(/ · 13명이 찜함$/)).toBeTruthy()
 })
 
 test('공지 보고 지원하기는 공지 원문을 새 탭으로 연다', async () => {
@@ -359,6 +359,29 @@ test('공지 보고 지원하기는 공지 원문을 새 탭으로 연다', asyn
   expect([a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]).toEqual([program.url, '_blank', 'noopener'])
 })
 
+test('이미 찜한 상세에서 공지 보고 지원하기를 눌러도 저장 요청과 토스트가 없다', async () => {
+  const calls = serve(DETAIL)
+  open('/programs/41230')
+  const link = await screen.findByRole('link', { name: '공지 보고 지원하기' })
+  await userEvent.click(link)
+  expect(toastText()).not.toBe('지원하면서 찜하고 달력에 추가했어요')
+  expect(calls.filter((c) => c.startsWith('PUT') || c.startsWith('DELETE'))).toEqual([])
+})
+
+test('아직 찜하지 않은 상세에서 공지 보고 지원하기를 누르면 알림을 켜고 찜해 "지원하면서 찜하고 달력에 추가했어요"다', async () => {
+  const calls = serve({
+    ...DETAIL,
+    'GET /programs/41230': { body: unsaved },
+    'PUT /programs/41230/save': { body: { saved: true, notify: true, saved_count: 14 } },
+  })
+  open('/programs/41230')
+  await userEvent.click(await screen.findByRole('link', { name: '공지 보고 지원하기' }))
+  expect(screen.getByRole('button', { name: '찜함 · 달력에 추가됨' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText(/ · 14명이 찜함$/)).toBeTruthy()
+  expect(toastText()).toBe('지원하면서 찜하고 달력에 추가했어요')
+  await waitFor(() => expect(calls).toContain(`PUT /programs/41230/save {"me_id":${student.id},"notify":true}`))
+})
+
 test.each([
   ['마감이 지났으면', student, { ...program, closed: true }],
   ['졸업생이면', alumni, programAlumni],
@@ -366,14 +389,14 @@ test.each([
   serve({ 'GET /me': { body: me }, 'GET /programs/41230': { body } })
   open('/programs/41230')
   await screen.findByRole('heading', { level: 1, name: program.title })
-  expect(screen.queryByRole('button', { name: /^담(기|음)$/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^(찜하고 달력에 추가하기|찜함 · 달력에 추가됨)$/ })).toBeNull()
   expect(screen.queryByRole('link', { name: '공지 보고 지원하기' })).toBeNull()
 })
 
 // 담기·알림이 저장되면 shell이 달력 메뉴 점을 다시 센다(front.md F22 ② 남은 것, shell 4-6절). 화면 틀이 처음 한 번 받는다.
 test.each([
   ['홈의 별', '/', HOME, '학과 학습 도우미 모집 관심 프로그램에 담기', 'PUT /programs/41502/save', { saved: true, notify: true, saved_count: 3 }],
-  ['상세의 담기 버튼', '/programs/41230', DETAIL, '담음', 'DELETE /programs/41230/save', { saved: false, notify: null, saved_count: 13 }],
+  ['상세의 담기 버튼', '/programs/41230', DETAIL, '찜함 · 달력에 추가됨', 'DELETE /programs/41230/save', { saved: false, notify: null, saved_count: 13 }],
 ])('%s이 저장되면 달력 점을 다시 센다', async (_, path, answers, name, put, reply) => {
   const calls = serve({ ...answers, [put]: { body: reply } })
   open(path)
@@ -444,10 +467,10 @@ test('상세 담기가 409 account_changed면 버튼·담은 인원을 되돌리
     'PUT /programs/41230/save': { status: 409, body: { detail: { code: 'account_changed' } } },
   })
   open('/programs/41230')
-  await userEvent.click(await saveButton('담기'))
+  await userEvent.click(await saveButton('찜하고 달력에 추가하기'))
   await waitFor(() => expect(toastText()).toBe(ACCOUNT_CHANGED))
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: '담기' }).getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByText(/ · 13명이 담음$/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '찜하고 달력에 추가하기' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText(/ · 13명이 찜함$/)).toBeTruthy()
   })
 })
