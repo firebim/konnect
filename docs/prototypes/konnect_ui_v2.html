@@ -1900,7 +1900,9 @@ const obAlumReady = () => !!state.myName && alumYearsOk() && !!state.society;
 /* 본인정보 입력 전 안내(맞춤 추천 자리와 '지원 가능' 목록에 같이 쓴다). 누르면 마이페이지로 간다 */
 /* 잠긴 기능 표시(frontend/src/components/Locked.tsx). 빗금 상자이고 누르면 마이페이지로 간다 */
 const recLockHtml = () => '<button type="button" class="locked" data-go="profile"><span>본인정보를 입력하면 추천 정보를 받을 수 있어요!</span></button>';
-const alumInfo = () => `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`;
+/* 경영정보학부 연혁에 따른 입학 연도별 이름: 1984 정보관리학과, 1998 정보관리학부, 2004 비즈니스IT 전공으로 통합, 2010 경영정보학부 */
+const deptAt = (major, year) => major !== '경영정보학부' || !year ? major : year < 1998 ? '정보관리학과' : year < 2004 ? '정보관리학부' : year < 2010 ? '비즈니스IT전공' : major;
+const alumInfo = () => `${deptAt(state.major, +state.admYear) || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`;
 let seq = 100;
 const reviews = [
   { id: 'r1', opp: A.ex, who: '김○○', info: '경영정보학부 22학번', term: '2025 하반기 참가', score: 5, recYes: true, verified: true, helpful: 12,
@@ -1952,7 +1954,7 @@ const reviews = [
   { id: 'r14', opp: A.in, who: '배○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', score: 5, recYes: true, verified: true, helpful: 8,
     body: '인턴 때 실제 데이터로 보고서를 써 본 경험이 지금 일에 가장 도움이 됐어요. 면접에서는 프로젝트에서 맡은 역할을 많이 물어봐요.',
     tip: '모집 분야가 넓어요. 지원서에는 관심 있는 분야 하나를 분명히 적으세요.' },
-  { id: 'r15', opp: A.ex, who: '문○○', info: '경영정보학부 13학번 졸업', term: '2016년 연수', score: 4, recYes: true,
+  { id: 'r15', opp: A.ex, who: '문○○', info: '정보관리학부 01학번 졸업', term: '2003년 연수', score: 4, recYes: true,
     body: '연수 때 영어로 발표한 경험이 첫 직장 면접에서 큰 이야깃거리가 됐어요.',
     tip: '현지 인턴 기업은 직접 연락해서 정해지기도 해요. 영문 자기소개를 미리 준비하세요.' },
   { id: 'r16', opp: A.hk, who: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', score: 5, recYes: true, helpful: 4,
@@ -1977,12 +1979,12 @@ const seniors = [
   { id: 's9', opp: A.in, name: '강○○', info: '인공지능학부 21학번', term: '2025 상반기 인턴' },
   { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2025 가을 참가', thanks: 4, answers: 2 },
   { id: 's11', opp: A.in, name: '배○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', thanks: 18, answers: 9, fast: 6, referred: 4 },
-  { id: 's12', opp: A.ex, name: '문○○', info: '경영정보학부 13학번 졸업', term: '2016년 연수', thanks: 11, answers: 12, fast: 4, referred: 6 },
+  { id: 's12', opp: A.ex, name: '문○○', info: '정보관리학부 01학번 졸업', term: '2003년 연수', thanks: 11, answers: 12, fast: 4, referred: 6 },
   { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', thanks: 9, answers: 6, fast: 5, referred: 2 },
   { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021 가을 참가', thanks: 5, answers: 3, fast: 1, referred: 1 },
-  { id: 's19', opp: A.in, name: '장○○', info: '경영정보학부 14학번 졸업', term: '2017 하반기 인턴', thanks: 4, answers: 5, fast: 3, referred: 1 },
-  { id: 's20', opp: A.ex, name: '권○○', info: '경영정보학부 16학번 졸업', term: '2019년 연수', thanks: 2, answers: 3, fast: 1, referred: 2 },
-  { id: 's21', opp: A.hk, name: '송○○', info: '경영정보학부 12학번 졸업', term: '2015년 참가', answers: 1, referred: 3 },
+  { id: 's19', opp: A.in, name: '장○○', info: '비즈니스IT전공 06학번 졸업', term: '2009 하반기 인턴', thanks: 4, answers: 5, fast: 3, referred: 1 },
+  { id: 's20', opp: A.ex, name: '권○○', info: '비즈니스IT전공 08학번 졸업', term: '2011년 연수', thanks: 2, answers: 3, fast: 1, referred: 2 },
+  { id: 's21', opp: A.hk, name: '송○○', info: '정보관리학과 94학번 졸업', term: '1997년 참가', answers: 1, referred: 3 },
   { id: 's22', opp: A.da, name: '황○○', info: '경영정보학부 19학번 졸업', term: '2022 봄 참가', thanks: 1, answers: 3, fast: 2 },
   /* 두 번째 참여 활동 */
   { id: 's15', opp: A.da, name: '한○○', info: '경영정보학부 23학번', term: '2025 봄 참가' },
@@ -2055,13 +2057,15 @@ const rankPageHtml = () => {
 /* Contact 탭의 연락처 목록: 가입한 재학생 또는 졸업생을 학번 오름차순, 같은 학번은 이름 가나다순으로 묶어 보인다.
    검색칸에 이름이나 학번(21, 21학번, 2021)을 넣으면 맞는 사람만 남긴다. 누르면 사람 프로필 창(내 줄은 마이페이지) */
 const hakbun = info => (info.match(/(\d{2})학번/) || [])[1] || '';
+/* 학번 두 자리를 입학 연도로 바꿔 정렬한다(94학번이 19학번보다 앞). 학번이 없으면 맨 뒤 */
+const hakbunYear = h => h ? (+h >= 50 ? 1900 : 2000) + +h : 9999;
 const contactListHtml = () => {
   const role = state.contactRole, mine = (state.role === 'alumni' ? 'alumni' : 'student') === role;
   const meP = mine ? { me: true, name: state.role === 'alumni' ? alumName() : state.myName || ME.name, info: state.role === 'alumni' ? `${alumInfo()} 졸업` : `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}` } : null;
   const q = state.contactQuery.trim().replace(/학번$/, ''), qNo = /^\d{4}$/.test(q) ? q.slice(2) : q;
   const list = [...people(role), ...(meP ? [meP] : [])]
     .filter(p => !q || p.name.includes(q) || (/^\d+$/.test(qNo) && hakbun(p.info).startsWith(qNo)))
-    .sort((a, b) => (hakbun(a.info) || '99').localeCompare(hakbun(b.info) || '99') || a.name.localeCompare(b.name, 'ko'));
+    .sort((a, b) => hakbunYear(hakbun(a.info)) - hakbunYear(hakbun(b.info)) || a.name.localeCompare(b.name, 'ko'));
   if (!list.length) return `<p class="ct-empty">${q ? `'${esc(state.contactQuery.trim())}'에 맞는 사람이 없어요` : '아직 가입한 사람이 없어요'}</p>`;
   const groups = [...new Set(list.map(p => hakbun(p.info)))];
   return groups.map(h => `<h3 class="ct-group">${h ? `${h}학번` : '학번 미입력'}</h3>${list.filter(p => hakbun(p.info) === h).map(p =>
@@ -2106,8 +2110,8 @@ addEventListener('resize', () => { if (state.screen === 'rank') rankDock(); });
 const SOCIETY_OF = {
   '강○○ 인공지능학부 21학번': 'E-bizen', '윤○○ 소프트웨어학부 21학번': 'ITIS', '이○○ 경영학부 21학번': '한사랑', '김○○ 경영정보학부 22학번': 'ITIS', '서○○ 경영정보학부 22학번': 'SITA',
   '정○○ 소프트웨어학부 22학번': 'X-ville', '한○○ 경영정보학부 23학번': 'E-bizen', '오○○ 소프트웨어학부 24학번': 'SITA', '임○○ 경영정보학부 24학번': 'ITIS',
-  '송○○ 경영정보학부 12학번 졸업': 'E-bizen', '문○○ 경영정보학부 13학번 졸업': 'ITIS', '장○○ 경영정보학부 14학번 졸업': 'SITA', '배○○ 경영정보학부 15학번 졸업': 'X-ville',
-  '권○○ 경영정보학부 16학번 졸업': '한사랑', '신○○ 경영정보학부 17학번 졸업': 'E-bizen', '유○○ 경영정보학부 18학번 졸업': 'ITIS',
+  '송○○ 정보관리학과 94학번 졸업': 'E-bizen', '문○○ 정보관리학부 01학번 졸업': 'ITIS', '장○○ 비즈니스IT전공 06학번 졸업': 'SITA', '배○○ 경영정보학부 15학번 졸업': 'X-ville',
+  '권○○ 비즈니스IT전공 08학번 졸업': '한사랑', '신○○ 경영정보학부 17학번 졸업': 'E-bizen', '유○○ 경영정보학부 18학번 졸업': 'ITIS',
 };
 /* 사람마다 한 줄 소개와 희망 진로(시안 샘플 값). 이름+학번으로 아래 목록 중 하나를 고른다. 졸업생은 희망 진로 대신 경력을 보인다 */
 const INTRO_SAMPLES = ['데이터로 문제를 푸는 걸 좋아해요', '공모전과 대외활동 경험을 나눠요', '교환학생 다녀온 이야기 물어보세요', '서비스 기획에 관심 많은 학생이에요', '스타트업 인턴 경험이 있어요'];
@@ -2130,16 +2134,16 @@ const BOARD = [
   { id: 'b3', cat: '행사', sub: '멘토링', src: '공지 크롤링', title: '경영대학 연결고리 멘토링 2기 멘토·멘티 모집', when: '11/20(목)까지 신청', due: 18, who: '경영대학', at: 3, react: 27, body: '졸업생 멘토 한 명과 재학생 멘티 서너 명이 한 학기 동안 만나요. 멘토로 참여할 선배를 찾고 있어요.' },
   { id: 'b4', cat: '행사', sub: '취업박람회', src: '공지 크롤링', title: '2026 국민대 하반기 취업박람회', when: '11/18(화)~19(수) · 국제관', due: 16, who: '경력개발지원단', at: 4, react: 31, body: '기업 부스와 현직자 상담이 열려요. 동문 기업 부스로 참여하고 싶다면 신청해 주세요.' },
   { id: 'b5', cat: '행사', sub: '학회 정규 모임', src: '학부 인스타그램', title: 'SITA 정규 세션 (OB 환영)', when: '매주 화 19:00 · 경영관 304', who: 'SITA', at: 5, react: 9, body: '이번 주 주제는 생성형 AI 서비스 기획이에요. OB 선배님들의 피드백을 기다려요.' },
-  { id: 'b6', cat: '채용', sub: '인턴', sid: 's21', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 12학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
+  { id: 'b6', cat: '채용', sub: '인턴', sid: 's21', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 94학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
   { id: 'b7', cat: '채용', sub: '계약직', sid: 's14', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '졸업생'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
-  { id: 'b8', cat: '채용', sub: '알바', sid: 's20', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 16학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
-  { id: 'b9', cat: '채용', sub: '정규직', sid: 's12', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 13학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
+  { id: 'b8', cat: '채용', sub: '알바', sid: 's20', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 08학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
+  { id: 'b9', cat: '채용', sub: '정규직', sid: 's12', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 01학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
   { id: 'n6', cat: '경조사', sub: '결혼', img: BOARD_IMG.n6, title: '김○○(16학번) 결혼합니다', when: '11/22(토) 12:00 · 메종 드 블라썸', who: '김○○ · 16학번 졸업', at: 0, react: 21, body: '저희 두 사람이 평생을 함께하기로 했습니다.\n귀한 걸음 하시어 축복해 주시면 감사하겠습니다.' },
   { id: 'n7', cat: '경조사', sub: '결혼', img: BOARD_IMG.n7, title: '이○○(17학번) 결혼합니다', when: '11/29(토) 11:00 · 미리호텔 웨딩홀 3F', who: '이○○ · 17학번 졸업', at: 1, react: 33, body: '학교에서 만난 선후배님들께 가장 먼저 알리고 싶었어요. 오셔서 함께 축하해 주세요.' },
   { id: 'n8', cat: '경조사', sub: '결혼', img: BOARD_IMG.n8, title: '윤○○(14학번) 결혼합니다', when: '12/6(토) 15:00 · 미리컨벤션 그랜드홀', who: '윤○○ · 14학번 졸업', at: 2, react: 28, body: '두 사람이 하나 되어 새 출발을 합니다.\n감사한 마음으로 함께해 주시길 바랍니다.' },
   { id: 'n9', cat: '경조사', sub: '결혼', img: BOARD_IMG.n9, title: '정○○(18학번) 결혼합니다', when: '12/20(토) 13:00 · 서울 종로', who: '정○○ · 18학번 졸업', at: 4, react: 19, body: '서로의 가장 좋은 친구로 평생 함께 걷겠습니다. 축하해 주시면 큰 힘이 될 거예요.' },
   { id: 'n1', cat: '경조사', sub: '결혼', title: '배○○(15학번) 결혼합니다', when: '12/7(일) 12:30 · 서울 강남', who: '배○○ · 15학번 졸업', at: 1, react: 36, body: '바쁘시더라도 오셔서 축하해 주시면 감사하겠습니다.' },
-  { id: 'n2', cat: '경조사', sub: '부고', title: '장○○(14학번) 부친상', when: '발인 11/4(화) · ○○병원 장례식장', who: '장○○ · 14학번 졸업', at: 0, react: 24, body: '삼가 고인의 명복을 빕니다.' },
+  { id: 'n2', cat: '경조사', sub: '부고', title: '장○○(06학번) 부친상', when: '발인 11/4(화) · ○○병원 장례식장', who: '장○○ · 06학번 졸업', at: 0, react: 24, body: '삼가 고인의 명복을 빕니다.' },
   { id: 'n3', cat: '모임', sub: '학번', title: '15학번 송년 모임', when: '12/13(토) 19:00 · 정릉 ○○식당', who: '배○○ · 15학번 졸업', at: 2, react: 12, body: '오랜만에 15학번끼리 모여요. 참여할래요를 눌러 주시면 자리를 잡을게요.' },
   { id: 'n4', cat: '모임', sub: '학회', title: 'E-bizen OB·YB 홈커밍 뒤풀이', when: '11/6(목) 20:30 · 학교 앞', who: '신○○ · 17학번 졸업', at: 3, react: 15, body: '홈커밍데이 끝나고 E-bizen 선후배 뒤풀이해요.' },
   { id: 'n5', cat: '모임', sub: '취미', title: '경영정보 러닝 크루 (주 1회 북악산)', when: '매주 토 07:00 · 정문', who: '황○○ · 19학번 졸업', at: 6, react: 7, body: '학번 상관없이 함께 뛰어요. 처음 오셔도 천천히 같이 가요.' },
