@@ -14,7 +14,9 @@ import { askPush } from '../notify/push.ts'
 // 창에 넘기는 공고 요약. 기록 상태에 남으므로 JSON 값만 둔다.
 type Args = { post: number; to: number; name: string; sub: string; title: string; schedule: string | null }
 // 보낸 요청(POST /api/chat 201). 글 상세가 버튼을 '수락 대기 중'으로 바꾼다.
-type Sent = { id: number; status: 'pending' }
+export type Sent = { id: number; status: 'pending' }
+// 보내기 시작할 때 부르고, 받은 요청을 넘길 함수를 돌려받는다. 글 상세가 그사이 바뀌었는지 보게 한다.
+type OnSend = (post: number) => (sent: Sent) => void
 
 // 글 상세의 '문의하기'가 연다. 내 글이면 열지 않는다(v2).
 export function useJobRequest() {
@@ -28,8 +30,8 @@ export function useJobRequest() {
 
 // 채용 문의 창(시안 v2 jobReq, v2-1106 3-6절): 공고 요약 → 해 온 것(필수) → 지원하고 싶은 이유(필수) → 궁금한 점(선택).
 // 보내면 세 칸을 한 글로 묶어 올린 선배에게 대화 요청을 보낸다(익명 없음). 칸은 창 안에만 있어 열 때마다 비어 있다.
-// onSent는 보낸 요청이고, onStale은 이미 요청했거나(409) 글이 없어져(404) 글 상세를 다시 받아야 할 때다.
-export function JobRequestSheet({ meId, onSent, onStale }: { meId: number; onSent: (r: Sent) => void; onStale: () => void }) {
+// onSend는 보내기 시작할 때 부르고(받은 요청은 그 돌려받은 함수로 넘긴다), onStale은 이미 요청했거나(409) 글이 없어져(404) 글 상세를 다시 받아야 할 때다.
+export function JobRequestSheet({ meId, onSend, onStale }: { meId: number; onSend: OnSend; onStale: () => void }) {
   const { args, close } = useSheet<Args>('job-request')
   const noteId = useId()
   return (
@@ -37,14 +39,14 @@ export function JobRequestSheet({ meId, onSent, onStale }: { meId: number; onSen
       <p className="label" id={noteId}>
         선배가 내 소개를 보고 수락하면 대화가 시작돼요
       </p>
-      {args && <Form args={args} meId={meId} close={close} onSent={onSent} onStale={onStale} />}
+      {args && <Form args={args} meId={meId} close={close} onSend={onSend} onStale={onStale} />}
     </Sheet>
   )
 }
 
-type FormProps = { args: Args; meId: number; close: () => void; onSent: (r: Sent) => void; onStale: () => void }
+type FormProps = { args: Args; meId: number; close: () => void; onSend: OnSend; onStale: () => void }
 
-function Form({ args, meId, close, onSent, onStale }: FormProps) {
+function Form({ args, meId, close, onSend, onStale }: FormProps) {
   const [did, setDid] = useState('')
   const [why, setWhy] = useState('')
   const [ask, setAsk] = useState('')
@@ -71,6 +73,7 @@ function Form({ args, meId, close, onSent, onStale }: FormProps) {
     // 누름 처리의 첫 await보다 먼저 부르고 기다리지 않는다. 아이폰은 누른 그때만 허락 창이 뜬다(대화 요청 창과 같다).
     void askPush('chat', meId)
     setBusy(true)
+    const sent = onSend(args.post)
     let r: Sent
     try {
       r = await api<Sent>('POST', '/chat', {
@@ -90,7 +93,7 @@ function Form({ args, meId, close, onSent, onStale }: FormProps) {
       return toastMeError(e, e.status === 400 || e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
     }
     if (alive.current) close()
-    onSent(r)
+    sent(r)
     toast(`${args.name} 선배에게 대화 요청을 보냈어요`)
   }
 

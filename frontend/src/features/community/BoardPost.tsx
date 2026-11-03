@@ -9,7 +9,7 @@ import '../../styles/detail.css'
 import { toastMeError } from '../account/me.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { CAT_NAME, postAgo, postWho, reactName, saveReaction, TARGET_NAME, tone } from './Board.tsx'
-import { JobRequestSheet, useJobRequest } from './JobRequestSheet.tsx'
+import { JobRequestSheet, useJobRequest, type Sent } from './JobRequestSheet.tsx'
 
 // 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
 export function loadBoardPost(id: string) {
@@ -61,6 +61,14 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
       toastMeError(e, SAVE_FAILED)
     } finally {
       saving.current = false
+    }
+  }
+
+  // 채용 문의를 보내기 시작할 때의 값. 보내는 동안 다시 받았거나 다른 글이 되었으면 늦게 온 응답은 새 값을 덮어쓰지 않는다(반응과 같다).
+  const sendRequest = (post: number) => {
+    const started = latest.current
+    return (sent: Sent) => {
+      if (latest.current === started && started.id === post) setP((now) => ({ ...now, request: sent }))
     }
   }
 
@@ -123,7 +131,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
         </button>
         {job ? ask : <KakaoShare cta />}
       </div>
-      {job && <JobRequestSheet meId={meId} onSent={(sent) => setP((now) => ({ ...now, request: sent }))} onStale={() => void revalidate()} />}
+      {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void revalidate()} />}
     </main>
   )
 }

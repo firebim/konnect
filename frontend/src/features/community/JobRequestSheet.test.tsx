@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -201,4 +202,48 @@ test.each([
   await send()
   await vi.waitFor(() => expect(toastText()).toBe(text))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// 보내는 동안 같은 화면의 데이터가 바뀌는 것(다시 받기, 다른 글)을 부모가 새 값을 넘기는 것으로 흉내 낸다(BoardPost.test와 같다).
+test.each([
+  ['같은 글을 다시 받아 수락됨', { ...JOB, request: { id: 9011, status: 'accepted' as const } }, '대화하기'],
+  ['다른 글', { ...konnect.items.find((p) => p.id === 7), request: null } as BoardPost, '문의하기'],
+])('보내는 동안 %s으로 바뀌면 늦게 온 응답이 그 값을 덮어쓰지 않는다', async (_, next, after) => {
+  let done!: () => void
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((r) => {
+          done = () => r(new Response(JSON.stringify(sent.body), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+        }),
+    ),
+  )
+  function Host() {
+    const [d, setD] = useState<BoardPost>(JOB)
+    return (
+      <>
+        <button type="button" onClick={() => setD(next)}>
+          다시 받기
+        </button>
+        <BoardPostPage data={d} me={ME} />
+      </>
+    )
+  }
+  const router = createMemoryRouter([{ path: '/board/:id', element: <Host /> }], { initialEntries: ['/board/6'] })
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  await userEvent.click(button('문의하기'))
+  await fill('기획', '이유')
+  await send()
+  await userEvent.click(within(dialog()).getByRole('button', { name: '취소' }))
+  await userEvent.click(button('다시 받기'))
+  done()
+  await vi.waitFor(() => expect(toastText()).toBe('송○○ 선배에게 대화 요청을 보냈어요'))
+  expect(button(after)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '수락 대기 중' })).toBeNull()
 })
