@@ -1236,7 +1236,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `migrations/versions/20261102_*_v2_port.py`, `konnect/core/tables/account.py`(`users` 세 칸, `feedback`), `konnect/core/tables/community.py`(`board_posts`, `board_reactions`, `grad_credits`, `chat_requests.board_post_id`), `tests/test_tables_v2.py`
 - 개발자 확인: 자기 전에 메인 세션이 한다(밤샘 레인이 아니다). 개발 DB는 개발자가 `!` 한 줄로 올리고 내리지 않는다(머지할 판이다). Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
 
-### [ ] S60. 학회·한 줄 소개·희망 진로 (3-1, 4)
+### [x] S60. 학회·한 줄 소개·희망 진로 (3-1, 4)
 
 - 완료 기준(시험):
   - 재학생·졸업생 온보딩에 `society`가 없거나 여섯 값이 아니면 422, 있으면 저장된다.
@@ -1245,6 +1245,8 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `GET /api/people/{id}`가 세 칸을 준다. 학회를 고른 사람(연락처에 나오는 사람)은 다른 조건 없이 열린다. 학회가 빈 값이고 다른 조건도 없으면 지금처럼 404.
 - 파일: `konnect/account/profile.py`(`validate_patch`), 온보딩 코드, `api/routers/me.py`, `api/routers/community.py`(사람 프로필), `tests/test_api_me.py`, `tests/test_api_community.py`
 - 보안: 공개 범위가 바뀐다(사람 프로필을 여는 조건).
+- 정한 것(S60, AI가 정함): 한 줄 소개·희망 진로의 글자는 이름과 같은 검사다(줄바꿈·글자 방향 바꾸기 같은 제어·서식 문자는 422, 남에게 보이므로). 세 칸은 `public_profile`에 더해 사람 프로필의 바깥 칸(`career_line` 옆)으로 준다. 졸업생의 희망 진로도 저장된 그대로 주고 카드에 보일지는 화면이 정한다. 연락처 목록에 나오는 사람을 열면 `chat.ask`·`topics`도 같은 `openable`이라 그 사람에게 대화 요청을 보낼 수 있다(3-6절과 같은 방향).
+- 남은 것: 3-1절 끝의 '버튼은 보는 사람의 신분과 관계없이'는 3-6절이라 S65 ①이 한다(이 작업에서 졸업생이 보면 지금처럼 `none`).
 
 ### [ ] S61. 학회별 랭킹 (3-2, 4)
 

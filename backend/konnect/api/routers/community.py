@@ -8,7 +8,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from konnect.account.profile import Name
+from konnect.account.profile import Name, Society
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.programs import ProgramId
@@ -312,6 +312,9 @@ class RecentReview(BaseModel):
 class Profile(BaseModel):
     person: Person
     career_line: str | None
+    society: Society | None  # 프로필 카드 칸(v2-1106 3-1절). 희망 진로는 졸업생 것도 저장된 그대로 준다
+    intro: str | None
+    wish: str | None
     resp: Resp | None
     stats: dict[str, int]
     score: int

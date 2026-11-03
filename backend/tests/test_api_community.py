@@ -263,6 +263,32 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
     assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "helpful": 0, "satisfied": 0}  # 재학생은 세 칸
 
 
+def test_people_open_contacts(conn, client, me, fake_clock):
+    # 연락처 목록에 나오는 사람(온보딩을 마쳤고 학회를 고름, v2-1106 3-1·3-3절)은 다른 조건 없이 열린다. 재학생·무소속도 연다
+    student = add_user(conn, email="s60people01@gmail.com", onboarded_at=AT, society="무소속")
+    for uid in (alumni(conn, 40, onboarded_at=AT, society="ITIS"), student):
+        assert client.get(PEOPLE.format(uid)).status_code == 200
+        assert client.get(TOPICS.format(uid)).status_code == 200
+    # 학회가 빈 값이거나 온보딩 전이고 다른 조건도 없으면 지금처럼 404다
+    for uid in (alumni(conn, 41, onboarded_at=AT), alumni(conn, 42, society="SITA")):
+        error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
+        error(client.get(TOPICS.format(uid)), 404, "person_not_found")
+
+
+def test_person_society_intro_wish(conn, client, me, fake_clock):
+    # 사람 프로필은 학회·한 줄 소개·희망 진로를 저장된 그대로 준다(v2-1106 3-1절). 졸업생 카드에 희망 진로를 보일지는 화면이 정한다
+    junior = add_user(conn, email="s60people01@gmail.com", onboarded_at=AT, society="한사랑", intro="데이터로 문제를 풀어요", wish="서비스 기획자")
+    senior = alumni(conn, 40, onboarded_at=AT, society="ITIS", intro="핀테크 PM", wish="창업")
+
+    def card(uid):
+        got = client.get(PEOPLE.format(uid)).json()
+        return got["society"], got["intro"], got["wish"]
+
+    assert card(junior) == ("한사랑", "데이터로 문제를 풀어요", "서비스 기획자")
+    assert card(senior) == ("ITIS", "핀테크 PM", "창업")
+    assert card(me) == (None, None, None)
+
+
 def test_own_person(conn, client, me, make, fake_clock):
     """내 프로필: 다른 사람 것과 같은 모양이고, 대화 버튼이 없으며 연결된 것으로 보이지 않는다."""
     pid = make(title="s50 내 활동")
@@ -295,6 +321,7 @@ def test_person(conn, client, me, make, fake_clock):
     assert got == {
         "person": {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None},
         "career_line": None,
+        "society": None, "intro": None, "wish": None,
         "resp": None,
         "stats": {"reviews": 3, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 1},
         "score": 35,
