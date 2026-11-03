@@ -29,13 +29,13 @@ const infoOf = (c: Contact) => {
   return `${[department, h && `${h}학번`].filter(Boolean).join(' ')}${role === 'alumni' ? ' 졸업' : ''}`
 }
 
-// 검색어로 거른 뒤 학번 오름차순(학번 없음은 맨 끝), 같은 학번은 이름 가나다순으로 세운다. '21'·'21학번'·'2021'은 21학번이다.
+// 검색어로 거른 뒤 입학연도 오름차순(두 자리 학번으로 세우면 1999가 2005 뒤로 간다, 학번 없음은 맨 끝), 같은 학번은 이름 가나다순으로 세운다. '21'·'21학번'·'2021'은 21학번이다.
 function arrange(items: Contact[], query: string): Contact[] {
   const q = query.trim().replace(/학번$/, '')
   const no = /^\d{4}$/.test(q) ? q.slice(2) : q
   return items
     .filter((c) => !q || c.person.name.includes(q) || (/^\d+$/.test(no) && hakbun(c).startsWith(no)))
-    .sort((a, b) => (hakbun(a) || '99').localeCompare(hakbun(b) || '99') || a.person.name.localeCompare(b.person.name, 'ko'))
+    .sort((a, b) => (a.person.adm_year ?? Infinity) - (b.person.adm_year ?? Infinity) || a.person.name.localeCompare(b.person.name, 'ko'))
 }
 
 // Contact 탭의 연락처 목록(front.md F79, v2-1106.md 3-3절·4절, 시안 v2 contactListHtml).

@@ -98,6 +98,19 @@ test('졸업생 줄은 학번 뒤에 졸업이 붙고 학번을 입력하지 않
   screen.getByRole('button', { name: '한선배 프로필 보기, 경영학부 졸업' })
 })
 
+test('입학연도 전체로 세워 1999학번이 2005학번보다 앞이고, 학번 미입력은 이름과 관계없이 맨 끝이다', async () => {
+  const at = (id: number, name: string, adm_year: number | null) => ({
+    person: { id, name, role: 'alumni', department: '경영학부', adm_year, photo_url: null },
+    society: null,
+    me: false,
+  })
+  const items = [at(1, '가학생', null), at(2, '나동문', 1999), at(3, '다동문', 2005)]
+  setup({ '/api/contacts?role=alumni': [{ body: { items } }] }, alumniMe as Me)
+  await screen.findByText('나동문')
+  expect(groups()).toEqual(['99학번', '05학번', '학번 미입력'])
+  expect(names()).toEqual(['나동문', '다동문', '가학생'])
+})
+
 test('탭을 누르면 그 신분의 연락처를 받고 검색어는 그대로 둔다', async () => {
   const s = setup(OK)
   await screen.findByText('이선배')
