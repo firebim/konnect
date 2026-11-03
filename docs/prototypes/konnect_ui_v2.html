@@ -273,24 +273,11 @@ html{scrollbar-gutter:stable}
 .pf-cam{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#1E293B;color:#fff;border:2px solid var(--surface);box-shadow:0 2px 4px rgba(15,23,42,.2)}
 .pf-photo-acts{display:flex;grid-row:1;grid-column:2;gap:10px;margin:0;min-width:0}
 .pf-photo-acts .text-btn{padding:0;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
-/* 바로가기 세 칸(shell 3-9절, 시안 486-491)과 경험 나누기 입구(community 3-18절, 시안 592-596) */
-.pf-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.pf-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:14px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.05);text-align:center}
-.pf-tile:hover{background:var(--fill)}
-.pf-tile b{position:relative;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
-.pf-tile span{font-size:12px;font-weight:500;color:var(--sub);white-space:nowrap}
-/* 새 요청이 있으면 숫자가 파랑이고 이름이 진해진다 */
-.pf-tile:has(.pf-new) b{color:var(--accent)}
-.pf-tile:has(.pf-new) span{font-weight:600;color:var(--text)}
-.pf-new{position:absolute;top:0;right:-10px;width:8px;height:8px;border-radius:50%;background:var(--urgent);box-shadow:0 0 0 2px var(--surface)}
-.sn-entry{display:flex;align-items:center;gap:12px;width:100%;padding:16px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:12px;background:var(--accent-weak);text-align:left}
-.sn-entry>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.sn-entry b{font-size:16px;font-weight:800}
-.sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
+/* 받은 요청 수 빨간 동그라미(MY PAGE '내 활동'의 경험 나누기 줄과 Request 탭) */
 .sn-count{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--urgent);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
 /* 받기 전의 '–'는 동그라미 없이 회색 글자다(shell 4-6절) */
 .sn-count.none{background:none;color:var(--muted)}
-.sn-entry .chev{flex:none;color:var(--line);width:18px;height:18px}
+.set-val .sn-count{display:inline-grid}
 .set-group{margin-inline:-20px;padding:20px 20px 0}
 .set-group h2{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 .set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px 15px 34px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}
@@ -1225,7 +1212,7 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .sn-empty p{margin:0}
 
 /* ── frontend/src/styles/share.css ── */
-/* 경험 나누기(Request 탭, community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-entry·.sn-count는 mypage.css).
+/* 경험 나누기(Request 탭, community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-count는 mypage.css).
    화면 바탕·위쪽 줄·아래 메뉴는 Board 탭과 같은 흰색이다(시안의 회색 바탕, 반투명 위쪽 줄과 그 밑줄은 쓰지 않음).
    2026-11-03 할 일 받은편지함 모양으로 바꿨다: 맨 위 우리 학회 순위 → 받은 요청 제목·항목 개수 → 검색칸·정렬 → 묶음 알약 → 한 줄 목록 */
 .sn-card{position:relative;display:block;width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left}
@@ -2205,8 +2192,6 @@ function addMsgAlert(r) {
   state.msgAlerts.unshift({ key: `msg:${r.id}:${r.msgs.length}`, kind: 'msg', label: '새 메시지', qa: r.id, at: last.at, title: `${p.name}${r.dir === 'in' ? '' : ' 선배'}`, sub: last.text });
 }
 requests.filter(r => r.unread).forEach(addMsgAlert);
-/* 마이페이지 '대화 요청' 칸의 숫자: 채팅 요청 탭과 같은 기준(받은 요청 가운데 대기 중 + 보낸 요청 가운데 아직 수락되지 않은 것) */
-const chatReqCount = () => requests.filter(r => r.dir === 'in' ? r.status === 'pending' : r.status !== 'accepted').length;
 /* 대화의 주제: 고른 활동 이름, 활동 없이 보낸 질문이면 '기타 질문' */
 const topicOf = r => r.topic || byId(r.opp)?.title || '기타 질문';
 /* 지난 알림 예시: 이미 연결된 대화는 선배가 수락했을 때(선배의 첫 답 시각)의 '대화 연결' 알림을 읽은 상태로 남겨 둔다 */
@@ -2222,9 +2207,6 @@ const peer = r => r.dir === 'in' ? r.from : seniors.find(s => s.id === r.senior)
    참여한 활동: 졸업생 온보딩에서 고른 활동 + 내가 리뷰를 쓴 활동 + 후배 질문을 받은 활동 */
 const seniorWaiting = () => requests.filter(r => r.dir === 'in' && (r.status === 'pending' || (r.status === 'accepted' && !r.thanked && !r.msgs[r.msgs.length - 1].me)));
 const myOpps = () => [...new Set([...state.pastOpps, ...reviews.filter(r => r.mine).map(r => r.opp), ...requests.filter(r => r.dir === 'in').map(r => r.opp)])].map(byId).filter(Boolean);
-/* 경험 나누기 입구 카드: 재학생의 내 정보에 둔다(졸업생은 아래 메뉴 첫 탭으로 들어온다) */
-const seniorEntry = () => { const w = seniorWaiting().length;
-  return `<button type="button" class="sn-entry" data-nav="senior"><span><b>경험 나누기</b><small>${w ? `답을 기다리는 후배가 ${w}명 있어요` : '참여한 활동의 리뷰와 후배 질문을 모아 봐요'}</small></span>${w ? `<i class="sn-count" aria-hidden="true">${w}</i>` : ''}${I.chev}</button>`; };
 /* 대화 요청 창의 받는 사람 부르기: 졸업생은 '○○ 선배', 재학생은 '○○님' */
 const callName = s => s.info.includes('졸업') ? `${s.name} 선배` : `${s.name}님`;
 const STATUS_LABEL = { pending: '수락 대기 중', accepted: '연결됨', declined: '미수락' };
@@ -2808,6 +2790,7 @@ const GROUP_ICON = {
   성적: gIc('<path d="M4 20V11M10 20V5M16 20v-7M21 20H3"/>'),
   장학: gIc('<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.8-2.5 1.9 0 2.6 5 1.5 5 4.2 0 1.1-1.1 1.9-2.5 1.9-1.1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5"/>'),
   관심: gIc('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>'),
+  활동: gIc('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'),
   기록: gIc('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
   경력: gIc('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18"/>'),
   알림: gIc('<path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 004 0"/>'),
@@ -2833,8 +2816,12 @@ const profCard = ({ av, name, badge = '', intro, sub, extra = '', rows, edit, ed
     ${editing ? '<div class="pc-btns"><button type="button" class="cta weak" data-me-cancel>취소</button><button type="button" class="cta" data-me-save>저장</button></div>' : ''}</section>`;
 /* 소속 학회 칸: 학회 사진과 이름(무소속은 이름만) */
 const socCell = s => !s ? '' : SOCIETY_IMG[s] ? `<img class="pc-soc" src="${SOCIETY_IMG[s]}" alt="">${s}` : s;
-/* 바로가기 세 칸(frontend/src/features/shell/Shortcuts.tsx) */
-const pfTile = (name, n, attr, fresh) => `<button type="button" class="pf-tile" ${attr} aria-label="${name} ${n}개${fresh ? ', 새 요청 있음' : ''}"><b>${n}${fresh ? '<i class="pf-new" aria-hidden="true"></i>' : ''}</b><span>${name}</span></button>`;
+/* MY PAGE '내 활동' 묶음: 다른 길이 없는 화면만 둔다. 내 리뷰(재학생·졸업생)와 경험 나누기(재학생만, 졸업생은 아래 메뉴 Request 탭).
+   관심 프로그램(홈 '관심' 탭)·대화 요청(Chat '요청' 칸)·참여한 활동(Request 탭)은 다른 길이 있어 두지 않는다 */
+const myActsHtml = alum => { const w = seniorWaiting().length;
+  return `<div class="set-group"><h2>${GROUP_ICON.활동}내 활동</h2>
+      <button type="button" class="set-row" data-nav="myReviews"><span>내 리뷰</span><span class="set-val">${reviews.filter(r => r.mine).length}개</span>${I.chev}</button>
+      ${alum ? '' : `<button type="button" class="set-row" data-nav="senior"><span>경험 나누기<small>${w ? `답을 기다리는 후배가 ${w}명 있어요` : '참여한 활동의 리뷰와 후배 질문을 모아 봐요'}</small></span><span class="set-val">${w ? `<i class="sn-count" aria-hidden="true">${w}</i>` : ''}</span>${I.chev}</button>`}</div>`; };
 /* 맨 아래 줄(frontend/src/features/account/MyPage.tsx PolicyRows): 처리방침, 약관 및 정책, 로그아웃, 탈퇴하기 */
 const policyRows = () => `<div class="set-group">
   <button type="button" class="set-row" data-terms-view="priv"><span>개인정보 처리방침</span>${I.chev}</button>
@@ -2852,11 +2839,10 @@ const myCard = () => { const alum = state.role === 'alumni', ed = !!state.meEdit
     rows: [alum ? ['경력', careerSummary()] : wishRow, ed ? ['소속 학회', chips(SOCIETIES, state.society, false, 'society'), 'stack'] : ['소속 학회', socCell(state.society)]] }); };
 /* 졸업생 마이페이지: 지원 자격용 항목(성적·장학·관심, 마감 알림)은 두지 않고, 학적(학과·입학년도·졸업 시기)만 둔다 */
 function alumProfileHtml() {
-  const mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length;
   const row = k => { const f = PF[k], v = f.consent && !state.privAgree[f.consent] ? '동의 안 함' : f.value(P()); return `<button type="button" class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val${v ? '' : ' none'}">${v || '입력 안 함'}</span>${I.chev}</button>`; };
   return `<main class="mypage">
       ${myCard()}
-      <div class="pf-tiles">${pfTile('내 리뷰', mine, 'data-nav="myReviews"')}${pfTile('참여한 활동', myOpps().length, 'data-go="senior"')}${pfTile('대화 요청', chatReqCount(), 'data-chat-req', inbox > 0)}</div>
+      ${myActsHtml(true)}
       <div class="set-group"><h2>${GROUP_ICON.학적}학적</h2>${row('myName')}<div class="set-row"><span>학과${REQ}</span><span class="set-val">${state.major || '학과 미입력'}</span></div>${row('alumAdm')}${row('grad')}</div>
       ${rankHistoryHtml()}
       <div class="set-group"><h2>${GROUP_ICON.경력}경력</h2>${row('career')}</div>
@@ -3101,16 +3087,15 @@ const SCREENS = {
   rank: () => `<main>${rankPageHtml()}${myRankBar()}</main>`,
 
   /* MY PAGE: 위쪽 사람 아이콘, Contact의 내 줄, 홈의 본인정보 안내로 온다. 맨 위는 사람 프로필 창과 같은 프로필 카드(myCard),
-     그 아래 바로가기 칸, 내 조건 항목, 기록, 알림.
+     그 아래 내 활동(myActsHtml), 내 조건 항목, 기록, 알림.
      줄 하나를 누르면 그 항목 하나만 묻는 창이 열린다(긴 양식 한 장으로 묻지 않는다). 비어 있는 항목에는 입력하면 판정이 가능해지는 건수를 적는다 */
   me: () => {
     if (state.role === 'alumni') return alumProfileHtml();
-    const mine = reviews.filter(r => r.mine).length, inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').length, p = P();
+    const p = P();
     const groups = PF_GROUPS.map(([name, keys]) => [name, keys.filter(k => !PF[k].only || PF[k].only())]).filter(([, keys]) => keys.length);
     return `<main class="mypage">
       ${myCard()}
-      <div class="pf-tiles">${pfTile('관심 프로그램', planned().length, 'data-saved-view')}${pfTile('내 리뷰', mine, 'data-nav="myReviews"')}${pfTile('대화 요청', chatReqCount(), 'data-chat-req', inbox > 0)}</div>
-      ${seniorEntry()}
+      ${myActsHtml(false)}
       ${groups.map(([name, keys]) => `<div class="set-group"><h2>${GROUP_ICON[name] || ''}${name}</h2>${keys.map(k => { const f = PF[k], off = f.consent && !state.privAgree[f.consent], v = off ? '동의 안 함' : f.value(p), gain = v ? 0 : pfGain(k);
         return `<button type="button" class="set-row" data-pf="${k}"><span>${f.title}${f.req ? REQ : ''}</span><span class="set-val${v ? '' : ' none'}">${v || (gain ? `입력하면 ${gain}건 판정` : '입력 안 함')}</span>${I.chev}</button>`; }).join('')}</div>`).join('')}
       ${rankHistoryHtml()}
@@ -3810,8 +3795,6 @@ document.addEventListener('click', e => {
   if (ds.qa) return go('qa', { qaId: ds.qa, replace: state.screen === 'qa' });
   if ('thanks' in ds) { const r = requests.find(x => x.id === state.qaId), s = peer(r); r.thanked = true; s.thanks = (s.thanks || 0) + 1; refreshQa(); return toast('선배에게 고마움을 전했어요'); }
   if (ds.chatTab) { state.chatTab = ds.chatTab; return render(); }
-  /* 마이페이지의 '대화 요청' 칸: 채팅의 요청 탭을 바로 연다 */
-  if ('chatReq' in ds) { state.chatTab = 'req'; return go('chat'); }
   if ('qaMenu' in ds) { state.layer = 'qaMenu'; return render(); }
   if (ds.qaAct) { state.layer = null;
     if (ds.qaAct === 'report') { refreshQa(); return toast('신고를 접수했어요'); }
@@ -3831,7 +3814,6 @@ document.addEventListener('click', e => {
     return askConfirm({ title: '정말 거절하시겠습니까?', message: "거절하면 후배에게는 '미수락'으로 보여요", label: '거절하기', danger: true, fn: () => { r.status = 'declined'; if (state.screen === 'qa') back(); toast('요청을 거절했어요', { label: '되돌리기', fn: () => { r.status = 'pending'; render(); } }); } }); }
   if ('declineOk' in ds) { const r = requests.find(x => x.id === state.declineId); r.status = 'declined'; state.layer = null; if (state.screen === 'qa') back(); else render();
     return toast('요청을 거절했어요', { label: '되돌리기', fn: () => { r.status = 'pending'; render(); } }); }
-  if ('savedView' in ds) { state.onlySaved = true; state.onlyOk = false; state.query = ''; state.filters = []; return go('home'); }
   if (ds.chipToggle) { e.stopPropagation(); state.openChip = state.openChip === ds.chipToggle ? null : ds.chipToggle; return render(); }
   if (ds.open) { if (state.screen === 'home') saveRecent(state.query); return go('detail', { id: ds.open }); }
   if ('confirmOk' in ds) { const c = state.confirm; state.layer = null; c.fn(); return render(); }
