@@ -1215,46 +1215,39 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 /* ── frontend/src/styles/share.css ── */
 /* 경험 나누기(Request 탭, community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-count는 mypage.css).
    화면 바탕·위쪽 줄·아래 메뉴는 Board 탭과 같은 흰색이다(시안의 회색 바탕, 반투명 위쪽 줄과 그 밑줄은 쓰지 않음).
-   2026-11-03 할 일 받은편지함 모양으로 바꿨다: 맨 위 우리 학회 순위 → 받은 요청 제목·항목 개수 → 검색칸·정렬 → 묶음 알약 → 한 줄 목록 */
-.sn-card{position:relative;display:block;width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left}
-/* 맨 위 우리 학회 순위: 학회 사진·등수·합산 점수·다음 목표 한 줄(Contact 탭 순위 카드의 .rk-me-top)과 진행 막대. 누르면 랭킹 탭 */
-.sn-rank{margin-top:12px}
-.sn-rank .rk-me-top>.chev{flex:none;width:16px;height:16px;color:var(--muted)}
-.sn-rank .rk-bar{display:block;margin-top:12px}
+   2026-11-03 할 일 받은편지함 모양으로 바꿨다. 11-04 학회 순위·검색·정렬·묶음 알약·점수를 빼고 답변·리뷰 두 상자(세 줄씩, 넘치면 상자 안 스크롤)로 줄였다 */
 /* 받은 요청 제목과 오른쪽 끝의 항목 개수(참고 화면의 '모든 항목 … 항목 0개') */
-.tk-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:28px 0 12px}
+.tk-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 0 10px}
 .tk-head h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
-.tk-head small{font-size:12px;color:var(--muted)}
-/* 검색칸(.search)과 오른쪽 정렬 버튼 한 줄. 정렬 버튼은 지금 정렬 이름을 같이 보인다 */
-.tk-tools{display:flex;gap:8px}
-.tk-tools .search{flex:1;min-width:0;margin-bottom:0}
-.tk-sort{flex:none;display:inline-flex;align-items:center;gap:4px;height:48px;padding:0 12px;border:1px solid var(--line);border-radius:16px;font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
-.tk-sort svg{width:16px;height:16px}
-/* 묶음 알약(홈의 .fpill)은 옆으로 넘긴다. 아래 밑줄로 목록과 나눈다. 좌우 -20px은 앱 틀의 좌우 여백까지 넓힌다 */
-.tk-pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding:12px 20px;border-bottom:1px solid var(--line)}
-.tk-pills::-webkit-scrollbar{display:none}
-/* 한 줄 항목: 왼쪽 종류 이름표, 가운데 제목(두 줄까지)과 보조 줄, 오른쪽 받을 점수와 빠른 응답까지 남은 시간이나 '첫 리뷰' */
+.tk-head h2 small{margin-left:2px;font-size:15px;font-weight:700;color:var(--accent)}
+/* 한 줄 항목: 질문은 왼쪽에 남은 시간 상자, 가운데 위 줄(보낸 사람·시간·새 요청)·질문(두 줄까지)·활동 이름(한 줄). 리뷰는 활동 이름과 아래 줄 */
 .tk-list{margin-inline:-20px}
-.tk-row{display:flex;align-items:flex-start;gap:10px;width:100%;padding:14px 20px;border-bottom:1px solid var(--line);text-align:left}
+/* 묶음 상자(Board 카드 .bd-card와 같은 테두리·모서리). 딱 세 줄 높이이고 넘치면 상자 안에서 스크롤한다 */
+.tk-box{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow-y:auto;overscroll-behavior:contain}
+.tk-box.ans{max-height:260px}
+.tk-box.rv{max-height:209px}
+.tk-box .tk-list{margin-inline:0}
+.tk-box .tk-row{padding:11px 16px}
+.tk-box .tk-row:last-child{border-bottom:0}
+.tk-row{display:flex;align-items:flex-start;gap:12px;width:100%;padding:14px 20px;border-bottom:1px solid var(--line);text-align:left}
 .tk-row:hover{background:var(--fill)}
-.tk-kind{flex:none;margin-top:1px;padding:2px 8px;border-radius:6px;background:var(--fill);font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap}
-.tk-kind.ans{background:var(--accent-weak);color:var(--accent)}
-.tk-kind.rv{background:rgba(245,158,11,.12);color:#B45309}
-@media (prefers-color-scheme: dark){.tk-kind.rv{color:#FBBF24}}
-.tk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.tk-main b{font-size:15px;font-weight:700;line-height:1.4;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 빠른 응답까지 남은 시간: 파랑, 6시간 안이면 빨강(지원 불가 알약과 같은 색), 지났으면 회색 */
+.tk-time{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 0;border-radius:12px;background:var(--accent-weak);color:var(--accent)}
+.tk-time b{font-size:15px;font-weight:800;line-height:1.2;white-space:nowrap}
+.tk-time small{font-size:11px;font-weight:600}
+.tk-time.urgent{background:#FDE7E9;color:#C4313D}
+.tk-time.over{background:var(--fill);color:var(--sub)}
+.tk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tk-main b{font-size:15px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tk-main small{font-size:12px;line-height:1.5;color:var(--muted)}
 .tk-main .lock{width:13px;height:13px;margin-right:2px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8}
-.tk-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-.tk-pts{font-style:normal;font-size:13px;font-weight:800;color:var(--accent)}
-.tk-left{font-size:11px;font-weight:600;color:var(--sub)}
-.tk-left.urgent{color:#E11D48}
-.tk-left.first{padding:1px 6px;border-radius:6px;background:rgba(245,158,11,.12);color:#B45309}
-@media (prefers-color-scheme: dark){.tk-left.first{color:#FBBF24}}
+.tk-foot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-main small .cat-word{margin-right:4px}
+.tk-new{font-style:normal;font-weight:500;color:var(--accent)}
 /* 비었을 때: 참고 화면처럼 목록 자리 위쪽 가운데 한 줄 */
 .tk-empty{margin:0;padding:24px 0;text-align:center;font-size:14px;font-weight:600;color:var(--sub)}
 /* 목록 아래 '참여했던 활동 추가하기' */
-.sn-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;padding:8px 0;border-radius:8px;font-size:12px;font-weight:600;color:var(--sub)}
+.sn-add{flex:none;display:inline-flex;align-items:center;gap:4px;padding:6px 8px;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub)}
 .sn-add:hover{background:var(--fill)}
 .sn-add .plus-c{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 
@@ -1578,7 +1571,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], scholars: [], termsView: 'svc', privAgree: { age: true, svc: true, optInfo: true, optCareer: true, alumniShare: true },
   carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '', selDay: null, calMonth: null, calAnimDir: null,
-  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true, snFilter: 'all', snSort: 'urgent', snQuery: '', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 /* SKIP_INTRO로 온보딩을 건너뛸 때 신분별 예시 값(졸업생은 입학·졸업년도와 학회). 처음(새로고침) 보일 신분은 SKIP_ROLE이다 */
@@ -2219,7 +2212,12 @@ const requests = [
   { id: 'q6', opp: A.ex, dir: 'in', status: 'pending', anon: false, from: { name: '박후배', info: '경영정보학부 24학번', term: '이번 학기 신청 예정' },
     msgs: [{ me: false, text: '어학 성적은 몇 점 정도면 안정적으로 붙을까요?', at: at(-1, 15, 20) }] },
   { id: 'q7', opp: A.in, dir: 'in', status: 'pending', anon: true, from: { name: '익명 후배', info: '후배의 요청으로 이름을 가렸어요', term: '이번 학기 신청 예정' },
-    msgs: [{ me: false, text: '인턴 기간에 수업을 같이 들을 수 있었나요? 학점 인정은 어떻게 받으셨는지도 궁금해요.', at: at(0, 10, 5) }] }
+    msgs: [{ me: false, text: '인턴 기간에 수업을 같이 들을 수 있었나요? 학점 인정은 어떻게 받으셨는지도 궁금해요.', at: at(0, 10, 5) }] },
+  /* 받은 요청이 많을 때(Request 탭 '질문 N개 더보기')와 수락 전 요청(대화방 아래 거절·수락)을 보여 주는 샘플(가짜 내용) */
+  { id: 'q8', opp: A.hk, dir: 'in', status: 'pending', anon: false, from: { name: '김후배', info: '경영정보학부 25학번', term: '이번 학기 신청 예정' },
+    msgs: [{ me: false, text: '개발을 못 해도 기획 역할로 참가할 수 있을까요? 팀은 어떻게 꾸리셨는지도 궁금해요.', at: at(-1, 19, 40) }] },
+  { id: 'q9', opp: A.da, dir: 'in', status: 'pending', anon: true, from: { name: '익명 후배', info: '후배의 요청으로 이름을 가렸어요', term: '이번 학기 신청 예정' },
+    msgs: [{ me: false, text: '데이터 분석 경험이 없어도 지원해도 될까요? 미리 공부해 두면 좋은 게 있을까요?', at: at(-2, 11, 15) }] }
 ].filter(x => x.opp && byId(x.opp));
 /* 새 메시지 알림: 보고 있지 않은 대화에 글이 오면 알림함 맨 위에 쌓는다. 시작할 때는 안 읽은 글이 있는 대화마다 하나씩 넣어 둔다 */
 function addMsgAlert(r) {
@@ -2938,41 +2936,32 @@ const pastPicker = () => {
 
 /* 리뷰 하나로 받는 점수: 기본 10점에 첫 리뷰면 5점 더. 이미 쓴 리뷰(r)는 쓸 때 남긴 first를, 새로 쓸 리뷰는 지금 그 활동에 리뷰가 없는지를 본다 */
 const reviewPts = (opp, r) => RANK_PTS.reviews + ((r ? r.first : !reviewsOf(opp).length) ? RANK_PTS.firstReview : 0);
-/* Request 탭(경험 나누기)의 받은 요청 목록. 묶음: 모든 항목(답변+리뷰) / 답변(내 답을 기다리는 후배 질문) / 리뷰(후배가 내 리뷰를 기다리는 활동).
-   항목 하나: 종류(kind), 이름표(tag), 제목, 보조 줄(sub), 누르면 할 일(attr), 받을 점수(pts), 점수 밑 짧은 말(note),
-   급한 순 정렬값(left: 빠른 응답까지 남은 시간), 최근 순 정렬값(at: 받은 시각, 시각이 없는 리뷰는 0이라 뒤로 간다) */
-const TASK_FILTERS = [['all', '모든 항목'], ['ans', '답변'], ['rv', '리뷰']];
-const TASK_SORTS = { urgent: '급한 순', recent: '최근 순' };
-const SORT_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/></svg>';
+/* Request 탭(경험 나누기)의 받은 요청 두 묶음: 답변(내 답을 기다리는 후배 질문)과 리뷰(후배가 내 리뷰를 기다리는 활동).
+   항목 하나: 종류(kind), 제목, 위 줄(meta), 아래 줄(foot), 누르면 할 일(attr), 정렬용 점수(pts, 화면에는 보이지 않음), 빠른 응답까지 남은 시간(left).
+   답변은 빠른 응답까지 남은 시간이 짧은 것부터, 리뷰는 점수가 높은(첫 리뷰) 것과 기다리는 후배가 많은 것부터 */
 const taskDur = ms => ms >= 3600000 ? `${Math.floor(ms / 3600000)}시간` : `${Math.max(1, Math.ceil(ms / 60000))}분`;
 const snTasks = () => {
   const waiting = seniorWaiting(), acts = myOpps(), mineOf = o => reviews.find(r => r.mine && r.opp === o.id);
-  const lastQ = r => [...r.msgs].reverse().find(x => !x.me), from = r => r.anon ? `${LOCK_IC}익명 후배` : `${r.from.name} · ${r.from.info}`;
+  const lastQ = r => [...r.msgs].reverse().find(x => !x.me), who = r => r.anon ? `${LOCK_IC}익명 후배` : esc(r.from.name);
   /* 빠른 응답까지 남은 시간(졸업생이 아직 답하지 않은 질문만, 아니면 0) */
   const fastLeft = r => state.role !== 'alumni' || r.msgs.some(x => x.me) ? 0 : Math.max(0, FAST_MS - (nowAt() - r.msgs[0].at));
   const ans = waiting.map(r => { const q = lastQ(r), left = fastLeft(r);
-    return { kind: 'ans', tag: '답변', title: q ? q.text : topicOf(r), sub: `${from(r)}${q ? ` · ${relTime(q.at)}` : ''} · ${topicOf(r)}`, attr: `data-qa="${r.id}"`,
-      pts: RANK_PTS.answers + (left ? RANK_PTS.fast : 0), left, at: q ? +q.at : 0 }; });
-  /* 아직 리뷰가 없는 활동은 첫 리뷰 보너스만큼 점수가 높고, 점수 밑에 '첫 리뷰'를 단다 */
+    return { kind: 'ans', title: q ? q.text : topicOf(r), meta: `${who(r)}${q ? ` · ${relTime(q.at)}` : ''}${r.status === 'pending' ? ' · <em class="tk-new">새 요청</em>' : ''}`, foot: esc(topicOf(r)),
+      attr: `data-qa="${r.id}"`, pts: RANK_PTS.answers + (left ? RANK_PTS.fast : 0), left }; });
+  /* 리뷰: 재학생 공지 카드처럼 위 줄에 카테고리 이름표와 기다리는 후배 수·리뷰 수(아직 리뷰가 없으면 '첫 리뷰'), 그 아래 활동 이름 */
   const rv = acts.filter(o => !mineOf(o)).map(o => { const n = reviewsOf(o.id).length;
-    return { kind: 'rv', tag: '리뷰', title: o.title, sub: `후배 ${savedCount(o)}명이 리뷰를 기다려요 · ${n ? `리뷰 ${n}개` : '아직 리뷰가 없어요'}`,
-      attr: `data-review-new="${o.id}"`, pts: reviewPts(o.id), note: n ? '' : '첫 리뷰', left: 0, wait: savedCount(o), at: 0 }; });
-  return { ans, rv };
+  /* 질문: 위 줄 '보낸 사람 · 시간(· 수락 전이면 새 요청)', 제목은 질문, 아래 줄은 활동 이름 */
+    return { kind: 'rv', title: o.title, meta: `${catWord(o.cat)}후배 ${savedCount(o)}명이 기다려요 · ${n ? `리뷰 ${n}개` : '<em class="tk-new">첫 리뷰</em>'}`,
+      attr: `data-review-new="${o.id}"`, pts: reviewPts(o.id), left: 0, wait: savedCount(o) }; });
+  return { ans: ans.sort((a, b) => (a.left || Infinity) - (b.left || Infinity) || b.pts - a.pts), rv: rv.sort((a, b) => b.pts - a.pts || b.wait - a.wait) };
 };
-const taskGroup = (id, t = snTasks()) => id === 'all' ? [...t.ans, ...t.rv] : t[id];
-/* 지금 묶음에서 검색어에 맞는 항목을 정렬해 돌려준다.
-   급한 순: 빠른 응답까지 남은 시간이 짧은 질문 → 나머지 질문 → 점수가 높은(첫 리뷰) 리뷰 → 기다리는 후배가 많은 리뷰. 최근 순: 받은 시각이 늦은 것부터 */
-const shownTasks = (t = snTasks()) => { const q = state.snQuery.trim().toLowerCase(), kindOrd = x => x.kind === 'ans' ? 0 : 1;
-  const hit = x => !q || `${x.title} ${x.sub.replace(/<[^>]+>/g, '')}`.toLowerCase().includes(q);
-  return taskGroup(state.snFilter, t).filter(hit).sort(state.snSort === 'recent' ? (a, b) => b.at - a.at
-    : (a, b) => (a.left || Infinity) - (b.left || Infinity) || kindOrd(a) - kindOrd(b) || b.pts - a.pts || (b.wait || 0) - (a.wait || 0)); };
-/* 한 줄 항목: 종류 이름표, 제목(두 줄까지)과 보조 줄, 받을 점수와 그 밑에 빠른 응답까지 남은 시간(6시간 안이면 빨강)이나 '첫 리뷰'. 비었으면 가운데 한 줄 안내 */
-const taskListHtml = (l = shownTasks()) => {
-  const q = state.snQuery.trim();
-  if (!l.length) return `<p class="tk-empty">${q ? `'${esc(q)}'에 맞는 항목이 없어요` : '처리할 작업이 없어요'}</p>`;
-  return `<div class="tk-list">${l.map(x => `<button type="button" class="tk-row" ${x.attr}><span class="tk-kind ${x.kind}">${x.tag}</span>
-    <span class="tk-main"><b>${esc(x.title)}</b><small>${x.sub}</small></span>
-    ${x.pts ? `<span class="tk-side"><em class="tk-pts">+${x.pts}점</em>${x.left ? `<small class="tk-left${x.left < 6 * 3600000 ? ' urgent' : ''}">${taskDur(x.left)} 남음</small>` : x.note ? `<small class="tk-left first">${x.note}</small>` : ''}</span>` : ''}</button>`).join('')}</div>`;
+/* 한 줄 항목. 질문은 왼쪽 상자에 빠른 응답까지 남은 시간(6시간 안이면 빨강, 지났으면 회색 '24시간 지남'), 오른쪽에 위 줄·질문(두 줄까지)·활동 이름.
+   리뷰는 위 줄(카테고리·기다리는 후배)과 활동 이름(두 줄까지). 비었으면 가운데 한 줄 안내 */
+const taskListHtml = l => {
+  if (!l.length) return '<p class="tk-empty">처리할 작업이 없어요</p>';
+  const timeBox = x => x.left ? `<span class="tk-time${x.left < 6 * 3600000 ? ' urgent' : ''}"><b>${taskDur(x.left)}</b><small>남음</small></span>` : '<span class="tk-time over"><b>24시간</b><small>지남</small></span>';
+  return `<div class="tk-list">${l.map(x => `<button type="button" class="tk-row" ${x.attr}>${x.kind === 'ans' ? timeBox(x) : ''}
+    <span class="tk-main">${x.meta ? `<small>${x.meta}</small>` : ''}<b>${esc(x.title)}</b>${x.foot ? `<small class="tk-foot">${x.foot}</small>` : ''}</span></button>`).join('')}</div>`;
 };
 const SCREENS = {
   /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 온보딩 한 장(재학생 ob1, 졸업생 oba1) → 메인과 환영 인사.
@@ -3201,21 +3190,16 @@ const SCREENS = {
   },
 
   /* 경험 나누기(Request 탭): 할 일 받은편지함처럼 후배가 나에게 기다리는 요청을 한 목록에 모은다(기획서 5.3 경험 공유·선배 Q&A).
-     맨 위 우리 학회 순위(학회 사진, 누르면 랭킹 탭) → 받은 요청 제목과 항목 개수 → 검색칸·정렬 → 묶음 알약(모든 항목·답변·리뷰) → 한 줄 목록(snTasks) → 참여했던 활동 추가.
+     할 일이 몇 개뿐이라 검색·정렬·묶음 알약 없이 두 묶음을 차례로 보인다: 답변을 기다리는 질문(빠른 응답까지 남은 시간이 짧은 것부터)
+     → 리뷰를 기다리는 활동(점수가 높은 첫 리뷰, 기다리는 후배가 많은 것부터) → 참여했던 활동 추가. 학회 순위는 Contact 탭에 있다.
      졸업생에게는 아래 메뉴의 둘째 탭이고, 재학생은 내 정보에서 들어온다 */
-  senior: () => {
-    const g = societyGoal(), m = g.m, t = snTasks(), l = shownTasks(t), f = TASK_FILTERS.find(([id]) => id === state.snFilter)[1];
+  senior: () => { const t = snTasks();
+    /* 묶음마다 Board 카드 같은 둥근 상자에 담고 딱 세 줄만 보인다. 넘치면 상자 안에서 스크롤해서, 두 묶음이 휴대폰 한 화면에 들어온다.
+       참여했던 활동 추가는 리뷰 묶음 제목 오른쪽의 작은 버튼이다 */
+    const group = (id, title, side = '') => `<div class="tk-head"><h2>${title} <small>${t[id].length}</small></h2>${side}</div><div class="tk-box ${id}">${taskListHtml(t[id])}</div>`;
     return `<main class="sn-page">
-      <button type="button" class="sn-card sn-rank" data-go="rank"><span class="rk-me-top">${m ? `<img class="av-img rk-me-av rk-soc${m.name === 'E-bizen' ? ' fit' : ''}" src="${SOCIETY_IMG[m.name]}" alt="">` : avatar('rk-me-av')}
-        <span class="rk-me-main"><small>우리 학회 순위</small>${m ? `<b>${m.r}등 <span>${m.name} · ${m.s}점</span></b>` : `<b>순위 없음 <span>${state.society || '학회 미입력'}</span></b>`}</span>
-        ${m ? `<span class="rk-goal">${g.text}</span>` : ''}${I.chev}</span>
-        <span class="rk-bar light${m && m.r <= 3 ? ` tier${m.r}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></span></button>
-      <div class="tk-head"><h2>받은 요청</h2><small id="snCount">항목 ${l.length}개</small></div>
-      <div class="tk-tools"><div class="search"><label>${I.search}<input id="snSearch" type="search" aria-label="받은 요청 검색" placeholder="검색: ${f}" autocomplete="off" value="${esc(state.snQuery)}"></label></div>
-        <button type="button" class="tk-sort" data-sn-sort aria-label="정렬: ${TASK_SORTS[state.snSort]}, 누르면 바꿔요">${SORT_IC}${TASK_SORTS[state.snSort]}</button></div>
-      <div class="tk-pills" role="group" aria-label="받은 요청 묶음">${TASK_FILTERS.map(([id, label]) => `<button type="button" class="fpill" data-sn-filter="${id}" aria-pressed="${state.snFilter === id}">${label} <small>${taskGroup(id, t).length}</small></button>`).join('')}</div>
-      <div id="snList">${taskListHtml(l)}</div>
-      ${state.snFilter === 'all' || state.snFilter === 'rv' ? `<button class="sn-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button>` : ''}
+      ${group('ans', '답변을 기다리는 질문')}
+      ${group('rv', '리뷰를 기다리는 활동', `<button type="button" class="sn-add" data-add-past>${PLUS_CIRCLE_IC}활동 추가</button>`)}
     </main>`;
   },
 
@@ -3950,9 +3934,6 @@ document.addEventListener('click', e => {
   if (ds.day) { state.selDay = +ds.day; state.layer = 'calDay'; state.popEnter = true; return render(); }
   if (ds.calShift) return calSlide(+ds.calShift);
   if ('calNames' in ds) { state.calNames = !state.calNames; return render(); }
-  /* Request 탭: 묶음 알약은 하나만 고르고, 정렬 버튼은 급한 순과 최근 순을 오간다 */
-  if (ds.snFilter) { state.snFilter = ds.snFilter; return render(); }
-  if ('snSort' in ds) { state.snSort = state.snSort === 'urgent' ? 'recent' : 'urgent'; return render(); }
   if ('calAll' in ds) { state.layer = 'calAll'; state.popEnter = true; return render(); }
   /* 달력 머리의 '오늘'은 이번 달로, 일정 창의 '오늘'은 오늘 일정으로 옮긴다 */
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
@@ -3977,7 +3958,6 @@ document.addEventListener('input', e => {
     if (v.length === 6) return checkCode();
     if (state.mailVerified === false) { state.mailVerified = null; $('.code-msg.no')?.remove(); } return; }
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
-  if (e.target.id === 'snSearch') { state.snQuery = e.target.value; const l = shownTasks(); $('#snList').innerHTML = taskListHtml(l); $('#snCount').textContent = `항목 ${l.length}개`; return; }
   if (e.target.id === 'contactSearch') { state.contactQuery = e.target.value; $('#contactList').innerHTML = contactListHtml(); return; }
   /* 온보딩의 몇 학기 차·입학년도: 입력하는 대로 '시작하기'를 켜고 끈다(화면을 다시 그리지 않아 입력이 끊기지 않음) */
   if (['semNow', 'admYear', 'myName'].includes(e.target.id)) { saveInputs(); const b = $('#obDone'); if (b) b.disabled = state.screen === 'oba1' ? !obAlumReady() : !obReady(); return; }
