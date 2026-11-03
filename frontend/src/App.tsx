@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
+import type { Me, Plans, ReviewDetail, Share, SocietyRank } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster, toast } from './components/Toast.tsx'
@@ -335,17 +335,10 @@ function CalendarScreen() {
   )
 }
 
-// 랭킹의 처음 데이터(community 6-19절). 처음은 내 신분의 랭킹이라 신분을 알려고 GET /api/me를 한 번 더 받는다(myData와 같다).
-async function rankingData({ request }: LoaderFunctionArgs) {
-  const me = await fetchMe(request)
-  if (!me) throw replace('/login')
-  return loadRanking(me.role)
-}
-
 function RankingScreen() {
   return (
     <main>
-      <RankingBoard data={useLoaderData<Rank>()} me={useRouteLoaderData('root') as Me} />
+      <RankingBoard data={useLoaderData<SocietyRank>()} me={useRouteLoaderData('root') as Me} />
     </main>
   )
 }
@@ -637,7 +630,7 @@ export const routes: RouteObject[] = [
         Component: ChatScreen,
         ErrorBoundary: ScreenError,
       },
-      { path: 'ranking', loader: guard(rankingData), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },
+      { path: 'ranking', loader: guard(loadRanking), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },
       {
         path: 'alerts',
         handle: { title: '알림' },

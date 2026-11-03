@@ -322,11 +322,10 @@ test.each([
   expect(await api(method, path, { body: {} })).toEqual(file)
 })
 
-test('가짜 응답(community): 선배 목록에 다섯 상태가 다 있고 랭킹은 1점 이상 다섯 명이다', () => {
+test('가짜 응답(community): 선배 목록에 다섯 상태가 다 있고 랭킹은 다섯 학회가 점수 높은 순이다', () => {
   expect(seniors.items.map((i) => i.status).sort()).toEqual(['blocked', 'connected', 'declined', 'none', 'pending'])
-  const ranked = [...rank.podium, ...rank.list]
-  expect(ranked).toHaveLength(5)
-  expect(ranked.every((r) => r.score >= 1)).toBe(true)
+  expect(rank.societies).toHaveLength(5)
+  expect(rank.societies.map((r) => r.score)).toEqual([...rank.societies.map((r) => r.score)].sort((a, b) => b - a))
 })
 
 test('가짜 응답(community): 리뷰 하나와 대화방은 주소의 번호를 id로 돌려준다', async () => {
