@@ -47,6 +47,7 @@ from konnect.core.tables.account import (
     users,
 )
 from konnect.core.tables.community import report_holds, reviews
+from konnect.core.tables.notify import alerts
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -360,11 +361,13 @@ def notice_mail(conn, email, args):
 
 
 def feedback_reply(conn, email, args):
-    """피드백·문의에 답을 적는다(v2-1106 5절). 보낸 사람의 알림함에 답 알림이 생긴다(3-8절). 다시 적으면 답을 바꾼다."""
+    """피드백·문의에 답을 적는다(v2-1106 5절). 보낸 사람의 알림함에 답 알림이 생긴다(3-8절).
+    다시 적으면 답과 시각을 바꾸고 읽음 줄을 지워 새 알림이 된다. 옛 시각의 줄을 두면 반복 작업이 그 시각으로 지운 뒤 안 읽음으로 돌아간다."""
     f = feedback.c
-    done = conn.execute(feedback.update().where(f.id == args["id"]).values(answer=args["answer"], answered_at=clock.now()))
-    if not done.rowcount:
+    stmt = feedback.update().where(f.id == args["id"]).values(answer=args["answer"], answered_at=clock.now())
+    if (user_id := conn.scalar(stmt.returning(f.user_id))) is None:
         raise Refused("no_feedback")
+    conn.execute(alerts.delete().where(alerts.c.user_id == user_id, alerts.c.key == f"feedback:{args['id']}"))
 
 
 SMTP = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")

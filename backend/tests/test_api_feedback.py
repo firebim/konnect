@@ -135,7 +135,8 @@ def test_other_account_409_and_nothing_saved(conn, client, login, sent):
     assert sent == []
 
 
-def test_needs_login(client, sent):
+def test_needs_login(client, sent, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
     error(post(client, 1), 401, "not_logged_in")
 
 
@@ -170,6 +171,21 @@ def test_reply_becomes_alert(conn, client, login, sent, cli, fake, box, fake_clo
     other = add_user(conn, email="s67apitest02@gmail.com")  # 남의 답은 보이지 않는다
     login(other)
     assert client.get("/api/alerts").json() == {"items": []}
+
+
+def test_reply_again_is_unread(conn, client, login, sent, cli, fake, box, fake_clock):
+    # 답을 고치면 온 시각이 바뀐 새 알림이다. 읽음 줄이 옛 시각으로 남으면 반복 작업이 그 시각으로 지운 뒤 안 읽음으로 돌아간다
+    uid = add_user(conn)
+    login(uid)
+    fid = post(client, uid).json()["id"]
+    cli(["feedback-reply", str(fid), "첫 답"])
+    client.post("/api/alerts/read", json={"me_id": uid, "key": f"feedback:{fid}"})
+    fake_clock.now += timedelta(days=1)
+    cli(["feedback-reply", str(fid), "고친 답"])
+    got = client.get("/api/alerts").json()["items"]
+    assert [(x["sub"], x["at"], x["read"]) for x in got] == [("고친 답", fake_clock.now.isoformat(), False)]
+    client.post("/api/alerts/read", json={"me_id": uid, "key": f"feedback:{fid}"})
+    assert client.get("/api/alerts").json()["items"][0]["read"] is True
 
 
 def test_reply_alert_30_days(conn, client, login, sent, cli, fake, box, fake_clock):
