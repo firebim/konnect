@@ -30,7 +30,7 @@ type Props = { id: number; me: Me } & Awaited<ReturnType<typeof loadExperience>>
 // 상세의 선배 경험 카드(시안 v2 expCard). 재학생 '선배 경험', 졸업생 '참여 경험' 구역이고 공지 요약 위에 둔다.
 // 위쪽은 평점 줄(→ 참여 리뷰)과 첫 리뷰 본문 한 줄(→ 그 리뷰), 리뷰가 없으면 첫 리뷰를 권하는 줄(→ 참여 리뷰)이다.
 // 아래쪽은 경험한 사람의 얼굴(세 명까지, 사진이 없으면 기본 아이콘)·인원·보통 응답 시간과 작은 '질문하기'(졸업생 '보기', → 선배 목록)이고,
-// 사람이 없으면 두지 않는다. 보통 응답 시간은 응답 일수가 있는 사람의 평균을 반올림하고, 아무에게도 없으면 그 줄을 뺀다.
+// 사람이 없으면 두지 않는다. 선배 목록을 받았으면 인원·얼굴·아래쪽을 모두 그 목록 하나로 정한다(참여 경험을 받은 뒤 사람이 줄어도 어긋나지 않는다). 보통 응답 시간은 응답 일수가 있는 사람의 평균을 반올림하고, 아무에게도 없으면 그 줄을 뺀다.
 export function ExperienceCard({ id, data, reviews, seniors, me }: Props) {
   const alum = me.role === 'alumni'
   // 참여 리뷰를 받았으면 평균·리뷰 수·추천 수를 모두 그 응답에서 읽는다. 참여 경험을 받은 뒤 리뷰가 늘어도 'N명 중 M명'이 어긋나지 않는다.
@@ -73,7 +73,7 @@ export function ExperienceCard({ id, data, reviews, seniors, me }: Props) {
             <small>이 프로그램에 참여했다면 첫 리뷰를 남겨 보세요</small>
           </Link>
         )}
-        {data.people_count > 0 && (
+        {people.length > 0 && (
           <div className="xp-sn">
             <div className="xp-who">
               <span className="xp-avs" aria-hidden="true">
@@ -82,7 +82,7 @@ export function ExperienceCard({ id, data, reviews, seniors, me }: Props) {
                 ))}
               </span>
               <span>
-                <b>{alum ? `경험한 사람 ${data.people_count}명` : `선배 ${data.people_count}명`}</b>
+                <b>{alum ? `경험한 사람 ${people.length}명` : `선배 ${people.length}명`}</b>
                 {usual !== null && <small>{`보통 ${usual}일 안에 답해요`}</small>}
               </span>
               <Link className="cta weak xp-ask" to={`/programs/${id}/seniors`} aria-label={alum ? '함께 경험한 사람 보기' : '선배에게 질문하기'}>

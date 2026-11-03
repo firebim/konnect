@@ -185,7 +185,8 @@ test('재학생: 아래쪽은 얼굴 셋(사진 없으면 기본 아이콘)·선
   // 이름 첫 글자를 쓰지 않는다(community DIFF-010)
   expect([...faces].map((f) => f.textContent)).toEqual(['', '', ''])
   expect(who()!.querySelector('.xp-avs')!.getAttribute('aria-hidden')).toBe('true')
-  expect(who()!.querySelector('b')!.textContent).toBe('선배 2명')
+  // 인원은 받은 선배 목록의 줄 수다(가짜 응답은 다섯 줄)
+  expect(who()!.querySelector('b')!.textContent).toBe(`선배 ${seniors.items.length}명`)
   // 응답 일수가 있는 사람(1일·2일)의 평균을 반올림한다
   expect(who()!.querySelector('small')!.textContent).toBe('보통 2일 안에 답해요')
   const a = screen.getByRole('link', { name: '선배에게 질문하기' })
@@ -197,7 +198,7 @@ test('재학생: 아래쪽은 얼굴 셋(사진 없으면 기본 아이콘)·선
 test('졸업생: 아래쪽은 경험한 사람 N명과 보기(→ 함께 경험한 사람)다', async () => {
   asAlumni(experience)
   await title()
-  expect(who()!.querySelector('b')!.textContent).toBe('경험한 사람 2명')
+  expect(who()!.querySelector('b')!.textContent).toBe(`경험한 사람 ${seniors.items.length}명`)
   const a = screen.getByRole('link', { name: '함께 경험한 사람 보기' })
   expect(a.textContent).toBe('보기')
   expect(a.getAttribute('href')).toBe(SENIORS)
@@ -209,6 +210,20 @@ test('선배가 하나면 얼굴도 하나이고, 응답 일수가 아무에게�
   expect(who()!.querySelectorAll('.xp-av')).toHaveLength(1)
   expect(who()!.querySelector('b')!.textContent).toBe('선배 1명')
   expect(who()!.querySelector('small')).toBeNull()
+})
+
+test('참여 경험을 받은 뒤 사람이 줄어도 인원·얼굴·아래쪽은 모두 받은 선배 목록 하나를 따른다', async () => {
+  asStudent({ ...experience, people_count: 2 }, { [SENIORS]: { body: { ...seniors, items: seniors.items.slice(0, 1) } } })
+  await title()
+  expect(who()!.querySelector('b')!.textContent).toBe('선배 1명')
+  expect(who()!.querySelectorAll('.xp-av')).toHaveLength(1)
+})
+
+test('받은 선배 목록이 비었으면 참여 경험의 인원이 있어도 아래쪽을 두지 않는다', async () => {
+  asStudent({ ...experience, people_count: 1 }, { [SENIORS]: { body: { ...seniors, items: [] } } })
+  await title()
+  expect(card().querySelector('.xp-sn')).toBeNull()
+  expect(sum()).toBeTruthy()
 })
 
 test.each([
