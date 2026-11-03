@@ -314,3 +314,14 @@ def test_picks_left_out(conn, client, login, fake_clock):
 
 def test_picks_needs_login(conn, client):
     assert client.get("/api/board/picks").status_code == 401
+
+
+def test_picks_reads_five_each(conn, client, login, fake_clock, monkeypatch):
+    authors = [person(conn, n) for n in range(1, 9)]
+    jobs = [post(conn, a, minutes=m) for m, a in enumerate(authors)]
+    seen = []
+    real = board.public_profile
+    monkeypatch.setattr(board, "public_profile", lambda conn, ids: seen.extend(ids) or real(conn, ids))
+    login(authors[0])
+    assert picks(client) == jobs[:-6:-1]
+    assert len(seen) == 5  # 채용 글이 쌓여도 슬라이드에 쓰지 않을 글까지 읽고 가공하지 않는다

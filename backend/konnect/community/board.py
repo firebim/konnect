@@ -12,6 +12,7 @@ from konnect.core.tables.community import board_posts, board_reactions
 # 졸업생이 쓰는 종류의 세부(3-4절 표). 행사(event)는 운영팀만 운영 명령으로 올린다
 SUBS = {"job": ("인턴", "알바", "계약직", "정규직"), "occasion": ("결혼", "부고"), "meetup": ("학회", "학번", "취미")}
 TABS = {"konnect": ("event", "job"), "news": ("occasion", "meetup")}  # Konnect Board, 전달합니다
+PICKS = 5  # 재학생 홈 슬라이드 글 수(3-5절)
 
 
 def visible(role):
@@ -24,8 +25,7 @@ def visible(role):
 
 def listing(conn, viewer, role, tab):
     """탭의 글. 늦게 올린 것이 먼저이고, 마감일이 오늘(한국 날짜)보다 앞인 행사는 빠진다(상세는 열린다)."""
-    p = board_posts.c
-    return _posts(conn, viewer, role, p.cat.in_(TABS[tab]), or_(p.due.is_(None), p.due >= clock.today()))
+    return _current(conn, viewer, role, TABS[tab])
 
 
 def detail(conn, viewer, role, post_id):
@@ -37,9 +37,9 @@ def detail(conn, viewer, role, post_id):
 def picks(conn, viewer):
     """재학생 홈 슬라이드(3-5절). 재학생이 볼 수 있는 Konnect Board 글에서 행사·채용을 목록 순서대로 번갈아 놓고 앞의 5개다.
     한쪽이 모자라면 남은 쪽으로 채운다(v2 `boardPicks`). 졸업생에게도 같은 글을 준다."""
-    rows = listing(conn, viewer, "student", "konnect")
-    pairs = zip_longest((x for x in rows if x["cat"] == "event"), (x for x in rows if x["cat"] == "job"))
-    return [x for x in chain.from_iterable(pairs) if x is not None][:5]
+    events = _current(conn, viewer, "student", ("event",), PICKS)  # 쌓인 글을 다 읽지 않게 종류마다 5개까지만 읽는다
+    jobs = _current(conn, viewer, "student", ("job",), PICKS)
+    return [x for x in chain.from_iterable(zip_longest(events, jobs)) if x is not None][:PICKS]
 
 
 def react(conn, viewer, role, post_id, on):
@@ -65,7 +65,12 @@ def write(conn, author, post):
     )
 
 
-def _posts(conn, viewer, role, *where):
+def _current(conn, viewer, role, cats, limit=None):
+    p = board_posts.c
+    return _posts(conn, viewer, role, p.cat.in_(cats), or_(p.due.is_(None), p.due >= clock.today()), limit=limit)
+
+
+def _posts(conn, viewer, role, *where, limit=None):
     p = board_posts.c
     r = board_reactions.c
     count = select(func.count()).where(r.post_id == p.id).scalar_subquery()
@@ -74,6 +79,7 @@ def _posts(conn, viewer, role, *where):
         select(board_posts, count.label("reactions"), reacted.label("reacted"))
         .where(visible(role), *where)
         .order_by(p.created_at.desc(), p.id.desc())
+        .limit(limit)
     ).all()
     authors = public_profile(conn, [x.author_id for x in rows if x.author_id is not None])
     return [
