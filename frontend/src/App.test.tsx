@@ -697,6 +697,31 @@ test('신분을 고르기 전에 /join에서 오면 인증된 상태를 되살�
 })
 
 // MY PAGE(front.md F77, 시안 v2 me): 프로필 카드 → 참여한 활동 → 최근 리뷰. 예전 마이페이지는 내 정보 수정(/me/profile)이다.
+// 1차 리뷰: 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않는다. 카드는 MY PAGE가 새로 받은 내 정보로 그려 아래 활동과 같은 계정이다.
+test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 카드는 새로 받은 계정이다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { body: notices } }
+  serve(answers)
+  const router = open('/')
+  await home()
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(document.querySelector('.pc-name')!.textContent).toBe('김새값')
+})
+
+test('카드를 고치는 중에 다시 받은 내 정보의 계정이 바뀌면 고치던 것을 버린다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student } }
+  serve(answers)
+  const router = open('/me')
+  await userEvent.click(await screen.findByRole('button', { name: '프로필 편집' }))
+  await userEvent.type(screen.getByRole('textbox', { name: '한 줄 소개' }), ' 고치는 중')
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  // 저장 뒤 다시 받기와 같은 길(refreshWith)로 다시 받는다.
+  await act(() => refreshWith(() => router.revalidate()))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: '한 줄 소개' })).toBeNull()
+})
+
 test('재학생이 /me를 열면 프로필 카드와 참여한 활동이고 건수는 받지 않는다. 정보 추가를 누르면 내 정보 수정이다', async () => {
   const calls = serve({
     '/me': { body: student },

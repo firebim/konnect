@@ -435,22 +435,23 @@ const ReviewEditRoute = () => (
   />
 )
 
-// MY PAGE의 처음 데이터(시안 v2 me): community의 참여한 활동과 최근 리뷰. 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않아
-// 로그인이 풀렸는지 알려고 GET /api/me를 한 번 더 받고, 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
+// MY PAGE의 처음 데이터(시안 v2 me): 내 정보와 community의 참여한 활동·최근 리뷰. 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지
+// 않으므로 GET /api/me를 한 번 더 받아 카드도 그 값으로 그린다(다른 탭에서 계정이 바뀌었어도 카드와 활동이 같은 계정이다).
+// 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
 async function myData({ request }: LoaderFunctionArgs) {
-  if (!(await fetchMe(request))) throw replace('/login')
-  return loadMyActivity()
+  const me = await fetchMe(request)
+  if (!me) throw replace('/login')
+  return { me, ...(await loadMyActivity()) }
 }
 
 // MY PAGE(시안 v2 me, front.md F77): account의 프로필 카드 → community의 참여한 활동·최근 리뷰. 카드의 '＋ 정보 추가'는
-// 내 정보 수정(/me/profile)이다. 카드를 저장하면 내 정보를 다시 받는다.
+// 내 정보 수정(/me/profile)이다. 카드를 저장하면 내 정보를 다시 받는다. 계정이 바뀌면 카드를 새로 그려 고치던 것을 버린다.
 function MyPage() {
-  const data = useLoaderData<typeof myData>()
-  const me = useRouteLoaderData('root') as Me
+  const { me, ...data } = useLoaderData<typeof myData>()
   const refresh = useRefreshScreen()
   return (
     <main className="mypage">
-      <MyProfileCard me={me} onReload={refresh} />
+      <MyProfileCard key={me.id} me={me} onReload={refresh} />
       <MyActivity data={data} />
     </main>
   )
