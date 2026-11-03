@@ -281,13 +281,16 @@ def test_reaction_overlap(engine):
         try:
             second.execute(text("SET lock_timeout = '5s'"))  # 잘못 기다리면 멈추지 않고 오류로 드러나게 한다
             assert board.react(first, uid, "alumni", pid, True) == {"reactions": 1, "reacted": True}  # 아직 확정하지 않았다
+            second_pid = second.scalar(text("SELECT pg_backend_pid()"))
             later = pool.submit(board.react, second, uid, "alumni", pid, False)
-            time.sleep(0.5)
-            waited = not later.done()
+            for _ in range(100):  # 두 번째 연결이 실제로 잠금에서 기다리는 것을 DB에서 볼 때까지(최대 5초)
+                if first.scalar(text("SELECT wait_event_type FROM pg_stat_activity WHERE pid = :p"), {"p": second_pid}) == "Lock":
+                    break
+                time.sleep(0.05)
+            assert not later.done()  # 기다리는 중이어야 한다. 잠금이 없으면 벌써 끝나 있다
             first.commit()
             assert later.result(timeout=10) == {"reactions": 0, "reacted": False}
             second.commit()
-            assert waited
             assert first.scalar(select(func.count()).where(board_reactions.c.post_id == pid)) == 0
         finally:
             first.rollback()
