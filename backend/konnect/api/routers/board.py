@@ -155,7 +155,7 @@ def unreact(post_id: PostId, user_id: SameAccount, conn: Conn) -> Reaction:
 
 
 def _react(conn, user_id, post_id, on):
-    """반응(3-4절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글은 404다.
+    """반응(3-4절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글은 404, 대상이 아닌 채용은 403 `not_target`이다(10-2절).
     탈퇴와 겹쳐 반응을 넣을 때 외래 키 오류(500)가 나지 않게 users 줄을 FOR SHARE로 읽는다."""
     found = board.react(conn, user_id, _role(conn, user_id, lock=True), post_id, on)
     if found is None:

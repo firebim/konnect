@@ -215,7 +215,7 @@ def reactions(conn):
 def test_reaction_once_and_cancel(conn, client, login, fake_clock):
     alum = person(conn, 1)
     other = person(conn, 2)
-    pid = post(conn, alum)
+    pid = post(conn, alum, target="anyone")  # 대상이 재학생이면 졸업생은 못 누른다(test_reaction_only_target)
     conn.execute(board_reactions.insert().values(post_id=pid, user_id=other, created_at=clock.now()))
     login(alum)  # 내 글에도 누른다
     for _ in range(2):  # 두 번 눌러도 하나다
@@ -259,9 +259,31 @@ def test_reaction_invisible_post(conn, client, login, fake_clock):
     assert reactions(conn) == before
 
 
+def test_reaction_only_target(conn, client, login, fake_clock):
+    # 대상이 재학생인 채용에는 졸업생이 누르지도 취소하지도 못한다(v2-1106 10-2절, v2 `boardWatcher`)
+    alum = person(conn, 1)
+    student = person(conn, 2, "student")
+    for_students = post(conn, alum)
+    other_students = post(conn, person(conn, 3))
+    conn.execute(board_reactions.insert().values(post_id=other_students, user_id=alum, created_at=clock.now()))  # 전에 눌러 둔 것
+    before = reactions(conn)
+    login(alum)
+    for pid in (for_students, other_students):  # 내 글이어도 같다
+        for on in (True, False):
+            error(react(client, pid, on), 403, "not_target")
+    assert reactions(conn) == before
+    for pid in (post(conn, alum, target="anyone"), event(conn), post(conn, alum, "occasion", "결혼"), post(conn, alum, "meetup", "학번")):
+        assert react(client, pid).json() == {"reactions": 1, "reacted": True}
+        assert react(client, pid, on=False).json() == {"reactions": 0, "reacted": False}
+    login(student)
+    for pid in (for_students, post(conn, alum, target="anyone"), event(conn)):
+        assert react(client, pid).json() == {"reactions": 1, "reacted": True}
+    error(react(client, post(conn, alum, target="alumni")), 404, "post_not_found")  # 볼 수 없는 글은 지금처럼 404다
+
+
 def test_reaction_me_id(conn, client, login, fake_clock):
     alum = person(conn, 1)
-    pid = post(conn, alum)
+    pid = post(conn, alum, target="anyone")
     login(alum)
     error(react(client, pid, me_id=alum + 1), 409, "account_changed")
     assert reactions(conn) == []
@@ -277,7 +299,7 @@ def test_reaction_overlap(engine):
     # 다른 연결이 보려면 확정해야 해서 사람과 글을 확정해 넣고 끝나면 지운다(글·반응은 함께 지워진다)
     with engine.connect() as first, engine.connect() as second, ThreadPoolExecutor(1) as pool:
         uid = add_user(first, email="s64reactoverlap01@gmail.com", role="alumni")
-        pid = post(first, uid)
+        pid = post(first, uid, target="anyone")
         first.commit()
         try:
             second.execute(text("SET lock_timeout = '5s'"))  # 잘못 기다리면 멈추지 않고 오류로 드러나게 한다
