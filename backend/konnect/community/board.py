@@ -44,10 +44,11 @@ def picks(conn, viewer):
 
 def react(conn, viewer, role, post_id, on):
     """반응을 누르거나(`on`) 취소한다(3-4절). 두 번 눌러도 하나이고, 이미 그 상태여도 같은 응답이다. 볼 수 없는 글이면 None이다.
-    쓴 사람의 탈퇴로 글이 함께 지워지는 것과 겹쳐 외래 키 오류(500)가 나지 않게 글 줄의 지우기를 막는다(FOR KEY SHARE)."""
+    글 줄을 FOR NO KEY UPDATE로 읽어 같은 글의 반응 요청끼리 차례로 하게 한다. 겹친 누르기·취소가 서로의 줄을 못 보고
+    마지막 요청과 다르게 남거나 모순된 수를 주지 않게 하고, 쓴 사람의 탈퇴로 글이 함께 지워지는 것도 막아 외래 키 오류(500)가 나지 않는다."""
     p = board_posts.c
     r = board_reactions.c
-    found = select(p.id).where(p.id == post_id, visible(role)).with_for_update(read=True, key_share=True)
+    found = select(p.id).where(p.id == post_id, visible(role)).with_for_update(key_share=True)
     if conn.scalar(found) is None:
         return None
     if on:

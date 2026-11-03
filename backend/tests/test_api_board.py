@@ -2,14 +2,17 @@
 로그인은 의존성을 바꿔 끼워 건너뛴다. 가짜 시계는 2026-10-26 9시(한국)다.
 """
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from test_api_programs import error, login, mine  # noqa: F401  login은 시험 도구다
 from test_tables_account import add_user
 
 from konnect.community import board
 from konnect.core import clock
+from konnect.core.tables.account import users
 from konnect.core.tables.community import board_posts, board_reactions
 
 JOB = {"cat": "job", "sub": "인턴", "target": "student", "title": "서비스 기획 인턴 1명", "schedule": "11/15(토) 마감", "body": "하는 일"}
@@ -259,6 +262,31 @@ def test_reaction_me_id(conn, client, login, fake_clock):
     error(react(client, pid, on=False, me_id=alum + 1), 409, "account_changed")
     assert client.delete(f"/api/board/{pid}/reaction").status_code == 422
     assert reactions(conn) == [(pid, alum)]
+
+
+def test_reaction_overlap(engine):
+    # 같은 사람의 누르기와 취소가 겹치면(빠르게 두 번 누름) 뒤 요청은 앞 요청이 확정할 때까지 기다려 마지막 요청대로 남는다.
+    # 다른 연결이 보려면 확정해야 해서 사람과 글을 확정해 넣고 끝나면 지운다(글·반응은 함께 지워진다)
+    with engine.connect() as first, engine.connect() as second, ThreadPoolExecutor(1) as pool:
+        uid = add_user(first, email="s64reactoverlap01@gmail.com", role="alumni")
+        pid = post(first, uid)
+        first.commit()
+        try:
+            second.execute(text("SET lock_timeout = '5s'"))  # 잘못 기다리면 멈추지 않고 오류로 드러나게 한다
+            assert board.react(first, uid, "alumni", pid, True) == {"reactions": 1, "reacted": True}  # 아직 확정하지 않았다
+            later = pool.submit(board.react, second, uid, "alumni", pid, False)
+            time.sleep(0.5)
+            waited = not later.done()
+            first.commit()
+            assert later.result(timeout=10) == {"reactions": 0, "reacted": False}
+            second.commit()
+            assert waited
+            assert first.scalar(select(func.count()).where(board_reactions.c.post_id == pid)) == 0
+        finally:
+            first.rollback()
+            second.rollback()
+            first.execute(users.delete().where(users.c.id == uid))
+            first.commit()
 
 
 def test_reaction_needs_login(conn, client):
