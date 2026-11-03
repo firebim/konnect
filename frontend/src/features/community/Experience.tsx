@@ -1,14 +1,21 @@
 import { Link } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import type { Experience, Me } from '../../api/types.ts'
-import '../../styles/detail.css' // .rev-row·.rev-line·.rev-sep
+import type { Experience, Me, Reviews, Seniors } from '../../api/types.ts'
+import '../../styles/detail.css' // .xp-card
 import { STAR } from '../programs/NoticeCard.tsx'
+import { Avatar } from './person.tsx'
 
-// 상세의 참여 경험 한 줄 값을 받는다(community 6-2절). 상세 주소의 loader가 programs의 loadProgram과 함께 부른다.
-// 숫자가 아닌 식별자는 loadProgram처럼 부르지 않고 404와 같게 던진다.
+// 상세의 선배 경험 카드 값을 받는다(community 6-2절). 상세 주소의 loader가 programs의 loadProgram과 함께 부른다.
+// 카드의 추천 수·첫 리뷰는 참여 리뷰(6-3절), 얼굴·보통 응답 시간은 선배 목록(6-11절)에서 온다. 리뷰나 사람이 있을 때만
+// 참여 경험을 받은 바로 뒤에 부른다(프로그램을 기다리지 않는다). 숫자가 아닌 식별자는 loadProgram처럼 부르지 않고 404와 같게 던진다.
 export async function loadExperience(id: string) {
   if (!/^\d+$/.test(id)) throw new ApiError(404, 'program_not_found', null)
-  return api<Experience>('GET', `/programs/${id}/experience`)
+  const data = await api<Experience>('GET', `/programs/${id}/experience`)
+  const [reviews, seniors] = await Promise.all([
+    data.review_count ? api<Reviews>('GET', `/programs/${id}/reviews`) : null,
+    data.people_count ? api<Seniors>('GET', `/programs/${id}/seniors`) : null,
+  ])
+  return { data, reviews, seniors }
 }
 
 export const CHEV = (
@@ -17,44 +24,72 @@ export const CHEV = (
   </svg>
 )
 
-// id는 프로그램 식별자, data는 loadExperience(id)의 값이다.
-type Props = { id: number; data: Experience; me: Me }
+// id는 프로그램 식별자, 나머지는 loadExperience(id)의 값이다.
+type Props = { id: number; me: Me } & Awaited<ReturnType<typeof loadExperience>>
 
-// 제목 아래 참여 경험 한 줄(시안 v2 detail의 revLine). 평점·리뷰·선배는 상세에서 여기 한 번만 둔다.
-// 왼쪽 '★{평균} · 리뷰 {n} ›'은 참여 리뷰로 가고, 리뷰가 없으면(평균이 null) 재학생은 '아직 리뷰가 없어요', 졸업생은 '리뷰 쓰기'다.
-// 오른쪽 '선배 {m}명에게 질문 ›'(졸업생은 '경험한 사람 {m}명 ›')은 선배 목록으로 가고, 사람이 없으면 세로선과 함께 뺀다.
-// 별은 그림이라 화면 읽기에는 평균 앞에 '만족도'를 붙인다.
-export function ReviewLine({ id, data, me }: Props) {
+// 상세의 선배 경험 카드(시안 v2 expCard). 재학생 '선배 경험', 졸업생 '참여 경험' 구역이고 공지 요약 위에 둔다.
+// 위쪽은 평점 줄(→ 참여 리뷰)과 첫 리뷰 본문 한 줄(→ 그 리뷰), 리뷰가 없으면 첫 리뷰를 권하는 줄(→ 참여 리뷰)이다.
+// 아래쪽은 경험한 사람의 얼굴(세 명까지, 사진이 없으면 기본 아이콘)·인원·보통 응답 시간과 작은 '질문하기'(졸업생 '보기', → 선배 목록)이고,
+// 사람이 없으면 두지 않는다. 보통 응답 시간은 응답 일수가 있는 사람의 평균을 반올림하고, 아무에게도 없으면 그 줄을 뺀다.
+export function ExperienceCard({ id, data, reviews, seniors, me }: Props) {
   const alum = me.role === 'alumni'
   const avg = data.score_avg?.toFixed(1)
-  const n = data.people_count
+  const n = data.review_count
+  const rec = `${n}명 중 ${reviews?.recommend_count ?? 0}명이 추천`
+  const first = reviews?.items[0]
+  const people = seniors?.items ?? []
+  const days = people.flatMap((s) => (s.resp?.days != null ? [s.resp.days] : []))
+  const usual = days.length ? Math.round(days.reduce((a, d) => a + d, 0) / days.length) : null
   return (
-    <div className="rev-row">
-      <Link className="rev-line" to={`/programs/${id}/reviews`} aria-label={avg ? `만족도 ${avg} · 리뷰 ${data.review_count}` : undefined}>
+    <section className="section">
+      <div className="h-row">
+        <h2>{alum ? '참여 경험' : '선배 경험'}</h2>
+      </div>
+      <div className="xp-card">
         {avg ? (
           <>
-            <span className="rv-star">
-              {STAR}
-              {avg}
-            </span>
-            {` · 리뷰 ${data.review_count}`}
+            <Link className="xp-sum" to={`/programs/${id}/reviews`} aria-label={`만족도 ${avg} · ${rec} · 리뷰 ${n}개 모두 보기`}>
+              <b>
+                {STAR}
+                {avg}
+              </b>
+              <small>{rec}</small>
+              <span className="xp-more">
+                {`리뷰 ${n}개 모두 보기`}
+                {CHEV}
+              </span>
+            </Link>
+            {first && (
+              <Link className="xp-q" to={`/reviews/${first.id}`}>
+                <span>{first.body}</span>
+              </Link>
+            )}
           </>
-        ) : alum ? (
-          '리뷰 쓰기'
         ) : (
-          '아직 리뷰가 없어요'
-        )}
-        {CHEV}
-      </Link>
-      {n > 0 && (
-        <>
-          <span className="rev-sep" aria-hidden="true" />
-          <Link className="rev-line" to={`/programs/${id}/seniors`}>
-            {alum ? `경험한 사람 ${n}명` : `선배 ${n}명에게 질문`}
-            {CHEV}
+          <Link className="xp-empty" to={`/programs/${id}/reviews`}>
+            <b>아직 리뷰가 없어요</b>
+            <small>이 프로그램에 참여했다면 첫 리뷰를 남겨 보세요</small>
           </Link>
-        </>
-      )}
-    </div>
+        )}
+        {data.people_count > 0 && (
+          <div className="xp-sn">
+            <div className="xp-who">
+              <span className="xp-avs" aria-hidden="true">
+                {people.slice(0, 3).map((s) => (
+                  <Avatar key={s.person.id} person={s.person} className="xp-av" />
+                ))}
+              </span>
+              <span>
+                <b>{alum ? `경험한 사람 ${data.people_count}명` : `선배 ${data.people_count}명`}</b>
+                {usual !== null && <small>{`보통 ${usual}일 안에 답해요`}</small>}
+              </span>
+              <Link className="cta weak xp-ask" to={`/programs/${id}/seniors`} aria-label={alum ? '함께 경험한 사람 보기' : '선배에게 질문하기'}>
+                {alum ? '보기' : '질문하기'}
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
