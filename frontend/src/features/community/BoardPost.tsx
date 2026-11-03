@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useRevalidator } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED } from '../../api/errors.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -9,6 +9,7 @@ import '../../styles/detail.css'
 import { toastMeError } from '../account/me.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { CAT_NAME, postAgo, postWho, reactName, saveReaction, TARGET_NAME, tone } from './Board.tsx'
+import { JobRequestSheet, useJobRequest } from './JobRequestSheet.tsx'
 
 // 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
 export function loadBoardPost(id: string) {
@@ -23,9 +24,11 @@ export const boardTitle = (p?: BoardPost) => p && (p.cat === 'occasion' || p.cat
 const STATUS = { pending: '수락 대기 중', declined: '미수락' }
 
 // Board 글 상세(시안 v2 post): 종류·세부·D-day → 제목 → 올린 사람·반응 수 → 정보 → 내용 → 반응 버튼과,
-// 채용은 '문의하기'(보낸 뒤에는 요청 상태), 그 밖은 '카카오톡으로 공유'.
+// 채용은 '문의하기'(채용 문의 창, 보낸 뒤에는 요청 상태), 그 밖은 '카카오톡으로 공유'.
 export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const navigate = useNavigate()
+  const { revalidate } = useRevalidator()
+  const jobRequest = useJobRequest()
   const [p, setP] = useState(data)
   // 다시 받기로 새 값이 오면 그 값으로 바꾼다(렌더 중에 맞추는 방식, 목록과 같다).
   const [from, setFrom] = useState(data)
@@ -72,8 +75,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const act = reactName(p)
   const r = p.request
   const ask = !r ? (
-    // 문의 창은 F73이 단다
-    <button type="button" className="cta">
+    <button type="button" className="cta" onClick={() => jobRequest(p)}>
       문의하기
     </button>
   ) : r.status === 'accepted' ? (
@@ -121,6 +123,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
         </button>
         {job ? ask : <KakaoShare cta />}
       </div>
+      {job && <JobRequestSheet meId={meId} onSent={(sent) => setP((now) => ({ ...now, request: sent }))} onStale={() => void revalidate()} />}
     </main>
   )
 }

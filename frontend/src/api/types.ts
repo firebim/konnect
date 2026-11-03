@@ -101,14 +101,17 @@ export type ChatTopics = { items: (Omit<Schemas['Topic'], 'title'> & { title: st
 
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent, SentRoom)에만 있다.
-export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']>
+// shortcut: 서버(S65) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// board_post는 Board 채용 글로 보낸 요청(채용 문의)의 그 글이고 아니면 null이다(v2-1106 3-6절). 화면은 주제를 '채용 · {제목}'으로 보인다.
+type ChatBoardPost = { board_post: { id: number; title: string } | null }
+export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']> & ChatBoardPost
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
-export type ChatData = NarrowPerson<Schemas['Rooms']>
+export type ChatData = { [K in keyof Schemas['Rooms']]: (NarrowPerson<Schemas['Rooms'][K][number]> & ChatBoardPost)[] }
 
 // community 6-15절 GET /api/chat/{id}. 숨긴 글은 text가 빈 값이다.
 export type ChatMessage = Schemas['Message']
 // after를 주면 messages에는 그 번호 뒤의 글만 오고 나머지 칸은 늘 온다. 익명으로 온 방이면 peer가 {anon: true}다.
-export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']>
+export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']> & ChatBoardPost
 
 // community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
