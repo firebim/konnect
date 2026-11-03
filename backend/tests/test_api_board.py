@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import func, select, text
 from test_api_programs import error, login, mine  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask
@@ -15,6 +16,12 @@ from konnect.community import board
 from konnect.core import clock
 from konnect.core.tables.account import users
 from konnect.core.tables.community import board_posts, board_reactions, chat_requests
+
+
+@pytest.fixture(autouse=True)
+def auth_secret(monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없어 로그인 전 401 시험이 RuntimeError가 난다
+
 
 JOB = {"cat": "job", "sub": "인턴", "target": "student", "title": "서비스 기획 인턴 1명", "schedule": "11/15(토) 마감", "body": "하는 일"}
 
