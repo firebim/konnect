@@ -1,13 +1,14 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardPost, Me } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import konnect from '../../mocks/board-konnect.json'
 import student from '../../mocks/profile.json'
 import { askPush } from '../notify/push.ts'
+import { refreshWith, shouldReload } from '../shell/nav.ts'
 import { BoardPostPage } from './BoardPost.tsx'
 
 // 채용 문의 창(front.md F73, 시안 v2 jobReq 3514·3840~3845, v2-1106 3-6절). 글 상세(F71)의 '문의하기'가 연다.
@@ -246,4 +247,62 @@ test.each([
   await vi.waitFor(() => expect(toastText()).toBe('송○○ 선배에게 대화 요청을 보냈어요'))
   expect(button(after)).toBeTruthy()
   expect(screen.queryByRole('button', { name: '수락 대기 중' })).toBeNull()
+})
+
+// 주소 표(App.tsx)처럼 loader와 shouldReload를 단 글 상세. 같은 주소에서는 다시 받기(refreshWith) 때만 loader를 다시 부른다.
+// answer는 POST /chat의 응답이고, stored가 참이 된 뒤 받은 글에는 서버에 저장된 요청이 있다.
+function openLoaded(answer: () => Promise<Answer>) {
+  const server = { stored: false, after: 0 }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      const a = await answer()
+      if ((a.status ?? 200) < 300) server.stored = true
+      return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
+    }),
+  )
+  const loader = () => {
+    if (!server.stored) return { ...JOB }
+    server.after += 1
+    return { ...JOB, request: { id: 9020, status: 'pending' } }
+  }
+  function Screen() {
+    return <BoardPostPage data={useLoaderData<BoardPost>()} me={ME} />
+  }
+  const router = createMemoryRouter([{ path: '/board/:id', loader, shouldRevalidate: shouldReload, Component: Screen }], {
+    initialEntries: ['/board/6'],
+  })
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  return { server, router }
+}
+
+test('보내는 동안 같은 글을 요청 없이 다시 받았으면, 보낸 뒤 그 글을 다시 받아 서버의 요청 상태로 그린다', async () => {
+  let done!: () => void
+  const { server, router } = openLoaded(() => new Promise((r) => (done = () => r(sent))))
+  await userEvent.click(await screen.findByRole('button', { name: '문의하기' }))
+  await fill('기획', '이유')
+  await send()
+  await act(() => refreshWith(() => router.revalidate()))
+  done()
+  await vi.waitFor(() => expect(toastText()).toBe('송○○ 선배에게 대화 요청을 보냈어요'))
+  await vi.waitFor(() => expect(server.after).toBeGreaterThan(0))
+  expect(await screen.findByRole('button', { name: '수락 대기 중' })).toBeTruthy()
+})
+
+test('409 already_requested면 창을 닫고 글을 다시 받아 서버의 요청 상태로 그린다', async () => {
+  const { server } = openLoaded(async () => {
+    // 다른 기기에서 이미 보낸 요청이 서버에 있다.
+    server.stored = true
+    return json({ detail: { code: 'already_requested' } }, 409)
+  })
+  await userEvent.click(await screen.findByRole('button', { name: '문의하기' }))
+  await fill('기획', '이유')
+  await send()
+  await vi.waitFor(() => expect(toastText()).toBe('이미 이 공고로 요청했어요'))
+  expect(await screen.findByRole('button', { name: '수락 대기 중' })).toBeTruthy()
 })

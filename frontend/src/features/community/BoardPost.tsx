@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { useNavigate, useRevalidator } from 'react-router'
+import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED } from '../../api/errors.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -8,6 +8,7 @@ import '../../styles/board.css'
 import '../../styles/detail.css'
 import { toastMeError } from '../account/me.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
+import { useRefreshScreen } from '../shell/nav.ts'
 import { CAT_NAME, postAgo, postWho, reactName, saveReaction, TARGET_NAME, tone } from './Board.tsx'
 import { JobRequestSheet, useJobRequest, type Sent } from './JobRequestSheet.tsx'
 
@@ -27,7 +28,8 @@ const STATUS = { pending: '수락 대기 중', declined: '미수락' }
 // 채용은 '문의하기'(채용 문의 창, 보낸 뒤에는 요청 상태), 그 밖은 '카카오톡으로 공유'.
 export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const navigate = useNavigate()
-  const { revalidate } = useRevalidator()
+  // 같은 주소는 다시 받기로만 loader를 다시 부른다(shell 4-4절 shouldReload).
+  const refresh = useRefreshScreen()
   const jobRequest = useJobRequest()
   const [p, setP] = useState(data)
   // 다시 받기로 새 값이 오면 그 값으로 바꾼다(렌더 중에 맞추는 방식, 목록과 같다).
@@ -65,10 +67,12 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   }
 
   // 채용 문의를 보내기 시작할 때의 값. 보내는 동안 다시 받았거나 다른 글이 되었으면 늦게 온 응답은 새 값을 덮어쓰지 않는다(반응과 같다).
+  // 같은 글을 다시 받았으면 그 값에는 이 요청이 없을 수 있어 한 번 더 받아 서버의 요청 상태로 그린다.
   const sendRequest = (post: number) => {
     const started = latest.current
     return (sent: Sent) => {
       if (latest.current === started && started.id === post) setP((now) => ({ ...now, request: sent }))
+      else if (latest.current.id === post) void refresh()
     }
   }
 
@@ -131,7 +135,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
         </button>
         {job ? ask : <KakaoShare cta />}
       </div>
-      {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void revalidate()} />}
+      {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void refresh()} />}
     </main>
   )
 }
