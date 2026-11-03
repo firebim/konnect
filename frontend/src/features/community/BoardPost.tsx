@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED } from '../../api/errors.ts'
@@ -36,18 +36,25 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   // 화면이 붙을 때의 계정 번호와 저장 중 표시(목록과 같다).
   const [meId] = useState(me.id)
   const saving = useRef(false)
+  // 마지막으로 받은 값. 저장하는 동안 다시 받았으면 앞 요청의 결과는 새 값을 덮어쓰지 않는다.
+  const latest = useRef(data)
+  useEffect(() => {
+    latest.current = data
+  }, [data])
 
   // 화면을 먼저 바꾸고 저장하며, 받은 수로 맞춘다. 저장하지 못하면 되돌리고 저장 실패 토스트다(409는 계정 토스트).
   async function react() {
     if (saving.current) return
     saving.current = true
     const was = p
+    const started = data
+    const same = () => latest.current === started
     setP({ ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
     try {
       const r = await saveReaction(was, meId)
-      setP((now) => ({ ...now, ...r }))
+      if (same()) setP((now) => ({ ...now, ...r }))
     } catch (e) {
-      setP((now) => ({ ...now, reactions: was.reactions, reacted: was.reacted }))
+      if (same()) setP((now) => ({ ...now, reactions: was.reactions, reacted: was.reacted }))
       toastMeError(e, SAVE_FAILED)
     } finally {
       saving.current = false

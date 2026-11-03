@@ -141,6 +141,48 @@ test('같은 글을 다시 받으면 새 값(문의 상태·반응 수)으로 �
   expect(button('관심 있어요 20')).toBeTruthy()
 })
 
+test.each([
+  ['성공', 200, { reactions: 15, reacted: true }],
+  ['실패', 500, { detail: { code: 'server_error' } }],
+])('반응을 저장하는 동안 같은 글을 다시 받으면 앞 요청의 %s 응답이 새 값을 덮어쓰지 않는다', async (_, status, body) => {
+  let answer!: () => void
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = () => resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+        }),
+    ),
+  )
+  function Host() {
+    const [d, setD] = useState<BoardPost>(JOB)
+    return (
+      <>
+        <button type="button" onClick={() => setD({ ...JOB, reactions: 20 })}>
+          다시 받기
+        </button>
+        <BoardPostPage data={d} me={ME} />
+      </>
+    )
+  }
+  const router = createMemoryRouter([{ path: '/board/:id', element: <Host /> }], { initialEntries: ['/board/6'] })
+  render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
+  await userEvent.click(button('관심 있어요 14'))
+  expect(button('관심 있어요 15')).toBeTruthy()
+  await userEvent.click(button('다시 받기'))
+  expect(button('관심 있어요 20').getAttribute('aria-pressed')).toBe('false')
+  answer()
+  await vi.waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1))
+  await new Promise((r) => setTimeout(r, 0))
+  expect(button('관심 있어요 20').getAttribute('aria-pressed')).toBe('false')
+})
+
 test('반응을 누르면 PUT, 다시 누르면 DELETE이고 버튼과 위 줄의 숫자가 바로 바뀐다', async () => {
   const { calls } = open(EVENT, (method) => json(method === 'PUT' ? { reactions: 43, reacted: true } : { reactions: 42, reacted: false }))
   await userEvent.click(button('함께 가요 42'))
