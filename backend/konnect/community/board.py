@@ -58,4 +58,5 @@ def _posts(conn, viewer, role, *where):
             "mine": x.author_id == viewer, "request": None,  # 채용 문의(S65)가 채운다
         }
         for x in rows
+        if x.author_id is None or x.author_id in authors  # 글을 읽은 뒤 쓴 사람의 탈퇴(글도 지워짐)가 먼저 확정됐으면 없는 글이다
     ]

@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from test_api_programs import error, login, mine  # noqa: F401  login은 시험 도구다
 from test_tables_account import add_user
 
+from konnect.community import board
 from konnect.core import clock
 from konnect.core.tables.community import board_posts, board_reactions
 
@@ -100,6 +101,16 @@ def test_hidden_post(conn, client, login, fake_clock):
     error(client.get(f"/api/board/{hidden}"), 404, "post_not_found")
     error(client.get(f"/api/board/{hidden_event}"), 404, "post_not_found")
     error(client.get("/api/board/999999999"), 404, "post_not_found")
+
+
+def test_author_left_between_reads(conn, client, login, fake_clock, monkeypatch):
+    alum = person(conn, 1)
+    login(alum)
+    ev = event(conn)
+    job = post(conn, alum, minutes=1)
+    monkeypatch.setattr(board, "public_profile", lambda conn, ids: {})  # 글을 읽은 뒤 쓴 사람의 탈퇴가 먼저 확정됐다
+    assert ids(client, "konnect") == [ev]  # 쓴 사람 없는 사용자 글을 주지 않는다
+    error(client.get(f"/api/board/{job}"), 404, "post_not_found")
 
 
 def test_student_sees_events_and_student_jobs(conn, client, login, fake_clock):
