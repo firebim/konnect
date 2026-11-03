@@ -22,7 +22,7 @@ export async function seniorsLoader({ params }: LoaderFunctionArgs) {
 
 const TAGS = { pending: '수락 대기 중', declined: '미수락', blocked: '차단함' } as const
 
-// 오른쪽(재학생에게만, 4-4절의 건 상태). 화면 읽기는 버튼마다 그 줄의 이름을 설명으로 읽는다.
+// 오른쪽(4-4절의 건 상태). 재학생·졸업생 누구나 요청한다(v2-1106 3-6절). 서버가 상태를 주지 않으면(null) 비운다. 화면 읽기는 버튼마다 그 줄의 이름을 설명으로 읽는다.
 // '대화 요청'은 onRequest로 이 프로그램을 골라 둔 대화 요청 창을 연다(3-9절).
 function Status({ row, nameId, onRequest }: { row: SeniorRow; nameId: string; onRequest: () => void }) {
   switch (row.status) {
@@ -77,12 +77,12 @@ function Row({ row, alum, onPerson, onRequest }: { row: SeniorRow; alum: boolean
           </Link>
         )}
       </span>
-      {!alum && <Status row={row} nameId={nameId} onRequest={onRequest} />}
+      <Status row={row} nameId={nameId} onRequest={onRequest} />
     </li>
   )
 }
 
-// 선배에게 질문하기·함께 경험한 사람(community 3-7절). 제목은 주소 표가 신분마다 준다. 졸업생은 보기만 한다.
+// 선배에게 질문하기·함께 경험한 사람(community 3-7절). 제목은 주소 표가 신분마다 준다. 졸업생도 대화를 요청한다(v2-1106 3-6절).
 // 사람 프로필 창은 이 프로그램(program_id)과 함께 연다(3-8절). 대화 요청을 보내면 목록을 다시 받아 그 줄이 '수락 대기 중'이 된다.
 export function SeniorsScreen() {
   const { program, items } = useLoaderData<Seniors>()
@@ -97,7 +97,7 @@ export function SeniorsScreen() {
         <h2 className="title">{program.title}</h2>
         <p className="sn-lede">
           {alum
-            ? '이 프로그램을 경험한 재학생·졸업생이에요. 이름을 누르면 프로필을 볼 수 있어요. 후배 질문은 경험 나누기에서 받아요.'
+            ? '이 프로그램을 경험한 재학생·졸업생이에요. 궁금한 점을 적어 대화를 요청할 수 있어요.'
             : '이 프로그램을 경험한 선배에게 궁금한 점을 적어 대화를 요청하세요. 선배가 질문을 보고 수락하면 대화가 시작돼요.'}
         </p>
       </div>

@@ -166,7 +166,7 @@ test.each([
   expect(sheet.getByRole('button', { name: '닫기' }).className).toBe('cta weak')
 })
 
-test("졸업생이 보면(button.kind none) '닫기'만 둔다", async () => {
+test("내 프로필처럼 button.kind가 none이면 '닫기'만 둔다", async () => {
   const { open, user } = setup([{ body: { ...person, button: { kind: 'none' } } }])
   await open()
   const sheet = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))
