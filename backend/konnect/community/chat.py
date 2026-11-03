@@ -13,11 +13,11 @@ from sqlalchemy.dialects.postgresql import distinct_on
 
 from konnect.account.profile import public_profile
 from konnect.api.deps import api_error
-from konnect.community import groups
+from konnect.community import board, groups
 from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests, reports
+from konnect.core.tables.community import board_posts, chat_blocks, chat_messages, chat_requests, reports
 from konnect.core.tables.notices import notices
 from konnect.notify import alerts
 from konnect.programs.query import brief
@@ -28,21 +28,42 @@ UNDO = timedelta(seconds=60)  # 거절을 되돌릴 수 있는 시간(4-4절 '�
 LOCKS = {"key share": {"read": True, "key_share": True}, "no key update": {"key_share": True}, "update": {}}
 
 
-def status(conn, sender, to_user, program_id):
-    """건 상태(4-4절): `sender`가 `to_user`에게 `program_id`의 묶음(None이면 기타 질문)으로 보낸 요청.
-    (`none`·`pending`·`declined`·`connected`·`blocked`, 연결됐으면 그 방 번호)이고 선배 목록·사람 프로필·칩·채팅이 같이 쓴다."""
+def status(conn, sender, to_user, program_id, board_post_id=None):
+    """건 상태(4-4절): `sender`가 `to_user`에게 `program_id`의 묶음이나 `board_post_id`의 채용 글(둘 다 None이면 기타 질문)로 보낸 요청.
+    (`none`·`pending`·`declined`·`connected`·`blocked`, 연결됐으면 그 방 번호)이고 선배 목록·사람 프로필·칩·채팅이 같이 쓴다.
+    채용 문의는 글마다 따로인 건이다. 같은 사람의 기타 질문과 섞지 않는다(v2-1106 3-6절)."""
     if _blocked(conn, sender, to_user):
         return "blocked", None
     c = chat_requests.c
     query = select(chat_requests).where(c.from_user == sender, c.to_user == to_user, c.from_state.is_(None))
-    if program_id is None:
-        query = query.where(c.program_id.is_(None))
+    if board_post_id is not None:
+        query = query.where(c.board_post_id == board_post_id)
+    elif program_id is None:
+        query = query.where(c.program_id.is_(None), c.board_post_id.is_(None))
     else:
         key = groups.keys(conn, [program_id]).get(program_id)
         if key is None:  # 없는 공지
             return "none", None
         query = query.where(c.program_id.in_(select(notices.c.id).where(notices.c.rep_id.in_(groups.reps(conn, [key])[key]))))
-    r = conn.execute(query.order_by(c.id.desc()).limit(1)).first()  # 내가 나가지 않은 가장 최근 요청
+    return _state(conn.execute(query.order_by(c.id.desc()).limit(1)).first())  # 내가 나가지 않은 가장 최근 요청
+
+
+def post_requests(conn, sender, post_ids):
+    """{글 번호: 그 글에 내가 보낸 가장 최근 요청 `{"id", "status"}`}(v2-1106 4절 Board 글의 `request`). 상태는 보낸 쪽에 보이는 것이다.
+    건 상태가 `none`이라 다시 문의할 수 있으면(내가 나갔거나 상대가 끝낸 방) 빠진다(AI가 정함). 내가 글쓴이를 차단했으면
+    그 사람과의 실명 방이 모두 닫혀(block) 빠지고, 문의하면 409 `blocked_by_me`다."""
+    c = chat_requests.c
+    query = select(chat_requests).where(c.from_user == sender, c.from_state.is_(None), c.board_post_id.in_(post_ids))
+    out = {}
+    for r in conn.execute(query.ext(distinct_on(c.board_post_id)).order_by(c.board_post_id, c.id.desc())):
+        state, _ = _state(r)
+        if state != "none":
+            out[r.board_post_id] = {"id": r.id, "status": "accepted" if state == "connected" else state}
+    return out
+
+
+def _state(r):
+    """내가 나가지 않은 가장 최근 요청 `r`(없으면 None)의 건 상태와, 연결됐으면 그 방 번호(status)."""
     if r is None:
         return "none", None
     if r.silent:
@@ -52,12 +73,15 @@ def status(conn, sender, to_user, program_id):
     return r.status, None
 
 
-def ask(conn, sender, to_user, program_id, anon, question):
+def ask(conn, sender, to_user, program_id, anon, question, board_post_id=None):
     """대화 요청을 넣고 번호와 보낼 '새 질문' 휴대폰 알림을 준다(6-13절). 받는 사람이 나를 차단했으면 똑같이 넣되
     `silent`로 두고 알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S56에서 넘김).
-    신분은 보지 않는다. 누구나 누구에게나(나 자신만 빼고) 보낸다(v2-1106 3-6절, 2026-11-02 개발자 결정)."""
+    신분은 보지 않는다. 누구나 누구에게나(나 자신만 빼고) 보낸다(v2-1106 3-6절, 2026-11-02 개발자 결정).
+    `board_post_id`가 있으면 그 채용 글을 올린 사람에게 보내는 채용 문의다(3-6절)."""
     if to_user == sender:
         raise api_error(400, "self")
+    if board_post_id is not None and (program_id is not None or anon):  # 채용 문의는 공지 주제가 없고 익명이 아니다
+        raise api_error(400, "bad_topic")
     # 두 사람 줄을 번호 순으로 잠근다. 같은 사람이 연달아 보내도 한 건이고, 탈퇴와 겹쳐 외래 키 오류(500)가 나지 않으며,
     # A→B와 B→A가 겹쳐도 서로 기다리다 멈추지 않는다. NO KEY UPDATE라 그동안 선배의 로그인 같은 외래 키 검사(KEY SHARE)는 막지 않는다
     query = select(users.c.id).where(users.c.id.in_([sender, to_user])).order_by(users.c.id).with_for_update(key_share=True)
@@ -69,10 +93,13 @@ def ask(conn, sender, to_user, program_id, anon, question):
         raise api_error(403, "onboarding_required")
     from konnect.community.share import openable  # share가 이 파일을 가져오므로 위에서 가져오지 못한다
 
-    # 사람 프로필을 열 수 있는 사람에게만 보낸다. 번호를 바꿔 가며 201·404로 가입자를 알아내지 못하게 한다(6-12절, server.md S45에서 넘김)
-    if to_user not in found or not openable(conn, sender, to_user):
-        raise api_error(404, "person_not_found")
     topic = "기타 질문"
+    if board_post_id is not None:
+        # 채용 문의는 보내는 사람이 볼 수 있는 채용 글의 글쓴이에게만 간다. 글에 글쓴이가 보이므로 사람 프로필을 열 수 있는지는 보지 않는다
+        topic = _job_topic(conn, sender, to_user, board_post_id)
+    elif to_user not in found or not openable(conn, sender, to_user):
+        # 사람 프로필을 열 수 있는 사람에게만 보낸다. 번호를 바꿔 가며 201·404로 가입자를 알아내지 못하게 한다(6-12절, server.md S45에서 넘김)
+        raise api_error(404, "person_not_found")
     if program_id is not None:
         # 받는 사람의 참여한 활동이고 보내는 사람에게 보이는 묶음만 칩에 있다(3-9절)
         key = groups.keys(conn, [program_id]).get(program_id)
@@ -81,7 +108,7 @@ def ask(conn, sender, to_user, program_id, anon, question):
             raise api_error(400, "bad_topic")
         # 알림은 선배가 보므로 선배에게 보이는 이름이다(4-2절). 보이는 대표가 없으면(유학생 때 고른 한국어·문화) 보낸 쪽 이름
         topic = (groups.names(conn, to_user, [key]).get(key) or shown)["title"]
-    state, _ = status(conn, sender, to_user, program_id)
+    state, _ = status(conn, sender, to_user, program_id, board_post_id)
     if state == "blocked":
         raise api_error(409, "blocked_by_me")
     if state != "none":
@@ -91,7 +118,8 @@ def ask(conn, sender, to_user, program_id, anon, question):
     # 사람 단위 차단은 실명·익명 모두, 익명 방에서 한 차단은 뒤 익명 요청만(12절 질문 3)
     silent = conn.scalar(select(exists().where(b.user_id == to_user, b.blocked_id == sender, ~b.anon_only | anon)))
     now = clock.now()
-    row = {"from_user": sender, "to_user": to_user, "program_id": program_id, "anon": anon, "silent": silent, "created_at": now}
+    row = {"from_user": sender, "to_user": to_user, "program_id": program_id, "board_post_id": board_post_id, "anon": anon,
+           "silent": silent, "created_at": now}
     rid = conn.scalar(chat_requests.insert().values(row | {"status": "declined" if silent else "pending"}).returning(chat_requests.c.id))
     conn.execute(chat_messages.insert().values(request_id=rid, side="from", text=question, created_at=now))
     note = None
@@ -99,6 +127,22 @@ def ask(conn, sender, to_user, program_id, anon, question):
         name = "익명 후배" if anon else public_profile(conn, [sender])[sender]["name"]
         note = alerts.request_received(conn, to_user, rid, name, anon, topic, question)
     return rid, note
+
+
+def _job_topic(conn, sender, to_user, post_id):
+    """채용 문의의 알림 주제 '채용 · {제목}'(v2 `topic`). 보내는 사람이 볼 수 있는 채용 글이 아니면 404 `post_not_found`,
+    내 글이면 400 `self`, 받는 사람이 글쓴이가 아니면 400 `bad_topic`이다(3-6절). 볼 수 없는 글의 글쓴이가 드러나지 않게
+    볼 수 있는지를 먼저 본다. 받는 사람 줄을 잠근 뒤라 글쓴이의 탈퇴로 글이 함께 지워지는 일은 기다린다."""
+    p = board_posts.c
+    role = conn.scalar(select(users.c.role).where(users.c.id == sender))
+    post = conn.execute(select(p.author_id, p.title).where(p.id == post_id, p.cat == "job", board.visible(role))).first()
+    if post is None:
+        raise api_error(404, "post_not_found")
+    if post.author_id == sender:
+        raise api_error(400, "self")
+    if post.author_id != to_user:
+        raise api_error(400, "bad_topic")
+    return f"채용 · {post.title}"
 
 
 def _blocked(conn, user_id, other):
@@ -131,6 +175,7 @@ def listing(conn, user_id):
     unread = dict(conn.execute(query).all())
     people = _people(conn, user_id, rows)
     topics = _topics(conn, user_id, {r.program_id for r in rows} - {None})
+    posts = _board_posts(conn, user_id, {r.board_post_id for r in rows} - {None})
 
     out = {"rooms": [], "received": [], "sent": []}
     for r in sorted(rows, key=lambda r: (last[r.id].created_at, last[r.id].id), reverse=True):
@@ -141,6 +186,7 @@ def listing(conn, user_id):
             "asker": asker,
             "peer": people[r.id],
             "program": topics.get(r.program_id),
+            "board_post": posts.get(r.board_post_id),
             "last": {"text": _text(x), "mine": x.side == ("from" if asker else "to"), "hidden": x.hidden_at is not None,
                      "at": x.created_at.astimezone(clock.KST)},
             "unread": unread.get(r.id, 0),
@@ -172,7 +218,8 @@ def chat_alert_items(conn, user_id, msg_ids):
     people = _people(conn, user_id, rows)
     name = {i: alerts.WITHDRAWN if p is None else "익명 후배" if p is ANON else p["name"] for i, p in people.items()}
     topics = _topics(conn, user_id, {r.program_id for r in rows} - {None})
-    topic = {r.id: t["title"] if (t := topics.get(r.program_id)) else "기타 질문" for r in rows}
+    posts = _board_posts(conn, user_id, {r.board_post_id for r in rows} - {None})
+    topic = {r.id: _topic_text(r, topics, posts) for r in rows}
 
     out = {"asks": [], "accepted": [], "messages": []}
     for r in asks:
@@ -225,6 +272,7 @@ def _view(conn, user_id, r, after=None):
         "anon": r.anon,
         "peer": _people(conn, user_id, [r])[rid],
         "program": _topics(conn, user_id, {r.program_id})[r.program_id] if r.program_id else None,
+        "board_post": _board_posts(conn, user_id, {r.board_post_id} - {None}).get(r.board_post_id),
         "ended": ended,
         "thanked": r.thanked_at is not None,
         "can_thank": asker and _can_thank(conn, r),
@@ -246,7 +294,8 @@ def accept(conn, user_id, rid):
         return _view(conn, user_id, r), None
     name = public_profile(conn, [user_id])[user_id]["name"]
     # 알림은 후배가 보므로 후배에게 보이는 이름이다(chat_alert_items와 같다)
-    topic = t["title"] if (t := _topics(conn, r.from_user, {r.program_id} - {None}).get(r.program_id)) else "기타 질문"
+    topics, posts = _topics(conn, r.from_user, {r.program_id} - {None}), _board_posts(conn, r.from_user, {r.board_post_id} - {None})
+    topic = _topic_text(r, topics, posts)
     return _view(conn, user_id, r), alerts.request_accepted(conn, r.from_user, rid, name, topic)
 
 
@@ -443,6 +492,26 @@ def _topics(conn, viewer, ids):
     key = groups.keys(conn, ids)
     named = groups.names(conn, viewer, set(key.values()))
     return {i: named.get(key.get(i)) or (brief(conn, [i]) or [None])[0] for i in ids}
+
+
+def _board_posts(conn, viewer, ids):
+    """{글 번호: `{"id", "title"}`}(6-14·6-15절의 `board_post`, v2-1106 3-6절). 보는 사람이 지금 볼 수 있는 글만이다.
+    숨긴 글은 쓴 사람에게도 보이지 않으므로(3-4절) 글을 지운 요청처럼 기타 질문으로 보인다(2절 '탈퇴', AI가 정함)."""
+    if not ids:
+        return {}
+    p = board_posts.c
+    role = conn.scalar(select(users.c.role).where(users.c.id == viewer))
+    rows = conn.execute(select(p.id, p.title).where(p.id.in_(ids), board.visible(role)))
+    return {x.id: {"id": x.id, "title": x.title} for x in rows}
+
+
+def _topic_text(r, topics, posts):
+    """알림의 주제 글: 공지 주제면 묶음 이름(4-2절), 채용 문의면 '채용 · {제목}'(v2 `topic`), 그 밖은 기타 질문이다."""
+    if t := topics.get(r.program_id):
+        return t["title"]
+    if p := posts.get(r.board_post_id):
+        return f"채용 · {p['title']}"
+    return "기타 질문"
 
 
 def _ended(r, peer, state):

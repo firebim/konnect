@@ -72,6 +72,8 @@ def _current(conn, viewer, role, cats, limit=None):
 
 
 def _posts(conn, viewer, role, *where, limit=None):
+    from konnect.community import chat  # chat이 이 파일을 가져오므로 위에서 가져오지 못한다
+
     p = board_posts.c
     r = board_reactions.c
     count = select(func.count()).where(r.post_id == p.id).scalar_subquery()
@@ -83,12 +85,13 @@ def _posts(conn, viewer, role, *where, limit=None):
         .limit(limit)
     ).all()
     authors = public_profile(conn, [x.author_id for x in rows if x.author_id is not None])
+    asked = chat.post_requests(conn, viewer, [x.id for x in rows])  # 채용 문의(v2-1106 3-6절)
     return [
         {
             "id": x.id, "cat": x.cat, "sub": x.sub, "target": x.target, "title": x.title, "schedule": x.schedule,
             "due": x.due, "host": x.host, "author": authors.get(x.author_id), "body": x.body,
             "created_at": x.created_at.astimezone(clock.KST), "reactions": x.reactions, "reacted": x.reacted,
-            "mine": x.author_id == viewer, "request": None,  # 채용 문의(S65)가 채운다
+            "mine": x.author_id == viewer, "request": asked.get(x.id),
         }
         for x in rows
         if x.author_id is None or x.author_id in authors  # 글을 읽은 뒤 쓴 사람의 탈퇴(글도 지워짐)가 먼저 확정됐으면 없는 글이다
