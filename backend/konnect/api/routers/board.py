@@ -68,6 +68,11 @@ class Created(BaseModel):
     id: int
 
 
+class Reaction(BaseModel):
+    reactions: int
+    reacted: bool
+
+
 PostId = Annotated[int, Path(**BIGINT)]
 
 
@@ -97,6 +102,12 @@ def write(body: NewPost, user_id: SameAccount, conn: Conn) -> Created:
     return Created(id=board.write(conn, user_id, body.model_dump()))
 
 
+@router.get("/board/picks")
+def picks(user_id: LoggedIn, conn: Conn) -> Posts:
+    """재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다)."""
+    return Posts(items=board.picks(conn, user_id))
+
+
 # /board/picks·/board/credits(S64·S66)는 이 경로보다 위에 둔다. 아래에 두면 글 번호로 읽혀 422다
 @router.get("/board/{post_id}")
 def post(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Post:
@@ -105,3 +116,22 @@ def post(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Post:
     if found is None:
         raise api_error(404, "post_not_found")
     return Post(**found)
+
+
+@router.put("/board/{post_id}/reaction")
+def react(post_id: PostId, user_id: SameAccount, conn: Conn) -> Reaction:
+    return _react(conn, user_id, post_id, True)
+
+
+@router.delete("/board/{post_id}/reaction")
+def unreact(post_id: PostId, user_id: SameAccount, conn: Conn) -> Reaction:
+    return _react(conn, user_id, post_id, False)
+
+
+def _react(conn, user_id, post_id, on):
+    """반응(3-4절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글은 404다.
+    탈퇴와 겹쳐 반응을 넣을 때 외래 키 오류(500)가 나지 않게 users 줄을 FOR SHARE로 읽는다."""
+    found = board.react(conn, user_id, _role(conn, user_id, lock=True), post_id, on)
+    if found is None:
+        raise api_error(404, "post_not_found")
+    return Reaction(**found)

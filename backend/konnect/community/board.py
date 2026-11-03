@@ -1,6 +1,9 @@
 """Board 글(v2-1106 명세 3-4절, server.md S63). 반응·홈 슬라이드와 채용 문의도 여기의 볼 수 있는 글(`visible`)을 쓴다."""
 
+from itertools import chain, zip_longest
+
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account.profile import public_profile
 from konnect.core import clock
@@ -29,6 +32,29 @@ def detail(conn, viewer, role, post_id):
     """글 하나. 없거나 숨겼거나 볼 수 없으면 None이다."""
     found = _posts(conn, viewer, role, board_posts.c.id == post_id)
     return found[0] if found else None
+
+
+def picks(conn, viewer):
+    """재학생 홈 슬라이드(3-5절). 재학생이 볼 수 있는 Konnect Board 글에서 행사·채용을 목록 순서대로 번갈아 놓고 앞의 5개다.
+    한쪽이 모자라면 남은 쪽으로 채운다(v2 `boardPicks`). 졸업생에게도 같은 글을 준다."""
+    rows = listing(conn, viewer, "student", "konnect")
+    pairs = zip_longest((x for x in rows if x["cat"] == "event"), (x for x in rows if x["cat"] == "job"))
+    return [x for x in chain.from_iterable(pairs) if x is not None][:5]
+
+
+def react(conn, viewer, role, post_id, on):
+    """반응을 누르거나(`on`) 취소한다(3-4절). 두 번 눌러도 하나이고, 이미 그 상태여도 같은 응답이다. 볼 수 없는 글이면 None이다.
+    쓴 사람의 탈퇴로 글이 함께 지워지는 것과 겹쳐 외래 키 오류(500)가 나지 않게 글 줄의 지우기를 막는다(FOR KEY SHARE)."""
+    p = board_posts.c
+    r = board_reactions.c
+    found = select(p.id).where(p.id == post_id, visible(role)).with_for_update(read=True, key_share=True)
+    if conn.scalar(found) is None:
+        return None
+    if on:
+        conn.execute(insert(board_reactions).values(post_id=post_id, user_id=viewer, created_at=clock.now()).on_conflict_do_nothing())
+    else:
+        conn.execute(board_reactions.delete().where(r.post_id == post_id, r.user_id == viewer))
+    return {"reactions": conn.scalar(select(func.count()).where(r.post_id == post_id)), "reacted": on}
 
 
 def write(conn, author, post):

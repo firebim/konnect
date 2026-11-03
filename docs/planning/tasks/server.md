@@ -1263,7 +1263,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/community/board.py`(새 파일), `api/routers/board.py`(새 라우터, `api/main.py`에 붙임), `tests/test_api_board.py`
 - 보안: 외부 입력과 공개 범위(재학생이 볼 수 있는 글).
 
-### [ ] S64. 반응과 홈 슬라이드 (3-4 반응, 3-5)
+### [x] S64. 반응과 홈 슬라이드 (3-4 반응, 3-5)
 
 - 완료 기준(시험): 두 번 눌러도 반응 하나, 취소, 볼 수 없는 글 404, `me_id` 409. 슬라이드: 행사·채용을 번갈아 5개, 한쪽이 모자라면 남은 쪽으로 채움, 졸업생 대상 채용·지난 행사·숨긴 글은 빠짐.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`

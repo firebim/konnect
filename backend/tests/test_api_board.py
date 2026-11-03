@@ -189,3 +189,128 @@ def test_write_rejects(conn, client, login):
         assert write(client, **values).status_code == 422, values
     assert count(conn) == 0
     assert write(client, title="가" * 40, schedule="가" * 40, body="가" * 1000).status_code == 201
+
+
+def react(client, pid, on=True, me_id=None):
+    method = client.put if on else client.delete
+    return method(f"/api/board/{pid}/reaction", params={"me_id": mine() if me_id is None else me_id})
+
+
+def reactions(conn):
+    r = board_reactions.c
+    return sorted(tuple(x) for x in conn.execute(select(r.post_id, r.user_id)))
+
+
+def test_reaction_once_and_cancel(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    other = person(conn, 2)
+    pid = post(conn, alum)
+    conn.execute(board_reactions.insert().values(post_id=pid, user_id=other, created_at=clock.now()))
+    login(alum)  # 내 글에도 누른다
+    for _ in range(2):  # 두 번 눌러도 하나다
+        got = react(client, pid)
+        assert (got.status_code, got.json()) == (200, {"reactions": 2, "reacted": True})
+    assert reactions(conn) == sorted([(pid, alum), (pid, other)])
+    shown = client.get(f"/api/board/{pid}").json()
+    assert (shown["reactions"], shown["reacted"]) == (2, True)
+    for _ in range(2):  # 이미 취소했어도 같은 응답이다
+        got = react(client, pid, on=False)
+        assert (got.status_code, got.json()) == (200, {"reactions": 1, "reacted": False})
+    assert reactions(conn) == [(pid, other)]
+
+
+def test_reaction_student_and_past_event(conn, client, login, fake_clock):
+    student = person(conn, 1, "student")
+    login(student)
+    job = post(conn, person(conn, 2), target="anyone")
+    past = event(conn, due=date(2026, 10, 1))  # 지난 행사도 상세가 열리므로 누른다
+    for pid in (job, past):
+        assert react(client, pid).json() == {"reactions": 1, "reacted": True}
+    assert reactions(conn) == sorted([(job, student), (past, student)])
+
+
+def test_reaction_invisible_post(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    student = person(conn, 2, "student")
+    hidden = post(conn, alum, hidden_at=clock.now())
+    for_alumni = post(conn, alum, target="alumni")
+    news = post(conn, alum, "occasion", "부고")
+    conn.execute(board_reactions.insert().values(post_id=for_alumni, user_id=student, created_at=clock.now()))
+    before = reactions(conn)
+    login(alum)
+    for on in (True, False):
+        error(react(client, hidden, on), 404, "post_not_found")  # 숨긴 글은 쓴 사람도 못 누른다
+        error(react(client, 999999999, on), 404, "post_not_found")
+    login(student)
+    for pid in (for_alumni, news, hidden):
+        for on in (True, False):
+            error(react(client, pid, on), 404, "post_not_found")
+    assert reactions(conn) == before
+
+
+def test_reaction_me_id(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    pid = post(conn, alum)
+    login(alum)
+    error(react(client, pid, me_id=alum + 1), 409, "account_changed")
+    assert reactions(conn) == []
+    assert client.put(f"/api/board/{pid}/reaction").status_code == 422  # me_id가 빠짐
+    react(client, pid)
+    error(react(client, pid, on=False, me_id=alum + 1), 409, "account_changed")
+    assert client.delete(f"/api/board/{pid}/reaction").status_code == 422
+    assert reactions(conn) == [(pid, alum)]
+
+
+def test_reaction_needs_login(conn, client):
+    assert client.put("/api/board/1/reaction", params={"me_id": 1}).status_code == 401
+    assert client.delete("/api/board/1/reaction", params={"me_id": 1}).status_code == 401
+
+
+def picks(client):
+    got = client.get("/api/board/picks")
+    assert got.status_code == 200
+    return [x["id"] for x in got.json()["items"]]
+
+
+def test_picks_alternate(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    login(person(conn, 2, "student"))
+    assert picks(client) == []
+    e = [event(conn, minutes=m) for m in (1, 3, 5, 7)]
+    j = [post(conn, alum, minutes=m, target=t) for m, t in ((2, "student"), (4, "anyone"), (6, "student"))]
+    assert picks(client) == [e[3], j[2], e[2], j[1], e[1]]  # 행사·채용을 번갈아 늦게 올린 것부터 5개
+
+
+def test_picks_fill_with_other_side(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    login(alum)
+    ev = event(conn)
+    jobs = [post(conn, alum, minutes=m) for m in range(1, 6)]
+    assert picks(client) == [ev, jobs[4], jobs[3], jobs[2], jobs[1]]  # 행사가 모자라면 채용으로 채운다
+    more = [event(conn, minutes=m) for m in range(6, 10)]
+    conn.execute(board_posts.delete().where(board_posts.c.id.in_(jobs)))
+    assert picks(client) == [more[3], more[2], more[1], more[0], ev]  # 채용이 없으면 행사만
+
+
+def test_picks_left_out(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    shown_event = event(conn, due=date(2026, 10, 26))  # 오늘 마감은 든다
+    shown_job = post(conn, alum, minutes=1)
+    event(conn, minutes=2, due=date(2026, 10, 25))  # 지난 행사
+    event(conn, minutes=3, hidden_at=clock.now())
+    post(conn, alum, minutes=4, hidden_at=clock.now())
+    post(conn, alum, minutes=5, target="alumni")  # 졸업생 대상 채용
+    post(conn, alum, "occasion", "결혼", minutes=6)
+    post(conn, alum, "meetup", "학회", minutes=7)
+    conn.execute(board_reactions.insert().values(post_id=shown_job, user_id=alum, created_at=clock.now()))
+    login(alum)  # 졸업생에게도 같은 값이다
+    got = client.get("/api/board/picks").json()["items"]
+    assert [x["id"] for x in got] == [shown_event, shown_job]
+    assert got[1] == client.get(f"/api/board/{shown_job}").json()  # 글 상세와 같은 모양
+    assert (got[1]["reactions"], got[1]["reacted"], got[1]["mine"]) == (1, True, True)
+    login(person(conn, 2, "student"))
+    assert picks(client) == [shown_event, shown_job]
+
+
+def test_picks_needs_login(conn, client):
+    assert client.get("/api/board/picks").status_code == 401
