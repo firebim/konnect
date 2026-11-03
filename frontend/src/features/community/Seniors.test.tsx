@@ -51,17 +51,31 @@ test('재학생은 제목이 선배에게 질문하기이고, 부서·프로그�
   expect(document.querySelectorAll('.sn-row')).toHaveLength(5)
 
   const kim = within(row('김선배'))
-  expect(kim.getByText('2024 겨울방학 참가 · 경영정보학부 15학번 졸업')).toBeTruthy()
-  expect(kim.getByText('보통 1일 안에 답해요 · 요청 수락률 92%')).toBeTruthy()
-  expect(kim.getByText('후배 2명에게 도움이 됐어요')).toBeTruthy()
+  expect(kim.getByText('2024 겨울방학 참가')).toBeTruthy()
+  expect(kim.getByText('경영정보학부 15학번 졸업')).toBeTruthy()
+  expect(kim.getByText('답변 보통 1일 · 수락률 92%')).toBeTruthy()
+  expect(kim.getByText('도움 받은 후배 2명')).toBeTruthy()
   expect(kim.getByRole('link', { name: '만족도 5.0 · 이 선배의 리뷰 보기' }).getAttribute('href')).toBe('/reviews/501')
+  expect(kim.getByRole('link', { name: '만족도 5.0 · 이 선배의 리뷰 보기' }).textContent).toBe('5.0 리뷰 보기')
+
+  // v2 네 줄: ① 이름과 참여 시기(.sn-top) ② 학과·학번 ③ 응답 정보 ④ 도움 받은 후배와 리뷰(.sn-sub)
+  const lines = [...row('김선배').querySelector('.exp-s-main')!.children]
+  expect(lines.map((l) => l.textContent)).toEqual([
+    '김선배2024 겨울방학 참가',
+    '경영정보학부 15학번 졸업',
+    '답변 보통 1일 · 수락률 92%',
+    '도움 받은 후배 2명5.0 리뷰 보기',
+  ])
+  expect(lines.map((l) => l.className)).toEqual(['sn-top', '', 'sn-resp', 'sn-sub'])
 
   // 참여 시기·응답 정보·도움 받은 후배·리뷰가 없으면 그 칸을 뺀다.
   const lee = row('이선배')
   expect(within(lee).getByText('경영학부 21학번')).toBeTruthy()
-  expect(lee.textContent).not.toMatch(/답해요|수락률|도움이 됐어요|리뷰 보기/)
+  expect(lee.textContent).not.toMatch(/답변|수락률|도움 받은|리뷰 보기/)
+  expect(lee.querySelector('.sn-sub')).toBeNull()
+  expect(lee.querySelector('.exp-s-main')!.children).toHaveLength(2)
   // 답한 대화가 없으면 수락률만 쓴다(4-5절).
-  expect(within(row('윤선배')).getByText('요청 수락률 50%')).toBeTruthy()
+  expect(within(row('윤선배')).getByText('수락률 50%')).toBeTruthy()
 })
 
 test('이름을 누르면 그 프로그램과 함께 사람 프로필 창을 연다(F52)', async () => {

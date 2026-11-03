@@ -9,7 +9,7 @@ import '../../styles/seniors.css'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { CHEV } from './Experience.tsx'
-import { Avatar, personText, respText } from './person.tsx'
+import { Avatar, personText } from './person.tsx'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 import { useRequestSheet } from './RequestSheet.tsx'
 
@@ -48,33 +48,47 @@ function Status({ row, nameId, onRequest }: { row: SeniorRow; nameId: string; on
   }
 }
 
-// 줄 하나(3-7절 모양, 시안 konnect_ui.html:2856-2873). 참여 시기·응답 정보·도움 받은 후배·리뷰는 없으면 뺀다.
+// 응답 정보 한 줄(시안 v2 respMini). 없는 칸(null)은 뺀다. 둘 다 없으면 서버가 resp를 null로 준다.
+function respMini(r: { days: number | null; accept_rate: number | null }) {
+  const days = r.days != null && `답변 보통 ${r.days}일`
+  const rate = r.accept_rate != null && `수락률 ${r.accept_rate}%`
+  return [days, rate].filter(Boolean).join(' · ')
+}
+
+// 줄 하나(3-7절 모양, 시안 v2 선배 목록). 이름·참여 시기 / 학과·학번 / 응답 정보 / 도움 받은 후배·리뷰 네 줄이고, 없는 줄과 칸은 뺀다.
 // 이름을 누르면 onPerson으로 사람 프로필 창을, '대화 요청'을 누르면 onRequest로 대화 요청 창을 연다.
 function Row({ row, alum, onPerson, onRequest }: { row: SeniorRow; alum: boolean; onPerson: () => void; onRequest: () => void }) {
   const nameId = useId()
   const { name, info } = personText(row.person, { grad: true })
-  const resp = row.resp && respText(row.resp)
+  const resp = row.resp && respMini(row.resp)
   return (
     <li className="sn-row">
       <Avatar person={row.person} className="sn-av" />
       <span className="exp-s-main">
-        <button type="button" className="sn-name" id={nameId} onClick={onPerson}>
-          <b>{name}</b>
-          {CHEV}
-        </button>
-        <small>{row.term ? `${row.term} · ${info}` : info}</small>
+        <span className="sn-top">
+          <button type="button" className="sn-name" id={nameId} onClick={onPerson}>
+            <b>{name}</b>
+            {CHEV}
+          </button>
+          {row.term && <small>{row.term}</small>}
+        </span>
+        <small>{info}</small>
         {resp && <small className="sn-resp">{resp}</small>}
-        {row.helped > 0 && <small>{`후배 ${row.helped}명에게 도움이 됐어요`}</small>}
-        {row.review && (
-          <Link
-            className="sn-rv"
-            to={`/reviews/${row.review.id}`}
-            aria-label={`만족도 ${row.review.score.toFixed(1)} · 이 ${alum ? '사람' : '선배'}의 리뷰 보기`}
-            aria-describedby={nameId}
-          >
-            {STAR}
-            {`${row.review.score.toFixed(1)} · 이 ${alum ? '사람' : '선배'}의 리뷰 보기`}
-          </Link>
+        {(row.helped > 0 || row.review) && (
+          <span className="sn-sub">
+            {row.helped > 0 && <small>{`도움 받은 후배 ${row.helped}명`}</small>}
+            {row.review && (
+              <Link
+                className="sn-rv"
+                to={`/reviews/${row.review.id}`}
+                aria-label={`만족도 ${row.review.score.toFixed(1)} · 이 ${alum ? '사람' : '선배'}의 리뷰 보기`}
+                aria-describedby={nameId}
+              >
+                {STAR}
+                {`${row.review.score.toFixed(1)} 리뷰 보기`}
+              </Link>
+            )}
+          </span>
         )}
       </span>
       <Status row={row} nameId={nameId} onRequest={onRequest} />
