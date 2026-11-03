@@ -5,7 +5,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, update
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_chat import ask as send
 from test_community_chat import block, say
@@ -18,6 +18,7 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 from konnect.account.session import current_user
 from konnect.api.main import app
 from konnect.core.clock import KST
+from konnect.core.tables.account import users
 from konnect.core.tables.community import activity_picks, rank_history
 
 ACTIVITIES = "/api/me/activities"
@@ -120,26 +121,30 @@ def test_put_needs_login_even_without_me_id(client, monkeypatch):
 
 
 def test_rank(conn, client, me, make, fake_clock):
-    senior = add_user(conn, email="s49apitest01@gmail.com", role="alumni", name="김선배", department="경영정보학부", adm_year=2015)
+    # 학회별 랭킹(v2-1106 3-2·4절). 보는 사람의 신분과 관계없이 같은 순위이고, 내 학회가 빈 값이면 순위 칸이 null이다
+    senior = add_user(conn, email="s49apitest01@gmail.com", role="alumni", onboarded_at=AT, society="ITIS")
     done(conn, senior, make(), at=fake_clock.now - timedelta(days=1))
     ask(conn, add_user(conn, email="s49apitest02@gmail.com"), me, None)  # 나에게 답을 기다리는 후배
-    response = client.get(RANK, params={"role": "alumni"})
+    response = client.get(RANK)
     assert response.status_code == 200
-    person = {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None}
+    zero = {"members": 0, "score": 0, "rank": 2, "helped": 0}
     assert response.json() == {
-        "role": "alumni",
         "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 125, "progress": 30},
-        "total": 1,
-        "podium": [{"person": person, "rank": 1, "score": 10, "title": "최고의 길잡이", "helped": 0, "me": False}],
-        "list": [],
-        # 탭과 관계없이 내 신분(재학생)의 순위다
-        "me": {"role": "student", "total": 0, "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0, "waiting": 1},
+        "societies": [
+            {"name": "ITIS", "members": 1, "score": 10, "rank": 1, "helped": 0},
+            *({"name": name} | zero for name in ("한사랑", "E-bizen", "SITA", "X-ville")),
+        ],
+        "me": {"society": None, "rank": None, "score": None, "goal_rank": None, "goal_left": None, "progress": None, "waiting": 1},
+    }
+    conn.execute(update(users).where(users.c.id == me).values(onboarded_at=AT, society="E-bizen"))
+    assert client.get(RANK).json()["me"] == {
+        "society": "E-bizen", "rank": 2, "score": 0, "goal_rank": 1, "goal_left": 10, "progress": 0, "waiting": 1,
     }
 
 
-@pytest.mark.parametrize("query", ["", "?role=staff", "?role=Alumni"])
-def test_rank_bad_role(client, me, query):
-    assert client.get(RANK + query).status_code == 422
+def test_rank_needs_login(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    error(client.get(RANK), 401, "not_logged_in")
 
 
 def test_rank_history(conn, client, me, make, fake_clock):
@@ -166,7 +171,7 @@ def test_rank_history_needs_login(client, monkeypatch):
 def test_rank_closes_last_season(conn, client, me, make, fake_clock):
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
-    assert client.get(RANK, params={"role": "alumni"}).status_code == 200
+    assert client.get(RANK).status_code == 200
     assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
 
 

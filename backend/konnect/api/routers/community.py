@@ -131,22 +131,6 @@ class Season(BaseModel):
     progress: int
 
 
-class Ranked(BaseModel):
-    person: Person
-    rank: int
-    score: int
-    title: str
-    me: bool
-
-
-class Podium(Ranked):
-    helped: int | None
-
-
-class Listed(Ranked):
-    move: int
-
-
 class MyRank(BaseModel):
     role: str
     total: int
@@ -158,24 +142,39 @@ class MyRank(BaseModel):
     waiting: int
 
 
+class SocietyRank(BaseModel):
+    name: str
+    members: int
+    score: int
+    rank: int
+    helped: int
+
+
+class MySociety(BaseModel):
+    society: str | None
+    rank: int | None
+    score: int | None
+    goal_rank: int | None
+    goal_left: int | None
+    progress: int | None
+    waiting: int
+
+
 class Rank(BaseModel):
-    role: str
     season: Season
-    total: int
-    podium: list[Podium]
-    list: list[Listed]
-    me: MyRank
+    societies: list[SocietyRank]
+    me: MySociety
 
 
 @router.get("/rank")
-def ranking(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -> Rank:
-    """랭킹(6-19절). `me`는 보고 있는 탭과 관계없이 내 신분의 순위다."""
-    mine = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+def ranking(user_id: LoggedIn, conn: Conn) -> Rank:
+    """학회별 랭킹(v2-1106 3-2·4절). 보는 사람의 신분과 관계없이 같은 순위이고 `me`는 내 학회의 줄이다."""
+    mine = conn.execute(select(users.c.society).where(users.c.id == user_id)).first()
     if mine is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
     now = clock.now()
     rank.close_last(conn, now)
-    return rank.ranking(conn, role, user_id, mine, now)
+    return rank.ranking(conn, user_id, mine.society, now)
 
 
 class RankRecord(BaseModel):
