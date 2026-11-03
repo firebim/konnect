@@ -1,4 +1,4 @@
-/* 랭킹 본문(community 3-15절). 시안 konnect_ui.html:955-1037을 옮겼다. 사진은 Avatar(.av-img·.av-def)라 .rk-pav와 .rk-av에 크기·테두리를 준다. */
+/* 랭킹 본문(community 3-15절, F90에서 시안 v2 b3f84ae 값으로). .rk-bar·.rk-goal은 경험 나누기(Share)가 쓴다. 사진은 Avatar(.av-img·.av-def)라 .rk-pav와 .rk-av에 크기·테두리를 준다. */
 .rk-top{padding-top:4px}
 .rk-head{display:flex;align-items:center;justify-content:space-between}
 .rk-head h2{margin:0;font-size:20px;font-weight:800}
@@ -7,7 +7,7 @@
 .rk-tabs button{padding:9px 0;text-align:center;border-radius:9px;font-size:14px;font-weight:600;color:var(--muted)}
 .rk-tabs button[aria-selected="true"]{background:var(--surface);color:var(--text);font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.1)}
 /* 랭킹 무대: 어두운 바탕 위로 금빛 조명이 비추고 반짝이는 점이 떠 있다. 1~3등은 금·은·동 테두리 동그라미와 원기둥 받침 */
-.rk-hero{position:relative;isolation:isolate;overflow:hidden;padding:24px 0 18px;color:#fff;
+.rk-hero{position:relative;isolation:isolate;overflow:hidden;padding:12px 0 10px;color:#fff;
   background:radial-gradient(ellipse 70% 55% at 50% 0%,rgba(255,209,128,.30),transparent 70%),
     repeating-conic-gradient(from 160deg at 50% -15%,rgba(255,214,150,.07) 0deg 5deg,transparent 5deg 12deg),
     linear-gradient(#2B1E11,#140D07 75%)}
@@ -21,12 +21,8 @@
 /* 받침 아래 바닥 빛 */
 .rk-hero::after{content:"";position:absolute;z-index:-1;left:-10%;right:-10%;bottom:-40px;height:110px;border-radius:50%;pointer-events:none;
   background:radial-gradient(ellipse at center,rgba(255,196,90,.22),transparent 65%);border-top:1px solid rgba(255,214,150,.18)}
-.rk-season{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.rk-season small{font-size:13px;font-weight:600;color:#E9C46A}
-.rk-season h3{margin:4px 0 0;font-size:21px;font-weight:800}
-.rk-dday{flex:none;padding:7px 13px;border-radius:999px;background:#FFCB3D;color:#2A1A08;font-size:13px;font-weight:800;box-shadow:0 0 16px rgba(255,203,61,.35)}
-.rk-prog{position:relative;display:flex;align-items:center;gap:10px;margin-top:16px}
-.rk-prog small{flex:none;font-size:12px;color:#D9C29A}
+.rk-season{position:relative;display:flex;justify-content:center}
+.rk-dday{flex:none;padding:4px 10px;border-radius:999px;background:#FFCB3D;color:#2A1A08;font-size:12px;font-weight:800;box-shadow:0 0 16px rgba(255,203,61,.35)}
 .rk-bar{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
 .rk-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#E9A92C,#FFE3A0)}
 .rk-bar.light{background:var(--fill)}
@@ -35,32 +31,30 @@
 .rk-bar.light.tier1 i{background:linear-gradient(90deg,#C9901F,#F4C752 60%,#FFE3A0)}
 .rk-bar.light.tier2 i{background:linear-gradient(90deg,#76756F,#A3A29B 60%,#C4C3BC)}
 .rk-bar.light.tier3 i{background:linear-gradient(90deg,#86492A,#C07D50 60%,#E0A378)}
-.rk-podium{position:relative;display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:end;gap:6px;margin-top:22px}
+.rk-podium{position:relative;display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:end;gap:6px;margin-top:6px}
 .rk-pd{--ring:#E9E7DF;--ink:#F3F1EA;display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;color:#fff}
 .rk-pd1{--ring:#F2BE3A;--ink:#FFD45E}
 .rk-pd3{--ring:#C98A5C;--ink:#E7A67A}
-.rk-crown{width:44px;height:28px;margin-bottom:4px;fill:#F7C843;filter:drop-shadow(0 0 6px rgba(255,200,70,.6))}
+.rk-crown{width:22px;height:14px;margin-bottom:1px;fill:#F7C843;filter:drop-shadow(0 0 6px rgba(255,200,70,.6))}
 .rk-crown circle{fill:#9A6A10}
-.rk-pav{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#24180D;color:var(--ink);font-size:22px;font-weight:800;
-  border:3px solid var(--ring);box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 18px color-mix(in srgb,var(--ring) 45%,transparent)}
-.rk-pd1 .rk-pav{width:84px;height:84px;font-size:32px;border-width:4px}
-.rk-pd b{margin-top:12px;font-size:16px;font-weight:800}
-.rk-pd small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font-size:12px;color:#D9C29A}
-.rk-title{margin-top:8px;padding:4px 11px;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22);font-size:12px;font-weight:700;white-space:nowrap}
-.rk-pd1 .rk-title{background:#FFCB3D;border-color:#FFCB3D;color:#2A1A08}
+.rk-pav{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#24180D;color:var(--ink);font-size:14px;font-weight:800;
+  border:2px solid var(--ring);box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 10px color-mix(in srgb,var(--ring) 45%,transparent)}
+.rk-pd1 .rk-pav{width:42px;height:42px;font-size:17px;border-width:3px}
+.rk-pd b{margin-top:4px;font-size:13px;font-weight:800}
 /* 원기둥 받침: 몸통은 옆으로 빛이 도는 금속 결, 윗면은 밝은 타원 */
-.rk-block{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;width:100%;margin-top:24px;padding-top:12px;
-  border-radius:0 0 50% 50% / 0 0 16px 16px;color:#2A1A08;background:var(--body)}
-.rk-block::before{content:"";position:absolute;left:0;right:0;top:-13px;height:26px;border-radius:50%;background:var(--top);box-shadow:inset 0 -2px 4px rgba(0,0,0,.18)}
+.rk-block{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;width:100%;margin-top:10px;padding-top:5px;
+  border-radius:0 0 50% 50% / 0 0 10px 10px;color:#2A1A08;background:var(--body)}
+.rk-block::before{content:"";position:absolute;left:0;right:0;top:-8px;height:16px;border-radius:50%;background:var(--top);box-shadow:inset 0 -2px 4px rgba(0,0,0,.18)}
 .rk-block>*{position:relative}
-.rk-block strong{font-size:40px;font-weight:900;line-height:1}
-.rk-block span{font-size:14px;font-weight:800}
-.rk-block em{margin-top:2px;font-style:normal;font-size:11px;font-weight:600;color:#5A3A08}
-.rk-pd1 .rk-block{height:150px;--body:linear-gradient(90deg,#7A4E10,#D49B30 18%,#F7DA7E 42%,#E2AA3A 62%,#9A6414 85%,#6A420C);--top:radial-gradient(ellipse at 50% 35%,#FFF6CC,#F4C752 55%,#C9901F)}
-.rk-pd2 .rk-block{height:108px;--body:linear-gradient(90deg,#6E6D68,#BDBCB5 20%,#F1F0EA 42%,#C9C8C1 62%,#8C8B85 85%,#5E5D58);--top:radial-gradient(ellipse at 50% 35%,#FFFFFF,#E2E1DA 55%,#AFAEA7)}
-.rk-pd3 .rk-block{height:92px;--body:linear-gradient(90deg,#5C3018,#A8653C 20%,#E0A378 42%,#C07D50 62%,#86492A 85%,#4E2814);--top:radial-gradient(ellipse at 50% 35%,#FADBC4,#D99A6E 55%,#A9673E)}
+.rk-block strong{font-size:22px;font-weight:900;line-height:1}
+/* 등수 뒤 영어 서수(1st·2nd·3rd)는 작게 위로 */
+.rk-block sup{margin-left:1px;font-size:11px;font-weight:800;vertical-align:top;position:relative;top:2px}
+.rk-block span{font-size:11px;font-weight:800}
+.rk-pd1 .rk-block{height:64px;--body:linear-gradient(90deg,#7A4E10,#D49B30 18%,#F7DA7E 42%,#E2AA3A 62%,#9A6414 85%,#6A420C);--top:radial-gradient(ellipse at 50% 35%,#FFF6CC,#F4C752 55%,#C9901F)}
+.rk-pd2 .rk-block{height:46px;--body:linear-gradient(90deg,#6E6D68,#BDBCB5 20%,#F1F0EA 42%,#C9C8C1 62%,#8C8B85 85%,#5E5D58);--top:radial-gradient(ellipse at 50% 35%,#FFFFFF,#E2E1DA 55%,#AFAEA7)}
+.rk-pd3 .rk-block{height:44px;--body:linear-gradient(90deg,#5C3018,#A8653C 20%,#E0A378 42%,#C07D50 62%,#86492A 85%,#4E2814);--top:radial-gradient(ellipse at 50% 35%,#FADBC4,#D99A6E 55%,#A9673E)}
 .rk-pd:hover .rk-pav{transform:scale(1.04)}
-.rk-list{position:relative;z-index:1;padding-top:18px;padding-bottom:260px} /* 아래 260px은 떠 있는 내 순위 카드 높이만큼 비운다 */
+.rk-list{position:relative;z-index:1;padding-top:18px;padding-bottom:120px}
 .rk-list-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
 .rk-list-head h3{margin:0;font-size:16px;font-weight:800}
 .rk-list-head small{font-size:12px;color:var(--muted)}
@@ -85,34 +79,10 @@
 .av-img.rk-soc{background:#fff;object-fit:cover}
 .av-img.rk-soc.fit{object-fit:contain;padding:4px}
 .rk-empty{padding:28px 0 20px;text-align:center;font-size:14px;color:#D9C29A}
-.rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
-.rk-me-top{display:flex;align-items:center;gap:10px}
-.rk-me-av{flex:none;width:40px;height:40px;background:var(--accent);color:#fff;font-size:15px}
-.rk-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
-.rk-me-main small{font-size:12px;color:var(--sub)}
-.rk-me-main b{font-size:20px;font-weight:900}
-.rk-me-main b span{margin-left:2px;font-size:14px;font-weight:600;color:var(--sub)}
 .rk-goal{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
-.rk-me-card .rk-bar{margin:12px 0}
-.rk-me-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-/* 좁은 폭에서 '1'과 '명'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음, 시안과-다른-것.md 98번) */
-.rk-me-btns .cta{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;font-size:14px;line-height:1.25;word-break:keep-all}
-.rk-me-btns .cta svg{flex:none;width:18px;height:18px}
-/* 리뷰 쓰기: 옅은 노랑 바탕에 진한 노랑 테두리, 왼쪽 배지 그림. 답 기다리는 후배: 옅은 파랑 바탕에 대표 파랑 테두리·글자, 왼쪽 말풍선 그림(시안 10/25 최종안) */
-.cta.rk-write,.cta.rk-write:hover{border:1.5px solid #E0A800;background:#FFF1C7;color:#191F28}
-.cta.rk-write .badge-ic{color:#C98A00}
-.cta.rk-wait,.cta.rk-wait:hover{border:1.5px solid var(--accent);background:var(--accent-weak);color:var(--accent)}
-@media (prefers-color-scheme: dark){.cta.rk-write,.cta.rk-write:hover{border-color:#B98A1E;background:#3A2E12;color:#FBE7B0}.cta.rk-write .badge-ic{color:#FBBF24}}
 .rk-rules{margin:0 0 12px;padding:0;list-style:none}
 .rk-rules li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .rk-rules small{margin-left:4px;font-size:12px;color:var(--muted)}
-/* 내 순위 카드는 탭바 바로 위에 떠 있다. 폭 1024px 이상에는 아래 탭바가 없어 바닥에 붙는다. 시안은 따로 있는 스크롤 영역을 쓰지만 여기는 창이 스크롤한다. */
-.rk-me{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2;padding:8px 0 10px;background:linear-gradient(to bottom,transparent,var(--surface) 30%);
-  transform:translateY(0);opacity:1;transition:transform .25s ease,opacity .2s ease}
-.rk-me.is-hidden{transform:translateY(calc(100% + 100px));opacity:0;pointer-events:none}
-@media (min-width:1024px){.rk-me{bottom:0;left:240px}}
-@media (prefers-reduced-motion: reduce){.rk-me{transition:none}.rk-me.is-hidden{transform:none}}
-.rk-sentinel{height:1px;margin-top:-1px}
 .rk-rule-note{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--sub)}
 /* Contact 탭의 연락처 목록(front.md F79, 시안 v2): 'Contact' 제목 → 재학생·졸업생 탭 → 검색칸 → 학번 묶음. 제목은 위 랭킹 제목(.rk-head h2)과 같은 글자 */
 .ct-title{margin:0;font-size:20px;font-weight:800}
