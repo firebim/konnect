@@ -1563,8 +1563,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const view = $('#root');
 
 /* ── 상태 ── */
-/* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작한다 */
+/* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작하고,
+   로그아웃 뒤 다시 로그인하면 약관·온보딩 없이 고른 신분(재학생·졸업생)의 첫 화면으로 간다 */
 const SKIP_INTRO = true;
+/* SKIP_INTRO가 켜져 있을 때 처음(새로고침) 보일 신분: 'alumni'는 졸업생 Board, 'student'는 재학생 Home. 다듬는 화면에 맞춰 바꾼다 */
+const SKIP_ROLE = 'alumni';
 const state = {
   screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, role: 'student', alumGradYear: '', alumGradTerm: '2월', pastOpps: [], pastQuery: '', pastCat: '',
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
@@ -1578,6 +1581,9 @@ const state = {
   query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true, snFilter: 'all', snSort: 'urgent', snQuery: '', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
+/* SKIP_INTRO로 온보딩을 건너뛸 때 신분별 예시 값(졸업생은 입학·졸업년도와 학회). 처음(새로고침) 보일 신분은 SKIP_ROLE이다 */
+const SKIP_SAMPLE = { alumni: { admYear: '2015', alumGradYear: '2021', society: 'ITIS' }, student: { admYear: '2025' } };
+if (SKIP_INTRO && SKIP_ROLE === 'alumni') Object.assign(state, { role: 'alumni', screen: 'board', root: 'board' }, SKIP_SAMPLE.alumni);
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
 const P = () => ({ grade: gradeFromSem(+state.semesters), sem: +state.semesters, major: state.major, gpaRaw: state.gpa, gpa: parseFloat(state.gpa) || 0, langs: state.langs, status: state.status, isIntl: state.isIntl, topik: state.topik, admYear: +state.admYear || 0, credits: parseFloat(state.credits) || 0, creditsRaw: state.credits, income: +state.income || 0 });
 
@@ -3756,6 +3762,9 @@ document.addEventListener('click', e => {
     Object.assign(state, { mailSent: true, mailCode: '', mailVerified: null }); render(); $('#mailCode')?.focus(); return toast('인증번호를 보냈어요'); }
   /* 로그인을 마치면 새 사용자로 보고 학적·성적·관심을 비운 뒤 약관 동의로 간다(개인정보를 받기 전에 동의를 받는다).
      경영정보학부 학생만 쓰는 서비스라 학과는 미리 채운다 */
+  /* SKIP_INTRO가 켜져 있는 동안은 약관·온보딩 없이 고른 신분의 첫 화면으로 간다. 입학년도는 신분별 예시로, 졸업생은 졸업년도와 학회도 채운다 */
+  if ('start' in ds && SKIP_INTRO) { Object.assign(state, SKIP_SAMPLE[state.role]);
+    return go(state.role === 'alumni' ? 'board' : 'home'); }
   if ('start' in ds) { Object.assign(state, { obInfoOpen: false, major: '경영정보학부', semesters: '', admYear: '', alumGradYear: '', gpa: '', credits: '', langs: {}, income: '', scholars: [], interests: [], purposes: [], filters: [], privAgree: {},
       carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '' });
     return go('terms'); }
