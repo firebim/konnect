@@ -35,9 +35,10 @@ export type Student = NonNullable<Me['student']>
 export type Alumni = NonNullable<Me['alumni']>
 
 // account 6-5절 GET /api/me. 서버 모델에서 만든 자료형이다(gen:api).
-// society는 v2-1106.md 3-1절의 소속 학회이고 고르지 않았으면 null이다.
+// society는 v2-1106.md 3-1절의 소속 학회이고 고르지 않았으면 null이다. intro(한 줄 소개, 40자)·wish(희망 진로, 30자)는 비었으면 null이다.
 // shortcut: 서버(S6x) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
-export type Me = Schemas['Me'] & { society?: Society | null }
+export type Me = Schemas['Me'] & ProfileText
+type ProfileText = { society?: Society | null; intro?: string | null; wish?: string | null }
 
 // v2-1106.md 2절 users.society의 여섯 값(시안 v2 SOCIETIES)
 export const SOCIETIES = ['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'] as const
@@ -96,7 +97,9 @@ export type ReferrerSearch = Schemas['ReferrerList']
 // community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는 재학생이 볼 때의
 // 3-8절 버튼이고 졸업생이 보면 none이다. button.request_id는 kind가 chat일 때의 대화방이고 그 밖에는 null이다. 서버 모델은 둘을 나누지 않아 손으로 나눈다.
 // recent_reviews의 program_title은 보이는 프로그램의 brief 제목이라 비지 않는데 서버 모델이 str | None이라 좁힌다.
-export type PersonProfile = Omit<NarrowPerson<Schemas['Profile']>, 'button' | 'recent_reviews'> & {
+// society·intro·wish는 v2-1106.md 3-1절이다.
+// shortcut: 서버(S60) 머지 전이라 society·intro·wish를 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type PersonProfile = Omit<NarrowPerson<Schemas['Profile']>, 'button' | 'recent_reviews'> & ProfileText & {
   button: { kind: 'chat'; request_id: number } | { kind: Exclude<Schemas['Button']['kind'], 'chat'>; request_id: null }
   recent_reviews: (Omit<Schemas['RecentReview'], 'program_title'> & { program_title: string })[]
 }

@@ -38,13 +38,13 @@ function serve(answers: Record<string, Answer>) {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
       // 화면 틀이 묻는 점(front.md F60, F63 ②)은 loader가 부르는 것이 아니라 calls에 남기지 않는다.
       if (path !== '/community/summary' && path !== '/alerts') calls.push(path)
-      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록은 따로 주지 않으면 빈 기록이다(F60).
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록과 MY PAGE의 참여한 활동·내 리뷰는 따로 주지 않으면 빈 목록이다(F60, F77).
       // 경험 나누기는 따로 주지 않으면 가짜 응답이다(F57).
       const a =
         answers[path] ??
         (/^\/programs\/\d+\/experience$/.test(path)
           ? { body: experienceEmpty }
-          : path === '/me/rank-history'
+          : path === '/me/rank-history' || path === '/me/activities' || path === '/me/reviews'
             ? { body: { items: [] } }
             : path === '/share'
               ? { body: share }
@@ -696,12 +696,31 @@ test('신분을 고르기 전에 /join에서 오면 인증된 상태를 되살�
   expect((screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement).checked).toBe(false)
 })
 
-test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
+// MY PAGE(front.md F77, 시안 v2 me): 프로필 카드 → 참여한 활동 → 최근 리뷰. 예전 마이페이지는 내 정보 수정(/me/profile)이다.
+test('재학생이 /me를 열면 프로필 카드와 참여한 활동이고 건수는 받지 않는다. 정보 추가를 누르면 내 정보 수정이다', async () => {
+  const calls = serve({
+    '/me': { body: student },
+    '/programs/gain': { body: gain },
+    '/me/activities': { body: { items: [{ program: { id: 7, title: '현장실습 프로그램', category: 'job', dept: '경영대학' }, picked: true, auto: false }] } },
+  })
+  const router = open('/me')
+  expect(await screen.findByText('데이터로 문제를 푸는 경영정보학도')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'MY PAGE' })).toBeTruthy()
+  screen.getByRole('button', { name: '취업·인턴 현장실습 프로그램' })
+  expect(calls).toEqual(expect.arrayContaining(['/me', '/me/activities', '/me/reviews']))
+  expect(calls).not.toContain('/programs/gain')
+  await userEvent.click(screen.getByRole('button', { name: '＋ 정보 추가' }))
+  expect(await heading('내 정보 수정')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/me/profile')
+  expect(await screen.findByRole('heading', { name: '프로필', level: 2 })).toBeTruthy()
+})
+
+test('재학생이 /me/profile을 열면 받은 건수로 내 정보 수정이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
   const calls = serve({ '/me': { body: { ...student, student: { ...student.student, gpa: null } } }, '/programs': { body: notices }, '/programs/gain': { body: gain } })
   const router = open('/')
   await home()
   await userEvent.click(screen.getByRole('button', { name: /^장학/ }))
-  await act(() => router.navigate('/me'))
+  await act(() => router.navigate('/me/profile'))
   expect(await screen.findByText('입력하면 12건 판정')).toBeTruthy()
   expect(calls.filter((c) => c === '/programs/gain')).toHaveLength(1)
   await userEvent.click(screen.getByRole('button', { name: /^신분/ }))
@@ -713,18 +732,18 @@ test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분�
   expect(screen.getByRole('button', { name: /^장학/ }).getAttribute('aria-pressed')).toBe('false')
 })
 
-test('졸업생이 /me를 열면 건수를 받지 않는다', async () => {
+test('졸업생이 /me/profile을 열면 건수를 받지 않는다', async () => {
   const calls = serve({ '/me': { body: alumni } })
-  open('/me')
+  open('/me/profile')
   expect(await screen.findByText('김선배', { selector: 'b' })).toBeTruthy()
   expect(calls).not.toContain('/programs/gain')
 })
 
-test('졸업생 마이페이지는 머리·학적·경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
+test('졸업생 내 정보 수정은 머리·프로필·학적·경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
   serve({ '/me': { body: alumni } })
-  open('/me')
+  open('/me/profile')
   expect(await screen.findByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
-  for (const h of ['학적', '경력']) expect(screen.getByRole('heading', { name: h })).toBeTruthy()
+  for (const h of ['프로필', '학적', '경력']) expect(screen.getByRole('heading', { name: h })).toBeTruthy()
   for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
   expect(screen.queryByRole('switch')).toBeNull()
 })
@@ -735,7 +754,7 @@ test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생
   const router = open('/share')
   await heading('Home')
   answers['/me'] = { body: student }
-  await act(() => router.navigate('/me'))
+  await act(() => router.navigate('/me/profile'))
   expect(await heading('마이페이지')).toBeTruthy()
   expect(screen.queryByText('김선배')).toBeNull()
 })
@@ -754,7 +773,7 @@ test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', asy
 test('마이페이지에서 로그아웃하면 내 정보를 다시 받아 시작 버튼이 보이는 스플래시이고, 뒤로 와도 마이페이지가 아니다', async () => {
   const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/auth/logout': { body: null } as Answer }
   const calls = serve(answers)
-  const router = open('/me')
+  const router = open('/me/profile')
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   const dialog = screen.getByRole('dialog', { name: '로그아웃할까요?' })
   answers['/me'] = NOT_LOGGED_IN
@@ -772,7 +791,7 @@ test('로그아웃하면 이 기기의 마지막으로 연 알림함 값을 지�
   const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/auth/logout': { body: null } as Answer, '/alerts': { body: alerts } as Answer }
   serve(answers)
   await loadAlerts()
-  open('/me')
+  open('/me/profile')
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   // 로그인돼 있는 동안은 그대로다.
   expect(await loadAlertDot()).toBe(false)
@@ -786,7 +805,7 @@ test('마이페이지에서 탈퇴하면 그 기기의 최근 검색어를 지�
   localStorage.setItem('konnect:recent:7', '{"auto":true,"items":["인턴"]}')
   const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/me/withdraw': { body: null } as Answer }
   const calls = serve(answers)
-  const router = open('/me')
+  const router = open('/me/profile')
   await userEvent.click(await screen.findByRole('button', { name: '탈퇴하기' }))
   const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
   answers['/me'] = NOT_LOGGED_IN
@@ -808,7 +827,7 @@ test('탈퇴하는 동안 휴대폰 뒤로 창이 닫혀도, 끝나면 마이페
   vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
     input.includes('/me/withdraw') ? held.then(() => inner(input, init)) : inner(input, init),
   )
-  const router = open('/me')
+  const router = open('/me/profile')
   await userEvent.click(await screen.findByRole('button', { name: '탈퇴하기' }))
   await userEvent.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
   await act(() => router.navigate(-1))

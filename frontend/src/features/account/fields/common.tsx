@@ -24,6 +24,12 @@ const gIc = (d: ReactNode) => (
   </svg>
 )
 export const GROUP_ICON: Record<string, ReactNode> = {
+  프로필: gIc(
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c0-3.9 3.6-6.5 8-6.5s8 2.6 8 6.5" />
+    </>,
+  ),
   학적: gIc(
     <>
       <path d="M12 4L2 9l10 5 10-5-10-5z" />

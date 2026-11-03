@@ -23,7 +23,16 @@ import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login, googleMessage, type GoogleError } from './features/account/Login.tsx'
 import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
-import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import {
+  AlumniAcademicGroup,
+  AlumniCareerGroup,
+  DeadlineAlertGroup,
+  InfoGroups,
+  MyProfileCard,
+  PolicyRows,
+  ProfileGroup,
+  ProfileHead,
+} from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { SocietyAskDialog } from './features/account/SocietyAsk.tsx'
 import { Splash } from './features/account/Splash.tsx'
@@ -33,7 +42,7 @@ import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
-import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
+import { loadMyActivity, loadRankHistory, MyActivity, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
 import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
@@ -426,22 +435,43 @@ const ReviewEditRoute = () => (
   />
 )
 
-// 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
+// MY PAGE의 처음 데이터(시안 v2 me): community의 참여한 활동과 최근 리뷰. 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않아
+// 로그인이 풀렸는지 알려고 GET /api/me를 한 번 더 받고, 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
+async function myData({ request }: LoaderFunctionArgs) {
+  if (!(await fetchMe(request))) throw replace('/login')
+  return loadMyActivity()
+}
+
+// MY PAGE(시안 v2 me, front.md F77): account의 프로필 카드 → community의 참여한 활동·최근 리뷰. 카드의 '＋ 정보 추가'는
+// 내 정보 수정(/me/profile)이다. 카드를 저장하면 내 정보를 다시 받는다.
+function MyPage() {
+  const data = useLoaderData<typeof myData>()
+  const me = useRouteLoaderData('root') as Me
+  const refresh = useRefreshScreen()
+  return (
+    <main className="mypage">
+      <MyProfileCard me={me} onReload={refresh} />
+      <MyActivity data={data} />
+    </main>
+  )
+}
+
+// 내 정보 수정(예전 마이페이지)의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
 // 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
 // 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
-async function myData({ request }: LoaderFunctionArgs) {
+async function myInfoData({ request }: LoaderFunctionArgs) {
   const me = await fetchMe(request)
   if (!me) throw replace('/login')
   const [gain, history] = await Promise.all([me.role === 'student' ? loadGain() : null, loadRankHistory()])
   return { gain, history }
 }
 
-// 마이페이지(shell 3-9절). 재학생은 account의 머리, 바로가기 칸, community의 경험 나누기 입구, account의 내 정보,
-// community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 머리, 바로가기 칸, 학적, 기록, 경력, 맨 아래 줄이다.
+// 내 정보 수정(shell 3-9절, 시안 v2 profile). 재학생은 account의 머리, 바로가기 칸, community의 경험 나누기 입구, account의 프로필·내 정보,
+// community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 머리, 바로가기 칸, 프로필, 학적, 기록, 경력, 맨 아래 줄이다.
 // 칸과 입구의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
 // 비운다(front.md F35 ①에서 정한 것).
-function MyPage() {
-  const { gain, history } = useLoaderData<typeof myData>()
+function MyInfoEdit() {
+  const { gain, history } = useLoaderData<typeof myInfoData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
   const waiting = useContext(CountsContext).summary?.waiting ?? null
@@ -451,6 +481,7 @@ function MyPage() {
       <main className="mypage">
         <ProfileHead me={me} />
         <Shortcuts role="alumni" />
+        <ProfileGroup me={me} />
         <AlumniAcademicGroup me={me} />
         <RankHistory data={history} />
         <AlumniCareerGroup me={me} />
@@ -464,6 +495,7 @@ function MyPage() {
       <ProfileHead me={me} />
       <Shortcuts role="student" />
       <SeniorEntry waiting={waiting} />
+      <ProfileGroup me={me} />
       <InfoGroups
         me={me}
         gain={gain}
@@ -561,6 +593,14 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ProgramsError,
       },
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
+      {
+        path: 'me/profile',
+        handle: { title: '내 정보 수정', back: '/me' },
+        loader: guard(myInfoData),
+        shouldRevalidate: shouldReload,
+        Component: MyInfoEdit,
+        ErrorBoundary: ScreenError,
+      },
       {
         path: 'me/reviews',
         handle: { title: '내 리뷰', back: '/me' },

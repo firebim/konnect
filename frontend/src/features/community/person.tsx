@@ -21,7 +21,8 @@ export function respText(r: { days: number | null; accept_rate: number | null })
 // 동그라미 사진. photo_url이 있으면 주소 앞부분을 붙인 그림, 없거나 받지 못하면 기본 사람 아이콘이다(이름 첫 글자를 쓰지 않는다).
 // 날짜는 세지 않는다(서버가 2026-11-06 전에는 null을 준다). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다(MyPage와 같다).
 // 이름이 늘 옆에 있으므로 그림은 꾸밈(alt 빈 값)이다. .av-img·.av-def에는 크기가 없어 className으로 꼭 준다.
-export function Avatar({ person, className }: { person: PersonField; className: string }) {
+// MY PAGE는 내 사진 주소만 넘긴다({photo_url}).
+export function Avatar({ person, className }: { person: PersonField | { photo_url: string | null }; className: string }) {
   const url = person && 'photo_url' in person ? person.photo_url : null
   const src = url?.startsWith('/api/') ? import.meta.env.BASE_URL + url.slice(1) : null
   const [broken, setBroken] = useState<string>() // 받지 못한 그림 주소
