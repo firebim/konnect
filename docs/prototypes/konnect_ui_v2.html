@@ -1453,6 +1453,7 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .bd-img{display:block;width:100%;aspect-ratio:1/1;margin-top:12px;border-radius:10px;object-fit:cover;background:var(--fill)}
 .bd-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
 .bd-foot small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.bd-foot .bd-picked{flex:none;font-weight:700;color:var(--accent)}
 .bd-react{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;color:var(--sub)}
 .bd-react b{margin-left:2px;color:var(--text)}
 .bd-react[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-weak);color:var(--accent)}
@@ -2116,7 +2117,7 @@ const BOARD = [
   { id: 'b4', cat: '행사', sub: '취업박람회', src: '공지 크롤링', title: '2026 국민대 하반기 취업박람회', when: '11/18(화)~19(수) · 국제관', due: 16, who: '경력개발지원단', at: 4, react: 31, body: '기업 부스와 현직자 상담이 열려요. 동문 기업 부스로 참여하고 싶다면 신청해 주세요.' },
   { id: 'b5', cat: '행사', sub: '학회 정규 모임', src: '학부 인스타그램', title: 'SITA 정규 세션 (OB 환영)', when: '매주 화 19:00 · 경영관 304', who: 'SITA', at: 5, react: 9, body: '이번 주 주제는 생성형 AI 서비스 기획이에요. OB 선배님들의 피드백을 기다려요.' },
   { id: 'b6', cat: '채용', sub: '인턴', sid: 's21', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', when: '11/15(토) 마감', due: 13, tags: ['인턴', '재학생'], who: '송○○ · 94학번 졸업', at: 0, react: 14, body: '3개월 인턴(전환 검토)이에요. 서비스 기획이나 데이터에 관심 있는 후배면 좋아요. 궁금한 점은 대화로 물어봐 주세요.' },
-  { id: 'b7', cat: '채용', sub: '계약직', sid: 's14', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '졸업생'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
+  { id: 'b7', cat: '채용', sub: '계약직', sid: 's14', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '누구나'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
   { id: 'b8', cat: '채용', sub: '알바', sid: 's20', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 08학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
   { id: 'b9', cat: '채용', sub: '정규직', sid: 's12', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 01학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
   { id: 'n6', cat: '경조사', sub: '결혼', img: BOARD_IMG.n6, title: '김○○(16학번) 결혼합니다', when: '11/22(토) 12:00 · 메종 드 블라썸', who: '김○○ · 16학번 졸업', at: 0, react: 21, body: '저희 두 사람이 평생을 함께하기로 했습니다.\n귀한 걸음 하시어 축복해 주시면 감사하겠습니다.' },
@@ -2130,7 +2131,10 @@ const BOARD = [
   { id: 'n5', cat: '모임', sub: '취미', title: '경영정보 러닝 크루 (주 1회 북악산)', when: '매주 토 07:00 · 정문', who: '황○○ · 19학번 졸업', at: 6, react: 7, body: '학번 상관없이 함께 뛰어요. 처음 오셔도 천천히 같이 가요.' },
 ];
 /* 글마다 누르는 반응 하나(세부가 있으면 세부 기준) */
-const BOARD_REACT = { 행사: '함께 가요', 채용: '관심 있어요', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' };
+const BOARD_REACT = { 행사: '함께 가요', 채용: '찜하기', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' };
+/* 채용 글의 대상은 재학생·졸업생·누구나다. 찜은 대상인 사람만 한다(누구나는 모두). 대상 재학생 글을 보는 졸업생은 버튼 대신
+   '후배 N명이 찜했어요'만 본다. 재학생 홈 슬라이드에는 대상 재학생·누구나 글만 나온다(boardPicks) */
+const jobWatcher = b => b.cat === '채용' && b.tags?.[1] !== '누구나' && (b.tags?.[1] === '졸업생') !== (state.role === 'alumni');
 const boardAct = b => BOARD_REACT[b.sub] || BOARD_REACT[b.cat];
 const boardCls = b => ({ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' })[b.cat];
 const boardReacts = b => { const on = state.boardReacted.includes(b.id); return { on, n: b.react + (on ? 1 : 0) }; };
@@ -2142,7 +2146,8 @@ const boardCard = b => { const { on, n } = boardReacts(b);
     ${b.when ? `<span class="bd-when">${esc(b.when)}</span>` : ''}${b.tags ? `<span class="bd-tags">${b.tags.map((t, i) => `<span>${i ? `대상 ${t}` : t}</span>`).join('')}</span>` : ''}
     ${b.img ? `<img class="bd-img" src="${b.img}" alt="${esc(b.title)} 사진">` : ''}
     <span class="bd-body">${esc(b.body)}</span></button>
-    <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small><button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${boardAct(b)} <b>${n}</b></button></div></article>`; };
+    <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small>${jobWatcher(b) ? `<small class="bd-picked">후배 ${n}명이 찜했어요</small>`
+      : `<button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${boardAct(b)} <b>${n}</b></button>`}</div></article>`; };
 /* 졸업 정보: 올해 졸업한 사람을 학회별로 엔딩 크레딧처럼 아래에서 위로 올린다(학회에서 받은 명단, 시안은 가짜 이름).
    움직임 줄이기 설정이면 멈춘 채로 안에서 넘겨 본다 */
 const GRADS = [['E-bizen', ['김민준', '이서연', '박지호']], ['ITIS', ['최유진', '정하늘', '강도윤', '윤서아']], ['SITA', ['조현우', '한지민']], ['X-ville', ['오세영', '임채원', '신동현']], ['한사랑', ['서예린', '권태민']]];
@@ -3186,7 +3191,8 @@ const SCREENS = {
   },
 
   /* Board 글 상세(프로그램 상세처럼): 종류·D-day → 제목 → 올린 사람·반응 수 → 정보(일시·장소/마감, 고용 형태·대상, 주최/올린 사람, 올린 날) → 내용.
-     행사를 어디서 모았는지(src)는 화면에 보이지 않는다. 맨 아래 반응 버튼과, 채용은 '문의하기'(올린 선배에게 대화 요청, 보낸 뒤엔 요청 상태), 그 밖은 '카카오톡으로 공유' */
+     행사를 어디서 모았는지(src)는 화면에 보이지 않는다. 맨 아래 반응 버튼과, 채용은 '문의하기'(올린 선배에게 대화 요청, 보낸 뒤엔 요청 상태), 그 밖은 '카카오톡으로 공유'.
+     채용의 반응은 '찜하기'이고, 대상이 아닌 졸업생(jobWatcher)에게는 버튼 없이 '후배 N명이 찜했어요'만 보인다 */
   post: () => { const b = BOARD.find(x => x.id === state.postId);
     if (!b) return '<main class="detail"><p class="bd-empty">글을 찾을 수 없어요</p></main>';
     const { on, n } = boardReacts(b), act = boardAct(b), job = b.cat === '채용', picked = KB_CATS.includes(b.cat) && !job;
@@ -3197,17 +3203,17 @@ const SCREENS = {
       <div class="detail-top" tabindex="-1">
         <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}</div>
         <h1 class="title">${esc(b.title)}</h1>
-        <p class="label">${esc(b.who)} · ${n}명이 ${act}</p>
+        <p class="label">${esc(b.who)} · ${jobWatcher(b) ? `후배 ${n}명이 찜했어요` : job ? `${n}명이 찜했어요` : `${n}명이 ${act}`}</p>
         ${b.img ? `<img class="bd-img" src="${b.img}" alt="${esc(b.title)} 사진">` : ''}</div>
       <hr class="band"><section class="section"><h2>정보</h2><dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>
       <hr class="band"><section class="section"><h2>내용</h2><p class="bd-full">${esc(b.body)}</p></section>
-      <div class="foot foot-row"><button type="button" class="cta weak bd-react-big" data-board-react="${b.id}" aria-pressed="${on}">${act} ${n}</button>${job ? ask : '<button type="button" class="cta" data-share>카카오톡으로 공유</button>'}</div>
+      <div class="foot foot-row">${jobWatcher(b) ? '' : `<button type="button" class="cta weak bd-react-big" data-board-react="${b.id}" aria-pressed="${on}">${act} ${n}</button>`}${job ? ask : '<button type="button" class="cta" data-share>카카오톡으로 공유</button>'}</div>
     </main>`; },
 
   /* 졸업생 Board(첫 탭): 네트워킹·커뮤니티 게시판으로 선배가 자주 들어오게 한다. 위 전환 탭 [Konnect Board | 전달합니다].
      Konnect Board: 전체/행사/채용 칩(기본 전체), 글은 최신순. 행사는 공지 크롤링·학부 인스타그램·학부 단톡방에서 모은 것, 채용은 졸업생이 직접 올린다.
      전달합니다: 맨 위 올해 졸업 정보(엔딩 크레딧, 학회에서 받음) → 전체/경조사/모임 칩 → 직접 올린 경조사·모임 글(최신순).
-     글마다 반응 버튼 하나(함께 가요·문의하기·축하해요·위로해요·참여할래요). 직접 올리는 글은 '+ 글쓰기'. 카카오톡 공유·피드백 버튼은 이 탭에 둔다 */
+     글마다 반응 버튼 하나(함께 가요·찜하기·축하해요·위로해요·참여할래요). 대상 재학생 채용 글은 버튼 대신 '후배 N명이 찜했어요'. 직접 올리는 글은 '+ 글쓰기'. 카카오톡 공유·피드백 버튼은 이 탭에 둔다 */
   board: () => { const news = state.boardTab === 'news', cats = news ? ['전체', '경조사', '모임'] : ['전체', '행사', '채용'];
     const list = BOARD.filter(b => (news ? NEWS_CATS : KB_CATS).includes(b.cat) && (state.boardCat === '전체' || b.cat === state.boardCat));
     /* 두 탭 모두 최신순(올린 날이 가까운 글부터). 같은 날 글은 BOARD 순서를 따르므로 방금 올린 내 글이 맨 위다 */
