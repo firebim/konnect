@@ -464,7 +464,7 @@ async function myInfoData({ request }: LoaderFunctionArgs) {
   const me = await fetchMe(request)
   if (!me) throw replace('/login')
   const [gain, history] = await Promise.all([me.role === 'student' ? loadGain() : null, loadRankHistory()])
-  return { gain, history }
+  return { meId: me.id, gain, history }
 }
 
 // 내 정보 수정(shell 3-9절, 시안 v2 profile). 재학생은 account의 머리, 바로가기 칸, community의 경험 나누기 입구, account의 프로필·내 정보,
@@ -472,10 +472,12 @@ async function myInfoData({ request }: LoaderFunctionArgs) {
 // 칸과 입구의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
 // 비운다(front.md F35 ①에서 정한 것).
 function MyInfoEdit() {
-  const { gain, history } = useLoaderData<typeof myInfoData>()
+  const { meId, gain, history } = useLoaderData<typeof myInfoData>()
   const me = useRouteLoaderData('root') as Me
   const refresh = useRefreshScreen()
   const waiting = useContext(CountsContext).summary?.waiting ?? null
+  // 새로 받은 계정이 맨 위 주소의 계정과 다르면(다른 탭에서 같은 신분의 다른 계정으로 바뀜) 예전 계정의 정보를 그리지 않는다.
+  if (meId !== me.id) return blank('마이페이지')
   // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
   if (me.role === 'alumni' && !gain)
     return (

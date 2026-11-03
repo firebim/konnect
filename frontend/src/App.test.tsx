@@ -709,6 +709,19 @@ test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 카�
   expect(document.querySelector('.pc-name')!.textContent).toBe('김새값')
 })
 
+// 2차 리뷰: 내 정보 수정도 맨 위 주소의 내 정보가 새로 받은 계정과 다르면 예전 계정의 정보를 그리지 않는다(신분이 같아도).
+test('다른 탭에서 같은 신분의 다른 계정으로 바뀐 뒤 내 정보 수정으로 옮기면 예전 계정의 정보를 그리지 않는다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { body: notices }, '/programs/gain': { body: gain } }
+  serve(answers)
+  const router = open('/')
+  await home()
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값' } }
+  await act(() => router.navigate('/me/profile'))
+  expect(await screen.findByRole('heading', { name: '마이페이지' })).toBeTruthy()
+  expect(screen.queryByText('홍길동')).toBeNull()
+  expect(screen.queryByText('데이터로 문제를 푸는 경영정보학도')).toBeNull()
+})
+
 test('카드를 고치는 중에 다시 받은 내 정보의 계정이 바뀌면 고치던 것을 버린다', async () => {
   const answers: Record<string, Answer> = { '/me': { body: student } }
   serve(answers)
