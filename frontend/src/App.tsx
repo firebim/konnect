@@ -40,7 +40,7 @@ import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
 import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
 import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
-import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './features/community/Share.tsx'
+import { loadShare, ShareRequest } from './features/community/Share.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
@@ -340,15 +340,11 @@ function RankingScreen() {
   )
 }
 
-// 경험 나누기(shell 3-8절). 위에서부터 답을 기다리는 후배, 리뷰를 기다리는 활동, 내가 쓴 리뷰, 내 순위이고 내용은 모두 community다.
+// 경험 나누기(shell 3-8절, 시안 v2 senior). 답변을 기다리는 질문과 리뷰를 기다리는 활동이고 내용은 community다.
 function ShareScreen() {
-  const parts = { data: useLoaderData<Share>(), me: useRouteLoaderData('root') as Me, onCountsChanged: refreshDots }
   return (
     <main className="sn-page">
-      <ShareWaiting {...parts} />
-      <ShareReviewTodo {...parts} />
-      <ShareMyReviews {...parts} />
-      <ShareMyRank {...parts} />
+      <ShareRequest data={useLoaderData<Share>()} me={useRouteLoaderData('root') as Me} onCountsChanged={refreshDots} />
     </main>
   )
 }
@@ -596,7 +592,7 @@ export const routes: RouteObject[] = [
         Component: BoardPostScreen,
         ErrorBoundary: ScreenError,
       },
-      // 졸업생에게는 Review 메뉴이고, 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
+      // 졸업생에게는 Request 메뉴이고, 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       {
         path: 'share',
         handle: { title: '경험 나누기', back: '/me' },

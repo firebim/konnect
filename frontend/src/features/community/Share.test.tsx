@@ -1,18 +1,16 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import type { Me, Share } from '../../api/types.ts'
-import { Toaster } from '../../components/Toast.tsx'
 import share from '../../mocks/share.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
-import { ACCOUNT_CHANGED } from '../account/me.ts'
-import { refreshWith, shouldReload } from '../shell/nav.ts'
-import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './Share.tsx'
+import { shouldReload } from '../shell/nav.ts'
+import { loadShare, ShareRequest } from './Share.tsx'
 
-// 경험 나누기(front.md F57 ①, community 3-13절, shell 3-8절). 오늘은 한국 시각 2026-10-27 12:00이다.
+// 경험 나누기(졸업생 Request 탭, front.md F86, 시안 v2 senior·snTasks·taskListHtml, v2-1106.md 10-3). 오늘은 한국 시각 2026-10-27 12:00이다.
 // 9003은 익명으로 온 대기 중 기타 질문(빠른 응답 안내 있음), 9001은 내 리뷰를 보고 온 수락된 실명 질문이다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -56,20 +54,13 @@ function serve(data: Share, answer: (method: string, path: string) => Response |
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-// 화면 틀 없이 네 부품을 그린다. 다시 받기가 GET /share를 다시 부르는지 보려고 loader를 단다.
+// 화면 틀 없이 그린다. 다시 받기가 GET /share를 다시 부르는지 보려고 loader를 단다.
 function open(data: Share = SHARE, answer?: (method: string, path: string) => Response | undefined, me: Me = alumni as Me) {
   const calls = serve(data, answer)
   const onCountsChanged = vi.fn()
   function Screen() {
     const parts = { data: useLoaderData<Share>(), me, onCountsChanged }
-    return (
-      <>
-        <ShareWaiting {...parts} />
-        <ShareReviewTodo {...parts} />
-        <ShareMyReviews {...parts} />
-        <ShareMyRank {...parts} />
-      </>
-    )
+    return <ShareRequest {...parts} />
   }
   const router = createMemoryRouter(
     [
@@ -81,18 +72,16 @@ function open(data: Share = SHARE, answer?: (method: string, path: string) => Re
     ],
     { initialEntries: ['/share'] },
   )
-  render(
-    <>
-      <RouterProvider router={router} />
-      <Toaster />
-    </>,
-  )
+  render(<RouterProvider router={router} />)
   return { calls, router, onCountsChanged }
 }
 
 const loads = (calls: string[]) => calls.filter((c) => c === 'GET /share').length
-const card = (text: string) => screen.getByText(text).closest<HTMLElement>('.sn-wait')!
-const heading = (text: string) => screen.getAllByRole('heading').find((h) => h.textContent!.startsWith(text))
+// 묶음 상자(ans 질문, rv 리뷰) 안의 줄들
+const rows = (box: 'ans' | 'rv') => [...document.querySelectorAll<HTMLElement>(`.tk-box.${box} .tk-row`)]
+const row = (text: string) => screen.getByText(text).closest<HTMLElement>('.tk-row')!
+const part = (r: HTMLElement, cls: string) => r.querySelector(`.${cls}`)!
+const titles = (box: 'ans' | 'rv') => rows(box).map((r) => part(r, 'tk-main').querySelector('b')!.textContent)
 
 test('졸업생은 아래 메뉴가 있는 첫 탭이고 뒤로가 없다', async () => {
   serve(SHARE, (_, path) => (path === '/me' ? json(alumni) : undefined))
@@ -102,421 +91,150 @@ test('졸업생은 아래 메뉴가 있는 첫 탭이고 뒤로가 없다', asyn
   expect(screen.queryByRole('button', { name: '뒤로' })).toBeNull()
 })
 
-test('재학생은 뒤로와 제목 경험 나누기이고 아래 메뉴가 없다', async () => {
+test('재학생은 뒤로와 제목 경험 나누기이고 아래 메뉴가 없으며, 내용은 같은 화면이다', async () => {
   serve(SHARE, (_, path) => (path === '/me' ? json(student) : undefined))
   render(<App router={createMemoryRouter(routes, { initialEntries: ['/share'] })} />)
   await screen.findByText('진로를 어떻게 정하셨나요?')
   expect(within(screen.getByRole('banner')).getByRole('heading', { name: '경험 나누기' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '뒤로' })).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: '메뉴' })).toBeNull()
+  expect(screen.getByRole('heading', { name: '후배 2명이 답을 기다려요' })).toBeTruthy()
 })
 
-test('답을 기다리는 후배 카드는 주제·내 리뷰 이름표, 질문, 보낸 사람과 받은 시각이다', async () => {
+test('화면은 큰 문장 → 참여했던 활동 추가하기 → 답변을 기다리는 질문 → 회색 띠 → 리뷰를 기다리는 활동 차례다', async () => {
   open()
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  expect(heading('답을 기다리는 후배')!.textContent).toBe('답을 기다리는 후배2')
-  const anon = card('진로를 어떻게 정하셨나요?')
-  expect(anon.querySelector('.sn-tags')!.textContent).toBe('기타 질문')
-  expect(anon.querySelector('.sn-wait-from')!.textContent).toBe('익명 후배 · 3시간 전')
-  expect(anon.querySelector('.sn-wait-from svg')).toBeTruthy()
-  const named = card('면접은 몇 번 보셨어요?')
-  expect(named.querySelector('.sn-tags')!.textContent).toBe('겨울방학 IT 기업 현장실습생 모집내 리뷰를 보고 질문했어요')
-  expect(named.querySelector('.sn-wait-from')!.textContent).toBe('이후배 · 경영정보학부 23학번 · 어제')
+  const hero = (await screen.findByRole('heading', { name: '후배 2명이 답을 기다려요' })).closest<HTMLElement>('.tk-hero')!
+  expect(hero.querySelector('p')!.textContent).toBe('선배님의 답변 하나하나가 후배들에게 큰 도움이 돼요')
+  const add = within(hero).getByRole('button', { name: '참여했던 활동 추가하기' })
+  expect(add.querySelector('svg.plus-c')).toBeTruthy()
+  const order = [...document.querySelectorAll('.tk-hero, .tk-sec h3, hr.tk-gap')].map((e) => (e.tagName === 'H3' ? e.textContent : e.className))
+  expect(order).toEqual(['tk-hero', '답변을 기다리는 질문', 'tk-gap', '리뷰를 기다리는 활동'])
+  // 질문 묶음 제목 옆에는 빠른 답변 보너스 알약이 있다.
+  expect(screen.getByText('하루 안에 답하면 ⚡ 2점 더!').className).toBe('tk-bonus')
 })
 
-// 제목 바로 밑, 첫 카드 위에 있는 안내 창(시안과-다른-것.md 83번 행을 시안 fbba794가 이어받음). 졸업생에게만 점수가 붙는다.
-const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
-
-test('답을 기다리는 후배가 있으면 제목 밑 안내 창이 후배 수를 알리고, 졸업생에게는 최대 +8점과 포인트 UP을 더한다', async () => {
-  open()
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  const notice = document.querySelector('.sn-notice')!
-  expect(notice.querySelector('b')!.textContent).toBe('후배 2명이 선배님의 조언을 기다리고 있어요!')
-  expect(notice.querySelector('small')!.textContent).toBe('24시간 내 답변 시 최대 +8점 적립')
-  expect(notice.querySelector('.sn-notice-pill')!.textContent).toBe('포인트 UP')
-  expect(notice.querySelector('svg.siren')).toBeTruthy()
-  expect(follows(heading('답을 기다리는 후배')!, notice)).toBe(true)
-  expect(follows(notice, card('진로를 어떻게 정하셨나요?'))).toBe(true)
-})
-
-test('재학생이 여는 경험 나누기의 안내 창은 점수와 포인트 UP 없이 안내만이다', async () => {
-  open(SHARE, undefined, student as Me)
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  const notice = document.querySelector('.sn-notice')!
-  expect(notice.querySelector('b')!.textContent).toBe('후배 2명이 선배님의 조언을 기다리고 있어요!')
-  expect(notice.querySelector('small')).toBeNull()
-  expect(notice.querySelector('.sn-notice-pill')).toBeNull()
-})
-
-test('후배가 없으면 안내 창이 없다', async () => {
+test('기다리는 질문이 없으면 큰 문장이 바뀌고 보너스 알약이 없으며, 둘째 줄은 리뷰를 기다리는 활동 수다', async () => {
   open({ ...SHARE, waiting: [] })
-  await screen.findByText('지금 답을 기다리는 후배가 없어요')
-  expect(document.querySelector('.sn-notice')).toBeNull()
+  await screen.findByRole('heading', { name: '지금은 기다리는 질문이 없어요' })
+  expect(document.querySelector('.tk-hero p')!.textContent).toBe('참여한 활동 1개에 리뷰를 남겨 보세요')
+  expect(screen.queryByText(/하루 안에 답하면/)).toBeNull()
 })
 
-test('빠른 응답 안내는 fast_until까지 남은 시간과 지난 시간 막대이고, 대기 중이면 넘기기 버튼이 있다', async () => {
+test('질문도 리뷰를 기다리는 활동도 없으면 활동을 더하라는 둘째 줄이고, 두 상자 모두 처리할 일이 없어요다', async () => {
+  open({ ...SHARE, waiting: [], todo: [] })
+  await screen.findByRole('heading', { name: '지금은 기다리는 질문이 없어요' })
+  expect(document.querySelector('.tk-hero p')!.textContent).toBe('참여했던 활동을 더하면 후배 질문을 받을 수 있어요')
+  expect([...document.querySelectorAll('.tk-box')].map((b) => b.textContent)).toEqual(['처리할 일이 없어요', '처리할 일이 없어요'])
+})
+
+test('질문 줄은 첫 글자 동그라미(익명은 자물쇠)·새 요청 표시, 질문, 보낸 사람 · 주제와 오른쪽 점수다', async () => {
   open()
   await screen.findByText('진로를 어떻게 정하셨나요?')
-  const anon = card('진로를 어떻게 정하셨나요?')
-  expect(anon.querySelector('.sn-fast-top')!.textContent).toBe('24시간 안에 답하면 +2점20시간 남음')
-  // 받은 지 3시간 13분 지났다.
-  expect(anon.querySelector<HTMLElement>('.sn-fast-bar i')!.style.width).toBe('13%')
-  expect(within(anon).getByRole('button', { name: '이번엔 다른 선배에게 넘길게요' })).toBeTruthy()
-  const named = card('면접은 몇 번 보셨어요?')
-  expect(named.querySelector('.sn-fast')).toBeNull()
-  expect(within(named).queryByRole('button', { name: '이번엔 다른 선배에게 넘길게요' })).toBeNull()
+  // 익명 대기 중 질문: 자물쇠, 새 요청, fast_until까지 20시간 47분 남아 +5점과 '20시간 안'
+  const anon = row('진로를 어떻게 정하셨나요?')
+  expect(part(anon, 'tk-av').querySelector('svg.lock')).toBeTruthy()
+  expect(part(anon, 'tk-av').className).toBe('tk-av new')
+  expect(part(anon, 'tk-av').getAttribute('aria-label')).toBe('새 요청')
+  expect(part(anon, 'tk-main').querySelector('small')!.textContent).toBe('익명 후배 · 기타 질문')
+  expect(part(anon, 'tk-side').textContent).toBe('⚡ +5점20시간 안')
+  // 실명 수락된 질문: 이름 첫 글자, 새 요청 아님, fast_until이 없어 +3점만
+  const named = row('면접은 몇 번 보셨어요?')
+  expect(part(named, 'tk-av').textContent).toBe('이')
+  expect(part(named, 'tk-av').className).toBe('tk-av')
+  expect(part(named, 'tk-main').querySelector('small')!.textContent).toBe('이후배 · 겨울방학 IT 기업 현장실습생 모집')
+  expect(part(named, 'tk-side').textContent).toBe('⚡ +3점')
 })
 
-test('1시간 안 남았으면 분으로 세고, 지났으면 안내를 숨긴다', async () => {
-  const at = (fast_until: string, id: number) => ({ ...SHARE.waiting[0], id, question: `질문 ${id}`, fast_until })
-  open({ ...SHARE, waiting: [at('2026-10-27T12:30:00+09:00', 1), at('2026-10-27T11:59:00+09:00', 2)] })
-  await screen.findByText('질문 1')
-  expect(card('질문 1').querySelector('.sn-fast-top small')!.textContent).toBe('30분 남음')
-  expect(card('질문 2').querySelector('.sn-fast')).toBeNull()
-})
-
-test('기기 시계가 늦어 24시간보다 많이 남으면 24시간 남음이고 막대는 비어 있다', async () => {
-  open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], fast_until: '2026-10-28T12:30:00+09:00' }] })
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  const anon = card('진로를 어떻게 정하셨나요?')
-  expect(anon.querySelector('.sn-fast-top small')!.textContent).toBe('24시간 남음')
-  expect(anon.querySelector<HTMLElement>('.sn-fast-bar i')!.style.width).toBe('0%')
-})
-
-test('화면을 열어 둔 동안 1분마다 다시 세고, 지나면 안내를 숨긴다', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
-  vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
-  open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], fast_until: '2026-10-27T12:01:30+09:00' }] })
-  await screen.findByText('2분 남음')
-  await act(async () => void vi.advanceTimersByTime(60_000))
-  expect(screen.getByText('1분 남음')).toBeTruthy()
-  await act(async () => void vi.advanceTimersByTime(60_000))
-  expect(document.querySelector('.sn-fast')).toBeNull()
-})
-
-// 넘기는 카드(3-13절, 시안 fbba794). 후배가 여럿이면 카드를 옆으로 넘기고, 남은 시간이 가장 적은 카드가 맨 앞이다.
-const asked = (id: number, fast_until: string | null) => ({ ...SHARE.waiting[0], id, question: `질문 ${id}`, fast_until })
-const THREE: Share = {
-  ...SHARE,
-  waiting: [asked(1, '2026-10-27T13:00:00+09:00'), asked(2, '2026-10-28T09:00:00+09:00'), asked(3, null)],
-}
-const questions = () => [...document.querySelectorAll('.sn-carousel > .sn-wait .sn-wait-q')].map((q) => q.textContent)
-const dots = () => screen.getAllByRole('button', { name: /번째 후배 카드/ })
-const pager = () => document.querySelector('.sn-pg')!.textContent
-// jsdom은 배치를 하지 않아 카드 간격(300)과 밀린 만큼을 손으로 준다.
-function slide(left: number) {
-  const box = document.querySelector<HTMLElement>('.sn-carousel')!
-  ;[...box.children].forEach((c, i) => Object.defineProperty(c, 'offsetLeft', { configurable: true, value: 20 + i * 300 }))
-  Object.defineProperty(box, 'scrollLeft', { configurable: true, value: left })
-  fireEvent.scroll(box)
-  return box
-}
-
-test('후배가 여럿이면 카드를 옆으로 넘기는 상자에 담고, 제목 줄 오른쪽에 1/N과 점이 있다', async () => {
-  open(THREE)
-  await screen.findByText('질문 1')
-  expect(questions()).toEqual(['질문 1', '질문 2', '질문 3'])
-  const row = document.querySelector('.sn-h-row.first')!
-  expect(row.querySelector('h2')!.textContent).toBe('답을 기다리는 후배3')
-  expect(pager()).toBe('1/3')
-  expect(dots().map((d) => d.getAttribute('aria-current'))).toEqual(['true', null, null])
-})
-
-test('후배가 한 명이면 넘기는 상자도 1/N도 점도 없다', async () => {
-  open({ ...SHARE, waiting: [SHARE.waiting[0]] })
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  expect(document.querySelector('.sn-carousel')).toBeNull()
-  expect(document.querySelector('.sn-pg')).toBeNull()
-  expect(screen.queryAllByRole('button', { name: /번째 후배 카드/ })).toHaveLength(0)
-  expect(document.querySelector('.urgent')).toBeNull()
-})
-
-test('남은 시간이 가장 적은 카드가 맨 앞이고 지났거나 없는 카드는 원래 순서대로 뒤에 간다', async () => {
-  const [a, b, c] = THREE.waiting
-  open({ ...SHARE, waiting: [c, b, asked(4, '2026-10-27T11:00:00+09:00'), a] })
-  await screen.findByText('질문 1')
-  expect(questions()).toEqual(['질문 1', '질문 2', '질문 3', '질문 4'])
-})
-
-test('여럿일 때 맨 앞 카드만 급한 카드이고 응답 상자도 붉다', async () => {
-  open(THREE)
-  await screen.findByText('질문 1')
-  const [first, second] = [...document.querySelectorAll('.sn-carousel > .sn-wait')]
-  expect(first.classList.contains('urgent')).toBe(true)
-  expect(first.querySelector('.sn-fast')!.classList.contains('urgent')).toBe(true)
-  expect(second.classList.contains('urgent')).toBe(false)
-  expect(second.querySelector('.sn-fast')!.classList.contains('urgent')).toBe(false)
-})
-
-test('맨 앞 카드의 시간이 이미 지났으면 급한 카드가 없다', async () => {
-  open({ ...SHARE, waiting: [asked(1, '2026-10-27T11:00:00+09:00'), asked(2, null)] })
-  await screen.findByText('질문 1')
-  expect(document.querySelector('.urgent')).toBeNull()
-})
-
-test('옆으로 넘기면 1/N과 점이 보이는 카드를 따라간다', async () => {
-  open(THREE)
-  await screen.findByText('질문 1')
-  slide(300)
-  expect(pager()).toBe('2/3')
-  expect(dots().map((d) => d.getAttribute('aria-current'))).toEqual([null, 'true', null])
-  // 끝까지 밀어도 카드 한 장 모자라게 멈추는 만큼은 반올림으로 마지막 카드다.
-  slide(590)
-  expect(pager()).toBe('3/3')
-})
-
-test('점을 누르면 그 카드로 옮긴다', async () => {
-  open(THREE)
-  await screen.findByText('질문 1')
-  const box = slide(0)
-  const scrollTo = vi.fn()
-  box.scrollTo = scrollTo
-  await userEvent.click(dots()[2])
-  expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'smooth' })
-})
-
-test('움직임 줄이기를 켠 사람은 점을 눌러도 부드럽게 밀지 않고 바로 옮긴다(base 7-10절)', async () => {
-  // 화면 틀(Frame)이 창 폭을 지켜보므로 addEventListener도 둔다.
-  vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q === '(prefers-reduced-motion: reduce)',
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }))
-  open(THREE)
-  await screen.findByText('질문 1')
-  const box = slide(0)
-  const scrollTo = vi.fn()
-  box.scrollTo = scrollTo
-  await userEvent.click(dots()[2])
-  expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'auto' })
-})
-
-test('카드가 줄어도 1/N과 점은 남은 카드 안에 머문다', async () => {
-  let loaded = 0
-  const { router } = open(THREE, (_, path) => (path === '/share' && ++loaded > 1 ? json({ ...THREE, waiting: THREE.waiting.slice(0, 2) }) : undefined))
-  await screen.findByText('질문 1')
-  slide(590)
-  expect(pager()).toBe('3/3')
-  await act(() => refreshWith(() => router.revalidate()))
-  await waitFor(() => expect(dots()).toHaveLength(2))
-  expect(pager()).toBe('2/2')
-  expect(dots()[1].getAttribute('aria-current')).toBe('true')
-})
-
-test('열어 둔 동안 맨 앞 카드의 시간이 지나도 순서는 그대로이고 급한 표시만 풀린다', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
-  vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
-  open({ ...SHARE, waiting: [asked(2, '2026-10-28T09:00:00+09:00'), asked(1, '2026-10-27T12:01:30+09:00')] })
-  await screen.findByText('질문 1')
-  expect(document.querySelector('.sn-carousel > .sn-wait')!.classList.contains('urgent')).toBe(true)
-  await act(async () => void vi.advanceTimersByTime(120_000))
-  expect(questions()).toEqual(['질문 1', '질문 2'])
-  expect(document.querySelector('.urgent')).toBeNull()
-})
-
-test('숨긴 글이면 질문 자리에 흐린 운영팀이 숨긴 메시지예요다', async () => {
+test('숨긴 글이면 질문 자리에 운영팀이 숨긴 메시지예요다', async () => {
   open({ ...SHARE, waiting: [{ ...SHARE.waiting[0], question: '' }] })
-  expect((await screen.findByText('운영팀이 숨긴 메시지예요')).className).toBe('sn-wait-q sn-hidden')
+  expect(await screen.findByText('운영팀이 숨긴 메시지예요')).toBeTruthy()
 })
 
-test('후배가 없으면 회색 안내이고 제목 옆 수가 없다', async () => {
-  open({ ...SHARE, waiting: [] })
-  await screen.findByText('지금 답을 기다리는 후배가 없어요')
-  expect(heading('답을 기다리는 후배')!.textContent).toBe('답을 기다리는 후배')
+// 빠른 답변까지 남은 시간이 짧은 것부터, 없거나 지난 것은 원래 순서대로 뒤에 간다.
+const asked = (id: number, fast_until: string | null) => ({ ...SHARE.waiting[0], id, question: `질문 ${id}`, fast_until })
+
+test('질문은 빠른 답변 남은 시간이 짧은 것부터이고, 없거나 지난 것은 원래 순서대로 뒤에 간다', async () => {
+  open({
+    ...SHARE,
+    waiting: [asked(1, null), asked(2, '2026-10-28T09:00:00+09:00'), asked(3, '2026-10-27T11:00:00+09:00'), asked(4, '2026-10-27T12:30:00+09:00'), asked(5, null)],
+  })
+  await screen.findByText('질문 1')
+  expect(titles('ans')).toEqual(['질문 4', '질문 2', '질문 1', '질문 3', '질문 5'])
+  expect(rows('ans').map((r) => part(r, 'tk-side').textContent)).toEqual(['⚡ +5점30분 안', '⚡ +5점21시간 안', '⚡ +3점', '⚡ +3점', '⚡ +3점'])
 })
 
-test('대기 중 요청의 답변하기는 수락하고 대화방이며 onCountsChanged다', async () => {
-  const { calls, router, onCountsChanged } = open(SHARE, (method) => (method === 'POST' ? json({}) : undefined))
+test('기기 시계가 늦어 24시간보다 많이 남아도 24시간 안이다', async () => {
+  open({ ...SHARE, waiting: [asked(1, '2026-10-29T12:00:00+09:00')] })
+  await screen.findByText('질문 1')
+  expect(part(rows('ans')[0], 'tk-side').textContent).toBe('⚡ +5점24시간 안')
+})
+
+test('화면을 열어 둔 동안 1분마다 다시 세고, 지나면 +3점이다', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
+  open({ ...SHARE, waiting: [asked(1, '2026-10-27T12:01:30+09:00')] })
+  await screen.findByText('2분 안')
+  await act(async () => void vi.advanceTimersByTime(60_000))
+  expect(screen.getByText('1분 안')).toBeTruthy()
+  await act(async () => void vi.advanceTimersByTime(60_000))
+  expect(part(rows('ans')[0], 'tk-side').textContent).toBe('⚡ +3점')
+})
+
+test('질문 줄을 누르면 그 대화방이고, 누르기만 해서는 수락하지 않는다', async () => {
+  const { router, calls } = open()
   await screen.findByText('진로를 어떻게 정하셨나요?')
-  await userEvent.click(within(card('진로를 어떻게 정하셨나요?')).getByRole('button', { name: '답변하기' }))
+  await userEvent.click(row('진로를 어떻게 정하셨나요?'))
   await screen.findByText('대화방')
-  expect(router.state.location.pathname).toBe('/chat/9003')
-  expect(calls).toContain(`POST /chat/9003/accept?me_id=${alumni.id}`)
-  expect(onCountsChanged).toHaveBeenCalled()
-})
-
-test('수락된 대화의 답변하기와 질문 부분은 묻지 않고 대화방이다', async () => {
-  const { calls, router } = open()
-  await screen.findByText('면접은 몇 번 보셨어요?')
-  await userEvent.click(within(card('면접은 몇 번 보셨어요?')).getByRole('button', { name: '답변하기' }))
-  expect(router.state.location.pathname).toBe('/chat/9001')
-  await router.navigate(-1)
-  await userEvent.click(await screen.findByText('진로를 어떻게 정하셨나요?'))
   expect(router.state.location.pathname).toBe('/chat/9003')
   expect(calls.filter((c) => c.startsWith('POST'))).toEqual([])
 })
 
-test('수락이 실패하면 공통 저장 실패 토스트이고, 409면 다시 받는다', async () => {
-  let status = 503
-  const { calls, router } = open(SHARE, (method) => (method === 'POST' ? json({ detail: { code: 'not_pending' } }, status) : undefined))
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  const answer = () => userEvent.click(within(card('진로를 어떻게 정하셨나요?')).getByRole('button', { name: '답변하기' }))
-  await answer()
-  expect((await screen.findByRole('status')).textContent).toBe('저장하지 못했어요. 다시 시도해 주세요')
-  expect(router.state.location.pathname).toBe('/share')
-  status = 409
-  await answer()
-  await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
-  expect(router.state.location.pathname).toBe('/share')
+const todo = (id: number, saved_count: number, review_count: number) => ({
+  program: { id, title: `활동 ${id}`, category: 'club', dept: '경영대학' },
+  saved_count,
+  review_count,
 })
 
-test('넘기기는 요청 거절 확인 창을 거쳐 거절하고, 다시 받으며 onCountsChanged와 되돌리기 토스트다', async () => {
-  const { calls, onCountsChanged } = open(SHARE, (method, path) =>
-    method === 'POST' ? json({ status: path.includes('/undo-decline') ? 'pending' : 'declined' }) : undefined,
-  )
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  await userEvent.click(screen.getByRole('button', { name: '이번엔 다른 선배에게 넘길게요' }))
-  const dialog = screen.getByRole('dialog', { name: '정말 거절하시겠습니까?' })
-  expect(dialog.textContent).toContain("거절하면 후배에게는 '미수락'으로 보여요")
-  await userEvent.click(within(dialog).getByRole('button', { name: '거절하기' }))
-  expect((await screen.findByRole('status')).textContent).toBe('요청을 거절했어요 · 되돌리기')
-  expect(calls).toContain(`POST /chat/9003/decline?me_id=${alumni.id}`)
-  expect(onCountsChanged).toHaveBeenCalledTimes(1)
-  // 창이 닫히는 옮기기와 겹쳐 두 번 받을 수 있어 수는 세지 않는다.
-  await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
-  expect(screen.queryByRole('dialog')).toBeNull()
-  const before = loads(calls)
-  await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
-  await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(before))
-  expect(calls).toContain(`POST /chat/9003/undo-decline?me_id=${alumni.id}`)
-  expect(onCountsChanged).toHaveBeenCalledTimes(2)
-})
-
-test('거절이 409면 창을 닫고 다시 받으며, 503이면 저장 실패 토스트이고 창이 그대로다', async () => {
-  let status = 503
-  const { calls } = open(SHARE, (method) => (method === 'POST' ? json({ detail: { code: 'not_pending' } }, status) : undefined))
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  await userEvent.click(screen.getByRole('button', { name: '이번엔 다른 선배에게 넘길게요' }))
-  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
-  expect((await screen.findByRole('status')).textContent).toBe('저장하지 못했어요. 다시 시도해 주세요')
-  await vi.waitFor(() => expect(screen.getByRole('button', { name: '거절하기' })).toHaveProperty('disabled', false))
-  status = 409
-  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
-  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  await vi.waitFor(() => expect(loads(calls)).toBeGreaterThan(1))
-})
-
-// me_id(6-17절). 새 계정이 그 방의 실제 상대여도 옛 탭의 수락·거절이 통과하지 못한다. 계정이 바뀐 409는 다시 받지 않고 토스트만 띄운다.
-test('수락이 409 account_changed면 토스트뿐이고 다시 받지 않으며 대화방으로 가지 않는다', async () => {
-  const { calls, router } = open(SHARE, (method) => (method === 'POST' ? json({ detail: { code: 'account_changed' } }, 409) : undefined))
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  await userEvent.click(within(card('진로를 어떻게 정하셨나요?')).getByRole('button', { name: '답변하기' }))
-  expect((await screen.findByRole('status')).textContent).toBe(ACCOUNT_CHANGED)
-  expect(loads(calls)).toBe(1)
-  expect(router.state.location.pathname).toBe('/share')
-})
-
-test('거절이 409 account_changed면 토스트를 띄우고 창이 그대로이며 다시 받지 않는다', async () => {
-  const { calls } = open(SHARE, (method) => (method === 'POST' ? json({ detail: { code: 'account_changed' } }, 409) : undefined))
-  await screen.findByText('진로를 어떻게 정하셨나요?')
-  await userEvent.click(screen.getByRole('button', { name: '이번엔 다른 선배에게 넘길게요' }))
-  await userEvent.click(screen.getByRole('button', { name: '거절하기' }))
-  expect((await screen.findByRole('status')).textContent).toBe(ACCOUNT_CHANGED)
-  await vi.waitFor(() => expect(screen.getByRole('button', { name: '거절하기' })).toHaveProperty('disabled', false))
-  expect(screen.getByRole('dialog', { name: '정말 거절하시겠습니까?' })).toBeTruthy()
-  expect(loads(calls)).toBe(1)
-})
-
-test('리뷰를 기다리는 활동은 후배 수·리뷰 수와 리뷰 쓰기(+10점)이다', async () => {
+test('리뷰 줄은 연필, 활동 이름, 후배 N명이 기다려요 · 카테고리이고 리뷰가 있으면 +10점이다', async () => {
   open()
   await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
-  expect(heading('리뷰를 기다리는 활동')!.textContent).toBe('리뷰를 기다리는 활동1')
-  const row = screen.getByText('2026 하계 해외 단기 연수 참가자 모집').closest<HTMLElement>('.sn-todo')!
-  expect(row.querySelector('small')!.textContent).toBe('후배 14명이 리뷰를 기다려요 · 리뷰 3개')
-  const write = within(row).getByRole('link', { name: /리뷰 쓰기/ })
-  expect(write.textContent).toBe('리뷰 쓰기+10점')
+  const r = row('2026 하계 해외 단기 연수 참가자 모집')
+  expect(part(r, 'tk-av').querySelector('svg')).toBeTruthy()
+  expect(part(r, 'tk-av').textContent).toBe('')
+  expect(part(r, 'tk-main').querySelector('small')!.textContent).toBe('후배 14명이 기다려요 · 국제교류')
+  expect(part(r, 'tk-side').textContent).toBe('⚡ +10점')
 })
 
-// 리뷰를 기다리는 활동이 둘 이상이면 처음 하나만 보이고 제목 줄 오른쪽 '전체보기'로 모두 본다(시안 fbba794).
-const TWO_TODO: Share = {
-  ...SHARE,
-  todo: [SHARE.todo[0], { ...SHARE.todo[0], program: { ...SHARE.todo[0].program, id: 30123, title: '교환학생 파견 설명회' } }],
-}
-const todoTitles = () => [...document.querySelectorAll('.sn-todo-main b')].map((b) => b.textContent)
-
-test('활동이 둘 이상이면 처음 하나만 보이고 전체보기를 누르면 모두, 접기를 누르면 다시 하나다', async () => {
-  open(TWO_TODO)
-  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
-  expect(heading('리뷰를 기다리는 활동')!.textContent).toBe('리뷰를 기다리는 활동2')
-  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집'])
-  await userEvent.click(screen.getByRole('button', { name: '전체보기' }))
-  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집', '교환학생 파견 설명회'])
-  await userEvent.click(screen.getByRole('button', { name: '접기' }))
-  expect(todoTitles()).toEqual(['2026 하계 해외 단기 연수 참가자 모집'])
-  expect(screen.getByRole('button', { name: '전체보기' })).toBeTruthy()
+test('리뷰가 아직 없는 활동은 +15점과 첫 리뷰이고, 점수 높은 것·기다리는 후배가 많은 것부터다', async () => {
+  open({ ...SHARE, todo: [todo(1, 30, 2), todo(2, 1, 0), todo(3, 5, 0), todo(4, 40, 1)] })
+  await screen.findByText('활동 1')
+  expect(titles('rv')).toEqual(['활동 3', '활동 2', '활동 4', '활동 1'])
+  expect(rows('rv').map((r) => part(r, 'tk-side').textContent)).toEqual(['⚡ +15점첫 리뷰', '⚡ +15점첫 리뷰', '⚡ +10점', '⚡ +10점'])
 })
 
-test('활동이 하나이거나 없으면 전체보기가 없다', async () => {
-  open()
-  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
-  expect(screen.queryByRole('button', { name: /전체보기|접기/ })).toBeNull()
-})
-
-test('리뷰 쓰기는 그 프로그램의 리뷰 쓰기 주소다', async () => {
+test('리뷰 줄을 누르면 그 활동의 리뷰 쓰기다', async () => {
   const { router } = open()
-  await userEvent.click(await screen.findByRole('link', { name: /리뷰 쓰기/ }))
+  await screen.findByText('2026 하계 해외 단기 연수 참가자 모집')
+  await userEvent.click(row('2026 하계 해외 단기 연수 참가자 모집'))
+  await screen.findByText('리뷰 쓰기')
   expect(router.state.location.pathname + router.state.location.search).toBe('/reviews/new?program=30122')
 })
 
-test('리뷰를 모두 썼거나 활동이 없으면 각자 안내다', async () => {
-  open({ ...SHARE, todo: [] })
-  await screen.findByText('참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요')
-  expect(heading('리뷰를 기다리는 활동')!.textContent).toBe('리뷰를 기다리는 활동')
+test('묶음마다 상자에 담고(넘치면 상자 안에서 스크롤) 줄을 모두 그린다', async () => {
+  open({ ...SHARE, todo: [todo(1, 1, 1), todo(2, 1, 1), todo(3, 1, 1), todo(4, 1, 1)] })
+  await screen.findByText('활동 4')
+  expect([...document.querySelectorAll('.tk-sec > .tk-box')].map((b) => b.className)).toEqual(['tk-box ans', 'tk-box rv'])
+  expect(rows('rv')).toHaveLength(4)
 })
 
-test('참여한 활동이 없으면 활동을 고르라는 안내다', async () => {
-  open({ ...SHARE, todo: [], done: [], has_activities: false })
-  await screen.findByText('참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요')
-})
-
-test('내가 쓴 리뷰는 별점과 조회수·도움돼요·받은 질문이고 누르면 그 리뷰다', async () => {
-  const { router } = open()
-  await screen.findByText('겨울방학 IT 기업 현장실습생 모집', { selector: '.sn-done b' })
-  expect(heading('내가 쓴 리뷰')!.textContent).toBe('내가 쓴 리뷰1')
-  const done = document.querySelector<HTMLAnchorElement>('.sn-done')!
-  expect(done.querySelector('.sn-done-head small')!.textContent).toBe('내가 준 별점 5.0')
-  expect([...done.querySelectorAll('.sn-tiles > span')].map((t) => t.textContent)).toEqual(['41조회수', '1도움돼요', '2받은 질문'])
-  await userEvent.click(done)
-  expect(router.state.location.pathname).toBe('/reviews/501')
-})
-
-test('내가 준 별점은 노란 별 배지이고 읽는 글에는 내가 준 별점이 붙으며, 카드에는 화살표가 없다', async () => {
+test('v2에 없는 넘기는 카드·경광등 안내 창·넘기기·내가 쓴 리뷰·내 순위는 없다', async () => {
   open()
-  await screen.findByText('겨울방학 IT 기업 현장실습생 모집', { selector: '.sn-done b' })
-  const star = document.querySelector('.sn-done-head .sn-star')!
-  expect(star.querySelector('svg')).toBeTruthy()
-  expect(star.querySelector('b')!.textContent).toBe('5.0')
-  expect(star.querySelector('.sr-only')!.textContent).toBe('내가 준 별점 ')
-  expect(document.querySelector('.sn-done .chev')).toBeNull()
-})
-
-test('쓴 리뷰가 없으면 내가 쓴 리뷰 구역이 없다', async () => {
-  open({ ...SHARE, done: [] })
   await screen.findByText('진로를 어떻게 정하셨나요?')
-  expect(heading('내가 쓴 리뷰')).toBeUndefined()
+  for (const gone of ['내 순위', '내가 쓴 리뷰', '이번엔 다른 선배에게 넘길게요', '답변하기', '포인트 UP', '전체보기']) expect(screen.queryByText(gone)).toBeNull()
+  expect(document.querySelector('.sn-carousel, .sn-notice, .siren, .sn-rank, .sn-done')).toBeNull()
 })
 
-test('내 순위는 등수·점수·목표와 막대이고 누르면 랭킹이다', async () => {
-  const { router } = open()
-  const rank = (await screen.findByText('내 순위')).closest<HTMLAnchorElement>('a')!
-  expect(rank.querySelector('.sn-rank-top')!.textContent).toBe('내 순위3등49점2등까지 6점')
-  expect(within(rank).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('89')
-  await userEvent.click(rank)
-  expect(router.state.location.pathname).toBe('/ranking')
-})
-
-test('1등이면 목표 자리에 지금 1등이에요이다', async () => {
-  open({ ...SHARE, my_rank: { ...SHARE.my_rank, rank: 1, goal_rank: null, goal_left: null } })
-  expect((await screen.findByText('내 순위')).parentElement!.textContent).toBe('내 순위1등49점지금 1등이에요')
-})
-
-test('0점이면 등수 자리에 리뷰를 쓰면 랭킹에 올라요이고 점수가 없다', async () => {
-  open({ ...SHARE, my_rank: { ...SHARE.my_rank, rank: null, score: 0, goal_rank: null, goal_left: null, progress: 0 } })
-  expect((await screen.findByText('내 순위')).parentElement!.textContent).toBe('내 순위리뷰를 쓰면 랭킹에 올라요')
-})
-
-
-// 참여했던 활동 추가하기(F57 ②, 3-13절 ②, 3-14절). 창 안의 일은 ActivitiesSheet.test.tsx가 본다.
+// 참여했던 활동 추가하기(맨 위 큰 문장 아래, 3-14절). 창 안의 일은 ActivitiesSheet.test.tsx가 본다.
 const ACTIVITIES = { items: [{ program: { id: 30122, title: '2026 하계 해외 단기 연수 참가자 모집', category: 'intl', dept: '국제교류팀' }, picked: true, auto: false }] }
 const PICKS = { items: [{ id: 41520, title: '데이터 분석 공모전', category: 'club', dept: '경영대학', posted_at: '2026-09-01' }] }
 const activityApi = (_: string, path: string) =>
@@ -526,11 +244,9 @@ const catNames = () =>
     .getAllByRole('button')
     .map((b) => b.textContent)
 
-test('리뷰를 기다리는 활동 카드 맨 아래 참여했던 활동 추가하기는 참여한 활동 추가 창을 연다', async () => {
+test('참여했던 활동 추가하기는 참여한 활동 추가 창을 연다', async () => {
   open(SHARE, activityApi)
   const add = await screen.findByRole('button', { name: '참여했던 활동 추가하기' })
-  expect(add.closest('.sn-todos')).toBeTruthy()
-  expect(add.querySelector('svg.plus-c')).toBeTruthy()
   await userEvent.click(add)
   const dialog = await screen.findByRole('dialog', { name: '참여했던 활동' })
   await within(dialog).findByText('데이터 분석 공모전')
@@ -540,7 +256,7 @@ test('리뷰를 기다리는 활동 카드 맨 아래 참여했던 활동 추가
 
 test('활동이 없을 때도 참여했던 활동 추가하기가 있다', async () => {
   open({ ...SHARE, todo: [], done: [], has_activities: false }, activityApi)
-  await screen.findByText('참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요')
+  await screen.findByRole('heading', { name: '후배 2명이 답을 기다려요' })
   expect(screen.getByRole('button', { name: '참여했던 활동 추가하기' })).toBeTruthy()
 })
 

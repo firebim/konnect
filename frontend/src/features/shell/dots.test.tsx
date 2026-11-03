@@ -181,33 +181,33 @@ test('묻다가 실패하면 토스트 없이 가진 값을 둔다', async () =>
   expect(screen.getByRole('status').textContent).toBe('')
 })
 
-// 졸업생 Review 메뉴의 숫자 배지(front.md F69, 시안 v2 menuCount). summary의 waiting이고 10 이상이면 '9+', 0이면 없다.
+// 졸업생 Request 메뉴의 숫자 배지(front.md F69, 시안 v2 menuCount). summary의 waiting이고 10 이상이면 '9+', 0이면 없다.
 test.each([
   [1, '1'],
   [9, '9'],
   [10, '9+'],
-])('졸업생 Review 메뉴에 답을 기다리는 후배 %i명이면 숫자 %s를 달고 이름으로 수를 읽는다', async (waiting, shown) => {
+])('졸업생 Request 메뉴에 답을 기다리는 후배 %i명이면 숫자 %s를 달고 이름으로 수를 읽는다', async (waiting, shown) => {
   serve({ ...base(alumni), '/community/summary': { body: { ...summary, waiting } } })
   open('/ranking')
   const review = await within(await screen.findByRole('navigation', { name: '메뉴' })).findByRole('button', {
-    name: `Review (답을 기다리는 후배 ${waiting}명)`,
+    name: `Request (답을 기다리는 후배 ${waiting}명)`,
   })
   expect(review.querySelector('.menu-count')?.textContent).toBe(shown)
   expect(review.querySelector('.menu-badge')).toBeNull()
 })
 
-test('답을 기다리는 후배가 없으면 Review 메뉴에 숫자가 없고, 재학생 메뉴에는 Review가 없다', async () => {
+test('답을 기다리는 후배가 없으면 Request 메뉴에 숫자가 없고, 재학생 메뉴에는 Request가 없다', async () => {
   serve({ ...base(alumni), '/community/summary': { body: { ...summary, waiting: 0 } } })
   open('/ranking')
   await chatLit()
-  const review = menu().getByRole('button', { name: 'Review' })
+  const review = menu().getByRole('button', { name: 'Request' })
   expect(review.querySelector('.menu-count')).toBeNull()
   router!.dispose()
   cleanup()
   serve(base())
   open('/ranking')
   await chatLit()
-  expect(menu().queryByRole('button', { name: /^Review/ })).toBeNull()
+  expect(menu().queryByRole('button', { name: /^Request/ })).toBeNull()
   expect(document.querySelector('.menu-count')).toBeNull()
 })
 
