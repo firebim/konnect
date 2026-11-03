@@ -1416,10 +1416,9 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .fb-fab svg{width:28px;height:28px}
 @media (min-width:1024px){.fb-fab{bottom:calc(33px + 56px + 12px);right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
 .fb-area{margin-top:12px}
-/* 졸업생 Board: 전환 탭 → 한 줄 설명 → (전달합니다) 졸업 크레딧 → 칩과 글쓰기 → 글 카드. 아래는 떠 있는 버튼 두 개만큼 비운다 */
+/* 졸업생 Board: 전환 탭 → (전달합니다) 졸업 크레딧 → 검색칸 → 칩과 글쓰기 → 글 카드. 아래는 떠 있는 버튼 두 개만큼 비운다 */
 .bd-page{padding-top:8px;padding-bottom:180px}
-.bd-tabs{margin:4px 0 8px}
-.bd-lede{margin:0 2px 14px;font-size:13px;color:var(--muted)}
+.bd-tabs{margin:4px 0 14px}
 .bd-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px}
 .bd-write{flex:none;font-weight:700;color:var(--accent)}
 .bd-list{display:flex;flex-direction:column;gap:12px}
@@ -2161,6 +2160,12 @@ const reactIc = (b, on) => { const k = boardAct(b)[1]; return on ? (k === 'star'
 const boardCls = b => ({ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' })[b.cat];
 const boardReacts = b => { const on = state.boardReacted.includes(b.id); return { on, n: b.react + (on ? 1 : 0) }; };
 /* 글 카드: 위쪽 내용(종류·출처·D-day, 제목, 일시·장소, 태그, 내용 세 줄)을 누르면 글 상세로 간다. 아래 줄의 반응 버튼은 따로 누른다 */
+/* Board 글 목록: 지금 탭·종류 칩에 맞고 검색어(제목·내용·올린 사람·종류·세부·태그)가 들어간 글을 최신순으로.
+   같은 날 글은 BOARD 순서를 따르므로 방금 올린 내 글이 맨 위다. 검색칸은 글자를 칠 때마다 이 목록만 다시 그린다 */
+const boardListHtml = () => { const news = state.boardTab === 'news', q = (state.boardQuery || '').trim().toLowerCase();
+  const list = BOARD.filter(b => (news ? NEWS_CATS : KB_CATS).includes(b.cat) && (state.boardCat === '전체' || b.cat === state.boardCat)
+    && (!q || [b.title, b.body, b.who, b.cat, b.sub, ...(b.tags || [])].some(s => s && s.toLowerCase().includes(q)))).sort((a, b) => a.at - b.at);
+  return list.length ? list.map(boardCard).join('') : `<p class="bd-empty">${q ? `'${esc(state.boardQuery.trim())}'에 맞는 글이 없어요` : '아직 올라온 글이 없어요. 첫 글을 올려 보세요'}</p>`; };
 const boardCard = b => { const { on, n } = boardReacts(b);
   return `<article class="bd-card${b.sub === '부고' ? ' mourn' : ''}"><button type="button" class="bd-open" data-post="${b.id}" aria-label="${esc(b.title)} 자세히 보기">
     <span class="bd-top"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span>${b.due != null ? `<span class="bd-due">D-${b.due}</span>` : ''}</span>
@@ -2945,12 +2950,12 @@ const snTasks = () => {
   const lastQ = r => [...r.msgs].reverse().find(x => !x.me), who = r => r.anon ? `${LOCK_IC}익명 후배` : esc(r.from.name);
   /* 빠른 응답까지 남은 시간(졸업생이 아직 답하지 않은 질문만, 아니면 0) */
   const fastLeft = r => state.role !== 'alumni' || r.msgs.some(x => x.me) ? 0 : Math.max(0, FAST_MS - (nowAt() - r.msgs[0].at));
+  /* 질문: 위 줄 '보낸 사람 · 시간(· 수락 전이면 새 요청)', 제목은 질문, 아래 줄은 활동 이름 */
   const ans = waiting.map(r => { const q = lastQ(r), left = fastLeft(r);
     return { kind: 'ans', title: q ? q.text : topicOf(r), meta: `${who(r)}${q ? ` · ${relTime(q.at)}` : ''}${r.status === 'pending' ? ' · <em class="tk-new">새 요청</em>' : ''}`, foot: esc(topicOf(r)),
       attr: `data-qa="${r.id}"`, pts: RANK_PTS.answers + (left ? RANK_PTS.fast : 0), left }; });
   /* 리뷰: 재학생 공지 카드처럼 위 줄에 카테고리 이름표와 기다리는 후배 수·리뷰 수(아직 리뷰가 없으면 '첫 리뷰'), 그 아래 활동 이름 */
   const rv = acts.filter(o => !mineOf(o)).map(o => { const n = reviewsOf(o.id).length;
-  /* 질문: 위 줄 '보낸 사람 · 시간(· 수락 전이면 새 요청)', 제목은 질문, 아래 줄은 활동 이름 */
     return { kind: 'rv', title: o.title, meta: `${catWord(o.cat)}후배 ${savedCount(o)}명이 기다려요 · ${n ? `리뷰 ${n}개` : '<em class="tk-new">첫 리뷰</em>'}`,
       attr: `data-review-new="${o.id}"`, pts: reviewPts(o.id), left: 0, wait: savedCount(o) }; });
   return { ans: ans.sort((a, b) => (a.left || Infinity) - (b.left || Infinity) || b.pts - a.pts), rv: rv.sort((a, b) => b.pts - a.pts || b.wait - a.wait) };
@@ -3226,19 +3231,16 @@ const SCREENS = {
     </main>`; },
 
   /* 졸업생 Board(첫 탭): 네트워킹·커뮤니티 게시판으로 선배가 자주 들어오게 한다. 위 전환 탭 [Konnect Board | 전달합니다].
-     Konnect Board: 전체/행사/채용 칩(기본 전체), 글은 최신순. 행사는 공지 크롤링·학부 인스타그램·학부 단톡방에서 모은 것, 채용은 졸업생이 직접 올린다.
+     두 탭 모두 전환 탭 아래에 검색칸(제목·내용·올린 사람·종류로 찾기)이 있다. Konnect Board: 전체/행사/채용 칩(기본 전체), 글은 최신순. 행사는 공지 크롤링·학부 인스타그램·학부 단톡방에서 모은 것, 채용은 졸업생이 직접 올린다.
      전달합니다: 맨 위 올해 졸업 정보(엔딩 크레딧, 학회에서 받음) → 전체/경조사/모임 칩 → 직접 올린 경조사·모임 글(최신순).
      글마다 아이콘이 붙은 반응 버튼 하나(참여하기·찜하기·축하해요·위로해요, 옆에 수). 대상 재학생 글은 버튼 대신 '후배 N명이 찜했어요·참여해요'. 직접 올리는 글은 '+ 글쓰기'. 카카오톡 공유·피드백 버튼은 이 탭에 둔다 */
-  board: () => { const news = state.boardTab === 'news', cats = news ? ['전체', '경조사', '모임'] : ['전체', '행사', '채용'];
-    const list = BOARD.filter(b => (news ? NEWS_CATS : KB_CATS).includes(b.cat) && (state.boardCat === '전체' || b.cat === state.boardCat));
-    /* 두 탭 모두 최신순(올린 날이 가까운 글부터). 같은 날 글은 BOARD 순서를 따르므로 방금 올린 내 글이 맨 위다 */
-    list.sort((a, b) => a.at - b.at);
+  board: () => { const news = state.boardTab === 'news', cats = news ? ['전체', '경조사', '모임'] : ['전체', '행사', '채용'], q = state.boardQuery || '';
     return `<main class="bd-page">
       <div class="rk-tabs bd-tabs" role="tablist">${[['konnect', 'Konnect Board'], ['news', '전달합니다']].map(([id, l]) => `<button type="button" role="tab" data-board-tab="${id}" aria-selected="${(news ? 'news' : 'konnect') === id}">${l}</button>`).join('')}</div>
-      <p class="bd-lede">${news ? '졸업·경조사·모임 소식을 동문에게 전해요' : '선후배가 함께하는 행사와 동문이 올린 채용 공고예요'}</p>
       ${news ? gradCreditsHtml() : ''}
+      <div class="search"><label>${I.search}<input id="boardSearch" type="search" aria-label="게시글 검색" placeholder="제목, 내용, 올린 사람으로 검색" autocomplete="off" value="${esc(q)}"></label><button type="button" class="icon-btn" id="boardSearchClear" data-board-search-clear aria-label="검색어 지우기" ${q ? '' : 'style="display:none"'}>${I.x}</button></div>
       <div class="bd-bar">${chips(cats, state.boardCat, false, 'boardCat')}<button type="button" class="text-btn bd-write" data-board-write>＋ 글쓰기</button></div>
-      <div class="bd-list">${list.length ? list.map(boardCard).join('') : '<p class="bd-empty">아직 올라온 글이 없어요. 첫 글을 올려 보세요</p>'}</div>
+      <div class="bd-list" id="boardList">${boardListHtml()}</div>
       ${kakaoFab()}</main>`; },
 
   myReviews: () => {
@@ -3912,6 +3914,7 @@ document.addEventListener('click', e => {
   if ('onlyOk' in ds) { state.onlyOk = !state.onlyOk; return render(); }
   if ('onlySaved' in ds) { state.onlySaved = !state.onlySaved; return render(); }
   if ('searchClear' in ds) { state.query = ''; state.recentOpen = true; render(); $('#search')?.focus(); return; }
+  if ('boardSearchClear' in ds) { state.boardQuery = ''; render(); $('#boardSearch')?.focus(); return; }
   if (ds.recNav) return recStep(+ds.recNav);
   if (ds.recentPick) { state.query = state.recentQ[+ds.recentPick]; saveRecent(state.query); state.recentOpen = false; return render(); }
   if (ds.recentDel) { const i = +ds.recentDel, q = state.recentQ.splice(i, 1)[0]; $('#recentWrap').innerHTML = recentHtml();
@@ -3959,6 +3962,7 @@ document.addEventListener('input', e => {
     if (state.mailVerified === false) { state.mailVerified = null; $('.code-msg.no')?.remove(); } return; }
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
   if (e.target.id === 'contactSearch') { state.contactQuery = e.target.value; $('#contactList').innerHTML = contactListHtml(); return; }
+  if (e.target.id === 'boardSearch') { state.boardQuery = e.target.value; $('#boardList').innerHTML = boardListHtml(); $('#boardSearchClear').style.display = state.boardQuery ? '' : 'none'; return; }
   /* 온보딩의 몇 학기 차·입학년도: 입력하는 대로 '시작하기'를 켜고 끈다(화면을 다시 그리지 않아 입력이 끊기지 않음) */
   if (['semNow', 'admYear', 'myName'].includes(e.target.id)) { saveInputs(); const b = $('#obDone'); if (b) b.disabled = state.screen === 'oba1' ? !obAlumReady() : !obReady(); return; }
   if (e.target.id === 'search') { state.query = e.target.value; $('#recWrap').hidden = !!state.query.trim(); $('#home-list').innerHTML = listCardHtml(); $('#fbar').innerHTML = fbarHtml(); $('#searchClear').style.display = state.query ? '' : 'none'; if (!state.query) state.recentOpen = true; $('#recentWrap').innerHTML = recentHtml(); return; }
