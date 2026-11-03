@@ -747,10 +747,31 @@ test('재학생 MY PAGE는 카드, 내 활동, 학적·성적·장학·관심, �
 
 test('예전 내 정보 수정 주소(/me/profile)로 오면 MY PAGE로 바꿔 쓴다', async () => {
   serve({ '/me': { body: student }, '/programs/gain': { body: gain } })
-  const router = open('/me')
+  const router = open('/me/profile')
   expect(await screen.findByText('데이터로 문제를 푸는 경영정보학도')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/me')
+  expect(router.state.historyAction).toBe('REPLACE')
   expect(screen.queryByRole('heading', { name: '내 정보 수정' })).toBeNull()
+})
+
+// 1차 리뷰(F89): 내 활동의 수는 화면 틀이 맨 위 주소의 계정으로 받은 값이다. MY PAGE가 새로 받은 계정과 다르면 수를 믿을 수 없어 '–'다.
+test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 내 활동의 수는 예전 계정의 값이 아니라 –다', async () => {
+  const answers: Record<string, Answer> = {
+    '/me': { body: student },
+    '/programs/gain': { body: gain },
+    '/community/summary': { body: { chat_dot: false, request_count: 0, new_request: false, waiting: 4, my_reviews: 5, activities: 0 } },
+  }
+  serve(answers)
+  const router = open('/me')
+  const mine = () => screen.getByRole('button', { name: /^내 리뷰/ }).querySelector('.set-val')!.textContent
+  await waitFor(() => expect(mine()).toBe('5개'))
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  answers['/community/summary'] = { status: 500, body: {} }
+  await act(() => router.navigate('/share'))
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(mine()).toBe('–')
+  expect(screen.getByRole('button', { name: /^경험 나누기/ }).textContent).not.toContain('4명')
 })
 
 test('재학생 MY PAGE는 받은 건수로 내 정보 줄을 보이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {

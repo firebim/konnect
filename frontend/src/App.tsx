@@ -443,7 +443,10 @@ async function myData({ request }: LoaderFunctionArgs) {
 function MyPage() {
   const { me, gain, history } = useLoaderData<typeof myData>()
   const refresh = useRefreshScreen()
-  const { summary } = useContext(CountsContext)
+  // 내 활동의 수는 화면 틀이 맨 위 주소의 계정일 때 받은 값이다. 다른 탭에서 계정이 바뀌어 그 계정과 다르면 믿을 수 없어 받기 전처럼 '–'다.
+  const rootId = (useRouteLoaderData('root') as Me).id
+  const counts = useContext(CountsContext).summary
+  const summary = rootId === me.id ? counts : undefined
   const top = (
     <>
       <MyProfileCard key={me.id} me={me} onReload={refresh} />
