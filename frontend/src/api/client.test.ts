@@ -468,10 +468,12 @@ test('가짜 Board 목록은 tab으로 고르고 반응을 기억한다', async 
   type List = { items: { id: number; reactions: number; reacted: boolean }[] }
   expect(await api<List>('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
   expect(await api<List>('GET', '/board', { query: { tab: 'news' } })).toEqual(boardNews)
-  const first = boardKonnect.items[0]
+  // 맨 앞은 대상 재학생 채용이라 졸업생은 반응하지 못한다(v2-1106 10-2). 둘째(행사)로 본다.
+  await expect(api('PUT', `/board/${boardKonnect.items[0].id}/reaction`, { query: { me_id: 2048 } })).rejects.toMatchObject({ status: 403, code: 'not_target' })
+  const first = boardKonnect.items[1]
   expect(await api('PUT', `/board/${first.id}/reaction`, { query: { me_id: 2048 } })).toEqual({ reactions: first.reactions + 1, reacted: true })
   const again = await api<List>('GET', '/board', { query: { tab: 'konnect' } })
-  expect(again.items[0]).toMatchObject({ reactions: first.reactions + 1, reacted: true })
+  expect(again.items[1]).toMatchObject({ reactions: first.reactions + 1, reacted: true })
   expect(await api('DELETE', `/board/${first.id}/reaction`)).toEqual({ reactions: first.reactions, reacted: false })
   expect(await api('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
 })

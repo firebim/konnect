@@ -1,15 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
-import { SAVE_FAILED } from '../../api/errors.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
+import { toast } from '../../components/Toast.tsx'
 import { daysLeft } from '../../lib/date.ts'
 import '../../styles/board.css'
 import '../../styles/detail.css'
-import { toastMeError } from '../account/me.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
-import { CAT_NAME, postAgo, postWho, reactName, saveReaction, TARGET_NAME, tone } from './Board.tsx'
+import { CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
 import { JobRequestSheet, useJobRequest, type Sent } from './JobRequestSheet.tsx'
 
 // 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
@@ -24,7 +23,7 @@ export const boardTitle = (p?: BoardPost) => p && (p.cat === 'occasion' || p.cat
 // 보낸 채용 문의의 상태 글(시안 v2 STATUS_LABEL). 수락이면 '대화하기'다.
 const STATUS = { pending: '수락 대기 중', declined: '미수락' }
 
-// Board 글 상세(시안 v2 post): 종류·세부·D-day → 제목 → 올린 사람·반응 수 → 정보 → 내용 → 반응 버튼과,
+// Board 글 상세(시안 v2 post): 종류·세부·D-day → 제목 → 올린 사람 → 얼굴·반응 수 → 정보 → 내용 → 반응 버튼(대상이 아니면 없다)과,
 // 채용은 '문의하기'(채용 문의 창, 보낸 뒤에는 요청 상태), 그 밖은 '카카오톡으로 공유'.
 export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const navigate = useNavigate()
@@ -47,7 +46,8 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
     latest.current = data
   }, [data])
 
-  // 화면을 먼저 바꾸고 저장하며, 받은 수로 맞춘다. 저장하지 못하면 되돌리고 저장 실패 토스트다(409는 계정 토스트).
+  // 화면을 먼저 바꾸고 저장하며, 받은 수로 맞춘다. 취소했으면 v2 취소 안내를 띄운다.
+  // 저장하지 못하면 되돌리고 토스트다(toastReactError, 목록과 같다).
   async function react() {
     if (saving.current) return
     saving.current = true
@@ -58,9 +58,10 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
     try {
       const r = await saveReaction(was, meId)
       if (same()) setP((now) => ({ ...now, ...r }))
+      if (was.reacted) toast(reactAct(was)[4])
     } catch (e) {
       if (same()) setP((now) => ({ ...now, reactions: was.reactions, reacted: was.reacted }))
-      toastMeError(e, SAVE_FAILED)
+      toastReactError(e)
     } finally {
       saving.current = false
     }
@@ -84,7 +85,11 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
     [p.cat === 'event' ? '주최' : '올린 사람', postWho(p)],
     ['올린 날', postAgo(p)],
   ].filter(([, v]) => v)
-  const act = reactName(p)
+  const act = reactAct(p)
+  const watcher = watching(p, me)
+  // 제목 아래 반응한 사람 얼굴(v2-1106 10-3): 서버는 누가 눌렀는지 주지 않아 min(3, 반응 수)개를 그리고,
+  // 내가 눌렀으면 맨 앞이 내 이름 첫 글자, 나머지는 글자 없는 동그라미다.
+  const faces = [...(p.reacted ? [me.name?.[0] ?? ''] : []), '', '', ''].slice(0, Math.min(3, p.reactions))
   const r = p.request
   const ask = !r ? (
     <button type="button" className="cta" onClick={() => jobRequest(p)}>
@@ -110,7 +115,17 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
           {left >= 0 && <span className="row-dday big">{`D-${left}`}</span>}
         </div>
         <h1 className="title">{p.title}</h1>
-        <p className="label">{`${postWho(p)} · ${p.reactions}명이 ${act}`}</p>
+        <p className="label">{postWho(p)}</p>
+        <p className="bd-people">
+          <span className="xp-avs" aria-hidden="true">
+            {faces.map((c, i) => (
+              <i key={i} className="xp-av">
+                {c}
+              </i>
+            ))}
+          </span>
+          {`${watcher ? '후배 ' : ''}${p.reactions}명이 ${act[2]}`}
+        </p>
       </div>
       <hr className="band" />
       <section className="section">
@@ -130,9 +145,13 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
         <p className="bd-full">{p.body}</p>
       </section>
       <div className="foot foot-row">
-        <button type="button" className="cta weak bd-react-big" aria-pressed={p.reacted} onClick={react}>
-          {`${act} ${p.reactions}`}
-        </button>
+        {/* 대상이 아닌 졸업생(10-2)에게는 반응 버튼이 없다 */}
+        {!watcher && (
+          <button type="button" className="cta weak save-btn bd-react-big" aria-pressed={p.reacted} onClick={react}>
+            {reactIcon(p)}
+            {p.reacted ? `${p.reactions}${act[3]}` : act[0]}
+          </button>
+        )}
         {job ? ask : <KakaoShare cta />}
       </div>
       {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void refresh()} />}

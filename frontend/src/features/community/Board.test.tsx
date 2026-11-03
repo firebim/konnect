@@ -13,7 +13,7 @@ import news from '../../mocks/board-news.json'
 import alumni from '../../mocks/profile-alumni.json'
 import { BoardPage } from './Board.tsx'
 
-// 졸업생 Board 목록과 반응(front.md F70, 시안 v2 board·boardCard·BOARD_REACT, v2-1106 3-4절·4절).
+// 졸업생 Board 목록과 반응(front.md F70·F87, 시안 v2 board·boardCard·BOARD_REACT·boardWatcher, v2-1106 3-4절·4절·10-2).
 // 가짜 응답은 v2 BOARD와 같은 내용이고 올린 때는 2026-11-02(한국 날짜)를 오늘로 둔 값이다.
 const ME = alumni as Me
 const KONNECT = konnect as BoardList
@@ -70,6 +70,10 @@ const cards = () => screen.getAllByRole('article')
 const card = (title: string) => cards().find((c) => c.textContent?.includes(title))!
 const chip = (name: string) => screen.getByRole('button', { name })
 const toastText = () => screen.getByRole('status').textContent
+// 반응 아이콘의 모양(시안 v2 I.starLine·I.star·I.check)
+const STAR_LINE_D = 'M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z'
+const STAR_D = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z'
+const CHECK_D = 'M5 12l5 5L20 7'
 
 test('Konnect Board는 v2 문구·칩이고 카드가 받은 순서대로다', () => {
   open(KONNECT)
@@ -85,7 +89,7 @@ test('Konnect Board는 v2 문구·칩이고 카드가 받은 순서대로다', (
   expect(screen.getByRole('button', { name: '카카오톡으로 공유' })).toBeTruthy()
 })
 
-test('채용 카드: 종류·세부, 제목, 일시, 고용 형태·대상 태그, 내용, 올린 사람·오늘, 관심 있어요', () => {
+test('채용 카드: 종류·세부, 제목, 일시, 고용 형태·대상 태그, 내용, 올린 사람·오늘', () => {
   open(KONNECT)
   const c = within(card('서비스 기획 인턴'))
   expect(c.getByText('채용 · 인턴')).toBeTruthy()
@@ -94,19 +98,29 @@ test('채용 카드: 종류·세부, 제목, 일시, 고용 형태·대상 태�
   expect(c.getByText('대상 재학생')).toBeTruthy()
   expect(c.getByText(/^3개월 인턴/)).toBeTruthy()
   expect(c.getByText('송○○ · 12학번 졸업 · 오늘')).toBeTruthy()
-  expect(c.getByRole('button', { name: '관심 있어요 14' }).getAttribute('aria-pressed')).toBe('false')
   // 사용자 글에는 마감 날짜(due)가 없어 D-day가 없다.
   expect(c.queryByText(/^D-/)).toBeNull()
 })
 
-test('행사 카드: D-day와 주최, ○일 전, 함께 가요', () => {
+test('졸업생이 보는 채용 카드: 대상 졸업생 글은 찜하기(빈 별), 대상 재학생 글은 버튼 대신 초록 알약 후배 N명이 찜했어요', () => {
+  open(KONNECT)
+  const mine = within(card('데이터 분석 계약직'))
+  const b = mine.getByRole('button', { name: '찜하기 8' })
+  expect(b.getAttribute('aria-pressed')).toBe('false')
+  expect(b.querySelector('svg path')?.getAttribute('d')).toBe(STAR_LINE_D)
+  const c = within(card('서비스 기획 인턴'))
+  expect(c.queryByRole('button', { name: /찜/ })).toBeNull()
+  expect(c.getByText('후배 14명이 찜했어요').className).toBe('bd-picked')
+})
+
+test('행사 카드: D-day와 주최, ○일 전, 참여하기(사람+ 아이콘)', () => {
   open(KONNECT)
   const c = within(card('경영정보학부 홈커밍데이'))
   expect(c.getByText('행사 · 홈커밍')).toBeTruthy()
   expect(c.getByText('D-4')).toBeTruthy()
   expect(c.getByText('11/6(목) 18:00 · 본부관 학술회의장')).toBeTruthy()
   expect(c.getByText('경영정보학부 학생회 · 1일 전')).toBeTruthy()
-  expect(c.getByRole('button', { name: '함께 가요 42' })).toBeTruthy()
+  expect(c.getByRole('button', { name: '참여하기 42' }).querySelector('svg circle')).toBeTruthy()
   // 행사에는 고용 형태·대상 태그가 없다.
   expect(c.queryByText(/^대상 /)).toBeNull()
 })
@@ -156,7 +170,7 @@ test('전달합니다 맨 위(칩 위)에만 졸업 정보 엔딩 크레딧이 �
   await waitFor(() => expect(screen.queryByRole('region', { name: /졸업 정보/ })).toBeNull())
 })
 
-test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요(회색 카드), 모임 참여할래요', async () => {
+test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요(회색 카드), 모임 참여하기', async () => {
   open(KONNECT)
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
   await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')
@@ -164,7 +178,7 @@ test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요
   expect(within(card('부친상')).getByRole('button', { name: '위로해요 24' })).toBeTruthy()
   expect(card('부친상').className).toContain('mourn')
   expect(card('결혼합니다').className).not.toContain('mourn')
-  expect(within(card('송년 모임')).getByRole('button', { name: '참여할래요 12' })).toBeTruthy()
+  expect(within(card('송년 모임')).getByRole('button', { name: '참여하기 12' })).toBeTruthy()
 })
 
 test('다른 게시판을 받지 못하면 지금 게시판을 그대로 두고 토스트다', async () => {
@@ -181,38 +195,58 @@ test('글이 없으면 v2 빈 목록 문구다', () => {
   expect(screen.getByText('아직 올라온 글이 없어요. 첫 글을 올려 보세요')).toBeTruthy()
 })
 
-test('반응을 누르면 PUT, 다시 누르면 DELETE이고 숫자가 바로 바뀐다', async () => {
+test('반응을 누르면 PUT(아이콘은 ✓), 다시 누르면 DELETE이고 숫자가 바로 바뀌며 취소 안내가 뜬다', async () => {
   const { calls } = open(KONNECT, (method) => json(method === 'PUT' ? { reactions: 43, reacted: true } : { reactions: 42, reacted: false }))
   const c = within(card('경영정보학부 홈커밍데이'))
-  await userEvent.click(c.getByRole('button', { name: '함께 가요 42' }))
-  expect(c.getByRole('button', { name: '함께 가요 43' }).getAttribute('aria-pressed')).toBe('true')
+  await userEvent.click(c.getByRole('button', { name: '참여하기 42' }))
+  const on = c.getByRole('button', { name: '참여하기 43' })
+  expect(on.getAttribute('aria-pressed')).toBe('true')
+  expect(on.querySelector('svg path')?.getAttribute('d')).toBe(CHECK_D)
   expect(calls).toContain(`PUT /board/1/reaction?me_id=${ME.id}`)
-  await userEvent.click(c.getByRole('button', { name: '함께 가요 43' }))
-  expect(c.getByRole('button', { name: '함께 가요 42' }).getAttribute('aria-pressed')).toBe('false')
+  await userEvent.click(c.getByRole('button', { name: '참여하기 43' }))
+  expect(c.getByRole('button', { name: '참여하기 42' }).getAttribute('aria-pressed')).toBe('false')
   expect(calls).toContain(`DELETE /board/1/reaction?me_id=${ME.id}`)
+  await vi.waitFor(() => expect(toastText()).toBe('참여를 취소했어요'))
+})
+
+test('찜한 채용은 채운 별이고, 취소하면 찜을 취소했어요', async () => {
+  open(KONNECT, (method) => json(method === 'PUT' ? { reactions: 9, reacted: true } : { reactions: 8, reacted: false }))
+  const c = within(card('데이터 분석 계약직'))
+  await userEvent.click(c.getByRole('button', { name: '찜하기 8' }))
+  expect(c.getByRole('button', { name: '찜하기 9' }).querySelector('svg path')?.getAttribute('d')).toBe(STAR_D)
+  await userEvent.click(c.getByRole('button', { name: '찜하기 9' }))
+  await vi.waitFor(() => expect(toastText()).toBe('찜을 취소했어요'))
+})
+
+test('반응이 403 not_target이면 되돌리고 공통 토스트다', async () => {
+  open(KONNECT, () => json({ detail: { code: 'not_target' } }, 403))
+  const c = within(card('데이터 분석 계약직'))
+  await userEvent.click(c.getByRole('button', { name: '찜하기 8' }))
+  await vi.waitFor(() => expect(toastText()).toBe('요청을 처리하지 못했어요. 다시 시도해 주세요'))
+  expect(c.getByRole('button', { name: '찜하기 8' }).getAttribute('aria-pressed')).toBe('false')
 })
 
 test('반응 숫자는 받은 값으로 맞춘다', async () => {
   open(KONNECT, () => json({ reactions: 50, reacted: true }))
   const c = within(card('경영정보학부 홈커밍데이'))
-  await userEvent.click(c.getByRole('button', { name: '함께 가요 42' }))
-  expect(await c.findByRole('button', { name: '함께 가요 50' })).toBeTruthy()
+  await userEvent.click(c.getByRole('button', { name: '참여하기 42' }))
+  expect(await c.findByRole('button', { name: '참여하기 50' })).toBeTruthy()
 })
 
 test('반응을 저장하지 못하면 되돌리고 저장 실패 토스트다', async () => {
   open(KONNECT, () => json({ detail: { code: 'post_not_found' } }, 404))
   const c = within(card('경영정보학부 홈커밍데이'))
-  await userEvent.click(c.getByRole('button', { name: '함께 가요 42' }))
+  await userEvent.click(c.getByRole('button', { name: '참여하기 42' }))
   await vi.waitFor(() => expect(toastText()).toBe('저장하지 못했어요. 다시 시도해 주세요'))
-  expect(c.getByRole('button', { name: '함께 가요 42' }).getAttribute('aria-pressed')).toBe('false')
+  expect(c.getByRole('button', { name: '참여하기 42' }).getAttribute('aria-pressed')).toBe('false')
 })
 
 test('반응이 409 account_changed면 되돌리고 계정 토스트다', async () => {
   open(KONNECT, () => json({ detail: { code: 'account_changed' } }, 409))
   const c = within(card('경영정보학부 홈커밍데이'))
-  await userEvent.click(c.getByRole('button', { name: '함께 가요 42' }))
+  await userEvent.click(c.getByRole('button', { name: '참여하기 42' }))
   await vi.waitFor(() => expect(toastText()).toBe('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요'))
-  expect(c.getByRole('button', { name: '함께 가요 42' })).toBeTruthy()
+  expect(c.getByRole('button', { name: '참여하기 42' })).toBeTruthy()
 })
 
 test('카드 위쪽을 누르면 글 상세 주소로 간다', async () => {
