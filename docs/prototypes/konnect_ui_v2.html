@@ -922,15 +922,32 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .kv-check svg{width:14px;height:14px}
 .kv-check[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 
-/* community가 그리는 리뷰 한 줄과 참여 경험(community 3-1절, 시안 konnect_ui.html:470-471, 481-484). 리뷰 한 줄은 링크라 밑줄을 뺀다.
-   팁은 명세대로 한 줄이고 넘치면 '…'다(시안은 두 줄) */
-.rev-line{display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:0;font-size:14px;font-weight:600;color:var(--sub);text-decoration:none}
-/* 참여 경험 한 줄: 리뷰 쪽과 선배 쪽을 가는 세로선으로 나눈다 */
-.rev-row{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px}
-.rev-sep{width:1px;height:12px;margin-top:6px;background:var(--line)}
-.rev-line .chev{width:16px;height:16px;color:var(--muted)}
-.rv-star{display:inline-flex;align-items:center;gap:2px;color:var(--text)}
-.rv-star svg{width:14px;height:14px;color:var(--brand-yellow)}
+/* 프로그램 상세의 선배 경험 카드(2026-11-03, 제목 아래 작은 한 줄 '★ 4.4 · 리뷰 5 | 선배 4명에게 질문'을 대신한다).
+   위쪽: 평점·리뷰 수·추천 수 한 줄(누르면 참여 리뷰)과 리뷰 두 개 미리보기(누르면 그 리뷰), '리뷰 N개 모두 보기'.
+   가는 선 아래: 선배 얼굴(이름 첫 글자 동그라미)·인원·보통 응답 시간과 '선배에게 질문하기' 버튼(누르면 선배 목록) */
+.xp-card{border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.xp-sum{display:flex;align-items:center;gap:8px;width:100%;padding:14px 16px 6px;text-align:left}
+.xp-sum b{display:inline-flex;align-items:center;gap:3px;font-size:20px;font-weight:800}
+.xp-sum b svg{width:18px;height:18px;color:var(--brand-yellow)}
+.xp-sum small{flex:1;min-width:0;font-size:13px;color:var(--sub)}
+.xp-sum .chev,.xp-more .chev{flex:none;width:16px;height:16px;color:var(--muted)}
+.xp-q{display:flex;flex-direction:column;gap:3px;width:100%;padding:8px 16px;text-align:left}
+.xp-q span{padding-left:10px;border-left:3px solid var(--line);font-size:14px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.xp-q small{padding-left:13px;font-size:12px;color:var(--muted)}
+.xp-more{display:flex;justify-content:flex-end;align-items:center;gap:2px;width:100%;padding:4px 16px 14px;font-size:13px;font-weight:700;color:var(--accent)}
+.xp-more .chev{color:var(--accent)}
+.xp-empty{display:flex;flex-direction:column;gap:2px;width:100%;padding:16px;text-align:left}
+.xp-empty b{font-size:15px;font-weight:700}
+.xp-empty small{font-size:13px;color:var(--sub)}
+.xp-sn{display:flex;flex-direction:column;gap:12px;padding:14px 16px 16px;border-top:1px solid var(--line)}
+.xp-who{display:flex;align-items:center;gap:10px}
+.xp-avs{flex:none;display:flex}
+.xp-av{display:grid;place-items:center;font-style:normal;width:30px;height:30px;margin-left:-8px;border:2px solid var(--surface);border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:800}
+.xp-av:first-child{margin-left:0}
+.xp-who>span:last-child{display:flex;flex-direction:column}
+.xp-who b{font-size:14px;font-weight:700}
+.xp-who small{font-size:12px;color:var(--sub)}
+.cta.xp-ask{height:46px;border-radius:12px;font-size:15px}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -1126,6 +1143,12 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 /* 실제 활동 내용은 세 줄까지다(명세 3-2절. 시안은 두 줄) */
 .exp-quote{font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .exp-by{font-size:13px;color:var(--muted)}
+/* 2026-11-03 리뷰 카드에 추천 여부 이름표와 준비 팁(회색 칸, 두 줄까지)을 더했다 */
+.rv-rec{flex:none;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.rv-rec.yes{background:#E3F6EE;color:#0B7A53}
+.rv-rec.no{background:var(--fill);color:var(--sub)}
+.exp-tip{padding:8px 10px;border-radius:10px;background:var(--fill);font-size:13px;line-height:1.5;color:var(--sub);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.exp-tip b{margin-right:6px;font-weight:700;color:var(--text)}
 /* 내 리뷰(3-6절)의 프로그램 제목(시안 .row-title 16px)과 숨긴 리뷰 이름표. 이름표는 위 줄을 밀지 않게 따로 한 줄이고, 360px 폭에서 거의 꽉 차 더 좁으면 두 줄로 넘긴다 */
 .rv-prog{font-size:16px;font-weight:700;line-height:1.4}
 .rv-hidden{align-self:flex-start;padding:3px 8px;border-radius:8px;background:var(--fill);color:var(--sub);font-size:12px;font-weight:700;line-height:1.4}
@@ -1176,9 +1199,15 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
    줄의 좌우 -20px은 앱 틀의 좌우 여백 20px(.col)까지 선을 넓힌다. */
 .sn-lede{margin:0;color:var(--sub);font-size:15px}
 .sn-list{margin:0;padding:0;list-style:none}
-.sn-row{display:flex;align-items:center;gap:12px;margin-inline:-20px;padding:14px 20px;width:calc(100% + 40px);border-bottom:1px solid var(--line)}
+.sn-row{display:flex;align-items:flex-start;gap:12px;margin-inline:-20px;padding:14px 20px;width:calc(100% + 40px);border-bottom:1px solid var(--line)}
 .sn-row:last-child{border-bottom:0}
 .sn-av{width:32px;height:32px;border:2px solid var(--surface)}
+/* 2026-11-03 한 사람을 이름·참여 시기 / 학번 / 응답 정보 / 도움 받은 후배·리뷰 보기 네 줄 안으로 줄였다. 사진은 이름 줄에, 버튼은 줄 가운데에 둔다 */
+.sn-row>.mini-btn,.sn-row>.st-tag,.sn-row>.sn-cta{align-self:center}
+.sn-top{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:6px}
+.sn-top small{font-size:12px}
+.sn-sub{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:4px}
+.sn-sub .sn-rv{margin-top:0}
 .exp-s-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .exp-s-main b{font-size:15px;font-weight:700}
 .exp-s-main small{font-size:13px;color:var(--muted)}
@@ -1204,129 +1233,50 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .sn-empty p{margin:0}
 
 /* ── frontend/src/styles/share.css ── */
-/* 경험 나누기(community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-entry·.sn-count는 mypage.css).
-   화면 바탕·위쪽 줄·아래 메뉴는 Board 탭과 같은 흰색이다(시안의 회색 바탕, 반투명 위쪽 줄과 그 밑줄은 쓰지 않음). */
-.sn-h{display:flex;align-items:center;gap:8px;margin:28px 4px 12px;font-size:18px;font-weight:800;letter-spacing:-.02em}
-/* 섹션 제목 옆 개수: 알약. 답을 기다리는 후배(첫 구역)만 파랑, 나머지는 회색 */
-.sn-h em{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 8px;border-radius:999px;background:var(--line);color:var(--sub);font-style:normal;font-size:12px;font-weight:700;letter-spacing:normal}
-.sn-h.first em{background:var(--accent-weak);color:var(--accent)}
-.sn-none{margin:0;padding:8px 0;font-size:14px;color:var(--muted);word-break:keep-all}
-/* 졸업생 Home(경험 나누기): 흰 바탕에 테두리로 나뉘는 흰 카드. 그림자는 카드 둘레를 회색으로 물들여 두지 않는다(Board 글 카드와 같음) */
+/* 경험 나누기(Request 탭, community 3-13절). 시안 konnect_ui.html:597-657을 옮겼다(.sn-entry·.sn-count는 mypage.css).
+   화면 바탕·위쪽 줄·아래 메뉴는 Board 탭과 같은 흰색이다(시안의 회색 바탕, 반투명 위쪽 줄과 그 밑줄은 쓰지 않음).
+   2026-11-03 할 일 받은편지함 모양으로 바꿨다: 맨 위 우리 학회 순위 → 받은 요청 제목·항목 개수 → 검색칸·정렬 → 묶음 알약 → 한 줄 목록 */
 .sn-card{position:relative;display:block;width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left}
-.sn-card+.sn-card{margin-top:12px}
-.sn-h.first{margin-top:12px}
-/* 후배 카드: 이름표 → 질문 → 보낸 사람·시각 → 응답 기대치 → 답변하기 → 다른 선배에게 넘기기 */
-.sn-wait{display:flex;flex-direction:column;gap:14px;padding:20px;overflow:hidden}
-.sn-wait::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#2563EB,#3B82F6,#FFC72C)}
-.sn-wait-hit{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left}
-.sn-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
-.sn-tag{max-width:100%;padding:4px 10px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:8px;background:var(--fill);font-size:12px;font-weight:500;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sn-tag.blue{border-color:color-mix(in srgb,var(--accent) 18%,transparent);background:var(--accent-weak);color:var(--accent);font-weight:600}
-.sn-wait-q{font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.sn-wait-from{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
-.sn-wait-from .lock{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
-/* 응답 기대치 상자: 회색 상자에 '⚡ … +2점'과 파란 알약의 남은 시간, 가는 막대 */
-.sn-fast{padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
-.sn-fast-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--sub)}
-/* 좁은 폭에서 '+2'와 '점'이 갈라지지 않게 띄어쓰기에서만 줄을 바꾼다(시안에 없음) */
-.sn-fast-top>span{word-break:keep-all}
-.sn-fast-top>span::before{content:"⚡ " / ""}
-.sn-fast-top b{font-weight:800;color:var(--accent)}
-.sn-fast-top small{flex:none;padding:2px 8px;border-radius:6px;background:var(--accent-weak);font-size:12px;font-weight:600;color:var(--accent)}
-.sn-fast-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
-.sn-fast-bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
-.cta.sn-answer{display:flex;align-items:center;justify-content:center;gap:6px;height:50px;border-radius:12px;font-size:15px;font-weight:700;box-shadow:0 4px 6px -1px rgba(37,99,235,.18)}
-.cta.sn-answer .chev{width:16px;height:16px;opacity:.75}
-.sn-pass{align-self:center;margin-top:-4px;padding:2px 0;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:4px}
-/* 리뷰를 기다리는 활동: 한 카드 안에 활동 줄들과 맨 아래 '참여했던 활동 추가하기' */
-.sn-todos{padding:16px}
-.sn-todo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
-.sn-todo+.sn-todo{padding-top:12px}
-.sn-todo-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.sn-todo-main b{font-size:14px;font-weight:700;line-height:1.35}
-.sn-todo-main small{font-size:12px;color:var(--sub)}
-.sn-todo-main em{font-style:normal;font-weight:700;color:var(--accent)}
-/* 리뷰 쓰기: 아주 옅은 파랑 바탕, 옅은 파랑 테두리, 밝은 파랑 글자 */
-.sn-write{flex:none;display:flex;flex-direction:column;align-items:center;padding:8px 14px;border:1.5px solid #BFDBFE;border-radius:12px;background:var(--accent-weak);color:var(--accent);font-size:13px;font-weight:800;line-height:1.3}
-@media (prefers-color-scheme: dark){.sn-write{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}}
-.sn-write small{font-size:11px;font-weight:600}
-.sn-todos .sn-none{padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+/* 맨 위 우리 학회 순위: 학회 사진·등수·합산 점수·다음 목표 한 줄(Contact 탭 순위 카드의 .rk-me-top)과 진행 막대. 누르면 랭킹 탭 */
+.sn-rank{margin-top:12px}
+.sn-rank .rk-me-top>.chev{flex:none;width:16px;height:16px;color:var(--muted)}
+.sn-rank .rk-bar{display:block;margin-top:12px}
+/* 받은 요청 제목과 오른쪽 끝의 항목 개수(참고 화면의 '모든 항목 … 항목 0개') */
+.tk-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:28px 0 12px}
+.tk-head h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
+.tk-head small{font-size:12px;color:var(--muted)}
+/* 검색칸(.search)과 오른쪽 정렬 버튼 한 줄. 정렬 버튼은 지금 정렬 이름을 같이 보인다 */
+.tk-tools{display:flex;gap:8px}
+.tk-tools .search{flex:1;min-width:0;margin-bottom:0}
+.tk-sort{flex:none;display:inline-flex;align-items:center;gap:4px;height:48px;padding:0 12px;border:1px solid var(--line);border-radius:16px;font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
+.tk-sort svg{width:16px;height:16px}
+/* 묶음 알약(홈의 .fpill)은 옆으로 넘긴다. 아래 밑줄로 목록과 나눈다. 좌우 -20px은 앱 틀의 좌우 여백까지 넓힌다 */
+.tk-pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.tk-pills::-webkit-scrollbar{display:none}
+/* 한 줄 항목: 왼쪽 종류 이름표, 가운데 제목(두 줄까지)과 보조 줄, 오른쪽 받을 점수와 빠른 응답까지 남은 시간이나 '첫 리뷰' */
+.tk-list{margin-inline:-20px}
+.tk-row{display:flex;align-items:flex-start;gap:10px;width:100%;padding:14px 20px;border-bottom:1px solid var(--line);text-align:left}
+.tk-row:hover{background:var(--fill)}
+.tk-kind{flex:none;margin-top:1px;padding:2px 8px;border-radius:6px;background:var(--fill);font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap}
+.tk-kind.ans{background:var(--accent-weak);color:var(--accent)}
+.tk-kind.rv{background:rgba(245,158,11,.12);color:#B45309}
+@media (prefers-color-scheme: dark){.tk-kind.rv{color:#FBBF24}}
+.tk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.tk-main b{font-size:15px;font-weight:700;line-height:1.4;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tk-main small{font-size:12px;line-height:1.5;color:var(--muted)}
+.tk-main .lock{width:13px;height:13px;margin-right:2px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8}
+.tk-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.tk-pts{font-style:normal;font-size:13px;font-weight:800;color:var(--accent)}
+.tk-left{font-size:11px;font-weight:600;color:var(--sub)}
+.tk-left.urgent{color:#E11D48}
+.tk-left.first{padding:1px 6px;border-radius:6px;background:rgba(245,158,11,.12);color:#B45309}
+@media (prefers-color-scheme: dark){.tk-left.first{color:#FBBF24}}
+/* 비었을 때: 참고 화면처럼 목록 자리 위쪽 가운데 한 줄 */
+.tk-empty{margin:0;padding:24px 0;text-align:center;font-size:14px;font-weight:600;color:var(--sub)}
+/* 목록 아래 '참여했던 활동 추가하기' */
 .sn-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;padding:8px 0;border-radius:8px;font-size:12px;font-weight:600;color:var(--sub)}
 .sn-add:hover{background:var(--fill)}
 .sn-add .plus-c{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
-/* 내가 쓴 리뷰: 머리(활동 이름·내가 준 별점)와 세 칸(조회수·도움돼요·받은 질문) */
-.sn-done-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.sn-done-head>b{min-width:0;font-size:14px;font-weight:700;line-height:1.4}
-.sn-star{flex:none;display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid rgba(245,158,11,.3);border-radius:8px;background:rgba(245,158,11,.1);font-size:12px;color:#B45309}
-.sn-star svg{width:14px;height:14px;fill:#FBBF24}
-.sn-star b{font-weight:700}
-@media (prefers-color-scheme: dark){.sn-star{color:#FBBF24}}
-.sn-done-body{display:block;margin-top:12px}
-.sn-tiles{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 4px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:12px;background:var(--fill)}
-/* 칸 안의 차례는 그림·숫자·이름이지만, 화면에는 그림과 이름을 한 줄에, 숫자를 그 아래에 둔다 */
-.sn-tiles>span{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:4px 4px;padding:4px}
-.sn-tiles>span+span{border-left:1px solid var(--line)}
-.sn-tiles b{grid-row:2;grid-column:1 / -1;justify-self:center;font-size:14px;font-weight:800}
-.sn-tiles svg{grid-row:1;grid-column:1;width:14px;height:14px;color:var(--muted)}
-.sn-tiles .heart,.sn-tiles .ask-ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.sn-tiles .pink .heart{fill:#FB7185;stroke:#FB7185}
-.sn-tiles>span:last-child svg,.sn-tiles>span:last-child b{color:var(--accent)}
-.sn-tiles small{grid-row:1;grid-column:2;font-size:11px;font-weight:500;color:var(--muted)}
-/* 맨 아래 내 순위: 한 줄(등수·점수·다음 목표)과 진행 막대. 누르면 랭킹 탭 */
-.sn-rank{margin-top:24px}
-.sn-rank-top{display:flex;align-items:center;gap:8px}
-.sn-rank-top>span:first-child{font-size:13px;color:var(--sub)}
-.sn-rank-top>b{font-size:18px;font-weight:800}
-.sn-rank-top>small{flex:1;font-size:13px;color:var(--sub)}
-.sn-rank-top>.chev{flex:none;width:16px;height:16px;color:var(--muted)}
-.sn-rank .rk-bar{display:block;margin-top:12px}
-/* 0점이면 등수 자리의 안내(시안에 없음). 굵은 20px 등수보다 작게 둔다 */
-.sn-rank-top>.sn-rank-none{flex:1;font-size:15px;font-weight:800}
-/* 시안의 버튼을 링크(a)로 그려 글자색과 밑줄을 지운다(.sn-write는 위에서 파란 글자) */
-.sn-wait-hit,a.sn-card{color:inherit;text-decoration:none}
-.sn-write{text-decoration:none}
-/* 숨긴 글의 안내(시안에 없음). 질문처럼 굵게 두지 않고 흐리게 둔다 */
-.sn-wait-q.sn-hidden{font-size:15px;font-weight:500;color:var(--muted)}
-/* 답을 기다리는 후배 안내 창: 왼쪽 노랑에서 오른쪽 파랑으로 번지는 바탕과 주황→파랑 테두리, 왼쪽 경광등.
-   굵은 문장은 휴대폰 폭에서도 한 줄이 되도록 13px로 두고, '포인트 UP' 알약은 줄 안 대신 창 오른쪽 위 테두리에 걸쳐 둔다(창 높이를 줄임) */
-.sn-notice{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:12px 14px;border:1.5px solid transparent;border-radius:16px;
-  background:linear-gradient(90deg,#FFF6DD,#E2EFFA) padding-box,linear-gradient(90deg,#F2A51F,#3B82F6 70%,#2563EB) border-box}
-.sn-notice .siren{flex:none;width:32px;height:32px}
-.sn-notice-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.sn-notice-main b{font-size:13px;font-weight:800;line-height:1.35;letter-spacing:-.02em;color:#191F28;word-break:keep-all}
-.sn-notice-main small{font-size:12.5px;color:#4E5968}
-.sn-notice-main em{font-style:normal;font-weight:800;color:var(--accent);white-space:nowrap}
-.sn-notice-pill{position:absolute;top:-10px;right:12px;padding:2px 9px;border:1px solid #F5D67A;border-radius:999px;background:#FFF1C2;font-size:11px;font-weight:800;line-height:1.4;color:#B45309;white-space:nowrap}
-@media (prefers-color-scheme: dark){.sn-notice{background:linear-gradient(90deg,#2B2414,#14263D) padding-box,linear-gradient(90deg,#F2A51F,#5C9FE6) border-box}
-  .sn-notice-main b{color:var(--text)}.sn-notice-main small{color:var(--sub)}.sn-notice-main em{color:#7FB2F0}.sn-notice-pill{border-color:#8A6A1E;background:#3A2E12;color:#FBBF24}}
-/* 제목 줄(제목 + 오른쪽 1/N) */
-.sn-h-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:28px 4px 12px}
-.sn-h-row.first{margin-top:12px}
-.sn-h-row .sn-h{margin:0}
-.sn-more{flex:none;padding:4px 0;font-size:14px;font-weight:700;color:var(--accent)}
-.sn-pg{flex:none;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;font-weight:700;color:var(--text)}
-.sn-pg small{font-size:12px;font-weight:400;color:var(--muted)}
-/* 여럿이면 옆으로 넘기는 카드: 한 장 폭은 88%라 다음 카드가 오른쪽에 살짝 보인다. 카드 높이는 가장 긴 카드에 맞춘다 */
-.sn-carousel{display:flex;gap:14px;margin:0 -20px;padding:2px 20px 6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.sn-carousel::-webkit-scrollbar{display:none}
-.sn-carousel>.sn-card{flex:0 0 88%;margin-top:0;scroll-snap-align:start}
-.sn-carousel .sn-answer{margin-top:auto}
-/* 점은 시안에서 그림일 뿐이지만 PC에서는 넘길 방법이 없어 단추로 둔다. 모양은 시안 그대로이고 누르는 자리만 위아래로 넓힌다 */
-.sn-dots{display:flex;justify-content:center;margin-top:-3px}
-.sn-dots button{padding:9px 3px}
-.sn-dots i{display:block;width:6px;height:6px;border-radius:3px;background:var(--line);transition:width .3s,background .3s}
-.sn-dots [aria-current] i{width:24px;background:var(--accent)}
-@media (prefers-reduced-motion: reduce){.sn-dots i{transition:none}}
-/* 가장 급한 첫 카드: 빨강→주황→파랑 띠, 붉은 응답 상자와 🔥 */
-.sn-wait.urgent::before{background:linear-gradient(90deg,#F43F5E,#F59E0B,#2563EB)}
-.sn-fast.urgent{border-color:rgba(244,63,94,.2);background:rgba(244,63,94,.06);color:#9F1239}
-.sn-fast.urgent .sn-fast-top{color:#9F1239}
-.sn-fast.urgent .sn-fast-top>span::before{content:"🔥 " / ""}
-.sn-fast.urgent .sn-fast-top b{color:#E11D48}
-.sn-fast.urgent .sn-fast-top small{border:1px solid rgba(244,63,94,.3);background:var(--surface);color:#BE123C;font-weight:700}
-.sn-fast.urgent .sn-fast-bar{background:rgba(244,63,94,.18)}
-.sn-fast.urgent .sn-fast-bar i{background:linear-gradient(90deg,#F59E0B,#E11D48)}
-@media (prefers-color-scheme: dark){.sn-fast.urgent .sn-fast-top{color:#FDA4AF}.sn-fast.urgent .sn-fast-top b,.sn-fast.urgent .sn-fast-top small{color:#FB7185}}
 
 /* ── frontend/src/styles/activities.css ── */
 /* 참여한 활동 추가 창(community 3-14절). 값은 시안 konnect_ui.html:203-213, 855, 2526을 옮겼다. 검색 칸은 card.css의 .search, 칩은 fields.css의 .chip이다 */
@@ -1635,7 +1585,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], scholars: [], termsView: 'svc', privAgree: { age: true, svc: true, optInfo: true, optCareer: true, alumniShare: true },
   carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '', selDay: null, calMonth: null, calAnimDir: null,
-  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true, snTodoAll: false, snDoneAll: false, sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true, snFilter: 'all', snSort: 'urgent', snQuery: '', sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
   splashReady: false, layer: null, alertsSeen: [], alertsRead: [], msgAlerts: []
 };
 const gradeFromSem = sem => Math.min(4, Math.floor(sem / 2) + 1);
@@ -2043,13 +1993,14 @@ const seniors = [
 ].filter(x => x.opp && byId(x.opp));
 /* 랭킹 점수(학기마다 0점에서 다시 시작한다)
    - 리뷰 1개 10점: 참여 인증(선택)을 뺀 모든 항목(참여 시기·만족도·활동 내용·준비 팁·추천 여부)을 채운 리뷰만. 한 활동에 리뷰는 한 사람당 하나
+   - 첫 리뷰 1개 5점 더: 다른 사람의 리뷰가 하나도 없던 활동에 쓴 리뷰(쓰기 시작할 때 정해 리뷰에 first로 남긴다)
    - 내가 쓴 리뷰가 받은 '도움이 됐어요' 1개 5점
    - 응답 1개 3점(졸업생만): 대화 요청을 수락만 한 것은 빼고, 실제로 답을 보낸 대화만
    - 빠른 응답 1개 2점 더(졸업생만): 후배가 질문을 보낸 지 24시간 안에 첫 답을 보낸 대화
    - 응답 만족 1개 3점: 후배가 대화에서 '도움이 됐어요'를 누른 수
    - 추천인으로 입력된 횟수 1번 5점(졸업생만)
    점수는 리뷰 목록(reviews)과 선배 목록(seniors)에서 세므로, 실제 데이터를 연결하면 따로 고치지 않아도 순위가 따라 바뀐다 */
-const RANK_PTS = { reviews: 10, helpful: 5, answers: 3, fast: 2, satisfied: 3, referred: 5 };
+const RANK_PTS = { reviews: 10, firstReview: 5, helpful: 5, answers: 3, fast: 2, satisfied: 3, referred: 5 };
 const RANK_ALUM_ONLY = ['answers', 'fast', 'referred'];
 const FAST_MS = 24 * 3600000;
 /* 빠른 응답: 후배의 첫 질문 뒤 24시간 안에 내 첫 답이 있는 대화 */
@@ -2064,22 +2015,10 @@ const RANK_HISTORY = { student: [{ term: '2025-2학기', rank: 18, total: 236, s
 /* 내 점수: 경험 나누기 화면의 숫자와 같은 기준. 활동하면 바로 바뀐다. 추천인으로 입력된 횟수는 다른 졸업생이 넣는 값이라 시안에서는 샘플 1번 */
 const MY_REFERRED = 1;
 const myStats = () => { const mine = reviews.filter(r => r.mine), inReqs = requests.filter(r => r.dir === 'in');
-  return { role: state.role === 'alumni' ? 'alumni' : 'student', reviews: mine.filter(reviewDone).length, helpful: mine.reduce((n, r) => n + (r.helpful || 0), 0),
+  return { role: state.role === 'alumni' ? 'alumni' : 'student', reviews: mine.filter(reviewDone).length, firstReview: mine.filter(r => reviewDone(r) && r.first).length, helpful: mine.reduce((n, r) => n + (r.helpful || 0), 0),
     answers: inReqs.filter(r => r.msgs.some(m => m.me)).length, fast: inReqs.filter(fastReply).length, satisfied: inReqs.filter(r => r.thanked).length, referred: MY_REFERRED }; };
-/* 내 순위: 시안에서는 랭킹에 참여한 인원을 RANK_POOL명으로 두고, 목록에 없는 사람들의 점수는 위에서 아래로 줄어드는 샘플 값으로 채운다.
-   실제 서비스에서는 전체 사용자의 점수를 DB에서 세어 순위를 낸다 */
-const RANK_POOL = { student: 240, alumni: 90 };
-/* 한 신분의 전체 점수. 목록에 없는 나머지 인원의 점수는 목록의 사람들보다 낮은 샘플 값(0~9점)으로 채운다 */
-const rankPool = role => { const named = people(role), mine = (state.role === 'alumni' ? 'alumni' : 'student') === role ? [rankScore(myStats())] : [];
-  const n = RANK_POOL[role] - named.length - mine.length;
-  return { named, scores: [...named.map(rankScore), ...mine, ...Array.from({ length: n }, (_, i) => Math.round(9 * (1 - i / n) ** 2))] }; };
 /* 등수: 나보다 점수가 높은 사람 수 + 1(점수가 같으면 같은 등수) */
 const rankOf = (scores, s) => 1 + scores.filter(x => x > s).length;
-const myRank = () => {
-  const st = myStats(), role = st.role, total = RANK_POOL[role], score = rankScore(st), pool = rankPool(role).scores;
-  const rank = rankOf(pool, score);
-  return { role, total, score, rank, pool, pct: Math.max(1, Math.ceil(rank / total * 100)) };
-};
 /* 이번 학기 시즌: 1학기 3월 1일~8월 31일, 2학기 9월 1일~다음 해 2월 말일 */
 const termRange = d => { const y = d.getFullYear(), m = d.getMonth();
   return m >= 2 && m <= 7 ? [new Date(y, 2, 1), new Date(y, 7, 31)] : m >= 8 ? [new Date(y, 8, 1), new Date(y + 1, 2, 0)] : [new Date(y - 1, 8, 1), new Date(y, 2, 0)]; };
@@ -2130,17 +2069,17 @@ const contactListHtml = () => {
     `<button type="button" class="${p.me ? 'rk-row me' : 'rk-row'}" ${p.me ? 'data-go="me"' : `data-person="${p.senior}"`} aria-label="${p.name}${p.me ? '(나)' : ' 프로필 보기'}, ${p.info}">${avatar('rk-av')}
       <span class="rk-who"><span><b>${p.name}${p.me ? ' (나)' : ''}</b></span><small>${p.info}</small></span>${I.chev}</button>`).join('')}`).join('');
 };
-/* 다음 목표(10등 밖이면 10등, 안이면 바로 위 등수)까지 남은 점수와 진행 막대 비율 */
-const rankGoal = () => { const m = myRank(), sorted = [...m.pool].sort((a, b) => b - a), goal = m.rank > 10 ? 10 : m.rank - 1;
-  return { m, goal, need: goal >= 1 ? sorted[goal - 1] - m.score : 0, pct: goal >= 1 ? Math.min(100, Math.round(m.score / sorted[goal - 1] * 100)) : 100,
-    text: goal >= 1 ? `${goal}등까지 ${goal >= 1 ? sorted[goal - 1] - m.score : 0}점` : '지금 1등이에요' }; };
-/* Contact 탭의 우리 학회 순위 카드: 학회별 랭킹(societyRanks)에서 내 학회의 등수와 합산 점수, 바로 위 등수까지 남은 점수와 진행 막대,
+/* 우리 학회 순위: 학회별 랭킹(societyRanks)에서 내 학회(m)와 바로 위 등수 학회(up), 그 학회까지 남은 점수와 진행 막대 비율.
+   무소속이거나 학회를 고르지 않았으면 m이 없다. Contact 탭의 순위 카드와 경험 나누기 맨 아래 카드가 같이 쓴다 */
+const societyGoal = () => { const list = societyRanks(), m = list.find(x => x.name === state.society);
+  const up = m && list.filter(x => x.s > m.s).pop(), pct = !m ? 0 : up ? Math.min(100, Math.round(m.s / up.s * 100)) : 100;
+  return { list, m, pct, text: up ? `${up.r}등까지 ${up.s - m.s}점` : '지금 1등이에요' }; };
+/* Contact 탭의 우리 학회 순위 카드: 내 학회의 등수와 합산 점수, 바로 위 등수까지 남은 점수와 진행 막대,
    할 일 두 개(리뷰 쓰기·답 기다리는 후배). 무소속이거나 학회를 고르지 않았으면 순위 없이 보인다 */
-const myRankCard = () => { const list = societyRanks(), m = list.find(x => x.name === state.society), w = seniorWaiting().length;
-  const up = m && list.filter(x => x.s > m.s).pop(), need = up ? up.s - m.s : 0, pct = !m ? 0 : up ? Math.min(100, Math.round(m.s / up.s * 100)) : 100;
+const myRankCard = () => { const { list, m, pct, text } = societyGoal(), w = seniorWaiting().length;
   return `<div class="rk-me-card">
     <div class="rk-me-top">${m ? `<img class="av-img rk-me-av rk-soc${m.name === 'E-bizen' ? ' fit' : ''}" src="${SOCIETY_IMG[m.name]}" alt="">` : avatar('rk-me-av')}<div class="rk-me-main"><small>우리 학회 순위 · 학회 ${list.length}개 중</small>${m ? `<b>${m.r}등 <span>${m.name} · ${m.s}점</span></b>` : `<b>순위 없음 <span>${state.society || '학회 미입력'}</span></b>`}</div>
-      ${m ? `<span class="rk-goal">${up ? `${up.r}등까지 ${need}점` : '지금 1등이에요'}</span>` : ''}</div>
+      ${m ? `<span class="rk-goal">${text}</span>` : ''}</div>
     <div class="rk-bar light${m && m.r <= 3 ? ` tier${m.r}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="rk-me-btns"><button type="button" class="cta rk-write" data-nav="senior">${BADGE_IC}리뷰 쓰기 +${RANK_PTS.reviews}점</button><button type="button" class="cta rk-wait" data-nav="senior">${BUBBLE_IC}${w ? `답 기다리는 후배 ${w}명` : '경험 나누기'}</button></div>
   </div>`; };
@@ -2293,8 +2232,18 @@ const seniorEntry = () => { const w = seniorWaiting().length;
 /* 대화 요청 창의 받는 사람 부르기: 졸업생은 '○○ 선배', 재학생은 '○○님' */
 const callName = s => s.info.includes('졸업') ? `${s.name} 선배` : `${s.name}님`;
 const STATUS_LABEL = { pending: '수락 대기 중', accepted: '연결됨', declined: '미수락' };
-/* 프로그램 상세의 참여 경험 요약: 리뷰 수·평균 만족도·첫 리뷰의 준비 팁 한 줄·연결 가능한 선배 */
-const expOf = o => { const l = reviewsOf(o.id), f = l[0]; return { reviews: l.length, score: mean(l, 'score'), by: f ? `${f.term} · ${f.info}` : '', names: seniorsOf(o.id) }; };
+/* 프로그램 상세의 선배 경험 카드(재학생 '선배 경험', 졸업생 '참여 경험'). 위쪽은 리뷰 요약과 리뷰 두 개 미리보기, 아래쪽은 이 활동을 경험한 사람과 질문 버튼.
+   리뷰가 없으면 첫 리뷰를 권하는 한 줄(누르면 참여 리뷰에서 리뷰 쓰기), 경험한 사람이 없으면 아래쪽을 두지 않는다 */
+const expCard = (o, alum) => { const l = reviewsOf(o.id), ss = seniorsOf(o.id);
+  const days = ss.length ? Math.round(mean(ss.map(seniorResp), 'days')) : 0;
+  const top = l.length ? `<button type="button" class="xp-sum" data-nav="reviews"><b>${I.star}${mean(l, 'score').toFixed(1)}</b><small>리뷰 ${l.length}개 · ${l.length}명 중 ${l.filter(r => r.recYes).length}명이 추천</small>${I.chev}</button>
+    ${l.slice(0, 2).map(r => `<button type="button" class="xp-q" data-review="${r.id}"><span>${esc(r.body)}</span><small>${[r.term, r.mine ? '내 리뷰' : r.who].filter(Boolean).join(' · ')}</small></button>`).join('')}
+    <button type="button" class="xp-more" data-nav="reviews">리뷰 ${l.length}개 모두 보기${I.chev}</button>`
+    : `<button type="button" class="xp-empty" data-nav="reviews"><b>아직 리뷰가 없어요</b><small>이 프로그램에 참여했다면 첫 리뷰를 남겨 보세요</small></button>`;
+  const bottom = ss.length ? `<div class="xp-sn"><div class="xp-who"><span class="xp-avs" aria-hidden="true">${ss.slice(0, 4).map(s => `<i class="xp-av">${s.name[0]}</i>`).join('')}</span>
+      <span><b>${alum ? `경험한 사람 ${ss.length}명` : `이 활동을 해 본 선배 ${ss.length}명`}</b><small>보통 ${days}일 안에 답해요</small></span></div>
+    <button type="button" class="cta weak xp-ask" data-nav="seniors">${alum ? '함께 경험한 사람 보기' : '선배에게 질문하기'}</button></div>` : '';
+  return `<div class="xp-card">${top}${bottom}</div>`; };
 /* 맞춤 추천에 쓰는 참여 목적과, 목적별로 어울리는 카테고리 */
 const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화'];
 const PURPOSE_CATS = { '진로 탐색': ['취업·인턴', '교내활동'], '프로젝트 경험': ['교내활동'], '취업 준비': ['취업·인턴'], '해외 경험': ['국제교류'], '장학·생활비': ['장학'], '전공 심화': ['학사·전공'] };
@@ -2482,7 +2431,7 @@ const SCREEN_META = {
   myReviews: { title: '내 리뷰' }, profile: { title: '내 정보 수정' }, post: { title: () => state.boardTab === 'news' ? '전달합니다' : 'Konnect Board' }, senior: { title: '경험 나누기' }, alerts: { title: '알림' }, qa: { ownBar: true },
 };
 /* 탭 화면의 이름. 홈은 이름 대신 로고, 졸업생 Home은 왼쪽 로고, 마이페이지는 왼쪽에 큰 이름이다 */
-const TAB_NAME = { home: '', chat: 'Chat', plan: 'Calendar', rank: 'Contact', board: 'Board', senior: 'Review', me: 'MY PAGE' };
+const TAB_NAME = { home: '', chat: 'Chat', plan: 'Calendar', rank: 'Contact', board: 'Board', senior: 'Request', me: 'MY PAGE' };
 const isTab = s => s === 'me' || menu().some(([id]) => id === s);
 /* 폭 1024px 이상이면 아래 메뉴 대신 왼쪽 사이드 메뉴다. 창 폭이 바뀌면 다시 그린다 */
 const WIDE = matchMedia('(min-width: 1024px)');
@@ -2506,7 +2455,7 @@ const subBarHtml = (title, enter) => `<header class="col bar-top sub${enter}"><b
 const menuItems = cls => { const tab = menu().some(([id]) => id === state.screen), at = tab ? state.screen : state.root;
   return menu().map(([id, l]) => { const on = id === at, n = menuCount(id), dot = n ? `답을 기다리는 후배 ${n}명` : menuDot(id);
     return `<button type="button" class="${cls}" data-go="${id}"${on ? ` aria-current="${tab ? 'page' : 'true'}"` : ''}${dot ? ` aria-label="${l} (${dot})"` : ''}><span class="menu-ic">${menuIc(id, on)}${n ? `<i class="menu-count" aria-hidden="true">${n > 9 ? '9+' : n}</i>` : dot ? '<i class="menu-badge" aria-hidden="true"></i>' : ''}</span>${l}</button>`; }).join(''); };
-/* 졸업생 Review 탭 위의 빨간 숫자: 답을 기다리는 후배 수(경험 나누기의 '답을 기다리는 후배'와 같은 수). 0이면 없다 */
+/* 졸업생 Request 탭 위의 빨간 숫자: 답을 기다리는 후배 수(Request 탭의 '답변' 묶음과 같은 수). 0이면 없다 */
 const menuCount = id => id === 'senior' && state.role === 'alumni' ? seniorWaiting().length : 0;
 /* 화면 틀: 위쪽 줄, 내용 열, 아래 메뉴(넓으면 사이드 메뉴). 화면을 새로 열 때만 들어오는 움직임(.enter)을 건다 */
 function frameHtml(content) {
@@ -2531,10 +2480,10 @@ function switchNationality(isIntl) {
   state.interests = state.interests.filter(x => list.includes(x));
   state.filters = [];
 }
-/* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 첫 탭이 게시판(board)이고, 그 옆에 경험 나누기(senior)를 'Review' 탭으로 둔다 */
+/* 아래 메뉴. 졸업생은 지원할 프로그램을 찾지 않으므로 첫 탭이 게시판(board)이고, 그 옆에 경험 나누기(senior)를 'Request' 탭으로 둔다 */
 /* HOT(랭킹과 많이 본 프로그램)은 재학생·졸업생 모두에게 둔다. 담은 프로그램은 홈의 '관심' 탭에서 본다 */
 /* 선배(졸업생)는 지원 일정을 관리하지 않으므로 달력 메뉴를 두지 않는다 */
-const menu = () => state.role === 'alumni' ? [['board', 'Board'], ['senior', 'Review'], ['chat', 'Chat'], ['rank', 'Contact']]
+const menu = () => state.role === 'alumni' ? [['board', 'Board'], ['senior', 'Request'], ['chat', 'Chat'], ['rank', 'Contact']]
   : [['home', 'Home'], ['chat', 'Chat'], ['plan', 'Calendar'], ['rank', 'Contact']];
 /* 메뉴 아이콘: 같은 모양을 꺼져 있을 때는 선으로만, 지금 화면일 때는 안을 채워 그린다(선 굵기가 같아 크기가 변하지 않음) */
 const MENU_IC = {
@@ -2545,8 +2494,9 @@ const MENU_IC = {
   rank: on => `<rect x="5" y="3" width="15" height="18" rx="2.6"/><path d="M3 8h3.5M3 12h3.5M3 16h3.5" fill="none"/><circle cx="12.5" cy="10" r="2.6" fill="none" stroke="${on ? 'var(--surface)' : 'currentColor'}"/><path d="M8.6 17c.6-2.1 2.1-3.3 3.9-3.3s3.3 1.2 3.9 3.3" fill="none" stroke="${on ? 'var(--surface)' : 'currentColor'}"/>`,
   /* 졸업생 첫 탭 Board(게시판): 위에 집게가 달린 게시판과 글줄 세 개. 채울 때는 글줄을 바탕색으로 그린다 */
   board: on => `<rect x="4" y="4.5" width="16" height="16.5" rx="2.6"/><path d="M9 3h6v3.2H9z" fill="${on ? 'var(--surface)' : 'none'}"/><path d="M8 11h8M8 14.5h8M8 18h5" fill="none" stroke="${on ? 'var(--surface)' : 'currentColor'}"/>`,
-  /* Review(경험 나누기): 리뷰 카드 위의 별과 아래 글줄. 채울 때는 별과 줄을 바탕색으로 그린다 */
-  senior: on => `<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 6.6l1.4 2.8 3.1.4-2.3 2.1.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.1 3.1-.4z" fill="${on ? 'var(--surface)' : 'none'}" stroke="${on ? 'var(--surface)' : 'currentColor'}" stroke-width="1.5"/><path d="M8 17.5h8" fill="none" stroke="${on ? 'var(--surface)' : 'currentColor'}"/>`,
+  /* Request(경험 나누기): 받은 요청이 들어오는 요청함. 윗면 가운데가 파인 함에 편지 한 장이 꽂혀 있다(편지 아래쪽은 함에 가린다).
+     편지는 늘 선으로, 함은 지금 화면일 때 채운다 */
+  senior: on => `<rect x="6.5" y="3" width="11" height="10.5" rx="1.6" fill="var(--surface)"/><path d="M6.8 4.6L12 8.3l5.2-3.7" fill="none"/><path d="M2.8 12.5h4.6l1.6 2.6h6l1.6-2.6h4.6V19a2 2 0 01-2 2H4.8a2 2 0 01-2-2z" fill="${on ? 'currentColor' : 'var(--surface)'}"/>`,
 };
 const menuIc = (id, on) => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU_IC[id](on)}</svg>`;
 /* 메뉴 아이콘의 점(Frame.tsx dots). 켜졌으면 화면 읽기 이름 뒤 괄호에 붙일 말을 돌려준다. 개수는 읽지 않는다.
@@ -2860,7 +2810,7 @@ const PF_GROUPS = [['프로필', ['intro', 'wish', 'society']], ['학적', ['myN
 const pfGain = key => { const p = P(); return opps.filter(o => o.conds.some(c => c.field === key && c.missing && c.missing(p, o))).length; };
 
 /* 경험 나눔 랭킹(재학생·졸업생 탭, 1~3등 시상대, 내 순위). 마이페이지 맨 위(타일 위)에 둔다 */
-const RANK_LABEL = { reviews: '리뷰', helpful: "리뷰의 '도움이 됐어요'", answers: '응답', fast: '24시간 안 응답', satisfied: '응답 만족', referred: '추천인' };
+const RANK_LABEL = { reviews: '리뷰', firstReview: '첫 리뷰 보너스', helpful: "리뷰의 '도움이 됐어요'", answers: '응답', fast: '24시간 안 응답', satisfied: '응답 만족', referred: '추천인' };
 /* 마이페이지 묶음 제목 앞 그림(2026-10-25 최종안) */
 const gIc = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const GROUP_ICON = {
@@ -2973,6 +2923,44 @@ const pastPicker = () => {
   </div>`;
 };
 
+/* 리뷰 하나로 받는 점수: 기본 10점에 첫 리뷰면 5점 더. 이미 쓴 리뷰(r)는 쓸 때 남긴 first를, 새로 쓸 리뷰는 지금 그 활동에 리뷰가 없는지를 본다 */
+const reviewPts = (opp, r) => RANK_PTS.reviews + ((r ? r.first : !reviewsOf(opp).length) ? RANK_PTS.firstReview : 0);
+/* Request 탭(경험 나누기)의 받은 요청 목록. 묶음: 모든 항목(답변+리뷰) / 답변(내 답을 기다리는 후배 질문) / 리뷰(후배가 내 리뷰를 기다리는 활동).
+   항목 하나: 종류(kind), 이름표(tag), 제목, 보조 줄(sub), 누르면 할 일(attr), 받을 점수(pts), 점수 밑 짧은 말(note),
+   급한 순 정렬값(left: 빠른 응답까지 남은 시간), 최근 순 정렬값(at: 받은 시각, 시각이 없는 리뷰는 0이라 뒤로 간다) */
+const TASK_FILTERS = [['all', '모든 항목'], ['ans', '답변'], ['rv', '리뷰']];
+const TASK_SORTS = { urgent: '급한 순', recent: '최근 순' };
+const SORT_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/></svg>';
+const taskDur = ms => ms >= 3600000 ? `${Math.floor(ms / 3600000)}시간` : `${Math.max(1, Math.ceil(ms / 60000))}분`;
+const snTasks = () => {
+  const waiting = seniorWaiting(), acts = myOpps(), mineOf = o => reviews.find(r => r.mine && r.opp === o.id);
+  const lastQ = r => [...r.msgs].reverse().find(x => !x.me), from = r => r.anon ? `${LOCK_IC}익명 후배` : `${r.from.name} · ${r.from.info}`;
+  /* 빠른 응답까지 남은 시간(졸업생이 아직 답하지 않은 질문만, 아니면 0) */
+  const fastLeft = r => state.role !== 'alumni' || r.msgs.some(x => x.me) ? 0 : Math.max(0, FAST_MS - (nowAt() - r.msgs[0].at));
+  const ans = waiting.map(r => { const q = lastQ(r), left = fastLeft(r);
+    return { kind: 'ans', tag: '답변', title: q ? q.text : topicOf(r), sub: `${from(r)}${q ? ` · ${relTime(q.at)}` : ''} · ${topicOf(r)}`, attr: `data-qa="${r.id}"`,
+      pts: RANK_PTS.answers + (left ? RANK_PTS.fast : 0), left, at: q ? +q.at : 0 }; });
+  /* 아직 리뷰가 없는 활동은 첫 리뷰 보너스만큼 점수가 높고, 점수 밑에 '첫 리뷰'를 단다 */
+  const rv = acts.filter(o => !mineOf(o)).map(o => { const n = reviewsOf(o.id).length;
+    return { kind: 'rv', tag: '리뷰', title: o.title, sub: `후배 ${savedCount(o)}명이 리뷰를 기다려요 · ${n ? `리뷰 ${n}개` : '아직 리뷰가 없어요'}`,
+      attr: `data-review-new="${o.id}"`, pts: reviewPts(o.id), note: n ? '' : '첫 리뷰', left: 0, wait: savedCount(o), at: 0 }; });
+  return { ans, rv };
+};
+const taskGroup = (id, t = snTasks()) => id === 'all' ? [...t.ans, ...t.rv] : t[id];
+/* 지금 묶음에서 검색어에 맞는 항목을 정렬해 돌려준다.
+   급한 순: 빠른 응답까지 남은 시간이 짧은 질문 → 나머지 질문 → 점수가 높은(첫 리뷰) 리뷰 → 기다리는 후배가 많은 리뷰. 최근 순: 받은 시각이 늦은 것부터 */
+const shownTasks = (t = snTasks()) => { const q = state.snQuery.trim().toLowerCase(), kindOrd = x => x.kind === 'ans' ? 0 : 1;
+  const hit = x => !q || `${x.title} ${x.sub.replace(/<[^>]+>/g, '')}`.toLowerCase().includes(q);
+  return taskGroup(state.snFilter, t).filter(hit).sort(state.snSort === 'recent' ? (a, b) => b.at - a.at
+    : (a, b) => (a.left || Infinity) - (b.left || Infinity) || kindOrd(a) - kindOrd(b) || b.pts - a.pts || (b.wait || 0) - (a.wait || 0)); };
+/* 한 줄 항목: 종류 이름표, 제목(두 줄까지)과 보조 줄, 받을 점수와 그 밑에 빠른 응답까지 남은 시간(6시간 안이면 빨강)이나 '첫 리뷰'. 비었으면 가운데 한 줄 안내 */
+const taskListHtml = (l = shownTasks()) => {
+  const q = state.snQuery.trim();
+  if (!l.length) return `<p class="tk-empty">${q ? `'${esc(q)}'에 맞는 항목이 없어요` : '처리할 작업이 없어요'}</p>`;
+  return `<div class="tk-list">${l.map(x => `<button type="button" class="tk-row" ${x.attr}><span class="tk-kind ${x.kind}">${x.tag}</span>
+    <span class="tk-main"><b>${esc(x.title)}</b><small>${x.sub}</small></span>
+    ${x.pts ? `<span class="tk-side"><em class="tk-pts">+${x.pts}점</em>${x.left ? `<small class="tk-left${x.left < 6 * 3600000 ? ' urgent' : ''}">${taskDur(x.left)} 남음</small>` : x.note ? `<small class="tk-left first">${x.note}</small>` : ''}</span>` : ''}</button>`).join('')}</div>`;
+};
 const SCREENS = {
   /* 처음 절차: 스플래시 → 이메일 로그인과 재학생·졸업생 고르기(login) → 온보딩 한 장(재학생 ob1, 졸업생 oba1) → 메인과 환영 인사.
      진행 막대는 로그인 화면부터 끝까지 이어진다 */
@@ -3068,26 +3056,21 @@ const SCREENS = {
      졸업생은 지원하지 않으므로 판정·담은 인원·준비할 것·대신 지원·버튼 줄이 없다 */
   detail: () => {
     const o = byId(state.openId), j = judge(o), v = verdictOf(o);
-    const alt = v === 'no' ? recommendAlt(o) : null, ex = expOf(o), dn = diff(o.due), doneN = o.tasks.filter(t => t.done).length;
+    const alt = v === 'no' ? recommendAlt(o) : null, dn = diff(o.due), doneN = o.tasks.filter(t => t.done).length;
     const alum = state.role === 'alumni';
     /* 판정 알약 색(PILL_TONE)과 칩의 화면 읽기 상태 이름. 충족한 조건은 칩을 두지 않는다 */
     const PILL = { ok: 'ok', no: 'no', need_info: 'info', check: 'wait' }, STATE = { fail: '미충족', missing: '정보 없음', unknown: '확인 필요' };
     const chips = j.res.filter(r => r.status !== 'pass');
-    /* 제목 아래 참여 경험 한 줄(평점·리뷰·선배는 여기 한 번만 둔다). 왼쪽 '★ 만족도 · 리뷰 N'은 참여 리뷰로,
-       오른쪽 '선배 N명에게 질문'(졸업생은 '경험한 사람 N명')은 선배 목록으로 간다. 공지 요약·준비할 것보다 작게 한 줄만 쓴다 */
-    const avg = ex.reviews ? ex.score.toFixed(1) : '';
-    const revLine = `<div class="rev-row"><button type="button" class="rev-line" data-nav="reviews">${avg ? `<span class="rv-star">${I.star}${avg}</span> · 리뷰 ${ex.reviews}` : alum ? '리뷰 쓰기' : '아직 리뷰가 없어요'}${I.chev}</button>
-      ${ex.names.length ? `<span class="rev-sep" aria-hidden="true"></span><button type="button" class="rev-line" data-nav="seniors">${alum ? `경험한 사람 ${ex.names.length}명` : `선배 ${ex.names.length}명에게 질문`}${I.chev}</button>` : ''}</div>`;
     const sec = (title, body, link = '') => `<hr class="band"><section class="section"><div class="h-row"><h2>${title}</h2>${link}</div>${body}</section>`;
     return `<main class="detail">
       <div class="detail-top" tabindex="-1">
         <div class="dt-head"><span class="dt-meta">${o.cat ? `${catWord(o.cat)} · ` : ''}${o.dept}</span><span class="row-dday big">${dn < 0 ? '지남' : dn === 0 ? 'D-DAY' : `D-${dn}`}</span></div>
         <h1 class="title">${o.title}</h1>
-        ${revLine}
         <p class="label">${fmt(o.open)} ~ ${fmt(o.due)}${alum ? '' : ` · ${savedCount(o)}명이 찜함`}</p>
         ${alum ? '' : `<div class="row-chips"><span class="verdict-pill ${PILL[v]}">${v === 'ok' ? I.check : ''}${VERDICT_NAME[v]}</span>${chips.map(r => `<button type="button" class="match-chip match-chip--${r.status}" data-chip-toggle="${o.id}-${r.id}" aria-label="${r.label} ${STATE[r.status]}" aria-expanded="${state.openChip === `${o.id}-${r.id}`}">${r.label}<span class="mc-tip">${r.tip}</span></button>`).join('')}</div>
         ${[...new Map(j.res.filter(r => r.status === 'missing').map(r => [r.field || 'gpa', r])).values()].map(r => `<div class="ask-row"><span>${r.ask}</span><button type="button" class="text-btn" data-pf="${r.field || 'gpa'}">입력하기</button></div>`).join('')}`}
       </div>
+      ${sec(alum ? '참여 경험' : '선배 경험', expCard(o, alum))}
       ${sec('공지 요약', `<dl class="kv">${o.fields.map(([k, x]) => `<dt>${k}</dt><dd>${normDates(x) || '-'}</dd>`).join('')}</dl>`, `<a class="h-link" href="${o.url}" target="_blank" rel="noopener">공지 원문 ↗</a>`)}
       ${alt && !alum ? `<hr class="band"><section class="section"><h2>대신 이건 지원할 수 있어요</h2>${row(alt)}</section>` : ''}
       ${alum ? '' : sec('준비할 것', o.tasks.length ? `<dl class="kv kv-date">${o.tasks.map((t, i) => `<dt>${fmt(t.due)}</dt><dd class="kv-flex ${t.done ? 'done' : ''}"><span>${t.t}</span>${o.added ? `<button type="button" class="kv-check" role="checkbox" aria-checked="${t.done}" aria-label="${t.t} 완료" data-task="${o.id}:${i}">${I.check}</button>` : ''}</dd>`).join('')}</dl>` : '<p class="label">정리된 준비할 일이 없어요. 공지 원문에서 확인해 주세요</p>', o.added && o.tasks.length ? `<small>${o.tasks.length}개 중 ${doneN}개 완료</small>` : '')}
@@ -3194,7 +3177,7 @@ const SCREENS = {
       <div class="rv-hero"><b aria-hidden="true">${r.score}.0</b><div>${stars(r.score)}<small>${r.recYes ? '후배에게 추천해요' : '후배에게 추천하지 않아요'}</small></div></div>
       <div class="section rv-sec"><h3>실제 활동 내용</h3><p class="rv-body">${esc(r.body)}</p>
         ${r.tip ? `<div class="rv-tip"><b>지원서·면접 준비 팁</b><p>${esc(r.tip)}</p></div>` : ''}
-        ${r.mine && !reviewDone(r) ? `<p class="rv-pts">${[!r.term && '참여 시기', !r.tip && '지원서·면접 준비 팁'].filter(Boolean).join('와 ')}까지 채우면 랭킹 점수 ${RANK_PTS.reviews}점을 받아요</p>` : ''}
+        ${r.mine && !reviewDone(r) ? `<p class="rv-pts">${[!r.term && '참여 시기', !r.tip && '지원서·면접 준비 팁'].filter(Boolean).join('와 ')}까지 채우면 랭킹 점수 ${reviewPts(r.opp, r)}점을 받아요</p>` : ''}
         <p class="rv-note">${r.term} 기준 개인의 경험이에요. 올해 요건과 일정은 공지 원문에서 확인하세요.</p>
         ${r.mine ? '' : `<div class="rv-acts"><button type="button" class="rv-help" aria-pressed="${!!r.helpedByMe}" data-helpful="${r.id}">${HEART_IC.replace('class="heart"', 'class="rv-heart"')}도움이 됐어요 · ${r.helpful || 0}</button><button type="button" class="icon-btn" data-rv-menu="${r.id}" aria-label="더보기">${I.more}</button></div>`}</div>
     ${r.mine ? `<div class="foot foot-row"><button type="button" class="cta weak danger" data-review-del="${r.id}">삭제</button><button type="button" class="cta rv-cta" data-review-edit="${r.id}">수정</button></div>` : ''}
@@ -3206,7 +3189,7 @@ const SCREENS = {
   reviewEdit: () => {
     const d = state.draft, o = byId(d.opp);
     return `<main class="detail rv-edit">
-      <div class="detail-top"><p class="label">${o.dept}</p><h2 class="title rv-title">${o.title}</h2><p class="rv-pts">참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 ${RANK_PTS.reviews}점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요</p></div>
+      <div class="detail-top"><p class="label">${o.dept}</p><h2 class="title rv-title">${o.title}</h2><p class="rv-pts">참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 ${reviewPts(d.opp, reviews.find(x => x.id === d.id))}점을 받아요${reviewPts(d.opp, reviews.find(x => x.id === d.id)) > RANK_PTS.reviews ? `(첫 리뷰 보너스 ${RANK_PTS.firstReview}점 포함)` : ''}. 한 활동에는 리뷰를 하나만 쓸 수 있어요</p></div>
       <div class="field"><span class="label">참여 시기 (선택)</span>${selBtn('rvYear', d.termYear, '참여 연도')}${chips(RV_PARTS, d.termPart, false, 'rvPart')}</div>
       <div class="field"><span class="label">만족도${d.score ? ` · ${d.score}점` : ''}</span>
         <div class="star-input" role="radiogroup" aria-label="만족도">${[1, 2, 3, 4, 5].map(n => `<label class="${n <= d.score ? 'on' : ''}"><input type="radio" name="rvScore" value="${n}" aria-label="${n}점" ${n === d.score ? 'checked' : ''}>${I.star}</label>`).join('')}</div></div>
@@ -3217,55 +3200,22 @@ const SCREENS = {
     </main>`;
   },
 
-  /* 경험 나누기(졸업생 Review 탭): 흰 바탕에 흰 카드로 할 일 순서대로 모은다(기획서 5.3 경험 공유·선배 Q&A).
-     답을 기다리는 후배(답변하기, 다른 선배에게 넘기기) → 리뷰를 기다리는 활동(리뷰 쓰기 +10점, 활동 추가) →
-     내가 쓴 리뷰(조회수·도움돼요·받은 질문, 최근 하나만 보이고 '전체보기'로 모두) → 맨 아래 내 순위(누르면 랭킹 탭).
-     졸업생에게는 아래 메뉴의 첫 탭이고, 재학생은 내 정보에서 들어온다 */
+  /* 경험 나누기(Request 탭): 할 일 받은편지함처럼 후배가 나에게 기다리는 요청을 한 목록에 모은다(기획서 5.3 경험 공유·선배 Q&A).
+     맨 위 우리 학회 순위(학회 사진, 누르면 랭킹 탭) → 받은 요청 제목과 항목 개수 → 검색칸·정렬 → 묶음 알약(모든 항목·답변·리뷰) → 한 줄 목록(snTasks) → 참여했던 활동 추가.
+     졸업생에게는 아래 메뉴의 둘째 탭이고, 재학생은 내 정보에서 들어온다 */
   senior: () => {
-    const root = state.role === 'alumni';
-    const inReqs = requests.filter(r => r.dir === 'in'), acts = myOpps(), g = rankGoal();
-    const mineOf = o => reviews.find(r => r.mine && r.opp === o.id), todo = acts.filter(o => !mineOf(o)), done = acts.filter(mineOf);
-    const dur = ms => ms >= 3600000 ? `${Math.floor(ms / 3600000)}시간` : `${Math.max(1, Math.ceil(ms / 60000))}분`;
-    /* 빠른 응답까지 남은 시간(졸업생이 아직 답하지 않은 질문만, 아니면 -1) */
-    const fastLeft = r => !root || r.msgs.some(x => x.me) ? -1 : FAST_MS - (nowAt() - r.msgs[0].at);
-    /* 남은 시간이 가장 짧은 질문을 앞에 둔다. 안내가 없거나 지난 질문은 원래 차례대로 뒤에 둔다 */
-    const rank = r => fastLeft(r) > 0 ? fastLeft(r) : Infinity;
-    const waiting = [...seniorWaiting()].sort((a, b) => rank(a) - rank(b)), many = waiting.length > 1;
-    /* 응답 기대치: 아직 답하지 않았고 질문을 받은 지 24시간이 안 됐으면, 남은 시간과 지난 시간 막대. 넘기는 카드의 첫 카드는 급한 모양 */
-    const fastBox = (r, urgent) => { const left = fastLeft(r); if (left <= 0) return ''; const gone = FAST_MS - left;
-      return `<div class="sn-fast${urgent ? ' urgent' : ''}"><div class="sn-fast-top"><span>24시간 안에 답하면 <b>+${RANK_PTS.fast}점</b></span><small>${dur(left)} 남음</small></div><div class="sn-fast-bar"><i style="width:${Math.round(gone / FAST_MS * 100)}%"></i></div></div>`; };
-    /* 후배 카드: 문의 활동(파란 이름표)과 내 리뷰를 보고 온 질문인지(회색 이름표), 질문, 보낸 사람·받은 시각 */
-    const waitCard = (r, i) => { const q = [...r.msgs].reverse().find(x => !x.me), fromRv = reviews.some(x => x.mine && x.opp === r.opp), urgent = many && i === 0 && fastLeft(r) > 0;
-      return `<div class="sn-card sn-wait${urgent ? ' urgent' : ''}"><button class="sn-wait-hit" data-qa="${r.id}">
-        <span class="sn-tags"><span class="sn-tag blue">${topicOf(r)}</span>${fromRv ? '<span class="sn-tag">내 리뷰를 보고 질문했어요</span>' : ''}</span>
-        <span class="sn-wait-q">${q ? q.text : ''}</span>
-        <span class="sn-wait-from">${r.anon ? `${LOCK_IC}익명 후배` : `${r.from.name} · ${r.from.info}`}${q ? ` · ${relTime(q.at)}` : ''}</span></button>
-        ${fastBox(r, urgent)}
-        <button class="cta sn-answer" data-answer="${r.id}">답변하기${I.chev}</button>
-        ${r.status === 'pending' ? `<button class="sn-pass" data-decline="${r.id}">이번엔 다른 선배에게 넘길게요</button>` : ''}</div>`; };
-    /* 리뷰를 기다리는 활동: 기다리는 후배 수를 먼저(파란 굵은 글씨), 오른쪽에 테두리 버튼 '리뷰 쓰기 +10점' */
-    const todoRow = o => `<div class="sn-todo"><div class="sn-todo-main"><b>${o.title}</b><small><em>후배 ${savedCount(o)}명</em>이 리뷰를 기다려요 · 리뷰 ${reviewsOf(o.id).length}개</small></div>
-        <button class="sn-write" data-review-new="${o.id}">리뷰 쓰기<small>+${RANK_PTS.reviews}점</small></button></div>`;
-    /* 내가 쓴 리뷰: 활동 이름과 노란 별점 배지, 조회수·도움돼요·받은 질문 세 칸(그림·이름 위, 숫자 아래). 카드 전체를 누르면 내 리뷰 */
-    const doneCard = o => { const r = mineOf(o), asked = inReqs.filter(x => x.opp === o.id).length;
-      return `<button class="sn-card sn-done" data-review="${r.id}"><span class="sn-done-head"><b>${o.title}</b><small class="sn-star">${STAR_IC}<span class="sr-only">내가 준 별점</span><b>${r.score}.0</b></small></span>
-        <span class="sn-done-body"><span class="sn-tiles"><span>${EYE_IC}<b>${r.views || 0}</b><small>조회수</small></span><span class="pink">${HEART_IC}<b>${r.helpful || 0}</b><small>도움돼요</small></span><span>${ASK_IC}<b>${asked}</b><small>받은 질문</small></span></span></span></button>`; };
-    /* 제목 밑 안내 창. 졸업생은 답하면 받는 최대 점수(응답 3 + 빠른 응답 2 + 응답 만족 3)와 '포인트 UP', 재학생은 안내만 */
-    const notice = waiting.length ? `<div class="sn-notice">${SIREN_IC}<span class="sn-notice-main"><b>후배 ${waiting.length}명이 선배님의 조언을 기다리고 있어요!</b>${root ? `<small>24시간 내 답변 시 <em>최대 +${RANK_PTS.answers + RANK_PTS.fast + RANK_PTS.satisfied}점 적립</em></small>` : ''}</span>${root ? '<span class="sn-notice-pill">포인트 UP</span>' : ''}</div>` : '';
-    /* 리뷰를 기다리는 활동: 둘 이상이면 처음 하나만, '전체보기'로 모두 */
-    const shownTodo = state.snTodoAll ? todo : todo.slice(0, 1);
-    /* 내가 쓴 리뷰: 최근에 쓴 것부터(새 리뷰는 reviews 맨 앞에 붙는다). 둘 이상이면 가장 최근 하나만, '전체보기'로 모두 */
-    const doneNew = [...done].sort((a, b) => reviews.indexOf(mineOf(a)) - reviews.indexOf(mineOf(b))), shownDone = state.snDoneAll ? doneNew : doneNew.slice(0, 1);
+    const g = societyGoal(), m = g.m, t = snTasks(), l = shownTasks(t), f = TASK_FILTERS.find(([id]) => id === state.snFilter)[1];
     return `<main class="sn-page">
-      <div class="sn-h-row first"><h2 class="sn-h first">답을 기다리는 후배${waiting.length ? `<em>${waiting.length}</em>` : ''}</h2>${many ? `<span class="sn-pg" aria-hidden="true"><span class="sn-pg-now">1</span><small>/${waiting.length}</small></span>` : ''}</div>
-      ${notice}
-      ${waiting.length ? `<div class="${many ? 'sn-carousel' : ''}">${waiting.map(waitCard).join('')}</div>${many ? `<div class="sn-dots">${waiting.map((_, i) => `<button type="button" aria-label="${i + 1}번째 후배 카드" data-sn-dot="${i}"${i === 0 ? ' aria-current="true"' : ''}><i></i></button>`).join('')}</div>` : ''}` : '<p class="sn-none">지금 답을 기다리는 후배가 없어요</p>'}
-      <div class="sn-h-row"><h2 class="sn-h">리뷰를 기다리는 활동${todo.length ? `<em>${todo.length}</em>` : ''}</h2>${todo.length > 1 ? `<button type="button" class="sn-more" data-todo-all aria-expanded="${state.snTodoAll}">${state.snTodoAll ? '접기' : '전체보기'}</button>` : ''}</div>
-      <div class="sn-card sn-todos">${todo.length ? shownTodo.map(todoRow).join('') : `<p class="sn-none">${acts.length ? '참여한 활동의 리뷰를 모두 썼어요. 참여했던 활동이 더 있다면 추가해 주세요' : '참여한 활동이 아직 없어요. 아래에서 참여했던 프로그램을 골라 주세요'}</p>`}
-        <button class="sn-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button></div>
-      ${done.length ? `<div class="sn-h-row"><h2 class="sn-h">내가 쓴 리뷰<em>${done.length}</em></h2>${done.length > 1 ? `<button type="button" class="sn-more" data-done-all aria-expanded="${state.snDoneAll}">${state.snDoneAll ? '접기' : '전체보기'}</button>` : ''}</div>${shownDone.map(doneCard).join('')}` : ''}
-      <button type="button" class="sn-card sn-rank" data-go="rank"><span class="sn-rank-top"><span>내 순위</span><b>${g.m.rank}등</b><small>${g.m.score}점</small><span class="rk-goal">${g.text}</span>${I.chev}</span>
-        <span class="rk-bar light${g.m.rank <= 3 ? ` tier${g.m.rank}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></span></button>
+      <button type="button" class="sn-card sn-rank" data-go="rank"><span class="rk-me-top">${m ? `<img class="av-img rk-me-av rk-soc${m.name === 'E-bizen' ? ' fit' : ''}" src="${SOCIETY_IMG[m.name]}" alt="">` : avatar('rk-me-av')}
+        <span class="rk-me-main"><small>우리 학회 순위</small>${m ? `<b>${m.r}등 <span>${m.name} · ${m.s}점</span></b>` : `<b>순위 없음 <span>${state.society || '학회 미입력'}</span></b>`}</span>
+        ${m ? `<span class="rk-goal">${g.text}</span>` : ''}${I.chev}</span>
+        <span class="rk-bar light${m && m.r <= 3 ? ` tier${m.r}` : ''}" role="progressbar" aria-label="다음 목표까지" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></span></button>
+      <div class="tk-head"><h2>받은 요청</h2><small id="snCount">항목 ${l.length}개</small></div>
+      <div class="tk-tools"><div class="search"><label>${I.search}<input id="snSearch" type="search" aria-label="받은 요청 검색" placeholder="검색: ${f}" autocomplete="off" value="${esc(state.snQuery)}"></label></div>
+        <button type="button" class="tk-sort" data-sn-sort aria-label="정렬: ${TASK_SORTS[state.snSort]}, 누르면 바꿔요">${SORT_IC}${TASK_SORTS[state.snSort]}</button></div>
+      <div class="tk-pills" role="group" aria-label="받은 요청 묶음">${TASK_FILTERS.map(([id, label]) => `<button type="button" class="fpill" data-sn-filter="${id}" aria-pressed="${state.snFilter === id}">${label} <small>${taskGroup(id, t).length}</small></button>`).join('')}</div>
+      <div id="snList">${taskListHtml(l)}</div>
+      ${state.snFilter === 'all' || state.snFilter === 'rv' ? `<button class="sn-add" data-add-past>${PLUS_CIRCLE_IC}참여했던 활동 추가하기</button>` : ''}
     </main>`;
   },
 
@@ -3320,7 +3270,8 @@ const SCREENS = {
       <div class="detail-top"><p class="label">${o.dept}</p><h2 class="title">${o.title}</h2>
         <p class="sn-lede">${alum ? '이 프로그램을 경험한 재학생·졸업생이에요. 궁금한 점을 적어 대화를 요청할 수 있어요.' : '이 프로그램을 경험한 선배에게 궁금한 점을 적어 대화를 요청하세요. 선배가 질문을 보고 수락하면 대화가 시작돼요.'}</p></div>
       ${l.length ? `<ul class="sn-list">${l.map(s => { const rv = reviews.find(r => r.opp === s.opp && r.who === s.name);
-        return `<li class="sn-row">${avatar('sn-av')}<span class="exp-s-main"><button type="button" class="sn-name" data-person="${s.id}"><b>${s.name}</b>${I.chev}</button><small>${[s.term, s.info].filter(Boolean).join(' · ')}</small>${respLine(s)}${s.thanks ? `<small>후배 ${s.thanks}명에게 도움이 됐어요</small>` : ''}${rv ? `<button type="button" class="sn-rv" data-review="${rv.id}">${I.star}${rv.score}.0 · 이 ${alum ? '사람' : '선배'}의 리뷰 보기</button>` : ''}</span>${right(s)}</li>`; }).join('')}</ul>
+        return `<li class="sn-row">${avatar('sn-av')}<span class="exp-s-main"><span class="sn-top"><button type="button" class="sn-name" data-person="${s.id}"><b>${s.name}</b>${I.chev}</button>${s.term ? `<small>${s.term}</small>` : ''}</span><small>${s.info}</small>${respMini(s)}
+          ${s.thanks || rv ? `<span class="sn-sub">${s.thanks ? `<small>도움 받은 후배 ${s.thanks}명</small>` : ''}${rv ? `<button type="button" class="sn-rv" data-review="${rv.id}">${I.star}${rv.score}.0 리뷰 보기</button>` : ''}</span>` : ''}</span>${right(s)}</li>`; }).join('')}</ul>
       ${alum ? '' : '<p class="rv-note">미수락은 선배가 요청을 받지 않았다는 뜻이에요. 공지와 리뷰는 선배 연결과 관계없이 볼 수 있어요.</p>'}`
       : `<div class="sn-empty">${alum ? '<p>아직 함께 경험한 사람이 없어요</p>' : '<p>아직 연결할 수 있는 선배가 없어요</p><p>공지와 리뷰는 그대로 확인할 수 있어요</p>'}</div>`}
     </main>`;
@@ -3398,15 +3349,12 @@ const rvSum = cells => `<div class="rv-sum">${cells.map(([v, k]) => `<div><b>${v
 /* 리뷰 목록의 한 건. withOpp이면 어느 프로그램의 리뷰인지 함께 보여준다(내 리뷰 목록용) */
 /* 선배 응답 정보(시안 샘플): 보통 답하는 기간과 대화 요청 수락률. 실제로는 대화 기록으로 계산한다 */
 const seniorResp = s => { const h = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0); return { days: [1, 1, 2, 3][h % 4], rate: [80, 92, 75, 100, 67][h % 5] }; };
+/* 선배 목록 한 줄에 맞춘 짧은 응답 정보 */
+const respMini = s => { const r = seniorResp(s); return `<small class="sn-resp">답변 보통 ${r.days}일 · 수락률 ${r.rate}%</small>`; };
 const respLine = s => { if (!s) return ''; const r = seniorResp(s); return `<small class="sn-resp">보통 ${r.days}일 안에 답해요 · 요청 수락률 ${r.rate}%</small>`; };
 /* 하트 아이콘(도움이 됐어요). 누르기 전에는 선, 누르면 버튼과 함께 채워진다(색은 CSS) */
 const LOCK_IC = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
-const ASK_IC = '<svg class="ask-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 014.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>';
-/* 내가 쓴 리뷰의 노란 별점 배지 별, 답을 기다리는 후배 안내 창의 경광등, 랭킹 내 순위 버튼의 배지·말풍선(2026-10-25) */
-const STAR_IC = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.05 2.93c.3-.92 1.6-.92 1.9 0l1.07 3.29a1 1 0 00.95.69h3.46c.97 0 1.37 1.24.59 1.81l-2.8 2.03a1 1 0 00-.36 1.12l1.07 3.29c.3.92-.76 1.69-1.54 1.12l-2.8-2.03a1 1 0 00-1.18 0l-2.8 2.03c-.78.57-1.84-.2-1.54-1.12l1.07-3.29a1 1 0 00-.36-1.12L2.98 8.72c-.78-.57-.38-1.81.59-1.81h3.46a1 1 0 00.95-.69l1.07-3.29z"/></svg>';
-const SIREN_IC = '<svg class="siren" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="siren-dome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6B6B"/><stop offset="1" stop-color="#D61F2C"/></linearGradient></defs>' +
-  '<path d="M24 4v5M10.5 9.5l3.4 3.6M37.5 9.5l-3.4 3.6M5 20h4.5M43 20h-4.5" stroke="#FFC233" stroke-width="3" stroke-linecap="round"/><path d="M13 34V25a11 11 0 0122 0v9z" fill="url(#siren-dome)"/>' +
-  '<path d="M18.5 22a5.5 5.5 0 015-4.5" stroke="#fff" stroke-opacity=".75" stroke-width="2.6" stroke-linecap="round" fill="none"/><rect x="9" y="33" width="30" height="7" rx="3" fill="#B9A7F0"/><rect x="9" y="37" width="30" height="3" rx="1.5" fill="#9883E0"/></svg>';
+/* 랭킹 내 순위 버튼의 배지·말풍선(2026-10-25) */
 const BADGE_IC = '<svg class="badge-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.4L7 21l5-2.6 5 2.6-1.6-7.6"/><path d="M12 6.6l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z" fill="currentColor" stroke="none"/></svg>';
 const BUBBLE_IC = '<svg class="bubble-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-5 0-9 3.3-9 7.4 0 2.2 1.1 4.1 2.9 5.5l-.7 3.7 4-2.1c.9.2 1.8.3 2.8.3 5 0 9-3.3 9-7.4S17 3.5 12 3.5z"/></svg>';
 const PLUS_CIRCLE_IC ='<svg class="plus-c" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
@@ -3418,8 +3366,9 @@ const VERIFIED_TAG = '<span class="vf-tag">✓ 참여 인증</span>';
 /* 리뷰 카드(Reviews.tsx). 내 리뷰 목록은 맨 위에 프로그램 제목을 더하고 '내 리뷰' 이름표를 뺀다 */
 const rvCard = (r, withOpp) => `<button type="button" class="rv-card" data-review="${r.id}">
   ${withOpp ? `<b class="rv-prog">${byId(r.opp).title}</b>` : ''}
-  <span class="exp-head">${r.term ? `<b class="rv-term">${r.term}</b>` : ''}${r.mine && !withOpp ? '<span class="rv-mine">내 리뷰</span>' : ''}${stars(r.score)}</span>
+  <span class="exp-head">${r.term ? `<b class="rv-term">${r.term}</b>` : ''}${r.mine && !withOpp ? '<span class="rv-mine">내 리뷰</span>' : ''}${r.recYes != null ? `<span class="rv-rec ${r.recYes ? 'yes' : 'no'}">${r.recYes ? '추천해요' : '추천 안 해요'}</span>` : ''}${stars(r.score)}</span>
   <span class="exp-quote">${esc(r.body)}</span>
+  ${r.tip ? `<span class="exp-tip"><b>준비 팁</b>${esc(r.tip)}</span>` : ''}
   <span class="exp-by">${r.mine ? '내가 작성' : r.who} · ${r.info}</span>
 </button>`;
 
@@ -3547,7 +3496,7 @@ const layerHtml = () => {
   /* 랭킹 점수 기준(마이페이지 '점수 기준 ⓘ') */
   if (state.layer === 'rankRule') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="점수 기준" tabindex="-1"><span class="grip"></span><h2>점수 기준</h2>
     <ul class="rk-rules">${Object.keys(RANK_PTS).map(k => `<li><span>${RANK_LABEL[k]}${RANK_ALUM_ONLY.includes(k) ? ' <small>졸업생만</small>' : ''}</span><b>${RANK_PTS[k]}점</b></li>`).join('')}</ul>
-    <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세고, 질문을 받은 지 24시간 안에 첫 답을 보내면 2점을 더 받아요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
+    <p class="label">리뷰는 참여 인증을 뺀 모든 항목을 채워야 점수가 돼요. 아직 리뷰가 없는 활동에 첫 리뷰를 쓰면 ${RANK_PTS.firstReview}점을 더 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요. 응답은 실제로 답을 보낸 대화만 세고, 질문을 받은 지 24시간 안에 첫 답을 보내면 2점을 더 받아요.<br>점수는 학기마다 새로 시작하고, 지난 학기 등수와 점수는 내 정보의 기록에 남아요.</p>
     <button type="button" class="cta weak" data-close>닫기</button></div>`;
   if (state.layer === 'rvMenu') return '<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="리뷰 메뉴" tabindex="-1"><span class="grip"></span><h2>리뷰 메뉴</h2><div class="sheet-menu"><button type="button" class="sheet-item danger" data-rv-report>신고하기</button></div><button type="button" class="cta weak" data-close>닫기</button></div>';
   if (state.layer === 'welcome') return `<div class="scrim" data-close></div><div class="sheet-pop" role="dialog" aria-label="환영 인사" tabindex="-1"><img src="${LOGO_ICON_SRC}" alt=""><h2>국민대학교 경영정보학부\n${state.role === 'alumni' ? '선배님' : '학우님'} 환영합니다!</h2><button type="button" class="cta" data-close>시작하기</button></div>`;
@@ -3709,7 +3658,7 @@ function saveReview() {
   const d = state.draft; if (!draftOk()) return;
   const fields = { term: d.termPart ? `${d.termYear}-${d.termPart}` : d.keepTerm || '', score: d.score, recYes: d.recYes, body: d.body.trim(), tip: d.tip.trim() };
   let r = reviews.find(x => x.id === d.id) || reviews.find(x => x.mine && x.opp === d.opp);
-  if (r) Object.assign(r, fields); else { r = { id: `r${++seq}`, opp: d.opp, ...(state.role === 'alumni' ? { who: alumName(), info: `${alumInfo()} 졸업` } : ME), mine: true, ...fields }; reviews.unshift(r); }
+  if (r) Object.assign(r, fields); else { r = { id: `r${++seq}`, opp: d.opp, ...(state.role === 'alumni' ? { who: alumName(), info: `${alumInfo()} 졸업` } : ME), mine: true, first: !reviewsOf(d.opp).length, ...fields }; reviews.unshift(r); }
   /* 리뷰 상세에서 수정하러 왔다면 그 상세가 경로에 남아 있으니 겹치지 않게 걷어낸다 */
   const top = state.stack[state.stack.length - 1];
   if (top && top.screen === 'review' && top.reviewId === r.id) state.stack.pop();
@@ -3921,7 +3870,6 @@ document.addEventListener('click', e => {
       state.layer = 'policy'; toast('동의를 거뒀어요'); } }); }
   if ('logout' in ds) return askConfirm({ title: '로그아웃할까요?', message: '로그아웃하면 다시 로그인할 때까지 이 기기로 휴대폰 알림이 오지 않아요', label: '로그아웃', fn: () => { Object.assign(state, { splashReady: true, mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, google: false }); go('splash'); } });
   if ('withdraw' in ds) return askConfirm({ title: '탈퇴할까요?', message: "<p>탈퇴하면 계정과 내 정보가 바로 지워져요. 내가 쓴 리뷰는 '탈퇴한 사용자'로 남고, 탈퇴한 뒤에는 어느 리뷰가 내 것인지 찾을 수 없어 지워 드릴 수 없어요</p><p>리뷰를 지우려면 탈퇴하기 전에 마이페이지 &gt; 내 리뷰에서 직접 삭제해 주세요</p>", label: '탈퇴하기', danger: true, fn: () => { Object.assign(state, { splashReady: true, mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, google: false }); go('splash'); toast('탈퇴했어요'); } });
-  if (ds.snDot != null) { const box = $('.sn-carousel'); box?.children[+ds.snDot]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }); return; }
   if ('pushOn' in ds) { state.pushOn = true; render(); return toast('휴대폰 알림을 켰어요'); }
   if (ds.go) return go(ds.go);
   if ('filterClear' in ds || 'filterReset' in ds) { state.filters = []; if ('filterReset' in ds) { state.onlyOk = false; state.onlySaved = false; } return render(); }
@@ -3998,10 +3946,9 @@ document.addEventListener('click', e => {
   if (ds.day) { state.selDay = +ds.day; state.layer = 'calDay'; state.popEnter = true; return render(); }
   if (ds.calShift) return calSlide(+ds.calShift);
   if ('calNames' in ds) { state.calNames = !state.calNames; return render(); }
-  /* 리뷰를 기다리는 활동 '전체보기'·'접기' */
-  if ('todoAll' in ds) { state.snTodoAll = !state.snTodoAll; return render(); }
-  /* 내가 쓴 리뷰 '전체보기'·'접기' */
-  if ('doneAll' in ds) { state.snDoneAll = !state.snDoneAll; return render(); }
+  /* Request 탭: 묶음 알약은 하나만 고르고, 정렬 버튼은 급한 순과 최근 순을 오간다 */
+  if (ds.snFilter) { state.snFilter = ds.snFilter; return render(); }
+  if ('snSort' in ds) { state.snSort = state.snSort === 'urgent' ? 'recent' : 'urgent'; return render(); }
   if ('calAll' in ds) { state.layer = 'calAll'; state.popEnter = true; return render(); }
   /* 달력 머리의 '오늘'은 이번 달로, 일정 창의 '오늘'은 오늘 일정으로 옮긴다 */
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
@@ -4020,20 +3967,13 @@ document.addEventListener('change', e => { if (e.target.name !== 'role') return;
 /* 로그인의 아이디 칸에서 Enter는 인증번호 받기(form 제출) */
 document.addEventListener('submit', e => { if (e.target.dataset.form === 'mailSend') { e.preventDefault(); return e.target.querySelector('[data-mail-send]').click(); } });
 document.addEventListener('submit', e => { if (e.target.id !== 'qaForm') return; e.preventDefault(); const v = $('#qaInput').value.trim(); if (v) sendQa(v); });
-/* 답을 기다리는 후배의 넘기는 카드: 넘길 때마다 '1/N'과 점을 지금 보이는 카드에 맞춘다 */
-document.addEventListener('scroll', e => {
-  const box = e.target; if (!box.classList || !box.classList.contains('sn-carousel') || !box.firstElementChild) return;
-  const step = box.firstElementChild.offsetWidth + parseFloat(getComputedStyle(box).columnGap || '0');
-  const page = Math.min(box.children.length - 1, Math.max(0, Math.round(box.scrollLeft / step)));
-  const now = $('.sn-pg-now'); if (now) now.textContent = page + 1;
-  document.querySelectorAll('.sn-dots button').forEach((d, i) => d.toggleAttribute('aria-current', i === page));
-}, true);
 document.addEventListener('input', e => {
   /* 인증번호 칸: 숫자만 남기고, 6자리가 되면 바로 확인한다. 틀린 뒤 다시 고치기 시작하면 빨간 안내를 지운다 */
   if (e.target.id === 'mailCode') { const v = e.target.value.replace(/[^0-9]/g, ''); if (v !== e.target.value) e.target.value = v;
     if (v.length === 6) return checkCode();
     if (state.mailVerified === false) { state.mailVerified = null; $('.code-msg.no')?.remove(); } return; }
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
+  if (e.target.id === 'snSearch') { state.snQuery = e.target.value; const l = shownTasks(); $('#snList').innerHTML = taskListHtml(l); $('#snCount').textContent = `항목 ${l.length}개`; return; }
   if (e.target.id === 'contactSearch') { state.contactQuery = e.target.value; $('#contactList').innerHTML = contactListHtml(); return; }
   /* 온보딩의 몇 학기 차·입학년도: 입력하는 대로 '시작하기'를 켜고 끈다(화면을 다시 그리지 않아 입력이 끊기지 않음) */
   if (['semNow', 'admYear', 'myName'].includes(e.target.id)) { saveInputs(); const b = $('#obDone'); if (b) b.disabled = state.screen === 'oba1' ? !obAlumReady() : !obReady(); return; }
