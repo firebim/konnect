@@ -16,7 +16,6 @@
 .pc-intro.none{color:var(--muted)}
 .pc-sub{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
 .pc-main .sn-resp{display:block;margin-top:2px;font-size:13px;color:var(--accent);font-weight:600}
-.pc-add{height:42px;margin-top:14px;border-radius:999px;font-size:15px}
 .pc-box{display:flex;flex-direction:column;gap:10px;margin:0 16px 16px;padding:12px 14px;border-radius:12px;background:var(--fill)}
 .pc-box>div{display:flex;align-items:center;gap:12px;font-size:14px}
 .pc-box dt{flex:none;width:64px;font-size:13px;color:var(--muted)}

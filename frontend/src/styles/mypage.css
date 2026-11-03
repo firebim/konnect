@@ -1,43 +1,19 @@
-/* 마이페이지(account 3-8절). 시안 konnect_ui.html:458-462(머리), 494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)에 2026-10-25 최종안(1005-1047줄)을 얹어 옮겼다:
-   왼쪽 큰 'MY PAGE', 흰 카드(머리·칸·묶음), 묶음 제목 앞 그림. 묶음과 줄은 시안처럼 .mypage 바로 아래의 것만 카드 모양이고, 약관 및 정책 창(.sheet)의 묶음은 아래 줄 모양을 쓴다.
+/* 마이페이지(account 3-8절). 시안 konnect_ui.html:494-507(묶음과 줄), 944-953(사진과 기본 사람 아이콘)에 2026-10-25 최종안(1005-1047줄)을 얹어 옮겼다:
+   왼쪽 큰 'MY PAGE', 흰 카드(묶음), 묶음 제목 앞 그림. 묶음과 줄은 시안처럼 .mypage 바로 아래의 것만 카드 모양이고, 약관 및 정책 창(.sheet)의 묶음은 아래 줄 모양을 쓴다.
    바탕은 다른 화면처럼 흰색이다(시안은 회색, 10/26 사용자 정함). */
 .bar-top.left-title{border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .bar-top.left-title>span:first-child{display:none}
 .bar-top.left-title h1{justify-self:start;font-size:20px;letter-spacing:-.01em}
 .bar-top.left-title .bar-actions{grid-column:3}
 .mypage{display:flex;flex-direction:column;gap:22px;padding-top:12px;padding-bottom:32px}
-.pf-head{display:flex;align-items:flex-start;gap:16px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.05)}
-.pf-head .pf-av{width:80px;height:80px;font-size:24px;border:2px solid var(--surface);box-shadow:0 1px 3px rgba(15,23,42,.08)}
-.pf-head .av-def{background:var(--accent-weak);color:var(--accent)}
-.pf-head>div{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px;row-gap:4px;padding-top:6px}
-.pf-head b{grid-row:1;grid-column:1;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
-.pf-head small{grid-row:2;grid-column:1 / -1;font-size:12px;font-weight:500;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .av-img,.av-def{display:grid;place-items:center;flex:none;border-radius:50%;object-fit:cover}
 .av-def{background:var(--tone-sem-bg);color:var(--tone-sem-fg);font-weight:800}
 .av-def svg{width:58%;height:58%}
-/* 프로필 사진(F43, 시안 948-953): 누르면 사진 고르기, 오른쪽 아래 카메라 표시 */
-.pf-photo{position:relative;flex:none;cursor:pointer}
-.pf-cam{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#1E293B;color:#fff;border:2px solid var(--surface);box-shadow:0 2px 4px rgba(15,23,42,.2)}
-.pf-photo-acts{display:flex;grid-row:1;grid-column:2;gap:10px;margin:0;min-width:0}
-.pf-photo-acts .text-btn{padding:0;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
-/* 바로가기 세 칸(shell 3-9절, 시안 486-491)과 경험 나누기 입구(community 3-18절, 시안 592-596) */
-.pf-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.pf-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:14px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.05);text-align:center}
-.pf-tile:hover{background:var(--fill)}
-.pf-tile b{position:relative;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
-.pf-tile span{font-size:12px;font-weight:500;color:var(--sub);white-space:nowrap}
-/* 새 요청이 있으면 숫자가 파랑이고 이름이 진해진다 */
-.pf-tile:has(.pf-new) b{color:var(--accent)}
-.pf-tile:has(.pf-new) span{font-weight:600;color:var(--text)}
-.pf-new{position:absolute;top:0;right:-10px;width:8px;height:8px;border-radius:50%;background:var(--urgent);box-shadow:0 0 0 2px var(--surface)}
-.sn-entry{display:flex;align-items:center;gap:12px;width:100%;padding:16px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:12px;background:var(--accent-weak);text-align:left}
-.sn-entry>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.sn-entry b{font-size:16px;font-weight:800}
-.sn-entry small{font-size:13px;color:var(--sub);word-break:keep-all}
+/* 받은 요청 수 빨간 동그라미(MY PAGE '내 활동'의 경험 나누기 줄과 Request 탭, 시안 v2) */
 .sn-count{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--urgent);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
 /* 받기 전의 '–'는 동그라미 없이 회색 글자다(shell 4-6절) */
 .sn-count.none{background:none;color:var(--muted)}
-.sn-entry .chev{flex:none;color:var(--line);width:18px;height:18px}
+.set-val .sn-count{display:inline-grid}
 .set-group{margin-inline:-20px;padding:20px 20px 0}
 .set-group h2{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
 .set-row{display:flex;align-items:center;gap:10px;width:calc(100% + 40px);margin-inline:-20px;padding:15px 20px 15px 34px;font-size:16px;border-bottom:1px solid var(--line);text-align:left}
