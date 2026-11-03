@@ -16,6 +16,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import mail
+from konnect.community import rank
 from konnect.community.chat import chat_alert_items, status
 from konnect.community.share import resp
 from konnect.core import clock
@@ -97,7 +98,7 @@ def test_topic_is_what_senior_sees(conn, client, login, senior, make, calls):
     assert calls[1][5] == "s45 한국어 캠프"  # 선배에게 보이는 대표가 없으면 보낸 쪽 이름
 
 
-def test_errors(conn, client, login, junior, senior, make, calls):
+def test_errors(conn, client, junior, senior, make, calls):
     pid = make()
     pick(conn, senior, pid)
     error(send(client, junior, None), 400, "self")
@@ -107,8 +108,6 @@ def test_errors(conn, client, login, junior, senior, make, calls):
     error(send(client, senior, hidden), 400, "bad_topic")  # 보내는 사람에게 보이지 않는다(칩에도 없다)
     error(send(client, senior, 2**62), 400, "bad_topic")  # 없는 공지
     error(send(client, 2**62, None), 404, "person_not_found")
-    login(person(conn, 3, "alumni"))
-    error(send(client, senior, pid), 403, "alumni_cannot_request")
     assert calls == []
     assert send(client, senior, None, question=" ").status_code == 422
     assert send(client, senior, None, question="가" * 501).status_code == 422
@@ -188,6 +187,60 @@ def test_send_pushes_to_senior(conn, client, junior, senior, make, sent):
     rid = send(client, senior, None).json()["id"]
     note = {"title": "김후배 님이 질문을 보냈어요", "body": f"기타 질문 · {QUESTION}", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
     assert sent_to(sent) == [(FCM, note)]
+
+
+@pytest.mark.parametrize(("sender_role", "to_role"), [("alumni", "student"), ("alumni", "alumni"), ("student", "student")])
+@pytest.mark.parametrize("anon", [False, True])
+def test_send_anyone_to_anyone(conn, client, login, make, calls, sender_role, to_role, anon):
+    # 재학생·졸업생 누구나 누구에게나, 익명도 누구나 보낸다. 새 질문은 받은 사람에게 간다(v2-1106 3-6절, 2026-11-02 개발자 결정)
+    sender, to = person(conn, 5, sender_role, name="최보냄"), person(conn, 6, to_role, name="정받음")
+    pid = make(title="s65 동아리")
+    pick(conn, to, pid)  # 열 수 있는 사람(S50 ②)
+    login(sender)
+    got = send(client, to, pid, anon=anon)
+    rid = got.json()["id"]
+    assert (got.status_code, got.json()) == (201, {"id": rid, "status": "pending"})
+    assert row(conn, rid) == (sender, to, pid, anon, "pending", False)
+    assert calls == [("request_received", to, rid, "익명 후배" if anon else "최보냄", anon, "s65 동아리", QUESTION)]
+    error(send(client, sender, None), 400, "self")  # 나 자신은 지금처럼
+
+
+def test_score_by_direction(conn, fake_clock):
+    # 점수는 그대로다: 응답·빠른 응답은 졸업생만 받고 재학생이 답해도 없다. 응답 만족은 받은 사람 누구나다(v2-1106 3-6절)
+    alum, other, student = person(conn, 5, "alumni"), person(conn, 6, "alumni"), person(conn, 7)
+    for to in (student, other):
+        rid = ask(conn, alum, to, None, status="accepted", thanked_at=fake_clock.now)
+        say(conn, rid, "from")
+        say(conn, rid, "to", minutes=1)
+    later = fake_clock.now + timedelta(minutes=2)
+    assert rank.stats(conn, "student", later) == {student: {"reviews": 0, "helpful": 0, "satisfied": 1}}
+    want = {"reviews": 0, "helpful": 0, "satisfied": 1, "answers": 1, "fast": 1, "referred": 0}
+    assert rank.stats(conn, "alumni", later) == {other: want}  # 보낸 졸업생은 점수가 없다
+
+
+def test_accept_alerts_alumni_sender(conn, client, login, sent):
+    # 대화 연결 알림은 신분과 관계없이 보낸 사람에게 간다(v2-1106 3-6절)
+    alum, student = person(conn, 5, "alumni", name="최선배"), person(conn, 6, name="정후배")
+    rid = ask(conn, alum, student, None)
+    say(conn, rid, "from", QUESTION)
+    push.save(conn, alum, FCM, **KEYS)
+    login(student)
+    assert act(client, rid, "accept").status_code == 200
+    assert [n["tag"] for _, n in sent_to(sent)] == [f"chat:{rid}"]  # 휴대폰 알림은 보낸 졸업생의 기기로
+    assert [a["key"] for a in alerts.alert_list(conn, alum)] == [f"acc:{rid}"]  # 알림함에도
+
+
+def test_block_alumni_sender(conn, client, login, calls):
+    # 재학생이 받은 졸업생 요청도 차단 규칙이 같다: 차단한 뒤 그 졸업생의 요청은 숨긴 요청으로 들어간다(4-4절)
+    alum, student = person(conn, 5, "alumni", name="최선배"), person(conn, 6, name="정후배")
+    rid = ask(conn, alum, student, None, status="accepted")
+    login(student)
+    assert act(client, rid, "block").status_code == 204
+    login(alum)
+    got = send(client, student, None)  # 내가 보낸 요청의 받는 사람이라 열 수 있다
+    assert got.status_code == 201
+    assert row(conn, got.json()["id"])[4:] == ("declined", True)
+    assert calls == []
 
 
 def test_needs_onboarding(conn, client, login, senior, calls):
