@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Career, Me } from '../../api/types.ts'
+import type { Career, Me, Society } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { ReferrerField } from '../community/ReferrerField.tsx'
 import { NameField } from './fields/Academic.tsx'
 import { AlumAdmField, AlumGradField, CareerField, careerOk, cleanCareer } from './fields/Alumni.tsx'
+import { SocietyField } from './fields/Profile.tsx'
 import { saveConsent, type ConsentKind } from './me.ts'
 import { Onboarding } from './Onboarding.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
@@ -20,6 +21,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
   const [name, setName] = useState('')
   const [adm, setAdm] = useState<number | null>(null)
   const [grad, setGrad] = useState<number | null>(null)
+  const [society, setSociety] = useState<Society | null>(null)
   const [career, setCareer] = useState<Career | null>(null)
   const [referrer, setReferrer] = useState<number | null>(null)
   const [consents, setConsents] = useState(me.consents)
@@ -46,9 +48,9 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
     <Onboarding
       title={'학적 정보를\n알려주세요'}
       lede="후배에게 '경영정보학부 22학번'처럼 보여요"
-      ready={!check.name(name) && adm !== null && grad !== null && careerOk(career)}
+      ready={!check.name(name) && adm !== null && grad !== null && !!society && careerOk(career)}
       // 경력은 opt_career에 동의했을 때만 칸이 있어, 동의하지 않았으면 빈 값(null)이다(6-6절).
-      body={{ name: name.trim(), adm_year: adm, grad_year: grad, career: cleanCareer(career), referrer_id: referrer }}
+      body={{ name: name.trim(), adm_year: adm, grad_year: grad, society, career: cleanCareer(career), referrer_id: referrer }}
       meId={me.id}
       home={home}
       onOnboarded={onOnboarded}
@@ -58,6 +60,7 @@ export function AlumniOnboarding({ me, home, onOnboarded }: { me: Me; home: stri
           <NameField value={name} onChange={setName} />
           <AlumAdmField value={adm} grad={grad} onChange={setAdm} />
           <AlumGradField value={grad} adm={adm} onChange={setGrad} />
+          <SocietyField value={society} onChange={setSociety} />
           <h2 className="ob-sub" tabIndex={-1} ref={head}>
             경력
           </h2>

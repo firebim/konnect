@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AcademicStatus, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
+import type { AcademicStatus, GradPlan, LangType, Langs, Me, Society } from '../../api/types.ts'
 import { useSheet } from '../../components/Sheet.tsx'
 import { NameField, SemAdmField, StatusField } from './fields/Academic.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField } from './fields/Grades.tsx'
-import { InterestsField } from './fields/Profile.tsx'
+import { InterestsField, SocietyField } from './fields/Profile.tsx'
 import { saveConsent } from './me.ts'
 import { Onboarding } from './Onboarding.tsx'
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
@@ -25,6 +25,7 @@ const EMPTY = {
   grad_plan: null as GradPlan | null,
   sem: '',
   adm: '',
+  society: null as Society | null,
   interests: [] as string[],
   gpa: '',
   credits: '',
@@ -59,8 +60,8 @@ export function StudentOnboarding({
     if (open && !terms.open) note.current?.focus()
   }, [open, terms.open])
 
-  // 필수(이름, 몇 학기 차, 입학년도)가 차고, 적은 선택 칸도 범위 안이어야 보낸다(범위 밖이면 서버가 422로 거절한다).
-  const ready = [
+  // 필수(이름, 몇 학기 차, 입학년도, 학회)가 차고, 적은 선택 칸도 범위 안이어야 보낸다(범위 밖이면 서버가 422로 거절한다).
+  const ready = !!f.society && [
     check.name(f.name),
     check.semesterNow(f.sem),
     check.admYear(f.adm),
@@ -89,6 +90,7 @@ export function StudentOnboarding({
         grad_plan: f.grad_plan,
         semester_now: +f.sem,
         adm_year: +f.adm,
+        society: f.society,
         interests: f.interests,
         gpa: f.gpa ? +f.gpa : null,
         credits: f.credits ? +f.credits : null,
@@ -110,6 +112,7 @@ export function StudentOnboarding({
             onChange={(academic_status, grad_plan) => set({ academic_status, grad_plan })}
           />
           <SemAdmField sem={f.sem} adm={f.adm} onSem={(sem) => set({ sem })} onAdm={(adm) => set({ adm })} />
+          <SocietyField value={f.society} onChange={(society) => set({ society })} />
 
           <h2 className="ob-sub">
             관심 <small>(선택)</small>
