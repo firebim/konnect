@@ -33,8 +33,10 @@ type Props = { id: number; me: Me } & Awaited<ReturnType<typeof loadExperience>>
 // 사람이 없으면 두지 않는다. 보통 응답 시간은 응답 일수가 있는 사람의 평균을 반올림하고, 아무에게도 없으면 그 줄을 뺀다.
 export function ExperienceCard({ id, data, reviews, seniors, me }: Props) {
   const alum = me.role === 'alumni'
-  const avg = data.score_avg?.toFixed(1)
-  const n = data.review_count
+  // 참여 리뷰를 받았으면 평균·리뷰 수·추천 수를 모두 그 응답에서 읽는다. 참여 경험을 받은 뒤 리뷰가 늘어도 'N명 중 M명'이 어긋나지 않는다.
+  const counts = reviews ?? data
+  const avg = counts.score_avg?.toFixed(1)
+  const n = counts.review_count
   const rec = `${n}명 중 ${reviews?.recommend_count ?? 0}명이 추천`
   const first = reviews?.items[0]
   const people = seniors?.items ?? []

@@ -129,7 +129,7 @@ test.each([
 
 // 위쪽: 평점 줄과 첫 리뷰 한 줄(v2 xp-sum·xp-q)
 test('평점 줄은 별·평균(소수 한 자리)·N명 중 M명이 추천·리뷰 N개 모두 보기 ›이고, 화면 읽기는 만족도로 읽는다', async () => {
-  asStudent({ ...experience, score_avg: 5 })
+  asStudent({ ...experience, score_avg: 5 }, { [REVIEWS]: { body: { ...reviews, score_avg: 5 } } })
   await title()
   const l = screen.getByRole('link', { name: '만족도 5.0 · 3명 중 2명이 추천 · 리뷰 3개 모두 보기' })
   expect(l).toBe(sum())
@@ -139,6 +139,13 @@ test('평점 줄은 별·평균(소수 한 자리)·N명 중 M명이 추천·리
   expect(l.querySelector('small')!.textContent).toBe('3명 중 2명이 추천')
   expect(l.querySelector('.xp-more')!.textContent).toBe('리뷰 3개 모두 보기')
   expect(l.querySelector('.xp-more svg.chev')).toBeTruthy()
+})
+
+test('참여 리뷰를 받았으면 평점 줄의 평균·리뷰 수·추천 수는 모두 그 응답 하나의 값이다(두 요청 사이에 리뷰가 늘어도 맞는다)', async () => {
+  asStudent({ ...experience, review_count: 1, score_avg: 4 }, { [REVIEWS]: { body: { ...reviews, review_count: 2, score_avg: 4.5, recommend_count: 2 } } })
+  await title()
+  expect(sum()!.textContent).toBe('4.52명 중 2명이 추천리뷰 2개 모두 보기')
+  expect(sum()!.getAttribute('aria-label')).toBe('만족도 4.5 · 2명 중 2명이 추천 · 리뷰 2개 모두 보기')
 })
 
 test('첫 리뷰 본문 한 줄은 참여 리뷰 목록의 첫 리뷰이고 누르면 그 리뷰다', async () => {
