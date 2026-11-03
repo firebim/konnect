@@ -904,7 +904,8 @@ html:has(.qa-room){scroll-padding-bottom:0}
 
 /* 프로그램 상세의 선배 경험 카드(2026-11-03, 제목 아래 작은 한 줄 '★ 4.4 · 리뷰 5 | 선배 4명에게 질문'을 대신한다).
    위쪽: 평점·추천 수와 오른쪽 끝 '리뷰 N개 모두 보기' 한 줄(누르면 참여 리뷰), 그 밑에 첫 리뷰 본문 한 줄(넘치면 …, 누르면 그 리뷰).
-   가는 선 아래: 선배 얼굴(이름 첫 글자 동그라미)·인원·보통 응답 시간과 '선배에게 질문하기' 버튼(누르면 선배 목록) */
+   가는 선 아래 한 줄: 선배 얼굴(이름 첫 글자 동그라미, 최대 3개)·'선배 N명'·보통 응답 시간과 오른쪽 끝 작은 '질문하기' 버튼(누르면 선배 목록).
+   버튼을 줄 안에 작게 둬서 카드가 낮아지고 공지 요약이 첫 화면에 더 보인다. 375px 폭에서 한 줄에 들도록 얼굴 수와 글자를 줄였다 */
 .xp-card{border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .xp-sum{display:flex;align-items:center;gap:8px;width:100%;padding:14px 16px 6px;text-align:left}
 .xp-sum b{display:inline-flex;align-items:center;gap:3px;font-size:20px;font-weight:800}
@@ -923,10 +924,10 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .xp-avs{flex:none;display:flex}
 .xp-av{display:grid;place-items:center;font-style:normal;width:30px;height:30px;margin-left:-8px;border:2px solid var(--surface);border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:800}
 .xp-av:first-child{margin-left:0}
-.xp-who>span:last-child{display:flex;flex-direction:column}
+.xp-avs+span{flex:1;min-width:0;display:flex;flex-direction:column}
 .xp-who b{font-size:14px;font-weight:700}
 .xp-who small{font-size:12px;color:var(--sub)}
-.cta.xp-ask{height:46px;border-radius:12px;font-size:15px}
+.cta.xp-ask{flex:none;width:auto;height:36px;padding:0 14px;border-radius:999px;font-size:14px}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -2217,9 +2218,9 @@ const expCard = (o, alum) => { const l = reviewsOf(o.id), ss = seniorsOf(o.id);
   const top = l.length ? `<button type="button" class="xp-sum" data-nav="reviews"><b>${I.star}${mean(l, 'score').toFixed(1)}</b><small>${l.length}명 중 ${l.filter(r => r.recYes).length}명이 추천</small><span class="xp-more">리뷰 ${l.length}개 모두 보기${I.chev}</span></button>
     ${l.slice(0, 1).map(r => `<button type="button" class="xp-q" data-review="${r.id}"><span>${esc(r.body)}</span></button>`).join('')}`
     : `<button type="button" class="xp-empty" data-nav="reviews"><b>아직 리뷰가 없어요</b><small>이 프로그램에 참여했다면 첫 리뷰를 남겨 보세요</small></button>`;
-  const bottom = ss.length ? `<div class="xp-sn"><div class="xp-who"><span class="xp-avs" aria-hidden="true">${ss.slice(0, 4).map(s => `<i class="xp-av">${s.name[0]}</i>`).join('')}</span>
-      <span><b>${alum ? `경험한 사람 ${ss.length}명` : `이 활동을 해 본 선배 ${ss.length}명`}</b><small>보통 ${days}일 안에 답해요</small></span></div>
-    <button type="button" class="cta weak xp-ask" data-nav="seniors">${alum ? '함께 경험한 사람 보기' : '선배에게 질문하기'}</button></div>` : '';
+  const bottom = ss.length ? `<div class="xp-sn"><div class="xp-who"><span class="xp-avs" aria-hidden="true">${ss.slice(0, 3).map(s => `<i class="xp-av">${s.name[0]}</i>`).join('')}</span>
+      <span><b>${alum ? `경험한 사람 ${ss.length}명` : `선배 ${ss.length}명`}</b><small>보통 ${days}일 안에 답해요</small></span>
+      <button type="button" class="cta weak xp-ask" data-nav="seniors" aria-label="${alum ? '함께 경험한 사람 보기' : '선배에게 질문하기'}">${alum ? '보기' : '질문하기'}</button></div></div>` : '';
   return `<div class="xp-card">${top}${bottom}</div>`; };
 /* 맞춤 추천에 쓰는 참여 목적과, 목적별로 어울리는 카테고리 */
 const PURPOSES = ['진로 탐색', '프로젝트 경험', '취업 준비', '해외 경험', '장학·생활비', '전공 심화'];
