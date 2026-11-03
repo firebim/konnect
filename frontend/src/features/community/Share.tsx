@@ -61,7 +61,9 @@ const taskList = (l: Task[]) =>
   ) : (
     l.map((x) => (
       <Link key={x.key} className="tk-row" to={x.to}>
-        <span className={x.isNew ? 'tk-av new' : 'tk-av'} aria-label={x.isNew ? '새 요청' : undefined}>
+        {/* 동그라미는 회색 줄의 보낸 사람과 겹쳐 읽지 않고, 새 요청(파란 점)은 줄 이름 맨 앞에서 읽는다. */}
+        {x.isNew && <span className="sr-only">새 요청</span>}
+        <span className={x.isNew ? 'tk-av new' : 'tk-av'} aria-hidden="true">
           {x.av}
         </span>
         <span className="tk-main">

@@ -134,7 +134,9 @@ test('질문 줄은 첫 글자 동그라미(익명은 자물쇠)·새 요청 표
   const anon = row('진로를 어떻게 정하셨나요?')
   expect(part(anon, 'tk-av').querySelector('svg.lock')).toBeTruthy()
   expect(part(anon, 'tk-av').className).toBe('tk-av new')
-  expect(part(anon, 'tk-av').getAttribute('aria-label')).toBe('새 요청')
+  // 새 요청은 화면 읽기 프로그램이 줄(링크) 이름 맨 앞에서 읽는다.
+  expect(screen.getByRole('link', { name: /^새 요청\s*진로를 어떻게 정하셨나요\?/ })).toBe(anon)
+  expect(screen.getByRole('link', { name: /^면접은 몇 번 보셨어요\?/ })).toBe(row('면접은 몇 번 보셨어요?'))
   expect(part(anon, 'tk-main').querySelector('small')!.textContent).toBe('익명 후배 · 기타 질문')
   expect(part(anon, 'tk-side').textContent).toBe('⚡ +5점20시간 안')
   // 실명 수락된 질문: 이름 첫 글자, 새 요청 아님, fast_until이 없어 +3점만
