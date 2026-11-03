@@ -1487,7 +1487,12 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .bd-react-big{flex:1}
 /* 옆 버튼(카카오톡으로 공유·문의하기)과 같은 글자 크기 */
 .cta.save-btn.bd-react-big{font-size:17px;letter-spacing:normal}
-.bd-react-big+.cta{flex:2}
+/* 반응 버튼과 옆 버튼은 글 길이와 상관없이 반반 */
+.foot-row .cta.bd-react-big,.foot-row .bd-react-big+.cta{flex:1 1 0;min-width:0;padding:0 8px;white-space:nowrap}
+/* 제목 아래 반응한 사람 얼굴(선배 경험 카드의 동그라미를 작게)과 수 */
+.bd-people{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:14px;font-weight:600;color:var(--sub)}
+.bd-people .xp-av{width:24px;height:24px;font-size:11px}
+.bd-people .xp-av+.xp-av{margin-left:-6px}
 .bd-react-big[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 /* 채용 문의 창 위의 공고 요약 */
 .jr-sum{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--fill)}
@@ -2133,8 +2138,9 @@ const BOARD = [
   { id: 'n4', cat: '모임', sub: '학회', title: 'E-bizen OB·YB 홈커밍 뒤풀이', when: '11/6(목) 20:30 · 학교 앞', who: '신○○ · 17학번 졸업', at: 3, react: 15, body: '홈커밍데이 끝나고 E-bizen 선후배 뒤풀이해요.' },
   { id: 'n5', cat: '모임', sub: '취미', title: '경영정보 러닝 크루 (주 1회 북악산)', when: '매주 토 07:00 · 정문', who: '황○○ · 19학번 졸업', at: 6, react: 7, body: '학번 상관없이 함께 뛰어요. 처음 오셔도 천천히 같이 가요.' },
 ];
-/* 글마다 누르는 반응 하나(세부가 있으면 세부 기준): [버튼 글자, 아이콘, 'N명이 ○○'의 끝말] */
-const BOARD_REACT = { 행사: ['참여하기', 'join', '참여해요'], 채용: ['찜하기', 'star', '찜했어요'], 결혼: ['축하해요', 'heart', '축하해요'], 부고: ['위로해요', 'ribbon', '위로해요'], 모임: ['참여하기', 'join', '참여해요'] };
+/* 글마다 누르는 반응 하나(세부가 있으면 세부 기준): [버튼 글자, 아이콘, 'N명이 ○○'의 끝말, 누른 뒤 글 상세 버튼의 'N○○', 취소 안내] */
+const BOARD_REACT = { 행사: ['참여하기', 'join', '참여해요', '명 참여 중', '참여를 취소했어요'], 채용: ['찜하기', 'star', '찜했어요', '명 찜함', '찜을 취소했어요'],
+  결혼: ['축하해요', 'heart', '축하해요', '명이 축하해요', '축하를 취소했어요'], 부고: ['위로해요', 'ribbon', '위로해요', '명이 위로해요', '위로를 취소했어요'], 모임: ['참여하기', 'join', '참여해요', '명 참여 중', '참여를 취소했어요'] };
 /* 채용·행사 글의 대상은 재학생·졸업생·누구나다(채용은 tags[1], 행사는 for, 없으면 누구나). 반응은 대상인 사람만 한다.
    대상 재학생 글을 보는 졸업생은 버튼 대신 '후배 N명이 찜했어요·참여해요'만 본다. 재학생 홈 슬라이드에는 대상 재학생·누구나 글만 나온다(boardPicks) */
 const boardFor = b => (b.cat === '채용' ? b.tags?.[1] : b.for) || '누구나';
@@ -2146,6 +2152,11 @@ const REACT_IC = {
   heart: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7a4.3 4.3 0 017.5 2.8C19.5 15.4 12 20 12 20z"/></svg>',
   ribbon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13s-3.5-3.2-3.5-6a3.5 3.5 0 017 0c0 2.8-3.5 6-3.5 6z"/><path d="M10.6 11.6L6.5 21M13.4 11.6L17.5 21"/></svg>'
 };
+/* 글 상세 제목 아래: 반응한 사람 얼굴(가짜 성 첫 글자 동그라미) 3개와 '(후배) N명이 ○○'. 내가 눌렀으면 맨 앞이 내 얼굴이다 */
+const FACE_POOL = '김이박최정강조윤장임한오서신권황';
+const boardPeople = (b, on, n) => { const h = [...b.id].reduce((s, c) => s + c.charCodeAt(0), 0), me = (state.role === 'alumni' ? alumName() : state.myName || ME.name)[0];
+  const faces = [...(on ? [me] : []), ...[0, 1, 2].map(i => FACE_POOL[(h + i * 5) % FACE_POOL.length])].slice(0, Math.min(3, n));
+  return `<p class="bd-people"><span class="xp-avs" aria-hidden="true">${faces.map(c => `<i class="xp-av">${c}</i>`).join('')}</span>${boardWatcher(b) ? '후배 ' : ''}${n}명이 ${boardAct(b)[2]}</p>`; };
 const reactIc = (b, on) => { const k = boardAct(b)[1]; return on ? (k === 'star' ? I.star : I.check) : k === 'star' ? I.starLine : REACT_IC[k]; };
 const boardCls = b => ({ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', 모임: 'meet' })[b.cat];
 const boardReacts = b => { const on = state.boardReacted.includes(b.id); return { on, n: b.react + (on ? 1 : 0) }; };
@@ -3203,8 +3214,9 @@ const SCREENS = {
 
   /* Board 글 상세(프로그램 상세처럼): 종류·D-day → 제목 → 올린 사람·반응 수 → 정보(일시·장소/마감, 고용 형태·대상, 주최/올린 사람, 올린 날) → 내용.
      행사를 어디서 모았는지(src)는 화면에 보이지 않는다. 맨 아래 반응 버튼과, 채용은 '문의하기'(올린 선배에게 대화 요청, 보낸 뒤엔 요청 상태), 그 밖은 '카카오톡으로 공유'.
-     반응 버튼은 숫자 없이 아이콘과 글자(BOARD_REACT)이고 옆 버튼과 글자 크기가 같다. 숫자는 제목 아래 줄('N명이 참여해요')에 있다.
-     대상이 아닌 졸업생(boardWatcher)에게는 버튼 없이 제목 아래 줄이 '후배 N명이 ○○'이다 */
+     제목 아래에 반응한 사람 얼굴 3개와 'N명이 참여해요'(boardPeople). 반응 버튼은 옆 버튼과 반반 폭·같은 글자 크기이고,
+     누르기 전엔 아이콘과 '참여하기', 누른 뒤엔 ✓와 '43명 참여 중'처럼 수를 보인다(BOARD_REACT). 다시 누르면 취소하고 안내를 띄운다.
+     대상이 아닌 졸업생(boardWatcher)에게는 버튼 없이 '후배 N명이 ○○'만 보인다 */
   post: () => { const b = BOARD.find(x => x.id === state.postId);
     if (!b) return '<main class="detail"><p class="bd-empty">글을 찾을 수 없어요</p></main>';
     const { on, n } = boardReacts(b), act = boardAct(b), job = b.cat === '채용', picked = KB_CATS.includes(b.cat) && !job;
@@ -3215,11 +3227,11 @@ const SCREENS = {
       <div class="detail-top" tabindex="-1">
         <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}</div>
         <h1 class="title">${esc(b.title)}</h1>
-        <p class="label">${esc(b.who)} · ${boardWatcher(b) ? '후배 ' : ''}${n}명이 ${act[2]}</p>
+        <p class="label">${esc(b.who)}</p>${boardPeople(b, on, n)}
         ${b.img ? `<img class="bd-img" src="${b.img}" alt="${esc(b.title)} 사진">` : ''}</div>
       <hr class="band"><section class="section"><h2>정보</h2><dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>
       <hr class="band"><section class="section"><h2>내용</h2><p class="bd-full">${esc(b.body)}</p></section>
-      <div class="foot foot-row">${boardWatcher(b) ? '' : `<button type="button" class="cta weak save-btn bd-react-big" data-board-react="${b.id}" aria-pressed="${on}">${reactIc(b, on)}${act[0]}</button>`}${job ? ask : '<button type="button" class="cta" data-share>카카오톡으로 공유</button>'}</div>
+      <div class="foot foot-row">${boardWatcher(b) ? '' : `<button type="button" class="cta weak save-btn bd-react-big" data-board-react="${b.id}" aria-pressed="${on}">${reactIc(b, on)}${on ? `${n}${act[3]}` : act[0]}</button>`}${job ? ask : '<button type="button" class="cta" data-share>카카오톡으로 공유</button>'}</div>
     </main>`; },
 
   /* 졸업생 Board(첫 탭): 네트워킹·커뮤니티 게시판으로 선배가 자주 들어오게 한다. 위 전환 탭 [Konnect Board | 전달합니다].
@@ -3776,7 +3788,8 @@ document.addEventListener('click', e => {
     const b = BOARD.find(x => x.id === state.jrPost);
     const text = `[해 온 것]\n${state.jrDid}\n\n[지원하고 싶은 이유]\n${state.jrWhy}${state.jrAsk ? `\n\n[궁금한 점]\n${state.jrAsk}` : ''}`;
     state.layer = null; return requestSenior(b.sid, { topic: `채용 · ${b.title}`, jobPost: b.id, anon: false, text }); }
-  if (ds.boardReact) { const l = state.boardReacted; state.boardReacted = l.includes(ds.boardReact) ? l.filter(x => x !== ds.boardReact) : [...l, ds.boardReact]; return render(); }
+  if (ds.boardReact) { const l = state.boardReacted, off = l.includes(ds.boardReact); state.boardReacted = off ? l.filter(x => x !== ds.boardReact) : [...l, ds.boardReact]; render();
+    return off ? toast(boardAct(BOARD.find(x => x.id === ds.boardReact))[4]) : undefined; }
   if ('boardWrite' in ds) { const news = state.boardTab === 'news';
     state.bwCat = news ? (state.boardCat === '모임' ? '모임' : '경조사') : '채용'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
     state.bwTitle = state.bwWhen = state.bwBody = state.bwImg = ''; state.layer = 'boardWrite'; return render(); }
