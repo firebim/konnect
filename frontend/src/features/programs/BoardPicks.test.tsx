@@ -271,3 +271,38 @@ test('마우스가 있는 기기에서 마우스가 카드 위에 있거나, 키
   await wait(10500)
   expect(count()).toBe('3 / 3')
 })
+
+// 1차 리뷰(F80): 흐려지기 시작한 뒤(0.45초 안)에 사람이 손을 대면 예약한 장으로 옮기지 않는다.
+test('흐려지는 중에 키보드 초점이 카드로 오면 예약한 장으로 옮기지 않아 그 카드가 밀려나지 않는다', async () => {
+  carousel()
+  await wait(10000)
+  expect(strip().classList).toContain('out')
+  fireEvent.keyDown(document.body, { key: 'Tab' })
+  screen.getAllByRole('link')[0].focus()
+  await wait(1000)
+  expect(strip().classList).not.toContain('out')
+  expect(strip().scrollLeft).toBe(0)
+  expect(count()).toBe('1 / 3')
+})
+
+test('흐려지는 중에 휠로 다른 장까지 밀면 예약한 장으로 되돌리지 않는다', async () => {
+  carousel()
+  await wait(10000)
+  expect(strip().classList).toContain('out')
+  swipe(2)
+  await wait(1000)
+  expect(strip().classList).not.toContain('out')
+  expect(strip().scrollLeft).toBe(600)
+  expect(count()).toBe('3 / 3')
+})
+
+test('화살표로 미끄러지는 중에 휠로 밀면 그 뒤로는 밀린 장을 따라간다', () => {
+  carousel()
+  // 미끄러지는 중이라 아직 도착하지 않았다
+  scrollTo.mockImplementationOnce(() => {})
+  fireEvent.click(screen.getByRole('button', { name: '다음 글' }))
+  expect(count()).toBe('2 / 3')
+  fireEvent.wheel(strip())
+  swipe(2)
+  expect(count()).toBe('3 / 3')
+})

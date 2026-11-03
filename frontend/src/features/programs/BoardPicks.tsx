@@ -80,7 +80,14 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
   }
   // PC 마우스로 끌어 넘기고 놓으면 카드에 맞춘다. 손가락으로 민 것처럼 저절로 넘기기를 그만둔다.
   useDragScroll(strip, { snap: true, onDrag: stop })
+  // 마우스가 카드 위에 있거나 키보드 초점이 그 안에 있다(초점이 간 카드가 밀려나지 않게 저절로 넘기지 않는다).
+  // 화면을 누르는 기기는 손가락을 뗀 뒤에도 :hover가 남으므로 마우스가 있는 기기에서만 본다.
+  const held = () => {
+    const s = stage.current!
+    return (window.matchMedia?.('(hover: hover)').matches && s.matches(':hover')) || !!s.querySelector(':focus-visible')
+  }
   // 끝에서 처음(처음에서 끝)으로 갈 때와 저절로 넘길 때는 옆으로 휙 지나가지 않게 흐려졌다 나타난다.
+  // 저절로 넘길 때 흐려지는 동안 마우스·초점이 오거나 카드 줄을 밀었으면 옮기지 않고 지금 장으로 돌아온다.
   const fadeTo = (i: number, byItself = false) => {
     const place = () => {
       target.current = null
@@ -91,9 +98,16 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
     if (fading.current) return
     setAuto(byItself)
     setOut(true)
+    const since = Date.now()
     fading.current = setTimeout(() => {
       fading.current = undefined
+      const moved = last.current >= since
       last.current = Date.now()
+      if (byItself && (moved || held())) {
+        setOut(false)
+        setAuto(false)
+        return
+      }
       place()
       setOut(false)
       if (byItself) setTimeout(() => setAuto(false), FADE_IN)
@@ -107,13 +121,10 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
     setAt(i)
     strip.current!.scrollTo({ left: target.current, behavior: reduced() ? 'auto' : 'smooth' })
   }
-  // 마우스가 카드 위에 있거나 키보드 초점이 그 안에 있으면 처음부터 다시 센다(초점이 간 카드가 밀려나지 않게).
-  // 화면을 누르는 기기는 손가락을 뗀 뒤에도 :hover가 남으므로 마우스가 있는 기기에서만 본다.
+  // 마우스·초점이 머무는 동안은 처음부터 다시 센다.
   const tick = useEffectEvent(() => {
     if (stopped || reduced()) return
-    const s = stage.current!
-    if ((window.matchMedia?.('(hover: hover)').matches && s.matches(':hover')) || s.querySelector(':focus-visible'))
-      last.current = Date.now()
+    if (held()) last.current = Date.now()
     else if (Date.now() - last.current >= REST) fadeTo((at + 1) % items.length, true)
   })
   useEffect(() => {
@@ -137,6 +148,10 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
           className={out ? 'rec-strip out' : 'rec-strip'}
           onScroll={many ? follow : undefined}
           onClick={many ? stop : undefined}
+          // 화살표로 미끄러지던 중에 휠로 밀면 도착을 기다리지 않고 밀린 장을 따라간다.
+          onWheel={() => {
+            target.current = null
+          }}
           onTouchStart={() => {
             touching.current = true
           }}
