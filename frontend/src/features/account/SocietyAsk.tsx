@@ -47,7 +47,8 @@ export function SocietyAskDialog({ me, onSaved }: { me: Me; onSaved: () => void 
       <p className="label" id={note}>
         고르면 Contact 연락처 목록과 프로필에 이름·학과·학번·학회가 보여요
       </p>
-      <Chips options={SOCIETIES} picked={pick ? [pick] : []} labelledBy={note} onPick={setPick} />
+      {/* 저장하는 동안에는 고른 값을 바꾸지 않는다. 바꾸면 화면과 저장한 값이 달라진다 */}
+      <Chips options={SOCIETIES} picked={pick ? [pick] : []} labelledBy={note} onPick={(v) => !saving && setPick(v)} />
       <button type="button" className="cta" disabled={!pick || saving} onClick={() => void save()}>
         저장
       </button>

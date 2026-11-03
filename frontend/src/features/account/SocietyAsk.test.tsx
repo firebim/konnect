@@ -8,7 +8,8 @@ import profile from '../../mocks/profile.json'
 import { ACCOUNT_CHANGED } from './me.ts'
 
 // 학회 다시 묻는 창(front.md F76, v2-1106.md 3-1절, 시안 v2 askSociety). 온보딩을 마쳤는데 학회가 빈 사람이 앱을 열면 뜬다.
-type Answer = { status?: number; body?: unknown }
+// hold를 주면 풀릴 때까지 답하지 않는다.
+type Answer = { status?: number; body?: unknown; hold?: Promise<void> }
 const empty = { ...profile, society: null }
 
 // 가짜 서버. 'GET /me'처럼 방법과 경로마다 줄 응답이고, 부를 때 읽으므로 시험 중에 바꿀 수 있다.
@@ -20,6 +21,7 @@ function serve(answers: Record<string, Answer>) {
       const key = `${init?.method} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
       calls.push({ key, body: init?.body ? JSON.parse(init.body as string) : undefined })
       const a = answers[key] ?? { status: 404, body: {} }
+      await a.hold
       return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -65,6 +67,21 @@ test('고르고 저장하면 PATCH /api/me에 me_id와 학회를 싣고, 토스�
   expect(calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body)).toEqual([{ me_id: profile.id, society: 'SITA' }])
   expect(screen.getByText('학회를 저장했어요')).toBeTruthy()
   await waitFor(() => expect(calls.filter((c) => c.key === 'GET /me').length).toBeGreaterThanOrEqual(2))
+})
+
+test('저장하는 동안에는 다른 학회를 눌러도 고른 값이 바뀌지 않는다', async () => {
+  let release!: () => void
+  const hold = new Promise<void>((r) => (release = r))
+  const { calls, user } = open({ 'PATCH /me': { body: { ...profile, society: 'ITIS' }, hold } })
+  await waitFor(() => expect(ask()).toBeTruthy())
+  await user.click(within(ask()!).getByRole('button', { name: 'ITIS' }))
+  await user.click(within(ask()!).getByRole('button', { name: '저장' }))
+  await user.click(within(ask()!).getByRole('button', { name: 'SITA' }))
+  expect(within(ask()!).getByRole('button', { name: 'ITIS' }).getAttribute('aria-pressed')).toBe('true')
+  expect(within(ask()!).getByRole('button', { name: 'SITA' }).getAttribute('aria-pressed')).toBe('false')
+  release()
+  await waitFor(() => expect(ask()).toBeNull())
+  expect(calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body)).toEqual([{ me_id: profile.id, society: 'ITIS' }])
 })
 
 test('바깥을 누르거나 Esc로는 닫히지 않고, 휴대폰 뒤로 닫혀도 저장할 때까지 다시 뜬다', async () => {
