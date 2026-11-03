@@ -16,12 +16,15 @@ import { thisYear } from '../account/validate.ts'
 import { STAR } from '../programs/NoticeCard.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { isGone } from './Review.tsx'
+import { FIRST_REVIEW_PTS, isFirstReview, reviewPts } from './reviewPts.ts'
 
 // 쓰기면 review가 null이고, mine은 그 묶음의 내 리뷰다(6-3절 my_review_id·my_review_hidden).
+// first는 그 활동의 첫 리뷰인지다. 점수 안내(15점·10점)에만 쓰고, 고칠 리뷰는 그 활동의 리뷰 수에서 빼고 센다(F85).
 export type ReviewEditData = {
   program: ReviewDetail['program']
   review: ReviewDetail | null
   mine: { id: number; hidden: boolean } | null
+  first: boolean
 }
 
 // 리뷰 쓰기(/reviews/new?program=)·수정(/reviews/:id/edit) 주소의 받기 함수(community 8-2절, 3-5절).
@@ -30,12 +33,22 @@ export async function reviewEditLoader({ params, request }: LoaderFunctionArgs):
   if (params.id !== undefined) {
     if (!/^\d+$/.test(params.id)) throw new ApiError(404, 'review_not_found', null)
     const review = await api<ReviewDetail>('GET', `/reviews/${params.id}`)
-    return { program: review.program, review, mine: null }
+    // 활동의 리뷰 수를 못 받아도 점수 안내만 10점으로 두고 수정 화면은 연다
+    const first = await api<Reviews>('GET', `/programs/${review.program.id}/reviews`).then(
+      (d) => isFirstReview(d.review_count, !review.hidden),
+      () => false,
+    )
+    return { program: review.program, review, mine: null, first }
   }
   const id = new URL(request.url).searchParams.get('program') ?? ''
   if (!/^\d+$/.test(id)) throw new ApiError(404, 'program_not_found', null)
   const r = await api<Reviews>('GET', `/programs/${id}/reviews`)
-  return { program: r.program, review: null, mine: r.my_review_id === null ? null : { id: r.my_review_id, hidden: r.my_review_hidden } }
+  return {
+    program: r.program,
+    review: null,
+    mine: r.my_review_id === null ? null : { id: r.my_review_id, hidden: r.my_review_hidden },
+    first: isFirstReview(r.review_count, false),
+  }
 }
 
 const REC = ['네', '아니요'] as const
@@ -147,7 +160,10 @@ export function ReviewEditScreen({ data, photo, onCountsChanged }: Props) {
       <div className="detail-top">
         <p className="label">{data.program.dept}</p>
         <h2 className="title rv-title">{data.program.title}</h2>
-        <p className="rv-pts">참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 10점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요</p>
+        <p className="rv-pts">
+          참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 {reviewPts(data.first)}점을 받아요{data.first && `(첫 리뷰 보너스 ${FIRST_REVIEW_PTS}점 포함)`}. 한 활동에는
+          리뷰를 하나만 쓸 수 있어요
+        </p>
       </div>
       <div className="field">
         <span className="label" id={`${id}t`}>
