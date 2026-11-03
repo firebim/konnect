@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ProgramItem } from '../../api/types.ts'
-import { HomeRecommend } from './Recommend.tsx'
+import type { BoardPost } from '../../api/types.ts'
+import { BoardPicks } from './BoardPicks.tsx'
 
-// 맞춤 추천 자리(front.md F14 ①, programs 3-1절). 오늘은 한국 날짜 2026-10-26이다.
+// 재학생 홈 맨 위 '선배가 공유한 행사·채용' 슬라이드(front.md F80, v2-1106 3-5절, 시안 v2 boardRecCard·home).
+// 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
@@ -14,98 +15,72 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// 식별자 1부터 n개. 모두 교내활동·지원 가능이고 마감이 하루씩 늦다.
-const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
-  Array.from({ length: n }, (_, i) => ({
-    id: i + 1,
-    title: `프로그램 ${i + 1}`,
-    dept: '학생지원팀',
-    category: 'club',
-    summary: `요약 ${i + 1}`,
-    info: `${i + 1}명 · 활동 인증서`,
-    apply_start: null,
-    apply_end: `2026-10-${28 + i}`,
-    until_filled: false,
-    posted_at: null,
-    closed: false,
-    views: 0,
-    saved_count: 0,
-    saved: false,
-    notify: null,
-    verdict: 'ok',
-    reason: null,
-    needs_original: false,
-    original_blocked: false,
-    ...o,
-  }))
+const AUTHOR = { id: 2048, name: '송○○', role: 'alumni', department: '경영정보학부', adm_year: 2012, photo_url: null } as const
+const EVENT: BoardPost = {
+  id: 1, cat: 'event', sub: '홈커밍', target: null, title: '경영정보학부 홈커밍데이', schedule: '11/6(목) 18:00 · 본부관 학술회의장',
+  due: '2026-10-28', host: '경영정보학부 학생회', author: null, body: '홈커밍데이예요', created_at: '2026-10-25T10:00:00+09:00',
+  reactions: 42, reacted: false, mine: false, request: null,
+}
+const JOB: BoardPost = {
+  ...EVENT, id: 6, cat: 'job', sub: '인턴', target: 'student', title: '[핀테크 스타트업] 서비스 기획 인턴 1명', schedule: '11/15(토) 마감',
+  due: null, host: null, author: AUTHOR, reactions: 14,
+}
+// 행사·채용을 번갈아 세 장
+const THREE = [EVENT, JOB, { ...EVENT, id: 2, title: 'ITIS 현직자 특강', due: null }]
 
-type Props = Parameters<typeof HomeRecommend>[0]
-function open(props: Partial<Props> = {}) {
-  const all: Props = { items: items(3), ready: true, query: '', interests: ['club'], ...props }
+function open(items: BoardPost[] = THREE, query = '') {
   const router = createMemoryRouter([
-    { path: '/', element: <HomeRecommend {...all} /> },
-    { path: '/programs/:id', element: <p>상세 화면</p> },
-    { path: '/me', element: <p>마이페이지</p> },
+    { path: '/', element: <BoardPicks items={items} query={query} /> },
+    { path: '/board/:id', element: <p>글 상세</p> },
   ])
   const view = render(<RouterProvider router={router} />)
   return { router, view }
 }
 
-const LOCK = '본인정보를 입력하면 추천 정보를 받을 수 있어요!'
-const HINT = '관심 분야를 고르면 맞는 프로그램을 추천해 드려요'
-
-test('검색어가 있으면 자리를 통째로 숨긴다(본인정보 입력 전이어도)', () => {
-  const { view } = open({ query: '장학', ready: false })
+test('검색어가 있거나 글이 없으면 자리를 통째로 숨긴다', () => {
+  const { view } = open(THREE, '장학')
   expect(view.container.textContent).toBe('')
+  view.unmount()
+  expect(open([]).view.container.textContent).toBe('')
 })
 
-test('본인정보 입력 전이면 빗금 안내이고 누르면 /me로 간다', async () => {
-  const { router } = open({ ready: false })
-  expect(screen.queryByRole('heading', { name: '맞춤 추천' })).toBeNull()
-  await userEvent.click(screen.getByRole('link', { name: LOCK }))
-  expect(router.state.location.pathname).toBe('/me')
+test("머리는 '선배가 공유한 행사·채용'이고 맞춤 추천의 '수정'이 없다", () => {
+  open()
+  expect(screen.getByRole('region', { name: '선배가 공유한 행사·채용' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '수정' })).toBeNull()
+  expect(screen.queryByText('맞춤 추천')).toBeNull()
 })
 
-test('관심 분야가 비었으면 고르라는 카드다', () => {
-  open({ interests: [] })
-  expect(screen.getByRole('button', { name: HINT })).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: '맞춤 추천' })).toBeNull()
-})
-
-test('추천할 것이 없으면 제목·수정과 함께 숨는다', () => {
-  const { view } = open({ interests: ['sch'] })
-  expect(view.container.textContent).toBe('')
-})
-
-test("추천 카드는 이름표·D-day·제목·요약·인원·혜택·꼬리표를 보이고, 머리에 '맞춤 추천'과 '수정'이 있다", () => {
-  open({ items: items(1) })
-  expect(screen.getByRole('heading', { name: '맞춤 추천' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: '수정' })).toBeTruthy()
+test('행사 카드는 종류·세부·D-day, 제목, 일시·주최, #선후배행사 #○명이함께가요이고 교내활동 색이다', () => {
+  const { view } = open([EVENT])
   const link = screen.getByRole('link')
-  expect(link.getAttribute('href')).toBe('/programs/1')
-  expect(link.textContent).toBe('교내활동D-2프로그램 1요약 11명 · 활동 인증서#관심분야 #지원가능 #마감2일전')
-  expect(screen.getByRole('button', { name: '프로그램 1 관심 프로그램에 담기' })).toBeTruthy()
+  expect(link.getAttribute('href')).toBe('/board/1')
+  expect(link.textContent).toBe('행사 · 홈커밍D-2경영정보학부 홈커밍데이11/6(목) 18:00 · 본부관 학술회의장경영정보학부 학생회#선후배행사 #42명이함께가요')
+  expect((view.container.querySelector('.rc') as HTMLElement).getAttribute('style')).toBe('--bg: var(--f-club); --d: var(--d-club);')
+  // 담기 별은 없다
+  expect(screen.queryAllByRole('button')).toHaveLength(0)
 })
 
-test('인원·혜택이 없으면 그 줄을 뺀다', () => {
-  const { view } = open({ items: items(1, { info: null }) })
-  expect(view.container.querySelectorAll('.rc-desc > *')).toHaveLength(1)
+test('채용 카드는 종류·세부(D-day 없음), 제목, 마감·올린 사람, #동문채용 #세부 #대상○○이고 취업·인턴 색이다', () => {
+  const { view } = open([JOB])
+  expect(screen.getByRole('link').textContent).toBe('채용 · 인턴[핀테크 스타트업] 서비스 기획 인턴 1명11/15(토) 마감송○○ · 12학번 졸업#동문채용 #인턴 #대상재학생')
+  expect((view.container.querySelector('.rc') as HTMLElement).getAttribute('style')).toBe('--bg: var(--f-job); --d: var(--d-job);')
 })
 
-test('카드를 누르면 상세로 간다', async () => {
+test('카드를 누르면 그 글의 상세로 간다', async () => {
   const { router } = open()
-  await userEvent.click(screen.getAllByRole('link')[0])
-  expect(router.state.location.pathname).toBe('/programs/1')
+  await userEvent.click(screen.getAllByRole('link')[1])
+  expect(router.state.location.pathname).toBe('/board/6')
 })
 
-test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 추천'·'다음 추천'과 '1 / 3'이 있다", () => {
-  const { view } = open({ items: items(1) })
-  expect(screen.queryByRole('button', { name: '다음 추천' })).toBeNull()
+test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 글'·'다음 글'과 '1 / 3'이 있다", () => {
+  const { view } = open([EVENT])
+  expect(screen.queryByRole('button', { name: '다음 글' })).toBeNull()
   expect(view.container.querySelector('.rec-foot')).toBeNull()
   view.unmount()
   open()
-  expect(screen.getByRole('button', { name: '이전 추천' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: '다음 추천' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '이전 글' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '다음 글' })).toBeTruthy()
   expect(screen.getByText((_, el) => el?.className === 'rec-count' && el.textContent === '1 / 3')).toBeTruthy()
 })
 
@@ -124,23 +99,6 @@ test('손으로 밀면 붙은 장을 따라 점과 장 번호가 바뀐다', () 
   swipe(2)
   expect(count()).toBe('3 / 3')
   expect(dot()).toBe(2)
-})
-
-test('추천이 바뀌면(담음) 첫 장부터 보인다(DIFF-279)', () => {
-  const home = (list: ProgramItem[]) => (
-    <MemoryRouter>
-      <HomeRecommend items={list} ready query="" interests={['club']} />
-    </MemoryRouter>
-  )
-  const view = render(home(items(4)))
-  swipe(1)
-  expect(count()).toBe('2 / 3')
-  // 머리는 그대로라 F41의 기준 창을 닫으면 초점이 '수정'으로 돌아갈 수 있다.
-  const edit = screen.getByRole('button', { name: '수정' })
-  view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
-  expect(count()).toBe('1 / 3')
-  expect((document.querySelector('.rec-strip') as HTMLElement).scrollLeft).toBe(0)
-  expect(screen.getByRole('button', { name: '수정' })).toBe(edit)
 })
 
 // 넘기기(front.md F14 ②). 시계를 모두 가짜로 바꿔 10초·0.45초·0.7초를 센다.
@@ -164,28 +122,28 @@ const strip = () => document.querySelector('.rec-strip') as HTMLElement
 const live = () => document.querySelector('.rec-count')?.getAttribute('aria-live')
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
 
-test("'다음 추천'·'이전 추천'은 이웃 장으로 미끄러지고, 움직임 줄이기면 바로 옮긴다", () => {
+test("'다음 글'·'이전 글'은 이웃 장으로 미끄러지고, 움직임 줄이기면 바로 옮긴다", () => {
   carousel()
-  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  fireEvent.click(screen.getByRole('button', { name: '다음 글' }))
   expect(scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior: 'smooth' })
   expect(count()).toBe('2 / 3')
   expect(dot()).toBe(1)
   media('(prefers-reduced-motion: reduce)')
-  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  fireEvent.click(screen.getByRole('button', { name: '이전 글' }))
   expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
   expect(count()).toBe('1 / 3')
 })
 
 test('끝에서 처음(처음에서 끝)으로는 0.45초 흐려졌다가 그 장이 나타난다', async () => {
   carousel()
-  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  fireEvent.click(screen.getByRole('button', { name: '이전 글' }))
   expect(strip().classList).toContain('out')
   expect(count()).toBe('1 / 3')
   await wait(450)
   expect(strip().classList).not.toContain('out')
   expect(strip().scrollLeft).toBe(600)
   expect(count()).toBe('3 / 3')
-  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  fireEvent.click(screen.getByRole('button', { name: '다음 글' }))
   await wait(450)
   expect(strip().scrollLeft).toBe(0)
   expect(count()).toBe('1 / 3')
@@ -211,20 +169,10 @@ test('10초 만지지 않으면 흐려졌다 다음 장이고, 마지막 다음�
 })
 
 // 시안과-다른-것 77번: 화면을 누르기만 하는 사람도 멈출 수 있게 한다.
-test('카드를 누르면 그 뒤로는 저절로 넘기지 않고, 담아서 추천이 바뀌어도 그대로다', async () => {
-  vi.useFakeTimers({ now: new Date('2026-10-26T12:00:00+09:00') })
-  const home = (list: ProgramItem[]) => (
-    <MemoryRouter>
-      <HomeRecommend items={list} ready query="" interests={['club']} />
-    </MemoryRouter>
-  )
-  const view = render(home(items(4)))
+test('카드 줄을 누르면 그 뒤로는 저절로 넘기지 않는다', async () => {
+  carousel()
   fireEvent.click(strip())
   await wait(30000)
-  expect(count()).toBe('1 / 3')
-  view.rerender(home(items(4).map((p) => (p.id === 1 ? { ...p, saved: true } : p))))
-  await wait(30000)
-  expect(strip().classList).not.toContain('out')
   expect(count()).toBe('1 / 3')
 })
 
@@ -278,7 +226,7 @@ test('휠·트랙패드로 밀면 멈추지 않고 다시 10초를 센다', asyn
 
 test('화살표를 누르면 그 뒤로는 저절로 넘기지 않는다', async () => {
   carousel()
-  fireEvent.click(screen.getByRole('button', { name: '다음 추천' }))
+  fireEvent.click(screen.getByRole('button', { name: '다음 글' }))
   await wait(30000)
   expect(count()).toBe('2 / 3')
 })
@@ -289,7 +237,7 @@ test('흐려지는 중에 화살표를 누르면 예약한 장으로 가지 않�
   await wait(10000)
   expect(strip().classList).toContain('out')
   expect(live()).toBe('off')
-  fireEvent.click(screen.getByRole('button', { name: '이전 추천' }))
+  fireEvent.click(screen.getByRole('button', { name: '이전 글' }))
   expect(strip().classList).not.toContain('out')
   expect(live()).toBe('polite')
   expect(count()).toBe('1 / 3')
