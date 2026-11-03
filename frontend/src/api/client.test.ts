@@ -489,6 +489,14 @@ test('가짜 Board 글쓰기는 올린 글을 그 게시판 맨 앞에 내 글�
   expect(await api(`GET`, `/board/${id}`)).toMatchObject({ id, sub: '학번' })
 })
 
+test('가짜 홈 슬라이드에는 올린 재학생·누구나 채용도 들어간다', async () => {
+  const api = await mocked('?mock=alumni')
+  const body = { cat: 'job', sub: '인턴', target: 'anyone', title: '새 인턴', schedule: '', body: '내용' }
+  const { id } = await api<{ id: number }>('POST', '/board', { query: { me_id: 2048 }, body })
+  const picks = await api<{ items: { id: number }[] }>('GET', '/board/picks')
+  expect(picks.items.map((p) => p.id)).toContain(id)
+})
+
 test('가짜 홈 슬라이드는 행사와 재학생·누구나 채용을 번갈아 앞의 5개이고, empty면 비었다', async () => {
   type List = { items: { id: number }[] }
   const api = await mocked('')

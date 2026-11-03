@@ -192,6 +192,25 @@ test('올리는 동안 다시 눌러도 한 번만 보낸다', async () => {
   expect(await screen.findByText('글을 올렸어요')).toBeTruthy()
 })
 
+test('올리는 중에 취소하고 다시 연 창은 앞 글이 올라가도 닫히지 않고 적은 글이 남는다', async () => {
+  let done!: (a: Answer) => void
+  const { calls } = open((method) => (method === 'POST' ? new Promise<Answer>((r) => (done = r)) : json(KONNECT)))
+  await write()
+  await userEvent.type(within(dialog()).getByLabelText('제목'), '인턴 모집')
+  await userEvent.type(within(dialog()).getByLabelText('내용'), '내용')
+  await userEvent.click(within(dialog()).getByRole('button', { name: '올리기' }))
+  await userEvent.click(within(dialog()).getByRole('button', { name: '취소' }))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await write()
+  await userEvent.type(within(dialog()).getByLabelText('제목'), '새 글')
+  done(json({ id: 3000 }, 201))
+  expect(await screen.findByText('글을 올렸어요')).toBeTruthy()
+  await vi.waitFor(() => expect(calls).toContain('GET /board?tab=konnect'))
+  // 창 닫기는 기록을 하나 빼는 것이라 늦게 온다. 닫힐 틈을 준 뒤 본다.
+  await new Promise((r) => setTimeout(r, 100))
+  expect((within(dialog()).getByLabelText('제목') as HTMLInputElement).value).toBe('새 글')
+})
+
 test('422면 입력 확인 토스트이고 창과 적은 글이 그대로다', async () => {
   open((method) => (method === 'POST' ? json({ detail: [] }, 422) : json(KONNECT)))
   await write()

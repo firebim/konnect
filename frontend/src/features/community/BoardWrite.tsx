@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED } from '../../api/errors.ts'
 import type { BoardCat } from '../../api/types.ts'
@@ -63,6 +63,14 @@ function Form({ start, meId, close, onPosted }: { start: WriteCat; meId: number;
   const [body, setBody] = useState('')
   // 올리는 동안은 다시 보내지 않고 칸도 바꾸지 못한다(올리면 창과 함께 사라진다). 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled다.
   const [busy, setBusy] = useState(false)
+  // 이 칸이 아직 붙어 있는지. 올리는 중에 창을 닫고 다시 열었으면 앞 글이 올라가도 새 창을 닫지 않는다.
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
   const titleId = useId()
   const whenId = useId()
   const job = cat === 'job'
@@ -79,7 +87,7 @@ function Form({ start, meId, close, onPosted }: { start: WriteCat; meId: number;
       // 409 account_changed는 다른 탭에서 계정이 바뀐 것이다. 422는 칸 검사(3-4절), 그 밖은 저장 실패 공통 문구다.
       return toastMeError(e, e instanceof ApiError && e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
     }
-    close()
+    if (alive.current) close()
     onPosted()
     toast('글을 올렸어요')
   }

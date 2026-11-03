@@ -250,7 +250,7 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     }
     // 재학생 홈 슬라이드(3-5절): 행사와 대상이 재학생·누구나인 채용을 번갈아 놓고 앞의 5개(v2 boardPicks).
     case 'GET /board/picks': {
-      const all = empty ? [] : boardKonnect.items.map(boardPost)
+      const all = empty ? [] : [...boardMine.filter((p) => p.cat === 'job'), ...boardKonnect.items].map(boardPost)
       const ev = all.filter((p) => p.cat === 'event')
       const jb = all.filter((p) => p.cat === 'job' && p.target !== 'alumni')
       const mixed = Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat()
