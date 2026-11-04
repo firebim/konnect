@@ -7,6 +7,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account.profile import public_profile
+from konnect.api.deps import api_error
 from konnect.core import clock
 from konnect.core.tables import SOCIETIES
 from konnect.core.tables.community import board_posts, board_reactions, grad_credits
@@ -46,13 +47,16 @@ def picks(conn, viewer):
 
 def react(conn, viewer, role, post_id, on):
     """반응을 누르거나(`on`) 취소한다(3-4절). 두 번 눌러도 하나이고, 이미 그 상태여도 같은 응답이다. 볼 수 없는 글이면 None이다.
+    대상이 재학생인 채용은 졸업생이 누르지도 취소하지도 못해 403 `not_target`이다(10-2절). 볼 수 있는지를 먼저 본다.
     글 줄을 FOR NO KEY UPDATE로 읽어 같은 글의 반응 요청끼리 차례로 하게 한다. 겹친 누르기·취소가 서로의 줄을 못 보고
     마지막 요청과 다르게 남거나 모순된 수를 주지 않게 하고, 쓴 사람의 탈퇴로 글이 함께 지워지는 것도 막아 외래 키 오류(500)가 나지 않는다."""
     p = board_posts.c
     r = board_reactions.c
-    found = select(p.id).where(p.id == post_id, visible(role)).with_for_update(key_share=True)
-    if conn.scalar(found) is None:
+    found = conn.execute(select(p.target).where(p.id == post_id, visible(role)).with_for_update(key_share=True)).first()
+    if found is None:
         return None
+    if role == "alumni" and found.target == "student":
+        raise api_error(403, "not_target")
     if on:
         conn.execute(insert(board_reactions).values(post_id=post_id, user_id=viewer, created_at=clock.now()).on_conflict_do_nothing())
     else:
