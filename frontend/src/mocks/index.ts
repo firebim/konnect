@@ -103,9 +103,12 @@ const boardPost = (p: Obj): Obj => {
   const on = boardReacted.get(p.id)
   return on === undefined || on === p.reacted ? p : { ...p, reacted: on, reactions: p.reactions + (on ? 1 : -1) }
 }
+// 올린 Board 글(F72). 늦게 올린 것이 앞이다. 새로 고치면 처음으로 돌아간다.
+const boardMine: Obj[] = []
+const boardAll = () => [...boardMine, ...boardKonnect.items, ...boardNews.items]
 const boardReact = (id: number, on: boolean) => {
   boardReacted.set(id, on)
-  const p = [...boardKonnect.items, ...boardNews.items].find((x) => x.id === id)
+  const p = boardAll().find((x) => x.id === id)
   if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
   const { reactions, reacted } = boardPost(p)
   return { reactions, reacted }
@@ -216,16 +219,38 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     case 'GET /community/summary':
       return summary
     // v2-1106 4절. 졸업생만 부른다(재학생이면 서버는 403이다).
-    case 'GET /board':
-      return { items: (empty ? boardEmpty : query.tab === 'news' ? boardNews : boardKonnect).items.map(boardPost) }
+    case 'GET /board': {
+      const cats = query.tab === 'news' ? ['occasion', 'meetup'] : ['event', 'job']
+      const base = (empty ? boardEmpty : query.tab === 'news' ? boardNews : boardKonnect).items
+      return { items: [...boardMine.filter((p) => cats.includes(p.cat)), ...base].map(boardPost) }
+    }
+    // 올린 글을 내 글로 기억해 목록 맨 앞에 붙인다(4절 모양).
+    case 'POST /board': {
+      const post = {
+        id: 3000 + boardMine.length,
+        ...body,
+        target: body.target ?? null,
+        schedule: body.schedule || null,
+        due: null,
+        host: null,
+        author: { id: state.me.id, name: state.me.name, role: state.me.role, department: state.me.department, adm_year: state.me.alumni?.adm_year, photo_url: state.me.photo_url },
+        created_at: new Date().toISOString(),
+        reactions: 0,
+        reacted: false,
+        mine: true,
+        request: null,
+      }
+      boardMine.unshift(post)
+      return { id: post.id }
+    }
     case 'GET /board/{id}': {
-      const p = [...boardKonnect.items, ...boardNews.items].find((x) => x.id === id)
+      const p = boardAll().find((x) => x.id === id)
       if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
       return boardPost(p)
     }
     // 재학생 홈 슬라이드(3-5절): 행사와 대상이 재학생·누구나인 채용을 번갈아 놓고 앞의 5개(v2 boardPicks).
     case 'GET /board/picks': {
-      const all = empty ? [] : boardKonnect.items.map(boardPost)
+      const all = [...boardMine.filter((p) => p.cat === 'job'), ...(empty ? [] : boardKonnect.items)].map(boardPost)
       const ev = all.filter((p) => p.cat === 'event')
       const jb = all.filter((p) => p.cat === 'job' && p.target !== 'alumni')
       const mixed = Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat()

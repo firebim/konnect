@@ -9,6 +9,7 @@ import '../../styles/fields.css' // .chips·.chip
 import '../../styles/rank.css' // .rk-tabs
 import { toastMeError } from '../account/me.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
+import { BoardWrite, useBoardWrite } from './BoardWrite.tsx'
 
 export type BoardTab = 'konnect' | 'news'
 
@@ -77,15 +78,17 @@ function BoardCard({ post: p, onReact }: { post: BoardPost; onReact: () => void 
 
 // 졸업생 Board(시안 v2 board): 게시판 전환 탭, 안내 한 줄, 칩과 '＋ 글쓰기', 글 목록, 카카오톡 공유 버튼.
 // 처음 받은 값은 Konnect Board다. 다른 탭을 고르면 그 목록을 받고, 받는 동안과 실패하면 앞 목록을 그대로 둔다(랭킹 탭과 같다).
+// 글을 올리면 round를 하나 늘려 보던 게시판을 다시 받는다(F72).
 export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
   const [tab, setTab] = useState<BoardTab>('konnect')
-  const [shown, setShown] = useState({ tab: 'konnect' as BoardTab, items: data.items })
+  const [round, setRound] = useState(0)
+  const [shown, setShown] = useState({ tab: 'konnect' as BoardTab, round: 0, items: data.items })
   const [cat, setCat] = useState<BoardCat | null>(null) // null이면 전체
   // 다시 받기로 새 값이 오면 처음 탭과 그 값으로 바꾼다(렌더 중에 맞추는 방식).
   const [from, setFrom] = useState(data)
   if (from !== data) {
     setFrom(data)
-    setShown({ tab: 'konnect', items: data.items })
+    setShown({ tab: 'konnect', round, items: data.items })
     setTab('konnect')
     setCat(null)
   }
@@ -93,27 +96,29 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
   const [meId] = useState(me.id)
   // 저장 중인 글 번호. 저장하는 동안 다시 누른 것은 무시한다(도움이 됐어요와 같다).
   const saving = useRef(new Set<number>())
+  const write = useBoardWrite()
 
   useEffect(() => {
-    if (tab === shown.tab) return
+    if (tab === shown.tab && round === shown.round) return
     let stale = false
     loadBoard(tab).then(
       (next) => {
         if (stale) return
-        setShown({ tab, items: next.items })
+        setShown({ tab, round, items: next.items })
         // 받는 동안 앞 게시판의 칩을 눌렀어도 새 게시판은 전체로 시작한다.
         setCat(null)
       },
       (err) => {
         if (stale) return
         setTab(shown.tab)
+        setRound(shown.round)
         toastApiError(err)
       },
     )
     return () => {
       stale = true
     }
-  }, [tab, shown.tab])
+  }, [tab, round, shown.tab, shown.round])
 
   // 게시판을 바꾸면 칩은 전체로 돌아간다(v2).
   const pickTab = (next: BoardTab) => {
@@ -160,8 +165,12 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
             </button>
           ))}
         </div>
-        {/* 글쓰기 창은 F72가 단다 */}
-        <button type="button" className="text-btn bd-write">
+        <button
+          type="button"
+          className="text-btn bd-write"
+          // 전달합니다는 고른 칩이 모임이면 모임, 아니면 경조사로 연다(v2).
+          onClick={() => write({ cat: shown.tab === 'konnect' ? 'job' : cat === 'meetup' ? 'meetup' : 'occasion' })}
+        >
           ＋ 글쓰기
         </button>
       </div>
@@ -173,6 +182,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
         )}
       </div>
       <KakaoShare />
+      <BoardWrite meId={meId} onPosted={() => setRound((r) => r + 1)} />
     </main>
   )
 }
