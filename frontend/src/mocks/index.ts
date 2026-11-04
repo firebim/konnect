@@ -111,10 +111,12 @@ const boardPost = (p: Obj): Obj => {
 // 올린 Board 글(F72). 늦게 올린 것이 앞이다. 새로 고치면 처음으로 돌아간다.
 const boardMine: Obj[] = []
 const boardAll = () => [...boardMine, ...boardKonnect.items, ...boardNews.items]
+// 대상 재학생 채용에 졸업생이 반응하면 403 not_target이다(v2-1106 10-2, S69).
 const boardReact = (id: number, on: boolean) => {
-  boardReacted.set(id, on)
   const p = boardAll().find((x) => x.id === id)
   if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
+  if (p.target === 'student' && state.me.role === 'alumni') throw new ApiError(403, 'not_target', { code: 'not_target' })
+  boardReacted.set(id, on)
   const { reactions, reacted } = boardPost(p)
   return { reactions, reacted }
 }

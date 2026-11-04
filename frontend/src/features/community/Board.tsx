@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api } from '../../api/client.ts'
+import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { BoardCat, BoardList, BoardPost, BoardReaction, Me } from '../../api/types.ts'
+import { toast } from '../../components/Toast.tsx'
 import { daysAgo, daysLeft } from '../../lib/date.ts'
 import '../../styles/board.css'
 import '../../styles/fields.css' // .chips·.chip
 import '../../styles/rank.css' // .rk-tabs
 import { toastMeError } from '../account/me.ts'
+import { CHECK, STAR, STAR_LINE } from '../programs/NoticeCard.tsx'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { BoardWrite, useBoardWrite } from './BoardWrite.tsx'
 import { GradCredits } from './GradCredits.tsx'
@@ -31,9 +33,52 @@ const TABS: Record<BoardTab, { name: string; cats: BoardCat[]; lede: string }> =
 
 export const TARGET_NAME = { student: '재학생', alumni: '졸업생', anyone: '누구나' }
 
-// 글마다 누르는 반응 하나(시안 v2 BOARD_REACT). 세부에 이름이 있으면 세부, 없으면 종류의 이름이다.
-const REACT: Record<string, string> = { 행사: '함께 가요', 채용: '관심 있어요', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' }
-export const reactName = (p: BoardPost) => (Object.hasOwn(REACT, p.sub) ? REACT[p.sub] : REACT[CAT_NAME[p.cat]])
+// 글마다 누르는 반응 하나(시안 v2 BOARD_REACT). 세부에 이름이 있으면 세부, 없으면 종류의 것이다.
+// [버튼 글자, 아이콘, 'N명이 ○○'의 끝말, 누른 뒤 글 상세 버튼의 'N○○', 취소 안내]
+type ReactAct = [string, 'join' | 'star' | 'heart' | 'ribbon', string, string, string]
+const JOIN: ReactAct = ['참여하기', 'join', '참여해요', '명 참여 중', '참여를 취소했어요']
+const REACT: Record<string, ReactAct> = {
+  행사: JOIN,
+  채용: ['찜하기', 'star', '찜했어요', '명 찜함', '찜을 취소했어요'],
+  결혼: ['축하해요', 'heart', '축하해요', '명이 축하해요', '축하를 취소했어요'],
+  부고: ['위로해요', 'ribbon', '위로해요', '명이 위로해요', '위로를 취소했어요'],
+  모임: JOIN,
+}
+export const reactAct = (p: BoardPost) => (Object.hasOwn(REACT, p.sub) ? REACT[p.sub] : REACT[CAT_NAME[p.cat]])
+
+// 반응 아이콘(시안 v2 REACT_IC·reactIc): 참여(사람+), 찜(별), 축하(하트), 위로(근조 리본). 누르면 찜은 채운 별, 나머지는 ✓다.
+const svg = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, 'aria-hidden': true } as const
+const REACT_IC = {
+  join: (
+    <svg {...svg} strokeLinecap="round">
+      <circle cx="10" cy="8" r="4" />
+      <path d="M3 20c0-3.6 3.1-6 7-6s7 2.4 7 6M19 8v6M16 11h6" />
+    </svg>
+  ),
+  heart: (
+    <svg {...svg} strokeLinejoin="round">
+      <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7a4.3 4.3 0 017.5 2.8C19.5 15.4 12 20 12 20z" />
+    </svg>
+  ),
+  ribbon: (
+    <svg {...svg} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 13s-3.5-3.2-3.5-6a3.5 3.5 0 017 0c0 2.8-3.5 6-3.5 6z" />
+      <path d="M10.6 11.6L6.5 21M13.4 11.6L17.5 21" />
+    </svg>
+  ),
+  star: STAR_LINE,
+}
+export const reactIcon = (p: BoardPost) => {
+  const k = reactAct(p)[1]
+  return p.reacted ? (k === 'star' ? STAR : CHECK) : REACT_IC[k]
+}
+
+// 대상이 아닌 사람인지(시안 v2 boardWatcher, v2-1106 10-2). 대상은 채용만 있고 행사는 늘 누구나다.
+// 대상 재학생 채용을 보는 졸업생은 반응 버튼 대신 '후배 N명이 찜했어요'만 본다.
+export const watching = (p: BoardPost, me: Me) => p.target !== null && p.target !== 'anyone' && (p.target === 'alumni') !== (me.role === 'alumni')
+
+// 반응을 저장하지 못했을 때의 토스트. 403 not_target(대상이 아님, 10-2)은 공통 토스트, 그 밖은 저장 실패다(409는 계정 토스트).
+export const toastReactError = (e: unknown) => toastMeError(e, e instanceof ApiError && e.code === 'not_target' ? undefined : SAVE_FAILED)
 
 // 종류 표시의 색(시안 v2 boardCls). 경조사는 부고만 회색이다.
 export const tone = (p: BoardPost) => ({ event: 'ev', job: 'job', occasion: p.sub === '부고' ? 'sad' : 'joy', meetup: 'meet' })[p.cat]
@@ -48,7 +93,7 @@ export const postAgo = (p: BoardPost) => {
 }
 
 // 글 카드(시안 v2 boardCard). 위쪽(종류·세부·D-day, 제목, 일시, 태그, 내용)을 누르면 글 상세로 가고, 아래 반응 버튼은 따로 누른다.
-function BoardCard({ post: p, onReact }: { post: BoardPost; onReact: () => void }) {
+function BoardCard({ post: p, watcher, onReact }: { post: BoardPost; watcher: boolean; onReact: () => void }) {
   const navigate = useNavigate()
   return (
     <article className={`bd-card${p.sub === '부고' ? ' mourn' : ''}`}>
@@ -69,9 +114,14 @@ function BoardCard({ post: p, onReact }: { post: BoardPost; onReact: () => void 
       </button>
       <div className="bd-foot">
         <small>{`${postWho(p)} · ${postAgo(p)}`}</small>
-        <button type="button" className="bd-react" aria-pressed={p.reacted} onClick={onReact}>
-          {reactName(p)} <b>{p.reactions}</b>
-        </button>
+        {watcher ? (
+          <small className="bd-picked">{`후배 ${p.reactions}명이 ${reactAct(p)[2]}`}</small>
+        ) : (
+          <button type="button" className="bd-react" aria-pressed={p.reacted} onClick={onReact}>
+            {reactIcon(p)}
+            {reactAct(p)[0]} <b>{p.reactions}</b>
+          </button>
+        )}
       </div>
     </article>
   )
@@ -130,7 +180,8 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
   const patch = (id: number, r: BoardReaction) =>
     setShown((s) => ({ ...s, items: s.items.map((p) => (p.id === id ? { ...p, ...r } : p)) }))
 
-  // 화면을 먼저 바꾸고(수 ±1) 저장하며, 받은 수로 맞춘다. 저장하지 못하면 되돌리고 저장 실패 토스트다(409는 계정 토스트).
+  // 화면을 먼저 바꾸고(수 ±1) 저장하며, 받은 수로 맞춘다. 취소했으면 v2 취소 안내를 띄운다.
+  // 저장하지 못하면 되돌리고 토스트다(toastReactError).
   async function react(p: BoardPost) {
     if (saving.current.has(p.id)) return
     saving.current.add(p.id)
@@ -138,9 +189,10 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
     patch(p.id, { reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
     try {
       patch(p.id, await saveReaction(p, meId))
+      if (was.reacted) toast(reactAct(p)[4])
     } catch (e) {
       patch(p.id, was)
-      toastMeError(e, SAVE_FAILED)
+      toastReactError(e)
     } finally {
       saving.current.delete(p.id)
     }
@@ -178,7 +230,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
       </div>
       <div className="bd-list">
         {list.length ? (
-          list.map((p) => <BoardCard key={p.id} post={p} onReact={() => react(p)} />)
+          list.map((p) => <BoardCard key={p.id} post={p} watcher={watching(p, me)} onReact={() => react(p)} />)
         ) : (
           <p className="bd-empty">아직 올라온 글이 없어요. 첫 글을 올려 보세요</p>
         )}
