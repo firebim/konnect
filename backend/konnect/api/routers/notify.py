@@ -35,14 +35,14 @@ class SubIn(BaseModel):
 
 class Alert(BaseModel):
     key: str
-    kind: Literal["msg", "req", "acc", "due", "task", "rec"]
+    kind: Literal["msg", "req", "acc", "due", "task", "rec", "feedback"]
     label: str
     title: str
     sub: str
     category: str | None  # 새 프로그램만
     at: datetime
     read: bool
-    link: str
+    link: str | None  # 피드백·문의 답은 누르면 갈 곳이 없다(v2-1106 3-8절)
 
 
 class Alerts(BaseModel):
@@ -55,7 +55,7 @@ ID = "[0-9]{1,18}"  # 자릿수를 둬 아주 긴 값이 500이 아니라 422로
 class ReadIn(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-3절)
-    key: Annotated[str, Field(pattern=rf"^(?:(?:msg|req|acc|rec):{ID}|(?:due|task):{ID}:{ID})$")]  # 4-1절 모양
+    key: Annotated[str, Field(pattern=rf"^(?:(?:msg|req|acc|rec|feedback):{ID}|(?:due|task):{ID}:{ID})$")]  # 4-1절 모양
 
 
 @router.get("/alerts")
