@@ -20,6 +20,11 @@ router = APIRouter()
 NO_NUL = r"^[^\x00]*$"  # NUL은 PostgreSQL이 받지 않아 500이 된다
 
 
+class Request(BaseModel):
+    id: int
+    status: Literal["pending", "accepted", "declined"]  # 보낸 쪽에 보이는 상태
+
+
 class Post(BaseModel):
     """Board 글(4절). 목록 한 줄과 상세가 같은 모양이다."""
 
@@ -37,7 +42,7 @@ class Post(BaseModel):
     reactions: int
     reacted: bool
     mine: bool
-    request: None  # 채용 글에 내가 보낸 가장 최근 대화 요청. 채용 문의(S65)가 채운다
+    request: Request | None  # 채용 글에 내가 보낸 가장 최근 대화 요청. 없거나 다시 문의할 수 있으면 None(S65)
 
 
 class Posts(BaseModel):

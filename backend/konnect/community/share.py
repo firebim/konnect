@@ -204,11 +204,12 @@ def profile(conn, viewer, user_id, program_id, request_id):
     c = chat_requests.c
     room = None
     if request_id is not None:
-        room = conn.execute(select(c.program_id).where(c.id == request_id, c.from_user == viewer, c.to_user == user_id)).first()
+        query = select(c.program_id, c.board_post_id).where(c.id == request_id, c.from_user == viewer, c.to_user == user_id)
+        room = conn.execute(query).first()
     if own:
         state, rid = "none", None
     elif room is not None:
-        state, rid = chat.status(conn, viewer, user_id, room.program_id)
+        state, rid = chat.status(conn, viewer, user_id, room.program_id, room.board_post_id)
     elif program_id is not None and visible_ids(conn, viewer, [program_id]):
         state, rid = chat.status(conn, viewer, user_id, program_id)
     else:  # 랭킹에서 연 것: 연결됐어도 '대화 요청'이고, 고를 활동이 하나도 남지 않았으면 잠근다(3-8절)

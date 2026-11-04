@@ -9,12 +9,13 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import func, select, text
 from test_api_programs import error, login, mine  # noqa: F401  login은 시험 도구다
+from test_community_chat import ask
 from test_tables_account import add_user
 
 from konnect.community import board
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import board_posts, board_reactions
+from konnect.core.tables.community import board_posts, board_reactions, chat_requests
 
 
 @pytest.fixture(autouse=True)
@@ -363,3 +364,39 @@ def test_picks_reads_five_each(conn, client, login, fake_clock, monkeypatch):
     login(authors[0])
     assert picks(client) == jobs[:-6:-1]
     assert len(seen) == 5  # 채용 글이 쌓여도 슬라이드에 쓰지 않을 글까지 읽고 가공하지 않는다
+
+
+def request_of(client, pid):
+    got = client.get(f"/api/board/{pid}")
+    assert got.status_code == 200
+    return got.json()["request"]
+
+
+def test_request(conn, client, login, fake_clock):
+    # 채용 글에 내가 보낸 가장 최근 대화 요청(S65 ②, 4절). 보낸 쪽에 보이는 상태이고, 다시 문의할 수 있으면(끝난 방) null이다
+    alum, student = person(conn, 1), person(conn, 2, "student")
+    job = post(conn, alum)
+    login(student)
+    assert request_of(client, job) is None
+    ask(conn, student, alum, None, board_post_id=job, status="accepted", to_state="left")  # 상대가 나간 방
+    ask(conn, student, alum, None, status="accepted")  # 같은 사람의 기타 질문은 이 글의 요청이 아니다
+    ask(conn, person(conn, 3, "student"), alum, None, board_post_id=job)  # 남의 요청
+    assert request_of(client, job) is None
+    rid = ask(conn, student, alum, None, board_post_id=job)
+    assert request_of(client, job) == {"id": rid, "status": "pending"}
+    assert client.get("/api/board/picks").json()["items"] == [client.get(f"/api/board/{job}").json()]  # 슬라이드도 같은 모양
+    for values, want in (
+        ({"status": "accepted"}, {"id": rid, "status": "accepted"}),
+        ({"status": "declined"}, {"id": rid, "status": "declined"}),
+        ({"status": "declined", "silent": True}, {"id": rid, "status": "pending"}),  # 차단당해 숨긴 요청은 처음 24시간 대기 중
+        ({"status": "accepted", "from_state": "left"}, None),  # 내가 나간 방
+    ):
+        conn.execute(chat_requests.update().where(chat_requests.c.id == rid).values(values))
+        assert request_of(client, job) == want
+    other = person(conn, 4)
+    asked = ask(conn, other, alum, None, board_post_id=job)
+    login(other)
+    assert ids(client, "konnect") == [job]
+    assert client.get("/api/board", params={"tab": "konnect"}).json()["items"][0]["request"] == {"id": asked, "status": "pending"}
+    login(alum)
+    assert request_of(client, job) is None  # 내 글
