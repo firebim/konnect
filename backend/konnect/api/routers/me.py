@@ -88,6 +88,10 @@ class Me(BaseModel):
     notify_deadline: bool | None
     alumni_share_reask: bool
     features: Features
+    # 프로필 카드 칸(v2-1106 3-1절). 온보딩을 마쳤는데 학회가 빈 값이면 화면이 학회 다시 묻는 창을 띄운다
+    society: profile.Society | None
+    intro: str | None
+    wish: str | None
     student: MeStudent | None
     alumni: MeAlumni | None
 
@@ -148,19 +152,21 @@ def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
 
 
 class _StudentStart(BaseModel):
-    """온보딩 필수 칸(6-6절)이 있는지와 semester_now만 본다. 나머지 값 검사는 validate_patch가 한다."""
+    """온보딩 필수 칸(6-6절, 학회는 v2-1106 3-1절)이 있는지와 semester_now만 본다. 나머지 값 검사는 validate_patch가 한다."""
 
     model_config = ConfigDict(strict=True)  # true·"3"을 3으로 바꿔 주지 않는다
     name: Any
     academic_status: Any
     semester_now: Annotated[int, Field(ge=1, le=8)]
     adm_year: Any
+    society: Any
 
 
 class _AlumniStart(BaseModel):
     name: Any
     adm_year: Any
     grad_year: Any
+    society: Any
     # true·"5"·bigint 밖은 422. 밖의 값은 DB에 넘기면 500이 난다.
     referrer_id: Annotated[int, Field(strict=True, ge=-(2**63), le=2**63 - 1)] | None = None
 
