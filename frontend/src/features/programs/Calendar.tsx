@@ -187,7 +187,7 @@ export function CalendarCard({ data, meId, onCountsChanged }: { data: Plans; meI
 function Week({ plans, myCal, week, month, today, names, onOpen }: { plans: Plans; myCal: MyCalItem[]; week: string[]; month: number; today: string; names: boolean; onOpen: (date: string) => void }) {
   const { bars, mine, more } = weekBars(plans, week, myCal)
   const over = more.some((n) => n > 0)
-  const lanes = over ? 3 : Math.max(0, ...bars.map((b) => b.lane + 1))
+  const lanes = over ? 3 : Math.max(0, ...[...bars, ...mine].map((b) => b.lane + 1))
   return (
     <div className="cal-row">
       <div className="week-days">

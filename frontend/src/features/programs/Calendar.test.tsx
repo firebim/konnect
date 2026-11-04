@@ -306,6 +306,22 @@ test('담은 프로그램이 없어도 내 일정이 있으면 빈 화면 문구
   expect(m.queryByText('가짜 일정 c')).toBeNull()
 })
 
+const strip = (day: string) => cell(day).closest('.cal-row')!.querySelector('.lane-strip') as HTMLElement
+
+test('막대 줄 높이에 내 일정이 차지한 줄도 센다', async () => {
+  // 10/14 주: 프로그램 막대 0번 줄, 10/14 할 일 1번 줄, 같은 날 내 일정이 2번 줄이다(넘치지 않음).
+  seed([mine('a', '2026-10-14')])
+  await open()
+  expect(pos(bar('10월 14일', '가짜 일정 a'))).toBe('3,3,2')
+  expect(strip('10월 14일').style.getPropertyValue('--lanes')).toBe('3')
+})
+
+test('담은 프로그램 없이 내 일정만 있는 주도 막대 한 줄을 둔다', async () => {
+  seed([mine('a', '2026-10-28')])
+  await open({ programs: [], tasks: [] })
+  expect(strip('10월 28일').style.getPropertyValue('--lanes')).toBe('1')
+})
+
 test('다른 사람 번호의 일정은 보이지 않는다', async () => {
   localStorage.setItem('konnect:my-cal:8', JSON.stringify([mine('a', '2026-10-28')]))
   await open()
