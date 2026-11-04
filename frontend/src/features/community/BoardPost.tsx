@@ -1,0 +1,126 @@
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { api, ApiError } from '../../api/client.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
+import type { BoardPost, Me } from '../../api/types.ts'
+import { daysLeft } from '../../lib/date.ts'
+import '../../styles/board.css'
+import '../../styles/detail.css'
+import { toastMeError } from '../account/me.ts'
+import { KakaoShare } from '../shell/KakaoShare.tsx'
+import { CAT_NAME, postAgo, postWho, reactName, saveReaction, TARGET_NAME, tone } from './Board.tsx'
+
+// 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
+export function loadBoardPost(id: string) {
+  if (!/^\d+$/.test(id)) throw new ApiError(404, 'post_not_found', null)
+  return api<BoardPost>('GET', `/board/${id}`)
+}
+
+// 위쪽 줄 제목(시안 v2 post): 그 글이 있는 게시판이다.
+export const boardTitle = (p?: BoardPost) => p && (p.cat === 'occasion' || p.cat === 'meetup' ? '전달합니다' : 'Konnect Board')
+
+// 보낸 채용 문의의 상태 글(시안 v2 STATUS_LABEL). 수락이면 '대화하기'다.
+const STATUS = { pending: '수락 대기 중', declined: '미수락' }
+
+// Board 글 상세(시안 v2 post): 종류·세부·D-day → 제목 → 올린 사람·반응 수 → 정보 → 내용 → 반응 버튼과,
+// 채용은 '문의하기'(보낸 뒤에는 요청 상태), 그 밖은 '카카오톡으로 공유'.
+export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
+  const navigate = useNavigate()
+  const [p, setP] = useState(data)
+  // 다시 받기로 새 값이 오면 그 값으로 바꾼다(렌더 중에 맞추는 방식, 목록과 같다).
+  const [from, setFrom] = useState(data)
+  if (from !== data) {
+    setFrom(data)
+    setP(data)
+  }
+  // 화면이 붙을 때의 계정 번호와 저장 중 표시(목록과 같다).
+  const [meId] = useState(me.id)
+  const saving = useRef(false)
+  // 마지막으로 받은 값. 저장하는 동안 다시 받았으면 앞 요청의 결과는 새 값을 덮어쓰지 않는다.
+  const latest = useRef(data)
+  useEffect(() => {
+    latest.current = data
+  }, [data])
+
+  // 화면을 먼저 바꾸고 저장하며, 받은 수로 맞춘다. 저장하지 못하면 되돌리고 저장 실패 토스트다(409는 계정 토스트).
+  async function react() {
+    if (saving.current) return
+    saving.current = true
+    const was = p
+    const started = data
+    const same = () => latest.current === started
+    setP({ ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
+    try {
+      const r = await saveReaction(was, meId)
+      if (same()) setP((now) => ({ ...now, ...r }))
+    } catch (e) {
+      if (same()) setP((now) => ({ ...now, reactions: was.reactions, reacted: was.reacted }))
+      toastMeError(e, SAVE_FAILED)
+    } finally {
+      saving.current = false
+    }
+  }
+
+  const job = p.cat === 'job'
+  const left = p.due === null ? -1 : daysLeft(p.due)
+  const info = [
+    [job ? '마감' : '일시·장소', p.schedule],
+    ...(job ? [['고용 형태', p.sub], ['대상', p.target && TARGET_NAME[p.target]]] : []),
+    [p.cat === 'event' ? '주최' : '올린 사람', postWho(p)],
+    ['올린 날', postAgo(p)],
+  ].filter(([, v]) => v)
+  const act = reactName(p)
+  const r = p.request
+  const ask = !r ? (
+    // 문의 창은 F73이 단다
+    <button type="button" className="cta">
+      문의하기
+    </button>
+  ) : r.status === 'accepted' ? (
+    <button type="button" className="cta" onClick={() => navigate(`/chat/${r.id}`)}>
+      대화하기
+    </button>
+  ) : (
+    <button type="button" className="cta" disabled>
+      {STATUS[r.status]}
+    </button>
+  )
+  return (
+    <main className="detail bd-detail">
+      <div className="detail-top">
+        <div className="dt-head">
+          <span className="dt-meta">
+            <span className={`bd-cat bd-${tone(p)}`}>{`${CAT_NAME[p.cat]} · ${p.sub}`}</span>
+          </span>
+          {/* 지난 행사도 상세는 열린다(3-4절). 그때는 D-day를 두지 않는다 */}
+          {left >= 0 && <span className="row-dday big">{`D-${left}`}</span>}
+        </div>
+        <h1 className="title">{p.title}</h1>
+        <p className="label">{`${postWho(p)} · ${p.reactions}명이 ${act}`}</p>
+      </div>
+      <hr className="band" />
+      <section className="section">
+        <h2>정보</h2>
+        <dl className="kv">
+          {info.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </section>
+      <hr className="band" />
+      <section className="section">
+        <h2>내용</h2>
+        <p className="bd-full">{p.body}</p>
+      </section>
+      <div className="foot foot-row">
+        <button type="button" className="cta weak bd-react-big" aria-pressed={p.reacted} onClick={react}>
+          {`${act} ${p.reactions}`}
+        </button>
+        {job ? ask : <KakaoShare cta />}
+      </div>
+    </main>
+  )
+}

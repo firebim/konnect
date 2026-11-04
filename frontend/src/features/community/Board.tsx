@@ -15,7 +15,11 @@ export type BoardTab = 'konnect' | 'news'
 // Board 목록(v2-1106 4절). 졸업생만 부른다. 칩(전체/행사/채용 등)은 화면이 거른다.
 export const loadBoard = (tab: BoardTab) => api<BoardList>('GET', '/board', { query: { tab } })
 
-const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', occasion: '경조사', meetup: '모임' }
+// 반응을 누르거나(PUT) 취소한다(DELETE). 목록과 글 상세가 함께 쓴다.
+export const saveReaction = (p: BoardPost, meId: number) =>
+  api<BoardReaction>(p.reacted ? 'DELETE' : 'PUT', `/board/${p.id}/reaction`, { query: { me_id: meId } })
+
+export const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', occasion: '경조사', meetup: '모임' }
 
 // 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용, 전달합니다 = 경조사·모임(3-4절).
 const TABS: Record<BoardTab, { name: string; cats: BoardCat[]; lede: string }> = {
@@ -23,14 +27,14 @@ const TABS: Record<BoardTab, { name: string; cats: BoardCat[]; lede: string }> =
   news: { name: '전달합니다', cats: ['occasion', 'meetup'], lede: '졸업·경조사·모임 소식을 동문에게 전해요' },
 }
 
-const TARGET_NAME = { student: '재학생', alumni: '졸업생', anyone: '누구나' }
+export const TARGET_NAME = { student: '재학생', alumni: '졸업생', anyone: '누구나' }
 
 // 글마다 누르는 반응 하나(시안 v2 BOARD_REACT). 세부에 이름이 있으면 세부, 없으면 종류의 이름이다.
 const REACT: Record<string, string> = { 행사: '함께 가요', 채용: '관심 있어요', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' }
 export const reactName = (p: BoardPost) => (Object.hasOwn(REACT, p.sub) ? REACT[p.sub] : REACT[CAT_NAME[p.cat]])
 
 // 종류 표시의 색(시안 v2 boardCls). 경조사는 부고만 회색이다.
-const tone = (p: BoardPost) => ({ event: 'ev', job: 'job', occasion: p.sub === '부고' ? 'sad' : 'joy', meetup: 'meet' })[p.cat]
+export const tone = (p: BoardPost) => ({ event: 'ev', job: 'job', occasion: p.sub === '부고' ? 'sad' : 'joy', meetup: 'meet' })[p.cat]
 
 // 올린 사람(3-4절): 사용자 글은 '{이름} · {입학년도 뒤 두 자리}학번 졸업', 행사는 주최다.
 export const postWho = (p: BoardPost) => (p.author ? `${p.author.name} · ${String(p.author.adm_year).slice(2)}학번 졸업` : (p.host ?? ''))
@@ -127,7 +131,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
     const was = { reactions: p.reactions, reacted: p.reacted }
     patch(p.id, { reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
     try {
-      patch(p.id, await api<BoardReaction>(p.reacted ? 'DELETE' : 'PUT', `/board/${p.id}/reaction`, { query: { me_id: meId } }))
+      patch(p.id, await saveReaction(p, meId))
     } catch (e) {
       patch(p.id, was)
       toastMeError(e, SAVE_FAILED)

@@ -165,7 +165,7 @@ export type BoardPost = {
   reactions: number
   reacted: boolean
   mine: boolean
-  request: { id: number; status: string } | null
+  request: { id: number; status: 'pending' | 'accepted' | 'declined' } | null
 }
 export type BoardList = { items: BoardPost[] }
 // PUT·DELETE /api/board/{id}/reaction

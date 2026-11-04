@@ -1286,7 +1286,7 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 파일: `features/community/Board.tsx`(새 파일)와 시험, `api/types.ts`, `mocks/board-*.json`
 - 먼저 끝나야 할 것: F69
 
-### [ ] F71. Board 글 상세 (`post` 3249)
+### [x] F71. Board 글 상세 (`post` 3249)
 
 - 완료 기준(시험): 종류·D-day → 제목 → 올린 사람·반응 수 → 정보(일시·장소 또는 마감, 고용 형태·대상, 주최 또는 올린 사람, 올린 날) → 내용 → 반응 버튼, 채용은 '문의하기'(요청 상태면 v2 상태 글, 수락이면 '대화하기'), 그 밖은 카카오톡 공유. 404면 찾을 수 없는 화면.
 - 파일: `features/community/BoardPost.tsx`(새 파일)와 시험

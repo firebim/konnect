@@ -218,6 +218,11 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     // v2-1106 4절. 졸업생만 부른다(재학생이면 서버는 403이다).
     case 'GET /board':
       return { items: (empty ? boardEmpty : query.tab === 'news' ? boardNews : boardKonnect).items.map(boardPost) }
+    case 'GET /board/{id}': {
+      const p = [...boardKonnect.items, ...boardNews.items].find((x) => x.id === id)
+      if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
+      return boardPost(p)
+    }
     case 'PUT /board/{id}/reaction':
       return boardReact(id, true)
     case 'DELETE /board/{id}/reaction':
