@@ -27,10 +27,11 @@ COLUMNS = {
     "chat_requests": "id int8, from_user int8?, to_user int8?, program_id int8?, anon bool, status text, silent bool, "
     "created_at timestamptz, decided_at timestamptz?, thanked_at timestamptz?, from_state text?, to_state text?, "
     "from_read_id int8?, to_read_id int8?, board_post_id int8?",
-    "chat_messages": "id int8, request_id int8, side text, text text, created_at timestamptz, hidden_at timestamptz?",
+    "chat_messages": "id int8, request_id int8, side text, text text, created_at timestamptz, hidden_at timestamptz?, "
+    "kind text =",
     "chat_blocks": "id int8, user_id int8, blocked_id int8, anon_only bool, created_at timestamptz",
     "reports": "id int8, kind text, review_id int8?, request_id int8?, reporter_id int8, created_at timestamptz, "
-    "done_at timestamptz?",
+    "done_at timestamptz?, reason text?, detail text?",
     "report_holds": "id int8, data jsonb, writer_email text, expires_at date",
     "referrals": "user_id int8, referrer_id int8, created_at timestamptz",
     "referrer_searches": "user_id int8, day date, count int4",
@@ -62,6 +63,7 @@ def people(conn, board):
 
 def test_columns_match_spec(conn):
     # 시각은 clock.now()로, 참거짓과 수는 앱이 넣으므로 DB 기본값이 없다(S1).
+    # chat_messages.kind만 기본값 'text'다. 칸을 모르는 운영 중인 코드가 글을 넣어도 되게 한다(v2-1106 11-1절).
     rows = conn.execute(
         text(
             "SELECT table_name, column_name, udt_name, is_nullable, column_default FROM information_schema.columns"

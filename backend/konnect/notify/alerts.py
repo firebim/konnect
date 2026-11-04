@@ -81,18 +81,17 @@ def program_alerts(conn, user_id):
 
 def alert_list(conn, user_id):
     """알림함 목록(4-1절, 6-2절). programs 셋과 community 대화 셋(8-2절)을 합쳐 `alerts` 줄로 `read`를 달고, 온 시각이
-    30일 안인 것만 늦은 순, 같으면 3-2절 표의 순서, 그다음 `key` 순으로 준다. 졸업생은 새 메시지·새 질문과 피드백·문의 답만이다
-    (PLAN-654, v2-1106 3-8절)."""
+    30일 안인 것만 늦은 순, 같으면 3-2절 표의 순서, 그다음 `key` 순으로 준다. 대화 셋은 신분이 아니라 방향으로 정한다:
+    새 질문은 받은 사람, 대화 연결은 보낸 사람(v2-1106 3-6절). 피드백·문의 답은 신분과 관계없이 받는다(v2-1106 3-8절)."""
     c = alerts.c
     rows = conn.execute(select(c.key, c.msg_id, c.read).where(c.user_id == user_id)).all()
     got = chat.chat_alert_items(conn, user_id, [r.msg_id for r in rows if r.msg_id is not None])
     out = program_alerts(conn, user_id)
     for a in got["asks"]:
         out.append(_item("req", a["request_id"], f"{a['name']} · {a['topic']}", a["text"], a["at"], f"/chat/{a['request_id']}"))
-    if conn.scalar(select(users.c.role).where(users.c.id == user_id)) == "student":  # 재학생 때 보낸 요청도 졸업 뒤엔 뺀다
-        for a in got["accepted"]:
-            title, sub = f"{_senior(a['name'])}가 대화 요청을 수락했어요", f"{a['topic']} · 지금 대화를 시작할 수 있어요"
-            out.append(_item("acc", a["request_id"], title, sub, a["at"], f"/chat/{a['request_id']}"))
+    for a in got["accepted"]:
+        title, sub = f"{_senior(a['name'])}가 대화 요청을 수락했어요", f"{a['topic']} · 지금 대화를 시작할 수 있어요"
+        out.append(_item("acc", a["request_id"], title, sub, a["at"], f"/chat/{a['request_id']}"))
     for m in got["messages"]:
         title = _senior(m["name"]) if m["from_senior"] else m["name"]
         # 새 메시지는 대화방에서 그 글을 읽어도 읽음이다(3-3절, DIFF-337)
