@@ -811,7 +811,9 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .st-badge.has-tip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .st-tip{display:none;position:absolute;left:0;bottom:calc(100% + 8px);z-index:3;width:max-content;max-width:220px;padding:8px 11px;border-radius:8px;background:var(--text);color:var(--surface);font-size:12px;font-weight:500;line-height:1.5;word-break:keep-all;white-space:normal}
 .st-tip::after{content:"";position:absolute;top:100%;left:18px;border:5px solid transparent;border-top-color:var(--text)}
-.st-badge.has-tip:is(:hover,:focus)+.st-tip{display:block}
+.st-tip::before{content:"";position:absolute;left:0;right:0;top:100%;height:8px}
+.st-badge.has-tip:is(:hover,:focus)+.st-tip,.st-tip:hover{display:block}
+.st-badge.has-tip+.st-tip.esc{display:none}
 .plist>.pcard:nth-child(2n) .st-tip{left:auto;right:0}
 .plist>.pcard:nth-child(2n) .st-tip::after{left:auto;right:18px}
 
@@ -2710,9 +2712,13 @@ const row = (o, showSaved = false) => {
 const checkWhy = o => { const ks = [...new Set(judge(o).res.filter(r => r.status === 'unknown').map(r => r.k))];
   const names = ks.slice(0, 3).join(' · ') + (ks.length > 3 ? ` 외 ${ks.length - 3}개` : '');
   return `${names} 조건은 내 정보로 판단할 수 없어요. 담당자에게 확인해 보세요`; };
-/* 카드의 '담당자 문의 필요' 알약과 그 말풍선(마우스를 올리거나 누르거나 Tab으로 오면 보인다). 프로그램 id의 ':'는 id에 쓰지 않는다 */
+/* 카드의 '담당자 문의 필요' 알약과 그 말풍선(마우스를 올리거나 누르거나 Tab으로 오면 보인다). 프로그램 id의 ':'는 id에 쓰지 않는다.
+   WCAG 1.4.13: 마우스를 말풍선으로 옮겨도 남고(알약과의 틈은 .st-tip::before가 잇는다), Esc를 누르면 닫힌다(.esc). 마우스를 다시 올리거나 Tab으로 다시 오면 다시 뜬다 */
 const checkBadge = o => { const tip = `tip-${o.id.replace(/[^\w-]/g, '-')}`;
   return `<span class="st-badge check has-tip" tabindex="0" aria-describedby="${tip}">${VERDICT_NAME.check}</span><span class="st-tip" role="tooltip" id="${tip}">${esc(checkWhy(o))}</span>`; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.st-tip').forEach(t => t.classList.add('esc')); });
+const reopenTip = e => e.target.closest?.('.has-tip')?.nextElementSibling.classList.remove('esc');
+document.addEventListener('mouseover', reopenTip); document.addEventListener('focusin', reopenTip);
 
 /* 재학생 홈 맨 위 슬라이드: 개인 맞춤 추천 대신, 졸업생 Board의 Konnect Board에 올라온 행사·채용을 모아 보여준다(선배와의 연결).
    행사는 모두, 채용은 대상이 재학생·누구나인 것만. 둘이 고루 보이도록 Board 순서대로 행사·채용을 번갈아 최대 5개(예: 홈커밍데이가 맨 앞) */

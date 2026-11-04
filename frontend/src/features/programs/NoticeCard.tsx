@@ -1,4 +1,4 @@
-import { useContext, useId } from 'react'
+import { useContext, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import type { ProgramItem } from '../../api/types.ts'
 import { CategoryTag } from '../../components/CategoryTag.tsx'
@@ -52,6 +52,18 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
   // 조건 이름이 있는 '담당자 문의 필요'만 말풍선이 있다. 마우스를 올리거나 누르거나 Tab으로 오면 보인다(card.css)
   const tipId = `${statusId}-tip`
   const why = name === '담당자 문의 필요' ? p.check_conds : []
+  // Esc로 닫는다(WCAG 1.4.13 닫기). 마우스를 다시 올리거나 Tab으로 다시 오면 풀려서 다시 뜬다. 닫힘은 모든 카드에 걸리지만 올리지 않은 카드는 올릴 때 풀린다
+  const [esc, setEsc] = useState(false)
+  const hasTip = why.length > 0
+  useEffect(() => {
+    if (!hasTip) return
+    const on = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEsc(true)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [hasTip])
+  const reopen = () => setEsc(false)
   return (
     <div className={p.verdict === 'no' ? 'pcard off' : 'pcard'}>
       <SaveStar item={p} />
@@ -81,12 +93,14 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
             className={`st-badge ${CARD_TONE[name]}${why.length ? ' has-tip' : ''}`}
             tabIndex={why.length ? 0 : undefined}
             aria-describedby={why.length ? tipId : undefined}
+            onMouseEnter={reopen}
+            onFocus={reopen}
           >
             {p.verdict === 'ok' && CHECK}
             {name}
           </span>
           {why.length > 0 && (
-            <span className="st-tip" role="tooltip" id={tipId}>
+            <span className={esc ? 'st-tip esc' : 'st-tip'} role="tooltip" id={tipId}>
               {checkWhy(why)}
             </span>
           )}

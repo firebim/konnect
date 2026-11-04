@@ -1,4 +1,5 @@
-import { render as rtlRender, screen } from '@testing-library/react'
+import { act, render as rtlRender, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -141,6 +142,35 @@ test('담당자 문의 필요 알약에 조건 이름을 보이는 말풍선이 
   expect(badge.getAttribute('aria-describedby')).toBe(tip.id)
   expect(tip.className).toBe('st-tip')
   expect(tip.textContent).toBe('경영정보 교과목 이수 · 학과장 추천 조건은 내 정보로 판단할 수 없어요. 담당자에게 확인해 보세요')
+})
+
+// 말풍선은 Esc로 닫는다(WCAG 1.4.13 닫기). 마우스나 초점을 옮기지 않고 닫히고, 마우스를 다시 올리거나 Tab으로 다시 오면 다시 뜬다.
+// jsdom은 :hover·:focus CSS를 계산하지 않아 닫힘은 'esc' 클래스로 본다(card.css가 그 클래스를 숨긴다)
+const checkCard = () => {
+  const { container } = render(<NoticeCard item={item({ verdict: 'check', check_conds: ['가'] })} showSaved={false} />)
+  return { badge: container.querySelector<HTMLElement>('.st-badge')!, tip: screen.getByRole('tooltip', { hidden: true }) }
+}
+
+test('말풍선은 마우스를 올린 채 Esc를 누르면 닫히고 마우스를 다시 올리면 다시 뜬다', async () => {
+  const { badge, tip } = checkCard()
+  await userEvent.hover(badge)
+  expect(tip.className).toBe('st-tip')
+  await userEvent.keyboard('{Escape}')
+  expect(tip.className).toBe('st-tip esc')
+  await userEvent.unhover(badge)
+  await userEvent.hover(badge)
+  expect(tip.className).toBe('st-tip')
+})
+
+test('말풍선은 초점이 알약에 있을 때 Esc로 닫혀도 초점은 그대로이고 Tab으로 다시 오면 다시 뜬다', async () => {
+  const { badge, tip } = checkCard()
+  act(() => badge.focus())
+  await userEvent.keyboard('{Escape}')
+  expect(tip.className).toBe('st-tip esc')
+  expect(document.activeElement).toBe(badge)
+  act(() => badge.blur())
+  act(() => badge.focus())
+  expect(tip.className).toBe('st-tip')
 })
 
 test('말풍선은 조건 이름을 셋까지 보이고 나머지는 외 N개로 줄인다', () => {
