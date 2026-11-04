@@ -12,7 +12,7 @@ import { useDragScroll } from '../../lib/dragScroll.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
-import { BoardPicks, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
+import { BACK, BoardPicks, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
 import { addRecent, changeRecent, getRecent, restoreRecent, subscribeRecent, type Recent } from './recent.ts'
 import { StarContext, useSaves } from './save.ts'
 
@@ -118,10 +118,23 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
       { replace: true },
     )
   }, [savedTab, setParams])
+  // '맨 위로'(v2 F98): 화면 높이의 80%보다 내리면 보인다. 숨었을 때는 hidden이라 누를 수도 Tab으로 갈 수도 없다
+  const [low, setLow] = useState(false)
+  useEffect(() => {
+    const on = () => setLow(scrollY > innerHeight * 0.8)
+    on()
+    addEventListener('scroll', on, { passive: true })
+    return () => removeEventListener('scroll', on)
+  }, [])
+  const rec = useRef<HTMLDivElement>(null)
+  const toTop = () => {
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    rec.current?.focus({ preventScroll: true })
+  }
   return (
     <StarContext value={star}>
       <main>
-        <div className="home-rec">
+        <div className="home-rec" ref={rec} tabIndex={-1}>
           {me && <BoardPicks items={picks.items} query={v.query} cat={picks.cat} onCat={(c) => showPicks(c, true)} meId={me.id} />}
         </div>
         <HomeSearch query={v.query} id={me?.id} />
@@ -141,6 +154,9 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
             />
           )}
         </div>
+        <button type="button" className="top-fab" hidden={!low} onClick={toTop}>
+          {BACK}맨 위로
+        </button>
         <KakaoShare />
       </main>
     </StarContext>
@@ -265,11 +281,6 @@ function HomeFilterBar({ items, filter, ready, intl }: { items: ProgramItem[]; f
   )
   const toggle = (key: string) =>
     setView({ cats: filter.cats.includes(key) ? filter.cats.filter((k) => k !== key) : [...filter.cats, key] })
-  // 누른 '초기화'가 없어지므로 초점을 첫 알약으로 옮긴다.
-  const reset = () => {
-    flushSync(() => setView({ cats: [] }))
-    pills.current?.querySelector<HTMLElement>('.fpill')?.focus()
-  }
   // 고른 탭만 Tab 키로 오고 왼쪽·오른쪽 화살표로 옆 탭을 고른다(WAI-ARIA 탭).
   const moveTab = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
@@ -306,11 +317,10 @@ function HomeFilterBar({ items, filter, ready, intl }: { items: ProgramItem[]; f
         </label>
       </div>
       <div className="fcats" ref={pills}>
-        {filter.cats.length > 0 && (
-          <button type="button" className="fpill reset" onClick={reset}>
-            초기화
-          </button>
-        )}
+        {/* 고른 카테고리가 없어도 늘 보인다(v2 F98). 사라지지 않으므로 누른 뒤 초점은 그대로다 */}
+        <button type="button" className="fpill reset" onClick={() => setView({ cats: [] })}>
+          초기화
+        </button>
         {CATEGORIES.filter((c) => c.key !== 'kor' || intl).map((c) => (
           <button key={c.key} type="button" className="fpill" aria-pressed={filter.cats.includes(c.key)} onClick={() => toggle(c.key)}>
             {c.name}

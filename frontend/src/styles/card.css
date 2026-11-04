@@ -106,6 +106,16 @@
 /* 홈 맨 위 슬라이드(시안 v2 home·boardRecCard, programs 3-1절, v2-1106 11-7절). 회색 상자 없이 큰 제목과 오른쪽 '전체 보드 ⌄' 고르기,
    그 아래 짙은 파랑 카드를 한 장씩 두고, 카드 사이를 넓혀 옆 카드가 가장자리에 걸쳐 보이지 않게 한다 */
 .home-rec:not(:empty){margin-bottom:12px}
+.home-rec:focus{outline:none}
+/* 홈 '맨 위로'(시안 v2 .top-fab, F98). 아래 메뉴 바로 위 가운데의 흰 알약이고, 1024px 이상은 내용 열 가운데 화면 아래다.
+   숨김은 hidden 속성이라 사라질 때는 바로 없어지고 나타날 때만 떠오른다(v2는 둘 다 움직인다) */
+.top-fab{position:fixed;z-index:4;left:50%;bottom:calc(80px + 33px + 8px + env(safe-area-inset-bottom));transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;padding:10px 16px 10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(25,31,40,.16);animation:top-fab-in .2s}
+.top-fab[hidden]{display:none}
+.top-fab svg{width:18px;height:18px;transform:rotate(90deg)}
+.top-fab:hover{background:var(--fill)}
+@keyframes top-fab-in{from{opacity:0;transform:translate(-50%,8px)}}
+@media (min-width:1024px){.top-fab{left:calc(240px + (100vw - 240px) / 2);bottom:calc(33px + 8px)}}
+@media (prefers-reduced-motion:reduce){.top-fab{animation:none}}
 .rec{display:flex;flex-direction:column;gap:12px;padding-top:6px}
 .rec-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rec-head h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em;color:#0E1A3D}
