@@ -99,9 +99,12 @@ const thanked = new Set<number>()
 const declined = new Set<number>()
 // Board 글마다 누른 반응(F70). 다시 받아도 누른 상태가 남는다. 새로 고치면 처음으로 돌아간다.
 const boardReacted = new Map<number, boolean>()
+// 채용 글로 보낸 문의(F73). 글 상세가 '수락 대기 중'이 된다. 새로 고치면 처음으로 돌아간다.
+const boardAsked = new Map<number, Obj>()
 const boardPost = (p: Obj): Obj => {
   const on = boardReacted.get(p.id)
-  return on === undefined || on === p.reacted ? p : { ...p, reacted: on, reactions: p.reactions + (on ? 1 : -1) }
+  const q = boardAsked.has(p.id) ? { ...p, request: boardAsked.get(p.id) } : p
+  return on === undefined || on === q.reacted ? q : { ...q, reacted: on, reactions: q.reactions + (on ? 1 : -1) }
 }
 // 올린 Board 글(F72). 늦게 올린 것이 앞이다. 새로 고치면 처음으로 돌아간다.
 const boardMine: Obj[] = []
@@ -334,9 +337,12 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     // 참여 인증 사진(6-9절, 204)도 기억하지 않아 배지는 붙지 않는다. ?mock=photo로 칸을 본다.
     case 'PUT /reviews/{id}/proof':
       return null
-    // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다.
-    case 'POST /chat':
-      return { id: 9010, status: 'pending' }
+    // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다. 채용 문의(board_post_id)만 그 글의 요청으로 기억한다.
+    case 'POST /chat': {
+      const sent = { id: 9010, status: 'pending' }
+      if (body.board_post_id) boardAsked.set(body.board_post_id, sent)
+      return sent
+    }
     // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
     case 'POST /chat/{id}/messages':
       return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
