@@ -108,6 +108,12 @@ test("받은 익명 질문은 '익명 후배'와 '문의 들어온 활동', 누�
   expect(screen.getByText('익명으로 온 질문이에요')).toBeTruthy()
 })
 
+test("Board 채용 글로 보낸 요청은 누를 수 없는 '채용 · {제목}' 줄이다(F73)", () => {
+  open({ ...ROOM, program: null, board_post: { id: 6, title: '[핀테크 스타트업] 서비스 기획 인턴 1명' } })
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(document.querySelector('.qa-topic')?.textContent).toBe('문의한 활동채용 · [핀테크 스타트업] 서비스 기획 인턴 1명')
+})
+
 test("내가 보낸 익명 질문은 '익명으로 질문하고 있어요'이고, 실명 방에는 익명 안내가 없다", () => {
   open({ ...ROOM, anon: true })
   expect(screen.getByText('익명으로 질문하고 있어요')).toBeTruthy()
