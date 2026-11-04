@@ -36,7 +36,11 @@ const overlap = (below: boolean) =>
 
 function open(data: SocietyRank, me: Me = student as Me) {
   stubObserver()
-  const fetchMock = vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  // 시상대 아래 연락처 목록(F79)이 부르는 /contacts에는 빈 목록을 주고, 그 밖의 요청은 빈 값이다.
+  const fetchMock = vi.fn(
+    async (input: string) =>
+      new Response(input.startsWith('/api/contacts') ? '{"items":[]}' : '{}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  )
   vi.stubGlobal('fetch', fetchMock)
   const router = createMemoryRouter(
     [
@@ -52,15 +56,17 @@ function open(data: SocietyRank, me: Me = student as Me) {
 const pods = (view: { container: HTMLElement }) => [...view.container.querySelectorAll<HTMLElement>('.rk-pd')]
 const dock = () => screen.getByTestId('rank-dock')
 
-test('제목, 점수 기준, 시즌 머리를 그리고 신분 탭은 없다', () => {
-  open(DATA)
+test('제목, 점수 기준, 시즌 머리를 그리고 신분 탭은 연락처 목록에만 있다', () => {
+  const { view } = open(DATA)
   expect(screen.getByRole('heading', { name: '학회별 경험 나눔 랭킹' })).toBeTruthy()
   expect(screen.getByRole('button', { name: /점수 기준/ })).toBeTruthy()
   expect(screen.getByText('2026-2학기 시즌')).toBeTruthy()
   expect(screen.getByRole('heading', { name: '이번 학기 최고의 학회' })).toBeTruthy()
   expect(screen.getByText('시즌 종료 D-124')).toBeTruthy()
   expect(screen.getByText('학기 30% 지남')).toBeTruthy()
-  expect(screen.queryAllByRole('tab')).toHaveLength(0)
+  // 재학생·졸업생 탭은 시상대 아래 연락처 목록(F79)의 것이다. 랭킹 머리와 시상대에는 없다.
+  expect(view.container.querySelectorAll('.rk-hero [role="tab"]')).toHaveLength(0)
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['재학생', '졸업생'])
 })
 
 test('시상대는 2등·1등·3등 순서이고 학회 이름·합산 인원·등수·점수를 보인다', () => {
@@ -112,7 +118,7 @@ test('시상대는 눌러도 아무 창을 열지 않는다', async () => {
   expect(within(view.container.querySelector('.rk-podium') as HTMLElement).queryAllByRole('button')).toHaveLength(0)
   await userEvent.click(pods(view)[1])
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(fetchMock).not.toHaveBeenCalled()
+  expect(fetchMock.mock.calls.filter(([url]) => !url.startsWith('/api/contacts'))).toEqual([])
 })
 
 test('내 학회 카드: 등수, 학회와 점수, 위 학회까지 남은 점수, 진행 막대와 학회 사진을 보인다', () => {

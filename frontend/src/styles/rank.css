@@ -114,3 +114,10 @@
 @media (prefers-reduced-motion: reduce){.rk-me{transition:none}.rk-me.is-hidden{transform:none}}
 .rk-sentinel{height:1px;margin-top:-1px}
 .rk-rule-note{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--sub)}
+/* Contact 탭의 연락처 목록(front.md F79, 시안 v2): 'Contact' 제목 → 재학생·졸업생 탭 → 검색칸 → 학번 묶음. 제목은 위 랭킹 제목(.rk-head h2)과 같은 글자 */
+.ct-title{margin:0;font-size:20px;font-weight:800}
+.ct-tabs{margin:12px 0}
+.ct-group{margin:18px 0 0;font-size:13px;font-weight:800;color:var(--muted)}
+.rk-list .search+#contactList>.ct-group:first-child{margin-top:4px}
+.rk-row>svg:last-child{flex:none;width:18px;height:18px;color:var(--faint)}
+.ct-empty{margin:24px 0;text-align:center;font-size:14px;color:var(--muted)}
