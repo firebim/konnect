@@ -9,6 +9,7 @@ import '../../styles/mypage.css'
 import { Avatar, deptAt } from '../community/person.tsx'
 import { IntroLine, ProfileCard, societyCell } from '../community/ProfileCard.tsx'
 import { askPush, pushEndpoint } from '../notify/push.ts'
+import { clearMyCal } from '../../lib/myCal.ts'
 import { clearRecentSearches } from '../programs/recent.ts'
 import { working } from './fields/Alumni.tsx'
 import { CHEV, Chips, GROUP_ICON, REQ } from './fields/common.tsx'
@@ -345,10 +346,11 @@ async function logout() {
   return '/login'
 }
 
-// 그 기기의 최근 검색어는 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤 응답 전에 앱이 닫혀도 남지 않게 한다.
-// 탈퇴하지 못하면 최근 검색어만 잃는다.
+// 그 기기의 최근 검색어와 달력에 직접 추가한 일정·할 일(v2-1106 11-6절)은 보내기 전에 지운다(DIFF-268). 서버가 탈퇴를 끝낸 뒤
+// 응답 전에 앱이 닫혀도 남지 않게 한다. 탈퇴하지 못하면 이 둘만 잃는다.
 async function withdraw(meId: number, deleteReviews: boolean) {
   clearRecentSearches()
+  clearMyCal(meId)
   try {
     await api<null>('POST', '/me/withdraw', { body: { me_id: meId, delete_reviews: deleteReviews } })
   } catch (e) {

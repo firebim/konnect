@@ -456,6 +456,17 @@ test('탈퇴는 보내기 전에 그 기기의 최근 검색어를 지운다. �
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
 })
 
+test('탈퇴는 보내기 전에 그 사람이 달력에 직접 추가한 일정·할 일을 지우고 다른 사람 칸은 둔다(F93, v2-1106 11-6절)', async () => {
+  localStorage.setItem('konnect:my-cal:1024', '[]')
+  localStorage.setItem('konnect:my-cal:8', '[]')
+  const { user, calls } = setup(student, GAIN, {}, new Promise(() => {}))
+  await user.click(screen.getByRole('button', { name: '탈퇴하기' }))
+  await user.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
+  await waitFor(() => expect(calls.map((c) => c.key)).toContain('POST /me/withdraw'))
+  expect(localStorage.getItem('konnect:my-cal:1024')).toBeNull()
+  expect(localStorage.getItem('konnect:my-cal:8')).toBe('[]')
+})
+
 // '내 리뷰도 모두 지우기'(front.md F44, account 3-14절). 거짓일 때의 11/6 전 안내는 위 시험이 본다.
 describe('내 리뷰도 모두 지우기', () => {
   const nov6 = { ...student, features: { photo: true, delete_reviews: true } }

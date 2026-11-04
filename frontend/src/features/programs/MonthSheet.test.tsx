@@ -36,7 +36,7 @@ async function open(reply = (body: string) => Response.json(JSON.parse(body)), m
   vi.stubGlobal('fetch', fetch)
   const counts = vi.fn()
   const { CalendarCard, loadPlans } = await import('./Calendar.tsx')
-  const Page = () => <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={counts} />
+  const Page = () => <CalendarCard data={useLoaderData<Plans>()} meId={7} onCountsChanged={counts} />
   const router = createMemoryRouter(
     [
       { path: '/calendar', loader: loadPlans, shouldRevalidate: () => false, Component: Page },

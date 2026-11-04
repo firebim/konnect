@@ -1,9 +1,12 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { api } from '../../api/client.ts'
 import type { PlanTask, Plans } from '../../api/types.ts'
 import { Select } from '../../components/Select.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
-import { today } from '../../lib/date.ts'
+import { toast } from '../../components/Toast.tsx'
+import { formatDate, today } from '../../lib/date.ts'
+import { changeMyCal, getMyCal, MY_CAL_MAX, subscribeMyCal, type MyCalItem } from '../../lib/myCal.ts'
+import { CalAddSheet, type NewItem } from './CalAdd.tsx'
 import { hasCat, monthWeeks, weekBars } from './calendar.ts'
 import { DaySheet } from './DaySheet.tsx'
 import { MonthSheet } from './MonthSheet.tsx'
@@ -21,7 +24,8 @@ let keptNames = true
 
 // 달력 화면 안의 카드(programs 3-8절, 8절 CalendarCard, 시안 konnect_ui.html:2688-2703). 화면 틀은 shell이 그린다.
 // onCountsChanged: 준비할 일 체크 뒤 shell이 달력 메뉴 점을 다시 센다(shell 4-6절). shell이 넘기기 전(F22 ②)에는 없다.
-export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsChanged?: () => void }) {
+// meId: 내 번호. 직접 추가한 일정·할 일(F93)은 사람마다 이 기기에 따로 둔다(lib/myCal.ts).
+export function CalendarCard({ data, meId, onCountsChanged }: { data: Plans; meId: number; onCountsChanged?: () => void }) {
   // 준비할 일 체크는 창과 뒤의 달력에 함께 보이므로 받은 데이터를 여기서 들고 바꾼다.
   const [plans, setPlans] = useState(data)
   const daySheet = useSheet<{ date: string }>('calDay')
@@ -47,6 +51,41 @@ export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsC
   const check = useTaskChecks(() => loadPlans().then(setPlans), onCountsChanged)
   const shown = { ...plans, tasks: plans.tasks.map((t) => check.merge(t.program_id, t)) }
   const toggle = (task: PlanTask) => check.toggle(task.program_id, task)
+
+  // 직접 추가한 일정·할 일(F93, v2-1106 11-6절). 서버에 보내지 않는다. 마감 알림·달력 메뉴 점에도 들어가지 않는다.
+  const myCal = useSyncExternalStore(subscribeMyCal, () => getMyCal(meId))
+  const addSheet = useSheet<{ date: string }>('calAdd')
+  // 날짜 창에서 연 추가 창의 날짜를 바꿨으면 추가 창이 닫힌 뒤 날짜 창을 그 날로 바꾼다(시안 v2 selDay).
+  const [jump, setJump] = useState<string | null>(null)
+  useEffect(() => {
+    if (!jump || addSheet.open) return
+    if (daySheet.open) daySheet.swap('calDay', { date: jump })
+    setJump(null)
+  }, [jump, addSheet.open, daySheet])
+  const add = (item: NewItem) => {
+    if (getMyCal(meId).length >= MY_CAL_MAX) {
+      toast('더 추가할 수 없어요')
+      return false
+    }
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    changeMyCal(meId, (l) => [...l, { ...item, id, done: false }])
+    // 추가한 날의 달로 넘어간다.
+    go(+item.date.slice(0, 4), +item.date.slice(5, 7))
+    if (daySheet.open && daySheet.args?.date !== item.date) setJump(item.date)
+    toast(`${formatDate(item.date)}에 ${item.kind === 'todo' ? '할 일' : '일정'}을 추가했어요`)
+    return true
+  }
+  const toggleMine = (m: MyCalItem) => changeMyCal(meId, (l) => l.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))
+  // 지우면 '되돌리기'로 같은 자리에 되살린다. 그사이 100개가 찼으면 되살리지 않는다.
+  const deleteMine = (m: MyCalItem) => {
+    const i = getMyCal(meId).findIndex((x) => x.id === m.id)
+    changeMyCal(meId, (l) => l.filter((x) => x.id !== m.id))
+    toast(`${m.kind === 'todo' ? '할 일' : '일정'}을 지웠어요`, {
+      label: '되돌리기',
+      onClick: () => changeMyCal(meId, (l) => (l.length >= MY_CAL_MAX || l.some((x) => x.id === m.id) ? l : l.toSpliced(i, 0, m))),
+    })
+  }
+  const mineProps = { myCal, onMineToggle: toggleMine, onMineDelete: deleteMine }
 
   return (
     <>
@@ -120,26 +159,33 @@ export function CalendarCard({ data, onCountsChanged }: { data: Plans; onCountsC
             ))}
           </div>
           {monthWeeks(year, month).map((week) => (
-            <Week key={week[0]} plans={shown} week={week} month={month} today={now} names={names} onOpen={(date) => daySheet.show({ date })} />
+            <Week key={week[0]} plans={shown} myCal={myCal} week={week} month={month} today={now} names={names} onOpen={(date) => daySheet.show({ date })} />
           ))}
         </div>
       </div>
-      <DaySheet plans={shown} onToggle={toggle} />
-      <MonthSheet plans={shown} ym={ym} onToggle={toggle} />
-      {plans.programs.length === 0 && (
+      <DaySheet plans={shown} onToggle={toggle} {...mineProps} onAdd={(date) => addSheet.show({ date })} />
+      <MonthSheet plans={shown} ym={ym} onToggle={toggle} {...mineProps} />
+      <CalAddSheet years={[2025, thisYear]} onAdd={add} />
+      {plans.programs.length === 0 && myCal.length === 0 && (
         <div className="cal-empty">
           <p>담은 프로그램이 없어요</p>
           {/* DIFF-273 */}
-          <p>홈에서 관심 프로그램을 담으면 모집 기간과 준비할 일이 달력에 보여요</p>
+          <p>홈에서 관심 프로그램을 담으면 모집 기간과 준비할 일이 달력에 보여요. 오른쪽 아래 ＋로 일정과 할 일을 직접 추가할 수도 있어요</p>
         </div>
       )}
+      {/* 일정·할 일 추가(시안 v2 cal-fab). 오늘 날짜로 연다. */}
+      <button type="button" className="cal-fab" aria-label="일정·할 일 추가" onClick={() => addSheet.show({ date: now })}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
     </>
   )
 }
 
 // 한 주 줄: 날짜 칸 위에 막대 줄을 겹친다. 막대는 누르는 대상이 아니고, 칸 어디를 눌러도 그날 칸이 눌린다(시안 konnect_ui.html:1919).
-function Week({ plans, week, month, today, names, onOpen }: { plans: Plans; week: string[]; month: number; today: string; names: boolean; onOpen: (date: string) => void }) {
-  const { bars, more } = weekBars(plans, week)
+function Week({ plans, myCal, week, month, today, names, onOpen }: { plans: Plans; myCal: MyCalItem[]; week: string[]; month: number; today: string; names: boolean; onOpen: (date: string) => void }) {
+  const { bars, mine, more } = weekBars(plans, week, myCal)
   const over = more.some((n) => n > 0)
   const lanes = over ? 3 : Math.max(0, ...bars.map((b) => b.lane + 1))
   return (
@@ -171,6 +217,17 @@ function Week({ plans, week, month, today, names, onOpen }: { plans: Plans; week
           >
             {b.task && <i />}
             {names && (b.task ? b.task.text : b.program.title)}
+          </span>
+        ))}
+        {/* 직접 추가한 것은 하루짜리라 할 일처럼 그리고 색은 고른 색이다(시안 v2 barsForRow의 it.m). */}
+        {mine.map((b) => (
+          <span
+            key={`m${b.mine.id}`}
+            className={`cal-bar task ${b.mine.done ? 'done' : ''}`}
+            style={{ '--f': `var(--f-${b.mine.color})`, '--from': b.from, '--to': b.to, '--lane': b.lane } as CSSProperties}
+          >
+            <i />
+            {names && b.mine.title}
           </span>
         ))}
         {more.map((n, i) =>
