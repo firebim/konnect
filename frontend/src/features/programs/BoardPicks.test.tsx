@@ -1,15 +1,18 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardPost } from '../../api/types.ts'
-import { BoardPicks } from './BoardPicks.tsx'
+import { pickOption } from '../../components/selectTestUtils.ts'
+import { Toaster } from '../../components/Toast.tsx'
+import { BoardPicks, type PickCat } from './BoardPicks.tsx'
 
-// 재학생 홈 맨 위 'Konnect Board' 슬라이드(front.md F80, v2-1106 3-5절, 시안 v2 boardRecCard·home).
+// 재학생 홈 맨 위 'Konnect Board' 슬라이드(front.md F80·F92, v2-1106 3-5절·11-5절, 시안 v2 boardRecCard·REC_CATS·home).
 // 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
+  localStorage.clear()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -28,20 +31,28 @@ const JOB: BoardPost = {
 // 행사·채용을 번갈아 세 장
 const THREE = [EVENT, JOB, { ...EVENT, id: 2, title: 'ITIS 현직자 특강', due: null }]
 
-function open(items: BoardPost[] = THREE, query = '') {
+// cat: 고른 종류, onCat: 종류를 고르면 알린다, meId: 책갈피를 두는 사람 번호
+function open(items: BoardPost[] = THREE, query = '', { cat = 'all' as PickCat, onCat = vi.fn(), meId = 1024 } = {}) {
   const router = createMemoryRouter([
-    { path: '/', element: <BoardPicks items={items} query={query} /> },
+    { path: '/', element: <BoardPicks items={items} query={query} cat={cat} onCat={onCat} meId={meId} /> },
     { path: '/board/:id', element: <p>글 상세</p> },
   ])
-  const view = render(<RouterProvider router={router} />)
+  const view = render(
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>,
+  )
   return { router, view }
 }
+const slide = () => document.querySelector('.rec')
 
 test('검색어가 있거나 글이 없으면 자리를 통째로 숨긴다', () => {
   const { view } = open(THREE, '장학')
-  expect(view.container.textContent).toBe('')
+  expect(slide()).toBeNull()
   view.unmount()
-  expect(open([]).view.container.textContent).toBe('')
+  open([])
+  expect(slide()).toBeNull()
 })
 
 test("머리는 'Konnect Board'이고 맞춤 추천의 '수정'이 없다", () => {
@@ -51,20 +62,39 @@ test("머리는 'Konnect Board'이고 맞춤 추천의 '수정'이 없다", () =
   expect(screen.queryByText('맞춤 추천')).toBeNull()
 })
 
-test('행사 카드는 종류·세부·D-day, 제목, 일시·주최, #선후배행사 #○명이함께가요이고 교내활동 색이다', () => {
+test('행사 카드는 종류 알약·D-day, 제목, 선, 일시·주최, #선후배행사 #○명참여 #세부 알약이고 카테고리 색을 따로 칠하지 않는다', () => {
   const { view } = open([EVENT])
-  const link = screen.getByRole('link')
+  const link = screen.getByRole('link', { name: '경영정보학부 홈커밍데이 자세히 보기' })
   expect(link.getAttribute('href')).toBe('/board/1')
-  expect(link.textContent).toBe('행사 · 홈커밍D-2경영정보학부 홈커밍데이11/6(목) 18:00 · 본부관 학술회의장경영정보학부 학생회#선후배행사 #42명이함께가요')
-  expect((view.container.querySelector('.rc') as HTMLElement).getAttribute('style')).toBe('--bg: var(--f-club); --d: var(--d-club);')
-  // 담기 별은 없다
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(link.textContent).toBe('행사 · 홈커밍D-2경영정보학부 홈커밍데이11/6(목) 18:00 · 본부관 학술회의장경영정보학부 학생회#선후배행사#42명참여#홈커밍')
+  expect(view.container.querySelector('.rc')!.getAttribute('style')).toBeNull()
+  expect(view.container.querySelector('.rc-chip svg')).toBeTruthy()
+  expect(view.container.querySelector('.rc-line')).toBeTruthy()
+  expect([...view.container.querySelectorAll('.rc-hash span')].map((t) => t.textContent)).toEqual(['#선후배행사', '#42명참여', '#홈커밍'])
+  // 한 장이면 카드 안 장 번호가 없다
+  expect(view.container.querySelector('.rc-count')).toBeNull()
 })
 
-test('채용 카드는 종류·세부(D-day 없음), 제목, 마감·올린 사람, #동문채용 #세부 #대상○○이고 취업·인턴 색이다', () => {
+test('채용 카드는 종류 알약(D-day 없음), 제목, 마감·올린 사람, #동문채용 #세부 #대상○○ 알약이다', () => {
   const { view } = open([JOB])
-  expect(screen.getByRole('link').textContent).toBe('채용 · 인턴[핀테크 스타트업] 서비스 기획 인턴 1명11/15(토) 마감송○○ · 12학번 졸업#동문채용 #인턴 #대상재학생')
-  expect((view.container.querySelector('.rc') as HTMLElement).getAttribute('style')).toBe('--bg: var(--f-job); --d: var(--d-job);')
+  expect(screen.getByRole('link').textContent).toBe('채용 · 인턴[핀테크 스타트업] 서비스 기획 인턴 1명11/15(토) 마감송○○ · 12학번 졸업#동문채용#인턴#대상재학생')
+  expect(view.container.querySelector('.rc-dday')).toBeNull()
+})
+
+test.each([
+  ['2026-10-26', '오늘 마감', true],
+  ['2026-10-29', 'D-3', true],
+  ['2026-10-30', 'D-4', false],
+])('D-day 알약: 마감 %s이면 %s이고 3일 이하는 강조한다(%s)', (due, text, soon) => {
+  const { view } = open([{ ...EVENT, due }])
+  const d = view.container.querySelector('.rc-dday')!
+  expect(d.textContent).toBe(text)
+  expect(d.classList.contains('soon')).toBe(soon)
+})
+
+test('마감이 지난 글은 D-day 알약이 없다', () => {
+  const { view } = open([{ ...EVENT, due: '2026-10-25' }])
+  expect(view.container.querySelector('.rc-dday')).toBeNull()
 })
 
 test('카드를 누르면 그 글의 상세로 간다', async () => {
@@ -73,7 +103,7 @@ test('카드를 누르면 그 글의 상세로 간다', async () => {
   expect(router.state.location.pathname).toBe('/board/6')
 })
 
-test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 글'·'다음 글'과 '1 / 3'이 있다", () => {
+test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 글'·'다음 글'과 카드마다 오른쪽 아래 'i / 3'이 있다", () => {
   const { view } = open([EVENT])
   expect(screen.queryByRole('button', { name: '다음 글' })).toBeNull()
   expect(view.container.querySelector('.rec-foot')).toBeNull()
@@ -81,7 +111,81 @@ test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 �
   open()
   expect(screen.getByRole('button', { name: '이전 글' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '다음 글' })).toBeTruthy()
-  expect(screen.getByText((_, el) => el?.className === 'rec-count' && el.textContent === '1 / 3')).toBeTruthy()
+  const counts = [...document.querySelectorAll('.rc-count')]
+  expect(counts.map((c) => c.textContent)).toEqual(['1 / 3', '2 / 3', '3 / 3'])
+  expect(counts.every((c) => c.getAttribute('aria-hidden') === 'true')).toBe(true)
+  // 화면 읽기는 아래 줄의 숨긴 장 번호로 읽는다
+  const live = document.querySelector('.rec-count')!
+  expect(live.classList).toContain('sr-only')
+  expect(live.textContent).toBe('1 / 3')
+})
+
+// 종류 고르기(v2 REC_CATS, rec-pick)
+test("제목 옆 '보드 고르기'는 전체 보드·행사·채용이고, 고르면 그 종류를 알린다", async () => {
+  const onCat = vi.fn()
+  open(THREE, '', { onCat })
+  const pick = screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' })
+  expect(pick.textContent).toBe('전체 보드')
+  await pickOption(userEvent, pick, '행사')
+  expect(onCat).toHaveBeenCalledWith('event')
+  await pickOption(userEvent, pick, '채용')
+  expect(onCat).toHaveBeenLastCalledWith('job')
+})
+
+test('고른 종류가 칸에 보인다', () => {
+  open([JOB], '', { cat: 'job' })
+  expect(screen.getByRole('combobox', { name: '보드 고르기, 채용' }).textContent).toBe('채용')
+})
+
+// 책갈피(v2 recSaved, v2-1106 11-5절): 이 기기에만 사람마다 둔다.
+test("책갈피를 누르면 '글을 저장했어요', 다시 누르면 '저장을 취소했어요'이고 localStorage에만 둔다", async () => {
+  vi.stubGlobal('fetch', vi.fn())
+  open()
+  const save = screen.getByRole('button', { name: '경영정보학부 홈커밍데이 저장' })
+  expect(save.getAttribute('aria-pressed')).toBe('false')
+  await userEvent.click(save)
+  expect(save.getAttribute('aria-pressed')).toBe('true')
+  expect(save.getAttribute('aria-label')).toBe('경영정보학부 홈커밍데이 저장 취소')
+  await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('글을 저장했어요'))
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:1024')!)).toEqual([1])
+  await userEvent.click(save)
+  expect(save.getAttribute('aria-pressed')).toBe('false')
+  await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('저장을 취소했어요'))
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:1024')!)).toEqual([])
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('저장한 책갈피는 다시 열어도 채워져 있고, 다른 사람 번호에는 보이지 않는다', () => {
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([6]))
+  const { view } = open()
+  expect(screen.getByRole('button', { name: '[핀테크 스타트업] 서비스 기획 인턴 1명 저장 취소' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: '경영정보학부 홈커밍데이 저장' }).getAttribute('aria-pressed')).toBe('false')
+  view.unmount()
+  open(THREE, '', { meId: 7 })
+  expect(screen.getByRole('button', { name: '[핀테크 스타트업] 서비스 기획 인턴 1명 저장' }).getAttribute('aria-pressed')).toBe('false')
+})
+
+// 1차 리뷰(F92): 다시 그리지 않고 사람 번호만 바뀌어도 앞 사람의 책갈피를 보이거나 옮겨 적지 않는다.
+test('같은 화면에서 사람 번호가 바뀌면 그 사람의 책갈피를 읽고, 누르면 그 사람 칸에만 적는다', async () => {
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([6]))
+  const picks = (meId: number) => (
+    <MemoryRouter>
+      <BoardPicks items={THREE} query="" cat="all" onCat={() => {}} meId={meId} />
+    </MemoryRouter>
+  )
+  const view = render(picks(1024))
+  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1)
+  view.rerender(picks(7))
+  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  await userEvent.click(screen.getByRole('button', { name: '경영정보학부 홈커밍데이 저장' }))
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:7')!)).toEqual([1])
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:1024')!)).toEqual([6])
+})
+
+test('localStorage가 망가졌으면 빈 책갈피로 시작한다', () => {
+  localStorage.setItem('konnect:rec-saved:1024', '{망가짐')
+  open()
+  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
 })
 
 const count = () => document.querySelector('.rec-count')?.textContent

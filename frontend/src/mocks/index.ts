@@ -1,6 +1,6 @@
 // 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community·notify 명세 6-1절의 예시다.
 // 주소 뒤 ?mock=으로 고른 상황과 바꾼 값은 sessionStorage에 두어 그 탭이 열려 있는 동안 기억한다.
-// 요청의 query는 Board 목록의 ?tab=과 연락처의 ?role=만 받는다. 그 밖의 ?after= 같은 값은 받지 않아 늘 같은 파일이다.
+// 요청의 query는 Board 목록의 ?tab=, 홈 슬라이드의 ?cat=, 연락처의 ?role=만 받는다. 그 밖의 ?after= 같은 값은 받지 않아 늘 같은 파일이다.
 import { ApiError } from '../api/client.ts'
 import activities from './activities.json'
 import alertsAlumni from './alerts-alumni.json'
@@ -270,10 +270,13 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     case 'GET /board/credits':
       return empty ? boardCreditsEmpty : boardCredits
     // 재학생 홈 슬라이드(3-5절): 행사와 대상이 재학생·누구나인 채용을 번갈아 놓고 앞의 5개(v2 boardPicks).
+    // ?cat=event·job이면 그 종류만 앞의 5개다(11-5절).
     case 'GET /board/picks': {
       const all = [...boardMine.filter((p) => p.cat === 'job'), ...(empty ? [] : boardKonnect.items)].map(boardPost)
       const ev = all.filter((p) => p.cat === 'event')
       const jb = all.filter((p) => p.cat === 'job' && p.target !== 'alumni')
+      if (query.cat === 'event') return { items: ev.slice(0, 5) }
+      if (query.cat === 'job') return { items: jb.slice(0, 5) }
       const mixed = Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat()
       return { items: mixed.filter(Boolean).slice(0, 5) }
     }

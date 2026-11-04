@@ -67,12 +67,19 @@ const grid = (list: ProgramItem[], filter: Partial<Filter> = {}) => (
 )
 
 // 앱의 주소 표처럼 맨 위 주소(내 정보, F7)가 홈·상세·마이페이지를 감싼다. ready: profile_ready, intl: 유학생
-// picks: 맨 위 슬라이드의 Board 글(GET /api/board/picks)
-function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/', picks = [] as BoardPost[] } = {}) {
+// picks: 맨 위 슬라이드의 Board 글(GET /api/board/picks). 주소마다 다르게 주려면 주소를 받는 함수다.
+function openHome(
+  list: ProgramItem[],
+  { ready = true, intl = false, at = '/', picks = [] as BoardPost[] | ((url: string) => BoardPost[]) } = {},
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
-      Response.json(String(url).includes('/board/picks') ? { items: picks } : { profile_ready: ready, items: list }),
+      Response.json(
+        String(url).includes('/board/picks')
+          ? { items: typeof picks === 'function' ? picks(String(url)) : picks }
+          : { profile_ready: ready, items: list },
+      ),
     ),
   )
   const router = createMemoryRouter(
@@ -358,6 +365,32 @@ test('슬라이드 글을 받지 못하거나 비면 자리를 숨기고 목록�
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain('/api/board/picks'))
   expect(screen.queryByRole('region', { name: PICKS })).toBeNull()
   expect(cards()).toHaveLength(5)
+})
+
+test("슬라이드의 '보드 고르기'로 행사·채용을 고르면 GET /api/board/picks?cat=으로 다시 받아 그 글을 보인다(F92)", async () => {
+  const JOB_PICK: BoardPost = { ...PICK, id: 6, cat: 'job', sub: '인턴', target: 'student', title: '서비스 기획 인턴', due: null }
+  openHome(FIVE, { picks: (u) => (u.endsWith('cat=job') ? [JOB_PICK] : u.endsWith('cat=event') ? [PICK] : [PICK, JOB_PICK]) })
+  const slide = await screen.findByRole('region', { name: PICKS })
+  await waitFor(() => expect(within(slide).getAllByRole('link')).toHaveLength(2))
+  await pickOption(userEvent, screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' }), '채용')
+  await waitFor(() => expect(within(slide).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/board/6']))
+  expect(screen.getByRole('combobox', { name: '보드 고르기, 채용' })).toBeTruthy()
+  const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+  expect(urls).toContain('/api/board/picks')
+  expect(urls).toContain('/api/board/picks?cat=job')
+})
+
+// 1차 리뷰(F92): 고른 종류를 받지 못하면 고르기 칸과 카드가 어긋나지 않게 앞의 종류·글을 그대로 두고 알린다.
+test("'보드 고르기'로 고른 종류를 받지 못하면 칸과 글은 앞의 것 그대로이고 연결 안내를 띄운다", async () => {
+  openHome(FIVE, { picks: [PICK] })
+  render(<Toaster />)
+  const slide = await screen.findByRole('region', { name: PICKS })
+  await waitFor(() => expect(within(slide).getAllByRole('link')).toHaveLength(1))
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'server' }, { status: 500 })))
+  await pickOption(userEvent, screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' }), '채용')
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' })).toBeTruthy()
+  expect(within(slide).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/board/1'])
 })
 
 // 검색창(front.md F23 ①, programs 3-2절)
