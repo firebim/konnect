@@ -16,6 +16,12 @@
 .rv-term{font-size:15px;font-weight:700}
 .vf-tag{flex:none;display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#E3F6EE;color:#0B7A53;font-size:12px;font-weight:700;white-space:nowrap}
 .rv-mine{flex:none;font-size:13px;font-weight:700;color:var(--accent);background:var(--accent-weak);padding:6px 10px;border-radius:8px;white-space:nowrap}
+/* 리뷰 카드의 추천 여부와 준비 팁(시안 v2 rvCard, 프로필 화면의 쓴 리뷰) */
+.rv-rec{flex:none;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.rv-rec.yes{background:#E3F6EE;color:#0B7A53}
+.rv-rec.no{background:var(--fill);color:var(--sub)}
+.exp-tip{padding:8px 10px;border-radius:10px;background:var(--fill);font-size:13px;line-height:1.5;color:var(--sub);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.exp-tip b{margin-right:6px;font-weight:700;color:var(--text)}
 /* 실제 활동 내용은 세 줄까지다(명세 3-2절. 시안은 두 줄) */
 .exp-quote{font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .exp-by{font-size:13px;color:var(--muted)}

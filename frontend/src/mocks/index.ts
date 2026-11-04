@@ -12,6 +12,7 @@ import boardNews from './board-news.json'
 import alertsEmpty from './alerts-empty.json'
 import alerts from './alerts.json'
 import chatRoomAnonEnded from './chat-room-anon-ended.json'
+import chatRoomMedia from './chat-room-media.json'
 import chatRoomWithdrawn from './chat-room-withdrawn.json'
 import chatRoom from './chat-room.json'
 import chat from './chat.json'
@@ -26,6 +27,7 @@ import judge from './judge.json'
 import myReviews from './my-reviews.json'
 import noticesLocked from './notices-locked.json'
 import notices from './notices.json'
+import personAsker from './person-asker.json'
 import person from './person.json'
 import pick from './pick.json'
 import plans from './plans.json'
@@ -59,7 +61,7 @@ const KEY = 'konnect-mock'
 // noprefs(관심 분야 안 고름), reask(운영팀이 학과를 고쳐 동문 정보 제공을 다시 물음),
 // photo(2026-11-06 뒤: 사진 바꾸기, '내 리뷰도 모두 지우기', 리뷰 쓰기의 참여 인증 칸 켜짐),
 // empty(리뷰 없음, 경험한 선배 없음, 빈 랭킹·기록·알림함·내 리뷰), hidden(연 리뷰와 내 리뷰가 내 숨긴 리뷰), mine(연 리뷰가 팁을 비운 내 리뷰), left(대화방이 익명으로 온 질문이고 상대가 나감), withdrawn(대화방 상대가 탈퇴함),
-// received·sent·declined(대화방이 받은 대기 중·보낸 대기 중·보낸 미수락 요청),
+// received·sent·declined(대화방이 받은 대기 중·보낸 대기 중·보낸 미수락 요청), media(대화방에 링크·사진·숨긴 사진이 있고 채팅 목록 첫 줄의 마지막 글이 사진, F95),
 // many(경험 나누기에 답을 기다리는 후배 세 명: 남은 시간 4시간·21시간·없음, 시각은 지금 기준, 리뷰를 기다리는 활동 둘)
 function fresh(mock: string[]): State {
   const me: Obj = structuredClone(mock.includes('alumni') ? profileAlumni : profile)
@@ -132,7 +134,7 @@ function chatRoomOf(id: number): Obj {
     const status = accepted.has(id) ? 'accepted' : m.includes('declined') ? 'declined' : 'pending'
     return { ...chatRoom, id, asker, status, can_thank: false, messages: [{ ...chatRoom.messages[0], mine: asker }] }
   }
-  const room = m.includes('left') ? chatRoomAnonEnded : m.includes('withdrawn') ? chatRoomWithdrawn : chatRoom
+  const room = m.includes('left') ? chatRoomAnonEnded : m.includes('withdrawn') ? chatRoomWithdrawn : m.includes('media') ? chatRoomMedia : chatRoom
   return thanked.has(id) ? { ...room, id, thanked: true, can_thank: false } : { ...room, id }
 }
 
@@ -201,12 +203,14 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     case 'GET /me/activities':
       return activities
     case 'GET /people/{id}':
+      // 1031은 나에게 문의한 활동과 쓴 리뷰가 있는 재학생이다(프로필 화면 /people/1031, v2-1106.md 11-8절).
+      if (id === personAsker.person.id) return personAsker
       // 내 프로필에는 대화 버튼이 없고 연결된 것으로 보이지 않는다(서버와 같다)
       return id === state.me.id ? { ...person, connected: false, button: { kind: 'none', request_id: null } } : person
     case 'GET /people/{id}/topics':
       return topics
     case 'GET /chat':
-      return chat
+      return state.mock.includes('media') ? { ...chat, rooms: chat.rooms.map((r, i) => (i ? r : { ...r, last_kind: 'image', last: { ...r.last, text: '' } })) } : chat
     case 'GET /chat/{id}':
       return chatRoomOf(id)
     case 'GET /share': {
@@ -365,7 +369,12 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     }
     // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
     case 'POST /chat/{id}/messages':
-      return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
+      return { id: Date.now(), mine: true, kind: body.kind ?? 'text', text: body.text, image_url: null, at: new Date().toISOString(), hidden: false }
+    // 대화 사진(v2-1106 11-2절). 그림 주소는 가짜 응답이 없어 화면에는 깨진 그림이 보인다.
+    case 'POST /chat/{id}/image': {
+      const msg = Date.now()
+      return { id: msg, mine: true, kind: 'image', text: '', image_url: `/api/chat/${id}/messages/${msg}/image`, at: new Date().toISOString(), hidden: false }
+    }
     case 'POST /chat/{id}/accept':
       accepted.add(id)
       return chatRoomOf(id)

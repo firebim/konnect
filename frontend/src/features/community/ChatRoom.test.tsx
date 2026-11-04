@@ -2,12 +2,13 @@ import { act, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { toast, Toaster } from '../../components/Toast.tsx'
 import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
+import media from '../../mocks/chat-room-media.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
 import person from '../../mocks/person.json'
 import { ACCOUNT_CHANGED } from '../account/me.ts'
@@ -49,6 +50,7 @@ function open(data: ChatRoomData = ROOM, { reload = false } = {}) {
           { path: 'programs/:id', element: <p>상세</p> },
           { path: 'programs/:id/seniors', element: <p>선배에게 질문하기</p> },
           { path: 'chat', element: <p>채팅 목록</p> },
+          { path: 'people/:id', element: <p>프로필 화면</p> },
         ],
       },
     ],
@@ -71,7 +73,7 @@ function serve(answer: (method: string, path: string) => Response | Promise<Resp
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       const path = /\/api(\/.*)$/.exec(input)?.[1] ?? input
-      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+      calls.push({ method, path, body: init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined })
       return answer(method, path)
     }),
   )
@@ -618,45 +620,45 @@ test("'도움이 됐어요'를 누르면 초점을 글 목록으로 옮긴다", 
   expect(document.activeElement).toBe(screen.getByRole('region', { name: '대화' }))
 })
 
-test("내가 보낸 요청이면 상대 이름이 글자 버튼이고, 누르면 request_id와 함께 사람 프로필 창이 열린다(F52)", async () => {
+// 상대 이름과 첫 글 옆 사진은 상대 프로필 화면(/people/{id})으로 간다(front.md F94, v2-1106.md 11-4절). 방 번호를 물음 칸으로 달고 간다.
+const profileButtons = () => screen.queryAllByRole('button', { name: /프로필 보기$/ })
+
+test('내가 보낸 요청이면 위쪽 이름과 첫 글 옆 사진이 버튼이고, 누르면 방 번호와 함께 프로필 화면으로 간다(F94)', async () => {
   const calls = serve(() => json(person))
   const { router } = open()
-  const name = within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배' })
+  const name = within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배 프로필 보기' })
+  expect(name.textContent).toBe('김선배')
+  // 이어 쓴 글에는 사진이 없어 첫 글 옆 사진 하나와 이름 하나다
+  expect(profileButtons()).toHaveLength(2)
+  expect(document.querySelector('.qa-line:not(.me) .qa-av-btn .qa-av')).toBeTruthy()
   await userEvent.click(name)
-  await screen.findByRole('dialog', { name: '김선배 프로필' })
-  expect(calls.map((c) => c.path)).toEqual(['/people/2048?request_id=9001'])
-  // 이 방의 '대화하기'는 창만 닫는다.
-  await userEvent.click(screen.getByRole('button', { name: '대화하기' }))
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(router.state.location.pathname).toBe('/chat/9001')
+  expect(router.state.location.pathname + router.state.location.search).toBe('/people/2048?request_id=9001')
+  // 사람 프로필 창은 열지 않는다
+  expect(calls.some((c) => c.path.startsWith('/people'))).toBe(false)
 })
 
-test('실명으로 받은 요청이어도 이름은 글자만이다', () => {
-  open({ ...ROOM, asker: false })
+test('실명으로 받은 요청이어도 첫 글 옆 사진을 누르면 프로필 화면으로 간다', async () => {
+  const { router } = open({ ...ROOM, asker: false })
+  expect(within(screen.getByRole('heading', { level: 1 })).getByRole('button').textContent).toBe('김선배')
+  await userEvent.click(document.querySelector<HTMLButtonElement>('.qa-av-btn')!)
+  expect(router.state.location.pathname + router.state.location.search).toBe('/people/2048?request_id=9001')
+})
+
+test('익명으로 온 요청이면 이름과 사진에 버튼이 없다', () => {
+  open({ ...ANON, ended: null })
   const h1 = screen.getByRole('heading', { level: 1 })
-  expect(h1.textContent).toBe('김선배')
+  expect(h1.textContent).toBe('익명 후배')
   expect(within(h1).queryByRole('button')).toBeNull()
+  expect(profileButtons()).toHaveLength(0)
+  expect(document.querySelector('.qa-av')).toBeTruthy()
 })
 
-test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름은 글자만이다", () => {
+test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름과 사진은 버튼이 아니다", () => {
   open({ ...ROOM, peer: null, ended: 'withdrawn' })
   const h1 = screen.getByRole('heading', { level: 1 })
   expect(h1.textContent).toBe('탈퇴한 사용자')
   expect(within(h1).queryByRole('button')).toBeNull()
-})
-
-test('사람 프로필 창이 열린 채 묻기가 404면, 창이 닫힌 뒤 한 번만 돌아간다(창의 기록만 빼지 않게)', async () => {
-  pollTimers()
-  let reply!: (r: Response) => void
-  serve((_, path) => (path.startsWith('/people/') ? json(person) : new Promise((resolve) => (reply = resolve))))
-  const { onBack } = open()
-  await tick(3_000)
-  await userEvent.click(within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배' }))
-  await screen.findByRole('dialog', { name: '김선배 프로필' })
-  await act(async () => reply(json({ detail: { code: 'room_not_found' } }, 404)))
-  expect(onBack).not.toHaveBeenCalled()
-  await userEvent.keyboard('{Escape}')
-  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(profileButtons()).toHaveLength(0)
 })
 
 // 대화방 메뉴 창과 확인 창(F56, community 3-12절, 6-17절).
@@ -691,15 +693,156 @@ test.each([
   expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
 })
 
-test("'신고하기' → POST …/report, 창을 닫고 토스트 '신고를 접수했어요'다. 대화는 그대로다", async () => {
+// 신고 사유 창(front.md F96, 시안 v2 qaReport·REPORT_REASONS, v2-1106 11-3절). 메뉴의 '신고하기'가 메뉴 창을 이 창으로 바꿔 연다.
+const REPORT = '신고 사유를 골라 주세요'
+const reportSheet = () => screen.getByRole('dialog', { name: REPORT })
+const reasons = () => within(reportSheet()).getAllByRole('radio') as HTMLInputElement[]
+const reportSend = () => within(reportSheet()).getByRole('button', { name: '신고하기' }) as HTMLButtonElement
+const etc = () => within(reportSheet()).queryByRole('textbox', { name: '기타 사유' }) as HTMLTextAreaElement | null
+// 메뉴 창이 열린 뒤 '신고하기' → 사유 고르기 → 신고하기
+async function report(reason = '스팸·광고', detail = '') {
+  await userEvent.click(await screen.findByRole('button', { name: '신고하기' }))
+  await userEvent.click(within(reportSheet()).getByRole('radio', { name: reason }))
+  if (detail) await userEvent.type(etc()!, detail)
+  await userEvent.click(reportSend())
+}
+
+test("'신고하기' → 신고 사유 창(여섯 사유, 고르기 전에는 '신고하기'가 흐림)이고 아직 보내지 않는다", async () => {
   const calls = serve(noContent)
   open()
   await userEvent.click(more())
   await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
-  expect(await screen.findByText('신고를 접수했어요')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: '대화방 메뉴' })).toBeNull()
+  expect(reportSheet().textContent).toContain('운영팀이 대화 내용을 확인할게요')
+  expect(within(reportSheet()).getByRole('radiogroup', { name: '신고 사유' })).toBeTruthy()
+  expect(reasons().map((r) => r.labels?.[0].textContent)).toEqual(['욕설·비방', '성희롱·불쾌한 표현', '스팸·광고', '개인정보 요구', '사기·금전 요구', '기타'])
+  expect(reasons().some((r) => r.checked)).toBe(false)
+  expect(reportSend().disabled).toBe(true)
+  expect(reportSend().className).toContain('danger')
+  expect(etc()).toBeNull()
+  expect(paths(calls)).toEqual([])
+})
+
+test("사유를 고르면 '신고하기'가 켜지고 '기타'를 고르면 300자 칸이 나와 초점을 받는다. 다른 사유로 바꾸면 칸이 사라진다", async () => {
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '욕설·비방' }))
+  expect(reportSend().disabled).toBe(false)
+  expect(etc()).toBeNull()
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  expect(etc()!.maxLength).toBe(300)
+  expect(etc()!.placeholder).toBe('어떤 점이 문제였는지 적어 주세요')
+  expect(document.activeElement).toBe(etc())
+  await userEvent.click(screen.getByRole('radio', { name: '개인정보 요구' }))
+  expect(etc()).toBeNull()
+})
+
+test("'취소'는 창을 닫고 보내지 않는다. 다시 열면 고른 사유가 비어 있다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  await userEvent.type(etc()!, '이상해요')
+  await userEvent.click(within(reportSheet()).getByRole('button', { name: '취소' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(reasons().some((r) => r.checked)).toBe(false)
+  expect(etc()).toBeNull()
+  expect(paths(calls)).toEqual([])
+})
+
+test("신고하면 사유 키와 빈 detail을 실어 POST …/report, 창을 닫고 토스트 '신고를 접수했어요. 운영팀이 확인할게요'다. 대화는 그대로다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await report('스팸·광고')
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(input()).toBeTruthy()
   expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'spam', detail: '' })
+})
+
+test.each([
+  ['욕설·비방', 'abuse'],
+  ['성희롱·불쾌한 표현', 'harass'],
+  ['개인정보 요구', 'privacy'],
+  ['사기·금전 요구', 'fraud'],
+])("'%s'는 reason '%s'로 보낸다", async (name, key) => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await report(name)
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: key, detail: '' })
+})
+
+test("'기타'는 적은 내용을 앞뒤 공백을 빼고 detail로 보낸다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await report('기타', '  계속 다른 앱으로 오라고 해요 ')
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'other', detail: '계속 다른 앱으로 오라고 해요' })
+})
+
+test("'기타'를 골랐다가 다른 사유로 바꾸면 적은 내용은 보내지 않는다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  await userEvent.type(etc()!, '적다가 말았어요')
+  await userEvent.click(screen.getByRole('radio', { name: '사기·금전 요구' }))
+  await userEvent.click(reportSend())
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'fraud', detail: '' })
+})
+
+test.each([
+  ['비어 있으면', ''],
+  ['공백뿐이면', '   '],
+])("'기타'의 칸이 %s 보내지 않고 칸에 초점을 두며 토스트 '어떤 점이 문제였는지 적어 주세요'다", async (_, detail) => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  if (detail) await userEvent.type(etc()!, detail)
+  await userEvent.click(reportSend())
+  expect(await screen.findByText('어떤 점이 문제였는지 적어 주세요')).toBeTruthy()
+  expect(document.activeElement).toBe(etc())
+  expect(reportSheet()).toBeTruthy()
+  expect(paths(calls)).toEqual([])
+})
+
+test('끝난 대화방(상대가 나감)에서도 같은 신고 사유 창이다', async () => {
+  const calls = serve(noContent)
+  open(ANON)
+  await userEvent.click(more())
+  await report('욕설·비방')
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9005/report?me_id=1024'])
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'abuse', detail: '' })
+})
+
+test('보내는 동안은 다시 눌러도 한 번만 보내고 창을 닫지 못한다', async () => {
+  let done = () => {}
+  const calls = serve(() => new Promise((ok) => (done = () => ok(noContent()))))
+  open()
+  await userEvent.click(more())
+  await report('스팸·광고')
+  await userEvent.click(reportSend())
+  await userEvent.keyboard('{Escape}')
+  expect(reportSheet()).toBeTruthy()
+  expect(reportSend().disabled).toBe(true)
+  expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
+  done()
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })
 
 test("'차단하기' → 차단 확인 창(실명 방) → POST …/block, 채팅 목록으로 가고 토스트 '차단했어요'다", async () => {
@@ -752,12 +895,15 @@ test("'대화방 나가기' → 나가기 확인 창 → POST …/leave, 채팅 
   expect(paths(calls)).toEqual(['POST /chat/9005/leave?me_id=1024'])
 })
 
-test('신고·나가기가 실패하면(503) 공통 저장 실패 토스트이고 나가기 확인 창은 그대로다', async () => {
+test('신고·나가기가 실패하면(503) 공통 저장 실패 토스트이고 신고 사유 창·나가기 확인 창은 그대로다', async () => {
   serve(() => json({}, 503))
   const { router } = open()
   await userEvent.click(more())
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await report()
   expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  await vi.waitFor(() => expect(reportSend().disabled).toBe(false))
+  expect(within(reportSheet()).getByRole('radio', { name: '스팸·광고' })).toHaveProperty('checked', true)
+  await userEvent.click(within(reportSheet()).getByRole('button', { name: '취소' }))
   await userEvent.click(more())
   await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
   await userEvent.click(screen.getByRole('button', { name: '나가기' }))
@@ -783,19 +929,21 @@ test('신고가 404면(지워진 방) 저장 실패 토스트 없이 돌아간�
   // 앞 시험의 토스트가 남아 있을 수 있어 새 토스트가 뜨는지를 이 토스트로 본다.
   act(() => toast('앞 토스트'))
   await userEvent.click(more())
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await report()
   await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('앞 토스트')
 })
 
-// me_id(6-17절). 차단·나가기·신고는 본문이 없어 쿼리로 싣는다. 409 account_changed는 방을 다시 받지 않고 토스트만 띄운다.
-test('409 account_changed면 신고는 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"뿐이고 방을 다시 받지 않는다', async () => {
+// me_id(6-17절). 차단·나가기는 본문이 없어 쿼리로 싣는다. 신고는 쿼리와 본문(v2-1106 11-3절)에 함께 싣는다. 409 account_changed는 방을 다시 받지 않고 토스트만 띄운다.
+test('409 account_changed면 신고는 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"뿐이고 신고 사유 창을 그대로 두며 방을 다시 받지 않는다', async () => {
   pollTimers() // 3초 묻기가 끼어들어 부른 경로 목록을 흔들지 않게
   const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
   const { onBack } = open()
   await userEvent.click(more())
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await report()
   expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(reportSheet()).toBeTruthy()
   expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
   expect(onBack).not.toHaveBeenCalled()
 })
@@ -877,8 +1025,9 @@ test('신고의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 �
   me.id = 2048
   await act(() => router.revalidate())
   await userEvent.click(more())
-  await userEvent.click(await screen.findByRole('button', { name: '신고하기' })) // 창을 여는 옮기기가 root를 다시 받아 한 박자 늦게 열린다
+  await report() // 창을 여는 옮기기가 root를 다시 받아 한 박자 늦게 열린다
   await vi.waitFor(() => expect(paths(calls)).toContain('POST /chat/9001/report?me_id=1024'))
+  expect(calls.find((c) => c.path.includes('/report'))?.body).toEqual({ me_id: 1024, reason: 'spam', detail: '' })
 })
 
 test('차단·나가기 뒤 채팅 목록으로 가면 지나온 기록을 비운다(shell 4-3절, DIFF-351)', async () => {
@@ -1003,4 +1152,207 @@ test('넓은 화면(채팅 목록 옆)의 대화방은 보이는 칸에 맞추�
   } finally {
     Reflect.deleteProperty(window, 'visualViewport')
   }
+})
+
+// 입력 칸 왼쪽 ＋ 메뉴로 사진·링크 보내기(front.md F95, v2-1106.md 11-2절). 가짜 응답 chat-room-media는 글·링크·사진·숨긴 사진이다.
+describe('사진·링크', () => {
+  const plus = () => screen.getByRole('button', { name: '사진·링크 보내기' })
+  const menu = () => screen.queryByRole('group', { name: '사진·링크 보내기' })
+  const fileInput = () => document.querySelector<HTMLInputElement>('.qa-composer input[type=file]')!
+  const SMALL = new Blob(['small'], { type: 'image/jpeg' })
+  const png = new File(['big'], 'a.png', { type: 'image/png' })
+  const sent = (id: number, kind: 'image' | 'link', text: string): ChatMessage => ({
+    ...msg(id, true, text, '2026-10-27T12:00:00+09:00'),
+    kind,
+    image_url: kind === 'image' ? `/api/chat/9001/messages/${id}/image` : null,
+  })
+  const openLink = async () => {
+    await userEvent.click(plus())
+    await userEvent.click(within(menu()!).getByRole('button', { name: '링크' }))
+    return screen.getByRole('dialog', { name: '링크 보내기' })
+  }
+
+  // jsdom은 그림을 그리지 못하므로 4032×3024 사진을 그렸다고 보고 그린 크기와 형식·품질만 남긴다. 결과는 늘 SMALL이다(ReviewEdit 시험과 같다).
+  let drawn: number[][]
+  let encoded: unknown[][]
+  beforeEach(() => {
+    drawn = []
+    encoded = []
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 4032, height: 3024, close() {} })))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect() {},
+      drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) => drawn.push([w, h]),
+    } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, ...args) => {
+      encoded.push(args)
+      done(SMALL)
+    })
+  })
+
+  test('글은 글자, 링크는 도메인 굵게·주소 밑줄의 새 탭 링크, 사진은 그림, 숨긴 사진은 운영팀이 숨긴 메시지다', () => {
+    open(media as ChatRoomData)
+    const link = screen.getByRole('link', { name: /www\.kookmin\.ac\.kr/ })
+    expect(link.className).toBe('qa-link')
+    expect(link.getAttribute('href')).toBe('https://www.kookmin.ac.kr/user/kmuNews/notice/index.do')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(link.querySelector('b')?.textContent).toBe('www.kookmin.ac.kr')
+    expect(link.querySelector('small')?.textContent).toBe('https://www.kookmin.ac.kr/user/kmuNews/notice/index.do')
+    const img = screen.getByRole('img', { name: '보낸 사진' })
+    expect(img.className).toBe('qa-img')
+    expect(img.getAttribute('src')).toBe(`${import.meta.env.BASE_URL}api/chat/9001/messages/70103/image`)
+    expect(img.closest('.qa-msg')?.classList.contains('pic')).toBe(true)
+    expect(screen.getByText('운영팀이 숨긴 메시지예요')).toBeTruthy()
+    expect(screen.getByText('직무 경험이 없어도 참가할 수 있을까요?')).toBeTruthy()
+  })
+
+  test('링크 글의 주소가 http·https가 아니면 링크로 만들지 않고 글자로 둔다', () => {
+    open({ ...ROOM, messages: [{ ...msg(1, false, 'javascript:alert(1)', '2026-10-27T09:00:00+09:00'), kind: 'link' }] })
+    expect(screen.queryByRole('link', { name: /alert/ })).toBeNull()
+    expect(screen.getByText('javascript:alert(1)')).toBeTruthy()
+  })
+
+  test('＋를 누르면 위로 사진·링크 메뉴가 열리고 ＋가 돈다(aria-expanded). 다른 곳을 누르거나 Esc거나 ＋를 다시 누르면 닫힌다', async () => {
+    open()
+    expect(plus().getAttribute('aria-expanded')).toBe('false')
+    expect(menu()).toBeNull()
+    await userEvent.click(plus())
+    expect(plus().getAttribute('aria-expanded')).toBe('true')
+    expect(within(menu()!).getAllByRole('button').map((b) => b.textContent)).toEqual(['사진', '링크'])
+    await userEvent.click(input())
+    expect(menu()).toBeNull()
+    await userEvent.click(plus())
+    await userEvent.keyboard('{Escape}')
+    expect(menu()).toBeNull()
+    expect(plus().getAttribute('aria-expanded')).toBe('false')
+    await userEvent.click(plus())
+    await userEvent.click(plus())
+    expect(menu()).toBeNull()
+  })
+
+  test("'링크' → 주소 창(type=url). https://를 빼고 적어도 붙여 POST …/messages에 kind link로 보내고 창을 닫는다", async () => {
+    const calls = serve(() => json(sent(70110, 'link', 'https://kookmin.ac.kr/a'), 201))
+    open()
+    const dialog = await openLink()
+    expect(menu()).toBeNull()
+    const box = within(dialog).getByLabelText('주소') as HTMLInputElement
+    expect(box.type).toBe('url')
+    expect(box.maxLength).toBe(500)
+    await userEvent.type(box, 'kookmin.ac.kr/a')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/messages', body: { me_id: 1024, kind: 'link', text: 'https://kookmin.ac.kr/a' } }])
+    expect(screen.getByRole('link', { name: /kookmin\.ac\.kr/ }).getAttribute('href')).toBe('https://kookmin.ac.kr/a')
+  })
+
+  test.each([
+    ['', '보낼 링크를 적어 주세요'],
+    ['javascript:alert(1)', '링크 주소를 확인해 주세요'],
+    ['localhost', '링크 주소를 확인해 주세요'],
+  ])("주소 '%s'는 보내지 않고 '%s'이며 창은 그대로다", async (typed, said) => {
+    const calls = serve(() => json({}, 500))
+    open()
+    const dialog = await openLink()
+    if (typed) await userEvent.type(within(dialog).getByLabelText('주소'), typed)
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    expect(await screen.findByText(said)).toBeTruthy()
+    expect(calls).toEqual([])
+    expect(screen.getByRole('dialog', { name: '링크 보내기' })).toBeTruthy()
+  })
+
+  test('키보드로 ＋를 열면 초점은 ＋에 남고 Tab으로 사진·링크에 닿는다. 메뉴에서 Esc로 닫으면 초점이 ＋로 돌아온다', async () => {
+    open()
+    plus().focus()
+    await userEvent.keyboard('{Enter}')
+    expect(menu()).toBeTruthy()
+    expect(document.activeElement).toBe(plus())
+    await userEvent.tab()
+    expect(document.activeElement?.textContent).toBe('사진')
+    await userEvent.tab()
+    expect(document.activeElement?.textContent).toBe('링크')
+    await userEvent.keyboard('{Escape}')
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(plus())
+  })
+
+  test('링크를 보내는 동안에는 보내기를 다시 눌러도 한 번만 보낸다', async () => {
+    let reply!: (r: Response) => void
+    const calls = serve(() => new Promise((resolve) => (reply = resolve)))
+    open()
+    const dialog = await openLink()
+    await userEvent.type(within(dialog).getByLabelText('주소'), 'https://kookmin.ac.kr')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await userEvent.type(within(dialog).getByLabelText('주소'), '{Enter}')
+    expect(calls).toHaveLength(1)
+    await act(async () => reply(json(sent(70112, 'link', 'https://kookmin.ac.kr/'), 201)))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls).toHaveLength(1)
+  })
+
+  test('링크 보내기가 실패하면 저장 실패 토스트이고 창과 적은 주소가 그대로다', async () => {
+    serve(() => json({}, 503))
+    open()
+    const dialog = await openLink()
+    await userEvent.type(within(dialog).getByLabelText('주소'), 'https://kookmin.ac.kr')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+    const box = within(screen.getByRole('dialog', { name: '링크 보내기' })).getByLabelText('주소') as HTMLInputElement
+    expect(box.value).toBe('https://kookmin.ac.kr')
+  })
+
+  test("'사진' → 파일 고르기. JPEG가 아닌 것도 긴 변 1280px JPEG(품질 0.8)로 다시 그려 POST …/image로 보내고 그림이 보인다", async () => {
+    const calls = serve(() => json(sent(70111, 'image', ''), 201))
+    open()
+    expect(fileInput().accept).toBe('image/*')
+    await userEvent.click(plus())
+    const click = vi.spyOn(fileInput(), 'click')
+    await userEvent.click(within(menu()!).getByRole('button', { name: '사진' }))
+    expect(click).toHaveBeenCalled()
+    expect(menu()).toBeNull()
+    await userEvent.upload(fileInput(), png)
+    await vi.waitFor(() => expect(screen.getByRole('img', { name: '보낸 사진' })).toBeTruthy())
+    expect(drawn).toEqual([[1280, 960]])
+    expect(encoded).toEqual([['image/jpeg', 0.8]])
+    expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/image?me_id=1024', body: SMALL }])
+    expect(screen.getByRole('img', { name: '보낸 사진' }).getAttribute('src')).toBe(`${import.meta.env.BASE_URL}api/chat/9001/messages/70111/image`)
+    // 같은 파일을 다시 고를 수 있게 값을 비운다
+    expect(fileInput().value).toBe('')
+  })
+
+  test("이미지 파일이 아니면 '이미지 파일만 보낼 수 있어요'이고 보내지 않는다", async () => {
+    const calls = serve(() => json({}, 500))
+    open()
+    await userEvent.setup({ applyAccept: false }).upload(fileInput(), new File(['x'], 'a.txt', { type: 'text/plain' }))
+    expect(await screen.findByText('이미지 파일만 보낼 수 있어요')).toBeTruthy()
+    expect(calls).toEqual([])
+  })
+
+  test("다시 그리지 못하는 사진이면 '이미지 파일만 보낼 수 있어요'이고 보내지 않는다", async () => {
+    const calls = serve(() => json({}, 500))
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => Promise.reject(new Error('broken'))))
+    open()
+    await userEvent.upload(fileInput(), png)
+    expect(await screen.findByText('이미지 파일만 보낼 수 있어요')).toBeTruthy()
+    expect(calls).toEqual([])
+  })
+
+  test.each([
+    [503, 'server_error', '저장하지 못했어요. 다시 시도해 주세요'],
+    [429, 'too_many', '요청을 처리하지 못했어요. 다시 시도해 주세요'],
+  ])('사진 보내기가 %s면 그에 맞는 토스트이고 그림은 없다', async (status, code, said) => {
+    serve(() => json({ detail: { code } }, status))
+    open()
+    await userEvent.upload(fileInput(), png)
+    expect(await screen.findByText(said)).toBeTruthy()
+    expect(screen.queryByRole('img', { name: '보낸 사진' })).toBeNull()
+  })
+
+  test('보내기가 409 room_closed면 방을 다시 받는다', async () => {
+    const calls = serve((method) => (method === 'POST' ? json({ detail: { code: 'room_closed' } }, 409) : json({ ...ROOM, ended: 'left' })))
+    open()
+    await userEvent.upload(fileInput(), png)
+    await vi.waitFor(() => expect(screen.getByText('상대가 대화방을 나갔어요')).toBeTruthy())
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'GET'])
+  })
 })

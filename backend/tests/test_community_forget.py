@@ -3,6 +3,7 @@
 가짜 모듈이 아니라 진짜 community 모듈로 탈퇴(delete_user)를 시험한다(S17 'S22에서 넘김'과 같은 까닭).
 """
 
+import base64
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -14,7 +15,7 @@ from test_tables_account import AT
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account.delete import delete_user
-from konnect.community.chat import room
+from konnect.community.chat import leave, room
 from konnect.community.forget import forget_user, purge_expired, release_hold, unlink_proofs
 from konnect.community.share import waiting
 from konnect.core import clock
@@ -22,6 +23,7 @@ from konnect.core.tables.account import users
 from konnect.core.tables.community import (
     activity_picks,
     chat_blocks,
+    chat_images,
     chat_messages,
     chat_requests,
     rank_history,
@@ -41,9 +43,9 @@ def review(conn, uid, pid, **values):
     return conn.scalar(reviews.insert().values(user_id=uid, program_id=pid, **REVIEW | values).returning(reviews.c.id))
 
 
-def report(conn, uid, review_id=None, request_id=None, done_at=None):
+def report(conn, uid, review_id=None, request_id=None, done_at=None, **values):
     row = {"kind": "chat" if request_id else "review", "review_id": review_id, "request_id": request_id, "reporter_id": uid}
-    return conn.scalar(reports.insert().values(row | {"created_at": AT, "done_at": done_at}).returning(reports.c.id))
+    return conn.scalar(reports.insert().values(row | {"created_at": AT, "done_at": done_at} | values).returning(reports.c.id))
 
 
 def helpful(conn, uid, review_id):
@@ -244,6 +246,47 @@ def test_hidden_messages_are_held(conn, fake_clock):
     ]
     assert ([x["id"] for x in asked["messages"]], asked["reports"]) == ([m2], [])
     assert conn.scalar(select(func.count()).where(chat_requests.c.id == first)) == 0  # 대기 중 요청은 지웠다
+
+
+def test_held_reports_keep_reason_after_reporter_leaves(conn):
+    # 보관한 신고 기록에 사유와 내용이 있어, 그 뒤 신고한 사람이 탈퇴해 신고 줄이 지워져도 남는다(v2-1106 11-3절, 4-10절)
+    me, a = people_ids(conn, 2)
+    email = email_of(conn, me)
+    talk = ask(conn, me, a, None, status="accepted")
+    say(conn, talk, "from", "숨긴 내 글", hidden_at=AT)
+    old = report(conn, a, request_id=talk, done_at=AT)  # 사유를 받기 전의 신고
+    new = report(conn, a, request_id=talk, reason="other", detail="돈을 보내 달래요")
+    delete_user(conn, me, reason="탈퇴", delete_reviews=False)
+    delete_user(conn, a, reason="탈퇴", delete_reviews=False)
+
+    assert conn.scalar(select(func.count()).where(reports.c.id.in_([old, new]))) == 0
+    [held] = conn.scalars(select(report_holds.c.data).where(report_holds.c.writer_email == email)).all()
+    assert [(x["id"], x["reason"], x["detail"]) for x in held["reports"]] == [(old, None, None), (new, "other", "돈을 보내 달래요")]
+
+
+def test_hidden_photo_is_held_after_room_is_gone(conn, fake_clock):
+    # 숨긴 사진 글은 종류와 사진(base64)을 함께 둔다. 상대도 나가 방과 사진 줄이 지워져도 6개월 남는다(v2-1106 11-1절, 4-10절)
+    me, a = people_ids(conn, 2)
+    email = email_of(conn, me)
+    talk = ask(conn, me, a, None, status="accepted")
+    photo = say(conn, talk, "from", "", kind="image", hidden_at=AT)
+    jpeg = bytes([0xFF, 0xD8, 0xFF]) + "사진".encode()
+    conn.execute(chat_images.insert().values(message_id=photo, data=jpeg, created_at=AT))
+    link = say(conn, talk, "from", "https://a.com", kind="link", hidden_at=AT)
+    shown = say(conn, talk, "from", "", kind="image")
+    conn.execute(chat_images.insert().values(message_id=shown, data=jpeg, created_at=AT))
+    text = say(conn, talk, "from", "숨긴 글", hidden_at=AT)
+    delete_user(conn, me, reason="탈퇴", delete_reviews=False)
+    leave(conn, a, talk)
+
+    assert conn.scalar(select(func.count()).where(chat_requests.c.id == talk)) == 0
+    assert conn.scalar(select(func.count()).select_from(chat_images).where(chat_images.c.message_id.in_([photo, shown]))) == 0
+    [held] = conn.scalars(select(report_holds.c.data).where(report_holds.c.writer_email == email)).all()
+    assert [x | {"at": datetime.fromisoformat(x["at"])} for x in held["messages"]] == [
+        {"id": photo, "kind": "image", "text": "", "image": base64.b64encode(jpeg).decode(), "at": fake_clock.now},
+        {"id": link, "kind": "link", "text": "https://a.com", "at": fake_clock.now},
+        {"id": text, "kind": "text", "text": "숨긴 글", "at": fake_clock.now},  # 숨기지 않은 사진은 두지 않는다
+    ]
 
 
 def test_forgets_the_rest(conn):

@@ -124,6 +124,14 @@ export type PersonProfile = Omit<NarrowPerson<Schemas['Profile']>, 'button' | 'r
   recent_reviews: (Omit<Schemas['RecentReview'], 'program_title'> & { program_title: string })[]
 }
 
+// 대화방에서 여는 프로필 화면의 GET /api/people/{user_id}(v2-1106.md 11-4절). reviews는 보는 사람에게 보이는 그 사람의 리뷰 전체(처음 쓴 때가
+// 늦은 순)이고 asked는 이 사람이 나에게 보낸 실명 요청의 활동이다(같은 활동은 한 번).
+// shortcut: 서버(S73) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type PersonPage = PersonProfile & {
+  reviews: (PersonProfile['recent_reviews'][number] & { tip: string; recommend: boolean })[]
+  asked: Schemas['Program'][]
+}
+
 // community 6-12절 GET /api/people/{user_id}/topics. 대화 요청 창의 칩이고 program_id null이 기타 질문이다. status가 none인 것만 고를 수 있다.
 // title은 brief 제목이나 '기타 질문'이라 비지 않는데 서버 모델이 str | None이라 좁힌다.
 export type ChatTopics = { items: (Omit<Schemas['Topic'], 'title'> & { title: string })[] }
@@ -133,14 +141,20 @@ export type ChatTopics = { items: (Omit<Schemas['Topic'], 'title'> & { title: st
 // shortcut: 서버(S65) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
 // board_post는 Board 채용 글로 보낸 요청(채용 문의)의 그 글이고 아니면 null이다(v2-1106 3-6절). 화면은 주제를 '채용 · {제목}'으로 보인다.
 type ChatBoardPost = { board_post: { id: number; title: string } | null }
-export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']> & ChatBoardPost
+// last_kind는 마지막 글의 종류다(v2-1106 11-2절). 화면은 사진이면 '사진', 링크면 '링크'로 보인다.
+// shortcut: 서버(S71) 머지 전이라 손으로 적고 없으면 글(text)로 본다. gen:api 뒤 Schemas[...]로 바꾼다
+type ChatLastKind = { last_kind?: ChatKind }
+export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']> & ChatBoardPost & ChatLastKind
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
-export type ChatData = { [K in keyof Schemas['Rooms']]: (NarrowPerson<Schemas['Rooms'][K][number]> & ChatBoardPost)[] }
+export type ChatData = { [K in keyof Schemas['Rooms']]: (NarrowPerson<Schemas['Rooms'][K][number]> & ChatBoardPost & ChatLastKind)[] }
 
 // community 6-15절 GET /api/chat/{id}. 숨긴 글은 text가 빈 값이다.
-export type ChatMessage = Schemas['Message']
+// kind는 글 종류(v2-1106 11-2절). 링크는 text가 주소이고, 사진은 text가 빈 값이며 image_url이 그 그림 주소다(숨긴 글은 null).
+// shortcut: 서버(S71) 머지 전이라 손으로 적고 없으면 글(text)로 본다. gen:api 뒤 Schemas[...]로 바꾼다
+export type ChatKind = 'text' | 'image' | 'link'
+export type ChatMessage = Schemas['Message'] & { kind?: ChatKind; image_url?: string | null }
 // after를 주면 messages에는 그 번호 뒤의 글만 오고 나머지 칸은 늘 온다. 익명으로 온 방이면 peer가 {anon: true}다.
-export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']> & ChatBoardPost
+export type ChatRoomData = Omit<NarrowPerson<Schemas['ChatRoom']>, 'messages'> & ChatBoardPost & { messages: ChatMessage[] }
 
 // community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
