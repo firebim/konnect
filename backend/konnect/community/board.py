@@ -1,0 +1,62 @@
+"""Board 글(v2-1106 명세 3-4절, server.md S63). 반응·홈 슬라이드와 채용 문의도 여기의 볼 수 있는 글(`visible`)을 쓴다."""
+
+from sqlalchemy import and_, func, or_, select
+
+from konnect.account.profile import public_profile
+from konnect.core import clock
+from konnect.core.tables.community import board_posts, board_reactions
+
+# 졸업생이 쓰는 종류의 세부(3-4절 표). 행사(event)는 운영팀만 운영 명령으로 올린다
+SUBS = {"job": ("인턴", "알바", "계약직", "정규직"), "occasion": ("결혼", "부고"), "meetup": ("학회", "학번", "취미")}
+TABS = {"konnect": ("event", "job"), "news": ("occasion", "meetup")}  # Konnect Board, 전달합니다
+
+
+def visible(role):
+    """그 신분이 볼 수 있는 글. 숨긴 글은 쓴 사람에게도 보이지 않는다. 졸업생이 아니면 행사와 대상이 재학생·누구나인 채용만 본다."""
+    p = board_posts.c
+    if role == "alumni":
+        return p.hidden_at.is_(None)
+    return and_(p.hidden_at.is_(None), or_(p.cat == "event", and_(p.cat == "job", p.target.in_(("student", "anyone")))))
+
+
+def listing(conn, viewer, role, tab):
+    """탭의 글. 늦게 올린 것이 먼저이고, 마감일이 오늘(한국 날짜)보다 앞인 행사는 빠진다(상세는 열린다)."""
+    p = board_posts.c
+    return _posts(conn, viewer, role, p.cat.in_(TABS[tab]), or_(p.due.is_(None), p.due >= clock.today()))
+
+
+def detail(conn, viewer, role, post_id):
+    """글 하나. 없거나 숨겼거나 볼 수 없으면 None이다."""
+    found = _posts(conn, viewer, role, board_posts.c.id == post_id)
+    return found[0] if found else None
+
+
+def write(conn, author, post):
+    """졸업생의 글을 넣고 번호를 준다. 칸 검사는 API가 했다. 빈 일시·장소는 빈 값으로 둔다."""
+    values = post | {"schedule": post.get("schedule") or None}
+    return conn.scalar(
+        board_posts.insert().values(author_id=author, created_at=clock.now(), **values).returning(board_posts.c.id)
+    )
+
+
+def _posts(conn, viewer, role, *where):
+    p = board_posts.c
+    r = board_reactions.c
+    count = select(func.count()).where(r.post_id == p.id).scalar_subquery()
+    reacted = select(r.post_id).where(r.post_id == p.id, r.user_id == viewer).exists()
+    rows = conn.execute(
+        select(board_posts, count.label("reactions"), reacted.label("reacted"))
+        .where(visible(role), *where)
+        .order_by(p.created_at.desc(), p.id.desc())
+    ).all()
+    authors = public_profile(conn, [x.author_id for x in rows if x.author_id is not None])
+    return [
+        {
+            "id": x.id, "cat": x.cat, "sub": x.sub, "target": x.target, "title": x.title, "schedule": x.schedule,
+            "due": x.due, "host": x.host, "author": authors.get(x.author_id), "body": x.body,
+            "created_at": x.created_at.astimezone(clock.KST), "reactions": x.reactions, "reacted": x.reacted,
+            "mine": x.author_id == viewer, "request": None,  # 채용 문의(S65)가 채운다
+        }
+        for x in rows
+        if x.author_id is None or x.author_id in authors  # 글을 읽은 뒤 쓴 사람의 탈퇴(글도 지워짐)가 먼저 확정됐으면 없는 글이다
+    ]

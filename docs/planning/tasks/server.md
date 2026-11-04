@@ -1257,7 +1257,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/community/`(새 함수), `api/routers/community.py`, `tests/test_api_community.py`
 - 보안: 가입자 목록을 보인다. 학회가 빈 값인 사람이 새지 않는지 본다.
 
-### [ ] S63. Board 목록·상세·글쓰기 (3-4, 4)
+### [x] S63. Board 목록·상세·글쓰기 (3-4, 4)
 
 - 완료 기준(시험): 탭별 종류, 늦게 올린 것이 먼저, 마감일이 지난 행사는 목록에서 빠지고 상세는 열림, 숨긴 글은 목록에서 빠지고 상세 404, 재학생은 목록 403이고 볼 수 없는 글 404·볼 수 있는 글 200. 글쓰기: 졸업생만(재학생 403), 행사 422, 세부가 표 밖이면 422, 채용은 `target` 필수·다른 종류는 `target`이 있으면 422, 길이, `me_id` 409. `mine`, `author` 모양, `request`는 이 작업에서 늘 `null`(S65가 채운다).
 - 파일: `konnect/community/board.py`(새 파일), `api/routers/board.py`(새 라우터, `api/main.py`에 붙임), `tests/test_api_board.py`
