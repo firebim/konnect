@@ -1292,11 +1292,16 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 파일: `features/community/BoardPost.tsx`(새 파일)와 시험
 - 먼저 끝나야 할 것: F70
 
-### [ ] F80. 재학생 홈 슬라이드 (`boardPicks` 2694, `boardRecCard` 2697, `home` 3026)
+### [x] F80. 재학생 홈 슬라이드 (`boardPicks` 2694, `boardRecCard` 2697, `home` 3026)
 
 - 완료 기준(시험): 맞춤 추천(관심 분야 추천, 잠금 상자, 관심 분야 고르기 카드, 맞춤 추천 기준 창)이 없고 '선배가 공유한 행사·채용' 슬라이드가 있다(`GET /api/board/picks`). 검색어가 있거나 비면 숨기고, 누르면 글 상세(F71)로 간다. `Recommend.tsx`·`recommend.ts`와 그 시험을 지운다.
 - 파일: `features/programs/Home.tsx`, 새 슬라이드 부품, `Recommend.tsx`·`recommend.ts`(지움)와 시험
 - 먼저 끝나야 할 것: F71
+- 정한 것(AI):
+  - 슬라이드는 `Recommend.tsx`의 넘기기(10초 저절로, 화살표, 손으로 밀기)를 그대로 옮긴 `features/programs/BoardPicks.tsx`다. 홈 목록과 따로 받고, 받지 못하면(ApiError) 비어 있는 것처럼 자리를 숨긴다.
+  - 맞춤 추천 기준 창(내 정보 항목 창의 `rec`)과 맞춤 추천 별의 초점 옮기기(`save.ts`)도 함께 지웠다.
+  - 가짜 응답 `GET /board/picks`는 `board-picks.json`을 따로 두지 않고 `board-konnect.json`에서 v2 `boardPicks`대로 골라, 누른 반응이 목록·상세와 같게 남는다.
+- 남은 것: 화면 확인은 브라우저로 보지 않았다(시험만).
 
 ### [ ] F72. Board 글쓰기 창 (3496, 3816~3822)
 

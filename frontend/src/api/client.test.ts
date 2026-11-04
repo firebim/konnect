@@ -475,3 +475,11 @@ test('가짜 Board 목록은 tab으로 고르고 반응을 기억한다', async 
   expect(await api('DELETE', `/board/${first.id}/reaction`)).toEqual({ reactions: first.reactions, reacted: false })
   expect(await api('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
 })
+
+test('가짜 홈 슬라이드는 행사와 재학생·누구나 채용을 번갈아 앞의 5개이고, empty면 비었다', async () => {
+  type List = { items: { id: number }[] }
+  const api = await mocked('')
+  expect((await api<List>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([1, 6, 2, 8, 3])
+  const none = await mocked('?mock=empty')
+  expect(await none<List>('GET', '/board/picks')).toEqual({ items: [] })
+})

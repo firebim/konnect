@@ -461,7 +461,8 @@ test('홈에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 떼�
   await act(() => router.navigate('/?tab=saved'))
   expect(screen.getByRole('tab', { name: /^관심/ }).getAttribute('aria-selected')).toBe('true')
   expect(router.state.location.search).toBe('')
-  expect(calls).toEqual(['/me', '/programs', '/me/plans'])
+  // 맨 위 슬라이드 글(/board/picks)은 홈이 따로 한 번 받는다(F80).
+  expect(calls).toEqual(['/me', '/programs', '/board/picks', '/me/plans'])
 })
 
 // 달력 주소(front.md F20 ②, programs 3-8절)
