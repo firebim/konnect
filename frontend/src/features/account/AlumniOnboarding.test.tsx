@@ -10,7 +10,7 @@ import alumni from '../../mocks/profile-alumni.json'
 // 졸업생 온보딩(front.md F34, account 3-6절, 6-6절). 온보딩 전 내 정보로 /join을 열어 본다.
 type Answer = { status?: number; body?: unknown }
 type Consents = { opt_career: boolean; alumni_share: boolean }
-const before = { ...alumni, name: null, onboarded: false }
+const before = { ...alumni, name: null, onboarded: false, society: null }
 
 // 가짜 서버. 'GET /me'처럼 방법과 경로마다 줄 응답이고, 부를 때 읽으므로 시험 중에 바꿀 수 있다.
 function serve(answers: Record<string, Answer>) {
@@ -43,11 +43,12 @@ const screenReady = () => screen.findByRole('heading', { name: /^학적 정보�
 const start = () => screen.getByRole<HTMLButtonElement>('button', { name: '시작하기' })
 const posted = (calls: { key: string; body: unknown }[]) => calls.filter((c) => c.key === 'POST /me/onboarding')
 
-// 필수(이름, 입학년도, 졸업년도)를 채운다.
+// 필수(이름, 입학년도, 졸업년도, 학회)를 채운다.
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '이름' }), '김선배')
   await pickOption(user, screen.getByRole('combobox', { name: '입학년도' }), '2015')
   await pickOption(user, screen.getByRole('combobox', { name: '졸업년도' }), '2021')
+  await user.click(within(screen.getByRole('group', { name: '학회' })).getByRole('button', { name: '한사랑' }))
 }
 
 // 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
@@ -82,7 +83,7 @@ test('이름·입학년도·졸업년도와 경력, 맨 아래 추천인이 있�
   expect(screen.getByRole('heading', { name: '추천인 (선택)' })).toBeTruthy()
 })
 
-test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있고, 누르면 경험 나누기와 환영 인사(선배님)다', async () => {
+test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있고, 누르면 Board와 환영 인사(선배님)다', async () => {
   const { answers, calls, router, user } = open({ 'POST /me/onboarding': { body: alumni } })
   await screenReady()
   expect(start().disabled).toBe(true)
@@ -102,7 +103,7 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
   const moves = record(router)
   await user.click(start())
   const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
-  expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n선배님 환영합니다!')
+  expect(within(welcome).getByRole('heading').textContent).toBe('환영합니다 김선배님!')
   // 졸업 달은 보내지 않고, 추천인을 고르지 않았으면 null이다
   expect(posted(calls).map((c) => c.body)).toEqual([
     {
@@ -110,13 +111,33 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
       name: '김선배',
       adm_year: 2015,
       grad_year: 2021,
+      society: '한사랑',
       career: { status: '재직 중', industry: '기타', industry_etc: '핀테크', jobs: ['기획'], job_etc: null, years: null, prev: null },
       referrer_id: null,
     },
   ])
   // 졸업생 첫 탭으로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
-  expect(moves).toEqual(['REPLACE /share', 'PUSH /share'])
+  expect(moves).toEqual(['REPLACE /board', 'PUSH /board'])
   expect(calls.map((c) => c.key)).not.toContain('GET /programs')
+})
+
+test('졸업년도 아래에 필수 학회 칩 여섯이 있고, 학회를 고르지 않으면 시작하기를 누를 수 없다', async () => {
+  const { user } = open({})
+  await screenReady()
+  const group = screen.getByRole('group', { name: '학회' })
+  expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'])
+  expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.querySelector('.req')).toBeTruthy()
+  // v2 순서: 졸업년도 → 학회 → 경력
+  const grad = screen.getByRole('combobox', { name: '졸업년도' })
+  const career = screen.getByRole('heading', { name: '경력' })
+  expect(grad.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(group.compareDocumentPosition(career) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  await user.type(screen.getByRole('textbox', { name: '이름' }), '김선배')
+  await pickOption(user, screen.getByRole('combobox', { name: '입학년도' }), '2015')
+  await pickOption(user, screen.getByRole('combobox', { name: '졸업년도' }), '2021')
+  expect(start().disabled).toBe(true)
+  await user.click(within(group).getByRole('button', { name: 'E-bizen' }))
+  expect(start().disabled).toBe(false)
 })
 
 test('경력 정보 수집에 동의하지 않았으면 안내와 동의하기이고, 동의하면 그 자리에 경력 칸이 펼쳐진다', async () => {
@@ -244,7 +265,7 @@ test.each([
   expect(router.state.location.pathname).toBe('/join')
 })
 
-test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 나누기)으로 바로 간다', async () => {
+test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(Board)으로 바로 간다', async () => {
   const { answers, calls, router, user } = open({
     'POST /me/onboarding': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
@@ -254,10 +275,10 @@ test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 
   // 고르기 창을 열고 닫은 기록은 빼고, 시작하기를 누른 뒤의 이동만 본다
   const moves = record(router)
   await user.click(start())
-  await waitFor(() => expect(router.state.location.pathname).toBe('/share'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/board'))
   expect(screen.queryByRole('dialog')).toBeNull()
   // 홈을 거치면 졸업생에게 403인 홈 목록을 받는다
-  expect(moves).toEqual(['REPLACE /share'])
+  expect(moves).toEqual(['REPLACE /board'])
   expect(calls.map((c) => c.key)).not.toContain('GET /programs')
 })
 
@@ -302,7 +323,7 @@ test("'처음부터'는 화면이 아는 내 계정 번호(me_id)를 싣는다(a
   await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/restart').map((c) => c.body)).toEqual([{ me_id: alumni.id }]))
 })
 
-test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 탭(경험 나누기)으로 바로 간다", async () => {
+test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 탭(Board)으로 바로 간다", async () => {
   const { answers, calls, router, user } = open({
     'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
@@ -311,7 +332,7 @@ test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 �
   await user.click(back())
   answers['GET /me'] = { body: alumni }
   await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
-  await waitFor(() => expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /share']))
+  await waitFor(() => expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /board']))
   expect(calls.map((c) => c.key)).not.toContain('GET /programs')
 })
 

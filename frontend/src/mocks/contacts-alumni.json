@@ -1,0 +1,9 @@
+{
+  "items": [
+    {"person": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}, "society": "ITIS", "me": false},
+    {"person": {"id": 2055, "name": "오선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2013, "photo_url": null}, "society": "무소속", "me": false},
+    {"person": {"id": 2056, "name": "장선배", "role": "alumni", "department": "경영학부", "adm_year": 2016, "photo_url": null}, "society": "E-bizen", "me": false},
+    {"person": {"id": 2060, "name": "최선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}, "society": "SITA", "me": false},
+    {"person": {"id": 2061, "name": "한선배", "role": "alumni", "department": "경영학부", "adm_year": null, "photo_url": null}, "society": "한사랑", "me": false}
+  ]
+}

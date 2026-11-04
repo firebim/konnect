@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { College } from '../../../api/types.ts'
+import { SOCIETIES, type College, type Society } from '../../../api/types.ts'
 import { CATEGORIES } from '../../../lib/category.ts'
-import { Chips } from './common.tsx'
+import { Chips, REQ } from './common.tsx'
 
 // 학과·신분·관심 분야 칸(account 3-5절, 3-10절 표, 4-6절, 시안 konnect_ui.html:1321-1326, 2087, 2092-2093, 2426).
 // 값은 연 쪽(온보딩·내 정보 항목 창)이 들고 있다.
@@ -127,6 +127,42 @@ export function InterestsField({
           )
         }
       />
+    </div>
+  )
+}
+
+// 소속 학회(v2-1106.md 3-1절, 시안 v2 F.society). 하나만 고르는 필수 칸이다. 온보딩과 학회 다시 묻는 창이 쓴다.
+export function SocietyField({ value, onChange }: { value: Society | null; onChange: (v: Society) => void }) {
+  const id = useId()
+  return (
+    <div className="field">
+      <span className="label" id={id}>
+        학회{REQ}
+      </span>
+      <Chips options={SOCIETIES} picked={value ? [value] : []} labelledBy={id} onPick={onChange} />
+    </div>
+  )
+}
+
+// 한 줄 소개(40자)·희망 진로(30자) 칸(v2-1106.md 3-1절, 시안 v2 PF.intro·PF.wish). 비워도 된다. 내 정보 항목 창이 쓴다.
+export function ProfileTextField({
+  label,
+  max,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string
+  max: number
+  placeholder: string
+  value: string
+  onChange: (v: string) => void
+}) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input className="input" id={id} maxLength={max} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   )
 }

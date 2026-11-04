@@ -1,17 +1,17 @@
-import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { Career, Gain, Me, Student } from '../../api/types.ts'
+import { SOCIETIES, type Career, type Gain, type Me, type Society, type Student } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
-import { shrink } from '../../lib/image.ts'
 import '../../styles/mypage.css'
+import { Avatar, deptAt } from '../community/person.tsx'
+import { IntroLine, ProfileCard, societyCell } from '../community/ProfileCard.tsx'
 import { askPush, pushEndpoint } from '../notify/push.ts'
 import { clearRecentSearches } from '../programs/recent.ts'
-import { useRefreshScreen } from '../shell/nav.ts'
 import { working } from './fields/Alumni.tsx'
-import { CHEV, GROUP_ICON, REQ } from './fields/common.tsx'
+import { CHEV, Chips, GROUP_ICON, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
 import { ACCOUNT_CHANGED, toastMeError } from './me.ts'
@@ -20,7 +20,7 @@ import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem 
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 마이페이지의 account 부분(재학생 account 3-8절, 졸업생 3-9절, 8절, 시안 konnect_ui.html:2715-2735, 2474-2490).
-// 배치와 다른 모듈의 칸은 shell 3-9절이다.
+// 배치와 다른 모듈의 칸은 shell 3-9절이다. 시안 v2부터 MY PAGE 한 화면이 맨 위 프로필 카드와 아래 항목이다(front.md F77·F89).
 
 const firstAnd = (list: string[]) => (list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : (list[0] ?? ''))
 
@@ -58,142 +58,6 @@ const GROUPS: [name: string, rows: Row[]][] = [
 ]
 // 지원 조건 판단용 정보(opt_info)로 받는 묶음. 동의하지 않았으면 빈 값 대신 '동의 안 함'이다(DIFF-233).
 const OPT_INFO = ['성적', '장학']
-
-const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
-
-// 사진을 올리지 못했을 때(3-8절). 서버가 그림을 받지 않았으면(bad_image·too_large) PHOTO_FAILED, 그 밖의 오류는 공통 안내다
-// (409 account_changed는 다른 탭에서 계정이 바뀐 것이라 그 안내다, 6-10절).
-function photoFailed(e: unknown) {
-  if (e instanceof ApiError && (e.code === 'bad_image' || e.code === 'too_large')) toast(PHOTO_FAILED)
-  else toastMeError(e)
-}
-
-// 머리(3-8절, 3-9절). 학과가 없으면(INT-019) 시안대로 '학과 미입력'이다. 졸업생의 학번은 입학년도 끝 두 자리다.
-// 사진은 photo_url에 주소 앞부분을 붙인 그림이고, 없거나 받지 못하면 기본 사람 아이콘이다(6-10절).
-// features.photo가 참일 때(2026-11-06부터)만 사진을 누르거나 '사진 바꾸기'로 고르고, 올린 사진이 있으면 '기본 이미지로'다.
-// 올리거나 지운 뒤에는 내 정보를 다시 받는다.
-export function ProfileHead({ me }: { me: Me }) {
-  const s = me.student
-  const a = me.alumni
-  const dept = me.department ?? '학과 미입력'
-  const sub = a
-    ? `${dept} ${String(a.adm_year).slice(2)}학번 · ${a.grad_year}년 ${a.grad_term}월 졸업`
-    : `${dept} · ${s!.grade}학년${s!.is_intl ? ' · 유학생' : ''}`
-  const refresh = useRefreshScreen()
-  const inputId = useId()
-  const input = useRef<HTMLInputElement>(null)
-  const pickBtn = useRef<HTMLButtonElement>(null)
-  const busy = useRef(false)
-  const [broken, setBroken] = useState<string>() // 받지 못한 그림 주소
-  // 2026-11-06 전에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
-  const src = me.features.photo && me.photo_url?.startsWith('/api/') ? import.meta.env.BASE_URL + me.photo_url.slice(1) : null
-  const av =
-    src && src !== broken ? (
-      <img className="av-img pf-av" src={src} alt="내 프로필 사진" onError={() => setBroken(src)} />
-    ) : (
-      <span className="av-def pf-av" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="8" r="4.5" />
-          <path d="M3 21c0-4.4 4-7 9-7s9 2.6 9 7z" />
-        </svg>
-      </span>
-    )
-
-  // 올리기·지우기는 한 번에 하나다. 처리하는 동안 다시 누르거나 고른 것은 무시한다(서버에 남는 사진이 마지막 것과 어긋나지 않게).
-  async function once(job: () => Promise<void>) {
-    if (busy.current) return
-    busy.current = true
-    try {
-      await job()
-    } finally {
-      busy.current = false
-    }
-  }
-  async function put(body: Blob) {
-    await api('PUT', '/me/photo', { body, query: { me_id: me.id } }) // 본문이 그림이라 me_id는 쿼리로 싣는다(6-10절)
-    await refresh()
-  }
-  function pick(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = '' // 같은 파일을 다시 골라도 바뀌게
-    if (!file) return
-    return once(async () => {
-      let photo: Blob
-      try {
-        // accept는 고르는 창의 거름일 뿐이라(PC의 '모든 파일') 다시 본다. 긴 변 1024px JPEG로 다시 그린다(시안과-다른-것 79번).
-        if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error(file.type)
-        photo = await shrink(file, 1024)
-      } catch {
-        return toast(PHOTO_FAILED)
-      }
-      try {
-        await put(photo)
-        toast('프로필 사진을 바꿨어요')
-      } catch (err) {
-        photoFailed(err)
-      }
-    })
-  }
-  // 확인 창 없이 바로 지우고, '되돌리기'는 지우기 전에 받아 둔 그 그림을 다시 올린다. 받지 못했거나 그림이 아니면(주소 넘기기가
-  // 틀려 index.html이 온 것) '되돌리기' 없이 지운다. 지우면 이 버튼이 사라지므로 초점을 '사진 바꾸기'로 옮긴다.
-  // 토스트는 다시 받은 뒤에 띄운다. 먼저 띄우면 다시 받는 동안 누른 '되돌리기'가 처리 중에 걸려 버려진다.
-  function reset() {
-    return once(async () => {
-      const prev = await fetch(src!, { credentials: 'same-origin', signal: AbortSignal.timeout(15_000) })
-        .then((r) => (r.ok && r.headers.get('Content-Type')?.startsWith('image/') ? r.blob() : null))
-        .catch(() => null)
-      try {
-        await api('DELETE', '/me/photo', { query: { me_id: me.id } })
-        pickBtn.current?.focus()
-        await refresh()
-        toast('기본 이미지로 바꿨어요', prev ? { label: '되돌리기', onClick: () => once(() => put(prev).catch(photoFailed)) } : undefined)
-      } catch (err) {
-        toastMeError(err)
-      }
-    })
-  }
-
-  return (
-    <div className="pf-head">
-      {me.features.photo ? (
-        <label className="pf-photo" htmlFor={inputId}>
-          {av}
-          <span className="pf-cam" aria-hidden="true">
-            {CAMERA}
-          </span>
-          <input id={inputId} ref={input} type="file" accept="image/jpeg,image/png" hidden onChange={pick} />
-        </label>
-      ) : (
-        av
-      )}
-      <div>
-        <b>{me.name}</b>
-        <small>{sub}</small>
-        {me.features.photo && (
-          <span className="pf-photo-acts">
-            {/* 숨긴 파일 칸의 label은 키보드로 갈 수 없어 버튼으로 연다 */}
-            <button ref={pickBtn} type="button" className="text-btn" onClick={() => input.current?.click()}>
-              사진 바꾸기
-            </button>
-            {src && (
-              <button type="button" className="text-btn" onClick={reset}>
-                기본 이미지로
-              </button>
-            )}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// 시안 konnect_ui.html의 I.camera
-const CAMERA = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-    <path d="M4 7.5h3l1.6-2.5h6.8L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z" />
-    <circle cx="12" cy="13.2" r="3.6" />
-  </svg>
-)
 
 // 내 정보 묶음. 줄을 누르면 그 항목 창이고(동의하지 않은 [선택] 항목은 동의 본문 창이 먼저), 저장하거나 동의하면
 // 보낸 칸과 함께 onReload를 부른다. 연 쪽은 내 정보와 gain을 다시 받고, 신분(is_intl)이 있으면 홈 걸러 보기를 비운다.
@@ -243,7 +107,7 @@ function careerLine(c: Career | null) {
 }
 
 // 졸업생 줄(3-9절). 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 학과는 보기만 해서 '>' 없이 값만이고
-// 눌러도 아무 일이 없다(DIFF-234). 두 묶음의 줄이 여는 항목 창(ProfileSheet)은 연 쪽이 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다).
+// 눌러도 아무 일이 없다(DIFF-234). 두 묶음(학적·경력)의 줄이 여는 항목 창(ProfileSheet)은 연 쪽이 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다).
 function AlumRow({ me, item, value, req = REQ, empty = '입력 안 함' }: { me: Me; item: ProfileItem; value: string; req?: ReactNode; empty?: string }) {
   const open = useProfileSheet(me)
   const inner = (
@@ -297,6 +161,126 @@ export function AlumniCareerGroup({ me }: { me: Me }) {
         empty={off ? '동의 안 함' : '입력 안 함'}
       />
     </div>
+  )
+}
+
+// 시안 v2 PENCIL_IC
+const PENCIL = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </svg>
+)
+
+// 카드 편집 중의 값. meId는 연필을 누를 때의 계정 번호다(그 사이 계정이 바뀌어도 예전 계정의 값을 새 번호로 보내지 않는다, 6-7절).
+type CardDraft = { meId: number; intro: string; wish: string; society: Society | null }
+
+// MY PAGE 프로필 카드(시안 v2 me·profCard, v2-1106.md 3-1절). 사람 프로필 창과 같은 카드에 이름, 한 줄 소개, 학적 한 줄,
+// 회색 칸(재학생은 희망 진로, 졸업생은 경력, 그리고 소속 학회)이다. 졸업생 경력은 경력 정보에 동의했을 때만 보인다.
+// 연필을 누르면 카드 안에서 한 줄 소개·희망 진로 입력칸과 학회 칩으로 고치고 취소·저장이다. 졸업생 경력은 칸이 여럿이라
+// 아래 '경력' 줄에서 고친다. 저장은 PATCH /api/me 한 번이고, 학회는 빈 값으로 못 바꾸므로 골랐을 때만 싣는다.
+// 저장하는 동안은 다시 누르거나 값을 바꿀 수 없다. 실패하면 편집을 그대로 둔다. 다른 화면으로 가면 고치던 것은 버린다.
+export function MyProfileCard({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const socId = useId()
+  const [draft, setDraft] = useState<CardDraft | null>(null)
+  const [saving, setSaving] = useState(false)
+  const a = me.alumni
+  const dept = me.department ?? '학과 미입력'
+  const year = (y: number | null) => (y ? ` ${String(y).slice(2)}학번` : '')
+  const sub = a ? `${deptAt(dept, a.adm_year)}${year(a.adm_year)} · ${a.grad_year}년 졸업 · 졸업생` : `${dept}${year(me.student!.adm_year)} · 재학생`
+  const put = (p: Partial<CardDraft>) => !saving && setDraft((d) => d && { ...d, ...p })
+
+  async function save() {
+    if (!draft || saving) return
+    setSaving(true)
+    const body = {
+      me_id: draft.meId,
+      intro: draft.intro.trim(),
+      ...(a ? {} : { wish: draft.wish.trim() }),
+      ...(draft.society ? { society: draft.society } : {}),
+    }
+    try {
+      await api('PATCH', '/me', { body })
+    } catch (e) {
+      toastMeError(e, e instanceof ApiError && e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
+      setSaving(false)
+      return
+    }
+    setSaving(false)
+    setDraft(null)
+    toast('프로필을 저장했어요')
+    await onReload()
+  }
+
+  const career = a && me.consents.opt_career ? careerLine(a.career) : ''
+  const wishRow: ReactNode = draft ? (
+    <input
+      className="input pc-in"
+      aria-label="희망 진로"
+      maxLength={30}
+      placeholder="예: IT 기획, 데이터 분석가"
+      value={draft.wish}
+      readOnly={saving}
+      onChange={(e) => put({ wish: e.target.value })}
+    />
+  ) : (
+    me.wish
+  )
+  return (
+    <ProfileCard
+      av={<Avatar person={{ photo_url: me.features.photo ? me.photo_url : null }} className="pc-av" />}
+      name={me.name ?? ''}
+      intro={
+        draft ? (
+          <input
+            className="input pc-in"
+            aria-label="한 줄 소개"
+            maxLength={40}
+            placeholder="한 줄 소개 (예: 데이터로 문제를 푸는 경영정보학도)"
+            value={draft.intro}
+            readOnly={saving}
+            onChange={(e) => put({ intro: e.target.value })}
+          />
+        ) : (
+          <IntroLine text={me.intro} empty="한 줄 소개를 적어 보세요" />
+        )
+      }
+      sub={sub}
+      rows={[
+        a ? ['경력', career] : ['희망 진로', wishRow],
+        draft
+          ? [
+              '소속 학회',
+              <Chips options={SOCIETIES} picked={draft.society ? [draft.society] : []} labelledBy={socId} onPick={(society) => put({ society })} />,
+              socId,
+            ]
+          : ['소속 학회', societyCell(me.society)],
+      ]}
+      top={
+        !draft && (
+          <button
+            type="button"
+            className="icon-btn pc-edit"
+            aria-label="프로필 편집"
+            onClick={() => setDraft({ meId: me.id, intro: me.intro ?? '', wish: me.wish ?? '', society: me.society ?? null })}
+          >
+            {PENCIL}
+          </button>
+        )
+      }
+      foot={
+        draft && (
+          <div className="pc-btns">
+            <button type="button" className="cta weak" disabled={saving} onClick={() => setDraft(null)}>
+              취소
+            </button>
+            <button type="button" className="cta" disabled={saving} onClick={() => void save()}>
+              저장
+            </button>
+          </div>
+        )
+      }
+    />
   )
 }
 

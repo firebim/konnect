@@ -35,7 +35,14 @@ export type Student = NonNullable<Me['student']>
 export type Alumni = NonNullable<Me['alumni']>
 
 // account 6-5절 GET /api/me. 서버 모델에서 만든 자료형이다(gen:api).
-export type Me = Schemas['Me']
+// society는 v2-1106.md 3-1절의 소속 학회이고 고르지 않았으면 null이다. intro(한 줄 소개, 40자)·wish(희망 진로, 30자)는 비었으면 null이다.
+// shortcut: 서버(S6x) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type Me = Schemas['Me'] & ProfileText
+type ProfileText = { society?: Society | null; intro?: string | null; wish?: string | null }
+
+// v2-1106.md 2절 users.society의 여섯 값(시안 v2 SOCIETIES)
+export const SOCIETIES = ['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'] as const
+export type Society = (typeof SOCIETIES)[number]
 
 // account 4-6절 student.academic_status, student.grad_plan
 export type AcademicStatus = '재학' | '휴학' | '졸업예정'
@@ -69,28 +76,50 @@ type NarrowPerson<T> = T extends Schemas['Person'] ? Person : T extends object ?
 // request_count는 채팅 요청 탭의 줄 수, new_request는 받은 대기 중 요청이 있는지, activities는 참여한 활동 수(졸업생 칸)다.
 export type CommunitySummary = Schemas['Summary']
 
-// community 6-19절 GET /api/rank?role=. 서버 모델의 role이 str이라 Person처럼 좁힌다.
-export type Rank = Omit<NarrowPerson<Schemas['Rank']>, 'role' | 'me'> & {
-  role: Role
-  me: Omit<Schemas['MyRank'], 'role'> & { role: Role }
+// community 6-19절의 내 순위 칸. 경험 나누기(GET /api/share)의 my_rank가 쓴다. 서버 모델의 role이 str이라 Person처럼 좁힌다.
+export type MyRank = Omit<Schemas['MyRank'], 'role'> & { role: Role }
+
+// v2-1106.md 4절 GET /api/rank. 순위에 드는 다섯 학회가 자리 순서대로 오고, me의 society가 무소속이거나 비면
+// rank·score·goal_*·progress가 null이다. 위 학회가 없으면 goal_*가 null이고 progress가 100이다.
+// shortcut: 서버(S61) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type SocietyRank = {
+  season: Schemas['Rank']['season']
+  societies: { name: Society; members: number; score: number; rank: number; helped: number }[]
+  me: {
+    society: string | null
+    rank: number | null
+    score: number | null
+    goal_rank: number | null
+    goal_left: number | null
+    progress: number | null
+    waiting: number
+  }
+}
+
+// v2-1106.md 4절 GET /api/contacts?role=. 순서는 정하지 않고 화면이 묶고 정렬한다. 학번을 입력하지 않은 사람은 adm_year가 null이고,
+// me가 참인 줄은 내 줄이다. shortcut: 서버(S62) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type ContactList = {
+  items: { person: Omit<Person, 'adm_year'> & { adm_year: number | null }; society: Society | null; me: boolean }[]
 }
 
 // community 6-18절 GET /api/share. waiting은 오래 기다린 순이고 question은 후배의 가장 최근 글(숨긴 글이면 빈 값), asked_at은 그 글의 시각이다.
 // fast_until은 빠른 응답 안내가 없으면 null이다. todo·done의 program은 programs brief의 칸이다. career_check는 11/6 뒤에 쓴다.
-// my_rank는 랭킹의 me와 같다.
-export type Share = Omit<NarrowPerson<Schemas['Share']>, 'my_rank'> & { my_rank: Rank['me'] }
+// my_rank는 MyRank다.
+export type Share = Omit<NarrowPerson<Schemas['Share']>, 'my_rank'> & { my_rank: MyRank }
 
-// community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다. 서버 모델의 role이 str이라 Rank처럼 좁힌다.
+// community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다. 서버 모델의 role이 str이라 MyRank처럼 좁힌다.
 export type RankHistoryList = { items: (Omit<Schemas['RankRecord'], 'role'> & { role: Role })[] }
 
 // community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
 export type Referrer = Schemas['Referrer']
 export type ReferrerSearch = Schemas['ReferrerList']
 
-// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는 재학생이 볼 때의
-// 3-8절 버튼이고 졸업생이 보면 none이다. button.request_id는 kind가 chat일 때의 대화방이고 그 밖에는 null이다. 서버 모델은 둘을 나누지 않아 손으로 나눈다.
+// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는
+// 3-8절 버튼이고 보는 사람의 신분과 관계없다(v2-1106.md 3-6절). button.request_id는 kind가 chat일 때의 대화방이고 그 밖에는 null이다. 서버 모델은 둘을 나누지 않아 손으로 나눈다.
 // recent_reviews의 program_title은 보이는 프로그램의 brief 제목이라 비지 않는데 서버 모델이 str | None이라 좁힌다.
-export type PersonProfile = Omit<NarrowPerson<Schemas['Profile']>, 'button' | 'recent_reviews'> & {
+// society·intro·wish는 v2-1106.md 3-1절이다.
+// shortcut: 서버(S60) 머지 전이라 society·intro·wish를 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type PersonProfile = Omit<NarrowPerson<Schemas['Profile']>, 'button' | 'recent_reviews'> & ProfileText & {
   button: { kind: 'chat'; request_id: number } | { kind: Exclude<Schemas['Button']['kind'], 'chat'>; request_id: null }
   recent_reviews: (Omit<Schemas['RecentReview'], 'program_title'> & { program_title: string })[]
 }
@@ -101,14 +130,17 @@ export type ChatTopics = { items: (Omit<Schemas['Topic'], 'title'> & { title: st
 
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent, SentRoom)에만 있다.
-export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']>
+// shortcut: 서버(S65) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// board_post는 Board 채용 글로 보낸 요청(채용 문의)의 그 글이고 아니면 null이다(v2-1106 3-6절). 화면은 주제를 '채용 · {제목}'으로 보인다.
+type ChatBoardPost = { board_post: { id: number; title: string } | null }
+export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']> & ChatBoardPost
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
-export type ChatData = NarrowPerson<Schemas['Rooms']>
+export type ChatData = { [K in keyof Schemas['Rooms']]: (NarrowPerson<Schemas['Rooms'][K][number]> & ChatBoardPost)[] }
 
 // community 6-15절 GET /api/chat/{id}. 숨긴 글은 text가 빈 값이다.
 export type ChatMessage = Schemas['Message']
 // after를 주면 messages에는 그 번호 뒤의 글만 오고 나머지 칸은 늘 온다. 익명으로 온 방이면 peer가 {anon: true}다.
-export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']>
+export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']> & ChatBoardPost
 
 // community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
@@ -144,3 +176,32 @@ export type Alerts = Schemas['Alerts']
 
 // notify 6-4절 GET /api/push/key. VAPID 공개 키와 마감 휴대폰 알림을 보내는 날인지다.
 export type PushKey = Schemas['PushKey']
+
+// shortcut: 서버(S63·S64) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// v2-1106 4절 Board 글. GET /api/board?tab=의 items 한 줄(늦게 올린 것이 먼저), GET /api/board/{id}, GET /api/board/picks의 items 한 줄이
+// 같은 모양이다. 행사(event)는 author가 null이고 host·due가 있으며, target은 채용(job)만 있다. request는 채용 글에 내가 보낸
+// 가장 최근 대화 요청이다.
+export type BoardCat = 'event' | 'job' | 'occasion' | 'meetup'
+export type BoardPost = {
+  id: number
+  cat: BoardCat
+  sub: string
+  target: 'student' | 'alumni' | 'anyone' | null
+  title: string
+  schedule: string | null
+  due: string | null
+  host: string | null
+  author: Person | null
+  body: string
+  created_at: string
+  reactions: number
+  reacted: boolean
+  mine: boolean
+  request: { id: number; status: 'pending' | 'accepted' | 'declined' } | null
+}
+export type BoardList = { items: BoardPost[] }
+// PUT·DELETE /api/board/{id}/reaction
+export type BoardReaction = { reactions: number; reacted: boolean }
+// shortcut: 서버(S66) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// GET /api/board/credits(v2-1106 3-7절·4절). 올해(한국 날짜) 졸업 정보를 학회별로 묶은 것이다. 학회는 SOCIETIES 순서, 이름은 넣은 순서다.
+export type BoardCredits = { year: number; total: number; groups: { society: string; names: string[] }[] }

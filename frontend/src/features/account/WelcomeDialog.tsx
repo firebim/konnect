@@ -1,12 +1,11 @@
 import { useEffect } from 'react'
-import type { Me } from '../../api/types.ts'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import '../../styles/buttons.css'
 import icon from '../shell/konnect-app-icon.jpg'
 
-// 환영 인사 창(account 3-7절, 시안 konnect_ui.html:3016). 온보딩을 마친 직후 shell이 첫 탭 위에 연다(shell 3-2절).
-// 11/6까지는 모두 경영정보학부로 미리 채우므로 학과는 원문대로 고정한다.
-export function WelcomeDialog({ role }: { role: Me['role'] }) {
+// 환영 인사 창(account 3-7절, 시안 v2 welcome). 온보딩을 마친 직후 shell이 첫 탭 위에 연다(shell 3-2절).
+// 재학생·졸업생 모두 '환영합니다 {이름}님!'이다.
+export function WelcomeDialog({ name }: { name: string | null }) {
   const { open, close } = useSheet('welcome')
   // 폭죽은 이 창이 터뜨린다(PLAN-737).
   useEffect(() => {
@@ -15,7 +14,7 @@ export function WelcomeDialog({ role }: { role: Me['role'] }) {
   return (
     <Sheet name="welcome" title="환영 인사" variant="pop">
       <img src={icon} alt="" />
-      <h2>{`국민대학교 경영정보학부\n${role === 'alumni' ? '선배님' : '학우님'} 환영합니다!`}</h2>
+      <h2>{name ? `환영합니다 ${name}님!` : '환영합니다!'}</h2>
       <button className="cta" onClick={close}>
         시작하기
       </button>
