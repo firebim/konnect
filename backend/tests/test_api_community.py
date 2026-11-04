@@ -15,6 +15,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
+from konnect.account.delete import delete_user
 from konnect.account.session import current_user
 from konnect.api.main import app
 from konnect.core.clock import KST
@@ -27,6 +28,7 @@ HISTORY = "/api/me/rank-history"
 SENIORS = "/api/programs/{}/seniors"
 PEOPLE = "/api/people/{}"
 TOPICS = "/api/people/{}/topics"
+CONTACTS = "/api/contacts"
 
 
 def picks(conn, uid):
@@ -279,6 +281,52 @@ def test_people_open_contacts(conn, client, me, fake_clock):
     for uid in (alumni(conn, 41, onboarded_at=AT), alumni(conn, 42, society="SITA")):
         error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
+
+
+def test_contacts(conn, client, me, fake_clock):
+    # 연락처 목록(v2-1106 3-3·4절): 그 신분에서 온보딩을 마치고 학회를 고른 사람 모두(무소속 포함, 나도 든다). 순서는 정하지 않는다
+    conn.execute(update(users).where(users.c.id == me).values(onboarded_at=AT, society="한사랑", name="나재학", adm_year=2023))
+    junior = add_user(
+        conn, email="s62contact01@gmail.com", onboarded_at=AT, society="무소속", name="김후배", department="경영정보학부", adm_year=2024,
+    )
+    senior = alumni(conn, 60, onboarded_at=AT, society="ITIS", name="김선배", department="경영정보학부", adm_year=2015)
+    hidden = [  # 학회가 빈 값(다시 묻는 창에서 고르기 전의 기존 가입자)이거나 온보딩 전인 사람은 두 신분 모두 빠진다(6절)
+        add_user(conn, email="s62contact02@gmail.com", onboarded_at=AT),
+        add_user(conn, email="s62contact03@gmail.com", society="SITA"),
+        alumni(conn, 61, onboarded_at=AT),
+        alumni(conn, 62, society="X-ville"),
+    ]
+    gone = alumni(conn, 63, onboarded_at=AT, society="E-bizen")
+    delete_user(conn, gone, reason="탈퇴", delete_reviews=False)
+    ours = {me, junior, senior, gone, *hidden}
+
+    def items(role):
+        response = client.get(CONTACTS, params={"role": role})
+        assert response.status_code == 200
+        return sorted((i for i in response.json()["items"] if i["person"]["id"] in ours), key=lambda i: i["person"]["id"])
+
+    assert items("student") == [
+        {"person": {"id": me, "name": "나재학", "role": "student", "department": None, "adm_year": 2023, "photo_url": None},
+         "society": "한사랑", "me": True},
+        {"person": {"id": junior, "name": "김후배", "role": "student", "department": "경영정보학부", "adm_year": 2024, "photo_url": None},
+         "society": "무소속", "me": False},
+    ]
+    assert items("alumni") == [
+        {"person": {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None},
+         "society": "ITIS", "me": False},
+    ]
+
+
+@pytest.mark.parametrize("query", ["", "?role=", "?role=all", "?role=Student"])
+def test_contacts_bad_role(client, me, query):
+    assert client.get(CONTACTS + query).status_code == 422
+
+
+def test_contacts_needs_login(client, login, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    error(client.get(CONTACTS, params={"role": "student"}), 401, "not_logged_in")
+    login(2**62)  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    error(client.get(CONTACTS, params={"role": "student"}), 401, "not_logged_in")
 
 
 def test_person_society_intro_wish(conn, client, me, fake_clock):

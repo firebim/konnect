@@ -322,6 +322,24 @@ class Profile(BaseModel):
     button: Button
 
 
+class Contact(BaseModel):
+    person: Person
+    society: Society
+    me: bool
+
+
+class Contacts(BaseModel):
+    items: list[Contact]
+
+
+@router.get("/contacts")
+def contacts(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -> Contacts:
+    """연락처 목록(v2-1106 3-3·4절). 보는 사람의 신분과 관계없이 같다."""
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    return Contacts(items=share.contacts(conn, user_id, role))
+
+
 class Topic(BaseModel):
     program_id: int | None
     title: str | None

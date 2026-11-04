@@ -179,6 +179,16 @@ def openable(conn, viewer, user_id):
     return user_id in [uid for uid, *_ in rank._table(conn, person.role, viewer, clock.now())[:10]]
 
 
+def contacts(conn, viewer, role):
+    """연락처 목록(v2-1106 3-3·4절): 신분 `role`에서 온보딩을 마치고 학회를 고른 사람 모두(무소속 포함, 나도 든다). 순서는 정하지 않는다.
+    학회가 빈 값인 기존 가입자는 약관 변경 알림을 보내지 않아 본인이 고르기 전에는 넣지 않는다(6절). 차단 관계는 보지 않는다.
+    shortcut: 가입자가 수백 명이라 걸러 주지 않고 한 번에 준다. 1,000명을 넘으면 서버 검색과 나눠 받기로 바꾼다."""
+    c = users.c
+    rows = conn.execute(select(c.id, c.society).where(c.role == role, c.onboarded_at.is_not(None), c.society.is_not(None))).all()
+    people = public_profile(conn, [r.id for r in rows])  # 그 사이 탈퇴한 사람은 여기서 빠진다
+    return [{"person": people[r.id], "society": r.society, "me": r.id == viewer} for r in rows if r.id in people]
+
+
 def profile(conn, viewer, user_id, program_id, request_id):
     """사람 프로필(6-12절). 열 수 없는 사람은 404다. 나 자신은 열리고 버튼은 늘 `none`이다.
     버튼은 보는 사람의 신분과 관계없이 정한다(v2-1106 3-6절).
