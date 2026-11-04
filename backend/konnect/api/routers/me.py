@@ -1,4 +1,5 @@
-"""내 정보, 학과 목록과 프로필 사진 API(account 명세 6-5~6-8·6-10·6-11절, server.md S10·S14·S15·S16·S36). 모두 로그인이 필요하다(6-1절).
+"""내 정보, 학과 목록과 프로필 사진 API(account 명세 6-5~6-8·6-10·6-11절, server.md S10·S14·S15·S16·S36), 피드백·문의(v2-1106 4절, S67).
+모두 로그인이 필요하다(6-1절).
 
 응답 모델은 gen:api가 /openapi.json으로 types.ts를 만들게 단다(base 6-3절). 입력 검사 모델(profile.py)을 다시 쓰지 않는다.
 그 모델은 '올해부터 3년 뒤까지' 같은 검사가 있어 해가 바뀌면 저장된 값이 응답에서 걸린다.
@@ -10,11 +11,11 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from konnect.account import ops, profile
+from konnect.account import feedback, ops, profile
 from konnect.account.delete import alert_destruction, delete_user, request_destruction
 from konnect.account.session import LoggedIn, logged_out
 from konnect.api.deps import Conn, api_error
@@ -88,6 +89,10 @@ class Me(BaseModel):
     notify_deadline: bool | None
     alumni_share_reask: bool
     features: Features
+    # 프로필 카드 칸(v2-1106 3-1절). 온보딩을 마쳤는데 학회가 빈 값이면 화면이 학회 다시 묻는 창을 띄운다
+    society: profile.Society | None
+    intro: str | None
+    wish: str | None
     student: MeStudent | None
     alumni: MeAlumni | None
 
@@ -148,19 +153,21 @@ def patch_me(user_id: LoggedIn, conn: Conn, body: dict = Body()):
 
 
 class _StudentStart(BaseModel):
-    """온보딩 필수 칸(6-6절)이 있는지와 semester_now만 본다. 나머지 값 검사는 validate_patch가 한다."""
+    """온보딩 필수 칸(6-6절, 학회는 v2-1106 3-1절)이 있는지와 semester_now만 본다. 나머지 값 검사는 validate_patch가 한다."""
 
     model_config = ConfigDict(strict=True)  # true·"3"을 3으로 바꿔 주지 않는다
     name: Any
     academic_status: Any
     semester_now: Annotated[int, Field(ge=1, le=8)]
     adm_year: Any
+    society: Any
 
 
 class _AlumniStart(BaseModel):
     name: Any
     adm_year: Any
     grad_year: Any
+    society: Any
     # true·"5"·bigint 밖은 422. 밖의 값은 DB에 넘기면 500이 난다.
     referrer_id: Annotated[int, Field(strict=True, ge=-(2**63), le=2**63 - 1)] | None = None
 
@@ -381,3 +388,27 @@ def get_photo(uid: Annotated[int, Path(ge=-(2**63), le=2**63 - 1)], user_id: Log
         raise api_error(404, "no_photo") from None
     headers = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"}
     return Response(data, media_type=IMAGES[name.rsplit(".", 1)[1]][1], headers=headers)
+
+
+class FeedbackIn(BaseModel):
+    """POST /api/feedback(v2-1106 4절). me_id는 쿼리로 온다. 글은 앞뒤 공백을 뺀 1~1000자이고 줄바꿈은 받는다.
+    NUL은 PostgreSQL이 받지 않아 500이 된다(리뷰 글과 같다)."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    kind: Literal["feedback", "inquiry"]
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=r"^[^\x00]*$")]
+
+
+class FeedbackId(BaseModel):
+    id: int
+
+
+@router.post("/feedback", status_code=201)
+def send_feedback(body: FeedbackIn, me_id: int, user_id: LoggedIn, conn: Conn, background: BackgroundTasks) -> FeedbackId:
+    """피드백·문의를 저장하고 확정한 뒤 팀 Gmail로 알린다(3-8절). 메일이 실패해도 응답은 같다.
+    me_id는 칸 검사 뒤에 본다(로그인 401, 칸 모양 422, me_id 409 순서). 다르면 아무것도 저장하지 않는다."""
+    if me_id != user_id:
+        raise api_error(409, "account_changed")
+    feedback_id = feedback.add(conn, user_id, body.kind, body.body)
+    background.add_task(feedback.alert, body.kind, feedback_id)  # 확정한 뒤 응답 뒤에 보낸다
+    return FeedbackId(id=feedback_id)

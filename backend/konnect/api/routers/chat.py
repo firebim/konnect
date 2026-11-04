@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Path, Query
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
@@ -22,9 +22,16 @@ class NewChat(BaseModel):
     me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-13절)
     to_user: Annotated[int, Field(**BIGINT)]
     program_id: Annotated[int, Field(**BIGINT)] | None  # 빈 값이면 기타 질문
+    board_post_id: Annotated[int, Field(**BIGINT)] | None = None  # 채용 문의의 글(v2-1106 3-6절). 받는 사람은 그 글쓴이다
     anon: bool
-    # 앞뒤 공백을 뺀 1~500자. NUL은 PostgreSQL이 받지 않아 500이 된다
-    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+    # 앞뒤 공백을 뺀 1~500자, 채용 문의는 1~1500자(3-6절). NUL은 PostgreSQL이 받지 않아 500이 된다
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500, pattern=r"^[^\x00]*$")]
+
+    @model_validator(mode="after")
+    def _question_length(self):
+        if self.board_post_id is None and len(self.question) > 500:
+            raise ValueError("채용 문의가 아니면 500자까지")
+        return self
 
 
 class Asked(BaseModel):
@@ -37,9 +44,14 @@ def ask(body: NewChat, user_id: LoggedIn, conn: Conn, background: BackgroundTask
     """대화 요청 보내기(6-13절). 차단당한 사람이 보내도 똑같이 `pending`이다(4-4절)."""
     if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 이름으로 나가지 않게 아무것도 읽거나 쓰기 전에 거절한다
         raise api_error(409, "account_changed")
-    rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question)
+    rid, note = chat.ask(conn, user_id, body.to_user, body.program_id, body.anon, body.question, body.board_post_id)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Asked(id=rid, status="pending")
+
+
+class BoardPost(BaseModel):
+    id: int
+    title: str
 
 
 class Last(BaseModel):
@@ -54,6 +66,7 @@ class Room(BaseModel):
     asker: bool
     peer: Person | Anon | None  # 탈퇴한 상대는 None
     program: Program | None  # 기타 질문은 None
+    board_post: BoardPost | None  # 채용 문의의 글. 아니거나 지금 볼 수 없는 글(숨김·지움)이면 None(v2-1106 3-6절)
     last: Last
     unread: int
     ended: Literal["left", "withdrawn"] | None
@@ -89,6 +102,7 @@ class ChatRoom(BaseModel):
     anon: bool
     peer: Person | Anon | None  # 탈퇴한 상대는 None
     program: Program | None  # 기타 질문은 None
+    board_post: BoardPost | None  # 채용 문의의 글. 아니거나 지금 볼 수 없는 글(숨김·지움)이면 None(v2-1106 3-6절)
     ended: Literal["left", "withdrawn"] | None
     thanked: bool
     can_thank: bool
