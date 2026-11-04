@@ -109,10 +109,10 @@ test('졸업생 Board 위쪽 줄은 왼쪽에 로고를 두고, Board 제목은 
   expect(screen.getByRole('banner').querySelector('.wordmark')).not.toBeNull()
 })
 
-test('졸업생 Review(경험 나누기) 위쪽 줄은 로고 없이 이름 Review가 보인다', async () => {
+test('졸업생 Request(경험 나누기) 위쪽 줄은 로고 없이 이름 Request가 보인다', async () => {
   serve(alumni)
   open('/share')
-  const title = await heading('Review')
+  const title = await heading('Request')
   expect(title.classList.contains('sr-only')).toBe(false)
   expect(screen.getByRole('banner').querySelector('.wordmark')).toBeNull()
 })
@@ -136,16 +136,30 @@ test('다른 탭(Calendar)은 위쪽 줄에 로고 없이 이름이 보인다', 
   expect(screen.getByRole('banner').querySelector('.wordmark')).toBeNull()
 })
 
-test('졸업생 아래 메뉴는 Board·Review·Chat·Contact이고 Review가 경험 나누기다', async () => {
+test('졸업생 아래 메뉴는 Board·Request·Chat·Contact이고 Request가 경험 나누기다', async () => {
   serve(alumni)
   open('/share')
-  await heading('Review')
+  await heading('Request')
   const buttons = menu().getAllByRole('button')
-  expect(buttons.map((b) => b.textContent)).toEqual(['Board', 'Review', 'Chat', 'Contact'])
-  expect(menu().getByRole('button', { name: 'Review' }).getAttribute('aria-current')).toBe('page')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Board', 'Request', 'Chat', 'Contact'])
+  expect(menu().getByRole('button', { name: 'Request' }).getAttribute('aria-current')).toBe('page')
   await userEvent.click(menu().getByRole('button', { name: 'Board' }))
   expect(await heading('Board')).toBeTruthy()
   expect(where()).toBe('/board')
+})
+
+// Request 아이콘(시안 v2 MENU_IC.senior): 편지 한 장이 꽂힌 요청함. 편지는 늘 선이고 함은 지금 화면일 때만 채운다.
+test('졸업생 Request 메뉴 아이콘은 요청함이고 지금 화면일 때만 함을 채운다', async () => {
+  serve(alumni)
+  open('/share')
+  await heading('Request')
+  const box = () => menu().getByRole('button', { name: 'Request' }).querySelectorAll('svg > *')
+  expect([...box()].map((e) => e.tagName)).toEqual(['rect', 'path', 'path'])
+  expect(box()[0].getAttribute('fill')).toBe('var(--surface)')
+  expect(box()[2].getAttribute('fill')).toBe('currentColor')
+  await userEvent.click(menu().getByRole('button', { name: 'Board' }))
+  await heading('Board')
+  expect(box()[2].getAttribute('fill')).toBe('var(--surface)')
 })
 
 test('홈 위쪽 줄은 로고, 다른 탭 화면은 이름이고 둘 다 종과 마이페이지 아이콘이 있다', async () => {
@@ -202,7 +216,7 @@ test.each([
 test('졸업생이 위쪽 마이페이지 아이콘을 누르면 /me이고, 기록을 비우며 켜진 메뉴가 없다', async () => {
   serve(alumni)
   open('/share')
-  await heading('Review')
+  await heading('Request')
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
   await act(() => router!.navigate('/ranking'))

@@ -52,21 +52,17 @@ const BOARD = (on: boolean) => (
     <path d="M8 11h8M8 14.5h8M8 18h5" fill="none" stroke={inner(on)} />
   </>
 )
-// Review(경험 나누기): 리뷰 카드 위의 별과 아래 글줄
-const REVIEW = (on: boolean) => (
+// Request(경험 나누기): 받은 요청이 들어오는 요청함. 윗면 가운데가 파인 함에 편지 한 장이 꽂혀 있다(편지 아래쪽은 함에 가린다).
+// 편지는 늘 선으로, 함은 지금 화면일 때 채운다.
+const REQUEST = (on: boolean) => (
   <>
-    <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
-    <path
-      d="M12 6.6l1.4 2.8 3.1.4-2.3 2.1.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.1 3.1-.4z"
-      fill={on ? 'var(--surface)' : 'none'}
-      stroke={inner(on)}
-      strokeWidth={1.5}
-    />
-    <path d="M8 17.5h8" fill="none" stroke={inner(on)} />
+    <rect x="6.5" y="3" width="11" height="10.5" rx="1.6" fill="var(--surface)" />
+    <path d="M6.8 4.6L12 8.3l5.2-3.7" fill="none" />
+    <path d="M2.8 12.5h4.6l1.6 2.6h6l1.6-2.6h4.6V19a2 2 0 01-2 2H4.8a2 2 0 01-2-2z" fill={on ? 'currentColor' : 'var(--surface)'} />
   </>
 )
 
-// 아래 메뉴(시안 v2 menu). 졸업생은 Board가 첫 탭이고 경험 나누기가 Review이며 달력이 없다. Contact는 지금 랭킹 화면이다.
+// 아래 메뉴(시안 v2 menu). 졸업생은 Board가 첫 탭이고 경험 나누기가 Request이며 달력이 없다. Contact는 지금 랭킹 화면이다.
 const MENUS: Record<Me['role'], [path: string, name: string, icon: (on: boolean) => ReactNode][]> = {
   student: [
     ['/', 'Home', HOME],
@@ -76,7 +72,7 @@ const MENUS: Record<Me['role'], [path: string, name: string, icon: (on: boolean)
   ],
   alumni: [
     ['/board', 'Board', BOARD],
-    ['/share', 'Review', REVIEW],
+    ['/share', 'Request', REQUEST],
     ['/chat', 'Chat', CHAT],
     ['/ranking', 'Contact', CONTACT],
   ],
@@ -255,7 +251,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
     '/chat': !!counts.summary?.chat_dot && '새 글·요청 있음',
     '/calendar': !!counts.plans && calendarDot(counts.plans) && '오늘·내일 할 일 있음',
   }
-  // 졸업생 Review 메뉴의 빨간 숫자(시안 v2 menuCount): 답을 기다리는 후배 수. 0이면 없고 수를 이름으로 읽는다.
+  // 졸업생 Request 메뉴의 빨간 숫자(시안 v2 menuCount): 답을 기다리는 후배 수. 0이면 없고 수를 이름으로 읽는다.
   const waiting = (me.role === 'alumni' && counts.summary?.waiting) || 0
   const items = (className: string) =>
     menus.map(([to, name, draw]) => {

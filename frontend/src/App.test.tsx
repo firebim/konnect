@@ -148,7 +148,7 @@ test('졸업생으로 앱을 열면 그 기기의 최근 검색어를 지우고,
   expect(localStorage.getItem('konnect:recent:7')).not.toBeNull()
   serve({ '/me': { body: alumni } })
   open('/share')
-  expect(await heading('Review')).toBeTruthy()
+  expect(await heading('Request')).toBeTruthy()
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
 })
 
@@ -159,7 +159,7 @@ test('졸업생 Board에는 카카오톡 공유 버튼이 있고 Review(경험 �
   const router = open('/board')
   expect(await screen.findByRole('button', { name: '카카오톡으로 공유' })).toBeTruthy()
   await act(() => router.navigate('/share'))
-  await heading('Review')
+  await heading('Request')
   expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull()
 })
 
@@ -739,7 +739,7 @@ test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생
   const answers = { '/me': { body: alumni } as Answer, '/programs/gain': { body: gain } as Answer }
   serve(answers)
   const router = open('/share')
-  await heading('Review')
+  await heading('Request')
   answers['/me'] = { body: student }
   await act(() => router.navigate('/me'))
   expect(await heading('마이페이지')).toBeTruthy()
@@ -882,7 +882,7 @@ test('답한 뒤 401로 로그인에 왔다가 다시 로그인하고 앞으로 
 test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
   serve({ '/me': { body: alumni } })
   open('/share')
-  await heading('Review')
+  await heading('Request')
   expect(reask()).toBeNull()
 })
 

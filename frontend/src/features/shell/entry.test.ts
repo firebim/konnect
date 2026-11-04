@@ -21,7 +21,7 @@ test.each([
   ['갈래 5: 졸업생 + /', grad, '/', '/board'],
   ['갈래 5: 졸업생 + /calendar', grad, '/calendar', '/board'],
   ['갈래 5: 재학생 + /board', student, '/board', '/'],
-  ['갈래 6: 졸업생 + Review', grad, '/share', null],
+  ['갈래 6: 졸업생 + Request', grad, '/share', null],
   ['갈래 6: 재학생 + 대화방', student, '/chat/12', null],
   ['갈래 6: 졸업생 + 상세', grad, '/programs/1', null],
 ])('%s', (_, me, pathname, to) => {
