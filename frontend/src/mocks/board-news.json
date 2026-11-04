@@ -1,0 +1,124 @@
+{
+  "items": [
+    {
+      "id": 12,
+      "cat": "occasion",
+      "sub": "부고",
+      "target": null,
+      "title": "장○○(14학번) 부친상",
+      "schedule": "발인 11/4(화) · ○○병원 장례식장",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2106,
+        "name": "장○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2014,
+        "photo_url": null
+      },
+      "body": "삼가 고인의 명복을 빕니다.",
+      "created_at": "2026-11-02T09:00:00+09:00",
+      "reactions": 24,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    },
+    {
+      "id": 11,
+      "cat": "occasion",
+      "sub": "결혼",
+      "target": null,
+      "title": "배○○(15학번) 결혼합니다",
+      "schedule": "12/7(일) 12:30 · 서울 강남",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2105,
+        "name": "배○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2015,
+        "photo_url": null
+      },
+      "body": "바쁘시더라도 오셔서 축하해 주시면 감사하겠습니다.",
+      "created_at": "2026-11-01T10:00:00+09:00",
+      "reactions": 36,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    },
+    {
+      "id": 13,
+      "cat": "meetup",
+      "sub": "학번",
+      "target": null,
+      "title": "15학번 송년 모임",
+      "schedule": "12/13(토) 19:00 · 정릉 ○○식당",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2105,
+        "name": "배○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2015,
+        "photo_url": null
+      },
+      "body": "오랜만에 15학번끼리 모여요. 참여하기를 눌러 주시면 자리를 잡을게요.",
+      "created_at": "2026-10-31T10:00:00+09:00",
+      "reactions": 12,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    },
+    {
+      "id": 14,
+      "cat": "meetup",
+      "sub": "학회",
+      "target": null,
+      "title": "E-bizen OB·YB 홈커밍 뒤풀이",
+      "schedule": "11/6(목) 20:30 · 학교 앞",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2107,
+        "name": "신○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2017,
+        "photo_url": null
+      },
+      "body": "홈커밍데이 끝나고 E-bizen 선후배 뒤풀이해요.",
+      "created_at": "2026-10-30T10:00:00+09:00",
+      "reactions": 15,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    },
+    {
+      "id": 15,
+      "cat": "meetup",
+      "sub": "취미",
+      "target": null,
+      "title": "경영정보 러닝 크루 (주 1회 북악산)",
+      "schedule": "매주 토 07:00 · 정문",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2108,
+        "name": "황○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2019,
+        "photo_url": null
+      },
+      "body": "학번 상관없이 함께 뛰어요. 처음 오셔도 천천히 같이 가요.",
+      "created_at": "2026-10-27T10:00:00+09:00",
+      "reactions": 7,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    }
+  ]
+}
