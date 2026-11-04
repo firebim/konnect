@@ -19,10 +19,10 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 from konnect.account import mail
 from konnect.community import rank
 from konnect.community.chat import chat_alert_items, status
-from konnect.community.share import resp
+from konnect.community.share import resp, share
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests, reports
+from konnect.core.tables.community import chat_blocks, chat_images, chat_messages, chat_requests, reports
 from konnect.notify import alerts, push
 
 QUESTION = "준비 기간은 얼마나 걸렸나요?"
@@ -370,10 +370,11 @@ def test_room(conn, client, junior, senior, make, fake_clock, viewed):
     }
     assert (body["peer"]["id"], body["peer"]["name"], set(body["peer"])) == (senior, "박선배", PERSON)
     assert (body["program"]["id"], body["program"]["title"]) == (pid, "s46 현장실습")
+    plain = {"kind": "text", "image_url": None}  # v2-1106 11-2절(S71)
     assert body["messages"] == [
-        {"id": q, "mine": True, "text": QUESTION, "at": "2026-10-26T09:00:00+09:00", "hidden": False},
-        {"id": a, "mine": False, "text": "답 1", "at": "2026-10-26T09:02:00+09:00", "hidden": False},
-        {"id": h, "mine": False, "text": "", "at": "2026-10-26T09:03:00+09:00", "hidden": True},  # 숨긴 글은 빈 값
+        {"id": q, "mine": True, "text": QUESTION, "at": "2026-10-26T09:00:00+09:00", "hidden": False} | plain,
+        {"id": a, "mine": False, "text": "답 1", "at": "2026-10-26T09:02:00+09:00", "hidden": False} | plain,
+        {"id": h, "mine": False, "text": "", "at": "2026-10-26T09:03:00+09:00", "hidden": True} | plain,  # 숨긴 글은 빈 값
     ]
     assert read_ids(conn, room) == (h, None)  # 받을 때마다 내 읽은 위치를 마지막 글로 옮긴다
 
@@ -468,7 +469,10 @@ def test_send_message(conn, client, login, junior, senior, fake_clock, calls):
     got = client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "  서류는 언제 준비하셨어요?\n"})
     assert got.status_code == 201
     mid = got.json()["id"]
-    assert got.json() == {"id": mid, "mine": True, "text": "서류는 언제 준비하셨어요?", "at": "2026-10-26T09:00:00+09:00", "hidden": False}
+    assert got.json() == {
+        "id": mid, "mine": True, "text": "서류는 언제 준비하셨어요?", "at": "2026-10-26T09:00:00+09:00", "hidden": False,
+        "kind": "text", "image_url": None,  # v2-1106 11-2절(S71)
+    }
     m = chat_messages.c
     assert tuple(conn.execute(select(m.side, m.text).where(m.id == mid)).one()) == ("from", "서류는 언제 준비하셨어요?")
     login(senior)
@@ -1226,3 +1230,251 @@ def test_profile_from_job_inquiry_room(conn, client, login):
     login(student)
     got = client.get(f"/api/people/{author}", params={"request_id": rid}).json()
     assert (got["connected"], got["button"]) == (True, {"kind": "chat", "request_id": rid})
+
+
+# 대화방 링크·사진 보내기(v2-1106 11-2절, server.md S71)
+JPEG = bytes([0xFF, 0xD8, 0xFF, 0xE0]) + bytes(100)
+PNG = bytes([0x89]) + b"PNG" + bytes(100)
+MB1 = 1024 * 1024
+
+
+def send_link(client, rid, text, me_id=None):
+    return client.post(f"/api/chat/{rid}/messages", json={"me_id": me_id or logged_in_id(), "kind": "link", "text": text})
+
+
+def send_image(client, rid, body=JPEG, params=None):
+    params = {"me_id": logged_in_id()} if params is None else params
+    return client.post(f"/api/chat/{rid}/image", params=params, content=body, headers={"content-type": "image/jpeg"})
+
+
+def kinds(conn, rid):
+    m = chat_messages.c
+    return [tuple(x) for x in conn.execute(select(m.kind, m.text).where(m.request_id == rid).order_by(m.id))]
+
+
+def images(conn, rid):
+    m, i = chat_messages.c, chat_images.c
+    return conn.scalars(select(i.data).join_from(chat_images, chat_messages).where(m.request_id == rid).order_by(m.id)).all()
+
+
+@pytest.mark.parametrize("url", ["https://example.com/a?b=1#c", "http://example.com", pytest.param("https://" + "a" * 492, id="500자")])
+def test_send_link(conn, client, junior, senior, fake_clock, calls, url):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    got = send_link(client, rid, f" {url}\n")  # 앞뒤 공백은 글처럼 뺀다
+    assert got.status_code == 201
+    mid = got.json()["id"]
+    assert got.json() == {
+        "id": mid, "mine": True, "kind": "link", "text": url, "image_url": None, "at": "2026-10-26T09:00:00+09:00", "hidden": False,
+    }
+    assert kinds(conn, rid) == [("link", url)]
+    assert calls == [("message_sent", senior, rid, mid, "김후배", False, False, "링크를 보냈어요")]  # 휴대폰 알림 본문
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "javascript:alert(1)",
+        "https://a.com b",
+        "https://a.com\nhttps://b.com",
+        pytest.param("https://a.com" + chr(0x3000) + "b", id="전각 공백"),
+        "ftp://a.com",
+        "https://",
+        "example.com",
+        "HTTPS://a.com",
+        pytest.param("https://" + "a" * 493, id="501자"),
+    ],
+)
+def test_send_link_bad(conn, client, junior, senior, calls, text):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    error(send_link(client, rid, text), 400, "bad_link")
+    assert (kinds(conn, rid), calls) == ([], [])
+
+
+def test_send_message_kind(conn, client, junior, senior, calls):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    body = {"me_id": logged_in_id(), "text": "javascript:alert(1)"}
+    assert client.post(f"/api/chat/{rid}/messages", json=body | {"kind": "text"}).json()["kind"] == "text"  # 글은 주소 검사를 하지 않는다
+    for kind in ("image", "file", None):
+        assert client.post(f"/api/chat/{rid}/messages", json=body | {"kind": kind}).status_code == 422  # 사진은 /image로만
+    assert kinds(conn, rid) == [("text", "javascript:alert(1)")]
+
+
+def test_send_image(conn, client, login, junior, senior, fake_clock, calls, viewed):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    got = send_image(client, rid)
+    assert got.status_code == 201
+    mid = got.json()["id"]
+    url = f"/api/chat/{rid}/messages/{mid}/image"
+    assert got.json() == {
+        "id": mid, "mine": True, "kind": "image", "text": "", "image_url": url, "at": "2026-10-26T09:00:00+09:00", "hidden": False,
+    }
+    assert (kinds(conn, rid), images(conn, rid)) == ([("image", "")], [JPEG])
+    assert calls == [("message_sent", senior, rid, mid, "김후배", False, False, "사진을 보냈어요")]
+    for uid in (junior, senior):  # 그 방의 두 사람만
+        login(uid)
+        r = client.get(url)
+        assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
+        assert (r.headers["cache-control"], r.headers["x-content-type-options"]) == ("private, max-age=86400", "nosniff")
+        # 같은 브라우저에서 로그아웃하거나 다른 계정으로 바꾸면 쿠키가 달라 캐시를 쓰지 않고 다시 묻는다(1차 리뷰)
+        assert r.headers["vary"] == "Cookie"
+        assert get_room(client, rid).json()["messages"][0] == got.json() | {"mine": uid == junior}
+    login(person(conn, 3, name="이후배"))
+    error(client.get(url), 404, "room_not_found")  # 제3자
+
+
+def test_image_not_found(conn, client, login, junior, senior, calls, viewed):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    hidden, shown = send_image(client, rid).json()["id"], send_image(client, rid).json()["id"]
+    conn.execute(update(chat_messages).where(chat_messages.c.id == hidden).values(hidden_at=clock.now()))
+    error(client.get(f"/api/chat/{rid}/messages/{hidden}/image"), 404, "image_not_found")  # 운영팀이 숨긴 글
+    m = get_room(client, rid).json()["messages"][0]
+    assert (m["kind"], m["text"], m["image_url"], m["hidden"]) == ("image", "", None, True)
+    text_id = say(conn, rid, "to", "글")
+    error(client.get(f"/api/chat/{rid}/messages/{text_id}/image"), 404, "image_not_found")  # 사진 글이 아니다
+    error(client.get(f"/api/chat/{rid}/messages/{2**62}/image"), 404, "image_not_found")
+    other = ask(conn, junior, person(conn, 3, "alumni"), None, status="accepted")
+    error(client.get(f"/api/chat/{other}/messages/{shown}/image"), 404, "image_not_found")  # 다른 방의 글 번호로는 받지 못한다
+    error(client.get(f"/api/chat/{2**62}/messages/{shown}/image"), 404, "room_not_found")
+    assert client.get(f"/api/chat/{rid}/messages/{2**63}/image").status_code == 422  # bigint 밖은 500이 아니라 422
+    assert client.get(f"/api/chat/{rid}/messages/{shown}/image").status_code == 200
+
+
+def test_send_image_bad_body(conn, client, junior, senior, calls):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    error(send_image(client, rid, PNG), 400, "bad_image")  # 화면이 JPEG로 다시 그려 보낸다
+    error(send_image(client, rid, JPEG[:2]), 400, "bad_image")
+    error(send_image(client, rid, b""), 400, "bad_image")
+    error(send_image(client, rid, JPEG.ljust(MB1 + 1, bytes(1))), 413, "too_large")
+    # 길이를 알리지 않는 본문(chunked)도 읽은 바이트로 센다
+    params = {"me_id": logged_in_id()}
+    chunked = client.post(f"/api/chat/{rid}/image", params=params, content=iter([JPEG, bytes(MB1 - len(JPEG) + 1)]))
+    error(chunked, 413, "too_large")
+    assert (kinds(conn, rid), calls) == ([], [])
+    # 1MB까지 된다. 64KB 상한(S37)에서 빠진다
+    assert send_image(client, rid, JPEG.ljust(MB1, bytes(1))).status_code == 201
+    assert client.post(f"/api/chat/{rid}/image", params=params, content=iter([JPEG, bytes(MB1 - len(JPEG))])).status_code == 201
+    assert [len(x) for x in images(conn, rid)] == [MB1, MB1]
+
+
+def test_send_image_30_a_day(conn, client, junior, senior, fake_clock, calls):
+    # 한 사람이 하루(한국 날짜)에 30장까지다. 상대가 보낸 사진, 링크·글, 어제 보낸 사진은 세지 않는다(11-2절)
+    rid = ask(conn, junior, senior, None, status="accepted")
+    other = ask(conn, junior, person(conn, 3, "alumni"), None, status="accepted")
+    say(conn, rid, "from", "", minutes=-541, kind="image")  # 어제 23:59
+    for _ in range(28):
+        say(conn, rid, "from", "", minutes=-510, kind="image")  # 오늘 00:30(UTC로는 어제)
+    say(conn, other, "from", "", minutes=-1, kind="image")
+    for _ in range(3):
+        say(conn, rid, "to", "", kind="image")
+    say(conn, rid, "from", "https://a.com", kind="link")
+    assert send_image(client, rid).status_code == 201  # 30번째
+    error(send_image(client, rid), 429, "too_many")
+    error(send_image(client, other), 429, "too_many")  # 방을 바꿔도 같다
+    assert client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": "글"}).status_code == 201
+    assert send_link(client, rid, "https://b.com").status_code == 201
+    assert (len(images(conn, rid)), len(calls)) == (1, 3)  # 429는 줄·알림이 없다
+    fake_clock.now += timedelta(hours=15)  # 다음 날 00:00
+    assert send_image(client, rid).status_code == 201
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{}, {"status": "declined"}, {"status": "accepted", "to_state": "left"}, {"status": "accepted", "to_state": "blocked"}],
+)
+def test_send_image_room_closed(conn, client, junior, senior, calls, values):
+    rid = ask(conn, junior, senior, None, **values)
+    say(conn, rid, "from", QUESTION)
+    error(send_image(client, rid), 409, "room_closed")
+    error(send_link(client, rid, "https://a.com"), 409, "room_closed")
+    assert (kinds(conn, rid), images(conn, rid), calls) == ([("text", QUESTION)], [], [])
+
+
+def test_send_image_room_not_found(conn, client, junior, senior, calls):
+    rooms = [ask(conn, person(conn, 3, name="이후배"), senior, None, status="accepted"), 2**62]  # 남의 방, 없는 방
+    for rid in rooms:
+        error(send_image(client, rid), 404, "room_not_found")
+        error(send_link(client, rid, "https://a.com"), 404, "room_not_found")
+    assert (kinds(conn, rooms[0]), calls) == ([], [])
+    assert send_image(client, 2**63).status_code == 422
+
+
+def test_send_image_other_account_is_409_and_saves_nothing(conn, client, junior, senior, calls):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    for target in (rid, 2**62):  # 방 확인보다 먼저다
+        error(send_image(client, target, params={"me_id": senior}), 409, "account_changed")
+        error(send_link(client, target, "https://a.com", me_id=senior), 409, "account_changed")
+    for params in ({}, {"me_id": "text"}, {"me_id": ""}):
+        assert send_image(client, rid, params=params).status_code == 422  # 배포 전에 열어 둔 옛 탭
+        assert send_image(client, rid, b"", params=params).status_code == 422  # 본문 검사(400 bad_image)보다 먼저다
+    assert (kinds(conn, rid), calls) == ([], [])
+
+
+def test_send_image_needs_login_before_body(client, monkeypatch):
+    # 로그인 확인이 본문 받기보다 먼저다. 로그인 없는 요청이 1MB를 읽히지 못한다
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    for params in ({}, {"me_id": 1}):
+        r = client.post("/api/chat/1/image", params=params, content=JPEG.ljust(MB1 + 1, bytes(1)))
+        assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+    r = client.get("/api/chat/1/messages/1/image")
+    assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+def test_media_pushes_and_alerts(conn, client, junior, senior, sent, fake_clock):
+    # 사진·링크도 새 글이라 새 메시지 알림이 간다. 알림함 아래 글은 v2 `msgPreview`처럼 '사진'·'링크'다
+    rid = ask(conn, junior, senior, None, status="accepted")
+    push.save(conn, senior, FCM, **KEYS)
+    send_image(client, rid)
+    fake_clock.now += timedelta(minutes=1)
+    send_link(client, rid, "https://example.com")
+    assert [(n["title"], n["body"]) for _, n in sent_to(sent)] == [
+        ("김후배 님이 메시지를 보냈어요", "사진을 보냈어요"), ("김후배 님이 메시지를 보냈어요", "링크를 보냈어요"),
+    ]
+    assert [(a["kind"], a["sub"]) for a in alerts.alert_list(conn, senior)] == [("msg", "링크"), ("msg", "사진")]
+
+
+def test_chat_list_last_kind(conn, client, junior, senior, fake_clock):
+    photo = ask(conn, junior, senior, None, status="accepted")
+    say(conn, photo, "from", QUESTION)
+    say(conn, photo, "to", "", minutes=1, kind="image")
+    link = ask(conn, junior, person(conn, 3, "alumni"), None, status="accepted")
+    say(conn, link, "to", "https://a.com", minutes=2, kind="link")
+    hidden = ask(conn, junior, person(conn, 4, "alumni"), None, status="accepted")
+    say(conn, hidden, "to", "", minutes=3, kind="image", hidden_at=clock.now())
+    pending = ask(conn, junior, person(conn, 5, "alumni"), None)
+    say(conn, pending, "from", QUESTION, minutes=4)
+    empty = ask(conn, junior, person(conn, 6, "alumni"), None)  # 글이 모두 지워진 방
+    got = client.get("/api/chat").json()
+    rows = [(r["id"], r["last_kind"], r["last"]["text"], r["last"]["hidden"]) for r in got["rooms"] + got["sent"]]
+    assert rows == [
+        (hidden, "image", "", True), (link, "link", "https://a.com", False), (photo, "image", "", False),
+        (pending, "text", QUESTION, False), (empty, "text", "", True),
+    ]
+
+
+def test_media_answer_is_not_scored(conn, junior, senior, fake_clock):
+    # 응답·빠른 응답은 글(kind = 'text')만 첫 답으로 센다. 사진·링크만 보내 점수를 받지 못하게 한다(11-2절)
+    other = person(conn, 3, name="이후배")
+    media = ask(conn, junior, senior, None, status="accepted")
+    say(conn, media, "from", QUESTION)
+    say(conn, media, "to", "", minutes=1, kind="image")
+    say(conn, media, "to", "https://a.com", minutes=2, kind="link")
+    late = ask(conn, other, senior, None, status="accepted")
+    say(conn, late, "from", QUESTION)
+    say(conn, late, "to", "", minutes=1, kind="image")
+    say(conn, late, "to", "늦은 답", minutes=25 * 60)  # 글 답은 24시간 뒤
+    got = rank.stats(conn, "alumni", fake_clock.now + timedelta(hours=26))[senior]
+    assert (got["answers"], got["fast"]) == (1, 0)
+    assert resp(conn, [senior]) == {senior: {"days": 2, "accept_rate": 100}}  # 응답 정보도 같은 첫 답이다
+    # 경험 나누기의 빠른 응답 남은 시간도 같은 첫 답이다. 사진·링크만 보낸 대화는 아직 답하지 않은 대화다
+    say(conn, media, "from", "고마워요", minutes=3)
+    waiting = share(conn, senior, "alumni", fake_clock.now + timedelta(minutes=5))["waiting"]
+    assert [w["fast_until"] for w in waiting if w["id"] == media] == [fake_clock.now + timedelta(hours=24)]
+
+
+def test_image_goes_with_room(conn, client, login, junior, senior, calls):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    mid = send_image(client, rid).json()["id"]
+    assert act(client, rid, "leave").status_code == 204
+    login(senior)
+    assert act(client, rid, "leave").status_code == 204  # 두 쪽이 다 나가 방을 지운다(4-4절 '지우기')
+    assert conn.scalar(select(func.count()).select_from(chat_images).where(chat_images.c.message_id == mid)) == 0

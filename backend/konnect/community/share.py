@@ -44,8 +44,9 @@ def share(conn, user_id, role, now):
     ids = [x.id for x in rows]
     query = select(chat_messages).where(m.request_id.in_(ids)).ext(distinct_on(m.request_id)).order_by(m.request_id, m.id.desc())
     last = {x.request_id: x for x in conn.execute(query)}  # 기다리는 방의 마지막 글은 후배의 가장 최근 글이다
-    # 빠른 응답의 '답'은 랭킹의 응답처럼 숨기지 않은 내 글이다(AI가 정함)
-    answered = set(conn.scalars(select(m.request_id).where(m.request_id.in_(ids), m.side == "to", m.hidden_at.is_(None))))
+    # 빠른 응답의 '답'은 랭킹의 응답처럼 숨기지 않은 내 글(사진·링크 말고)이다(AI가 정함, v2-1106 11-2절)
+    query = select(m.request_id).where(m.request_id.in_(ids), m.side == "to", m.kind == "text", m.hidden_at.is_(None))
+    answered = set(conn.scalars(query))
     written = my_reviews(conn, user_id)
     acts = [a["program"] for a in groups.activities(conn, user_id)]
     mine_pids = conn.scalars(select(r.program_id).where(r.user_id == user_id, r.deleted_at.is_(None))).all()  # 숨긴 리뷰도 든다
@@ -107,11 +108,11 @@ def summary(conn, user_id):
 
 def resp(conn, user_ids):
     """{사람 번호: 응답 정보 또는 None}(4-5절). 기간은 시즌과 관계없이 전체다.
-    날 수는 답한 대화마다 첫 질문 → 받은 쪽의 숨기지 않은 첫 글(랭킹의 응답과 같다)을 24시간마다 1일로 올림(최소 1)한 것의
+    날 수는 답한 대화마다 첫 질문 → 받은 쪽의 숨기지 않은 첫 글(사진·링크 말고, 랭킹의 응답과 같다)을 24시간마다 1일로 올림(최소 1)한 것의
     가운데 값이다. 짝수 개면 가운데 두 값의 평균을 올린다(문서에 없어 AI가 정함). 수락률은 대기 중을 빼고, 차단으로 숨긴 요청은
     보낸 쪽에 미수락으로 보이는 24시간 뒤부터 거절로 센다(`chat.status`와 같은 경계). 미수락인데 수락률이 그대로면 차단이 드러난다."""
     c, m = chat_requests.c, chat_messages.c
-    first = select(m.request_id, func.min(m.created_at).label("at")).where(m.side == "to", m.hidden_at.is_(None))
+    first = select(m.request_id, func.min(m.created_at).label("at")).where(m.side == "to", m.kind == "text", m.hidden_at.is_(None))
     first = first.group_by(m.request_id).subquery()
     answered = select(c.to_user, c.created_at, first.c.at).join(first, first.c.request_id == c.id).where(c.to_user.in_(user_ids))
     days = defaultdict(list)
