@@ -452,6 +452,26 @@ def test_person_opens_asker(conn, client, me, make, fake_clock):
         error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
         error(reply(uid), 404, "person_not_found")
+    # 나 말고 다른 사람에게 보낸 요청은 열 수 있게 하지 않고 asked에도 없다(누가 누구에게 무엇을 물었는지 드러나지 않게)
+    third, stranger = (add_user(conn, email=f"s73people{n:02}@gmail.com") for n in (5, 6))
+    send(conn, asker, third, anon_pid)
+    send(conn, stranger, third, other)
+    assert [p["id"] for p in client.get(PEOPLE.format(asker)).json()["asked"]] == [new, other]
+    error(client.get(PEOPLE.format(stranger)), 404, "person_not_found")
+
+
+def test_person_asked_hides_block(conn, client, me, make, fake_clock):
+    # 다른 길(연락처 목록)로 열리는 사람의 asked는 차단과 관계없이 나에게 보인 요청의 활동이다. 상대가 나를 차단해도
+    # 나간 것과 같아야 차단이 드러나지 않는다(community 4-4절). 차단으로 숨긴 요청(받은 쪽에 보인 적이 없다)은 뺀다(4-2절과 같다)
+    pid, later = make(title="s73 차단 전"), make(title="s73 차단 뒤")
+    blocker, blocked = (add_user(conn, email=f"s73people{n:02}@gmail.com", onboarded_at=AT, society="ITIS") for n in (7, 8))
+    for uid in (blocker, blocked):
+        send(conn, uid, me, pid, status="accepted")
+    block(conn, blocker, me)
+    block(conn, me, blocked)
+    send(conn, blocked, me, later, status="declined", silent=True)
+    for uid in (blocker, blocked):
+        assert [p["id"] for p in client.get(PEOPLE.format(uid)).json()["asked"]] == [pid]
 
 
 def test_person_button(conn, client, me, login, make, fake_clock):
