@@ -1236,7 +1236,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `migrations/versions/20261102_*_v2_port.py`, `konnect/core/tables/account.py`(`users` 세 칸, `feedback`), `konnect/core/tables/community.py`(`board_posts`, `board_reactions`, `grad_credits`, `chat_requests.board_post_id`), `tests/test_tables_v2.py`
 - 개발자 확인: 자기 전에 메인 세션이 한다(밤샘 레인이 아니다). 개발 DB는 개발자가 `!` 한 줄로 올리고 내리지 않는다(머지할 판이다). Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
 
-### [ ] S60. 학회·한 줄 소개·희망 진로 (3-1, 4)
+### [x] S60. 학회·한 줄 소개·희망 진로 (3-1, 4)
 
 - 완료 기준(시험):
   - 재학생·졸업생 온보딩에 `society`가 없거나 여섯 값이 아니면 422, 있으면 저장된다.
@@ -1245,31 +1245,36 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
   - `GET /api/people/{id}`가 세 칸을 준다. 학회를 고른 사람(연락처에 나오는 사람)은 다른 조건 없이 열린다. 학회가 빈 값이고 다른 조건도 없으면 지금처럼 404.
 - 파일: `konnect/account/profile.py`(`validate_patch`), 온보딩 코드, `api/routers/me.py`, `api/routers/community.py`(사람 프로필), `tests/test_api_me.py`, `tests/test_api_community.py`
 - 보안: 공개 범위가 바뀐다(사람 프로필을 여는 조건).
+- 정한 것(S60, AI가 정함): 한 줄 소개·희망 진로의 글자는 이름과 같은 검사다(줄바꿈·글자 방향 바꾸기 같은 제어·서식 문자는 422, 남에게 보이므로). 세 칸은 `public_profile`에 더해 사람 프로필의 바깥 칸(`career_line` 옆)으로 준다. 졸업생의 희망 진로도 저장된 그대로 주고 카드에 보일지는 화면이 정한다. 연락처 목록에 나오는 사람을 열면 `chat.ask`·`topics`도 같은 `openable`이라 그 사람에게 대화 요청을 보낼 수 있다(3-6절과 같은 방향).
+- 남은 것: 3-1절 끝의 '버튼은 보는 사람의 신분과 관계없이'는 3-6절이라 S65 ①이 한다(이 작업에서 졸업생이 보면 지금처럼 `none`).
 
-### [ ] S61. 학회별 랭킹 (3-2, 4)
+### [x] S61. 학회별 랭킹 (3-2, 4)
 
 - 완료 기준(시험): 두 신분 회원의 점수를 더함, 0점 회원도 인원에 듦, 무소속·빈 값은 빠짐, 다섯 학회 모두 줄에 듦(회원 없으면 0점), 같은 점수는 같은 등수이고 자리는 가나다순, `helped` 합, `me`(위 학회까지 남은 점수, 1등이면 `goal_*`가 `null`이고 `progress` 100, 무소속이면 `null`들), 숨긴 리뷰는 빠짐. `GET /api/rank?role=`의 옛 시험은 새 모양으로 바꾸거나 지운다. 지난 학기 기록(`close_last`, `GET /api/me/rank-history`) 시험은 그대로 통과한다.
 - 파일: `konnect/community/rank.py`, `api/routers/community.py`, `tests/test_community_rank.py`, `tests/test_api_community.py`
+- 정한 것(S61, AI가 정함): 같은 점수의 자리는 v2 `localeCompare(…, 'ko')`와 같게 한글(한사랑)이 먼저이고 로마자는 대소문자 없이 글자 순이다(Node ICU로 확인). 진행 막대는 v2 `Math.round`대로 반올림이다(4절 예시 80 ÷ 120 → 67). `me.waiting`은 경험 나누기·summary와 같은 `waiting` 값이다(S60부터 재학생도 연락처에서 요청을 받을 수 있어 0이 아닐 수 있고, 신분과 관계없이 세는 것은 S65 ①과 같다). `GET /api/rank`는 `role`을 받지 않는다(와도 무시한다). 개인 순위(`_table`·`_me`)는 경험 나누기 `my_rank`(v2 `rankGoal`)와 사람 프로필 열기에 남기고, 개인 랭킹 화면에만 쓰던 칭호(`title`)·어제보다(`move`)는 지웠다. 차단 시험(`test_api_chat.py`의 `test_block_keeps_rank`)도 학회 점수로 바꿨다.
+- 남은 것(S61): 개인 랭킹 화면이 없어져 사람 프로필을 여는 조건 가운데 '랭킹 화면의 자리 10번째까지'(`share.openable`)는 보이는 화면이 없다. 지울지는 사람이 정한다(공개 범위를 좁히는 일이라 이 작업에서 바꾸지 않았다). 응답 모양이 바뀌어 F78과 같이 머지한다.
 
-### [ ] S62. 연락처 목록 (3-3, 4)
+### [x] S62. 연락처 목록 (3-3, 4)
 
 - 완료 기준(시험): 신분별로 주고, 온보딩을 안 마쳤거나 학회가 빈 값인 사람과 탈퇴한 사람은 빠짐, 내 줄은 `me: true`, `role`이 둘이 아니면 422, 로그인이 없으면 401.
 - 파일: `konnect/community/`(새 함수), `api/routers/community.py`, `tests/test_api_community.py`
 - 보안: 가입자 목록을 보인다. 학회가 빈 값인 사람이 새지 않는지 본다.
+- 정한 것(S62, AI가 정함): 새 함수는 사람 프로필을 여는 조건(`openable`)과 같은 파일의 `share.contacts`다. 대상 조건도 `openable`의 연락처 조건과 같다(온보딩을 마쳤고 `society`가 빈 값이 아님, 무소속 포함). `person`은 다른 목록과 같은 `public_profile`에서 만들어 사진은 2026-11-06부터다. 보는 사람은 신분·온보딩·학회와 관계없이 같은 목록을 받고(4절 '누가: 모두'), 로그인을 확인한 뒤 탈퇴가 먼저 확정됐으면 401이다. 새 주소라 F79보다 먼저 머지해도 지금 화면이 깨지지 않는다.
 
-### [ ] S63. Board 목록·상세·글쓰기 (3-4, 4)
+### [x] S63. Board 목록·상세·글쓰기 (3-4, 4)
 
 - 완료 기준(시험): 탭별 종류, 늦게 올린 것이 먼저, 마감일이 지난 행사는 목록에서 빠지고 상세는 열림, 숨긴 글은 목록에서 빠지고 상세 404, 재학생은 목록 403이고 볼 수 없는 글 404·볼 수 있는 글 200. 글쓰기: 졸업생만(재학생 403), 행사 422, 세부가 표 밖이면 422, 채용은 `target` 필수·다른 종류는 `target`이 있으면 422, 길이, `me_id` 409. `mine`, `author` 모양, `request`는 이 작업에서 늘 `null`(S65가 채운다).
 - 파일: `konnect/community/board.py`(새 파일), `api/routers/board.py`(새 라우터, `api/main.py`에 붙임), `tests/test_api_board.py`
 - 보안: 외부 입력과 공개 범위(재학생이 볼 수 있는 글).
 
-### [ ] S64. 반응과 홈 슬라이드 (3-4 반응, 3-5)
+### [x] S64. 반응과 홈 슬라이드 (3-4 반응, 3-5)
 
 - 완료 기준(시험): 두 번 눌러도 반응 하나, 취소, 볼 수 없는 글 404, `me_id` 409. 슬라이드: 행사·채용을 번갈아 5개, 한쪽이 모자라면 남은 쪽으로 채움, 졸업생 대상 채용·지난 행사·숨긴 글은 빠짐.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S63
 
-### [ ] S65. 대화 요청 누구나와 채용 문의 (3-6)
+### [x] S65. 대화 요청 누구나와 채용 문의 (3-6)
 
 - 완료 기준(시험) ①(누구나 누구에게나, PR 하나): 졸업생→재학생·졸업생→졸업생·재학생→재학생 요청이 201, 익명도 누구나, 나 자신은 지금처럼 400 `self`. 사람 프로필 `button.kind`는 졸업생이 봐도 요청 상태대로, 선배 목록도 졸업생에게 버튼 칸. 새 질문 알림은 받은 사람에게, 대화 연결 알림은 보낸 사람에게(신분 무관). `waiting`은 신분과 관계없이 받은 대기 중 요청 수. 점수는 그대로(재학생이 답해도 응답 점수 없음). 지금의 `alumni_cannot_request` 시험은 v2 때문에 바꾸거나 지운다.
 - 완료 기준(시험) ②(채용 문의, PR 하나): 졸업생이 졸업생 대상 채용에 201, 재학생이 재학생 대상 채용에 201, 내 글이면 400 `self`, `anon` 참이면 400 `bad_topic`, `program_id`와 같이 오면 400, 볼 수 없는 글 404 `post_not_found`, 1500자는 되고 1501자는 422(글 요청이 아니면 지금처럼 500자), 끝나지 않은 요청이 있으면 409 `already_requested`. `GET /api/chat`과 대화방에 `board_post` 칸, 글 상세의 `request` 칸. 
@@ -1277,19 +1282,23 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/community/chat.py`, `api/routers/chat.py`, `api/routers/community.py`, `konnect/notify/alerts.py`, `konnect/community/board.py`, `tests/test_api_chat.py`, `tests/test_api_community.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S64
 - 보안: 대화 요청 권한이 넓어진다(누구나 누구에게나, 익명 포함).
+- ②에서 문서에 없어 AI가 정함: 채용 문의는 글마다 따로인 건이고 같은 사람의 기타 질문과 섞지 않는다(`chat.status`). 볼 수 있는 채용 글의 글쓴이에게 보내므로 사람 프로필을 열 수 있는지(6-12절)는 보지 않는다. 볼 수 없는 글의 글쓴이가 드러나지 않게 404 `post_not_found`를 `self`·`bad_topic`(받는 사람이 글쓴이가 아님)보다 먼저 본다. `board_post`와 알림의 주제('채용 · {제목}', v2 `topic`)는 보는 사람이 지금 볼 수 있는 글만이고, 숨긴 글은 지운 글처럼 기타 질문으로 보인다. 글 상세의 `request`는 건 상태가 `none`(내가 나갔거나 상대가 끝낸 방, 내가 차단해 닫은 방)이면 `null`이라 다시 문의할 수 있다.
 
-### [ ] S66. 졸업 정보와 Board 운영 명령 (3-7, 5)
+### [x] S66. 졸업 정보와 Board 운영 명령 (3-7, 5)
 
 - 완료 기준(시험): `GET /api/board/credits`는 올해 것만, 학회 순서(SOCIETIES)와 넣은 순서, 없으면 `groups` 빈 목록, 재학생 403. 운영 명령 `board-event`(필수 칸 검사), `board-hide`·`board-unhide`, `credits-add`·`credits-clear`.
 - 파일: `konnect/community/board.py`, `konnect/community/ops.py`, `api/routers/board.py`, `tests/test_api_board.py`, `tests/test_community_ops.py`
 - 먼저 끝나야 할 것: S65
+- 문서에 없어 AI가 정함: `board-event`의 필수 칸은 제목·세부·주최·일시·본문이고 앞뒤 공백을 지운 빈 글은 거절한다. `--due`는 v2 b5(매주 정규 모임)처럼 뺄 수 있다. 글자 수는 DB 제약이 막는다. `board-hide`는 이미 숨긴 글이면 처음 숨긴 때를 두고, 없는 글 번호는 두 명령 모두 거절한다. `credits-add`는 이름을 한 줄씩 넣어 적은 순서가 번호 순서가 되고, 이름은 화면에 다시 찍지 않는다. Board 명령은 PROOF_DIR가 없어도 돈다. `total`은 올해 이름 수다.
 
-### [ ] S67. 피드백·문의와 답 알림 (3-8, 5)
+### [x] S67. 피드백·문의와 답 알림 (3-8, 5)
 
 - 완료 기준(시험): 저장되고 팀 메일 제목이 '[Konnect] 문의 {번호}번 접수'이며 본문에 내용·이름이 없음(가짜 메일), 메일이 실패해도 201, 하루(한국 날짜) 20번을 넘으면 429 `too_many`, `kind`·길이 422, `me_id` 409. `feedback-reply` 운영 명령 뒤 보낸 사람(재학생·졸업생)의 `GET /api/alerts`에 `feedback:{번호}` 알림, `POST /api/alerts/read`가 그 키를 받음, 30일 규칙.
 - 파일: `konnect/account/feedback.py`(새 파일), `konnect/account/ops.py`, `konnect/notify/alerts.py`, `api/routers/me.py` 또는 새 라우터, `tests/test_api_feedback.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S62
 - 보안: 외부 입력(글)과 메일.
+- 정한 것(S67, AI가 정함): 주소는 새 라우터 없이 `api/routers/me.py`에 둔다. `me_id`는 4절대로 쿼리이고 칸 검사 뒤에 본다(로그인 401, 칸 모양 422, `me_id` 409). 글은 리뷰 글처럼 앞뒤 공백을 빼고 1~1000자, 줄바꿈은 받고 NUL은 422다. 하루는 한국 0시부터 세고, `users` 줄을 잠가 겹친 요청도 20번까지다. 넘긴 요청은 저장도 메일도 없다. 답 알림의 `kind`는 `feedback`, 이름표는 '피드백·문의'(v2에 없어 기능 이름), `link`는 `null`(갈 곳이 없다, 알림 응답의 `link`가 문자열·`null`이 된다)이고, 같은 시각이면 3-2절 표의 종류 뒤다. `answer`와 `answered_at`이 둘 다 있을 때만 알림이고, 휴대폰 알림은 보내지 않는다(3-8절은 알림함만). Supabase 기간에 SQL 편집기로 답할 때도 `answered_at = now()`를 같이 적어야 알림이 생긴다. `feedback-reply`는 앞뒤 공백을 빼고 빈 답은 거절하며, 다시 적으면 답과 시각을 바꾸고 그 알림의 읽음 줄을 지워 새 알림이 된다(S67 리뷰, 옛 시각의 줄을 두면 반복 작업이 그 시각으로 지운 뒤 안 읽음으로 돌아간다).
+- 남은 것(S67): 화면 알림함(`Alerts.tsx`)이 새 `kind`의 그림과 `link`가 `null`인 줄 누르기를 다뤄야 하는데 맡은 프론트 작업이 없다(F81은 버튼과 창만). `npm run gen:api` 뒤에는 `navigate(a.link)`가 자료형 오류가 된다.
 
 ## 이 목록에 넣지 않은 것
 
@@ -1313,3 +1322,56 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - S31·S32가 머지되기 전에는 해지를 알릴 수 없고 경고만 할 수 있다(S31 머리말). S32는 이사를 마치기 전까지라, 파일럿 첫 주에 해지할 일이 생기면 기다려야 한다.
 - Gmail이 IMAP으로 지운 사본을 전체보관함에 남기는지는 10/23 시험 발송에서야 안다(S8 ②, DEC-992).
 - Vercel의 FastAPI는 요청마다 켜질 수 있어 사본 지우기 재시도(S8 ②)와 운영 일 줄(S30)이 요청 시간에 더해진다. 10/23 시험 발송과 10/24 QA 때 응답이 느리면 알린다.
+
+## 11/6까지: 시안 v2 11/3 다듬기(#386·#400·#406) 반영
+
+- 근거: `docs/planning/spec/v2-1106.md` 10절. 어제 레인(S60~S67) 위에 잇는다.
+- 레인(밤샘 자동 실행): 레인 1은 S66 뒤에 S69, 레인 2는 S67 뒤에 S68. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다.
+
+### [ ] S68. 첫 리뷰 보너스 (10-1)
+
+- 완료 기준(시험): 묶음에 리뷰가 없던 활동에 다 채운 리뷰를 쓰면 그 사람 점수가 15점(10+5)이고, 그 뒤 다른 사람이 다 채운 리뷰는 10점이다. 같은 사람의 같은 묶음 둘째 리뷰는 지금처럼 0점. 첫 리뷰를 숨기거나 지우면 다음으로 다 채운 리뷰가 15점이 된다. 덜 채운 리뷰(팁이나 참여 시기가 빈 것)는 첫 리뷰를 차지하지 않는다. 첫 리뷰의 `completed_at`이 시즌 밖이면 5점도 세지 않는다. 학회별 랭킹 합산(S61)과 지난 시즌 기록(`close_last`)에도 들어간다. 사람 프로필 `stats`에 `first_review`가 있다.
+- 파일: `konnect/community/rank.py`와 그 시험(`tests/test_community_rank.py` 또는 지금 랭킹 시험 파일)
+- 먼저 끝나야 할 것: S61(레인 2에서는 S67 브랜치 위에서 딴다)
+
+### [ ] S69. Board 반응은 대상인 사람만 (10-2)
+
+- 완료 기준(시험): 졸업생이 대상 `student` 채용에 `PUT`·`DELETE …/reaction`을 하면 403 `not_target`이고 `board_reactions`가 그대로다. 대상 `anyone` 채용·행사·경조사·모임은 졸업생도 200이다. 재학생은 대상 `student`·`anyone` 채용과 행사에 200이고, 대상 `alumni` 채용은 지금처럼 404 `post_not_found`다. `me_id`가 다르면 409이고 DB 그대로다.
+- 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
+- 먼저 끝나야 할 것: S64(레인 1에서는 S66 브랜치 위에서 딴다)
+
+## 11/6까지: 시안 v2 11/4 다듬기(#424) 반영
+
+- 근거: `docs/planning/spec/v2-1106.md` 11절. 11/3 다듬기(S68·S69)가 머지된 main 위에서 시작한다.
+- S70(마이그레이션)은 밤샘 레인이 아니라 메인 세션이 먼저 하고(Opus + xhigh 권함), 개발 DB와 Supabase 적용이 끝난 뒤 머지한다. 그 뒤에 S71~S74를 레인 하나(S71 → S72 → S73 → S74)로 돌린다. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다.
+
+### [ ] S70. v2 둘째 마이그레이션 (11-1)
+
+- 완료 기준(시험): `alembic upgrade head`와 `alembic check`가 통과하고 `core/tables`가 같은 칸이다. `tests/test_tables_v2b.py`: `chat_messages.kind`가 세 값 밖이면 거절, 기본값 `text`, `reports.reason`이 여섯 값 밖이면 거절, `reports.detail` 301자 거절, 대화방(`chat_requests`)을 지우면 그 글과 `chat_images` 줄이 함께 지워짐, 기존 글·신고 줄은 `kind = 'text'`와 빈 `reason`으로 그대로 읽힘.
+- 파일: `migrations/versions/20261104_*_v2_chat_media.py`, `konnect/core/tables/community.py`(`chat_messages.kind`, `chat_images`, `reports.reason`·`detail`), `tests/test_tables_v2b.py`
+- 개발자 확인: 메인 세션이 한다. 개발 DB는 개발자가 `!` 한 줄로 올리고(내리지 않는다), Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
+- 먼저 끝나야 할 것: S59(머지됨)
+
+### [ ] S71. 대화방 링크·사진 보내기 (11-2)
+
+- 완료 기준(시험): `kind: "link"`에 `https://`·`http://`로 시작하는 한 줄 주소는 201이고 `javascript:`·공백 있는 글·501자는 400 `bad_link`. 사진: JPEG 바이트는 201(`kind: "image"`, `text: ""`, `image_url`), 첫 바이트가 JPEG가 아니면 400 `bad_image`, 1MB 초과는 413, 한 사람이 같은 날 31번째는 429 `too_many`(한국 날짜), 닫힌 방은 409 `room_closed`, 다른 `me_id`는 409이고 DB 그대로. 사진 주소는 그 방의 두 사람만 200(`image/jpeg`)이고 제3자는 404 `room_not_found`, 숨긴 글은 404 `image_not_found`이며 방 응답의 `image_url`이 `null`. `GET /api/chat`의 `last_kind`. 사진·링크만 보낸 답은 응답·빠른 응답 점수를 주지 않는다. 휴대폰 알림 본문이 '사진을 보냈어요'·'링크를 보냈어요'. 대화방을 지우면 사진 줄도 사라진다. 숨긴 사진 글을 쓴 사람이 탈퇴하면 `report_holds.data`의 그 글에 `kind`와 사진(base64)이 남아, 상대도 나가 방이 지워져도 6개월 남는다(11-1절, community 4-10절. S70 리뷰에서 넘김).
+- 파일: `konnect/community/chat.py`(또는 지금 글 보내기 파일), `api/routers/chat.py`, `konnect/notify/`(알림 본문), `konnect/community/forget.py`(`_hold_messages`), `tests/test_api_chat.py`, `tests/test_community_forget.py`
+- 먼저 끝나야 할 것: S70
+
+### [ ] S72. 신고 사유 (11-3)
+
+- 완료 기준(시험): `POST /api/chat/{id}/report`에 `reason: "other"`와 `detail` 1~300자는 204이고 `reports.reason`·`detail`이 저장됨. `other`인데 `detail`이 비었거나 301자, `other`가 아닌데 `detail`이 있거나, `reason`이 여섯 값 밖이면 422이고 줄·메일 없음. 본문이 없는 옛 요청은 204이고 `reason`이 빈 값. 같은 사람이 처리 전에 다시 신고하면 줄·메일이 더 생기지 않고 처음 사유가 남음. 메일 제목·본문에 사유가 없음. 리뷰 신고는 그대로. 숨긴 글을 쓴 사람이 탈퇴해 만든 `report_holds.data`의 신고 기록에 `reason`·`detail`이 있어, 그 뒤 신고한 사람이 탈퇴해 신고 줄이 지워져도 남는다(community 4-10절. S70 리뷰에서 넘김).
+- 파일: `konnect/community/chat.py`(신고), `api/routers/chat.py`, `konnect/community/forget.py`(`_hold_messages`), `tests/test_api_chat.py`, `tests/test_community_forget.py`
+- 먼저 끝나야 할 것: S71(같은 레인)
+
+### [ ] S73. 사람 프로필에 쓴 리뷰 전체와 문의한 활동 (11-4)
+
+- 완료 기준(시험): `GET /api/people/{id}`가 `reviews`(그 사람의 보이는 리뷰 전체, 숨긴 리뷰와 보이지 않는 프로그램의 리뷰 제외, 처음 쓴 때가 늦은 순)를 준다. 내가 받은 익명 아닌 대화 요청의 보낸 사람은 열리고(`asked`에 그 요청들의 활동, 같은 활동은 한 번, 기타 질문 제외), 익명 요청의 보낸 사람 번호는 404 `person_not_found`다. 차단했거나 차단받은 사람도 404. 이미 열리던 사람(선배 목록·랭킹·리뷰 쓴 사람·내가 보낸 요청의 받는 사람)은 그대로 열리고 `recent_reviews`·`stats` 값이 바뀌지 않는다. 기존 시험의 기대값은 고치지 않고 칸만 더한다.
+- 파일: `konnect/community/people.py`(또는 지금 사람 프로필 파일), `api/routers/people.py`, `tests/test_api_people.py`
+- 먼저 끝나야 할 것: S72(같은 레인), S65
+
+### [ ] S74. 홈 슬라이드 종류 (11-5)
+
+- 완료 기준(시험): `GET /api/board/picks?cat=event`는 볼 수 있는 행사 앞의 5개만, `cat=job`은 대상이 `student`·`anyone`인 채용 앞의 5개만, `cat=all`과 생략은 지금 값. 지난 행사·숨긴 글은 어느 값에서도 빠짐. 다른 `cat`은 422. 졸업생이 불러도 같은 규칙(대상 `alumni` 채용은 재학생에게 안 보이는 규칙 그대로).
+- 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
+- 먼저 끝나야 할 것: S73(같은 레인), S64
