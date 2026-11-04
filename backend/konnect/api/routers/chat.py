@@ -3,18 +3,19 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Path, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.community import Anon, Person, Program
-from konnect.api.routers.me import SameAccount
+from konnect.api.routers.me import IMAGE_CONTENT, IMAGES, SameAccount, read_body
 from konnect.api.routers.reviews import BIGINT
 from konnect.community import chat, reports
 from konnect.notify import push
 
 router = APIRouter()
+Kind = Literal["text", "image", "link"]  # 글·사진·링크(v2-1106 11-2절)
 
 
 class NewChat(BaseModel):
@@ -68,6 +69,7 @@ class Room(BaseModel):
     program: Program | None  # 기타 질문은 None
     board_post: BoardPost | None  # 채용 문의의 글. 아니거나 지금 볼 수 없는 글(숨김·지움)이면 None(v2-1106 3-6절)
     last: Last
+    last_kind: Kind  # 마지막 글의 종류. 숨긴 글이어도 그 글의 종류다
     unread: int
     ended: Literal["left", "withdrawn"] | None
 
@@ -93,6 +95,8 @@ ChatId = Annotated[int, Path(**BIGINT)]
 
 class Message(Last):
     id: int
+    kind: Kind  # 사진 글은 text가 빈 값이다
+    image_url: str | None  # 사진 글의 주소. 사진 글이 아니거나 숨긴 글이면 None
 
 
 class ChatRoom(BaseModel):
@@ -112,6 +116,7 @@ class ChatRoom(BaseModel):
 class NewMessage(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     me_id: int  # 화면이 아는 내 계정 번호. 세션의 사용자와 다르면 거절한다(6-16절)
+    kind: Literal["text", "link"] = "text"  # 링크면 text가 주소다(v2-1106 11-2절). 사진은 /image로 보낸다
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=r"^[^\x00]*$")]
 
 
@@ -127,9 +132,43 @@ def write(chat_id: ChatId, body: NewMessage, user_id: LoggedIn, conn: Conn, back
     """글 보내기(6-16절). 409 `room_closed`면 화면이 방을 다시 받는다."""
     if body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 새 계정의 방에 글이 남지 않게 아무것도 읽거나 쓰기 전에 거절한다
         raise api_error(409, "account_changed")
-    msg, note = chat.write(conn, user_id, chat_id, body.text)
+    msg, note = chat.write(conn, user_id, chat_id, body.text, body.kind)
     background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
     return Message(**msg)
+
+
+CHAT_IMAGE_LIMIT = 1024 * 1024  # 대화 사진 한 장(v2-1106 11-2절)
+JPEG = IMAGES["jpg"][0]
+
+
+async def _chat_image(request: Request, conn: Conn, _: SameAccount) -> bytes:
+    """대화 사진 본문. 계정 확인이 먼저라 me_id가 빠졌거나 다르면 본문을 읽지 않는다. 1MB를 넘으면 413, 앞 바이트가 JPEG가 아니면
+    400 `bad_image`다. 화면이 긴 변 1280px JPEG로 다시 그려 보낸다(EXIF가 빠진다). 프로필 사진과 달리 11/6 전에도 받는다(11-2절)."""
+    body = await read_body(request, conn, CHAT_IMAGE_LIMIT)
+    if not body.startswith(JPEG):
+        raise api_error(400, "bad_image")
+    return bytes(body)
+
+
+@router.post("/chat/{chat_id}/image", status_code=201,
+             openapi_extra={"requestBody": {"required": True, "content": {"image/jpeg": IMAGE_CONTENT["image/jpeg"]}}})
+def send_image(
+    chat_id: ChatId, user_id: SameAccount, conn: Conn, background: BackgroundTasks, image: Annotated[bytes, Depends(_chat_image)],
+) -> Message:
+    """사진 보내기(v2-1106 11-2절). 본문이 그림이라 me_id는 쿼리로 받는다. 방 확인과 하루 30장은 글 보내기와 같은 잠금 안에서 본다."""
+    msg, note = chat.write(conn, user_id, chat_id, "", "image", image)
+    background.add_task(push.deliver, note)  # 확정한 뒤 응답 뒤에 보낸다
+    return Message(**msg)
+
+
+@router.get("/chat/{chat_id}/messages/{message_id}/image", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
+def read_image(chat_id: ChatId, message_id: Annotated[int, Path(**BIGINT)], user_id: LoggedIn, conn: Conn):
+    """대화 사진 보기(v2-1106 11-2절). 그 방의 두 사람만 받는다. 형식은 늘 JPEG이고 nosniff를 붙인다(앞 바이트 검사만으로는
+    그림에 섞은 HTML을 막지 못한다). 다른 사이트의 <img>로는 받지 못하게 CORP를 붙인다. 캐시는 이 브라우저에만 하루 둔다."""
+    headers = {
+        "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+    }
+    return Response(chat.read_image(conn, user_id, chat_id, message_id), media_type="image/jpeg", headers=headers)
 
 
 class Decided(BaseModel):

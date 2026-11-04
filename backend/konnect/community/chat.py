@@ -5,7 +5,8 @@
 보내자마자 미수락이면 차단이 드러나기 때문이다.
 """
 
-from datetime import timedelta
+import re
+from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 
 from sqlalchemy import and_, case, exists, func, or_, select
@@ -17,13 +18,19 @@ from konnect.community import board, groups
 from konnect.community.reports import add as add_report
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import board_posts, chat_blocks, chat_messages, chat_requests, reports
+from konnect.core.tables.community import board_posts, chat_blocks, chat_images, chat_messages, chat_requests, reports
 from konnect.core.tables.notices import notices
 from konnect.notify import alerts
 from konnect.programs.query import brief
 
 ANON = {"anon": True}  # 익명으로 온 질문의 보낸 사람(4-1절)
 UNDO = timedelta(seconds=60)  # 거절을 되돌릴 수 있는 시간(4-4절 '거절'). 화면의 '되돌리기'는 4초다
+# 링크 글은 http://나 https://로 시작하는 공백·줄바꿈 없는 한 줄 주소, 500자까지다. 서버는 주소를 열어 보지 않는다(v2-1106 11-2절)
+LINK = re.compile(r"https?://\S+")
+LINK_MAX = 500
+DAILY_IMAGES = 30  # 한 사람이 하루(한국 날짜)에 보내는 사진 수(11-2절)
+PUSH = {"image": "사진을 보냈어요", "link": "링크를 보냈어요"}  # 사진·링크 글의 휴대폰 알림 본문(11-2절)
+PREVIEW = {"image": "사진", "link": "링크"}  # 알림함 새 메시지의 사진·링크 글(v2 `msgPreview`)
 # 방 줄 잠금 세기(with_for_update 인자). 지우기만 막기, 칸 바꾸기, 지우기
 LOCKS = {"key share": {"read": True, "key_share": True}, "no key update": {"key_share": True}, "update": {}}
 
@@ -162,7 +169,7 @@ def listing(conn, user_id):
     last = {x.request_id: x for x in conn.execute(query)}
     # 글이 모두 지워진 방(운영팀이 지운 글 5절)은 요청 시각의 숨긴 빈 글로 보인다(AI가 정함)
     for r in rows:
-        last.setdefault(r.id, SimpleNamespace(id=0, side=None, text="", hidden_at=r.created_at, created_at=r.created_at))
+        last.setdefault(r.id, SimpleNamespace(id=0, side=None, kind="text", text="", hidden_at=r.created_at, created_at=r.created_at))
     # 안 읽은 수는 내 읽은 위치 뒤의 상대 글 수다(4-4절 '읽음')
     peer_side = case((c.from_user == user_id, "to"), else_="from")
     read = case((c.from_user == user_id, c.from_read_id), else_=c.to_read_id)
@@ -189,6 +196,7 @@ def listing(conn, user_id):
             "board_post": posts.get(r.board_post_id),
             "last": {"text": _text(x), "mine": x.side == ("from" if asker else "to"), "hidden": x.hidden_at is not None,
                      "at": x.created_at.astimezone(clock.KST)},
+            "last_kind": x.kind,  # 화면이 사진이면 '사진', 링크면 '링크'로 보인다(v2 `msgPreview`, 11-2절)
             "unread": unread.get(r.id, 0),
             "ended": _ended(r, peer, state),
         }
@@ -235,7 +243,8 @@ def chat_alert_items(conn, user_id, msg_ids):
             continue
         read = r.from_read_id if asker else r.to_read_id
         out["messages"].append({
-            "msg_id": x.id, "request_id": r.id, "name": name[r.id], "from_senior": x.side == "to", "text": _text(x),
+            "msg_id": x.id, "request_id": r.id, "name": name[r.id], "from_senior": x.side == "to",
+            "text": "" if x.hidden_at else PREVIEW.get(x.kind, x.text),
             "at": x.created_at.astimezone(clock.KST), "read": read is not None and read >= x.id,
         })
     return out
@@ -398,23 +407,57 @@ def report(conn, user_id, rid):
     return add_report(conn, user_id, "chat", rid)
 
 
-def write(conn, user_id, rid, text):
+def write(conn, user_id, rid, text, kind="text", image=None):
     """수락됐고 두 사람 모두 방에 있을 때만 글을 넣는다(4-4절 '글'). (글, 보낼 휴대폰 알림)을 주고, 상대가 그 방을 보고 있으면
-    알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S46 'S56에서 넘김')."""
+    알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S46 'S56에서 넘김').
+    `kind`가 `link`면 `text`가 LINK 모양이 아닐 때 400 `bad_link`, `image`면 `image`(JPEG 바이트)를 chat_images에 두고
+    `text`는 빈 값이다. 사진은 한 사람이 하루에 DAILY_IMAGES장까지이고 넘으면 429 `too_many`다(v2-1106 11-2절)."""
+    if kind == "link" and not (len(text) <= LINK_MAX and LINK.fullmatch(text)):
+        raise api_error(400, "bad_link")
     r = _room_row(conn, user_id, rid)
     # 두 사람 줄 → 방 줄 순서로 잠근다(S44·S47과 같다). 탈퇴(users 줄 FOR UPDATE 뒤 방)와 엇갈려 교착이 나지 않고,
     # 그새 상대가 나가거나 탈퇴했으면 아래에서 409다
     _lock_people(conn, user_id, [i for i in (r.from_user, r.to_user) if i is not None])
+    if kind == "image":
+        # 내 줄을 FOR NO KEY UPDATE로 올려 잡는다. 같은 사람이 겹쳐 보낸 둘이 함께 30번째로 세어지지 않게 한다(피드백과 같다).
+        # 남의 대화방 보기·글·요청이 잡는 FOR KEY SHARE는 막지 않는다
+        conn.execute(select(users.c.id).where(users.c.id == user_id).with_for_update(key_share=True))
     # 방 줄을 FOR NO KEY UPDATE로 잡아 같은 방의 글이 줄을 서서 글 번호 순서대로 확정된다.
     # 어긋나면 `after`로 묻는 화면이 늦게 확정된 앞 번호 글을 건너뛰고 읽은 위치도 그 글을 넘는다(S46 리뷰)
     r = _room_row(conn, user_id, rid, lock="no key update")
     if r.status != "accepted" or r.from_state or r.to_state:
         raise api_error(409, "room_closed")
+    if kind == "image" and _images_today(conn, user_id) >= DAILY_IMAGES:
+        raise api_error(429, "too_many")
     asker, peer, _ = _peer(r, user_id)
-    row = {"request_id": rid, "side": "from" if asker else "to", "text": text, "created_at": clock.now()}
+    now = clock.now()
+    row = {"request_id": rid, "side": "from" if asker else "to", "kind": kind, "text": text, "created_at": now}
     x = conn.execute(chat_messages.insert().values(row).returning(chat_messages)).one()
+    if kind == "image":
+        conn.execute(chat_images.insert().values(message_id=x.id, data=image, created_at=now))
     name = "익명 후배" if asker and r.anon else public_profile(conn, [user_id])[user_id]["name"]
-    return _message(x, asker), alerts.message_sent(conn, peer, rid, x.id, name, r.anon, not asker, text)
+    return _message(x, asker), alerts.message_sent(conn, peer, rid, x.id, name, r.anon, not asker, PUSH.get(kind, text))
+
+
+def _images_today(conn, user_id):
+    """오늘(한국 날짜) 내가 보낸 사진 수. 모든 방에서 센다. 숨긴 사진도 들고, 지워진 방의 사진은 빠진다."""
+    c, m = chat_requests.c, chat_messages.c
+    today = datetime.combine(clock.now().astimezone(clock.KST).date(), time(), clock.KST)
+    mine = or_(and_(c.from_user == user_id, m.side == "from"), and_(c.to_user == user_id, m.side == "to"))
+    query = select(func.count()).select_from(chat_messages.join(chat_requests))
+    return conn.scalar(query.where(mine, m.kind == "image", m.created_at >= today))
+
+
+def read_image(conn, user_id, rid, message_id):
+    """대화 사진(JPEG 바이트, v2-1106 11-2절). 그 방에 낄 수 있는 두 사람만 받는다(아니면 404 `room_not_found`).
+    그 방의 사진 글이 아니거나 운영팀이 숨긴 글이면 404 `image_not_found`다."""
+    _room_row(conn, user_id, rid)
+    m, i = chat_messages.c, chat_images.c
+    query = select(i.data).join_from(chat_images, chat_messages).where(m.id == message_id, m.request_id == rid, m.hidden_at.is_(None))
+    data = conn.scalar(query)
+    if data is None:
+        raise api_error(404, "image_not_found")
+    return data
 
 
 def _lock_people(conn, user_id, ids):
@@ -460,9 +503,12 @@ def _can_thank(conn, r):
 
 
 def _message(x, asker):
-    """대화방의 글 하나(6-15절)."""
+    """대화방의 글 하나(6-15절). 사진 글이면 `image_url`이 그 사진 주소이고, 사진 글이 아니거나 숨긴 글이면 None이다(v2-1106 11-2절)."""
     mine = x.side == ("from" if asker else "to")
-    return {"id": x.id, "mine": mine, "text": _text(x), "at": x.created_at.astimezone(clock.KST), "hidden": x.hidden_at is not None}
+    hidden = x.hidden_at is not None
+    url = f"/api/chat/{x.request_id}/messages/{x.id}/image" if x.kind == "image" and not hidden else None
+    return {"id": x.id, "mine": mine, "kind": x.kind, "text": _text(x), "image_url": url, "at": x.created_at.astimezone(clock.KST),
+            "hidden": hidden}
 
 
 def _mine(user_id):

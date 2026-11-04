@@ -2,6 +2,7 @@
 그 줄을 지우기 전에 부른다(숨긴 메시지 보관에 이메일을 쓴다).
 """
 
+import base64
 import logging
 
 from sqlalchemy import and_, exists, func, or_, select, true
@@ -14,6 +15,7 @@ from konnect.core.tables.account import users
 from konnect.core.tables.community import (
     activity_picks,
     chat_blocks,
+    chat_images,
     chat_messages,
     chat_requests,
     rank_history,
@@ -93,17 +95,21 @@ def purge_expired(conn):
 
 def _hold_messages(conn, user_id):
     """그 사람이 쓴 숨긴 메시지와 그 대화의 신고 기록을 대화마다 한 줄로 6개월 둔다(4-10절, 처리방침 제4조).
-    방이 남으면 상대에게 '숨긴 메시지'로 계속 보여야 해서 대화의 글·신고 줄은 그대로 두고 옮겨 적기만 한다."""
+    방이 남으면 상대에게 '숨긴 메시지'로 계속 보여야 해서 대화의 글·신고 줄은 그대로 두고 옮겨 적기만 한다.
+    글마다 종류(`kind`)를 적고, 사진 글은 사진을 base64로 `image`에 둔다. 방이 지워지면 사진 줄도 지워지기 때문이다(v2-1106 11-1절)."""
     from konnect.account.delete import six_months_later  # delete가 이 파일을 가져오므로 위에서 가져오지 못한다
 
-    c, m, p = chat_requests.c, chat_messages.c, reports.c
+    c, m, p, i = chat_requests.c, chat_messages.c, reports.c, chat_images.c
     wrote = or_(and_(c.from_user == user_id, m.side == "from"), and_(c.to_user == user_id, m.side == "to"))
     # 내가 쓴 글을 숨김과 관계없이 모두 먼저 잠근다. 숨긴 글만 읽으면 그사이 운영팀이 숨긴 글이 보관에서 빠진다(S53 재리뷰)
     conn.execute(select(m.id).join_from(chat_messages, chat_requests).where(wrote).order_by(m.id).with_for_update(of=chat_messages))
-    query = select(m.request_id, m.id, m.text, m.created_at).join_from(chat_messages, chat_requests)
+    query = select(m.request_id, m.id, m.kind, m.text, m.created_at, i.data).join_from(chat_messages, chat_requests)
     held = {}
-    for x in conn.execute(query.where(wrote, m.hidden_at.is_not(None)).order_by(m.id)):
-        held.setdefault(x.request_id, []).append({"id": x.id, "text": x.text, "at": x.created_at.isoformat()})
+    for x in conn.execute(query.outerjoin(chat_images, i.message_id == m.id).where(wrote, m.hidden_at.is_not(None)).order_by(m.id)):
+        msg = {"id": x.id, "kind": x.kind, "text": x.text, "at": x.created_at.isoformat()}
+        if x.data is not None:
+            msg["image"] = base64.b64encode(x.data).decode()
+        held.setdefault(x.request_id, []).append(msg)
     if not held:
         return
     found = {rid: [] for rid in held}
