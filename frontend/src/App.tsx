@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans, Rank, Share } from './api/types.ts'
+import type { BoardList, BoardPost, Me, Plans, Share, SocietyRank } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster, toast } from './components/Toast.tsx'
@@ -23,22 +23,32 @@ import { AlumniOnboarding } from './features/account/AlumniOnboarding.tsx'
 import { AlumniShareReaskDialog } from './features/account/AlumniShareReask.tsx'
 import { Login, googleMessage, type GoogleError } from './features/account/Login.tsx'
 import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
-import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
+import {
+  AlumniAcademicGroup,
+  AlumniCareerGroup,
+  DeadlineAlertGroup,
+  InfoGroups,
+  MyProfileCard,
+  PolicyRows,
+} from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
+import { SocietyAskDialog } from './features/account/SocietyAsk.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
+import { BoardPage, loadBoard } from './features/community/Board.tsx'
+import { boardTitle, BoardPostPage, loadBoardPost } from './features/community/BoardPost.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceCard, loadExperience } from './features/community/Experience.tsx'
-import { loadRankHistory, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
+import { loadRankHistory, MyActs, RankHistory } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen, type ReviewData } from './features/community/Review.tsx'
 import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
 import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
-import { loadShare, ShareMyRank, ShareMyReviews, ShareReviewTodo, ShareWaiting } from './features/community/Share.tsx'
+import { loadShare, ShareRequest } from './features/community/Share.tsx'
 import { clearAlertSeen, loadAlerts } from './features/notify/alerts.ts'
 import { AlertsPage } from './features/notify/Alerts.tsx'
 import { syncPush } from './features/notify/push.ts'
@@ -51,10 +61,8 @@ import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { CountsContext, Frame, isTabScreen, refreshDots, TabBar, useWide } from './features/shell/Frame.tsx'
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
-import { KakaoShare } from './features/shell/KakaoShare.tsx'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
-import { Shortcuts } from './features/shell/Shortcuts.tsx'
 
 // 앱을 연 뒤 1초가 지나면 풀린다. 앱을 열 때 main.tsx가 부르고, 맨 위 loader가 이것을 기다리는 동안 스플래시가
 // 보인다(HydrateFallback, DIFF-221). 그 뒤에 도는 loader는 이미 풀려 기다리지 않는다(DIFF-350).
@@ -144,8 +152,9 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
-      {me && <WelcomeDialog role={me.role} />}
+      {me && <WelcomeDialog name={me.name} />}
       {me && <AlumniShareReaskDialog key={me.id} me={me} onClose={refresh} />}
+      {me && <SocietyAskDialog key={me.id} me={me} onSaved={refresh} />}
       <ScrollRestoration />
     </>
   )
@@ -279,7 +288,7 @@ function Join() {
     )
   if (!me) return blank('온보딩')
   // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
-  // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
+  // 졸업생은 Board로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
   const home = firstTabPath(me.role)
   const onOnboarded = () => {
     welcomeNext = true
@@ -316,34 +325,36 @@ function CalendarScreen() {
   )
 }
 
-// 랭킹의 처음 데이터(community 6-19절). 처음은 내 신분의 랭킹이라 신분을 알려고 GET /api/me를 한 번 더 받는다(myData와 같다).
-async function rankingData({ request }: LoaderFunctionArgs) {
-  const me = await fetchMe(request)
-  if (!me) throw replace('/login')
-  return loadRanking(me.role)
-}
-
 function RankingScreen() {
   return (
     <main>
-      <RankingBoard data={useLoaderData<Rank>()} me={useRouteLoaderData('root') as Me} />
+      <RankingBoard data={useLoaderData<SocietyRank>()} me={useRouteLoaderData('root') as Me} />
     </main>
   )
 }
 
-// 경험 나누기(shell 3-8절). 위에서부터 답을 기다리는 후배, 리뷰를 기다리는 활동, 내가 쓴 리뷰, 내 순위이고 내용은 모두 community다.
+// 경험 나누기(shell 3-8절, 시안 v2 senior). 답변을 기다리는 질문과 리뷰를 기다리는 활동이고 내용은 community다.
 function ShareScreen() {
-  const parts = { data: useLoaderData<Share>(), me: useRouteLoaderData('root') as Me, onCountsChanged: refreshDots }
   return (
     <main className="sn-page">
-      <ShareWaiting {...parts} />
-      <ShareReviewTodo {...parts} />
-      <ShareMyReviews {...parts} />
-      <ShareMyRank {...parts} />
-      {/* 졸업생의 Home이라 공유 버튼이 있다. 재학생의 /share는 마이페이지 입구의 별도 화면이다. */}
-      {parts.me.role === 'alumni' && <KakaoShare />}
+      <ShareRequest data={useLoaderData<Share>()} me={useRouteLoaderData('root') as Me} onCountsChanged={refreshDots} />
     </main>
   )
+}
+
+// 졸업생의 첫 탭 Board(시안 v2 board). 처음은 Konnect Board 목록이다. 동문 초대 카카오톡 공유 버튼은 v2처럼 여기에 둔다(shell 3-12절).
+const boardData = () => loadBoard('konnect')
+
+function BoardScreen() {
+  return <BoardPage data={useLoaderData<BoardList>()} me={useRouteLoaderData('root') as Me} />
+}
+
+// Board 글 상세(시안 v2 post). 졸업생은 Board에서, 재학생은 홈 슬라이드에서 들어온다. 404면 찾을 수 없는 화면이다.
+const boardPostData = ({ params }: LoaderFunctionArgs) => loadBoardPost(params.id ?? '')
+
+function BoardPostScreen() {
+  const data = useLoaderData<BoardPost>()
+  return <BoardPostPage key={data.id} data={data} me={useRouteLoaderData('root') as Me} />
 }
 
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
@@ -416,31 +427,38 @@ const ReviewEditRoute = () => (
   />
 )
 
-// 마이페이지의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
-// 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
-// 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
+// MY PAGE의 처음 데이터(shell 4-1절, 시안 v2 me). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
+// 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않으므로
+// GET /api/me를 한 번 더 받아 화면 전체를 그 값으로 그린다(다른 탭에서 계정이나 신분이 바뀌었어도 카드·항목·건수가 같은 계정이다).
+// 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
 async function myData({ request }: LoaderFunctionArgs) {
   const me = await fetchMe(request)
   if (!me) throw replace('/login')
   const [gain, history] = await Promise.all([me.role === 'student' ? loadGain() : null, loadRankHistory()])
-  return { gain, history }
+  return { me, gain, history }
 }
 
-// 마이페이지(shell 3-9절). 재학생은 account의 머리, 바로가기 칸, community의 경험 나누기 입구, account의 내 정보,
-// community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 머리, 바로가기 칸, 학적, 기록, 경력, 맨 아래 줄이다.
-// 칸과 입구의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
-// 비운다(front.md F35 ①에서 정한 것).
+// MY PAGE 한 화면(시안 v2 me·alumProfileHtml, front.md F89). 재학생은 account의 프로필 카드, community의 내 활동, account의 내 정보
+// (학적·성적·장학·관심), community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 카드, 내 활동, 학적, 기록, 경력, 맨 아래 줄이다.
+// 내 활동의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
+// 비운다(front.md F35 ①에서 정한 것). 계정이 바뀌면 카드를 새로 그려 고치던 것을 버린다.
 function MyPage() {
-  const { gain, history } = useLoaderData<typeof myData>()
-  const me = useRouteLoaderData('root') as Me
+  const { me, gain, history } = useLoaderData<typeof myData>()
   const refresh = useRefreshScreen()
-  const waiting = useContext(CountsContext).summary?.waiting ?? null
-  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
-  if (me.role === 'alumni' && !gain)
+  // 내 활동의 수는 화면 틀이 맨 위 주소의 계정일 때 받은 값이다. 다른 탭에서 계정이 바뀌어 그 계정과 다르면 믿을 수 없어 받기 전처럼 '–'다.
+  const rootId = (useRouteLoaderData('root') as Me).id
+  const counts = useContext(CountsContext).summary
+  const summary = rootId === me.id ? counts : undefined
+  const top = (
+    <>
+      <MyProfileCard key={me.id} me={me} onReload={refresh} />
+      <MyActs role={me.role} reviews={summary?.my_reviews ?? null} waiting={summary?.waiting ?? null} />
+    </>
+  )
+  if (me.role === 'alumni')
     return (
       <main className="mypage">
-        <ProfileHead me={me} />
-        <Shortcuts role="alumni" />
+        {top}
         <AlumniAcademicGroup me={me} />
         <RankHistory data={history} />
         <AlumniCareerGroup me={me} />
@@ -448,15 +466,12 @@ function MyPage() {
         <PolicyRows me={me} onReload={refresh} />
       </main>
     )
-  if (!gain || me.role !== 'student') return blank('마이페이지')
   return (
     <main className="mypage">
-      <ProfileHead me={me} />
-      <Shortcuts role="student" />
-      <SeniorEntry waiting={waiting} />
+      {top}
       <InfoGroups
         me={me}
-        gain={gain}
+        gain={gain!}
         onReload={(saved) => {
           if ('is_intl' in saved) clearHomeCats()
           refresh()
@@ -551,6 +566,8 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ProgramsError,
       },
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
+      // 예전 내 정보 수정 주소는 MY PAGE로 바꿔 쓴다(front.md F89, 한 화면으로 합쳤다).
+      { path: 'me/profile', loader: () => replace('/me') },
       {
         path: 'me/reviews',
         handle: { title: '내 리뷰', back: '/me' },
@@ -559,7 +576,22 @@ export const routes: RouteObject[] = [
         Component: MyReviewsScreen,
         ErrorBoundary: ScreenError,
       },
-      // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
+      {
+        path: 'board',
+        loader: guard(boardData),
+        shouldRevalidate: shouldReload,
+        Component: BoardScreen,
+        ErrorBoundary: ScreenError,
+      },
+      {
+        path: 'board/:id',
+        handle: { title: boardTitle },
+        loader: guard(boardPostData),
+        shouldRevalidate: shouldReload,
+        Component: BoardPostScreen,
+        ErrorBoundary: ScreenError,
+      },
+      // 졸업생에게는 Request 메뉴이고, 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       {
         path: 'share',
         handle: { title: '경험 나누기', back: '/me' },
@@ -584,7 +616,7 @@ export const routes: RouteObject[] = [
         Component: ChatScreen,
         ErrorBoundary: ScreenError,
       },
-      { path: 'ranking', loader: guard(rankingData), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },
+      { path: 'ranking', loader: guard(loadRanking), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },
       {
         path: 'alerts',
         handle: { title: '알림' },

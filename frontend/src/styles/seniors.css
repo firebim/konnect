@@ -3,9 +3,14 @@
    줄의 좌우 -20px은 앱 틀의 좌우 여백 20px(.col)까지 선을 넓힌다. */
 .sn-lede{margin:0;color:var(--sub);font-size:15px}
 .sn-list{margin:0;padding:0;list-style:none}
-.sn-row{display:flex;align-items:center;gap:12px;margin-inline:-20px;padding:14px 20px;width:calc(100% + 40px);border-bottom:1px solid var(--line)}
+.sn-row{display:flex;align-items:flex-start;gap:12px;margin-inline:-20px;padding:14px 20px;width:calc(100% + 40px);border-bottom:1px solid var(--line)}
 .sn-row:last-child{border-bottom:0}
 .sn-av{width:32px;height:32px;border:2px solid var(--surface)}
+.sn-row>.mini-btn,.sn-row>.st-tag,.sn-row>.sn-cta{align-self:center}
+.sn-top{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:6px}
+.sn-top small{font-size:12px}
+.sn-sub{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:4px}
+.sn-sub .sn-rv{margin-top:0}
 .exp-s-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .exp-s-main b{font-size:15px;font-weight:700}
 .exp-s-main small{font-size:13px;color:var(--muted)}

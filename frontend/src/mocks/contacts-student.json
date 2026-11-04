@@ -1,0 +1,9 @@
+{
+  "items": [
+    {"person": {"id": 1024, "name": "홍길동", "role": "student", "department": "경영정보학부", "adm_year": 2023, "photo_url": null}, "society": "ITIS", "me": true},
+    {"person": {"id": 1503, "name": "이선배", "role": "student", "department": "경영학부", "adm_year": 2021, "photo_url": null}, "society": "무소속", "me": false},
+    {"person": {"id": 1507, "name": "윤선배", "role": "student", "department": "경영정보학부", "adm_year": 2020, "photo_url": null}, "society": "E-bizen", "me": false},
+    {"person": {"id": 1601, "name": "박후배", "role": "student", "department": "경영정보학부", "adm_year": 2023, "photo_url": null}, "society": "SITA", "me": false},
+    {"person": {"id": 1602, "name": "강후배", "role": "student", "department": "소프트웨어학부", "adm_year": 2024, "photo_url": null}, "society": "X-ville", "me": false}
+  ]
+}

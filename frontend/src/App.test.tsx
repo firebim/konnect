@@ -11,6 +11,7 @@ import { refreshWith, shouldReload } from './features/shell/nav.ts'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import alerts from './mocks/alerts.json'
 import chatRoom from './mocks/chat-room.json'
+import boardKonnect from './mocks/board-konnect.json'
 import chat from './mocks/chat.json'
 import experienceEmpty from './mocks/experience-empty.json'
 import gain from './mocks/gain.json'
@@ -38,13 +39,13 @@ function serve(answers: Record<string, Answer>) {
       const path = /\/api(\/[^?]*)/.exec(input)?.[1] ?? input
       // 화면 틀이 묻는 점(front.md F60, F63 ②)은 loader가 부르는 것이 아니라 calls에 남기지 않는다.
       if (path !== '/community/summary' && path !== '/alerts') calls.push(path)
-      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록은 따로 주지 않으면 빈 기록이다(F60).
+      // 상세는 참여 경험도 함께 받는다(front.md F47). 따로 주지 않으면 리뷰가 없는 값이다. 마이페이지의 기록과 MY PAGE의 참여한 활동·내 리뷰는 따로 주지 않으면 빈 목록이다(F60, F77).
       // 경험 나누기는 따로 주지 않으면 가짜 응답이다(F57).
       const a =
         answers[path] ??
         (/^\/programs\/\d+\/experience$/.test(path)
           ? { body: experienceEmpty }
-          : path === '/me/rank-history'
+          : path === '/me/rank-history' || path === '/me/activities' || path === '/me/reviews'
             ? { body: { items: [] } }
             : path === '/share'
               ? { body: share }
@@ -129,13 +130,13 @@ test('로그인돼 있지 않으면 상세 주소로 열어도 로그인이다',
   expect(await start()).toBeTruthy()
 })
 
-test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 경험 나누기다', async () => {
+test('로그인돼 있으면 /login은 첫 탭이고, 졸업생의 달력은 Board다', async () => {
   serve({ '/me': { body: student }, '/programs': { body: notices } })
   open('/login')
   expect(await home()).toBeTruthy()
   serve({ '/me': { body: alumni } })
   open('/calendar')
-  expect(await heading('Home')).toBeTruthy()
+  expect(await heading('Board')).toBeTruthy()
 })
 
 // 최근 검색어는 그 기기에만 있어 졸업생 계정으로 앱을 열면 지운다(programs 3-2절, DIFF-268).
@@ -147,15 +148,19 @@ test('졸업생으로 앱을 열면 그 기기의 최근 검색어를 지우고,
   expect(localStorage.getItem('konnect:recent:7')).not.toBeNull()
   serve({ '/me': { body: alumni } })
   open('/share')
-  expect(await heading('Home')).toBeTruthy()
+  expect(await heading('Request')).toBeTruthy()
   expect(localStorage.getItem('konnect:recent:7')).toBeNull()
 })
 
-// 졸업생의 Home은 경험 나누기(/share)라 카카오톡 공유 버튼도 거기에 있어야 한다(shell 3-12절, 동문 초대).
-test('졸업생의 Home(경험 나누기)에도 카카오톡 공유 버튼이 있다', async () => {
-  serve({ '/me': { body: alumni } })
-  open('/share')
+// 졸업생의 첫 탭은 Board라 카카오톡 공유 버튼도 거기에 있다(shell 3-12절 동문 초대, 시안 v2 board의 kakaoFab).
+// v2의 경험 나누기(senior)에는 없다.
+test('졸업생 Board에는 카카오톡 공유 버튼이 있고 Review(경험 나누기)에는 없다', async () => {
+  serve({ '/me': { body: alumni }, '/board': { body: { items: [] } } })
+  const router = open('/board')
   expect(await screen.findByRole('button', { name: '카카오톡으로 공유' })).toBeTruthy()
+  await act(() => router.navigate('/share'))
+  await heading('Request')
+  expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull()
 })
 
 // 재학생의 /share는 마이페이지 입구로 들어가는 별도 화면이라 Home이 아니다(shell 3-10절).
@@ -178,7 +183,7 @@ test('없는 주소는 찾을 수 없는 화면이고 홈으로는 첫 탭을 �
   expect(await heading('찾을 수 없는 화면이에요')).toBeTruthy()
   expect(router.state.location.pathname).toBe('/nope')
   await userEvent.click(screen.getByRole('button', { name: '홈으로' }))
-  expect(await heading('Home')).toBeTruthy()
+  expect(await heading('Board')).toBeTruthy()
   expect(router.state.historyAction).toBe('REPLACE')
 })
 
@@ -251,8 +256,8 @@ test('하위 경로(/konnect/)에서도 같은 규칙이다', async () => {
   vi.stubEnv('BASE_URL', '/konnect/')
   serve({ '/me': { body: alumni } })
   const router = open('/konnect/calendar', '/konnect')
-  expect(await heading('Home')).toBeTruthy()
-  expect(router.state.location.pathname).toBe('/konnect/share')
+  expect(await heading('Board')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/konnect/board')
 })
 
 // 처음 데이터를 받는 주소(front.md F7 ②). 받기를 시험이 늦추거나 실패시키도록 시험용 주소 /t를 주소 표에 더한다.
@@ -439,12 +444,12 @@ test('홈 목록을 받지 못하면 공통 토스트 없이 그 자리에 안�
   expect(await home()).toBeTruthy()
 })
 
-// 맨 위 loader가 /share로 바꿔 쓰는 동안 홈 loader는 403을 받는다. 바꿔 쓰기가 오류보다 먼저다(F11 ② 리뷰).
-test('졸업생이 /로 열면 홈 목록의 403 대신 경험 나누기다', async () => {
+// 맨 위 loader가 /board로 바꿔 쓰는 동안 홈 loader는 403을 받는다. 바꿔 쓰기가 오류보다 먼저다(F11 ② 리뷰).
+test('졸업생이 /로 열면 홈 목록의 403 대신 Board다', async () => {
   serve({ '/me': { body: alumni }, '/programs': { status: 403, body: { detail: { code: 'students_only' } } } })
   const router = open('/')
-  expect(await heading('Home')).toBeTruthy()
-  expect(router.state.location.pathname).toBe('/share')
+  expect(await heading('Board')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/board')
   expect(screen.queryByText('프로그램을 불러오지 못했어요')).toBeNull()
 })
 
@@ -456,7 +461,8 @@ test('홈에서 /?tab=saved로 오면 관심 탭을 고르고 주소에서 떼�
   await act(() => router.navigate('/?tab=saved'))
   expect(screen.getByRole('tab', { name: /^관심/ }).getAttribute('aria-selected')).toBe('true')
   expect(router.state.location.search).toBe('')
-  expect(calls).toEqual(['/me', '/programs', '/me/plans'])
+  // 맨 위 슬라이드 글(/board/picks)은 홈이 따로 한 번 받는다(F80).
+  expect(calls).toEqual(['/me', '/programs', '/board/picks', '/me/plans'])
 })
 
 // 달력 주소(front.md F20 ②, programs 3-8절)
@@ -696,7 +702,85 @@ test('신분을 고르기 전에 /join에서 오면 인증된 상태를 되살�
   expect((screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement).checked).toBe(false)
 })
 
-test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
+// MY PAGE(front.md F77·F89, 시안 v2 me): 프로필 카드 → 내 활동 → 내 정보 항목 한 화면이다. 예전 내 정보 수정(/me/profile)은 MY PAGE로 바꿔 쓴다.
+// 1차 리뷰(F77): 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않는다. 화면 전체를 MY PAGE가 새로 받은 내 정보로 그려 같은 계정이다.
+test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 카드와 항목은 새로 받은 계정이다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { body: notices }, '/programs/gain': { body: gain } }
+  serve(answers)
+  const router = open('/')
+  await home()
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(document.querySelector('.pc-name')!.textContent).toBe('김새값')
+  expect(screen.getByRole('button', { name: /^이름/ }).querySelector('.set-val')!.textContent).toBe('김새값')
+  expect(screen.queryByText('홍길동')).toBeNull()
+})
+
+test('카드를 고치는 중에 다시 받은 내 정보의 계정이 바뀌면 고치던 것을 버린다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs/gain': { body: gain } }
+  serve(answers)
+  const router = open('/me')
+  await userEvent.click(await screen.findByRole('button', { name: '프로필 편집' }))
+  await userEvent.type(screen.getByRole('textbox', { name: '한 줄 소개' }), ' 고치는 중')
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  // 저장 뒤 다시 받기와 같은 길(refreshWith)로 다시 받는다.
+  await act(() => refreshWith(() => router.revalidate()))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: '한 줄 소개' })).toBeNull()
+})
+
+test('재학생 MY PAGE는 카드, 내 활동, 학적·성적·장학·관심, 기록, 알림, 맨 아래 줄 순서이고 사진 머리·정보 추가·프로필 묶음·참여한 활동이 없다', async () => {
+  const calls = serve({ '/me': { body: student }, '/programs/gain': { body: gain } })
+  open('/me')
+  expect(await screen.findByText('데이터로 문제를 푸는 경영정보학도')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'MY PAGE' })).toBeTruthy()
+  const groups = screen.getAllByRole('heading', { level: 2 })
+  expect(groups.map((h) => h.textContent)).toEqual(['내 활동', '학적', '성적', '장학', '관심', '기록', '알림'])
+  const card = document.querySelector('.pc')!
+  expect(card.compareDocumentPosition(groups[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^내 리뷰/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^경험 나누기/ })).toBeTruthy()
+  for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '＋ 정보 추가' })).toBeNull()
+  expect(screen.queryByText('사진 바꾸기')).toBeNull()
+  expect(document.querySelector('.pf-head')).toBeNull()
+  expect(screen.queryByRole('heading', { name: '프로필' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: '참여한 활동' })).toBeNull()
+  expect(calls).toEqual(expect.arrayContaining(['/me', '/programs/gain', '/me/rank-history']))
+  expect(calls).not.toContain('/me/activities')
+})
+
+test('예전 내 정보 수정 주소(/me/profile)로 오면 MY PAGE로 바꿔 쓴다', async () => {
+  serve({ '/me': { body: student }, '/programs/gain': { body: gain } })
+  const router = open('/me/profile')
+  expect(await screen.findByText('데이터로 문제를 푸는 경영정보학도')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/me')
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(screen.queryByRole('heading', { name: '내 정보 수정' })).toBeNull()
+})
+
+// 1차 리뷰(F89): 내 활동의 수는 화면 틀이 맨 위 주소의 계정으로 받은 값이다. MY PAGE가 새로 받은 계정과 다르면 수를 믿을 수 없어 '–'다.
+test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 내 활동의 수는 예전 계정의 값이 아니라 –다', async () => {
+  const answers: Record<string, Answer> = {
+    '/me': { body: student },
+    '/programs/gain': { body: gain },
+    '/community/summary': { body: { chat_dot: false, request_count: 0, new_request: false, waiting: 4, my_reviews: 5, activities: 0 } },
+  }
+  serve(answers)
+  const router = open('/me')
+  const mine = () => screen.getByRole('button', { name: /^내 리뷰/ }).querySelector('.set-val')!.textContent
+  await waitFor(() => expect(mine()).toBe('5개'))
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  answers['/community/summary'] = { status: 500, body: {} }
+  await act(() => router.navigate('/share'))
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(mine()).toBe('–')
+  expect(screen.getByRole('button', { name: /^경험 나누기/ }).textContent).not.toContain('4명')
+})
+
+test('재학생 MY PAGE는 받은 건수로 내 정보 줄을 보이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
   const calls = serve({ '/me': { body: { ...student, student: { ...student.student, gpa: null } } }, '/programs': { body: notices }, '/programs/gain': { body: gain } })
   const router = open('/')
   await home()
@@ -713,30 +797,33 @@ test('재학생이 /me를 열면 받은 건수로 마이페이지이고, 신분�
   expect(screen.getByRole('button', { name: /^장학/ }).getAttribute('aria-pressed')).toBe('false')
 })
 
-test('졸업생이 /me를 열면 건수를 받지 않는다', async () => {
+test('졸업생 MY PAGE는 건수를 받지 않는다', async () => {
   const calls = serve({ '/me': { body: alumni } })
   open('/me')
   expect(await screen.findByText('김선배', { selector: 'b' })).toBeTruthy()
   expect(calls).not.toContain('/programs/gain')
 })
 
-test('졸업생 마이페이지는 머리·학적·경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
+test('졸업생 MY PAGE는 카드, 내 활동(내 리뷰만), 학적, 기록, 경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
   serve({ '/me': { body: alumni } })
   open('/me')
-  expect(await screen.findByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
-  for (const h of ['학적', '경력']) expect(screen.getByRole('heading', { name: h })).toBeTruthy()
+  expect(await screen.findByText('경영정보학부 15학번 · 2021년 졸업 · 졸업생')).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['내 활동', '학적', '기록', '경력'])
+  expect(screen.getByRole('button', { name: /^내 리뷰/ })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^경험 나누기/ })).toBeNull()
   for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
   expect(screen.queryByRole('switch')).toBeNull()
 })
 
-test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생으로 다시 로그인했으면 졸업생 마이페이지를 그리지 않는다', async () => {
+test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생으로 다시 로그인했으면 MY PAGE는 새로 받은 재학생 화면이다', async () => {
   const answers = { '/me': { body: alumni } as Answer, '/programs/gain': { body: gain } as Answer }
   serve(answers)
   const router = open('/share')
-  await heading('Home')
+  await heading('Request')
   answers['/me'] = { body: student }
   await act(() => router.navigate('/me'))
-  expect(await heading('마이페이지')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: '성적', level: 2 })).toBeTruthy()
+  expect(document.querySelector('.pc-name')!.textContent).toBe('홍길동')
   expect(screen.queryByText('김선배')).toBeNull()
 })
 
@@ -865,18 +952,18 @@ test('답한 뒤 401로 로그인에 왔다가 다시 로그인하고 앞으로 
   // 다시 로그인하면 /를 바꿔 쓴다. 앞으로 쪽에 다시 묻기 창의 기록이 남아 있다.
   answers['/me'] = { body: alumni }
   await act(() => router.navigate('/', { replace: true }))
-  await heading('Home')
+  await heading('Board')
 
   await act(() => router.navigate(1))
   await waitFor(() => expect(reask()).toBeNull())
-  expect(screen.getByRole('heading', { name: 'Home' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Board' })).toBeTruthy()
   expect(calls.filter((c) => c === '/me/consents/alumni_share')).toHaveLength(1)
 })
 
 test('다시 묻기가 꺼져 있으면 창이 뜨지 않는다', async () => {
   serve({ '/me': { body: alumni } })
   open('/share')
-  await heading('Home')
+  await heading('Request')
   expect(reask()).toBeNull()
 })
 
@@ -1061,4 +1148,12 @@ test('/login?signup=1로 오면 가입 중 상태를 되살린 로그인 단계�
   expect(await screen.findByText(OK)).toBeTruthy()
   expect(calls).toContain('/signup')
   expect(screen.getAllByRole('radio')).toHaveLength(2)
+})
+
+// Board는 처음에 Konnect Board 목록을 받는다(front.md F70, v2-1106 4절).
+test('졸업생 Board는 Konnect Board 목록을 받아 그린다', async () => {
+  const calls = serve({ '/me': { body: alumni }, '/board': { body: boardKonnect } })
+  open('/board')
+  expect(await screen.findByText(boardKonnect.items[0].title)).toBeTruthy()
+  expect(calls).toContain('/board')
 })
