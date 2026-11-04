@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { PlanProgram, PlanTask, Plans } from '../../api/types.ts'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
-import { addDays, formatDate, formatRange, relDay, today } from '../../lib/date.ts'
+import { addDays, clock, formatDate, formatRange, relDay, today } from '../../lib/date.ts'
+import { mineOn, type MyCalItem } from '../../lib/myCal.ts'
 import { dayPlans, hasCat, type TaskItem } from './calendar.ts'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954-1955).
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const BACK = <svg {...svg} strokeWidth="2"><path d="M15 18l-6-6 6-6" /></svg>
 const CHECK = <svg {...svg} strokeWidth="3"><path d="M5 12l5 5L20 7" /></svg>
+const X = <svg {...svg} strokeWidth="3"><path d="M6 6l12 12M18 6L6 18" /></svg>
 
 const color = (p: PlanProgram) => ({ '--f': hasCat(p) ? `var(--f-${p.category})` : 'var(--line)' }) as CSSProperties
 
@@ -36,10 +38,43 @@ export const ProgramRow = ({ program, goTo }: { program: PlanProgram; goTo: (to:
   </button>
 )
 
-type Props = { plans: Plans; onToggle: (task: PlanTask) => void }
+// 직접 추가한 일정·할 일(F93)을 다루는 것. 날짜 창과 그 달 전체 창이 같이 쓴다.
+export type MineProps = { myCal: MyCalItem[]; onMineToggle: (item: MyCalItem) => void; onMineDelete: (item: MyCalItem) => void }
+
+// 직접 추가한 일정·할 일 한 줄(시안 v2 popMine). 할 일은 끝냄 네모(누르면 바뀜), 일정은 색 네모와 시간이다. 네모는 고른 색이고 오른쪽 ×로 지운다.
+export function MineRow({ item, onMineToggle, onMineDelete }: { item: MyCalItem } & Omit<MineProps, 'myCal'>) {
+  const sq = { '--f': `var(--f-${item.color})` } as CSSProperties
+  return (
+    <div className="pop-mine">
+      {item.kind === 'todo' ? (
+        <button type="button" role="checkbox" aria-checked={item.done} className="pop-item" onClick={() => onMineToggle(item)}>
+          <span className="pop-sq chk" style={sq}>{CHECK}</span>
+          <span className="pop-main">
+            <b>{item.title}</b>
+            <small>내 할 일</small>
+          </span>
+        </button>
+      ) : (
+        <div className="pop-item">
+          <span className="pop-sq" style={sq} />
+          <span className="pop-main">
+            <b>{item.title}</b>
+            <small>{item.time && `${clock(`2000-01-01T${item.time}:00+09:00`)} · `}내 일정</small>
+          </span>
+        </div>
+      )}
+      <button type="button" className="pop-del" aria-label={`${item.title} 지우기`} onClick={() => onMineDelete(item)}>
+        {X}
+      </button>
+    </div>
+  )
+}
+
+type Props = { plans: Plans; onToggle: (task: PlanTask) => void } & MineProps
 
 // 날짜별 일정 창(programs 3-9절, 시안 konnect_ui.html:2958-2998, 809-849). 달력 칸이 show({ date })로 연다.
-export function DaySheet(props: Props) {
+// onAdd: 카드 맨 아래 '＋ 이 날에 일정·할 일 추가'(F93)가 그 날로 추가 창을 연다.
+export function DaySheet(props: Props & { onAdd: (date: string) => void }) {
   const { args } = useSheet<{ date: string }>('calDay')
   return (
     <Sheet name="calDay" variant="blur" title={args ? `${formatDate(args.date)} 일정` : ''}>
@@ -49,7 +84,7 @@ export function DaySheet(props: Props) {
 }
 
 // 전날·그날·다음 날 카드를 나란히 두고 가운데를 보인다. 넘기면 이웃 카드로 미끄러진 뒤 그날로 바꾼다.
-function Day({ date, plans, onToggle }: Props & { date: string }) {
+function Day({ date, plans, onToggle, myCal, onMineToggle, onMineDelete, onAdd }: Props & { date: string; onAdd: (date: string) => void }) {
   const { swap, goTo } = useSheet('calDay')
   // 미끄러지는 방향은 그날에 붙인다. 날이 바뀌면 새 카드 줄(key)이 가운데에서 다시 시작한다.
   const [slide, setSlide] = useState({ date, dir: 0 })
@@ -130,10 +165,15 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
           {[-1, 0, 1].map((k) => {
             const day = addDays(date, k)
             const { tasks, programs } = dayPlans(plans, day)
+            const mine = mineOn(myCal, day)
             return (
               // 이웃 날 카드는 밀 때만 보이고 누르거나 읽을 수 없다.
               <div key={day} className="cal-pop-card" aria-hidden={k !== 0 || undefined} inert={k !== 0}>
-                {!tasks.length && !programs.length && <p className="pop-none">이 날은 일정이 없어요</p>}
+                {!tasks.length && !programs.length && !mine.length && <p className="pop-none">이 날은 일정이 없어요</p>}
+                {mine.length > 0 && <p className="pop-sub">내 일정·할 일</p>}
+                {mine.map((m) => (
+                  <MineRow key={m.id} item={m} onMineToggle={onMineToggle} onMineDelete={onMineDelete} />
+                ))}
                 {tasks.length > 0 && <p className="pop-sub">준비할 일</p>}
                 {tasks.map((t) => (
                   <TaskRow key={`${t.program.id}-${t.task.no}`} {...t} onToggle={onToggle} />
@@ -142,6 +182,9 @@ function Day({ date, plans, onToggle }: Props & { date: string }) {
                 {programs.map((p) => (
                   <ProgramRow key={p.id} program={p} goTo={goTo} />
                 ))}
+                <button type="button" className="text-btn pop-add" onClick={() => onAdd(day)}>
+                  ＋ 이 날에 일정·할 일 추가
+                </button>
               </div>
             )
           })}

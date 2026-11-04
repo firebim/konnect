@@ -36,7 +36,7 @@ async function open(day: string, reply = (body: string) => Response.json(JSON.pa
   const { Toaster } = await import('../../components/Toast.tsx')
   const Page = () => (
     <>
-      <CalendarCard data={useLoaderData<Plans>()} />
+      <CalendarCard data={useLoaderData<Plans>()} meId={7} />
       <Toaster />
     </>
   )
@@ -189,7 +189,7 @@ test('체크는 root의 내 정보 번호를 me_id로 싣는다', async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => (url === '/api/me/plans' ? Response.json(PLANS) : Response.json(JSON.parse(String(init?.body)))))
   vi.stubGlobal('fetch', fetch)
   const { CalendarCard, loadPlans } = await import('./Calendar.tsx')
-  const Page = () => <CalendarCard data={useLoaderData<Plans>()} />
+  const Page = () => <CalendarCard data={useLoaderData<Plans>()} meId={7} />
   const router = createMemoryRouter(
     [{ id: 'root', path: '/', loader: () => ({ id: 1024 }), children: [{ path: 'calendar', loader: loadPlans, Component: Page }] }],
     { initialEntries: ['/calendar'] },

@@ -319,9 +319,10 @@ function DetailScreen() {
 
 // 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).
 function CalendarScreen() {
+  const me = useRouteLoaderData('root') as Me
   return (
     <main>
-      <CalendarCard data={useLoaderData<Plans>()} onCountsChanged={refreshDots} />
+      <CalendarCard data={useLoaderData<Plans>()} meId={me.id} onCountsChanged={refreshDots} />
     </main>
   )
 }

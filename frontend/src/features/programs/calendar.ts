@@ -1,6 +1,7 @@
 import type { PlanProgram, PlanTask, Plans } from '../../api/types.ts'
 import { CATEGORIES } from '../../lib/category.ts'
 import { daysLeft } from '../../lib/date.ts'
+import { mineOn, type MyCalItem } from '../../lib/myCal.ts'
 
 // 달력과 두 일정 창의 내용을 GET /api/me/plans로 화면에서 센다(programs 3-8, 3-9절).
 // 날짜는 'YYYY-MM-DD' 글자라 글자 비교가 곧 날짜 비교다.
@@ -32,20 +33,25 @@ function datedTasks(plans: Plans): TaskItem[] {
 // 막대가 from~to에 걸치는지. 마감을 모르면 막대가 없다(DIFF-289).
 const overlaps = (p: PlanProgram, from: string, to: string) => p.bar_start !== null && p.bar_start <= to && p.bar_end! >= from
 
+type ProgSpan = { program: PlanProgram; task: PlanTask | null; start: string; end: string }
+type MineSpan = { mine: MyCalItem; start: string; end: string }
+
 // 한 주(7일)의 막대와 할 일. from·to는 그 주의 칸 번호(0이 일요일), more는 칸마다 가려진 일정 수다.
-export function weekBars(plans: Plans, week: string[]) {
+// mine은 직접 추가한 일정·할 일이다(F93). 하루짜리라 할 일처럼 그리고 같은 줄을 나눠 쓴다(시안 v2 barsForRow의 it.m).
+export function weekBars(plans: Plans, week: string[], myCal: MyCalItem[] = []) {
   const [first, last] = [week[0], week[6]]
+  const inWeek = (s: { start: string }) => first <= s.start && s.start <= last
   // 할 일은 그 날짜 하루짜리이고 막대와 같은 줄을 나눠 쓴다. 마감에 시각이 붙어도 막대는 마감일 칸까지다.
-  const spans = [
+  const spans: (ProgSpan | MineSpan)[] = [
     ...plans.programs
       .filter((p) => overlaps(p, first, last))
       .map((program) => ({ program, task: null, start: program.bar_start!, end: program.bar_end!.slice(0, 10) })),
-    ...datedTasks(plans).map(({ program, task }) => ({ program, task, start: task.date!, end: task.date! })).filter((s) => first <= s.start && s.start <= last),
+    ...datedTasks(plans).map(({ program, task }) => ({ program, task, start: task.date!, end: task.date! })).filter(inWeek),
+    ...myCal.map((mine) => ({ mine, start: mine.date, end: mine.date })).filter(inWeek),
   ]
   const segs = spans
     .map((s) => ({
-      program: s.program,
-      task: s.task,
+      ...s,
       from: s.start < first ? 0 : week.indexOf(s.start),
       to: s.end > last ? 6 : week.indexOf(s.end),
       lane: -1,
@@ -62,8 +68,10 @@ export function weekBars(plans: Plans, week: string[]) {
     if (s.lane >= 0) laneEnds[s.lane] = s.to
   }
   const hidden = segs.filter((s) => s.lane < 0)
+  const placed = segs.filter((s) => s.lane >= 0)
   return {
-    bars: segs.filter((s) => s.lane >= 0),
+    bars: placed.filter((s) => 'program' in s),
+    mine: placed.filter((s) => 'mine' in s),
     more: week.map((_, col) => hidden.filter((s) => s.from <= col && col <= s.to).length),
   }
 }
@@ -76,12 +84,14 @@ export function dayPlans(plans: Plans, date: string) {
   }
 }
 
-// 그 달 전체 일정 창: 날짜별 할 일과 그 달에 걸친 프로그램(마감이 빠른 순)
-export function monthPlans(plans: Plans, year: number, month: number) {
+// 그 달 전체 일정 창: 날짜별 할 일(직접 추가한 것은 mine)과 그 달에 걸친 프로그램(마감이 빠른 순)
+export function monthPlans(plans: Plans, year: number, month: number, myCal: MyCalItem[] = []) {
   const dates = monthWeeks(year, month).flat().filter((d) => +d.slice(5, 7) === month)
   const tasks = datedTasks(plans)
   return {
-    days: dates.map((date) => ({ date, tasks: tasks.filter((t) => t.task.date === date) })).filter((d) => d.tasks.length),
+    days: dates
+      .map((date) => ({ date, tasks: tasks.filter((t) => t.task.date === date), mine: mineOn(myCal, date) }))
+      .filter((d) => d.tasks.length || d.mine.length),
     programs: plans.programs
       .filter((p) => overlaps(p, dates[0], dates[dates.length - 1]))
       .sort((a, b) => daysLeft(a.bar_end!) - daysLeft(b.bar_end!)),
