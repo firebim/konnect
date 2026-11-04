@@ -46,6 +46,10 @@ function useLatest(data: ChatData) {
 type Tab = 'all' | 'unread' | 'req'
 const TABS: Tab[] = ['all', 'unread', 'req']
 
+// 대화 주제(시안 v2 topicOf): Board 채용 글로 보낸 요청이면 '채용 · {제목}', 프로그램이면 그 제목, 아니면 기타 질문이다.
+export const chatTopic = (r: Pick<ChatRow, 'program' | 'board_post'>) =>
+  r.board_post ? `채용 · ${r.board_post.title}` : (r.program?.title ?? '기타 질문')
+
 // 줄 하나(3-10절 모양). 숨긴 글은 내 글이어도 '나: '를 붙이지 않는다. 사진은 익명·탈퇴면 기본 사람 아이콘이다(person.tsx).
 // 나란히 놓인 목록(shell 3-6절)에서는 지금 연 대화방의 줄을 알린다(current).
 function Row({ row, meta, current, onOpen }: { row: ChatRow; meta: ReactNode; current: boolean; onOpen: (id: number) => void }) {
@@ -57,7 +61,7 @@ function Row({ row, meta, current, onOpen }: { row: ChatRow; meta: ReactNode; cu
       <span className="ch-main">
         <span className="ch-who">
           <b className="ch-name">{personText(row.peer).name}</b>
-          <span className={`ch-topic ${cat ? `cat-${cat}` : 'plain'}`}>{row.program?.title ?? '기타 질문'}</span>
+          <span className={`ch-topic ${cat ? `cat-${cat}` : 'plain'}`}>{chatTopic(row)}</span>
         </span>
         <span className={row.unread > 0 ? 'ch-last unread' : 'ch-last'}>{text}</span>
       </span>

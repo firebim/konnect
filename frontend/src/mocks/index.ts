@@ -1,15 +1,23 @@
 // 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community·notify 명세 6-1절의 예시다.
 // 주소 뒤 ?mock=으로 고른 상황과 바꾼 값은 sessionStorage에 두어 그 탭이 열려 있는 동안 기억한다.
-// 요청의 query(?role=, ?after=)는 받지 않아 늘 같은 파일이다.
+// 요청의 query는 Board 목록의 ?tab=과 연락처의 ?role=만 받는다. 그 밖의 ?after= 같은 값은 받지 않아 늘 같은 파일이다.
 import { ApiError } from '../api/client.ts'
 import activities from './activities.json'
 import alertsAlumni from './alerts-alumni.json'
+import boardCredits from './board-credits.json'
+import boardCreditsEmpty from './board-credits-empty.json'
+import boardEmpty from './board-empty.json'
+import boardKonnect from './board-konnect.json'
+import boardNews from './board-news.json'
 import alertsEmpty from './alerts-empty.json'
 import alerts from './alerts.json'
 import chatRoomAnonEnded from './chat-room-anon-ended.json'
 import chatRoomWithdrawn from './chat-room-withdrawn.json'
 import chatRoom from './chat-room.json'
 import chat from './chat.json'
+import contactsAlumni from './contacts-alumni.json'
+import contactsEmpty from './contacts-empty.json'
+import contactsStudent from './contacts-student.json'
 import departments from './departments.json'
 import experienceEmpty from './experience-empty.json'
 import experience from './experience.json'
@@ -94,6 +102,27 @@ const accepted = new Set<number>()
 const thanked = new Set<number>()
 // 거절한 요청 번호(F57). 경험 나누기의 답을 기다리는 후배에서 뺀다.
 const declined = new Set<number>()
+// Board 글마다 누른 반응(F70). 다시 받아도 누른 상태가 남는다. 새로 고치면 처음으로 돌아간다.
+const boardReacted = new Map<number, boolean>()
+// 채용 글로 보낸 문의(F73). 글 상세가 '수락 대기 중'이 된다. 새로 고치면 처음으로 돌아간다.
+const boardAsked = new Map<number, Obj>()
+const boardPost = (p: Obj): Obj => {
+  const on = boardReacted.get(p.id)
+  const q = boardAsked.has(p.id) ? { ...p, request: boardAsked.get(p.id) } : p
+  return on === undefined || on === q.reacted ? q : { ...q, reacted: on, reactions: q.reactions + (on ? 1 : -1) }
+}
+// 올린 Board 글(F72). 늦게 올린 것이 앞이다. 새로 고치면 처음으로 돌아간다.
+const boardMine: Obj[] = []
+const boardAll = () => [...boardMine, ...boardKonnect.items, ...boardNews.items]
+// 대상 재학생 채용에 졸업생이 반응하면 403 not_target이다(v2-1106 10-2, S69).
+const boardReact = (id: number, on: boolean) => {
+  const p = boardAll().find((x) => x.id === id)
+  if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
+  if (p.target === 'student' && state.me.role === 'alumni') throw new ApiError(403, 'not_target', { code: 'not_target' })
+  boardReacted.set(id, on)
+  const { reactions, reacted } = boardPost(p)
+  return { reactions, reacted }
+}
 
 // 대화방. received·sent·declined는 첫 질문 하나뿐인 받은 대기 중·보낸 대기 중·보낸 미수락 요청이다(받은 요청이면 그 질문이 상대 글).
 function chatRoomOf(id: number): Obj {
@@ -119,7 +148,7 @@ function manyWaiting(): Obj[] {
   ]
 }
 
-function respond(method: string, path: string, body: Obj): unknown {
+function respond(method: string, path: string, body: Obj, query: Obj): unknown {
   if (!state.loggedIn && !/^\/(auth|signup)\b/.test(path)) {
     throw new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })
   }
@@ -159,10 +188,8 @@ function respond(method: string, path: string, body: Obj): unknown {
     case 'GET /programs/{id}/reviews':
       return empty ? reviewsEmpty : reviews
     case 'GET /programs/{id}/seniors':
-      // 졸업생이 보면 status·request_id가 null이다(community 6-11절).
-      if (empty) return { ...seniors, items: [] }
-      if (state.me.role === 'alumni') return { ...seniors, items: seniors.items.map((s) => ({ ...s, status: null, request_id: null })) }
-      return seniors
+      // 졸업생에게도 요청 상태를 준다(v2-1106.md 3-6절).
+      return empty ? { ...seniors, items: [] } : seniors
     case 'GET /reviews/{id}':
       if (state.mock.includes('mine')) return { ...reviewMineHidden, id, hidden: false, tip: '', complete: false }
       if (state.mock.includes('hidden')) return { ...reviewMineHidden, id }
@@ -195,10 +222,61 @@ function respond(method: string, path: string, body: Obj): unknown {
     }
     case 'GET /rank':
       return empty ? rankEmpty : rank
+    case 'GET /contacts': {
+      if (empty) return contactsEmpty
+      // 내 줄은 내 번호와 같은 사람이다(서버와 같다).
+      const items = (query.role === 'alumni' ? contactsAlumni : contactsStudent).items
+      return { items: items.map((c) => ({ ...c, me: c.person.id === state.me.id })) }
+    }
     case 'GET /me/rank-history':
       return empty ? rankHistoryEmpty : rankHistory
     case 'GET /community/summary':
       return summary
+    // v2-1106 4절. 졸업생만 부른다(재학생이면 서버는 403이다).
+    case 'GET /board': {
+      const cats = query.tab === 'news' ? ['occasion', 'meetup'] : ['event', 'job']
+      const base = (empty ? boardEmpty : query.tab === 'news' ? boardNews : boardKonnect).items
+      return { items: [...boardMine.filter((p) => cats.includes(p.cat)), ...base].map(boardPost) }
+    }
+    // 올린 글을 내 글로 기억해 목록 맨 앞에 붙인다(4절 모양).
+    case 'POST /board': {
+      const post = {
+        id: 3000 + boardMine.length,
+        ...body,
+        target: body.target ?? null,
+        schedule: body.schedule || null,
+        due: null,
+        host: null,
+        author: { id: state.me.id, name: state.me.name, role: state.me.role, department: state.me.department, adm_year: state.me.alumni?.adm_year, photo_url: state.me.photo_url },
+        created_at: new Date().toISOString(),
+        reactions: 0,
+        reacted: false,
+        mine: true,
+        request: null,
+      }
+      boardMine.unshift(post)
+      return { id: post.id }
+    }
+    case 'GET /board/{id}': {
+      const p = boardAll().find((x) => x.id === id)
+      if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
+      return boardPost(p)
+    }
+    // 전달합니다 맨 위 졸업 정보(3-7절). 이름은 v2 GRADS와 같은 가짜다.
+    case 'GET /board/credits':
+      return empty ? boardCreditsEmpty : boardCredits
+    // 재학생 홈 슬라이드(3-5절): 행사와 대상이 재학생·누구나인 채용을 번갈아 놓고 앞의 5개(v2 boardPicks).
+    case 'GET /board/picks': {
+      const all = [...boardMine.filter((p) => p.cat === 'job'), ...(empty ? [] : boardKonnect.items)].map(boardPost)
+      const ev = all.filter((p) => p.cat === 'event')
+      const jb = all.filter((p) => p.cat === 'job' && p.target !== 'alumni')
+      const mixed = Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat()
+      return { items: mixed.filter(Boolean).slice(0, 5) }
+    }
+    case 'PUT /board/{id}/reaction':
+      return boardReact(id, true)
+    case 'DELETE /board/{id}/reaction':
+      return boardReact(id, false)
     case 'POST /referrers/search':
       return referrers
     // notify 6-1절. 알림함의 신분은 내 정보를 따른다.
@@ -276,9 +354,12 @@ function respond(method: string, path: string, body: Obj): unknown {
     // 피드백·문의(v2-1106.md 4절)도 기억하지 않는다.
     case 'POST /feedback':
       return { id: 31 }
-    // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다.
-    case 'POST /chat':
-      return { id: 9010, status: 'pending' }
+    // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다. 채용 문의(board_post_id)만 그 글의 요청으로 기억한다.
+    case 'POST /chat': {
+      const sent = { id: 9010, status: 'pending' }
+      if (body.board_post_id) boardAsked.set(body.board_post_id, sent)
+      return sent
+    }
     // 보낸 글은 기억하지 않아 다시 열면 없다. 번호는 가짜 대화방의 글보다 뒤다.
     case 'POST /chat/{id}/messages':
       return { id: Date.now(), mine: true, text: body.text, at: new Date().toISOString(), hidden: false }
@@ -310,8 +391,8 @@ function respond(method: string, path: string, body: Obj): unknown {
   throw new Error(`가짜 응답이 없다: ${method} ${path}`)
 }
 
-export function mockApi(method: string, path: string, body: unknown): unknown {
-  const res = respond(method, path, (body ?? {}) as Obj)
+export function mockApi(method: string, path: string, body: unknown, query: Obj = {}): unknown {
+  const res = respond(method, path, (body ?? {}) as Obj, query)
   try {
     sessionStorage.setItem(KEY, JSON.stringify(state))
   } catch {

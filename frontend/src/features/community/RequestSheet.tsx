@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { ChatTopics, Me } from '../../api/types.ts'
+import type { ChatTopics, Me, Person } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
@@ -18,13 +18,16 @@ const TIPS = ['준비 기간은 얼마나 걸렸나요?', '선발에서 가장 �
 const TIPS_ETC = ['진로를 어떻게 정하셨나요?', '학교 다닐 때 가장 도움이 된 활동은 뭔가요?', '취업 준비는 언제부터 하셨나요?', '시간 관리는 어떻게 하셨나요?']
 const STATUS = { pending: '수락 대기 중', declined: '미수락', connected: '연결됨', blocked: '차단함' }
 
-// program_id는 선배 목록에서 미리 고를 프로그램이고, 사람 프로필에서 열면 null이다(기타 질문과 다르다).
-type Args = { id: number; name: string; program_id: number | null }
+// program_id는 선배 목록에서 미리 고를 프로그램이고, 사람 프로필에서 열면 null이다(기타 질문과 다르다). role은 창 제목의 부름말에 쓴다.
+type Args = { id: number; name: string; role: Person['role']; program_id: number | null }
+
+// 부름말(v2 callName). 졸업생은 '○○ 선배', 재학생은 '○○님'이다. 재학생·졸업생 누구나 누구에게나 요청한다(v2-1106 3-6절).
+const callName = (p: { name: string; role: Person['role'] }) => (p.role === 'alumni' ? `${p.name} 선배` : `${p.name}님`)
 
 export function useRequestSheet() {
   const { show } = useSheet<Args>('chat-request')
-  return (person: { id: number; name: string }, program_id?: number) =>
-    show({ id: person.id, name: person.name, program_id: program_id ?? null })
+  return (person: Pick<Person, 'id' | 'name' | 'role'>, program_id?: number) =>
+    show({ id: person.id, name: person.name, role: person.role, program_id: program_id ?? null })
 }
 
 // 대화 요청 창(community 3-9절, 시안 konnect_ui.html:3028-3036). 사람 프로필 창(PersonSheet)이 그려 두고, 선배 목록도 useRequestSheet()로 같은 창을 연다.
@@ -37,7 +40,7 @@ export function RequestSheet({ onSent }: { onSent: () => void }) {
   return (
     <Sheet
       name="chat-request"
-      title={`${args?.name} 선배에게 무엇을 물어볼까요?`}
+      title={`${args && callName(args)}에게 무엇을 물어볼까요?`}
       describedBy={noteId}
       onClose={() => {
         if (sent.current) onSent()
@@ -45,7 +48,7 @@ export function RequestSheet({ onSent }: { onSent: () => void }) {
       }}
     >
       <p className="label" id={noteId}>
-        선배가 질문을 보고 수락하면 대화가 시작돼요
+        상대가 질문을 보고 수락하면 대화가 시작돼요
       </p>
       {args && (
         <Form
@@ -197,7 +200,7 @@ function Form({ args: { id, program_id }, close, onDone }: { args: Args; close: 
       </div>
       <div className="ask-row">
         <span>
-          익명으로 요청하기<small id={anonId}>선배에게 내 이름이 보이지 않아요</small>
+          익명으로 요청하기<small id={anonId}>상대에게 내 이름이 보이지 않아요</small>
         </span>
         <button
           type="button"

@@ -17,16 +17,18 @@ test.each([
   ['갈래 3: 온보딩 전 + /login', before, '/login', '/join'],
   ['갈래 3: 온보딩 전 + /join', before, '/join', null],
   ['갈래 4: 재학생 + /login', student, '/login', '/'],
-  ['갈래 4: 졸업생 + /join', grad, '/join', '/share'],
-  ['갈래 5: 졸업생 + /', grad, '/', '/share'],
-  ['갈래 5: 졸업생 + /calendar', grad, '/calendar', '/share'],
+  ['갈래 4: 졸업생 + /join', grad, '/join', '/board'],
+  ['갈래 5: 졸업생 + /', grad, '/', '/board'],
+  ['갈래 5: 졸업생 + /calendar', grad, '/calendar', '/board'],
+  ['갈래 5: 재학생 + /board', student, '/board', '/'],
+  ['갈래 6: 졸업생 + Request', grad, '/share', null],
   ['갈래 6: 재학생 + 대화방', student, '/chat/12', null],
   ['갈래 6: 졸업생 + 상세', grad, '/programs/1', null],
 ])('%s', (_, me, pathname, to) => {
   expect(entryRedirect(me, pathname)).toBe(to)
 })
 
-test('첫 탭은 재학생 홈, 졸업생 경험 나누기다', () => {
+test('첫 탭은 재학생 홈, 졸업생 Board다', () => {
   expect(firstTabPath('student')).toBe('/')
-  expect(firstTabPath('alumni')).toBe('/share')
+  expect(firstTabPath('alumni')).toBe('/board')
 })

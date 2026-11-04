@@ -10,6 +10,7 @@ import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
 import { toastMeError } from '../account/me.ts'
+import { chatTopic } from './ChatList.tsx'
 import { Avatar, personText } from './person.tsx'
 import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
@@ -301,7 +302,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const topic = (
     <>
       <small>{room.asker ? '문의한 활동' : '문의 들어온 활동'}</small>
-      <b>{room.program?.title ?? '기타 질문'}</b>
+      <b>{chatTopic(room)}</b>
     </>
   )
   return (

@@ -1,0 +1,11 @@
+{
+  "year": 2026,
+  "total": 14,
+  "groups": [
+    { "society": "E-bizen", "names": ["김민준", "이서연", "박지호"] },
+    { "society": "ITIS", "names": ["최유진", "정하늘", "강도윤", "윤서아"] },
+    { "society": "SITA", "names": ["조현우", "한지민"] },
+    { "society": "X-ville", "names": ["오세영", "임채원", "신동현"] },
+    { "society": "한사랑", "names": ["서예린", "권태민"] }
+  ]
+}
