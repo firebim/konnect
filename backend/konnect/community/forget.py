@@ -113,9 +113,14 @@ def _hold_messages(conn, user_id):
     if not held:
         return
     found = {rid: [] for rid in held}
-    for x in conn.execute(select(p.id, p.request_id, p.reporter_id, p.created_at, p.done_at).where(p.request_id.in_(list(held))).order_by(p.id)):
+    # 신고 사유도 둔다. 신고한 사람이 탈퇴하면 신고 줄이 지워지기 때문이다(v2-1106 11-3절)
+    query = select(p.id, p.request_id, p.reporter_id, p.created_at, p.done_at, p.reason, p.detail)
+    for x in conn.execute(query.where(p.request_id.in_(list(held))).order_by(p.id)):
         done = x.done_at and x.done_at.isoformat()
-        found[x.request_id].append({"id": x.id, "reporter_id": x.reporter_id, "created_at": x.created_at.isoformat(), "done_at": done})
+        found[x.request_id].append({
+            "id": x.id, "reporter_id": x.reporter_id, "created_at": x.created_at.isoformat(), "done_at": done,
+            "reason": x.reason, "detail": x.detail,
+        })
     email = conn.scalar(select(users.c.email).where(users.c.id == user_id))
     expires = six_months_later(clock.now().astimezone(KST).date())
     rows = [{"data": {"request_id": rid, "messages": msgs, "reports": found[rid]}, "writer_email": email, "expires_at": expires}

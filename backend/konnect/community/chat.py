@@ -400,11 +400,11 @@ def _drop_unseen(conn, where):
     conn.execute(chat_requests.delete().where(where, unseen, ~reported))
 
 
-def report(conn, user_id, rid):
-    """대화를 신고한다(6-17절). 메일로 알릴 신고 번호 또는 None이다(`reports.add`). 대화는 그대로다(3-12절).
+def report(conn, user_id, rid, reason=None, detail=None):
+    """대화를 신고한다(6-17절, 사유는 v2-1106 11-3절). 메일로 알릴 신고 번호 또는 None이다(`reports.add`). 대화는 그대로다(3-12절).
     방은 잠그지 않고 확인한다. `add`가 users 줄 → 방 줄 순서로 잠그므로 방을 먼저 잠그면 교착이 난다(S47 'S44에서 넘김')."""
     _room_row(conn, user_id, rid)
-    return add_report(conn, user_id, "chat", rid)
+    return add_report(conn, user_id, "chat", rid, reason, detail)
 
 
 def write(conn, user_id, rid, text, kind="text", image=None):

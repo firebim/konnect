@@ -497,7 +497,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 
 - 보는 사람과 방법: Supabase 기간(10/26부터 이사를 마칠 때까지, 늦어도 11/5)에는 개발 담당 한 사람만 2단계 인증을 켠 Supabase 관리 화면의 SQL 편집기로 보고, 볼 때마다 일시·목적·조회 대상을 접속 대장에 적는다(base INT-076, INT-077, INT-078). 이사를 마친 뒤에는 DB 프로그램으로 본다(INT-027). Supabase 기간에는 이용자 정보를 보는 사람이 한 사람이라, 그 사람이 없을 때 급한 게시물 숨김(약관 제10조 3항)이 늦어질 수 있다는 것을 알고 정했다(DEC-984).
 - (제안) 신고 처리(SQL 편집기 또는 DB 프로그램). 문장은 한 번에 하나씩 실행해 따로 확정한다. 여러 문장을 한 번에 실행하면 한 거래가 되어 탈퇴와 거꾸로 잠가 교착할 수 있다(server.md S53 재리뷰 2):
-  1. 처리 전 신고: `SELECT * FROM reports WHERE done_at IS NULL ORDER BY created_at;`
+  1. 처리 전 신고: `SELECT * FROM reports WHERE done_at IS NULL ORDER BY created_at;` 대화 신고는 `reason`(사유)과 `detail`(기타일 때 쓴 내용)도 본다. 사유를 받기 전의 신고와 리뷰 신고는 둘 다 빈 값이다(v2-1106 11-3절).
   2. 리뷰 보기: `SELECT id, term, body, tip FROM reviews WHERE id = <리뷰 번호>;` 대화 보기: `SELECT id, side, text, created_at FROM chat_messages WHERE request_id = <대화 번호> ORDER BY id;`
   3. 숨기기: `UPDATE reviews SET hidden_at = now(), hidden_reason = '<이유>' WHERE id = <번호>;` 또는 `UPDATE chat_messages SET hidden_at = now() WHERE id = <글 번호>;` 지울 때는 `DELETE`. 쓴 사람이 탈퇴한 리뷰(`user_id`와 `hold_id`가 빈 것)는 숨기지 않고 `UPDATE reviews SET deleted_at = now() WHERE id = <번호>;`로 지우기를 미룬 뒤 5번으로 지운다. 숨기면 쓴 사람도 이의 알림도 없어 누구도 보거나 지울 수 없는 채로 남는다(처리방침 제7조 5항, 2026-10-22 사용자 정함, server.md S53 재리뷰 2).
   4. 쓴 사람에게 이유 알리기: 쓴 사람의 이메일을 `users`에서 찾아 팀 Gmail로 보낸다(PLAN-446). 탈퇴해 알 수 없으면 보내지 않는다(DEC-150). 이 메일의 보관은 account 5-4절이다.

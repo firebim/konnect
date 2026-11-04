@@ -719,6 +719,74 @@ def test_report(conn, client, junior, senior, mails):
     assert mails == [(f"[Konnect] 대화 {rid}번 신고 접수", f"신고 번호 {row.id}. 내용은 DB에서 확인해 주세요.")]
 
 
+def report_with(client, rid, reason, detail="", me_id=None):
+    """사유를 싣는 신고(v2-1106 11-3절). 쿼리 me_id는 옛 화면과 같고 본문에도 싣는다."""
+    me = logged_in_id()
+    body = {"me_id": me if me_id is None else me_id, "reason": reason, "detail": detail}
+    return client.post(f"/api/chat/{rid}/report", params={"me_id": me}, json=body)
+
+
+def reasons(conn, reporter):
+    return conn.execute(select(reports.c.reason, reports.c.detail).where(reports.c.reporter_id == reporter)).all()
+
+
+@pytest.mark.parametrize(("reason", "detail", "saved"), [
+    *[(x, "", None) for x in ("abuse", "harass", "spam", "privacy", "fraud")],
+    ("other", "가", "가"), ("other", "가" * 300, "가" * 300), ("other", " 돈을 보내 달래요 ", "돈을 보내 달래요"),
+], ids=["abuse", "harass", "spam", "privacy", "fraud", "other-1", "other-300", "other-strip"])
+def test_report_reason(conn, client, junior, senior, mails, reason, detail, saved):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    got = report_with(client, rid, reason, detail)
+    assert (got.status_code, got.content) == (204, b"")
+    assert reasons(conn, junior) == [(reason, saved)]
+    # 메일 제목·본문은 지금처럼 번호뿐이고 사유도 내용도 없다. 운영팀은 DB에서 본다(11-3절)
+    [report_id] = conn.scalars(select(reports.c.id).where(reports.c.reporter_id == junior)).all()
+    assert mails == [(f"[Konnect] 대화 {rid}번 신고 접수", f"신고 번호 {report_id}. 내용은 DB에서 확인해 주세요.")]
+
+
+@pytest.mark.parametrize("body", [
+    {"reason": "other", "detail": ""},
+    {"reason": "other", "detail": "   "},  # 공백만은 빈 내용
+    {"reason": "other"},
+    {"reason": "other", "detail": "가" * 301},
+    {"reason": "other", "detail": "가\x00"},  # NUL은 PostgreSQL이 받지 않아 500이 된다
+    {"reason": "spam", "detail": "가"},  # 기타가 아니면 내용은 빈 값이어야 한다
+    {"reason": "bad"},
+    {"reason": ""},
+    {"reason": None},
+    {"detail": "가"},
+    {"reason": "spam", "detail": "", "extra": 1},
+])
+def test_report_bad_reason_is_422(conn, client, junior, senior, mails, body):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    got = client.post(f"/api/chat/{rid}/report", params={"me_id": junior}, json={"me_id": junior} | body)
+    assert got.status_code == 422
+    assert (reasons(conn, junior), mails) == ([], [])
+
+
+def test_report_without_body_has_no_reason(conn, client, junior, senior, mails):
+    # 배포 전에 열어 둔 옛 탭은 본문 없이 쿼리 me_id만 싣는다. 지금처럼 사유 없이 접수한다(11-3절)
+    rid = ask(conn, junior, senior, None, status="accepted")
+    assert act(client, rid, "report").status_code == 204
+    assert (reasons(conn, junior), len(mails)) == ([(None, None)], 1)
+
+
+def test_report_again_keeps_first_reason(conn, client, junior, senior, mails):
+    # 처리 전에 또 신고하면 줄·메일을 더 만들지 않고 처음 사유가 남는다(11-3절)
+    rid = ask(conn, junior, senior, None, status="accepted")
+    assert report_with(client, rid, "spam").status_code == 204
+    assert report_with(client, rid, "other", "다시 신고").status_code == 204
+    assert act(client, rid, "report").status_code == 204
+    assert (reasons(conn, junior), len(mails)) == ([("spam", None)], 1)
+
+
+def test_report_body_other_account_is_409(conn, client, junior, senior, mails):
+    # 본문의 me_id도 세션의 사용자와 같아야 한다. 다르면 아무것도 넣거나 알리지 않는다
+    rid = ask(conn, junior, senior, None, status="accepted")
+    error(report_with(client, rid, "spam", me_id=senior), 409, "account_changed")
+    assert (reasons(conn, junior), mails) == ([], [])
+
+
 PURGE = (  # 운영팀이 처리 끝남을 적은 뒤 돌리는 5절 문장
     "DELETE FROM chat_requests r WHERE r.from_state IS NOT NULL AND (r.to_state IS NOT NULL OR "
     "(r.status = 'declined' AND (r.decided_at IS NULL OR r.decided_at <= now() - interval '60 seconds'))) "
