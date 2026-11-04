@@ -545,6 +545,7 @@ collect가 모은 공지를 학생이 보는 '프로그램'으로 내놓고, 홈
 | `notify` | 참거짓·`null` | 담았으면 프로그램별 마감 알림 값, 아니면 `null` |
 | `verdict` | `"ok"`·`"no"`·`"need_info"`·`"check"`·`"no_conds"`·`"guide"`·`"applies"` | 지원 가능·지원 불가·정보 입력 필요·확인 필요·공지에 지원 조건 없음·판정 없음(안내 공지)·나에게 해당(조건을 모두 충족한 안내 공지, 초록. 10/25 사용자, 시안과-다른-것 89. 결정 2026-10-24-fewer-check-verdicts, 2026-10-25-guide-notice-not-eligible). 알약 말은 3-4절 '판정 알약'이다(DIFF-415). `no_conds`·`guide`는 판정 값에, `self`는 칩 상태에 10/25에 더해졌다(DEC-1410) |
 | `reason` | 문자열·`null` | `verdict`가 `"no"`일 때 이유 한 줄, 아니면 `null` |
+| `check_conds` | 문자열 목록 | `verdict`가 `"check"`일 때 내 정보로 판단할 수 없는(확인 필요) 조건의 이름. 6-3절 `conds` 칩 이름과 같고 줄 순서, 같은 이름은 한 번. 아니면 `[]`. 홈 카드 '담당자 문의 필요' 말풍선이 셋까지 쓴다(v2 `checkWhy`, 2026-11-04 개발자 결정) |
 
 ### 6-3. `GET /api/programs/{id}`
 

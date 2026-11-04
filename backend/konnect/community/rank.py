@@ -97,8 +97,9 @@ def stats(conn, role, until, since=None):
         "satisfied": per_user(c.to_user, select(c.to_user).where(within(c.thanked_at))),
     }
     if role == "alumni":
-        # 응답은 받은 쪽의 숨기지 않은 첫 글이 있는 대화, 빠른 응답은 그 첫 글이 첫 질문 + 24시간보다 앞인 대화다(fast_until과 같은 경계)
-        first = select(m.request_id, func.min(m.created_at).label("at")).where(m.side == "to", m.hidden_at.is_(None))
+        # 응답은 받은 쪽의 숨기지 않은 첫 글이 있는 대화, 빠른 응답은 그 첫 글이 첫 질문 + 24시간보다 앞인 대화다(fast_until과 같은 경계).
+        # 사진·링크는 답으로 세지 않는다. 사진·링크만 보내 점수를 받지 못하게 한다(v2-1106 11-2절)
+        first = select(m.request_id, func.min(m.created_at).label("at")).where(m.side == "to", m.kind == "text", m.hidden_at.is_(None))
         first = first.group_by(m.request_id).subquery()
         answered = select(c.to_user, first.c.at < c.created_at + timedelta(hours=24)).join(first, first.c.request_id == c.id)
         answered = conn.execute(answered.where(within(first.c.at))).all()

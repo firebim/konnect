@@ -67,12 +67,19 @@ const grid = (list: ProgramItem[], filter: Partial<Filter> = {}) => (
 )
 
 // 앱의 주소 표처럼 맨 위 주소(내 정보, F7)가 홈·상세·마이페이지를 감싼다. ready: profile_ready, intl: 유학생
-// picks: 맨 위 슬라이드의 Board 글(GET /api/board/picks)
-function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/', picks = [] as BoardPost[] } = {}) {
+// picks: 맨 위 슬라이드의 Board 글(GET /api/board/picks). 주소마다 다르게 주려면 주소를 받는 함수다.
+function openHome(
+  list: ProgramItem[],
+  { ready = true, intl = false, at = '/', picks = [] as BoardPost[] | ((url: string) => BoardPost[]) } = {},
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
-      Response.json(String(url).includes('/board/picks') ? { items: picks } : { profile_ready: ready, items: list }),
+      Response.json(
+        String(url).includes('/board/picks')
+          ? { items: typeof picks === 'function' ? picks(String(url)) : picks }
+          : { profile_ready: ready, items: list },
+      ),
     ),
   )
   const router = createMemoryRouter(
@@ -220,7 +227,9 @@ test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카�
   // 한국어·문화는 유학생에게만 보인다.
   expect(screen.queryByRole('button', { name: /^한국어·문화/ })).toBeNull()
   expect(pill('장학').textContent).toBe('장학 3')
-  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull()
+  // 초기화는 고른 카테고리가 없어도 맨 앞에 늘 있고, 그때 누르면 그대로다(v2 F98)
+  await userEvent.click(screen.getByRole('button', { name: '초기화' }))
+  expect(tabNames()).toEqual(['전체 5', '지원 가능 4', '관심 1'])
 
   await userEvent.click(pill('취업·인턴'))
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('true')
@@ -231,11 +240,41 @@ test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카�
   expect(tab('지원 가능').getAttribute('aria-selected')).toBe('true')
   expect([pill('장학').textContent, pill('취업·인턴').textContent]).toEqual(['장학 3', '취업·인턴 1'])
 
-  // 초기화는 하나라도 켜면 맨 앞에 생기고, 누르면 모두 끄고 사라진 버튼 대신 첫 알약에 초점을 둔다.
+  // 누르면 모두 끄고, 버튼이 사라지지 않으므로 초점은 초기화에 남는다(v2 F98).
   await userEvent.click(screen.getByRole('button', { name: '초기화' }))
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')
-  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull()
-  expect(document.activeElement).toBe(pill('장학'))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '초기화' }))
+})
+
+test('홈을 화면 높이의 80%보다 내리면 맨 위로가 보이고, 누르면 맨 위로 올라가 초점이 맨 위 슬라이드 자리로 간다', async () => {
+  const scrollTo = vi.fn()
+  vi.stubGlobal('scrollTo', scrollTo)
+  vi.stubGlobal('innerHeight', 1000)
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }))
+  const scroll = (y: number) => {
+    vi.stubGlobal('scrollY', y)
+    fireEvent.scroll(window)
+  }
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  // 위에 있을 때는 숨어 있어 누를 수도 Tab으로 갈 수도 없다
+  const top = () => screen.queryByRole('button', { name: '맨 위로' })
+  expect(top()).toBeNull()
+  scroll(800)
+  expect(top()).toBeNull()
+  scroll(801)
+  await userEvent.click(top()!)
+  // 움직임 줄이기 설정이면 바로 올라간다
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+  expect(document.activeElement?.className).toBe('home-rec')
+  scroll(0)
+  expect(top()).toBeNull()
+  // 창 높이가 바뀌어도 기준을 다시 본다(1차 리뷰). 700은 1000의 80% 아래지만 800의 80%(640) 위다
+  scroll(700)
+  expect(top()).toBeNull()
+  vi.stubGlobal('innerHeight', 800)
+  fireEvent(window, new Event('resize'))
+  expect(top()).not.toBeNull()
 })
 
 test('정렬을 바꾸면 그 순서로 보인다', async () => {
@@ -358,6 +397,32 @@ test('슬라이드 글을 받지 못하거나 비면 자리를 숨기고 목록�
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain('/api/board/picks'))
   expect(screen.queryByRole('region', { name: PICKS })).toBeNull()
   expect(cards()).toHaveLength(5)
+})
+
+test("슬라이드의 '보드 고르기'로 행사·채용을 고르면 GET /api/board/picks?cat=으로 다시 받아 그 글을 보인다(F92)", async () => {
+  const JOB_PICK: BoardPost = { ...PICK, id: 6, cat: 'job', sub: '인턴', target: 'student', title: '서비스 기획 인턴', due: null }
+  openHome(FIVE, { picks: (u) => (u.endsWith('cat=job') ? [JOB_PICK] : u.endsWith('cat=event') ? [PICK] : [PICK, JOB_PICK]) })
+  const slide = await screen.findByRole('region', { name: PICKS })
+  await waitFor(() => expect(within(slide).getAllByRole('link')).toHaveLength(2))
+  await pickOption(userEvent, screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' }), '채용')
+  await waitFor(() => expect(within(slide).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/board/6']))
+  expect(screen.getByRole('combobox', { name: '보드 고르기, 채용' })).toBeTruthy()
+  const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+  expect(urls).toContain('/api/board/picks')
+  expect(urls).toContain('/api/board/picks?cat=job')
+})
+
+// 1차 리뷰(F92): 고른 종류를 받지 못하면 고르기 칸과 카드가 어긋나지 않게 앞의 종류·글을 그대로 두고 알린다.
+test("'보드 고르기'로 고른 종류를 받지 못하면 칸과 글은 앞의 것 그대로이고 연결 안내를 띄운다", async () => {
+  openHome(FIVE, { picks: [PICK] })
+  render(<Toaster />)
+  const slide = await screen.findByRole('region', { name: PICKS })
+  await waitFor(() => expect(within(slide).getAllByRole('link')).toHaveLength(1))
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'server' }, { status: 500 })))
+  await pickOption(userEvent, screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' }), '채용')
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' })).toBeTruthy()
+  expect(within(slide).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/board/1'])
 })
 
 // 검색창(front.md F23 ①, programs 3-2절)

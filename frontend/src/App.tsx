@@ -42,6 +42,7 @@ import { boardTitle, BoardPostPage, loadBoardPost } from './features/community/B
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceCard, loadExperience } from './features/community/Experience.tsx'
+import { personLoader, PersonScreen } from './features/community/PersonScreen.tsx'
 import { loadRankHistory, MyActs, RankHistory } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen, type ReviewData } from './features/community/Review.tsx'
@@ -615,6 +616,15 @@ export const routes: RouteObject[] = [
         loader: guard(chatData),
         shouldRevalidate: shouldReload,
         Component: ChatScreen,
+        ErrorBoundary: ScreenError,
+      },
+      // 대화방 상대의 프로필 화면(v2-1106.md 11-4절, 시안 v2 user). 랭킹·선배 목록은 사람 프로필 창 그대로다.
+      {
+        path: 'people/:id',
+        handle: { title: '프로필', back: '/chat' },
+        loader: guard(personLoader),
+        shouldRevalidate: shouldReload,
+        Component: PersonScreen,
         ErrorBoundary: ScreenError,
       },
       { path: 'ranking', loader: guard(loadRanking), shouldRevalidate: shouldReload, Component: RankingScreen, ErrorBoundary: ScreenError },

@@ -1,15 +1,59 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../api/client.ts'
 import type { BoardList, BoardPost } from '../../api/types.ts'
-import { DDay } from '../../components/DDay.tsx'
+import { Select } from '../../components/Select.tsx'
+import { toast } from '../../components/Toast.tsx'
 import { useDragScroll } from '../../lib/dragScroll.ts'
+import { daysLeft } from '../../lib/date.ts'
 import '../../styles/card.css'
 import { CAT_NAME, postWho, TARGET_NAME } from '../community/Board.tsx'
 
-// 그림은 시안의 것이다(konnect_ui.html:1954). 다음 글 화살표는 CSS가 뒤집는다.
+// 그림은 시안의 것이다(konnect_ui.html:1954, 시안 v2 RC_IC). 다음 글 화살표는 CSS가 뒤집는다.
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' } as const
-const BACK = <svg {...svg} strokeWidth="2" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+export const BACK = <svg {...svg} strokeWidth="2" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+const IC = {
+  event: (
+    <svg {...svg} strokeWidth="2" strokeLinejoin="round">
+      <path d="M3 10.5v3a1 1 0 001 1h2.5l6.5 4V5.5l-6.5 4H4a1 1 0 00-1 1z" fill="currentColor" />
+      <path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" />
+    </svg>
+  ),
+  job: (
+    <svg {...svg} strokeWidth="2" strokeLinejoin="round">
+      <rect x="3" y="7" width="18" height="13" rx="2.5" />
+      <path d="M8.5 7V5.5a2 2 0 012-2h3a2 2 0 012 2V7M3 12.5h18" />
+    </svg>
+  ),
+  cal: (
+    <svg {...svg} strokeWidth="1.8" strokeLinejoin="round">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </svg>
+  ),
+  host: (
+    <svg {...svg} strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M2.5 9.5L12 5l9.5 4.5L12 14z" />
+      <path d="M6.5 11.5v4c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4M21.5 9.5v5" />
+    </svg>
+  ),
+  user: (
+    <svg {...svg} strokeWidth="1.8" strokeLinejoin="round">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20.5c0-3.9 3.6-6.5 8-6.5s8 2.6 8 6.5" />
+    </svg>
+  ),
+  save: (
+    <svg {...svg} strokeWidth="1.9" strokeLinejoin="round">
+      <path d="M6.5 3.5h11a1 1 0 011 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 011-1z" />
+    </svg>
+  ),
+  down: (
+    <svg {...svg} strokeWidth="2.2" strokeLinejoin="round">
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  ),
+}
 
 // 10초 만지지 않으면 0.45초 흐려졌다가 0.7초에 걸쳐 다음 장이 나타난다(programs 3-1절, 시안 konnect_ui.html:3064).
 const REST = 10000
@@ -17,28 +61,76 @@ const FADE_OUT = 450
 const FADE_IN = 700
 const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-// 홈 슬라이드의 글(v2-1106 3-5절). 행사·채용을 번갈아 최대 5개를 서버가 고른다.
-export const loadBoardPicks = () => api<BoardList>('GET', '/board/picks')
+// 홈 슬라이드의 글(v2-1106 3-5절·11-5절). 전체(all)는 행사·채용을 번갈아, 행사·채용을 고르면 그 종류만 최대 5개를 서버가 고른다.
+// 전체는 cat 없이 부른다(서버 기본값이 all이다).
+export type PickCat = 'all' | 'event' | 'job'
+export const loadBoardPicks = (cat: PickCat = 'all') =>
+  api<BoardList>('GET', '/board/picks', { query: { cat: cat === 'all' ? undefined : cat } })
 
-// 재학생 홈 맨 위 'Konnect Board'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다.
-export function BoardPicks({ items, query }: { items: BoardPost[]; query: string }) {
+// 제목 옆 고르기(시안 v2 REC_CATS)
+const CATS: { value: PickCat; label: string }[] = [
+  { value: 'all', label: '전체 보드' },
+  { value: 'event', label: '행사' },
+  { value: 'job', label: '채용' },
+]
+
+// 책갈피로 저장한 글 번호(v2-1106 11-5절). 서버에 보내지 않고 이 기기에 사람마다 둔다.
+// localStorage가 막혔거나 망가졌으면 빈 채로 시작하고, 못 쓰면 지금 화면에만 남는다(recent.ts와 같다).
+const SAVED = 'konnect:rec-saved:'
+function loadSaved(meId: number): number[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(SAVED + meId) ?? '[]')
+    if (Array.isArray(l) && l.every((x) => typeof x === 'number')) return l
+  } catch {
+    // 막혔거나 망가졌으면 빈 채로 시작한다.
+  }
+  return []
+}
+function storeSaved(meId: number, l: number[]) {
+  try {
+    localStorage.setItem(SAVED + meId, JSON.stringify(l))
+  } catch {
+    // 막혔으면 지금 화면에만 남는다.
+  }
+}
+
+// 재학생 홈 맨 위 'Konnect Board'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다(고른 종류의 글이 없어도 같다, v2).
+// cat: 고른 종류, onCat: 종류를 고르면 알린다(홈이 다시 받는다), meId: 책갈피를 두는 내 번호
+type Props = { items: BoardPost[]; query: string; cat: PickCat; onCat: (cat: PickCat) => void; meId: number }
+export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 검색어를 쳐서 숨었다 다시 보여도 그대로다.
   const [stopped, setStopped] = useState(false)
+  // 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
+  const [mine, setMine] = useState(() => ({ meId, ids: loadSaved(meId) }))
+  const saved = mine.meId === meId ? mine.ids : loadSaved(meId)
+  const toggle = (p: BoardPost) => {
+    const on = !saved.includes(p.id)
+    const next = on ? [...saved, p.id] : saved.filter((x) => x !== p.id)
+    setMine({ meId, ids: next })
+    storeSaved(meId, next)
+    toast(on ? '글을 저장했어요' : '저장을 취소했어요')
+  }
   if (query.trim() || !items.length) return null
+  const name = CATS.find((c) => c.value === cat)!.label
   return (
     <section className="rec" aria-labelledby={titleId}>
       <div className="rec-head">
         <h2 id={titleId}>Konnect Board</h2>
+        <span className="rec-pick">
+          <Select title="보드 고르기" aria-label={`보드 고르기, ${name}`} options={CATS} value={cat} onChange={onCat} />
+          {IC.down}
+        </span>
       </div>
-      <RecCards items={items} stopped={stopped} onStop={() => setStopped(true)} />
+      {/* 종류를 바꾸면 첫 장부터다(v2 recIdx = 0) */}
+      <RecCards key={cat} items={items} stopped={stopped} onStop={() => setStopped(true)} saved={saved} onSave={toggle} />
     </section>
   )
 }
 
-// 넘기는 카드 줄과 아래 줄(점, 장 번호)
-type CardsProps = { items: BoardPost[]; stopped: boolean; onStop: () => void }
-function RecCards({ items, stopped, onStop }: CardsProps) {
+// 넘기는 카드 줄과 아래 줄(점, 화면 읽기용 장 번호)
+type CardsProps = { items: BoardPost[]; stopped: boolean; onStop: () => void; saved: number[]; onSave: (p: BoardPost) => void }
+function RecCards({ items, stopped, onStop, saved, onSave }: CardsProps) {
   const [at, setAt] = useState(0)
   const [out, setOut] = useState(false) // 흐려진 동안
   const [auto, setAuto] = useState(false) // 저절로 넘기는 동안은 장 번호를 읽지 않는다(WAI-ARIA 캐러셀)
@@ -162,8 +254,8 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
             touching.current = false
           }}
         >
-          {items.map((p) => (
-            <RecCard key={p.id} post={p} />
+          {items.map((p, i) => (
+            <RecCard key={p.id} post={p} at={i} total={items.length} saved={saved.includes(p.id)} onSave={() => onSave(p)} />
           ))}
         </div>
         {many && (
@@ -184,8 +276,8 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
               <span key={p.id} className={i === at ? 'on' : undefined} />
             ))}
           </div>
-          {/* 바뀐 숫자만이 아니라 'n / 3'을 통째로 읽는다. */}
-          <span className="rec-count" aria-live={auto ? 'off' : 'polite'} aria-atomic="true">
+          {/* 바뀐 숫자만이 아니라 'n / 3'을 통째로 읽는다. 눈에는 카드 오른쪽 아래 장 번호가 보인다(v2). */}
+          <span className="rec-count sr-only" aria-live={auto ? 'off' : 'polite'} aria-atomic="true">
             <b>{at + 1}</b> / {items.length}
           </span>
         </div>
@@ -194,28 +286,52 @@ function RecCards({ items, stopped, onStop }: CardsProps) {
   )
 }
 
-// 글 카드 하나(시안 v2 boardRecCard): 예전 추천 카드와 같은 포스터 모양이다. 행사는 교내활동 색, 채용은 취업·인턴 색이다.
-function RecCard({ post: p }: { post: BoardPost }) {
-  const k = p.cat === 'job' ? 'job' : 'club'
-  const colors = { '--bg': `var(--f-${k})`, '--d': `var(--d-${k})` } as CSSProperties
-  const tags =
-    p.cat === 'job'
-      ? ['#동문채용', `#${p.sub}`, `#대상${p.target ? TARGET_NAME[p.target] : ''}`]
-      : ['#선후배행사', `#${p.reactions}명이함께가요`]
+// 글 카드 하나(시안 v2 boardRecCard). 종류와 관계없이 같은 진한 파랑이다. 위 줄은 종류 알약(행사는 확성기, 채용은 가방)과 D-day 알약,
+// 제목 두 줄 → 짧은 선 → 일시와 주최·올린 사람 → 해시태그 알약, 오른쪽 아래 'i / 5', 오른쪽 위 책갈피다.
+type CardProps = { post: BoardPost; at: number; total: number; saved: boolean; onSave: () => void }
+function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
+  const job = p.cat === 'job'
+  const tags = job
+    ? ['#동문채용', `#${p.sub}`, `#대상${p.target ? TARGET_NAME[p.target] : ''}`]
+    : ['#선후배행사', `#${p.reactions}명참여`, `#${p.sub.replace(/\s/g, '')}`]
+  // 마감이 지난 글은 알약을 그리지 않는다(v2는 지난 글을 고르지 않는다).
+  const n = p.due === null ? null : daysLeft(p.due)
   return (
-    <div className="rc" style={colors}>
-      <Link to={`/board/${p.id}`} className="rc-hit">
+    <div className="rc">
+      <Link to={`/board/${p.id}`} className="rc-hit" aria-label={`${p.title} 자세히 보기`}>
         <span className="rc-top">
-          {`${CAT_NAME[p.cat]} · ${p.sub}`}
-          {p.due !== null && <DDay end={p.due} closed={false} place="card" />}
+          <span className="rc-chip">
+            {job ? IC.job : IC.event}
+            {`${CAT_NAME[p.cat]} · ${p.sub}`}
+          </span>
+          {n !== null && n >= 0 && <span className={n <= 3 ? 'rc-dday soon' : 'rc-dday'}>{n === 0 ? '오늘 마감' : `D-${n}`}</span>}
         </span>
         <span className="rc-title">{p.title}</span>
-        <span className="rc-desc">
-          <b>{p.schedule ?? ''}</b>
+        <span className="rc-line" aria-hidden="true" />
+        {p.schedule && (
+          <span className="rc-info">
+            {IC.cal}
+            <span>{p.schedule}</span>
+          </span>
+        )}
+        <span className="rc-info">
+          {job ? IC.user : IC.host}
           <span>{postWho(p)}</span>
         </span>
-        <span className="rc-hash">{tags.join(' ')}</span>
+        <span className="rc-hash">
+          {tags.map((t) => (
+            <span key={t}>{t}</span>
+          ))}
+        </span>
+        {total > 1 && (
+          <span className="rc-count" aria-hidden="true">
+            <b>{at + 1}</b> / {total}
+          </span>
+        )}
       </Link>
+      <button type="button" className="rc-save" aria-pressed={saved} aria-label={`${p.title} ${saved ? '저장 취소' : '저장'}`} onClick={onSave}>
+        {IC.save}
+      </button>
     </div>
   )
 }

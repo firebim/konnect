@@ -54,7 +54,9 @@ export const chatTopic = (r: Pick<ChatRow, 'program' | 'board_post'>) =>
 // 나란히 놓인 목록(shell 3-6절)에서는 지금 연 대화방의 줄을 알린다(current).
 function Row({ row, meta, current, onOpen }: { row: ChatRow; meta: ReactNode; current: boolean; onOpen: (id: number) => void }) {
   const cat = CATEGORIES.find((c) => c.key === row.program?.category)?.key
-  const text = row.last.hidden ? '운영팀이 숨긴 메시지예요' : `${row.last.mine ? '나: ' : ''}${row.last.text}`
+  // 마지막 글이 사진이면 '사진', 링크면 '링크'다(v2-1106 11-2절, 시안 v2 msgPreview).
+  const last = row.last_kind === 'image' ? '사진' : row.last_kind === 'link' ? '링크' : row.last.text
+  const text = row.last.hidden ? '운영팀이 숨긴 메시지예요' : `${row.last.mine ? '나: ' : ''}${last}`
   return (
     <button type="button" className="ch-row" aria-current={current ? 'true' : undefined} onClick={() => onOpen(row.id)}>
       <Avatar person={row.peer} className="ch-av" />
