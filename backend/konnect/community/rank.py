@@ -18,8 +18,8 @@ from konnect.core.tables.community import (
     chat_messages, chat_requests, rank_history, rank_seasons, referrals, review_helpful, reviews,
 )
 
-# 항목 이름은 사람 프로필의 stats 칸이다(6-12절). answers·fast·referred는 졸업생만이다.
-POINTS = {"reviews": 10, "helpful": 5, "answers": 3, "fast": 2, "satisfied": 3, "referred": 5}
+# 항목 이름은 사람 프로필의 stats 칸이다(6-12절). answers·fast·referred는 졸업생만이다. first_review는 v2-1106 10-1절이다.
+POINTS = {"reviews": 10, "first_review": 5, "helpful": 5, "answers": 3, "fast": 2, "satisfied": 3, "referred": 5}
 
 
 def season(day):
@@ -89,8 +89,10 @@ def stats(conn, role, until, since=None):
 
     r, h, c, m, f = reviews.c, review_helpful.c, chat_requests.c, chat_messages.c, referrals.c
     shown = r.hidden_at.is_(None) & r.deleted_at.is_(None)
+    done, first = _reviews(conn, shown, since, until)
     counts = {
-        "reviews": _reviews(conn, shown, since, until),
+        "reviews": done,
+        "first_review": first,
         "helpful": per_user(r.user_id, select(r.user_id).join_from(review_helpful, reviews).where(shown, within(h.created_at))),
         "satisfied": per_user(c.to_user, select(c.to_user).where(within(c.thanked_at))),
     }
@@ -109,18 +111,25 @@ def stats(conn, role, until, since=None):
 
 
 def _reviews(conn, shown, since, until):
-    """{user_id: 다 채운 리뷰 수}. 한 묶음에 다 채운 리뷰가 둘 이상이면 `completed_at`이 가장 이른 하나만 센다(4-7절).
-    다 채운 리뷰는 지금 팁과 참여 시기가 있는 리뷰다(4-3절. 다른 칸은 늘 차 있다)."""
+    """({user_id: 다 채운 리뷰 수}, {user_id: 첫 리뷰 수}). 한 묶음에 다 채운 리뷰가 둘 이상이면 `completed_at`이 가장 이른 하나만 센다(4-7절).
+    다 채운 리뷰는 지금 팁과 참여 시기가 있는 리뷰다(4-3절. 다른 칸은 늘 차 있다).
+    첫 리뷰는 묶음의 모든 다 채운 리뷰 가운데 `completed_at`이 가장 이른 것이다(v2-1106 10-1절). 시즌 밖이어도 자리를 차지한다.
+    탈퇴한 사람의 리뷰도 자리를 차지하고 아무도 받지 않는다(화면의 리뷰 수에 들어서 '+15점'이 나오지 않는다, AI가 정함)."""
     r = reviews.c
     # completed_at이 빈 줄은 S42가 만들지 않지만, DB에서 손으로 넣은 한 줄로 랭킹 전체가 500이 되지 않게 거른다(리뷰)
-    query = select(r.user_id, r.program_id, r.completed_at)
-    rows = conn.execute(query.where(shown, r.tip != "", r.term != "", r.completed_at.is_not(None), r.user_id.is_not(None))).all()
-    group = keys(conn, [pid for _, pid, _ in rows])
-    first = {}
-    for uid, pid, at in rows:
-        k = (uid, group[pid])
-        first[k] = min(first.get(k, at), at)
-    return Counter(uid for (uid, _), at in first.items() if since <= at < until)
+    query = select(r.user_id, r.program_id, r.completed_at, r.id)
+    rows = conn.execute(query.where(shown, r.tip != "", r.term != "", r.completed_at.is_not(None))).all()
+    group = keys(conn, [row.program_id for row in rows])
+    mine, first = {}, {}
+    for uid, pid, at, rid in rows:
+        g = group[pid]
+        first[g] = min(first.get(g, (at, rid, uid)), (at, rid, uid))  # 같은 때면 먼저 넣은 리뷰다
+        if uid is not None:
+            mine[uid, g] = min(mine.get((uid, g), at), at)
+    return (
+        Counter(uid for (uid, _), at in mine.items() if since <= at < until),
+        Counter(uid for at, _, uid in first.values() if uid is not None and since <= at < until),
+    )
 
 
 def ranking(conn, viewer, society, now):

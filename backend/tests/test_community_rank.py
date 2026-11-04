@@ -71,8 +71,8 @@ def test_six_items(conn, make):
     chat(conn, junior, senior, answers=[(timedelta(hours=1), False)], thanked_at=IN + timedelta(hours=2))
     refer(conn, other, senior)
     got = stats(conn, "alumni", NOW)
-    assert got[senior] == {"reviews": 1, "helpful": 1, "answers": 1, "fast": 1, "satisfied": 1, "referred": 1}
-    assert score(got[senior]) == 10 + 5 + 3 + 2 + 3 + 5
+    assert got[senior] == {"reviews": 1, "first_review": 1, "helpful": 1, "answers": 1, "fast": 1, "satisfied": 1, "referred": 1}
+    assert score(got[senior]) == 10 + 5 + 5 + 3 + 2 + 3 + 5
 
 
 def test_student_has_no_alumni_items(conn, make):
@@ -81,8 +81,8 @@ def test_student_has_no_alumni_items(conn, make):
     chat(conn, junior, me, answers=[(timedelta(hours=1), False)], thanked_at=IN)
     refer(conn, person(conn, 3), me)
     got = stats(conn, "student", NOW)
-    assert got == {me: {"reviews": 1, "helpful": 1, "satisfied": 1}}
-    assert score(got[me]) == 18
+    assert got == {me: {"reviews": 1, "first_review": 1, "helpful": 1, "satisfied": 1}}
+    assert score(got[me]) == 23
     assert stats(conn, "alumni", NOW) == {}  # 재학생은 졸업생 줄에 없다
 
 
@@ -109,7 +109,9 @@ def test_review_needs_tip_and_visibility(conn, make):
     helpful(conn, done(conn, me, make(), deleted_at=IN), fan)
     assert me not in stats(conn, "alumni", NOW)
     conn.execute(update(reviews).where(reviews.c.id == hidden).values(hidden_at=None))  # 숨김을 풀면 다시 센다
-    assert stats(conn, "alumni", NOW)[me] == {"reviews": 1, "helpful": 1, "answers": 0, "fast": 0, "satisfied": 0, "referred": 0}
+    assert stats(conn, "alumni", NOW)[me] == {
+        "reviews": 1, "first_review": 1, "helpful": 1, "answers": 0, "fast": 0, "satisfied": 0, "referred": 0,
+    }
 
 
 def test_review_needs_term(conn, make):
@@ -119,6 +121,75 @@ def test_review_needs_term(conn, make):
     assert me not in stats(conn, "alumni", NOW)
     done(conn, me, make())
     assert stats(conn, "alumni", NOW)[me]["reviews"] == 1
+
+
+# 첫 리뷰 보너스(S68, v2-1106 10-1절)
+def test_first_review(conn, make):
+    # 묶음에 리뷰가 없던 활동의 첫 다 채운 리뷰는 15점, 그 뒤 다른 사람의 리뷰는 10점이고 같은 사람의 둘째 리뷰는 0점이다
+    first, later = person(conn, 1, "student"), person(conn, 2)  # 신분과 관계없이 받는다
+    old = make(series_key="s68-camp", posted_at=date(2025, 6, 1))
+    done(conn, first, old)
+    done(conn, later, make(series_key="s68-camp", posted_at=date(2026, 6, 1)), at=IN + timedelta(hours=1))  # 같은 묶음의 다른 해
+    done(conn, first, old, at=IN + timedelta(hours=2))
+    student, alumni = stats(conn, "student", NOW), stats(conn, "alumni", NOW)
+    assert student == {first: {"reviews": 1, "first_review": 1, "helpful": 0, "satisfied": 0}}
+    assert score(student[first]) == 15
+    assert alumni[later] == {"reviews": 1, "first_review": 0, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 0}
+    assert score(alumni[later]) == 10
+
+
+def test_first_review_moves(conn, make):
+    # 첫 리뷰를 숨기거나 지우면 다음으로 다 채운 리뷰가 첫 리뷰다(저장하지 않고 셀 때 정한다)
+    a, b, c = (person(conn, n) for n in (1, 2, 3))
+    pid = make()
+    ra = done(conn, a, pid)
+    rb = done(conn, b, pid, at=IN + timedelta(hours=1))
+    done(conn, c, pid, at=IN + timedelta(hours=2))
+
+    def firsts():
+        return {uid: got["first_review"] for uid, got in stats(conn, "alumni", NOW).items()}
+
+    assert firsts() == {a: 1, b: 0, c: 0}
+    conn.execute(update(reviews).where(reviews.c.id == ra).values(hidden_at=IN))
+    assert firsts() == {b: 1, c: 0}
+    conn.execute(update(reviews).where(reviews.c.id == rb).values(deleted_at=IN))
+    assert firsts() == {c: 1}
+
+
+def test_first_review_needs_complete(conn, make):
+    # 덜 채운 리뷰(팁이나 참여 시기가 빈 것)는 먼저 썼어도 첫 리뷰를 차지하지 않는다
+    a, b, c, me = (person(conn, n) for n in (1, 2, 3, 4))
+    pid, early = make(), IN - timedelta(days=1)
+    review(conn, a, pid, created_at=early)  # 팁 없음
+    review(conn, b, pid, created_at=early, completed_at=early)  # 다 채웠다가 팁을 비움
+    done(conn, c, pid, at=early, term="")  # 참여 시기 없음
+    done(conn, me, pid)
+    assert stats(conn, "alumni", NOW)[me]["first_review"] == 1
+
+
+def test_first_review_out_of_season(conn, make):
+    # 첫 리뷰가 지난 시즌이면 그 사람도 이번 시즌 5점이 없고, 이번 시즌에 쓴 다음 리뷰도 첫 리뷰가 아니다
+    old, me = person(conn, 1), person(conn, 2)
+    pid = make()
+    done(conn, old, pid, at=LAST)
+    done(conn, me, pid)
+    got = stats(conn, "alumni", NOW)
+    assert old not in got
+    assert got[me]["first_review"] == 0
+    # 오늘 쓴 첫 리뷰는 어제 점수(until이 오늘 0시)에 들지 않는다
+    fresh, today = make(), datetime(2026, 10, 27, tzinfo=KST)
+    done(conn, me, fresh, at=NOW - timedelta(hours=1))
+    assert stats(conn, "alumni", today)[me]["first_review"] == 0
+    assert stats(conn, "alumni", NOW)[me]["first_review"] == 1
+
+
+def test_first_review_of_withdrawn(conn, make):
+    # 탈퇴한 사람의 다 채운 리뷰도 숨기거나 지우지 않았으면 첫 리뷰 자리를 차지한다(화면의 리뷰 수에 든다, AI가 정함)
+    me = person(conn, 1)
+    pid = make()
+    done(conn, None, pid, at=IN - timedelta(days=1))
+    done(conn, me, pid)
+    assert stats(conn, "alumni", NOW)[me]["first_review"] == 0
 
 
 def test_answers_and_fast(conn):
@@ -149,7 +220,7 @@ def test_only_this_season_and_until(conn, make):
 
 
 def points(conn, make, uid, n, at=IN):
-    """다 채운 리뷰 n개(10n점)."""
+    """다 채운 리뷰 n개. 리뷰마다 새 활동이라 모두 첫 리뷰다(15n점, S68)."""
     for _ in range(n):
         done(conn, uid, make(), at=at)
 
@@ -164,7 +235,7 @@ def test_ties_and_order(conn, make):
     table = _table(conn, "alumni", me, NOW)
     # 같은 점수는 같은 등수, 자리는 보는 사람 먼저, 그다음 먼저 가입한 순
     assert [(uid, place) for uid, _, _, place in table] == [(top, 1), (me, 2), (a, 2), (b, 2)]
-    assert _me(table, me) == {"total": 4, "rank": 2, "score": 10, "goal_rank": 1, "goal_left": 10, "progress": 50}
+    assert _me(table, me) == {"total": 4, "rank": 2, "score": 15, "goal_rank": 1, "goal_left": 15, "progress": 50}
 
 
 def test_goal(conn, make):
@@ -176,7 +247,7 @@ def test_goal(conn, make):
     # 10등 밖이면 자리 10번째 사람의 점수가 목표다
     got = _me(_table(conn, "alumni", me, NOW), me)
     assert {k: got[k] for k in ("rank", "goal_rank", "goal_left", "progress")} == {
-        "rank": 11, "goal_rank": 10, "goal_left": 10, "progress": 50,
+        "rank": 11, "goal_rank": 10, "goal_left": 15, "progress": 50,
     }
     # 1등이면 목표가 없고 막대는 100
     points(conn, make, me, 3)
@@ -202,16 +273,16 @@ def test_society_sum(conn, make):
     # 학회마다 두 신분 회원의 점수를 더하고 0점 회원도 인원에 센다. 무소속·빈 값·온보딩 전은 빠지고, 회원 없는 학회도 0점으로 든다
     senior, junior = member(conn, 1, "ITIS"), member(conn, 2, "ITIS", "student")
     member(conn, 3, "ITIS")  # 0점
-    points(conn, make, senior, 2)  # 20점
+    points(conn, make, senior, 2)  # 30점
     chat(conn, person(conn, 10, "student"), senior, answers=[(timedelta(hours=1), False)], thanked_at=IN)  # 응답 3 + 빠른 2 + 만족 3
-    rid = done(conn, junior, make())  # 10점
+    rid = done(conn, junior, make())  # 15점
     helpful(conn, rid, person(conn, 11, "student"))  # 5점
     for n, society in ((4, "무소속"), (5, None)):
         points(conn, make, member(conn, n, society), 1)
     points(conn, make, person(conn, 6, society="SITA"), 1)  # 온보딩 전
     # 같은 점수는 같은 등수이고 자리는 가나다순이다(v2 localeCompare(…, 'ko')는 한글이 먼저)
     assert rows_of(ranking(conn, senior, "ITIS", NOW)) == [
-        ("ITIS", 3, 28 + 15, 1, 2), ("한사랑", 0, 0, 2, 0), ("E-bizen", 0, 0, 2, 0), ("SITA", 0, 0, 2, 0), ("X-ville", 0, 0, 2, 0),
+        ("ITIS", 3, 38 + 20, 1, 2), ("한사랑", 0, 0, 2, 0), ("E-bizen", 0, 0, 2, 0), ("SITA", 0, 0, 2, 0), ("X-ville", 0, 0, 2, 0),
     ]
 
 
@@ -231,10 +302,10 @@ def test_society_me(conn, make):
     ask(conn, person(conn, 9, "student"), e, None)  # 답을 기다리는 후배
     got = ranking(conn, e, "E-bizen", NOW)
     assert [(r["name"], r["rank"]) for r in got["societies"]] == [("ITIS", 1), ("SITA", 1), ("E-bizen", 3), ("한사랑", 4), ("X-ville", 4)]
-    # 바로 위 점수의 학회까지 남은 점수와 진행 막대(80 ÷ 120을 반올림, v2 myRankCard)
-    assert got["me"] == {"society": "E-bizen", "rank": 3, "score": 80, "goal_rank": 1, "goal_left": 40, "progress": 67, "waiting": 1}
+    # 바로 위 점수의 학회까지 남은 점수와 진행 막대(120 ÷ 180을 반올림, v2 myRankCard)
+    assert got["me"] == {"society": "E-bizen", "rank": 3, "score": 120, "goal_rank": 1, "goal_left": 60, "progress": 67, "waiting": 1}
     assert ranking(conn, h, "한사랑", NOW)["me"] == {
-        "society": "한사랑", "rank": 4, "score": 0, "goal_rank": 3, "goal_left": 80, "progress": 0, "waiting": 0,
+        "society": "한사랑", "rank": 4, "score": 0, "goal_rank": 3, "goal_left": 120, "progress": 0, "waiting": 0,
     }
     # 1등이면 목표가 없고 막대는 100
     first = ranking(conn, i, "ITIS", NOW)["me"]
@@ -268,7 +339,7 @@ def test_close_last(conn, make):
     at = NEXT + timedelta(hours=9)
     close_last(conn, at)
     # 신분마다 1점 이상인 사람만, 인원도 그 사람 수다(DIFF-321). 같은 점수는 같은 등수다
-    assert history(conn) == {a: ["alumni", 1, 3, 20], b: ["alumni", 1, 3, 20], c: ["alumni", 3, 3, 10], s1: ["student", 1, 1, 10]}
+    assert history(conn) == {a: ["alumni", 1, 3, 30], b: ["alumni", 1, 3, 30], c: ["alumni", 3, 3, 15], s1: ["student", 1, 1, 15]}
     assert conn.scalar(select(rank_seasons.c.closed_at).where(rank_seasons.c.season == "2026-2학기")) == at
 
 
@@ -278,7 +349,7 @@ def test_close_last_once(conn, make):
     close_last(conn, NEXT)
     points(conn, make, me, 1)  # 닫은 뒤 바뀐 점수는 다시 세지 않는다
     close_last(conn, NEXT + timedelta(days=1))
-    assert history(conn) == {me: ["alumni", 1, 1, 10]}
+    assert history(conn) == {me: ["alumni", 1, 1, 15]}
 
 
 def test_close_last_overlap(engine, conn, make):

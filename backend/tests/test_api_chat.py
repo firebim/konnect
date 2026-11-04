@@ -215,8 +215,8 @@ def test_score_by_direction(conn, fake_clock):
         say(conn, rid, "from")
         say(conn, rid, "to", minutes=1)
     later = fake_clock.now + timedelta(minutes=2)
-    assert rank.stats(conn, "student", later) == {student: {"reviews": 0, "helpful": 0, "satisfied": 1}}
-    want = {"reviews": 0, "helpful": 0, "satisfied": 1, "answers": 1, "fast": 1, "referred": 0}
+    assert rank.stats(conn, "student", later) == {student: {"reviews": 0, "first_review": 0, "helpful": 0, "satisfied": 1}}
+    want = {"reviews": 0, "first_review": 0, "helpful": 0, "satisfied": 1, "answers": 1, "fast": 1, "referred": 0}
     assert rank.stats(conn, "alumni", later) == {other: want}  # 보낸 졸업생은 점수가 없다
 
 
@@ -936,9 +936,9 @@ def test_block_keeps_rank(conn, client, login, junior, senior, make, fake_clock)
     def scores():
         return {s["name"]: s["score"] for s in client.get("/api/rank").json()["societies"] if s["score"]}
 
-    assert scores() == {"ITIS": 10, "SITA": 10}
+    assert scores() == {"ITIS": 15, "SITA": 15}
     login(senior)
-    assert scores() == {"ITIS": 10, "SITA": 10}
+    assert scores() == {"ITIS": 15, "SITA": 15}
 
 
 # me_id(6-13·6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 보내기가 새 계정의 이름으로 나가지 않는다.

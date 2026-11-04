@@ -201,7 +201,7 @@ def profile(conn, viewer, user_id, program_id, request_id):
     own = user_id == viewer  # 랭킹에서 내 줄을 누르면 다른 사람처럼 열린다(10/27 QA). 내 프로필에는 대화 버튼이 없다
     if found is None or not (own or openable(conn, viewer, user_id)):
         raise api_error(404, "person_not_found")
-    student_items = ("reviews", "helpful", "satisfied")
+    student_items = ("reviews", "first_review", "helpful", "satisfied")
     counts = rank.stats(conn, found["role"], clock.now()).get(user_id)
     counts = counts or dict.fromkeys(rank.POINTS if found["role"] == "alumni" else student_items, 0)
     programs = [a["program"] for a in groups.activities(conn, user_id, viewer)]
