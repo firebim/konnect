@@ -448,8 +448,13 @@ def test_person_opens_asker(conn, client, me, make, fake_clock):
         return client.post("/api/chat", json={"me_id": me, "to_user": uid, "program_id": None, "anon": False, "question": "답장이에요"})
 
     assert reply(asker).status_code == 201
-    # 익명 요청의 보낸 사람, 내가 차단했거나 나를 차단한 사람은 열지 않는다
-    for uid in (anon_asker, blocked, blocker):
+    # 나를 차단한 사람은 열린다. 404면 차단이 드러나고, 익명 방의 질문자가 한 차단이면 그 질문자가 누구인지 드러난다
+    # (community 4-4절, 11/4 개발자 결정). 대화 요청은 chat.ask가 숨긴 요청으로 넣는다
+    assert client.get(PEOPLE.format(blocker)).status_code == 200
+    assert client.get(TOPICS.format(blocker)).status_code == 200
+    assert reply(blocker).status_code == 201
+    # 익명 요청의 보낸 사람, 내가 차단한 사람은 열지 않는다
+    for uid in (anon_asker, blocked):
         error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
         error(reply(uid), 404, "person_not_found")
