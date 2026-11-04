@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { BoardList, BoardPost, Me } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import konnect from '../../mocks/board-konnect.json'
+import creditsEmpty from '../../mocks/board-credits-empty.json'
 import news from '../../mocks/board-news.json'
 import alumni from '../../mocks/profile-alumni.json'
 import { ACCOUNT_CHANGED } from '../account/me.ts'
@@ -30,9 +31,10 @@ function open(answer: (method: string, url: string) => Answer | Promise<Answer>)
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       const url = input.replace(/^.*\/api/, '')
-      calls.push(`${method} ${url}`)
+      // 전달합니다의 졸업 정보는 calls에 남기지 않고 빈 값을 준다(칸 없음, GradCredits.test.tsx가 본다).
+      if (url !== '/board/credits') calls.push(`${method} ${url}`)
+      const a = url === '/board/credits' ? json(creditsEmpty) : await answer(method, url)
       if (init?.body) bodies.push(JSON.parse(String(init.body)))
-      const a = await answer(method, url)
       return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )

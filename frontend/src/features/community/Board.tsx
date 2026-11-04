@@ -10,6 +10,7 @@ import '../../styles/rank.css' // .rk-tabs
 import { toastMeError } from '../account/me.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { BoardWrite, useBoardWrite } from './BoardWrite.tsx'
+import { GradCredits } from './GradCredits.tsx'
 
 export type BoardTab = 'konnect' | 'news'
 
@@ -76,7 +77,7 @@ function BoardCard({ post: p, onReact }: { post: BoardPost; onReact: () => void 
   )
 }
 
-// 졸업생 Board(시안 v2 board): 게시판 전환 탭, 안내 한 줄, 칩과 '＋ 글쓰기', 글 목록, 카카오톡 공유 버튼.
+// 졸업생 Board(시안 v2 board): 게시판 전환 탭, 안내 한 줄, (전달합니다만) 졸업 정보, 칩과 '＋ 글쓰기', 글 목록, 카카오톡 공유 버튼.
 // 처음 받은 값은 Konnect Board다. 다른 탭을 고르면 그 목록을 받고, 받는 동안과 실패하면 앞 목록을 그대로 둔다(랭킹 탭과 같다).
 // 글을 올리면 round를 하나 늘려 보던 게시판을 다시 받는다(F72).
 export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
@@ -157,6 +158,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
         ))}
       </div>
       <p className="bd-lede">{lede}</p>
+      {shown.tab === 'news' && <GradCredits />}
       <div className="bd-bar">
         <div className="chips" role="group" aria-label="종류">
           {[null, ...cats].map((c) => (

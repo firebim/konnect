@@ -1329,11 +1329,16 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
   - 가짜 응답 `POST /chat`은 `board_post_id`가 있으면 그 글의 요청으로 기억해 글 상세가 '수락 대기 중'이 된다. 채팅 가짜 응답에는 `board_post: null`을 더했다.
 - 남은 것: 화면 확인은 브라우저로 보지 않았다(시험만). `ChatRow`·`ChatRoomData`의 `board_post`는 서버(S65) 머지 뒤 `gen:api`로 바꾼다.
 
-### [ ] F74. 졸업 정보 엔딩 크레딧 (`GRADS` 2204, `gradCreditsHtml` 2205)
+### [x] F74. 졸업 정보 엔딩 크레딧 (`GRADS` 2204, `gradCreditsHtml` 2205)
 
 - 완료 기준(시험): 전달합니다 맨 위에 '{올해}년 졸업을 축하합니다', 인원, 학회별 이름이 올라가는 움직임. 움직임 줄이기 설정이면 v2대로 멈춘다. `groups`가 비면 칸이 없다.
 - 파일: `features/community/Board.tsx` 또는 새 부품과 시험
 - 먼저 끝나야 할 것: F73
+- 정한 것(AI):
+  - 새 부품 `features/community/GradCredits.tsx`가 전달합니다를 보일 때 `GET /api/board/credits`를 받는다. 연도·인원은 화면이 세지 않고 응답의 `year`·`total`을 쓴다. 받지 못하면(ApiError) 비었을 때처럼 칸을 숨긴다(홈 슬라이드와 같다).
+  - 움직임과 움직임 줄이기(멈추고 손으로 넘김)는 v2 CSS를 그대로 `board.css`에 옮겼다. 시험은 CSS 파일의 규칙을 읽어 본다.
+  - 가짜 응답 `GET /board/credits`는 `board-credits.json`(v2 `GRADS`), `?mock=empty`면 `board-credits-empty.json`이다.
+- 남은 것: 화면 확인은 브라우저로 보지 않았다(시험만). `BoardCredits`는 서버(S66) 머지 뒤 `gen:api`로 바꾼다.
 
 ### [ ] F75. v2에 학회 다시 묻는 창 그리기 (`v2-1106.md` 3-1, 9절)
 

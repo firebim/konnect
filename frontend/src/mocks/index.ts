@@ -4,6 +4,8 @@
 import { ApiError } from '../api/client.ts'
 import activities from './activities.json'
 import alertsAlumni from './alerts-alumni.json'
+import boardCredits from './board-credits.json'
+import boardCreditsEmpty from './board-credits-empty.json'
 import boardEmpty from './board-empty.json'
 import boardKonnect from './board-konnect.json'
 import boardNews from './board-news.json'
@@ -251,6 +253,9 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
       if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
       return boardPost(p)
     }
+    // 전달합니다 맨 위 졸업 정보(3-7절). 이름은 v2 GRADS와 같은 가짜다.
+    case 'GET /board/credits':
+      return empty ? boardCreditsEmpty : boardCredits
     // 재학생 홈 슬라이드(3-5절): 행사와 대상이 재학생·누구나인 채용을 번갈아 놓고 앞의 5개(v2 boardPicks).
     case 'GET /board/picks': {
       const all = [...boardMine.filter((p) => p.cat === 'job'), ...(empty ? [] : boardKonnect.items)].map(boardPost)
