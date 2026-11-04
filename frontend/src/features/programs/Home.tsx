@@ -124,7 +124,11 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
     const on = () => setLow(scrollY > innerHeight * 0.8)
     on()
     addEventListener('scroll', on, { passive: true })
-    return () => removeEventListener('scroll', on)
+    addEventListener('resize', on) // 기준이 창 높이라 높이가 바뀌어도 다시 본다(1차 리뷰, v2는 스크롤만 본다)
+    return () => {
+      removeEventListener('scroll', on)
+      removeEventListener('resize', on)
+    }
   }, [])
   const rec = useRef<HTMLDivElement>(null)
   const toTop = () => {

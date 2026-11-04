@@ -269,6 +269,12 @@ test('홈을 화면 높이의 80%보다 내리면 맨 위로가 보이고, 누�
   expect(document.activeElement?.className).toBe('home-rec')
   scroll(0)
   expect(top()).toBeNull()
+  // 창 높이가 바뀌어도 기준을 다시 본다(1차 리뷰). 700은 1000의 80% 아래지만 800의 80%(640) 위다
+  scroll(700)
+  expect(top()).toBeNull()
+  vi.stubGlobal('innerHeight', 800)
+  fireEvent(window, new Event('resize'))
+  expect(top()).not.toBeNull()
 })
 
 test('정렬을 바꾸면 그 순서로 보인다', async () => {
