@@ -1330,3 +1330,39 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 완료 기준(시험): 졸업생이 대상 `student` 채용에 `PUT`·`DELETE …/reaction`을 하면 403 `not_target`이고 `board_reactions`가 그대로다. 대상 `anyone` 채용·행사·경조사·모임은 졸업생도 200이다. 재학생은 대상 `student`·`anyone` 채용과 행사에 200이고, 대상 `alumni` 채용은 지금처럼 404 `post_not_found`다. `me_id`가 다르면 409이고 DB 그대로다.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S64(레인 1에서는 S66 브랜치 위에서 딴다)
+
+## 11/6까지: 시안 v2 11/4 다듬기(#424) 반영
+
+- 근거: `docs/planning/spec/v2-1106.md` 11절. 11/3 다듬기(S68·S69)가 머지된 main 위에서 시작한다.
+- S70(마이그레이션)은 밤샘 레인이 아니라 메인 세션이 먼저 하고(Opus + xhigh 권함), 개발 DB와 Supabase 적용이 끝난 뒤 머지한다. 그 뒤에 S71~S74를 레인 하나(S71 → S72 → S73 → S74)로 돌린다. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다.
+
+### [ ] S70. v2 둘째 마이그레이션 (11-1)
+
+- 완료 기준(시험): `alembic upgrade head`와 `alembic check`가 통과하고 `core/tables`가 같은 칸이다. `tests/test_tables_v2b.py`: `chat_messages.kind`가 세 값 밖이면 거절, 기본값 `text`, `reports.reason`이 여섯 값 밖이면 거절, `reports.detail` 301자 거절, 대화방(`chat_requests`)을 지우면 그 글과 `chat_images` 줄이 함께 지워짐, 기존 글·신고 줄은 `kind = 'text'`와 빈 `reason`으로 그대로 읽힘.
+- 파일: `migrations/versions/20261104_*_v2_chat_media.py`, `konnect/core/tables/community.py`(`chat_messages.kind`, `chat_images`, `reports.reason`·`detail`), `tests/test_tables_v2b.py`
+- 개발자 확인: 메인 세션이 한다. 개발 DB는 개발자가 `!` 한 줄로 올리고(내리지 않는다), Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
+- 먼저 끝나야 할 것: S59(머지됨)
+
+### [ ] S71. 대화방 링크·사진 보내기 (11-2)
+
+- 완료 기준(시험): `kind: "link"`에 `https://`·`http://`로 시작하는 한 줄 주소는 201이고 `javascript:`·공백 있는 글·501자는 400 `bad_link`. 사진: JPEG 바이트는 201(`kind: "image"`, `text: ""`, `image_url`), 첫 바이트가 JPEG가 아니면 400 `bad_image`, 1MB 초과는 413, 한 사람이 같은 날 31번째는 429 `too_many`(한국 날짜), 닫힌 방은 409 `room_closed`, 다른 `me_id`는 409이고 DB 그대로. 사진 주소는 그 방의 두 사람만 200(`image/jpeg`)이고 제3자는 404 `room_not_found`, 숨긴 글은 404 `image_not_found`이며 방 응답의 `image_url`이 `null`. `GET /api/chat`의 `last_kind`. 사진·링크만 보낸 답은 응답·빠른 응답 점수를 주지 않는다. 휴대폰 알림 본문이 '사진을 보냈어요'·'링크를 보냈어요'. 대화방을 지우면 사진 줄도 사라진다.
+- 파일: `konnect/community/chat.py`(또는 지금 글 보내기 파일), `api/routers/chat.py`, `konnect/notify/`(알림 본문), `tests/test_api_chat.py`
+- 먼저 끝나야 할 것: S70
+
+### [ ] S72. 신고 사유 (11-3)
+
+- 완료 기준(시험): `POST /api/chat/{id}/report`에 `reason: "other"`와 `detail` 1~300자는 204이고 `reports.reason`·`detail`이 저장됨. `other`인데 `detail`이 비었거나 301자, `other`가 아닌데 `detail`이 있거나, `reason`이 여섯 값 밖이면 422이고 줄·메일 없음. 본문이 없는 옛 요청은 204이고 `reason`이 빈 값. 같은 사람이 처리 전에 다시 신고하면 줄·메일이 더 생기지 않고 처음 사유가 남음. 메일 제목·본문에 사유가 없음. 리뷰 신고는 그대로.
+- 파일: `konnect/community/chat.py`(신고), `api/routers/chat.py`, `tests/test_api_chat.py`
+- 먼저 끝나야 할 것: S71(같은 레인)
+
+### [ ] S73. 사람 프로필에 쓴 리뷰 전체와 문의한 활동 (11-4)
+
+- 완료 기준(시험): `GET /api/people/{id}`가 `reviews`(그 사람의 보이는 리뷰 전체, 숨긴 리뷰와 보이지 않는 프로그램의 리뷰 제외, 처음 쓴 때가 늦은 순)를 준다. 내가 받은 익명 아닌 대화 요청의 보낸 사람은 열리고(`asked`에 그 요청들의 활동, 같은 활동은 한 번, 기타 질문 제외), 익명 요청의 보낸 사람 번호는 404 `person_not_found`다. 차단했거나 차단받은 사람도 404. 이미 열리던 사람(선배 목록·랭킹·리뷰 쓴 사람·내가 보낸 요청의 받는 사람)은 그대로 열리고 `recent_reviews`·`stats` 값이 바뀌지 않는다. 기존 시험의 기대값은 고치지 않고 칸만 더한다.
+- 파일: `konnect/community/people.py`(또는 지금 사람 프로필 파일), `api/routers/people.py`, `tests/test_api_people.py`
+- 먼저 끝나야 할 것: S72(같은 레인), S65
+
+### [ ] S74. 홈 슬라이드 종류 (11-5)
+
+- 완료 기준(시험): `GET /api/board/picks?cat=event`는 볼 수 있는 행사 앞의 5개만, `cat=job`은 대상이 `student`·`anyone`인 채용 앞의 5개만, `cat=all`과 생략은 지금 값. 지난 행사·숨긴 글은 어느 값에서도 빠짐. 다른 `cat`은 422. 졸업생이 불러도 같은 규칙(대상 `alumni` 채용은 재학생에게 안 보이는 규칙 그대로).
+- 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
+- 먼저 끝나야 할 것: S73(같은 레인), S64
