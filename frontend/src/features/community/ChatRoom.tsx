@@ -13,6 +13,7 @@ import { toastMeError } from '../account/me.ts'
 import { chatPhoto, isWebLink, linkHost, toLink } from './chatMedia.ts'
 import { chatTopic } from './ChatList.tsx'
 import { Avatar, personText } from './person.tsx'
+import { REPORT_SHEET, ReportSheet, type ReportReason } from './ReportSheet.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
 // 서버는 방을 받을 때마다 읽은 위치를 옮기므로 내 계정 번호(me_id)를 싣는다(6-15절).
@@ -126,8 +127,9 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const menu = useSheet('chat-menu')
   const endSheet = useSheet<'block' | 'leave'>('chat-end')
   const linkSheet = useSheet('chat-link')
-  // 거절 창, 대화방 메뉴 창, 차단·나가기 확인 창이나 링크 보내기 창이 열려 있다.
-  const sheetOpen = declineSheet.open || menu.open || endSheet.open || linkSheet.open
+  const reportSheet = useSheet(REPORT_SHEET)
+  // 거절 창, 대화방 메뉴 창, 차단·나가기 확인 창, 링크 보내기 창이나 신고 사유 창이 열려 있다.
+  const sheetOpen = declineSheet.open || menu.open || endSheet.open || linkSheet.open || reportSheet.open
   // 거절했거나, 다른 기기에서 나갔거나 지워진 방이라 404를 받았다. 이전 화면으로 한 번 돌아가고(3-11·3-12절) 더 묻지 않는다.
   // 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
   const [leaving, setLeaving] = useState(false)
@@ -212,9 +214,9 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
 
   // 거절·차단·나가기 확인 창이 부른다. 해냈으면 참이다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이거나
   // 대기 중·미수락 방이면(409) 창을 닫고 방을 다시 받고, 지워진 방이면 창을 닫고 돌아간다. 계정이 바뀐 409는 창을 그대로 둔다.
-  const confirmed = async (path: string) => {
+  const confirmed = async (path: string, body?: object) => {
     try {
-      await api('POST', `/chat/${room.id}/${path}`, { query: { me_id: meId } })
+      await api('POST', `/chat/${room.id}/${path}`, { query: { me_id: meId }, body })
       return true
     } catch (e) {
       failed(e)
@@ -240,10 +242,10 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
       toast('선배에게 고마움을 전했어요')
     }, failed)
 
-  // 메뉴 창을 닫고 신고한다. 대화는 그대로다(3-12절).
-  const report = () => {
-    menu.close()
-    api('POST', `/chat/${room.id}/report`, { query: { me_id: meId } }).then(() => toast('신고를 접수했어요'), failed)
+  // 신고 사유 창이 부른다. 사유는 쿼리의 me_id와 함께 본문에 싣는다(v2-1106 11-3절). 대화는 그대로다(3-12절).
+  // 실패의 갈래는 확인 창과 같다. 지워진 방이거나 처리할 수 없는 방이면 창을 닫고, 그 밖의 실패는 던져 창을 그대로 둔다.
+  const report = async (reason: ReportReason, detail: string) => {
+    if (await confirmed('report', { me_id: meId, reason, detail })) toast('신고를 접수했어요. 운영팀이 확인할게요')
   }
 
   // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다). 상위 화면이라 지나온 기록을 비운다(shell 4-3절).
@@ -617,10 +619,10 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
         </div>
       )}
       <DeclineDialog onConfirm={decline} />
-      {/* 차단·나가기는 메뉴 창을 확인 창으로 바꿔 연다. 취소하면 대화방이다. 끝난 대화에는 차단이 없다(DIFF-046). */}
+      {/* 신고·차단·나가기는 메뉴 창을 신고 사유 창·확인 창으로 바꿔 연다. 취소하면 대화방이다. 끝난 대화에는 차단이 없다(DIFF-046). */}
       <Sheet name="chat-menu" title="대화방 메뉴">
         <div className="sheet-menu">
-          <button type="button" className="sheet-item" onClick={report}>
+          <button type="button" className="sheet-item" onClick={() => menu.swap(REPORT_SHEET)}>
             신고하기
           </button>
           {!room.ended && (
@@ -636,6 +638,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
           닫기
         </button>
       </Sheet>
+      <ReportSheet onSend={report} />
       <ConfirmDialog name="chat-end" title={end.title} message={end.message} confirmLabel={end.label} danger onConfirm={finish} />
       {/* 링크 보내기 창(시안 v2 qaLink). https://를 빼고 적어도 붙여 주므로 브라우저의 주소 검사는 끈다. */}
       <Sheet name="chat-link" title="링크 보내기">

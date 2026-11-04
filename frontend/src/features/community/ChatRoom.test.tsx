@@ -693,15 +693,156 @@ test.each([
   expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
 })
 
-test("'신고하기' → POST …/report, 창을 닫고 토스트 '신고를 접수했어요'다. 대화는 그대로다", async () => {
+// 신고 사유 창(front.md F96, 시안 v2 qaReport·REPORT_REASONS, v2-1106 11-3절). 메뉴의 '신고하기'가 메뉴 창을 이 창으로 바꿔 연다.
+const REPORT = '신고 사유를 골라 주세요'
+const reportSheet = () => screen.getByRole('dialog', { name: REPORT })
+const reasons = () => within(reportSheet()).getAllByRole('radio') as HTMLInputElement[]
+const reportSend = () => within(reportSheet()).getByRole('button', { name: '신고하기' }) as HTMLButtonElement
+const etc = () => within(reportSheet()).queryByRole('textbox', { name: '기타 사유' }) as HTMLTextAreaElement | null
+// 메뉴 창이 열린 뒤 '신고하기' → 사유 고르기 → 신고하기
+async function report(reason = '스팸·광고', detail = '') {
+  await userEvent.click(await screen.findByRole('button', { name: '신고하기' }))
+  await userEvent.click(within(reportSheet()).getByRole('radio', { name: reason }))
+  if (detail) await userEvent.type(etc()!, detail)
+  await userEvent.click(reportSend())
+}
+
+test("'신고하기' → 신고 사유 창(여섯 사유, 고르기 전에는 '신고하기'가 흐림)이고 아직 보내지 않는다", async () => {
   const calls = serve(noContent)
   open()
   await userEvent.click(more())
   await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
-  expect(await screen.findByText('신고를 접수했어요')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: '대화방 메뉴' })).toBeNull()
+  expect(reportSheet().textContent).toContain('운영팀이 대화 내용을 확인할게요')
+  expect(within(reportSheet()).getByRole('radiogroup', { name: '신고 사유' })).toBeTruthy()
+  expect(reasons().map((r) => r.labels?.[0].textContent)).toEqual(['욕설·비방', '성희롱·불쾌한 표현', '스팸·광고', '개인정보 요구', '사기·금전 요구', '기타'])
+  expect(reasons().some((r) => r.checked)).toBe(false)
+  expect(reportSend().disabled).toBe(true)
+  expect(reportSend().className).toContain('danger')
+  expect(etc()).toBeNull()
+  expect(paths(calls)).toEqual([])
+})
+
+test("사유를 고르면 '신고하기'가 켜지고 '기타'를 고르면 300자 칸이 나와 초점을 받는다. 다른 사유로 바꾸면 칸이 사라진다", async () => {
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '욕설·비방' }))
+  expect(reportSend().disabled).toBe(false)
+  expect(etc()).toBeNull()
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  expect(etc()!.maxLength).toBe(300)
+  expect(etc()!.placeholder).toBe('어떤 점이 문제였는지 적어 주세요')
+  expect(document.activeElement).toBe(etc())
+  await userEvent.click(screen.getByRole('radio', { name: '개인정보 요구' }))
+  expect(etc()).toBeNull()
+})
+
+test("'취소'는 창을 닫고 보내지 않는다. 다시 열면 고른 사유가 비어 있다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  await userEvent.type(etc()!, '이상해요')
+  await userEvent.click(within(reportSheet()).getByRole('button', { name: '취소' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  expect(reasons().some((r) => r.checked)).toBe(false)
+  expect(etc()).toBeNull()
+  expect(paths(calls)).toEqual([])
+})
+
+test("신고하면 사유 키와 빈 detail을 실어 POST …/report, 창을 닫고 토스트 '신고를 접수했어요. 운영팀이 확인할게요'다. 대화는 그대로다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await report('스팸·광고')
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(input()).toBeTruthy()
   expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'spam', detail: '' })
+})
+
+test.each([
+  ['욕설·비방', 'abuse'],
+  ['성희롱·불쾌한 표현', 'harass'],
+  ['개인정보 요구', 'privacy'],
+  ['사기·금전 요구', 'fraud'],
+])("'%s'는 reason '%s'로 보낸다", async (name, key) => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await report(name)
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: key, detail: '' })
+})
+
+test("'기타'는 적은 내용을 앞뒤 공백을 빼고 detail로 보낸다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await report('기타', '  계속 다른 앱으로 오라고 해요 ')
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'other', detail: '계속 다른 앱으로 오라고 해요' })
+})
+
+test("'기타'를 골랐다가 다른 사유로 바꾸면 적은 내용은 보내지 않는다", async () => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  await userEvent.type(etc()!, '적다가 말았어요')
+  await userEvent.click(screen.getByRole('radio', { name: '사기·금전 요구' }))
+  await userEvent.click(reportSend())
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'fraud', detail: '' })
+})
+
+test.each([
+  ['비어 있으면', ''],
+  ['공백뿐이면', '   '],
+])("'기타'의 칸이 %s 보내지 않고 칸에 초점을 두며 토스트 '어떤 점이 문제였는지 적어 주세요'다", async (_, detail) => {
+  const calls = serve(noContent)
+  open()
+  await userEvent.click(more())
+  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await userEvent.click(screen.getByRole('radio', { name: '기타' }))
+  if (detail) await userEvent.type(etc()!, detail)
+  await userEvent.click(reportSend())
+  expect(await screen.findByText('어떤 점이 문제였는지 적어 주세요')).toBeTruthy()
+  expect(document.activeElement).toBe(etc())
+  expect(reportSheet()).toBeTruthy()
+  expect(paths(calls)).toEqual([])
+})
+
+test('끝난 대화방(상대가 나감)에서도 같은 신고 사유 창이다', async () => {
+  const calls = serve(noContent)
+  open(ANON)
+  await userEvent.click(more())
+  await report('욕설·비방')
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
+  expect(paths(calls)).toEqual(['POST /chat/9005/report?me_id=1024'])
+  expect(calls[0].body).toEqual({ me_id: 1024, reason: 'abuse', detail: '' })
+})
+
+test('보내는 동안은 다시 눌러도 한 번만 보내고 창을 닫지 못한다', async () => {
+  let done = () => {}
+  const calls = serve(() => new Promise((ok) => (done = () => ok(noContent()))))
+  open()
+  await userEvent.click(more())
+  await report('스팸·광고')
+  await userEvent.click(reportSend())
+  await userEvent.keyboard('{Escape}')
+  expect(reportSheet()).toBeTruthy()
+  expect(reportSend().disabled).toBe(true)
+  expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
+  done()
+  expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })
 
 test("'차단하기' → 차단 확인 창(실명 방) → POST …/block, 채팅 목록으로 가고 토스트 '차단했어요'다", async () => {
@@ -754,12 +895,15 @@ test("'대화방 나가기' → 나가기 확인 창 → POST …/leave, 채팅 
   expect(paths(calls)).toEqual(['POST /chat/9005/leave?me_id=1024'])
 })
 
-test('신고·나가기가 실패하면(503) 공통 저장 실패 토스트이고 나가기 확인 창은 그대로다', async () => {
+test('신고·나가기가 실패하면(503) 공통 저장 실패 토스트이고 신고 사유 창·나가기 확인 창은 그대로다', async () => {
   serve(() => json({}, 503))
   const { router } = open()
   await userEvent.click(more())
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await report()
   expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  await vi.waitFor(() => expect(reportSend().disabled).toBe(false))
+  expect(within(reportSheet()).getByRole('radio', { name: '스팸·광고' })).toHaveProperty('checked', true)
+  await userEvent.click(within(reportSheet()).getByRole('button', { name: '취소' }))
   await userEvent.click(more())
   await userEvent.click(screen.getByRole('button', { name: '대화방 나가기' }))
   await userEvent.click(screen.getByRole('button', { name: '나가기' }))
@@ -785,19 +929,21 @@ test('신고가 404면(지워진 방) 저장 실패 토스트 없이 돌아간�
   // 앞 시험의 토스트가 남아 있을 수 있어 새 토스트가 뜨는지를 이 토스트로 본다.
   act(() => toast('앞 토스트'))
   await userEvent.click(more())
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await report()
   await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('앞 토스트')
 })
 
-// me_id(6-17절). 차단·나가기·신고는 본문이 없어 쿼리로 싣는다. 409 account_changed는 방을 다시 받지 않고 토스트만 띄운다.
-test('409 account_changed면 신고는 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"뿐이고 방을 다시 받지 않는다', async () => {
+// me_id(6-17절). 차단·나가기는 본문이 없어 쿼리로 싣는다. 신고는 쿼리와 본문(v2-1106 11-3절)에 함께 싣는다. 409 account_changed는 방을 다시 받지 않고 토스트만 띄운다.
+test('409 account_changed면 신고는 토스트 "다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요"뿐이고 신고 사유 창을 그대로 두며 방을 다시 받지 않는다', async () => {
   pollTimers() // 3초 묻기가 끼어들어 부른 경로 목록을 흔들지 않게
   const calls = serve(() => json({ detail: { code: 'account_changed' } }, 409))
   const { onBack } = open()
   await userEvent.click(more())
-  await userEvent.click(screen.getByRole('button', { name: '신고하기' }))
+  await report()
   expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy()
+  expect(reportSheet()).toBeTruthy()
   expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
   expect(onBack).not.toHaveBeenCalled()
 })
@@ -879,8 +1025,9 @@ test('신고의 me_id는 대화방이 붙을 때의 계정 번호다. 그 뒤 �
   me.id = 2048
   await act(() => router.revalidate())
   await userEvent.click(more())
-  await userEvent.click(await screen.findByRole('button', { name: '신고하기' })) // 창을 여는 옮기기가 root를 다시 받아 한 박자 늦게 열린다
+  await report() // 창을 여는 옮기기가 root를 다시 받아 한 박자 늦게 열린다
   await vi.waitFor(() => expect(paths(calls)).toContain('POST /chat/9001/report?me_id=1024'))
+  expect(calls.find((c) => c.path.includes('/report'))?.body).toEqual({ me_id: 1024, reason: 'spam', detail: '' })
 })
 
 test('차단·나가기 뒤 채팅 목록으로 가면 지나온 기록을 비운다(shell 4-3절, DIFF-351)', async () => {
