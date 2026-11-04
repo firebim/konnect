@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -11,7 +11,7 @@ import programAlumni from '../../mocks/program-alumni.json'
 import program from '../../mocks/program.json'
 import reviews from '../../mocks/reviews.json'
 
-// 상세의 리뷰 한 줄과 참여 경험(front.md F47, community 3-1절, shell 3-4절). 앱의 주소 표로 연다.
+// 상세 제목 아래 참여 경험 한 줄(front.md F47·F67, 시안 v2 detail의 revLine). 앱의 주소 표로 연다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-19T12:00:00+09:00'))
@@ -58,8 +58,10 @@ const asStudent = (exp: unknown) =>
 const asAlumni = (exp: unknown) =>
   open({ '/me': { body: alumni }, [PROGRAM]: { body: programAlumni }, [EXPERIENCE]: { body: exp }, ...REVIEWS_ANSWER })
 const title = () => screen.findByRole('heading', { level: 1, name: program.title })
-const section = () => screen.getByRole('heading', { level: 2, name: '참여 경험' }).closest('section')!
-const line = () => document.querySelector<HTMLElement>('.rev-line')!
+const row = () => document.querySelector<HTMLElement>('.rev-row')!
+// 왼쪽(참여 리뷰로)과 오른쪽(선배 목록으로) 링크
+const left = () => row().querySelectorAll<HTMLElement>('.rev-line')[0]
+const right = () => row().querySelectorAll<HTMLElement>('.rev-line')[1]
 
 // 받기
 test('상세는 프로그램과 참여 경험을 함께 받는다(하나가 끝나기 전에 둘 다 부른다)', async () => {
@@ -70,7 +72,7 @@ test('상세는 프로그램과 참여 경험을 함께 받는다(하나가 끝�
   expect(calls).toContain(PROGRAM)
   answer({ body: program })
   await title()
-  expect(line().textContent).toBe('4.3 · 리뷰 3개 · 경험한 선배 2명')
+  expect(row().textContent).toBe('4.3 · 리뷰 3선배 2명에게 질문')
 })
 
 test.each([
@@ -81,7 +83,7 @@ test.each([
   expect(await screen.findByText('프로그램을 불러오지 못했어요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
   expect(screen.queryByRole('heading', { level: 1, name: program.title })).toBeNull()
-  expect(screen.queryByText('참여 경험')).toBeNull()
+  expect(document.querySelector('.rev-row')).toBeNull()
 })
 
 test('참여 경험이 404 program_not_found면 찾을 수 없는 화면이다', async () => {
@@ -89,120 +91,68 @@ test('참여 경험이 404 program_not_found면 찾을 수 없는 화면이다',
   expect(await screen.findByRole('heading', { name: '찾을 수 없는 화면이에요' })).toBeTruthy()
 })
 
-// 자리(shell 3-4절)
-test('리뷰 한 줄은 제목과 모집 기간 사이, 참여 경험은 준비할 것 아래 마지막 구역이다(재학생)', async () => {
-  asStudent(experience)
+// 자리(shell 3-4절, v2 detail): 한 줄은 제목과 모집 기간 사이이고 아래쪽 참여 경험 묶음은 없다
+test.each([
+  ['재학생', asStudent, ['공지 요약', '대신 이건 지원할 수 있어요', '준비할 것']],
+  ['졸업생', asAlumni, ['공지 요약']],
+])('%s: 참여 경험 한 줄은 제목 바로 아래 한 번뿐이고 참여 경험 구역이 없다', async (_, as, heads) => {
+  as(experience)
   await title()
   const top = [...document.querySelector('.detail-top')!.children].map((e) => e.className)
-  expect(top.indexOf('rev-line')).toBe(top.indexOf('title') + 1)
-  expect(top[top.indexOf('rev-line') + 1]).toBe('label')
-  const heads = [...document.querySelectorAll('.detail h2')].map((h) => h.textContent)
-  expect(heads).toEqual(['공지 요약', '대신 이건 지원할 수 있어요', '준비할 것', '참여 경험'])
-  expect(section().previousElementSibling?.className).toBe('band')
+  expect(top.indexOf('rev-row')).toBe(top.indexOf('title') + 1)
+  expect(top[top.indexOf('rev-row') + 1]).toBe('label')
+  expect([...document.querySelectorAll('.detail h2')].map((h) => h.textContent)).toEqual(heads)
+  expect(screen.queryByText('참여 경험')).toBeNull()
+  expect(document.querySelectorAll('.rev-row')).toHaveLength(1)
+  // 평점·리뷰·선배는 이 한 줄에만 있다(아래 묶음의 '만족도'·팁·'질문하기'·'보기'가 없다)
+  expect(screen.queryByText(experience.tip, { exact: false })).toBeNull()
+  expect(screen.queryByRole('link', { name: /^(질문하기|보기|리뷰 모두 보기)$/ })).toBeNull()
 })
 
-test('졸업생 상세에도 리뷰 한 줄이 제목 아래, 참여 경험이 공지 요약 아래에 있다', async () => {
-  asAlumni(experience)
-  await title()
-  const top = [...document.querySelector('.detail-top')!.children].map((e) => e.className)
-  expect(top.indexOf('rev-line')).toBe(top.indexOf('title') + 1)
-  expect([...document.querySelectorAll('.detail h2')].map((h) => h.textContent)).toEqual(['공지 요약', '참여 경험'])
-})
-
-// 리뷰 한 줄(community 3-1절)
-test('재학생 리뷰 한 줄은 별과 평균(소수 한 자리) · 리뷰 수 · 경험한 선배 수와 끝의 ›이고 화면 읽기는 만족도로 읽는다', async () => {
+// 한 줄의 글(v2 revLine)
+test('재학생: 왼쪽은 별과 평균(소수 한 자리) · 리뷰 N과 ›, 화면 읽기는 만족도로 읽는다. 오른쪽은 선배 N명에게 질문과 ›이다', async () => {
   asStudent({ ...experience, score_avg: 5 })
   await title()
-  const link = screen.getByRole('link', { name: '만족도 5.0 · 리뷰 3개 · 경험한 선배 2명' })
-  expect(link).toBe(line())
-  expect(link.textContent).toBe('5.0 · 리뷰 3개 · 경험한 선배 2명')
-  expect(link.querySelector('.rv-star svg')).toBeTruthy()
-  expect(link.querySelector('svg.chev')).toBeTruthy()
+  const l = screen.getByRole('link', { name: '만족도 5.0 · 리뷰 3' })
+  expect(l).toBe(left())
+  expect(l.textContent).toBe('5.0 · 리뷰 3')
+  expect(l.querySelector('.rv-star svg')).toBeTruthy()
+  expect(l.querySelector('svg.chev')).toBeTruthy()
+  expect(right().textContent).toBe('선배 2명에게 질문')
+  expect(right().querySelector('svg.chev')).toBeTruthy()
+  // 둘 사이는 화면 읽기가 건너뛰는 세로선이다
+  expect(left().nextElementSibling?.className).toBe('rev-sep')
+  expect(left().nextElementSibling?.getAttribute('aria-hidden')).toBe('true')
 })
 
 test.each([
-  ['리뷰가 없으면 앞 두 칸 대신 아직 리뷰가 없어요', { ...experienceEmpty, people_count: 1 }, '아직 리뷰가 없어요 · 경험한 선배 1명'],
-  ['선배가 없으면 경험한 선배 칸을 뺀다', { ...experience, people_count: 0 }, '4.3 · 리뷰 3개'],
-  ['리뷰도 선배도 없으면', experienceEmpty, '아직 리뷰가 없어요'],
-])('재학생 리뷰 한 줄: %s', async (_, exp, text) => {
-  asStudent(exp)
+  ['재학생', '리뷰가 없으면 왼쪽은 아직 리뷰가 없어요', { ...experienceEmpty, people_count: 1 }, '아직 리뷰가 없어요', '선배 1명에게 질문'],
+  ['재학생', '선배가 없으면 오른쪽과 세로선을 뺀다', { ...experience, people_count: 0 }, '4.3 · 리뷰 3', undefined],
+  ['재학생', '리뷰도 선배도 없으면 왼쪽만', experienceEmpty, '아직 리뷰가 없어요', undefined],
+  ['졸업생', '오른쪽은 경험한 사람 N명', experience, '4.3 · 리뷰 3', '경험한 사람 2명'],
+  ['졸업생', '리뷰가 없으면 왼쪽은 리뷰 쓰기', { ...experienceEmpty, people_count: 1 }, '리뷰 쓰기', '경험한 사람 1명'],
+  ['졸업생', '리뷰도 사람도 없으면 리뷰 쓰기만', experienceEmpty, '리뷰 쓰기', undefined],
+])('%s 한 줄: %s', async (who, _, exp, l, r) => {
+  if (who === '재학생') asStudent(exp)
+  else asAlumni(exp)
   await title()
-  expect(line().textContent).toBe(text)
-  expect(line().querySelector('.rv-star')).toBe(exp.review_count ? line().firstElementChild : null)
-})
-
-test('졸업생 리뷰 한 줄은 경험한 사람 수다', async () => {
-  asAlumni(experience)
-  await title()
-  expect(line().textContent).toBe('4.3 · 리뷰 3개 · 경험한 사람 2명')
-})
-
-// 참여 경험(community 3-1절)
-test('재학생 참여 경험: 리뷰 모두 보기, 만족도 · 리뷰 수와 따옴표 안 팁 한 줄, 경험한 선배 수와 질문하기', async () => {
-  asStudent(experience)
-  await title()
-  const box = within(section())
-  expect(box.getByRole('link', { name: '리뷰 모두 보기' })).toBeTruthy()
-  expect([...section().querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['리뷰', '선배'])
-  const [review, senior] = section().querySelectorAll('dd')
-  expect(review.textContent).toBe(`만족도 4.3 · 3개“${experience.tip}”`)
-  expect(review.querySelector('.kv-quote')?.textContent).toBe(`“${experience.tip}”`)
-  expect(senior.className).toBe('kv-flex')
-  expect(senior.querySelector('span')?.textContent).toBe('경험한 선배 2명')
-  expect(box.getByRole('link', { name: '질문하기', description: '경험한 선배 2명' })).toBeTruthy()
-})
-
-test('팁이 있는 리뷰가 없으면 따옴표 줄을 뺀다', async () => {
-  asStudent({ ...experience, tip: null })
-  await title()
-  const review = section().querySelector('dd')!
-  expect(review.textContent).toBe('만족도 4.3 · 3개')
-  expect(review.querySelector('.kv-quote')).toBeNull()
-})
-
-test('재학생 참여 경험이 비면 리뷰 쓰기, 회색 아직 없어요, 회색 아직 연결할 선배가 없어요이고 질문하기가 없다', async () => {
-  asStudent(experienceEmpty)
-  await title()
-  const box = within(section())
-  expect(box.getByRole('link', { name: '리뷰 쓰기' })).toBeTruthy()
-  expect(box.queryByRole('link', { name: '리뷰 모두 보기' })).toBeNull()
-  expect(box.getByText('아직 없어요').className).toBe('kv-none')
-  expect(box.getByText('아직 연결할 선배가 없어요').className).toBe('kv-none')
-  expect(box.queryByRole('link', { name: '질문하기' })).toBeNull()
-})
-
-test('졸업생 참여 경험: 경험한 사람 칸은 {m}명과 보기, 없으면 아직 없어요', async () => {
-  asAlumni(experience)
-  await title()
-  const box = within(section())
-  expect([...section().querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['리뷰', '경험한 사람'])
-  expect(section().querySelectorAll('dd')[1].querySelector('span')?.textContent).toBe('2명')
-  expect(box.getByRole('link', { name: '보기', description: '경험한 사람 2명' })).toBeTruthy()
-  expect(box.queryByRole('link', { name: '질문하기' })).toBeNull()
-})
-
-test('졸업생 참여 경험이 비면 두 칸 모두 아직 없어요이고 보기가 없다', async () => {
-  asAlumni(experienceEmpty)
-  await title()
-  const box = within(section())
-  expect(box.getByRole('link', { name: '리뷰 쓰기' })).toBeTruthy()
-  expect(box.getAllByText('아직 없어요').map((e) => e.className)).toEqual(['kv-none', 'kv-none'])
-  expect(box.queryByRole('link', { name: '보기' })).toBeNull()
+  expect(left().textContent).toBe(l)
+  expect(left().querySelector('.rv-star')).toBe(exp.review_count ? left().firstElementChild : null)
+  expect(right()?.textContent).toBe(r)
+  expect(row().querySelector('.rev-sep')).toBe(r ? left().nextElementSibling : null)
 })
 
 // 이동(shell 3-4절): 새 기록을 쌓고, 뒤로 가면 상세다. 선배 화면은 생기기 전이라 빈 자리다.
 const REVIEWS = '/programs/41230/reviews'
 const SENIORS = '/programs/41230/seniors'
 
-const link = (name: string) => () => within(section()).getByRole('link', { name })
-
 test.each([
-  ['재학생', '리뷰 한 줄', REVIEWS, experience, line],
-  ['재학생', '리뷰 모두 보기', REVIEWS, experience, link('리뷰 모두 보기')],
-  ['재학생', '리뷰 쓰기', REVIEWS, experienceEmpty, link('리뷰 쓰기')],
-  ['재학생', '질문하기', SENIORS, experience, link('질문하기')],
-  ['졸업생', '리뷰 한 줄', REVIEWS, experience, line],
-  ['졸업생', '보기', SENIORS, experience, link('보기')],
+  ['재학생', '왼쪽', REVIEWS, experience, left],
+  ['재학생', '왼쪽(리뷰 없음)', REVIEWS, experienceEmpty, left],
+  ['재학생', '오른쪽', SENIORS, experience, right],
+  ['졸업생', '왼쪽', REVIEWS, experience, left],
+  ['졸업생', '왼쪽(리뷰 쓰기)', REVIEWS, experienceEmpty, left],
+  ['졸업생', '오른쪽', SENIORS, experience, right],
 ])('%s %s → %s 새 기록, 뒤로 가면 상세', async (who, _, to, exp, target) => {
   const { router } = who === '재학생' ? asStudent(exp) : asAlumni(exp)
   await title()
