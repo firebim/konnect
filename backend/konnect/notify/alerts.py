@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from konnect.community import chat  # chat도 이 모듈을 불러온다. 함수를 바로 불러오면 순환 import 오류다
 from konnect.core import clock
-from konnect.core.tables.account import users
+from konnect.core.tables.account import feedback, users
 from konnect.core.tables.notices import notices
 from konnect.core.tables.notify import alerts, push_subs
 from konnect.core.tables.notify import chat_viewing as viewing  # 함수 chat_viewing(8-1절)과 이름이 겹친다
@@ -18,6 +18,7 @@ WEEKDAYS = "월화수목금토일"  # date.weekday() 순서
 LABELS = {  # 3-2절 표의 순서. 같은 시각이면 이 순서다
     "msg": "새 메시지", "req": "새 질문", "acc": "대화 연결",
     "due": "마감 알림", "task": "준비할 일", "rec": "새로 올라온 지원 가능 프로그램",
+    "feedback": "피드백·문의",  # 운영팀의 답(v2-1106 3-8절). v2에 이름표가 없어 기능 이름을 쓴다(S67, AI가 정함)
 }
 KEEP = timedelta(days=30)  # 알림함은 온 시각이 30일 안인 것만 보인다(DIFF-336). 반복 작업도 이보다 오래된 줄을 지운다(5-3절)
 VIEWING = timedelta(seconds=8)  # 대화방이 묻는 간격(3초, community 4-11절)보다 넉넉하게. 간격이 바뀌면 맞춘다(4-3절)
@@ -81,7 +82,7 @@ def program_alerts(conn, user_id):
 def alert_list(conn, user_id):
     """알림함 목록(4-1절, 6-2절). programs 셋과 community 대화 셋(8-2절)을 합쳐 `alerts` 줄로 `read`를 달고, 온 시각이
     30일 안인 것만 늦은 순, 같으면 3-2절 표의 순서, 그다음 `key` 순으로 준다. 대화 셋은 신분이 아니라 방향으로 정한다:
-    새 질문은 받은 사람, 대화 연결은 보낸 사람(v2-1106 3-6절)."""
+    새 질문은 받은 사람, 대화 연결은 보낸 사람(v2-1106 3-6절). 피드백·문의 답은 신분과 관계없이 받는다(v2-1106 3-8절)."""
     c = alerts.c
     rows = conn.execute(select(c.key, c.msg_id, c.read).where(c.user_id == user_id)).all()
     got = chat.chat_alert_items(conn, user_id, [r.msg_id for r in rows if r.msg_id is not None])
@@ -95,6 +96,12 @@ def alert_list(conn, user_id):
         title = _senior(m["name"]) if m["from_senior"] else m["name"]
         # 새 메시지는 대화방에서 그 글을 읽어도 읽음이다(3-3절, DIFF-337)
         out.append(_item("msg", m["msg_id"], title, m["text"], m["at"], f"/chat/{m['request_id']}") | {"read": m["read"]})
+    f = feedback.c  # 답한 피드백·문의는 신분과 관계없이 받는다(v2-1106 3-8절). 누르면 갈 곳이 없다
+    for r in conn.execute(select(f.id, f.kind, f.answer, f.answered_at).where(
+        f.user_id == user_id, f.answer.is_not(None), f.answered_at.is_not(None),
+    )):
+        title = "문의에 답했어요" if r.kind == "inquiry" else "의견에 답했어요"
+        out.append(_item("feedback", r.id, title, r.answer, r.answered_at.astimezone(clock.KST), None))
     read = {r.key for r in rows if r.read}
     since = clock.now() - KEEP
     out = [a | {"read": a.get("read", False) or a["key"] in read} for a in out if a["at"] >= since]

@@ -27,7 +27,7 @@ from konnect.account.delete import delete_user
 from konnect.community import chat
 from konnect.core.clock import KST
 from konnect.core.tables import notify as t
-from konnect.core.tables.account import users
+from konnect.core.tables.account import feedback, users
 from konnect.core.tables.community import chat_messages, chat_requests
 from konnect.core.tables.notices import notices
 from konnect.notify import alerts, push
@@ -893,6 +893,28 @@ def test_list_order(conn, box, fake):
     box.messages = [message(301, 9, at=MIDNIGHT), message(302, 9)]
     got = [x["key"] for x in alerts.alert_list(conn, add_user(conn))]
     assert got == ["msg:302", "msg:301", "req:3", "req:4", "acc:9", "due:41230:3", "task:41230:1"]
+
+
+def answered(conn, uid, kind="inquiry", at=MIDNIGHT, answer="다음 학기 첫날에 바뀌어요."):
+    """운영팀이 답한 피드백·문의 한 줄(v2-1106 3-8절). 번호를 준다."""
+    row = {"user_id": uid, "kind": kind, "body": "본문", "created_at": AT, "answer": answer, "answered_at": at}
+    return conn.scalar(feedback.insert().values(row).returning(feedback.c.id))
+
+
+@pytest.mark.parametrize("role", ["student", "alumni"])
+def test_list_feedback_reply(conn, box, fake, role):
+    # 재학생·졸업생 모두 받는다. 같은 시각이면 3-2절 표의 종류 다음이다(v2-1106 3-8절)
+    me = add_user(conn, role=role)
+    box.asks = [ask(12, at=MIDNIGHT)]
+    fid = answered(conn, me)
+    answered(conn, me, answer=None, at=None)  # 답이 없다
+    answered(conn, add_user(conn, email="s67notifytest02@gmail.com"))  # 남의 것
+    got = alerts.alert_list(conn, me)
+    assert [x["key"] for x in got] == ["req:12", f"feedback:{fid}"]
+    assert got[1] == {
+        "key": f"feedback:{fid}", "kind": "feedback", "label": "피드백·문의", "title": "문의에 답했어요",
+        "sub": "다음 학기 첫날에 바뀌어요.", "category": None, "at": MIDNIGHT, "read": False, "link": None,
+    }
 
 
 def test_list_read(conn, box, room):

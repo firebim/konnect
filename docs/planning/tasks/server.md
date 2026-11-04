@@ -1291,12 +1291,14 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 먼저 끝나야 할 것: S65
 - 문서에 없어 AI가 정함: `board-event`의 필수 칸은 제목·세부·주최·일시·본문이고 앞뒤 공백을 지운 빈 글은 거절한다. `--due`는 v2 b5(매주 정규 모임)처럼 뺄 수 있다. 글자 수는 DB 제약이 막는다. `board-hide`는 이미 숨긴 글이면 처음 숨긴 때를 두고, 없는 글 번호는 두 명령 모두 거절한다. `credits-add`는 이름을 한 줄씩 넣어 적은 순서가 번호 순서가 되고, 이름은 화면에 다시 찍지 않는다. Board 명령은 PROOF_DIR가 없어도 돈다. `total`은 올해 이름 수다.
 
-### [ ] S67. 피드백·문의와 답 알림 (3-8, 5)
+### [x] S67. 피드백·문의와 답 알림 (3-8, 5)
 
 - 완료 기준(시험): 저장되고 팀 메일 제목이 '[Konnect] 문의 {번호}번 접수'이며 본문에 내용·이름이 없음(가짜 메일), 메일이 실패해도 201, 하루(한국 날짜) 20번을 넘으면 429 `too_many`, `kind`·길이 422, `me_id` 409. `feedback-reply` 운영 명령 뒤 보낸 사람(재학생·졸업생)의 `GET /api/alerts`에 `feedback:{번호}` 알림, `POST /api/alerts/read`가 그 키를 받음, 30일 규칙.
 - 파일: `konnect/account/feedback.py`(새 파일), `konnect/account/ops.py`, `konnect/notify/alerts.py`, `api/routers/me.py` 또는 새 라우터, `tests/test_api_feedback.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S62
 - 보안: 외부 입력(글)과 메일.
+- 정한 것(S67, AI가 정함): 주소는 새 라우터 없이 `api/routers/me.py`에 둔다. `me_id`는 4절대로 쿼리이고 칸 검사 뒤에 본다(로그인 401, 칸 모양 422, `me_id` 409). 글은 리뷰 글처럼 앞뒤 공백을 빼고 1~1000자, 줄바꿈은 받고 NUL은 422다. 하루는 한국 0시부터 세고, `users` 줄을 잠가 겹친 요청도 20번까지다. 넘긴 요청은 저장도 메일도 없다. 답 알림의 `kind`는 `feedback`, 이름표는 '피드백·문의'(v2에 없어 기능 이름), `link`는 `null`(갈 곳이 없다, 알림 응답의 `link`가 문자열·`null`이 된다)이고, 같은 시각이면 3-2절 표의 종류 뒤다. `answer`와 `answered_at`이 둘 다 있을 때만 알림이고, 휴대폰 알림은 보내지 않는다(3-8절은 알림함만). Supabase 기간에 SQL 편집기로 답할 때도 `answered_at = now()`를 같이 적어야 알림이 생긴다. `feedback-reply`는 앞뒤 공백을 빼고 빈 답은 거절하며, 다시 적으면 답과 시각을 바꾸고 그 알림의 읽음 줄을 지워 새 알림이 된다(S67 리뷰, 옛 시각의 줄을 두면 반복 작업이 그 시각으로 지운 뒤 안 읽음으로 돌아간다).
+- 남은 것(S67): 화면 알림함(`Alerts.tsx`)이 새 `kind`의 그림과 `link`가 `null`인 줄 누르기를 다뤄야 하는데 맡은 프론트 작업이 없다(F81은 버튼과 창만). `npm run gen:api` 뒤에는 `navigate(a.link)`가 자료형 오류가 된다.
 
 ## 이 목록에 넣지 않은 것
 
