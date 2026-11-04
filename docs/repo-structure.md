@@ -126,9 +126,9 @@ backend/
 │  ├─ api/                  ← FastAPI
 │  │  ├─ main.py
 │  │  ├─ deps.py            ← 오류 응답 함수, 요청마다 DB 거래(get_conn)
-│  │  └─ routers/           ← health.py, me.py, programs.py, notify.py, reviews.py, chat.py, community.py, auth.py, signup.py, alumni_files.py
+│  │  └─ routers/           ← health.py, me.py, programs.py, notify.py, reviews.py, chat.py, community.py, auth.py, signup.py, alumni_files.py, board.py
 │  ├─ account/              ← account 모듈의 서버 규칙. email.py(이메일 정리와 키)부터, 파일 목록은 account 명세 9절. 명세에 없는 session.py는 로그인 상태와 서명한 쿠키, alumni.py는 동문 정보 파일(한 번 쓰는 링크, 7일 지우기)
-│  ├─ community/            ← 리뷰·선배·대화 규칙. groups.py(묶음과 참여한 활동), referral.py(추천인 찾기와 저장)부터, 파일 목록은 community 명세 9절. 선배 목록은 재학생도 들어 라우터는 alumni.py가 아니라 community.py
+│  ├─ community/            ← 리뷰·선배·대화 규칙. groups.py(묶음과 참여한 활동), referral.py(추천인 찾기와 저장), board.py(Board 글과 볼 수 있는 글)부터, 파일 목록은 community 명세 9절. 선배 목록은 재학생도 들어 라우터는 alumni.py가 아니라 community.py
 │  ├─ crawler/
 │  │  ├─ engines/           ← 정찰에서 나온 엔진 4종
 │  │  │  ├─ syworks.py      ← 본교
