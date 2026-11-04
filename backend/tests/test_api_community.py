@@ -18,6 +18,7 @@ from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 from konnect.account.delete import delete_user
 from konnect.account.session import current_user
 from konnect.api.main import app
+from konnect.community import chat
 from konnect.core.clock import KST
 from konnect.core.tables.account import users
 from konnect.core.tables.community import activity_picks, rank_history
@@ -465,11 +466,10 @@ def test_person_asked_hides_block(conn, client, me, make, fake_clock):
     # 나간 것과 같아야 차단이 드러나지 않는다(community 4-4절). 차단으로 숨긴 요청(받은 쪽에 보인 적이 없다)은 뺀다(4-2절과 같다)
     pid, later = make(title="s73 차단 전"), make(title="s73 차단 뒤")
     blocker, blocked = (add_user(conn, email=f"s73people{n:02}@gmail.com", onboarded_at=AT, society="ITIS") for n in (7, 8))
-    for uid in (blocker, blocked):
-        send(conn, uid, me, pid, status="accepted")
-    block(conn, blocker, me)
-    block(conn, me, blocked)
-    send(conn, blocked, me, later, status="declined", silent=True)
+    rooms = {uid: send(conn, uid, me, pid, status="accepted") for uid in (blocker, blocked)}
+    chat.block(conn, blocker, rooms[blocker])  # 대화방 메뉴의 차단과 같다(방 상태도 바뀐다)
+    chat.block(conn, me, rooms[blocked])
+    send(conn, blocked, me, later, status="declined", silent=True)  # 차단한 뒤 온 요청은 chat.ask가 숨긴 요청으로 넣는다
     for uid in (blocker, blocked):
         assert [p["id"] for p in client.get(PEOPLE.format(uid)).json()["asked"]] == [pid]
 
