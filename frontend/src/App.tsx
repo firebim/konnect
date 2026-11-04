@@ -15,11 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-<<<<<<< HEAD
-import type { Me, Plans, ReviewDetail, Share, SocietyRank } from './api/types.ts'
-=======
-import type { BoardList, BoardPost, Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
->>>>>>> feat/f83-anyone-chat-request
+import type { BoardList, BoardPost, Me, Plans, ReviewDetail, Share, SocietyRank } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster, toast } from './components/Toast.tsx'
