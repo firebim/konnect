@@ -208,9 +208,12 @@ def judged(conn, me, found, mine):
     for p in found:
         original = judge.needs_original(p["info_location"], got.get(p["id"], []))
         verdict, rows = judge.judge(p["facts"], me, original, p["info_location"])
-        reason = judge.explain(verdict, rows, me)["reason"]
+        told = judge.explain(verdict, rows, me)
+        # '담당자 문의 필요' 카드 말풍선의 조건 이름(v2 checkWhy): 확인 필요 칩의 이름을 줄 순서대로 한 번씩
+        check = list(dict.fromkeys(c["label"] for c in told["conds"] if c["state"] == "unknown")) if verdict == "check" else []
         blocked = judge.original_blocked(p["info_location"], got.get(p["id"], []))
-        item = p | {"needs_original": original, "original_blocked": blocked, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict, "reason": reason}
+        item = p | {"needs_original": original, "original_blocked": blocked, "saved": p["id"] in mine, "notify": mine.get(p["id"]), "verdict": verdict,
+                    "reason": told["reason"], "check_conds": check}
         out.append((item, verdict, rows))
     return out
 

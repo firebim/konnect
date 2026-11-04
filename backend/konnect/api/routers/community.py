@@ -307,6 +307,13 @@ class RecentReview(BaseModel):
     body: str
 
 
+class WrittenReview(RecentReview):
+    """사람 프로필 화면의 쓴 리뷰 전체 한 줄(v2-1106 11-4절)."""
+
+    tip: str
+    recommend: bool
+
+
 class Profile(BaseModel):
     person: Person
     career_line: str | None
@@ -318,6 +325,8 @@ class Profile(BaseModel):
     score: int
     activities: list[Program]
     recent_reviews: list[RecentReview]
+    reviews: list[WrittenReview]  # 보는 사람에게 보이는 리뷰 전체, 처음 쓴 때가 늦은 순
+    asked: list[Program]  # 이 사람이 나에게 보낸 실명 대화 요청의 활동(같은 묶음은 한 번)
     connected: bool
     button: Button
 
