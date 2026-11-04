@@ -54,24 +54,23 @@ def status(conn, sender, to_user, program_id):
 
 def ask(conn, sender, to_user, program_id, anon, question):
     """대화 요청을 넣고 번호와 보낼 '새 질문' 휴대폰 알림을 준다(6-13절). 받는 사람이 나를 차단했으면 똑같이 넣되
-    `silent`로 두고 알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S56에서 넘김)."""
+    `silent`로 두고 알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S56에서 넘김).
+    신분은 보지 않는다. 누구나 누구에게나(나 자신만 빼고) 보낸다(v2-1106 3-6절, 2026-11-02 개발자 결정)."""
     if to_user == sender:
         raise api_error(400, "self")
     # 두 사람 줄을 번호 순으로 잠근다. 같은 사람이 연달아 보내도 한 건이고, 탈퇴와 겹쳐 외래 키 오류(500)가 나지 않으며,
     # A→B와 B→A가 겹쳐도 서로 기다리다 멈추지 않는다. NO KEY UPDATE라 그동안 선배의 로그인 같은 외래 키 검사(KEY SHARE)는 막지 않는다
-    query = select(users.c.id, users.c.role).where(users.c.id.in_([sender, to_user])).order_by(users.c.id).with_for_update(key_share=True)
-    roles = dict(conn.execute(query).all())
-    if sender not in roles:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    query = select(users.c.id).where(users.c.id.in_([sender, to_user])).order_by(users.c.id).with_for_update(key_share=True)
+    found = set(conn.scalars(query).all())
+    if sender not in found:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    if roles[sender] == "alumni":
-        raise api_error(403, "alumni_cannot_request")
     if conn.scalar(select(users.c.name).where(users.c.id == sender)) is None:
         # 온보딩 전(이름 없음)에는 받지 않는다. 화면은 온보딩을 마쳐야 쓰고, 알림 제목에 넣을 이름이 없다(10/22 사용자 정함, S56 리뷰)
         raise api_error(403, "onboarding_required")
     from konnect.community.share import openable  # share가 이 파일을 가져오므로 위에서 가져오지 못한다
 
     # 사람 프로필을 열 수 있는 사람에게만 보낸다. 번호를 바꿔 가며 201·404로 가입자를 알아내지 못하게 한다(6-12절, server.md S45에서 넘김)
-    if to_user not in roles or not openable(conn, sender, to_user):
+    if to_user not in found or not openable(conn, sender, to_user):
         raise api_error(404, "person_not_found")
     topic = "기타 질문"
     if program_id is not None:

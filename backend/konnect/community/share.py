@@ -129,10 +129,10 @@ def resp(conn, user_ids):
     return out
 
 
-def seniors(conn, viewer, role, program_id):
+def seniors(conn, viewer, program_id):
     """선배에게 질문하기·함께 경험한 사람(6-11절). 보이지 않는 프로그램은 404다(4-2절).
     도움 받은 후배 수는 받은 대화 가운데 주제가 이 묶음이고 도움이 됐어요를 받은 대화 수다(4-5절).
-    순서는 그 수가 많은 순, 같으면 먼저 가입한 순이다(3-7절). 건 상태는 재학생(`role`)이 볼 때만 준다."""
+    순서는 그 수가 많은 순, 같으면 먼저 가입한 순이다(3-7절). 건 상태는 보는 사람의 신분과 관계없이 준다(v2-1106 3-6절)."""
     program, rows = _shown(conn, viewer, program_id)
     ids = groups.people(conn, program_id, viewer)
     joined = dict(conn.execute(select(users.c.id, users.c.created_at).where(users.c.id.in_(ids))).all())
@@ -148,7 +148,7 @@ def seniors(conn, viewer, role, program_id):
     for uid in sorted(profiles, key=lambda uid: (-helped.get(uid, 0), joined[uid], uid)):
         r = reviewed.get(uid)
         # shortcut: 사람마다 건 상태를 따로 묻는다(4번씩), 한 묶음의 선배가 수십 명을 넘으면 한 번에 묻게 바꾼다
-        state, request_id = chat.status(conn, viewer, uid, program_id) if role == "student" else (None, None)
+        state, request_id = chat.status(conn, viewer, uid, program_id)
         items.append({
             "person": profiles[uid], "term": r.term if r else None, "resp": resps[uid], "helped": helped.get(uid, 0),
             "review": {"id": r.id, "score": r.score} if r else None, "status": state, "request_id": request_id,
@@ -173,8 +173,9 @@ def openable(conn, viewer, user_id):
     return role is not None and user_id in [uid for uid, *_ in rank._table(conn, role, viewer, clock.now())[:10]]
 
 
-def profile(conn, viewer, role, user_id, program_id, request_id):
-    """사람 프로필(6-12절). `role`은 보는 사람의 신분이다. 열 수 없는 사람은 404다. 나 자신은 열리고 버튼은 늘 `none`이다.
+def profile(conn, viewer, user_id, program_id, request_id):
+    """사람 프로필(6-12절). 열 수 없는 사람은 404다. 나 자신은 열리고 버튼은 늘 `none`이다.
+    버튼은 보는 사람의 신분과 관계없이 정한다(v2-1106 3-6절).
     버튼과 `connected`는 연 곳의 건 상태다(3-8절). `request_id`는 내가 보낸 그 사람의 방일 때 그 방 주제의 건으로, `program_id`는
     나에게 보이는 프로그램일 때만 쓰고(둘 다 오면 `request_id`, AI가 정함), 그 밖에는 랭킹에서 연 것처럼 답한다.
     익명 질문을 받은 사람이 그 방 번호에 번호를 바꿔 넣어도 답이 달라지지 않게 하려는 것이다."""
@@ -213,7 +214,7 @@ def profile(conn, viewer, role, user_id, program_id, request_id):
     else:  # 랭킹에서 연 것: 연결됐어도 '대화 요청'이고, 고를 활동이 하나도 남지 않았으면 잠근다(3-8절)
         states = {t["status"] for t in _topics(conn, viewer, user_id, programs)}
         state, rid = ("blocked" if "blocked" in states else "none" if "none" in states else "request_locked"), None
-    kind = {"none": "request", "connected": "chat"}.get(state, state) if role == "student" and not own else "none"
+    kind = "none" if own else {"none": "request", "connected": "chat"}.get(state, state)
     return {
         "person": found, "career_line": found["career_line"], "resp": resp(conn, [user_id])[user_id],
         "stats": counts, "score": rank.score(counts), "activities": programs, "recent_reviews": recent,
