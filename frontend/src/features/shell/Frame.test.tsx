@@ -181,7 +181,7 @@ test('피드백·문의 버튼은 재학생 Home에만 있고 다른 탭·화면
 test('졸업생 경험 나누기(/share)에는 피드백·문의 버튼이 없다', async () => {
   serve(alumni)
   open('/share')
-  await heading('Home')
+  await heading('Request')
   expect(feedback()).toBeNull()
 })
 
