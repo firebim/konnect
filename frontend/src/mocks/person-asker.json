@@ -1,0 +1,19 @@
+{
+  "person": {"id": 1031, "name": "박후배", "role": "student", "department": "경영정보학부", "adm_year": 2024, "photo_url": null},
+  "career_line": null,
+  "society": "SITA",
+  "intro": "데이터 분석 직무를 준비하고 있어요",
+  "wish": "데이터 분석가",
+  "resp": null,
+  "stats": {"reviews": 2, "helpful": 3, "satisfied": 1},
+  "score": 12,
+  "activities": [{"id": 30122, "title": "2026 하계 해외 단기 연수 참가자 모집", "category": "intl", "dept": "국제교류팀"}],
+  "recent_reviews": [{"id": 511, "program_title": "2026 하계 해외 단기 연수 참가자 모집", "score": 4, "body": "현지 수업이 생각보다 실습 위주라 좋았어요."}],
+  "reviews": [
+    {"id": 511, "program_title": "2026 하계 해외 단기 연수 참가자 모집", "score": 4, "body": "현지 수업이 생각보다 실습 위주라 좋았어요.", "tip": "출국 전 비자 서류를 일찍 챙기세요.", "recommend": true},
+    {"id": 507, "program_title": "교환학생 파견 설명회", "score": 3, "body": "질문 시간이 짧아서 아쉬웠어요.", "tip": "", "recommend": false}
+  ],
+  "asked": [{"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"}],
+  "connected": false,
+  "button": {"kind": "request", "request_id": null}
+}

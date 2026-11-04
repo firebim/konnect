@@ -9,6 +9,8 @@
   "score": 49,
   "activities": [{"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"}],
   "recent_reviews": [{"id": 501, "program_title": "겨울방학 IT 기업 현장실습생 모집", "score": 5, "body": "실무 데이터를 다뤄 본 경험이 취업 준비에 도움이 됐어요."}],
+  "reviews": [{"id": 501, "program_title": "겨울방학 IT 기업 현장실습생 모집", "score": 5, "body": "실무 데이터를 다뤄 본 경험이 취업 준비에 도움이 됐어요.", "tip": "면접에서 프로젝트에서 맡은 역할을 많이 물어봐요.", "recommend": true}],
+  "asked": [],
   "connected": true,
   "button": {"kind": "chat", "request_id": 9001}
 }

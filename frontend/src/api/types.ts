@@ -124,6 +124,14 @@ export type PersonProfile = Omit<NarrowPerson<Schemas['Profile']>, 'button' | 'r
   recent_reviews: (Omit<Schemas['RecentReview'], 'program_title'> & { program_title: string })[]
 }
 
+// 대화방에서 여는 프로필 화면의 GET /api/people/{user_id}(v2-1106.md 11-4절). reviews는 보는 사람에게 보이는 그 사람의 리뷰 전체(처음 쓴 때가
+// 늦은 순)이고 asked는 이 사람이 나에게 보낸 실명 요청의 활동이다(같은 활동은 한 번).
+// shortcut: 서버(S73) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type PersonPage = PersonProfile & {
+  reviews: (PersonProfile['recent_reviews'][number] & { tip: string; recommend: boolean })[]
+  asked: Schemas['Program'][]
+}
+
 // community 6-12절 GET /api/people/{user_id}/topics. 대화 요청 창의 칩이고 program_id null이 기타 질문이다. status가 none인 것만 고를 수 있다.
 // title은 brief 제목이나 '기타 질문'이라 비지 않는데 서버 모델이 str | None이라 좁힌다.
 export type ChatTopics = { items: (Omit<Schemas['Topic'], 'title'> & { title: string })[] }
