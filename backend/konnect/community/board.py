@@ -37,11 +37,12 @@ def detail(conn, viewer, role, post_id):
     return found[0] if found else None
 
 
-def picks(conn, viewer):
+def picks(conn, viewer, cat="all"):
     """재학생 홈 슬라이드(3-5절). 재학생이 볼 수 있는 Konnect Board 글에서 행사·채용을 목록 순서대로 번갈아 놓고 앞의 5개다.
-    한쪽이 모자라면 남은 쪽으로 채운다(v2 `boardPicks`). 졸업생에게도 같은 글을 준다."""
-    events = _current(conn, viewer, "student", ("event",), PICKS)  # 쌓인 글을 다 읽지 않게 종류마다 5개까지만 읽는다
-    jobs = _current(conn, viewer, "student", ("job",), PICKS)
+    한쪽이 모자라면 남은 쪽으로 채운다(v2 `boardPicks`). 졸업생에게도 같은 글을 준다.
+    `cat`이 행사(`event`)나 채용(`job`)이면 다른 쪽을 읽지 않아 그 종류만 앞의 5개다(11-5절)."""
+    events = [] if cat == "job" else _current(conn, viewer, "student", ("event",), PICKS)  # 쌓인 글을 다 읽지 않게 종류마다 5개까지만 읽는다
+    jobs = [] if cat == "event" else _current(conn, viewer, "student", ("job",), PICKS)
     return [x for x in chain.from_iterable(zip_longest(events, jobs)) if x is not None][:PICKS]
 
 
