@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { BoardList, BoardPost, Me, Plans, ReviewDetail, Share, SocietyRank } from './api/types.ts'
+import type { BoardList, BoardPost, Me, Plans, Share, SocietyRank } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster, toast } from './components/Toast.tsx'
@@ -44,7 +44,7 @@ import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceCard, loadExperience } from './features/community/Experience.tsx'
 import { loadRankHistory, MyActs, RankHistory } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
-import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
+import { reviewLoader, ReviewScreen, type ReviewData } from './features/community/Review.tsx'
 import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
 import { MyReviewsScreen, myReviewsLoader, ReviewsScreen, reviewsLoader } from './features/community/Reviews.tsx'
 import { SeniorsScreen, seniorsLoader } from './features/community/Seniors.tsx'
@@ -414,7 +414,7 @@ function ReviewRoute() {
   const me = useRouteLoaderData('root') as Me
   const goBack = useGoBack()
   return (
-    <ReviewScreen data={useLoaderData<ReviewDetail>()} onBack={() => void goBack(firstTabPath(me.role))} onCountsChanged={refreshDots} />
+    <ReviewScreen data={useLoaderData<ReviewData>()} onBack={() => void goBack(firstTabPath(me.role))} onCountsChanged={refreshDots} />
   )
 }
 

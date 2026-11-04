@@ -33,8 +33,8 @@ const inDocument = () => window.history.replaceState({ idx: 1 }, '')
 
 const MINE: ReviewDetail = { ...(mineHidden as ReviewDetail), hidden: false }
 const PROGRAM = reviewsEmpty.program
-const NEW: ReviewEditData = { program: PROGRAM, review: null, mine: null }
-const EDIT: ReviewEditData = { program: PROGRAM, review: MINE, mine: null }
+const NEW: ReviewEditData = { program: PROGRAM, review: null, mine: null, first: false }
+const EDIT: ReviewEditData = { program: PROGRAM, review: MINE, mine: null, first: false }
 const SAVE_FAILED_TEXT = '저장하지 못했어요. 다시 시도해 주세요'
 const EXISTS = '이 활동에는 이미 리뷰를 썼어요. 쓴 리뷰를 고칠 수 있어요'
 
@@ -111,6 +111,20 @@ async function fill(withTerm = true) {
   await userEvent.type(screen.getByLabelText('실제 활동 내용'), BODY)
   await userEvent.click(screen.getByRole('button', { name: '네' }))
 }
+
+const PTS10 = '참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 10점을 받아요. 한 활동에는 리뷰를 하나만 쓸 수 있어요'
+const PTS15 = '참여 인증을 뺀 모든 항목을 채우면 랭킹 점수 15점을 받아요(첫 리뷰 보너스 5점 포함). 한 활동에는 리뷰를 하나만 쓸 수 있어요'
+
+// F85: 그 활동의 리뷰가 아직 없으면 첫 리뷰 보너스 5점이 더해져 15점이다(v2-1106.md 10-1절, v2 reviewPts).
+test.each<[string, ReviewEditData, string]>([
+  ['리뷰가 없는 활동에 쓰면', { ...NEW, first: true }, PTS15],
+  ['리뷰가 이미 있는 활동에 쓰면', NEW, PTS10],
+  ['첫 리뷰를 고치면', { ...EDIT, first: true }, PTS15],
+  ['다른 리뷰가 있는 활동의 내 리뷰를 고치면', EDIT, PTS10],
+])('점수 안내: %s', (_, data, text) => {
+  open(data, data.review ? ['/me/reviews', '/reviews/502/edit'] : WRITE)
+  expect(screen.getByText(text)).toBeTruthy()
+})
 
 test('리뷰 쓰기는 부서, 프로그램 제목, 점수 안내와 3-5절 칸이고 처음엔 비어 있다', async () => {
   open(NEW)
@@ -377,7 +391,7 @@ test.each([
   ['남의 리뷰', other as ReviewDetail, '/reviews/501'],
 ])('%s의 수정 주소는 토스트 없이 리뷰 화면으로 바꿔 연다', async (_, review, to) => {
   sentinel()
-  const { router } = open({ program: PROGRAM, review, mine: null }, ['/me/reviews', `${to}/edit`])
+  const { router } = open({ program: PROGRAM, review, mine: null, first: false }, ['/me/reviews', `${to}/edit`])
   await vi.waitFor(() => expect(router.state.location.pathname).toBe(to))
   expect(router.state.historyAction).toBe('REPLACE')
   expect(status()).toBe('앞 토스트')
@@ -430,6 +444,31 @@ test("주소 /reviews/new?program=<번호>는 GET /api/programs/<번호>/reviews
   expect(await screen.findByRole('heading', { level: 1, name: '리뷰 쓰기' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '리뷰 등록' })).toBeTruthy()
   expect(calls).toContain('GET /programs/41533/reviews')
+})
+
+// 받기 함수가 그 활동의 리뷰 수로 첫 리뷰인지 정한다. 고칠 리뷰는 그 수에 이미 들어 있어 1개면 다른 리뷰가 없는 것이다.
+test.each([
+  [0, PTS15],
+  [2, PTS10],
+])('주소 /reviews/new?program=<번호>의 점수 안내는 리뷰 수가 %i개면 맞는 점수다', async (count, text) => {
+  openApp('/reviews/new?program=41533', (_, p) => (p === '/programs/41533/reviews' ? json({ ...reviewsEmpty, review_count: count }) : undefined))
+  expect(await screen.findByText(text)).toBeTruthy()
+})
+
+test.each([
+  [1, PTS15],
+  [3, PTS10],
+])('주소 /reviews/<번호>/edit의 점수 안내는 활동의 리뷰 수가 %i개면 맞는 점수다', async (count, text) => {
+  const { calls } = openApp('/reviews/502/edit', (_, p) =>
+    p === '/reviews/502' ? json(MINE) : p === '/programs/41533/reviews' ? json({ ...reviewsEmpty, review_count: count }) : undefined,
+  )
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(calls).toContain('GET /programs/41533/reviews')
+})
+
+test('주소 /reviews/<번호>/edit에서 활동의 리뷰 수를 받지 못해도 수정 화면은 열리고 점수는 10점이다', async () => {
+  openApp('/reviews/502/edit', (_, p) => (p === '/reviews/502' ? json(MINE) : undefined))
+  expect(await screen.findByText(PTS10)).toBeTruthy()
 })
 
 test("주소 /reviews/<번호>/edit는 GET /api/reviews/<번호>를 받아 위쪽 줄 '리뷰 수정' 아래에 그린다", async () => {

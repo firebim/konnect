@@ -9,7 +9,7 @@ import student from '../../mocks/profile.json'
 import mineHidden from '../../mocks/review-mine-hidden.json'
 import other from '../../mocks/review.json'
 import { ACCOUNT_CHANGED } from '../account/me.ts'
-import { ReviewScreen } from './Review.tsx'
+import { ReviewScreen, type ReviewData } from './Review.tsx'
 
 // 리뷰(front.md F49, community 3-3·3-4·3-6절, 6-4·6-6·6-7절).
 // 가짜 응답: 501은 김선배(졸업생)의 남의 리뷰, 502는 내 숨긴 리뷰다.
@@ -27,7 +27,7 @@ const MINE: ReviewDetail = { ...(mineHidden as ReviewDetail), hidden: false }
 // root는 앱처럼 내 정보(번호 1024)를 준다. hydrationData라서 처음부터 있고, reload가 아니면 다시 받지 않는다.
 // reload면 router.revalidate()가 loader의 값(me.id)을 받는다.
 const me = { id: 1024 }
-function open(data: ReviewDetail = OTHER, { reload = false } = {}) {
+function open(data: ReviewData = OTHER, { reload = false } = {}) {
   const onBack = vi.fn()
   const onCountsChanged = vi.fn()
   const router = createMemoryRouter(
@@ -144,6 +144,41 @@ test("본인 리뷰는 '내가 남긴 리뷰'와 아래 '삭제'·'수정'(→ �
 test('본인 리뷰를 다 채우지 않았으면 팁까지 채우면 점수를 받는다는 안내다', () => {
   open({ ...MINE, tip: '', complete: false })
   expect(screen.getByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 10점을 받아요')).toBeTruthy()
+})
+
+// F85: 그 활동에 다른 리뷰가 없으면 첫 리뷰 보너스 5점이 더해져 15점이다(v2-1106.md 10-1절, v2 reviewPts).
+test('본인 리뷰가 그 활동의 첫 리뷰면 점수 안내는 15점이다', () => {
+  open({ ...MINE, tip: '', complete: false, first: true })
+  expect(screen.getByText('지원서·면접 준비 팁까지 채우면 랭킹 점수 15점을 받아요')).toBeTruthy()
+})
+
+// 받기 함수가 그 활동의 리뷰 수를 한 번 더 받는다. 내 리뷰가 그 수에 들어 있어 1개면 다른 리뷰가 없는 것이다.
+test.each([
+  [1, 15],
+  [3, 10],
+])('받기 함수는 덜 채운 내 리뷰일 때만 활동의 리뷰 수를 받아 점수를 정한다: 리뷰 %i개면 %i점', async (count, pts) => {
+  const calls = serve((_, p) =>
+    p === '/me'
+      ? json(student)
+      : p === '/reviews/502'
+        ? json({ ...MINE, tip: '', complete: false })
+        : p === '/programs/41533/reviews'
+          ? json({ review_count: count })
+          : json({}, 404),
+  )
+  render(<App router={createMemoryRouter(routes, { initialEntries: ['/reviews/502'] })} />)
+  expect(await screen.findByText(`지원서·면접 준비 팁까지 채우면 랭킹 점수 ${pts}점을 받아요`)).toBeTruthy()
+  expect(calls).toContain('GET /programs/41533/reviews')
+})
+
+test.each([
+  ['남의 리뷰', '/reviews/501', OTHER],
+  ['다 채운 내 리뷰', '/reviews/502', MINE],
+])('받기 함수는 %s면 활동의 리뷰 수를 받지 않는다', async (_label, path, review) => {
+  const calls = serve((_, p) => (p === '/me' ? json(student) : p === path ? json(review) : json({}, 404)))
+  render(<App router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+  await screen.findByRole('heading', { level: 2 })
+  expect(calls.filter((c) => c.includes('/reviews'))).toEqual([`GET ${path}`])
 })
 
 test.each([

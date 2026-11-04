@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED } from '../../api/errors.ts'
-import type { Helpful, Me, ReviewDetail } from '../../api/types.ts'
+import type { Helpful, Me, ReviewDetail, Reviews } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
@@ -13,13 +13,22 @@ import { CHEV } from '../account/fields/common.tsx'
 import { toastMeError } from '../account/me.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { personText } from './person.tsx'
+import { isFirstReview, reviewPts } from './reviewPts.ts'
 import { Stars } from './Reviews.tsx'
 
 // 리뷰 주소의 받기 함수(community 8-2절, 6-4절). 숫자가 아닌 번호는 reviewsLoader처럼 부르지 않고 404와 같게 던진다.
-export async function reviewLoader({ params }: LoaderFunctionArgs) {
+// 덜 채운 내 리뷰는 점수 안내에 쓰려고 그 활동의 리뷰 수를 한 번 더 받아 first(첫 리뷰인가)를 더한다(F85). 못 받으면 first는 거짓이다.
+export type ReviewData = ReviewDetail & { first?: boolean }
+export async function reviewLoader({ params }: LoaderFunctionArgs): Promise<ReviewData> {
   const id = params.id ?? ''
   if (!/^\d+$/.test(id)) throw new ApiError(404, 'review_not_found', null)
-  return api<ReviewDetail>('GET', `/reviews/${id}`)
+  const review = await api<ReviewDetail>('GET', `/reviews/${id}`)
+  if (!review.mine || review.complete || review.hidden) return review
+  const first = await api<Reviews>('GET', `/programs/${review.program.id}/reviews`).then(
+    (d) => isFirstReview(d.review_count, true),
+    () => false,
+  )
+  return { ...review, first }
 }
 
 // 시안 konnect_ui.html:2946(HEART_IC), 1953(I.more)
@@ -39,7 +48,7 @@ const MORE = (
 // 없는 리뷰, 지운 리뷰, 남이 쓴 숨긴 리뷰(6-1절 표). 보이지 않게 된 프로그램의 리뷰는 program_not_found라 들지 않는다.
 export const isGone = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'review_not_found'
 
-type Props = { data: ReviewDetail; onBack: () => void; onCountsChanged: () => void }
+type Props = { data: ReviewData; onBack: () => void; onCountsChanged: () => void }
 
 // 리뷰(community 3-3절, 시안 konnect_ui.html:2766-2784). 위의 뒤로·제목 틀은 shell이다. 남의 리뷰는 '도움이 됐어요'와 그 오른쪽
 // '더보기'(→ 리뷰 메뉴 창, 3-4절)이고, 본인 리뷰는 아래 '삭제'(→ 삭제 창, 3-6절)와 '수정'이다. 숨긴 본인 리뷰는 '삭제'만이다(DIFF-329).
@@ -141,7 +150,7 @@ export function ReviewScreen({ data: r, onBack, onCountsChanged }: Props) {
         {/* 숨긴 리뷰는 고칠 수 없어 안내하지 않는다 */}
         {r.mine && !r.complete && !r.hidden && (
           <p className="rv-pts">
-            {[!r.term && '참여 시기', !r.tip && '지원서·면접 준비 팁'].filter(Boolean).join('와 ')}까지 채우면 랭킹 점수 10점을 받아요
+            {[!r.term && '참여 시기', !r.tip && '지원서·면접 준비 팁'].filter(Boolean).join('와 ')}까지 채우면 랭킹 점수 {reviewPts(r.first === true)}점을 받아요
           </p>
         )}
         <p className="rv-note">
