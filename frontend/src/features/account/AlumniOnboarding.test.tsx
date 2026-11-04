@@ -83,7 +83,7 @@ test('이름·입학년도·졸업년도와 경력, 맨 아래 추천인이 있�
   expect(screen.getByRole('heading', { name: '추천인 (선택)' })).toBeTruthy()
 })
 
-test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있고, 누르면 경험 나누기와 환영 인사(선배님)다', async () => {
+test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있고, 누르면 Board와 환영 인사(선배님)다', async () => {
   const { answers, calls, router, user } = open({ 'POST /me/onboarding': { body: alumni } })
   await screenReady()
   expect(start().disabled).toBe(true)
@@ -117,7 +117,7 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
     },
   ])
   // 졸업생 첫 탭으로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
-  expect(moves).toEqual(['REPLACE /share', 'PUSH /share'])
+  expect(moves).toEqual(['REPLACE /board', 'PUSH /board'])
   expect(calls.map((c) => c.key)).not.toContain('GET /programs')
 })
 
@@ -265,7 +265,7 @@ test.each([
   expect(router.state.location.pathname).toBe('/join')
 })
 
-test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 나누기)으로 바로 간다', async () => {
+test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(Board)으로 바로 간다', async () => {
   const { answers, calls, router, user } = open({
     'POST /me/onboarding': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
@@ -275,10 +275,10 @@ test('이미 온보딩을 마쳤으면(409) 환영 인사 없이 첫 탭(경험 
   // 고르기 창을 열고 닫은 기록은 빼고, 시작하기를 누른 뒤의 이동만 본다
   const moves = record(router)
   await user.click(start())
-  await waitFor(() => expect(router.state.location.pathname).toBe('/share'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/board'))
   expect(screen.queryByRole('dialog')).toBeNull()
   // 홈을 거치면 졸업생에게 403인 홈 목록을 받는다
-  expect(moves).toEqual(['REPLACE /share'])
+  expect(moves).toEqual(['REPLACE /board'])
   expect(calls.map((c) => c.key)).not.toContain('GET /programs')
 })
 
@@ -323,7 +323,7 @@ test("'처음부터'는 화면이 아는 내 계정 번호(me_id)를 싣는다(a
   await waitFor(() => expect(calls.filter((c) => c.key === 'POST /me/restart').map((c) => c.body)).toEqual([{ me_id: alumni.id }]))
 })
 
-test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 탭(경험 나누기)으로 바로 간다", async () => {
+test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 탭(Board)으로 바로 간다", async () => {
   const { answers, calls, router, user } = open({
     'POST /me/restart': { status: 409, body: { detail: { code: 'already_onboarded' } } },
   })
@@ -332,7 +332,7 @@ test("다른 창에서 이미 온보딩을 마쳐 '처음부터'가 409면 첫 �
   await user.click(back())
   answers['GET /me'] = { body: alumni }
   await user.click(within(await restartDialog()).getByRole('button', { name: '처음부터' }))
-  await waitFor(() => expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /share']))
+  await waitFor(() => expect(moves).toEqual(['PUSH /join', 'POP /join', 'REPLACE /board']))
   expect(calls.map((c) => c.key)).not.toContain('GET /programs')
 })
 

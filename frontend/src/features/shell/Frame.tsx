@@ -15,11 +15,13 @@ import wordmark from './konnect-wordmark.png'
 
 // 주소 표(App.tsx)의 handle. bare면 메뉴와 위쪽 줄 없이 그린다(처음 절차, 찾을 수 없는 화면). 메뉴가 아닌 화면은
 // title을 '<' 옆에 두고(신분마다 다르면 신분별 표), '<'는 앱이 쌓은 첫 기록이면 back(없으면 첫 탭)으로 간다(shell 4-1절 '돌아갈 메뉴').
+// title이 함수면 그 주소가 받은 데이터로 정한다(받지 못했으면 빈 값을 넘긴다).
 // ownBar면 위쪽 줄을 그 화면이 그린다(대화방, shell 3-6절). 처음 데이터를 받지 못해 실패 안내일 때는 '<'를 둔다.
 // split이면 폭 1024px 이상에서 그 화면이 목록 위의 탭 줄과 나란히 놓기를 그린다(채팅, shell 3-6절). 실패 안내일 때는 다른 화면과 같다.
-type Handle = { bare?: boolean; title?: string | Record<Me['role'], string>; back?: string; ownBar?: boolean; split?: boolean }
+type Title = string | Record<Me['role'], string> | ((data: never) => string | undefined)
+type Handle = { bare?: boolean; title?: Title; back?: string; ownBar?: boolean; split?: boolean }
 
-// 메뉴 아이콘(시안 konnect_ui.html:2048-2056, base 7-9절). 지금 화면이면 안을 채운다.
+// 메뉴 아이콘(시안 v2 MENU_IC, base 7-9절). 지금 화면이면 안을 채운다.
 const HOME = () => <path d="M3.5 10.2L12 3.2l8.5 7V20a1 1 0 01-1 1h-4.6v-5.6H9.1V21H4.5a1 1 0 01-1-1z" />
 const CHAT = () => (
   <path d="M12 3.2c-5.3 0-9.5 3.4-9.5 7.7 0 2.3 1.2 4.3 3.2 5.7l-.8 3.9 4.2-2.2c.9.2 1.9.3 2.9.3 5.3 0 9.5-3.4 9.5-7.7S17.3 3.2 12 3.2z" />
@@ -31,26 +33,48 @@ const CALENDAR = (on: boolean) => (
     <path d="M8 3v4M16 3v4" fill="none" />
   </>
 )
-const RANKING = () => (
+// 채운 아이콘 안의 선은 바탕색으로 그린다.
+const inner = (on: boolean) => (on ? 'var(--surface)' : 'currentColor')
+// Contact: 왼쪽에 색인 탭이 달린 연락처 수첩과 그 안의 사람
+const CONTACT = (on: boolean) => (
   <>
-    <path d="M8.5 21V10.5h7V21z" />
-    <path d="M2.8 21v-6.5h5.7V21zM15.5 21v-4.5h5.7V21z" />
-    <path d="M12 3.2l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z" />
+    <rect x="5" y="3" width="15" height="18" rx="2.6" />
+    <path d="M3 8h3.5M3 12h3.5M3 16h3.5" fill="none" />
+    <circle cx="12.5" cy="10" r="2.6" fill="none" stroke={inner(on)} />
+    <path d="M8.6 17c.6-2.1 2.1-3.3 3.9-3.3s3.3 1.2 3.9 3.3" fill="none" stroke={inner(on)} />
+  </>
+)
+// Board: 위에 집게가 달린 게시판과 글줄 셋
+const BOARD = (on: boolean) => (
+  <>
+    <rect x="4" y="4.5" width="16" height="16.5" rx="2.6" />
+    <path d="M9 3h6v3.2H9z" fill={on ? 'var(--surface)' : 'none'} />
+    <path d="M8 11h8M8 14.5h8M8 18h5" fill="none" stroke={inner(on)} />
+  </>
+)
+// Request(경험 나누기): 받은 요청이 들어오는 요청함. 윗면 가운데가 파인 함에 편지 한 장이 꽂혀 있다(편지 아래쪽은 함에 가린다).
+// 편지는 늘 선으로, 함은 지금 화면일 때 채운다.
+const REQUEST = (on: boolean) => (
+  <>
+    <rect x="6.5" y="3" width="11" height="10.5" rx="1.6" fill="var(--surface)" />
+    <path d="M6.8 4.6L12 8.3l5.2-3.7" fill="none" />
+    <path d="M2.8 12.5h4.6l1.6 2.6h6l1.6-2.6h4.6V19a2 2 0 01-2 2H4.8a2 2 0 01-2-2z" fill={on ? 'currentColor' : 'var(--surface)'} />
   </>
 )
 
-// 아래 메뉴(shell 3-1절 표). 졸업생의 Home은 경험 나누기이고 달력이 없다.
+// 아래 메뉴(시안 v2 menu). 졸업생은 Board가 첫 탭이고 경험 나누기가 Request이며 달력이 없다. Contact는 지금 랭킹 화면이다.
 const MENUS: Record<Me['role'], [path: string, name: string, icon: (on: boolean) => ReactNode][]> = {
   student: [
     ['/', 'Home', HOME],
     ['/chat', 'Chat', CHAT],
     ['/calendar', 'Calendar', CALENDAR],
-    ['/ranking', 'Ranking', RANKING],
+    ['/ranking', 'Contact', CONTACT],
   ],
   alumni: [
-    ['/share', 'Home', HOME],
+    ['/board', 'Board', BOARD],
+    ['/share', 'Request', REQUEST],
     ['/chat', 'Chat', CHAT],
-    ['/ranking', 'Ranking', RANKING],
+    ['/ranking', 'Contact', CONTACT],
   ],
 }
 
@@ -160,7 +184,7 @@ export function TabBar({ name, withLogo, left }: { name?: string; withLogo?: boo
   const { bell } = useContext(CountsContext)
   const navigate = useNavigate()
   const goRoot = useGoRoot()
-  // withLogo(졸업생 Home): 이름 대신 왼쪽에 로고를 두고 이름은 화면 읽기 프로그램만 읽게 하며, 홈과 달리 위에 붙어 있다.
+  // withLogo(졸업생 Board): 이름 대신 왼쪽에 로고를 두고 이름은 화면 읽기 프로그램만 읽게 하며, 홈과 달리 위에 붙어 있다.
   // left(마이페이지): 이름을 가운데가 아니라 왼쪽에 크게 둔다.
   return (
     <header className={`col bar-top enter${withLogo ? ' logo-bar' : left ? ' left-title' : name ? '' : ' home'}`}>
@@ -220,14 +244,19 @@ export function Frame({ loading, children }: { loading: boolean; children: React
   if (tab && path !== lastRoot) setLastRoot(path)
   // 켜진 메뉴. 메뉴가 아닌 화면은 마지막으로 연 상위 화면이고, 연 적이 없으면 돌아갈 메뉴다. 마이페이지면 켜진 줄이 없다(shell 3-1절).
   const at = tab ? path : (lastRoot ?? handle.back ?? firstTabPath(me.role))
+  const t = handle.title
+  const title = typeof t === 'function' ? (t as (data: unknown) => string | undefined)(match?.loaderData) : typeof t === 'string' ? t : t?.[me.role]
   // 메뉴 점(shell 3-1절 '점'). 켜졌으면 화면 읽기 이름 뒤 괄호에 붙일 말이다. 개수는 읽지 않는다(DIFF-358).
   const dots: Record<string, string | false> = {
     '/chat': !!counts.summary?.chat_dot && '새 글·요청 있음',
     '/calendar': !!counts.plans && calendarDot(counts.plans) && '오늘·내일 할 일 있음',
   }
+  // 졸업생 Request 메뉴의 빨간 숫자(시안 v2 menuCount): 답을 기다리는 후배 수. 0이면 없고 수를 이름으로 읽는다.
+  const waiting = (me.role === 'alumni' && counts.summary?.waiting) || 0
   const items = (className: string) =>
     menus.map(([to, name, draw]) => {
-      const dot = dots[to]
+      const n = to === '/share' ? waiting : 0
+      const dot = n ? `답을 기다리는 후배 ${n}명` : dots[to]
       return (
         <button
           key={to}
@@ -241,7 +270,13 @@ export function Frame({ loading, children }: { loading: boolean; children: React
             <svg {...svg} fill={to === at ? 'currentColor' : 'none'} strokeWidth={1.8}>
               {draw(to === at)}
             </svg>
-            {dot && <i className="menu-badge" aria-hidden="true" />}
+            {n ? (
+              <i className="menu-count" aria-hidden="true">
+                {n > 9 ? '9+' : n}
+              </i>
+            ) : (
+              dot && <i className="menu-badge" aria-hidden="true" />
+            )}
           </span>
           {name}
         </button>
@@ -263,7 +298,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
       {/* 위쪽 줄과 내용 열은 주소가 바뀌면 새로 그려 들어오는 움직임(.enter)을 다시 건다. 같은 주소에서 창을 열고 닫을 때는 그대로다(shell 4-3절 끝) */}
       <Fragment key={chatWide ? '/chat' : path}>
         {loading || split ? null : tab ? (
-          <TabBar name={path === '/' ? undefined : tab} withLogo={path === '/share'} left={path === '/me'} />
+          <TabBar name={path === '/' ? undefined : tab} withLogo={path === '/board'} left={path === '/me'} />
         ) : handle.ownBar && !failed ? null : (
           <header className="col bar-top sub enter">
             <button type="button" className="icon-btn back" aria-label="뒤로" onClick={() => goBack(handle.back ?? firstTabPath(me.role))}>
@@ -271,7 +306,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
                 <path d="M15 18l-6-6 6-6" />
               </svg>
             </button>
-            {handle.title && <h1>{typeof handle.title === 'string' ? handle.title : handle.title[me.role]}</h1>}
+            {title && <h1>{title}</h1>}
           </header>
         )}
         <div className={split ? 'enter' : tab && !wide ? 'col enter with-tabs' : 'col enter'}>

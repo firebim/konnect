@@ -69,23 +69,16 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
     )
   }
 
-  // 별(목록·맞춤 추천·대신 지원 카드). 별로 담으면 늘 알림 켜짐이다(DIFF-112).
+  // 별(목록·대신 지원 카드). 별로 담으면 늘 알림 켜짐이다(DIFF-112).
   const star = (p: ProgramItem, el: HTMLElement) => {
     if (!p.saved) void askPush('save', meId)
-    // 관심 탭에서 해제하거나 맞춤 추천에서 담으면 그 카드가 없어진다. 초점은 목록이면 그 자리에 오는 별(별이 없으면 빈 안내)로,
-    // 맞춤 추천이면 첫 장부터 다시 보이므로(DIFF-279) 첫 장의 별로 옮긴다. 마지막 장을 담아 추천 칸이 통째로 없어지면
-    // 고른 탭으로 옮긴다. 바로 아래 검색칸은 휴대폰에서 자판이 올라오므로 건너뛴다.
-    const box = el.closest('#home-list, .rec')
+    // 관심 탭에서 해제하면 그 카드가 없어진다. 초점은 그 자리에 오는 별(별이 없으면 빈 안내)로 옮긴다.
+    const box = el.closest('#home-list')
     const i = box ? [...box.querySelectorAll('.pc-star')].indexOf(el) : -1
     flushSync(() => save(p, p.saved ? null : true))
     if (box && !el.isConnected) {
       const stars = box.querySelectorAll<HTMLElement>('.pc-star')
-      const to = !box.isConnected
-        ? document.querySelector<HTMLElement>('.ftab[aria-selected="true"]')
-        : box.matches('.rec')
-          ? stars[0]
-          : (stars[i] ?? stars[stars.length - 1] ?? box.querySelector<HTMLElement>('.list-empty'))
-      to?.focus()
+      ;(stars[i] ?? stars[stars.length - 1] ?? box.querySelector<HTMLElement>('.list-empty'))?.focus()
     }
     // 되돌리기는 해제 전의 알림 값으로 다시 담는다(PLAN-877).
     if (p.saved)
