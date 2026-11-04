@@ -5,6 +5,7 @@
   "anon": false,
   "peer": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null},
   "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"},
+  "board_post": null,
   "ended": null,
   "thanked": false,
   "can_thank": true,

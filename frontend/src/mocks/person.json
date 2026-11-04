@@ -1,6 +1,9 @@
 {
   "person": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null},
   "career_line": null,
+  "society": "ITIS",
+  "intro": "데이터 기획 일을 하고 있어요",
+  "wish": null,
   "resp": {"days": 1, "accept_rate": 92},
   "stats": {"reviews": 1, "helpful": 1, "answers": 3, "fast": 2, "satisfied": 2, "referred": 3},
   "score": 49,

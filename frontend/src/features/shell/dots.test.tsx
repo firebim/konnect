@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, type DataRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -16,8 +16,8 @@ import { clearAlertSeen } from '../notify/alerts.ts'
 import { refreshDots } from './Frame.tsx'
 import { refreshWith } from './nav.ts'
 
-// 채팅 점과 마이페이지 칸(front.md F60, shell 3-1절 '점', 3-9절, 4-6절). 화면 틀이 community 값(GET /api/community/summary)을
-// 묻는 때와, 받은 값을 Chat 메뉴·마이페이지 칸·경험 나누기 입구에 다는 것을 본다. 가짜 summary는 chat_dot·new_request가 참이고
+// 채팅 점과 MY PAGE 내 활동(front.md F60·F89, shell 3-1절 '점', 3-9절, 4-6절). 화면 틀이 community 값(GET /api/community/summary)을
+// 묻는 때와, 받은 값을 Chat 메뉴·MY PAGE 내 활동(내 리뷰, 경험 나누기)에 다는 것을 본다. 가짜 summary는 chat_dot·new_request가 참이고
 // 대화 요청 3, 내 리뷰 2, 참여한 활동 4, 답을 기다리는 후배 1이다. 가짜 일정의 담은 프로그램은 2개다.
 type Answer = { status?: number; body: unknown } | (() => Promise<Response>)
 const NOT_LOGGED_IN: Answer = { status: 401, body: { detail: { code: 'not_logged_in' } } }
@@ -67,7 +67,6 @@ const asked = (calls: string[]) => calls.filter((p) => p === '/community/summary
 const menu = () => within(screen.getByRole('navigation', { name: '메뉴' }))
 const chatLit = async () => within(await screen.findByRole('navigation', { name: '메뉴' })).findByRole('button', { name: 'Chat (새 글·요청 있음)' })
 const myPage = () => screen.findByRole('heading', { name: 'MY PAGE' })
-const tile = (name: string) => screen.getByRole('button', { name })
 const where = () => router!.state.location.pathname + router!.state.location.search
 const hidden = (on: boolean) => vi.spyOn(document, 'hidden', 'get').mockReturnValue(on)
 const shown = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
@@ -181,65 +180,71 @@ test('묻다가 실패하면 토스트 없이 가진 값을 둔다', async () =>
   expect(screen.getByRole('status').textContent).toBe('')
 })
 
-test('재학생 마이페이지 칸은 관심 프로그램·내 리뷰·대화 요청이고 수와 새 요청 점을 이름으로 읽는다', async () => {
-  serve(base())
-  open('/me')
-  await myPage()
-  const tiles = ['관심 프로그램 2개', '내 리뷰 2개', '대화 요청 3개, 새 요청 있음'].map((name) => screen.findByRole('button', { name }))
-  const [saved, reviews, requests] = await Promise.all(tiles)
-  expect(saved.nextElementSibling).toBe(reviews)
-  expect(reviews.nextElementSibling).toBe(requests)
-})
-
-test('졸업생 마이페이지 칸은 내 리뷰·참여한 활동·대화 요청이고, 새 요청이 없으면 점을 읽지 않는다', async () => {
-  serve({ ...base(alumni), '/community/summary': { body: { ...summary, new_request: false } } })
-  open('/me')
-  await myPage()
-  const reviews = await screen.findByRole('button', { name: '내 리뷰 2개' })
-  expect(reviews.nextElementSibling).toBe(tile('참여한 활동 4개'))
-  expect(tile('참여한 활동 4개').nextElementSibling).toBe(tile('대화 요청 3개'))
-  expect(screen.queryByRole('button', { name: /^관심 프로그램/ })).toBeNull()
-})
-
-test('받기 전과 한 번도 받지 못했을 때는 칸과 입구의 수 자리가 –이고 새 요청 점이 없다', async () => {
-  const counts = later()
-  const days = later()
-  serve({ ...base(), '/community/summary': counts.get, '/me/plans': days.get })
-  open('/me')
-  await myPage()
-  const names = ['관심 프로그램', '내 리뷰', '대화 요청']
-  for (const name of names) expect((await screen.findByRole('button', { name })).textContent).toBe(`–${name}`)
-  expect(screen.getByRole('button', { name: /^경험 나누기/ }).textContent).toContain('–')
-  await act(async () => {
-    counts.resolve(new Response('{}', { status: 500 }))
-    days.resolve(new Response('{}', { status: 500 }))
+// 졸업생 Request 메뉴의 숫자 배지(front.md F69, 시안 v2 menuCount). summary의 waiting이고 10 이상이면 '9+', 0이면 없다.
+test.each([
+  [1, '1'],
+  [9, '9'],
+  [10, '9+'],
+])('졸업생 Request 메뉴에 답을 기다리는 후배 %i명이면 숫자 %s를 달고 이름으로 수를 읽는다', async (waiting, shown) => {
+  serve({ ...base(alumni), '/community/summary': { body: { ...summary, waiting } } })
+  open('/ranking')
+  const review = await within(await screen.findByRole('navigation', { name: '메뉴' })).findByRole('button', {
+    name: `Request (답을 기다리는 후배 ${waiting}명)`,
   })
-  for (const name of names) expect(tile(name).textContent).toBe(`–${name}`)
+  expect(review.querySelector('.menu-count')?.textContent).toBe(shown)
+  expect(review.querySelector('.menu-badge')).toBeNull()
 })
 
-test('재학생 마이페이지는 칸, 경험 나누기 입구, 내 정보, 기록, 알림 순서다', async () => {
+test('답을 기다리는 후배가 없으면 Request 메뉴에 숫자가 없고, 재학생 메뉴에는 Request가 없다', async () => {
+  serve({ ...base(alumni), '/community/summary': { body: { ...summary, waiting: 0 } } })
+  open('/ranking')
+  await chatLit()
+  const review = menu().getByRole('button', { name: 'Request' })
+  expect(review.querySelector('.menu-count')).toBeNull()
+  router!.dispose()
+  cleanup()
+  serve(base())
+  open('/ranking')
+  await chatLit()
+  expect(menu().queryByRole('button', { name: /^Request/ })).toBeNull()
+  expect(document.querySelector('.menu-count')).toBeNull()
+})
+
+// MY PAGE '내 활동'(front.md F89, 시안 v2 myActsHtml): 내 리뷰 수와 답을 기다리는 후배 수는 화면 틀이 받은 값이다.
+const actRow = (name: RegExp) => screen.getByRole('button', { name })
+
+test('재학생 MY PAGE 내 활동은 내 리뷰 수와 답을 기다리는 후배 수를 보인다', async () => {
   serve(base())
   open('/me')
   await myPage()
   // 입구는 값을 받기 전에 '–'로 먼저 보이므로 받은 수가 보일 때까지 기다린다.
   const entry = (await screen.findByText('답을 기다리는 후배가 1명 있어요')).closest('button')!
-  expect(tile('대화 요청 3개, 새 요청 있음').compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  const groups = screen.getAllByRole('heading', { level: 2 })
-  expect(groups.map((h) => h.textContent)).toEqual(['학적', '성적', '장학', '관심', '기록', '알림'])
-  expect(entry.compareDocumentPosition(groups[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(screen.getByText('2026-2학기 랭킹')).toBeTruthy()
+  expect(entry.querySelector('.sn-count')!.textContent).toBe('1')
+  expect(actRow(/^내 리뷰/).querySelector('.set-val')!.textContent).toBe('2개')
 })
 
-test('졸업생 마이페이지는 칸, 학적, 기록, 경력 순서이고 경험 나누기 입구가 없다', async () => {
+test('졸업생 MY PAGE 내 활동은 내 리뷰 줄 하나다', async () => {
   serve(base(alumni))
   open('/me')
   await myPage()
-  await screen.findByText('2026-2학기 랭킹')
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['학적', '기록', '경력'])
+  await waitFor(() => expect(actRow(/^내 리뷰/).querySelector('.set-val')!.textContent).toBe('2개'))
   expect(screen.queryByRole('button', { name: /^경험 나누기/ })).toBeNull()
 })
 
-test('마이페이지는 기록을 함께 받고, 받지 못하면 화면 전체가 실패 안내다', async () => {
+test('받기 전과 한 번도 받지 못했을 때는 내 활동의 수 자리가 –다', async () => {
+  const counts = later()
+  serve({ ...base(), '/community/summary': counts.get })
+  open('/me')
+  await myPage()
+  await screen.findByRole('heading', { name: '내 활동', level: 2 })
+  expect(actRow(/^내 리뷰/).querySelector('.set-val')!.textContent).toBe('–')
+  expect(actRow(/^경험 나누기/).querySelector('.sn-count.none')!.textContent).toBe('–')
+  await act(async () => counts.resolve(new Response('{}', { status: 500 })))
+  expect(actRow(/^내 리뷰/).querySelector('.set-val')!.textContent).toBe('–')
+  expect(actRow(/^경험 나누기/).querySelector('.sn-count.none')!.textContent).toBe('–')
+})
+
+test('MY PAGE는 기록을 함께 받고, 받지 못하면 화면 전체가 실패 안내다', async () => {
   const calls = serve({ ...base(), '/me/rank-history': { status: 500, body: {} } })
   open('/me')
   expect(await screen.findByText('불러오지 못했어요')).toBeTruthy()
@@ -247,34 +252,22 @@ test('마이페이지는 기록을 함께 받고, 받지 못하면 화면 전체
   expect(screen.queryByText('입력하면 12건 판정')).toBeNull()
 })
 
-test('관심 프로그램 칸은 홈 관심 탭을 지나온 기록을 비우고 연다', async () => {
-  serve(base())
-  open('/me')
-  await userEvent.click(await screen.findByRole('button', { name: '관심 프로그램 2개' }))
-  expect((await screen.findByRole('tab', { name: /^관심/ })).getAttribute('aria-selected')).toBe('true')
-  expect(router!.state.location.pathname).toBe('/')
-  expect(router!.state.historyAction).toBe('REPLACE')
-})
-
 test.each([
-  ['재학생 내 리뷰', student, '내 리뷰 2개', '/me/reviews', 'PUSH'],
-  ['재학생 대화 요청', student, '대화 요청 3개, 새 요청 있음', '/chat?tab=req', 'REPLACE'],
-  ['재학생 경험 나누기 입구', student, /^경험 나누기/, '/share', 'PUSH'],
-  ['졸업생 내 리뷰', alumni, '내 리뷰 2개', '/me/reviews', 'PUSH'],
-  ['졸업생 참여한 활동', alumni, '참여한 활동 4개', '/share', 'REPLACE'],
-  ['졸업생 대화 요청', alumni, '대화 요청 3개, 새 요청 있음', '/chat?tab=req', 'REPLACE'],
-])('%s 칸을 누르면 그 화면이다(상위 화면은 기록을 비운다)', async (_, me, name, to, action) => {
+  ['재학생 내 리뷰', student, /^내 리뷰/, '/me/reviews'],
+  ['재학생 경험 나누기', student, /^경험 나누기/, '/share'],
+  ['졸업생 내 리뷰', alumni, /^내 리뷰/, '/me/reviews'],
+])('%s 줄을 누르면 그 화면을 기록에 쌓는다', async (_, me, name, to) => {
   serve(base(me))
   open('/me')
   await userEvent.click(await screen.findByRole('button', { name }))
   await waitFor(() => expect(where()).toBe(to))
-  expect(router!.state.historyAction).toBe(action)
+  expect(router!.state.historyAction).toBe('PUSH')
 })
 
-test('내 리뷰는 제목이 있는 메뉴가 아닌 화면이고 뒤로면 마이페이지다', async () => {
+test('내 리뷰는 제목이 있는 메뉴가 아닌 화면이고 뒤로면 MY PAGE다', async () => {
   serve(base())
   open('/me')
-  await userEvent.click(await screen.findByRole('button', { name: '내 리뷰 2개' }))
+  await userEvent.click(await screen.findByRole('button', { name: /^내 리뷰/ }))
   expect(await screen.findByRole('banner')).toBeTruthy()
   expect(within(screen.getByRole('banner')).getByRole('heading', { name: '내 리뷰' })).toBeTruthy()
   await userEvent.click(screen.getByRole('button', { name: '뒤로' }))

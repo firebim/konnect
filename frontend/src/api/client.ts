@@ -38,7 +38,7 @@ export async function api<T = unknown>(
   // 이 갈래와 가짜 응답 묶음이 빠진다. 값은 글자라 'true'만 켠다.
   if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true') {
     const { mockApi } = await import('../mocks/index.ts')
-    return mockApi(method, path, body) as T
+    return mockApi(method, path, body, query) as T
   }
   try {
     // 같은 출처라 로그인 쿠키가 그대로 간다.
