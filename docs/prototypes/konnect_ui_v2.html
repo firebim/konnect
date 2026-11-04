@@ -1310,7 +1310,7 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .al-unread{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .al-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--sub)}
 .al-ic.al-due{color:var(--urgent)}
-.al-ic.al-rec,.al-ic.al-msg,.al-ic.al-req,.al-ic.al-acc{color:var(--accent)}
+.al-ic.al-rec,.al-ic.al-msg,.al-ic.al-req,.al-ic.al-acc,.al-ic.al-feedback{color:var(--accent)}
 .al-ic svg{width:18px;height:18px}
 .al-main{flex:1;min-width:0}
 .al-time{flex:none;margin-top:1px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -2771,11 +2771,11 @@ const relTime = d => { const now = nowAt(), m = Math.max(0, Math.round((now - d)
   return days <= 0 ? (m < 1 ? '방금 전' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`) : days === 1 ? '어제' : days < 7 ? `${days}일 전` : fmt(d); };
 /* 알림 묶음: 오늘 / 이번 주(오늘을 뺀 지난 6일) / 지난 알림 */
 const alertGroup = d => { const days = Math.round((at(0, 0, 0) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000); return days <= 0 ? '오늘' : days < 7 ? '이번 주' : '지난 알림'; };
-/* 알림함 묶음과 한 줄(frontend/src/features/notify/Alerts.tsx). 종류별 그림: 새 메시지·새 질문·대화 연결은 채팅, 마감 알림은 종, 준비할 일은 체크, 새 프로그램은 별 */
+/* 알림함 묶음과 한 줄(frontend/src/features/notify/Alerts.tsx). 종류별 그림: 새 메시지·새 질문·대화 연결·문의 답(feedback, 누르면 갈 곳 없음)은 채팅, 마감 알림은 종, 준비할 일은 체크, 새 프로그램은 별 */
 const alertsGrouped = l => ['오늘', '이번 주', '지난 알림'].map(g => [g, l.filter(a => alertGroup(a.at) === g)]).filter(([, x]) => x.length)
   .map(([g, x]) => `<section><h2 class="al-group">${g}</h2><div class="al-list">${x.map(alertRow).join('')}</div></section>`).join('');
 const newAlerts = () => alerts().filter(a => !state.alertsSeen.includes(a.key)).length;
-const AL_ICON = { msg: MENU_IC.chat(), req: MENU_IC.chat(), acc: MENU_IC.chat(), due: '<path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 004 0"/>', task: '<path d="M5 12l5 5L20 7" stroke-width="3"/>', rec: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor" stroke="none"/>' };
+const AL_ICON = { msg: MENU_IC.chat(), req: MENU_IC.chat(), acc: MENU_IC.chat(), feedback: MENU_IC.chat(), due: '<path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 004 0"/>', task: '<path d="M5 12l5 5L20 7" stroke-width="3"/>', rec: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor" stroke="none"/>' };
 const alertRow = a => { const kind = a.label === '대화 연결' ? 'acc' : a.qa && a.kind !== 'req' ? 'msg' : a.kind, unread = !state.alertsRead.includes(a.key);
   return `<button type="button" class="al-row${unread ? ' new' : ''}" data-alert-key="${a.key}" ${a.qa ? `data-qa="${a.qa}"` : `data-open="${a.id}"`}>${unread ? '<span class="al-unread">읽지 않음</span>' : ''}<span class="al-ic al-${kind}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${AL_ICON[kind]}</svg></span><span class="al-main"><span class="al-kind">${a.label}</span><span class="al-title">${a.title}</span><span class="al-sub">${a.sub}</span></span><time class="al-time">${relTime(a.at)}</time></button>`; };
 

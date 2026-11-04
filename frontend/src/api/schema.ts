@@ -63,6 +63,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Google Start
+         * @description 구글 로그인을 시작한다(결정 2026-10-25-google-oauth-login). 로그인 화면의 '구글로 계속하기'가 이 주소로 이동한다.
+         */
+        get: operations["google_start_api_auth_google_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Google Callback
+         * @description 구글이 돌려보낸 요청. 브라우저가 주소창으로 온 것이라 JSON 오류를 보일 수 없다. 못 이으면 /login?error=<코드>로 보낸다
+         *     (google_failed, google_denied, email_unverified, account_mismatch, signup_closed(+open_at), terminated(+until)).
+         *     돌아갈 곳은 APP_URL뿐이다.
+         *
+         *     구글 계정 번호(sub)로 계정을 찾고, 없으면 같은 이메일의 계정(인증번호로 가입해 번호가 비어 있음)에 번호를 채운다.
+         *     같은 이메일인데 번호가 다르면 이메일이 다른 사람에게 넘어간 것일 수 있어 들이지 않는다(구글 공식 문서: 이메일은 식별자가 아니다).
+         *     계정이 없으면 약관 동의를 마칠 때까지 만들지 않고 가입 중 쿠키만 둔다(S12가 sub를 users에 넣는다).
+         */
+        get: operations["google_callback_api_auth_google_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/logout": {
         parameters: {
             query?: never;
@@ -81,6 +127,109 @@ export interface paths {
          */
         post: operations["logout_route_api_auth_logout_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Posts
+         * @description Board 목록(3-4절). 졸업생만 부른다. 재학생에게는 메뉴가 없고 홈 슬라이드에서 글로 바로 들어온다.
+         */
+        get: operations["posts_api_board_get"];
+        put?: never;
+        /**
+         * Write
+         * @description 글쓰기(3-4절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다.
+         *     탈퇴와 겹쳐 글을 넣을 때 외래 키 오류(500)가 나지 않게 users 줄을 FOR SHARE로 읽는다.
+         */
+        post: operations["write_api_board_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Picks
+         * @description 재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다).
+         */
+        get: operations["picks_api_board_picks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Credits
+         * @description 졸업 정보(3-7절). 졸업생만 부른다(전달합니다 맨 위). 이름은 운영 명령으로 넣은 그대로다.
+         */
+        get: operations["credits_api_board_credits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Post
+         * @description 글 상세(3-4절). 없거나 숨겼거나 볼 수 없는 글은 모두 404다. 지난 행사도 열린다.
+         */
+        get: operations["post_api_board__post_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board/{post_id}/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** React */
+        put: operations["react_api_board__post_id__reaction_put"];
+        post?: never;
+        /** Unreact */
+        delete: operations["unreact_api_board__post_id__reaction_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -345,7 +494,7 @@ export interface paths {
         };
         /**
          * Ranking
-         * @description 랭킹(6-19절). `me`는 보고 있는 탭과 관계없이 내 신분의 순위다.
+         * @description 학회별 랭킹(v2-1106 3-2·4절). 보는 사람의 신분과 관계없이 같은 순위이고 `me`는 내 학회의 줄이다.
          */
         get: operations["ranking_api_rank_get"];
         put?: never;
@@ -425,9 +574,29 @@ export interface paths {
         };
         /**
          * Seniors
-         * @description 선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 보면 `status`·`request_id`가 `null`이다.
+         * @description 선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 봐도 `status`·`request_id`를 준다(v2-1106 3-6절).
          */
         get: operations["seniors_api_programs__program_id__seniors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contacts
+         * @description 연락처 목록(v2-1106 3-3·4절). 보는 사람의 신분과 관계없이 같다.
+         */
+        get: operations["contacts_api_contacts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -652,6 +821,27 @@ export interface paths {
         get: operations["get_photo_api_users__uid__photo_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Feedback
+         * @description 피드백·문의를 저장하고 확정한 뒤 팀 Gmail로 알린다(3-8절). 메일이 실패해도 응답은 같다.
+         *     me_id는 칸 검사 뒤에 본다(로그인 401, 칸 모양 422, me_id 409 순서). 다르면 아무것도 저장하지 않는다.
+         */
+        post: operations["send_feedback_api_feedback_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -947,7 +1137,7 @@ export interface paths {
         /**
          * Proof
          * @description 참여 인증 사진(6-9절). 받는 방식과 검사는 프로필 사진과 같다. 본문이 그림이라 me_id는 쿼리로 받고,
-         *     image_body(11/6 전 403, 본문 읽기)는 로그인과 계정 확인 뒤에 둔다.
+         *     _photo_body가 me_id가 없거나 달라도 날짜(11/6 전 403)와 본문 읽기를 하지 않게 한다.
          */
         put: operations["proof_api_reviews__review_id__proof_put"];
         post?: never;
@@ -1087,7 +1277,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "msg" | "req" | "acc" | "due" | "task" | "rec";
+            kind: "msg" | "req" | "acc" | "due" | "task" | "rec" | "feedback";
             /** Label */
             label: string;
             /** Title */
@@ -1104,7 +1294,7 @@ export interface components {
             /** Read */
             read: boolean;
             /** Link */
-            link: string;
+            link: string | null;
         };
         /** Alerts */
         Alerts: {
@@ -1142,6 +1332,13 @@ export interface components {
              */
             status: "pending";
         };
+        /** BoardPost */
+        BoardPost: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+        };
         /** Button */
         Button: {
             /**
@@ -1168,6 +1365,7 @@ export interface components {
             /** Peer */
             peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
             program: components["schemas"]["Program"] | null;
+            board_post: components["schemas"]["BoardPost"] | null;
             /** Ended */
             ended: ("left" | "withdrawn") | null;
             /** Thanked */
@@ -1215,6 +1413,39 @@ export interface components {
             me_id: number;
             /** Agreed */
             agreed: boolean;
+        };
+        /** Contact */
+        Contact: {
+            person: components["schemas"]["Person"];
+            /**
+             * Society
+             * @enum {string}
+             */
+            society: "E-bizen" | "ITIS" | "SITA" | "X-ville" | "한사랑" | "무소속";
+            /** Me */
+            me: boolean;
+        };
+        /** Contacts */
+        Contacts: {
+            /** Items */
+            items: components["schemas"]["Contact"][];
+        };
+        /** Created */
+        Created: {
+            /** Id */
+            id: number;
+        };
+        /**
+         * Credits
+         * @description 졸업 정보 엔딩 크레딧(4절). 비면 `groups`가 빈 목록이고 화면이 칸을 숨긴다.
+         */
+        Credits: {
+            /** Year */
+            year: number;
+            /** Total */
+            total: number;
+            /** Groups */
+            groups: components["schemas"]["Grads"][];
         };
         /** Decided */
         Decided: {
@@ -1265,6 +1496,25 @@ export interface components {
             /** Delete Reviews */
             delete_reviews: boolean;
         };
+        /** FeedbackId */
+        FeedbackId: {
+            /** Id */
+            id: number;
+        };
+        /**
+         * FeedbackIn
+         * @description POST /api/feedback(v2-1106 4절). me_id는 쿼리로 온다. 글은 앞뒤 공백을 뺀 1~1000자이고 줄바꿈은 받는다.
+         *     NUL은 PostgreSQL이 받지 않아 500이 된다(리뷰 글과 같다).
+         */
+        FeedbackIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "feedback" | "inquiry";
+            /** Body */
+            body: string;
+        };
         /** Gain */
         Gain: {
             /** By Field */
@@ -1273,6 +1523,13 @@ export interface components {
             };
             /** Unknown Total */
             unknown_total: number;
+        };
+        /** Grads */
+        Grads: {
+            /** Society */
+            society: string;
+            /** Names */
+            names: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1359,20 +1616,6 @@ export interface components {
              */
             at: string;
         };
-        /** Listed */
-        Listed: {
-            person: components["schemas"]["Person"];
-            /** Rank */
-            rank: number;
-            /** Score */
-            score: number;
-            /** Title */
-            title: string;
-            /** Me */
-            me: boolean;
-            /** Move */
-            move: number;
-        };
         /** LogoutIn */
         LogoutIn: {
             /** Push Endpoint */
@@ -1407,6 +1650,12 @@ export interface components {
             /** Alumni Share Reask */
             alumni_share_reask: boolean;
             features: components["schemas"]["Features"];
+            /** Society */
+            society: ("E-bizen" | "ITIS" | "SITA" | "X-ville" | "한사랑" | "무소속") | null;
+            /** Intro */
+            intro: string | null;
+            /** Wish */
+            wish: string | null;
             student: components["schemas"]["MeStudent"] | null;
             alumni: components["schemas"]["MeAlumni"] | null;
         };
@@ -1563,6 +1812,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["MyReview"][];
         };
+        /** MySociety */
+        MySociety: {
+            /** Society */
+            society: string | null;
+            /** Rank */
+            rank: number | null;
+            /** Score */
+            score: number | null;
+            /** Goal Rank */
+            goal_rank: number | null;
+            /** Goal Left */
+            goal_left: number | null;
+            /** Progress */
+            progress: number | null;
+            /** Waiting */
+            waiting: number;
+        };
         /** New */
         "New-Input": {
             /** Me Id */
@@ -1600,6 +1866,8 @@ export interface components {
             to_user: number;
             /** Program Id */
             program_id: number | null;
+            /** Board Post Id */
+            board_post_id?: number | null;
             /** Anon */
             anon: boolean;
             /** Question */
@@ -1611,6 +1879,27 @@ export interface components {
             me_id: number;
             /** Text */
             text: string;
+        };
+        /**
+         * NewPost
+         * @description 졸업생의 글(2절·3-4절). 앞뒤 공백을 뺀 길이로 센다. 어기면 422다.
+         */
+        NewPost: {
+            /**
+             * Cat
+             * @enum {string}
+             */
+            cat: "job" | "occasion" | "meetup";
+            /** Sub */
+            sub: string;
+            /** Target */
+            target?: ("student" | "alumni" | "anyone") | null;
+            /** Title */
+            title: string;
+            /** Schedule */
+            schedule?: string | null;
+            /** Body */
+            body: string;
         };
         /**
          * Original
@@ -1710,25 +1999,62 @@ export interface components {
             /** Tasks */
             tasks: components["schemas"]["PlanTask"][];
         };
-        /** Podium */
-        Podium: {
-            person: components["schemas"]["Person"];
-            /** Rank */
-            rank: number;
-            /** Score */
-            score: number;
+        /**
+         * Post
+         * @description Board 글(4절). 목록 한 줄과 상세가 같은 모양이다.
+         */
+        Post: {
+            /** Id */
+            id: number;
+            /**
+             * Cat
+             * @enum {string}
+             */
+            cat: "event" | "job" | "occasion" | "meetup";
+            /** Sub */
+            sub: string;
+            /** Target */
+            target: ("student" | "alumni" | "anyone") | null;
             /** Title */
             title: string;
-            /** Me */
-            me: boolean;
-            /** Helped */
-            helped: number | null;
+            /** Schedule */
+            schedule: string | null;
+            /** Due */
+            due: string | null;
+            /** Host */
+            host: string | null;
+            author: components["schemas"]["Person"] | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reactions */
+            reactions: number;
+            /** Reacted */
+            reacted: boolean;
+            /** Mine */
+            mine: boolean;
+            request: components["schemas"]["Request"] | null;
+        };
+        /** Posts */
+        Posts: {
+            /** Items */
+            items: components["schemas"]["Post"][];
         };
         /** Profile */
         Profile: {
             person: components["schemas"]["Person"];
             /** Career Line */
             career_line: string | null;
+            /** Society */
+            society: ("E-bizen" | "ITIS" | "SITA" | "X-ville" | "한사랑" | "무소속") | null;
+            /** Intro */
+            intro: string | null;
+            /** Wish */
+            wish: string | null;
             resp: components["schemas"]["Resp"] | null;
             /** Stats */
             stats: {
@@ -1789,7 +2115,7 @@ export interface components {
              * Left Out
              * @default []
              */
-            left_out?: string[];
+            left_out: string[];
             /** Summary Table */
             summary_table: [
                 string,
@@ -1877,16 +2203,10 @@ export interface components {
         };
         /** Rank */
         Rank: {
-            /** Role */
-            role: string;
             season: components["schemas"]["Season"];
-            /** Total */
-            total: number;
-            /** Podium */
-            podium: components["schemas"]["Podium"][];
-            /** List */
-            list: components["schemas"]["Listed"][];
-            me: components["schemas"]["MyRank"];
+            /** Societies */
+            societies: components["schemas"]["SocietyRank"][];
+            me: components["schemas"]["MySociety"];
         };
         /** RankHistory */
         RankHistory: {
@@ -1905,6 +2225,13 @@ export interface components {
             total: number;
             /** Score */
             score: number;
+        };
+        /** Reaction */
+        Reaction: {
+            /** Reactions */
+            reactions: number;
+            /** Reacted */
+            reacted: boolean;
         };
         /** ReadIn */
         ReadIn: {
@@ -1950,6 +2277,16 @@ export interface components {
             adm_year: number;
             /** Name */
             name: string;
+        };
+        /** Request */
+        Request: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined";
         };
         /** Resp */
         Resp: {
@@ -2026,6 +2363,7 @@ export interface components {
             /** Peer */
             peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
             program: components["schemas"]["Program"] | null;
+            board_post: components["schemas"]["BoardPost"] | null;
             last: components["schemas"]["Last"];
             /** Unread */
             unread: number;
@@ -2120,6 +2458,7 @@ export interface components {
             /** Peer */
             peer: components["schemas"]["Person"] | components["schemas"]["Anon"] | null;
             program: components["schemas"]["Program"] | null;
+            board_post: components["schemas"]["BoardPost"] | null;
             last: components["schemas"]["Last"];
             /** Unread */
             unread: number;
@@ -2151,6 +2490,19 @@ export interface components {
             agreements: {
                 [key: string]: boolean;
             };
+        };
+        /** SocietyRank */
+        SocietyRank: {
+            /** Name */
+            name: string;
+            /** Members */
+            members: number;
+            /** Score */
+            score: number;
+            /** Rank */
+            rank: number;
+            /** Helped */
+            helped: number;
         };
         /** State */
         State: {
@@ -2199,7 +2551,7 @@ export interface components {
              * Left Out
              * @default []
              */
-            left_out?: string[];
+            left_out: string[];
             /** Summary Table */
             summary_table: [
                 string,
@@ -2513,6 +2865,55 @@ export interface operations {
             };
         };
     };
+    google_start_api_auth_google_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    google_callback_api_auth_google_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     logout_route_api_auth_logout_post: {
         parameters: {
             query?: never;
@@ -2532,6 +2933,209 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    posts_api_board_get: {
+        parameters: {
+            query: {
+                tab: "konnect" | "news";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Posts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_api_board_post: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPost"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    picks_api_board_picks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Posts"];
+                };
+            };
+        };
+    };
+    credits_api_board_credits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credits"];
+                };
+            };
+        };
+    };
+    post_api_board__post_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    react_api_board__post_id__reaction_put: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reaction"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unreact_api_board__post_id__reaction_delete: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reaction"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -2600,8 +3204,8 @@ export interface operations {
     room_api_chat__chat_id__get: {
         parameters: {
             query: {
-                me_id: number;
                 after?: number | null;
+                me_id: number;
             };
             header?: never;
             path: {
@@ -2979,9 +3583,7 @@ export interface operations {
     };
     ranking_api_rank_get: {
         parameters: {
-            query: {
-                role: "student" | "alumni";
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -2995,15 +3597,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rank"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3086,6 +3679,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Seniors"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contacts_api_contacts_get: {
+        parameters: {
+            query: {
+                role: "student" | "alumni";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contacts"];
                 };
             };
             /** @description Validation Error */
@@ -3479,6 +4103,41 @@ export interface operations {
                 content: {
                     "image/jpeg": unknown;
                     "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_feedback_api_feedback_post: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackId"];
                 };
             };
             /** @description Validation Error */
