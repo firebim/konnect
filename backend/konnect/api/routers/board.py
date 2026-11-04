@@ -121,9 +121,10 @@ def write(body: NewPost, user_id: SameAccount, conn: Conn) -> Created:
 
 
 @router.get("/board/picks")
-def picks(user_id: LoggedIn, conn: Conn) -> Posts:
-    """재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다)."""
-    return Posts(items=board.picks(conn, user_id))
+def picks(user_id: LoggedIn, conn: Conn, cat: Literal["all", "event", "job"] = "all") -> Posts:
+    """재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다).
+    `cat`은 슬라이드 종류(11-5절)이고 다른 값은 422다."""
+    return Posts(items=board.picks(conn, user_id, cat))
 
 
 @router.get("/board/credits")
