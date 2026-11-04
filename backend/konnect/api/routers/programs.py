@@ -65,6 +65,7 @@ class ProgramItem(BaseModel):
     reason: str | None
     needs_original: bool  # 카드가 '원문 확인 필요'를 가른다(결정 2026-10-26-card-verdict-wording)
     original_blocked: bool  # 원문 확인 필요의 까닭이 학교 파일 서버의 robots.txt
+    check_conds: list[str]  # 확인 필요("check")일 때 내 정보로 판단할 수 없는 조건 이름(칩 이름, 줄 순서). 그 밖에는 []
 
 
 class ProgramList(BaseModel):  # 이름은 types.ts와 같다
