@@ -117,13 +117,13 @@ test('담기를 바꾼 뒤에도 고른 값의 판정이 보인다', async () =>
     [JUDGE]: { body: ok },
   })
   const user = open('/programs/41230')
-  await user.click(await screen.findByRole('button', { name: '담기' }))
+  await user.click(await screen.findByRole('button', { name: '찜하고 달력에 추가하기' }))
   await waitFor(() => expect(sent('PUT /programs/41230/save')).toHaveLength(1))
   await user.click(screen.getByRole('button', { name: '입력하기' }))
   await pickOption(user, income(), '5')
   await waitFor(() => expect(pill()).toBe('지원 가능'))
   await undo(user)
-  // '관심 프로그램에 담았어요' 토스트가 다음 시험에 남지 않게 닫힐 때(1.8초)까지 기다린다.
+  // '찜하고 달력에 추가했어요' 토스트가 다음 시험에 남지 않게 닫힐 때(1.8초)까지 기다린다.
   await waitFor(() => expect(document.querySelector('.toast')).toBeNull(), { timeout: 3000 })
 })
 

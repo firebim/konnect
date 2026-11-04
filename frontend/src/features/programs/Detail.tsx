@@ -53,7 +53,7 @@ export function ProgramPeriod({ data }: { data: ProgramDetail }) {
   return (
     <p className="label">
       {range}
-      {'saved_count' in data && ` · ${data.saved_count}명이 담음`}
+      {'saved_count' in data && ` · ${data.saved_count}명이 찜함`}
     </p>
   )
 }
@@ -245,16 +245,25 @@ export function ProgramTasks({ data, onCheck }: { data: StudentProgram; onCheck:
   )
 }
 
-// 상세 아래 버튼 줄(3-5절, 시안 konnect_ui.html:1959-1960, 2675). 왼쪽 버튼은 목록의 별과 똑같이 담고 해제한다:
-// 담기 전에는 빈 별과 '담기', 담은 뒤에는 채운 별과 '담음'이다(10/26 사용자 정함, 시안의 '마감 알림' 종 버튼을 대신한다).
-export function ProgramActions({ data, onSave }: { data: StudentProgram; onSave: (el: HTMLElement) => void }) {
+// 상세 아래 버튼 줄(3-5절, 시안 v2 detail). 왼쪽 버튼은 목록의 별과 똑같이 찜하고 해제한다:
+// 찜하기 전에는 빈 별과 '찜하고 달력에 추가하기', 찜한 뒤에는 채운 별과 '찜함 · 달력에 추가됨'이다.
+// 오른쪽 '공지 보고 지원하기'는 원문을 새 창으로 열고, 아직 찜하지 않았으면 알림을 켜 찜한다(onApply).
+export function ProgramActions({
+  data,
+  onSave,
+  onApply,
+}: {
+  data: StudentProgram
+  onSave: (el: HTMLElement) => void
+  onApply: () => void
+}) {
   return (
     <div className="foot foot-row">
       <button type="button" className="cta weak save-btn" aria-pressed={data.saved} onClick={(e) => onSave(e.currentTarget)}>
         {data.saved ? STAR : STAR_LINE}
-        {data.saved ? '담음' : '담기'}
+        {data.saved ? '찜함 · 달력에 추가됨' : '찜하고 달력에 추가하기'}
       </button>
-      <a className="cta apply-cta" href={data.url} target="_blank" rel="noopener">
+      <a className="cta apply-cta" href={data.url} target="_blank" rel="noopener" onClick={onApply}>
         공지 보고 지원하기
       </a>
     </div>
@@ -278,7 +287,7 @@ export function Detail({
   const refresh = useRefreshScreen()
   // 받은 상세가 담기 전이면 이 프로그램의 담기가 저장된 뒤 다시 받아 해제 전에 끝낸 준비할 일 표시를 받는다(programs 4-8절).
   // 대신 지원 카드의 별로 다른 프로그램을 담았을 때는 다시 받지 않는다.
-  const { merge, star } = useSaves((saved) => {
+  const { merge, star, apply } = useSaves((saved) => {
     onCountsChanged?.()
     if (saved === got.id && 'saved' in got && !got.saved) void refresh()
   })
@@ -351,7 +360,7 @@ export function Detail({
         </>
       )}
       {/* 마감이 지났으면 버튼 줄이 없고 공지 원문은 공지 요약의 링크로 연다(DIFF-265). 졸업생 응답에는 담기 칸이 없다 */}
-      {'saved' in data && !data.closed && <ProgramActions data={data} onSave={(el) => star(data, el)} />}
+      {'saved' in data && !data.closed && <ProgramActions data={data} onSave={(el) => star(data, el)} onApply={() => apply(data)} />}
       {j && <ProfileSheet me={me} onPreview={preview} onSaved={refresh} />}
     </main>
   )

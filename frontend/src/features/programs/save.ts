@@ -11,6 +11,10 @@ import { useRefreshScreen } from '../shell/nav.ts'
 
 type Saved = Pick<ProgramItem, 'saved' | 'notify' | 'saved_count'>
 
+// 시안 v2 TOAST_SAVED·TOAST_UNSAVED. 별과 상세 버튼이 같이 쓴다.
+const SAVED = '찜하고 달력에 추가했어요'
+const UNSAVED = '찜을 해제하고 달력에서 뺐어요'
+
 // 별을 누른 처리. 홈과 상세가 useSaves()의 star를 넘긴다. 넘기지 않은 곳(카드만 그린 시험)의 별은 아무 일도 하지 않는다.
 export const StarContext = createContext<(p: ProgramItem, el: HTMLElement) => void>(() => {})
 
@@ -69,7 +73,7 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
     )
   }
 
-  // 별(목록·대신 지원 카드). 별로 담으면 늘 알림 켜짐이다(DIFF-112).
+  // 별(목록·대신 지원 카드)과 상세의 '찜하고 달력에 추가하기'. 별로 담으면 늘 알림 켜짐이다(DIFF-112).
   const star = (p: ProgramItem, el: HTMLElement) => {
     if (!p.saved) void askPush('save', meId)
     // 관심 탭에서 해제하면 그 카드가 없어진다. 초점은 그 자리에 오는 별(별이 없으면 빈 안내)로 옮긴다.
@@ -82,14 +86,23 @@ export function useSaves(onCountsChanged?: (id: number) => void) {
     }
     // 되돌리기는 해제 전의 알림 값으로 다시 담는다(PLAN-877).
     if (p.saved)
-      toast('담기를 해제했어요', {
+      toast(UNSAVED, {
         label: '되돌리기',
         onClick: () => save({ ...p, saved: false, notify: null, saved_count: p.saved_count - 1 }, p.notify),
       })
     else if (me?.notify_deadline === false)
-      toast('관심 프로그램에 담았어요 · 마이페이지에서 마감 알림을 켜야 받아요', { label: '켜기', onClick: turnOn })
-    else toast('관심 프로그램에 담았어요')
+      toast(`${SAVED} · 마이페이지에서 마감 알림을 켜야 받아요`, { label: '켜기', onClick: turnOn })
+    else toast(SAVED)
   }
 
-  return { merge, star }
+  // 상세의 '공지 보고 지원하기'(시안 v2 data-apply). 원문은 링크가 새 창으로 열고, 아직 찜하지 않았으면 알림을 켜 찜한다.
+  // 이미 찜했으면 알림 값도 토스트도 그대로 둔다.
+  const apply = (p: ProgramItem) => {
+    if (p.saved) return
+    void askPush('save', meId)
+    save(p, true)
+    toast('지원하면서 찜하고 달력에 추가했어요')
+  }
+
+  return { merge, star, apply }
 }

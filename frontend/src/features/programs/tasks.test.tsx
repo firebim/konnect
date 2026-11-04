@@ -92,7 +92,7 @@ test('담지 않은 상세에서 담기 버튼으로 담으면 저장될 때까�
     'GET /programs/41230': () => ({ body: got++ ? program : unsaved }),
     'PUT /programs/41230/save': () => new Promise<Answer>((r) => (reply = () => r({ body: { saved: true, notify: true, saved_count: 15 } }))),
   })
-  await userEvent.click(screen.getByRole('button', { name: '담기' }))
+  await userEvent.click(screen.getByRole('button', { name: '찜하고 달력에 추가하기' }))
   expect(screen.queryByRole('checkbox')).toBeNull()
   await act(async () => reply())
   expect(await screen.findByRole('checkbox', { name: '재학증명서 발급 완료' })).toBeTruthy()
