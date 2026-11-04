@@ -11,7 +11,7 @@ import { useDragScroll } from '../../lib/dragScroll.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
-import { BoardPicks, loadBoardPicks } from './BoardPicks.tsx'
+import { BoardPicks, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
 import { addRecent, changeRecent, getRecent, restoreRecent, subscribeRecent, type Recent } from './recent.ts'
 import { StarContext, useSaves } from './save.ts'
 
@@ -80,10 +80,12 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
   const me = useRouteLoaderData('root') as Me | null | undefined
   const v = useSyncExternalStore(subscribe, () => view)
   // 맨 위 슬라이드의 Board 글(v2-1106 3-5절). 홈 목록과 따로 받고, 받지 못하면 빈 채로 두어 자리를 숨긴다.
+  // 제목 옆에서 종류를 고르면 그 종류로 다시 받는다(11-5절). 다시 받지 못하면 앞의 글을 그대로 둔다.
+  const [pickCat, setPickCat] = useState<PickCat>('all')
   const [picks, setPicks] = useState<BoardPost[]>([])
   useEffect(() => {
     let on = true
-    loadBoardPicks().then(
+    loadBoardPicks(pickCat).then(
       (d) => on && setPicks(d.items),
       (e) => {
         if (!(e instanceof ApiError)) throw e
@@ -92,7 +94,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
     return () => {
       on = false
     }
-  }, [])
+  }, [pickCat])
   // 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
   // tab만 바뀌면 loader를 다시 부르지 않으므로(shell 4-4절 규칙 3) 화면이 주소를 보고, 그리기 전에 바꾼다.
   const [params, setParams] = useSearchParams()
@@ -112,7 +114,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
     <StarContext value={star}>
       <main>
         <div className="home-rec">
-          <BoardPicks items={picks} query={v.query} />
+          {me && <BoardPicks items={picks} query={v.query} cat={pickCat} onCat={setPickCat} meId={me.id} />}
         </div>
         <HomeSearch query={v.query} id={me?.id} />
         <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />
