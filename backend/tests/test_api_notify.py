@@ -122,6 +122,7 @@ def test_read_msg_without_row(conn, client, login, two):
         {"key": "msg:1:2"},
         {"key": "due:41230"},
         {"key": "task:41230:"},
+        {"key": "feedback:1:2"},
         {"key": "msg:" + "9" * 19},  # 아주 긴 값은 500이 아니라 422(S40 DB 리뷰)
         {"key": "msg:٣"},  # 아라비아 숫자가 아닌 숫자 글자
         {"key": 301},
