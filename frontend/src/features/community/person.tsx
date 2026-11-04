@@ -11,6 +11,12 @@ export function personText(p: PersonField, { grad = false } = {}): { name: strin
   return { name: p.name, info: grad && p.role === 'alumni' ? `${info} 졸업` : info }
 }
 
+// 졸업생 학과 연혁(시안 v2 deptAt). 경영정보학부는 입학년도에 따라 그 시절 이름으로 보인다. 입학년도가 없거나 다른 학과는 그대로다.
+export function deptAt(dept: string, year: number | null | undefined) {
+  if (dept !== '경영정보학부' || !year) return dept
+  return year < 1998 ? '정보관리학과' : year < 2004 ? '정보관리학부' : year < 2010 ? '비즈니스IT전공' : dept
+}
+
 // 응답 정보 글(community 4-5절). 없는 칸(null)은 뺀다. 둘 다 없으면 서버가 resp를 null로 준다.
 export function respText(r: { days: number | null; accept_rate: number | null }) {
   const days = r.days != null && `보통 ${r.days}일 안에 답해요`

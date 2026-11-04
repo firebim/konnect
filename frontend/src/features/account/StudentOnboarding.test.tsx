@@ -199,7 +199,7 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
   ])
   // 첫 탭으로 옮기기가 끝난 뒤 그 위에 환영 인사 창을 연다(shell 3-2절)
   const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
-  expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n학우님 환영합니다!')
+  expect(within(welcome).getByRole('heading').textContent).toBe('환영합니다 홍길동님!')
   // 처음 절차를 마치면 뒤로 온보딩에 돌아오지 않는다(시안과-다른-것 61번). 창은 첫 탭 위에 기록 하나를 더한다.
   expect(moves).toEqual(['REPLACE /', 'PUSH /'])
 

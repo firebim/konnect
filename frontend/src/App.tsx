@@ -152,7 +152,7 @@ function Root() {
           {busy && late ? <Loading /> : <Outlet />}
         </div>
       </Frame>
-      {me && <WelcomeDialog role={me.role} />}
+      {me && <WelcomeDialog name={me.name} />}
       {me && <AlumniShareReaskDialog key={me.id} me={me} onClose={refresh} />}
       {me && <SocietyAskDialog key={me.id} me={me} onSaved={refresh} />}
       <ScrollRestoration />

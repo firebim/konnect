@@ -103,7 +103,7 @@ test('필수를 채우고 경력이 올바라야 시작하기를 누를 수 있�
   const moves = record(router)
   await user.click(start())
   const welcome = await screen.findByRole('dialog', { name: '환영 인사' })
-  expect(within(welcome).getByRole('heading').textContent).toBe('국민대학교 경영정보학부\n선배님 환영합니다!')
+  expect(within(welcome).getByRole('heading').textContent).toBe('환영합니다 김선배님!')
   // 졸업 달은 보내지 않고, 추천인을 고르지 않았으면 null이다
   expect(posted(calls).map((c) => c.body)).toEqual([
     {

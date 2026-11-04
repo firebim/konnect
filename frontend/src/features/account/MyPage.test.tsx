@@ -584,6 +584,27 @@ describe('MY PAGE 프로필 카드', () => {
     expect(cardRows()[0]).toEqual(['경력', '입력 안 함'])
   })
 
+  // front.md F91: 경영정보학부 졸업생은 입학년도에 따라 그 시절 학과 이름이다(시안 v2 deptAt). 재학생과 다른 학과는 그대로다.
+  test.each([
+    [1997, '정보관리학과 97학번'],
+    [1998, '정보관리학부 98학번'],
+    [2003, '정보관리학부 03학번'],
+    [2004, '비즈니스IT전공 04학번'],
+    [2009, '비즈니스IT전공 09학번'],
+    [2010, '경영정보학부 10학번'],
+  ])('경영정보학부 졸업생이 %i년 입학이면 졸업생 줄의 학과가 그 시절 이름이다', (year, text) => {
+    setupCard({ ...alumMe, alumni: { ...alumMe.alumni!, adm_year: year } })
+    screen.getByText(`${text} · 2021년 졸업 · 졸업생`)
+  })
+
+  test('입학년도가 없거나 경영정보학부가 아니면 학과 이름을 바꾸지 않는다', () => {
+    setupCard({ ...alumMe, alumni: { ...alumMe.alumni!, adm_year: null } })
+    screen.getByText('경영정보학부 · 2021년 졸업 · 졸업생')
+    cleanup()
+    setupCard({ ...alumMe, department: '경영학부', alumni: { ...alumMe.alumni!, adm_year: 1995 } })
+    screen.getByText('경영학부 95학번 · 2021년 졸업 · 졸업생')
+  })
+
   // front.md F89: 내 정보 수정을 MY PAGE에 합쳐 카드의 '＋ 정보 추가'가 없다(시안 v2 myCard).
   test('카드에 정보 추가 버튼이 없다', () => {
     setupCard()
