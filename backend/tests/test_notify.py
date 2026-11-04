@@ -873,10 +873,10 @@ def test_list_chat(conn, box, room):
     }
 
 
-def test_list_alumni_gets_msg_and_req_only(conn, box):
-    # 재학생 때 보낸 요청이 수락됐어도 졸업생에게는 대화 연결이 없다(3-2절, PLAN-654)
+def test_list_alumni_gets_accepted_too(conn, box):
+    # 대화 연결은 신분이 아니라 방향으로 정한다. 내가 보낸 요청이 수락되면 졸업생에게도 간다(v2-1106 3-6절)
     box.asks, box.accepted, box.messages = [ask(12)], [accepted(9)], [message(301, 9)]
-    assert [x["kind"] for x in alerts.alert_list(conn, add_user(conn, role="alumni"))] == ["msg", "req"]
+    assert [x["kind"] for x in alerts.alert_list(conn, add_user(conn, role="alumni"))] == ["msg", "req", "acc"]
 
 
 def test_list_30_days(conn, box):

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select, text, update
+from test_api_board import event, post as board_post
 from test_api_programs import error, login, mine as logged_in_id  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask, block, person, read_to, say
 from test_community_groups import pick
@@ -16,6 +17,7 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
 from konnect.account import mail
+from konnect.community import rank
 from konnect.community.chat import chat_alert_items, status
 from konnect.community.share import resp
 from konnect.core import clock
@@ -98,7 +100,7 @@ def test_topic_is_what_senior_sees(conn, client, login, senior, make, calls):
     assert calls[1][5] == "s45 한국어 캠프"  # 선배에게 보이는 대표가 없으면 보낸 쪽 이름
 
 
-def test_errors(conn, client, login, junior, senior, make, calls):
+def test_errors(conn, client, junior, senior, make, calls):
     pid = make()
     pick(conn, senior, pid)
     error(send(client, junior, None), 400, "self")
@@ -108,8 +110,6 @@ def test_errors(conn, client, login, junior, senior, make, calls):
     error(send(client, senior, hidden), 400, "bad_topic")  # 보내는 사람에게 보이지 않는다(칩에도 없다)
     error(send(client, senior, 2**62), 400, "bad_topic")  # 없는 공지
     error(send(client, 2**62, None), 404, "person_not_found")
-    login(person(conn, 3, "alumni"))
-    error(send(client, senior, pid), 403, "alumni_cannot_request")
     assert calls == []
     assert send(client, senior, None, question=" ").status_code == 422
     assert send(client, senior, None, question="가" * 501).status_code == 422
@@ -189,6 +189,60 @@ def test_send_pushes_to_senior(conn, client, junior, senior, make, sent):
     rid = send(client, senior, None).json()["id"]
     note = {"title": "김후배 님이 질문을 보냈어요", "body": f"기타 질문 · {QUESTION}", "path": f"chat/{rid}", "tag": f"chat:{rid}"}
     assert sent_to(sent) == [(FCM, note)]
+
+
+@pytest.mark.parametrize(("sender_role", "to_role"), [("alumni", "student"), ("alumni", "alumni"), ("student", "student")])
+@pytest.mark.parametrize("anon", [False, True])
+def test_send_anyone_to_anyone(conn, client, login, make, calls, sender_role, to_role, anon):
+    # 재학생·졸업생 누구나 누구에게나, 익명도 누구나 보낸다. 새 질문은 받은 사람에게 간다(v2-1106 3-6절, 2026-11-02 개발자 결정)
+    sender, to = person(conn, 5, sender_role, name="최보냄"), person(conn, 6, to_role, name="정받음")
+    pid = make(title="s65 동아리")
+    pick(conn, to, pid)  # 열 수 있는 사람(S50 ②)
+    login(sender)
+    got = send(client, to, pid, anon=anon)
+    rid = got.json()["id"]
+    assert (got.status_code, got.json()) == (201, {"id": rid, "status": "pending"})
+    assert row(conn, rid) == (sender, to, pid, anon, "pending", False)
+    assert calls == [("request_received", to, rid, "익명 후배" if anon else "최보냄", anon, "s65 동아리", QUESTION)]
+    error(send(client, sender, None), 400, "self")  # 나 자신은 지금처럼
+
+
+def test_score_by_direction(conn, fake_clock):
+    # 점수는 그대로다: 응답·빠른 응답은 졸업생만 받고 재학생이 답해도 없다. 응답 만족은 받은 사람 누구나다(v2-1106 3-6절)
+    alum, other, student = person(conn, 5, "alumni"), person(conn, 6, "alumni"), person(conn, 7)
+    for to in (student, other):
+        rid = ask(conn, alum, to, None, status="accepted", thanked_at=fake_clock.now)
+        say(conn, rid, "from")
+        say(conn, rid, "to", minutes=1)
+    later = fake_clock.now + timedelta(minutes=2)
+    assert rank.stats(conn, "student", later) == {student: {"reviews": 0, "helpful": 0, "satisfied": 1}}
+    want = {"reviews": 0, "helpful": 0, "satisfied": 1, "answers": 1, "fast": 1, "referred": 0}
+    assert rank.stats(conn, "alumni", later) == {other: want}  # 보낸 졸업생은 점수가 없다
+
+
+def test_accept_alerts_alumni_sender(conn, client, login, sent):
+    # 대화 연결 알림은 신분과 관계없이 보낸 사람에게 간다(v2-1106 3-6절)
+    alum, student = person(conn, 5, "alumni", name="최선배"), person(conn, 6, name="정후배")
+    rid = ask(conn, alum, student, None)
+    say(conn, rid, "from", QUESTION)
+    push.save(conn, alum, FCM, **KEYS)
+    login(student)
+    assert act(client, rid, "accept").status_code == 200
+    assert [n["tag"] for _, n in sent_to(sent)] == [f"chat:{rid}"]  # 휴대폰 알림은 보낸 졸업생의 기기로
+    assert [a["key"] for a in alerts.alert_list(conn, alum)] == [f"acc:{rid}"]  # 알림함에도
+
+
+def test_block_alumni_sender(conn, client, login, calls):
+    # 재학생이 받은 졸업생 요청도 차단 규칙이 같다: 차단한 뒤 그 졸업생의 요청은 숨긴 요청으로 들어간다(4-4절)
+    alum, student = person(conn, 5, "alumni", name="최선배"), person(conn, 6, name="정후배")
+    rid = ask(conn, alum, student, None, status="accepted")
+    login(student)
+    assert act(client, rid, "block").status_code == 204
+    login(alum)
+    got = send(client, student, None)  # 내가 보낸 요청의 받는 사람이라 열 수 있다
+    assert got.status_code == 201
+    assert row(conn, got.json()["id"])[4:] == ("declined", True)
+    assert calls == []
 
 
 def test_needs_onboarding(conn, client, login, senior, calls):
@@ -1017,3 +1071,158 @@ def test_room_needs_login_even_without_me_id(client, monkeypatch):
     monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
     r = client.get("/api/chat/1")
     assert (r.status_code, r.json()) == (401, {"detail": {"code": "not_logged_in"}})
+
+
+# 채용 문의(v2-1106 3-6절, server.md S65 ②): 채용 글을 올린 사람에게 보내는 대화 요청. 첫 글은 화면이 세 칸을 묶은 한 글이다(v2 3811)
+JOB_QUESTION = "[해 온 것]\n학회 프로젝트 두 번\n\n[지원하고 싶은 이유]\n서비스 기획을 해 보고 싶어요"
+
+
+def inquire(client, post_id, to_user, anon=False, program_id=None, question=JOB_QUESTION, me_id=None):
+    body = {"me_id": logged_in_id() if me_id is None else me_id, "to_user": to_user, "program_id": program_id,
+            "board_post_id": post_id, "anon": anon, "question": question}
+    return client.post("/api/chat", json=body)
+
+
+def post_of(conn, rid):
+    return conn.scalar(select(chat_requests.c.board_post_id).where(chat_requests.c.id == rid))
+
+
+def requests_to(conn, uid):
+    return conn.scalar(select(func.count()).select_from(chat_requests).where(chat_requests.c.to_user == uid))
+
+
+@pytest.mark.parametrize(("sender_role", "target"), [("alumni", "alumni"), ("student", "student"), ("student", "anyone")])
+def test_job_inquiry(conn, client, login, calls, sender_role, target):
+    # 졸업생은 졸업생 대상, 재학생은 재학생·누구나 대상 채용에 문의한다. 받는 사람은 글을 쓴 사람이다.
+    # 글을 볼 수 있으면 되고, 글쓴이가 사람 프로필을 열 수 있는 사람(활동·랭킹·보낸 요청)이 아니어도 된다
+    author = person(conn, 5, "alumni", name="최선배")
+    sender = person(conn, 6, sender_role, name="정문의")
+    job = board_post(conn, author, title="기획 인턴", target=target)
+    login(sender)
+    got = inquire(client, job, author, question=" " + "가" * 1500 + " ")  # 글 요청은 앞뒤 공백을 빼고 1500자까지
+    rid = got.json()["id"]
+    assert (got.status_code, got.json()) == (201, {"id": rid, "status": "pending"})
+    assert (row(conn, rid), post_of(conn, rid)) == ((sender, author, None, False, "pending", False), job)
+    m = chat_messages.c
+    assert conn.scalars(select(m.text).where(m.request_id == rid)).all() == ["가" * 1500]  # 묶은 글이 첫 글
+    assert calls == [("request_received", author, rid, "정문의", False, "채용 · 기획 인턴", "가" * 1500)]  # 주제는 '채용 · {제목}'
+
+
+def test_job_inquiry_errors(conn, client, login, calls, fake_clock):
+    author, other = person(conn, 5, "alumni", name="최선배"), person(conn, 6, "alumni", name="이선배")
+    job = board_post(conn, author)
+    login(author)
+    error(inquire(client, job, author), 400, "self")  # 내 글
+    error(inquire(client, job, other), 400, "self")
+    login(person(conn, 7, name="정후배"))
+    error(inquire(client, job, author, anon=True), 400, "bad_topic")  # 채용 문의는 익명이 없다
+    error(inquire(client, job, author, program_id=1), 400, "bad_topic")  # 공지 주제와 같이 오지 않는다
+    error(inquire(client, job, other), 400, "bad_topic")  # 받는 사람은 글쓴이다
+    alumni_job = board_post(conn, author, target="alumni")
+    for invisible in (
+        alumni_job,  # 재학생이 볼 수 없는 채용
+        board_post(conn, author, hidden_at=clock.now()),  # 숨긴 글
+        board_post(conn, author, "meetup", "취미"),  # 채용이 아니다
+        event(conn),  # 행사(쓴 사람 없음)
+        2**62,  # 없는 글
+    ):
+        error(inquire(client, invisible, author), 404, "post_not_found")
+    error(inquire(client, alumni_job, other), 404, "post_not_found")  # 볼 수 없는 글의 글쓴이가 받는 사람과 다른지도 드러내지 않는다
+    assert inquire(client, job, author, question="가" * 1501).status_code == 422
+    assert inquire(client, job, author, question=" ").status_code == 422
+    assert send(client, author, None, question="가" * 501).status_code == 422  # 글 요청이 아니면 지금처럼 500자
+    assert (calls, requests_to(conn, author)) == ([], 0)
+
+
+def test_job_inquiry_me_id(conn, client, login, calls):
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job = board_post(conn, author)
+    login(student)
+    error(inquire(client, job, author, me_id=author), 409, "account_changed")
+    assert (calls, requests_to(conn, author)) == ([], 0)
+
+
+@pytest.mark.parametrize("values", [{}, {"status": "declined"}, {"status": "accepted"}, {"status": "declined", "silent": True}])
+def test_job_inquiry_already_requested(conn, client, login, calls, values):
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job, other = board_post(conn, author), board_post(conn, author)
+    ask(conn, student, author, None, board_post_id=job, **values)
+    login(student)
+    error(inquire(client, job, author), 409, "already_requested")
+    assert inquire(client, other, author).status_code == 201  # 같은 선배의 다른 글이면 된다
+    assert send(client, author, None).status_code == 201  # 기타 질문과도 따로다(내가 보낸 요청의 받는 사람이라 열 수 있다)
+
+
+def test_other_question_does_not_block_job_inquiry(conn, client, login, calls):
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job = board_post(conn, author)
+    ask(conn, student, author, None)  # 기타 질문 대기 중
+    login(student)
+    assert inquire(client, job, author).status_code == 201
+
+
+@pytest.mark.parametrize("ended", [{"from_state": "left"}, {"to_state": "left"}, {"to_state": "blocked"}])
+def test_job_inquiry_again_after_room_ended(conn, client, login, calls, ended):
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job = board_post(conn, author)
+    old = ask(conn, student, author, None, board_post_id=job, status="accepted", **ended)
+    login(student)
+    got = inquire(client, job, author)
+    assert got.status_code == 201 and got.json()["id"] != old
+
+
+def test_job_inquiry_blocks(conn, client, login, calls):
+    # 차단은 지금 규칙 그대로다: 글쓴이가 나를 차단했으면 똑같이 넣되 숨긴 요청이고, 내가 차단했으면 409다(4-4절)
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job = board_post(conn, author)
+    login(student)
+    block(conn, author, student)
+    rid = inquire(client, job, author).json()["id"]
+    assert (row(conn, rid)[4:], calls) == (("declined", True), [])
+    block(conn, student, author)
+    error(inquire(client, board_post(conn, author), author), 409, "blocked_by_me")
+
+
+def test_job_inquiry_in_chat_list_and_room(conn, client, login, viewed):
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job = board_post(conn, author, title="기획 인턴", target="anyone")
+    hidden = board_post(conn, author, title="숨긴 공고", hidden_at=clock.now())
+    rid = ask(conn, student, author, None, board_post_id=job)
+    say(conn, rid, "from", JOB_QUESTION)
+    gone = ask(conn, student, author, None, board_post_id=hidden, status="accepted")
+    say(conn, gone, "from", minutes=1)
+    other = ask(conn, student, author, None, status="accepted")
+    say(conn, other, "from", minutes=2)
+    topic = {"id": job, "title": "기획 인턴"}
+    login(student)
+    got = client.get("/api/chat").json()
+    # 숨긴 글은 쓴 사람을 포함해 누구에게도 보이지 않아, 글을 지운 요청처럼 기타 질문으로 보인다(3-4절, 2절 '탈퇴')
+    rows = [(r["id"], r["board_post"], r["program"]) for r in got["rooms"] + got["sent"]]
+    assert rows == [(other, None, None), (gone, None, None), (rid, topic, None)]
+    assert get_room(client, rid).json()["board_post"] == topic
+    assert get_room(client, gone).json()["board_post"] is None
+    login(author)
+    assert [(r["id"], r["board_post"]) for r in client.get("/api/chat").json()["received"]] == [(rid, topic)]
+    assert get_room(client, rid).json()["board_post"] == topic
+
+
+def test_job_inquiry_alerts(conn, client, login, sent):
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    job = board_post(conn, author, title="기획 인턴")
+    login(student)
+    rid = inquire(client, job, author).json()["id"]
+    assert [(a["title"], a["sub"]) for a in alerts.alert_list(conn, author)] == [("정후배 · 채용 · 기획 인턴", JOB_QUESTION)]  # 새 질문
+    push.save(conn, student, FCM, **KEYS)
+    login(author)
+    assert act(client, rid, "accept").status_code == 200
+    assert [n["body"] for _, n in sent_to(sent)] == ["채용 · 기획 인턴 · 곧 답변이 올 거예요"]  # 대화 연결 휴대폰 알림
+    assert [a["sub"] for a in alerts.alert_list(conn, student)] == ["채용 · 기획 인턴 · 지금 대화를 시작할 수 있어요"]
+
+
+def test_profile_from_job_inquiry_room(conn, client, login):
+    # 내가 보낸 방에서 연 사람 프로필의 버튼은 그 방 주제(채용 글)의 건이다(6-12절). 같은 사람의 기타 질문 건과 섞지 않는다
+    author, student = person(conn, 5, "alumni", name="최선배"), person(conn, 7, name="정후배")
+    rid = ask(conn, student, author, None, board_post_id=board_post(conn, author), status="accepted")
+    login(student)
+    got = client.get(f"/api/people/{author}", params={"request_id": rid}).json()
+    assert (got["connected"], got["button"]) == (True, {"kind": "chat", "request_id": rid})
