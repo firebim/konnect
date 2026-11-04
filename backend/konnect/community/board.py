@@ -1,6 +1,9 @@
 """Board 글(v2-1106 명세 3-4절, server.md S63). 반응·홈 슬라이드와 채용 문의도 여기의 볼 수 있는 글(`visible`)을 쓴다."""
 
+from itertools import chain, zip_longest
+
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account.profile import public_profile
 from konnect.core import clock
@@ -9,6 +12,7 @@ from konnect.core.tables.community import board_posts, board_reactions
 # 졸업생이 쓰는 종류의 세부(3-4절 표). 행사(event)는 운영팀만 운영 명령으로 올린다
 SUBS = {"job": ("인턴", "알바", "계약직", "정규직"), "occasion": ("결혼", "부고"), "meetup": ("학회", "학번", "취미")}
 TABS = {"konnect": ("event", "job"), "news": ("occasion", "meetup")}  # Konnect Board, 전달합니다
+PICKS = 5  # 재학생 홈 슬라이드 글 수(3-5절)
 
 
 def visible(role):
@@ -21,14 +25,37 @@ def visible(role):
 
 def listing(conn, viewer, role, tab):
     """탭의 글. 늦게 올린 것이 먼저이고, 마감일이 오늘(한국 날짜)보다 앞인 행사는 빠진다(상세는 열린다)."""
-    p = board_posts.c
-    return _posts(conn, viewer, role, p.cat.in_(TABS[tab]), or_(p.due.is_(None), p.due >= clock.today()))
+    return _current(conn, viewer, role, TABS[tab])
 
 
 def detail(conn, viewer, role, post_id):
     """글 하나. 없거나 숨겼거나 볼 수 없으면 None이다."""
     found = _posts(conn, viewer, role, board_posts.c.id == post_id)
     return found[0] if found else None
+
+
+def picks(conn, viewer):
+    """재학생 홈 슬라이드(3-5절). 재학생이 볼 수 있는 Konnect Board 글에서 행사·채용을 목록 순서대로 번갈아 놓고 앞의 5개다.
+    한쪽이 모자라면 남은 쪽으로 채운다(v2 `boardPicks`). 졸업생에게도 같은 글을 준다."""
+    events = _current(conn, viewer, "student", ("event",), PICKS)  # 쌓인 글을 다 읽지 않게 종류마다 5개까지만 읽는다
+    jobs = _current(conn, viewer, "student", ("job",), PICKS)
+    return [x for x in chain.from_iterable(zip_longest(events, jobs)) if x is not None][:PICKS]
+
+
+def react(conn, viewer, role, post_id, on):
+    """반응을 누르거나(`on`) 취소한다(3-4절). 두 번 눌러도 하나이고, 이미 그 상태여도 같은 응답이다. 볼 수 없는 글이면 None이다.
+    글 줄을 FOR NO KEY UPDATE로 읽어 같은 글의 반응 요청끼리 차례로 하게 한다. 겹친 누르기·취소가 서로의 줄을 못 보고
+    마지막 요청과 다르게 남거나 모순된 수를 주지 않게 하고, 쓴 사람의 탈퇴로 글이 함께 지워지는 것도 막아 외래 키 오류(500)가 나지 않는다."""
+    p = board_posts.c
+    r = board_reactions.c
+    found = select(p.id).where(p.id == post_id, visible(role)).with_for_update(key_share=True)
+    if conn.scalar(found) is None:
+        return None
+    if on:
+        conn.execute(insert(board_reactions).values(post_id=post_id, user_id=viewer, created_at=clock.now()).on_conflict_do_nothing())
+    else:
+        conn.execute(board_reactions.delete().where(r.post_id == post_id, r.user_id == viewer))
+    return {"reactions": conn.scalar(select(func.count()).where(r.post_id == post_id)), "reacted": on}
 
 
 def write(conn, author, post):
@@ -39,7 +66,14 @@ def write(conn, author, post):
     )
 
 
-def _posts(conn, viewer, role, *where):
+def _current(conn, viewer, role, cats, limit=None):
+    p = board_posts.c
+    return _posts(conn, viewer, role, p.cat.in_(cats), or_(p.due.is_(None), p.due >= clock.today()), limit=limit)
+
+
+def _posts(conn, viewer, role, *where, limit=None):
+    from konnect.community import chat  # chat이 이 파일을 가져오므로 위에서 가져오지 못한다
+
     p = board_posts.c
     r = board_reactions.c
     count = select(func.count()).where(r.post_id == p.id).scalar_subquery()
@@ -48,14 +82,16 @@ def _posts(conn, viewer, role, *where):
         select(board_posts, count.label("reactions"), reacted.label("reacted"))
         .where(visible(role), *where)
         .order_by(p.created_at.desc(), p.id.desc())
+        .limit(limit)
     ).all()
     authors = public_profile(conn, [x.author_id for x in rows if x.author_id is not None])
+    asked = chat.post_requests(conn, viewer, [x.id for x in rows])  # 채용 문의(v2-1106 3-6절)
     return [
         {
             "id": x.id, "cat": x.cat, "sub": x.sub, "target": x.target, "title": x.title, "schedule": x.schedule,
             "due": x.due, "host": x.host, "author": authors.get(x.author_id), "body": x.body,
             "created_at": x.created_at.astimezone(clock.KST), "reactions": x.reactions, "reacted": x.reacted,
-            "mine": x.author_id == viewer, "request": None,  # 채용 문의(S65)가 채운다
+            "mine": x.author_id == viewer, "request": asked.get(x.id),
         }
         for x in rows
         if x.author_id is None or x.author_id in authors  # 글을 읽은 뒤 쓴 사람의 탈퇴(글도 지워짐)가 먼저 확정됐으면 없는 글이다

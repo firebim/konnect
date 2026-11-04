@@ -1263,13 +1263,13 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/community/board.py`(새 파일), `api/routers/board.py`(새 라우터, `api/main.py`에 붙임), `tests/test_api_board.py`
 - 보안: 외부 입력과 공개 범위(재학생이 볼 수 있는 글).
 
-### [ ] S64. 반응과 홈 슬라이드 (3-4 반응, 3-5)
+### [x] S64. 반응과 홈 슬라이드 (3-4 반응, 3-5)
 
 - 완료 기준(시험): 두 번 눌러도 반응 하나, 취소, 볼 수 없는 글 404, `me_id` 409. 슬라이드: 행사·채용을 번갈아 5개, 한쪽이 모자라면 남은 쪽으로 채움, 졸업생 대상 채용·지난 행사·숨긴 글은 빠짐.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S63
 
-### [ ] S65. 대화 요청 누구나와 채용 문의 (3-6)
+### [x] S65. 대화 요청 누구나와 채용 문의 (3-6)
 
 - 완료 기준(시험) ①(누구나 누구에게나, PR 하나): 졸업생→재학생·졸업생→졸업생·재학생→재학생 요청이 201, 익명도 누구나, 나 자신은 지금처럼 400 `self`. 사람 프로필 `button.kind`는 졸업생이 봐도 요청 상태대로, 선배 목록도 졸업생에게 버튼 칸. 새 질문 알림은 받은 사람에게, 대화 연결 알림은 보낸 사람에게(신분 무관). `waiting`은 신분과 관계없이 받은 대기 중 요청 수. 점수는 그대로(재학생이 답해도 응답 점수 없음). 지금의 `alumni_cannot_request` 시험은 v2 때문에 바꾸거나 지운다.
 - 완료 기준(시험) ②(채용 문의, PR 하나): 졸업생이 졸업생 대상 채용에 201, 재학생이 재학생 대상 채용에 201, 내 글이면 400 `self`, `anon` 참이면 400 `bad_topic`, `program_id`와 같이 오면 400, 볼 수 없는 글 404 `post_not_found`, 1500자는 되고 1501자는 422(글 요청이 아니면 지금처럼 500자), 끝나지 않은 요청이 있으면 409 `already_requested`. `GET /api/chat`과 대화방에 `board_post` 칸, 글 상세의 `request` 칸. 
@@ -1277,6 +1277,7 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 파일: `konnect/community/chat.py`, `api/routers/chat.py`, `api/routers/community.py`, `konnect/notify/alerts.py`, `konnect/community/board.py`, `tests/test_api_chat.py`, `tests/test_api_community.py`, `tests/test_notify.py`
 - 먼저 끝나야 할 것: S64
 - 보안: 대화 요청 권한이 넓어진다(누구나 누구에게나, 익명 포함).
+- ②에서 문서에 없어 AI가 정함: 채용 문의는 글마다 따로인 건이고 같은 사람의 기타 질문과 섞지 않는다(`chat.status`). 볼 수 있는 채용 글의 글쓴이에게 보내므로 사람 프로필을 열 수 있는지(6-12절)는 보지 않는다. 볼 수 없는 글의 글쓴이가 드러나지 않게 404 `post_not_found`를 `self`·`bad_topic`(받는 사람이 글쓴이가 아님)보다 먼저 본다. `board_post`와 알림의 주제('채용 · {제목}', v2 `topic`)는 보는 사람이 지금 볼 수 있는 글만이고, 숨긴 글은 지운 글처럼 기타 질문으로 보인다. 글 상세의 `request`는 건 상태가 `none`(내가 나갔거나 상대가 끝낸 방, 내가 차단해 닫은 방)이면 `null`이라 다시 문의할 수 있다.
 
 ### [ ] S66. 졸업 정보와 Board 운영 명령 (3-7, 5)
 

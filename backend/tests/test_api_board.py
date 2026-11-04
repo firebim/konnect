@@ -2,16 +2,20 @@
 로그인은 의존성을 바꿔 끼워 건너뛴다. 가짜 시계는 2026-10-26 9시(한국)다.
 """
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from test_api_programs import error, login, mine  # noqa: F401  login은 시험 도구다
+from test_community_chat import ask
 from test_tables_account import add_user
 
 from konnect.community import board
 from konnect.core import clock
-from konnect.core.tables.community import board_posts, board_reactions
+from konnect.core.tables.account import users
+from konnect.core.tables.community import board_posts, board_reactions, chat_requests
 
 
 @pytest.fixture(autouse=True)
@@ -196,3 +200,203 @@ def test_write_rejects(conn, client, login):
         assert write(client, **values).status_code == 422, values
     assert count(conn) == 0
     assert write(client, title="가" * 40, schedule="가" * 40, body="가" * 1000).status_code == 201
+
+
+def react(client, pid, on=True, me_id=None):
+    method = client.put if on else client.delete
+    return method(f"/api/board/{pid}/reaction", params={"me_id": mine() if me_id is None else me_id})
+
+
+def reactions(conn):
+    r = board_reactions.c
+    return sorted(tuple(x) for x in conn.execute(select(r.post_id, r.user_id)))
+
+
+def test_reaction_once_and_cancel(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    other = person(conn, 2)
+    pid = post(conn, alum)
+    conn.execute(board_reactions.insert().values(post_id=pid, user_id=other, created_at=clock.now()))
+    login(alum)  # 내 글에도 누른다
+    for _ in range(2):  # 두 번 눌러도 하나다
+        got = react(client, pid)
+        assert (got.status_code, got.json()) == (200, {"reactions": 2, "reacted": True})
+    assert reactions(conn) == sorted([(pid, alum), (pid, other)])
+    shown = client.get(f"/api/board/{pid}").json()
+    assert (shown["reactions"], shown["reacted"]) == (2, True)
+    for _ in range(2):  # 이미 취소했어도 같은 응답이다
+        got = react(client, pid, on=False)
+        assert (got.status_code, got.json()) == (200, {"reactions": 1, "reacted": False})
+    assert reactions(conn) == [(pid, other)]
+
+
+def test_reaction_student_and_past_event(conn, client, login, fake_clock):
+    student = person(conn, 1, "student")
+    login(student)
+    job = post(conn, person(conn, 2), target="anyone")
+    past = event(conn, due=date(2026, 10, 1))  # 지난 행사도 상세가 열리므로 누른다
+    for pid in (job, past):
+        assert react(client, pid).json() == {"reactions": 1, "reacted": True}
+    assert reactions(conn) == sorted([(job, student), (past, student)])
+
+
+def test_reaction_invisible_post(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    student = person(conn, 2, "student")
+    hidden = post(conn, alum, hidden_at=clock.now())
+    for_alumni = post(conn, alum, target="alumni")
+    news = post(conn, alum, "occasion", "부고")
+    conn.execute(board_reactions.insert().values(post_id=for_alumni, user_id=student, created_at=clock.now()))
+    before = reactions(conn)
+    login(alum)
+    for on in (True, False):
+        error(react(client, hidden, on), 404, "post_not_found")  # 숨긴 글은 쓴 사람도 못 누른다
+        error(react(client, 999999999, on), 404, "post_not_found")
+    login(student)
+    for pid in (for_alumni, news, hidden):
+        for on in (True, False):
+            error(react(client, pid, on), 404, "post_not_found")
+    assert reactions(conn) == before
+
+
+def test_reaction_me_id(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    pid = post(conn, alum)
+    login(alum)
+    error(react(client, pid, me_id=alum + 1), 409, "account_changed")
+    assert reactions(conn) == []
+    assert client.put(f"/api/board/{pid}/reaction").status_code == 422  # me_id가 빠짐
+    react(client, pid)
+    error(react(client, pid, on=False, me_id=alum + 1), 409, "account_changed")
+    assert client.delete(f"/api/board/{pid}/reaction").status_code == 422
+    assert reactions(conn) == [(pid, alum)]
+
+
+def test_reaction_overlap(engine):
+    # 같은 사람의 누르기와 취소가 겹치면(빠르게 두 번 누름) 뒤 요청은 앞 요청이 확정할 때까지 기다려 마지막 요청대로 남는다.
+    # 다른 연결이 보려면 확정해야 해서 사람과 글을 확정해 넣고 끝나면 지운다(글·반응은 함께 지워진다)
+    with engine.connect() as first, engine.connect() as second, ThreadPoolExecutor(1) as pool:
+        uid = add_user(first, email="s64reactoverlap01@gmail.com", role="alumni")
+        pid = post(first, uid)
+        first.commit()
+        try:
+            second.execute(text("SET lock_timeout = '5s'"))  # 잘못 기다리면 멈추지 않고 오류로 드러나게 한다
+            assert board.react(first, uid, "alumni", pid, True) == {"reactions": 1, "reacted": True}  # 아직 확정하지 않았다
+            second_pid = second.scalar(text("SELECT pg_backend_pid()"))
+            later = pool.submit(board.react, second, uid, "alumni", pid, False)
+            for _ in range(100):  # 두 번째 연결이 실제로 잠금에서 기다리는 것을 DB에서 볼 때까지(최대 5초)
+                if first.scalar(text("SELECT wait_event_type FROM pg_stat_activity WHERE pid = :p"), {"p": second_pid}) == "Lock":
+                    break
+                time.sleep(0.05)
+            assert not later.done()  # 기다리는 중이어야 한다. 잠금이 없으면 벌써 끝나 있다
+            first.commit()
+            assert later.result(timeout=10) == {"reactions": 0, "reacted": False}
+            second.commit()
+            assert first.scalar(select(func.count()).where(board_reactions.c.post_id == pid)) == 0
+        finally:
+            first.rollback()
+            second.rollback()
+            first.execute(users.delete().where(users.c.id == uid))
+            first.commit()
+
+
+def test_reaction_needs_login(conn, client):
+    assert client.put("/api/board/1/reaction", params={"me_id": 1}).status_code == 401
+    assert client.delete("/api/board/1/reaction", params={"me_id": 1}).status_code == 401
+
+
+def picks(client):
+    got = client.get("/api/board/picks")
+    assert got.status_code == 200
+    return [x["id"] for x in got.json()["items"]]
+
+
+def test_picks_alternate(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    login(person(conn, 2, "student"))
+    assert picks(client) == []
+    e = [event(conn, minutes=m) for m in (1, 3, 5, 7)]
+    j = [post(conn, alum, minutes=m, target=t) for m, t in ((2, "student"), (4, "anyone"), (6, "student"))]
+    assert picks(client) == [e[3], j[2], e[2], j[1], e[1]]  # 행사·채용을 번갈아 늦게 올린 것부터 5개
+
+
+def test_picks_fill_with_other_side(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    login(alum)
+    ev = event(conn)
+    jobs = [post(conn, alum, minutes=m) for m in range(1, 6)]
+    assert picks(client) == [ev, jobs[4], jobs[3], jobs[2], jobs[1]]  # 행사가 모자라면 채용으로 채운다
+    more = [event(conn, minutes=m) for m in range(6, 10)]
+    conn.execute(board_posts.delete().where(board_posts.c.id.in_(jobs)))
+    assert picks(client) == [more[3], more[2], more[1], more[0], ev]  # 채용이 없으면 행사만
+
+
+def test_picks_left_out(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    shown_event = event(conn, due=date(2026, 10, 26))  # 오늘 마감은 든다
+    shown_job = post(conn, alum, minutes=1)
+    event(conn, minutes=2, due=date(2026, 10, 25))  # 지난 행사
+    event(conn, minutes=3, hidden_at=clock.now())
+    post(conn, alum, minutes=4, hidden_at=clock.now())
+    post(conn, alum, minutes=5, target="alumni")  # 졸업생 대상 채용
+    post(conn, alum, "occasion", "결혼", minutes=6)
+    post(conn, alum, "meetup", "학회", minutes=7)
+    conn.execute(board_reactions.insert().values(post_id=shown_job, user_id=alum, created_at=clock.now()))
+    login(alum)  # 졸업생에게도 같은 값이다
+    got = client.get("/api/board/picks").json()["items"]
+    assert [x["id"] for x in got] == [shown_event, shown_job]
+    assert got[1] == client.get(f"/api/board/{shown_job}").json()  # 글 상세와 같은 모양
+    assert (got[1]["reactions"], got[1]["reacted"], got[1]["mine"]) == (1, True, True)
+    login(person(conn, 2, "student"))
+    assert picks(client) == [shown_event, shown_job]
+
+
+def test_picks_needs_login(conn, client):
+    assert client.get("/api/board/picks").status_code == 401
+
+
+def test_picks_reads_five_each(conn, client, login, fake_clock, monkeypatch):
+    authors = [person(conn, n) for n in range(1, 9)]
+    jobs = [post(conn, a, minutes=m) for m, a in enumerate(authors)]
+    seen = []
+    real = board.public_profile
+    monkeypatch.setattr(board, "public_profile", lambda conn, ids: seen.extend(ids) or real(conn, ids))
+    login(authors[0])
+    assert picks(client) == jobs[:-6:-1]
+    assert len(seen) == 5  # 채용 글이 쌓여도 슬라이드에 쓰지 않을 글까지 읽고 가공하지 않는다
+
+
+def request_of(client, pid):
+    got = client.get(f"/api/board/{pid}")
+    assert got.status_code == 200
+    return got.json()["request"]
+
+
+def test_request(conn, client, login, fake_clock):
+    # 채용 글에 내가 보낸 가장 최근 대화 요청(S65 ②, 4절). 보낸 쪽에 보이는 상태이고, 다시 문의할 수 있으면(끝난 방) null이다
+    alum, student = person(conn, 1), person(conn, 2, "student")
+    job = post(conn, alum)
+    login(student)
+    assert request_of(client, job) is None
+    ask(conn, student, alum, None, board_post_id=job, status="accepted", to_state="left")  # 상대가 나간 방
+    ask(conn, student, alum, None, status="accepted")  # 같은 사람의 기타 질문은 이 글의 요청이 아니다
+    ask(conn, person(conn, 3, "student"), alum, None, board_post_id=job)  # 남의 요청
+    assert request_of(client, job) is None
+    rid = ask(conn, student, alum, None, board_post_id=job)
+    assert request_of(client, job) == {"id": rid, "status": "pending"}
+    assert client.get("/api/board/picks").json()["items"] == [client.get(f"/api/board/{job}").json()]  # 슬라이드도 같은 모양
+    for values, want in (
+        ({"status": "accepted"}, {"id": rid, "status": "accepted"}),
+        ({"status": "declined"}, {"id": rid, "status": "declined"}),
+        ({"status": "declined", "silent": True}, {"id": rid, "status": "pending"}),  # 차단당해 숨긴 요청은 처음 24시간 대기 중
+        ({"status": "accepted", "from_state": "left"}, None),  # 내가 나간 방
+    ):
+        conn.execute(chat_requests.update().where(chat_requests.c.id == rid).values(values))
+        assert request_of(client, job) == want
+    other = person(conn, 4)
+    asked = ask(conn, other, alum, None, board_post_id=job)
+    login(other)
+    assert ids(client, "konnect") == [job]
+    assert client.get("/api/board", params={"tab": "konnect"}).json()["items"][0]["request"] == {"id": asked, "status": "pending"}
+    login(alum)
+    assert request_of(client, job) is None  # 내 글
