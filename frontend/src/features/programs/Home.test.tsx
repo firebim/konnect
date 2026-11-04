@@ -44,6 +44,7 @@ const items = (n: number, o: Partial<ProgramItem> = {}): ProgramItem[] =>
     reason: null,
     needs_original: false,
     original_blocked: false,
+    check_conds: [],
     ...o,
   }))
 

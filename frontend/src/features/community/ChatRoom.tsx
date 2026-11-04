@@ -301,7 +301,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     e.preventDefault()
     const text = draft
     if (!text.trim()) return
-    const draftMsg: ChatMessage = { id: --temp.current, mine: true, text, at: new Date().toISOString(), hidden: false }
+    const draftMsg: ChatMessage = { id: --temp.current, mine: true, text, at: new Date().toISOString(), hidden: false, kind: 'text', image_url: null }
     bottom.current = true // 내가 보낸 글은 올려 보고 있었어도 따라간다
     setDraft('')
     setSending((s) => [...s, draftMsg])
