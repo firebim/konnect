@@ -220,10 +220,11 @@ def test_seniors(conn, client, me, login, make):
         (anon_blocked, "none", None, None, None, 0),
     ]
 
-    login(plain)  # 졸업생에게는 건 상태가 없다
-    items = client.get(SENIORS.format(pid)).json()["items"]
-    assert plain not in [i["person"]["id"] for i in items]
-    assert {(i["status"], i["request_id"]) for i in items} == {(None, None)}
+    room = send(conn, plain, helper, pid, status="accepted")
+    login(plain)  # 졸업생도 건 상태를 받는다(v2-1106 3-6절)
+    items = {i["person"]["id"]: (i["status"], i["request_id"]) for i in client.get(SENIORS.format(pid)).json()["items"]}
+    assert plain not in items
+    assert (items[helper], items[waiting]) == (("connected", room), ("none", None))
 
 
 def test_seniors_not_found(conn, client, me, make):
@@ -336,8 +337,22 @@ def test_person_button(conn, client, me, login, make, fake_clock):
     for query in ("", f"?program_id={pid}", f"?request_id={room}"):
         assert button(query) == (False, {"kind": "blocked", "request_id": None})  # 어디서 열든 차단함
 
-    login(alumni(conn, 14))
-    assert button(f"?program_id={pid}") == (False, {"kind": "none", "request_id": None})  # 졸업생에게는 버튼이 없다
+    viewer = alumni(conn, 14)
+    login(viewer)
+    assert button(f"?program_id={pid}") == ranking  # 졸업생이 봐도 요청 상태대로다(v2-1106 3-6절)
+    room = send(conn, viewer, senior, pid, status="accepted")
+    assert button(f"?program_id={pid}") == (True, {"kind": "chat", "request_id": room})
+
+
+def test_waiting_any_role(conn, client, login):
+    # 답 기다리는 후배 수는 신분과 관계없이 내가 받은 대기 중 요청 수다(v2-1106 3-6절)
+    asker = alumni(conn, 40)
+    for uid in (add_user(conn, email="s65people01@gmail.com"), alumni(conn, 41)):
+        send(conn, asker, uid, None)
+        login(uid)
+        assert client.get("/api/community/summary").json()["waiting"] == 1
+    login(asker)
+    assert client.get("/api/community/summary").json()["waiting"] == 0  # 보낸 사람에게는 들지 않는다
 
 
 def test_topics(conn, client, me, make, fake_clock):
