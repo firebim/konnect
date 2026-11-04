@@ -1,9 +1,12 @@
 // 개발 서버에서 VITE_USE_MOCKS=true일 때 client.ts가 서버 대신 부른다(front.md F2 ②). 파일은 account·programs·community·notify 명세 6-1절의 예시다.
 // 주소 뒤 ?mock=으로 고른 상황과 바꾼 값은 sessionStorage에 두어 그 탭이 열려 있는 동안 기억한다.
-// 요청의 query(?role=, ?after=)는 받지 않아 늘 같은 파일이다.
+// 요청의 query는 Board 목록의 ?tab=만 보고, 나머지(?role=, ?after=)는 받지 않아 늘 같은 파일이다.
 import { ApiError } from '../api/client.ts'
 import activities from './activities.json'
 import alertsAlumni from './alerts-alumni.json'
+import boardEmpty from './board-empty.json'
+import boardKonnect from './board-konnect.json'
+import boardNews from './board-news.json'
 import alertsEmpty from './alerts-empty.json'
 import alerts from './alerts.json'
 import chatRoomAnonEnded from './chat-room-anon-ended.json'
@@ -94,6 +97,19 @@ const accepted = new Set<number>()
 const thanked = new Set<number>()
 // 거절한 요청 번호(F57). 경험 나누기의 답을 기다리는 후배에서 뺀다.
 const declined = new Set<number>()
+// Board 글마다 누른 반응(F70). 다시 받아도 누른 상태가 남는다. 새로 고치면 처음으로 돌아간다.
+const boardReacted = new Map<number, boolean>()
+const boardPost = (p: Obj): Obj => {
+  const on = boardReacted.get(p.id)
+  return on === undefined || on === p.reacted ? p : { ...p, reacted: on, reactions: p.reactions + (on ? 1 : -1) }
+}
+const boardReact = (id: number, on: boolean) => {
+  boardReacted.set(id, on)
+  const p = [...boardKonnect.items, ...boardNews.items].find((x) => x.id === id)
+  if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
+  const { reactions, reacted } = boardPost(p)
+  return { reactions, reacted }
+}
 
 // 대화방. received·sent·declined는 첫 질문 하나뿐인 받은 대기 중·보낸 대기 중·보낸 미수락 요청이다(받은 요청이면 그 질문이 상대 글).
 function chatRoomOf(id: number): Obj {
@@ -119,7 +135,7 @@ function manyWaiting(): Obj[] {
   ]
 }
 
-function respond(method: string, path: string, body: Obj): unknown {
+function respond(method: string, path: string, body: Obj, query: Obj): unknown {
   if (!state.loggedIn && !/^\/(auth|signup)\b/.test(path)) {
     throw new ApiError(401, 'not_logged_in', { code: 'not_logged_in' })
   }
@@ -199,6 +215,13 @@ function respond(method: string, path: string, body: Obj): unknown {
       return empty ? rankHistoryEmpty : rankHistory
     case 'GET /community/summary':
       return summary
+    // v2-1106 4절. 졸업생만 부른다(재학생이면 서버는 403이다).
+    case 'GET /board':
+      return { items: (empty ? boardEmpty : query.tab === 'news' ? boardNews : boardKonnect).items.map(boardPost) }
+    case 'PUT /board/{id}/reaction':
+      return boardReact(id, true)
+    case 'DELETE /board/{id}/reaction':
+      return boardReact(id, false)
     case 'POST /referrers/search':
       return referrers
     // notify 6-1절. 알림함의 신분은 내 정보를 따른다.
@@ -307,8 +330,8 @@ function respond(method: string, path: string, body: Obj): unknown {
   throw new Error(`가짜 응답이 없다: ${method} ${path}`)
 }
 
-export function mockApi(method: string, path: string, body: unknown): unknown {
-  const res = respond(method, path, (body ?? {}) as Obj)
+export function mockApi(method: string, path: string, body: unknown, query?: Obj): unknown {
+  const res = respond(method, path, (body ?? {}) as Obj, query ?? {})
   try {
     sessionStorage.setItem(KEY, JSON.stringify(state))
   } catch {

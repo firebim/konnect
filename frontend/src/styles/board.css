@@ -1,0 +1,32 @@
+/* 졸업생 Board 목록(시안 v2 .bd-*, front.md F70). 졸업 정보(.bd-cr-*)와 글 상세(.bd-detail)는 F74·F71이 더한다 */
+.bd-page{padding-top:8px;padding-bottom:180px}
+.bd-tabs{margin:4px 0 8px}
+.bd-lede{margin:0 2px 14px;font-size:13px;color:var(--muted)}
+.bd-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px}
+.bd-write{flex:none;font-weight:700;color:var(--accent)}
+.bd-list{display:flex;flex-direction:column;gap:12px}
+.bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}
+.bd-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.bd-card.mourn{background:var(--fill)}
+.bd-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bd-open:hover .bd-title{text-decoration:underline}
+.bd-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bd-title,.bd-when{display:block}
+.bd-cat{padding:3px 8px;border-radius:6px;font-size:12px;font-weight:700}
+.bd-ev{background:#EAF2FF;color:#1D4ED8}
+.bd-job{background:#E3F6EE;color:#0B7A53}
+.bd-joy{background:#FDECF2;color:#C0265E}
+.bd-sad{background:#E9EBEE;color:#4B5563}
+.bd-meet{background:#F3ECFF;color:#6D28D9}
+.bd-due{margin-left:auto;font-size:12px;font-weight:800;color:var(--urgent)}
+.bd-title{margin:10px 0 0;font-size:16px;font-weight:800;line-height:1.4}
+.bd-when{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--sub)}
+.bd-tags{display:flex;gap:6px;margin-top:8px}
+.bd-tags span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--sub)}
+.bd-body{margin:8px 0 0;font-size:14px;line-height:1.55;color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bd-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.bd-foot small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.bd-react{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;color:var(--sub)}
+.bd-react b{margin-left:2px;color:var(--text)}
+.bd-react[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-weak);color:var(--accent)}
+.bd-react[aria-pressed="true"] b{color:var(--accent)}

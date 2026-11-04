@@ -144,3 +144,29 @@ export type Alerts = Schemas['Alerts']
 
 // notify 6-4절 GET /api/push/key. VAPID 공개 키와 마감 휴대폰 알림을 보내는 날인지다.
 export type PushKey = Schemas['PushKey']
+
+// shortcut: 서버(S63·S64) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// v2-1106 4절 Board 글. GET /api/board?tab=의 items 한 줄(늦게 올린 것이 먼저), GET /api/board/{id}, GET /api/board/picks의 items 한 줄이
+// 같은 모양이다. 행사(event)는 author가 null이고 host·due가 있으며, target은 채용(job)만 있다. request는 채용 글에 내가 보낸
+// 가장 최근 대화 요청이다.
+export type BoardCat = 'event' | 'job' | 'occasion' | 'meetup'
+export type BoardPost = {
+  id: number
+  cat: BoardCat
+  sub: string
+  target: 'student' | 'alumni' | 'anyone' | null
+  title: string
+  schedule: string | null
+  due: string | null
+  host: string | null
+  author: Person | null
+  body: string
+  created_at: string
+  reactions: number
+  reacted: boolean
+  mine: boolean
+  request: { id: number; status: string } | null
+}
+export type BoardList = { items: BoardPost[] }
+// PUT·DELETE /api/board/{id}/reaction
+export type BoardReaction = { reactions: number; reacted: boolean }

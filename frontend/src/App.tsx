@@ -15,7 +15,7 @@ import {
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api/client.ts'
 import { onUnauthorized } from './api/errors.ts'
-import type { Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
+import type { BoardList, Me, Plans, Rank, ReviewDetail, Share } from './api/types.ts'
 import { Loading } from './components/Loading.tsx'
 import { LOAD, pageState, useSheet } from './components/Sheet.tsx'
 import { Toaster, toast } from './components/Toast.tsx'
@@ -29,6 +29,7 @@ import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
 import { WelcomeDialog } from './features/account/WelcomeDialog.tsx'
+import { BoardPage, loadBoard } from './features/community/Board.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
@@ -51,7 +52,6 @@ import { useGoBack } from './lib/history.ts'
 import { entryRedirect, firstTabPath } from './features/shell/entry.ts'
 import { CountsContext, Frame, isTabScreen, refreshDots, TabBar, useWide } from './features/shell/Frame.tsx'
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
-import { KakaoShare } from './features/shell/KakaoShare.tsx'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
 import { Shortcuts } from './features/shell/Shortcuts.tsx'
@@ -352,13 +352,11 @@ function ShareScreen() {
   )
 }
 
-// 졸업생의 첫 탭 Board(시안 v2 board). 목록은 F70이 채운다. 동문 초대 카카오톡 공유 버튼은 v2처럼 여기에 둔다(shell 3-12절).
+// 졸업생의 첫 탭 Board(시안 v2 board). 처음은 Konnect Board 목록이다. 동문 초대 카카오톡 공유 버튼은 v2처럼 여기에 둔다(shell 3-12절).
+const boardData = () => loadBoard('konnect')
+
 function BoardScreen() {
-  return (
-    <main>
-      <KakaoShare />
-    </main>
-  )
+  return <BoardPage data={useLoaderData<BoardList>()} me={useRouteLoaderData('root') as Me} />
 }
 
 // 채팅 목록(/chat)과 대화방(/chat/:id)의 처음 데이터(shell 3-6절·4-1절). 대화방은 폭과 관계없이 채팅 목록도 함께 받아,
@@ -574,7 +572,13 @@ export const routes: RouteObject[] = [
         Component: MyReviewsScreen,
         ErrorBoundary: ScreenError,
       },
-      { path: 'board', Component: BoardScreen },
+      {
+        path: 'board',
+        loader: guard(boardData),
+        shouldRevalidate: shouldReload,
+        Component: BoardScreen,
+        ErrorBoundary: ScreenError,
+      },
       // 졸업생에게는 Review 메뉴이고, 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       {
         path: 'share',

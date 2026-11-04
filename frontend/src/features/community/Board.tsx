@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { api } from '../../api/client.ts'
+import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
+import type { BoardCat, BoardList, BoardPost, BoardReaction, Me } from '../../api/types.ts'
+import { daysAgo, daysLeft } from '../../lib/date.ts'
+import '../../styles/board.css'
+import '../../styles/fields.css' // .chips·.chip
+import '../../styles/rank.css' // .rk-tabs
+import { toastMeError } from '../account/me.ts'
+import { KakaoShare } from '../shell/KakaoShare.tsx'
+
+export type BoardTab = 'konnect' | 'news'
+
+// Board 목록(v2-1106 4절). 졸업생만 부른다. 칩(전체/행사/채용 등)은 화면이 거른다.
+export const loadBoard = (tab: BoardTab) => api<BoardList>('GET', '/board', { query: { tab } })
+
+const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', occasion: '경조사', meetup: '모임' }
+
+// 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용, 전달합니다 = 경조사·모임(3-4절).
+const TABS: Record<BoardTab, { name: string; cats: BoardCat[]; lede: string }> = {
+  konnect: { name: 'Konnect Board', cats: ['event', 'job'], lede: '선후배가 함께하는 행사와 동문이 올린 채용 공고예요' },
+  news: { name: '전달합니다', cats: ['occasion', 'meetup'], lede: '졸업·경조사·모임 소식을 동문에게 전해요' },
+}
+
+const TARGET_NAME = { student: '재학생', alumni: '졸업생', anyone: '누구나' }
+
+// 글마다 누르는 반응 하나(시안 v2 BOARD_REACT). 세부에 이름이 있으면 세부, 없으면 종류의 이름이다.
+const REACT: Record<string, string> = { 행사: '함께 가요', 채용: '관심 있어요', 결혼: '축하해요', 부고: '위로해요', 모임: '참여할래요' }
+export const reactName = (p: BoardPost) => (Object.hasOwn(REACT, p.sub) ? REACT[p.sub] : REACT[CAT_NAME[p.cat]])
+
+// 종류 표시의 색(시안 v2 boardCls). 경조사는 부고만 회색이다.
+const tone = (p: BoardPost) => ({ event: 'ev', job: 'job', occasion: p.sub === '부고' ? 'sad' : 'joy', meetup: 'meet' })[p.cat]
+
+// 올린 사람(3-4절): 사용자 글은 '{이름} · {입학년도 뒤 두 자리}학번 졸업', 행사는 주최다.
+export const postWho = (p: BoardPost) => (p.author ? `${p.author.name} · ${String(p.author.adm_year).slice(2)}학번 졸업` : (p.host ?? ''))
+
+// 올린 날(3-4절): 한국 날짜로 오늘이면 '오늘', 그 전은 '○일 전'이다.
+export const postAgo = (p: BoardPost) => {
+  const n = daysAgo(p.created_at)
+  return n > 0 ? `${n}일 전` : '오늘'
+}
+
+// 글 카드(시안 v2 boardCard). 위쪽(종류·세부·D-day, 제목, 일시, 태그, 내용)을 누르면 글 상세로 가고, 아래 반응 버튼은 따로 누른다.
+function BoardCard({ post: p, onReact }: { post: BoardPost; onReact: () => void }) {
+  const navigate = useNavigate()
+  return (
+    <article className={`bd-card${p.sub === '부고' ? ' mourn' : ''}`}>
+      <button type="button" className="bd-open" aria-label={`${p.title} 자세히 보기`} onClick={() => navigate(`/board/${p.id}`)}>
+        <span className="bd-top">
+          <span className={`bd-cat bd-${tone(p)}`}>{`${CAT_NAME[p.cat]} · ${p.sub}`}</span>
+          {p.due !== null && <span className="bd-due">{`D-${daysLeft(p.due)}`}</span>}
+        </span>
+        <span className="bd-title">{p.title}</span>
+        {p.schedule && <span className="bd-when">{p.schedule}</span>}
+        {p.target && (
+          <span className="bd-tags">
+            <span>{p.sub}</span>
+            <span>{`대상 ${TARGET_NAME[p.target]}`}</span>
+          </span>
+        )}
+        <span className="bd-body">{p.body}</span>
+      </button>
+      <div className="bd-foot">
+        <small>{`${postWho(p)} · ${postAgo(p)}`}</small>
+        <button type="button" className="bd-react" aria-pressed={p.reacted} onClick={onReact}>
+          {reactName(p)} <b>{p.reactions}</b>
+        </button>
+      </div>
+    </article>
+  )
+}
+
+// 졸업생 Board(시안 v2 board): 게시판 전환 탭, 안내 한 줄, 칩과 '＋ 글쓰기', 글 목록, 카카오톡 공유 버튼.
+// 처음 받은 값은 Konnect Board다. 다른 탭을 고르면 그 목록을 받고, 받는 동안과 실패하면 앞 목록을 그대로 둔다(랭킹 탭과 같다).
+export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
+  const [tab, setTab] = useState<BoardTab>('konnect')
+  const [shown, setShown] = useState({ tab: 'konnect' as BoardTab, items: data.items })
+  const [cat, setCat] = useState<BoardCat | null>(null) // null이면 전체
+  // 다시 받기로 새 값이 오면 처음 탭과 그 값으로 바꾼다(렌더 중에 맞추는 방식).
+  const [from, setFrom] = useState(data)
+  if (from !== data) {
+    setFrom(data)
+    setShown({ tab: 'konnect', items: data.items })
+    setTab('konnect')
+    setCat(null)
+  }
+  // 화면이 붙을 때의 계정 번호. 그 뒤 내 정보가 바뀌어도 앞 계정이 누른 반응을 새 번호로 보내지 않는다(리뷰 화면과 같다).
+  const [meId] = useState(me.id)
+  // 저장 중인 글 번호. 저장하는 동안 다시 누른 것은 무시한다(도움이 됐어요와 같다).
+  const saving = useRef(new Set<number>())
+
+  useEffect(() => {
+    if (tab === shown.tab) return
+    let stale = false
+    loadBoard(tab).then(
+      (next) => {
+        if (stale) return
+        setShown({ tab, items: next.items })
+        // 받는 동안 앞 게시판의 칩을 눌렀어도 새 게시판은 전체로 시작한다.
+        setCat(null)
+      },
+      (err) => {
+        if (stale) return
+        setTab(shown.tab)
+        toastApiError(err)
+      },
+    )
+    return () => {
+      stale = true
+    }
+  }, [tab, shown.tab])
+
+  // 게시판을 바꾸면 칩은 전체로 돌아간다(v2).
+  const pickTab = (next: BoardTab) => {
+    setTab(next)
+    setCat(null)
+  }
+
+  const patch = (id: number, r: BoardReaction) =>
+    setShown((s) => ({ ...s, items: s.items.map((p) => (p.id === id ? { ...p, ...r } : p)) }))
+
+  // 화면을 먼저 바꾸고(수 ±1) 저장하며, 받은 수로 맞춘다. 저장하지 못하면 되돌리고 저장 실패 토스트다(409는 계정 토스트).
+  async function react(p: BoardPost) {
+    if (saving.current.has(p.id)) return
+    saving.current.add(p.id)
+    const was = { reactions: p.reactions, reacted: p.reacted }
+    patch(p.id, { reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
+    try {
+      patch(p.id, await api<BoardReaction>(p.reacted ? 'DELETE' : 'PUT', `/board/${p.id}/reaction`, { query: { me_id: meId } }))
+    } catch (e) {
+      patch(p.id, was)
+      toastMeError(e, SAVE_FAILED)
+    } finally {
+      saving.current.delete(p.id)
+    }
+  }
+
+  const { cats, lede } = TABS[shown.tab]
+  const list = shown.items.filter((p) => cats.includes(p.cat) && (cat === null || p.cat === cat))
+  return (
+    <main className="bd-page">
+      <div className="rk-tabs bd-tabs" role="tablist">
+        {(Object.keys(TABS) as BoardTab[]).map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => tab !== t && pickTab(t)}>
+            {TABS[t].name}
+          </button>
+        ))}
+      </div>
+      <p className="bd-lede">{lede}</p>
+      <div className="bd-bar">
+        <div className="chips" role="group" aria-label="종류">
+          {[null, ...cats].map((c) => (
+            <button key={c ?? 'all'} type="button" className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}>
+              {c === null ? '전체' : CAT_NAME[c]}
+            </button>
+          ))}
+        </div>
+        {/* 글쓰기 창은 F72가 단다 */}
+        <button type="button" className="text-btn bd-write">
+          ＋ 글쓰기
+        </button>
+      </div>
+      <div className="bd-list">
+        {list.length ? (
+          list.map((p) => <BoardCard key={p.id} post={p} onReact={() => react(p)} />)
+        ) : (
+          <p className="bd-empty">아직 올라온 글이 없어요. 첫 글을 올려 보세요</p>
+        )}
+      </div>
+      <KakaoShare />
+    </main>
+  )
+}
