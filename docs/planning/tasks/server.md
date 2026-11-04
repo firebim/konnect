@@ -1345,14 +1345,14 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 
 ### [ ] S71. 대화방 링크·사진 보내기 (11-2)
 
-- 완료 기준(시험): `kind: "link"`에 `https://`·`http://`로 시작하는 한 줄 주소는 201이고 `javascript:`·공백 있는 글·501자는 400 `bad_link`. 사진: JPEG 바이트는 201(`kind: "image"`, `text: ""`, `image_url`), 첫 바이트가 JPEG가 아니면 400 `bad_image`, 1MB 초과는 413, 한 사람이 같은 날 31번째는 429 `too_many`(한국 날짜), 닫힌 방은 409 `room_closed`, 다른 `me_id`는 409이고 DB 그대로. 사진 주소는 그 방의 두 사람만 200(`image/jpeg`)이고 제3자는 404 `room_not_found`, 숨긴 글은 404 `image_not_found`이며 방 응답의 `image_url`이 `null`. `GET /api/chat`의 `last_kind`. 사진·링크만 보낸 답은 응답·빠른 응답 점수를 주지 않는다. 휴대폰 알림 본문이 '사진을 보냈어요'·'링크를 보냈어요'. 대화방을 지우면 사진 줄도 사라진다.
-- 파일: `konnect/community/chat.py`(또는 지금 글 보내기 파일), `api/routers/chat.py`, `konnect/notify/`(알림 본문), `tests/test_api_chat.py`
+- 완료 기준(시험): `kind: "link"`에 `https://`·`http://`로 시작하는 한 줄 주소는 201이고 `javascript:`·공백 있는 글·501자는 400 `bad_link`. 사진: JPEG 바이트는 201(`kind: "image"`, `text: ""`, `image_url`), 첫 바이트가 JPEG가 아니면 400 `bad_image`, 1MB 초과는 413, 한 사람이 같은 날 31번째는 429 `too_many`(한국 날짜), 닫힌 방은 409 `room_closed`, 다른 `me_id`는 409이고 DB 그대로. 사진 주소는 그 방의 두 사람만 200(`image/jpeg`)이고 제3자는 404 `room_not_found`, 숨긴 글은 404 `image_not_found`이며 방 응답의 `image_url`이 `null`. `GET /api/chat`의 `last_kind`. 사진·링크만 보낸 답은 응답·빠른 응답 점수를 주지 않는다. 휴대폰 알림 본문이 '사진을 보냈어요'·'링크를 보냈어요'. 대화방을 지우면 사진 줄도 사라진다. 숨긴 사진 글을 쓴 사람이 탈퇴하면 `report_holds.data`의 그 글에 `kind`와 사진(base64)이 남아, 상대도 나가 방이 지워져도 6개월 남는다(11-1절, community 4-10절. S70 리뷰에서 넘김).
+- 파일: `konnect/community/chat.py`(또는 지금 글 보내기 파일), `api/routers/chat.py`, `konnect/notify/`(알림 본문), `konnect/community/forget.py`(`_hold_messages`), `tests/test_api_chat.py`, `tests/test_community_forget.py`
 - 먼저 끝나야 할 것: S70
 
 ### [ ] S72. 신고 사유 (11-3)
 
-- 완료 기준(시험): `POST /api/chat/{id}/report`에 `reason: "other"`와 `detail` 1~300자는 204이고 `reports.reason`·`detail`이 저장됨. `other`인데 `detail`이 비었거나 301자, `other`가 아닌데 `detail`이 있거나, `reason`이 여섯 값 밖이면 422이고 줄·메일 없음. 본문이 없는 옛 요청은 204이고 `reason`이 빈 값. 같은 사람이 처리 전에 다시 신고하면 줄·메일이 더 생기지 않고 처음 사유가 남음. 메일 제목·본문에 사유가 없음. 리뷰 신고는 그대로.
-- 파일: `konnect/community/chat.py`(신고), `api/routers/chat.py`, `tests/test_api_chat.py`
+- 완료 기준(시험): `POST /api/chat/{id}/report`에 `reason: "other"`와 `detail` 1~300자는 204이고 `reports.reason`·`detail`이 저장됨. `other`인데 `detail`이 비었거나 301자, `other`가 아닌데 `detail`이 있거나, `reason`이 여섯 값 밖이면 422이고 줄·메일 없음. 본문이 없는 옛 요청은 204이고 `reason`이 빈 값. 같은 사람이 처리 전에 다시 신고하면 줄·메일이 더 생기지 않고 처음 사유가 남음. 메일 제목·본문에 사유가 없음. 리뷰 신고는 그대로. 숨긴 글을 쓴 사람이 탈퇴해 만든 `report_holds.data`의 신고 기록에 `reason`·`detail`이 있어, 그 뒤 신고한 사람이 탈퇴해 신고 줄이 지워져도 남는다(community 4-10절. S70 리뷰에서 넘김).
+- 파일: `konnect/community/chat.py`(신고), `api/routers/chat.py`, `konnect/community/forget.py`(`_hold_messages`), `tests/test_api_chat.py`, `tests/test_community_forget.py`
 - 먼저 끝나야 할 것: S71(같은 레인)
 
 ### [ ] S73. 사람 프로필에 쓴 리뷰 전체와 문의한 활동 (11-4)
