@@ -15,7 +15,7 @@ from test_tables_account import add_user
 from konnect.community import board
 from konnect.core import clock
 from konnect.core.tables.account import users
-from konnect.core.tables.community import board_posts, board_reactions, chat_requests
+from konnect.core.tables.community import board_posts, board_reactions, chat_requests, grad_credits
 
 
 @pytest.fixture(autouse=True)
@@ -400,3 +400,35 @@ def test_request(conn, client, login, fake_clock):
     assert client.get("/api/board", params={"tab": "konnect"}).json()["items"][0]["request"] == {"id": asked, "status": "pending"}
     login(alum)
     assert request_of(client, job) is None  # 내 글
+
+
+def credit(conn, year, society, *names):
+    for name in names:
+        conn.execute(grad_credits.insert().values(year=year, society=society, name=name))
+
+
+def test_credits(conn, client, login, fake_clock):
+    # 졸업 정보 엔딩 크레딧(S66, 3-7절). 올해(한국 날짜)만, 학회는 SOCIETIES 순서, 사람은 넣은 순서다
+    login(person(conn, 1))
+    credit(conn, 2026, "한사랑", "가가가")
+    credit(conn, 2026, "E-bizen", "나나나", "다다다")
+    credit(conn, 2025, "ITIS", "라라라")  # 지난해
+    credit(conn, 2026, "E-bizen", "마마마")
+    credit(conn, 2027, "SITA", "바바바")  # 내년
+    got = client.get("/api/board/credits")
+    assert got.status_code == 200
+    assert got.json() == {"year": 2026, "total": 4, "groups": [
+        {"society": "E-bizen", "names": ["나나나", "다다다", "마마마"]}, {"society": "한사랑", "names": ["가가가"]},
+    ]}
+
+
+def test_credits_empty(conn, client, login, fake_clock):
+    login(person(conn, 1))
+    credit(conn, 2025, "ITIS", "라라라")
+    assert client.get("/api/board/credits").json() == {"year": 2026, "total": 0, "groups": []}  # 화면이 칸을 숨긴다
+
+
+def test_credits_alumni_only(conn, client, login, fake_clock):
+    assert client.get("/api/board/credits").status_code == 401
+    login(person(conn, 1, "student"))
+    error(client.get("/api/board/credits"), 403, "alumni_only")

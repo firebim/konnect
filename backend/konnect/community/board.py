@@ -1,4 +1,5 @@
-"""Board 글(v2-1106 명세 3-4절, server.md S63). 반응·홈 슬라이드와 채용 문의도 여기의 볼 수 있는 글(`visible`)을 쓴다."""
+"""Board 글(v2-1106 명세 3-4절, server.md S63). 반응·홈 슬라이드와 채용 문의도 여기의 볼 수 있는 글(`visible`)을 쓴다.
+졸업 정보 엔딩 크레딧(3-7절, S66)도 여기서 준다."""
 
 from itertools import chain, zip_longest
 
@@ -7,7 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from konnect.account.profile import public_profile
 from konnect.core import clock
-from konnect.core.tables.community import board_posts, board_reactions
+from konnect.core.tables import SOCIETIES
+from konnect.core.tables.community import board_posts, board_reactions, grad_credits
 
 # 졸업생이 쓰는 종류의 세부(3-4절 표). 행사(event)는 운영팀만 운영 명령으로 올린다
 SUBS = {"job": ("인턴", "알바", "계약직", "정규직"), "occasion": ("결혼", "부고"), "meetup": ("학회", "학번", "취미")}
@@ -56,6 +58,17 @@ def react(conn, viewer, role, post_id, on):
     else:
         conn.execute(board_reactions.delete().where(r.post_id == post_id, r.user_id == viewer))
     return {"reactions": conn.scalar(select(func.count()).where(r.post_id == post_id)), "reacted": on}
+
+
+def grads(conn):
+    """올해(한국 날짜의 연도) 졸업 정보(3-7절). 학회는 SOCIETIES 순서, 사람은 넣은 순서이고 사람이 없는 학회는 뺀다."""
+    year = clock.today().year
+    g = grad_credits.c
+    names = {s: [] for s in SOCIETIES}
+    for x in conn.execute(select(g.society, g.name).where(g.year == year).order_by(g.id)):
+        names[x.society].append(x.name)
+    groups = [{"society": s, "names": n} for s, n in names.items() if n]
+    return {"year": year, "total": sum(len(x["names"]) for x in groups), "groups": groups}
 
 
 def write(conn, author, post):

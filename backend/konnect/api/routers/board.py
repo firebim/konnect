@@ -78,6 +78,19 @@ class Reaction(BaseModel):
     reacted: bool
 
 
+class Grads(BaseModel):
+    society: str
+    names: list[str]
+
+
+class Credits(BaseModel):
+    """졸업 정보 엔딩 크레딧(4절). 비면 `groups`가 빈 목록이고 화면이 칸을 숨긴다."""
+
+    year: int
+    total: int
+    groups: list[Grads]
+
+
 PostId = Annotated[int, Path(**BIGINT)]
 
 
@@ -111,6 +124,14 @@ def write(body: NewPost, user_id: SameAccount, conn: Conn) -> Created:
 def picks(user_id: LoggedIn, conn: Conn) -> Posts:
     """재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다)."""
     return Posts(items=board.picks(conn, user_id))
+
+
+@router.get("/board/credits")
+def credits(user_id: LoggedIn, conn: Conn) -> Credits:
+    """졸업 정보(3-7절). 졸업생만 부른다(전달합니다 맨 위). 이름은 운영 명령으로 넣은 그대로다."""
+    if _role(conn, user_id) != "alumni":
+        raise api_error(403, "alumni_only")
+    return Credits(**board.grads(conn))
 
 
 # /board/picks·/board/credits(S64·S66)는 이 경로보다 위에 둔다. 아래에 두면 글 번호로 읽혀 422다
