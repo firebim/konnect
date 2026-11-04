@@ -43,9 +43,9 @@ def review(conn, uid, pid, **values):
     return conn.scalar(reviews.insert().values(user_id=uid, program_id=pid, **REVIEW | values).returning(reviews.c.id))
 
 
-def report(conn, uid, review_id=None, request_id=None, done_at=None):
+def report(conn, uid, review_id=None, request_id=None, done_at=None, **values):
     row = {"kind": "chat" if request_id else "review", "review_id": review_id, "request_id": request_id, "reporter_id": uid}
-    return conn.scalar(reports.insert().values(row | {"created_at": AT, "done_at": done_at}).returning(reports.c.id))
+    return conn.scalar(reports.insert().values(row | {"created_at": AT, "done_at": done_at} | values).returning(reports.c.id))
 
 
 def helpful(conn, uid, review_id):
@@ -246,6 +246,22 @@ def test_hidden_messages_are_held(conn, fake_clock):
     ]
     assert ([x["id"] for x in asked["messages"]], asked["reports"]) == ([m2], [])
     assert conn.scalar(select(func.count()).where(chat_requests.c.id == first)) == 0  # 대기 중 요청은 지웠다
+
+
+def test_held_reports_keep_reason_after_reporter_leaves(conn):
+    # 보관한 신고 기록에 사유와 내용이 있어, 그 뒤 신고한 사람이 탈퇴해 신고 줄이 지워져도 남는다(v2-1106 11-3절, 4-10절)
+    me, a = people_ids(conn, 2)
+    email = email_of(conn, me)
+    talk = ask(conn, me, a, None, status="accepted")
+    say(conn, talk, "from", "숨긴 내 글", hidden_at=AT)
+    old = report(conn, a, request_id=talk, done_at=AT)  # 사유를 받기 전의 신고
+    new = report(conn, a, request_id=talk, reason="other", detail="돈을 보내 달래요")
+    delete_user(conn, me, reason="탈퇴", delete_reviews=False)
+    delete_user(conn, a, reason="탈퇴", delete_reviews=False)
+
+    assert conn.scalar(select(func.count()).where(reports.c.id.in_([old, new]))) == 0
+    [held] = conn.scalars(select(report_holds.c.data).where(report_holds.c.writer_email == email)).all()
+    assert [(x["id"], x["reason"], x["detail"]) for x in held["reports"]] == [(old, None, None), (new, "other", "돈을 보내 달래요")]
 
 
 def test_hidden_photo_is_held_after_room_is_gone(conn, fake_clock):

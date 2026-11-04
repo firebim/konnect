@@ -223,8 +223,28 @@ def block(chat_id: ChatId, user_id: SameAccount, conn: Conn) -> None:
     chat.block(conn, user_id, chat_id)
 
 
+class Report(BaseModel):
+    """신고 사유(v2-1106 11-3절, v2 `REPORT_REASONS`). 욕설·비방, 성희롱·불쾌한 표현, 스팸·광고, 개인정보 요구, 사기·금전 요구, 기타."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    me_id: int  # 쿼리의 me_id와 같이 세션의 사용자와 다르면 거절한다
+    reason: Literal["abuse", "harass", "spam", "privacy", "fraud", "other"]
+    # 기타일 때만 앞뒤 공백을 뺀 1~300자이고 다른 사유는 빈 값이다. NUL은 PostgreSQL이 받지 않아 500이 된다
+    detail: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300, pattern=r"^[^\x00]*$")] = ""
+
+    @model_validator(mode="after")
+    def _detail_only_for_other(self):
+        if (self.reason == "other") != bool(self.detail):
+            raise ValueError("기타는 내용 1~300자, 다른 사유는 빈 내용")
+        return self
+
+
 @router.post("/chat/{chat_id}/report", status_code=204)
-def report(chat_id: ChatId, user_id: SameAccount, conn: Conn, background: BackgroundTasks) -> None:
-    """대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다."""
-    if (report_id := chat.report(conn, user_id, chat_id)) is not None:
+def report(chat_id: ChatId, user_id: SameAccount, conn: Conn, background: BackgroundTasks, body: Report | None = None) -> None:
+    """대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다.
+    본문에 사유를 싣는다(v2-1106 11-3절). 배포 전에 열어 둔 옛 탭은 본문 없이 보내고 사유 없이 접수한다."""
+    if body is not None and body.me_id != user_id:  # 다른 탭에서 계정이 바뀌었다. 방을 보기 전에 거절한다
+        raise api_error(409, "account_changed")
+    reason, detail = (body.reason, body.detail or None) if body else (None, None)
+    if (report_id := chat.report(conn, user_id, chat_id, reason, detail)) is not None:
         background.add_task(reports.alert, "chat", chat_id, report_id)  # 확정한 뒤 응답 뒤에 보낸다
