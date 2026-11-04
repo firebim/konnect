@@ -8,7 +8,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from konnect.account.profile import Name
+from konnect.account.profile import Name, Society
 from konnect.account.session import LoggedIn
 from konnect.api.deps import Conn, api_error
 from konnect.api.routers.programs import ProgramId
@@ -131,22 +131,6 @@ class Season(BaseModel):
     progress: int
 
 
-class Ranked(BaseModel):
-    person: Person
-    rank: int
-    score: int
-    title: str
-    me: bool
-
-
-class Podium(Ranked):
-    helped: int | None
-
-
-class Listed(Ranked):
-    move: int
-
-
 class MyRank(BaseModel):
     role: str
     total: int
@@ -158,24 +142,39 @@ class MyRank(BaseModel):
     waiting: int
 
 
+class SocietyRank(BaseModel):
+    name: str
+    members: int
+    score: int
+    rank: int
+    helped: int
+
+
+class MySociety(BaseModel):
+    society: str | None
+    rank: int | None
+    score: int | None
+    goal_rank: int | None
+    goal_left: int | None
+    progress: int | None
+    waiting: int
+
+
 class Rank(BaseModel):
-    role: str
     season: Season
-    total: int
-    podium: list[Podium]
-    list: list[Listed]
-    me: MyRank
+    societies: list[SocietyRank]
+    me: MySociety
 
 
 @router.get("/rank")
-def ranking(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -> Rank:
-    """랭킹(6-19절). `me`는 보고 있는 탭과 관계없이 내 신분의 순위다."""
-    mine = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+def ranking(user_id: LoggedIn, conn: Conn) -> Rank:
+    """학회별 랭킹(v2-1106 3-2·4절). 보는 사람의 신분과 관계없이 같은 순위이고 `me`는 내 학회의 줄이다."""
+    mine = conn.execute(select(users.c.society).where(users.c.id == user_id)).first()
     if mine is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
     now = clock.now()
     rank.close_last(conn, now)
-    return rank.ranking(conn, role, user_id, mine, now)
+    return rank.ranking(conn, user_id, mine.society, now)
 
 
 class RankRecord(BaseModel):
@@ -290,11 +289,10 @@ class Seniors(BaseModel):
 
 @router.get("/programs/{program_id}/seniors")
 def seniors(program_id: ProgramId, user_id: LoggedIn, conn: Conn) -> Seniors:
-    """선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 보면 `status`·`request_id`가 `null`이다."""
-    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
-    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    """선배에게 질문하기·함께 경험한 사람(6-11절). 졸업생이 봐도 `status`·`request_id`를 준다(v2-1106 3-6절)."""
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return share.seniors(conn, user_id, role, program_id)
+    return share.seniors(conn, user_id, program_id)
 
 
 class Button(BaseModel):
@@ -312,6 +310,9 @@ class RecentReview(BaseModel):
 class Profile(BaseModel):
     person: Person
     career_line: str | None
+    society: Society | None  # 프로필 카드 칸(v2-1106 3-1절). 희망 진로는 졸업생 것도 저장된 그대로 준다
+    intro: str | None
+    wish: str | None
     resp: Resp | None
     stats: dict[str, int]
     score: int
@@ -319,6 +320,24 @@ class Profile(BaseModel):
     recent_reviews: list[RecentReview]
     connected: bool
     button: Button
+
+
+class Contact(BaseModel):
+    person: Person
+    society: Society
+    me: bool
+
+
+class Contacts(BaseModel):
+    items: list[Contact]
+
+
+@router.get("/contacts")
+def contacts(role: Literal["student", "alumni"], user_id: LoggedIn, conn: Conn) -> Contacts:
+    """연락처 목록(v2-1106 3-3·4절). 보는 사람의 신분과 관계없이 같다."""
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+        raise api_error(401, "not_logged_in")
+    return Contacts(items=share.contacts(conn, user_id, role))
 
 
 class Topic(BaseModel):
@@ -338,10 +357,9 @@ FromId = Annotated[int | None, Query(ge=-(2**63), le=2**63 - 1)]  # 조건에 �
 @router.get("/people/{person_id}")
 def person(person_id: PersonId, user_id: LoggedIn, conn: Conn, program_id: FromId = None, request_id: FromId = None) -> Profile:
     """사람 프로필(6-12절). 선배 목록에서 열면 `program_id`, 대화방에서 열면 `request_id`, 랭킹에서 열면 둘 다 없다."""
-    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
-    if role is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    if conn.scalar(select(users.c.id).where(users.c.id == user_id)) is None:  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
         raise api_error(401, "not_logged_in")
-    return share.profile(conn, user_id, role, person_id, program_id, request_id)
+    return share.profile(conn, user_id, person_id, program_id, request_id)
 
 
 @router.get("/people/{person_id}/topics")
