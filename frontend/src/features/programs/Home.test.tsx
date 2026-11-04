@@ -323,9 +323,9 @@ const PICK: BoardPost = {
   host: '경영정보학부 학생회', author: null, body: '', created_at: '2026-10-25T10:00:00+09:00', reactions: 42, reacted: false, mine: false,
   request: null,
 }
-const PICKS = '선배가 공유한 행사·채용'
+const PICKS = 'Konnect Board'
 
-test("홈 맨 위에 GET /api/board/picks로 받은 '선배가 공유한 행사·채용' 슬라이드가 있고, 맞춤 추천은 없다(F80)", async () => {
+test("홈 맨 위에 GET /api/board/picks로 받은 'Konnect Board' 슬라이드가 있고, 맞춤 추천은 없다(F80)", async () => {
   openHome(FIVE, { picks: [PICK] })
   const slide = await screen.findByRole('region', { name: PICKS })
   expect(within(slide).getByRole('link').getAttribute('href')).toBe('/board/1')

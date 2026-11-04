@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
@@ -79,7 +82,8 @@ test('Konnect Board는 v2 문구·칩이고 카드가 받은 순서대로다', (
   open(KONNECT)
   expect(screen.getByRole('tab', { name: 'Konnect Board' }).getAttribute('aria-selected')).toBe('true')
   expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('false')
-  expect(screen.getByText('선후배가 함께하는 행사와 동문이 올린 채용 공고예요')).toBeTruthy()
+  // 탭 아래 안내 문구는 없고 검색칸이 있다(v2 board).
+  expect(screen.queryByText('선후배가 함께하는 행사와 동문이 올린 채용 공고예요')).toBeNull()
   const chips = within(screen.getByRole('group')).getAllByRole('button')
   expect(chips.map((c) => c.textContent)).toEqual(['전체', '행사', '채용'])
   expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
@@ -134,7 +138,7 @@ test('칩을 고르면 그 종류만 보이고 전달합니다로 바꾸면 그 
   expect(cards()).toHaveLength(5)
 
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  expect(await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')).toBeTruthy()
+  expect(await screen.findByRole('button', { name: '경조사' })).toBeTruthy()
   expect(calls).toContain('GET /board?tab=news')
   expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('true')
   const chips = within(screen.getByRole('group')).getAllByRole('button')
@@ -151,7 +155,7 @@ test('전달합니다를 받는 동안 앞 게시판의 칩을 눌러도 받은 
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
   await userEvent.click(chip('행사'))
   arrive(json(NEWS))
-  expect(await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')).toBeTruthy()
+  expect(await screen.findByRole('button', { name: '경조사' })).toBeTruthy()
   expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
   expect(cards()).toHaveLength(5)
 })
@@ -163,9 +167,10 @@ test('전달합니다 맨 위(칩 위)에만 졸업 정보 엔딩 크레딧이 �
   const box = await screen.findByRole('region', { name: '2026년 졸업 정보' })
   expect(calls).toContain('GET /board/credits')
   expect(within(box).getByRole('heading', { name: '2026년 졸업을 축하합니다' })).toBeTruthy()
-  // 안내 한 줄 → 크레딧 → 칩 순서(v2 board).
-  expect(screen.getByText('졸업·경조사·모임 소식을 동문에게 전해요').nextElementSibling).toBe(box)
-  expect(box.nextElementSibling!.contains(screen.getByRole('group'))).toBe(true)
+  // 전환 탭 → 크레딧 → 검색칸 → 칩 순서(v2 board).
+  expect(screen.getByRole('tablist').nextElementSibling).toBe(box)
+  expect(box.nextElementSibling!.contains(screen.getByRole('searchbox'))).toBe(true)
+  expect(box.nextElementSibling!.nextElementSibling!.contains(screen.getByRole('group'))).toBe(true)
   await userEvent.click(screen.getByRole('tab', { name: 'Konnect Board' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: /졸업 정보/ })).toBeNull())
 })
@@ -173,7 +178,7 @@ test('전달합니다 맨 위(칩 위)에만 졸업 정보 엔딩 크레딧이 �
 test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요(회색 카드), 모임 참여하기', async () => {
   open(KONNECT)
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByText('졸업·경조사·모임 소식을 동문에게 전해요')
+  await screen.findByRole('button', { name: '경조사' })
   expect(within(card('결혼합니다')).getByRole('button', { name: '축하해요 36' })).toBeTruthy()
   expect(within(card('부친상')).getByRole('button', { name: '위로해요 24' })).toBeTruthy()
   expect(card('부친상').className).toContain('mourn')
@@ -253,4 +258,93 @@ test('카드 위쪽을 누르면 글 상세 주소로 간다', async () => {
   const { router } = open(KONNECT)
   await userEvent.click(screen.getByRole('button', { name: '경영정보학부 홈커밍데이 자세히 보기' }))
   expect(router.state.location.pathname).toBe('/board/1')
+})
+
+// 검색칸(v2 board·boardListHtml): 제목·내용·올린 사람·종류·세부·태그에서 찾고, 칠 때마다 목록만 다시 그린다.
+const box = () => screen.getByRole('searchbox', { name: '게시글 검색' })
+
+test('두 탭 모두 전환 탭 아래에 검색칸이 있고 처음엔 지우기 버튼이 없다', async () => {
+  open(KONNECT)
+  expect(screen.getByRole('tablist').nextElementSibling!.contains(box())).toBe(true)
+  expect(box().getAttribute('placeholder')).toBe('제목, 내용, 올린 사람으로 검색')
+  expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull()
+  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await screen.findByRole('button', { name: '경조사' })
+  expect(box()).toBeTruthy()
+})
+
+test('제목·내용·올린 사람·종류·세부·태그에서 찾고 칠 때마다 목록이 바뀐다', async () => {
+  open(KONNECT)
+  await userEvent.type(box(), '홈커')
+  expect(cards()).toHaveLength(1) // 제목(와 세부)
+  expect(card('홈커밍데이')).toBeTruthy()
+  await userEvent.clear(box())
+  expect(cards()).toHaveLength(9)
+  await userEvent.type(box(), '송○○') // 올린 사람
+  expect(cards().map((c) => c.textContent)).toSatisfy((l: string[]) => l.length > 0 && l.every((t) => t.includes('송○○')))
+  await userEvent.clear(box())
+  await userEvent.type(box(), '인턴') // 세부·태그·제목
+  expect(card('서비스 기획 인턴')).toBeTruthy()
+  await userEvent.clear(box())
+  await userEvent.type(box(), '졸업생') // 태그의 대상
+  expect(cards().length).toBeGreaterThan(0)
+  expect(cards().length).toBeLessThan(9)
+  await userEvent.clear(box())
+  await userEvent.type(box(), '경영정보학부 학생회') // 행사의 주최
+  expect(cards()).toHaveLength(1)
+})
+
+test('종류 이름과 대소문자 없이도 찾고, 칩과 함께 걸린다', async () => {
+  open(KONNECT)
+  await userEvent.type(box(), '채용')
+  expect(cards()).toHaveLength(4)
+  await userEvent.click(chip('행사'))
+  expect(screen.queryAllByRole('article')).toHaveLength(0)
+  expect(screen.getByText("'채용'에 맞는 글이 없어요")).toBeTruthy()
+  await userEvent.clear(box())
+  await userEvent.type(box(), 'itis')
+  expect(cards()).toHaveLength(1)
+})
+
+test('맞는 글이 없으면 검색어를 넣은 v2 문구이고 앞뒤 공백은 뺀다. 검색어가 공백뿐이면 거르지 않는다', async () => {
+  open(KONNECT)
+  await userEvent.type(box(), '  없는말  ')
+  expect(screen.getByText("'없는말'에 맞는 글이 없어요")).toBeTruthy()
+  await userEvent.clear(box())
+  await userEvent.type(box(), '   ')
+  expect(cards()).toHaveLength(9)
+})
+
+test('지우기 버튼은 검색어를 지우고 입력칸에 초점을 돌려 준다', async () => {
+  open(KONNECT)
+  await userEvent.type(box(), '홈커밍')
+  await userEvent.click(screen.getByRole('button', { name: '검색어 지우기' }))
+  expect((box() as HTMLInputElement).value).toBe('')
+  expect(document.activeElement).toBe(box())
+  expect(cards()).toHaveLength(9)
+  expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull()
+})
+
+test('게시판을 바꿔도 검색어는 남고, 새 게시판의 글에서 찾는다', async () => {
+  open(KONNECT)
+  await userEvent.type(box(), '모임')
+  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await screen.findByRole('button', { name: '경조사' })
+  expect((box() as HTMLInputElement).value).toBe('모임')
+  expect(cards().length).toBeGreaterThan(0)
+  expect(cards().every((c) => c.textContent?.includes('모임'))).toBe(true)
+})
+
+test('목록 글이 없을 때(검색어 없음)의 문구는 그대로다', () => {
+  open(empty as BoardList)
+  expect(screen.getByText('아직 올라온 글이 없어요. 첫 글을 올려 보세요')).toBeTruthy()
+})
+
+// 시험 환경은 .css를 ?raw로 불러도 빈 글을 주므로 파일을 직접 읽는다(GradCredits.test.tsx와 같다).
+test('글씨 크기: 졸업생 카드의 D-day는 재학생 카드(13px)와 같고, 크레딧 이름 17px 600·학회 13px #B5BCC6이다(v2)', () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../styles/board.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  expect(css).toContain('.bd-due{margin-left:auto;font-size:13px;font-weight:800;color:var(--urgent)}')
+  expect(css).toContain('.bd-cr-track p{margin:0;padding:3px 0;font-size:17px;font-weight:600;letter-spacing:.02em}')
+  expect(css).toContain('.bd-cr-track .bd-cr-soc{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.14em;color:#B5BCC6;text-transform:uppercase}')
+  expect(css).not.toContain('.bd-lede')
 })

@@ -6,10 +6,11 @@ import type { BoardCat, BoardList, BoardPost, BoardReaction, Me } from '../../ap
 import { toast } from '../../components/Toast.tsx'
 import { daysAgo, daysLeft } from '../../lib/date.ts'
 import '../../styles/board.css'
+import '../../styles/card.css' // .search
 import '../../styles/fields.css' // .chips·.chip
 import '../../styles/rank.css' // .rk-tabs
 import { toastMeError } from '../account/me.ts'
-import { CHECK, STAR, STAR_LINE } from '../programs/NoticeCard.tsx'
+import { CHECK, STAR, STAR_LINE, X } from '../programs/NoticeCard.tsx'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { BoardWrite, useBoardWrite } from './BoardWrite.tsx'
 import { GradCredits } from './GradCredits.tsx'
@@ -26,10 +27,18 @@ export const saveReaction = (p: BoardPost, meId: number) =>
 export const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', occasion: '경조사', meetup: '모임' }
 
 // 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용, 전달합니다 = 경조사·모임(3-4절).
-const TABS: Record<BoardTab, { name: string; cats: BoardCat[]; lede: string }> = {
-  konnect: { name: 'Konnect Board', cats: ['event', 'job'], lede: '선후배가 함께하는 행사와 동문이 올린 채용 공고예요' },
-  news: { name: '전달합니다', cats: ['occasion', 'meetup'], lede: '졸업·경조사·모임 소식을 동문에게 전해요' },
+const TABS: Record<BoardTab, { name: string; cats: BoardCat[] }> = {
+  konnect: { name: 'Konnect Board', cats: ['event', 'job'] },
+  news: { name: '전달합니다', cats: ['occasion', 'meetup'] },
 }
+
+// 검색칸의 돋보기(시안 v2 I.search, 홈 검색칸과 같다)
+const SEARCH = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </svg>
+)
 
 export const TARGET_NAME = { student: '재학생', alumni: '졸업생', anyone: '누구나' }
 
@@ -127,7 +136,11 @@ function BoardCard({ post: p, watcher, onReact }: { post: BoardPost; watcher: bo
   )
 }
 
-// 졸업생 Board(시안 v2 board): 게시판 전환 탭, 안내 한 줄, (전달합니다만) 졸업 정보, 칩과 '＋ 글쓰기', 글 목록, 카카오톡 공유 버튼.
+// 검색어가 들어간 글인지(시안 v2 boardListHtml): 제목·내용·올린 사람·종류·세부·태그(대상)에서 찾는다. 대소문자는 가리지 않는다.
+const matches = (p: BoardPost, q: string) =>
+  [p.title, p.body, postWho(p), CAT_NAME[p.cat], p.sub, p.target && TARGET_NAME[p.target]].some((s) => s && s.toLowerCase().includes(q))
+
+// 졸업생 Board(시안 v2 board): 게시판 전환 탭, (전달합니다만) 졸업 정보, 검색칸, 칩과 '＋ 글쓰기', 글 목록, 카카오톡 공유 버튼.
 // 처음 받은 값은 Konnect Board다. 다른 탭을 고르면 그 목록을 받고, 받는 동안과 실패하면 앞 목록을 그대로 둔다(랭킹 탭과 같다).
 // 글을 올리면 round를 하나 늘려 보던 게시판을 다시 받는다(F72).
 export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
@@ -135,6 +148,8 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
   const [round, setRound] = useState(0)
   const [shown, setShown] = useState({ tab: 'konnect' as BoardTab, round: 0, items: data.items })
   const [cat, setCat] = useState<BoardCat | null>(null) // null이면 전체
+  const [query, setQuery] = useState('') // 게시판을 바꿔도 남는다(v2)
+  const search = useRef<HTMLInputElement>(null)
   // 다시 받기로 새 값이 오면 처음 탭과 그 값으로 바꾼다(렌더 중에 맞추는 방식).
   const [from, setFrom] = useState(data)
   if (from !== data) {
@@ -198,8 +213,9 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
     }
   }
 
-  const { cats, lede } = TABS[shown.tab]
-  const list = shown.items.filter((p) => cats.includes(p.cat) && (cat === null || p.cat === cat))
+  const { cats } = TABS[shown.tab]
+  const q = query.trim()
+  const list = shown.items.filter((p) => cats.includes(p.cat) && (cat === null || p.cat === cat) && (!q || matches(p, q.toLowerCase())))
   return (
     <main className="bd-page">
       <div className="rk-tabs bd-tabs" role="tablist">
@@ -209,8 +225,34 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
           </button>
         ))}
       </div>
-      <p className="bd-lede">{lede}</p>
       {shown.tab === 'news' && <GradCredits />}
+      <div className="search">
+        <label>
+          {SEARCH}
+          <input
+            ref={search}
+            type="search"
+            aria-label="게시글 검색"
+            placeholder="제목, 내용, 올린 사람으로 검색"
+            autoComplete="off"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {query && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="검색어 지우기"
+            onClick={() => {
+              setQuery('')
+              search.current?.focus()
+            }}
+          >
+            {X}
+          </button>
+        )}
+      </div>
       <div className="bd-bar">
         <div className="chips" role="group" aria-label="종류">
           {[null, ...cats].map((c) => (
@@ -232,7 +274,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
         {list.length ? (
           list.map((p) => <BoardCard key={p.id} post={p} watcher={watching(p, me)} onReact={() => react(p)} />)
         ) : (
-          <p className="bd-empty">아직 올라온 글이 없어요. 첫 글을 올려 보세요</p>
+          <p className="bd-empty">{q ? `'${q}'에 맞는 글이 없어요` : '아직 올라온 글이 없어요. 첫 글을 올려 보세요'}</p>
         )}
       </div>
       <KakaoShare />
