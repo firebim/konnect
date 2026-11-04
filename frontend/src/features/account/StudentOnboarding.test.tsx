@@ -11,7 +11,7 @@ import { nextGradPlan } from './fields/Academic.tsx'
 
 // 재학생 온보딩(front.md F33 ①, account 3-5절, 6-6절). 온보딩 전 내 정보로 /join을 열어 본다.
 type Answer = { status?: number; body?: unknown }
-const before = { ...profile, name: null, onboarded: false }
+const before = { ...profile, name: null, onboarded: false, society: null }
 
 // 가짜 서버. 'GET /me'처럼 방법과 경로마다 줄 응답이고, 부를 때 읽으므로 시험 중에 바꿀 수 있다.
 function serve(answers: Record<string, Answer>) {
@@ -49,11 +49,12 @@ const screenReady = () => screen.findByRole('heading', { name: /^기본 정보�
 const start = () => screen.getByRole('button', { name: '시작하기' }) as HTMLButtonElement
 const posted = (calls: { key: string; body: unknown }[]) => calls.filter((c) => c.key === 'POST /me/onboarding')
 
-// 필수(이름, 몇 학기 차, 입학년도)를 채운다.
+// 필수(이름, 몇 학기 차, 입학년도, 학회)를 채운다.
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: '이름' }), '홍길동')
   await user.type(screen.getByRole('textbox', { name: '몇 학기 차' }), '3')
   await pickOption(user, screen.getByRole('combobox', { name: '입학년도' }), '2025')
+  await user.click(within(screen.getByRole('group', { name: '학회' })).getByRole('button', { name: 'ITIS' }))
 }
 
 // 옮길 때마다 '기록을 쓴 방법 주소'를 적는다. 창을 열고 닫는 것도 같은 주소로 옮기는 것이다.
@@ -125,6 +126,22 @@ test.each([
   expect(screen.getByText('입력하면 장학금의 지원 가능 여부를 알려드려요')).toBeTruthy()
 })
 
+test('학적 아래에 필수 학회 칩 여섯이 있고, 학회를 고르지 않으면 시작하기를 누를 수 없다', async () => {
+  const { user } = open({})
+  await screenReady()
+  const group = screen.getByRole('group', { name: '학회' })
+  expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'])
+  // 이름 뒤 빨간 별
+  expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.querySelector('.req')).toBeTruthy()
+  await user.type(screen.getByRole('textbox', { name: '이름' }), '홍길동')
+  await user.type(screen.getByRole('textbox', { name: '몇 학기 차' }), '3')
+  await pickOption(user, screen.getByRole('combobox', { name: '입학년도' }), '2025')
+  expect(start().disabled).toBe(true)
+  await user.click(within(group).getByRole('button', { name: '무소속' }))
+  expect(within(group).getByRole('button', { name: '무소속' }).getAttribute('aria-pressed')).toBe('true')
+  expect(start().disabled).toBe(false)
+})
+
 test('[선택] 동의를 하지 않았으면 안내와 동의하기이고, 동의하면 그 자리에 칸이 펼쳐진다', async () => {
   const { calls, user } = open({ 'PUT /me/consents/opt_info': { body: { ...before, consents: { opt_info: true } } } }, false)
   await screenReady()
@@ -171,6 +188,7 @@ test('필수를 채워야 시작하기를 누를 수 있고, 누르면 온보딩
       grad_plan: nextGradPlan(),
       semester_now: 3,
       adm_year: 2025,
+      society: 'ITIS',
       interests: ['sch'],
       gpa: 3.8,
       credits: null,

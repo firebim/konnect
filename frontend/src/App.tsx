@@ -25,6 +25,7 @@ import { Login, googleMessage, type GoogleError } from './features/account/Login
 import { fetchMe, fromJoin, fromLogin, joinLoader, type LoginStep } from './features/account/me.ts'
 import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, PolicyRows, ProfileHead } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
+import { SocietyAskDialog } from './features/account/SocietyAsk.tsx'
 import { Splash } from './features/account/Splash.tsx'
 import { StudentOnboarding } from './features/account/StudentOnboarding.tsx'
 import { Terms } from './features/account/Terms.tsx'
@@ -147,6 +148,7 @@ function Root() {
       </Frame>
       {me && <WelcomeDialog role={me.role} />}
       {me && <AlumniShareReaskDialog key={me.id} me={me} onClose={refresh} />}
+      {me && <SocietyAskDialog key={me.id} me={me} onSaved={refresh} />}
       <ScrollRestoration />
     </>
   )

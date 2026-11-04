@@ -35,7 +35,13 @@ export type Student = NonNullable<Me['student']>
 export type Alumni = NonNullable<Me['alumni']>
 
 // account 6-5절 GET /api/me. 서버 모델에서 만든 자료형이다(gen:api).
-export type Me = Schemas['Me']
+// society는 v2-1106.md 3-1절의 소속 학회이고 고르지 않았으면 null이다.
+// shortcut: 서버(S6x) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type Me = Schemas['Me'] & { society?: Society | null }
+
+// v2-1106.md 2절 users.society의 여섯 값(시안 v2 SOCIETIES)
+export const SOCIETIES = ['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'] as const
+export type Society = (typeof SOCIETIES)[number]
 
 // account 4-6절 student.academic_status, student.grad_plan
 export type AcademicStatus = '재학' | '휴학' | '졸업예정'
