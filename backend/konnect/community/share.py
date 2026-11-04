@@ -129,10 +129,10 @@ def resp(conn, user_ids):
     return out
 
 
-def seniors(conn, viewer, role, program_id):
+def seniors(conn, viewer, program_id):
     """선배에게 질문하기·함께 경험한 사람(6-11절). 보이지 않는 프로그램은 404다(4-2절).
     도움 받은 후배 수는 받은 대화 가운데 주제가 이 묶음이고 도움이 됐어요를 받은 대화 수다(4-5절).
-    순서는 그 수가 많은 순, 같으면 먼저 가입한 순이다(3-7절). 건 상태는 재학생(`role`)이 볼 때만 준다."""
+    순서는 그 수가 많은 순, 같으면 먼저 가입한 순이다(3-7절). 건 상태는 보는 사람의 신분과 관계없이 준다(v2-1106 3-6절)."""
     program, rows = _shown(conn, viewer, program_id)
     ids = groups.people(conn, program_id, viewer)
     joined = dict(conn.execute(select(users.c.id, users.c.created_at).where(users.c.id.in_(ids))).all())
@@ -148,7 +148,7 @@ def seniors(conn, viewer, role, program_id):
     for uid in sorted(profiles, key=lambda uid: (-helped.get(uid, 0), joined[uid], uid)):
         r = reviewed.get(uid)
         # shortcut: 사람마다 건 상태를 따로 묻는다(4번씩), 한 묶음의 선배가 수십 명을 넘으면 한 번에 묻게 바꾼다
-        state, request_id = chat.status(conn, viewer, uid, program_id) if role == "student" else (None, None)
+        state, request_id = chat.status(conn, viewer, uid, program_id)
         items.append({
             "person": profiles[uid], "term": r.term if r else None, "resp": resps[uid], "helped": helped.get(uid, 0),
             "review": {"id": r.id, "score": r.score} if r else None, "status": state, "request_id": request_id,
@@ -159,8 +159,10 @@ def seniors(conn, viewer, role, program_id):
 def openable(conn, viewer, user_id):
     """`viewer`가 `user_id`의 사람 프로필을 열 수 있는지(6-12절): 보는 사람에게 보이는 프로그램의 선배 목록(보이는 묶음의 참여한 활동이
     있다. 리뷰를 쓴 사람은 숨긴 리뷰여도 여기 든다, 4-2절), 보는 사람의 이번 시즌 랭킹 화면(그 사람 신분 탭의 자리 10번째까지),
-    내가 보낸 대화 요청(익명·나간 방·숨긴 요청 포함)의 받는 사람. 나 자신과 그 밖은 아니다.
-    번호를 바꿔 가며 다른 이용자를 모으지 못하게 한다. 대화 요청(`chat.ask`)도 같은 제한이다(server.md S45에서 넘김)."""
+    내가 보낸 대화 요청(익명·나간 방·숨긴 요청 포함)의 받는 사람, 연락처 목록에 나오는 사람(온보딩을 마쳤고 학회를 고름, 두 신분 모두,
+    v2-1106 3-1·3-3절). 나 자신과 그 밖은 아니다.
+    번호를 바꿔 가며 다른 이용자를 모으지 못하게 한다. 대화 요청(`chat.ask`)도 같은 제한이다(server.md S45에서 넘김).
+    연락처 목록이 학회를 고른 사람을 모두 보이므로 그 사람들은 번호로 열어도 더 드러나는 것이 없다."""
     from konnect.community import rank  # rank가 이 파일을 가져오므로 위에서 가져오지 못한다
 
     if user_id == viewer:
@@ -168,13 +170,28 @@ def openable(conn, viewer, user_id):
     c = chat_requests.c
     if conn.scalar(select(exists().where(c.from_user == viewer, c.to_user == user_id))) or groups.activities(conn, user_id, viewer):
         return True
-    role = conn.scalar(select(users.c.role).where(users.c.id == user_id))
+    person = conn.execute(select(users.c.role, users.c.onboarded_at, users.c.society).where(users.c.id == user_id)).first()
+    if person is None:
+        return False
+    if person.onboarded_at is not None and person.society is not None:
+        return True
     # 1점 이상 전원이 아니라 화면에 나오는 자리만이다. 화면 밖 사람을 번호로 모으지 못하게(10/22 사용자 결정, S50 ② 보안 리뷰)
-    return role is not None and user_id in [uid for uid, *_ in rank._table(conn, role, viewer, clock.now())[:10]]
+    return user_id in [uid for uid, *_ in rank._table(conn, person.role, viewer, clock.now())[:10]]
 
 
-def profile(conn, viewer, role, user_id, program_id, request_id):
-    """사람 프로필(6-12절). `role`은 보는 사람의 신분이다. 열 수 없는 사람은 404다. 나 자신은 열리고 버튼은 늘 `none`이다.
+def contacts(conn, viewer, role):
+    """연락처 목록(v2-1106 3-3·4절): 신분 `role`에서 온보딩을 마치고 학회를 고른 사람 모두(무소속 포함, 나도 든다). 순서는 정하지 않는다.
+    학회가 빈 값인 기존 가입자는 약관 변경 알림을 보내지 않아 본인이 고르기 전에는 넣지 않는다(6절). 차단 관계는 보지 않는다.
+    shortcut: 가입자가 수백 명이라 걸러 주지 않고 한 번에 준다. 1,000명을 넘으면 서버 검색과 나눠 받기로 바꾼다."""
+    c = users.c
+    rows = conn.execute(select(c.id, c.society).where(c.role == role, c.onboarded_at.is_not(None), c.society.is_not(None))).all()
+    people = public_profile(conn, [r.id for r in rows])  # 그 사이 탈퇴한 사람은 여기서 빠진다
+    return [{"person": people[r.id], "society": r.society, "me": r.id == viewer} for r in rows if r.id in people]
+
+
+def profile(conn, viewer, user_id, program_id, request_id):
+    """사람 프로필(6-12절). 열 수 없는 사람은 404다. 나 자신은 열리고 버튼은 늘 `none`이다.
+    버튼은 보는 사람의 신분과 관계없이 정한다(v2-1106 3-6절).
     버튼과 `connected`는 연 곳의 건 상태다(3-8절). `request_id`는 내가 보낸 그 사람의 방일 때 그 방 주제의 건으로, `program_id`는
     나에게 보이는 프로그램일 때만 쓰고(둘 다 오면 `request_id`, AI가 정함), 그 밖에는 랭킹에서 연 것처럼 답한다.
     익명 질문을 받은 사람이 그 방 번호에 번호를 바꿔 넣어도 답이 달라지지 않게 하려는 것이다."""
@@ -184,7 +201,7 @@ def profile(conn, viewer, role, user_id, program_id, request_id):
     own = user_id == viewer  # 랭킹에서 내 줄을 누르면 다른 사람처럼 열린다(10/27 QA). 내 프로필에는 대화 버튼이 없다
     if found is None or not (own or openable(conn, viewer, user_id)):
         raise api_error(404, "person_not_found")
-    student_items = ("reviews", "helpful", "satisfied")
+    student_items = ("reviews", "first_review", "helpful", "satisfied")
     counts = rank.stats(conn, found["role"], clock.now()).get(user_id)
     counts = counts or dict.fromkeys(rank.POINTS if found["role"] == "alumni" else student_items, 0)
     programs = [a["program"] for a in groups.activities(conn, user_id, viewer)]
@@ -203,19 +220,21 @@ def profile(conn, viewer, role, user_id, program_id, request_id):
     c = chat_requests.c
     room = None
     if request_id is not None:
-        room = conn.execute(select(c.program_id).where(c.id == request_id, c.from_user == viewer, c.to_user == user_id)).first()
+        query = select(c.program_id, c.board_post_id).where(c.id == request_id, c.from_user == viewer, c.to_user == user_id)
+        room = conn.execute(query).first()
     if own:
         state, rid = "none", None
     elif room is not None:
-        state, rid = chat.status(conn, viewer, user_id, room.program_id)
+        state, rid = chat.status(conn, viewer, user_id, room.program_id, room.board_post_id)
     elif program_id is not None and visible_ids(conn, viewer, [program_id]):
         state, rid = chat.status(conn, viewer, user_id, program_id)
     else:  # 랭킹에서 연 것: 연결됐어도 '대화 요청'이고, 고를 활동이 하나도 남지 않았으면 잠근다(3-8절)
         states = {t["status"] for t in _topics(conn, viewer, user_id, programs)}
         state, rid = ("blocked" if "blocked" in states else "none" if "none" in states else "request_locked"), None
-    kind = {"none": "request", "connected": "chat"}.get(state, state) if role == "student" and not own else "none"
+    kind = "none" if own else {"none": "request", "connected": "chat"}.get(state, state)
     return {
-        "person": found, "career_line": found["career_line"], "resp": resp(conn, [user_id])[user_id],
+        "person": found, "career_line": found["career_line"], "society": found["society"], "intro": found["intro"], "wish": found["wish"],
+        "resp": resp(conn, [user_id])[user_id],
         "stats": counts, "score": rank.score(counts), "activities": programs, "recent_reviews": recent,
         "connected": state == "connected", "button": {"kind": kind, "request_id": rid if kind == "chat" else None},
     }
