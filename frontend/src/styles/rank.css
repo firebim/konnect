@@ -79,11 +79,11 @@
 .rk-sc b{font-size:15px;font-weight:800}
 .rk-sc small{font-size:12px;font-weight:700}
 /* 어제보다: 흔히 쓰는 대로 오르면 빨간 ▲, 내리면 파란 ▼ */
-.rk-up{color:var(--urgent)}
-.rk-down{color:var(--accent)}
-.rk-same{color:var(--muted)}
 .rk-pav,.rk-av{object-fit:cover}
 .rk-pav svg,.rk-av svg{width:60%;height:60%}
+/* 학회 로고는 흰 바탕 동그라미를 꽉 채운다. 글자가 가장자리까지 닿는 로고(E-bizen)만 잘리지 않게 안쪽에 맞춘다(시안 v2) */
+.av-img.rk-soc{background:#fff;object-fit:cover}
+.av-img.rk-soc.fit{object-fit:contain;padding:4px}
 .rk-empty{padding:28px 0 20px;text-align:center;font-size:14px;color:#D9C29A}
 .rk-me-card{padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 6px 20px rgba(25,31,40,.08)}
 .rk-me-top{display:flex;align-items:center;gap:10px}

@@ -76,18 +76,32 @@ type NarrowPerson<T> = T extends Schemas['Person'] ? Person : T extends object ?
 // request_count는 채팅 요청 탭의 줄 수, new_request는 받은 대기 중 요청이 있는지, activities는 참여한 활동 수(졸업생 칸)다.
 export type CommunitySummary = Schemas['Summary']
 
-// community 6-19절 GET /api/rank?role=. 서버 모델의 role이 str이라 Person처럼 좁힌다.
-export type Rank = Omit<NarrowPerson<Schemas['Rank']>, 'role' | 'me'> & {
-  role: Role
-  me: Omit<Schemas['MyRank'], 'role'> & { role: Role }
+// community 6-19절의 내 순위 칸. 경험 나누기(GET /api/share)의 my_rank가 쓴다. 서버 모델의 role이 str이라 Person처럼 좁힌다.
+export type MyRank = Omit<Schemas['MyRank'], 'role'> & { role: Role }
+
+// v2-1106.md 4절 GET /api/rank. 순위에 드는 다섯 학회가 자리 순서대로 오고, me의 society가 무소속이거나 비면
+// rank·score·goal_*·progress가 null이다. 위 학회가 없으면 goal_*가 null이고 progress가 100이다.
+// shortcut: 서버(S61) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+export type SocietyRank = {
+  season: Schemas['Rank']['season']
+  societies: { name: Society; members: number; score: number; rank: number; helped: number }[]
+  me: {
+    society: string | null
+    rank: number | null
+    score: number | null
+    goal_rank: number | null
+    goal_left: number | null
+    progress: number | null
+    waiting: number
+  }
 }
 
 // community 6-18절 GET /api/share. waiting은 오래 기다린 순이고 question은 후배의 가장 최근 글(숨긴 글이면 빈 값), asked_at은 그 글의 시각이다.
 // fast_until은 빠른 응답 안내가 없으면 null이다. todo·done의 program은 programs brief의 칸이다. career_check는 11/6 뒤에 쓴다.
-// my_rank는 랭킹의 me와 같다.
-export type Share = Omit<NarrowPerson<Schemas['Share']>, 'my_rank'> & { my_rank: Rank['me'] }
+// my_rank는 MyRank다.
+export type Share = Omit<NarrowPerson<Schemas['Share']>, 'my_rank'> & { my_rank: MyRank }
 
-// community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다. 서버 모델의 role이 str이라 Rank처럼 좁힌다.
+// community 6-20절 GET /api/me/rank-history. 최근 시즌이 먼저다. 서버 모델의 role이 str이라 MyRank처럼 좁힌다.
 export type RankHistoryList = { items: (Omit<Schemas['RankRecord'], 'role'> & { role: Role })[] }
 
 // community 6-22절 POST /api/referrers/search. 찾은 졸업생 줄과 오늘 남은 찾기 횟수(left)다.
