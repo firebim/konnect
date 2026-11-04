@@ -351,6 +351,9 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     // 참여 인증 사진(6-9절, 204)도 기억하지 않아 배지는 붙지 않는다. ?mock=photo로 칸을 본다.
     case 'PUT /reviews/{id}/proof':
       return null
+    // 피드백·문의(v2-1106.md 4절)도 기억하지 않는다.
+    case 'POST /feedback':
+      return { id: 31 }
     // 대화 요청도 기억하지 않아 프로필·칩의 상태는 그대로다. 채용 문의(board_post_id)만 그 글의 요청으로 기억한다.
     case 'POST /chat': {
       const sent = { id: 9010, status: 'pending' }

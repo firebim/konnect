@@ -162,6 +162,29 @@ test('졸업생 Request 메뉴 아이콘은 요청함이고 지금 화면일 때
   expect(box()[2].getAttribute('fill')).toBe('var(--surface)')
 })
 
+// 피드백·문의 버튼(front.md F81). 재학생 Home과 졸업생 Board 탭에만 있다. 졸업생 Board 주소는 F69가 메뉴에 더한다.
+const feedback = () => screen.queryByRole('button', { name: '피드백·문의 보내기' })
+
+test('피드백·문의 버튼은 재학생 Home에만 있고 다른 탭·화면에는 없다', async () => {
+  serve(student)
+  open('/')
+  await home()
+  expect(feedback()).not.toBeNull()
+  await userEvent.click(menu().getByRole('button', { name: 'Calendar' }))
+  await heading('Calendar')
+  expect(feedback()).toBeNull()
+  await act(() => router!.navigate('/programs/1'))
+  await screen.findByRole('button', { name: '뒤로' })
+  expect(feedback()).toBeNull()
+})
+
+test('졸업생 경험 나누기(/share)에는 피드백·문의 버튼이 없다', async () => {
+  serve(alumni)
+  open('/share')
+  await heading('Request')
+  expect(feedback()).toBeNull()
+})
+
 test('홈 위쪽 줄은 로고, 다른 탭 화면은 이름이고 둘 다 종과 마이페이지 아이콘이 있다', async () => {
   serve(student)
   open('/')
