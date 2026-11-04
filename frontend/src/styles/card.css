@@ -103,7 +103,7 @@
 .list-empty>.empty{margin:0;padding:24px 0;color:var(--muted);font-size:15px;text-align:center}
 .list-empty>.empty p{margin:0 0 8px}
 
-/* 홈 맨 위 맞춤 추천(시안 konnect_ui.html:282-311, 898-913, 1125-1142, programs 3-1절). 시안의 .screen.grey 값을 합쳤다.
+/* 홈 맨 위 슬라이드(시안 konnect_ui.html:282-311, 898-913, 1125-1142, programs 3-1절, 시안 v2 home). 시안의 .screen.grey 값을 합쳤다.
    회색 면을 깐 둥근 상자에 카드를 한 장씩 두고, 카드 사이를 넓혀 옆 카드가 가장자리에 걸쳐 보이지 않게 한다 */
 .home-rec:not(:empty){margin-bottom:12px}
 .rec{display:flex;flex-direction:column;gap:10px;padding:16px 16px 12px;background:var(--fill);border-radius:20px}
@@ -149,7 +149,3 @@
 .rc .pc-star{color:rgba(25,31,40,.35)}
 .rc .pc-star:hover{color:rgba(25,31,40,.6)}
 .rc .pc-star.on,.rc .pc-star.on:hover{color:var(--d)}
-/* 관심 분야를 고르라는 카드: 화면 끝까지 가는 윗선의 흰 줄 하나와 오른쪽 '>'.
-   좌우 -20px은 앱 틀(F8)의 좌우 여백 20px까지 넓힌다(시안 konnect_ui.html:311, 925) */
-.rec-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;width:calc(100% + 40px);margin-inline:-20px;padding:16px 20px;border-top:1px solid var(--line);background:var(--surface);font-size:14px;color:var(--sub);text-align:left;word-break:keep-all}
-.rec-hint svg{flex:none;width:20px;height:20px}
