@@ -21,6 +21,8 @@ const ICONS: Record<AlertKind, ReactNode> = {
   msg: CHAT,
   req: CHAT,
   acc: CHAT,
+  // 문의·피드백 답(v2-1106.md 4절). 시안 v2에 그림이 없어 답장인 채팅 그림을 쓴다.
+  feedback: CHAT,
   due: (
     <>
       <path d="M6 9a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
@@ -109,7 +111,8 @@ export function AlertsPage() {
       if (!(e instanceof ApiError)) throw e
       if (e.code === 'account_changed') toast(ACCOUNT_CHANGED)
     })
-    void navigate(a.link)
+    // 문의·피드백 답은 갈 곳이 없다(v2-1106.md 4절).
+    if (a.link) void navigate(a.link)
   }
 
   // 마이페이지 마감 알림 스위치를 켠다(3-6절). 휴대폰 알림 허락은 저장보다 먼저 묻고 기다리지 않는다(3-7절).

@@ -165,6 +165,19 @@ test('누르면 먼저 흰 바탕으로 바꾸고 POST /api/alerts/read를 보�
   await waitFor(() => expect(router.state.location.pathname).toBe('/programs/41601'))
 })
 
+// 문의·피드백 답 알림(v2-1106.md 4절): 갈 곳(link)이 없어 누르면 읽음만 적고 알림함에 머문다.
+test('문의 답 알림은 채팅 그림이고, 누르면 읽음만 적고 알림함에 머문다', async () => {
+  const fb = { ...item('feedback:7', '2026-10-27T14:00:00+09:00'), kind: 'feedback', label: '문의 답변', title: '문의에 답했어요', sub: '확인했어요', read: false, link: null }
+  const calls = serve({ ...STUDENT, 'GET /alerts': { body: { items: [fb] } }, 'POST /alerts/read': { status: 204, body: null } })
+  const router = open()
+  await userEvent.click(await screen.findByText('문의에 답했어요'))
+  expect(row('문의에 답했어요').querySelector('.al-ic')?.className).toBe('al-ic al-feedback')
+  expect(row('문의에 답했어요').querySelector('.al-ic path')).not.toBeNull()
+  expect(isNew('문의에 답했어요')).toBe(false)
+  await waitFor(() => expect(calls).toContain(`POST /alerts/read {"me_id":${student.id},"key":"feedback:7"}`))
+  expect(router.state.location.pathname).toBe('/alerts')
+})
+
 test('읽음을 적지 못해도 토스트 없이 간다', async () => {
   let posted = false
   serve({

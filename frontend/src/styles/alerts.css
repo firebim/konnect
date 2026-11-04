@@ -7,7 +7,7 @@
 .al-unread{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .al-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--sub)}
 .al-ic.al-due{color:var(--urgent)}
-.al-ic.al-rec,.al-ic.al-msg,.al-ic.al-req,.al-ic.al-acc{color:var(--accent)}
+.al-ic.al-rec,.al-ic.al-msg,.al-ic.al-req,.al-ic.al-acc,.al-ic.al-feedback{color:var(--accent)}
 .al-ic svg{width:18px;height:18px}
 .al-main{flex:1;min-width:0}
 .al-time{flex:none;margin-top:1px;font-size:12px;color:var(--muted);white-space:nowrap}
