@@ -160,8 +160,8 @@ def seniors(conn, viewer, program_id):
 def openable(conn, viewer, user_id):
     """`viewer`가 `user_id`의 사람 프로필을 열 수 있는지(6-12절): 보는 사람에게 보이는 프로그램의 선배 목록(보이는 묶음의 참여한 활동이
     있다. 리뷰를 쓴 사람은 숨긴 리뷰여도 여기 든다, 4-2절), 보는 사람의 이번 시즌 랭킹 화면(그 사람 신분 탭의 자리 10번째까지),
-    내가 보낸 대화 요청(익명·나간 방·숨긴 요청 포함)의 받는 사람, 연락처 목록에 나오는 사람(온보딩을 마쳤고 학회를 고름, 두 신분 모두,
-    v2-1106 3-1·3-3절). 나 자신과 그 밖은 아니다.
+    내가 보낸 대화 요청(익명·나간 방·숨긴 요청 포함)의 받는 사람, 내가 받은 실명 대화 요청의 보낸 사람(내가 사람 단위로
+    차단하지 않았을 때), 연락처 목록에 나오는 사람(온보딩을 마쳤고 학회를 고름, 두 신분 모두, v2-1106 3-1·3-3절). 나 자신과 그 밖은 아니다.
     번호를 바꿔 가며 다른 이용자를 모으지 못하게 한다. 대화 요청(`chat.ask`)도 같은 제한이다(server.md S45에서 넘김).
     연락처 목록이 학회를 고른 사람을 모두 보이므로 그 사람들은 번호로 열어도 더 드러나는 것이 없다."""
     from konnect.community import rank  # rank가 이 파일을 가져오므로 위에서 가져오지 못한다
@@ -170,6 +170,10 @@ def openable(conn, viewer, user_id):
         return False
     c = chat_requests.c
     if conn.scalar(select(exists().where(c.from_user == viewer, c.to_user == user_id))) or groups.activities(conn, user_id, viewer):
+        return True
+    # 내가 받은 실명 요청의 보낸 사람. 내가 사람 단위로 차단했으면 이 길로 열지 않는다(v2-1106 11-4절). 상대가 나를 차단한 것은
+    # 보지 않는다. 404가 되면 차단이 드러나고 익명 방 질문자의 차단이면 그 질문자가 드러난다(community 4-4절, 11/4 개발자 결정)
+    if _asked(conn, viewer, user_id) and not chat._blocked(conn, viewer, user_id):
         return True
     person = conn.execute(select(users.c.role, users.c.onboarded_at, users.c.society).where(users.c.id == user_id)).first()
     if person is None:
@@ -212,11 +216,16 @@ def profile(conn, viewer, user_id, program_id, request_id):
     rows = conn.execute(query.order_by(r.created_at.desc(), r.id.desc())).all()
     key = groups.keys(conn, [x.program_id for x in rows])
     shown = groups.names(conn, viewer, set(key.values()))
-    recent = [
-        {"id": x.id, "program_title": shown[key[x.program_id]]["title"], "score": x.score, "body": x.body}
+    written = [  # 쓴 리뷰 전체(v2-1106 11-4절). 최근 리뷰는 그 앞의 2개이고 tip·recommend가 없다
+        {"id": x.id, "program_title": shown[key[x.program_id]]["title"], "score": x.score, "body": x.body, "tip": x.tip, "recommend": x.recommend}
         for x in rows
         if key[x.program_id] in shown
-    ][:2]
+    ]
+    recent = [{k: x[k] for k in ("id", "program_title", "score", "body")} for x in written[:2]]
+    # 나에게 보낸 실명 요청의 활동. 같은 묶음은 한 번, 기타 질문·채용 문의·보이지 않는 프로그램은 빠진다.
+    # 순서는 참여한 활동과 같이 게시일이 늦은 순(AI가 정함)
+    asked_key = groups.keys(conn, [i for i in _asked(conn, viewer, user_id) if i is not None])
+    asked = sorted(groups.names(conn, viewer, set(asked_key.values())).values(), key=groups._newest, reverse=True)
 
     c = chat_requests.c
     room = None
@@ -236,9 +245,17 @@ def profile(conn, viewer, user_id, program_id, request_id):
     return {
         "person": found, "career_line": found["career_line"], "society": found["society"], "intro": found["intro"], "wish": found["wish"],
         "resp": resp(conn, [user_id])[user_id],
-        "stats": counts, "score": rank.score(counts), "activities": programs, "recent_reviews": recent,
+        "stats": counts, "score": rank.score(counts), "activities": programs, "recent_reviews": recent, "reviews": written, "asked": asked,
         "connected": state == "connected", "button": {"kind": kind, "request_id": rid if kind == "chat" else None},
     }
+
+
+def _asked(conn, viewer, user_id):
+    """`user_id`가 `viewer`에게 보낸 실명 대화 요청의 공지 번호(기타 질문·채용 문의는 None, v2-1106 11-4절). 익명 요청은 보낸 사람을
+    알 수 없고, 차단으로 숨긴 요청(`silent`)은 받은 쪽에 보인 적이 없어 뺀다(4-2절 참여한 활동과 같다).
+    차단은 여기서 보지 않는다. 상대가 나를 차단해도 나간 것과 같아야 차단이 드러나지 않는다(community 4-4절)."""
+    c = chat_requests.c
+    return conn.scalars(select(c.program_id).where(c.from_user == user_id, c.to_user == viewer, ~c.anon, ~c.silent)).all()
 
 
 def topics(conn, viewer, user_id):
