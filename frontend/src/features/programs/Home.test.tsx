@@ -380,6 +380,19 @@ test("슬라이드의 '보드 고르기'로 행사·채용을 고르면 GET /api
   expect(urls).toContain('/api/board/picks?cat=job')
 })
 
+// 1차 리뷰(F92): 고른 종류를 받지 못하면 고르기 칸과 카드가 어긋나지 않게 앞의 종류·글을 그대로 두고 알린다.
+test("'보드 고르기'로 고른 종류를 받지 못하면 칸과 글은 앞의 것 그대로이고 연결 안내를 띄운다", async () => {
+  openHome(FIVE, { picks: [PICK] })
+  render(<Toaster />)
+  const slide = await screen.findByRole('region', { name: PICKS })
+  await waitFor(() => expect(within(slide).getAllByRole('link')).toHaveLength(1))
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'server' }, { status: 500 })))
+  await pickOption(userEvent, screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' }), '채용')
+  expect(await screen.findByText('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' })).toBeTruthy()
+  expect(within(slide).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/board/1'])
+})
+
 // 검색창(front.md F23 ①, programs 3-2절)
 const search = () => screen.getByRole<HTMLInputElement>('searchbox', { name: '프로그램 검색' })
 const clear = () => screen.queryByRole('button', { name: '검색어 지우기' })

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardPost } from '../../api/types.ts'
 import { pickOption } from '../../components/selectTestUtils.ts'
@@ -163,6 +163,23 @@ test('저장한 책갈피는 다시 열어도 채워져 있고, 다른 사람 �
   view.unmount()
   open(THREE, '', { meId: 7 })
   expect(screen.getByRole('button', { name: '[핀테크 스타트업] 서비스 기획 인턴 1명 저장' }).getAttribute('aria-pressed')).toBe('false')
+})
+
+// 1차 리뷰(F92): 다시 그리지 않고 사람 번호만 바뀌어도 앞 사람의 책갈피를 보이거나 옮겨 적지 않는다.
+test('같은 화면에서 사람 번호가 바뀌면 그 사람의 책갈피를 읽고, 누르면 그 사람 칸에만 적는다', async () => {
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([6]))
+  const picks = (meId: number) => (
+    <MemoryRouter>
+      <BoardPicks items={THREE} query="" cat="all" onCat={() => {}} meId={meId} />
+    </MemoryRouter>
+  )
+  const view = render(picks(1024))
+  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1)
+  view.rerender(picks(7))
+  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  await userEvent.click(screen.getByRole('button', { name: '경영정보학부 홈커밍데이 저장' }))
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:7')!)).toEqual([1])
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:1024')!)).toEqual([6])
 })
 
 test('localStorage가 망가졌으면 빈 책갈피로 시작한다', () => {

@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useLoaderData, useRouteLoaderData, useSearchParams } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
+import { toastApiError } from '../../api/errors.ts'
 import type { BoardPost, Me, ProgramItem, ProgramList } from '../../api/types.ts'
 import { Locked } from '../../components/Locked.tsx'
 import { Select } from '../../components/Select.tsx'
@@ -80,21 +81,28 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
   const me = useRouteLoaderData('root') as Me | null | undefined
   const v = useSyncExternalStore(subscribe, () => view)
   // 맨 위 슬라이드의 Board 글(v2-1106 3-5절). 홈 목록과 따로 받고, 받지 못하면 빈 채로 두어 자리를 숨긴다.
-  // 제목 옆에서 종류를 고르면 그 종류로 다시 받는다(11-5절). 다시 받지 못하면 앞의 글을 그대로 둔다.
-  const [pickCat, setPickCat] = useState<PickCat>('all')
-  const [picks, setPicks] = useState<BoardPost[]>([])
-  useEffect(() => {
-    let on = true
-    loadBoardPicks(pickCat).then(
-      (d) => on && setPicks(d.items),
+  // 제목 옆에서 종류를 고르면 그 종류로 다시 받는다(11-5절). 고르기 칸은 받은 글의 종류를 보이므로, 다시 받지 못하면
+  // 칸과 글을 앞의 것 그대로 두고 공통 안내를 띄운다(1차 리뷰). 마지막에 부른 것만 그리고, 홈을 떠나면 그리지 않는다.
+  const [picks, setPicks] = useState<{ cat: PickCat; items: BoardPost[] }>({ cat: 'all', items: [] })
+  const asked = useRef(0)
+  const showPicks = (cat: PickCat, picked: boolean) => {
+    const n = ++asked.current
+    loadBoardPicks(cat).then(
+      (d) => n === asked.current && setPicks({ cat, items: d.items }),
       (e) => {
         if (!(e instanceof ApiError)) throw e
+        if (picked && n === asked.current) toastApiError(e)
       },
     )
+  }
+  const firstPicks = useEffectEvent(() => showPicks('all', false))
+  useEffect(() => {
+    const ask = asked
+    firstPicks()
     return () => {
-      on = false
+      ask.current++
     }
-  }, [pickCat])
+  }, [])
   // 마이페이지의 관심 프로그램 칸에서 /?tab=saved로 오면 관심 탭을 고르고 검색어·카테고리를 비운 뒤 주소에서 뗀다(programs 3-3절).
   // tab만 바뀌면 loader를 다시 부르지 않으므로(shell 4-4절 규칙 3) 화면이 주소를 보고, 그리기 전에 바꾼다.
   const [params, setParams] = useSearchParams()
@@ -114,7 +122,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
     <StarContext value={star}>
       <main>
         <div className="home-rec">
-          {me && <BoardPicks items={picks} query={v.query} cat={pickCat} onCat={setPickCat} meId={me.id} />}
+          {me && <BoardPicks items={picks.items} query={v.query} cat={picks.cat} onCat={(c) => showPicks(c, true)} meId={me.id} />}
         </div>
         <HomeSearch query={v.query} id={me?.id} />
         <HomeFilterBar items={items} filter={v} ready={profile_ready} intl={me?.student?.is_intl === true} />

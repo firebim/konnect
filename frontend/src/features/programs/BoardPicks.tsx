@@ -101,11 +101,13 @@ export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 검색어를 쳐서 숨었다 다시 보여도 그대로다.
   const [stopped, setStopped] = useState(false)
-  const [saved, setSaved] = useState(() => loadSaved(meId))
+  // 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
+  const [mine, setMine] = useState(() => ({ meId, ids: loadSaved(meId) }))
+  const saved = mine.meId === meId ? mine.ids : loadSaved(meId)
   const toggle = (p: BoardPost) => {
     const on = !saved.includes(p.id)
     const next = on ? [...saved, p.id] : saved.filter((x) => x !== p.id)
-    setSaved(next)
+    setMine({ meId, ids: next })
     storeSaved(meId, next)
     toast(on ? '글을 저장했어요' : '저장을 취소했어요')
   }
