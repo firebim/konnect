@@ -41,7 +41,7 @@ import { BoardPage, loadBoard } from './features/community/Board.tsx'
 import { boardTitle, BoardPostPage, loadBoardPost } from './features/community/BoardPost.tsx'
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
-import { loadExperience, ReviewLine } from './features/community/Experience.tsx'
+import { ExperienceCard, loadExperience } from './features/community/Experience.tsx'
 import { loadRankHistory, MyActs, RankHistory } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
@@ -301,7 +301,7 @@ function Join() {
   )
 }
 
-// 상세의 처음 데이터(shell 4-1절). programs의 상세와 community의 참여 경험 한 줄 값을 함께 받고, 하나라도
+// 상세의 처음 데이터(shell 4-1절). programs의 상세와 community의 선배 경험 카드 값을 함께 받고, 하나라도
 // 실패하면 화면 전체가 실패 안내다(shell 4-5절). 404면 찾을 수 없는 화면이다.
 async function detailData({ params }: LoaderFunctionArgs) {
   const id = params.id ?? ''
@@ -309,18 +309,11 @@ async function detailData({ params }: LoaderFunctionArgs) {
   return { program, experience }
 }
 
-// 프로그램 상세(shell 3-4절). 참여 경험 한 줄의 링크는 받은 프로그램(대표 공지)의 식별자로 간다.
+// 프로그램 상세(shell 3-4절). 선배 경험 카드의 링크는 받은 프로그램(대표 공지)의 식별자로 간다.
 function DetailScreen() {
   const { program, experience } = useLoaderData<typeof detailData>()
   const me = useRouteLoaderData('root') as Me
-  const parts = { id: program.id, data: experience, me }
-  return (
-    <Detail
-      data={program}
-      reviewLine={<ReviewLine {...parts} />}
-      onCountsChanged={refreshDots}
-    />
-  )
+  return <Detail data={program} experience={<ExperienceCard id={program.id} me={me} {...experience} />} onCountsChanged={refreshDots} />
 }
 
 // 달력 주소가 받은 일정(GET /api/me/plans)을 카드에 넘긴다(programs 8절). 체크 뒤 달력 점을 다시 센다(shell 4-6절).

@@ -27,14 +27,32 @@
 .kv-check svg{width:14px;height:14px}
 .kv-check[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 
-/* community가 그리는 참여 경험 한 줄(시안 v2 detail의 revLine). 링크라 밑줄을 뺀다 */
-.rev-line{display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:0;font-size:14px;font-weight:600;color:var(--sub);text-decoration:none}
-/* 리뷰 쪽과 선배 쪽을 가는 세로선으로 나눈다 */
-.rev-row{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px}
-.rev-sep{width:1px;height:12px;margin-top:6px;background:var(--line)}
-.rev-line .chev{width:16px;height:16px;color:var(--muted)}
-.rv-star{display:inline-flex;align-items:center;gap:2px;color:var(--text)}
-.rv-star svg{width:14px;height:14px;color:var(--brand-yellow)}
+/* community가 그리는 선배 경험 카드(시안 v2 .xp-card). 줄마다 링크라 밑줄을 빼고 글자색을 잇는다 */
+.xp-card{border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.xp-card a{color:inherit;text-decoration:none}
+.xp-sum{display:flex;align-items:center;gap:8px;width:100%;padding:14px 16px 6px;text-align:left}
+.xp-sum b{display:inline-flex;align-items:center;gap:3px;font-size:20px;font-weight:800}
+.xp-sum b svg{width:18px;height:18px;color:var(--brand-yellow)}
+.xp-sum small{flex:1;min-width:0;font-size:13px;color:var(--sub)}
+.xp-sum .chev,.xp-more .chev{flex:none;width:16px;height:16px;color:var(--muted)}
+/* 첫 리뷰 본문은 한 줄이고 넘치면 … */
+.xp-q{display:flex;flex-direction:column;gap:3px;width:100%;padding:8px 16px 14px;text-align:left}
+.xp-q span{padding-left:10px;border-left:3px solid var(--line);font-size:14px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xp-more{flex:none;display:inline-flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--accent)}
+.xp-more .chev{color:var(--accent)}
+.xp-empty{display:flex;flex-direction:column;gap:2px;width:100%;padding:16px;text-align:left}
+.xp-empty b{font-size:15px;font-weight:700}
+.xp-empty small{font-size:13px;color:var(--sub)}
+.xp-sn{display:flex;flex-direction:column;gap:12px;padding:14px 16px 16px;border-top:1px solid var(--line)}
+.xp-who{display:flex;align-items:center;gap:10px}
+.xp-avs{flex:none;display:flex}
+/* 얼굴은 person.tsx Avatar(.av-def·.av-img)에 크기와 겹침만 더한다 */
+.xp-av{width:30px;height:30px;margin-left:-8px;border:2px solid var(--surface)}
+.xp-av:first-child{margin-left:0}
+.xp-avs+span{flex:1;min-width:0;display:flex;flex-direction:column}
+.xp-who b{font-size:14px;font-weight:700}
+.xp-who small{font-size:12px;color:var(--sub)}
+.xp-card .cta.xp-ask{flex:none;display:inline-flex;align-items:center;justify-content:center;width:auto;height:36px;padding:0 14px;border-radius:999px;font-size:14px;color:var(--sub)}
 
 /* 판정 줄: 판정 알약과 조건 칩을 한 줄로 잇고 넘치면 다음 줄로(시안 konnect_ui.html:315-334, 416-422, 2652) */
 .row-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}

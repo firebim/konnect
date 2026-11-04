@@ -12,6 +12,8 @@ import notices from '../../mocks/notices.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
+import reviews from '../../mocks/reviews.json'
+import seniors from '../../mocks/seniors.json'
 import { ACCOUNT_CHANGED } from '../account/me.ts'
 import { resetHomeView } from '../programs/Home.tsx'
 
@@ -48,8 +50,12 @@ function serve(answers: Record<string, Reply>) {
 }
 
 const STUDENT = { 'GET /me': { body: student }, 'GET /alerts': { body: alerts } }
-// 상세는 프로그램과 참여 경험을 함께 받는다.
-const EXPERIENCE = { 'GET /programs/41601/experience': { body: experience } }
+// 상세는 프로그램과 참여 경험을 함께 받고, 리뷰·사람이 있으면 선배 경험 카드의 참여 리뷰·선배 목록도 받는다.
+const EXPERIENCE = {
+  'GET /programs/41601/experience': { body: experience },
+  'GET /programs/41601/reviews': { body: reviews },
+  'GET /programs/41601/seniors': { body: seniors },
+}
 const DETAIL = { 'GET /programs/41601': { body: { ...program, id: 41601 } }, ...EXPERIENCE }
 
 function open(path = '/alerts') {

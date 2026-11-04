@@ -22,7 +22,7 @@ export async function loadProgram(id: string) {
   return api<ProgramDetail>('GET', `/programs/${id}`)
 }
 
-// 첫 줄(이름표 · 부서, 큰 D-day)과 제목(programs 3-5절). 리뷰 한 줄(community)이 이 아래, 모집 기간 위에 온다.
+// 첫 줄(이름표 · 부서, 큰 D-day)과 제목(programs 3-5절). 모집 기간이 이 아래에 온다.
 export function ProgramHead({ data }: { data: ProgramDetail }) {
   const tagged = CATEGORIES.some((c) => c.key === data.category)
   return (
@@ -271,15 +271,15 @@ export function ProgramActions({
 }
 
 // 프로그램 상세(programs 3-5·3-6절). data는 loadProgram(id)의 값이고 주소 표(shell)가 상세 loader로 받아 넘긴다.
-// reviewLine은 community가 그리는 참여 경험 한 줄이다. 자리는 제목과 모집 기간 사이다(shell 3-4절, 시안 v2 detail).
+// experience는 community가 그리는 선배 경험 카드 구역이다. 자리는 머리 아래, 공지 요약 위다(시안 v2 detail, front.md F84).
 // onCountsChanged: 담기·알림·준비할 일 체크가 저장되면 shell이 달력 메뉴 점을 다시 센다. 주소 표가 넘긴다.
 export function Detail({
   data: got,
-  reviewLine,
+  experience,
   onCountsChanged,
 }: {
   data: ProgramDetail
-  reviewLine?: ReactNode
+  experience?: ReactNode
   onCountsChanged?: () => void
 }) {
   const { id } = useParams()
@@ -329,11 +329,16 @@ export function Detail({
       {/* '입력하기' 줄이 고른 값으로 지워지면 창을 닫을 때 초점이 여기로 온다 */}
       <div className="detail-top" data-focus-back tabIndex={-1}>
         <ProgramHead data={data} />
-        {reviewLine}
         <ProgramPeriod data={data} />
         {/* 다른 프로그램으로 옮기면 열린 말풍선을 닫도록 새로 그린다(같은 주소라 Detail은 남는다) */}
         {j && j.verdict !== 'guide' && <ProgramVerdict key={data.id} data={j} original={data.needs_original} onAsk={ask} />}
       </div>
+      {experience && (
+        <>
+          <hr className="band" />
+          {experience}
+        </>
+      )}
       <hr className="band" />
       <ProgramSummary data={data} />
       {j?.alt && (
