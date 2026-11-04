@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import type { RankHistoryList } from '../../api/types.ts'
 import rankHistoryEmpty from '../../mocks/rank-history-empty.json'
 import rankHistoryJson from '../../mocks/rank-history.json'
-import { loadMyActivity, MyActivity, RankHistory, SeniorEntry } from './MyPageParts.tsx'
+import { MyActs, RankHistory } from './MyPageParts.tsx'
 
-// 마이페이지의 경험 나누기 입구와 기록(front.md F60, community 3-18절, 6-20절). 배치는 shell이다.
+// 마이페이지의 내 활동과 기록(front.md F60·F89, community 3-18절, 6-20절). 배치는 shell이다.
 const rankHistory = rankHistoryJson as RankHistoryList
 
 function at(ui: ReactNode) {
@@ -17,7 +17,7 @@ function at(ui: ReactNode) {
     [
       { path: '/me', element: ui },
       { path: '/share', element: <h1>경험 나누기 화면</h1> },
-      { path: '/programs/:id', element: <h1>상세 화면</h1> },
+      { path: '/me/reviews', element: <h1>내 리뷰 화면</h1> },
     ],
     { initialEntries: ['/me'] },
   )
@@ -25,22 +25,43 @@ function at(ui: ReactNode) {
   return router
 }
 
+// MY PAGE '내 활동' 묶음(front.md F89, 시안 v2 myActsHtml). 내 리뷰(재학생·졸업생)와 경험 나누기(재학생만).
 const entry = () => screen.getByRole('button', { name: /^경험 나누기/ })
+const mine = () => screen.getByRole('button', { name: /^내 리뷰/ })
+
+test('재학생 내 활동은 제목 앞 그림과 내 리뷰 수, 경험 나누기 줄이다', () => {
+  at(<MyActs role="student" reviews={2} waiting={0} />)
+  const h = screen.getByRole('heading', { level: 2, name: '내 활동' })
+  expect(h.querySelector('svg')).toBeTruthy()
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['내 리뷰2개', '경험 나누기참여한 활동의 리뷰와 후배 질문을 모아 봐요'])
+})
+
+test('졸업생 내 활동은 내 리뷰 줄 하나이고 경험 나누기가 없다', () => {
+  at(<MyActs role="alumni" reviews={0} waiting={3} />)
+  expect(mine().textContent).toBe('내 리뷰0개')
+  expect(screen.queryByRole('button', { name: /^경험 나누기/ })).toBeNull()
+})
+
+test('내 리뷰 수를 받기 전(null)이면 수 자리가 –다', () => {
+  at(<MyActs role="student" reviews={null} waiting={0} />)
+  expect(mine().textContent).toBe('내 리뷰–')
+})
 
 test('답을 기다리는 후배가 있으면 그 수를 글과 동그라미로 보인다', () => {
-  at(<SeniorEntry waiting={2} />)
+  at(<MyActs role="student" reviews={0} waiting={2} />)
   expect(entry().textContent).toContain('답을 기다리는 후배가 2명 있어요')
-  expect(screen.getByText('2')).toBeTruthy()
+  expect(screen.getByText('2').className).toBe('sn-count')
 })
 
 test('답을 기다리는 후배가 없으면 안내 글이고 동그라미가 없다', () => {
-  at(<SeniorEntry waiting={0} />)
+  at(<MyActs role="student" reviews={0} waiting={0} />)
   expect(entry().textContent).toBe('경험 나누기참여한 활동의 리뷰와 후배 질문을 모아 봐요')
+  expect(document.querySelector('.sn-count')).toBeNull()
 })
 
 test('받기 전(null)이면 수 자리가 –다', () => {
-  at(<SeniorEntry waiting={null} />)
-  expect(screen.getByText('–')).toBeTruthy()
+  at(<MyActs role="student" reviews={0} waiting={null} />)
+  expect(entry().querySelector('.sn-count.none')!.textContent).toBe('–')
   expect(entry().textContent).toContain('참여한 활동의 리뷰와 후배 질문을 모아 봐요')
 })
 
@@ -48,14 +69,18 @@ test.each([
   [2, '2'],
   [null, '–'],
 ])('수 자리(%s)는 글에 이미 있거나 값이 아니라 화면 읽기에서 뺀다', (waiting, shown) => {
-  at(<SeniorEntry waiting={waiting} />)
-  expect(screen.getByText(shown).getAttribute('aria-hidden')).toBe('true')
+  at(<MyActs role="student" reviews={0} waiting={waiting} />)
+  expect(entry().querySelector('.sn-count')!.textContent).toBe(shown)
+  expect(entry().querySelector('.sn-count')!.getAttribute('aria-hidden')).toBe('true')
 })
 
-test('입구를 누르면 경험 나누기를 기록에 쌓는다', async () => {
-  const router = at(<SeniorEntry waiting={1} />)
-  await userEvent.click(entry())
-  expect(await screen.findByRole('heading', { name: '경험 나누기 화면' })).toBeTruthy()
+test.each([
+  ['내 리뷰', mine, '내 리뷰 화면'],
+  ['경험 나누기', entry, '경험 나누기 화면'],
+])('%s 줄을 누르면 그 화면을 기록에 쌓는다', async (_, row, name) => {
+  const router = at(<MyActs role="student" reviews={1} waiting={1} />)
+  await userEvent.click(row())
+  expect(await screen.findByRole('heading', { name })).toBeTruthy()
   expect(router.state.historyAction).toBe('PUSH')
 })
 
@@ -88,64 +113,4 @@ test('기록이 없으면 안내다', () => {
   render(<RankHistory data={rankHistoryEmpty} />)
   expect(screen.getByText('지난 학기 기록이 없어요')).toBeTruthy()
   expect(screen.getByText('학기가 끝나면 그 학기의 랭킹 등수와 점수가 여기에 남아요')).toBeTruthy()
-})
-
-// MY PAGE의 참여한 활동과 최근 리뷰(front.md F77, 시안 v2 me). GET /api/me/activities와 GET /api/me/reviews를 함께 받는다.
-afterEach(() => vi.unstubAllGlobals())
-
-const ACTS = {
-  items: [
-    { program: { id: 30122, title: '2026 하계 해외 단기 연수 참가자 모집', category: 'intl', dept: '국제교류팀' }, picked: true, auto: false },
-    { program: { id: 41533, title: '겨울방학 IT 기업 현장실습생 모집', category: 'job', dept: '경영대학' }, picked: false, auto: true },
-  ],
-}
-const review = (id: number, score: number, title: string, body: string) => ({
-  id,
-  program: { id: id * 10, title, category: 'job', dept: '경영대학' },
-  term: '2025 겨울방학 참가',
-  score,
-  verified: false,
-  hidden: false,
-  body,
-})
-const REVIEWS = { items: [review(3, 4, '첫 프로그램', '가장 최근 리뷰'), review(2, 5, '둘째 프로그램', '두 번째 리뷰'), review(1, 3, '셋째', '오래된 리뷰')] }
-
-function serveMine(acts: unknown, reviews: unknown) {
-  const calls: string[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: string) => {
-      const path = /\/api(\/[^?]*)/.exec(input)![1]
-      calls.push(path)
-      return new Response(JSON.stringify(path === '/me/activities' ? acts : reviews), { headers: { 'Content-Type': 'application/json' } })
-    }),
-  )
-  return calls
-}
-
-test('참여한 활동은 카테고리 이름표와 제목이고, 누르면 그 상세를 기록에 쌓는다. 최근 리뷰는 최근 둘이다', async () => {
-  const calls = serveMine(ACTS, REVIEWS)
-  const data = await loadMyActivity()
-  expect(calls.sort()).toEqual(['/me/activities', '/me/reviews'])
-  const router = at(<MyActivity data={data} />)
-  screen.getByRole('heading', { name: '참여한 활동' })
-  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-    '국제교류 2026 하계 해외 단기 연수 참가자 모집',
-    '취업·인턴 겨울방학 IT 기업 현장실습생 모집',
-  ])
-  screen.getByRole('heading', { name: '최근 리뷰' })
-  expect([...document.querySelectorAll('.rp-rv')].map((r) => r.textContent)).toEqual([
-    '4.0 · 첫 프로그램가장 최근 리뷰',
-    '5.0 · 둘째 프로그램두 번째 리뷰',
-  ])
-  await userEvent.click(screen.getByRole('button', { name: /하계 해외/ }))
-  expect(await screen.findByRole('heading', { name: '상세 화면' })).toBeTruthy()
-  expect(router.state.location.pathname).toBe('/programs/30122')
-  expect(router.state.historyAction).toBe('PUSH')
-})
-
-test('참여한 활동과 리뷰가 없으면 두 구역을 모두 뺀다', async () => {
-  serveMine({ items: [] }, { items: [] })
-  at(<MyActivity data={await loadMyActivity()} />)
-  expect(screen.queryByRole('heading')).toBeNull()
 })

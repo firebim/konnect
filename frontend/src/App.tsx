@@ -30,8 +30,6 @@ import {
   InfoGroups,
   MyProfileCard,
   PolicyRows,
-  ProfileGroup,
-  ProfileHead,
 } from './features/account/MyPage.tsx'
 import { ProfileSheet } from './features/account/ProfileSheet.tsx'
 import { SocietyAskDialog } from './features/account/SocietyAsk.tsx'
@@ -44,7 +42,7 @@ import { boardTitle, BoardPostPage, loadBoardPost } from './features/community/B
 import { ChatList, loadChat } from './features/community/ChatList.tsx'
 import { ChatRoom, loadChatRoom } from './features/community/ChatRoom.tsx'
 import { ExperienceSection, loadExperience, ReviewLine } from './features/community/Experience.tsx'
-import { loadMyActivity, loadRankHistory, MyActivity, RankHistory, SeniorEntry } from './features/community/MyPageParts.tsx'
+import { loadRankHistory, MyActs, RankHistory } from './features/community/MyPageParts.tsx'
 import { loadRanking, RankingBoard } from './features/community/Ranking.tsx'
 import { reviewLoader, ReviewScreen } from './features/community/Review.tsx'
 import { reviewEditLoader, ReviewEditScreen, type ReviewEditData } from './features/community/ReviewEdit.tsx'
@@ -65,7 +63,6 @@ import { CountsContext, Frame, isTabScreen, refreshDots, TabBar, useWide } from 
 import { appPath, guard, refreshWith, shouldReload, useRefreshScreen } from './features/shell/nav.ts'
 import { NotFound } from './features/shell/NotFound.tsx'
 import { ScreenError } from './features/shell/ScreenError.tsx'
-import { Shortcuts } from './features/shell/Shortcuts.tsx'
 
 // 앱을 연 뒤 1초가 지나면 풀린다. 앱을 열 때 main.tsx가 부르고, 맨 위 loader가 이것을 기다리는 동안 스플래시가
 // 보인다(HydrateFallback, DIFF-221). 그 뒤에 도는 loader는 이미 풀려 기다리지 않는다(DIFF-350).
@@ -438,56 +435,38 @@ const ReviewEditRoute = () => (
   />
 )
 
-// MY PAGE의 처음 데이터(시안 v2 me): 내 정보와 community의 참여한 활동·최근 리뷰. 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지
-// 않으므로 GET /api/me를 한 번 더 받아 카드도 그 값으로 그린다(다른 탭에서 계정이 바뀌었어도 카드와 활동이 같은 계정이다).
+// MY PAGE의 처음 데이터(shell 4-1절, 시안 v2 me). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
+// 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않으므로
+// GET /api/me를 한 번 더 받아 화면 전체를 그 값으로 그린다(다른 탭에서 계정이나 신분이 바뀌었어도 카드·항목·건수가 같은 계정이다).
 // 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
 async function myData({ request }: LoaderFunctionArgs) {
   const me = await fetchMe(request)
   if (!me) throw replace('/login')
-  return { me, ...(await loadMyActivity()) }
-}
-
-// MY PAGE(시안 v2 me, front.md F77): account의 프로필 카드 → community의 참여한 활동·최근 리뷰. 카드의 '＋ 정보 추가'는
-// 내 정보 수정(/me/profile)이다. 카드를 저장하면 내 정보를 다시 받는다. 계정이 바뀌면 카드를 새로 그려 고치던 것을 버린다.
-function MyPage() {
-  const { me, ...data } = useLoaderData<typeof myData>()
-  const refresh = useRefreshScreen()
-  return (
-    <main className="mypage">
-      <MyProfileCard key={me.id} me={me} onReload={refresh} />
-      <MyActivity data={data} />
-    </main>
-  )
-}
-
-// 내 정보 수정(예전 마이페이지)의 처음 데이터(shell 4-1절). 재학생만 programs의 '입력하면 n건 판정' 수를 받고(졸업생은 403), community의
-// 기록을 함께 받는다. 하나라도 받지 못하면 화면 전체가 실패 안내다(4-5절). 맨 위 주소는 마이페이지로 옮길 때 다시 돌지 않아
-// 신분을 알려고 GET /api/me를 한 번 더 받고, 로그인이 풀렸으면 로그인으로 바꿔 쓴다(shell 4-2절).
-async function myInfoData({ request }: LoaderFunctionArgs) {
-  const me = await fetchMe(request)
-  if (!me) throw replace('/login')
   const [gain, history] = await Promise.all([me.role === 'student' ? loadGain() : null, loadRankHistory()])
-  return { meId: me.id, gain, history }
+  return { me, gain, history }
 }
 
-// 내 정보 수정(shell 3-9절, 시안 v2 profile). 재학생은 account의 머리, 바로가기 칸, community의 경험 나누기 입구, account의 프로필·내 정보,
-// community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 머리, 바로가기 칸, 프로필, 학적, 기록, 경력, 맨 아래 줄이다.
-// 칸과 입구의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
-// 비운다(front.md F35 ①에서 정한 것).
-function MyInfoEdit() {
-  const { meId, gain, history } = useLoaderData<typeof myInfoData>()
-  const me = useRouteLoaderData('root') as Me
+// MY PAGE 한 화면(시안 v2 me·alumProfileHtml, front.md F89). 재학생은 account의 프로필 카드, community의 내 활동, account의 내 정보
+// (학적·성적·장학·관심), community의 기록, account의 마감 알림·맨 아래 줄이고, 졸업생은 카드, 내 활동, 학적, 기록, 경력, 맨 아래 줄이다.
+// 내 활동의 수는 화면 틀이 받은 값이다(4-6절). 저장 뒤에는 내 정보와 건수를 다시 받고, 신분이 바뀌었으면 홈 걸러 보기를
+// 비운다(front.md F35 ①에서 정한 것). 계정이 바뀌면 카드를 새로 그려 고치던 것을 버린다.
+function MyPage() {
+  const { me, gain, history } = useLoaderData<typeof myData>()
   const refresh = useRefreshScreen()
-  const waiting = useContext(CountsContext).summary?.waiting ?? null
-  // 새로 받은 계정이 맨 위 주소의 계정과 다르면(다른 탭에서 같은 신분의 다른 계정으로 바뀜) 예전 계정의 정보를 그리지 않는다.
-  if (meId !== me.id) return blank('마이페이지')
-  // 다른 탭에서 다른 신분으로 다시 로그인했으면 맨 위 주소의 내 정보와 신분이 다를 수 있다. 졸업생만 건수가 없다.
-  if (me.role === 'alumni' && !gain)
+  // 내 활동의 수는 화면 틀이 맨 위 주소의 계정일 때 받은 값이다. 다른 탭에서 계정이 바뀌어 그 계정과 다르면 믿을 수 없어 받기 전처럼 '–'다.
+  const rootId = (useRouteLoaderData('root') as Me).id
+  const counts = useContext(CountsContext).summary
+  const summary = rootId === me.id ? counts : undefined
+  const top = (
+    <>
+      <MyProfileCard key={me.id} me={me} onReload={refresh} />
+      <MyActs role={me.role} reviews={summary?.my_reviews ?? null} waiting={summary?.waiting ?? null} />
+    </>
+  )
+  if (me.role === 'alumni')
     return (
       <main className="mypage">
-        <ProfileHead me={me} />
-        <Shortcuts role="alumni" />
-        <ProfileGroup me={me} />
+        {top}
         <AlumniAcademicGroup me={me} />
         <RankHistory data={history} />
         <AlumniCareerGroup me={me} />
@@ -495,16 +474,12 @@ function MyInfoEdit() {
         <PolicyRows me={me} onReload={refresh} />
       </main>
     )
-  if (!gain || me.role !== 'student') return blank('마이페이지')
   return (
     <main className="mypage">
-      <ProfileHead me={me} />
-      <Shortcuts role="student" />
-      <SeniorEntry waiting={waiting} />
-      <ProfileGroup me={me} />
+      {top}
       <InfoGroups
         me={me}
-        gain={gain}
+        gain={gain!}
         onReload={(saved) => {
           if ('is_intl' in saved) clearHomeCats()
           refresh()
@@ -599,14 +574,8 @@ export const routes: RouteObject[] = [
         ErrorBoundary: ProgramsError,
       },
       { path: 'me', loader: guard(myData), shouldRevalidate: shouldReload, Component: MyPage, ErrorBoundary: ScreenError },
-      {
-        path: 'me/profile',
-        handle: { title: '내 정보 수정', back: '/me' },
-        loader: guard(myInfoData),
-        shouldRevalidate: shouldReload,
-        Component: MyInfoEdit,
-        ErrorBoundary: ScreenError,
-      },
+      // 예전 내 정보 수정 주소는 MY PAGE로 바꿔 쓴다(front.md F89, 한 화면으로 합쳤다).
+      { path: 'me/profile', loader: () => replace('/me') },
       {
         path: 'me/reviews',
         handle: { title: '내 리뷰', back: '/me' },

@@ -1,7 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { createMemoryRouter, useLoaderData } from 'react-router'
+import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Career, Gain, Me, Student } from '../../api/types.ts'
@@ -17,8 +17,6 @@ import {
   infoValue,
   MyProfileCard,
   PolicyRows,
-  ProfileGroup,
-  ProfileHead,
 } from './MyPage.tsx'
 import { ProfileSheet } from './ProfileSheet.tsx'
 import { TERMS } from './terms.ts'
@@ -54,7 +52,6 @@ function setup(me: Me = student, gain: Gain = GAIN, answers: Record<string, Answ
       path: '/',
       element: (
         <main>
-          <ProfileHead me={me} />
           <InfoGroups me={me} gain={gain} onReload={onReload} />
           <DeadlineAlertGroup me={me} onReload={onReload} />
           <PolicyRows me={me} onReload={onReload} />
@@ -110,25 +107,6 @@ test.each<[keyof Student | 'name' | 'department', Me, string]>([
   ['interests', withStudent({ interests: [] }), ''],
 ])('%s 값 모양(%#)', (key, me, text) => {
   expect(infoValue(me, key as Parameters<typeof infoValue>[1])).toBe(text)
-})
-
-test('머리는 이름과 학과·학년이고, 유학생이면 뒤에 유학생이다', () => {
-  setup()
-  expect(screen.getByText('홍길동', { selector: 'b' })).toBeTruthy()
-  expect(screen.getByText('경영정보학부 · 4학년')).toBeTruthy()
-  // 사진 바꾸기는 11/6부터라 기본 사람 아이콘만 있다(F43)
-  expect(screen.queryByRole('img')).toBeNull()
-  expect(screen.queryByText('사진 바꾸기')).toBeNull()
-})
-
-test('유학생 머리', () => {
-  setup(withStudent({ is_intl: true }))
-  expect(screen.getByText('경영정보학부 · 4학년 · 유학생')).toBeTruthy()
-})
-
-test('학과가 없으면 머리에 학과 미입력이다(INT-019, 시안)', () => {
-  setup({ ...student, department: null })
-  expect(screen.getByText('학과 미입력 · 4학년')).toBeTruthy()
 })
 
 test('내 정보 묶음 넷과 줄. 학적은 필수 별이고, 내국인은 어학 성적, 유학생은 TOPIK 줄이다', () => {
@@ -200,7 +178,6 @@ function setupAlumni(me: Me = alum) {
       path: '/',
       element: (
         <main>
-          <ProfileHead me={me} />
           <AlumniAcademicGroup me={me} />
           <AlumniCareerGroup me={me} />
           <ProfileSheet me={me} onSaved={onReload} />
@@ -226,17 +203,6 @@ test('재학생 묶음 제목마다 앞에 그림이 있고, 마감 알림 묶�
 test('졸업생 묶음 제목마다 앞에 그림이 있다', () => {
   setupAlumni()
   for (const name of ['학적', '경력']) expect(icon(name), name).toBeTruthy()
-})
-
-test('졸업생 머리는 이름과 학과·학번·졸업 시기다', () => {
-  setupAlumni()
-  expect(screen.getByText('김선배', { selector: 'b' })).toBeTruthy()
-  expect(screen.getByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
-})
-
-test('학과가 없는 졸업생의 머리는 학과 미입력이고, 8월 졸업이다', () => {
-  setupAlumni({ ...alum, department: null, alumni: { ...alum.alumni!, grad_term: 8 } })
-  expect(screen.getByText('학과 미입력 15학번 · 2021년 8월 졸업')).toBeTruthy()
 })
 
 test('졸업생 학적 넷과 경력 한 줄. 학과는 보기만 해서 버튼도 >도 없다', () => {
@@ -559,232 +525,6 @@ describe('내 리뷰도 모두 지우기', () => {
   })
 })
 
-// 프로필 사진(front.md F43, account 3-8·6-10절). 고른 사진은 긴 변 1024px JPEG로 줄여 올린다(시안과-다른-것 79번).
-describe('프로필 사진', () => {
-  const PHOTO = '/api/users/1024/photo?v=1730851200'
-  const PHOTO_FAILED = '사진을 올리지 못했어요. JPEG·PNG로 올려 주세요'
-  const SMALL = new Blob(['small'], { type: 'image/jpeg' })
-  const OLD = new Blob(['old'], { type: 'image/jpeg' })
-  const withPhoto = (me: Partial<Me> = {}): Me => ({ ...student, features: { photo: true, delete_reviews: false }, ...me })
-  const jpeg = new File(['big'], 'a.jpg', { type: 'image/jpeg' })
-
-  // 가짜 서버(본문이 그림이라 JSON으로 읽지 않는다)와 그림 그리기. jsdom은 그림을 그리지 못하므로 4032×3024 사진을
-  // 그렸다고 보고 그린 크기만 남기며, 줄인 결과는 늘 SMALL이다. 다시 받기는 맨 위 주소의 loader가 다시 불리는 것으로 본다.
-  // hold가 있으면 바꾸는 요청(PUT·DELETE)은 그 약속이 풀릴 때까지 응답하지 않는다.
-  function setupPhoto(me: Me, answers: Record<string, Answer | 'photo'> = {}, hold?: Promise<void>) {
-    const calls: { key: string; body: unknown }[] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string, init?: RequestInit) => {
-        const key = `${init?.method ?? 'GET'} ${/\/api(\/[^?]*)/.exec(input)?.[1]}`
-        calls.push({ key, body: init?.body })
-        if (init?.method) await hold
-        const a = answers[key] ?? {}
-        if (a === 'photo') return { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'image/jpeg' }), blob: async () => OLD } as Response
-        return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
-      }),
-    )
-    const drawn: number[][] = []
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 4032, height: 3024, close() {} })))
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      fillRect() {},
-      drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) => drawn.push([w, h]),
-    } as never)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(SMALL))
-    const loader = vi.fn(() => null)
-    // loader가 내 정보를 돌려주면 그 값으로 다시 그린다(다른 탭에서 계정이 바뀐 뒤 다시 받은 것). null이면 처음 me 그대로다.
-    function Head() {
-      return <ProfileHead me={(useLoaderData() as Me | null) ?? me} />
-    }
-    render(
-      <>
-        <RouterProvider router={createMemoryRouter([{ path: '/', loader, Component: Head }])} />
-        <Toaster />
-      </>,
-    )
-    const keys = () => calls.map((c) => c.key)
-    return { calls, keys, loader, drawn, user: userEvent.setup({ applyAccept: false }) }
-  }
-  const input = () => document.querySelector<HTMLInputElement>('input[type=file]')!
-  // 그림을 올리거나 지운 요청(PUT·DELETE)의 '메서드 주소'. 앞의 BASE_URL·api는 뗀다.
-  const photoUrls = () =>
-    vi
-      .mocked(fetch)
-      .mock.calls.filter(([, init]) => init?.method === 'PUT' || init?.method === 'DELETE')
-      .map(([url, init]) => `${init!.method} ${String(url).replace(/^.*\/api/, '')}`)
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  test('사진 바꾸기는 features.photo가 참일 때만 있고, 기본 이미지로는 올린 사진이 있을 때만이다', async () => {
-    setupPhoto(student)
-    await screen.findByText('홍길동')
-    expect(screen.queryByRole('button', { name: '사진 바꾸기' })).toBeNull()
-    expect(document.querySelector('input[type=file]')).toBeNull()
-    cleanup()
-    const { user } = setupPhoto(withPhoto())
-    const pick = await screen.findByRole('button', { name: '사진 바꾸기' })
-    expect(screen.queryByRole('button', { name: '기본 이미지로' })).toBeNull()
-    expect(input().accept).toBe('image/jpeg,image/png')
-    const click = vi.spyOn(input(), 'click')
-    await user.click(pick)
-    expect(click).toHaveBeenCalled()
-  })
-
-  test('사진이 있으면 앞부분을 붙인 주소의 그림이고, 없거나 받지 못하면 기본 사람 아이콘이다', async () => {
-    setupPhoto(withPhoto({ photo_url: PHOTO }))
-    const img = await screen.findByRole('img', { name: '내 프로필 사진' })
-    expect(img.getAttribute('src')).toBe(import.meta.env.BASE_URL + PHOTO.slice(1))
-    fireEvent.error(img)
-    expect(screen.queryByRole('img')).toBeNull()
-    expect(document.querySelector('.av-def')).toBeTruthy()
-  })
-
-  // 2026-11-06 전(features.photo 거짓)에는 모두 기본 사람 아이콘이다(3-8절). /api/ 밖의 주소는 다른 출처일 수 있어 쓰지 않는다.
-  test.each<[string, Me]>([
-    ['2026-11-06 전', { ...student, photo_url: PHOTO }],
-    ['/api/ 밖의 주소', withPhoto({ photo_url: '//other.example/a.jpg' })],
-  ])('%s에는 사진 주소가 있어도 기본 사람 아이콘이다', async (_, me) => {
-    setupPhoto(me)
-    await screen.findByText('홍길동')
-    expect(screen.queryByRole('img')).toBeNull()
-  })
-
-  test('고른 사진은 긴 변 1024px JPEG로 줄여 올리고 토스트와 다시 받기다', async () => {
-    const { calls, loader, drawn, user } = setupPhoto(withPhoto(), { 'PUT /me/photo': { body: { photo_url: PHOTO } } })
-    await screen.findByText('홍길동')
-    await user.upload(input(), jpeg)
-    expect(await screen.findByText('프로필 사진을 바꿨어요')).toBeTruthy()
-    expect(calls).toEqual([{ key: 'PUT /me/photo', body: SMALL }])
-    expect(drawn).toEqual([[1024, 768]])
-    await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
-  })
-
-  test.each<[string, File, Answer?]>([
-    ['JPEG·PNG가 아닌 파일', new File(['gif'], 'a.gif', { type: 'image/gif' })],
-    ['서버가 받지 않은 그림(400)', jpeg, { status: 400, body: { detail: { code: 'bad_image' } } }],
-    ['서버가 큰 그림이라 한 것(413)', jpeg, { status: 413, body: { detail: { code: 'too_large' } } }],
-  ])('%s은 토스트이고 다시 받지 않는다', async (_, file, answer) => {
-    const { keys, loader, user } = setupPhoto(withPhoto(), answer && { 'PUT /me/photo': answer })
-    await screen.findByText('홍길동')
-    await user.upload(input(), file)
-    expect(await screen.findByText(PHOTO_FAILED)).toBeTruthy()
-    expect(keys()).toEqual(answer ? ['PUT /me/photo'] : [])
-    expect(loader).toHaveBeenCalledTimes(1)
-  })
-
-  test('그리지 못하는 그림도 토스트다', async () => {
-    const { keys, user } = setupPhoto(withPhoto())
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => Promise.reject(new DOMException('bad', 'InvalidStateError'))))
-    await screen.findByText('홍길동')
-    await user.upload(input(), jpeg)
-    expect(await screen.findByText(PHOTO_FAILED)).toBeTruthy()
-    expect(keys()).toEqual([])
-  })
-
-  test('기본 이미지로는 확인 없이 지우고, 되돌리기는 들고 있던 그림을 다시 올린다', async () => {
-    const { calls, keys, loader, user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
-      'GET /users/1024/photo': 'photo',
-      'DELETE /me/photo': { body: { photo_url: null } },
-      'PUT /me/photo': { body: { photo_url: PHOTO } },
-    })
-    // 다시 받기를 0.2초 붙잡고, 토스트가 뜨자마자 '되돌리기'를 누른다.
-    let load!: () => void
-    loader.mockReturnValueOnce(new Promise((r) => (load = () => r(null))) as never)
-    await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
-    await waitFor(() => expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo']))
-    setTimeout(() => load(), 200)
-    expect(await screen.findByText('기본 이미지로 바꿨어요', { exact: false })).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: '되돌리기' }))
-    await waitFor(() => expect(loader).toHaveBeenCalledTimes(3))
-    expect(calls.at(-1)).toEqual({ key: 'PUT /me/photo', body: OLD })
-  })
-
-  // 200이어도 그림이 아니면(주소 넘기기가 틀려 index.html이 온 것) 받지 못한 것이다.
-  test.each<[string, Answer]>([
-    ['404', { status: 404 }],
-    ['그림이 아닌 200', { body: {} }],
-  ])('지우기 전에 그림을 받지 못하면(%s) 되돌리기 없이 지운다', async (_, photo) => {
-    const { keys, user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
-      'GET /users/1024/photo': photo,
-      'DELETE /me/photo': { body: { photo_url: null } },
-    })
-    await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
-    expect(await screen.findByText('기본 이미지로 바꿨어요')).toBeTruthy()
-    expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
-    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull()
-  })
-
-  // 지운 뒤 '기본 이미지로'가 사라져도 초점이 몸통으로 빠지지 않게 '사진 바꾸기'로 옮긴다.
-  test('처리하는 동안 다시 눌러도 한 번만 보내고, 지운 뒤 초점은 사진 바꾸기다', async () => {
-    let release!: () => void
-    const { keys, user } = setupPhoto(
-      withPhoto({ photo_url: PHOTO }),
-      { 'GET /users/1024/photo': 'photo', 'DELETE /me/photo': { body: { photo_url: null } } },
-      new Promise((r) => (release = r)),
-    )
-    const reset = await screen.findByRole('button', { name: '기본 이미지로' })
-    await user.click(reset)
-    await waitFor(() => expect(keys()).toContain('DELETE /me/photo'))
-    await user.click(reset)
-    await user.upload(input(), jpeg)
-    release()
-    await screen.findByText('기본 이미지로 바꿨어요', { exact: false })
-    expect(keys()).toEqual(['GET /users/1024/photo', 'DELETE /me/photo'])
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '사진 바꾸기' }))
-  })
-
-  // me_id(6-10절). 본문이 그림이라 쿼리로 싣는다. '되돌리기'도 지울 때의 번호를 싣는다.
-  test('올리기·지우기·되돌리기는 쿼리에 me_id를 싣는다', async () => {
-    const { user } = setupPhoto(withPhoto({ photo_url: PHOTO }), {
-      'GET /users/1024/photo': 'photo',
-      'PUT /me/photo': { body: { photo_url: PHOTO } },
-      'DELETE /me/photo': { body: { photo_url: null } },
-    })
-    await screen.findByText('홍길동')
-    await user.upload(input(), jpeg)
-    await screen.findByText('프로필 사진을 바꿨어요')
-    await user.click(screen.getByRole('button', { name: '기본 이미지로' }))
-    await user.click(await screen.findByRole('button', { name: '되돌리기' }))
-    await waitFor(() => expect(photoUrls()).toHaveLength(3))
-    expect(photoUrls()).toEqual(['PUT /me/photo?me_id=1024', 'DELETE /me/photo?me_id=1024', 'PUT /me/photo?me_id=1024'])
-  })
-
-  // '되돌리기'는 지우기를 누른 때의 번호를 싣는다. 지운 뒤 다시 받은 내 정보가 다른 계정(2048)이어도 새 번호를 싣지 않고,
-  // 서버가 409로 거절하면 계정이 바뀌었다는 토스트이고 다시 받지 않는다(6-10절). 번호는 1024가 아닌 77로 두어 고정한 값과 가른다.
-  test('되돌리기는 다시 받은 계정이 아니라 지우기를 누른 때의 me_id를 싣고, 409면 토스트이고 다시 받지 않는다', async () => {
-    const { loader, user } = setupPhoto(withPhoto({ id: 77, photo_url: PHOTO }), {
-      'GET /users/1024/photo': 'photo',
-      'DELETE /me/photo': { body: { photo_url: null } },
-      'PUT /me/photo': { status: 409, body: { detail: { code: 'account_changed' } } },
-    })
-    await screen.findByText('홍길동')
-    loader.mockReturnValue({ ...student, id: 2048 } as never) // 지운 뒤 다시 받으면 다른 계정이다
-    await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
-    await user.click(await screen.findByRole('button', { name: '되돌리기' }))
-    expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
-    expect(photoUrls()).toEqual(['DELETE /me/photo?me_id=77', 'PUT /me/photo?me_id=77'])
-    expect(loader).toHaveBeenCalledTimes(2) // 처음과 지운 뒤 한 번. 되돌리기가 거절돼 다시 받지 않는다
-  })
-
-  // 다른 탭에서 계정이 바뀌어 서버가 409 account_changed로 거절하면 그 토스트이고, 다시 받지 않는다.
-  test.each<[string, string, Me]>([
-    ['올리기', 'PUT /me/photo', withPhoto()],
-    ['지우기', 'DELETE /me/photo', withPhoto({ photo_url: PHOTO })],
-  ])('%s가 409 account_changed면 계정이 바뀌었다는 토스트이고 다시 받지 않는다', async (what, key, me) => {
-    const { loader, user } = setupPhoto(me, {
-      'GET /users/1024/photo': 'photo',
-      [key]: { status: 409, body: { detail: { code: 'account_changed' } } },
-    })
-    await screen.findByText('홍길동')
-    if (what === '올리기') await user.upload(input(), jpeg)
-    else await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
-    expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
-    expect(loader).toHaveBeenCalledTimes(1)
-  })
-})
-
 // MY PAGE 프로필 카드(front.md F77, 시안 v2 me·profCard, v2-1106.md 3-1절)
 describe('MY PAGE 프로필 카드', () => {
   const alumMe = alumniJson as Me
@@ -794,7 +534,6 @@ describe('MY PAGE 프로필 카드', () => {
     const router = createMemoryRouter(
       [
         { path: '/me', element: <MyProfileCard me={me} onReload={onReload} /> },
-        { path: '/me/profile', element: <h1>내 정보 수정 화면</h1> },
       ],
       { initialEntries: ['/me'] },
     )
@@ -845,11 +584,11 @@ describe('MY PAGE 프로필 카드', () => {
     expect(cardRows()[0]).toEqual(['경력', '입력 안 함'])
   })
 
-  test('정보 추가를 누르면 내 정보 수정 화면을 기록에 쌓는다', async () => {
-    const { user, router } = setupCard()
-    await user.click(screen.getByRole('button', { name: '＋ 정보 추가' }))
-    expect(await screen.findByRole('heading', { name: '내 정보 수정 화면' })).toBeTruthy()
-    expect(router.state.historyAction).toBe('PUSH')
+  // front.md F89: 내 정보 수정을 MY PAGE에 합쳐 카드의 '＋ 정보 추가'가 없다(시안 v2 myCard).
+  test('카드에 정보 추가 버튼이 없다', () => {
+    setupCard()
+    expect(screen.queryByRole('button', { name: '＋ 정보 추가' })).toBeNull()
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['프로필 편집'])
   })
 
   test('연필을 누르면 카드 안에서 한 줄 소개·희망 진로 입력칸과 학회 칩이고, 취소하면 보내지 않고 되돌린다', async () => {
@@ -861,9 +600,8 @@ describe('MY PAGE 프로필 카드', () => {
     const chips = within(screen.getByRole('group', { name: '소속 학회' }))
     expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'])
     expect(chips.getByRole('button', { name: 'ITIS' }).getAttribute('aria-pressed')).toBe('true')
-    // 편집 중에는 연필과 정보 추가가 없다.
+    // 편집 중에는 연필이 없다.
     expect(pencil()).toBeNull()
-    expect(screen.queryByRole('button', { name: '＋ 정보 추가' })).toBeNull()
     await user.clear(intro)
     await user.click(chips.getByRole('button', { name: 'SITA' }))
     await user.click(screen.getByRole('button', { name: '취소' }))
@@ -909,79 +647,5 @@ describe('MY PAGE 프로필 카드', () => {
     expect(patches()).toHaveLength(1)
     expect(onReload).not.toHaveBeenCalled()
     expect(screen.getByRole('textbox', { name: '한 줄 소개' })).toBeTruthy()
-  })
-})
-
-// 내 정보 수정의 프로필 묶음(front.md F77, 시안 v2 PF.intro·PF.wish·PF.society, PF_GROUPS)
-describe('프로필 묶음', () => {
-  function setupGroup(me: Me = student) {
-    const calls = serve({ 'PATCH /me': { body: me } })
-    const onReload = vi.fn()
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <main>
-            <ProfileGroup me={me} />
-            <ProfileSheet me={me} onSaved={onReload} />
-          </main>
-        ),
-      },
-    ])
-    render(<RouterProvider router={router} />)
-    return { onReload, user: userEvent.setup(), patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body) }
-  }
-  const groupRows = () =>
-    [...screen.getByRole('heading', { name: '프로필', level: 2 }).parentElement!.querySelectorAll('.set-row')].map((r) => [
-      r.firstElementChild!.textContent,
-      r.querySelector('.set-val')!.textContent,
-    ])
-
-  test('재학생은 한 줄 소개·희망 진로·소속 학회(필수)이고, 제목 앞에 그림이 있다', () => {
-    setupGroup()
-    expect(groupRows()).toEqual([
-      ['한 줄 소개', '데이터로 문제를 푸는 경영정보학도'],
-      ['희망 진로', 'IT 기획'],
-      ['소속 학회*', 'ITIS'],
-    ])
-    expect(icon('프로필')).toBeTruthy()
-  })
-
-  test('졸업생은 한 줄 소개·소속 학회이고, 빈 값은 입력 안 함이다', () => {
-    setupGroup({ ...(alumniJson as Me), intro: null, society: null })
-    expect(groupRows()).toEqual([
-      ['한 줄 소개', '입력 안 함'],
-      ['소속 학회*', '입력 안 함'],
-    ])
-  })
-
-  test('한 줄 소개 창은 40자 칸과 안내이고, 앞뒤 공백을 지운 바뀐 칸만 보낸다', async () => {
-    const { user, patches, onReload } = setupGroup()
-    await user.click(row('한 줄 소개'))
-    const dialog = within(screen.getByRole('dialog', { name: '한 줄 소개' }))
-    dialog.getByText('내 프로필 이름 아래에 보여요')
-    const box = dialog.getByRole<HTMLInputElement>('textbox')
-    expect(box.maxLength).toBe(40)
-    await user.clear(box)
-    await user.type(box, ' 새 소개 ')
-    await user.click(dialog.getByRole('button', { name: '완료' }))
-    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
-    expect(patches()).toEqual([{ me_id: student.id, intro: '새 소개' }])
-  })
-
-  test('희망 진로 창은 30자 칸과 안내이고, 소속 학회 창은 여섯 칩이다', async () => {
-    const { user, patches, onReload } = setupGroup()
-    await user.click(row('희망 진로'))
-    const wish = within(screen.getByRole('dialog', { name: '희망 진로' }))
-    wish.getByText('선배가 나에게 맞는 이야기를 해 줄 수 있어요')
-    expect(wish.getByRole<HTMLInputElement>('textbox').maxLength).toBe(30)
-    await user.keyboard('{Escape}')
-    await user.click(row('소속 학회'))
-    const soc = within(screen.getByRole('dialog', { name: '소속 학회' }))
-    expect(soc.getAllByRole('button', { pressed: false }).length + soc.getAllByRole('button', { pressed: true }).length).toBe(6)
-    await user.click(soc.getByRole('button', { name: '한사랑' }))
-    await user.click(soc.getByRole('button', { name: '완료' }))
-    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
-    expect(patches()).toEqual([{ me_id: student.id, society: '한사랑' }])
   })
 })

@@ -7,7 +7,7 @@ import { STAR } from '../programs/NoticeCard.tsx'
 import { SOCIETY_IMG } from './societies/index.ts'
 
 // 프로필 카드(시안 v2 profCard): 파란 띠 위에 걸친 큰 사진, 이름, 한 줄 소개, 학적 한 줄, 그 아래 회색 칸.
-// MY PAGE와 사람 프로필 창이 같이 쓴다. top은 사진 오른쪽(MY PAGE의 연필), children은 학적 아래(MY PAGE의 정보 추가),
+// MY PAGE와 사람 프로필 창이 같이 쓴다. top은 사진 오른쪽(MY PAGE의 연필),
 // foot은 카드 맨 아래(편집 중의 취소·저장)다. rows의 세 번째 값이 있으면 칸 이름 아래에 내용을 두고(편집 중의 학회 칩),
 // 그 값을 칸 이름(dt)의 id로 달아 칩 묶음이 칸 이름으로 읽히게 한다.
 export type CardRow = [label: string, value: ReactNode, stackId?: string]
@@ -21,7 +21,6 @@ export function ProfileCard(p: {
   extra?: ReactNode
   rows: CardRow[]
   top?: ReactNode
-  children?: ReactNode
   foot?: ReactNode
 }) {
   return (
@@ -39,7 +38,6 @@ export function ProfileCard(p: {
         {p.intro}
         <small className="pc-sub">{p.sub}</small>
         {p.extra}
-        {p.children}
       </div>
       <dl className="pc-box">
         {p.rows.map(([k, v, stackId]) => (

@@ -702,10 +702,10 @@ test('신분을 고르기 전에 /join에서 오면 인증된 상태를 되살�
   expect((screen.getByRole('radio', { name: /^졸업생/ }) as HTMLInputElement).checked).toBe(false)
 })
 
-// MY PAGE(front.md F77, 시안 v2 me): 프로필 카드 → 참여한 활동 → 최근 리뷰. 예전 마이페이지는 내 정보 수정(/me/profile)이다.
-// 1차 리뷰: 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않는다. 카드는 MY PAGE가 새로 받은 내 정보로 그려 아래 활동과 같은 계정이다.
-test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 카드는 새로 받은 계정이다', async () => {
-  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { body: notices } }
+// MY PAGE(front.md F77·F89, 시안 v2 me): 프로필 카드 → 내 활동 → 내 정보 항목 한 화면이다. 예전 내 정보 수정(/me/profile)은 MY PAGE로 바꿔 쓴다.
+// 1차 리뷰(F77): 맨 위 주소는 MY PAGE로 옮길 때 다시 돌지 않는다. 화면 전체를 MY PAGE가 새로 받은 내 정보로 그려 같은 계정이다.
+test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 카드와 항목은 새로 받은 계정이다', async () => {
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { body: notices }, '/programs/gain': { body: gain } }
   serve(answers)
   const router = open('/')
   await home()
@@ -713,23 +713,12 @@ test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 카�
   await act(() => router.navigate('/me'))
   expect(await screen.findByText('새 계정 소개')).toBeTruthy()
   expect(document.querySelector('.pc-name')!.textContent).toBe('김새값')
-})
-
-// 2차 리뷰: 내 정보 수정도 맨 위 주소의 내 정보가 새로 받은 계정과 다르면 예전 계정의 정보를 그리지 않는다(신분이 같아도).
-test('다른 탭에서 같은 신분의 다른 계정으로 바뀐 뒤 내 정보 수정으로 옮기면 예전 계정의 정보를 그리지 않는다', async () => {
-  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs': { body: notices }, '/programs/gain': { body: gain } }
-  serve(answers)
-  const router = open('/')
-  await home()
-  answers['/me'] = { body: { ...student, id: 99, name: '김새값' } }
-  await act(() => router.navigate('/me/profile'))
-  expect(await screen.findByRole('heading', { name: '마이페이지' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^이름/ }).querySelector('.set-val')!.textContent).toBe('김새값')
   expect(screen.queryByText('홍길동')).toBeNull()
-  expect(screen.queryByText('데이터로 문제를 푸는 경영정보학도')).toBeNull()
 })
 
 test('카드를 고치는 중에 다시 받은 내 정보의 계정이 바뀌면 고치던 것을 버린다', async () => {
-  const answers: Record<string, Answer> = { '/me': { body: student } }
+  const answers: Record<string, Answer> = { '/me': { body: student }, '/programs/gain': { body: gain } }
   serve(answers)
   const router = open('/me')
   await userEvent.click(await screen.findByRole('button', { name: '프로필 편집' }))
@@ -741,30 +730,62 @@ test('카드를 고치는 중에 다시 받은 내 정보의 계정이 바뀌면
   expect(screen.queryByRole('textbox', { name: '한 줄 소개' })).toBeNull()
 })
 
-test('재학생이 /me를 열면 프로필 카드와 참여한 활동이고 건수는 받지 않는다. 정보 추가를 누르면 내 정보 수정이다', async () => {
-  const calls = serve({
-    '/me': { body: student },
-    '/programs/gain': { body: gain },
-    '/me/activities': { body: { items: [{ program: { id: 7, title: '현장실습 프로그램', category: 'job', dept: '경영대학' }, picked: true, auto: false }] } },
-  })
-  const router = open('/me')
+test('재학생 MY PAGE는 카드, 내 활동, 학적·성적·장학·관심, 기록, 알림, 맨 아래 줄 순서이고 사진 머리·정보 추가·프로필 묶음·참여한 활동이 없다', async () => {
+  const calls = serve({ '/me': { body: student }, '/programs/gain': { body: gain } })
+  open('/me')
   expect(await screen.findByText('데이터로 문제를 푸는 경영정보학도')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'MY PAGE' })).toBeTruthy()
-  screen.getByRole('button', { name: '취업·인턴 현장실습 프로그램' })
-  expect(calls).toEqual(expect.arrayContaining(['/me', '/me/activities', '/me/reviews']))
-  expect(calls).not.toContain('/programs/gain')
-  await userEvent.click(screen.getByRole('button', { name: '＋ 정보 추가' }))
-  expect(await heading('내 정보 수정')).toBeTruthy()
-  expect(router.state.location.pathname).toBe('/me/profile')
-  expect(await screen.findByRole('heading', { name: '프로필', level: 2 })).toBeTruthy()
+  const groups = screen.getAllByRole('heading', { level: 2 })
+  expect(groups.map((h) => h.textContent)).toEqual(['내 활동', '학적', '성적', '장학', '관심', '기록', '알림'])
+  const card = document.querySelector('.pc')!
+  expect(card.compareDocumentPosition(groups[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^내 리뷰/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^경험 나누기/ })).toBeTruthy()
+  for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '＋ 정보 추가' })).toBeNull()
+  expect(screen.queryByText('사진 바꾸기')).toBeNull()
+  expect(document.querySelector('.pf-head')).toBeNull()
+  expect(screen.queryByRole('heading', { name: '프로필' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: '참여한 활동' })).toBeNull()
+  expect(calls).toEqual(expect.arrayContaining(['/me', '/programs/gain', '/me/rank-history']))
+  expect(calls).not.toContain('/me/activities')
 })
 
-test('재학생이 /me/profile을 열면 받은 건수로 내 정보 수정이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
+test('예전 내 정보 수정 주소(/me/profile)로 오면 MY PAGE로 바꿔 쓴다', async () => {
+  serve({ '/me': { body: student }, '/programs/gain': { body: gain } })
+  const router = open('/me/profile')
+  expect(await screen.findByText('데이터로 문제를 푸는 경영정보학도')).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/me')
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(screen.queryByRole('heading', { name: '내 정보 수정' })).toBeNull()
+})
+
+// 1차 리뷰(F89): 내 활동의 수는 화면 틀이 맨 위 주소의 계정으로 받은 값이다. MY PAGE가 새로 받은 계정과 다르면 수를 믿을 수 없어 '–'다.
+test('다른 탭에서 다른 계정으로 바뀐 뒤 MY PAGE로 옮기면 내 활동의 수는 예전 계정의 값이 아니라 –다', async () => {
+  const answers: Record<string, Answer> = {
+    '/me': { body: student },
+    '/programs/gain': { body: gain },
+    '/community/summary': { body: { chat_dot: false, request_count: 0, new_request: false, waiting: 4, my_reviews: 5, activities: 0 } },
+  }
+  serve(answers)
+  const router = open('/me')
+  const mine = () => screen.getByRole('button', { name: /^내 리뷰/ }).querySelector('.set-val')!.textContent
+  await waitFor(() => expect(mine()).toBe('5개'))
+  answers['/me'] = { body: { ...student, id: 99, name: '김새값', intro: '새 계정 소개' } }
+  answers['/community/summary'] = { status: 500, body: {} }
+  await act(() => router.navigate('/share'))
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByText('새 계정 소개')).toBeTruthy()
+  expect(mine()).toBe('–')
+  expect(screen.getByRole('button', { name: /^경험 나누기/ }).textContent).not.toContain('4명')
+})
+
+test('재학생 MY PAGE는 받은 건수로 내 정보 줄을 보이고, 신분을 저장하면 내 정보와 건수를 다시 받고 홈 걸러 보기를 비운다', async () => {
   const calls = serve({ '/me': { body: { ...student, student: { ...student.student, gpa: null } } }, '/programs': { body: notices }, '/programs/gain': { body: gain } })
   const router = open('/')
   await home()
   await userEvent.click(screen.getByRole('button', { name: /^장학/ }))
-  await act(() => router.navigate('/me/profile'))
+  await act(() => router.navigate('/me'))
   expect(await screen.findByText('입력하면 12건 판정')).toBeTruthy()
   expect(calls.filter((c) => c === '/programs/gain')).toHaveLength(1)
   await userEvent.click(screen.getByRole('button', { name: /^신분/ }))
@@ -776,30 +797,33 @@ test('재학생이 /me/profile을 열면 받은 건수로 내 정보 수정이�
   expect(screen.getByRole('button', { name: /^장학/ }).getAttribute('aria-pressed')).toBe('false')
 })
 
-test('졸업생이 /me/profile을 열면 건수를 받지 않는다', async () => {
+test('졸업생 MY PAGE는 건수를 받지 않는다', async () => {
   const calls = serve({ '/me': { body: alumni } })
-  open('/me/profile')
+  open('/me')
   expect(await screen.findByText('김선배', { selector: 'b' })).toBeTruthy()
   expect(calls).not.toContain('/programs/gain')
 })
 
-test('졸업생 내 정보 수정은 머리·프로필·학적·경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
+test('졸업생 MY PAGE는 카드, 내 활동(내 리뷰만), 학적, 기록, 경력과 맨 아래 네 줄이고 마감 알림 줄이 없다(account 3-9절)', async () => {
   serve({ '/me': { body: alumni } })
-  open('/me/profile')
-  expect(await screen.findByText('경영정보학부 15학번 · 2021년 2월 졸업')).toBeTruthy()
-  for (const h of ['프로필', '학적', '경력']) expect(screen.getByRole('heading', { name: h })).toBeTruthy()
+  open('/me')
+  expect(await screen.findByText('경영정보학부 15학번 · 2021년 졸업 · 졸업생')).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['내 활동', '학적', '기록', '경력'])
+  expect(screen.getByRole('button', { name: /^내 리뷰/ })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^경험 나누기/ })).toBeNull()
   for (const name of ['개인정보 처리방침', '약관 및 정책', '로그아웃', '탈퇴하기']) expect(screen.getByRole('button', { name })).toBeTruthy()
   expect(screen.queryByRole('switch')).toBeNull()
 })
 
-test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생으로 다시 로그인했으면 졸업생 마이페이지를 그리지 않는다', async () => {
+test('맨 위 주소의 내 정보가 졸업생인데 다른 탭에서 재학생으로 다시 로그인했으면 MY PAGE는 새로 받은 재학생 화면이다', async () => {
   const answers = { '/me': { body: alumni } as Answer, '/programs/gain': { body: gain } as Answer }
   serve(answers)
   const router = open('/share')
   await heading('Request')
   answers['/me'] = { body: student }
-  await act(() => router.navigate('/me/profile'))
-  expect(await heading('마이페이지')).toBeTruthy()
+  await act(() => router.navigate('/me'))
+  expect(await screen.findByRole('heading', { name: '성적', level: 2 })).toBeTruthy()
+  expect(document.querySelector('.pc-name')!.textContent).toBe('홍길동')
   expect(screen.queryByText('김선배')).toBeNull()
 })
 
@@ -817,7 +841,7 @@ test('로그인이 풀린 채 마이페이지로 옮기면 로그인이다', asy
 test('마이페이지에서 로그아웃하면 내 정보를 다시 받아 시작 버튼이 보이는 스플래시이고, 뒤로 와도 마이페이지가 아니다', async () => {
   const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/auth/logout': { body: null } as Answer }
   const calls = serve(answers)
-  const router = open('/me/profile')
+  const router = open('/me')
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   const dialog = screen.getByRole('dialog', { name: '로그아웃할까요?' })
   answers['/me'] = NOT_LOGGED_IN
@@ -835,7 +859,7 @@ test('로그아웃하면 이 기기의 마지막으로 연 알림함 값을 지�
   const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/auth/logout': { body: null } as Answer, '/alerts': { body: alerts } as Answer }
   serve(answers)
   await loadAlerts()
-  open('/me/profile')
+  open('/me')
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   // 로그인돼 있는 동안은 그대로다.
   expect(await loadAlertDot()).toBe(false)
@@ -849,7 +873,7 @@ test('마이페이지에서 탈퇴하면 그 기기의 최근 검색어를 지�
   localStorage.setItem('konnect:recent:7', '{"auto":true,"items":["인턴"]}')
   const answers = { '/me': { body: student } as Answer, '/programs/gain': { body: gain } as Answer, '/me/withdraw': { body: null } as Answer }
   const calls = serve(answers)
-  const router = open('/me/profile')
+  const router = open('/me')
   await userEvent.click(await screen.findByRole('button', { name: '탈퇴하기' }))
   const dialog = screen.getByRole('dialog', { name: '탈퇴할까요?' })
   answers['/me'] = NOT_LOGGED_IN
@@ -871,7 +895,7 @@ test('탈퇴하는 동안 휴대폰 뒤로 창이 닫혀도, 끝나면 마이페
   vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
     input.includes('/me/withdraw') ? held.then(() => inner(input, init)) : inner(input, init),
   )
-  const router = open('/me/profile')
+  const router = open('/me')
   await userEvent.click(await screen.findByRole('button', { name: '탈퇴하기' }))
   await userEvent.click(within(screen.getByRole('dialog', { name: '탈퇴할까요?' })).getByRole('button', { name: '탈퇴하기' }))
   await act(() => router.navigate(-1))
