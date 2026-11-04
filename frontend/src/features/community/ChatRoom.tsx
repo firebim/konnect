@@ -111,6 +111,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const [draft, setDraft] = useState('')
   const [plus, setPlus] = useState(false) // 입력 칸 왼쪽 ＋의 사진·링크 메뉴가 열렸다
   const [link, setLink] = useState('') // 링크 보내기 창에 적은 주소
+  const linkBusy = useRef(false) // 링크를 보내는 중이다. 응답 전에 다시 눌러도 또 보내지 않는다
   const plusRef = useRef<HTMLButtonElement>(null)
   const plusMenu = useRef<HTMLDivElement>(null)
   const photoIn = useRef<HTMLInputElement>(null)
@@ -341,8 +342,11 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
       const t = e.target as Node
       if (!plusMenu.current?.contains(t) && !plusRef.current?.contains(t)) setPlus(false)
     }
+    // 메뉴 안에서 Esc로 닫으면 사라지는 항목 대신 ＋로 초점을 돌린다.
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPlus(false)
+      if (e.key !== 'Escape') return
+      if (plusMenu.current?.contains(document.activeElement)) plusRef.current?.focus()
+      setPlus(false)
     }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
@@ -373,7 +377,11 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     if (!link.trim()) return toast('보낼 링크를 적어 주세요')
     const url = toLink(link)
     if (!url) return toast('링크 주소를 확인해 주세요')
-    if (await sendItem(() => api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { me_id: meId, kind: 'link', text: url } }))) {
+    if (linkBusy.current) return
+    linkBusy.current = true
+    const ok = await sendItem(() => api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { me_id: meId, kind: 'link', text: url } }))
+    linkBusy.current = false
+    if (ok) {
       setLink('')
       linkSheet.close()
     }
@@ -527,31 +535,6 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
         </div>
       ) : room.status === 'accepted' ? (
         <div className="qa-composer">
-          {/* 입력 칸 왼쪽 ＋를 누르면 위로 사진·링크 메뉴가 열린다(시안 v2 qa-plus). */}
-          {plus && (
-            <div className="qa-plus-menu" role="group" aria-label="사진·링크 보내기" ref={plusMenu}>
-              <button
-                type="button"
-                className="qa-plus-item"
-                onClick={() => {
-                  setPlus(false)
-                  photoIn.current?.click()
-                }}
-              >
-                {PHOTO_IC}사진
-              </button>
-              <button
-                type="button"
-                className="qa-plus-item"
-                onClick={() => {
-                  setPlus(false)
-                  linkSheet.show()
-                }}
-              >
-                {LINK_IC}링크
-              </button>
-            </div>
-          )}
           <input type="file" ref={photoIn} className="sr-only" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={pickPhoto} />
           <form className="qa-ask" onSubmit={send}>
             <button
@@ -566,6 +549,31 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
                 <path d="M12 5v14M5 12h14" />
               </svg>
             </button>
+            {/* ＋를 누르면 위로 사진·링크 메뉴가 열린다(시안 v2 qa-plus). Tab이 ＋ 다음에 닿게 ＋ 바로 뒤에 두고, 자리는 .qa-composer 기준이다. */}
+            {plus && (
+              <div className="qa-plus-menu" role="group" aria-label="사진·링크 보내기" ref={plusMenu}>
+                <button
+                  type="button"
+                  className="qa-plus-item"
+                  onClick={() => {
+                    setPlus(false)
+                    photoIn.current?.click()
+                  }}
+                >
+                  {PHOTO_IC}사진
+                </button>
+                <button
+                  type="button"
+                  className="qa-plus-item"
+                  onClick={() => {
+                    setPlus(false)
+                    linkSheet.show()
+                  }}
+                >
+                  {LINK_IC}링크
+                </button>
+              </div>
+            )}
             <input
               aria-label="메시지 입력"
               placeholder="메시지 입력"

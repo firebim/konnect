@@ -1113,6 +1113,36 @@ describe('사진·링크', () => {
     expect(screen.getByRole('dialog', { name: '링크 보내기' })).toBeTruthy()
   })
 
+  test('키보드로 ＋를 열면 초점은 ＋에 남고 Tab으로 사진·링크에 닿는다. 메뉴에서 Esc로 닫으면 초점이 ＋로 돌아온다', async () => {
+    open()
+    plus().focus()
+    await userEvent.keyboard('{Enter}')
+    expect(menu()).toBeTruthy()
+    expect(document.activeElement).toBe(plus())
+    await userEvent.tab()
+    expect(document.activeElement?.textContent).toBe('사진')
+    await userEvent.tab()
+    expect(document.activeElement?.textContent).toBe('링크')
+    await userEvent.keyboard('{Escape}')
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(plus())
+  })
+
+  test('링크를 보내는 동안에는 보내기를 다시 눌러도 한 번만 보낸다', async () => {
+    let reply!: (r: Response) => void
+    const calls = serve(() => new Promise((resolve) => (reply = resolve)))
+    open()
+    const dialog = await openLink()
+    await userEvent.type(within(dialog).getByLabelText('주소'), 'https://kookmin.ac.kr')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await userEvent.type(within(dialog).getByLabelText('주소'), '{Enter}')
+    expect(calls).toHaveLength(1)
+    await act(async () => reply(json(sent(70112, 'link', 'https://kookmin.ac.kr/'), 201)))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls).toHaveLength(1)
+  })
+
   test('링크 보내기가 실패하면 저장 실패 토스트이고 창과 적은 주소가 그대로다', async () => {
     serve(() => json({}, 503))
     open()
