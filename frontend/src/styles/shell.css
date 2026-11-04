@@ -42,6 +42,8 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
 /* 메뉴 아이콘 점(base 7-9절, 시안 konnect_ui.html:561-563). 아이콘을 가리지 않게 오른쪽 위 모서리에 둔다 */
 .menu-ic{position:relative;display:grid;place-items:center}
 .menu-badge{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
+/* 졸업생 Review 메뉴의 숫자 배지(시안 v2 .menu-count) */
+.menu-count{position:absolute;top:-6px;right:-10px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--urgent);border:2px solid var(--surface);color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:14px;text-align:center;box-sizing:border-box}
 /* 종 점(base 7-9절, 시안 konnect_ui.html:260) */
 .bell-dot{position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
 @media (min-width:768px){

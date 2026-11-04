@@ -193,13 +193,6 @@ const ITEMS = {
     keys: ['interests'],
     field: (d, set) => <InterestsField intl={d.is_intl} value={d.interests} onChange={(interests) => set({ interests })} />,
   },
-  // 홈 맞춤 추천의 '수정'과 고르라는 안내 카드에서만 연다(programs 3-1절). 안내는 DIFF-211이다.
-  rec: {
-    title: '맞춤 추천 기준',
-    note: `${PREFS}. 관심 분야에 맞는 프로그램을 추천해요`,
-    keys: ['interests'],
-    field: (d, set) => <InterestsField intl={d.is_intl} value={d.interests} onChange={(interests) => set({ interests })} />,
-  },
   alum_adm: {
     title: '입학년도',
     keys: ['adm_year'],
@@ -301,7 +294,7 @@ function changes(keys: (keyof Draft)[], start: Draft, draft: Draft): Patch {
 
 // onSaved는 저장에 성공하면 보낸 칸과 함께, [선택] 동의가 저장되면 빈 칸으로 부른다. 연 쪽은 내 정보를 다시 받고, 신분(is_intl)이
 // 있으면 홈 걸러 보기를 비운다(programs 3-3절. account는 programs를 부르지 않는다, 모듈 지도).
-// onPreview는 고를 때마다 열 때 값과 달라진 칸으로 부른다(상세의 판정·홈의 추천, 8절). 올바르지 않은 값이거나 저장하지 않고
+// onPreview는 고를 때마다 열 때 값과 달라진 칸으로 부른다(상세의 판정, 8절). 올바르지 않은 값이거나 저장하지 않고
 // 닫히면 빈 칸으로 부른다.
 export function ProfileSheet({
   me,
