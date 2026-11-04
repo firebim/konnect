@@ -16,7 +16,7 @@ function setup(onStart?: () => void) {
 test('불러오는 동안은 그림, 문구, 막대이고 시작 버튼이 없다', () => {
   setup()
   expect(screen.getByRole('img', { name: 'Konnect' })).toBeTruthy()
-  expect(screen.getByText('흩어진 공지와 경험을 하나로 잇다')).toBeTruthy()
+  expect(screen.getByText('기회와 경험을 하나로 연결하다')).toBeTruthy()
   expect(screen.getByRole('progressbar')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '이메일로 로그인' })).toBeNull()
   expect(screen.queryByRole('link', { name: '구글로 시작하기' })).toBeNull()
