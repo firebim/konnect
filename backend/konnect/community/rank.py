@@ -1,4 +1,4 @@
-"""랭킹의 시즌과 점수(community 명세 4-7절, server.md S49).
+"""랭킹의 시즌과 점수(community 명세 4-7절, server.md S49)와 학회별 랭킹(v2-1106 3-2절, S61).
 
 점수는 저장하지 않고 읽을 때 센다(7절). 항목마다 그 일이 생긴 때가 시즌 안이면 센다. 신분은 지금의 users.role이다.
 """
@@ -9,10 +9,10 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from konnect.account.profile import public_profile
 from konnect.community.groups import keys
 from konnect.community.share import waiting
 from konnect.core.clock import KST
+from konnect.core.tables import SOCIETIES
 from konnect.core.tables.account import users
 from konnect.core.tables.community import (
     chat_messages, chat_requests, rank_history, rank_seasons, referrals, review_helpful, reviews,
@@ -123,40 +123,43 @@ def _reviews(conn, shown, since, until):
     return Counter(uid for (uid, _), at in first.items() if since <= at < until)
 
 
-def ranking(conn, role, viewer, viewer_role, now):
-    """랭킹 화면 값(6-19절). 줄에는 `helped`와 `move`가 다 들고 라우터가 자리에 맞는 것만 낸다.
-    `me`는 보고 있는 탭과 관계없이 `viewer_role`의 순위다."""
-    table = _table(conn, role, viewer, now)
-    midnight = datetime.combine(now.astimezone(KST).date(), time(), KST)
-    yesterday = _ranks({uid: score(c) for uid, c in stats(conn, role, midnight).items()})
-    people = public_profile(conn, [uid for uid, *_ in table[:10]])
-    rows = [
-        {
-            "person": people[uid], "rank": place, "score": points, "title": title(counts, place), "me": uid == viewer,
-            "helped": counts["helpful"] + counts["satisfied"] if place == 1 else None,
-            "move": yesterday[uid] - place if uid in yesterday else 0,  # 어제 0점이면 '-'(4-7절)
-        }
-        for uid, counts, points, place in table[:10]
-    ]
-    mine = table if viewer_role == role else _table(conn, viewer_role, viewer, now)
+def ranking(conn, viewer, society, now):
+    """학회별 랭킹(v2-1106 3-2·4절). 회원은 온보딩을 마치고 그 학회를 고른 사람이고 두 신분을 나누지 않으며 0점이어도 인원에 든다.
+    줄에는 무소속을 뺀 다섯 학회가 늘 들고, 자리는 점수가 높은 순, 같으면 v2 `localeCompare(…, 'ko')`처럼 한글이 먼저이고 로마자는
+    대소문자 없이 글자 순이다. `society`는 보는 사람의 학회다."""
+    points, helped = {}, {}
+    for role in ("student", "alumni"):
+        for uid, counts in stats(conn, role, now).items():
+            points[uid], helped[uid] = score(counts), counts["helpful"] + counts["satisfied"]
+    rows = {name: {"name": name, "members": 0, "score": 0, "helped": 0} for name in SOCIETIES}
+    u = users.c
+    for uid, name in conn.execute(select(u.id, u.society).where(u.onboarded_at.is_not(None), u.society.in_(SOCIETIES))):
+        row = rows[name]
+        row["members"] += 1
+        row["score"] += points.get(uid, 0)
+        row["helped"] += helped.get(uid, 0)
+    places = _ranks({name: row["score"] for name, row in rows.items()})
+    order = sorted(rows.values(), key=lambda row: (-row["score"], row["name"].isascii(), row["name"].casefold()))
+    for row in order:
+        row["rank"] = places[row["name"]]
     return {
-        "role": role, "season": season(now.astimezone(KST).date()), "total": len(table), "podium": rows[:3], "list": rows[3:],
-        "me": {"role": viewer_role, **_me(mine, viewer), "waiting": waiting(conn, viewer)},
+        "season": season(now.astimezone(KST).date()), "societies": order,
+        "me": {"society": society, **_goal(order, rows.get(society)), "waiting": waiting(conn, viewer)},
     }
 
 
-def title(counts, place):
-    """칭호(4-7절). 1등이 아니면 점수를 가장 많이 받은 쪽으로 붙인다. 재학생은 졸업생만인 항목이 없다."""
-    if place == 1:
-        return "최고의 길잡이"
-    pts = {k: POINTS[k] * n for k, n in counts.items()}
-    review = pts["reviews"] + pts["helpful"]
-    answer = pts.get("answers", 0) + pts.get("fast", 0) + pts["satisfied"]
-    if pts.get("referred", 0) > max(review, answer):
-        return "든든한 연결고리"
-    if answer >= review:
-        return "친절한 답변왕" if counts["satisfied"] >= 5 else "성실한 답변러" if counts["satisfied"] >= 2 else "첫 답변"
-    return "꼼꼼한 리뷰어" if counts["helpful"] >= 5 else "성실한 리뷰어" if counts["reviews"] >= 2 else "첫 리뷰"
+def _goal(order, mine):
+    """내 학회 카드(3-2절). 위 학회는 점수가 나보다 높은 학회 가운데 가장 낮은 점수의 학회다. 무소속이거나 빈 값이면 `mine`이 없다."""
+    if mine is None:
+        return dict.fromkeys(("rank", "score", "goal_rank", "goal_left", "progress"))
+    up = [row for row in order if row["score"] > mine["score"]]
+    if not up:
+        return {"rank": mine["rank"], "score": mine["score"], "goal_rank": None, "goal_left": None, "progress": 100}
+    goal = up[-1]
+    return {
+        "rank": mine["rank"], "score": mine["score"], "goal_rank": goal["rank"], "goal_left": goal["score"] - mine["score"],
+        "progress": (mine["score"] * 200 + goal["score"]) // (goal["score"] * 2),  # 반올림이다(v2 myRankCard의 Math.round, 4절 예시 67)
+    }
 
 
 def _table(conn, role, viewer, now):
@@ -171,7 +174,7 @@ def _table(conn, role, viewer, now):
 
 
 def _ranks(scores):
-    """{user_id: 등수}. 등수는 나보다 점수가 높은 사람 수 + 1이다."""
+    """{user_id 또는 학회: 등수}. 등수는 나보다 점수가 높은 수 + 1이다."""
     ordered = sorted(scores.values(), reverse=True)
     return {uid: ordered.index(s) + 1 for uid, s in scores.items()}
 

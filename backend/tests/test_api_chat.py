@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from test_api_board import event, post as board_post
 from test_api_programs import error, login, mine as logged_in_id  # noqa: F401  login은 시험 도구다
 from test_community_chat import ask, block, person, read_to, say
@@ -21,6 +21,7 @@ from konnect.community import rank
 from konnect.community.chat import chat_alert_items, status
 from konnect.community.share import resp
 from konnect.core import clock
+from konnect.core.tables.account import users
 from konnect.core.tables.community import chat_blocks, chat_messages, chat_requests, reports
 from konnect.notify import alerts, push
 
@@ -925,14 +926,19 @@ def test_no_undo_after_block(conn, client, login, junior, senior):
 
 
 def test_block_keeps_rank(conn, client, login, junior, senior, make, fake_clock):
-    # 랭킹에는 서로 그대로 보인다(4-4절, 10절 '차단')
-    for uid in (junior, senior):
+    # 학회별 랭킹에는 서로의 점수가 그대로 든다(4-4절, 10절 '차단', v2-1106 3-2절)
+    for uid, society in ((junior, "ITIS"), (senior, "SITA")):
+        conn.execute(update(users).where(users.c.id == uid).values(onboarded_at=fake_clock.now, society=society))
         done(conn, uid, make(), at=fake_clock.now - timedelta(days=1))
     rid = ask(conn, junior, senior, None, status="accepted")
     assert act(client, rid, "block").status_code == 204
-    assert [r["person"]["id"] for r in client.get("/api/rank", params={"role": "alumni"}).json()["podium"]] == [senior]
+
+    def scores():
+        return {s["name"]: s["score"] for s in client.get("/api/rank").json()["societies"] if s["score"]}
+
+    assert scores() == {"ITIS": 10, "SITA": 10}
     login(senior)
-    assert [r["person"]["id"] for r in client.get("/api/rank", params={"role": "student"}).json()["podium"]] == [junior]
+    assert scores() == {"ITIS": 10, "SITA": 10}
 
 
 # me_id(6-13·6-16절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭의 보내기가 새 계정의 이름으로 나가지 않는다.
