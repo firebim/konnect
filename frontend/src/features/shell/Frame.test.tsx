@@ -92,21 +92,29 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-test('재학생 아래 메뉴는 Home·Chat·Calendar·Ranking이고 지금 화면의 메뉴가 켜진다', async () => {
+test('재학생 아래 메뉴는 Home·Chat·Calendar·Contact이고 지금 화면의 메뉴가 켜진다', async () => {
   serve(student)
   open('/')
   await home()
   const buttons = menu().getAllByRole('button')
-  expect(buttons.map((b) => b.textContent)).toEqual(['Home', 'Chat', 'Calendar', 'Ranking'])
+  expect(buttons.map((b) => b.textContent)).toEqual(['Home', 'Chat', 'Calendar', 'Contact'])
   expect(buttons.map((b) => b.getAttribute('aria-current'))).toEqual(['page', null, null, null])
 })
 
-test('졸업생 Home(경험 나누기) 위쪽 줄은 왼쪽에 로고를 두고, Home 제목은 화면 읽기 프로그램만 읽는다', async () => {
+test('졸업생 Board 위쪽 줄은 왼쪽에 로고를 두고, Board 제목은 화면 읽기 프로그램만 읽는다', async () => {
   serve(alumni)
-  open('/share')
-  const title = await heading('Home')
+  open('/board')
+  const title = await heading('Board')
   expect(title.classList.contains('sr-only')).toBe(true)
   expect(screen.getByRole('banner').querySelector('.wordmark')).not.toBeNull()
+})
+
+test('졸업생 Review(경험 나누기) 위쪽 줄은 로고 없이 이름 Review가 보인다', async () => {
+  serve(alumni)
+  open('/share')
+  const title = await heading('Review')
+  expect(title.classList.contains('sr-only')).toBe(false)
+  expect(screen.getByRole('banner').querySelector('.wordmark')).toBeNull()
 })
 
 test('마이페이지의 위쪽 줄은 이름 MY PAGE를 왼쪽에 크게 두고, 다른 탭은 가운데에 둔다', async () => {
@@ -116,7 +124,7 @@ test('마이페이지의 위쪽 줄은 이름 MY PAGE를 왼쪽에 크게 두고
   expect(title.classList.contains('sr-only')).toBe(false)
   expect(screen.getByRole('banner').classList.contains('left-title')).toBe(true)
   await act(() => router!.navigate('/ranking'))
-  await heading('Ranking')
+  await heading('Contact')
   expect(screen.getByRole('banner').classList.contains('left-title')).toBe(false)
 })
 
@@ -128,13 +136,16 @@ test('다른 탭(Calendar)은 위쪽 줄에 로고 없이 이름이 보인다', 
   expect(screen.getByRole('banner').querySelector('.wordmark')).toBeNull()
 })
 
-test('졸업생 아래 메뉴는 Home·Chat·Ranking이고 Home이 경험 나누기다', async () => {
+test('졸업생 아래 메뉴는 Board·Review·Chat·Contact이고 Review가 경험 나누기다', async () => {
   serve(alumni)
   open('/share')
-  await heading('Home')
+  await heading('Review')
   const buttons = menu().getAllByRole('button')
-  expect(buttons.map((b) => b.textContent)).toEqual(['Home', 'Chat', 'Ranking'])
-  expect(menu().getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Board', 'Review', 'Chat', 'Contact'])
+  expect(menu().getByRole('button', { name: 'Review' }).getAttribute('aria-current')).toBe('page')
+  await userEvent.click(menu().getByRole('button', { name: 'Board' }))
+  expect(await heading('Board')).toBeTruthy()
+  expect(where()).toBe('/board')
 })
 
 test('홈 위쪽 줄은 로고, 다른 탭 화면은 이름이고 둘 다 종과 마이페이지 아이콘이 있다', async () => {
@@ -169,15 +180,15 @@ test('홈 → 상세 → 달력 → 메뉴면 지나온 기록을 비워 브라�
   await act(() => router!.navigate('/calendar'))
   await heading('Calendar')
   expect(idx()).toBe(2)
-  await userEvent.click(menu().getByRole('button', { name: 'Ranking' }))
-  expect(await heading('Ranking')).toBeTruthy()
+  await userEvent.click(menu().getByRole('button', { name: 'Contact' }))
+  expect(await heading('Contact')).toBeTruthy()
   expect(where()).toBe('/ranking')
   expect(idx()).toBe(0)
 })
 
 test.each([
   ['재학생', student, '/'],
-  ['졸업생', alumni, '/share'],
+  ['졸업생', alumni, '/board'],
 ])('%s이 상세 주소로 바로 열고 뒤로면 첫 탭이다', async (_, me, first) => {
   serve(me)
   open('/programs/1')
@@ -191,7 +202,7 @@ test.each([
 test('졸업생이 위쪽 마이페이지 아이콘을 누르면 /me이고, 기록을 비우며 켜진 메뉴가 없다', async () => {
   serve(alumni)
   open('/share')
-  await heading('Home')
+  await heading('Review')
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
   await act(() => router!.navigate('/ranking'))
@@ -199,7 +210,7 @@ test('졸업생이 위쪽 마이페이지 아이콘을 누르면 /me이고, 기�
   expect(await heading('MY PAGE')).toBeTruthy()
   expect(where()).toBe('/me')
   expect(idx()).toBe(0)
-  expect(menu().getAllByRole('button').map((b) => b.getAttribute('aria-current'))).toEqual([null, null, null])
+  expect(menu().getAllByRole('button').map((b) => b.getAttribute('aria-current'))).toEqual([null, null, null, null])
 })
 
 test('종은 알림함을 기록에 쌓고 뒤로면 돌아온다', async () => {
@@ -249,8 +260,8 @@ test('메뉴로 첫 기록에 돌아가는 동안 그 주소의 데이터를 받
   await act(() => router!.navigate('/programs/1'))
   await act(() => router!.navigate('/calendar'))
   await heading('Calendar')
-  await userEvent.click(menu().getByRole('button', { name: 'Ranking' }))
-  expect(await heading('Ranking')).toBeTruthy()
+  await userEvent.click(menu().getByRole('button', { name: 'Contact' }))
+  expect(await heading('Contact')).toBeTruthy()
   expect(calls.filter((p) => p === '/programs')).toHaveLength(1)
 })
 
@@ -261,7 +272,7 @@ test('메뉴로 첫 기록에 돌아가는 동안 그 화면을 그리지 않는
   await heading('Calendar')
   await act(() => router!.navigate('/programs/1'))
   await act(() => router!.navigate('/ranking'))
-  await heading('Ranking')
+  await heading('Contact')
   await userEvent.click(menu().getByRole('button', { name: 'Home' }))
   await waitFor(() => expect(idx()).toBe(0))
   await act(() => new Promise((r) => setTimeout(r, 50)))
@@ -280,14 +291,14 @@ test('메뉴를 빨리 두 번 눌러도 한 번만 옮기고, 그 뒤 브라우
   await act(() => router!.navigate('/programs/1'))
   await act(() => router!.navigate('/calendar'))
   await heading('Calendar')
-  menu().getByRole('button', { name: 'Ranking' }).click()
+  menu().getByRole('button', { name: 'Contact' }).click()
   menu().getByRole('button', { name: 'Chat' }).click()
-  expect(await heading('Ranking')).toBeTruthy()
+  expect(await heading('Contact')).toBeTruthy()
   expect(idx()).toBe(0)
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
   await act(() => router!.navigate(-1))
-  expect(await heading('Ranking')).toBeTruthy()
+  expect(await heading('Contact')).toBeTruthy()
   expect(where()).toBe('/ranking')
 })
 
@@ -344,7 +355,7 @@ test('사이드 메뉴로 상세 → 달력 메뉴면 지나온 기록을 비워
   wide()
   serve(student)
   open('/ranking')
-  await heading('Ranking')
+  await heading('Contact')
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
   await userEvent.click(menu().getByRole('button', { name: 'Calendar' }))
@@ -358,14 +369,14 @@ test('사이드 메뉴의 지금 위치는 메뉴가 아닌 화면이면 마지�
   open('/programs/1')
   await heading(program.title)
   expect(current()).toEqual([['Home', 'true']])
-  await userEvent.click(menu().getByRole('button', { name: 'Ranking' }))
-  await heading('Ranking')
-  expect(current()).toEqual([['Ranking', 'page']])
+  await userEvent.click(menu().getByRole('button', { name: 'Contact' }))
+  await heading('Contact')
+  expect(current()).toEqual([['Contact', 'page']])
   await act(() => router!.navigate('/programs/1'))
   await heading(program.title)
-  expect(current()).toEqual([['Ranking', 'true']])
+  expect(current()).toEqual([['Contact', 'true']])
   await click('뒤로')
-  await heading('Ranking')
+  await heading('Contact')
   await click('마이페이지')
   await heading('MY PAGE')
   await click('알림')
@@ -377,7 +388,7 @@ test('사이드 메뉴의 지금 위치는 메뉴가 아닌 화면이면 마지�
 test('주소가 바뀔 때만 새 화면을 들어오는 움직임으로 그리고, 같은 주소에 기록을 쌓는 창에서는 그대로 둔다', async () => {
   serve(student)
   open('/ranking')
-  await heading('Ranking')
+  await heading('Contact')
   await act(() => router!.navigate('/calendar'))
   await heading('Calendar')
   const shown = document.getElementById('screen')!.parentElement

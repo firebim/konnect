@@ -279,7 +279,7 @@ function Join() {
     )
   if (!me) return blank('온보딩')
   // 온보딩을 마치면 첫 탭과 환영 인사 창이다. 처음 절차로 돌아오지 않게 기록을 바꿔 쓴다(shell 3-2절).
-  // 졸업생은 경험 나누기로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
+  // 졸업생은 Board로 바로 간다. 홈을 거치면 졸업생에게 403인 홈 목록을 받는다.
   const home = firstTabPath(me.role)
   const onOnboarded = () => {
     welcomeNext = true
@@ -348,8 +348,15 @@ function ShareScreen() {
       <ShareReviewTodo {...parts} />
       <ShareMyReviews {...parts} />
       <ShareMyRank {...parts} />
-      {/* 졸업생의 Home이라 공유 버튼이 있다. 재학생의 /share는 마이페이지 입구의 별도 화면이다. */}
-      {parts.me.role === 'alumni' && <KakaoShare />}
+    </main>
+  )
+}
+
+// 졸업생의 첫 탭 Board(시안 v2 board). 목록은 F70이 채운다. 동문 초대 카카오톡 공유 버튼은 v2처럼 여기에 둔다(shell 3-12절).
+function BoardScreen() {
+  return (
+    <main>
+      <KakaoShare />
     </main>
   )
 }
@@ -567,7 +574,8 @@ export const routes: RouteObject[] = [
         Component: MyReviewsScreen,
         ErrorBoundary: ScreenError,
       },
-      // 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
+      { path: 'board', Component: BoardScreen },
+      // 졸업생에게는 Review 메뉴이고, 재학생에게는 마이페이지 입구로 들어가는 메뉴가 아닌 화면이다(shell 3-10절).
       {
         path: 'share',
         handle: { title: '경험 나누기', back: '/me' },
