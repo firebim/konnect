@@ -1315,6 +1315,8 @@ def test_send_image(conn, client, login, junior, senior, fake_clock, calls, view
         r = client.get(url)
         assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
         assert (r.headers["cache-control"], r.headers["x-content-type-options"]) == ("private, max-age=86400", "nosniff")
+        # 같은 브라우저에서 로그아웃하거나 다른 계정으로 바꾸면 쿠키가 달라 캐시를 쓰지 않고 다시 묻는다(1차 리뷰)
+        assert r.headers["vary"] == "Cookie"
         assert get_room(client, rid).json()["messages"][0] == got.json() | {"mine": uid == junior}
     login(person(conn, 3, name="이후배"))
     error(client.get(url), 404, "room_not_found")  # 제3자

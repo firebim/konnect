@@ -164,9 +164,11 @@ def send_image(
 @router.get("/chat/{chat_id}/messages/{message_id}/image", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
 def read_image(chat_id: ChatId, message_id: Annotated[int, Path(**BIGINT)], user_id: LoggedIn, conn: Conn):
     """대화 사진 보기(v2-1106 11-2절). 그 방의 두 사람만 받는다. 형식은 늘 JPEG이고 nosniff를 붙인다(앞 바이트 검사만으로는
-    그림에 섞은 HTML을 막지 못한다). 다른 사이트의 <img>로는 받지 못하게 CORP를 붙인다. 캐시는 이 브라우저에만 하루 둔다."""
+    그림에 섞은 HTML을 막지 못한다). 다른 사이트의 <img>로는 받지 못하게 CORP를 붙인다. 캐시는 이 브라우저에만 하루 둔다.
+    Vary: Cookie라 같은 브라우저에서 로그아웃하거나 계정을 바꾸면 캐시를 쓰지 않고 다시 물어 방 확인을 거친다(1차 리뷰)."""
     headers = {
-        "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+        "Cache-Control": "private, max-age=86400", "Vary": "Cookie", "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
     }
     return Response(chat.read_image(conn, user_id, chat_id, message_id), media_type="image/jpeg", headers=headers)
 
