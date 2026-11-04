@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import activities from '../mocks/activities.json'
+import boardKonnect from '../mocks/board-konnect.json'
+import boardNews from '../mocks/board-news.json'
 import chatRoomAnonEnded from '../mocks/chat-room-anon-ended.json'
 import chatRoomWithdrawn from '../mocks/chat-room-withdrawn.json'
 import chatRoom from '../mocks/chat-room.json'
@@ -322,11 +324,10 @@ test.each([
   expect(await api(method, path, { body: {} })).toEqual(file)
 })
 
-test('가짜 응답(community): 선배 목록에 다섯 상태가 다 있고 랭킹은 1점 이상 다섯 명이다', () => {
+test('가짜 응답(community): 선배 목록에 다섯 상태가 다 있고 랭킹은 다섯 학회가 점수 높은 순이다', () => {
   expect(seniors.items.map((i) => i.status).sort()).toEqual(['blocked', 'connected', 'declined', 'none', 'pending'])
-  const ranked = [...rank.podium, ...rank.list]
-  expect(ranked).toHaveLength(5)
-  expect(ranked.every((r) => r.score >= 1)).toBe(true)
+  expect(rank.societies).toHaveLength(5)
+  expect(rank.societies.map((r) => r.score)).toEqual([...rank.societies.map((r) => r.score)].sort((a, b) => b - a))
 })
 
 test('가짜 응답(community): 리뷰 하나와 대화방은 주소의 번호를 id로 돌려준다', async () => {
@@ -458,4 +459,56 @@ test('상황: ?mock=received·sent·declined는 첫 질문 하나뿐인 받은 �
   expect(await api('GET', '/chat/9001')).toMatchObject({ status: 'accepted' })
   expect(await (await mocked('?mock=sent'))('GET', '/chat/9001')).toMatchObject({ asker: true, status: 'pending', messages: [ask] })
   expect(await (await mocked('?mock=declined'))('GET', '/chat/9001')).toMatchObject({ status: 'declined', messages: [ask] })
+})
+
+// Board 목록은 ?tab=으로 게시판을 고르고, 누른 반응은 다시 받아도 남는다(front.md F70, v2-1106 7절).
+test('가짜 Board 목록은 tab으로 고르고 반응을 기억한다', async () => {
+  const api = await mocked('?mock=alumni')
+  type List = { items: { id: number; reactions: number; reacted: boolean }[] }
+  expect(await api<List>('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
+  expect(await api<List>('GET', '/board', { query: { tab: 'news' } })).toEqual(boardNews)
+  // 맨 앞은 대상 재학생 채용이라 졸업생은 반응하지 못한다(v2-1106 10-2). 둘째(행사)로 본다.
+  await expect(api('PUT', `/board/${boardKonnect.items[0].id}/reaction`, { query: { me_id: 2048 } })).rejects.toMatchObject({ status: 403, code: 'not_target' })
+  const first = boardKonnect.items[1]
+  expect(await api('PUT', `/board/${first.id}/reaction`, { query: { me_id: 2048 } })).toEqual({ reactions: first.reactions + 1, reacted: true })
+  const again = await api<List>('GET', '/board', { query: { tab: 'konnect' } })
+  expect(again.items[1]).toMatchObject({ reactions: first.reactions + 1, reacted: true })
+  expect(await api('DELETE', `/board/${first.id}/reaction`)).toEqual({ reactions: first.reactions, reacted: false })
+  expect(await api('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
+})
+
+// 올린 글은 내 글로 그 게시판 맨 앞에 붙는다(front.md F72).
+test('가짜 Board 글쓰기는 올린 글을 그 게시판 맨 앞에 내 글로 붙인다', async () => {
+  const api = await mocked('?mock=alumni')
+  type List = { items: { id: number; title: string; mine: boolean; target: string | null; author: { name: string } | null }[] }
+  const body = { cat: 'meetup', sub: '학번', title: '08학번 동기 모임', schedule: '', body: '오랜만에 봐요' }
+  const { id } = await api<{ id: number }>('POST', '/board', { query: { me_id: 2048 }, body })
+  const got = await api<List>('GET', '/board', { query: { tab: 'news' } })
+  expect(got.items[0]).toMatchObject({ id, title: '08학번 동기 모임', mine: true, target: null, author: { name: '김선배' } })
+  expect(got.items).toHaveLength(boardNews.items.length + 1)
+  expect(await api<List>('GET', '/board', { query: { tab: 'konnect' } })).toEqual(boardKonnect)
+  expect(await api(`GET`, `/board/${id}`)).toMatchObject({ id, sub: '학번' })
+})
+
+test('가짜 홈 슬라이드에는 올린 재학생·누구나 채용도 들어간다', async () => {
+  const api = await mocked('?mock=alumni')
+  const body = { cat: 'job', sub: '인턴', target: 'anyone', title: '새 인턴', schedule: '', body: '내용' }
+  const { id } = await api<{ id: number }>('POST', '/board', { query: { me_id: 2048 }, body })
+  const picks = await api<{ items: { id: number }[] }>('GET', '/board/picks')
+  expect(picks.items.map((p) => p.id)).toContain(id)
+})
+
+test('가짜 홈 슬라이드는 empty여도 올린 채용은 들어간다', async () => {
+  const api = await mocked('?mock=alumni,empty')
+  const body = { cat: 'job', sub: '인턴', target: 'anyone', title: '첫 인턴', schedule: '', body: '내용' }
+  const { id } = await api<{ id: number }>('POST', '/board', { query: { me_id: 2048 }, body })
+  expect((await api<{ items: { id: number }[] }>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([id])
+})
+
+test('가짜 홈 슬라이드는 행사와 재학생·누구나 채용을 번갈아 앞의 5개이고, empty면 비었다', async () => {
+  type List = { items: { id: number }[] }
+  const api = await mocked('')
+  expect((await api<List>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([1, 6, 2, 8, 3])
+  const none = await mocked('?mock=empty')
+  expect(await none<List>('GET', '/board/picks')).toEqual({ items: [] })
 })

@@ -37,7 +37,7 @@ function open(me: unknown, body: unknown, at = SENIORS) {
   return calls
 }
 
-// 졸업생이 받는 값은 status·request_id가 null이다(6-11절).
+// S65 ① 전 서버는 졸업생에게 status·request_id를 null로 준다(6-11절).
 const forAlumni = { ...seniors, items: seniors.items.map((s) => ({ ...s, status: null, request_id: null })) }
 const none = { ...seniors, items: [] }
 const row = (name: string) => screen.getByRole('button', { name }).closest<HTMLElement>('.sn-row')!
@@ -51,17 +51,31 @@ test('재학생은 제목이 선배에게 질문하기이고, 부서·프로그�
   expect(document.querySelectorAll('.sn-row')).toHaveLength(5)
 
   const kim = within(row('김선배'))
-  expect(kim.getByText('2024 겨울방학 참가 · 경영정보학부 15학번 졸업')).toBeTruthy()
-  expect(kim.getByText('보통 1일 안에 답해요 · 요청 수락률 92%')).toBeTruthy()
-  expect(kim.getByText('후배 2명에게 도움이 됐어요')).toBeTruthy()
+  expect(kim.getByText('2024 겨울방학 참가')).toBeTruthy()
+  expect(kim.getByText('경영정보학부 15학번 졸업')).toBeTruthy()
+  expect(kim.getByText('답변 보통 1일 · 수락률 92%')).toBeTruthy()
+  expect(kim.getByText('도움 받은 후배 2명')).toBeTruthy()
   expect(kim.getByRole('link', { name: '만족도 5.0 · 이 선배의 리뷰 보기' }).getAttribute('href')).toBe('/reviews/501')
+  expect(kim.getByRole('link', { name: '만족도 5.0 · 이 선배의 리뷰 보기' }).textContent).toBe('5.0 리뷰 보기')
+
+  // v2 네 줄: ① 이름과 참여 시기(.sn-top) ② 학과·학번 ③ 응답 정보 ④ 도움 받은 후배와 리뷰(.sn-sub)
+  const lines = [...row('김선배').querySelector('.exp-s-main')!.children]
+  expect(lines.map((l) => l.textContent)).toEqual([
+    '김선배2024 겨울방학 참가',
+    '경영정보학부 15학번 졸업',
+    '답변 보통 1일 · 수락률 92%',
+    '도움 받은 후배 2명5.0 리뷰 보기',
+  ])
+  expect(lines.map((l) => l.className)).toEqual(['sn-top', '', 'sn-resp', 'sn-sub'])
 
   // 참여 시기·응답 정보·도움 받은 후배·리뷰가 없으면 그 칸을 뺀다.
   const lee = row('이선배')
   expect(within(lee).getByText('경영학부 21학번')).toBeTruthy()
-  expect(lee.textContent).not.toMatch(/답해요|수락률|도움이 됐어요|리뷰 보기/)
+  expect(lee.textContent).not.toMatch(/답변|수락률|도움 받은|리뷰 보기/)
+  expect(lee.querySelector('.sn-sub')).toBeNull()
+  expect(lee.querySelector('.exp-s-main')!.children).toHaveLength(2)
   // 답한 대화가 없으면 수락률만 쓴다(4-5절).
-  expect(within(row('윤선배')).getByText('요청 수락률 50%')).toBeTruthy()
+  expect(within(row('윤선배')).getByText('수락률 50%')).toBeTruthy()
 })
 
 test('이름을 누르면 그 프로그램과 함께 사람 프로필 창을 연다(F52)', async () => {
@@ -83,7 +97,7 @@ test("'대화 요청'을 누르면 그 프로그램을 골라 둔 대화 요청 
   const user = userEvent.setup()
   await screen.findByRole('heading', { level: 1, name: '선배에게 질문하기' })
   await user.click(within(row('이선배')).getByRole('button', { name: '대화 요청' }))
-  const sheet = within(await screen.findByRole('dialog', { name: '이선배 선배에게 무엇을 물어볼까요?' }))
+  const sheet = within(await screen.findByRole('dialog', { name: '이선배님에게 무엇을 물어볼까요?' }))
   expect((await sheet.findByRole('button', { name: seniors.program.title })).getAttribute('aria-pressed')).toBe('true')
   await user.type(sheet.getByRole('textbox', { name: '첫 질문' }), '준비 기간이 궁금해요')
   await user.click(sheet.getByRole('button', { name: '대화 요청 보내기' }))
@@ -91,7 +105,7 @@ test("'대화 요청'을 누르면 그 프로그램을 골라 둔 대화 요청 
   await waitFor(() => expect(calls.filter((c) => c === SENIORS)).toHaveLength(2))
 })
 
-test('재학생에게만 오른쪽 다섯 상태와 목록 아래 안내가 있다', async () => {
+test('재학생은 오른쪽 다섯 상태와 목록 아래 안내가 있다', async () => {
   open(student, seniors)
   await screen.findByRole('heading', { level: 1, name: '선배에게 질문하기' })
   const kim = within(row('김선배'))
@@ -105,15 +119,40 @@ test('재학생에게만 오른쪽 다섯 상태와 목록 아래 안내가 있�
   expect(screen.getByText(/미수락은 선배가 요청을 받지 않았다는 뜻이에요\./)).toBeTruthy()
 })
 
-test('졸업생은 제목이 함께 경험한 사람이고 상태·안내 없이 보기만 한다', async () => {
+test('졸업생도 제목이 함께 경험한 사람이고 오른쪽 상태로 대화를 요청한다. 목록 아래 안내는 없다(v2-1106 3-6절)', async () => {
+  open(alumni, seniors)
+  await screen.findByRole('heading', { level: 1, name: '함께 경험한 사람' })
+  expect(screen.getByText('이 프로그램을 경험한 재학생·졸업생이에요. 궁금한 점을 적어 대화를 요청할 수 있어요.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '만족도 5.0 · 이 사람의 리뷰 보기' })).toBeTruthy()
+  expect(within(row('김선배')).getByText('연결됨')).toBeTruthy()
+  expect(within(row('김선배')).getByRole('link', { name: '대화하기' }).getAttribute('href')).toBe('/chat/9001')
+  expect(within(row('이선배')).getByRole('button', { name: '대화 요청' })).toBeTruthy()
+  expect(within(row('오선배')).getByText('수락 대기 중')).toBeTruthy()
+  expect(screen.queryByText(/미수락은/)).toBeNull()
+})
+
+test("졸업생이 재학생 줄의 '대화 요청'을 누르면 '○○님에게' 창이 열린다", async () => {
+  const topics = { items: [{ program_id: 41533, title: seniors.program.title, status: 'none' }, { program_id: null, title: '기타 질문', status: 'none' }] }
+  serve({ '/me': { body: alumni }, [SENIORS]: { body: seniors }, '/people/1503/topics': { body: topics } })
+  render(<App router={createMemoryRouter(routes, { initialEntries: [SENIORS] })} />)
+  await screen.findByRole('heading', { level: 1, name: '함께 경험한 사람' })
+  await userEvent.click(within(row('이선배')).getByRole('button', { name: '대화 요청' }))
+  expect(await screen.findByRole('dialog', { name: '이선배님에게 무엇을 물어볼까요?' })).toBeTruthy()
+})
+
+test("졸업생이 봐도 사람 프로필 창에 서버가 준 '대화하기'가 있다", async () => {
+  open(alumni, seniors)
+  await userEvent.click(await screen.findByRole('button', { name: '김선배' }))
+  const sheet = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))
+  expect(await sheet.findByRole('button', { name: '대화하기' })).toBeTruthy()
+})
+
+test('서버가 상태를 주지 않으면(null) 오른쪽 칸을 비운다', async () => {
   open(alumni, forAlumni)
   await screen.findByRole('heading', { level: 1, name: '함께 경험한 사람' })
-  expect(screen.getByText(/이 프로그램을 경험한 재학생·졸업생이에요\./)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '만족도 5.0 · 이 사람의 리뷰 보기' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: '대화 요청' })).toBeNull()
   expect(screen.queryByRole('link', { name: '대화하기' })).toBeNull()
   expect(screen.queryByText('연결됨')).toBeNull()
-  expect(screen.queryByText(/미수락/)).toBeNull()
 })
 
 test('경험한 사람이 없으면 재학생과 졸업생의 빈 상태가 다르다', async () => {

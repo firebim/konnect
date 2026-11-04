@@ -5,6 +5,7 @@
   "anon": true,
   "peer": {"anon": true},
   "program": null,
+  "board_post": null,
   "ended": "left",
   "thanked": false,
   "can_thank": false,

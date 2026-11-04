@@ -73,6 +73,13 @@ test('기타 질문은 회색 이름표이고, 탈퇴한 상대는 탈퇴한 사
   expect(gone.querySelector('.ch-name')?.textContent).toBe('탈퇴한 사용자')
 })
 
+test("Board 채용 글로 보낸 요청은 '채용 · {제목}' 회색 이름표다(F73)", () => {
+  open({ ...DATA, rooms: [{ ...room, program: null, board_post: { id: 6, title: '[핀테크 스타트업] 서비스 기획 인턴 1명' } }] })
+  const topic = rows()[0].querySelector('.ch-topic')
+  expect(topic?.textContent).toBe('채용 · [핀테크 스타트업] 서비스 기획 인턴 1명')
+  expect(topic?.classList.contains('plain')).toBe(true)
+})
+
 test('안읽음 탭은 안 읽은 글이 있는 대화만이고, 탭을 바꾸면 주소의 물음 칸을 바꿔 쓴다', async () => {
   const read: ChatRow = { ...room, id: 2, unread: 0, peer: { ...(room.peer as object), name: '박선배' } as ChatRow['peer'] }
   const { router } = open({ ...DATA, rooms: [room, read] })

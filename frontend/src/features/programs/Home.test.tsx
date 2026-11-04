@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ProgramItem } from '../../api/types.ts'
+import type { BoardPost, ProgramItem } from '../../api/types.ts'
 import { optionLabels, pickOption, shown } from '../../components/selectTestUtils.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './Home.tsx'
@@ -67,8 +67,14 @@ const grid = (list: ProgramItem[], filter: Partial<Filter> = {}) => (
 )
 
 // 앱의 주소 표처럼 맨 위 주소(내 정보, F7)가 홈·상세·마이페이지를 감싼다. ready: profile_ready, intl: 유학생
-function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/' } = {}) {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ profile_ready: ready, items: list })))
+// picks: 맨 위 슬라이드의 Board 글(GET /api/board/picks)
+function openHome(list: ProgramItem[], { ready = true, intl = false, at = '/', picks = [] as BoardPost[] } = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json(String(url).includes('/board/picks') ? { items: picks } : { profile_ready: ready, items: list }),
+    ),
+  )
   const router = createMemoryRouter(
     [
       {
@@ -97,7 +103,9 @@ const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent)
 const titles = () => cards().map((c) => c.textContent?.match(/프로그램 \d+/)?.[0])
 
 test('홈 loader가 GET /api/programs를 받아 처음 8개를 보이고, 더보기를 누르면 모두 보인다', async () => {
-  const fetch = vi.fn(async (_url: string) => Response.json({ profile_ready: true, items: items(10) }))
+  const fetch = vi.fn(async (url: string) =>
+    Response.json(url.includes('/board/picks') ? { items: [] } : { profile_ready: true, items: items(10) }),
+  )
   vi.stubGlobal('fetch', fetch)
   open(<Home />, homeLoader)
   await screen.findByRole('button', { name: '프로그램 더보기' })
@@ -286,8 +294,8 @@ test('/?tab=saved로 오면 관심 탭을 고르고 카테고리를 비운 뒤 �
   const router = openHome(FIVE)
   await userEvent.click(await screen.findByRole('button', { name: '취업·인턴 2' }))
   await act(() => router.navigate('/?tab=saved'))
-  // 받은 목록으로 탭만 바꿔 그리고 다시 받지 않는다(shell 4-4절 규칙 3).
-  expect(globalThis.fetch).toHaveBeenCalledOnce()
+  // 받은 목록으로 탭만 바꿔 그리고 다시 받지 않는다(shell 4-4절 규칙 3). 슬라이드 글(/api/board/picks)은 따로 센다.
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/programs')).toHaveLength(1)
   expect(router.state.location.search).toBe('')
   expect(tab('관심').getAttribute('aria-selected')).toBe('true')
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')
@@ -309,32 +317,59 @@ test('clearHomeCats()는 홈 카테고리를 모두 끈다(신분이 바뀌면 F
   expect(pill('장학').getAttribute('aria-pressed')).toBe('false')
 })
 
-test('홈 맨 위에 내 관심 분야로 고른 맞춤 추천이 있다(F14)', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ profile_ready: true, items: FIVE })))
+// 맨 위 슬라이드의 글 하나(front.md F80, v2-1106 3-5절)
+const PICK: BoardPost = {
+  id: 1, cat: 'event', sub: '홈커밍', target: null, title: '경영정보학부 홈커밍데이', schedule: '11/6(목) 18:00', due: '2026-11-06',
+  host: '경영정보학부 학생회', author: null, body: '', created_at: '2026-10-25T10:00:00+09:00', reactions: 42, reacted: false, mine: false,
+  request: null,
+}
+const PICKS = 'Konnect Board'
+
+test("홈 맨 위에 GET /api/board/picks로 받은 'Konnect Board' 슬라이드가 있고, 맞춤 추천은 없다(F80)", async () => {
+  openHome(FIVE, { picks: [PICK] })
+  const slide = await screen.findByRole('region', { name: PICKS })
+  expect(within(slide).getByRole('link').getAttribute('href')).toBe('/board/1')
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain('/api/board/picks')
+  expect(screen.queryByText('맞춤 추천')).toBeNull()
+  expect(screen.queryByText('관심 분야를 고르면 맞는 프로그램을 추천해 드려요')).toBeNull()
+})
+
+test('본인정보 입력 전이어도 슬라이드는 같고 맨 위에 입력 안내가 없다', async () => {
+  openHome(FIVE, { ready: false, picks: [PICK] })
+  expect(await screen.findByRole('region', { name: PICKS })).toBeTruthy()
+  // 목록 자리의 입력 안내(지원 가능 탭)만 남고 맨 위 자리에는 없다
+  expect(screen.queryByRole('link', { name: '본인정보를 입력하면 추천 정보를 받을 수 있어요!' })).toBeNull()
+})
+
+test('슬라이드 글을 받지 못하거나 비면 자리를 숨기고 목록은 그대로다', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      String(url).includes('/board/picks')
+        ? Response.json({ code: 'server' }, { status: 500 })
+        : Response.json({ profile_ready: true, items: FIVE }),
+    ),
+  )
   const router = createMemoryRouter([
-    {
-      id: 'root',
-      path: '/',
-      loader: () => ({ student: { is_intl: false, interests: ['job'] } }),
-      children: [{ index: true, loader: homeLoader, element: <Home /> }],
-    },
+    { id: 'root', path: '/', loader: () => ({ id: 7, student: { is_intl: false } }), children: [{ index: true, loader: homeLoader, element: <Home /> }] },
   ])
   render(<RouterProvider router={router} />)
-  const rec = await screen.findByRole('region', { name: '맞춤 추천' })
-  expect(within(rec).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/programs/4'])
+  await screen.findByRole('tablist')
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain('/api/board/picks'))
+  expect(screen.queryByRole('region', { name: PICKS })).toBeNull()
+  expect(cards()).toHaveLength(5)
 })
 
 // 검색창(front.md F23 ①, programs 3-2절)
 const search = () => screen.getByRole<HTMLInputElement>('searchbox', { name: '프로그램 검색' })
 const clear = () => screen.queryByRole('button', { name: '검색어 지우기' })
-const REC_HINT = '관심 분야를 고르면 맞는 프로그램을 추천해 드려요'
 
-test('검색창은 늘 보이고, 글자를 칠 때마다 목록과 탭·카테고리 건수가 바뀌며 맞춤 추천을 숨긴다', async () => {
-  openHome(FIVE)
-  await screen.findByText(REC_HINT)
+test('검색창은 늘 보이고, 글자를 칠 때마다 목록과 탭·카테고리 건수가 바뀌며 슬라이드를 숨긴다', async () => {
+  openHome(FIVE, { picks: [PICK] })
+  await screen.findByRole('region', { name: PICKS })
   await userEvent.type(search(), '프')
   expect(cards()).toHaveLength(5)
-  expect(screen.queryByText(REC_HINT)).toBeNull()
+  expect(screen.queryByRole('region', { name: PICKS })).toBeNull()
   await userEvent.type(search(), '로그램 1')
   expect(titles()).toEqual(['프로그램 1'])
   expect(tabNames()).toEqual(['전체 1', '지원 가능 1', '관심 1'])
@@ -355,17 +390,17 @@ test('×는 검색어가 있을 때만 있고, 누르면 검색어를 지우고 
   expect(cards()).toHaveLength(5)
 })
 
-// 첫 글자에 맞춤 추천이 숨어도 검색칸은 그대로 남아 한글 조합이 끊기지 않는다(programs 3-1절 (제안)).
+// 첫 글자에 슬라이드가 숨어도 검색칸은 그대로 남아 한글 조합이 끊기지 않는다(programs 3-1절 (제안)).
 test('한글을 조합하는 동안 검색칸이 새로 그려지지 않고 초점과 글자를 지킨다', async () => {
-  openHome(FIVE)
-  await screen.findByText(REC_HINT)
+  openHome(FIVE, { picks: [PICK] })
+  await screen.findByRole('region', { name: PICKS })
   const box = search()
   box.focus()
   fireEvent.compositionStart(box)
   fireEvent.change(box, { target: { value: '프' } })
   fireEvent.change(box, { target: { value: '프ㄹ' } })
   fireEvent.compositionEnd(box)
-  expect(screen.queryByText(REC_HINT)).toBeNull()
+  expect(screen.queryByRole('region', { name: PICKS })).toBeNull()
   expect(search()).toBe(box)
   expect(document.activeElement).toBe(box)
   expect(box.value).toBe('프ㄹ')
