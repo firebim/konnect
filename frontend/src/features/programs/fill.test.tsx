@@ -4,13 +4,13 @@ import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App, { routes } from '../../App.tsx'
 import { onUnauthorized } from '../../api/errors.ts'
-import type { Judgement, Me, ProgramItem } from '../../api/types.ts'
+import type { Judgement, Me } from '../../api/types.ts'
 import { pickOption } from '../../components/selectTestUtils.ts'
 import experienceEmpty from '../../mocks/experience-empty.json'
 import profile from '../../mocks/profile.json'
 import program from '../../mocks/program.json'
 
-// 상세 '입력하기'와 홈 '수정'을 항목 창에 잇기(front.md F41, programs 3-1·3-5·4-4·8절, account 8절).
+// 상세 '입력하기'를 항목 창에 잇기(front.md F41, programs 3-5·4-4·8절, account 8절). 홈 '수정'(맞춤 추천 기준 창)은 v2에서 지웠다(F80).
 // 앱의 주소 표로 연다. 오늘은 한국 날짜 2026-10-19다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -214,77 +214,6 @@ test("동의하지 않았으면 '입력하기'가 동의 창을 먼저 열고, '
   await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('소득분위'))
   // 다시 받는 중에 창을 바꿔 열면 한 번 더 받는다(shell 4-4절 규칙 1)
   await waitFor(() => expect(sent('GET /programs/41230').length).toBeGreaterThan(1))
-})
-
-// 홈 목록: 교내활동 하나와 장학 하나. 둘 다 지원 가능이다.
-const item = (id: number, category: string): ProgramItem => ({
-  id,
-  title: `프로그램 ${id}`,
-  dept: '학생지원팀',
-  category,
-  summary: `요약 ${id}`,
-  info: null,
-  apply_start: null,
-  apply_end: `2026-10-2${id}`,
-  until_filled: false,
-  posted_at: null,
-  closed: false,
-  views: 0,
-  saved_count: 0,
-  saved: false,
-  notify: null,
-  verdict: 'ok',
-  reason: null,
-  needs_original: false,
-  original_blocked: false,
-})
-const home = { profile_ready: true, items: [item(1, 'club'), item(2, 'sch')] }
-// 가짜 응답(profile.json)에는 옛 참여 목적이 남아 있다. 관심 분야가 비었으면 참여 목적이 있어도 고르라는 카드다.
-const withPrefs = (interests: string[]): Me => ({ ...student, student: { ...student.student!, interests } })
-const recTitles = () => [...document.querySelectorAll('.rc-title')].map((e) => e.textContent)
-
-test("홈 '수정'은 맞춤 추천 기준 창이고, 고를 때마다 서버에 묻지 않고 추천을 다시 계산하며, 저장하면 목록을 다시 받는다", async () => {
-  const me = withPrefs(['club'])
-  const sent = serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
-  const user = open('/')
-  await user.click(await screen.findByRole('button', { name: '수정' }))
-  const sheet = screen.getByRole('dialog')
-  expect(sheet.getAttribute('aria-label')).toBe('맞춤 추천 기준')
-  expect(recTitles()).toEqual(['프로그램 1'])
-
-  await user.click(within(sheet).getByRole('button', { name: '장학' }))
-  expect(recTitles()).toEqual(['프로그램 1', '프로그램 2'])
-  expect(sent('GET /programs')).toHaveLength(1)
-
-  await user.click(screen.getByRole('button', { name: '완료' }))
-  await waitFor(() => expect(sent('GET /programs')).toHaveLength(2))
-  expect(sent('PATCH /me')).toEqual([{ me_id: student.id, interests: ['club', 'sch'] }])
-})
-
-// 연 버튼(고르라는 카드)이 추천으로 바뀌어 없어지므로 닫으면 초점은 맞춤 추천 자리다(DIFF-304).
-test('고르라는 카드도 맞춤 추천 기준 창을 열고, 고르면 그 자리에 추천이 보인다', async () => {
-  const me = withPrefs([])
-  serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
-  const user = open('/')
-  await user.click(await screen.findByRole('button', { name: /관심 분야를 고르면/ }))
-  const sheet = screen.getByRole('dialog')
-  expect(sheet.getAttribute('aria-label')).toBe('맞춤 추천 기준')
-  await user.click(within(sheet).getByRole('button', { name: '교내활동' }))
-  expect(recTitles()).toEqual(['프로그램 1'])
-  await user.click(screen.getByRole('button', { name: '완료' }))
-  await waitFor(() => expect(document.activeElement?.className).toBe('home-rec'))
-})
-
-test("고르다가 '수정'이 없어지면 창을 닫을 때 초점은 맞춤 추천 자리로 간다(DIFF-304)", async () => {
-  const me = withPrefs(['club'])
-  serve({ 'GET /me': { body: me }, 'GET /programs': { body: home }, 'PATCH /me': { body: me } })
-  const user = open('/')
-  await user.click(await screen.findByRole('button', { name: '수정' }))
-  // 하나뿐인 관심 분야를 끄면 고르라는 카드로 바뀐다
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '교내활동' }))
-  expect(recTitles()).toEqual([])
-  await user.click(screen.getByRole('button', { name: '완료' }))
-  await waitFor(() => expect(document.activeElement?.className).toBe('home-rec'))
 })
 
 // me_id(programs 6-6절). 같은 브라우저의 다른 탭에서 다른 계정으로 로그인했으면 옛 탭이 새 계정의 정보로 판정을 받지 않는다.

@@ -19,7 +19,7 @@ const student = profile as Me
 const alumni = alumniJson as Me
 const ITEMS: ProfileItem[] = [
   'name', 'is_intl', 'department', 'academic_status', 'semesters_done', 'adm_year', 'gpa', 'credits', 'langs', 'topik',
-  'income', 'scholarships', 'interests', 'rec', 'alum_adm', 'alum_grad',
+  'income', 'scholarships', 'interests', 'alum_adm', 'alum_grad',
 ]
 
 type Answer = { status?: number; body?: unknown }
@@ -111,17 +111,6 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
   ['income', student, '소득분위', '선택 입력이에요. 소득 기준이 있는 장학금을 가릴 때만 쓰고, 다른 사람에게 보이지 않아요', (d) => expect(valueOf(d, 'combobox', '소득분위')).toBe('3')],
   ['scholarships', student, '기존 수혜 장학금', '같이 받을 수 없는 장학금을 가릴 때 써요. 다른 사람에게 보이지 않아요', (d) => expect(pressed(d, '국가장학금')).toBe('true')],
   ['interests', student, '관심 분야', '맞춤 추천에만 써요', (d) => expect(pressed(d, '교내활동')).toBe('true')],
-  [
-    'rec',
-    student,
-    '맞춤 추천 기준',
-    '맞춤 추천에만 써요. 관심 분야에 맞는 프로그램을 추천해요',
-    (d) => {
-      expect(within(d).getByRole('group', { name: '관심 분야' })).toBeTruthy()
-      expect(within(d).queryByRole('group', { name: '참여 목적' })).toBeNull()
-      expect(within(d).queryByRole('button', { name: '진로 탐색' })).toBeNull()
-    },
-  ],
   ['alum_adm', alumni, '입학년도', null, (d) => expect(valueOf(d, 'combobox', '입학년도')).toBe('2015')],
   [
     'alum_grad',
@@ -147,7 +136,7 @@ test.each<[ProfileItem, Me, string, string | null, (d: HTMLElement) => void]>([
 
 test('고르는 즉시 칸이 바뀌고, 완료로 닫을 때 바뀐 칸만 한 번 저장한 뒤 onSaved에 넘긴다', async () => {
   const { open, user, done, patches, onSaved, closed } = setup()
-  const dialog = await open('rec')
+  const dialog = await open('interests')
   await user.click(within(dialog).getByRole('button', { name: '장학' }))
   await user.click(within(dialog).getByRole('button', { name: '교내활동' }))
   expect(pressed(dialog, '장학')).toBe('true')
@@ -537,7 +526,7 @@ test('빈 경력에 이전 경력 칸만 열고 닫으면 경력은 그대로 �
 
 test('칩을 고를 때마다 저장 전 값과 달라진 칸으로 onPreview를 부른다', async () => {
   const s = opener(student)
-  await s.open('rec')
+  await s.open('interests')
   expect(s.onPreview).not.toHaveBeenCalled()
   await s.user.click(within(s.dialog()).getByRole('button', { name: '장학' }))
   expect(s.onPreview).toHaveBeenLastCalledWith({ interests: ['job', 'club', 'sch'] })

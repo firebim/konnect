@@ -70,6 +70,9 @@ const student = {
   resp: { days: null, accept_rate: 50 },
   stats: { reviews: 2, helpful: 5, satisfied: 1 },
   score: 27,
+  society: '무소속',
+  intro: null,
+  wish: 'IT 기획, 데이터 분석가',
   activities: [],
   recent_reviews: [],
   connected: false,
@@ -77,45 +80,73 @@ const student = {
 }
 
 const ACT = '취업·인턴 겨울방학 IT 기업 현장실습생 모집'
-const stats = () => within(screen.getByRole('dialog')).getAllByRole('listitem').map((li) => li.textContent)
+// 카드 회색 칸의 [칸 이름, 내용] 줄
+const rows = () =>
+  [...screen.getByRole('dialog').querySelectorAll('.pc-box > div')].map((d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent])
 
-test('선배 목록에서 열면 program_id와 함께 받고, 졸업생 프로필을 3-8절 모양으로 그린다', async () => {
+test('선배 목록에서 열면 program_id와 함께 받고, 졸업생 프로필을 v2 프로필 카드로 그린다', async () => {
   const { calls, open } = setup([{ body: person }], { program_id: 41533 })
   await open()
   const dialog = await screen.findByRole('dialog', { name: '김선배 프로필' })
   expect(calls).toEqual(['/api/people/2048?program_id=41533'])
   const sheet = within(dialog)
   expect(sheet.getByText('김선배').textContent).toBe('김선배✓ 연결됨')
+  sheet.getByText('데이터 기획 일을 하고 있어요')
   // 프로필에서는 ' 졸업'을 붙이지 않는다(DIFF-315).
   sheet.getByText('경영정보학부 15학번 · 졸업생')
   sheet.getByText('보통 1일 안에 답해요 · 요청 수락률 92%')
-  expect(stats()).toEqual(['1 리뷰', '1 도움이 됐어요', '3 응답', '2 24시간 안 응답', '2 응답 만족', '3 추천인', '49 점수'])
+  // 졸업생은 희망 진로 대신 경력이다. 학회는 사진과 이름이다.
+  expect(rows()).toEqual([
+    ['경력', '입력 안 함'],
+    ['소속 학회', 'ITIS'],
+  ])
+  expect(dialog.querySelector('.pc-soc')!.getAttribute('src')).toMatch(/itis/)
+  // 점수 칸은 v2에 없다.
+  expect(sheet.queryByRole('list')).toBeNull()
   sheet.getByRole('heading', { name: '참여한 활동' })
   sheet.getByRole('button', { name: ACT })
   sheet.getByRole('heading', { name: '최근 리뷰' })
   sheet.getByText('5.0 · 겨울방학 IT 기업 현장실습생 모집')
   sheet.getByText('실무 데이터를 다뤄 본 경험이 취업 준비에 도움이 됐어요.')
+  // 남의 프로필에는 연필도 정보 추가도 없다.
   expect(sheet.getAllByRole('button').map((b) => b.textContent)).toEqual([ACT, '닫기', '대화하기'])
 })
 
-test('재학생 프로필은 점수 칸이 넷이고, 경력 한 줄과 있는 응답 정보만 그리며, 빈 구역은 뺀다', async () => {
+test('재학생 프로필 카드는 희망 진로와 학회이고(경력 한 줄은 보이지 않는다), 한 줄 소개가 비면 안내이며, 빈 구역은 뺀다', async () => {
   const { calls, open } = setup([{ body: student }])
   await open()
   const sheet = within(await screen.findByRole('dialog', { name: '이선배 프로필' }))
   expect(calls).toEqual(['/api/people/2048'])
   expect(sheet.getByText('이선배').textContent).toBe('이선배')
+  sheet.getByText('아직 한 줄 소개가 없어요')
   sheet.getByText('경영학부 21학번 · 재학생')
-  sheet.getByText('재직 중 · IT·플랫폼 · 기획')
   sheet.getByText('요청 수락률 50%')
-  expect(stats()).toEqual(['2 리뷰', '5 도움이 됐어요', '1 응답 만족', '27 점수'])
+  expect(sheet.queryByText(/재직 중/)).toBeNull()
+  // 무소속은 사진 없이 이름만이다.
+  expect(rows()).toEqual([
+    ['희망 진로', 'IT 기획, 데이터 분석가'],
+    ['소속 학회', '무소속'],
+  ])
+  expect(screen.getByRole('dialog').querySelector('.pc-soc')).toBeNull()
   expect(sheet.queryByRole('heading', { level: 3 })).toBeNull()
 })
 
+test('학회·희망 진로가 비었거나 서버가 칸을 주지 않으면 입력 안 함이다', async () => {
+  const { society: _s, intro: _i, wish: _w, ...old } = student
+  const { open } = setup([{ body: old }])
+  await open()
+  await screen.findByRole('dialog', { name: '이선배 프로필' })
+  expect(rows()).toEqual([
+    ['희망 진로', '입력 안 함'],
+    ['소속 학회', '입력 안 함'],
+  ])
+})
+
 test('응답 정보가 없으면 그 줄을 두지 않는다', async () => {
-  const { open } = setup([{ body: { ...student, resp: null, career_line: null } }])
+  const { open } = setup([{ body: { ...student, resp: null } }])
   await open()
   const dialog = await screen.findByRole('dialog', { name: '이선배 프로필' })
-  expect(dialog.textContent).not.toMatch(/답해요|수락률|재직/)
+  expect(dialog.textContent).not.toMatch(/답해요|수락률/)
 })
 
 test.each([
@@ -135,7 +166,7 @@ test.each([
   expect(sheet.getByRole('button', { name: '닫기' }).className).toBe('cta weak')
 })
 
-test("졸업생이 보면(button.kind none) '닫기'만 둔다", async () => {
+test("내 프로필처럼 button.kind가 none이면 '닫기'만 둔다", async () => {
   const { open, user } = setup([{ body: { ...person, button: { kind: 'none' } } }])
   await open()
   const sheet = within(await screen.findByRole('dialog', { name: '김선배 프로필' }))

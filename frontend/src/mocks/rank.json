@@ -1,15 +1,11 @@
 {
-  "role": "alumni",
   "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 124, "progress": 30},
-  "total": 5,
-  "podium": [
-    {"person": {"id": 2051, "name": "박졸업", "role": "alumni", "department": "경영정보학부", "adm_year": 2014, "photo_url": null}, "rank": 1, "score": 86, "title": "최고의 길잡이", "helped": 23, "me": false},
-    {"person": {"id": 2052, "name": "최동문", "role": "alumni", "department": "경영정보학부", "adm_year": 2016, "photo_url": null}, "rank": 2, "score": 55, "title": "친절한 답변왕", "helped": null, "me": false},
-    {"person": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null}, "rank": 3, "score": 49, "title": "성실한 답변러", "helped": null, "me": true}
+  "societies": [
+    {"name": "ITIS", "members": 4, "score": 120, "rank": 1, "helped": 12},
+    {"name": "E-bizen", "members": 5, "score": 80, "rank": 2, "helped": 6},
+    {"name": "SITA", "members": 3, "score": 45, "rank": 3, "helped": 2},
+    {"name": "한사랑", "members": 2, "score": 20, "rank": 4, "helped": 1},
+    {"name": "X-ville", "members": 0, "score": 0, "rank": 5, "helped": 0}
   ],
-  "list": [
-    {"person": {"id": 2053, "name": "정동문", "role": "alumni", "department": "경영학부", "adm_year": 2017, "photo_url": null}, "rank": 4, "score": 20, "title": "첫 리뷰", "move": 1, "me": false},
-    {"person": {"id": 2054, "name": "한동문", "role": "alumni", "department": "경영정보학부", "adm_year": 2012, "photo_url": null}, "rank": 4, "score": 20, "title": "든든한 연결고리", "move": -1, "me": false}
-  ],
-  "me": {"role": "alumni", "total": 5, "rank": 3, "score": 49, "goal_rank": 2, "goal_left": 6, "progress": 89, "waiting": 1}
+  "me": {"society": "E-bizen", "rank": 2, "score": 80, "goal_rank": 1, "goal_left": 40, "progress": 67, "waiting": 1}
 }

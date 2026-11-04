@@ -58,7 +58,7 @@ function setup({
     const openPerson = usePersonSheet()
     return (
       <main>
-        <button onClick={() => openRequest({ id: 2048, name: '김선배' }, 41533)}>목록에서 요청</button>
+        <button onClick={() => openRequest({ id: 2048, name: '김선배', role: 'alumni' }, 41533)}>목록에서 요청</button>
         <button onClick={() => openPerson(2048)}>프로필 열기</button>
         <PersonSheet />
       </main>
@@ -111,7 +111,7 @@ test('선배 목록에서 열면 그 프로그램이 골라져 있고, 이미 �
   const dialog = await s.dialog()
   const sheet = within(dialog)
   // 안내는 창을 열 때 제목 다음에 읽힌다.
-  expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toBe('선배가 질문을 보고 수락하면 대화가 시작돼요')
+  expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toBe('상대가 질문을 보고 수락하면 대화가 시작돼요')
   await waitFor(() => expect(s.calls.map((c) => c.url)).toEqual(['/api/people/2048/topics']))
   expect(chips(sheet)).toEqual([
     ['겨울방학 IT 기업 현장실습생 모집', 'true', false],
@@ -124,7 +124,14 @@ test('선배 목록에서 열면 그 프로그램이 골라져 있고, 이미 �
   expect(area.placeholder).toBe('궁금한 점을 적어 주세요')
   expect(area.maxLength).toBe(500)
   expect(sheet.getByRole('switch', { name: '익명으로 요청하기' }).getAttribute('aria-checked')).toBe('false')
-  sheet.getByText('선배에게 내 이름이 보이지 않아요')
+  sheet.getByText('상대에게 내 이름이 보이지 않아요')
+})
+
+test("재학생에게 보내는 창은 제목이 '○○님에게'다(v2 callName)", async () => {
+  const s = setup({ profiles: [{ body: { ...profile, person: { ...profile.person, role: 'student' } } }] })
+  await s.user.click(screen.getByRole('button', { name: '프로필 열기' }))
+  await s.user.click(await within(await screen.findByRole('dialog', { name: '김선배 프로필' })).findByRole('button', { name: '대화 요청' }))
+  expect(await screen.findByRole('dialog', { name: '김선배님에게 무엇을 물어볼까요?' })).toBeTruthy()
 })
 
 test('추천 질문은 기타 질문이면 다른 넷이고, 누르면 첫 질문 칸을 그 문장으로 바꾸고 초점을 둔다', async () => {

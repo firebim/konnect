@@ -108,6 +108,8 @@ export type SheetProps = {
   title: string
   variant?: 'blur' | 'pop'
   locked?: boolean
+  // 저장해야 닫히는 창. 손잡이가 없고 바깥·Esc로 닫히지 않는다(학회 다시 묻는 창, 시안 v2 askSociety).
+  persistent?: boolean
   // 창 안 안내 글의 id. 창을 열 때 제목 다음에 읽힌다.
   describedBy?: string
   onClose?: (reason: CloseReason) => void
@@ -116,7 +118,7 @@ export type SheetProps = {
 
 const CLASS = { default: 'sheet', blur: 'sheet-blur', pop: 'sheet-pop' }
 
-export function Sheet({ name, title, variant, locked, describedBy, onClose, children }: SheetProps) {
+export function Sheet({ name, title, variant, locked, persistent, describedBy, onClose, children }: SheetProps) {
   const location = useLocation()
   const sheets = readSheets(location.state)
   const depth = sheets.findLastIndex((s) => s.name === name)
@@ -178,14 +180,14 @@ export function Sheet({ name, title, variant, locked, describedBy, onClose, chil
   }, [open, name])
 
   useEffect(() => {
-    if (!top || locked) return
+    if (!top || locked || persistent) return
     const onKey = (e: KeyboardEvent) => {
       // 글자를 조합하는 중(한글 입력)이거나 창 안의 부품이 이미 Esc를 썼으면 닫지 않는다.
       if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) leave(name, 'esc', navigate)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [top, locked, name, navigate])
+  }, [top, locked, persistent, name, navigate])
 
   if (!open) return null
   // 창마다 층 하나. 쌓인 순서대로 겹치고, 창 안의 클릭은 창을 그린 화면(React 부모)으로 올라가지 않는다.
@@ -196,7 +198,7 @@ export function Sheet({ name, title, variant, locked, describedBy, onClose, chil
       <div
         className={variant === 'blur' ? 'scrim blur' : 'scrim'}
         onClick={() => {
-          if (top && !locked) leave(name, 'scrim', navigate)
+          if (top && !locked && !persistent) leave(name, 'scrim', navigate)
         }}
       />
       <div
@@ -209,7 +211,7 @@ export function Sheet({ name, title, variant, locked, describedBy, onClose, chil
       >
         {!variant && (
           <>
-            <span className="grip" />
+            {!persistent && <span className="grip" />}
             <h2>{title}</h2>
           </>
         )}
