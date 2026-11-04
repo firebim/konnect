@@ -227,7 +227,9 @@ test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카�
   // 한국어·문화는 유학생에게만 보인다.
   expect(screen.queryByRole('button', { name: /^한국어·문화/ })).toBeNull()
   expect(pill('장학').textContent).toBe('장학 3')
-  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull()
+  // 초기화는 고른 카테고리가 없어도 맨 앞에 늘 있고, 그때 누르면 그대로다(v2 F98)
+  await userEvent.click(screen.getByRole('button', { name: '초기화' }))
+  expect(tabNames()).toEqual(['전체 5', '지원 가능 4', '관심 1'])
 
   await userEvent.click(pill('취업·인턴'))
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('true')
@@ -238,11 +240,41 @@ test('탭은 건수와 함께 보이고 처음은 전체·마감순이다. 카�
   expect(tab('지원 가능').getAttribute('aria-selected')).toBe('true')
   expect([pill('장학').textContent, pill('취업·인턴').textContent]).toEqual(['장학 3', '취업·인턴 1'])
 
-  // 초기화는 하나라도 켜면 맨 앞에 생기고, 누르면 모두 끄고 사라진 버튼 대신 첫 알약에 초점을 둔다.
+  // 누르면 모두 끄고, 버튼이 사라지지 않으므로 초점은 초기화에 남는다(v2 F98).
   await userEvent.click(screen.getByRole('button', { name: '초기화' }))
   expect(pill('취업·인턴').getAttribute('aria-pressed')).toBe('false')
-  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull()
-  expect(document.activeElement).toBe(pill('장학'))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '초기화' }))
+})
+
+test('홈을 화면 높이의 80%보다 내리면 맨 위로가 보이고, 누르면 맨 위로 올라가 초점이 맨 위 슬라이드 자리로 간다', async () => {
+  const scrollTo = vi.fn()
+  vi.stubGlobal('scrollTo', scrollTo)
+  vi.stubGlobal('innerHeight', 1000)
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }))
+  const scroll = (y: number) => {
+    vi.stubGlobal('scrollY', y)
+    fireEvent.scroll(window)
+  }
+  openHome(FIVE)
+  await screen.findByRole('tablist')
+  // 위에 있을 때는 숨어 있어 누를 수도 Tab으로 갈 수도 없다
+  const top = () => screen.queryByRole('button', { name: '맨 위로' })
+  expect(top()).toBeNull()
+  scroll(800)
+  expect(top()).toBeNull()
+  scroll(801)
+  await userEvent.click(top()!)
+  // 움직임 줄이기 설정이면 바로 올라간다
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+  expect(document.activeElement?.className).toBe('home-rec')
+  scroll(0)
+  expect(top()).toBeNull()
+  // 창 높이가 바뀌어도 기준을 다시 본다(1차 리뷰). 700은 1000의 80% 아래지만 800의 80%(640) 위다
+  scroll(700)
+  expect(top()).toBeNull()
+  vi.stubGlobal('innerHeight', 800)
+  fireEvent(window, new Event('resize'))
+  expect(top()).not.toBeNull()
 })
 
 test('정렬을 바꾸면 그 순서로 보인다', async () => {
