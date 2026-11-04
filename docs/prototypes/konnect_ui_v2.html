@@ -862,6 +862,7 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .fpill[aria-pressed="true"]{background:#F2F4F6;border-color:#191F28;color:#191F28}
 .fpill[aria-pressed="true"]::before{content:"✓";content:"✓" / "";margin-right:1px;font-weight:800}
 .fpill[aria-pressed="true"] small{color:#2563EB}
+/* 카테고리 줄 맨 앞 '초기화'는 고른 카테고리가 없어도 늘 보인다(고른 것이 없으면 눌러도 그대로다) */
 .fpill.reset{border-style:dashed;color:var(--muted)}
 .sort{flex:none;display:inline-flex;align-items:center;margin-left:auto;color:var(--sub)}
 .sort .sort-btn{font-size:14px;font-weight:500;padding:4px 20px 4px 4px}
@@ -1460,6 +1461,15 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .fb-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 33px + 56px + 12px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
 .fb-fab svg{width:28px;height:28px}
 @media (min-width:1024px){.fb-fab{bottom:calc(33px + 56px + 12px);right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
+/* 홈 '맨 위로': 목록을 한 화면쯤 내려가면(프로그램 더보기로 길어졌을 때 등) 아래 메뉴 바로 위 가운데에 떠오르는 흰 알약.
+   오른쪽의 피드백·카카오톡 버튼과 겹치지 않게 내용 열 가운데에 두고, 위에 있을 때는 숨긴다(누를 수도, Tab으로 갈 수도 없음) */
+.top-fab{position:fixed;z-index:4;left:50%;bottom:calc(80px + 33px + 8px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:4px;padding:10px 16px 10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(25,31,40,.16);
+  opacity:0;visibility:hidden;transform:translate(-50%,8px);transition:opacity .2s,transform .2s,visibility .2s}
+.top-fab.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.top-fab svg{width:18px;height:18px;transform:rotate(90deg)}
+.top-fab:hover{background:var(--fill)}
+@media (min-width:1024px){.top-fab{left:calc(240px + (100vw - 240px) / 2);bottom:calc(33px + 8px)}}
+@media (prefers-reduced-motion:reduce){.top-fab{transition:none}}
 .fb-area{margin-top:12px}
 /* 졸업생 Board: 전환 탭 → (전달합니다) 졸업 크레딧 → 검색칸 → 칩과 글쓰기 → 글 카드. 아래는 떠 있는 버튼 두 개만큼 비운다 */
 .bd-page{padding-top:8px;padding-bottom:180px}
@@ -2801,7 +2811,7 @@ const fbarHtml = () => {
   const sortName = SORTS.find(([v]) => v === state.sort)[1];
   return `<div class="fscope"><div class="ftabs" role="tablist">${tab('all', '전체')}${tab('ok', '지원 가능')}${tab('saved', `${I.star}관심`)}</div>
       <label class="sort"><button type="button" role="combobox" class="select-btn sort-btn" aria-haspopup="dialog" aria-expanded="${state.layer === 'select'}" aria-label="정렬" data-select="sort">${sortName}</button>${I.chev}</label></div>
-    <div class="fcats">${state.filters.length ? '<button type="button" class="fpill reset" data-filter-clear>초기화</button>' : ''}${visibleCats().map(pill).join('')}</div>`;
+    <div class="fcats"><button type="button" class="fpill reset" data-filter-clear>초기화</button>${visibleCats().map(pill).join('')}</div>`;
 };
 const LIST_FIRST = 8;
 /* 두 칸 격자의 카드 목록과 더보기, 빈 화면(Home.tsx ProgramGrid). 검색어가 있는 동안에는 처음부터 모두 보인다 */
@@ -3094,6 +3104,7 @@ const SCREENS = {
       ${searchHtml()}<div id="recentWrap">${recentHtml()}</div>
       <div class="fbar" id="fbar">${fbarHtml()}</div>
       <div id="home-list" role="tabpanel" aria-labelledby="home-tab-${scopeOf()}">${listCardHtml()}</div>
+      <button type="button" class="top-fab${scrollY > topFabAt() ? ' show' : ''}" id="topFab" data-to-top>${I.back}맨 위로</button>
       ${kakaoFab()}
     </main>`;
   },
@@ -4057,6 +4068,8 @@ document.addEventListener('click', e => {
   /* 탭·카테고리·정렬을 바꾸면 다시 8개부터 보인다 */
   if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; state.listAll = false; return render(); }
   if ('listMore' in ds) { state.listAll = true; return render(); }
+  /* 홈 '맨 위로': 맨 위로 올라가고, 키보드로 쓰는 사람을 위해 초점을 맨 위 슬라이드 자리로 옮긴다 */
+  if ('toTop' in ds) { scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('#recWrap')?.focus({ preventScroll: true }); return; }
   if (ds.contactRole) { state.contactRole = ds.contactRole; return render(); }
   /* MY PAGE 카드 편집: 연필을 누를 때 지금 값을 남겨 두고, 취소하면 되돌리고, 저장하면 입력칸 값을 넣는다 */
   if ('meEdit' in ds) { state.meEdit = { intro: state.intro, wish: state.wish, society: state.society }; return render(); }
@@ -4165,6 +4178,9 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); if (e.target.id === 'mailId') $('[data-mail-send]')?.click(); else if (!e.target.readOnly) checkCode(); }
   if (state.layer === 'calDay' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) calSlide(e.key === 'ArrowRight' ? 1 : -1);
 });
+/* 홈 '맨 위로' 버튼은 화면 높이의 80%보다 더 내려가면 보인다. 스크롤할 때마다 다시 그리지 않고 표시만 바꾼다 */
+const topFabAt = () => innerHeight * 0.8;
+addEventListener('scroll', () => { const b = $('#topFab'); if (b) b.classList.toggle('show', scrollY > topFabAt()); }, { passive: true });
 /* 날짜 창 넘기기: 가로로 8px 넘게 움직이면 끌기로 보고 카드 줄을 손가락을 따라 옮긴다. 카드 폭의 20%를 넘기고 놓으면
    이웃 날로 미끄러진 뒤 그날로 다시 그리고, 덜 밀었으면 제자리로 돌아간다. 끈 직후의 클릭(체크·상세 이동)은 무시한다 */
 let calDrag = null, calDragged = false;
