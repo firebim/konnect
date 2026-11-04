@@ -21,7 +21,7 @@ from starlette.middleware import Middleware
 
 from konnect.account import alumni, mail, profile
 from konnect.api.deps import api_error, db_error
-from konnect.api.routers import alumni_files, auth, chat, community, health, me, notify, programs, reviews, signup
+from konnect.api.routers import alumni_files, auth, board, chat, community, health, me, notify, programs, reviews, signup
 from konnect.community.reviews import proof_dir
 from konnect.notify import push
 
@@ -142,6 +142,7 @@ app = FastAPI(
 )
 app.include_router(alumni_files.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
+app.include_router(board.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(community.router, prefix="/api")  # /api/me/…가 me.py보다 먼저다(community 9절)
 app.include_router(health.router, prefix="/api")
