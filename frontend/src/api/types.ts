@@ -107,14 +107,17 @@ export type ChatTopics = { items: (Omit<Schemas['Topic'], 'title'> & { title: st
 
 // community 6-14절 GET /api/chat. 줄 하나가 대화 요청 하나다. program은 programs brief의 칸이고 기타 질문이면 null이다.
 // ended: 상대가 나갔거나 나를 차단함 'left', 상대가 탈퇴함 'withdrawn'. status는 보낸 요청(sent, SentRoom)에만 있다.
-export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']>
+// shortcut: 서버(S65) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// board_post는 Board 채용 글로 보낸 요청(채용 문의)의 그 글이고 아니면 null이다(v2-1106 3-6절). 화면은 주제를 '채용 · {제목}'으로 보인다.
+type ChatBoardPost = { board_post: { id: number; title: string } | null }
+export type ChatRow = NarrowPerson<Schemas['Room'] | Schemas['SentRoom']> & ChatBoardPost
 // rooms 전체 탭(수락됨), received 받은 대기 중 요청, sent 보낸 대기 중·미수락 요청. 묶음마다 마지막 글이 최근인 순이다.
-export type ChatData = NarrowPerson<Schemas['Rooms']>
+export type ChatData = { [K in keyof Schemas['Rooms']]: (NarrowPerson<Schemas['Rooms'][K][number]> & ChatBoardPost)[] }
 
 // community 6-15절 GET /api/chat/{id}. 숨긴 글은 text가 빈 값이다.
 export type ChatMessage = Schemas['Message']
 // after를 주면 messages에는 그 번호 뒤의 글만 오고 나머지 칸은 늘 온다. 익명으로 온 방이면 peer가 {anon: true}다.
-export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']>
+export type ChatRoomData = NarrowPerson<Schemas['ChatRoom']> & ChatBoardPost
 
 // community 6-2절 GET /api/programs/{id}/experience. 리뷰가 없으면 score_avg·tip이 null이다.
 // people_count는 리뷰와 따로 센 선배 목록의 줄 수라(나를 뺀다) 리뷰가 없어도 0이 아닐 수 있다.
@@ -150,3 +153,32 @@ export type Alerts = Schemas['Alerts']
 
 // notify 6-4절 GET /api/push/key. VAPID 공개 키와 마감 휴대폰 알림을 보내는 날인지다.
 export type PushKey = Schemas['PushKey']
+
+// shortcut: 서버(S63·S64) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// v2-1106 4절 Board 글. GET /api/board?tab=의 items 한 줄(늦게 올린 것이 먼저), GET /api/board/{id}, GET /api/board/picks의 items 한 줄이
+// 같은 모양이다. 행사(event)는 author가 null이고 host·due가 있으며, target은 채용(job)만 있다. request는 채용 글에 내가 보낸
+// 가장 최근 대화 요청이다.
+export type BoardCat = 'event' | 'job' | 'occasion' | 'meetup'
+export type BoardPost = {
+  id: number
+  cat: BoardCat
+  sub: string
+  target: 'student' | 'alumni' | 'anyone' | null
+  title: string
+  schedule: string | null
+  due: string | null
+  host: string | null
+  author: Person | null
+  body: string
+  created_at: string
+  reactions: number
+  reacted: boolean
+  mine: boolean
+  request: { id: number; status: 'pending' | 'accepted' | 'declined' } | null
+}
+export type BoardList = { items: BoardPost[] }
+// PUT·DELETE /api/board/{id}/reaction
+export type BoardReaction = { reactions: number; reacted: boolean }
+// shortcut: 서버(S66) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다
+// GET /api/board/credits(v2-1106 3-7절·4절). 올해(한국 날짜) 졸업 정보를 학회별로 묶은 것이다. 학회는 SOCIETIES 순서, 이름은 넣은 순서다.
+export type BoardCredits = { year: number; total: number; groups: { society: string; names: string[] }[] }
