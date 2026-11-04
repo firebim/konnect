@@ -405,7 +405,7 @@ test.each([
   if (asks) askedFirst(note.requestPermission, calls, 'PATCH /me')
 })
 
-test("상세의 '담기' 버튼은 별과 같게 deadline_push가 참이면 저장보다 먼저 허락을 묻는다", async () => {
+test("상세의 '찜하고 달력에 추가하기' 버튼은 별과 같게 deadline_push가 참이면 저장보다 먼저 허락을 묻는다", async () => {
   const { note } = device({ permission: 'default', answer: 'default' })
   const calls = serve({
     ...STUDENT,
@@ -417,7 +417,7 @@ test("상세의 '담기' 버튼은 별과 같게 deadline_push가 참이면 저�
   open('/programs/41601')
   await waitFor(() => expect(calls.map((c) => c.key)).toContain('GET /push/key'))
   await settle()
-  await userEvent.click(await screen.findByRole('button', { name: '담기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '찜하고 달력에 추가하기' }))
   await waitFor(() => expect(sent(calls, 'PUT /programs/41601/save')).toHaveLength(1))
   askedFirst(note.requestPermission, calls, 'PUT /programs/41601/save')
 })

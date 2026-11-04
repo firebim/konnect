@@ -55,7 +55,7 @@ test('재학생 상세 위는 이름표 · 부서, 큰 D-day, 제목, 모집 기
   await title()
   expect(text('.dt-meta')).toBe('장학 · 학생지원팀')
   expect(screen.getByText('D-11').className).toBe('row-dday big')
-  expect(screen.getByText('10월 20일(화) ~ 10월 30일(금) 18:00 · 14명이 담음')).toBeTruthy()
+  expect(screen.getByText('10월 20일(화) ~ 10월 30일(금) 18:00 · 14명이 찜함')).toBeTruthy()
 })
 
 test('졸업생 응답(판정·담기·준비할 일 칸이 없음)도 그리고 담은 인원은 없다', async () => {
@@ -63,7 +63,7 @@ test('졸업생 응답(판정·담기·준비할 일 칸이 없음)도 그리고
   open('/programs/41230')
   await title()
   expect(screen.getByText('10월 20일(화) ~ 10월 30일(금) 18:00')).toBeTruthy()
-  expect(screen.queryByText(/명이 담음/)).toBeNull()
+  expect(screen.queryByText(/명이 찜함/)).toBeNull()
   expect(screen.getByText('모집 인원')).toBeTruthy()
 })
 
@@ -74,12 +74,12 @@ test('카테고리와 모집 기간을 모르면 부서만, 마감 확인 필요
   await title()
   expect(text('.dt-meta')).toBe('학생지원팀')
   expect(screen.getByText('마감 확인 필요')).toBeTruthy()
-  expect(screen.getByText('모집 기간은 공지 원문에서 확인해 주세요 · 14명이 담음')).toBeTruthy()
+  expect(screen.getByText('모집 기간은 공지 원문에서 확인해 주세요 · 14명이 찜함')).toBeTruthy()
 })
 
 test.each([
-  ['2026-10-20', '10월 20일(화) ~ 채용 시 마감 · 14명이 담음'],
-  [null, '채용 시 마감 · 14명이 담음'],
+  ['2026-10-20', '10월 20일(화) ~ 채용 시 마감 · 14명이 찜함'],
+  [null, '채용 시 마감 · 14명이 찜함'],
 ])('마감 날짜 없이 채용 시까지면(시작 %s) D-day 자리와 모집 기간이 채용 시 마감이다', async (start, period) => {
   const body = { ...program, apply_start: start, apply_end: null, until_filled: true }
   serve({ '/me': { body: student }, '/programs/41230': { body } })

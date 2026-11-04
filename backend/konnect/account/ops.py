@@ -38,6 +38,7 @@ from konnect.core.tables.account import (
     account_warnings,
     alumni_provisions,
     destruction_requests,
+    feedback,
     login_codes,
     objection_holds,
     ops_queue,
@@ -46,6 +47,7 @@ from konnect.core.tables.account import (
     users,
 )
 from konnect.core.tables.community import report_holds, reviews
+from konnect.core.tables.notify import alerts
 
 log = logging.getLogger(__name__)
 q = ops_queue.c
@@ -358,6 +360,16 @@ def notice_mail(conn, email, args):
     return send
 
 
+def feedback_reply(conn, email, args):
+    """피드백·문의에 답을 적는다(v2-1106 5절). 보낸 사람의 알림함에 답 알림이 생긴다(3-8절).
+    다시 적으면 답과 시각을 바꾸고 읽음 줄을 지워 새 알림이 된다. 옛 시각의 줄을 두면 반복 작업이 그 시각으로 지운 뒤 안 읽음으로 돌아간다."""
+    f = feedback.c
+    stmt = feedback.update().where(f.id == args["id"]).values(answer=args["answer"], answered_at=clock.now())
+    if (user_id := conn.scalar(stmt.returning(f.user_id))) is None:
+        raise Refused("no_feedback")
+    conn.execute(alerts.delete().where(alerts.c.user_id == user_id, alerts.c.key == f"feedback:{args['id']}"))
+
+
 SMTP = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")
 TERMINATING = ("EMAIL_HASH_KEY", *SMTP, "TEAM_GMAIL", "PHOTO_DIR", "PROOF_DIR")  # 해지 기록의 이메일 값, 파기 요청 알림, 사진 지우기
 # 명령 → (함수, OPS_DATABASE_URL 밖에 필요한 값). 함수 모양은 ACTIONS와 같다. 해지·이의 결과·학과 고치기는 S32 함수를 그대로 쓴다.
@@ -373,6 +385,7 @@ COMMANDS = {
     "destruction-done": (destruction_done, ()),
     "service-end": (service_end, (*SMTP, "TEAM_GMAIL")),  # 파기 요청 알림
     "notice-mail": (notice_mail, SMTP),
+    "feedback-reply": (feedback_reply, ()),  # Supabase 기간에는 ops_queue로 하지 않는다(v2-1106 5절)
 }
 BY_EMAIL = ("warn", "notify-termination", "record-objection", "terminate", "objection-result", "fix-department")
 SERVICE_USERS = ("konnect_app", "konnect_owner", "postgres")  # base 6절의 서비스·소유 계정. Supabase 연결 묶음은 postgres.<번호>다
@@ -395,6 +408,13 @@ def _body(path):
     except (OSError, UnicodeDecodeError) as e:
         raise argparse.ArgumentTypeError(f"UTF-8 글 파일을 읽지 못했다: {type(e).__name__}") from None
     _reason(text)  # 빈 본문을 막고 파일은 그대로 보낸다
+    return text
+
+
+def _answer(text):
+    text = _reason(text)
+    if len(text) > 500:  # feedback.answer 제약(v2-1106 2절)
+        raise argparse.ArgumentTypeError("500자를 넘는다")
     return text
 
 
@@ -428,6 +448,9 @@ def _parser():
     notice.add_argument("--subject", required=True, type=_reason)
     notice.add_argument("--body-file", dest="body", required=True, type=_body, help="본문을 담은 UTF-8 글 파일")
     notice.add_argument("--after-id", type=int, default=0, help="멈췄을 때 보인 번호. 그 뒤 사람부터 보낸다")
+    reply = sub.choices["feedback-reply"]
+    reply.add_argument("id", type=int, help="feedback 줄 번호(팀 메일 제목의 번호)")
+    reply.add_argument("answer", type=_answer, help="답 글(500자까지). 보낸 사람의 알림함에 그대로 보인다")
     return p
 
 

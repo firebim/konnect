@@ -19,6 +19,7 @@ from sqlalchemy import select
 from konnect.api.deps import api_error
 from konnect.core import clock
 from konnect.core.departments import DEPARTMENTS
+from konnect.core.tables import SOCIETIES
 from konnect.core.tables.account import consents as consent_log  # validate_patch의 지역 변수 consents와 겹치지 않게
 from konnect.core.tables.account import users
 
@@ -81,7 +82,16 @@ def _text(n):
     ]
 
 
+def _blank(n):
+    """앞뒤 공백을 뺀 0~n자. 빈 글은 None으로 저장한다(한 줄 소개·희망 진로, v2-1106 3-1절). 남에게 보이므로 글자는 _text와 같다."""
+    return Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=n), _check(lambda s: not s or _shown(s), "쓸 수 없는 글자가 있다"),
+        AfterValidator(lambda s: s or None),
+    ] | None
+
+
 Name = _text(20)
+Society = Literal[(*SOCIETIES, "무소속")]  # users.society가 받는 여섯 값(v2-1106 2절)
 Year = Annotated[int, _check(lambda y: 1990 <= y <= clock.now().year, "1990년부터 올해까지다")]
 Term = Annotated[int, _check(lambda m: m in (2, 8), "2월 또는 8월이다")]  # Literal[2, 8]은 strict여도 2.0을 받는다
 
@@ -100,12 +110,20 @@ class _Strict(BaseModel):
         return data
 
 
+class _Card(_Strict):
+    """프로필 카드 칸(v2-1106 3-1절). 두 신분 모두 같다. 학회는 빈 값으로 바꾸지 못하고(null이면 422), 온보딩에서는 필수다."""
+
+    society: Society = None
+    intro: _blank(40) = None
+    wish: _blank(30) = None  # 졸업생도 저장한다(카드에는 재학생만 보인다)
+
+
 class GradPlan(_Strict):
     year: Annotated[int, _check(lambda y: 0 <= y - clock.now().year <= 3, "올해부터 3년 뒤까지다")]
     term: Term
 
 
-class StudentPatch(_Strict):
+class StudentPatch(_Card):
     # 기본값 None은 '보내지 않음'이다. 보낸 칸만 model_fields_set에 남고, 필수 칸에 null을 보내면 422다.
     name: Name = None
     department: Annotated[str, _check(DEPARTMENT_NAMES.__contains__, "학과 목록에 없다")] = None  # 비울 수 없다(3-8절)
@@ -180,7 +198,7 @@ class Career(CareerPart):
         return self
 
 
-class AlumniPatch(_Strict):
+class AlumniPatch(_Card):
     name: Name = None
     adm_year: Annotated[int, _check(lambda y: 1980 <= y < clock.now().year, "1980년부터 작년까지다")] = None
     grad_year: Annotated[int, _check(lambda y: 1980 < y <= clock.now().year, "1981년부터 올해까지다")] = None
@@ -278,7 +296,8 @@ def read_me(conn, user_id):
         "photo_url": photo_url(r.id, r.photo_path) if on else None,
         "onboarded": r.onboarded_at is not None, "consents": ok,
         "notify_deadline": r.notify_deadline if student else None, "alumni_share_reask": r.alumni_share_reask,
-        "features": {"photo": on, "delete_reviews": on}, "student": None, "alumni": None,
+        "features": {"photo": on, "delete_reviews": on}, "society": r.society, "intro": r.intro, "wish": r.wish,
+        "student": None, "alumni": None,
     }
     if not student:
         me["alumni"] = {"adm_year": r.adm_year, "grad_year": r.alum_grad_year, "grad_term": r.alum_grad_term, "career": _career(r.career, ok)}
@@ -306,10 +325,12 @@ def _career(career, ok):
 
 def public_profile(conn, user_ids):
     """다른 사람에게 보이는 값만 준다(8절). {사람 번호: 값}이고 없는 사람(탈퇴)은 빠진다.
-    성적·소득분위·장학금·관심 정보는 읽지도 않는다. 사진(S36)과 경력 한 줄은 2026-11-06부터다."""
+    성적·소득분위·장학금·관심 정보는 읽지도 않는다. 사진(S36)과 경력 한 줄은 2026-11-06부터다.
+    학회·한 줄 소개·희망 진로는 프로필 카드에 보인다(v2-1106 3-1절, 6절)."""
     c = users.c
     rows = conn.execute(
-        select(c.id, c.name, c.role, c.department, c.adm_year, c.career, c.photo_path).where(c.id.in_(user_ids))
+        select(c.id, c.name, c.role, c.department, c.adm_year, c.career, c.photo_path, c.society, c.intro, c.wish)
+        .where(c.id.in_(user_ids))
     )
     on = clock.since(clock.NOV6)
     agreed = _agreed(conn, user_ids, ["opt_career"]) if on else {}
@@ -318,6 +339,7 @@ def public_profile(conn, user_ids):
             "id": r.id, "name": r.name, "role": r.role, "department": r.department, "adm_year": r.adm_year,
             "photo_url": photo_url(r.id, r.photo_path) if on else None,
             "career_line": _career_line(r.career) if agreed.get((r.id, "opt_career")) else None,
+            "society": r.society, "intro": r.intro, "wish": r.wish,
         }
         for r in rows
     }
