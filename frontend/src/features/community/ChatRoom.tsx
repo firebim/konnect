@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useRouteLoaderData } from 'react-router'
+import { Link, useNavigate, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData, Me } from '../../api/types.ts'
@@ -12,7 +12,6 @@ import { CHEV } from '../account/fields/common.tsx'
 import { toastMeError } from '../account/me.ts'
 import { chatTopic } from './ChatList.tsx'
 import { Avatar, personText } from './person.tsx'
-import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
 // 서버는 방을 받을 때마다 읽은 위치를 옮기므로 내 계정 번호(me_id)를 싣는다(6-15절).
@@ -102,15 +101,14 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const roomRef = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
   const declineSheet = useSheet('chat-decline')
-  const personSheet = useSheet('person')
   const menu = useSheet('chat-menu')
   const endSheet = useSheet<'block' | 'leave'>('chat-end')
-  // 거절 창, 사람 프로필 창(그 위에 연 창 포함), 대화방 메뉴 창이나 차단·나가기 확인 창이 열려 있다.
-  const sheetOpen = declineSheet.open || personSheet.open || menu.open || endSheet.open
+  // 거절 창, 대화방 메뉴 창이나 차단·나가기 확인 창이 열려 있다.
+  const sheetOpen = declineSheet.open || menu.open || endSheet.open
   // 거절했거나, 다른 기기에서 나갔거나 지워진 방이라 404를 받았다. 이전 화면으로 한 번 돌아가고(3-11·3-12절) 더 묻지 않는다.
   // 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
   const [leaving, setLeaving] = useState(false)
-  const openPerson = usePersonSheet()
+  const navigate = useNavigate()
 
   // 방을 받아 붙이고 나머지 칸으로 상태 바뀜을 따라간다. full이면 처음부터 받아 바꾼다.
   // 앞 요청이 끝나지 않았으면 새 글 묻기는 건너뛴다. 응답이 3초보다 늦을 때 늘 뒤 요청에 밀려 버려지지 않게.
@@ -297,8 +295,11 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   }
 
   const { name } = personText(room.peer)
-  // 내가 보낸 요청의 상대만 사람 프로필 창을 연다(3-11절). 탈퇴한 상대는 열 사람이 없어 글자만이다.
-  const peer = room.asker && room.peer && 'id' in room.peer ? room.peer : null
+  // 위쪽 이름과 첫 글 옆 사진을 누르면 상대 프로필 화면으로 간다(v2-1106.md 11-4절). 방 번호를 달고 가서 서버가 버튼과 연결됨을
+  // 이 방으로 정한다(community 6-12절). 익명으로 온 요청의 후배와 탈퇴한 상대는 열 사람이 없어 글자와 그림만이다.
+  const peer = room.peer && 'id' in room.peer ? room.peer : null
+  const openPeer = peer && (() => navigate(`/people/${peer.id}?request_id=${room.id}`))
+  const label = `${name} 프로필 보기`
   const topic = (
     <>
       <small>{room.asker ? '문의한 활동' : '문의 들어온 활동'}</small>
@@ -318,8 +319,8 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
           </button>
         )}
         <h1>
-          {peer ? (
-            <button type="button" onClick={() => openPerson(peer.id, { request_id: room.id })}>
+          {openPeer ? (
+            <button type="button" aria-label={label} onClick={openPeer}>
               {name}
             </button>
           ) : (
@@ -377,7 +378,16 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
                   <p className="qa-hidden">운영팀이 숨긴 메시지예요</p>
                 ) : (
                   <div className={`qa-line${m.mine ? ' me' : ''}${first ? ' first' : ''}`}>
-                    {!m.mine && (first ? <Avatar person={room.peer} className="qa-av" /> : <span className="qa-gap" />)}
+                    {!m.mine &&
+                      (!first ? (
+                        <span className="qa-gap" />
+                      ) : openPeer ? (
+                        <button type="button" className="qa-av-btn" aria-label={label} onClick={openPeer}>
+                          <Avatar person={room.peer} className="qa-av" />
+                        </button>
+                      ) : (
+                        <Avatar person={room.peer} className="qa-av" />
+                      ))}
                     <div className="qa-body">
                       {!m.mine && first && <small className="qa-name">{name}</small>}
                       <div className="qa-bub">
@@ -472,7 +482,6 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
         </button>
       </Sheet>
       <ConfirmDialog name="chat-end" title={end.title} message={end.message} confirmLabel={end.label} danger onConfirm={finish} />
-      <PersonSheet />
     </div>
   )
 }

@@ -49,6 +49,7 @@ function open(data: ChatRoomData = ROOM, { reload = false } = {}) {
           { path: 'programs/:id', element: <p>상세</p> },
           { path: 'programs/:id/seniors', element: <p>선배에게 질문하기</p> },
           { path: 'chat', element: <p>채팅 목록</p> },
+          { path: 'people/:id', element: <p>프로필 화면</p> },
         ],
       },
     ],
@@ -618,45 +619,45 @@ test("'도움이 됐어요'를 누르면 초점을 글 목록으로 옮긴다", 
   expect(document.activeElement).toBe(screen.getByRole('region', { name: '대화' }))
 })
 
-test("내가 보낸 요청이면 상대 이름이 글자 버튼이고, 누르면 request_id와 함께 사람 프로필 창이 열린다(F52)", async () => {
+// 상대 이름과 첫 글 옆 사진은 상대 프로필 화면(/people/{id})으로 간다(front.md F94, v2-1106.md 11-4절). 방 번호를 물음 칸으로 달고 간다.
+const profileButtons = () => screen.queryAllByRole('button', { name: /프로필 보기$/ })
+
+test('내가 보낸 요청이면 위쪽 이름과 첫 글 옆 사진이 버튼이고, 누르면 방 번호와 함께 프로필 화면으로 간다(F94)', async () => {
   const calls = serve(() => json(person))
   const { router } = open()
-  const name = within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배' })
+  const name = within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배 프로필 보기' })
+  expect(name.textContent).toBe('김선배')
+  // 이어 쓴 글에는 사진이 없어 첫 글 옆 사진 하나와 이름 하나다
+  expect(profileButtons()).toHaveLength(2)
+  expect(document.querySelector('.qa-line:not(.me) .qa-av-btn .qa-av')).toBeTruthy()
   await userEvent.click(name)
-  await screen.findByRole('dialog', { name: '김선배 프로필' })
-  expect(calls.map((c) => c.path)).toEqual(['/people/2048?request_id=9001'])
-  // 이 방의 '대화하기'는 창만 닫는다.
-  await userEvent.click(screen.getByRole('button', { name: '대화하기' }))
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(router.state.location.pathname).toBe('/chat/9001')
+  expect(router.state.location.pathname + router.state.location.search).toBe('/people/2048?request_id=9001')
+  // 사람 프로필 창은 열지 않는다
+  expect(calls.some((c) => c.path.startsWith('/people'))).toBe(false)
 })
 
-test('실명으로 받은 요청이어도 이름은 글자만이다', () => {
-  open({ ...ROOM, asker: false })
+test('실명으로 받은 요청이어도 첫 글 옆 사진을 누르면 프로필 화면으로 간다', async () => {
+  const { router } = open({ ...ROOM, asker: false })
+  expect(within(screen.getByRole('heading', { level: 1 })).getByRole('button').textContent).toBe('김선배')
+  await userEvent.click(document.querySelector<HTMLButtonElement>('.qa-av-btn')!)
+  expect(router.state.location.pathname + router.state.location.search).toBe('/people/2048?request_id=9001')
+})
+
+test('익명으로 온 요청이면 이름과 사진에 버튼이 없다', () => {
+  open({ ...ANON, ended: null })
   const h1 = screen.getByRole('heading', { level: 1 })
-  expect(h1.textContent).toBe('김선배')
+  expect(h1.textContent).toBe('익명 후배')
   expect(within(h1).queryByRole('button')).toBeNull()
+  expect(profileButtons()).toHaveLength(0)
+  expect(document.querySelector('.qa-av')).toBeTruthy()
 })
 
-test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름은 글자만이다", () => {
+test("내가 보낸 요청이어도 상대가 탈퇴했으면 이름과 사진은 버튼이 아니다", () => {
   open({ ...ROOM, peer: null, ended: 'withdrawn' })
   const h1 = screen.getByRole('heading', { level: 1 })
   expect(h1.textContent).toBe('탈퇴한 사용자')
   expect(within(h1).queryByRole('button')).toBeNull()
-})
-
-test('사람 프로필 창이 열린 채 묻기가 404면, 창이 닫힌 뒤 한 번만 돌아간다(창의 기록만 빼지 않게)', async () => {
-  pollTimers()
-  let reply!: (r: Response) => void
-  serve((_, path) => (path.startsWith('/people/') ? json(person) : new Promise((resolve) => (reply = resolve))))
-  const { onBack } = open()
-  await tick(3_000)
-  await userEvent.click(within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '김선배' }))
-  await screen.findByRole('dialog', { name: '김선배 프로필' })
-  await act(async () => reply(json({ detail: { code: 'room_not_found' } }, 404)))
-  expect(onBack).not.toHaveBeenCalled()
-  await userEvent.keyboard('{Escape}')
-  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect(profileButtons()).toHaveLength(0)
 })
 
 // 대화방 메뉴 창과 확인 창(F56, community 3-12절, 6-17절).

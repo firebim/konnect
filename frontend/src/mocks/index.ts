@@ -26,6 +26,7 @@ import judge from './judge.json'
 import myReviews from './my-reviews.json'
 import noticesLocked from './notices-locked.json'
 import notices from './notices.json'
+import personAsker from './person-asker.json'
 import person from './person.json'
 import pick from './pick.json'
 import plans from './plans.json'
@@ -201,6 +202,8 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     case 'GET /me/activities':
       return activities
     case 'GET /people/{id}':
+      // 1031은 나에게 문의한 활동과 쓴 리뷰가 있는 재학생이다(프로필 화면 /people/1031, v2-1106.md 11-8절).
+      if (id === personAsker.person.id) return personAsker
       // 내 프로필에는 대화 버튼이 없고 연결된 것으로 보이지 않는다(서버와 같다)
       return id === state.me.id ? { ...person, connected: false, button: { kind: 'none', request_id: null } } : person
     case 'GET /people/{id}/topics':
