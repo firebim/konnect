@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, type DataRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -178,6 +178,36 @@ test('묻다가 실패하면 토스트 없이 가진 값을 둔다', async () =>
   await act(() => new Promise((r) => setTimeout(r, 50)))
   expect(menu().getByRole('button', { name: 'Chat (새 글·요청 있음)' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('')
+})
+
+// 졸업생 Request 메뉴의 숫자 배지(front.md F69, 시안 v2 menuCount). summary의 waiting이고 10 이상이면 '9+', 0이면 없다.
+test.each([
+  [1, '1'],
+  [9, '9'],
+  [10, '9+'],
+])('졸업생 Request 메뉴에 답을 기다리는 후배 %i명이면 숫자 %s를 달고 이름으로 수를 읽는다', async (waiting, shown) => {
+  serve({ ...base(alumni), '/community/summary': { body: { ...summary, waiting } } })
+  open('/ranking')
+  const review = await within(await screen.findByRole('navigation', { name: '메뉴' })).findByRole('button', {
+    name: `Request (답을 기다리는 후배 ${waiting}명)`,
+  })
+  expect(review.querySelector('.menu-count')?.textContent).toBe(shown)
+  expect(review.querySelector('.menu-badge')).toBeNull()
+})
+
+test('답을 기다리는 후배가 없으면 Request 메뉴에 숫자가 없고, 재학생 메뉴에는 Request가 없다', async () => {
+  serve({ ...base(alumni), '/community/summary': { body: { ...summary, waiting: 0 } } })
+  open('/ranking')
+  await chatLit()
+  const review = menu().getByRole('button', { name: 'Request' })
+  expect(review.querySelector('.menu-count')).toBeNull()
+  router!.dispose()
+  cleanup()
+  serve(base())
+  open('/ranking')
+  await chatLit()
+  expect(menu().queryByRole('button', { name: /^Request/ })).toBeNull()
+  expect(document.querySelector('.menu-count')).toBeNull()
 })
 
 // MY PAGE '내 활동'(front.md F89, 시안 v2 myActsHtml): 내 리뷰 수와 답을 기다리는 후배 수는 화면 틀이 받은 값이다.

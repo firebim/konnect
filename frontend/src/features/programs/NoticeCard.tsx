@@ -97,7 +97,7 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
   )
 }
 
-// 별로 담기(programs 3-7절). 목록 카드, 맞춤 추천 카드, 대신 지원 카드가 같이 쓴다(3-1절 '목록 카드의 별과 같다', PLAN-322).
+// 별로 담기(programs 3-7절). 목록 카드와 대신 지원 카드가 같이 쓴다(PLAN-322).
 // 누른 처리는 홈·상세가 StarContext로 넘긴다.
 export function SaveStar({ item: p }: { item: ProgramItem }) {
   const star = useContext(StarContext)
