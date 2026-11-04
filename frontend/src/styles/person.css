@@ -1,19 +1,35 @@
 /* 사람 프로필 창(community 3-8절). 시안 konnect_ui.html:453-455, 1070-1088을 옮겼다.
    연결됨 이름표의 색은 시안 값 그대로다. */
-/* 창 제목(h2)은 화면 읽기에만 남기고(alerts.css .al-unread와 같은 방식), 보이는 것은 사진 옆 이름이다 */
-.sheet:has(>.rp-head)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.rp-head{display:flex;align-items:center;gap:12px}
-.rp-av{width:48px;height:48px}
-.rp-head b{display:block;font-size:18px}
-.rp-head small{display:block;font-size:13px;color:var(--muted)}
-.rp-head .sn-resp{color:var(--accent);font-weight:600}
+/* 창 제목(h2)은 화면 읽기에만 남기고(alerts.css .al-unread와 같은 방식), 보이는 것은 카드의 이름이다 */
+.sheet:has(>.pc)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .conn-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#E3F6EE;color:#0B7A53;font-size:12px;font-weight:700}
-.rp-head .conn-tag{margin-left:6px;vertical-align:2px}
-.rp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0;padding:12px 0;list-style:none;border-radius:12px;background:var(--fill);text-align:center}
-.rp-stats li{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted);word-break:keep-all}
-.rp-stats b{font-size:17px;color:var(--text)}
-/* 졸업생은 칸이 많아 시안대로 세 칸씩 줄을 바꾼다 */
-.rp-stats.six{grid-template-columns:repeat(3,1fr);row-gap:10px}
+/* 프로필 카드(MY PAGE와 사람 프로필 창, 링크드인 프로필 모양): 파란 띠 → 띠에 걸친 큰 사진(오른쪽 연필) → 이름·한 줄 소개·학적 → 회색 칸 */
+.pc{overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pc-cover{height:76px;background:linear-gradient(120deg,var(--accent),#8DB8FF)}
+.pc-main{padding:0 16px 14px}
+.pc-top{display:flex;align-items:flex-end;justify-content:space-between;margin-top:-42px}
+.pc-av{width:84px;height:84px;border:3px solid var(--surface);background:var(--accent-weak);color:var(--accent)}
+.pc-edit{color:var(--sub)}
+.pc-edit svg{width:22px;height:22px}
+.pc-name{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:21px;font-weight:800}
+.pc-intro{margin:3px 0 0;font-size:15px;line-height:1.45}
+.pc-intro.none{color:var(--muted)}
+.pc-sub{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+.pc-main .sn-resp{display:block;margin-top:2px;font-size:13px;color:var(--accent);font-weight:600}
+.pc-add{height:42px;margin-top:14px;border-radius:999px;font-size:15px}
+.pc-box{display:flex;flex-direction:column;gap:10px;margin:0 16px 16px;padding:12px 14px;border-radius:12px;background:var(--fill)}
+.pc-box>div{display:flex;align-items:center;gap:12px;font-size:14px}
+.pc-box dt{flex:none;width:64px;font-size:13px;color:var(--muted)}
+.pc-box dd{flex:1;min-width:0;display:flex;align-items:center;gap:6px;margin:0;font-weight:600}
+.pc-box dd.none{font-weight:500;color:var(--muted)}
+/* 카드 안 편집: 작은 입력칸, 학회 칩은 칸 이름 아래 한 줄 전체, 아래에 취소·저장 */
+.pc-in{margin-top:4px;padding:6px 0;font-size:15px;font-weight:500}
+.pc-box>div.stack{flex-direction:column;align-items:stretch;gap:6px}
+.pc-box>div.stack dd{font-weight:500}
+.pc-box .chip[aria-pressed="false"]{background:var(--surface)}
+.pc-btns{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:0 16px 16px}
+.pc-btns .cta{height:46px;font-size:15px}
+.pc-soc{flex:none;width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:#fff}
 .rp-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
 .rp-act{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;font-size:14px;text-align:left}
 .rp-act>span:not(.cat-word){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

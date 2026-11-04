@@ -9,7 +9,17 @@ import { Toaster } from '../../components/Toast.tsx'
 import gainJson from '../../mocks/gain.json'
 import alumniJson from '../../mocks/profile-alumni.json'
 import profile from '../../mocks/profile.json'
-import { AlumniAcademicGroup, AlumniCareerGroup, DeadlineAlertGroup, InfoGroups, infoValue, PolicyRows, ProfileHead } from './MyPage.tsx'
+import {
+  AlumniAcademicGroup,
+  AlumniCareerGroup,
+  DeadlineAlertGroup,
+  InfoGroups,
+  infoValue,
+  MyProfileCard,
+  PolicyRows,
+  ProfileGroup,
+  ProfileHead,
+} from './MyPage.tsx'
 import { ProfileSheet } from './ProfileSheet.tsx'
 import { TERMS } from './terms.ts'
 
@@ -772,5 +782,206 @@ describe('프로필 사진', () => {
     else await user.click(await screen.findByRole('button', { name: '기본 이미지로' }))
     expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
     expect(loader).toHaveBeenCalledTimes(1)
+  })
+})
+
+// MY PAGE 프로필 카드(front.md F77, 시안 v2 me·profCard, v2-1106.md 3-1절)
+describe('MY PAGE 프로필 카드', () => {
+  const alumMe = alumniJson as Me
+  function setupCard(me: Me = student, answers: Record<string, Answer> = {}, hold?: Promise<void>) {
+    const calls = serve({ 'PATCH /me': { body: me }, ...answers }, hold)
+    const onReload = vi.fn()
+    const router = createMemoryRouter(
+      [
+        { path: '/me', element: <MyProfileCard me={me} onReload={onReload} /> },
+        { path: '/me/profile', element: <h1>내 정보 수정 화면</h1> },
+      ],
+      { initialEntries: ['/me'] },
+    )
+    render(
+      <>
+        <RouterProvider router={router} />
+        <Toaster />
+      </>,
+    )
+    return { router, onReload, user: userEvent.setup(), patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body) }
+  }
+  const cardRows = () =>
+    [...document.querySelectorAll('.pc-box > div')].map((d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent])
+  const pencil = () => screen.queryByRole('button', { name: '프로필 편집' })
+
+  test('재학생 카드는 이름·한 줄 소개·학과 학번 · 재학생이고, 회색 칸은 희망 진로와 학회 사진·이름이다', () => {
+    setupCard()
+    expect(document.querySelector('.pc-name')!.textContent).toBe('홍길동')
+    screen.getByText('데이터로 문제를 푸는 경영정보학도')
+    screen.getByText('경영정보학부 23학번 · 재학생')
+    expect(cardRows()).toEqual([
+      ['희망 진로', 'IT 기획'],
+      ['소속 학회', 'ITIS'],
+    ])
+    expect(document.querySelector('.pc-soc')!.getAttribute('src')).toMatch(/itis/)
+    expect(pencil()).toBeTruthy()
+  })
+
+  test('빈 한 줄 소개는 적어 보라는 안내이고, 학과가 없으면 학과 미입력, 빈 칸은 입력 안 함이다', () => {
+    setupCard({ ...student, intro: null, wish: null, society: null, department: null })
+    expect(screen.getByText('한 줄 소개를 적어 보세요').className).toBe('pc-intro none')
+    screen.getByText('학과 미입력 23학번 · 재학생')
+    expect(cardRows()).toEqual([
+      ['희망 진로', '입력 안 함'],
+      ['소속 학회', '입력 안 함'],
+    ])
+  })
+
+  test('졸업생 카드는 학번 · 졸업 연도 · 졸업생이고, 희망 진로 대신 경력이다. 경력에 동의하지 않았으면 입력 안 함이다', () => {
+    setupCard(alumMe)
+    screen.getByText('경영정보학부 15학번 · 2021년 졸업 · 졸업생')
+    expect(cardRows()).toEqual([
+      ['경력', '재직 중 · IT·플랫폼 · 기획·데이터'],
+      ['소속 학회', 'E-bizen'],
+    ])
+    cleanup()
+    setupCard({ ...alumMe, consents: { opt_career: false, alumni_share: false } })
+    expect(cardRows()[0]).toEqual(['경력', '입력 안 함'])
+  })
+
+  test('정보 추가를 누르면 내 정보 수정 화면을 기록에 쌓는다', async () => {
+    const { user, router } = setupCard()
+    await user.click(screen.getByRole('button', { name: '＋ 정보 추가' }))
+    expect(await screen.findByRole('heading', { name: '내 정보 수정 화면' })).toBeTruthy()
+    expect(router.state.historyAction).toBe('PUSH')
+  })
+
+  test('연필을 누르면 카드 안에서 한 줄 소개·희망 진로 입력칸과 학회 칩이고, 취소하면 보내지 않고 되돌린다', async () => {
+    const { user, patches } = setupCard()
+    await user.click(pencil()!)
+    const intro = screen.getByRole<HTMLInputElement>('textbox', { name: '한 줄 소개' })
+    const wish = screen.getByRole<HTMLInputElement>('textbox', { name: '희망 진로' })
+    expect([intro.value, intro.maxLength, wish.value, wish.maxLength]).toEqual(['데이터로 문제를 푸는 경영정보학도', 40, 'IT 기획', 30])
+    const chips = within(screen.getByRole('group', { name: '소속 학회' }))
+    expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['E-bizen', 'ITIS', 'SITA', 'X-ville', '한사랑', '무소속'])
+    expect(chips.getByRole('button', { name: 'ITIS' }).getAttribute('aria-pressed')).toBe('true')
+    // 편집 중에는 연필과 정보 추가가 없다.
+    expect(pencil()).toBeNull()
+    expect(screen.queryByRole('button', { name: '＋ 정보 추가' })).toBeNull()
+    await user.clear(intro)
+    await user.click(chips.getByRole('button', { name: 'SITA' }))
+    await user.click(screen.getByRole('button', { name: '취소' }))
+    expect(patches()).toEqual([])
+    screen.getByText('데이터로 문제를 푸는 경영정보학도')
+    expect(cardRows()[1]).toEqual(['소속 학회', 'ITIS'])
+    expect(pencil()).toBeTruthy()
+  })
+
+  test('저장하면 앞뒤 공백을 지워 세 칸을 보내고 토스트와 onReload이며 편집을 닫는다', async () => {
+    const { user, patches, onReload } = setupCard()
+    await user.click(pencil()!)
+    const intro = screen.getByRole('textbox', { name: '한 줄 소개' })
+    await user.clear(intro)
+    await user.type(intro, '  새 소개 ')
+    await user.clear(screen.getByRole('textbox', { name: '희망 진로' }))
+    await user.click(screen.getByRole('button', { name: '무소속' }))
+    await user.click(screen.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText('프로필을 저장했어요')).toBeTruthy()
+    expect(patches()).toEqual([{ me_id: student.id, intro: '새 소개', wish: '', society: '무소속' }])
+    expect(onReload).toHaveBeenCalledTimes(1)
+    expect(pencil()).toBeTruthy()
+  })
+
+  test('학회를 고르지 않았으면 학회는 보내지 않는다(빈 값으로는 못 바꾼다). 졸업생은 희망 진로 칸이 없어 보내지 않는다', async () => {
+    const { user, patches } = setupCard({ ...alumMe, society: null })
+    await user.click(pencil()!)
+    expect(screen.queryByRole('textbox', { name: '희망 진로' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '저장' }))
+    await screen.findByText('프로필을 저장했어요')
+    expect(patches()).toEqual([{ me_id: alumMe.id, intro: '데이터 기획 일을 하고 있어요' }])
+  })
+
+  test('저장하지 못하면 토스트이고 편집을 그대로 둔다. 저장하는 동안 다시 눌러도 한 번만 보낸다', async () => {
+    let release!: () => void
+    const hold = new Promise<void>((r) => (release = r))
+    const { user, patches, onReload } = setupCard(student, { 'PATCH /me': { status: 500 } }, hold)
+    await user.click(pencil()!)
+    await user.click(screen.getByRole('button', { name: '저장' }))
+    await user.click(screen.getByRole('button', { name: '저장' }))
+    release()
+    expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+    expect(patches()).toHaveLength(1)
+    expect(onReload).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox', { name: '한 줄 소개' })).toBeTruthy()
+  })
+})
+
+// 내 정보 수정의 프로필 묶음(front.md F77, 시안 v2 PF.intro·PF.wish·PF.society, PF_GROUPS)
+describe('프로필 묶음', () => {
+  function setupGroup(me: Me = student) {
+    const calls = serve({ 'PATCH /me': { body: me } })
+    const onReload = vi.fn()
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <main>
+            <ProfileGroup me={me} />
+            <ProfileSheet me={me} onSaved={onReload} />
+          </main>
+        ),
+      },
+    ])
+    render(<RouterProvider router={router} />)
+    return { onReload, user: userEvent.setup(), patches: () => calls.filter((c) => c.key === 'PATCH /me').map((c) => c.body) }
+  }
+  const groupRows = () =>
+    [...screen.getByRole('heading', { name: '프로필', level: 2 }).parentElement!.querySelectorAll('.set-row')].map((r) => [
+      r.firstElementChild!.textContent,
+      r.querySelector('.set-val')!.textContent,
+    ])
+
+  test('재학생은 한 줄 소개·희망 진로·소속 학회(필수)이고, 제목 앞에 그림이 있다', () => {
+    setupGroup()
+    expect(groupRows()).toEqual([
+      ['한 줄 소개', '데이터로 문제를 푸는 경영정보학도'],
+      ['희망 진로', 'IT 기획'],
+      ['소속 학회*', 'ITIS'],
+    ])
+    expect(icon('프로필')).toBeTruthy()
+  })
+
+  test('졸업생은 한 줄 소개·소속 학회이고, 빈 값은 입력 안 함이다', () => {
+    setupGroup({ ...(alumniJson as Me), intro: null, society: null })
+    expect(groupRows()).toEqual([
+      ['한 줄 소개', '입력 안 함'],
+      ['소속 학회*', '입력 안 함'],
+    ])
+  })
+
+  test('한 줄 소개 창은 40자 칸과 안내이고, 앞뒤 공백을 지운 바뀐 칸만 보낸다', async () => {
+    const { user, patches, onReload } = setupGroup()
+    await user.click(row('한 줄 소개'))
+    const dialog = within(screen.getByRole('dialog', { name: '한 줄 소개' }))
+    dialog.getByText('내 프로필 이름 아래에 보여요')
+    const box = dialog.getByRole<HTMLInputElement>('textbox')
+    expect(box.maxLength).toBe(40)
+    await user.clear(box)
+    await user.type(box, ' 새 소개 ')
+    await user.click(dialog.getByRole('button', { name: '완료' }))
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
+    expect(patches()).toEqual([{ me_id: student.id, intro: '새 소개' }])
+  })
+
+  test('희망 진로 창은 30자 칸과 안내이고, 소속 학회 창은 여섯 칩이다', async () => {
+    const { user, patches, onReload } = setupGroup()
+    await user.click(row('희망 진로'))
+    const wish = within(screen.getByRole('dialog', { name: '희망 진로' }))
+    wish.getByText('선배가 나에게 맞는 이야기를 해 줄 수 있어요')
+    expect(wish.getByRole<HTMLInputElement>('textbox').maxLength).toBe(30)
+    await user.keyboard('{Escape}')
+    await user.click(row('소속 학회'))
+    const soc = within(screen.getByRole('dialog', { name: '소속 학회' }))
+    expect(soc.getAllByRole('button', { pressed: false }).length + soc.getAllByRole('button', { pressed: true }).length).toBe(6)
+    await user.click(soc.getByRole('button', { name: '한사랑' }))
+    await user.click(soc.getByRole('button', { name: '완료' }))
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1))
+    expect(patches()).toEqual([{ me_id: student.id, society: '한사랑' }])
   })
 })

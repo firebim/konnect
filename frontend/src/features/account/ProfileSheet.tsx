@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { AcademicStatus, Career, College, GradPlan, LangType, Langs, Me } from '../../api/types.ts'
+import type { AcademicStatus, Career, College, GradPlan, LangType, Langs, Me, Society } from '../../api/types.ts'
 import { LoadError, Loading } from '../../components/Loading.tsx'
 import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
@@ -9,7 +9,7 @@ import '../../styles/buttons.css'
 import { AdmYearField, NameField, SemesterStepper, StatusField } from './fields/Academic.tsx'
 import { AlumAdmField, CareerField, careerOk, cleanCareer, GradTermField } from './fields/Alumni.tsx'
 import { CreditsField, GpaField, IncomeField, LangField, ScholarshipsField, TopikField } from './fields/Grades.tsx'
-import { DeptField, interestKeys, IntlField, InterestsField } from './fields/Profile.tsx'
+import { DeptField, interestKeys, IntlField, InterestsField, ProfileTextField, SocietyField } from './fields/Profile.tsx'
 import { saveConsent, toastMeError, type ConsentKind } from './me.ts'
 import { TermsSheet, type TermsArgs, type TermsNext } from './TermsSheet.tsx'
 import type { TermsKind } from './terms.ts'
@@ -39,6 +39,9 @@ type Draft = {
   grad_year: number
   grad_term: 2 | 8
   career: Career | null
+  intro: string
+  wish: string
+  society: Society | null
 }
 
 function draftOf(me: Me): Draft {
@@ -62,10 +65,13 @@ function draftOf(me: Me): Draft {
     grad_year: a?.grad_year ?? 0,
     grad_term: a?.grad_term ?? 2,
     career: a?.career ?? null,
+    intro: me.intro ?? '',
+    wish: me.wish ?? '',
+    society: me.society ?? null,
   }
 }
 
-// 6-7절의 보내는 모양. 비운 학점·이수학점은 null이다.
+// 6-7절의 보내는 모양. 비운 학점·이수학점은 null이다. 한 줄 소개·희망 진로는 앞뒤 공백을 지운다(v2-1106.md 3-1절).
 const num = (v: string) => (v ? +v : null)
 const toPatch = (d: Draft) => ({
   ...d,
@@ -74,6 +80,8 @@ const toPatch = (d: Draft) => ({
   gpa: num(d.gpa),
   credits: num(d.credits),
   career: cleanCareer(d.career),
+  intro: d.intro.trim(),
+  wish: d.wish.trim(),
 })
 export type Patch = Partial<ReturnType<typeof toPatch>>
 
@@ -92,8 +100,37 @@ type Item = {
 
 const PREFS = '맞춤 추천에만 써요'
 
-// 3-10절 표
+// 3-10절 표. 프로필 셋(한 줄 소개·희망 진로·소속 학회)은 v2-1106.md 3-1절, 시안 v2 PF.intro·PF.wish·PF.society다.
 const ITEMS = {
+  intro: {
+    title: '한 줄 소개',
+    note: '내 프로필 이름 아래에 보여요',
+    keys: ['intro'],
+    typed: true,
+    field: (d, set) => (
+      <ProfileTextField
+        label="한 줄 소개"
+        max={40}
+        placeholder="예: 데이터로 문제를 푸는 경영정보학도"
+        value={d.intro}
+        onChange={(intro) => set({ intro })}
+      />
+    ),
+  },
+  wish: {
+    title: '희망 진로',
+    note: '선배가 나에게 맞는 이야기를 해 줄 수 있어요',
+    keys: ['wish'],
+    typed: true,
+    field: (d, set) => (
+      <ProfileTextField label="희망 진로" max={30} placeholder="예: IT 기획, 데이터 분석가" value={d.wish} onChange={(wish) => set({ wish })} />
+    ),
+  },
+  society: {
+    title: '소속 학회',
+    keys: ['society'],
+    field: (d, set) => <SocietyField value={d.society} onChange={(society) => set({ society })} />,
+  },
   name: {
     title: '이름',
     note: '리뷰와 대화에 보이는 이름이에요',

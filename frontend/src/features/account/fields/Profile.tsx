@@ -143,3 +143,26 @@ export function SocietyField({ value, onChange }: { value: Society | null; onCha
     </div>
   )
 }
+
+// 한 줄 소개(40자)·희망 진로(30자) 칸(v2-1106.md 3-1절, 시안 v2 PF.intro·PF.wish). 비워도 된다. 내 정보 항목 창이 쓴다.
+export function ProfileTextField({
+  label,
+  max,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string
+  max: number
+  placeholder: string
+  value: string
+  onChange: (v: string) => void
+}) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input className="input" id={id} maxLength={max} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  )
+}

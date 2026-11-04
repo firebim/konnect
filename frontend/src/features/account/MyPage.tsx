@@ -1,17 +1,20 @@
 import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
-import type { Career, Gain, Me, Student } from '../../api/types.ts'
+import { SOCIETIES, type Career, type Gain, type Me, type Society, type Student } from '../../api/types.ts'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { shrink } from '../../lib/image.ts'
 import '../../styles/mypage.css'
+import { Avatar } from '../community/person.tsx'
+import { IntroLine, ProfileCard, societyCell } from '../community/ProfileCard.tsx'
 import { askPush, pushEndpoint } from '../notify/push.ts'
 import { clearRecentSearches } from '../programs/recent.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { working } from './fields/Alumni.tsx'
-import { CHEV, GROUP_ICON, REQ } from './fields/common.tsx'
+import { CHEV, Chips, GROUP_ICON, REQ } from './fields/common.tsx'
 import { LANG_TYPES } from './fields/Grades.tsx'
 import { catName } from './fields/Profile.tsx'
 import { ACCOUNT_CHANGED, toastMeError } from './me.ts'
@@ -20,7 +23,7 @@ import { itemTitle, ProfileSheet, useProfileSheet, type Patch, type ProfileItem 
 import { TermsSheet, type TermsArgs } from './TermsSheet.tsx'
 
 // 마이페이지의 account 부분(재학생 account 3-8절, 졸업생 3-9절, 8절, 시안 konnect_ui.html:2715-2735, 2474-2490).
-// 배치와 다른 모듈의 칸은 shell 3-9절이다.
+// 배치와 다른 모듈의 칸은 shell 3-9절이다. 시안 v2부터 예전 마이페이지는 '내 정보 수정' 화면이고, MY PAGE는 프로필 카드다(front.md F77).
 
 const firstAnd = (list: string[]) => (list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : (list[0] ?? ''))
 
@@ -242,7 +245,7 @@ function careerLine(c: Career | null) {
   return [c.status, etc(c.industry, c.industry_etc), c.jobs.map((j) => etc(j, c.job_etc)).join('·'), c.years].filter(Boolean).join(' · ')
 }
 
-// 졸업생 줄(3-9절). 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 학과는 보기만 해서 '>' 없이 값만이고
+// 졸업생 줄(3-9절)과 프로필 묶음 줄. 누르면 그 항목 창이고(경력에 동의하지 않았으면 동의 본문 창이 먼저), 학과는 보기만 해서 '>' 없이 값만이고
 // 눌러도 아무 일이 없다(DIFF-234). 두 묶음의 줄이 여는 항목 창(ProfileSheet)은 연 쪽이 한 번 그린다(같은 이름의 창을 둘 그리면 둘 다 열린다).
 function AlumRow({ me, item, value, req = REQ, empty = '입력 안 함' }: { me: Me; item: ProfileItem; value: string; req?: ReactNode; empty?: string }) {
   const open = useProfileSheet(me)
@@ -262,6 +265,21 @@ function AlumRow({ me, item, value, req = REQ, empty = '입력 안 함' }: { me:
       {inner}
       {CHEV}
     </button>
+  )
+}
+
+// 내 정보 수정의 프로필 묶음(v2-1106.md 3-1절, 시안 v2 PF_GROUPS·alumProfileHtml). 재학생은 한 줄 소개·희망 진로·소속 학회이고,
+// 졸업생은 희망 진로 줄이 없다(졸업생 카드는 희망 진로 대신 경력이다). 학회만 필수 별이다. 줄이 여는 항목 창은 연 쪽이 그린다.
+export function ProfileGroup({ me }: { me: Me }) {
+  return (
+    <div className="set-group">
+      <h2>
+        {GROUP_ICON.프로필}프로필
+      </h2>
+      <AlumRow me={me} item="intro" value={me.intro ?? ''} req={null} />
+      {me.role === 'student' && <AlumRow me={me} item="wish" value={me.wish ?? ''} req={null} />}
+      <AlumRow me={me} item="society" value={me.society ?? ''} />
+    </div>
   )
 }
 
@@ -297,6 +315,133 @@ export function AlumniCareerGroup({ me }: { me: Me }) {
         empty={off ? '동의 안 함' : '입력 안 함'}
       />
     </div>
+  )
+}
+
+// 시안 v2 PENCIL_IC
+const PENCIL = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </svg>
+)
+
+// 카드 편집 중의 값. meId는 연필을 누를 때의 계정 번호다(그 사이 계정이 바뀌어도 예전 계정의 값을 새 번호로 보내지 않는다, 6-7절).
+type CardDraft = { meId: number; intro: string; wish: string; society: Society | null }
+
+// MY PAGE 프로필 카드(시안 v2 me·profCard, v2-1106.md 3-1절). 사람 프로필 창과 같은 카드에 이름, 한 줄 소개, 학적 한 줄,
+// 회색 칸(재학생은 희망 진로, 졸업생은 경력, 그리고 소속 학회)이다. 졸업생 경력은 경력 정보에 동의했을 때만 보인다.
+// 연필을 누르면 카드 안에서 한 줄 소개·희망 진로 입력칸과 학회 칩으로 고치고 취소·저장이다. 졸업생 경력은 칸이 여럿이라
+// '＋ 정보 추가'(내 정보 수정)에서 고친다. 저장은 PATCH /api/me 한 번이고, 학회는 빈 값으로 못 바꾸므로 골랐을 때만 싣는다.
+// 저장하는 동안은 다시 누르거나 값을 바꿀 수 없다. 실패하면 편집을 그대로 둔다. 다른 화면으로 가면 고치던 것은 버린다.
+export function MyProfileCard({ me, onReload }: { me: Me; onReload: () => unknown }) {
+  const navigate = useNavigate()
+  const socId = useId()
+  const [draft, setDraft] = useState<CardDraft | null>(null)
+  const [saving, setSaving] = useState(false)
+  const a = me.alumni
+  const dept = me.department ?? '학과 미입력'
+  const year = (y: number | null) => (y ? ` ${String(y).slice(2)}학번` : '')
+  const sub = a ? `${dept}${year(a.adm_year)} · ${a.grad_year}년 졸업 · 졸업생` : `${dept}${year(me.student!.adm_year)} · 재학생`
+  const put = (p: Partial<CardDraft>) => !saving && setDraft((d) => d && { ...d, ...p })
+
+  async function save() {
+    if (!draft || saving) return
+    setSaving(true)
+    const body = {
+      me_id: draft.meId,
+      intro: draft.intro.trim(),
+      ...(a ? {} : { wish: draft.wish.trim() }),
+      ...(draft.society ? { society: draft.society } : {}),
+    }
+    try {
+      await api('PATCH', '/me', { body })
+    } catch (e) {
+      toastMeError(e, e instanceof ApiError && e.status === 422 ? '입력한 값을 확인해 주세요' : SAVE_FAILED)
+      setSaving(false)
+      return
+    }
+    setSaving(false)
+    setDraft(null)
+    toast('프로필을 저장했어요')
+    await onReload()
+  }
+
+  const career = a && me.consents.opt_career ? careerLine(a.career) : ''
+  const wishRow: ReactNode = draft ? (
+    <input
+      className="input pc-in"
+      aria-label="희망 진로"
+      maxLength={30}
+      placeholder="예: IT 기획, 데이터 분석가"
+      value={draft.wish}
+      readOnly={saving}
+      onChange={(e) => put({ wish: e.target.value })}
+    />
+  ) : (
+    me.wish
+  )
+  return (
+    <ProfileCard
+      av={<Avatar person={{ photo_url: me.features.photo ? me.photo_url : null }} className="pc-av" />}
+      name={me.name ?? ''}
+      intro={
+        draft ? (
+          <input
+            className="input pc-in"
+            aria-label="한 줄 소개"
+            maxLength={40}
+            placeholder="한 줄 소개 (예: 데이터로 문제를 푸는 경영정보학도)"
+            value={draft.intro}
+            readOnly={saving}
+            onChange={(e) => put({ intro: e.target.value })}
+          />
+        ) : (
+          <IntroLine text={me.intro} empty="한 줄 소개를 적어 보세요" />
+        )
+      }
+      sub={sub}
+      rows={[
+        a ? ['경력', career] : ['희망 진로', wishRow],
+        draft
+          ? [
+              '소속 학회',
+              <Chips options={SOCIETIES} picked={draft.society ? [draft.society] : []} labelledBy={socId} onPick={(society) => put({ society })} />,
+              socId,
+            ]
+          : ['소속 학회', societyCell(me.society)],
+      ]}
+      top={
+        !draft && (
+          <button
+            type="button"
+            className="icon-btn pc-edit"
+            aria-label="프로필 편집"
+            onClick={() => setDraft({ meId: me.id, intro: me.intro ?? '', wish: me.wish ?? '', society: me.society ?? null })}
+          >
+            {PENCIL}
+          </button>
+        )
+      }
+      foot={
+        draft && (
+          <div className="pc-btns">
+            <button type="button" className="cta weak" disabled={saving} onClick={() => setDraft(null)}>
+              취소
+            </button>
+            <button type="button" className="cta" disabled={saving} onClick={() => void save()}>
+              저장
+            </button>
+          </div>
+        )
+      }
+    >
+      {!draft && (
+        <button type="button" className="cta line pc-add" onClick={() => navigate('/me/profile')}>
+          ＋ 정보 추가
+        </button>
+      )}
+    </ProfileCard>
   )
 }
 
