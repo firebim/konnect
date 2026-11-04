@@ -35,7 +35,10 @@ ALUMNI = {
     "role": "alumni", "name": "김선배", "department": "경영정보학부", "onboarded_at": AT, "adm_year": 2015,
     "alum_grad_year": 2021, "alum_grad_term": 2, "career": CAREER,
 }
-ME = {"photo_url": None, "onboarded": True, "alumni_share_reask": False, "features": {"photo": False, "delete_reviews": False}}
+ME = {
+    "photo_url": None, "onboarded": True, "alumni_share_reask": False, "features": {"photo": False, "delete_reviews": False},
+    "society": None, "intro": None, "wish": None,
+}
 
 
 @pytest.fixture
@@ -184,14 +187,20 @@ def test_response_models_in_openapi():
 
 
 def test_public_profile_shows_only_public_fields(conn, fake_clock):
-    s = add_user(conn, email="s10metest01@gmail.com", **STUDENT)
+    s = add_user(conn, email="s10metest01@gmail.com", **STUDENT, society="ITIS", intro="소개", wish="진로")
     a = add_user(conn, email="s10metest02@gmail.com", **ALUMNI)
     for uid, kind in ((s, "opt_info"), (a, "opt_career"), (a, "alumni_share")):
         agree(conn, uid, kind)
     got = public_profile(conn, [s, a, 2**62])  # 없는 사람은 빠진다
     assert got == {
-        s: {"id": s, "name": "홍길동", "role": "student", "department": "경영정보학부", "adm_year": 2023, "photo_url": None, "career_line": None},
-        a: {"id": a, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None, "career_line": None},
+        s: {
+            "id": s, "name": "홍길동", "role": "student", "department": "경영정보학부", "adm_year": 2023, "photo_url": None, "career_line": None,
+            "society": "ITIS", "intro": "소개", "wish": "진로",  # 프로필 카드에 보인다(v2-1106 3-1절, 6절)
+        },
+        a: {
+            "id": a, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None, "career_line": None,
+            "society": None, "intro": None, "wish": None,
+        },
     }
     fake_clock.now = NOV6  # 경력 한 줄은 2026-11-06부터, 연차·이전 경력은 넣지 않는다
     assert public_profile(conn, [s, a])[a]["career_line"] == "재직 중 · IT·플랫폼 · 기획·데이터"
@@ -393,10 +402,10 @@ def put_consent(client, kind, agreed, status=200):
 NEW_STUDENT = {
     "name": "홍길동", "academic_status": "재학", "grad_plan": None, "semester_now": 3, "adm_year": 2025,
     "interests": ["job", "club"], "purposes": ["진로 탐색"],
-    "gpa": None, "credits": None, "langs": {}, "income": None, "scholarships": [],
+    "gpa": None, "credits": None, "langs": {}, "income": None, "scholarships": [], "society": "ITIS",
 }
 NEW_CAREER = {"status": "취업 준비 중", "industry": None, "industry_etc": None, "jobs": [], "job_etc": None, "years": None, "prev": None}
-NEW_ALUMNI = {"name": "김선배", "adm_year": 2015, "grad_year": 2021, "career": NEW_CAREER, "referrer_id": None}
+NEW_ALUMNI = {"name": "김선배", "adm_year": 2015, "grad_year": 2021, "career": NEW_CAREER, "referrer_id": None, "society": "E-bizen"}
 
 
 def without(body, field):
@@ -638,6 +647,81 @@ def test_onboarding_me_id_must_be_int(conn, client, login, fake_clock, kind):
     r = client.post("/api/me/onboarding", json=NEW_STUDENT | ({} if kind == "missing" else {"me_id": me_ids[kind]}))
     assert r.status_code == 422
     assert get_me(client, login, uid)["onboarded"] is False
+
+
+# 학회·한 줄 소개·희망 진로(v2-1106 3-1절, server.md S60). 두 신분 모두 같은 칸이다.
+SIW = ("society", "intro", "wish")
+NEW = {"student": NEW_STUDENT, "alumni": NEW_ALUMNI}
+
+
+def siw(me):
+    return tuple(me[k] for k in SIW)
+
+
+def test_me_gives_society_intro_wish(conn, client, login, fake_clock):
+    s = add_user(conn, email="s60metest01@gmail.com", **STUDENT, society="ITIS", intro="데이터로 문제를 풀어요", wish="서비스 기획자")
+    a = add_user(conn, email="s60metest02@gmail.com", **ALUMNI, society="무소속", intro="핀테크 PM")
+    assert siw(get_me(client, login, s)) == ("ITIS", "데이터로 문제를 풀어요", "서비스 기획자")
+    assert siw(get_me(client, login, a)) == ("무소속", "핀테크 PM", None)
+
+
+@pytest.mark.parametrize("role", ["student", "alumni"])
+@pytest.mark.parametrize("society", ["E-bizen", "ITIS", "SITA", "X-ville", "한사랑", "무소속"])
+def test_onboarding_saves_society(conn, client, login, fake_clock, role, society):
+    uid = add_user(conn, email="s60metest01@gmail.com", role=role)
+    agree(conn, uid, "opt_career")
+    login(uid)
+    got = onboard(client, NEW[role] | {"society": society})
+    assert (got["onboarded"], got["society"]) == (True, society)
+    assert saved(conn, uid, "society") == (society,)
+
+
+@pytest.mark.parametrize("role", ["student", "alumni"])
+@pytest.mark.parametrize("society", ["missing", None, "", "기타", "itis", 1])
+def test_onboarding_needs_society(conn, client, login, fake_clock, role, society):
+    uid = add_user(conn, email="s60metest01@gmail.com", role=role)
+    agree(conn, uid, "opt_career")
+    login(uid)
+    onboard(client, without(NEW[role], "society") | ({} if society == "missing" else {"society": society}), 422)
+    assert saved(conn, uid, "onboarded_at", "society") == (None, None)
+
+
+@pytest.mark.parametrize("user", [STUDENT, ALUMNI])
+def test_patch_society_intro_wish(conn, client, login, fake_clock, user):
+    uid = add_user(conn, email="s60metest01@gmail.com", **user, society="ITIS")
+    login(uid)
+    # 앞뒤 공백은 지우고 지운 뒤 40자·30자까지다
+    got = patch_me(client, {"society": "한사랑", "intro": f"  {'가' * 40}  ", "wish": "나" * 30})
+    assert siw(got) == ("한사랑", "가" * 40, "나" * 30)
+    assert get_me(client, login, uid) == got
+    assert patch_me(client, {"intro": " 다시 쓴 소개 "})["intro"] == "다시 쓴 소개"  # 보낸 칸만 바뀐다
+    # 빈 글·공백뿐인 글·null은 빈 값으로 저장한다
+    assert siw(patch_me(client, {"intro": "", "wish": "   "})) == ("한사랑", None, None)
+    assert saved(conn, uid, *SIW) == ("한사랑", None, None)
+    patch_me(client, {"intro": "소개", "wish": "진로"})
+    assert siw(patch_me(client, {"intro": None, "wish": None})) == ("한사랑", None, None)
+
+
+@pytest.mark.parametrize("body", [
+    {"society": None}, {"society": ""}, {"society": "기타"}, {"society": "itis"},  # 학회는 빈 값으로 바꿀 수 없다
+    {"intro": "가" * 41}, {"wish": "나" * 31}, {"intro": "줄\n바꿈"}, {"wish": "\u202e거꾸로"}, {"intro": 5}, {"wish": ["진로"]},
+    {"society": "SITA", "intro": "가" * 41},  # 하나라도 틀리면 아무것도 저장하지 않는다
+])
+def test_patch_society_intro_wish_422(conn, client, login, fake_clock, body):
+    uid = add_user(conn, email="s60metest01@gmail.com", **STUDENT, society="ITIS", intro="소개", wish="진로")
+    before = get_me(client, login, uid)
+    patch_me(client, body, 422)
+    assert get_me(client, login, uid) == before
+
+
+def test_patch_society_other_account_is_409(conn, client, login, fake_clock):
+    uid = add_user(conn, email="s60metest01@gmail.com", **STUDENT, society="ITIS", intro="소개", wish="진로")
+    other = add_user(conn, email="s60metest02@gmail.com", **ALUMNI, society="SITA")
+    before = (get_me(client, login, uid), get_me(client, login, other))
+    login(uid)
+    r = client.patch("/api/me", json={"me_id": other, "society": "한사랑", "intro": "새 소개", "wish": "새 진로"})
+    assert (r.status_code, r.json()["detail"]) == (409, {"code": "account_changed"})
+    assert (get_me(client, login, uid), get_me(client, login, other)) == before
 
 
 def saved(conn, uid, *cols):
