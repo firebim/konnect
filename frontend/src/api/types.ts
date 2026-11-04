@@ -94,8 +94,8 @@ export type RankHistoryList = { items: (Omit<Schemas['RankRecord'], 'role'> & { 
 export type Referrer = Schemas['Referrer']
 export type ReferrerSearch = Schemas['ReferrerList']
 
-// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는 재학생이 볼 때의
-// 3-8절 버튼이고 졸업생이 보면 none이다. button.request_id는 kind가 chat일 때의 대화방이고 그 밖에는 null이다. 서버 모델은 둘을 나누지 않아 손으로 나눈다.
+// community 6-12절 GET /api/people/{user_id}. stats는 이번 시즌 수이고 answers·fast·referred는 졸업생에게만 있다. button.kind는
+// 3-8절 버튼이고 보는 사람의 신분과 관계없다(v2-1106.md 3-6절). button.request_id는 kind가 chat일 때의 대화방이고 그 밖에는 null이다. 서버 모델은 둘을 나누지 않아 손으로 나눈다.
 // recent_reviews의 program_title은 보이는 프로그램의 brief 제목이라 비지 않는데 서버 모델이 str | None이라 좁힌다.
 // society·intro·wish는 v2-1106.md 3-1절이다.
 // shortcut: 서버(S60) 머지 전이라 society·intro·wish를 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다

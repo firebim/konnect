@@ -185,10 +185,8 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     case 'GET /programs/{id}/reviews':
       return empty ? reviewsEmpty : reviews
     case 'GET /programs/{id}/seniors':
-      // 졸업생이 보면 status·request_id가 null이다(community 6-11절).
-      if (empty) return { ...seniors, items: [] }
-      if (state.me.role === 'alumni') return { ...seniors, items: seniors.items.map((s) => ({ ...s, status: null, request_id: null })) }
-      return seniors
+      // 졸업생에게도 요청 상태를 준다(v2-1106.md 3-6절).
+      return empty ? { ...seniors, items: [] } : seniors
     case 'GET /reviews/{id}':
       if (state.mock.includes('mine')) return { ...reviewMineHidden, id, hidden: false, tip: '', complete: false }
       if (state.mock.includes('hidden')) return { ...reviewMineHidden, id }
