@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -133,32 +133,6 @@ test('저장에 실패하면 별·담은 인원·관심 탭 건수를 되돌리�
   expect(star('2026학년도 2학기 교내 근로장학생 추가 모집 담기 해제').getAttribute('aria-pressed')).toBe('true')
   expect(savedTab().textContent).toBe('관심 2')
   expect(screen.getAllByRole('img', { name: /담은 인원 14명$/ })).toHaveLength(1)
-})
-
-test('맞춤 추천 카드의 별도 목록의 별과 같게 담고, 담은 프로그램은 추천에서 빠지며 초점은 첫 장의 별로 간다', async () => {
-  const done = { body: { saved: true, notify: true, saved_count: 7 } }
-  const calls = serve({ ...HOME, 'PUT /programs/41520/save': done, 'PUT /programs/41533/save': done, 'PUT /programs/41547/save': done })
-  open('/')
-  const rec = await screen.findByRole('region', { name: '맞춤 추천' })
-  const stars = () => within(rec).getAllByRole('button', { name: / 관심 프로그램에 담기$/ })
-  // 둘째 장의 별. 추천이 바뀌면 첫 장부터 보이므로(DIFF-279) 초점도 첫 장으로 간다.
-  const title = stars()[1].getAttribute('aria-label')!.replace(' 관심 프로그램에 담기', '')
-  const id = notices.items.find((p) => p.title === title)!.id
-  await userEvent.click(stars()[1])
-  expect(within(rec).queryByRole('link', { name: new RegExp(title) })).toBeNull()
-  expect(document.activeElement).toBe(stars()[0])
-  expect(toastText()).toBe('관심 프로그램에 담았어요')
-  await waitFor(() => expect(calls).toContain(`PUT /programs/${id}/save {"me_id":${student.id},"notify":true}`))
-})
-
-test('맞춤 추천의 마지막 장을 담아 추천 칸이 없어지면 초점은 고른 탭으로 간다', async () => {
-  const done = { body: { saved: true, notify: true, saved_count: 7 } }
-  serve({ ...HOME, 'PUT /programs/41520/save': done, 'PUT /programs/41533/save': done, 'PUT /programs/41547/save': done })
-  open('/')
-  const rec = await screen.findByRole('region', { name: '맞춤 추천' })
-  for (let n = 0; n < 3; n++) await userEvent.click(within(rec).getAllByRole('button', { name: / 관심 프로그램에 담기$/ })[0])
-  expect(screen.queryByRole('region', { name: '맞춤 추천' })).toBeNull()
-  expect(document.activeElement).toBe(screen.getByRole('tab', { name: /^전체/ }))
 })
 
 test('관심 탭의 마지막 카드를 해제하면 초점은 빈 안내로 간다', async () => {

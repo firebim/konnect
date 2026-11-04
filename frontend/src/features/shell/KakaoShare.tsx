@@ -67,13 +67,20 @@ const TALK = (
   </svg>
 )
 
-export function KakaoShare() {
+// cta면 떠 있는 둥근 버튼 대신 글자 버튼이다(Board 글 상세 아래, 시안 v2 post). 여는 창은 같다.
+export function KakaoShare({ cta = false }: { cta?: boolean }) {
   const { show, close } = useSheet('kakaoShare')
   return (
     <>
-      <button type="button" className="kakao-fab" aria-label="카카오톡으로 공유" onClick={() => show()}>
-        {TALK}
-      </button>
+      {cta ? (
+        <button type="button" className="cta" onClick={() => show()}>
+          카카오톡으로 공유
+        </button>
+      ) : (
+        <button type="button" className="kakao-fab" aria-label="카카오톡으로 공유" onClick={() => show()}>
+          {TALK}
+        </button>
+      )}
       <Sheet name="kakaoShare" title="카카오톡으로 공유">
         <div className="kakao-card">
           <img src={icon} alt="" />
