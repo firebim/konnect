@@ -497,7 +497,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 
 - 보는 사람과 방법: Supabase 기간(10/26부터 이사를 마칠 때까지, 늦어도 11/5)에는 개발 담당 한 사람만 2단계 인증을 켠 Supabase 관리 화면의 SQL 편집기로 보고, 볼 때마다 일시·목적·조회 대상을 접속 대장에 적는다(base INT-076, INT-077, INT-078). 이사를 마친 뒤에는 DB 프로그램으로 본다(INT-027). Supabase 기간에는 이용자 정보를 보는 사람이 한 사람이라, 그 사람이 없을 때 급한 게시물 숨김(약관 제10조 3항)이 늦어질 수 있다는 것을 알고 정했다(DEC-984).
 - (제안) 신고 처리(SQL 편집기 또는 DB 프로그램). 문장은 한 번에 하나씩 실행해 따로 확정한다. 여러 문장을 한 번에 실행하면 한 거래가 되어 탈퇴와 거꾸로 잠가 교착할 수 있다(server.md S53 재리뷰 2):
-  1. 처리 전 신고: `SELECT * FROM reports WHERE done_at IS NULL ORDER BY created_at;`
+  1. 처리 전 신고: `SELECT * FROM reports WHERE done_at IS NULL ORDER BY created_at;` 대화 신고는 `reason`(사유)과 `detail`(기타일 때 쓴 내용)도 본다. 사유를 받기 전의 신고와 리뷰 신고는 둘 다 빈 값이다(v2-1106 11-3절).
   2. 리뷰 보기: `SELECT id, term, body, tip FROM reviews WHERE id = <리뷰 번호>;` 대화 보기: `SELECT id, side, text, created_at FROM chat_messages WHERE request_id = <대화 번호> ORDER BY id;`
   3. 숨기기: `UPDATE reviews SET hidden_at = now(), hidden_reason = '<이유>' WHERE id = <번호>;` 또는 `UPDATE chat_messages SET hidden_at = now() WHERE id = <글 번호>;` 지울 때는 `DELETE`. 쓴 사람이 탈퇴한 리뷰(`user_id`와 `hold_id`가 빈 것)는 숨기지 않고 `UPDATE reviews SET deleted_at = now() WHERE id = <번호>;`로 지우기를 미룬 뒤 5번으로 지운다. 숨기면 쓴 사람도 이의 알림도 없어 누구도 보거나 지울 수 없는 채로 남는다(처리방침 제7조 5항, 2026-10-22 사용자 정함, server.md S53 재리뷰 2).
   4. 쓴 사람에게 이유 알리기: 쓴 사람의 이메일을 `users`에서 찾아 팀 Gmail로 보낸다(PLAN-446). 탈퇴해 알 수 없으면 보내지 않는다(DEC-150). 이 메일의 보관은 account 5-4절이다.
@@ -693,6 +693,7 @@ account `delete_user`(account 4-8절)가 한 DB 거래 안에서 `forget_user(co
 - `GET /api/people/{user_id}/topics` → `{"items": [{"program_id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "status": "connected"}, {"program_id": null, "title": "기타 질문", "status": "none"}]}`. `status`가 `none`인 것만 고를 수 있다.
 - 404 `person_not_found`(6-1절).
 - (제안) 열 수 있는 사람: 보는 사람에게 보이는 프로그램의 선배 목록(3-7절)에 있는 사람, 보는 사람의 이번 시즌 랭킹 화면(두 신분 탭의 시상대·목록, 자리 10번째까지)에 나오는 사람, 보이는 리뷰를 쓴 사람, 내가 보낸 대화 요청(익명 포함)의 받는 사람. 그 밖(어느 화면에도 나오지 않는 사람, 나 자신)은 404 `person_not_found`다. `/topics`도 같다. 번호를 바꿔 가며 다른 이용자의 이름·학과·학번·신분을 모으지 못하게 하려는 것이다(PLAN-426은 리뷰·선배 프로필·대화·랭킹에 보인다고만 한다). 랭킹은 1점 이상 전원이 아니라 화면에 나오는 자리만이다. 1점 이상 전원이면 화면 밖 사람을 번호로 모은다(2026-10-22 사용자 결정, server.md S50). 대화 요청(6-13절)의 받는 사람도 같은 제한이다.
+- 대화방에서 여는 프로필 화면(v2-1106 11-4절): 내가 받은 실명 대화 요청을 보낸 사람도 열린다(익명 요청의 보낸 사람, 내가 사람 단위로 차단한 사람은 404. 나를 차단한 사람은 열어 차단이 드러나지 않게 한다, 4-4절). 응답에 `reviews`(보이는 리뷰 전체, `recent_reviews` 모양에 `tip`·`recommend`)와 `asked`(그 사람이 나에게 보낸 실명 요청의 활동, `activities` 모양, 같은 묶음은 한 번)를 더한다.
 - (제안) `request_id`는 보는 사람이 그 방의 보낸 쪽(`from_user`)이고 `user_id`가 그 방의 받는 쪽(`to_user`)일 때만 쓴다(버튼과 `connected`를 그 방으로 정한다). 그 밖에는 오류 없이 `request_id`가 없는 것처럼 답한다. 익명 질문을 받은 사람이 그 방 번호에 여러 `user_id`를 넣어 보아도 답이 달라지지 않게 하려는 것이다. `program_id`도 보이는 프로그램일 때만 쓰고 그 밖에는 없는 것처럼 답한다.
 
 ### 6-13. `POST /api/chat`

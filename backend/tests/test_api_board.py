@@ -327,8 +327,8 @@ def test_reaction_needs_login(conn, client):
     assert client.delete("/api/board/1/reaction", params={"me_id": 1}).status_code == 401
 
 
-def picks(client):
-    got = client.get("/api/board/picks")
+def picks(client, **params):
+    got = client.get("/api/board/picks", params=params)
     assert got.status_code == 200
     return [x["id"] for x in got.json()["items"]]
 
@@ -371,6 +371,26 @@ def test_picks_left_out(conn, client, login, fake_clock):
     assert (got[1]["reactions"], got[1]["reacted"], got[1]["mine"]) == (1, True, True)
     login(person(conn, 2, "student"))
     assert picks(client) == [shown_event, shown_job]
+
+
+def test_picks_cat(conn, client, login, fake_clock):
+    # 슬라이드 종류(v2-1106 11-5절). 행사·채용을 고르면 그 종류만 앞의 5개이고, 전체(생략)는 번갈아 놓은 지금 값이다
+    alum = person(conn, 1)
+    e = [event(conn, minutes=m) for m in range(1, 7)]
+    j = [post(conn, alum, minutes=m, target=t) for m, t in zip(range(11, 17), ("student", "anyone") * 3)]
+    event(conn, minutes=20, due=date(2026, 10, 25))  # 지난 행사
+    event(conn, minutes=21, hidden_at=clock.now())
+    post(conn, alum, minutes=22, hidden_at=clock.now())
+    post(conn, alum, minutes=23, target="alumni")  # 졸업생 대상 채용
+    post(conn, alum, "occasion", "결혼", minutes=24)
+    post(conn, alum, "meetup", "학회", minutes=25)
+    for viewer in (person(conn, 2, "student"), alum):  # 졸업생이 불러도 같은 규칙이다
+        login(viewer)
+        assert picks(client, cat="event") == e[:-6:-1]
+        assert picks(client, cat="job") == j[:-6:-1]
+        assert picks(client, cat="all") == picks(client) == [e[5], j[5], e[4], j[4], e[3]]
+        for cat in ("occasion", "meetup", "EVENT", "전체", ""):
+            assert client.get("/api/board/picks", params={"cat": cat}).status_code == 422, cat
 
 
 def test_picks_needs_login(conn, client):

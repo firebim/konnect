@@ -297,26 +297,33 @@ def _photo_open():
         raise api_error(403, "not_yet")
 
 
-async def image_body(request: Request, conn: Conn):
-    """그림 본문과 확장자. multipart 없이 본문을 그대로 받는다(6-10절). 참여 인증 사진(S54)도 쓴다.
-    11/6 전이면 403, 5MB를 넘으면 413(Content-Length가 없는 chunked도 읽은 바이트로 센다), 앞 바이트가 JPEG·PNG가 아니면 400.
-    EXIF는 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다(S36 사용자 정함).
-
-    경로 인자에서 로그인(LoggedIn) 뒤에 둔다. 로그인 없는 요청은 본문을 읽기 전에 401이다.
-    본문을 받기 전에 그때까지의 거래를 확정한다. 잠금(FOR UPDATE)과 그 잠금에 기대는 검사는 본문을 받은 뒤 경로 안에서 한다.
-    """
-    _photo_open()
+async def read_body(request: Request, conn, limit):
+    """본문을 그대로 받는다. `limit` 바이트를 넘으면 413이다(Content-Length가 없는 chunked도 읽은 바이트로 센다).
+    image_body와 대화 사진(v2-1106 11-2절)이 쓴다.
+    본문을 받기 전에 그때까지의 거래를 확정한다. 잠금(FOR UPDATE)과 그 잠금에 기대는 검사는 본문을 받은 뒤 경로 안에서 한다."""
     # 본문을 받는 동안 DB 연결을 붙잡지 않게, 로그인 확인이 연 거래를 확정해 연결을 묶음에 돌려준다. 느린 업로드 몇 개로
     # 연결 묶음(15개)이 바닥나면 모든 API가 멈춘다(S36 리뷰). 경로는 다음 문장에서 새 거래를 연다.
     await run_in_threadpool(conn.commit)
     length = request.headers.get("content-length", "")
-    if length.isdecimal() and int(length) > IMAGE_LIMIT:
+    if length.isdecimal() and int(length) > limit:
         raise api_error(413, "too_large")
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > IMAGE_LIMIT:
+        if len(body) > limit:
             raise api_error(413, "too_large")
+    return body
+
+
+async def image_body(request: Request, conn: Conn):
+    """그림 본문과 확장자. multipart 없이 본문을 그대로 받는다(6-10절). 참여 인증 사진(S54)도 쓴다.
+    11/6 전이면 403, 5MB를 넘으면 413, 앞 바이트가 JPEG·PNG가 아니면 400.
+    EXIF는 빼지 않는다. 화면이 다시 그려 빼고(시안과-다른-것 79번), 원본이 남는 것은 본인이 API를 바로 부를 때뿐이다(S36 사용자 정함).
+
+    경로 인자에서 로그인(LoggedIn) 뒤에 둔다. 로그인 없는 요청은 본문을 읽기 전에 401이다.
+    """
+    _photo_open()
+    body = await read_body(request, conn, IMAGE_LIMIT)
     ext = next((ext for ext, (magic, _) in IMAGES.items() if body.startswith(magic)), None)
     if ext is None:
         raise api_error(400, "bad_image")

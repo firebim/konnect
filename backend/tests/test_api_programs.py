@@ -266,6 +266,7 @@ def test_list(conn, client, login, make, fake_clock):
         "apply_start": "2026-10-20", "apply_end": "2026-10-30T18:00", "until_filled": False, "posted_at": None, "closed": False,
         "views": 0, "saved_count": 0, "saved": False, "notify": None,
         "verdict": "no", "reason": "나의 학년 4학년 · 1~3학년 대상", "needs_original": False, "original_blocked": False,
+        "check_conds": [],
     }  # 6-2절 칸이 모두 있다. 원문 확인 필요 두 칸은 카드 문구가 쓴다(결정 2026-10-26-card-verdict-wording)
     assert {k: items[closed_kept][k] for k in ("closed", "saved", "notify")} == {"closed": True, "saved": True, "notify": False}
     assert {k: items[kept][k] for k in ("saved", "notify", "saved_count")} == {"saved": True, "notify": True, "saved_count": 1}
@@ -281,6 +282,19 @@ def test_list_needs_original(conn, client, login, make, fake_clock):
     _, items = listed(client)
     assert [items[p]["verdict"] for p in (plain, picture, read_ok)] == ["ok", "check", "ok"]
     assert [items[p]["needs_original"] for p in (plain, picture, read_ok)] == [False, True, False]  # 카드가 '원문 확인 필요'를 가른다
+    assert [items[p]["check_conds"] for p in (plain, picture, read_ok)] == [[], ["원문 확인 필요"], []]
+
+
+def test_list_check_conds(conn, client, login, make, fake_clock):
+    # '담당자 문의 필요' 카드의 말풍선(v2 checkWhy): 내 정보로 판단할 수 없는 조건의 칩 이름을 줄 순서대로, 같은 이름은 한 번만.
+    # 확인 필요가 아닌 판정은 빈 목록이다(미충족이 함께 있으면 지원 불가라 말풍선이 없다)
+    login(add_user(conn, email="s24apitest06@gmail.com", **READY))
+    course = {"type": "history", "text": "경영정보 교과목 이수", "value": None}
+    unknown = [course, {"type": "unresolved", "text": "학과장 추천을 받은 학생", "label": "학과장 추천", "value": None}, course]
+    check, no = make(facts=FACTS | {"conds": unknown}), make(facts=FACTS | {"conds": unknown + GRADE["conds"]})
+    _, items = listed(client)
+    assert (items[check]["verdict"], items[check]["check_conds"]) == ("check", ["경영정보 교과목 이수", "학과장 추천"])
+    assert (items[no]["verdict"], items[no]["check_conds"]) == ("no", [])
 
 
 def test_profile_ready(conn, client, login):
