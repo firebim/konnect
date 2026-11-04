@@ -5,7 +5,7 @@ program_id는 그때의 프로그램 식별자(notices.id)다. 읽을 때 rep_id
 시각은 DB now()가 아니라 clock.now()로 넣는다(가짜 시계, S1). 참거짓과 수도 앱이 넣는다.
 계정 쪽 연쇄 삭제를 걸지 않는다. delete_user(account 4-8절)가 users 줄보다 먼저 forget_user(4-10절)로 지운다.
 Board 글·반응(v2-1106 2절)만은 users 줄을 지우면 함께 지워진다(CASCADE).
-리뷰·대화에 딸린 줄(도움이 됐어요, 인증 사진, 글)은 운영팀의 DELETE(5절)가 막히지 않게 함께 지우고, 신고 줄은 번호 칸만 비운다.
+리뷰·대화에 딸린 줄(도움이 됐어요, 인증 사진, 글, 대화 사진)은 운영팀의 DELETE(5절)가 막히지 않게 함께 지우고, 신고 줄은 번호 칸만 비운다.
 CHECK 안의 값을 바꾸면 이름도 바꾼다(alembic check가 CHECK를 이름으로만 견준다).
 """
 
@@ -20,6 +20,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     Table,
     Text,
 )
@@ -116,7 +117,19 @@ chat_messages = Table(
     Column("text", Text, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("hidden_at", DateTime(timezone=True)),
+    # 글·사진·링크(v2-1106 11-1절). 사진 글은 text가 ''. 기본값은 칸을 모르는 운영 중인 코드가 넣어도 되게 둔다
+    Column("kind", Text, nullable=False, server_default="text"),
     CheckConstraint("side IN ('from', 'to')", name="side"),
+    CheckConstraint("kind IN ('text', 'image', 'link')", name="kind"),
+)
+
+# 대화 사진(v2-1106 11-2절). 이사 전까지 DB에 둔다(결정 기록 2026-11-04-chat-photos-in-db-before-move). 늘 JPEG다.
+chat_images = Table(
+    "chat_images",
+    metadata,
+    Column("message_id", BigInteger, ForeignKey("chat_messages.id", ondelete="CASCADE"), primary_key=True),
+    Column("data", LargeBinary, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
 chat_blocks = Table(
@@ -140,7 +153,12 @@ reports = Table(
     Column("reporter_id", BigInteger, ForeignKey("users.id"), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("done_at", DateTime(timezone=True)),
+    # 대화 신고 사유(v2-1106 11-3절). 리뷰 신고와 사유 없이 온 옛 신고는 빈 값이다
+    Column("reason", Text),
+    Column("detail", Text),
     CheckConstraint("kind IN ('review', 'chat')", name="kind"),
+    CheckConstraint("reason IN ('abuse', 'harass', 'spam', 'privacy', 'fraud', 'other')", name="reason"),
+    CheckConstraint("char_length(detail) <= 300", name="detail"),
 )
 
 # 탈퇴한 사람의 숨긴 메시지와 그 신고 기록. 6개월 뒤 purge_expired가 지운다(4-10절).
