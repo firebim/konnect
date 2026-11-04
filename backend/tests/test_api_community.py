@@ -5,7 +5,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, update
 from test_api_programs import error, login, me  # noqa: F401  login·me는 시험 도구다
 from test_community_chat import ask as send
 from test_community_chat import block, say
@@ -15,9 +15,11 @@ from test_programs_query import make  # noqa: F401  make는 시험 도구다
 from test_tables_account import AT, add_user
 from test_tables_notices import board  # noqa: F401  board는 시험 도구다
 
+from konnect.account.delete import delete_user
 from konnect.account.session import current_user
 from konnect.api.main import app
 from konnect.core.clock import KST
+from konnect.core.tables.account import users
 from konnect.core.tables.community import activity_picks, rank_history
 
 ACTIVITIES = "/api/me/activities"
@@ -26,6 +28,7 @@ HISTORY = "/api/me/rank-history"
 SENIORS = "/api/programs/{}/seniors"
 PEOPLE = "/api/people/{}"
 TOPICS = "/api/people/{}/topics"
+CONTACTS = "/api/contacts"
 
 
 def picks(conn, uid):
@@ -120,26 +123,30 @@ def test_put_needs_login_even_without_me_id(client, monkeypatch):
 
 
 def test_rank(conn, client, me, make, fake_clock):
-    senior = add_user(conn, email="s49apitest01@gmail.com", role="alumni", name="김선배", department="경영정보학부", adm_year=2015)
+    # 학회별 랭킹(v2-1106 3-2·4절). 보는 사람의 신분과 관계없이 같은 순위이고, 내 학회가 빈 값이면 순위 칸이 null이다
+    senior = add_user(conn, email="s49apitest01@gmail.com", role="alumni", onboarded_at=AT, society="ITIS")
     done(conn, senior, make(), at=fake_clock.now - timedelta(days=1))
     ask(conn, add_user(conn, email="s49apitest02@gmail.com"), me, None)  # 나에게 답을 기다리는 후배
-    response = client.get(RANK, params={"role": "alumni"})
+    response = client.get(RANK)
     assert response.status_code == 200
-    person = {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None}
+    zero = {"members": 0, "score": 0, "rank": 2, "helped": 0}
     assert response.json() == {
-        "role": "alumni",
         "season": {"name": "2026-2학기", "start": "2026-09-01", "end": "2027-02-28", "days_left": 125, "progress": 30},
-        "total": 1,
-        "podium": [{"person": person, "rank": 1, "score": 10, "title": "최고의 길잡이", "helped": 0, "me": False}],
-        "list": [],
-        # 탭과 관계없이 내 신분(재학생)의 순위다
-        "me": {"role": "student", "total": 0, "rank": None, "score": 0, "goal_rank": None, "goal_left": None, "progress": 0, "waiting": 1},
+        "societies": [
+            {"name": "ITIS", "members": 1, "score": 15, "rank": 1, "helped": 0},
+            *({"name": name} | zero for name in ("한사랑", "E-bizen", "SITA", "X-ville")),
+        ],
+        "me": {"society": None, "rank": None, "score": None, "goal_rank": None, "goal_left": None, "progress": None, "waiting": 1},
+    }
+    conn.execute(update(users).where(users.c.id == me).values(onboarded_at=AT, society="E-bizen"))
+    assert client.get(RANK).json()["me"] == {
+        "society": "E-bizen", "rank": 2, "score": 0, "goal_rank": 1, "goal_left": 15, "progress": 0, "waiting": 1,
     }
 
 
-@pytest.mark.parametrize("query", ["", "?role=staff", "?role=Alumni"])
-def test_rank_bad_role(client, me, query):
-    assert client.get(RANK + query).status_code == 422
+def test_rank_needs_login(client, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    error(client.get(RANK), 401, "not_logged_in")
 
 
 def test_rank_history(conn, client, me, make, fake_clock):
@@ -150,11 +157,11 @@ def test_rank_history(conn, client, me, make, fake_clock):
     done(conn, other, make(), at=fake_clock.now)
     done(conn, other, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
-    autumn = {"season": "2026-2학기", "role": "student", "rank": 2, "total": 2, "score": 10}
+    autumn = {"season": "2026-2학기", "role": "student", "rank": 2, "total": 2, "score": 15}
     assert client.get(HISTORY).json() == {"items": [autumn]}
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 9, 1, 9, 0, tzinfo=KST)
-    spring = {"season": "2027-1학기", "role": "student", "rank": 1, "total": 1, "score": 10}
+    spring = {"season": "2027-1학기", "role": "student", "rank": 1, "total": 1, "score": 15}
     assert client.get(HISTORY).json() == {"items": [spring, autumn]}
 
 
@@ -166,8 +173,8 @@ def test_rank_history_needs_login(client, monkeypatch):
 def test_rank_closes_last_season(conn, client, me, make, fake_clock):
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
-    assert client.get(RANK, params={"role": "alumni"}).status_code == 200
-    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
+    assert client.get(RANK).status_code == 200
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 15
 
 
 @pytest.mark.parametrize("path", ["/api/share", "/api/community/summary"])
@@ -176,7 +183,7 @@ def test_share_and_summary_close_last_season(conn, client, me, make, fake_clock,
     done(conn, me, make(), at=fake_clock.now)
     fake_clock.now = datetime(2027, 3, 1, 9, 0, tzinfo=KST)
     assert client.get(path).status_code == 200
-    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 10
+    assert conn.scalar(select(rank_history.c.score).where(rank_history.c.user_id == me)) == 15
 
 
 def test_seniors(conn, client, me, login, make):
@@ -220,10 +227,11 @@ def test_seniors(conn, client, me, login, make):
         (anon_blocked, "none", None, None, None, 0),
     ]
 
-    login(plain)  # 졸업생에게는 건 상태가 없다
-    items = client.get(SENIORS.format(pid)).json()["items"]
-    assert plain not in [i["person"]["id"] for i in items]
-    assert {(i["status"], i["request_id"]) for i in items} == {(None, None)}
+    room = send(conn, plain, helper, pid, status="accepted")
+    login(plain)  # 졸업생도 건 상태를 받는다(v2-1106 3-6절)
+    items = {i["person"]["id"]: (i["status"], i["request_id"]) for i in client.get(SENIORS.format(pid)).json()["items"]}
+    assert plain not in items
+    assert (items[helper], items[waiting]) == (("connected", room), ("none", None))
 
 
 def test_seniors_not_found(conn, client, me, make):
@@ -246,7 +254,7 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
     pick(conn, student, pid)
     top = [alumni(conn, n) for n in range(20, 30)]
     for uid in [*top, ranked_student]:
-        done(conn, uid, hidden)  # 이번 시즌 10점. 보이지 않는 프로그램이라 선배 목록에는 없다
+        done(conn, uid, hidden)  # 이번 시즌 10점(맨 앞 사람은 첫 리뷰라 15점). 보이지 않는 프로그램이라 선배 목록에는 없다
     refer(conn, alumni(conn, 9), eleventh)  # 이번 시즌 5점이지만 졸업생 랭킹 자리 11번째라 화면에 없다
     send(conn, me, asked, None, anon=True)  # 내가 익명으로 보낸 기타 질문
     pick(conn, only_hidden, hidden)
@@ -260,7 +268,79 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
         error(client.get(TOPICS.format(uid)), 404, "person_not_found")
     # 나 자신은 프로필만 열 수 있다(랭킹에서 내 줄을 누르면 다른 사람처럼 열린다). 대화 요청 칩은 열 수 없다
     error(client.get(TOPICS.format(me)), 404, "person_not_found")
-    assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "helpful": 0, "satisfied": 0}  # 재학생은 세 칸
+    assert client.get(PEOPLE.format(student)).json()["stats"] == {"reviews": 0, "first_review": 0, "helpful": 0, "satisfied": 0}  # 재학생은 네 칸
+
+
+def test_people_open_contacts(conn, client, me, fake_clock):
+    # 연락처 목록에 나오는 사람(온보딩을 마쳤고 학회를 고름, v2-1106 3-1·3-3절)은 다른 조건 없이 열린다. 재학생·무소속도 연다
+    student = add_user(conn, email="s60people01@gmail.com", onboarded_at=AT, society="무소속")
+    for uid in (alumni(conn, 40, onboarded_at=AT, society="ITIS"), student):
+        assert client.get(PEOPLE.format(uid)).status_code == 200
+        assert client.get(TOPICS.format(uid)).status_code == 200
+    # 학회가 빈 값이거나 온보딩 전이고 다른 조건도 없으면 지금처럼 404다
+    for uid in (alumni(conn, 41, onboarded_at=AT), alumni(conn, 42, society="SITA")):
+        error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
+        error(client.get(TOPICS.format(uid)), 404, "person_not_found")
+
+
+def test_contacts(conn, client, me, fake_clock):
+    # 연락처 목록(v2-1106 3-3·4절): 그 신분에서 온보딩을 마치고 학회를 고른 사람 모두(무소속 포함, 나도 든다). 순서는 정하지 않는다
+    conn.execute(update(users).where(users.c.id == me).values(onboarded_at=AT, society="한사랑", name="나재학", adm_year=2023))
+    junior = add_user(
+        conn, email="s62contact01@gmail.com", onboarded_at=AT, society="무소속", name="김후배", department="경영정보학부", adm_year=2024,
+    )
+    senior = alumni(conn, 60, onboarded_at=AT, society="ITIS", name="김선배", department="경영정보학부", adm_year=2015)
+    hidden = [  # 학회가 빈 값(다시 묻는 창에서 고르기 전의 기존 가입자)이거나 온보딩 전인 사람은 두 신분 모두 빠진다(6절)
+        add_user(conn, email="s62contact02@gmail.com", onboarded_at=AT),
+        add_user(conn, email="s62contact03@gmail.com", society="SITA"),
+        alumni(conn, 61, onboarded_at=AT),
+        alumni(conn, 62, society="X-ville"),
+    ]
+    gone = alumni(conn, 63, onboarded_at=AT, society="E-bizen")
+    delete_user(conn, gone, reason="탈퇴", delete_reviews=False)
+    ours = {me, junior, senior, gone, *hidden}
+
+    def items(role):
+        response = client.get(CONTACTS, params={"role": role})
+        assert response.status_code == 200
+        return sorted((i for i in response.json()["items"] if i["person"]["id"] in ours), key=lambda i: i["person"]["id"])
+
+    assert items("student") == [
+        {"person": {"id": me, "name": "나재학", "role": "student", "department": None, "adm_year": 2023, "photo_url": None},
+         "society": "한사랑", "me": True},
+        {"person": {"id": junior, "name": "김후배", "role": "student", "department": "경영정보학부", "adm_year": 2024, "photo_url": None},
+         "society": "무소속", "me": False},
+    ]
+    assert items("alumni") == [
+        {"person": {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None},
+         "society": "ITIS", "me": False},
+    ]
+
+
+@pytest.mark.parametrize("query", ["", "?role=", "?role=all", "?role=Student"])
+def test_contacts_bad_role(client, me, query):
+    assert client.get(CONTACTS + query).status_code == 422
+
+
+def test_contacts_needs_login(client, login, monkeypatch):
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret-0000000000000000")  # CI에는 키가 없다
+    error(client.get(CONTACTS, params={"role": "student"}), 401, "not_logged_in")
+    login(2**62)  # 로그인을 확인한 뒤 탈퇴가 먼저 확정됐다
+    error(client.get(CONTACTS, params={"role": "student"}), 401, "not_logged_in")
+
+
+def test_person_society_intro_wish(conn, client, me, fake_clock):
+    # 사람 프로필은 학회·한 줄 소개·희망 진로를 저장된 그대로 준다(v2-1106 3-1절). 졸업생 카드에 희망 진로를 보일지는 화면이 정한다
+    junior = add_user(conn, email="s60people01@gmail.com", onboarded_at=AT, society="한사랑", intro="데이터로 문제를 풀어요", wish="서비스 기획자")
+    senior = alumni(conn, 40, onboarded_at=AT, society="ITIS", intro="핀테크 PM", wish="창업")
+
+    def card(uid):
+        got = client.get(PEOPLE.format(uid)).json()
+        return got["society"], got["intro"], got["wish"]
+
+    assert card(junior) == ("한사랑", "데이터로 문제를 풀어요", "서비스 기획자")
+    assert card(senior) == ("ITIS", "핀테크 PM", "창업")
+    assert card(me) == (None, None, None)
 
 
 def test_own_person(conn, client, me, make, fake_clock):
@@ -295,9 +375,10 @@ def test_person(conn, client, me, make, fake_clock):
     assert got == {
         "person": {"id": senior, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": None},
         "career_line": None,
+        "society": None, "intro": None, "wish": None,
         "resp": None,
-        "stats": {"reviews": 3, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 1},
-        "score": 35,
+        "stats": {"reviews": 3, "first_review": 3, "helpful": 0, "answers": 0, "fast": 0, "satisfied": 0, "referred": 1},
+        "score": 50,
         "recent_reviews": [  # 처음 쓴 때가 늦은 2개
             {"id": rc, "program_title": "s50 다", "score": 4, "body": "둘째"},
             {"id": rb, "program_title": "s50 나", "score": 5, "body": "좋았어요"},
@@ -336,8 +417,22 @@ def test_person_button(conn, client, me, login, make, fake_clock):
     for query in ("", f"?program_id={pid}", f"?request_id={room}"):
         assert button(query) == (False, {"kind": "blocked", "request_id": None})  # 어디서 열든 차단함
 
-    login(alumni(conn, 14))
-    assert button(f"?program_id={pid}") == (False, {"kind": "none", "request_id": None})  # 졸업생에게는 버튼이 없다
+    viewer = alumni(conn, 14)
+    login(viewer)
+    assert button(f"?program_id={pid}") == ranking  # 졸업생이 봐도 요청 상태대로다(v2-1106 3-6절)
+    room = send(conn, viewer, senior, pid, status="accepted")
+    assert button(f"?program_id={pid}") == (True, {"kind": "chat", "request_id": room})
+
+
+def test_waiting_any_role(conn, client, login):
+    # 답 기다리는 후배 수는 신분과 관계없이 내가 받은 대기 중 요청 수다(v2-1106 3-6절)
+    asker = alumni(conn, 40)
+    for uid in (add_user(conn, email="s65people01@gmail.com"), alumni(conn, 41)):
+        send(conn, asker, uid, None)
+        login(uid)
+        assert client.get("/api/community/summary").json()["waiting"] == 1
+    login(asker)
+    assert client.get("/api/community/summary").json()["waiting"] == 0  # 보낸 사람에게는 들지 않는다
 
 
 def test_topics(conn, client, me, make, fake_clock):
