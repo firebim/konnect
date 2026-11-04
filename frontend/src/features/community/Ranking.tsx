@@ -52,12 +52,6 @@ const RULES: [name: string, alumOnly: boolean, points: number][] = [
   ['추천인', true, 5],
 ]
 
-// 후배의 질문에 답해 받을 수 있는 점수의 합(응답 + 24시간 안 응답 + 응답 만족). 경험 나누기의 안내 창이 쓴다.
-export const ANSWER_MAX_POINTS = RULES.filter(([name]) => ['응답', '24시간 안 응답', '응답 만족'].includes(name)).reduce(
-  (sum, [, , points]) => sum + points,
-  0,
-)
-
 function RuleSheet() {
   const { close } = useSheet('rankRule')
   return (
