@@ -86,7 +86,7 @@ const pollTimers = () => {
   vi.setSystemTime(new Date('2026-10-27T12:00:00+09:00'))
 }
 
-const msg = (id: number, mine: boolean, text: string, at: string, hidden = false): ChatMessage => ({ id, mine, text, at, hidden })
+const msg = (id: number, mine: boolean, text: string, at: string, hidden = false): ChatMessage => ({ id, mine, text, at, hidden, kind: 'text', image_url: null })
 const texts = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent)
 const input = () => screen.getByRole('textbox', { name: '메시지 입력' }) as HTMLInputElement
 

@@ -167,6 +167,7 @@ export interface paths {
         /**
          * Picks
          * @description 재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다).
+         *     `cat`은 슬라이드 종류(11-5절)이고 다른 값은 422다.
          */
         get: operations["picks_api_board_picks_get"];
         put?: never;
@@ -294,6 +295,48 @@ export interface paths {
          * @description 글 보내기(6-16절). 409 `room_closed`면 화면이 방을 다시 받는다.
          */
         post: operations["write_api_chat__chat_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Image
+         * @description 사진 보내기(v2-1106 11-2절). 본문이 그림이라 me_id는 쿼리로 받는다. 방 확인과 하루 30장은 글 보내기와 같은 잠금 안에서 본다.
+         */
+        post: operations["send_image_api_chat__chat_id__image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/{chat_id}/messages/{message_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Image
+         * @description 대화 사진 보기(v2-1106 11-2절). 그 방의 두 사람만 받는다. 형식은 늘 JPEG이고 nosniff를 붙인다(앞 바이트 검사만으로는
+         *     그림에 섞은 HTML을 막지 못한다). 다른 사이트의 <img>로는 받지 못하게 CORP를 붙인다. 캐시는 이 브라우저에만 하루 둔다.
+         *     Vary: Cookie라 같은 브라우저에서 로그아웃하거나 계정을 바꾸면 캐시를 쓰지 않고 다시 물어 방 확인을 거친다(1차 리뷰).
+         */
+        get: operations["read_image_api_chat__chat_id__messages__message_id__image_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -432,6 +475,7 @@ export interface paths {
         /**
          * Report
          * @description 대화 신고(6-17절). 화면은 '신고를 접수했어요'만 보이고 대화는 그대로다.
+         *     본문에 사유를 싣는다(v2-1106 11-3절). 배포 전에 열어 둔 옛 탭은 본문 없이 보내고 사유 없이 접수한다.
          */
         post: operations["report_api_chat__chat_id__report_post"];
         delete?: never;
@@ -1771,6 +1815,13 @@ export interface components {
             at: string;
             /** Id */
             id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "image" | "link";
+            /** Image Url */
+            image_url: string | null;
         };
         /** MyRank */
         MyRank: {
@@ -1877,6 +1928,12 @@ export interface components {
         NewMessage: {
             /** Me Id */
             me_id: number;
+            /**
+             * Kind
+             * @default text
+             * @enum {string}
+             */
+            kind: "text" | "link";
             /** Text */
             text: string;
         };
@@ -2066,6 +2123,10 @@ export interface components {
             activities: components["schemas"]["Program"][];
             /** Recent Reviews */
             recent_reviews: components["schemas"]["RecentReview"][];
+            /** Reviews */
+            reviews: components["schemas"]["WrittenReview"][];
+            /** Asked */
+            asked: components["schemas"]["Program"][];
             /** Connected */
             connected: boolean;
             button: components["schemas"]["Button"];
@@ -2170,6 +2231,8 @@ export interface components {
             needs_original: boolean;
             /** Original Blocked */
             original_blocked: boolean;
+            /** Check Conds */
+            check_conds: string[];
         };
         /** ProgramList */
         ProgramList: {
@@ -2278,6 +2341,24 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * Report
+         * @description 신고 사유(v2-1106 11-3절, v2 `REPORT_REASONS`). 욕설·비방, 성희롱·불쾌한 표현, 스팸·광고, 개인정보 요구, 사기·금전 요구, 기타.
+         */
+        Report: {
+            /** Me Id */
+            me_id: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "abuse" | "harass" | "spam" | "privacy" | "fraud" | "other";
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+        };
         /** Request */
         Request: {
             /** Id */
@@ -2365,6 +2446,11 @@ export interface components {
             program: components["schemas"]["Program"] | null;
             board_post: components["schemas"]["BoardPost"] | null;
             last: components["schemas"]["Last"];
+            /**
+             * Last Kind
+             * @enum {string}
+             */
+            last_kind: "text" | "image" | "link";
             /** Unread */
             unread: number;
             /** Ended */
@@ -2460,6 +2546,11 @@ export interface components {
             program: components["schemas"]["Program"] | null;
             board_post: components["schemas"]["BoardPost"] | null;
             last: components["schemas"]["Last"];
+            /**
+             * Last Kind
+             * @enum {string}
+             */
+            last_kind: "text" | "image" | "link";
             /** Unread */
             unread: number;
             /** Ended */
@@ -2580,6 +2671,8 @@ export interface components {
             verdict: "ok" | "no" | "need_info" | "check" | "no_conds" | "guide" | "applies";
             /** Reason */
             reason: string | null;
+            /** Check Conds */
+            check_conds: string[];
             /** Conds */
             conds: components["schemas"]["Cond"][];
             /** Asks */
@@ -2709,6 +2802,24 @@ export interface components {
             helpful: number;
             /** Asked */
             asked: number;
+        };
+        /**
+         * WrittenReview
+         * @description 사람 프로필 화면의 쓴 리뷰 전체 한 줄(v2-1106 11-4절).
+         */
+        WrittenReview: {
+            /** Id */
+            id: number;
+            /** Program Title */
+            program_title: string | null;
+            /** Score */
+            score: number;
+            /** Body */
+            body: string;
+            /** Tip */
+            tip: string;
+            /** Recommend */
+            recommend: boolean;
         };
     };
     responses: never;
@@ -3013,7 +3124,9 @@ export interface operations {
     };
     picks_api_board_picks_get: {
         parameters: {
-            query?: never;
+            query?: {
+                cat?: "all" | "event" | "job";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3027,6 +3140,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Posts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3270,6 +3392,75 @@ export interface operations {
             };
         };
     };
+    send_image_api_chat__chat_id__image_post: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path: {
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_image_api_chat__chat_id__messages__message_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: number;
+                message_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     accept_api_chat__chat_id__accept_post: {
         parameters: {
             query: {
@@ -3475,7 +3666,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Report"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
