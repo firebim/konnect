@@ -2,12 +2,13 @@ import { act, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { onUnauthorized } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData } from '../../api/types.ts'
 import { toast, Toaster } from '../../components/Toast.tsx'
 import anonEnded from '../../mocks/chat-room-anon-ended.json'
 import chatRoom from '../../mocks/chat-room.json'
+import media from '../../mocks/chat-room-media.json'
 import withdrawn from '../../mocks/chat-room-withdrawn.json'
 import person from '../../mocks/person.json'
 import { ACCOUNT_CHANGED } from '../account/me.ts'
@@ -72,7 +73,7 @@ function serve(answer: (method: string, path: string) => Response | Promise<Resp
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       const path = /\/api(\/.*)$/.exec(input)?.[1] ?? input
-      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+      calls.push({ method, path, body: init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined })
       return answer(method, path)
     }),
   )
@@ -1004,4 +1005,207 @@ test('넓은 화면(채팅 목록 옆)의 대화방은 보이는 칸에 맞추�
   } finally {
     Reflect.deleteProperty(window, 'visualViewport')
   }
+})
+
+// 입력 칸 왼쪽 ＋ 메뉴로 사진·링크 보내기(front.md F95, v2-1106.md 11-2절). 가짜 응답 chat-room-media는 글·링크·사진·숨긴 사진이다.
+describe('사진·링크', () => {
+  const plus = () => screen.getByRole('button', { name: '사진·링크 보내기' })
+  const menu = () => screen.queryByRole('group', { name: '사진·링크 보내기' })
+  const fileInput = () => document.querySelector<HTMLInputElement>('.qa-composer input[type=file]')!
+  const SMALL = new Blob(['small'], { type: 'image/jpeg' })
+  const png = new File(['big'], 'a.png', { type: 'image/png' })
+  const sent = (id: number, kind: 'image' | 'link', text: string): ChatMessage => ({
+    ...msg(id, true, text, '2026-10-27T12:00:00+09:00'),
+    kind,
+    image_url: kind === 'image' ? `/api/chat/9001/messages/${id}/image` : null,
+  })
+  const openLink = async () => {
+    await userEvent.click(plus())
+    await userEvent.click(within(menu()!).getByRole('button', { name: '링크' }))
+    return screen.getByRole('dialog', { name: '링크 보내기' })
+  }
+
+  // jsdom은 그림을 그리지 못하므로 4032×3024 사진을 그렸다고 보고 그린 크기와 형식·품질만 남긴다. 결과는 늘 SMALL이다(ReviewEdit 시험과 같다).
+  let drawn: number[][]
+  let encoded: unknown[][]
+  beforeEach(() => {
+    drawn = []
+    encoded = []
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 4032, height: 3024, close() {} })))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect() {},
+      drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) => drawn.push([w, h]),
+    } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, ...args) => {
+      encoded.push(args)
+      done(SMALL)
+    })
+  })
+
+  test('글은 글자, 링크는 도메인 굵게·주소 밑줄의 새 탭 링크, 사진은 그림, 숨긴 사진은 운영팀이 숨긴 메시지다', () => {
+    open(media as ChatRoomData)
+    const link = screen.getByRole('link', { name: /www\.kookmin\.ac\.kr/ })
+    expect(link.className).toBe('qa-link')
+    expect(link.getAttribute('href')).toBe('https://www.kookmin.ac.kr/user/kmuNews/notice/index.do')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(link.querySelector('b')?.textContent).toBe('www.kookmin.ac.kr')
+    expect(link.querySelector('small')?.textContent).toBe('https://www.kookmin.ac.kr/user/kmuNews/notice/index.do')
+    const img = screen.getByRole('img', { name: '보낸 사진' })
+    expect(img.className).toBe('qa-img')
+    expect(img.getAttribute('src')).toBe(`${import.meta.env.BASE_URL}api/chat/9001/messages/70103/image`)
+    expect(img.closest('.qa-msg')?.classList.contains('pic')).toBe(true)
+    expect(screen.getByText('운영팀이 숨긴 메시지예요')).toBeTruthy()
+    expect(screen.getByText('직무 경험이 없어도 참가할 수 있을까요?')).toBeTruthy()
+  })
+
+  test('링크 글의 주소가 http·https가 아니면 링크로 만들지 않고 글자로 둔다', () => {
+    open({ ...ROOM, messages: [{ ...msg(1, false, 'javascript:alert(1)', '2026-10-27T09:00:00+09:00'), kind: 'link' }] })
+    expect(screen.queryByRole('link', { name: /alert/ })).toBeNull()
+    expect(screen.getByText('javascript:alert(1)')).toBeTruthy()
+  })
+
+  test('＋를 누르면 위로 사진·링크 메뉴가 열리고 ＋가 돈다(aria-expanded). 다른 곳을 누르거나 Esc거나 ＋를 다시 누르면 닫힌다', async () => {
+    open()
+    expect(plus().getAttribute('aria-expanded')).toBe('false')
+    expect(menu()).toBeNull()
+    await userEvent.click(plus())
+    expect(plus().getAttribute('aria-expanded')).toBe('true')
+    expect(within(menu()!).getAllByRole('button').map((b) => b.textContent)).toEqual(['사진', '링크'])
+    await userEvent.click(input())
+    expect(menu()).toBeNull()
+    await userEvent.click(plus())
+    await userEvent.keyboard('{Escape}')
+    expect(menu()).toBeNull()
+    expect(plus().getAttribute('aria-expanded')).toBe('false')
+    await userEvent.click(plus())
+    await userEvent.click(plus())
+    expect(menu()).toBeNull()
+  })
+
+  test("'링크' → 주소 창(type=url). https://를 빼고 적어도 붙여 POST …/messages에 kind link로 보내고 창을 닫는다", async () => {
+    const calls = serve(() => json(sent(70110, 'link', 'https://kookmin.ac.kr/a'), 201))
+    open()
+    const dialog = await openLink()
+    expect(menu()).toBeNull()
+    const box = within(dialog).getByLabelText('주소') as HTMLInputElement
+    expect(box.type).toBe('url')
+    expect(box.maxLength).toBe(500)
+    await userEvent.type(box, 'kookmin.ac.kr/a')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/messages', body: { me_id: 1024, kind: 'link', text: 'https://kookmin.ac.kr/a' } }])
+    expect(screen.getByRole('link', { name: /kookmin\.ac\.kr/ }).getAttribute('href')).toBe('https://kookmin.ac.kr/a')
+  })
+
+  test.each([
+    ['', '보낼 링크를 적어 주세요'],
+    ['javascript:alert(1)', '링크 주소를 확인해 주세요'],
+    ['localhost', '링크 주소를 확인해 주세요'],
+  ])("주소 '%s'는 보내지 않고 '%s'이며 창은 그대로다", async (typed, said) => {
+    const calls = serve(() => json({}, 500))
+    open()
+    const dialog = await openLink()
+    if (typed) await userEvent.type(within(dialog).getByLabelText('주소'), typed)
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    expect(await screen.findByText(said)).toBeTruthy()
+    expect(calls).toEqual([])
+    expect(screen.getByRole('dialog', { name: '링크 보내기' })).toBeTruthy()
+  })
+
+  test('키보드로 ＋를 열면 초점은 ＋에 남고 Tab으로 사진·링크에 닿는다. 메뉴에서 Esc로 닫으면 초점이 ＋로 돌아온다', async () => {
+    open()
+    plus().focus()
+    await userEvent.keyboard('{Enter}')
+    expect(menu()).toBeTruthy()
+    expect(document.activeElement).toBe(plus())
+    await userEvent.tab()
+    expect(document.activeElement?.textContent).toBe('사진')
+    await userEvent.tab()
+    expect(document.activeElement?.textContent).toBe('링크')
+    await userEvent.keyboard('{Escape}')
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(plus())
+  })
+
+  test('링크를 보내는 동안에는 보내기를 다시 눌러도 한 번만 보낸다', async () => {
+    let reply!: (r: Response) => void
+    const calls = serve(() => new Promise((resolve) => (reply = resolve)))
+    open()
+    const dialog = await openLink()
+    await userEvent.type(within(dialog).getByLabelText('주소'), 'https://kookmin.ac.kr')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    await userEvent.type(within(dialog).getByLabelText('주소'), '{Enter}')
+    expect(calls).toHaveLength(1)
+    await act(async () => reply(json(sent(70112, 'link', 'https://kookmin.ac.kr/'), 201)))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls).toHaveLength(1)
+  })
+
+  test('링크 보내기가 실패하면 저장 실패 토스트이고 창과 적은 주소가 그대로다', async () => {
+    serve(() => json({}, 503))
+    open()
+    const dialog = await openLink()
+    await userEvent.type(within(dialog).getByLabelText('주소'), 'https://kookmin.ac.kr')
+    await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+    expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+    const box = within(screen.getByRole('dialog', { name: '링크 보내기' })).getByLabelText('주소') as HTMLInputElement
+    expect(box.value).toBe('https://kookmin.ac.kr')
+  })
+
+  test("'사진' → 파일 고르기. JPEG가 아닌 것도 긴 변 1280px JPEG(품질 0.8)로 다시 그려 POST …/image로 보내고 그림이 보인다", async () => {
+    const calls = serve(() => json(sent(70111, 'image', ''), 201))
+    open()
+    expect(fileInput().accept).toBe('image/*')
+    await userEvent.click(plus())
+    const click = vi.spyOn(fileInput(), 'click')
+    await userEvent.click(within(menu()!).getByRole('button', { name: '사진' }))
+    expect(click).toHaveBeenCalled()
+    expect(menu()).toBeNull()
+    await userEvent.upload(fileInput(), png)
+    await vi.waitFor(() => expect(screen.getByRole('img', { name: '보낸 사진' })).toBeTruthy())
+    expect(drawn).toEqual([[1280, 960]])
+    expect(encoded).toEqual([['image/jpeg', 0.8]])
+    expect(calls).toEqual([{ method: 'POST', path: '/chat/9001/image?me_id=1024', body: SMALL }])
+    expect(screen.getByRole('img', { name: '보낸 사진' }).getAttribute('src')).toBe(`${import.meta.env.BASE_URL}api/chat/9001/messages/70111/image`)
+    // 같은 파일을 다시 고를 수 있게 값을 비운다
+    expect(fileInput().value).toBe('')
+  })
+
+  test("이미지 파일이 아니면 '이미지 파일만 보낼 수 있어요'이고 보내지 않는다", async () => {
+    const calls = serve(() => json({}, 500))
+    open()
+    await userEvent.setup({ applyAccept: false }).upload(fileInput(), new File(['x'], 'a.txt', { type: 'text/plain' }))
+    expect(await screen.findByText('이미지 파일만 보낼 수 있어요')).toBeTruthy()
+    expect(calls).toEqual([])
+  })
+
+  test("다시 그리지 못하는 사진이면 '이미지 파일만 보낼 수 있어요'이고 보내지 않는다", async () => {
+    const calls = serve(() => json({}, 500))
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => Promise.reject(new Error('broken'))))
+    open()
+    await userEvent.upload(fileInput(), png)
+    expect(await screen.findByText('이미지 파일만 보낼 수 있어요')).toBeTruthy()
+    expect(calls).toEqual([])
+  })
+
+  test.each([
+    [503, 'server_error', '저장하지 못했어요. 다시 시도해 주세요'],
+    [429, 'too_many', '요청을 처리하지 못했어요. 다시 시도해 주세요'],
+  ])('사진 보내기가 %s면 그에 맞는 토스트이고 그림은 없다', async (status, code, said) => {
+    serve(() => json({ detail: { code } }, status))
+    open()
+    await userEvent.upload(fileInput(), png)
+    expect(await screen.findByText(said)).toBeTruthy()
+    expect(screen.queryByRole('img', { name: '보낸 사진' })).toBeNull()
+  })
+
+  test('보내기가 409 room_closed면 방을 다시 받는다', async () => {
+    const calls = serve((method) => (method === 'POST' ? json({ detail: { code: 'room_closed' } }, 409) : json({ ...ROOM, ended: 'left' })))
+    open()
+    await userEvent.upload(fileInput(), png)
+    await vi.waitFor(() => expect(screen.getByText('상대가 대화방을 나갔어요')).toBeTruthy())
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'GET'])
+  })
 })
