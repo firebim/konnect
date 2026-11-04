@@ -87,12 +87,13 @@ def validation_error(request: Request, e: RequestValidationError):
 LIMIT = 64 * 1024  # 본문 상한(S37). account의 가장 큰 PATCH가 2KB, community의 가장 긴 글이 10KB 안쪽이다
 
 
-IMAGE_PUT = re.compile(r"/api/(me/photo|reviews/[^/]+/proof)\Z")  # $는 끝 줄바꿈 앞에서도 맞는다
+# 사진 올리기. 방식마다 경로다. $는 끝 줄바꿈 앞에서도 맞는다
+IMAGE_UPLOADS = {"PUT": re.compile(r"/api/(me/photo|reviews/[^/]+/proof)\Z"), "POST": re.compile(r"/api/chat/[^/]+/image\Z")}
 
 
 class BodyLimit:
-    """본문이 LIMIT를 넘으면 처리 전에 413 too_large(base 6-1절). 사진 올리기(PUT /api/me/photo, /api/reviews/{id}/proof)는 빼고
-    그 경로의 image_body가 5MB로 센다(S36·S54).
+    """본문이 LIMIT를 넘으면 처리 전에 413 too_large(base 6-1절). 사진 올리기(PUT /api/me/photo, /api/reviews/{id}/proof,
+    POST /api/chat/{id}/image)는 빼고 그 경로가 센다(image_body 5MB S36·S54, 대화 사진 1MB v2-1106 11-2절).
 
     Content-Length가 넘으면 경로를 부르지 않고 바로 답한다. 없으면(chunked) 읽은 바이트를 세다가 넘는 순간 api_error를 낸다.
     FastAPI는 본문을 읽다 난 HTTPException을 그대로 다시 던지므로 http_error가 그린다.
@@ -102,7 +103,7 @@ class BodyLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or (scope["method"] == "PUT" and IMAGE_PUT.search(scope["path"])):
+        if scope["type"] != "http" or ((upload := IMAGE_UPLOADS.get(scope["method"])) and upload.search(scope["path"])):
             return await self.app(scope, receive, send)
         length = Headers(scope=scope).get("content-length", "")
         if length.isdecimal() and int(length) > LIMIT:  # 숫자가 아니면 읽은 바이트로 센다
@@ -156,6 +157,7 @@ app.include_router(signup.router, prefix="/api")
 @app.middleware("http")
 async def same_origin_no_store(request: Request, call_next):
     """GET·HEAD가 아닌 요청은 같은 출처에서 온 것만 받고, 응답은 모두 캐시하지 않는다(base 6-1절).
+    경로가 Cache-Control을 정한 응답만 그대로 둔다(대화 사진 보기, v2-1106 11-2절).
 
     10/28 뒤 다른 *.kookmin.ac.kr 페이지가 보낸 POST에도 SameSite=Lax 쿠키가 실려서 경로를 돌기 전에 막는다.
     DB를 쓰지 않는다(async 미들웨어에서 동기 세션은 이벤트 루프를 막는다).
@@ -164,7 +166,7 @@ async def same_origin_no_store(request: Request, call_next):
         response = JSONResponse({"detail": {"code": "cross_site"}}, status_code=403)
     else:
         response = await call_next(request)
-    response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cache-Control", "no-store")
     return response
 
 

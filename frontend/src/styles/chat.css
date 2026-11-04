@@ -43,6 +43,9 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .qa-line.first{margin-top:12px}
 .qa-line.me{justify-content:flex-end}
 .qa-av,.qa-gap{flex:none;width:38px;height:38px}
+/* 첫 글 옆 사진을 누르면 상대 프로필 화면이다(시안 v2 qa-av-btn) */
+.qa-av-btn{flex:none;border-radius:50%}
+.qa-av-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .qa-body{min-width:0;max-width:78%;display:flex;flex-direction:column;gap:4px}
 .qa-name{font-size:13px;color:var(--sub)}
 .qa-bub{display:flex;align-items:flex-end;gap:6px}
@@ -81,3 +84,31 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .sheet-item{display:block;width:100%;text-align:left;padding:14px 0;font-size:16px;border-bottom:1px solid var(--line)}
 .sheet-item:last-child{border-bottom:0}
 .sheet-item.danger{color:var(--urgent)}
+/* 입력 칸 왼쪽 '+': 누르면 위로 사진·링크 메뉴가 열린다(시안 v2 qa-plus, F95) */
+.qa-composer{position:relative}
+.qa-ask:has(.qa-plus){padding-left:4px}
+.qa-plus{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--sub);transition:transform .15s}
+.qa-plus svg{width:22px;height:22px}
+.qa-plus[aria-expanded="true"]{transform:rotate(45deg);color:var(--accent)}
+/* 메뉴는 위아래로 한 줄씩(사진 위, 링크 아래). 그림은 다른 메뉴 그림처럼 선으로만 그린다 */
+.qa-plus-menu{position:absolute;left:0;bottom:calc(100% - 2px);z-index:2;display:flex;flex-direction:column;gap:2px;min-width:168px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.qa-plus-item{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:10px;font-size:15px;font-weight:600;color:var(--text);text-align:left}
+.qa-plus-item svg{flex:none;width:22px;height:22px;color:var(--sub)}
+.qa-plus-item:hover{background:var(--fill)}
+/* 보낸 사진과 링크 말풍선 */
+.qa-msg.pic,.qa-line.me .qa-msg.pic{padding:4px;background:none}
+.qa-img{display:block;max-width:min(220px,100%);max-height:280px;border-radius:12px;object-fit:cover}
+.qa-link{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.qa-link svg{flex:none;width:18px;height:18px}
+.qa-link span{display:flex;flex-direction:column;min-width:0}
+.qa-link b{font-size:14px}
+.qa-link small{font-size:12px;opacity:.85;overflow-wrap:anywhere;text-decoration:underline}
+/* 신고 사유 고르기(시안 v2 rp-reason, F96). 라디오는 숨기고 동그라미를 그린다. 고르면 굵게, 동그라미는 빨간 테두리 */
+.rp-reasons{display:flex;flex-direction:column}
+.rp-reason{position:relative;display:flex;align-items:center;gap:12px;width:100%;padding:13px 2px;border-bottom:1px solid var(--line);font-size:16px;text-align:left;cursor:pointer}
+.rp-reason:last-child{border-bottom:0}
+.rp-reason input{position:absolute;opacity:0;pointer-events:none}
+.rp-dot{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--line)}
+.rp-reason:has(input:checked){font-weight:700}
+.rp-reason:has(input:checked) .rp-dot{box-shadow:inset 0 0 0 6px var(--urgent)}
+.rp-reason:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}

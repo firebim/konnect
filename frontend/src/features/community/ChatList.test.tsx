@@ -65,6 +65,14 @@ test("내 글이면 앞에 '나: ', 숨긴 글이면 '운영팀이 숨긴 메시
   expect(b.querySelector('.ch-last')?.textContent).toBe('운영팀이 숨긴 메시지예요')
 })
 
+test("마지막 글이 사진이면 '사진', 링크면 '링크'다. 내 글이면 앞에 '나: '이고 숨긴 사진은 '운영팀이 숨긴 메시지예요'다(F95)", () => {
+  const photo: ChatRow = { ...room, id: 1, last_kind: 'image', last: { ...room.last, text: '' } }
+  const link: ChatRow = { ...room, id: 2, last_kind: 'link', last: { ...room.last, mine: true, text: 'https://www.kookmin.ac.kr' } }
+  const hidden: ChatRow = { ...room, id: 3, last_kind: 'image', last: { ...room.last, text: '', hidden: true } }
+  open({ ...DATA, rooms: [photo, link, hidden] })
+  expect(rows().map((r) => r.querySelector('.ch-last')?.textContent)).toEqual(['사진', '나: 링크', '운영팀이 숨긴 메시지예요'])
+})
+
 test('기타 질문은 회색 이름표이고, 탈퇴한 상대는 탈퇴한 사용자다', () => {
   open({ ...DATA, rooms: [{ ...room, program: null }, { ...room, id: 2, peer: null, ended: 'withdrawn' }] })
   const [etc, gone] = rows()

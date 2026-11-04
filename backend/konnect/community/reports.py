@@ -21,9 +21,10 @@ TARGETS = {"review": (reviews, "review_id", "리뷰"), "chat": (chat_requests, "
 DAILY = 5  # 한 사람이 24시간에 메일로 알리는 신고 수. 신고로 팀 Gmail 하루 한도를 다 써 인증번호가 막히지 않게(2026-10-21 개발자 정함)
 
 
-def add(conn, reporter_id, kind, target_id):
+def add(conn, reporter_id, kind, target_id, reason=None, detail=None):
     """신고 줄을 넣고, 메일로 알릴 신고면 그 번호를 준다(4-9절). 아니면 None이다.
-    같은 사람이 같은 대상을 처리 전에 이미 신고했거나 대상이 그새 지워졌으면 줄을 넣지 않는다.
+    같은 사람이 같은 대상을 처리 전에 이미 신고했거나 대상이 그새 지워졌으면 줄을 넣지 않는다(처음 신고의 사유가 남는다).
+    `reason`·`detail`은 대화 신고의 사유다(v2-1106 11-3절). 리뷰 신고와 본문 없는 옛 요청은 빈 값이다.
     24시간 안에 DAILY건을 넘게 신고했으면 줄만 넣는다(운영팀은 5절대로 DB에서 처리 전 신고를 본다)."""
     # users 줄 → 대상 줄 순서로 잠근다(탈퇴 delete_user도 users 줄이 먼저다). users 줄은 같은 사람의 신고 둘(연달아 누름)이
     # 겹쳐 줄이 둘 되지 않게 하고, 탈퇴 뒤에 줄이 들어가 users 삭제가 막히지 않게 한다(reviews.write와 같다)
@@ -39,7 +40,7 @@ def add(conn, reporter_id, kind, target_id):
         return None
     now = clock.now()
     recent = conn.scalar(select(func.count()).where(mine, r.created_at > now - timedelta(days=1)))
-    row = {"kind": kind, column: target_id, "reporter_id": reporter_id, "created_at": now}
+    row = {"kind": kind, column: target_id, "reporter_id": reporter_id, "created_at": now, "reason": reason, "detail": detail}
     report_id = conn.scalar(reports.insert().values(row).returning(r.id))
     return report_id if recent < DAILY else None
 

@@ -1,0 +1,18 @@
+{
+  "id": 9001,
+  "asker": true,
+  "status": "accepted",
+  "anon": false,
+  "peer": {"id": 2048, "name": "김선배", "role": "alumni", "department": "경영정보학부", "adm_year": 2015, "photo_url": null},
+  "program": {"id": 41533, "title": "겨울방학 IT 기업 현장실습생 모집", "category": "job", "dept": "경영대학"},
+  "board_post": null,
+  "ended": null,
+  "thanked": false,
+  "can_thank": false,
+  "messages": [
+    {"id": 70101, "mine": true, "kind": "text", "text": "직무 경험이 없어도 참가할 수 있을까요?", "image_url": null, "at": "2026-10-26T21:14:00+09:00", "hidden": false},
+    {"id": 70102, "mine": false, "kind": "link", "text": "https://www.kookmin.ac.kr/user/kmuNews/notice/index.do", "image_url": null, "at": "2026-10-26T21:40:00+09:00", "hidden": false},
+    {"id": 70103, "mine": true, "kind": "image", "text": "", "image_url": "/api/chat/9001/messages/70103/image", "at": "2026-10-27T09:05:00+09:00", "hidden": false},
+    {"id": 70105, "mine": false, "kind": "image", "text": "", "image_url": null, "at": "2026-10-27T09:12:00+09:00", "hidden": true}
+  ]
+}

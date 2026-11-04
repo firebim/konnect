@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useRouteLoaderData } from 'react-router'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link, useNavigate, useRouteLoaderData } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
 import type { ChatMessage, ChatRoomData, Me } from '../../api/types.ts'
@@ -10,9 +10,10 @@ import { clock, formatDate, kstDate } from '../../lib/date.ts'
 import '../../styles/chat.css'
 import { CHEV } from '../account/fields/common.tsx'
 import { toastMeError } from '../account/me.ts'
+import { chatPhoto, isWebLink, linkHost, toLink } from './chatMedia.ts'
 import { chatTopic } from './ChatList.tsx'
 import { Avatar, personText } from './person.tsx'
-import { PersonSheet, usePersonSheet } from './PersonSheet.tsx'
+import { REPORT_SHEET, ReportSheet, type ReportReason } from './ReportSheet.tsx'
 
 // 대화방 주소의 받기 함수(community 8-2절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던진다(loadExperience와 같다).
 // 서버는 방을 받을 때마다 읽은 위치를 옮기므로 내 계정 번호(me_id)를 싣는다(6-15절).
@@ -30,6 +31,21 @@ const merge = (list: ChatMessage[], more: ChatMessage[]) =>
   [...list, ...more.filter((m) => !list.some((x) => x.id === m.id))].sort((a, b) => a.id - b.id)
 
 const day = (m: ChatMessage) => kstDate(m.at)
+
+// ＋ 메뉴와 링크 말풍선의 선 그림(시안 v2 PHOTO_IC·LINK_IC): 사진은 산과 해가 있는 액자, 링크는 이어진 고리 두 개
+const PHOTO_IC = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+    <circle cx="8.5" cy="9.5" r="1.6" />
+    <path d="M21 15.5l-5-5-9.5 9" />
+  </svg>
+)
+const LINK_IC = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10 14a4.5 4.5 0 006.4 0l3.2-3.2a4.5 4.5 0 00-6.4-6.4L11.6 6" />
+    <path d="M14 10a4.5 4.5 0 00-6.4 0l-3.2 3.2a4.5 4.5 0 006.4 6.4l1.6-1.6" />
+  </svg>
+)
 
 // 차단·나가기 확인 창(3-12절). 익명으로 온 질문의 방에서 한 차단은 그 방만이다(4-4절).
 const END = {
@@ -94,6 +110,12 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   // 보내는 중인 글(0 아래 번호). 저장하면 받은 글로 바뀌고, 못 하면 지우고 입력 칸에 되돌린다(DIFF-310).
   const [sending, setSending] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const [plus, setPlus] = useState(false) // 입력 칸 왼쪽 ＋의 사진·링크 메뉴가 열렸다
+  const [link, setLink] = useState('') // 링크 보내기 창에 적은 주소
+  const linkBusy = useRef(false) // 링크를 보내는 중이다. 응답 전에 다시 눌러도 또 보내지 않는다
+  const plusRef = useRef<HTMLButtonElement>(null)
+  const plusMenu = useRef<HTMLDivElement>(null)
+  const photoIn = useRef<HTMLInputElement>(null)
   const temp = useRef(0)
   const asked = useRef(0)
   const waiting = useRef(0) // 끝나지 않은 요청 수
@@ -102,15 +124,16 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
   const roomRef = useRef<HTMLDivElement>(null)
   const bottom = useRef(true) // 글 목록의 맨 아래를 보고 있는지
   const declineSheet = useSheet('chat-decline')
-  const personSheet = useSheet('person')
   const menu = useSheet('chat-menu')
   const endSheet = useSheet<'block' | 'leave'>('chat-end')
-  // 거절 창, 사람 프로필 창(그 위에 연 창 포함), 대화방 메뉴 창이나 차단·나가기 확인 창이 열려 있다.
-  const sheetOpen = declineSheet.open || personSheet.open || menu.open || endSheet.open
+  const linkSheet = useSheet('chat-link')
+  const reportSheet = useSheet(REPORT_SHEET)
+  // 거절 창, 대화방 메뉴 창, 차단·나가기 확인 창, 링크 보내기 창이나 신고 사유 창이 열려 있다.
+  const sheetOpen = declineSheet.open || menu.open || endSheet.open || linkSheet.open || reportSheet.open
   // 거절했거나, 다른 기기에서 나갔거나 지워진 방이라 404를 받았다. 이전 화면으로 한 번 돌아가고(3-11·3-12절) 더 묻지 않는다.
   // 창이 열려 있으면 창이 닫힌 뒤에 간다. 창의 기록을 먼저 빼야 대화방 앞 화면으로 간다.
   const [leaving, setLeaving] = useState(false)
-  const openPerson = usePersonSheet()
+  const navigate = useNavigate()
 
   // 방을 받아 붙이고 나머지 칸으로 상태 바뀜을 따라간다. full이면 처음부터 받아 바꾼다.
   // 앞 요청이 끝나지 않았으면 새 글 묻기는 건너뛴다. 응답이 3초보다 늦을 때 늘 뒤 요청에 밀려 버려지지 않게.
@@ -191,9 +214,9 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
 
   // 거절·차단·나가기 확인 창이 부른다. 해냈으면 참이다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이거나
   // 대기 중·미수락 방이면(409) 창을 닫고 방을 다시 받고, 지워진 방이면 창을 닫고 돌아간다. 계정이 바뀐 409는 창을 그대로 둔다.
-  const confirmed = async (path: string) => {
+  const confirmed = async (path: string, body?: object) => {
     try {
-      await api('POST', `/chat/${room.id}/${path}`, { query: { me_id: meId } })
+      await api('POST', `/chat/${room.id}/${path}`, { query: { me_id: meId }, body })
       return true
     } catch (e) {
       failed(e)
@@ -219,10 +242,10 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
       toast('선배에게 고마움을 전했어요')
     }, failed)
 
-  // 메뉴 창을 닫고 신고한다. 대화는 그대로다(3-12절).
-  const report = () => {
-    menu.close()
-    api('POST', `/chat/${room.id}/report`, { query: { me_id: meId } }).then(() => toast('신고를 접수했어요'), failed)
+  // 신고 사유 창이 부른다. 사유는 쿼리의 me_id와 함께 본문에 싣는다(v2-1106 11-3절). 대화는 그대로다(3-12절).
+  // 실패의 갈래는 확인 창과 같다. 지워진 방이거나 처리할 수 없는 방이면 창을 닫고, 그 밖의 실패는 던져 창을 그대로 둔다.
+  const report = async (reason: ReportReason, detail: string) => {
+    if (await confirmed('report', { me_id: meId, reason, detail })) toast('신고를 접수했어요. 운영팀이 확인할게요')
   }
 
   // 차단·나가기를 해내면 채팅 목록으로 간다(3-12절. 이전 화면으로 가는 거절과 다르다). 상위 화면이라 지나온 기록을 비운다(shell 4-3절).
@@ -288,17 +311,96 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
     } catch (err) {
       // 그 사이 입력 칸에 쓴 글이 있으면 그 앞에 붙여 둘 다 남긴다.
       setDraft((d) => (d ? `${text} ${d}` : text))
-      toastMeError(err, SAVE_FAILED) // 409 account_changed는 다른 탭에서 계정이 바뀐 것이다
-      // 상대가 나갔거나 요청이 바뀌어 닫힌 방이면 방을 다시 받는다(6-16절).
-      if (err instanceof ApiError && err.status === 409 && err.code === 'room_closed') fetchRoom(true)
+      sendFailed(err)
     } finally {
       setSending((s) => s.filter((m) => m !== draftMsg))
     }
   }
 
+  // 글·사진·링크를 보내지 못했다. 저장 실패 공통 문구이고, 사진 하루 30장을 넘긴 429는 공통 토스트다(v2-1106 11-2절).
+  // 409 account_changed는 다른 탭에서 계정이 바뀐 것이다. 상대가 나갔거나 요청이 바뀌어 닫힌 방이면 방을 다시 받는다(6-16절).
+  const sendFailed = (err: unknown) => {
+    toastMeError(err, err instanceof ApiError && err.status === 429 ? undefined : SAVE_FAILED)
+    if (err instanceof ApiError && err.status === 409 && err.code === 'room_closed') fetchRoom(true)
+  }
+
+  // 사진·링크를 보내 받은 글을 붙인다. 글자와 달리 먼저 보이지 않고 저장된 뒤에 보인다. 해냈으면 참이다.
+  const sendItem = async (post: () => Promise<ChatMessage>) => {
+    bottom.current = true
+    try {
+      const saved = await post()
+      setRoom((r) => ({ ...r, messages: merge(r.messages, [saved]) }))
+      return true
+    } catch (err) {
+      sendFailed(err)
+      return false
+    }
+  }
+
+  // ＋ 메뉴는 다른 곳을 누르거나 Esc면 닫는다(시안 v2). 화면을 옮기면 대화방과 함께 사라진다.
+  useEffect(() => {
+    if (!plus) return
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!plusMenu.current?.contains(t) && !plusRef.current?.contains(t)) setPlus(false)
+    }
+    // 메뉴 안에서 Esc로 닫으면 사라지는 항목 대신 ＋로 초점을 돌린다.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (plusMenu.current?.contains(document.activeElement)) plusRef.current?.focus()
+      setPlus(false)
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [plus])
+
+  // 사진: 이미지 파일을 긴 변 1280px JPEG로 다시 그려 보낸다(11-2절). 같은 파일을 다시 고를 수 있게 값을 비운다.
+  const pickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    let jpeg: Blob
+    try {
+      jpeg = await chatPhoto(file)
+    } catch {
+      toast('이미지 파일만 보낼 수 있어요')
+      return
+    }
+    await sendItem(() => api<ChatMessage>('POST', `/chat/${room.id}/image`, { query: { me_id: meId }, body: jpeg }))
+  }
+
+  // 링크: 주소를 보낼 모양으로 바꿔(https:// 붙이기) kind link로 보낸다. 보내면 창을 닫고, 못 보내면 창과 적은 주소를 둔다.
+  const sendLink = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!link.trim()) return toast('보낼 링크를 적어 주세요')
+    const url = toLink(link)
+    if (!url) return toast('링크 주소를 확인해 주세요')
+    if (linkBusy.current) return
+    linkBusy.current = true
+    const ok = await sendItem(() => api<ChatMessage>('POST', `/chat/${room.id}/messages`, { body: { me_id: meId, kind: 'link', text: url } }))
+    linkBusy.current = false
+    if (ok) {
+      setLink('')
+      linkSheet.close()
+    }
+  }
+
+  // 사진은 그림이 다 그려진 뒤 높이가 늘어나므로, 맨 아래를 보고 있었으면 그때 한 번 더 맨 아래로 내린다(시안 v2 sendQaItem).
+  const imgLoaded = () => {
+    const el = list.current
+    if (el && bottom.current) el.scrollTop = el.scrollHeight
+  }
+
   const { name } = personText(room.peer)
-  // 내가 보낸 요청의 상대만 사람 프로필 창을 연다(3-11절). 탈퇴한 상대는 열 사람이 없어 글자만이다.
-  const peer = room.asker && room.peer && 'id' in room.peer ? room.peer : null
+  // 위쪽 이름과 첫 글 옆 사진을 누르면 상대 프로필 화면으로 간다(v2-1106.md 11-4절). 방 번호를 달고 가서 서버가 버튼과 연결됨을
+  // 이 방으로 정한다(community 6-12절). 익명으로 온 요청의 후배와 탈퇴한 상대는 열 사람이 없어 글자와 그림만이다.
+  const peer = room.peer && 'id' in room.peer ? room.peer : null
+  const openPeer = peer && (() => navigate(`/people/${peer.id}?request_id=${room.id}`))
+  const label = `${name} 프로필 보기`
   const topic = (
     <>
       <small>{room.asker ? '문의한 활동' : '문의 들어온 활동'}</small>
@@ -318,8 +420,8 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
           </button>
         )}
         <h1>
-          {peer ? (
-            <button type="button" onClick={() => openPerson(peer.id, { request_id: room.id })}>
+          {openPeer ? (
+            <button type="button" aria-label={label} onClick={openPeer}>
               {name}
             </button>
           ) : (
@@ -377,11 +479,38 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
                   <p className="qa-hidden">운영팀이 숨긴 메시지예요</p>
                 ) : (
                   <div className={`qa-line${m.mine ? ' me' : ''}${first ? ' first' : ''}`}>
-                    {!m.mine && (first ? <Avatar person={room.peer} className="qa-av" /> : <span className="qa-gap" />)}
+                    {!m.mine &&
+                      (!first ? (
+                        <span className="qa-gap" />
+                      ) : openPeer ? (
+                        <button type="button" className="qa-av-btn" aria-label={label} onClick={openPeer}>
+                          <Avatar person={room.peer} className="qa-av" />
+                        </button>
+                      ) : (
+                        <Avatar person={room.peer} className="qa-av" />
+                      ))}
                     <div className="qa-body">
                       {!m.mine && first && <small className="qa-name">{name}</small>}
                       <div className="qa-bub">
-                        <div className="qa-msg">{m.text}</div>
+                        {/* 사진은 그림, 링크는 고리 그림과 굵은 도메인·밑줄 주소의 새 탭 링크, 나머지는 글자다(11-2절, 시안 v2 msgHtml).
+                            그림 주소는 서버의 /api/ 주소만 앞부분을 붙여 쓴다(person.tsx Avatar와 같다). */}
+                        {m.kind === 'image' && m.image_url?.startsWith('/api/') ? (
+                          <div className="qa-msg pic">
+                            <img className="qa-img" src={import.meta.env.BASE_URL + m.image_url.slice(1)} alt="보낸 사진" onLoad={imgLoaded} />
+                          </div>
+                        ) : m.kind === 'link' && isWebLink(m.text) ? (
+                          <div className="qa-msg">
+                            <a className="qa-link" href={m.text} target="_blank" rel="noopener noreferrer">
+                              {LINK_IC}
+                              <span>
+                                <b>{linkHost(m.text)}</b>
+                                <small>{m.text}</small>
+                              </span>
+                            </a>
+                          </div>
+                        ) : (
+                          <div className="qa-msg">{m.text}</div>
+                        )}
                         {last && <time dateTime={m.at}>{clock(m.at)}</time>}
                       </div>
                     </div>
@@ -408,7 +537,45 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
         </div>
       ) : room.status === 'accepted' ? (
         <div className="qa-composer">
+          <input type="file" ref={photoIn} className="sr-only" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={pickPhoto} />
           <form className="qa-ask" onSubmit={send}>
+            <button
+              type="button"
+              ref={plusRef}
+              className="qa-plus"
+              aria-label="사진·링크 보내기"
+              aria-expanded={plus}
+              onClick={() => setPlus((o) => !o)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            {/* ＋를 누르면 위로 사진·링크 메뉴가 열린다(시안 v2 qa-plus). Tab이 ＋ 다음에 닿게 ＋ 바로 뒤에 두고, 자리는 .qa-composer 기준이다. */}
+            {plus && (
+              <div className="qa-plus-menu" role="group" aria-label="사진·링크 보내기" ref={plusMenu}>
+                <button
+                  type="button"
+                  className="qa-plus-item"
+                  onClick={() => {
+                    setPlus(false)
+                    photoIn.current?.click()
+                  }}
+                >
+                  {PHOTO_IC}사진
+                </button>
+                <button
+                  type="button"
+                  className="qa-plus-item"
+                  onClick={() => {
+                    setPlus(false)
+                    linkSheet.show()
+                  }}
+                >
+                  {LINK_IC}링크
+                </button>
+              </div>
+            )}
             <input
               aria-label="메시지 입력"
               placeholder="메시지 입력"
@@ -452,10 +619,10 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
         </div>
       )}
       <DeclineDialog onConfirm={decline} />
-      {/* 차단·나가기는 메뉴 창을 확인 창으로 바꿔 연다. 취소하면 대화방이다. 끝난 대화에는 차단이 없다(DIFF-046). */}
+      {/* 신고·차단·나가기는 메뉴 창을 신고 사유 창·확인 창으로 바꿔 연다. 취소하면 대화방이다. 끝난 대화에는 차단이 없다(DIFF-046). */}
       <Sheet name="chat-menu" title="대화방 메뉴">
         <div className="sheet-menu">
-          <button type="button" className="sheet-item" onClick={report}>
+          <button type="button" className="sheet-item" onClick={() => menu.swap(REPORT_SHEET)}>
             신고하기
           </button>
           {!room.ended && (
@@ -471,8 +638,35 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
           닫기
         </button>
       </Sheet>
+      <ReportSheet onSend={report} />
       <ConfirmDialog name="chat-end" title={end.title} message={end.message} confirmLabel={end.label} danger onConfirm={finish} />
-      <PersonSheet />
+      {/* 링크 보내기 창(시안 v2 qaLink). https://를 빼고 적어도 붙여 주므로 브라우저의 주소 검사는 끈다. */}
+      <Sheet name="chat-link" title="링크 보내기">
+        <form noValidate onSubmit={sendLink}>
+          <div className="field">
+            <label htmlFor="qa-link-in">주소</label>
+            <input
+              id="qa-link-in"
+              className="input"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              maxLength={500}
+              placeholder="예: https://www.kookmin.ac.kr"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+            />
+          </div>
+          <div className="confirm-actions">
+            <button type="button" className="cta weak" onClick={linkSheet.close}>
+              취소
+            </button>
+            <button className="cta">보내기</button>
+          </div>
+        </form>
+      </Sheet>
     </div>
   )
 }
