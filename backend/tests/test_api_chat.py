@@ -215,8 +215,8 @@ def test_score_by_direction(conn, fake_clock):
         say(conn, rid, "from")
         say(conn, rid, "to", minutes=1)
     later = fake_clock.now + timedelta(minutes=2)
-    assert rank.stats(conn, "student", later) == {student: {"reviews": 0, "helpful": 0, "satisfied": 1}}
-    want = {"reviews": 0, "helpful": 0, "satisfied": 1, "answers": 1, "fast": 1, "referred": 0}
+    assert rank.stats(conn, "student", later) == {student: {"reviews": 0, "first_review": 0, "helpful": 0, "satisfied": 1}}
+    want = {"reviews": 0, "first_review": 0, "helpful": 0, "satisfied": 1, "answers": 1, "fast": 1, "referred": 0}
     assert rank.stats(conn, "alumni", later) == {other: want}  # 보낸 졸업생은 점수가 없다
 
 
