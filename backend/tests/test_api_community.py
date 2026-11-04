@@ -259,7 +259,7 @@ def test_people_only_openable(conn, client, me, make, fake_clock):
     send(conn, me, asked, None, anon=True)  # 내가 익명으로 보낸 기타 질문
     pick(conn, only_hidden, hidden)
     refer(conn, alumni(conn, 10), last_season, at=LAST)  # 지난 시즌 점수뿐
-    send(conn, asker, me, None)  # 나에게 보낸 요청의 보낸 사람은 들지 않는다
+    send(conn, asker, me, None, anon=True)  # 나에게 익명으로 보낸 요청의 보낸 사람은 들지 않는다(실명이면 든다, v2-1106 11-4절)
     for uid in (picked, asked, student, ranked_student, *top):
         assert client.get(PEOPLE.format(uid)).status_code == 200
         assert client.get(TOPICS.format(uid)).status_code == 200
@@ -383,9 +383,75 @@ def test_person(conn, client, me, make, fake_clock):
             {"id": rc, "program_title": "s50 다", "score": 4, "body": "둘째"},
             {"id": rb, "program_title": "s50 나", "score": 5, "body": "좋았어요"},
         ],
+        "reviews": [  # 쓴 리뷰 전체(v2-1106 11-4절)
+            {"id": rc, "program_title": "s50 다", "score": 4, "body": "둘째", "tip": "미리 준비하세요", "recommend": True},
+            {"id": rb, "program_title": "s50 나", "score": 5, "body": "좋았어요", "tip": "미리 준비하세요", "recommend": True},
+        ],
+        "asked": [],  # 나에게 보낸 요청이 없다
         "connected": False,
         "button": {"kind": "request", "request_id": None},
     }
+
+
+def test_person_reviews(conn, client, me, make, fake_clock):
+    # 쓴 리뷰 전체(v2-1106 11-4절): 보이는 것 모두, 처음 쓴 때가 늦은 순, recent_reviews 모양에 tip·recommend를 더한다
+    senior = alumni(conn, 70)
+    a, b, c, d, e = (make(title=f"s73 {t}") for t in ("가", "나", "다", "라", "마"))
+    ra = done(conn, senior, a, created_at=AT - timedelta(days=3), score=3, body="첫째", tip="", recommend=False)
+    rb = done(conn, senior, b, created_at=AT - timedelta(days=2))
+    rc = done(conn, senior, c, created_at=AT - timedelta(days=1), body="셋째")
+    done(conn, senior, make(category="화면에서 뺌"), created_at=AT)  # 보이지 않는 프로그램
+    done(conn, senior, d, created_at=AT, hidden_at=AT)  # 숨긴 리뷰
+    done(conn, senior, e, created_at=AT, deleted_at=AT)  # 처리 전 신고가 있어 지우기를 미룬 리뷰
+    got = client.get(PEOPLE.format(senior)).json()
+    assert got["reviews"] == [
+        {"id": rc, "program_title": "s73 다", "score": 5, "body": "셋째", "tip": "미리 준비하세요", "recommend": True},
+        {"id": rb, "program_title": "s73 나", "score": 5, "body": "좋았어요", "tip": "미리 준비하세요", "recommend": True},
+        {"id": ra, "program_title": "s73 가", "score": 3, "body": "첫째", "tip": "", "recommend": False},
+    ]
+    assert got["recent_reviews"] == [  # 최근 리뷰는 그대로 앞의 2개
+        {"id": rc, "program_title": "s73 다", "score": 5, "body": "셋째"},
+        {"id": rb, "program_title": "s73 나", "score": 5, "body": "좋았어요"},
+    ]
+
+
+def test_person_opens_asker(conn, client, me, make, fake_clock):
+    # 내가 받은 실명 대화 요청을 보낸 사람은 열린다(v2-1106 11-4절). 대화 요청 칩(과 대화 요청)도 같은 제한이다.
+    # asked는 그 요청들의 활동이다. 같은 묶음은 한 번, 기타 질문·보이지 않는 프로그램·익명 요청은 빼고,
+    # 순서는 참여한 활동과 같이 게시일이 늦은 순이다(AI가 정함)
+    old = make(title="s73 옛", series_key="s73-series", posted_at=date(2025, 6, 1))
+    new = make(title="s73 새", series_key="s73-series", posted_at=date(2026, 6, 1))
+    other = make(title="s73 다른", posted_at=date(2026, 3, 1))
+    anon_pid = make(title="s73 익명", posted_at=date(2026, 9, 1))
+    asker, anon_asker, blocked, blocker = (add_user(conn, email=f"s73people{n:02}@gmail.com") for n in range(1, 5))
+    send(conn, asker, me, old, status="declined")
+    send(conn, asker, me, new, status="accepted")
+    send(conn, asker, me, other)
+    send(conn, asker, me, make(category="화면에서 뺌"))
+    send(conn, asker, me, None)
+    send(conn, asker, me, anon_pid, anon=True, status="accepted")
+    block(conn, me, asker, anon_only=True)  # 익명 방에서 한 차단은 그 방에만 적용한다(사람 단위가 아니다)
+    send(conn, anon_asker, me, other, anon=True)
+    send(conn, blocked, me, other)
+    block(conn, me, blocked)
+    send(conn, blocker, me, other)
+    block(conn, blocker, me)
+    got = client.get(PEOPLE.format(asker))
+    assert got.status_code == 200
+    assert [(p["id"], p["title"]) for p in got.json()["asked"]] == [(new, "s73 새"), (other, "s73 다른")]
+    assert client.get(TOPICS.format(asker)).status_code == 200
+
+    conn.execute(update(users).where(users.c.id == me).values(name="나재학"))  # 이름이 없으면 대화 요청을 보내지 못한다
+
+    def reply(uid):
+        return client.post("/api/chat", json={"me_id": me, "to_user": uid, "program_id": None, "anon": False, "question": "답장이에요"})
+
+    assert reply(asker).status_code == 201
+    # 익명 요청의 보낸 사람, 내가 차단했거나 나를 차단한 사람은 열지 않는다
+    for uid in (anon_asker, blocked, blocker):
+        error(client.get(PEOPLE.format(uid)), 404, "person_not_found")
+        error(client.get(TOPICS.format(uid)), 404, "person_not_found")
+        error(reply(uid), 404, "person_not_found")
 
 
 def test_person_button(conn, client, me, login, make, fake_clock):
