@@ -3,6 +3,8 @@ import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ProgramItem } from '../../api/types.ts'
+import notices from '../../mocks/notices.json'
+import lockedNotices from '../../mocks/notices-locked.json'
 import { NoticeCard } from './NoticeCard.tsx'
 
 // 카드는 상세로 가는 링크라 라우터 안에서 그린다.
@@ -124,4 +126,65 @@ test('verdict guide(안내 공지) → 지원 상태 줄이 없다', () => {
   expect(container.querySelector('.pc-status, .st-badge')).toBeNull()
   expect(container.querySelector('.row-hit')!.hasAttribute('aria-describedby')).toBe(false)
   expect(card(container).classList.contains('off')).toBe(false)
+})
+
+// 담당자 문의 필요 알약의 이유 말풍선(시안 v2 checkBadge·checkWhy, F92B). 서버가 check_conds로 준 조건 이름을 셋까지 보인다.
+// 눌러도 Tab으로 와도 열리도록 알약이 초점을 받고(tabindex 0), 말풍선은 알약의 설명(aria-describedby)이다
+test('담당자 문의 필요 알약에 조건 이름을 보이는 말풍선이 붙는다', () => {
+  const { container } = render(
+    <NoticeCard item={item({ verdict: 'check', check_conds: ['경영정보 교과목 이수', '학과장 추천'] })} showSaved={false} />,
+  )
+  const badge = container.querySelector('.st-badge')!
+  expect(badge.className).toBe('st-badge check has-tip')
+  expect(badge.getAttribute('tabindex')).toBe('0')
+  const tip = screen.getByRole('tooltip', { hidden: true })
+  expect(badge.getAttribute('aria-describedby')).toBe(tip.id)
+  expect(tip.className).toBe('st-tip')
+  expect(tip.textContent).toBe('경영정보 교과목 이수 · 학과장 추천 조건은 내 정보로 판단할 수 없어요. 담당자에게 확인해 보세요')
+})
+
+test('말풍선은 조건 이름을 셋까지 보이고 나머지는 외 N개로 줄인다', () => {
+  render(<NoticeCard item={item({ verdict: 'check', check_conds: ['가', '나', '다', '라', '마'] })} showSaved={false} />)
+  expect(screen.getByRole('tooltip', { hidden: true }).textContent).toBe(
+    '가 · 나 · 다 외 2개 조건은 내 정보로 판단할 수 없어요. 담당자에게 확인해 보세요',
+  )
+})
+
+test('카드마다 말풍선 id가 달라 서로 다른 알약을 설명한다', () => {
+  const { container } = render(
+    <>
+      <NoticeCard item={item({ id: 1, verdict: 'check', check_conds: ['가'] })} showSaved={false} />
+      <NoticeCard item={item({ id: 2, verdict: 'check', check_conds: ['나'] })} showSaved={false} />
+    </>,
+  )
+  const ids = [...container.querySelectorAll('.st-badge')].map((b) => b.getAttribute('aria-describedby'))
+  expect(new Set(ids).size).toBe(2)
+  expect(container.querySelectorAll(`#${CSS.escape(ids[1]!)}`)[0].textContent).toContain('나 조건')
+})
+
+// 조건 이름이 없거나(서버가 빈 목록) 이름이 '원문 확인 필요'인 알약, 다른 판정의 알약에는 말풍선이 없다
+test.each([
+  ['check', false, []],
+  ['check', true, ['원문 확인 필요']],
+  ['no_conds', false, []],
+  ['need_info', false, []],
+  ['ok', false, []],
+  ['no', false, []],
+] as const)('verdict %s(원문 못 읽음 %s) 알약에는 말풍선이 없다', (verdict, original, check_conds) => {
+  const { container } = render(
+    <NoticeCard item={item({ verdict, needs_original: original, check_conds: [...check_conds] })} showSaved={false} />,
+  )
+  const badge = container.querySelector('.st-badge')!
+  expect(container.querySelector('.st-tip')).toBeNull()
+  expect(badge.getAttribute('tabindex')).toBeNull()
+  expect(badge.className).not.toContain('has-tip')
+})
+
+// 가짜 응답도 서버처럼 확인 필요 줄에만 조건 이름을 준다(programs 6-2절 check_conds). 이름이 없으면 가짜 모드 화면에서 말풍선을 볼 수 없다
+test.each([
+  ['notices.json', notices.items],
+  ['notices-locked.json', lockedNotices.items],
+])('%s의 check_conds는 확인 필요 줄에만 있다', (_, items) => {
+  expect(items.filter((i) => i.verdict === 'check').every((i) => i.check_conds.length > 0)).toBe(true)
+  expect(items.filter((i) => i.verdict !== 'check').every((i) => i.check_conds.length === 0)).toBe(true)
 })

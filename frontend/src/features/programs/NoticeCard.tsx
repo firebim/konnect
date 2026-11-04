@@ -39,12 +39,19 @@ const CARD_TONE: Record<VerdictName, string> = {
   '': 'none',
 }
 
+// '담당자 문의 필요' 알약의 까닭 한 줄(시안 v2 checkWhy): 내 정보로 판단할 수 없는 조건의 이름을 셋까지, 나머지는 '외 N개'
+const checkWhy = (conds: string[]) =>
+  `${conds.slice(0, 3).join(' · ')}${conds.length > 3 ? ` 외 ${conds.length - 3}개` : ''} 조건은 내 정보로 판단할 수 없어요. 담당자에게 확인해 보세요`
+
 // 홈 목록의 프로그램 카드 하나(programs 3-4절). 누르면 상세로 가는 링크다.
 // showSaved: 관심 탭이면 조회 수 옆에 담은 인원도 보인다(PLAN-313). onOpen: 카드를 열 때(가운데 클릭으로 새 탭에 열 때도).
 // shortcut: 오른쪽 클릭 메뉴나 휴대폰에서 길게 눌러 새 탭으로 여는 길은 알 수 없어 onOpen을 부르지 않는다.
 export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; showSaved: boolean; onOpen?: () => void }) {
   const statusId = useId()
   const name = verdictName(p.verdict, p.needs_original)
+  // 조건 이름이 있는 '담당자 문의 필요'만 말풍선이 있다. 마우스를 올리거나 누르거나 Tab으로 오면 보인다(card.css)
+  const tipId = `${statusId}-tip`
+  const why = name === '담당자 문의 필요' ? p.check_conds : []
   return (
     <div className={p.verdict === 'no' ? 'pcard off' : 'pcard'}>
       <SaveStar item={p} />
@@ -70,10 +77,19 @@ export function NoticeCard({ item: p, showSaved, onOpen }: { item: ProgramItem; 
           다른 카드와 알약 높이가 같게(10/26 사용자, 시안과-다른-것 91번) */}
       {p.verdict !== 'guide' && (
         <div className="pc-status" id={statusId}>
-          <span className={`st-badge ${CARD_TONE[name]}`}>
+          <span
+            className={`st-badge ${CARD_TONE[name]}${why.length ? ' has-tip' : ''}`}
+            tabIndex={why.length ? 0 : undefined}
+            aria-describedby={why.length ? tipId : undefined}
+          >
             {p.verdict === 'ok' && CHECK}
             {name}
           </span>
+          {why.length > 0 && (
+            <span className="st-tip" role="tooltip" id={tipId}>
+              {checkWhy(why)}
+            </span>
+          )}
         </div>
       )}
       <div className="pc-foot">
