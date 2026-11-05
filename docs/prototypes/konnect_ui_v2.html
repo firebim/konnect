@@ -871,13 +871,8 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .sort .sort-btn:focus-visible{outline:2px solid var(--accent);border-radius:6px}
 .sort svg{width:14px;height:14px;margin-left:-18px;transform:rotate(90deg);color:var(--muted);pointer-events:none}
 
-/* 홈 목록: 두 칸 격자. 같은 줄 두 상자는 높이를 맞추고, 더보기는 두 칸을 다 쓴다(시안 konnect_ui.html:1114-1115) */
+/* 홈 목록: 두 칸 격자. 같은 줄 두 상자는 높이를 맞춘다(시안 konnect_ui.html:1114-1115) */
 .plist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
-.plist>.list-more{grid-column:1/-1}
-/* 더보기: 얇은 회색 테두리의 알약 버튼을 가운데에(시안 konnect_ui.html:302-304) */
-.list-more{justify-self:center;display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:9px 14px 9px 20px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;font-weight:500;color:var(--sub)}
-.list-more:hover{color:var(--text);background:var(--fill)}
-.list-more svg{width:16px;height:16px}
 /* 빈 안내(시안 konnect_ui.html:855, 2413-2416) */
 .list-empty>.empty{margin:0;padding:24px 0;color:var(--muted);font-size:15px;text-align:center}
 .list-empty>.empty p{margin:0 0 8px}
@@ -1463,7 +1458,7 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .fb-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 33px + 56px + 12px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
 .fb-fab svg{width:28px;height:28px}
 @media (min-width:1024px){.fb-fab{bottom:calc(33px + 56px + 12px);right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
-/* 홈 '맨 위로': 목록을 한 화면쯤 내려가면(프로그램 더보기로 길어졌을 때 등) 아래 메뉴 바로 위 가운데에 떠오르는 흰 알약.
+/* 재학생 홈·졸업생 Board '맨 위로': 목록을 한 화면쯤 내려가면 아래 메뉴 바로 위 가운데에 떠오르는 흰 알약.
    오른쪽의 피드백·카카오톡 버튼과 겹치지 않게 내용 열 가운데에 두고, 위에 있을 때는 숨긴다(누를 수도, Tab으로 갈 수도 없음) */
 .top-fab{position:fixed;z-index:4;left:50%;bottom:calc(80px + 33px + 8px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:4px;padding:10px 16px 10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(25,31,40,.16);
   opacity:0;visibility:hidden;transform:translate(-50%,8px);transition:opacity .2s,transform .2s,visibility .2s}
@@ -1639,7 +1634,7 @@ const state = {
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
   filters: [], scholars: [], termsView: 'svc', privAgree: { age: true, svc: true, optInfo: true, optCareer: true, alumniShare: true },
   carStatus: '', carInd: '', carIndEtc: '', carJobs: [], carJobEtc: '', carYears: '', carPrev: false, prevInd: '', prevIndEtc: '', prevJobs: [], prevJobEtc: '', careerChecked: null, myName: '', refAdm: '', refName: '', selDay: null, calMonth: null, calAnimDir: null,
-  query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true,
+  query: '', recentOpen: false, recentQ: [], recentAuto: true, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true,
   /* userKey: 보고 있는 사람 프로필 화면(선배 id 또는 받은 요청 id). qaPlus: 대화방 '+' 메뉴가 열렸는지. reportWhy·reportEtc: 신고 사유.
      myCal: 달력에 직접 추가한 일정·할 일 { id, kind: 'event'|'todo', title, date, time, done }. calAdd…: 추가 창의 입력 값 */
   /* recCat: 홈 맨 위 Konnect Board 슬라이드에서 고른 종류(전체·행사·채용·선후배 모임), recSaved: 슬라이드 카드의 책갈피로 저장한 글 id */
@@ -2848,8 +2843,7 @@ const fbarHtml = () => {
       <label class="sort"><button type="button" role="combobox" class="select-btn sort-btn" aria-haspopup="dialog" aria-expanded="${state.layer === 'select'}" aria-label="정렬" data-select="sort">${sortName}</button>${I.chev}</label></div>
     <div class="fcats"><button type="button" class="fpill reset" data-filter-clear>초기화</button>${visibleCats().map(pill).join('')}</div>`;
 };
-const LIST_FIRST = 8;
-/* 두 칸 격자의 카드 목록과 더보기, 빈 화면(Home.tsx ProgramGrid). 검색어가 있는 동안에는 처음부터 모두 보인다 */
+/* 두 칸 격자의 카드 목록과 빈 화면(Home.tsx ProgramGrid). 더보기 버튼 없이 처음부터 모두 보이고, 내려가면 '맨 위로'로 돌아온다 */
 const listCardHtml = () => {
   /* '지원 가능' 탭도 본인정보를 입력해야 쓸 수 있다. 입력 전에는 목록 대신 맞춤 추천 자리와 같은 빗금 안내를 둔다 */
   if (state.onlyOk && !profileReady()) return recLockHtml();
@@ -2857,13 +2851,12 @@ const listCardHtml = () => {
   /* 관심 탭은 마감이 지난 담은 것도 넣고 맨 뒤에 둔다. 나머지 탭은 마감이 지난 것을 뺀다 */
   const list = sortBy(catFilter(opps)).filter(hitQuery).filter(o => state.onlySaved ? o.added : diff(o.due) >= 0).filter(o => !state.onlyOk || judge(o).ok)
     .sort((a, b) => (diff(a.due) < 0) - (diff(b.due) < 0));
-  const shown = state.listAll || q ? list : list.slice(0, LIST_FIRST);
   const empty = q ? `<p class="empty">'${esc(state.query.trim())}' 검색 결과가 없어요<br>제목·요약·부서·카테고리 이름으로 찾아보세요</p>`
     : state.onlySaved && !planned().length ? '<p class="empty">담은 프로그램이 없어요<br>프로그램 상세에서 관심 프로그램에 담아 보세요</p>'
     : state.filters.length ? '<div class="empty"><p>선택한 분야에 맞는 프로그램이 없어요</p><button type="button" class="text-btn" data-filter-clear>전체 보기</button></div>'
     : state.onlyOk ? '<p class="empty">지금 조건으로 지원 가능한 프로그램이 없어요<br>마이페이지에서 비어 있는 내 정보를 채우면 판정되는 프로그램이 늘어요</p>'
     : '<p class="empty">등록된 프로그램이 없어요<br>새 공지는 하루 네 번 모아요</p>';
-  return `<div class="plist">${shown.map(o => row(o, state.onlySaved)).join('')}${shown.length < list.length ? `<button type="button" class="list-more" data-list-more>프로그램 더보기${I.chev}</button>` : ''}</div>
+  return `<div class="plist">${list.map(o => row(o, state.onlySaved)).join('')}</div>
   <div class="list-empty" role="status" tabindex="-1">${list.length ? '' : empty}</div>`;
 };
 
@@ -3333,6 +3326,7 @@ const SCREENS = {
       <div class="search"><label>${I.search}<input id="boardSearch" type="search" aria-label="게시글 검색" placeholder="제목, 내용, 올린 사람으로 검색" autocomplete="off" value="${esc(q)}"></label><button type="button" class="icon-btn" id="boardSearchClear" data-board-search-clear aria-label="검색어 지우기" ${q ? '' : 'style="display:none"'}>${I.x}</button></div>
       <div class="bd-bar">${chips(cats, state.boardCat, false, 'boardCat')}<button type="button" class="text-btn bd-write" data-board-write>＋ 글쓰기</button></div>
       <div class="bd-list" id="boardList">${boardListHtml()}</div>
+      <button type="button" class="top-fab${scrollY > topFabAt() ? ' show' : ''}" id="topFab" data-to-top>${I.back}맨 위로</button>
       ${kakaoFab()}</main>`; },
 
   myReviews: () => {
@@ -3552,7 +3546,7 @@ const calPopHtml = () => {
 };
 /* 고르기 창의 목록. 열 때 SELECTS[이름]()이 { title, options: [[값, 이름]], value, pick(값) }을 만든다 */
 const SELECTS = {
-  sort: () => ({ title: '정렬', options: SORTS, value: state.sort, pick: v => { state.sort = v; state.listAll = false; } }),
+  sort: () => ({ title: '정렬', options: SORTS, value: state.sort, pick: v => { state.sort = v; } }),
   recCat: () => ({ title: '보드 고르기', options: REC_CATS, value: state.recCat, pick: v => { state.recCat = v; state.recIdx = 0; } }),
   calYear: () => { const m = state.calMonth || new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
     return { title: '연도 고르기', options: calYears().map(y => [y, String(y)]), value: m.getFullYear(), pick: y => calMove(new Date(y, m.getMonth(), 1)) }; },
@@ -4106,7 +4100,7 @@ document.addEventListener('click', e => {
     else if (ds.chip === 'rvRecYes') state.draft.recYes = ds.val === 'yes';
     /* 추천 기준이 바뀌면 바뀐 추천의 첫 장부터 보여준다 */
     if (ds.chip === 'interests' || ds.chip === 'purposes') state.recIdx = 0;
-    if (ds.chip === 'cat') state.listAll = false, state.filters = state.filters.includes(ds.val) ? state.filters.filter(x => x !== ds.val) : [...state.filters, ds.val];
+    if (ds.chip === 'cat') state.filters = state.filters.includes(ds.val) ? state.filters.filter(x => x !== ds.val) : [...state.filters, ds.val];
     return render();
   }
   if (ds.majorPick) {
@@ -4116,10 +4110,9 @@ document.addEventListener('click', e => {
     return;
   }
   /* 탭·카테고리·정렬을 바꾸면 다시 8개부터 보인다 */
-  if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; state.listAll = false; return render(); }
-  if ('listMore' in ds) { state.listAll = true; return render(); }
-  /* 홈 '맨 위로': 맨 위로 올라가고, 키보드로 쓰는 사람을 위해 초점을 맨 위 슬라이드 자리로 옮긴다 */
-  if ('toTop' in ds) { scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('#recWrap')?.focus({ preventScroll: true }); return; }
+  if (ds.scope) { state.onlyOk = ds.scope === 'ok'; state.onlySaved = ds.scope === 'saved'; return render(); }
+  /* '맨 위로': 맨 위로 올라가고, 키보드로 쓰는 사람을 위해 초점을 맨 위(홈은 슬라이드 자리, Board는 고른 전환 탭)로 옮긴다 */
+  if ('toTop' in ds) { scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); ($('#recWrap') || $('.bd-tabs [aria-selected="true"]'))?.focus({ preventScroll: true }); return; }
   if (ds.contactRole) { state.contactRole = ds.contactRole; return render(); }
   /* MY PAGE 카드 편집: 연필을 누를 때 지금 값을 남겨 두고, 취소하면 되돌리고, 저장하면 입력칸 값을 넣는다 */
   if ('meEdit' in ds) { state.meEdit = { intro: state.intro, wish: state.wish, society: state.society }; return render(); }
@@ -4228,7 +4221,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); if (e.target.id === 'mailId') $('[data-mail-send]')?.click(); else if (!e.target.readOnly) checkCode(); }
   if (state.layer === 'calDay' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) calSlide(e.key === 'ArrowRight' ? 1 : -1);
 });
-/* 홈 '맨 위로' 버튼은 화면 높이의 80%보다 더 내려가면 보인다. 스크롤할 때마다 다시 그리지 않고 표시만 바꾼다 */
+/* 홈·Board '맨 위로' 버튼은 화면 높이의 80%보다 더 내려가면 보인다. 스크롤할 때마다 다시 그리지 않고 표시만 바꾼다 */
 const topFabAt = () => innerHeight * 0.8;
 addEventListener('scroll', () => { const b = $('#topFab'); if (b) b.classList.toggle('show', scrollY > topFabAt()); }, { passive: true });
 /* 날짜 창 넘기기: 가로로 8px 넘게 움직이면 끌기로 보고 카드 줄을 손가락을 따라 옮긴다. 카드 폭의 20%를 넘기고 놓으면
