@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -8,7 +9,7 @@ import '../../styles/board.css'
 import '../../styles/detail.css'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
-import { CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
+import { ANYONE, CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, socLocked, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
 import { JobRequestSheet, useJobRequest, type Sent } from './JobRequestSheet.tsx'
 
 // 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
@@ -54,14 +55,17 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
     const was = p
     const started = data
     const same = () => latest.current === started
-    setP({ ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
+    const next = { ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted }
+    flushSync(() => setP(next))
+    // 학회를 옮긴 사람이 취소하면 버튼이 막혀 초점이 사라지므로 옆 공유 버튼으로 옮긴다(1차 리뷰).
+    if (socLocked(next, me)) document.querySelector<HTMLElement>('.foot-row .cta:not(:disabled)')?.focus()
     try {
       const r = await saveReaction(was, meId)
       if (same()) setP((now) => ({ ...now, ...r }))
       if (was.reacted) toast(reactAct(was)[4])
     } catch (e) {
       if (same()) setP((now) => ({ ...now, reactions: was.reactions, reacted: was.reacted }))
-      toastReactError(e)
+      toastReactError(e, was)
     } finally {
       saving.current = false
     }
@@ -82,6 +86,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const info = [
     [job ? '마감' : '일시·장소', p.schedule],
     ...(job ? [['고용 형태', p.sub], ['대상', p.target && TARGET_NAME[p.target]]] : []),
+    ...(p.cat === 'mixer' ? [['참여 조건', p.sub === ANYONE ? ANYONE : `${p.sub} 회원`]] : []),
     [p.cat === 'event' ? '주최' : '올린 사람', postWho(p)],
     ['올린 날', postAgo(p)],
   ].filter(([, v]) => v)
@@ -146,12 +151,17 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
       </section>
       <div className="foot foot-row">
         {/* 대상이 아닌 졸업생(10-2)에게는 반응 버튼이 없다 */}
-        {!watcher && (
-          <button type="button" className="cta weak save-btn bd-react-big" aria-pressed={p.reacted} onClick={react}>
-            {reactIcon(p)}
-            {p.reacted ? `${p.reactions}${act[3]}` : act[0]}
-          </button>
-        )}
+        {!watcher &&
+          (socLocked(p, me) ? (
+            <button type="button" className="cta weak" disabled>
+              {`${p.sub} 회원만 참여할 수 있어요`}
+            </button>
+          ) : (
+            <button type="button" className="cta weak save-btn bd-react-big" aria-pressed={p.reacted} onClick={react}>
+              {reactIcon(p)}
+              {p.reacted ? `${p.reactions}${act[3]}` : act[0]}
+            </button>
+          ))}
         {job ? ask : <KakaoShare cta />}
       </div>
       {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void refresh()} />}

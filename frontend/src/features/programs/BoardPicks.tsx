@@ -8,7 +8,7 @@ import { toast } from '../../components/Toast.tsx'
 import { useDragScroll } from '../../lib/dragScroll.ts'
 import { daysLeft } from '../../lib/date.ts'
 import '../../styles/card.css'
-import { CAT_NAME, postWho, TARGET_NAME, tone } from '../community/Board.tsx'
+import { ANYONE, CAT_NAME, postWho, TARGET_NAME, tone } from '../community/Board.tsx'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954, 시안 v2 RC_IC). 다음 글 화살표는 CSS가 뒤집는다.
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' } as const
@@ -64,7 +64,7 @@ const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').
 
 // 홈 슬라이드의 글(v2-1106 3-5절·11-5절). 전체(all)는 행사·채용을 번갈아, 행사·채용을 고르면 그 종류만 최대 5개를 서버가 고른다.
 // 전체는 cat 없이 부른다(서버 기본값이 all이다).
-export type PickCat = 'all' | 'event' | 'job'
+export type PickCat = 'all' | 'event' | 'job' | 'mixer'
 export const loadBoardPicks = (cat: PickCat = 'all') =>
   api<BoardList>('GET', '/board/picks', { query: { cat: cat === 'all' ? undefined : cat } })
 
@@ -73,6 +73,7 @@ const CATS: { value: PickCat; label: string }[] = [
   { value: 'all', label: '전체 보드' },
   { value: 'event', label: '행사' },
   { value: 'job', label: '채용' },
+  { value: 'mixer', label: '선후배 모임' },
 ]
 
 // 책갈피로 저장한 글 번호(v2-1106 11-5절). 서버에 보내지 않고 이 기기에 사람마다 둔다.
@@ -356,9 +357,12 @@ function RecCards({ items, stopped, onStop, saved, onSave }: CardsProps) {
 type CardProps = { post: BoardPost; at: number; total: number; saved: boolean; onSave: () => void }
 function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
   const job = p.cat === 'job'
+  const meet = p.cat === 'mixer'
   const tags = job
     ? ['#동문채용', `#${p.sub}`, `#대상${p.target ? TARGET_NAME[p.target] : ''}`]
-    : ['#선후배행사', `#${p.reactions}명참여`, `#${p.sub.replace(/\s/g, '')}`]
+    : meet
+      ? ['#선후배모임', `#${p.reactions}명참여`, p.sub === ANYONE ? `#${ANYONE}` : `#${p.sub}회원`]
+      : ['#선후배행사', `#${p.reactions}명참여`, `#${p.sub.replace(/\s/g, '')}`]
   // 마감이 지난 글은 알약을 그리지 않는다(v2는 지난 글을 고르지 않는다).
   const n = p.due === null ? null : daysLeft(p.due)
   return (
@@ -366,7 +370,7 @@ function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
       <Link to={`/board/${p.id}`} className="rc-hit" aria-label={`${p.title} 자세히 보기`}>
         <span className="rc-top">
           <span className="rc-chip">
-            {job ? IC.job : IC.event}
+            {job ? IC.job : meet ? IC.user : IC.event}
             {`${CAT_NAME[p.cat]} · ${p.sub}`}
           </span>
           {n !== null && n >= 0 && <span className={n <= 3 ? 'rc-dday soon' : 'rc-dday'}>{n === 0 ? '오늘 마감' : `D-${n}`}</span>}
@@ -380,7 +384,7 @@ function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
           </span>
         )}
         <span className="rc-info">
-          {job ? IC.user : IC.host}
+          {job || meet ? IC.user : IC.host}
           <span>{postWho(p)}</span>
         </span>
         <span className="rc-hash">

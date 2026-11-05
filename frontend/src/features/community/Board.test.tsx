@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { BoardList, Me } from '../../api/types.ts'
+import type { BoardList, BoardPost, Me } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import credits from '../../mocks/board-credits.json'
 import creditsEmpty from '../../mocks/board-credits-empty.json'
@@ -90,13 +90,13 @@ test('Konnect Board는 v2 문구·칩이고 카드가 받은 순서대로다', (
   expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('false')
   // 탭 아래 안내 문구는 없고 검색칸이 있다(v2 board).
   expect(screen.queryByText('선후배가 함께하는 행사와 동문이 올린 채용 공고예요')).toBeNull()
-  expect(scopeTab(ALL).textContent).toBe('전체 9')
+  expect(scopeTab(ALL).textContent).toBe('전체 12')
   expect(scopeTab(ALL).getAttribute('aria-selected')).toBe('true')
   expect(scopeTab(FAV).textContent).toBe('관심 0')
-  expect(pillTexts()).toEqual(['행사 5', '채용 4'])
+  expect(pillTexts()).toEqual(['행사 6', '채용 4', '선후배 모임 2'])
   expect(chip('행사').getAttribute('aria-pressed')).toBe('false')
   expect(screen.queryByRole('button', { name: '초기화' })).toBeNull() // 알약이 적어 학생 홈의 초기화는 두지 않는다(v2)
-  expect(cards()).toHaveLength(9)
+  expect(cards()).toHaveLength(12)
   expect(within(cards()[0]).getByText('[핀테크 스타트업] 서비스 기획 인턴 1명')).toBeTruthy()
   expect(screen.getByRole('button', { name: '＋ 글쓰기' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '카카오톡으로 공유' })).toBeTruthy()
@@ -144,19 +144,19 @@ test('알약은 여러 개 켜고 다시 누르면 끄며, 전달합니다로 �
   expect(cards()).toHaveLength(4)
   expect(cards().every((c) => c.textContent?.startsWith('채용 ·'))).toBe(true)
   await userEvent.click(chip('행사'))
-  expect(cards()).toHaveLength(9) // 둘 다 켰다
+  expect(cards()).toHaveLength(10) // 둘 다 켰다
   await userEvent.click(chip('채용'))
-  expect(cards()).toHaveLength(5)
+  expect(cards()).toHaveLength(6)
   expect(chip('행사').getAttribute('aria-pressed')).toBe('true')
 
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
   expect(await screen.findByRole('button', { name: /^경조사/ })).toBeTruthy()
   expect(calls).toContain('GET /board?tab=news')
   expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('true')
-  expect(pillTexts()).toEqual(['경조사 2', '모임 3'])
+  expect(pillTexts()).toEqual(['경조사 2', '졸업생 모임 3'])
   expect(chip('경조사').getAttribute('aria-pressed')).toBe('false')
   expect(cards()).toHaveLength(5)
-  await userEvent.click(chip('모임'))
+  await userEvent.click(chip('졸업생 모임'))
   expect(cards()).toHaveLength(3)
 })
 
@@ -178,12 +178,12 @@ const REACTED: BoardList = { items: KONNECT.items.map((p, i) => (i < 2 ? { ...p,
 
 test('★관심은 내가 반응한 글이고, 숫자는 탭은 켠 종류 안에서 알약은 고른 탭 안에서 검색어를 따라 센다', async () => {
   open(REACTED)
-  expect(scopeTab(ALL).textContent).toBe('전체 9')
+  expect(scopeTab(ALL).textContent).toBe('전체 12')
   expect(scopeTab(FAV).textContent).toBe('관심 2')
   await userEvent.click(scopeTab(FAV))
   expect(scopeTab(FAV).getAttribute('aria-selected')).toBe('true')
   expect(cards()).toHaveLength(2)
-  expect(pillTexts()).toEqual(['행사 1', '채용 1'])
+  expect(pillTexts()).toEqual(['행사 1', '채용 1', '선후배 모임 0'])
   await userEvent.click(chip('채용'))
   expect(cards()).toHaveLength(1)
   expect(scopeTab(ALL).textContent).toBe('전체 4')
@@ -192,7 +192,7 @@ test('★관심은 내가 반응한 글이고, 숫자는 탭은 켠 종류 안�
   await userEvent.click(scopeTab(ALL))
   await userEvent.type(box(), '핀테크')
   expect(scopeTab(ALL).textContent).toBe('전체 1')
-  expect(pillTexts()).toEqual(['행사 0', '채용 1'])
+  expect(pillTexts()).toEqual(['행사 0', '채용 1', '선후배 모임 0'])
 })
 
 test('★관심에서 반응을 취소하면 그 글이 빠지고, 비면 게시판에 맞는 안내가 뜬다', async () => {
@@ -202,7 +202,7 @@ test('★관심에서 반응을 취소하면 그 글이 빠지고, 비면 게시
   expect(screen.queryAllByRole('article')).toHaveLength(0)
   expect(document.querySelector('.bd-empty')!.textContent).toBe('아직 관심 글이 없어요찜하기·참여하기를 누르면 여기 모여요')
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await waitFor(() => expect(pillTexts()).toEqual(['경조사 0', '모임 0']))
+  await waitFor(() => expect(pillTexts()).toEqual(['경조사 0', '졸업생 모임 0']))
   await userEvent.click(scopeTab(FAV))
   expect(document.querySelector('.bd-empty')!.textContent).toBe('아직 관심 글이 없어요축하해요·위로해요·참여하기를 누르면 여기 모여요')
 })
@@ -232,18 +232,18 @@ test('전체/★관심 탭은 고른 탭만 Tab으로 오고 화살표로 옮긴
   expect(scopeTab(ALL).getAttribute('aria-selected')).toBe('true')
 })
 
-test('글쓰기: 전달합니다에서 알약을 모임 하나만 켜면 모임으로 연다. 올리면 필터가 처음으로 돌아간다', async () => {
+test('글쓰기: 전달합니다에서 알약을 졸업생 모임 하나만 켜면 졸업생 모임으로 연다. 올리면 필터가 처음으로 돌아간다', async () => {
   open(KONNECT, (method) => (method === 'POST' ? { body: { id: 99 }, status: 201 } : json(NEWS)))
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await userEvent.click(await screen.findByRole('button', { name: /^모임/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^졸업생 모임/ }))
   await userEvent.click(screen.getByRole('button', { name: '＋ 글쓰기' }))
   const sheet = screen.getByRole('dialog')
-  expect(within(sheet).getByRole('button', { name: '모임' }).getAttribute('aria-pressed')).toBe('true')
+  expect(within(sheet).getByRole('button', { name: '졸업생 모임' }).getAttribute('aria-pressed')).toBe('true')
   await userEvent.type(within(sheet).getByLabelText('제목'), '송년 모임')
   await userEvent.type(within(sheet).getByLabelText('내용'), '내용')
   await userEvent.click(within(sheet).getByRole('button', { name: '올리기' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(chip('모임').getAttribute('aria-pressed')).toBe('false')
+  expect(chip('졸업생 모임').getAttribute('aria-pressed')).toBe('false')
   expect(cards()).toHaveLength(5)
 })
 
@@ -295,7 +295,7 @@ test('다른 게시판을 받지 못하면 지금 게시판을 그대로 두고 
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
   await vi.waitFor(() => expect(toastText()).toBe('연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요'))
   expect(screen.getByRole('tab', { name: 'Konnect Board' }).getAttribute('aria-selected')).toBe('true')
-  expect(cards()).toHaveLength(9)
+  expect(cards()).toHaveLength(12)
 })
 
 test('글이 없으면 v2 빈 목록 문구다', () => {
@@ -383,7 +383,7 @@ test('제목·내용·올린 사람·종류·세부·태그에서 찾고 칠 때
   expect(cards()).toHaveLength(1) // 제목(와 세부)
   expect(card('홈커밍데이')).toBeTruthy()
   await userEvent.clear(box())
-  expect(cards()).toHaveLength(9)
+  expect(cards()).toHaveLength(12)
   await userEvent.type(box(), '송○○') // 올린 사람
   expect(cards().map((c) => c.textContent)).toSatisfy((l: string[]) => l.length > 0 && l.every((t) => t.includes('송○○')))
   await userEvent.clear(box())
@@ -416,7 +416,7 @@ test('맞는 글이 없으면 검색어를 넣은 v2 문구이고 앞뒤 공백�
   expect(screen.getByText("'없는말'에 맞는 글이 없어요")).toBeTruthy()
   await userEvent.clear(box())
   await userEvent.type(box(), '   ')
-  expect(cards()).toHaveLength(9)
+  expect(cards()).toHaveLength(12)
 })
 
 test('지우기 버튼은 검색어를 지우고 입력칸에 초점을 돌려 준다', async () => {
@@ -425,7 +425,7 @@ test('지우기 버튼은 검색어를 지우고 입력칸에 초점을 돌려 �
   await userEvent.click(screen.getByRole('button', { name: '검색어 지우기' }))
   expect((box() as HTMLInputElement).value).toBe('')
   expect(document.activeElement).toBe(box())
-  expect(cards()).toHaveLength(9)
+  expect(cards()).toHaveLength(12)
   expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull()
 })
 
@@ -451,4 +451,55 @@ test('글씨 크기: 졸업생 카드의 D-day는 재학생 카드(13px)와 같�
   expect(css).toContain('.bd-cr-track p{margin:0;padding:3px 0;font-size:17px;font-weight:600;letter-spacing:.02em}')
   expect(css).toContain('.bd-cr-track .bd-cr-soc{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.14em;color:#B5BCC6;text-transform:uppercase}')
   expect(css).not.toContain('.bd-lede')
+})
+
+// 선후배 모임(v2-1106 12-2절, 시안 v2 boardLocked·KB_CATS). 내 학회는 E-bizen이다.
+const mixer = (over: Partial<BoardPost>): BoardPost => ({ ...KONNECT.items.find((p) => p.id === 21)!, ...over })
+const kCard = (title: string) => cards().find((c) => c.textContent?.includes(title))!
+
+test('Konnect Board 알약은 행사·채용·선후배 모임이다', async () => {
+  open(KONNECT)
+  expect(pillTexts()).toEqual(['행사 6', '채용 4', '선후배 모임 2'])
+  await userEvent.click(chip('선후배 모임'))
+  expect(cards()).toHaveLength(2)
+})
+
+test('내 학회와 다른 선후배 모임은 버튼 없이 안내이고, 내 학회와 누구나 모임은 참여하기다. 이미 누른 사람은 취소할 수 있다', async () => {
+  open({
+    items: [
+      mixer({ id: 31, sub: 'ITIS', title: '다른 학회' }),
+      mixer({ id: 32, sub: 'E-bizen', title: '내 학회' }),
+      mixer({ id: 33, sub: '누구나', title: '누구나 모임' }),
+      mixer({ id: 34, sub: 'SITA', title: '옮기기 전 학회', reacted: true }),
+    ],
+  })
+  expect(within(kCard('다른 학회')).queryByRole('button', { name: /참여/ })).toBeNull()
+  expect(within(kCard('다른 학회')).getByText('ITIS 회원만 참여해요').className).toBe('bd-picked bd-locked')
+  expect(within(kCard('내 학회')).getByRole('button', { name: '참여하기 6' })).toBeTruthy()
+  expect(within(kCard('누구나 모임')).getByRole('button', { name: '참여하기 6' })).toBeTruthy()
+  expect(within(kCard('옮기기 전 학회')).getByRole('button', { name: '참여하기 6' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('선후배 모임 카드는 선후배 모임 · 학회이고 대상 태그가 없다. 행사의 대상도 태그로 보이지 않고, 채용만 태그가 있다', async () => {
+  open(KONNECT)
+  expect(within(kCard('ITIS 선후배 저녁 모임')).getByText('선후배 모임 · ITIS').className).toBe('bd-cat bd-meet')
+  expect(kCard('ITIS 선후배 저녁 모임').querySelector('.bd-tags')).toBeNull()
+  expect(kCard('현직자 특강').querySelector('.bd-tags')).toBeNull()
+  expect(kCard('서비스 기획 인턴').querySelector('.bd-tags')).not.toBeNull()
+})
+
+test('다른 학회라 서버가 society_only로 거절하면 안내 토스트이고 되돌린다', async () => {
+  open({ items: [mixer({ id: 32, sub: 'E-bizen', title: '내 학회' })] }, () => ({ status: 403, body: { detail: { code: 'society_only' } } }))
+  await userEvent.click(within(kCard('내 학회')).getByRole('button', { name: '참여하기 6' }))
+  expect(await screen.findByText('E-bizen 회원만 참여할 수 있어요')).toBeTruthy()
+  expect(within(kCard('내 학회')).getByRole('button', { name: '참여하기 6' }).getAttribute('aria-pressed')).toBe('false')
+})
+
+test('학회를 옮긴 사람이 참여를 취소해 버튼이 안내로 바뀌면 초점이 그 카드의 열기로 간다', async () => {
+  open({ items: [mixer({ id: 33, sub: '누구나', title: '앞 글' }), mixer({ id: 34, sub: 'SITA', title: '옮기기 전 학회', reacted: true })] }, () =>
+    json({ reactions: 5, reacted: false }),
+  )
+  await userEvent.click(within(kCard('옮기기 전 학회')).getByRole('button', { pressed: true }))
+  expect(within(kCard('옮기기 전 학회')).getByText('SITA 회원만 참여해요')).toBeTruthy()
+  expect(document.activeElement).toBe(within(kCard('옮기기 전 학회')).getByRole('button', { name: '옮기기 전 학회 자세히 보기' }))
 })
