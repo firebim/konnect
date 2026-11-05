@@ -1614,7 +1614,7 @@ const view = $('#root');
 /* ── 상태 ── */
 /* TODO: 완성 후 false로 되돌려 스플래시와 최초 온보딩을 다시 켠다. 켜져 있는 동안은 바로 프로그램 리스트에서 시작하고,
    로그아웃 뒤 다시 로그인하면 약관·온보딩 없이 고른 신분(재학생·졸업생)의 첫 화면으로 간다 */
-const SKIP_INTRO = false;
+const SKIP_INTRO = true;
 /* SKIP_INTRO가 켜져 있을 때 처음(새로고침) 보일 신분: 'alumni'는 졸업생 Board, 'student'는 재학생 Home. 다듬는 화면에 맞춰 바꾼다 */
 const SKIP_ROLE = 'alumni';
 const state = {
