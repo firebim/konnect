@@ -1541,10 +1541,9 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .bd-people{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:14px;font-weight:600;color:var(--sub)}
 .bd-people .xp-av{width:24px;height:24px;font-size:11px}
 .bd-people .xp-av+.xp-av{margin-left:-6px}
-/* 선후배 모임은 얼굴·수 줄을 눌러 참여자 명단 창을 연다 */
-.bd-people-btn{width:100%;text-align:left}
-.bd-people-more{display:inline-flex;align-items:center;margin-left:auto;font-size:13px;font-weight:700;color:var(--accent)}
-.bd-people-more svg{width:16px;height:16px}
+/* 참여하기 글(행사·선후배 모임·졸업생 모임)은 얼굴·'N명이 참여해요 ›' 줄이 버튼이고, 누르면 참여자 명단 창을 연다(›는 글자 바로 옆, 글자와 ›는 파랑) */
+.bd-people-btn{display:inline-flex;gap:8px;font-weight:700;color:var(--accent)}
+.bd-people-btn svg{width:16px;height:16px;margin-left:-6px}
 .bp-list{list-style:none;margin:0;padding:0}
 .bp-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .bp-row .xp-av{flex:none;width:36px;height:36px;margin:0;font-size:14px}
@@ -2192,18 +2191,25 @@ const REACT_IC = {
   ribbon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13s-3.5-3.2-3.5-6a3.5 3.5 0 017 0c0 2.8-3.5 6-3.5 6z"/><path d="M10.6 11.6L6.5 21M13.4 11.6L17.5 21"/></svg>'
 };
 /* 글 상세 제목 아래: 반응한 사람 얼굴(가짜 성 첫 글자 동그라미) 3개와 '(후배) N명이 ○○'. 내가 눌렀으면 맨 앞이 내 얼굴이다.
-   선후배 모임은 이 줄이 버튼이고, 누르면 참여자 명단 창(boardPeople)이 열린다 */
+   참여하기 글(행사·선후배 모임·졸업생 모임)은 이 줄이 버튼이고, 누르면 참여자 명단 창(boardPeople)이 열린다.
+   채용(찜, 구직 의사)과 경조사(축하·위로, '누가 안 했나' 부담)는 민감해서 명단 없이 얼굴과 수만 보인다 */
 const FACE_POOL = '김이박최정강조윤장임한오서신권황';
 const boardPeople = (b, on, n) => { const h = [...b.id].reduce((s, c) => s + c.charCodeAt(0), 0), me = (state.role === 'alumni' ? alumName() : state.myName || ME.name)[0];
   const faces = [...(on ? [me] : []), ...[0, 1, 2].map(i => FACE_POOL[(h + i * 5) % FACE_POOL.length])].slice(0, Math.min(3, n));
   const inner = `<span class="xp-avs" aria-hidden="true">${faces.map(c => `<i class="xp-av">${c}</i>`).join('')}</span>${boardWatcher(b) ? '후배 ' : ''}${n}명이 ${boardAct(b)[2]}`;
-  return b.cat === '선후배 모임' && n ? `<button type="button" class="bd-people bd-people-btn" data-board-people>${inner}<span class="bd-people-more">명단 보기${I.chev}</span></button>` : `<p class="bd-people">${inner}</p>`; };
-/* 선후배 모임 참여자 명단(시안은 가짜 사람): 얼굴 동그라미와 같은 성 순서이고, 내가 참여했으면 맨 위가 나다.
-   이름은 가운데를 가리고(김○○) 학번·재학/졸업·소속 학회를 보인다. 학회 모임이면 모두 그 학회 회원이다 */
+  return !['채용', '경조사'].includes(b.cat) && n ? `<button type="button" class="bd-people bd-people-btn" data-board-people>${inner}${I.chev}</button>` : `<p class="bd-people">${inner}</p>`; };
+/* 참여자 명단(채용·경조사 빼고, 시안은 가짜 사람): 얼굴 동그라미와 같은 성 순서이고, 내가 눌렀으면 맨 위가 나다.
+   이름은 가운데를 가리고(김○○) 학번·재학/졸업·소속 학회를 보인다. 학회 모임이면 모두 그 학회 회원이고, 대상이 재학생·졸업생인 행사면 모두 그 신분이다.
+   졸업생 모임은 모두 졸업생이고, 학번 모임('15학번 송년 모임')은 모두 그 학번이다 */
 const boardMembers = b => { const { on, n } = boardReacts(b), h = [...b.id].reduce((s, c) => s + c.charCodeAt(0), 0), alum = state.role === 'alumni';
   const me = on ? [{ name: `${alum ? alumName() : state.myName || ME.name} (나)`, info: `${state.admYear ? `${String(state.admYear).slice(2)}학번 ` : ''}${alum ? '졸업' : '재학'}`, soc: state.society || '무소속' }] : [];
-  return [...me, ...Array.from({ length: n - me.length }, (_, i) => { const y = 10 + (h + i * 7) % 16;
+  return [...me, ...Array.from({ length: n - me.length }, (_, i) => { const t = NEWS_CATS.includes(b.cat) ? '졸업생' : boardFor(b), k = (h + i * 7) % 16, yr = b.sub === '학번' && /^(\d\d)학번/.exec(b.title)?.[1];
+    const y = yr ? +yr : t === '재학생' ? 22 + k % 4 : t === '졸업생' ? 10 + k % 12 : 10 + k;
     return { name: `${FACE_POOL[(h + i * 5) % FACE_POOL.length]}○○`, info: `${y}학번 ${y >= 22 ? '재학' : '졸업'}`, soc: b.soc || SOCIETIES[(h + i * 3) % SOCIETIES.length] }; })]; };
+/* 명단 창의 목록: 검색어(이름·학번·재학/졸업·학회)가 들어간 사람만. 검색칸은 글자를 칠 때마다 이 목록만 다시 그린다 */
+const bpListHtml = () => { const q = (state.bpQuery || '').trim().toLowerCase(), l = boardMembers(BOARD.find(x => x.id === state.postId)).filter(p => !q || [p.name, p.info, p.soc].some(s => s.toLowerCase().includes(q)));
+  return l.length ? l.map(p => `<li class="bp-row"><i class="xp-av" aria-hidden="true">${esc(p.name[0])}</i><span><b>${esc(p.name)}</b><small>${p.info} · ${p.soc}</small></span></li>`).join('')
+    : `<li class="bd-empty">'${esc(state.bpQuery.trim())}'에 맞는 사람이 없어요</li>`; };
 const reactIc = (b, on) => { const k = boardAct(b)[1]; return on ? (k === 'star' ? I.star : I.check) : k === 'star' ? I.starLine : REACT_IC[k]; };
 const boardCls = b => ({ 행사: 'ev', 채용: 'job', 경조사: b.sub === '부고' ? 'sad' : 'joy', '졸업생 모임': 'meet', '선후배 모임': 'meet' })[b.cat];
 const boardReacts = b => { const on = state.boardReacted.includes(b.id); return { on, n: b.react + (on ? 1 : 0) }; };
@@ -3617,10 +3623,11 @@ const layerHtml = () => {
     <div class="field"><span class="label">사진 (선택)</span>${state.bwImg ? `<div class="bw-photo"><img class="bd-img" src="${state.bwImg}" alt="붙인 사진 미리보기"><button type="button" class="bw-del" data-bw-img-del aria-label="사진 빼기">${I.x}</button></div>`
       : `<label class="bw-add">${I.camera}사진 추가<input type="file" id="bwImgIn" class="sr-only" accept="image/*"></label>`}</div>
     <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-board-post>올리기</button></div></div>`; }
-  /* 선후배 모임 참여자 명단 창: 글 상세의 얼굴·수 줄을 누르면 열린다. 누구나 볼 수 있다 */
-  if (state.layer === 'boardPeople') { const l = boardMembers(BOARD.find(x => x.id === state.postId));
-    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여자 명단" tabindex="-1"><span class="grip"></span><h2>참여자 ${l.length}명</h2>
-    <ul class="bp-list">${l.map(p => `<li class="bp-row"><i class="xp-av" aria-hidden="true">${esc(p.name[0])}</i><span><b>${esc(p.name)}</b><small>${p.info} · ${p.soc}</small></span></li>`).join('')}</ul>
+  /* 참여자 명단 창(행사·선후배 모임·졸업생 모임): 글 상세의 얼굴·수 줄을 누르면 열린다. 누구나 볼 수 있고, 위 검색칸으로 이름·학번·학회를 찾는다 */
+  if (state.layer === 'boardPeople') { const n = boardMembers(BOARD.find(x => x.id === state.postId)).length;
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여자 명단" tabindex="-1"><span class="grip"></span><h2>참여자 ${n}명</h2>
+    <div class="search"><label>${I.search}<input id="bpSearch" type="search" aria-label="참여자 검색" placeholder="이름, 학번, 학회로 검색" autocomplete="off" value="${esc(state.bpQuery)}"></label></div>
+    <ul class="bp-list" id="bpList">${bpListHtml()}</ul>
     <button type="button" class="cta weak" data-close>닫기</button></div>`; }
   /* 피드백·문의 창(떠 있는 파란 버튼): 종류(피드백/문의사항)를 고르고 내용을 적어 보낸다. 시안에서는 보내면 알림만 띄운다 */
   if (state.layer === 'feedback') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="의견 보내기"><span class="grip"></span><h2>의견 보내기</h2>
@@ -3980,7 +3987,7 @@ document.addEventListener('click', e => {
     state.layer = null; return requestSenior(b.sid, { topic: `채용 · ${b.title}`, jobPost: b.id, anon: false, text }); }
   if (ds.boardReact) { const l = state.boardReacted, off = l.includes(ds.boardReact); state.boardReacted = off ? l.filter(x => x !== ds.boardReact) : [...l, ds.boardReact]; render();
     return off ? toast(boardAct(BOARD.find(x => x.id === ds.boardReact))[4]) : undefined; }
-  if ('boardPeople' in ds) { state.layer = 'boardPeople'; return render(); }
+  if ('boardPeople' in ds) { state.bpQuery = ''; state.layer = 'boardPeople'; return render(); }
   if ('boardWrite' in ds) { const news = state.boardTab === 'news';
     state.bwCat = (news ? NEWS_CATS : KB_CATS).includes(state.boardCat) ? state.boardCat : news ? '경조사' : '행사'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
     state.bwTitle = state.bwWhen = state.bwBody = state.bwImg = ''; state.layer = 'boardWrite'; return render(); }
@@ -4199,6 +4206,7 @@ document.addEventListener('input', e => {
     if (state.mailVerified === false) { state.mailVerified = null; $('.code-msg.no')?.remove(); } return; }
   if (e.target.id === 'pastSearch') { state.pastQuery = e.target.value; $('#pastList').innerHTML = pastListHtml(); return; }
   if (e.target.id === 'contactSearch') { state.contactQuery = e.target.value; $('#contactList').innerHTML = contactListHtml(); return; }
+  if (e.target.id === 'bpSearch') { state.bpQuery = e.target.value; $('#bpList').innerHTML = bpListHtml(); return; }
   if (e.target.id === 'boardSearch') { state.boardQuery = e.target.value; $('#boardList').innerHTML = boardListHtml(); $('#boardSearchClear').style.display = state.boardQuery ? '' : 'none'; return; }
   /* 온보딩의 몇 학기 차·입학년도: 입력하는 대로 '시작하기'를 켜고 끈다(화면을 다시 그리지 않아 입력이 끊기지 않음) */
   if (['semNow', 'admYear', 'myName'].includes(e.target.id)) { saveInputs(); const b = $('#obDone'); if (b) b.disabled = state.screen === 'oba1' ? !obAlumReady() : !obReady(); return; }
