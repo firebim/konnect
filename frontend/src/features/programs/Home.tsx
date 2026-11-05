@@ -7,12 +7,13 @@ import type { BoardPost, Me, ProgramItem, ProgramList } from '../../api/types.ts
 import { Locked } from '../../components/Locked.tsx'
 import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
+import { TopFab } from '../../components/TopFab.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { useDragScroll } from '../../lib/dragScroll.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
-import { BACK, BoardPicks, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
+import { BoardPicks, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
 import { addRecent, changeRecent, getRecent, restoreRecent, subscribeRecent, type Recent } from './recent.ts'
 import { StarContext, useSaves } from './save.ts'
 
@@ -118,23 +119,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
       { replace: true },
     )
   }, [savedTab, setParams])
-  // '맨 위로'(v2 F98): 화면 높이의 80%보다 내리면 보인다. 숨었을 때는 hidden이라 누를 수도 Tab으로 갈 수도 없다
-  const [low, setLow] = useState(false)
-  useEffect(() => {
-    const on = () => setLow(scrollY > innerHeight * 0.8)
-    on()
-    addEventListener('scroll', on, { passive: true })
-    addEventListener('resize', on) // 기준이 창 높이라 높이가 바뀌어도 다시 본다(1차 리뷰, v2는 스크롤만 본다)
-    return () => {
-      removeEventListener('scroll', on)
-      removeEventListener('resize', on)
-    }
-  }, [])
   const rec = useRef<HTMLDivElement>(null)
-  const toTop = () => {
-    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    rec.current?.focus({ preventScroll: true })
-  }
   return (
     <StarContext value={star}>
       <main>
@@ -158,9 +143,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
             />
           )}
         </div>
-        <button type="button" className="top-fab" hidden={!low} onClick={toTop}>
-          {BACK}맨 위로
-        </button>
+        <TopFab onTop={() => rec.current?.focus({ preventScroll: true })} />
         <KakaoShare />
       </main>
     </StarContext>
