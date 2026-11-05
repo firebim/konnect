@@ -1,13 +1,14 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
-import { api } from '../../api/client.ts'
+import { api, ApiError } from '../../api/client.ts'
 import type { BoardList, BoardPost } from '../../api/types.ts'
 import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { useDragScroll } from '../../lib/dragScroll.ts'
 import { daysLeft } from '../../lib/date.ts'
 import '../../styles/card.css'
-import { CAT_NAME, postWho, TARGET_NAME } from '../community/Board.tsx'
+import { CAT_NAME, postWho, TARGET_NAME, tone } from '../community/Board.tsx'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954, 시안 v2 RC_IC). 다음 글 화살표는 CSS가 뒤집는다.
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' } as const
@@ -94,6 +95,29 @@ function storeSaved(meId: number, l: number[]) {
   }
 }
 
+// 슬라이드 책갈피와 ★관심 탭의 저장 칸이 함께 쓰는 상태(시안 v2 recSaved). 한쪽에서 바꾸면 다른 쪽에 바로 알린다.
+// 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
+type Mine = { meId: number; ids: number[] }
+const savedWatchers = new Set<(m: Mine) => void>()
+function useSavedPosts(meId: number) {
+  const [mine, setMine] = useState<Mine>(() => ({ meId, ids: loadSaved(meId) }))
+  useEffect(() => {
+    savedWatchers.add(setMine)
+    return () => {
+      savedWatchers.delete(setMine)
+    }
+  }, [])
+  const saved = mine.meId === meId ? mine.ids : loadSaved(meId)
+  const toggle = (id: number) => {
+    const on = !saved.includes(id)
+    const ids = on ? [...saved, id] : saved.filter((x) => x !== id)
+    storeSaved(meId, ids)
+    savedWatchers.forEach((f) => f({ meId, ids }))
+    toast(on ? '글을 저장했어요' : '저장을 취소했어요')
+  }
+  return { saved, toggle }
+}
+
 // 재학생 홈 맨 위 'Konnect Board'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다(고른 종류의 글이 없어도 같다, v2).
 // cat: 고른 종류, onCat: 종류를 고르면 알린다(홈이 다시 받는다), meId: 책갈피를 두는 내 번호
 type Props = { items: BoardPost[]; query: string; cat: PickCat; onCat: (cat: PickCat) => void; meId: number }
@@ -101,16 +125,7 @@ export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 검색어를 쳐서 숨었다 다시 보여도 그대로다.
   const [stopped, setStopped] = useState(false)
-  // 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
-  const [mine, setMine] = useState(() => ({ meId, ids: loadSaved(meId) }))
-  const saved = mine.meId === meId ? mine.ids : loadSaved(meId)
-  const toggle = (p: BoardPost) => {
-    const on = !saved.includes(p.id)
-    const next = on ? [...saved, p.id] : saved.filter((x) => x !== p.id)
-    setMine({ meId, ids: next })
-    storeSaved(meId, next)
-    toast(on ? '글을 저장했어요' : '저장을 취소했어요')
-  }
+  const { saved, toggle } = useSavedPosts(meId)
   if (query.trim() || !items.length) return null
   const name = CATS.find((c) => c.value === cat)!.label
   return (
@@ -123,7 +138,57 @@ export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
         </span>
       </div>
       {/* 종류를 바꾸면 첫 장부터다(v2 recIdx = 0) */}
-      <RecCards key={cat} items={items} stopped={stopped} onStop={() => setStopped(true)} saved={saved} onSave={toggle} />
+      <RecCards key={cat} items={items} stopped={stopped} onStop={() => setStopped(true)} saved={saved} onSave={(p) => toggle(p.id)} />
+    </section>
+  )
+}
+
+// 홈 ★관심 탭 맨 위 '저장한 Board 글'(시안 v2 favBoardHtml, v2-1106 12-5절). 기기에 둔 번호로 글을 받아 늦게 올린 것부터 보인다.
+// 숨겨지거나 지워져 받지 못한 글과 저장한 글이 없을 때는 보이지 않는다.
+export function FavBoard({ meId }: { meId: number }) {
+  const { saved, toggle } = useSavedPosts(meId)
+  const [posts, setPosts] = useState<Record<number, BoardPost>>({})
+  const asked = useRef(new Set<number>()) // 저장을 껐다 켜거나 다시 그려도 같은 글을 또 받지 않는다
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    for (const id of saved) {
+      if (asked.current.has(id)) continue
+      asked.current.add(id)
+      api<BoardPost>('GET', `/board/${id}`).then(
+        (p) => setPosts((now) => ({ ...now, [id]: p })),
+        (e) => {
+          if (!(e instanceof ApiError)) throw e
+        },
+      )
+    }
+  }, [saved])
+  const list = saved.flatMap((id) => posts[id] ?? []).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  if (!list.length) return null
+  // 줄이 빠지면 누른 버튼의 초점이 사라지므로 다음 줄의 책갈피로, 칸이 없어지면 관심 탭으로 옮긴다(1차 리뷰).
+  const cancel = (id: number, at: number) => {
+    flushSync(() => toggle(id))
+    const rest = box.current?.querySelectorAll<HTMLElement>('.fav-bd-save')
+    ;(rest?.[Math.min(at, rest.length - 1)] ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
+  }
+  return (
+    <section className="fav-bd" aria-label="저장한 Board 글" ref={box}>
+      <h3 className="fav-bd-h">
+        저장한 Board 글<small>{list.length}</small>
+      </h3>
+      <ul>
+        {list.map((p, at) => (
+          <li key={p.id}>
+            <Link to={`/board/${p.id}`} className="fav-bd-open">
+              <span className={`bd-cat bd-${tone(p)}`}>{`${CAT_NAME[p.cat]} · ${p.sub}`}</span>
+              <b>{p.title}</b>
+              {p.schedule && <small>{p.schedule}</small>}
+            </Link>
+            <button type="button" className="fav-bd-save" aria-pressed="true" aria-label={`${p.title} 저장 취소`} onClick={() => cancel(p.id, at)}>
+              {IC.save}
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
