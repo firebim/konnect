@@ -1,17 +1,18 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
-import { api } from '../../api/client.ts'
+import { api, ApiError } from '../../api/client.ts'
 import type { BoardList, BoardPost } from '../../api/types.ts'
 import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { useDragScroll } from '../../lib/dragScroll.ts'
 import { daysLeft } from '../../lib/date.ts'
 import '../../styles/card.css'
-import { CAT_NAME, postWho, TARGET_NAME } from '../community/Board.tsx'
+import { ANYONE, CAT_NAME, postWho, TARGET_NAME, tone } from '../community/Board.tsx'
 
 // 그림은 시안의 것이다(konnect_ui.html:1954, 시안 v2 RC_IC). 다음 글 화살표는 CSS가 뒤집는다.
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' } as const
-export const BACK = <svg {...svg} strokeWidth="2" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+const BACK = <svg {...svg} strokeWidth="2" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
 const IC = {
   event: (
     <svg {...svg} strokeWidth="2" strokeLinejoin="round">
@@ -63,7 +64,7 @@ const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').
 
 // 홈 슬라이드의 글(v2-1106 3-5절·11-5절). 전체(all)는 행사·채용을 번갈아, 행사·채용을 고르면 그 종류만 최대 5개를 서버가 고른다.
 // 전체는 cat 없이 부른다(서버 기본값이 all이다).
-export type PickCat = 'all' | 'event' | 'job'
+export type PickCat = 'all' | 'event' | 'job' | 'mixer'
 export const loadBoardPicks = (cat: PickCat = 'all') =>
   api<BoardList>('GET', '/board/picks', { query: { cat: cat === 'all' ? undefined : cat } })
 
@@ -72,6 +73,7 @@ const CATS: { value: PickCat; label: string }[] = [
   { value: 'all', label: '전체 보드' },
   { value: 'event', label: '행사' },
   { value: 'job', label: '채용' },
+  { value: 'mixer', label: '선후배 모임' },
 ]
 
 // 책갈피로 저장한 글 번호(v2-1106 11-5절). 서버에 보내지 않고 이 기기에 사람마다 둔다.
@@ -94,6 +96,29 @@ function storeSaved(meId: number, l: number[]) {
   }
 }
 
+// 슬라이드 책갈피와 ★관심 탭의 저장 칸이 함께 쓰는 상태(시안 v2 recSaved). 한쪽에서 바꾸면 다른 쪽에 바로 알린다.
+// 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
+type Mine = { meId: number; ids: number[] }
+const savedWatchers = new Set<(m: Mine) => void>()
+function useSavedPosts(meId: number) {
+  const [mine, setMine] = useState<Mine>(() => ({ meId, ids: loadSaved(meId) }))
+  useEffect(() => {
+    savedWatchers.add(setMine)
+    return () => {
+      savedWatchers.delete(setMine)
+    }
+  }, [])
+  const saved = mine.meId === meId ? mine.ids : loadSaved(meId)
+  const toggle = (id: number) => {
+    const on = !saved.includes(id)
+    const ids = on ? [...saved, id] : saved.filter((x) => x !== id)
+    storeSaved(meId, ids)
+    savedWatchers.forEach((f) => f({ meId, ids }))
+    toast(on ? '글을 저장했어요' : '저장을 취소했어요')
+  }
+  return { saved, toggle }
+}
+
 // 재학생 홈 맨 위 'Konnect Board'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다(고른 종류의 글이 없어도 같다, v2).
 // cat: 고른 종류, onCat: 종류를 고르면 알린다(홈이 다시 받는다), meId: 책갈피를 두는 내 번호
 type Props = { items: BoardPost[]; query: string; cat: PickCat; onCat: (cat: PickCat) => void; meId: number }
@@ -101,16 +126,7 @@ export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
   const titleId = useId()
   // 한 번 만지면 홈을 떠날 때까지 저절로 넘기지 않는다. 검색어를 쳐서 숨었다 다시 보여도 그대로다.
   const [stopped, setStopped] = useState(false)
-  // 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
-  const [mine, setMine] = useState(() => ({ meId, ids: loadSaved(meId) }))
-  const saved = mine.meId === meId ? mine.ids : loadSaved(meId)
-  const toggle = (p: BoardPost) => {
-    const on = !saved.includes(p.id)
-    const next = on ? [...saved, p.id] : saved.filter((x) => x !== p.id)
-    setMine({ meId, ids: next })
-    storeSaved(meId, next)
-    toast(on ? '글을 저장했어요' : '저장을 취소했어요')
-  }
+  const { saved, toggle } = useSavedPosts(meId)
   if (query.trim() || !items.length) return null
   const name = CATS.find((c) => c.value === cat)!.label
   return (
@@ -123,7 +139,57 @@ export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
         </span>
       </div>
       {/* 종류를 바꾸면 첫 장부터다(v2 recIdx = 0) */}
-      <RecCards key={cat} items={items} stopped={stopped} onStop={() => setStopped(true)} saved={saved} onSave={toggle} />
+      <RecCards key={cat} items={items} stopped={stopped} onStop={() => setStopped(true)} saved={saved} onSave={(p) => toggle(p.id)} />
+    </section>
+  )
+}
+
+// 홈 ★관심 탭 맨 위 '저장한 Board 글'(시안 v2 favBoardHtml, v2-1106 12-5절). 기기에 둔 번호로 글을 받아 늦게 올린 것부터 보인다.
+// 숨겨지거나 지워져 받지 못한 글과 저장한 글이 없을 때는 보이지 않는다.
+export function FavBoard({ meId }: { meId: number }) {
+  const { saved, toggle } = useSavedPosts(meId)
+  const [posts, setPosts] = useState<Record<number, BoardPost>>({})
+  const asked = useRef(new Set<number>()) // 저장을 껐다 켜거나 다시 그려도 같은 글을 또 받지 않는다
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    for (const id of saved) {
+      if (asked.current.has(id)) continue
+      asked.current.add(id)
+      api<BoardPost>('GET', `/board/${id}`).then(
+        (p) => setPosts((now) => ({ ...now, [id]: p })),
+        (e) => {
+          if (!(e instanceof ApiError)) throw e
+        },
+      )
+    }
+  }, [saved])
+  const list = saved.flatMap((id) => posts[id] ?? []).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  if (!list.length) return null
+  // 줄이 빠지면 누른 버튼의 초점이 사라지므로 다음 줄의 책갈피로, 칸이 없어지면 관심 탭으로 옮긴다(1차 리뷰).
+  const cancel = (id: number, at: number) => {
+    flushSync(() => toggle(id))
+    const rest = box.current?.querySelectorAll<HTMLElement>('.fav-bd-save')
+    ;(rest?.[Math.min(at, rest.length - 1)] ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
+  }
+  return (
+    <section className="fav-bd" aria-label="저장한 Board 글" ref={box}>
+      <h3 className="fav-bd-h">
+        저장한 Board 글<small>{list.length}</small>
+      </h3>
+      <ul>
+        {list.map((p, at) => (
+          <li key={p.id}>
+            <Link to={`/board/${p.id}`} className="fav-bd-open">
+              <span className={`bd-cat bd-${tone(p)}`}>{`${CAT_NAME[p.cat]} · ${p.sub}`}</span>
+              <b>{p.title}</b>
+              {p.schedule && <small>{p.schedule}</small>}
+            </Link>
+            <button type="button" className="fav-bd-save" aria-pressed="true" aria-label={`${p.title} 저장 취소`} onClick={() => cancel(p.id, at)}>
+              {IC.save}
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -291,9 +357,12 @@ function RecCards({ items, stopped, onStop, saved, onSave }: CardsProps) {
 type CardProps = { post: BoardPost; at: number; total: number; saved: boolean; onSave: () => void }
 function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
   const job = p.cat === 'job'
+  const meet = p.cat === 'mixer'
   const tags = job
     ? ['#동문채용', `#${p.sub}`, `#대상${p.target ? TARGET_NAME[p.target] : ''}`]
-    : ['#선후배행사', `#${p.reactions}명참여`, `#${p.sub.replace(/\s/g, '')}`]
+    : meet
+      ? ['#선후배모임', `#${p.reactions}명참여`, p.sub === ANYONE ? `#${ANYONE}` : `#${p.sub}회원`]
+      : ['#선후배행사', `#${p.reactions}명참여`, `#${p.sub.replace(/\s/g, '')}`]
   // 마감이 지난 글은 알약을 그리지 않는다(v2는 지난 글을 고르지 않는다).
   const n = p.due === null ? null : daysLeft(p.due)
   return (
@@ -301,7 +370,7 @@ function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
       <Link to={`/board/${p.id}`} className="rc-hit" aria-label={`${p.title} 자세히 보기`}>
         <span className="rc-top">
           <span className="rc-chip">
-            {job ? IC.job : IC.event}
+            {job ? IC.job : meet ? IC.user : IC.event}
             {`${CAT_NAME[p.cat]} · ${p.sub}`}
           </span>
           {n !== null && n >= 0 && <span className={n <= 3 ? 'rc-dday soon' : 'rc-dday'}>{n === 0 ? '오늘 마감' : `D-${n}`}</span>}
@@ -315,7 +384,7 @@ function RecCard({ post: p, at, total, saved, onSave }: CardProps) {
           </span>
         )}
         <span className="rc-info">
-          {job ? IC.user : IC.host}
+          {job || meet ? IC.user : IC.host}
           <span>{postWho(p)}</span>
         </span>
         <span className="rc-hash">

@@ -1,8 +1,8 @@
 /* 졸업생 Board 목록(시안 v2 .bd-*, front.md F70). 졸업 정보(.bd-cr-*)는 F74가 더한다 */
 .bd-page{padding-top:8px;padding-bottom:180px}
 .bd-tabs{margin:4px 0 14px}
-.bd-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px}
-.bd-write{flex:none;font-weight:700;color:var(--accent)}
+.bd-write{flex:none;margin-left:auto;font-weight:700;color:var(--accent)}
+.bd-page .fcats{margin-bottom:4px}
 .bd-list{display:flex;flex-direction:column;gap:12px}
 .bw-in{font-size:16px;font-weight:600} /* 글쓰기 창의 제목·일시 칸(F72) */
 .bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}
@@ -27,6 +27,7 @@
 .bd-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
 .bd-foot small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
 .bd-foot .bd-picked{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:700;color:#0B7A53} /* 대상이 아닌 졸업생의 '후배 N명이 찜했어요'(F87) */
+.bd-foot .bd-locked{color:var(--muted)} /* 다른 학회 선후배 모임의 안내(시안 v2 .bd-locked). .bd-picked의 글자색을 덮으므로 그 뒤에 둔다 */
 .bd-react{flex:none;display:inline-flex;align-items:center;gap:3px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;color:var(--sub)}
 .bd-react svg{flex:none;width:15px;height:15px}
 .bd-react b{margin-left:2px;color:var(--text)}
@@ -44,20 +45,28 @@
 .bd-people .xp-avs{flex:none;display:flex}
 .bd-people .xp-av{display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--surface);border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:11px;font-style:normal;font-weight:800}
 .bd-people .xp-av+.xp-av{margin-left:-6px}
+/* 얼굴·수 줄이 버튼일 때(시안 v2 .bd-people-btn)와 참여자 명단 창의 줄(.bp-list) */
+.bd-people-btn{display:inline-flex;gap:8px;font-weight:700;color:var(--accent)}
+.bd-people-btn svg{width:16px;height:16px;margin-left:-6px}
+.bp-list{list-style:none;margin:0;padding:0}
+.bp-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bp-row .xp-av{flex:none;width:36px;height:36px;margin:0;font-size:14px}
+.bp-row b{display:block;font-size:15px}
+.bp-row small{font-size:13px;color:var(--muted)}
 .bd-react-big[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 /* 채용 문의 창 위의 공고 요약(시안 v2 .jr-sum, front.md F73) */
 .jr-sum{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--fill)}
 .jr-sum b{font-size:15px}
 .jr-sum small{font-size:12px;color:var(--muted)}
-/* 졸업 크레딧(시안 v2 .bd-credits, front.md F74): 검은 카드 안에서 이름이 아래에서 위로 천천히 올라간다(위·아래 끝은 흐리게) */
+/* 졸업 크레딧(시안 v2 .bd-credits, front.md F74): 검은 카드 안에서 이름이 아래에서 위로 천천히 올라간다(위·아래 끝은 흐리게). 스크롤 칸이라 손가락·휠로도 넘긴다.
+   트랙 위아래 빈 칸(칸 높이만큼)은 이름이 아래에서 들어와 위로 나가게 한다 */
 .bd-credits{margin-bottom:16px;padding:18px 18px 0;border-radius:16px;background:#111318;color:#fff;overflow:hidden}
-.bd-cr-head small{font-size:12px;color:#9CA3AF}
-.bd-cr-head h3{margin:4px 0 0;font-size:18px;font-weight:800}
+.bd-cr-head h3{margin:0;font-size:18px;font-weight:800}
 .bd-cr-head b{display:block;margin-top:2px;font-size:13px;color:#FFCE44}
-.bd-cr-roll{position:relative;height:170px;margin-top:8px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
-.bd-cr-track{text-align:center;animation:bd-credits 22s linear -6s infinite} /* -6s: 열자마자 이름이 보이도록 중간부터 시작 */
+.bd-cr-roll{position:relative;height:170px;margin-top:8px;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.bd-cr-roll::-webkit-scrollbar{display:none}
+.bd-cr-track{padding:170px 0;text-align:center}
 .bd-cr-track p{margin:0;padding:3px 0;font-size:17px;font-weight:600;letter-spacing:.02em}
 .bd-cr-track .bd-cr-soc{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.14em;color:#B5BCC6;text-transform:uppercase}
 .bd-cr-track .bd-cr-end{margin:22px 0 10px;font-size:13px;color:#FFCE44}
-@keyframes bd-credits{from{transform:translateY(170px)}to{transform:translateY(-100%)}}
-@media (prefers-reduced-motion:reduce){.bd-cr-roll{overflow-y:auto}.bd-cr-track{animation:none}}
+@media (prefers-reduced-motion:reduce){.bd-cr-track{padding:0}}

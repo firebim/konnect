@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "name": "김선배", "adm_year": 2012, "role": "alumni", "society": "E-bizen", "me": true },
+    { "name": "이○○", "adm_year": 2021, "role": "student", "society": "ITIS", "me": false },
+    { "name": "박○○", "adm_year": 2015, "role": "alumni", "society": "SITA", "me": false },
+    { "name": "정○○", "adm_year": null, "role": "student", "society": null, "me": false }
+  ]
+}

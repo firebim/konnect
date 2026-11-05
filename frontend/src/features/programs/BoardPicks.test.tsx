@@ -1,11 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BoardPost } from '../../api/types.ts'
 import { pickOption } from '../../components/selectTestUtils.ts'
 import { Toaster } from '../../components/Toast.tsx'
-import { BoardPicks, type PickCat } from './BoardPicks.tsx'
+import { CAT_NAME } from '../community/Board.tsx'
+import { BoardPicks, FavBoard, type PickCat } from './BoardPicks.tsx'
 
 // 재학생 홈 맨 위 'Konnect Board' 슬라이드(front.md F80·F92, v2-1106 3-5절·11-5절, 시안 v2 boardRecCard·REC_CATS·home).
 // 오늘은 한국 날짜 2026-10-26이다.
@@ -121,7 +122,7 @@ test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 �
 })
 
 // 종류 고르기(v2 REC_CATS, rec-pick)
-test("제목 옆 '보드 고르기'는 전체 보드·행사·채용이고, 고르면 그 종류를 알린다", async () => {
+test("제목 옆 '보드 고르기'는 전체 보드·행사·채용·선후배 모임이고, 고르면 그 종류를 알린다", async () => {
   const onCat = vi.fn()
   open(THREE, '', { onCat })
   const pick = screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' })
@@ -130,6 +131,17 @@ test("제목 옆 '보드 고르기'는 전체 보드·행사·채용이고, 고�
   expect(onCat).toHaveBeenCalledWith('event')
   await pickOption(userEvent, pick, '채용')
   expect(onCat).toHaveBeenLastCalledWith('job')
+  await pickOption(userEvent, pick, '선후배 모임')
+  expect(onCat).toHaveBeenLastCalledWith('mixer')
+})
+
+test('선후배 모임 카드: 종류 알약, 일시·올린 사람, #선후배모임 #○명참여 #학회회원, 누구나면 #누구나', () => {
+  const M: BoardPost = { ...JOB, id: 41, cat: 'mixer', sub: 'ITIS', target: null, title: 'ITIS 모임', reactions: 6 }
+  open([M, { ...M, id: 42, sub: '누구나', title: '커피챗', reactions: 9 }])
+  const hash = (name: string) => [...screen.getByRole('link', { name: `${name} 자세히 보기` }).querySelectorAll('.rc-hash span')].map((s) => s.textContent)
+  expect(screen.getByRole('link', { name: 'ITIS 모임 자세히 보기' }).querySelector('.rc-chip')!.textContent).toBe('선후배 모임 · ITIS')
+  expect(hash('ITIS 모임')).toEqual(['#선후배모임', '#6명참여', '#ITIS회원'])
+  expect(hash('커피챗')).toEqual(['#선후배모임', '#9명참여', '#누구나'])
 })
 
 test('고른 종류가 칸에 보인다', () => {
@@ -409,4 +421,108 @@ test('화살표로 미끄러지는 중에 휠로 밀면 그 뒤로는 밀린 장
   fireEvent.wheel(strip())
   swipe(2)
   expect(count()).toBe('3 / 3')
+})
+
+// 홈 ★관심 탭 맨 위 '저장한 Board 글'(시안 v2 favBoardHtml, v2-1106 12-5절). 슬라이드 책갈피와 같은 저장이고 글은 번호로 다시 받는다.
+function serveSaved(posts: Record<number, BoardPost | number>) {
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = input.replace(/^.*\/api/, '')
+      calls.push(url)
+      const got = posts[Number(url.split('/').pop())]
+      return typeof got === 'number'
+        ? new Response(JSON.stringify({ code: 'post_not_found' }), { status: got, headers: { 'Content-Type': 'application/json' } })
+        : Response.json(got)
+    }),
+  )
+  return calls
+}
+const openFav = (meId = 1024) =>
+  render(
+    <>
+      <RouterProvider
+        router={createMemoryRouter(
+          [
+            { path: '/', element: (<><BoardPicks items={THREE} query="" cat="all" onCat={() => {}} meId={meId} /><FavBoard meId={meId} /></>) },
+            { path: '/board/:id', element: <p>글 상세</p> },
+          ],
+          { initialEntries: ['/'] },
+        )}
+      />
+      <Toaster />
+    </>,
+  )
+const favBox = () => screen.findByRole('region', { name: '저장한 Board 글' })
+
+test('저장한 글을 늦게 올린 것부터 종류·제목·일시로 보이고, 숫자는 보이는 글 수다', async () => {
+  const [a, b] = THREE
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([a.id, b.id, 999]))
+  const older = { ...a, created_at: '2026-10-01T10:00:00+09:00' }
+  const newer = { ...b, created_at: '2026-10-20T10:00:00+09:00', schedule: null }
+  const calls = serveSaved({ [a.id]: older, [b.id]: newer, 999: 404 })
+  openFav()
+  const box = await favBox()
+  await waitFor(() => expect(within(box).getAllByRole('listitem')).toHaveLength(2))
+  expect(calls.sort()).toEqual([`/board/${a.id}`, `/board/${b.id}`, '/board/999'].sort())
+  expect(within(box).getByRole('heading').textContent).toBe('저장한 Board 글2')
+  const rows = within(box).getAllByRole('listitem')
+  expect(rows[0].textContent).toContain(newer.title)
+  expect(rows[1].textContent).toContain(older.title)
+  expect(rows[1].textContent).toContain(`${CAT_NAME[older.cat]} · ${older.sub}`)
+  expect(rows[1].textContent).toContain(older.schedule!)
+  expect(rows[0].querySelector('small')).toBeNull() // 일시가 없으면 그 줄이 없다
+})
+
+test('줄을 누르면 글 상세로 간다', async () => {
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([THREE[0].id]))
+  serveSaved({ [THREE[0].id]: THREE[0] })
+  openFav()
+  const box = await favBox()
+  await userEvent.click(within(box).getByRole('link', { name: new RegExp(THREE[0].title.replace(/[[\]]/g, '.')) }))
+  expect(await screen.findByText('글 상세')).toBeTruthy()
+})
+
+test('저장 칸의 책갈피로 취소하면 칸에서 빠지고 슬라이드 책갈피도 꺼진다. 슬라이드에서 저장하면 칸에 든다', async () => {
+  const [a, b] = THREE
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([a.id]))
+  serveSaved({ [a.id]: a, [b.id]: b })
+  openFav()
+  const box = await favBox()
+  const inBox = (name: string) => within(box).getByRole('button', { name: `${name} 저장 취소` })
+  await waitFor(() => expect(inBox(a.title).getAttribute('aria-pressed')).toBe('true'))
+  const slides = document.querySelector<HTMLElement>('.rec')!
+  await userEvent.click(inBox(a.title))
+  expect(screen.getByRole('status').textContent).toBe('저장을 취소했어요')
+  expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
+  expect(within(slides).getByRole('button', { name: `${a.title} 저장` }).getAttribute('aria-pressed')).toBe('false')
+  expect(JSON.parse(localStorage.getItem('konnect:rec-saved:1024')!)).toEqual([])
+  await userEvent.click(within(slides).getByRole('button', { name: `${b.title} 저장` }))
+  expect(within(await favBox()).getByText(b.title)).toBeTruthy()
+})
+
+test('저장한 글이 없거나 받지 못하면 칸이 없다', async () => {
+  const calls = serveSaved({ 5: 500 })
+  const { unmount } = openFav()
+  await new Promise((r) => setTimeout(r, 0))
+  expect(calls).toEqual([])
+  expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
+  unmount()
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([5]))
+  openFav()
+  await waitFor(() => expect(calls).toEqual(['/board/5']))
+  await new Promise((r) => setTimeout(r, 0))
+  expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
+})
+
+test('저장 칸에서 취소하면 초점이 다음 글의 책갈피로 간다(마지막 줄이면 앞 줄)', async () => {
+  const [a, b] = THREE
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([a.id, b.id]))
+  serveSaved({ [a.id]: { ...a, created_at: '2026-10-20T10:00:00+09:00' }, [b.id]: { ...b, created_at: '2026-10-01T10:00:00+09:00' } })
+  openFav()
+  const box = await favBox()
+  await waitFor(() => expect(within(box).getAllByRole('listitem')).toHaveLength(2))
+  await userEvent.click(within(box).getByRole('button', { name: `${a.title} 저장 취소` }))
+  expect(document.activeElement).toBe(within(box).getByRole('button', { name: `${b.title} 저장 취소` }))
 })

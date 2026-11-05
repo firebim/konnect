@@ -180,6 +180,78 @@
       "reacted": false,
       "mine": false,
       "request": null
+    },
+    {
+      "id": 21,
+      "cat": "mixer",
+      "sub": "ITIS",
+      "target": null,
+      "title": "ITIS 선후배 저녁 모임",
+      "schedule": "11/14(금) 19:00 · 정릉",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2105,
+        "name": "최○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2012,
+        "photo_url": null
+      },
+      "body": "재학생과 졸업생이 함께 저녁을 먹으며 이야기 나누는 자리예요. ITIS 회원이면 누구나 오세요.",
+      "created_at": "2026-10-28T10:00:00+09:00",
+      "reactions": 6,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    },
+    {
+      "id": 22,
+      "cat": "mixer",
+      "sub": "누구나",
+      "target": null,
+      "title": "경영정보학부 선후배 커피챗",
+      "schedule": "11/19(수) 17:00 · 경영관 1층 카페",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2106,
+        "name": "한○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2010,
+        "photo_url": null
+      },
+      "body": "학회와 상관없이 궁금한 것을 편하게 묻는 자리예요.",
+      "created_at": "2026-10-27T10:00:00+09:00",
+      "reactions": 9,
+      "reacted": false,
+      "mine": false,
+      "request": null
+    },
+    {
+      "id": 23,
+      "cat": "event",
+      "sub": "특강",
+      "target": "student",
+      "title": "현직자 특강: 데이터 분석가의 하루",
+      "schedule": "11/21(금) 19:00 · 경영관 B101",
+      "due": null,
+      "host": null,
+      "author": {
+        "id": 2107,
+        "name": "오○○",
+        "role": "alumni",
+        "department": "경영정보학부",
+        "adm_year": 2011,
+        "photo_url": null
+      },
+      "body": "재학생을 위한 특강이에요. 신청은 내용 아래 링크로 해 주세요.",
+      "created_at": "2026-10-26T10:00:00+09:00",
+      "reactions": 17,
+      "reacted": false,
+      "mine": false,
+      "request": null
     }
   ]
 }

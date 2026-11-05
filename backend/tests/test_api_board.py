@@ -186,7 +186,6 @@ def test_write_me_id(conn, client, login):
 def test_write_rejects(conn, client, login):
     login(person(conn, 1))
     bad = [
-        {"cat": "event", "sub": "홈커밍", "target": None},  # 행사는 운영팀만
         {"cat": "notice"},
         {"sub": "결혼"}, {"sub": "기타"}, {"cat": "occasion", "sub": "인턴", "target": None}, {"cat": "meetup", "sub": "결혼", "target": None},
         {"target": None}, {"target": "everyone"},  # 채용은 대상이 있어야 한다
@@ -474,3 +473,193 @@ def test_credits_alumni_only(conn, client, login, fake_clock):
     assert client.get("/api/board/credits").status_code == 401
     login(person(conn, 1, "student"))
     error(client.get("/api/board/credits"), 403, "alumni_only")
+
+
+# 선후배 모임·졸업생 행사(v2-1106 12-2절, S76)
+def mixer(conn, author, sub="ITIS", **values):
+    return post(conn, author, "mixer", sub, **values)
+
+
+def test_write_event_and_mixer(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    login(alum)
+    for sub in ("특강", "멘토링", "네트워킹", "기타"):
+        for target in ("student", "alumni", "anyone"):
+            assert write(client, cat="event", sub=sub, target=target).status_code == 201
+    for sub in ("누구나", "E-bizen", "ITIS", "SITA", "X-ville", "한사랑"):
+        assert write(client, cat="mixer", sub=sub, target=None).status_code == 201
+    c = board_posts.c
+    pid = write(client, cat="event", sub="특강", target="student").json()["id"]
+    row = conn.execute(select(c.author_id, c.cat, c.sub, c.target, c.due, c.host).where(c.id == pid)).one()
+    assert tuple(row) == (alum, "event", "특강", "student", None, None)
+    got = client.get(f"/api/board/{pid}").json()
+    assert (got["cat"], got["author"]["id"], got["host"], got["mine"]) == ("event", alum, None, True)
+    assert [x["cat"] for x in client.get("/api/board", params={"tab": "konnect"}).json()["items"]].count("mixer") == 6
+    assert "mixer" not in [x["cat"] for x in client.get("/api/board", params={"tab": "news"}).json()["items"]]
+
+
+def test_write_event_and_mixer_rejects(conn, client, login):
+    login(person(conn, 1))
+    before = count(conn)
+    for values in (
+        {"cat": "event", "sub": "특강", "target": None},  # 행사는 대상이 있어야 한다
+        {"cat": "event", "sub": "홈커밍", "target": "anyone"},  # 자유 글 세부는 운영팀만
+        {"cat": "mixer", "sub": "ITIS", "target": "anyone"},  # 모임은 대상이 없어야 한다
+        {"cat": "mixer", "sub": "무소속", "target": None},
+        {"cat": "mixer", "sub": "학회 상관없이", "target": None},  # 화면이 '누구나'로 보낸다
+    ):
+        assert write(client, **values).status_code == 422, values
+    assert count(conn) == before
+
+
+def test_student_sees_mixer_and_allowed_events(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    login(person(conn, 2, "student"))
+    for pid in (mixer(conn, alum), mixer(conn, alum, "누구나"), post(conn, alum, "event", "특강", target="student"),
+                post(conn, alum, "event", "특강", target="anyone"), event(conn)):
+        assert client.get(f"/api/board/{pid}").status_code == 200
+    error(client.get(f"/api/board/{post(conn, alum, 'event', '특강', target='alumni')}"), 404, "post_not_found")
+    hidden = mixer(conn, alum, hidden_at=clock.now())
+    error(client.get(f"/api/board/{hidden}"), 404, "post_not_found")
+
+
+def test_reaction_event_target(conn, client, login, fake_clock):
+    # 대상이 재학생인 행사에는 졸업생이 누르지도 취소하지도 못한다(12-2절). 재학생은 대상 졸업생 행사를 볼 수 없다
+    alum = person(conn, 1)
+    for_students = post(conn, alum, "event", "특강", target="student")
+    login(alum)
+    for on in (True, False):
+        error(react(client, for_students, on), 403, "not_target")
+    assert react(client, post(conn, alum, "event", "특강", target="alumni")).status_code == 200
+    login(person(conn, 2, "student"))
+    assert react(client, for_students).json() == {"reactions": 1, "reacted": True}
+    error(react(client, post(conn, alum, "event", "특강", target="alumni")), 404, "post_not_found")
+
+
+def test_reaction_society_only(conn, client, login, fake_clock):
+    # 학회 모임은 그 학회 회원만 누른다. 취소는 막지 않는다(12-2절, 시안과-다른-것 112번)
+    alum = person(conn, 1, society="ITIS")
+    pid = mixer(conn, alum)
+    both = mixer(conn, alum, "누구나")
+    for viewer in (alum, person(conn, 2, "student", society="ITIS")):
+        login(viewer)
+        assert react(client, pid).status_code == 200
+        assert react(client, both).status_code == 200
+    before = reactions(conn)
+    for viewer in (person(conn, 3, "student", society="SITA"), person(conn, 4, "student", society="무소속"), person(conn, 5, "student")):
+        login(viewer)
+        error(react(client, pid), 403, "society_only")
+        assert reactions(conn) == before
+        assert react(client, pid, on=False).status_code == 200  # 안 눌렀어도 취소는 같은 응답이다
+        assert react(client, both).status_code == 200
+        assert react(client, both, on=False).status_code == 200
+    moved = person(conn, 6, "student", society="SITA")
+    conn.execute(board_reactions.insert().values(post_id=pid, user_id=moved, created_at=clock.now()))  # 누른 뒤 학회를 바꿨다
+    login(moved)
+    assert react(client, pid, on=False).json() == {"reactions": 2, "reacted": False}
+
+
+def test_picks_with_mixer(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    e = [event(conn, minutes=m) for m in (1, 2)]
+    j = [post(conn, alum, minutes=m) for m in (3, 4)]
+    m = [mixer(conn, alum, minutes=x) for x in (5, 6)]
+    post(conn, alum, "event", "특강", minutes=7, target="alumni")  # 졸업생 대상 행사는 슬라이드에 없다
+    newest = post(conn, alum, "event", "특강", minutes=8, target="student")
+    mixer(conn, alum, minutes=9, hidden_at=clock.now())
+    for viewer in (person(conn, 2, "student", society="SITA"), alum):  # 다른 학회 모임도 슬라이드에 나온다
+        login(viewer)
+        assert picks(client) == [newest, j[1], m[1], e[1], j[0]]
+        assert picks(client, cat="mixer") == m[::-1]
+        assert picks(client, cat="event") == [newest, e[1], e[0]]
+        assert picks(client, cat="job") == j[::-1]
+
+
+# 참여자 명단(v2-1106 12-3절, S77)
+def people(client, pid):
+    return client.get(f"/api/board/{pid}/people")
+
+
+def joined(conn, pid, *who):
+    for i, user_id in enumerate(who):
+        conn.execute(board_reactions.insert().values(post_id=pid, user_id=user_id, created_at=clock.now() + timedelta(minutes=i)))
+
+
+def test_people_rows_are_masked(conn, client, login, fake_clock):
+    alum = person(conn, 1, name="김선배", adm_year=2015, society="ITIS")
+    me = person(conn, 2, "student", name="이재학", adm_year=2021, society="SITA")
+    short = person(conn, 3, "student", name="박", adm_year=None, society=None)
+    pid = event(conn)
+    joined(conn, pid, alum, short, me)
+    login(me)
+    got = people(client, pid)
+    assert got.status_code == 200
+    assert got.json() == {"items": [  # 내가 맨 위, 그 뒤는 먼저 누른 순서이고 다른 칸은 주지 않는다
+        {"name": "이재학", "adm_year": 2021, "role": "student", "society": "SITA", "me": True},
+        {"name": "김○○", "adm_year": 2015, "role": "alumni", "society": "ITIS", "me": False},
+        {"name": "박○○", "adm_year": None, "role": "student", "society": None, "me": False},  # 글자 수를 드러내지 않는다
+    ]}
+    assert "김선배" not in got.text
+    assert "photo" not in got.text and "department" not in got.text
+    login(person(conn, 4))
+    assert [x["name"] for x in people(client, pid).json()["items"]] == ["김○○", "박○○", "이○○"]  # 안 눌렀으면 내 줄이 없다
+
+
+def test_people_open_to_viewers_of_join_posts(conn, client, login, fake_clock):
+    alum = person(conn, 1, society="ITIS")
+    other_alum = person(conn, 2, society="SITA")
+    student = person(conn, 3, "student", society="SITA")
+    opened = [event(conn), post(conn, alum, "event", "특강", target="anyone"), mixer(conn, alum), mixer(conn, alum, "누구나")]
+    for viewer in (alum, other_alum, student):  # 다른 학회 사람도 본다
+        login(viewer)
+        for pid in opened:
+            assert people(client, pid).status_code == 200
+    for_students = post(conn, alum, "event", "특강", target="student")
+    meetup = post(conn, alum, "meetup", "학번")
+    login(other_alum)
+    assert people(client, for_students).status_code == 200  # 반응을 못 하는 사람도 본다
+    assert people(client, meetup).status_code == 200
+    login(student)
+    error(people(client, meetup), 404, "post_not_found")
+    error(people(client, post(conn, alum, "event", "특강", target="alumni")), 404, "post_not_found")
+
+
+def test_people_of_job_and_occasion_only_author(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    other = person(conn, 2)
+    student = person(conn, 3, "student", name="이재학")
+    job = post(conn, alum, target="anyone")
+    wedding = post(conn, alum, "occasion", "결혼")
+    joined(conn, job, student)
+    joined(conn, wedding, other)
+    login(other)
+    for pid in (job, wedding):  # 내가 누른 글이어도 쓴 사람이 아니면 못 본다
+        got = people(client, pid)
+        error(got, 403, "not_author")
+    login(student)
+    error(people(client, job), 403, "not_author")
+    error(people(client, wedding), 404, "post_not_found")
+    login(alum)
+    assert [x["name"] for x in people(client, job).json()["items"]] == ["이○○"]
+    assert len(people(client, wedding).json()["items"]) == 1
+
+
+def test_people_hidden_missing_and_login(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    hidden = mixer(conn, alum, "누구나", hidden_at=clock.now())
+    assert people(client, event(conn)).status_code == 401
+    login(alum)
+    error(people(client, hidden), 404, "post_not_found")  # 쓴 사람에게도 숨긴다
+    missing = conn.scalar(select(func.coalesce(func.max(board_posts.c.id), 0))) + 1
+    error(people(client, missing), 404, "post_not_found")
+    assert client.get("/api/board/abc/people").status_code == 422
+
+
+def test_people_drops_withdrawn(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    gone = person(conn, 2)
+    pid = event(conn)
+    joined(conn, pid, gone, alum)
+    conn.execute(users.delete().where(users.c.id == gone))
+    login(alum)
+    assert [x["me"] for x in people(client, pid).json()["items"]] == [True]

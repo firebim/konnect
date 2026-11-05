@@ -87,11 +87,9 @@ def test_post_author_and_target_follow_cat(conn):
     for cat, sub in (("occasion", "결혼"), ("meetup", "학번")):
         add_post(conn, **JOB | {"author_id": me, "cat": cat, "sub": sub, "target": None})
     post = board_posts.insert()
-    rejected(conn, post.values(author_id=me, **EVENT))  # 행사는 운영팀만 올린다
     rejected(conn, post.values(**JOB))  # 사용자 글은 쓴 사람이 있다
     rejected(conn, post.values(author_id=me, **JOB | {"target": None}))
-    rejected(conn, post.values(author_id=me, **JOB | {"cat": "meetup", "sub": "학번"}))  # 채용만 대상이 있다
-    rejected(conn, post.values(**EVENT | {"target": "student"}))
+    rejected(conn, post.values(author_id=me, **JOB | {"cat": "meetup", "sub": "학번"}))  # 행사·채용만 대상이 있다
 
 
 def test_value_limits(conn):

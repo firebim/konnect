@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -6,9 +7,11 @@ import { toast } from '../../components/Toast.tsx'
 import { daysLeft } from '../../lib/date.ts'
 import '../../styles/board.css'
 import '../../styles/detail.css'
+import { CHEV } from '../account/fields/common.tsx'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
-import { CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
+import { ANYONE, CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, socLocked, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
+import { BoardPeople, usePeople } from './BoardPeople.tsx'
 import { JobRequestSheet, useJobRequest, type Sent } from './JobRequestSheet.tsx'
 
 // 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
@@ -30,6 +33,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   // 같은 주소는 다시 받기로만 loader를 다시 부른다(shell 4-4절 shouldReload).
   const refresh = useRefreshScreen()
   const jobRequest = useJobRequest()
+  const people = usePeople()
   const [p, setP] = useState(data)
   // 다시 받기로 새 값이 오면 그 값으로 바꾼다(렌더 중에 맞추는 방식, 목록과 같다).
   const [from, setFrom] = useState(data)
@@ -54,14 +58,17 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
     const was = p
     const started = data
     const same = () => latest.current === started
-    setP({ ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
+    const next = { ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted }
+    flushSync(() => setP(next))
+    // 학회를 옮긴 사람이 취소하면 버튼이 막혀 초점이 사라지므로 옆 공유 버튼으로 옮긴다(1차 리뷰).
+    if (socLocked(next, me)) document.querySelector<HTMLElement>('.foot-row .cta:not(:disabled)')?.focus()
     try {
       const r = await saveReaction(was, meId)
       if (same()) setP((now) => ({ ...now, ...r }))
       if (was.reacted) toast(reactAct(was)[4])
     } catch (e) {
       if (same()) setP((now) => ({ ...now, reactions: was.reactions, reacted: was.reacted }))
-      toastReactError(e)
+      toastReactError(e, was)
     } finally {
       saving.current = false
     }
@@ -82,6 +89,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   const info = [
     [job ? '마감' : '일시·장소', p.schedule],
     ...(job ? [['고용 형태', p.sub], ['대상', p.target && TARGET_NAME[p.target]]] : []),
+    ...(p.cat === 'mixer' ? [['참여 조건', p.sub === ANYONE ? ANYONE : `${p.sub} 회원`]] : []),
     [p.cat === 'event' ? '주최' : '올린 사람', postWho(p)],
     ['올린 날', postAgo(p)],
   ].filter(([, v]) => v)
@@ -90,6 +98,20 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   // 제목 아래 반응한 사람 얼굴(v2-1106 10-3): 서버는 누가 눌렀는지 주지 않아 min(3, 반응 수)개를 그리고,
   // 내가 눌렀으면 맨 앞이 내 이름 첫 글자, 나머지는 글자 없는 동그라미다.
   const faces = [...(p.reacted ? [me.name?.[0] ?? ''] : []), '', '', ''].slice(0, Math.min(3, p.reactions))
+  const facesLine = (
+    <>
+      <span className="xp-avs" aria-hidden="true">
+        {faces.map((c, i) => (
+          <i key={i} className="xp-av">
+            {c}
+          </i>
+        ))}
+      </span>
+      {`${watcher ? '후배 ' : ''}${p.reactions}명이 ${act[2]}`}
+    </>
+  )
+  // 채용(구직 의사)과 경조사('누가 안 했나' 부담)는 민감해서 올린 사람만 명단을 연다(시안 v2 boardPeople, 12-3절).
+  const canList = (p.mine || !['job', 'occasion'].includes(p.cat)) && p.reactions > 0
   const r = p.request
   const ask = !r ? (
     <button type="button" className="cta" onClick={() => jobRequest(p)}>
@@ -116,16 +138,14 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
         </div>
         <h1 className="title">{p.title}</h1>
         <p className="label">{postWho(p)}</p>
-        <p className="bd-people">
-          <span className="xp-avs" aria-hidden="true">
-            {faces.map((c, i) => (
-              <i key={i} className="xp-av">
-                {c}
-              </i>
-            ))}
-          </span>
-          {`${watcher ? '후배 ' : ''}${p.reactions}명이 ${act[2]}`}
-        </p>
+        {canList ? (
+          <button type="button" className="bd-people bd-people-btn" onClick={() => void people(p)}>
+            {facesLine}
+            {CHEV}
+          </button>
+        ) : (
+          <p className="bd-people">{facesLine}</p>
+        )}
       </div>
       <hr className="band" />
       <section className="section">
@@ -146,15 +166,21 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
       </section>
       <div className="foot foot-row">
         {/* 대상이 아닌 졸업생(10-2)에게는 반응 버튼이 없다 */}
-        {!watcher && (
-          <button type="button" className="cta weak save-btn bd-react-big" aria-pressed={p.reacted} onClick={react}>
-            {reactIcon(p)}
-            {p.reacted ? `${p.reactions}${act[3]}` : act[0]}
-          </button>
-        )}
+        {!watcher &&
+          (socLocked(p, me) ? (
+            <button type="button" className="cta weak" disabled>
+              {`${p.sub} 회원만 참여할 수 있어요`}
+            </button>
+          ) : (
+            <button type="button" className="cta weak save-btn bd-react-big" aria-pressed={p.reacted} onClick={react}>
+              {reactIcon(p)}
+              {p.reacted ? `${p.reactions}${act[3]}` : act[0]}
+            </button>
+          ))}
         {job ? ask : <KakaoShare cta />}
       </div>
       {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void refresh()} />}
+      <BoardPeople />
     </main>
   )
 }
