@@ -505,10 +505,10 @@ test('가짜 홈 슬라이드는 empty여도 올린 채용은 들어간다', asy
   expect((await api<{ items: { id: number }[] }>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([id])
 })
 
-test('가짜 홈 슬라이드는 행사와 재학생·누구나 채용을 번갈아 앞의 5개이고, empty면 비었다', async () => {
+test('가짜 홈 슬라이드는 행사·재학생과 누구나 채용·선후배 모임을 번갈아 앞의 5개이고, empty면 비었다', async () => {
   type List = { items: { id: number }[] }
   const api = await mocked('')
-  expect((await api<List>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([1, 6, 2, 8, 3])
+  expect((await api<List>('GET', '/board/picks')).items.map((p) => p.id)).toEqual([1, 6, 21, 2, 8])
   const none = await mocked('?mock=empty')
   expect(await none<List>('GET', '/board/picks')).toEqual({ items: [] })
 })
