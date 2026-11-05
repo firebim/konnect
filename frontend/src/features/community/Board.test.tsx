@@ -494,3 +494,12 @@ test('다른 학회라 서버가 society_only로 거절하면 안내 토스트�
   expect(await screen.findByText('E-bizen 회원만 참여할 수 있어요')).toBeTruthy()
   expect(within(kCard('내 학회')).getByRole('button', { name: '참여하기 6' }).getAttribute('aria-pressed')).toBe('false')
 })
+
+test('학회를 옮긴 사람이 참여를 취소해 버튼이 안내로 바뀌면 초점이 그 카드의 열기로 간다', async () => {
+  open({ items: [mixer({ id: 33, sub: '누구나', title: '앞 글' }), mixer({ id: 34, sub: 'SITA', title: '옮기기 전 학회', reacted: true })] }, () =>
+    json({ reactions: 5, reacted: false }),
+  )
+  await userEvent.click(within(kCard('옮기기 전 학회')).getByRole('button', { pressed: true }))
+  expect(within(kCard('옮기기 전 학회')).getByText('SITA 회원만 참여해요')).toBeTruthy()
+  expect(document.activeElement).toBe(within(kCard('옮기기 전 학회')).getByRole('button', { name: '옮기기 전 학회 자세히 보기' }))
+})
