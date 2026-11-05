@@ -322,3 +322,10 @@ test('다른 종류에는 참여 조건 줄이 없다', () => {
   open(EVENT)
   expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).not.toContain('참여 조건')
 })
+
+test('학회를 옮긴 사람이 상세에서 참여를 취소해 버튼이 막히면 초점이 공유 버튼으로 간다', async () => {
+  open({ ...MIXER, reacted: true }, () => json({ reactions: 5, reacted: false }))
+  await userEvent.click(screen.getByRole('button', { name: '6명 참여 중' }))
+  expect((screen.getByRole('button', { name: 'ITIS 회원만 참여할 수 있어요' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '카카오톡으로 공유' }))
+})

@@ -235,7 +235,10 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
     const was = { reactions: p.reactions, reacted: p.reacted }
     // ★관심에서 취소하면 그 글이 목록에서 빠져 누른 버튼의 초점이 사라지므로 다음 글의 반응 버튼으로, 남은 글이 없으면 ★관심 탭으로 옮긴다.
     const at = scope === 'fav' && p.reacted ? list.indexOf(p) : -1
+    // 학회를 옮긴 사람이 취소하면 버튼이 안내 글로 바뀌어 초점이 사라지므로 그 카드의 열기로 옮긴다(1차 리뷰).
+    const swapped = scope === 'all' && p.reacted && socLocked({ ...p, reacted: false }, me) ? list.indexOf(p) : -1
     flushSync(() => patch(p.id, { reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted }))
+    if (swapped >= 0) document.querySelectorAll<HTMLElement>('#board-list .bd-open')[swapped]?.focus()
     if (at >= 0) {
       const rest = document.querySelectorAll<HTMLElement>('#board-list .bd-react')
       ;(rest[Math.min(at, rest.length - 1)] ?? document.getElementById('board-tab-fav'))?.focus()

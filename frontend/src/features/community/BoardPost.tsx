@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -54,7 +55,10 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
     const was = p
     const started = data
     const same = () => latest.current === started
-    setP({ ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
+    const next = { ...p, reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted }
+    flushSync(() => setP(next))
+    // 학회를 옮긴 사람이 취소하면 버튼이 막혀 초점이 사라지므로 옆 공유 버튼으로 옮긴다(1차 리뷰).
+    if (socLocked(next, me)) document.querySelector<HTMLElement>('.foot-row .cta:not(:disabled)')?.focus()
     try {
       const r = await saveReaction(was, meId)
       if (same()) setP((now) => ({ ...now, ...r }))
