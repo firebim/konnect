@@ -19,6 +19,7 @@ SUBS = {"event": ("특강", "멘토링", "네트워킹", "기타"), "job": ("인
         "occasion": ("결혼", "부고"), "meetup": ("학회", "학번", "취미"), "mixer": (ANYONE, *SOCIETIES)}
 TABS = {"konnect": ("event", "job", "mixer"), "news": ("occasion", "meetup")}  # Konnect Board, 전달합니다
 PICKS = 5  # 재학생 홈 슬라이드 글 수(3-5절)
+AUTHOR_ONLY = ("job", "occasion")  # 찜(구직 의사)과 축하·위로('누가 안 했나' 부담)는 민감해서 명단을 쓴 사람만 본다(12-3절)
 
 
 def visible(role):
@@ -71,6 +72,30 @@ def react(conn, viewer, role, post_id, on):
     else:
         conn.execute(board_reactions.delete().where(r.post_id == post_id, r.user_id == viewer))
     return {"reactions": conn.scalar(select(func.count()).where(r.post_id == post_id)), "reacted": on}
+
+
+def people(conn, viewer, role, post_id):
+    """글에 반응한 사람(12-3절). 볼 수 없는 글이면 None이고, 채용·경조사를 쓴 사람이 아니면 403 `not_author`다.
+    내가 맨 위, 그 뒤는 먼저 누른 순서다. 다른 사람의 이름은 여기서 가려 화면이 원래 이름을 받지 못한다. 사람 번호도 주지 않는다."""
+    p = board_posts.c
+    r = board_reactions.c
+    u = users.c
+    found = conn.execute(select(p.cat, p.author_id).where(p.id == post_id, visible(role))).first()
+    if found is None:
+        return None
+    if found.cat in AUTHOR_ONLY and found.author_id != viewer:
+        raise api_error(403, "not_author")
+    rows = conn.execute(
+        select(u.id, u.name, u.adm_year, u.role, u.society)
+        .join_from(board_reactions, users, r.user_id == u.id)
+        .where(r.post_id == post_id)
+        .order_by((u.id == viewer).desc(), r.created_at, u.id)
+    )
+    return [
+        {"name": (x.name or "") if x.id == viewer else f"{(x.name or '')[:1]}○○", "adm_year": x.adm_year, "role": x.role,
+         "society": x.society, "me": x.id == viewer}
+        for x in rows
+    ]
 
 
 def grads(conn):

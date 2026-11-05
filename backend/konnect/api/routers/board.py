@@ -78,6 +78,20 @@ class Reaction(BaseModel):
     reacted: bool
 
 
+class Participant(BaseModel):
+    """명단 한 줄(12-3절). 내 줄 말고는 이름이 가려져 있다."""
+
+    name: str
+    adm_year: int | None
+    role: Literal["student", "alumni"]
+    society: str | None
+    me: bool
+
+
+class Participants(BaseModel):
+    items: list[Participant]
+
+
 class Grads(BaseModel):
     society: str
     names: list[str]
@@ -143,6 +157,15 @@ def post(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Post:
     if found is None:
         raise api_error(404, "post_not_found")
     return Post(**found)
+
+
+@router.get("/board/{post_id}/people")
+def participants(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Participants:
+    """참여자 명단(12-3절). 볼 수 없는 글은 404, 채용·경조사는 쓴 사람이 아니면 403 `not_author`다."""
+    found = board.people(conn, user_id, _role(conn, user_id), post_id)
+    if found is None:
+        raise api_error(404, "post_not_found")
+    return Participants(items=found)
 
 
 @router.put("/board/{post_id}/reaction")
