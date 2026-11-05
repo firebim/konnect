@@ -159,6 +159,10 @@ def _patch(llm, system, data_dir, path, rec, ask, text, lines, got):
                             "tasks": [*was.get("tasks", []), *answer["added"]],
                             "from": sorted({*was.get("from", []), *([old["source"]] if old.get("source") else [])})}}
         got["patched"].append((f"{rec['key']}/{rec['folder']}", answer["keys"] + (["tasks+"] if answer["added"] else [])))
+    elif old.get("source") and old["source"] != source_hash(rec):
+        # 바뀐 칸이 없어도 옛 원문을 적어 둔다. 없으면 적재가 사람이 고친 값을 옛 원문 것으로 보고 버린다(11/5: 12554·856)
+        was = rec.get("patched") or {}
+        rec["patched"] = {"keys": [], "moved": {}, "tasks": [], **was, "from": sorted({*was.get("from", []), old["source"]})}
     rec["extract"] = old | {"hash": _hash(text), "text": text, "source": source_hash(rec), "patched_at": now,
                             "notes": [*old.get("notes", []), *answer["notes"]]}
     swap_in(path, json.dumps(rec, ensure_ascii=False, indent=2))
