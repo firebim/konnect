@@ -1375,3 +1375,26 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 완료 기준(시험): `GET /api/board/picks?cat=event`는 볼 수 있는 행사 앞의 5개만, `cat=job`은 대상이 `student`·`anyone`인 채용 앞의 5개만, `cat=all`과 생략은 지금 값. 지난 행사·숨긴 글은 어느 값에서도 빠짐. 다른 `cat`은 422. 졸업생이 불러도 같은 규칙(대상 `alumni` 채용은 재학생에게 안 보이는 규칙 그대로).
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S73(같은 레인), S64
+
+## 11/6까지: 시안 v2 11/5 다듬기(#444) 반영
+
+- 근거: `docs/planning/spec/v2-1106.md` 12절. 메인 세션이 차례로 한다(S75 → S76 → S77).
+
+### [ ] S75. v2 셋째 마이그레이션: Board 제약 넓히기 (12-1)
+
+- 완료 기준(시험): `alembic upgrade head`와 `alembic check`가 통과하고 `core/tables`가 같은 제약이다. `tests/test_tables_v2c.py`: `mixer` 글을 넣을 수 있음, 졸업생이 쓴 행사(대상 있음)를 넣을 수 있음, 운영팀 행사(쓴 사람·대상 빈 값)를 넣을 수 있음, 쓴 사람 없는 `job`·`mixer`는 거절, 대상 없는 `job`은 거절, 대상 있는 `occasion`·`meetup`·`mixer`는 거절, 다섯 밖의 `cat`은 거절.
+- 파일: `migrations/versions/20261105_*_v2_board_mixer.py`, `konnect/core/tables/community.py`, `tests/test_tables_v2c.py`
+- 개발자 확인: 개발 DB는 개발자가 `!` 한 줄로 올리고(내리지 않는다), Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
+- 먼저 끝나야 할 것: S70(머지됨)
+
+### [ ] S76. Board 종류: 선후배 모임, 졸업생 행사, 슬라이드 (12-2)
+
+- 완료 기준(시험): 졸업생이 `event`(세부 네 값, 대상 필수)와 `mixer`(세부 여섯 값, 대상 없음)를 올린다. 틀린 세부·대상은 422이고 줄이 없다. `tab=konnect`에 `mixer`가 들고 `tab=news`에는 들지 않는다. 재학생은 선후배 모임과 대상이 빈 값·`student`·`anyone`인 행사를 열고, 대상 `alumni` 행사는 404다. 대상 `student` 행사에 졸업생이 반응하면 403 `not_target`. 학회 모임은 내 학회가 다르면 누르기가 403 `society_only`이고 줄이 없으며, 이미 누른 줄은 취소할 수 있다. `누구나` 모임은 누구나 누른다. `picks`의 `all`은 행사·채용·모임을 번갈아 5개이고 대상 `alumni` 행사가 빠진다. `cat=mixer`는 모임 앞의 5개다. 다른 `cat`은 422다.
+- 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
+- 먼저 끝나야 할 것: S75
+
+### [ ] S77. 참여자 명단 API (12-3)
+
+- 완료 기준(시험): 행사·선후배 모임·졸업생 모임은 글을 볼 수 있는 사람이면 200이고 대상이 아닌 사람과 다른 학회 사람도 받는다. 채용·경조사는 쓴 사람만 200이고 그 밖은 403 `not_author`다. 볼 수 없는 글·숨긴 글은 404 `post_not_found`, 로그인이 없으면 401이다. 내 줄이 맨 위이고 이름 그대로이며 나머지는 먼저 누른 순서에 `첫 글자○○`다. 응답 어디에도 다른 사람의 원래 이름·번호·학과·사진이 없다(키 목록을 비교한다). 탈퇴한 사람은 빠진다.
+- 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
+- 먼저 끝나야 할 것: S76
