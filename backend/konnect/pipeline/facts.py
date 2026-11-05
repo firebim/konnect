@@ -18,8 +18,12 @@ PATCH_PROMPT = "facts-patch-p1"  # 이미 정리한 공지에 새 줄이 들어�
 PATCH_KEYS = ("apply_start", "apply_end", "deadlines", "until_filled", "summary", "info", "fields", "conds",
               "nationality", "notice_type", "category")  # tasks는 AI가 다시 쓰지 않는다(10/31: 고친 할 일 문구가 바뀌고 빠졌다)
 FIELDS = ("내용", "일시", "장소", "신청 방법", "선발 절차")  # 공지 요약 표 항목과 순서. 모집 분야·기타는 뺌(10/26 사용자)
-EITHER = re.compile(r"중하나|하나에해당|하나이상|1개이상|어느하나|중1개")  # _bare를 거쳐 빈칸이 없다
-EITHER_WINDOW = 300
+# '다음 중 하나에 해당하는 자'처럼 목록을 여는 말. 뒤가 '해당·충족' 등으로 그 줄에서 끝나야 한다(11/5: '1개 이상의 학기를 이수',
+# '가·나 중 하나를 선택하여 지원'이 묶음으로 잡혀 함께 꼭 맞아야 하는 조건이 확인 필요가 됐다: 12449·12524)
+EITHER = re.compile(r"(?:(?:중|어느)\s*(?:하나|1\s*개)|(?:하나|1\s*개)\s*이상|하나\s*에\s*해당)"
+                    r"(?=\s*(?:이상)?\s*(?:에|이|만)?\s*(?:해당|충족|만족)[^\n]{0,30}$|\s*[:：]?\s*$)", re.M)
+EITHER_WINDOW = 300  # 묶음은 여는 말 뒤 이만큼(_bare 글자)까지
+ITEM = re.compile(r"\s*(\([가-하]\)|\(\d{1,2}\)|[①-⑳]|[가-하][.)]|\d{1,2}[.)])")  # 줄 앞 항목 번호(가. 1) (1) ①)
 LABEL_MAX = 15  # 칩용 짧은 말(label)의 글자 수 상한. 넘으면 버리고 화면은 원문 문구를 쓴다
 FOREIGN = re.compile(r"[぀-ヿ一-鿿Ͱ-Ͽ]")  # AI가 섞는 일본어·한자·그리스 글자
 FOREIGN_NOTE = "원문에 없는 한자·일본어 글자가 섞임"
@@ -102,11 +106,11 @@ def read_reply(text, ask_category, rec, sent):
         and re.search("국적|한국인|내국인|외국인|유학생", f"{c['label']} {c['text']}"))]  # 국적은 nationality 한 곳에(10/26: 184)
     if facts["notice_type"] == "안내" and facts["conds"] and any(re.search("신청|지원|접수", t["text"]) for t in facts["tasks"]):
         facts["notice_type"] = "모집"  # 제목의 '안내'만 보고 신청 공지를 안내로 둔다(10/26: 1099 현장실습)
-    source = _bare(sent)
+    source, groups = _bare(sent), _either_groups(sent)
     for c in facts["conds"]:  # 지우면 조건이 사라져 지원 가능으로 보이니, 사람 확인으로 넘긴다
         if c["text"] and _bare(c["text"]) not in source:
             notes.append(f"조건 문구가 원문과 다름: {c['text'][:60]}")
-        elif c["type"] in CHECKS and c["text"] and _in_either_group(c["text"], source):
+        elif c["type"] in CHECKS and c["text"] and _in_either_group(c["text"], source, groups):
             # '아래 중 하나'로 묶인 조건을 AI가 나눠 뽑으면 하나만 맞는 학생이 숨는다(10/25 평가: 같은 판에서도 4번에 2번)
             notes.append(f"'중 하나' 묶음의 조건이라 확인 필요로 돌림: {c['text'][:60]}")
             c["type"], c["value"] = "unresolved", None
@@ -262,11 +266,35 @@ def _rows(v):
     return [[n, kept[n]] for n in FIELDS if n in kept]
 
 
-def _in_either_group(text, source):
-    """조건 문구 바로 앞(원문 EITHER_WINDOW자 안)에 '중 하나'·'하나에 해당'처럼 하나만 맞으면 되는 묶음 말이 있는가.
-    source와 text는 _bare를 거친 글자다. '또는'만으로는 보지 않는다('재학생 또는 휴학생'처럼 한 조건 안에 흔하다)."""
+def _in_either_group(text, source, groups):
+    """조건 문구가 '중 하나에 해당하는 자' 같은 묶음 안(_either_groups)에서 시작하는가. source는 _bare를 거친 원문이다.
+    '또는'만으로는 보지 않는다('재학생 또는 휴학생'처럼 한 조건 안에 흔하다)."""
     at = source.find(_bare(text))
-    return at >= 0 and EITHER.search(source[max(0, at - EITHER_WINDOW):at]) is not None
+    return at >= 0 and any(start <= at < end for start, end in groups)
+
+
+def _either_groups(sent):
+    """묶음마다 (시작, 끝)을 _bare 글자 위치로. 여는 말 뒤부터 EITHER_WINDOW자까지인데, 여는 줄이 '가.'처럼 항목 번호로
+    시작하면 같은 모양의 다음 항목('나.')에서 끝난다(11/5: 12549 '가. … 중 하나' 아래 '나. 대상 학과'가 묶음으로 잡혔다)."""
+    lines, groups = sent.split("\n"), []
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(_bare(line)))
+    for i, line in enumerate(lines):
+        if not (m := EITHER.search(line)):
+            continue
+        start = offsets[i] + len(_bare(line[:m.end()]))
+        end, kind = start + EITHER_WINDOW, _item_kind(line)
+        if kind:
+            end = min(end, next((offsets[j] for j in range(i + 1, len(lines)) if _item_kind(lines[j]) == kind), end))
+        groups.append((start, end))
+    return groups
+
+
+def _item_kind(line):
+    """줄 앞 항목 번호의 모양('가.'·'나.'는 같은 '가.', '1)'·'2)'는 '1)'). 번호가 없으면 None."""
+    m = ITEM.match(line)
+    return m and re.sub(r"\d{1,2}", "1", re.sub("[가-하]", "가", m.group(1)))
 
 
 def _bare(text):
