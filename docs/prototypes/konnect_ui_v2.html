@@ -2161,6 +2161,10 @@ const BOARD = [
   { id: 'b7', cat: '채용', sub: '계약직', sid: 's14', title: '[금융사] 데이터 분석 계약직 (6개월)', when: '11/22(토) 마감', due: 20, tags: ['계약직', '누구나'], who: '유○○ · 18학번 졸업', at: 1, react: 8, body: 'SQL과 파이썬을 다룰 수 있는 분을 찾아요. 팀 분위기 좋아요.' },
   { id: 'b8', cat: '채용', sub: '알바', sid: 's20', title: '[카페] 주말 오전 아르바이트', when: '채용 시 마감', tags: ['알바', '재학생'], who: '권○○ · 08학번 졸업', at: 2, react: 5, body: '학교 앞 제 카페에서 주말 오전에 함께할 후배를 찾아요.' },
   { id: 'b9', cat: '채용', sub: '정규직', sid: 's12', title: '[IT 서비스] 백엔드 개발자 정규직', when: '11/30(일) 마감', due: 28, tags: ['정규직', '졸업생'], who: '문○○ · 01학번 졸업', at: 6, react: 11, body: '경력 1~3년 백엔드 개발자를 찾아요. 사내 추천으로 넣어 드릴게요.' },
+  /* 내가 올린 채용 예시(mine): 찜한 사람 명단을 본인만 여는 것을 보여 준다. 올린 사람은 지금 졸업생 이름·학번을 따른다.
+     대상 졸업생이라 재학생 홈 슬라이드에는 나오지 않는다 */
+  { id: 'b10', mine: true, cat: '채용', sub: '정규직', title: '[데이터 플랫폼] 데이터 엔지니어 경력직', when: '11/28(금) 마감', due: 23, tags: ['정규직', '졸업생'],
+    get who() { return `${alumName()} · ${alumInfo()} 졸업`; }, at: 1, react: 5, body: '데이터 파이프라인을 함께 만들 경력 2년 이상 엔지니어를 찾아요. 궁금한 점은 이 글에 문의해 주세요.' },
   { id: 'n6', cat: '경조사', sub: '결혼', img: BOARD_IMG.n6, title: '김○○(16학번) 결혼합니다', when: '11/22(토) 12:00 · 메종 드 블라썸', who: '김○○ · 16학번 졸업', at: 0, react: 21, body: '저희 두 사람이 평생을 함께하기로 했습니다.\n귀한 걸음 하시어 축복해 주시면 감사하겠습니다.' },
   { id: 'n7', cat: '경조사', sub: '결혼', img: BOARD_IMG.n7, title: '이○○(17학번) 결혼합니다', when: '11/29(토) 11:00 · 미리호텔 웨딩홀 3F', who: '이○○ · 17학번 졸업', at: 1, react: 33, body: '학교에서 만난 선후배님들께 가장 먼저 알리고 싶었어요. 오셔서 함께 축하해 주세요.' },
   { id: 'n8', cat: '경조사', sub: '결혼', img: BOARD_IMG.n8, title: '윤○○(14학번) 결혼합니다', when: '12/6(토) 15:00 · 미리컨벤션 그랜드홀', who: '윤○○ · 14학번 졸업', at: 2, react: 28, body: '두 사람이 하나 되어 새 출발을 합니다.\n감사한 마음으로 함께해 주시길 바랍니다.' },
@@ -2192,15 +2196,16 @@ const REACT_IC = {
 };
 /* 글 상세 제목 아래: 반응한 사람 얼굴(가짜 성 첫 글자 동그라미) 3개와 '(후배) N명이 ○○'. 내가 눌렀으면 맨 앞이 내 얼굴이다.
    참여하기 글(행사·선후배 모임·졸업생 모임)은 이 줄이 버튼이고, 누르면 참여자 명단 창(boardPeople)이 열린다.
-   채용(찜, 구직 의사)과 경조사(축하·위로, '누가 안 했나' 부담)는 민감해서 명단 없이 얼굴과 수만 보인다 */
+   채용(찜, 구직 의사)과 경조사(축하·위로, '누가 안 했나' 부담)는 민감해서 다른 사람에게는 명단 없이 얼굴과 수만 보이고, 올린 본인(mine)만 명단을 연다 */
 const FACE_POOL = '김이박최정강조윤장임한오서신권황';
 const boardPeople = (b, on, n) => { const h = [...b.id].reduce((s, c) => s + c.charCodeAt(0), 0), me = (state.role === 'alumni' ? alumName() : state.myName || ME.name)[0];
   const faces = [...(on ? [me] : []), ...[0, 1, 2].map(i => FACE_POOL[(h + i * 5) % FACE_POOL.length])].slice(0, Math.min(3, n));
   const inner = `<span class="xp-avs" aria-hidden="true">${faces.map(c => `<i class="xp-av">${c}</i>`).join('')}</span>${boardWatcher(b) ? '후배 ' : ''}${n}명이 ${boardAct(b)[2]}`;
-  return !['채용', '경조사'].includes(b.cat) && n ? `<button type="button" class="bd-people bd-people-btn" data-board-people>${inner}${I.chev}</button>` : `<p class="bd-people">${inner}</p>`; };
+  return (b.mine || !['채용', '경조사'].includes(b.cat)) && n ? `<button type="button" class="bd-people bd-people-btn" data-board-people>${inner}${I.chev}</button>` : `<p class="bd-people">${inner}</p>`; };
 /* 참여자 명단(채용·경조사 빼고, 시안은 가짜 사람): 얼굴 동그라미와 같은 성 순서이고, 내가 눌렀으면 맨 위가 나다.
    이름은 가운데를 가리고(김○○) 학번·재학/졸업·소속 학회를 보인다. 학회 모임이면 모두 그 학회 회원이고, 대상이 재학생·졸업생인 행사면 모두 그 신분이다.
-   졸업생 모임은 모두 졸업생이고, 학번 모임('15학번 송년 모임')은 모두 그 학번이다 */
+   졸업생 모임·경조사는 모두 졸업생이고, 학번 모임('15학번 송년 모임')은 모두 그 학번이다. 창 제목은 반응에 맞춰 참여자·찜한 사람·축하한 사람·위로한 사람 */
+const PEOPLE_TITLE = { 참여해요: '참여자', 찜했어요: '찜한 사람', 축하해요: '축하한 사람', 위로해요: '위로한 사람' };
 const boardMembers = b => { const { on, n } = boardReacts(b), h = [...b.id].reduce((s, c) => s + c.charCodeAt(0), 0), alum = state.role === 'alumni';
   const me = on ? [{ name: `${alum ? alumName() : state.myName || ME.name} (나)`, info: `${state.admYear ? `${String(state.admYear).slice(2)}학번 ` : ''}${alum ? '졸업' : '재학'}`, soc: state.society || '무소속' }] : [];
   return [...me, ...Array.from({ length: n - me.length }, (_, i) => { const t = NEWS_CATS.includes(b.cat) ? '졸업생' : boardFor(b), k = (h + i * 7) % 16, yr = b.sub === '학번' && /^(\d\d)학번/.exec(b.title)?.[1];
@@ -3623,10 +3628,10 @@ const layerHtml = () => {
     <div class="field"><span class="label">사진 (선택)</span>${state.bwImg ? `<div class="bw-photo"><img class="bd-img" src="${state.bwImg}" alt="붙인 사진 미리보기"><button type="button" class="bw-del" data-bw-img-del aria-label="사진 빼기">${I.x}</button></div>`
       : `<label class="bw-add">${I.camera}사진 추가<input type="file" id="bwImgIn" class="sr-only" accept="image/*"></label>`}</div>
     <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-board-post>올리기</button></div></div>`; }
-  /* 참여자 명단 창(행사·선후배 모임·졸업생 모임): 글 상세의 얼굴·수 줄을 누르면 열린다. 누구나 볼 수 있고, 위 검색칸으로 이름·학번·학회를 찾는다 */
-  if (state.layer === 'boardPeople') { const n = boardMembers(BOARD.find(x => x.id === state.postId)).length;
-    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="참여자 명단" tabindex="-1"><span class="grip"></span><h2>참여자 ${n}명</h2>
-    <div class="search"><label>${I.search}<input id="bpSearch" type="search" aria-label="참여자 검색" placeholder="이름, 학번, 학회로 검색" autocomplete="off" value="${esc(state.bpQuery)}"></label></div>
+  /* 참여자 명단 창: 글 상세의 얼굴·수 줄을 누르면 열린다. 참여하기 글은 누구나, 채용·경조사는 올린 본인만 볼 수 있고, 위 검색칸으로 이름·학번·학회를 찾는다 */
+  if (state.layer === 'boardPeople') { const b = BOARD.find(x => x.id === state.postId), n = boardMembers(b).length, who = PEOPLE_TITLE[boardAct(b)[2]];
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${who} 명단" tabindex="-1"><span class="grip"></span><h2>${who} ${n}명</h2>
+    <div class="search"><label>${I.search}<input id="bpSearch" type="search" aria-label="${who} 검색" placeholder="이름, 학번, 학회로 검색" autocomplete="off" value="${esc(state.bpQuery)}"></label></div>
     <ul class="bp-list" id="bpList">${bpListHtml()}</ul>
     <button type="button" class="cta weak" data-close>닫기</button></div>`; }
   /* 피드백·문의 창(떠 있는 파란 버튼): 종류(피드백/문의사항)를 고르고 내용을 적어 보낸다. 시안에서는 보내면 알림만 띄운다 */
@@ -3993,7 +3998,7 @@ document.addEventListener('click', e => {
     state.bwTitle = state.bwWhen = state.bwBody = state.bwImg = ''; state.layer = 'boardWrite'; return render(); }
   if ('bwImgDel' in ds) { saveInputs(); state.bwImg = ''; return render(); }
   if ('boardPost' in ds) { saveInputs(); if (!state.bwTitle || !state.bwBody) return toast('제목과 내용을 적어 주세요');
-    BOARD.unshift({ id: `u${seq++}`, cat: state.bwCat, sub: state.bwSub, title: state.bwTitle, when: state.bwWhen, body: state.bwBody, at: 0, react: 0,
+    BOARD.unshift({ id: `u${seq++}`, mine: true, cat: state.bwCat, sub: state.bwSub, title: state.bwTitle, when: state.bwWhen, body: state.bwBody, at: 0, react: 0,
       ...(state.bwCat === '채용' ? { tags: [state.bwSub, state.bwTarget] } : {}), ...(state.bwImg ? { img: state.bwImg } : {}), ...(state.bwCat === '행사' ? { for: state.bwTarget } : {}),
       ...(state.bwCat === '선후배 모임' ? (state.bwSub === '학회 상관없이' ? { sub: '누구나' } : { soc: state.bwSub }) : {}), who: `${alumName()} · ${alumInfo()} 졸업` });
     state.boardCat = '전체'; state.layer = null; render(); return toast('글을 올렸어요'); }
