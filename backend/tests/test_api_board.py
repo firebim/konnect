@@ -573,3 +573,93 @@ def test_picks_with_mixer(conn, client, login, fake_clock):
         assert picks(client, cat="mixer") == m[::-1]
         assert picks(client, cat="event") == [newest, e[1], e[0]]
         assert picks(client, cat="job") == j[::-1]
+
+
+# 참여자 명단(v2-1106 12-3절, S77)
+def people(client, pid):
+    return client.get(f"/api/board/{pid}/people")
+
+
+def joined(conn, pid, *who):
+    for i, user_id in enumerate(who):
+        conn.execute(board_reactions.insert().values(post_id=pid, user_id=user_id, created_at=clock.now() + timedelta(minutes=i)))
+
+
+def test_people_rows_are_masked(conn, client, login, fake_clock):
+    alum = person(conn, 1, name="김선배", adm_year=2015, society="ITIS")
+    me = person(conn, 2, "student", name="이재학", adm_year=2021, society="SITA")
+    short = person(conn, 3, "student", name="박", adm_year=None, society=None)
+    pid = event(conn)
+    joined(conn, pid, alum, short, me)
+    login(me)
+    got = people(client, pid)
+    assert got.status_code == 200
+    assert got.json() == {"items": [  # 내가 맨 위, 그 뒤는 먼저 누른 순서이고 다른 칸은 주지 않는다
+        {"name": "이재학", "adm_year": 2021, "role": "student", "society": "SITA", "me": True},
+        {"name": "김○○", "adm_year": 2015, "role": "alumni", "society": "ITIS", "me": False},
+        {"name": "박○○", "adm_year": None, "role": "student", "society": None, "me": False},  # 글자 수를 드러내지 않는다
+    ]}
+    assert "김선배" not in got.text
+    assert "photo" not in got.text and "department" not in got.text
+    login(person(conn, 4))
+    assert [x["name"] for x in people(client, pid).json()["items"]] == ["김○○", "박○○", "이○○"]  # 안 눌렀으면 내 줄이 없다
+
+
+def test_people_open_to_viewers_of_join_posts(conn, client, login, fake_clock):
+    alum = person(conn, 1, society="ITIS")
+    other_alum = person(conn, 2, society="SITA")
+    student = person(conn, 3, "student", society="SITA")
+    opened = [event(conn), post(conn, alum, "event", "특강", target="anyone"), mixer(conn, alum), mixer(conn, alum, "누구나")]
+    for viewer in (alum, other_alum, student):  # 다른 학회 사람도 본다
+        login(viewer)
+        for pid in opened:
+            assert people(client, pid).status_code == 200
+    for_students = post(conn, alum, "event", "특강", target="student")
+    meetup = post(conn, alum, "meetup", "학번")
+    login(other_alum)
+    assert people(client, for_students).status_code == 200  # 반응을 못 하는 사람도 본다
+    assert people(client, meetup).status_code == 200
+    login(student)
+    error(people(client, meetup), 404, "post_not_found")
+    error(people(client, post(conn, alum, "event", "특강", target="alumni")), 404, "post_not_found")
+
+
+def test_people_of_job_and_occasion_only_author(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    other = person(conn, 2)
+    student = person(conn, 3, "student", name="이재학")
+    job = post(conn, alum, target="anyone")
+    wedding = post(conn, alum, "occasion", "결혼")
+    joined(conn, job, student)
+    joined(conn, wedding, other)
+    login(other)
+    for pid in (job, wedding):  # 내가 누른 글이어도 쓴 사람이 아니면 못 본다
+        got = people(client, pid)
+        error(got, 403, "not_author")
+    login(student)
+    error(people(client, job), 403, "not_author")
+    error(people(client, wedding), 404, "post_not_found")
+    login(alum)
+    assert [x["name"] for x in people(client, job).json()["items"]] == ["이○○"]
+    assert len(people(client, wedding).json()["items"]) == 1
+
+
+def test_people_hidden_missing_and_login(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    hidden = mixer(conn, alum, "누구나", hidden_at=clock.now())
+    assert people(client, event(conn)).status_code == 401
+    login(alum)
+    error(people(client, hidden), 404, "post_not_found")  # 쓴 사람에게도 숨긴다
+    missing = conn.scalar(select(func.coalesce(func.max(board_posts.c.id), 0))) + 1
+    error(people(client, missing), 404, "post_not_found")
+    assert client.get("/api/board/abc/people").status_code == 422
+
+
+def test_people_drops_withdrawn(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    gone = person(conn, 2)
+    pid = event(conn)
+    joined(conn, pid, gone, alum)
+    conn.execute(users.delete().where(users.c.id == gone))
+    login(alum)
+    assert [x["me"] for x in people(client, pid).json()["items"]] == [True]
