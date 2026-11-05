@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, useParams } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { BoardPost, Me } from '../../api/types.ts'
@@ -158,4 +158,32 @@ test('빠르게 두 번 눌러도 한 번만 받는다', async () => {
   fireEvent.click(line())
   await screen.findByRole('dialog')
   expect(calls).toEqual(['/board/1/people'])
+})
+
+test('받는 동안 다른 글로 옮기면 앞 글의 명단이 열리지 않는다', async () => {
+  // App.tsx BoardPostScreen처럼 글마다 새로 그린다(key)
+  function Page() {
+    const { id } = useParams()
+    const p = posts.find((x) => x.id === Number(id))!
+    return <BoardPostPage key={p.id} data={p} me={ME} />
+  }
+  let done!: () => void
+  const held = new Promise<void>((r) => (done = r))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      await held
+      return Response.json(people)
+    }),
+  )
+  const router = createMemoryRouter([{ path: '/board/:id', element: <Page /> }], { initialEntries: ['/board/1'] })
+  render(<RouterProvider router={router} />)
+  await userEvent.click(line())
+  await act(() => router.navigate('/board/2'))
+  await act(async () => {
+    done()
+    await held
+    await new Promise((r) => setTimeout(r, 0))
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
