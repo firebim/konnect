@@ -598,3 +598,19 @@ test('저장한 Board 글은 관심 탭에서 검색어가 없을 때만 보이�
   await userEvent.type(screen.getByRole('searchbox'), '프로그램')
   expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
 })
+
+test('저장한 Board 글을 모두 취소해 칸이 없어지면 초점이 관심 탭으로 간다', async () => {
+  localStorage.setItem('konnect:rec-saved:7', JSON.stringify([70]))
+  openHome(items(2, { saved: true }))
+  await screen.findByRole('tablist')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ id: 70, cat: 'event', sub: '홈커밍', title: '저장한 글', schedule: null, created_at: '2026-10-20T10:00:00+09:00' }),
+    ),
+  )
+  await userEvent.click(tab('관심'))
+  await userEvent.click(await screen.findByRole('button', { name: '저장한 글 저장 취소' }))
+  expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
+  expect(document.activeElement).toBe(tab('관심'))
+})
