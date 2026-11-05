@@ -167,7 +167,7 @@ export interface paths {
         /**
          * Picks
          * @description 재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다).
-         *     `cat`은 슬라이드 종류(11-5절)이고 다른 값은 422다.
+         *     `cat`은 슬라이드 종류(11-5절, 12-2절)이고 다른 값은 422다.
          */
         get: operations["picks_api_board_picks_get"];
         put?: never;
@@ -210,6 +210,26 @@ export interface paths {
          * @description 글 상세(3-4절). 없거나 숨겼거나 볼 수 없는 글은 모두 404다. 지난 행사도 열린다.
          */
         get: operations["post_api_board__post_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board/{post_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Participants
+         * @description 참여자 명단(12-3절). 볼 수 없는 글은 404, 채용·경조사는 쓴 사람이 아니면 403 `not_author`다.
+         */
+        get: operations["participants_api_board__post_id__people_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1939,14 +1959,14 @@ export interface components {
         };
         /**
          * NewPost
-         * @description 졸업생의 글(2절·3-4절). 앞뒤 공백을 뺀 길이로 센다. 어기면 422다.
+         * @description 졸업생의 글(2절·3-4절·12-2절). 앞뒤 공백을 뺀 길이로 센다. 어기면 422다.
          */
         NewPost: {
             /**
              * Cat
              * @enum {string}
              */
-            cat: "job" | "occasion" | "meetup";
+            cat: "event" | "job" | "occasion" | "meetup" | "mixer";
             /** Sub */
             sub: string;
             /** Target */
@@ -1967,6 +1987,30 @@ export interface components {
             dept: string;
             /** Url */
             url: string;
+        };
+        /**
+         * Participant
+         * @description 명단 한 줄(12-3절). 내 줄 말고는 이름이 가려져 있다.
+         */
+        Participant: {
+            /** Name */
+            name: string;
+            /** Adm Year */
+            adm_year: number | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "student" | "alumni";
+            /** Society */
+            society: string | null;
+            /** Me */
+            me: boolean;
+        };
+        /** Participants */
+        Participants: {
+            /** Items */
+            items: components["schemas"]["Participant"][];
         };
         /**
          * Person
@@ -2067,7 +2111,7 @@ export interface components {
              * Cat
              * @enum {string}
              */
-            cat: "event" | "job" | "occasion" | "meetup";
+            cat: "event" | "job" | "occasion" | "meetup" | "mixer";
             /** Sub */
             sub: string;
             /** Target */
@@ -3125,7 +3169,7 @@ export interface operations {
     picks_api_board_picks_get: {
         parameters: {
             query?: {
-                cat?: "all" | "event" | "job";
+                cat?: "all" | "event" | "job" | "mixer";
             };
             header?: never;
             path?: never;
@@ -3191,6 +3235,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    participants_api_board__post_id__people_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participants"];
                 };
             };
             /** @description Validation Error */

@@ -287,3 +287,38 @@ test('없는 글(404)이나 숫자가 아닌 주소는 찾을 수 없는 화면�
   expect(await screen.findByText('찾을 수 없는 화면이에요')).toBeTruthy()
   expect(calls).not.toContain('/board/abc')
 })
+
+// 선후배 모임(v2-1106 12-2절, 시안 v2 post). ME의 학회는 E-bizen, STUDENT의 학회는 ITIS다.
+const MIXER = post(21) // 선후배 모임 · ITIS, 반응 6
+
+test('다른 학회 모임은 막힌 버튼과 참여 조건 줄이고 반응을 보내지 않는다', async () => {
+  const { calls } = open(MIXER)
+  const off = screen.getByRole('button', { name: 'ITIS 회원만 참여할 수 있어요' }) as HTMLButtonElement
+  expect(off.disabled).toBe(true)
+  expect(off.className).toBe('cta weak')
+  expect(screen.queryByRole('button', { name: '참여하기' })).toBeNull()
+  const row = [...document.querySelectorAll('dt')].find((d) => d.textContent === '참여 조건')!
+  expect(row.nextElementSibling!.textContent).toBe('ITIS 회원')
+  expect(calls).toEqual([])
+})
+
+test('내 학회 모임과 누구나 모임은 참여하기다. 누구나는 참여 조건이 누구나다', () => {
+  open(MIXER, undefined, STUDENT)
+  expect(screen.getByRole('button', { name: '참여하기' })).toBeTruthy()
+  cleanup()
+  open(post(22))
+  expect(screen.getByRole('button', { name: '참여하기' })).toBeTruthy()
+  const row = [...document.querySelectorAll('dt')].find((d) => d.textContent === '참여 조건')!
+  expect(row.nextElementSibling!.textContent).toBe('누구나')
+})
+
+test('학회를 옮겼어도 이미 누른 모임은 취소할 수 있다', async () => {
+  const { calls } = open({ ...MIXER, reacted: true }, () => json({ reactions: 5, reacted: false }))
+  await userEvent.click(screen.getByRole('button', { name: '6명 참여 중' }))
+  expect(calls).toEqual(['DELETE /board/21/reaction?me_id=2048'])
+})
+
+test('다른 종류에는 참여 조건 줄이 없다', () => {
+  open(EVENT)
+  expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).not.toContain('참여 조건')
+})

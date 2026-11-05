@@ -25,11 +25,11 @@ export const loadBoard = (tab: BoardTab) => api<BoardList>('GET', '/board', { qu
 export const saveReaction = (p: BoardPost, meId: number) =>
   api<BoardReaction>(p.reacted ? 'DELETE' : 'PUT', `/board/${p.id}/reaction`, { query: { me_id: meId } })
 
-export const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', occasion: '경조사', meetup: '모임' }
+export const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', mixer: '선후배 모임', occasion: '경조사', meetup: '졸업생 모임' }
 
-// 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용, 전달합니다 = 경조사·모임(3-4절).
-const TABS: Record<BoardTab, { name: string; cats: BoardCat[] }> = {
-  konnect: { name: 'Konnect Board', cats: ['event', 'job'] },
+// 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용·선후배 모임, 전달합니다 = 경조사·졸업생 모임(12-2절).
+export const TABS: Record<BoardTab, { name: string; cats: BoardCat[] }> = {
+  konnect: { name: 'Konnect Board', cats: ['event', 'job', 'mixer'] },
   news: { name: '전달합니다', cats: ['occasion', 'meetup'] },
 }
 
@@ -56,7 +56,8 @@ const REACT: Record<string, ReactAct> = {
   채용: ['찜하기', 'star', '찜했어요', '명 찜함', '찜을 취소했어요'],
   결혼: ['축하해요', 'heart', '축하해요', '명이 축하해요', '축하를 취소했어요'],
   부고: ['위로해요', 'ribbon', '위로해요', '명이 위로해요', '위로를 취소했어요'],
-  모임: JOIN,
+  '선후배 모임': JOIN,
+  '졸업생 모임': JOIN,
 }
 export const reactAct = (p: BoardPost) => (Object.hasOwn(REACT, p.sub) ? REACT[p.sub] : REACT[CAT_NAME[p.cat]])
 
@@ -87,15 +88,24 @@ export const reactIcon = (p: BoardPost) => {
   return p.reacted ? (k === 'star' ? STAR : CHECK) : REACT_IC[k]
 }
 
-// 대상이 아닌 사람인지(시안 v2 boardWatcher, v2-1106 10-2). 대상은 채용만 있고 행사는 늘 누구나다.
+// 대상이 아닌 사람인지(시안 v2 boardWatcher, v2-1106 10-2·12-2). 대상은 채용과 졸업생이 올린 행사에 있다.
 // 대상 재학생 채용을 보는 졸업생은 반응 버튼 대신 '후배 N명이 찜했어요'만 본다.
 export const watching = (p: BoardPost, me: Me) => p.target !== null && p.target !== 'anyone' && (p.target === 'alumni') !== (me.role === 'alumni')
 
-// 반응을 저장하지 못했을 때의 토스트. 403 not_target(대상이 아님, 10-2)은 공통 토스트, 그 밖은 저장 실패다(409는 계정 토스트).
-export const toastReactError = (e: unknown) => toastMeError(e, e instanceof ApiError && e.code === 'not_target' ? undefined : SAVE_FAILED)
+// 선후배 모임 sub의 '학회 상관없이'(12-1절). 그 밖의 sub는 참여 조건 학회다.
+export const ANYONE = '누구나'
+
+// 내 학회가 아니라 참여를 못 하는지(시안 v2 boardLocked, 12-2절). 이미 누른 사람은 취소할 수 있어 막지 않는다(시안과-다른-것 112번).
+export const socLocked = (p: BoardPost, me: Me) => p.cat === 'mixer' && p.sub !== ANYONE && me.society !== p.sub && !p.reacted
+
+// 반응을 저장하지 못했을 때의 토스트. 403 not_target(대상이 아님, 10-2)은 공통 토스트, society_only는 v2 안내, 그 밖은 저장 실패다(409는 계정 토스트).
+export const toastReactError = (e: unknown, p: BoardPost) => {
+  const code = e instanceof ApiError ? e.code : null
+  toastMeError(e, code === 'not_target' ? undefined : code === 'society_only' ? `${p.sub} 회원만 참여할 수 있어요` : SAVE_FAILED)
+}
 
 // 종류 표시의 색(시안 v2 boardCls). 경조사는 부고만 회색이다.
-export const tone = (p: BoardPost) => ({ event: 'ev', job: 'job', occasion: p.sub === '부고' ? 'sad' : 'joy', meetup: 'meet' })[p.cat]
+export const tone = (p: BoardPost) => ({ event: 'ev', job: 'job', occasion: p.sub === '부고' ? 'sad' : 'joy', meetup: 'meet', mixer: 'meet' })[p.cat]
 
 // 올린 사람(3-4절): 사용자 글은 '{이름} · {입학년도 뒤 두 자리}학번 졸업', 행사는 주최다.
 export const postWho = (p: BoardPost) => (p.author ? `${p.author.name} · ${String(p.author.adm_year).slice(2)}학번 졸업` : (p.host ?? ''))
@@ -107,7 +117,7 @@ export const postAgo = (p: BoardPost) => {
 }
 
 // 글 카드(시안 v2 boardCard). 위쪽(종류·세부·D-day, 제목, 일시, 태그, 내용)을 누르면 글 상세로 가고, 아래 반응 버튼은 따로 누른다.
-function BoardCard({ post: p, watcher, onReact }: { post: BoardPost; watcher: boolean; onReact: () => void }) {
+function BoardCard({ post: p, watcher, locked, onReact }: { post: BoardPost; watcher: boolean; locked: boolean; onReact: () => void }) {
   const navigate = useNavigate()
   return (
     <article className={`bd-card${p.sub === '부고' ? ' mourn' : ''}`}>
@@ -118,7 +128,8 @@ function BoardCard({ post: p, watcher, onReact }: { post: BoardPost; watcher: bo
         </span>
         <span className="bd-title">{p.title}</span>
         {p.schedule && <span className="bd-when">{p.schedule}</span>}
-        {p.target && (
+        {/* 태그는 채용만이다. 행사의 대상은 태그로 보이지 않는다(v2) */}
+        {p.cat === 'job' && p.target && (
           <span className="bd-tags">
             <span>{p.sub}</span>
             <span>{`대상 ${TARGET_NAME[p.target]}`}</span>
@@ -130,6 +141,8 @@ function BoardCard({ post: p, watcher, onReact }: { post: BoardPost; watcher: bo
         <small>{`${postWho(p)} · ${postAgo(p)}`}</small>
         {watcher ? (
           <small className="bd-picked">{`후배 ${p.reactions}명이 ${reactAct(p)[2]}`}</small>
+        ) : locked ? (
+          <small className="bd-picked bd-locked">{`${p.sub} 회원만 참여해요`}</small>
         ) : (
           <button type="button" className="bd-react" aria-pressed={p.reacted} onClick={onReact}>
             {reactIcon(p)}
@@ -143,7 +156,7 @@ function BoardCard({ post: p, watcher, onReact }: { post: BoardPost; watcher: bo
 
 // 검색어가 들어간 글인지(시안 v2 boardListHtml): 제목·내용·올린 사람·종류·세부·태그(대상)에서 찾는다. 대소문자는 가리지 않는다.
 const matches = (p: BoardPost, q: string) =>
-  [p.title, p.body, postWho(p), CAT_NAME[p.cat], p.sub, p.target && TARGET_NAME[p.target]].some((s) => s && s.toLowerCase().includes(q))
+  [p.title, p.body, postWho(p), CAT_NAME[p.cat], p.sub, p.cat === 'job' && p.target && TARGET_NAME[p.target]].some((s) => s && s.toLowerCase().includes(q))
 
 // 졸업생 Board(시안 v2 board): 게시판 전환 탭, (전달합니다만) 졸업 정보, 검색칸, 전체/★관심 탭과 '＋ 글쓰기', 종류 알약, 글 목록,
 // '맨 위로', 카카오톡 공유 버튼.
@@ -232,7 +245,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
       if (was.reacted) toast(reactAct(p)[4])
     } catch (e) {
       patch(p.id, was)
-      toastReactError(e)
+      toastReactError(e, p)
     } finally {
       saving.current.delete(p.id)
     }
@@ -304,7 +317,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
           type="button"
           className="text-btn bd-write"
           // 전달합니다는 알약을 모임 하나만 켰으면 모임, 아니면 경조사로 연다(v2).
-          onClick={() => write({ cat: shown.tab === 'konnect' ? 'job' : cats.length === 1 && cats[0] === 'meetup' ? 'meetup' : 'occasion' })}
+          onClick={() => write({ cat: cats.length === 1 ? cats[0] : shown.tab === 'konnect' ? 'event' : 'occasion' })}
         >
           ＋ 글쓰기
         </button>
@@ -324,7 +337,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
       </div>
       <div className="bd-list" id="board-list" role="tabpanel" aria-labelledby={`board-tab-${scope}`}>
         {list.length ? (
-          list.map((p) => <BoardCard key={p.id} post={p} watcher={watching(p, me)} onReact={() => react(p)} />)
+          list.map((p) => <BoardCard key={p.id} post={p} watcher={watching(p, me)} locked={socLocked(p, me)} onReact={() => react(p)} />)
         ) : (
           <p className="bd-empty">
             {q ? (

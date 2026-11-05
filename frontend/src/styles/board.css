@@ -26,6 +26,7 @@
 .bd-body{margin:8px 0 0;font-size:14px;line-height:1.55;color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .bd-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
 .bd-foot small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.bd-foot .bd-locked{color:var(--muted)} /* 다른 학회 선후배 모임의 안내(시안 v2 .bd-locked) */
 .bd-foot .bd-picked{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:700;color:#0B7A53} /* 대상이 아닌 졸업생의 '후배 N명이 찜했어요'(F87) */
 .bd-react{flex:none;display:inline-flex;align-items:center;gap:3px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;color:var(--sub)}
 .bd-react svg{flex:none;width:15px;height:15px}

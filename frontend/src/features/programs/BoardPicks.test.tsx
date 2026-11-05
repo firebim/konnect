@@ -122,7 +122,7 @@ test("하나면 화살표·점·장 번호가 없고, 둘 이상이면 '이전 �
 })
 
 // 종류 고르기(v2 REC_CATS, rec-pick)
-test("제목 옆 '보드 고르기'는 전체 보드·행사·채용이고, 고르면 그 종류를 알린다", async () => {
+test("제목 옆 '보드 고르기'는 전체 보드·행사·채용·선후배 모임이고, 고르면 그 종류를 알린다", async () => {
   const onCat = vi.fn()
   open(THREE, '', { onCat })
   const pick = screen.getByRole('combobox', { name: '보드 고르기, 전체 보드' })
@@ -131,6 +131,17 @@ test("제목 옆 '보드 고르기'는 전체 보드·행사·채용이고, 고�
   expect(onCat).toHaveBeenCalledWith('event')
   await pickOption(userEvent, pick, '채용')
   expect(onCat).toHaveBeenLastCalledWith('job')
+  await pickOption(userEvent, pick, '선후배 모임')
+  expect(onCat).toHaveBeenLastCalledWith('mixer')
+})
+
+test('선후배 모임 카드: 종류 알약, 일시·올린 사람, #선후배모임 #○명참여 #학회회원, 누구나면 #누구나', () => {
+  const M: BoardPost = { ...JOB, id: 41, cat: 'mixer', sub: 'ITIS', target: null, title: 'ITIS 모임', reactions: 6 }
+  open([M, { ...M, id: 42, sub: '누구나', title: '커피챗', reactions: 9 }])
+  const hash = (name: string) => [...screen.getByRole('link', { name: `${name} 자세히 보기` }).querySelectorAll('.rc-hash span')].map((s) => s.textContent)
+  expect(screen.getByRole('link', { name: 'ITIS 모임 자세히 보기' }).querySelector('.rc-chip')!.textContent).toBe('선후배 모임 · ITIS')
+  expect(hash('ITIS 모임')).toEqual(['#선후배모임', '#6명참여', '#ITIS회원'])
+  expect(hash('커피챗')).toEqual(['#선후배모임', '#9명참여', '#누구나'])
 })
 
 test('고른 종류가 칸에 보인다', () => {

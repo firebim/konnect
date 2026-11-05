@@ -192,7 +192,7 @@ export type PushKey = Schemas['PushKey']
 // v2-1106 4절 Board 글. GET /api/board?tab=의 items 한 줄(늦게 올린 것이 먼저), GET /api/board/{id}, GET /api/board/picks의 items 한 줄이
 // 같은 모양이다. 행사(event)는 author가 null이고 host·due가 있으며, target은 채용(job)만 있다. request는 채용 글에 내가 보낸
 // 가장 최근 대화 요청이다.
-export type BoardCat = 'event' | 'job' | 'occasion' | 'meetup'
+export type BoardCat = 'event' | 'job' | 'occasion' | 'meetup' | 'mixer'
 export type BoardPost = {
   id: number
   cat: BoardCat

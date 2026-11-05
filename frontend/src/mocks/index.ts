@@ -238,7 +238,7 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
       return summary
     // v2-1106 4절. 졸업생만 부른다(재학생이면 서버는 403이다).
     case 'GET /board': {
-      const cats = query.tab === 'news' ? ['occasion', 'meetup'] : ['event', 'job']
+      const cats = query.tab === 'news' ? ['occasion', 'meetup'] : ['event', 'job', 'mixer']
       const base = (empty ? boardEmpty : query.tab === 'news' ? boardNews : boardKonnect).items
       return { items: [...boardMine.filter((p) => cats.includes(p.cat)), ...base].map(boardPost) }
     }
@@ -269,15 +269,14 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     // 전달합니다 맨 위 졸업 정보(3-7절). 이름은 v2 GRADS와 같은 가짜다.
     case 'GET /board/credits':
       return empty ? boardCreditsEmpty : boardCredits
-    // 재학생 홈 슬라이드(3-5절): 행사와 대상이 재학생·누구나인 채용을 번갈아 놓고 앞의 5개(v2 boardPicks).
-    // ?cat=event·job이면 그 종류만 앞의 5개다(11-5절).
+    // 재학생 홈 슬라이드(3-5절·12-2절): 재학생이 볼 수 있는 행사·채용·선후배 모임을 번갈아 놓고 앞의 5개(v2 boardPicks).
+    // ?cat=event·job·mixer면 그 종류만 앞의 5개다(11-5절).
     case 'GET /board/picks': {
-      const all = [...boardMine.filter((p) => p.cat === 'job'), ...(empty ? [] : boardKonnect.items)].map(boardPost)
-      const ev = all.filter((p) => p.cat === 'event')
-      const jb = all.filter((p) => p.cat === 'job' && p.target !== 'alumni')
-      if (query.cat === 'event') return { items: ev.slice(0, 5) }
-      if (query.cat === 'job') return { items: jb.slice(0, 5) }
-      const mixed = Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat()
+      const all = [...boardMine.filter((p) => ['event', 'job', 'mixer'].includes(p.cat)), ...(empty ? [] : boardKonnect.items)].map(boardPost)
+      const open = all.filter((p) => p.target !== 'alumni')
+      const lines = ['event', 'job', 'mixer'].map((c) => open.filter((p) => p.cat === c))
+      if (query.cat) return { items: open.filter((p) => p.cat === query.cat).slice(0, 5) }
+      const mixed = Array.from({ length: Math.max(...lines.map((l) => l.length)) }, (_, i) => lines.map((l) => l[i])).flat()
       return { items: mixed.filter(Boolean).slice(0, 5) }
     }
     case 'PUT /board/{id}/reaction':
