@@ -211,6 +211,9 @@ export type BoardPost = {
   request: { id: number; status: 'pending' | 'accepted' | 'declined' } | null
 }
 export type BoardList = { items: BoardPost[] }
+// GET /api/board/{id}/people(v2-1106 12-3절)
+export type Participants = Schemas['Participants']
+export type Participant = Schemas['Participant']
 // PUT·DELETE /api/board/{id}/reaction
 export type BoardReaction = { reactions: number; reacted: boolean }
 // shortcut: 서버(S66) 머지 전이라 손으로 적음. gen:api 뒤 Schemas[...]로 바꾼다

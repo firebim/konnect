@@ -9,6 +9,7 @@ import boardCreditsEmpty from './board-credits-empty.json'
 import boardEmpty from './board-empty.json'
 import boardKonnect from './board-konnect.json'
 import boardNews from './board-news.json'
+import boardPeople from './board-people.json'
 import alertsEmpty from './alerts-empty.json'
 import alerts from './alerts.json'
 import chatRoomAnonEnded from './chat-room-anon-ended.json'
@@ -279,6 +280,8 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
       const mixed = Array.from({ length: Math.max(...lines.map((l) => l.length)) }, (_, i) => lines.map((l) => l[i])).flat()
       return { items: mixed.filter(Boolean).slice(0, 5) }
     }
+    case 'GET /board/{id}/people':
+      return boardPeople
     case 'PUT /board/{id}/reaction':
       return boardReact(id, true)
     case 'DELETE /board/{id}/reaction':

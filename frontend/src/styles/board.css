@@ -45,6 +45,14 @@
 .bd-people .xp-avs{flex:none;display:flex}
 .bd-people .xp-av{display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--surface);border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:11px;font-style:normal;font-weight:800}
 .bd-people .xp-av+.xp-av{margin-left:-6px}
+/* 얼굴·수 줄이 버튼일 때(시안 v2 .bd-people-btn)와 참여자 명단 창의 줄(.bp-list) */
+.bd-people-btn{display:inline-flex;gap:8px;font-weight:700;color:var(--accent)}
+.bd-people-btn svg{width:16px;height:16px;margin-left:-6px}
+.bp-list{list-style:none;margin:0;padding:0}
+.bp-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bp-row .xp-av{flex:none;width:36px;height:36px;margin:0;font-size:14px}
+.bp-row b{display:block;font-size:15px}
+.bp-row small{font-size:13px;color:var(--muted)}
 .bd-react-big[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 /* 채용 문의 창 위의 공고 요약(시안 v2 .jr-sum, front.md F73) */
 .jr-sum{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--fill)}
