@@ -29,14 +29,14 @@ class Post(BaseModel):
     """Board 글(4절). 목록 한 줄과 상세가 같은 모양이다."""
 
     id: int
-    cat: Literal["event", "job", "occasion", "meetup"]
+    cat: Literal["event", "job", "occasion", "meetup", "mixer"]
     sub: str
-    target: Literal["student", "alumni", "anyone"] | None  # 채용만 있다
+    target: Literal["student", "alumni", "anyone"] | None  # 행사·채용만 있다. 운영팀 행사는 빈 값이다
     title: str
     schedule: str | None
     due: date | None  # 운영팀 행사만
     host: str | None  # 운영팀 행사만
-    author: Person | None  # 행사는 None
+    author: Person | None  # 운영팀 행사는 None
     body: str
     created_at: datetime
     reactions: int
@@ -50,10 +50,10 @@ class Posts(BaseModel):
 
 
 class NewPost(BaseModel):
-    """졸업생의 글(2절·3-4절). 앞뒤 공백을 뺀 길이로 센다. 어기면 422다."""
+    """졸업생의 글(2절·3-4절·12-2절). 앞뒤 공백을 뺀 길이로 센다. 어기면 422다."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
-    cat: Literal["job", "occasion", "meetup"]  # 행사는 운영팀만 운영 명령으로 올린다
+    cat: Literal["event", "job", "occasion", "meetup", "mixer"]
     sub: str
     target: Literal["student", "alumni", "anyone"] | None = None
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40, pattern=NO_NUL)]
@@ -64,8 +64,8 @@ class NewPost(BaseModel):
     def _sub_target(self):
         if self.sub not in board.SUBS[self.cat]:
             raise ValueError("이 종류에 없는 세부")
-        if (self.cat == "job") != (self.target is not None):
-            raise ValueError("대상은 채용에만 있다")
+        if (self.cat in ("event", "job")) != (self.target is not None):
+            raise ValueError("대상은 행사·채용에만 있다")
         return self
 
 
@@ -76,6 +76,20 @@ class Created(BaseModel):
 class Reaction(BaseModel):
     reactions: int
     reacted: bool
+
+
+class Participant(BaseModel):
+    """명단 한 줄(12-3절). 내 줄 말고는 이름이 가려져 있다."""
+
+    name: str
+    adm_year: int | None
+    role: Literal["student", "alumni"]
+    society: str | None
+    me: bool
+
+
+class Participants(BaseModel):
+    items: list[Participant]
 
 
 class Grads(BaseModel):
@@ -121,9 +135,9 @@ def write(body: NewPost, user_id: SameAccount, conn: Conn) -> Created:
 
 
 @router.get("/board/picks")
-def picks(user_id: LoggedIn, conn: Conn, cat: Literal["all", "event", "job"] = "all") -> Posts:
+def picks(user_id: LoggedIn, conn: Conn, cat: Literal["all", "event", "job", "mixer"] = "all") -> Posts:
     """재학생 홈 슬라이드(3-5절). 졸업생에게도 같은 글을 준다(졸업생 화면에는 홈이 없다).
-    `cat`은 슬라이드 종류(11-5절)이고 다른 값은 422다."""
+    `cat`은 슬라이드 종류(11-5절, 12-2절)이고 다른 값은 422다."""
     return Posts(items=board.picks(conn, user_id, cat))
 
 
@@ -145,6 +159,15 @@ def post(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Post:
     return Post(**found)
 
 
+@router.get("/board/{post_id}/people")
+def participants(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Participants:
+    """참여자 명단(12-3절). 볼 수 없는 글은 404, 채용·경조사는 쓴 사람이 아니면 403 `not_author`다."""
+    found = board.people(conn, user_id, _role(conn, user_id), post_id)
+    if found is None:
+        raise api_error(404, "post_not_found")
+    return Participants(items=found)
+
+
 @router.put("/board/{post_id}/reaction")
 def react(post_id: PostId, user_id: SameAccount, conn: Conn) -> Reaction:
     return _react(conn, user_id, post_id, True)
@@ -156,7 +179,8 @@ def unreact(post_id: PostId, user_id: SameAccount, conn: Conn) -> Reaction:
 
 
 def _react(conn, user_id, post_id, on):
-    """반응(3-4절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글은 404, 대상이 아닌 채용은 403 `not_target`이다(10-2절).
+    """반응(3-4절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글은 404, 대상이 아닌 글은 403 `not_target`(10-2절),
+    다른 학회 모임은 403 `society_only`다(12-2절).
     탈퇴와 겹쳐 반응을 넣을 때 외래 키 오류(500)가 나지 않게 users 줄을 FOR SHARE로 읽는다."""
     found = board.react(conn, user_id, _role(conn, user_id, lock=True), post_id, on)
     if found is None:
