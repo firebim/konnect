@@ -273,7 +273,8 @@ def cond_state(cond, me):
     if kind == "self":
         return "self"
     if kind == "course":  # 재학생은 모두 학부생이다. 대학원만 받는 공지는 AI가 잘못 읽어도 숨지 않게 확인 필요
-        text = cond.get("text") or ""
+        # '대학원생 신청불가'처럼 대학원생을 빼는 말은 대학원 과정 조건이 아니다(11/5: 12574)
+        text = re.sub(r"대학원생?\s*(?:은|는)?\s*(?:신청|지원|참여)?\s*(?:불가능?|제외)", "", cond.get("text") or "")
         return "pass" if re.search("학부|학사", text) and "대학원" not in text else "unknown"
     if not isinstance(v, dict):
         return "unknown"  # "모름"과, 값을 쓰지 않는 history·unresolved·course
