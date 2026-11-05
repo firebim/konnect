@@ -129,6 +129,34 @@ test('손을 대면 멈추고, 떼면 3초 뒤 그 자리에서 다시 올라간
   expect(box.scrollTop).toBeCloseTo(536) // 멈춘 3초를 건너뛰고 1초만큼만 간다
 })
 
+test('손가락으로 밀면 브라우저가 pointercancel을 보내도 손을 뗄 때까지 멈춰 있다', async () => {
+  media(false)
+  const clock = frames()
+  const box = await roll()
+  fireEvent.touchStart(box)
+  fireEvent.pointerDown(box)
+  fireEvent.pointerCancel(box) // 터치 스크롤이 시작되면 온다
+  box.scrollTop = 400
+  clock.pass(5000)
+  expect(box.scrollTop).toBe(400)
+  fireEvent.touchEnd(box)
+  clock.pass(4000)
+  expect(box.scrollTop).toBeGreaterThan(400)
+})
+
+test('칸에 키보드 초점이 가고, 키로 옮기면 3초 멈춰 옮긴 자리를 덮어쓰지 않는다', async () => {
+  media(false)
+  const clock = frames()
+  const box = await roll()
+  expect(box.tabIndex).toBe(0)
+  box.scrollTop = 600
+  fireEvent.keyDown(box, { key: 'PageDown' })
+  clock.pass(2900)
+  expect(box.scrollTop).toBe(600)
+  clock.pass(1000)
+  expect(box.scrollTop).toBeGreaterThan(600)
+})
+
 test('터치가 취소돼도 멈춘 채로 남지 않는다', async () => {
   media(false)
   const clock = frames()

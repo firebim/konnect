@@ -10,8 +10,8 @@ const START = 216 // 열자마자 이름이 보이는 위치
 const REST = 3000 // 손을 뗀 뒤 다시 움직이기까지
 
 // 저절로 올라가고 끝까지 가면 처음부터 돈다(시안 v2 crTick). 손을 대고 있는 동안과 손을 떼거나 휠을 굴린 뒤 3초는 멈춰서
-// 사람이 옮긴 자리에서 다시 이어 간다(crGrab·crLetGo). 움직임 줄이기 설정이면 저절로 움직이지 않는다.
-// 터치가 취소되면 pointerup·touchend가 오지 않으므로 cancel도 놓은 것으로 본다(v2에 없음, 멈춘 채로 남지 않게).
+// 사람이 옮긴 자리에서 다시 이어 간다(crGrab·crLetGo). 키로 옮겨도 같다. 움직임 줄이기 설정이면 저절로 움직이지 않는다.
+// pointercancel은 놓은 것이 아니다. 손가락으로 밀기 시작하면 브라우저가 보내고 손가락은 아직 닿아 있다. 뗀 것은 touchend·touchcancel로 본다.
 function useRoll(on: boolean) {
   const roll = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -45,7 +45,7 @@ function useRoll(on: boolean) {
       hold = performance.now() + REST
     }
     const grabs = ['touchstart', 'pointerdown']
-    const lets = ['touchend', 'touchcancel', 'pointerup', 'pointercancel', 'wheel']
+    const lets = ['touchend', 'touchcancel', 'pointerup', 'wheel', 'keydown']
     grabs.forEach((k) => addEventListener(k, grab, { passive: true }))
     lets.forEach((k) => addEventListener(k, letGo, { passive: true }))
     return () => {
@@ -81,7 +81,7 @@ export function GradCredits() {
         <h3>{`${data.year}년 졸업을 축하합니다`}</h3>
         <b>{`${data.total}명`}</b>
       </div>
-      <div ref={roll} className="bd-cr-roll">
+      <div ref={roll} className="bd-cr-roll" tabIndex={0}>
         <div className="bd-cr-track">
           {data.groups.map((g) => [
             <p key={g.society} className="bd-cr-soc">
