@@ -939,6 +939,18 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .rc-save:hover{background:rgba(255,255,255,.28)}
 .rc-save svg{width:20px;height:20px}
 .rc-save[aria-pressed="true"] svg{fill:currentColor}
+/* 홈 ★관심 탭 맨 위 '저장한 Board 글': 슬라이드 책갈피로 저장한 글을 한 줄씩(종류·제목·일시). 줄을 누르면 글 상세, 오른쪽 책갈피를 누르면 저장 취소 */
+.fav-bd{margin:4px 0 16px}
+.fav-bd-h{margin:0 0 8px;font-size:15px;font-weight:800}
+.fav-bd-h small{margin-left:4px;font-size:14px;color:var(--accent)}
+.fav-bd ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.fav-bd li{display:flex;align-items:center;gap:8px;padding:12px 6px 12px 14px}
+.fav-bd li+li{border-top:1px solid var(--line)}
+.fav-bd-open{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left}
+.fav-bd-open b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
+.fav-bd-open small{font-size:13px;color:var(--muted)}
+.fav-bd-save{flex:none;width:40px;height:40px;display:grid;place-items:center;color:var(--accent)}
+.fav-bd-save svg{width:20px;height:20px;fill:currentColor}
 
 /* ── frontend/src/styles/detail.css ── */
 /* 프로그램 상세(programs 3-5절). 값은 시안을 따른다(konnect_ui.html:92, 396-399, 409-410, 473, 739-744, 1176). */
@@ -2863,6 +2875,11 @@ const fbarHtml = () => {
       <label class="sort"><button type="button" role="combobox" class="select-btn sort-btn" aria-haspopup="dialog" aria-expanded="${state.layer === 'select'}" aria-label="정렬" data-select="sort">${sortName}</button>${I.chev}</label></div>
     <div class="fcats"><button type="button" class="fpill reset" data-filter-clear>초기화</button>${visibleCats().map(pill).join('')}</div>`;
 };
+/* ★관심 탭 맨 위: 홈 Board 슬라이드에서 책갈피로 저장한 글(최신순). 저장한 글이 없거나 검색 중이면 두지 않는다 */
+const favBoardHtml = () => { const l = BOARD.filter(b => state.recSaved.includes(b.id)).sort((a, b) => a.at - b.at);
+  return l.length ? `<section class="fav-bd" aria-label="저장한 Board 글"><h3 class="fav-bd-h">저장한 Board 글<small>${l.length}</small></h3><ul>${l.map(b => `<li>
+    <button type="button" class="fav-bd-open" data-post="${b.id}"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span><b>${esc(b.title)}</b>${b.when ? `<small>${esc(b.when)}</small>` : ''}</button>
+    <button type="button" class="fav-bd-save" data-rec-save="${b.id}" aria-pressed="true" aria-label="${esc(b.title)} 저장 취소">${RC_IC.save}</button></li>`).join('')}</ul></section>` : ''; };
 /* 두 칸 격자의 카드 목록과 빈 화면(Home.tsx ProgramGrid). 더보기 버튼 없이 처음부터 모두 보이고, 내려가면 '맨 위로'로 돌아온다 */
 const listCardHtml = () => {
   /* '지원 가능' 탭도 본인정보를 입력해야 쓸 수 있다. 입력 전에는 목록 대신 맞춤 추천 자리와 같은 빗금 안내를 둔다 */
@@ -2876,7 +2893,7 @@ const listCardHtml = () => {
     : state.filters.length ? '<div class="empty"><p>선택한 분야에 맞는 프로그램이 없어요</p><button type="button" class="text-btn" data-filter-clear>전체 보기</button></div>'
     : state.onlyOk ? '<p class="empty">지금 조건으로 지원 가능한 프로그램이 없어요<br>마이페이지에서 비어 있는 내 정보를 채우면 판정되는 프로그램이 늘어요</p>'
     : '<p class="empty">등록된 프로그램이 없어요<br>새 공지는 하루 네 번 모아요</p>';
-  return `<div class="plist">${list.map(o => row(o, state.onlySaved)).join('')}</div>
+  return `${state.onlySaved && !q ? favBoardHtml() : ''}<div class="plist">${list.map(o => row(o, state.onlySaved)).join('')}</div>
   <div class="list-empty" role="status" tabindex="-1">${list.length ? '' : empty}</div>`;
 };
 
