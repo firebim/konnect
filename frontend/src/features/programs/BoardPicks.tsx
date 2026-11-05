@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import type { BoardList, BoardPost } from '../../api/types.ts'
@@ -148,6 +149,7 @@ export function FavBoard({ meId }: { meId: number }) {
   const { saved, toggle } = useSavedPosts(meId)
   const [posts, setPosts] = useState<Record<number, BoardPost>>({})
   const asked = useRef(new Set<number>()) // 저장을 껐다 켜거나 다시 그려도 같은 글을 또 받지 않는다
+  const box = useRef<HTMLElement>(null)
   useEffect(() => {
     for (const id of saved) {
       if (asked.current.has(id)) continue
@@ -162,20 +164,26 @@ export function FavBoard({ meId }: { meId: number }) {
   }, [saved])
   const list = saved.flatMap((id) => posts[id] ?? []).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
   if (!list.length) return null
+  // 줄이 빠지면 누른 버튼의 초점이 사라지므로 다음 줄의 책갈피로, 칸이 없어지면 관심 탭으로 옮긴다(1차 리뷰).
+  const cancel = (id: number, at: number) => {
+    flushSync(() => toggle(id))
+    const rest = box.current?.querySelectorAll<HTMLElement>('.fav-bd-save')
+    ;(rest?.[Math.min(at, rest.length - 1)] ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
+  }
   return (
-    <section className="fav-bd" aria-label="저장한 Board 글">
+    <section className="fav-bd" aria-label="저장한 Board 글" ref={box}>
       <h3 className="fav-bd-h">
         저장한 Board 글<small>{list.length}</small>
       </h3>
       <ul>
-        {list.map((p) => (
+        {list.map((p, at) => (
           <li key={p.id}>
             <Link to={`/board/${p.id}`} className="fav-bd-open">
               <span className={`bd-cat bd-${tone(p)}`}>{`${CAT_NAME[p.cat]} · ${p.sub}`}</span>
               <b>{p.title}</b>
               {p.schedule && <small>{p.schedule}</small>}
             </Link>
-            <button type="button" className="fav-bd-save" aria-pressed="true" aria-label={`${p.title} 저장 취소`} onClick={() => toggle(p.id)}>
+            <button type="button" className="fav-bd-save" aria-pressed="true" aria-label={`${p.title} 저장 취소`} onClick={() => cancel(p.id, at)}>
               {IC.save}
             </button>
           </li>

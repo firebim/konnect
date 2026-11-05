@@ -504,3 +504,14 @@ test('저장한 글이 없거나 받지 못하면 칸이 없다', async () => {
   await new Promise((r) => setTimeout(r, 0))
   expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
 })
+
+test('저장 칸에서 취소하면 초점이 다음 글의 책갈피로 간다(마지막 줄이면 앞 줄)', async () => {
+  const [a, b] = THREE
+  localStorage.setItem('konnect:rec-saved:1024', JSON.stringify([a.id, b.id]))
+  serveSaved({ [a.id]: { ...a, created_at: '2026-10-20T10:00:00+09:00' }, [b.id]: { ...b, created_at: '2026-10-01T10:00:00+09:00' } })
+  openFav()
+  const box = await favBox()
+  await waitFor(() => expect(within(box).getAllByRole('listitem')).toHaveLength(2))
+  await userEvent.click(within(box).getByRole('button', { name: `${a.title} 저장 취소` }))
+  expect(document.activeElement).toBe(within(box).getByRole('button', { name: `${b.title} 저장 취소` }))
+})
