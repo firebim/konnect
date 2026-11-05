@@ -1633,7 +1633,7 @@ const state = {
   query: '', recentOpen: false, recentQ: [], recentAuto: true, listAll: false, contactRole: 'student', contactQuery: '', photo: '', obInfoOpen: false, calNames: true,
   /* userKey: 보고 있는 사람 프로필 화면(선배 id 또는 받은 요청 id). qaPlus: 대화방 '+' 메뉴가 열렸는지. reportWhy·reportEtc: 신고 사유.
      myCal: 달력에 직접 추가한 일정·할 일 { id, kind: 'event'|'todo', title, date, time, done }. calAdd…: 추가 창의 입력 값 */
-  /* recCat: 홈 맨 위 Konnect Board 슬라이드에서 고른 종류(전체·행사·채용), recSaved: 슬라이드 카드의 책갈피로 저장한 글 id */
+  /* recCat: 홈 맨 위 Konnect Board 슬라이드에서 고른 종류(전체·행사·채용·선후배 모임), recSaved: 슬라이드 카드의 책갈피로 저장한 글 id */
   recCat: '전체', recSaved: [],
   userKey: null, qaPlus: false, reportWhy: '', reportEtc: '', myCal: [], calAddKind: '일정', calAddTitle: '', calAddDate: '', calAddTime: '', calAddColor: 'mine',
   sort: 'due', recIdx: 0, onlyOk: false, onlySaved: false, openChip: null,
@@ -2728,13 +2728,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.que
 const reopenTip = e => e.target.closest?.('.has-tip')?.nextElementSibling.classList.remove('esc');
 document.addEventListener('mouseover', reopenTip); document.addEventListener('focusin', reopenTip);
 
-/* 재학생 홈 맨 위 슬라이드: 개인 맞춤 추천 대신, 졸업생 Board의 Konnect Board에 올라온 행사·채용을 모아 보여준다(선배와의 연결).
-   행사는 모두, 채용은 대상이 재학생·누구나인 것만. 둘이 고루 보이도록 Board 순서대로 행사·채용을 번갈아 최대 5개(예: 홈커밍데이가 맨 앞) */
-/* 맨 위 '전체 보드 ⌄'로 행사만·채용만 고르면 그 종류만 Board 순서대로 최대 5개 */
-const boardPicks = (cat = '전체') => { const ev = BOARD.filter(b => b.cat === '행사'), jb = BOARD.filter(b => b.cat === '채용' && b.tags?.[1] !== '졸업생');
-  if (cat === '행사') return ev.slice(0, 5); if (cat === '채용') return jb.slice(0, 5);
-  return Array.from({ length: Math.max(ev.length, jb.length) }, (_, i) => [ev[i], jb[i]]).flat().filter(Boolean).slice(0, 5); };
-const REC_CATS = [['전체', '전체 보드'], ['행사', '행사'], ['채용', '채용']];
+/* 재학생 홈 맨 위 슬라이드: 개인 맞춤 추천 대신, 졸업생 Board의 Konnect Board에 올라온 행사·채용·선후배 모임을 모아 보여준다(선배와의 연결).
+   행사·채용은 대상이 재학생·누구나인 것만, 선후배 모임은 모두(다른 학회 모임은 글 상세에서 'ㅇㅇ 회원만 참여할 수 있어요').
+   셋이 고루 보이도록 Board 순서대로 행사·채용·선후배 모임을 번갈아 최대 5개(예: 홈커밍데이가 맨 앞) */
+/* 맨 위 '전체 보드 ⌄'로 행사만·채용만·선후배 모임만 고르면 그 종류만 Board 순서대로 최대 5개 */
+const boardPicks = (cat = '전체') => { const ev = BOARD.filter(b => b.cat === '행사' && boardFor(b) !== '졸업생'), jb = BOARD.filter(b => b.cat === '채용' && b.tags?.[1] !== '졸업생'),
+    mt = BOARD.filter(b => b.cat === '선후배 모임');
+  if (cat === '행사') return ev.slice(0, 5); if (cat === '채용') return jb.slice(0, 5); if (cat === '선후배 모임') return mt.slice(0, 5);
+  return Array.from({ length: Math.max(ev.length, jb.length, mt.length) }, (_, i) => [ev[i], jb[i], mt[i]]).flat().filter(Boolean).slice(0, 5); };
+const REC_CATS = [['전체', '전체 보드'], ['행사', '행사'], ['채용', '채용'], ['선후배 모임', '선후배 모임']];
 /* 슬라이드 카드의 선 그림: 행사(확성기)·채용(가방) 알약, 일시(달력), 주최(학사모)·올린 선배(사람), 저장(책갈피) */
 const RC_IC = {
   ev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5v3a1 1 0 001 1h2.5l6.5 4V5.5l-6.5 4H4a1 1 0 00-1 1z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>',
@@ -2746,14 +2748,14 @@ const RC_IC = {
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
 };
 /* 슬라이드 카드(i번째, 모두 total장): 누르면 그 글의 상세, 오른쪽 위 책갈피는 저장(state.recSaved) */
-const boardRecCard = (b, i, total) => { const { n } = boardReacts(b), job = b.cat === '채용', saved = state.recSaved.includes(b.id);
-  const tags = job ? ['#동문채용', `#${b.tags[0]}`, `#대상${b.tags[1]}`] : ['#선후배행사', `#${n}명참여`, `#${b.sub.replace(/\s/g, '')}`];
+const boardRecCard = (b, i, total) => { const { n } = boardReacts(b), job = b.cat === '채용', meet = b.cat === '선후배 모임', saved = state.recSaved.includes(b.id);
+  const tags = job ? ['#동문채용', `#${b.tags[0]}`, `#대상${b.tags[1]}`] : meet ? ['#선후배모임', `#${n}명참여`, `#${b.soc ? `${b.soc}회원` : '누구나'}`] : ['#선후배행사', `#${n}명참여`, `#${b.sub.replace(/\s/g, '')}`];
   return `<div class="rc">
   <button type="button" class="rc-hit" data-post="${b.id}" aria-label="${esc(b.title)} 자세히 보기">
-    <span class="rc-top"><span class="rc-chip">${job ? RC_IC.job : RC_IC.ev}${b.cat} · ${b.sub}</span>${b.due != null ? `<span class="rc-dday${b.due <= 3 ? ' soon' : ''}">${b.due === 0 ? '오늘 마감' : `D-${b.due}`}</span>` : ''}</span>
+    <span class="rc-top"><span class="rc-chip">${job ? RC_IC.job : meet ? RC_IC.user : RC_IC.ev}${b.cat} · ${b.sub}</span>${b.due != null ? `<span class="rc-dday${b.due <= 3 ? ' soon' : ''}">${b.due === 0 ? '오늘 마감' : `D-${b.due}`}</span>` : ''}</span>
     <span class="rc-title">${esc(b.title)}</span>
     <span class="rc-line" aria-hidden="true"></span>
-    ${b.when ? `<span class="rc-info">${RC_IC.cal}<span>${esc(b.when)}</span></span>` : ''}<span class="rc-info">${job ? RC_IC.user : RC_IC.host}<span>${esc(b.who)}</span></span>
+    ${b.when ? `<span class="rc-info">${RC_IC.cal}<span>${esc(b.when)}</span></span>` : ''}<span class="rc-info">${job || meet ? RC_IC.user : RC_IC.host}<span>${esc(b.who)}</span></span>
     <span class="rc-hash">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</span>
     ${total > 1 ? `<span class="rc-count" aria-hidden="true"><b>${i + 1}</b> / ${total}</span>` : ''}
   </button>
