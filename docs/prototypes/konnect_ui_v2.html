@@ -2216,8 +2216,8 @@ const boardCard = b => { const { on, n } = boardReacts(b);
 const GRADS = [['E-bizen', ['김민준', '이서연', '박지호']], ['ITIS', ['최유진', '정하늘', '강도윤', '윤서아']], ['SITA', ['조현우', '한지민']], ['X-ville', ['오세영', '임채원', '신동현']], ['한사랑', ['서예린', '권태민']]];
 const gradCreditsHtml = () => `<section class="bd-credits" aria-label="${TODAY.getFullYear()}년 졸업 정보"><div class="bd-cr-head"><small>졸업 정보 · 각 학회에서 받았어요</small><h3>${TODAY.getFullYear()}년 졸업을 축하합니다</h3><b>${GRADS.reduce((n, [, l]) => n + l.length, 0)}명</b></div>
     <div class="bd-cr-roll"><div class="bd-cr-track">${GRADS.map(([s, l]) => `<p class="bd-cr-soc">${s}</p>${l.map(n => `<p>${n}</p>`).join('')}`).join('')}<p class="bd-cr-end">Konnect가 여러분의 다음을 응원해요</p></div></div></section>`;
-/* 글쓰기에서 고르는 세부: 채용은 고용 형태, 경조사는 결혼·부고, 졸업생 모임은 학회·학번·취미 */
-const BW_SUBS = { 채용: ['인턴', '알바', '계약직', '정규직'], 경조사: ['결혼', '부고'], '졸업생 모임': ['학회', '학번', '취미'] };
+/* 글쓰기에서 고르는 세부: 행사는 행사 종류, 채용은 고용 형태, 선후배 모임은 참여 조건 학회, 경조사는 결혼·부고, 졸업생 모임은 학회·학번·취미 */
+const BW_SUBS = { 행사: ['특강', '멘토링', '네트워킹', '기타'], 채용: ['인턴', '알바', '계약직', '정규직'], '선후배 모임': ['학회 상관없이', ...SOCIETIES.filter(s => s !== '무소속')], 경조사: ['결혼', '부고'], '졸업생 모임': ['학회', '학번', '취미'] };
 const sampleOf = (list, key) => list[[...key].reduce((a, c) => a + c.charCodeAt(0), 0) % list.length];
 const personOf = sid => {
   const s = seniors.find(x => x.id === sid), mine = seniors.filter(x => x.name === s.name && x.info === s.info);
@@ -3587,19 +3587,22 @@ const layerHtml = () => {
     <div class="field"><label for="jrWhy">이 자리에 지원하고 싶은 이유${REQ}</label><textarea class="area" id="jrWhy" rows="3" maxlength="500" placeholder="예: 핀테크 서비스를 직접 기획해 보고 싶어요">${esc(state.jrWhy)}</textarea></div>
     <div class="field"><label for="jrAsk">궁금한 점 (선택)</label><textarea class="area" id="jrAsk" rows="2" maxlength="300" placeholder="예: 인턴 기간에 주로 어떤 일을 하나요?">${esc(state.jrAsk)}</textarea></div>
     <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-job-req-ok>대화 요청 보내기</button></div></div>`; }
-  /* Board 글쓰기 창: Konnect Board는 채용(고용 형태·대상), 전달합니다는 경조사(결혼·부고)·졸업생 모임(학회·학번·취미).
+  /* Board 글쓰기 창: 지금 탭의 종류를 고른다. Konnect Board는 행사(세부·대상)·채용(고용 형태·대상)·선후배 모임(학회),
+     전달합니다는 경조사(결혼·부고)·졸업생 모임(학회·학번·취미). 선후배 모임에서 고른 학회가 참여 조건이 된다(학회 상관없이면 누구나).
      제목, 일시·장소(채용은 마감), 내용을 적어 올리면 목록 맨 위에 내 글로 붙는다.
-     전달합니다는 사진 한 장(청첩장 등)을 붙일 수 있고, 목록에서는 1:1 정사각형, 글 상세에서는 원본 크기로 보인다(시안이라 이 기기 화면에서만 보임) */
-  if (state.layer === 'boardWrite') { const job = state.bwCat === '채용';
-    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="글쓰기"><span class="grip"></span><h2>${job ? '채용 공고 올리기' : '소식 올리기'}</h2>
-    ${job ? '' : `<div class="field"><span class="label">종류</span>${chips(NEWS_CATS, state.bwCat, false, 'bwCat')}</div>`}
-    <div class="field"><span class="label">${job ? '고용 형태' : '세부'}</span>${chips(BW_SUBS[state.bwCat], state.bwSub, false, 'bwSub')}</div>
-    ${job ? `<div class="field"><span class="label">대상</span>${chips(['재학생', '졸업생', '누구나'], state.bwTarget, false, 'bwTarget')}</div>` : ''}
-    <div class="field"><label for="bwTitle">제목</label><input class="input bw-in" id="bwTitle" maxlength="40" placeholder="${job ? '예: [회사] 서비스 기획 인턴 1명' : state.bwCat === '경조사' ? '예: ○○(15학번) 결혼합니다' : '예: 15학번 송년 모임'}" value="${esc(state.bwTitle)}"></div>
+     사진 한 장(청첩장·포스터·공고 이미지 등)을 붙일 수 있고, 목록에서는 1:1 정사각형, 글 상세에서는 원본 크기로 보인다(시안이라 이 기기 화면에서만 보임) */
+  if (state.layer === 'boardWrite') { const c = state.bwCat, job = c === '채용', ev = c === '행사', meet = c === '선후배 모임';
+    const ph = { 행사: ['예: ITIS 현직자 특강', '무엇을 하는지, 신청 방법을 적어 주세요'], 채용: ['예: [회사] 서비스 기획 인턴 1명', '하는 일, 근무 조건, 문의 방법을 적어 주세요'],
+      '선후배 모임': ['예: ITIS 선후배 저녁 모임', '어떤 자리인지, 무엇을 하는지 적어 주세요'], 경조사: ['예: ○○(15학번) 결혼합니다', '전하고 싶은 내용을 적어 주세요'] }[c] || ['예: 15학번 송년 모임', '전하고 싶은 내용을 적어 주세요'];
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="글쓰기"><span class="grip"></span><h2>${state.boardTab === 'news' ? '소식 올리기' : 'Konnect Board에 올리기'}</h2>
+    <div class="field"><span class="label">종류</span>${chips(state.boardTab === 'news' ? NEWS_CATS : KB_CATS, c, false, 'bwCat')}</div>
+    <div class="field"><span class="label">${job ? '고용 형태' : meet ? '학회 (참여 조건)' : '세부'}</span>${chips(BW_SUBS[c], state.bwSub, false, 'bwSub')}</div>
+    ${job || ev ? `<div class="field"><span class="label">대상</span>${chips(['재학생', '졸업생', '누구나'], state.bwTarget, false, 'bwTarget')}</div>` : ''}
+    <div class="field"><label for="bwTitle">제목</label><input class="input bw-in" id="bwTitle" maxlength="40" placeholder="${ph[0]}" value="${esc(state.bwTitle)}"></div>
     <div class="field"><label for="bwWhen">${job ? '마감' : '일시·장소'}</label><input class="input bw-in" id="bwWhen" maxlength="40" placeholder="${job ? '예: 11/15(토) 마감' : '예: 12/13(토) 19:00 · 정릉'}" value="${esc(state.bwWhen)}"></div>
-    <textarea class="area" id="bwBody" rows="4" maxlength="1000" aria-label="내용" placeholder="${job ? '하는 일, 근무 조건, 문의 방법을 적어 주세요' : '전하고 싶은 내용을 적어 주세요'}">${esc(state.bwBody)}</textarea>
-    ${job ? '' : `<div class="field"><span class="label">사진 (선택)</span>${state.bwImg ? `<div class="bw-photo"><img class="bd-img" src="${state.bwImg}" alt="붙인 사진 미리보기"><button type="button" class="bw-del" data-bw-img-del aria-label="사진 빼기">${I.x}</button></div>`
-      : `<label class="bw-add">${I.camera}사진 추가<input type="file" id="bwImgIn" class="sr-only" accept="image/*"></label>`}</div>`}
+    <textarea class="area" id="bwBody" rows="4" maxlength="1000" aria-label="내용" placeholder="${ph[1]}">${esc(state.bwBody)}</textarea>
+    <div class="field"><span class="label">사진 (선택)</span>${state.bwImg ? `<div class="bw-photo"><img class="bd-img" src="${state.bwImg}" alt="붙인 사진 미리보기"><button type="button" class="bw-del" data-bw-img-del aria-label="사진 빼기">${I.x}</button></div>`
+      : `<label class="bw-add">${I.camera}사진 추가<input type="file" id="bwImgIn" class="sr-only" accept="image/*"></label>`}</div>
     <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-board-post>올리기</button></div></div>`; }
   /* 피드백·문의 창(떠 있는 파란 버튼): 종류(피드백/문의사항)를 고르고 내용을 적어 보낸다. 시안에서는 보내면 알림만 띄운다 */
   if (state.layer === 'feedback') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="의견 보내기"><span class="grip"></span><h2>의견 보내기</h2>
@@ -3960,12 +3963,13 @@ document.addEventListener('click', e => {
   if (ds.boardReact) { const l = state.boardReacted, off = l.includes(ds.boardReact); state.boardReacted = off ? l.filter(x => x !== ds.boardReact) : [...l, ds.boardReact]; render();
     return off ? toast(boardAct(BOARD.find(x => x.id === ds.boardReact))[4]) : undefined; }
   if ('boardWrite' in ds) { const news = state.boardTab === 'news';
-    state.bwCat = news ? (state.boardCat === '졸업생 모임' ? '졸업생 모임' : '경조사') : '채용'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
+    state.bwCat = (news ? NEWS_CATS : KB_CATS).includes(state.boardCat) ? state.boardCat : news ? '경조사' : '행사'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
     state.bwTitle = state.bwWhen = state.bwBody = state.bwImg = ''; state.layer = 'boardWrite'; return render(); }
   if ('bwImgDel' in ds) { saveInputs(); state.bwImg = ''; return render(); }
   if ('boardPost' in ds) { saveInputs(); if (!state.bwTitle || !state.bwBody) return toast('제목과 내용을 적어 주세요');
     BOARD.unshift({ id: `u${seq++}`, cat: state.bwCat, sub: state.bwSub, title: state.bwTitle, when: state.bwWhen, body: state.bwBody, at: 0, react: 0,
-      ...(state.bwCat === '채용' ? { tags: [state.bwSub, state.bwTarget] } : state.bwImg ? { img: state.bwImg } : {}), who: `${alumName()} · ${alumInfo()} 졸업` });
+      ...(state.bwCat === '채용' ? { tags: [state.bwSub, state.bwTarget] } : {}), ...(state.bwImg ? { img: state.bwImg } : {}), ...(state.bwCat === '행사' ? { for: state.bwTarget } : {}),
+      ...(state.bwCat === '선후배 모임' ? (state.bwSub === '학회 상관없이' ? { sub: '누구나' } : { soc: state.bwSub }) : {}), who: `${alumName()} · ${alumInfo()} 졸업` });
     state.boardCat = '전체'; state.layer = null; render(); return toast('글을 올렸어요'); }
   if ('fbSend' in ds) { saveInputs(); if (!state.fbBody) return toast('내용을 적어 주세요');
     const ask = state.fbType === '문의사항'; state.fbBody = ''; state.layer = null; render();
