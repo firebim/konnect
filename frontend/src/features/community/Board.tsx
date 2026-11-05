@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
 import { SAVE_FAILED, toastApiError } from '../../api/errors.ts'
@@ -219,7 +220,13 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
     if (saving.current.has(p.id)) return
     saving.current.add(p.id)
     const was = { reactions: p.reactions, reacted: p.reacted }
-    patch(p.id, { reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted })
+    // ★관심에서 취소하면 그 글이 목록에서 빠져 누른 버튼의 초점이 사라지므로 다음 글의 반응 버튼으로, 남은 글이 없으면 ★관심 탭으로 옮긴다.
+    const at = scope === 'fav' && p.reacted ? list.indexOf(p) : -1
+    flushSync(() => patch(p.id, { reactions: p.reactions + (p.reacted ? -1 : 1), reacted: !p.reacted }))
+    if (at >= 0) {
+      const rest = document.querySelectorAll<HTMLElement>('#board-list .bd-react')
+      ;(rest[Math.min(at, rest.length - 1)] ?? document.getElementById('board-tab-fav'))?.focus()
+    }
     try {
       patch(p.id, await saveReaction(p, meId))
       if (was.reacted) toast(reactAct(p)[4])

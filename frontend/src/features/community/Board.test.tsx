@@ -207,6 +207,18 @@ test('★관심에서 반응을 취소하면 그 글이 빠지고, 비면 게시
   expect(document.querySelector('.bd-empty')!.textContent).toBe('아직 관심 글이 없어요축하해요·위로해요·참여하기를 누르면 여기 모여요')
 })
 
+test('★관심에서 취소한 글이 빠지면 초점이 다음 글의 반응 버튼으로, 남은 글이 없으면 ★관심 탭으로 간다', async () => {
+  const events = KONNECT.items.filter((p) => p.cat === 'event').slice(0, 2).map((p) => ({ ...p, reacted: true, reactions: 1 }))
+  open({ items: events }, () => json({ reactions: 0, reacted: false }))
+  await userEvent.click(scopeTab(FAV))
+  await userEvent.click(within(cards()[0]).getByRole('button', { pressed: true }))
+  expect(cards()).toHaveLength(1)
+  expect(document.activeElement).toBe(within(cards()[0]).getByRole('button', { pressed: true }))
+  await userEvent.keyboard('{Enter}')
+  expect(screen.queryAllByRole('article')).toHaveLength(0)
+  expect(document.activeElement).toBe(scopeTab(FAV))
+})
+
 test('전체/★관심 탭은 고른 탭만 Tab으로 오고 화살표로 옮긴다', async () => {
   open(REACTED)
   scopeTab(ALL).focus()
