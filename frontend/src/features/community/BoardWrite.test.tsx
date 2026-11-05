@@ -82,7 +82,7 @@ test('Konnect Board에서 열면 채용 공고 올리기: 고용 형태·대상 
 test('전달합니다에서 열면 소식 올리기: 종류 경조사·모임, 세부, 일시·장소이고 종류를 바꾸면 세부가 첫 칸이다', async () => {
   open(() => json(NEWS))
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByRole('button', { name: '경조사' })
+  await screen.findByRole('button', { name: /^경조사/ })
   await write()
   expect(within(dialog()).getByRole('heading').textContent).toBe('소식 올리기')
   expect(groupButtons('종류')).toEqual(['경조사*', '모임'])
@@ -98,11 +98,11 @@ test('전달합니다에서 열면 소식 올리기: 종류 경조사·모임, �
   expect((within(dialog()).getByLabelText('제목') as HTMLInputElement).placeholder).toBe('예: 15학번 송년 모임')
 })
 
-test('전달합니다에서 모임 칩을 고른 채 열면 종류가 모임이다', async () => {
+test('전달합니다에서 모임 알약을 켠 채 열면 종류가 모임이다', async () => {
   open(() => json(NEWS))
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByRole('button', { name: '경조사' })
-  await userEvent.click(screen.getByRole('button', { name: '모임' }))
+  await screen.findByRole('button', { name: /^경조사/ })
+  await userEvent.click(screen.getByRole('button', { name: /^모임/ }))
   await write()
   expect(groupButtons('종류')).toEqual(['경조사', '모임*'])
   expect(groupButtons('세부')).toEqual(['학회*', '학번', '취미'])
@@ -121,10 +121,10 @@ test('제목이나 내용이 비었으면(공백만 포함) v2 토스트이고 �
   expect(screen.getByRole('dialog')).toBeTruthy()
 })
 
-test('채용을 올리면 POST /board?me_id= 뒤 Konnect Board를 다시 받고 v2 토스트, 칩은 전체로 돌아간다', async () => {
+test('채용을 올리면 POST /board?me_id= 뒤 Konnect Board를 다시 받고 v2 토스트, 필터는 처음으로 돌아간다', async () => {
   const after = mine(KONNECT, { title: '데이터 분석 정규직', cat: 'job', sub: '정규직', target: 'student' })
   const { calls, bodies } = open((method) => (method === 'POST' ? json({ id: 3000 }, 201) : json(after)))
-  await userEvent.click(screen.getByRole('button', { name: '채용' }))
+  await userEvent.click(screen.getByRole('button', { name: /^채용/ }))
   await write()
   await userEvent.click(within(dialog()).getByRole('button', { name: '정규직' }))
   await userEvent.click(within(dialog()).getByRole('button', { name: '재학생' }))
@@ -139,7 +139,7 @@ test('채용을 올리면 POST /board?me_id= 뒤 Konnect Board를 다시 받고 
   ])
   expect(toastText()).toBe('글을 올렸어요')
   await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(screen.getByRole('button', { name: '전체' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: /^채용/ }).getAttribute('aria-pressed')).toBe('false')
   expect(screen.getAllByRole('article')).toHaveLength(KONNECT.items.length + 1)
 })
 
@@ -154,7 +154,7 @@ test('전달합니다에서 올리면 target 없이 보내고 전달합니다를
     return json(posted ? after : NEWS)
   })
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByRole('button', { name: '경조사' })
+  await screen.findByRole('button', { name: /^경조사/ })
   await write()
   await userEvent.click(within(dialog()).getByRole('button', { name: '모임' }))
   await userEvent.click(within(dialog()).getByRole('button', { name: '학번' }))

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -71,7 +71,13 @@ function open(
 
 const cards = () => screen.getAllByRole('article')
 const card = (title: string) => cards().find((c) => c.textContent?.includes(title))!
-const chip = (name: string) => screen.getByRole('button', { name })
+// 종류 알약(이름 뒤에 숫자가 붙는다)과 전체/★관심 탭
+const pills = () => document.querySelector<HTMLElement>('.fcats')!
+const chip = (name: string) => within(pills()).getByRole('button', { name: new RegExp(`^${name}`) })
+const pillTexts = () => within(pills()).getAllByRole('button').map((c) => c.textContent)
+const scopeTab = (name: RegExp) => screen.getByRole('tab', { name })
+const ALL = /^전체/
+const FAV = /관심/
 const toastText = () => screen.getByRole('status').textContent
 // 반응 아이콘의 모양(시안 v2 I.starLine·I.star·I.check)
 const STAR_LINE_D = 'M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z'
@@ -84,9 +90,12 @@ test('Konnect Board는 v2 문구·칩이고 카드가 받은 순서대로다', (
   expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('false')
   // 탭 아래 안내 문구는 없고 검색칸이 있다(v2 board).
   expect(screen.queryByText('선후배가 함께하는 행사와 동문이 올린 채용 공고예요')).toBeNull()
-  const chips = within(screen.getByRole('group')).getAllByRole('button')
-  expect(chips.map((c) => c.textContent)).toEqual(['전체', '행사', '채용'])
-  expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
+  expect(scopeTab(ALL).textContent).toBe('전체 9')
+  expect(scopeTab(ALL).getAttribute('aria-selected')).toBe('true')
+  expect(scopeTab(FAV).textContent).toBe('관심 0')
+  expect(pillTexts()).toEqual(['행사 5', '채용 4'])
+  expect(chip('행사').getAttribute('aria-pressed')).toBe('false')
+  expect(screen.queryByRole('button', { name: '초기화' })).toBeNull() // 알약이 적어 학생 홈의 초기화는 두지 않는다(v2)
   expect(cards()).toHaveLength(9)
   expect(within(cards()[0]).getByText('[핀테크 스타트업] 서비스 기획 인턴 1명')).toBeTruthy()
   expect(screen.getByRole('button', { name: '＋ 글쓰기' })).toBeTruthy()
@@ -129,48 +138,143 @@ test('행사 카드: D-day와 주최, ○일 전, 참여하기(사람+ 아이콘
   expect(c.queryByText(/^대상 /)).toBeNull()
 })
 
-test('칩을 고르면 그 종류만 보이고 전달합니다로 바꾸면 그 목록을 받고 칩은 전체로 돌아간다', async () => {
+test('알약은 여러 개 켜고 다시 누르면 끄며, 전달합니다로 바꾸면 그 목록을 받고 필터가 처음으로 돌아간다', async () => {
   const { calls } = open(KONNECT)
   await userEvent.click(chip('채용'))
   expect(cards()).toHaveLength(4)
   expect(cards().every((c) => c.textContent?.startsWith('채용 ·'))).toBe(true)
   await userEvent.click(chip('행사'))
+  expect(cards()).toHaveLength(9) // 둘 다 켰다
+  await userEvent.click(chip('채용'))
   expect(cards()).toHaveLength(5)
+  expect(chip('행사').getAttribute('aria-pressed')).toBe('true')
 
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  expect(await screen.findByRole('button', { name: '경조사' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /^경조사/ })).toBeTruthy()
   expect(calls).toContain('GET /board?tab=news')
   expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('true')
-  const chips = within(screen.getByRole('group')).getAllByRole('button')
-  expect(chips.map((c) => c.textContent)).toEqual(['전체', '경조사', '모임'])
-  expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
+  expect(pillTexts()).toEqual(['경조사 2', '모임 3'])
+  expect(chip('경조사').getAttribute('aria-pressed')).toBe('false')
   expect(cards()).toHaveLength(5)
   await userEvent.click(chip('모임'))
   expect(cards()).toHaveLength(3)
 })
 
-test('전달합니다를 받는 동안 앞 게시판의 칩을 눌러도 받은 뒤에는 전체다', async () => {
+test('전달합니다를 받는 동안 앞 게시판의 알약과 ★관심을 눌러도 받은 뒤에는 처음 상태다', async () => {
   let arrive: (a: Answer) => void = () => {}
   open(KONNECT, () => new Promise<Answer>((resolve) => (arrive = resolve)))
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
   await userEvent.click(chip('행사'))
+  await userEvent.click(scopeTab(FAV))
   arrive(json(NEWS))
-  expect(await screen.findByRole('button', { name: '경조사' })).toBeTruthy()
-  expect(chip('전체').getAttribute('aria-pressed')).toBe('true')
+  expect(await screen.findByRole('button', { name: /^경조사/ })).toBeTruthy()
+  expect(chip('경조사').getAttribute('aria-pressed')).toBe('false')
+  expect(scopeTab(ALL).getAttribute('aria-selected')).toBe('true')
   expect(cards()).toHaveLength(5)
 })
 
-test('전달합니다 맨 위(칩 위)에만 졸업 정보 엔딩 크레딧이 있다', async () => {
+// 앞에서 두 글(채용 하나, 행사 하나)을 눌러 둔 목록
+const REACTED: BoardList = { items: KONNECT.items.map((p, i) => (i < 2 ? { ...p, reacted: true, reactions: p.reactions + 1 } : p)) }
+
+test('★관심은 내가 반응한 글이고, 숫자는 탭은 켠 종류 안에서 알약은 고른 탭 안에서 검색어를 따라 센다', async () => {
+  open(REACTED)
+  expect(scopeTab(ALL).textContent).toBe('전체 9')
+  expect(scopeTab(FAV).textContent).toBe('관심 2')
+  await userEvent.click(scopeTab(FAV))
+  expect(scopeTab(FAV).getAttribute('aria-selected')).toBe('true')
+  expect(cards()).toHaveLength(2)
+  expect(pillTexts()).toEqual(['행사 1', '채용 1'])
+  await userEvent.click(chip('채용'))
+  expect(cards()).toHaveLength(1)
+  expect(scopeTab(ALL).textContent).toBe('전체 4')
+  expect(scopeTab(FAV).textContent).toBe('관심 1')
+  await userEvent.click(chip('채용'))
+  await userEvent.click(scopeTab(ALL))
+  await userEvent.type(box(), '핀테크')
+  expect(scopeTab(ALL).textContent).toBe('전체 1')
+  expect(pillTexts()).toEqual(['행사 0', '채용 1'])
+})
+
+test('★관심에서 반응을 취소하면 그 글이 빠지고, 비면 게시판에 맞는 안내가 뜬다', async () => {
+  open({ items: REACTED.items.slice(1, 2) }, (_m, url) => (url.includes('/reaction') ? json({ reactions: 0, reacted: false }) : json({ items: [] })))
+  await userEvent.click(scopeTab(FAV))
+  await userEvent.click(within(cards()[0]).getByRole('button', { pressed: true }))
+  expect(screen.queryAllByRole('article')).toHaveLength(0)
+  expect(document.querySelector('.bd-empty')!.textContent).toBe('아직 관심 글이 없어요찜하기·참여하기를 누르면 여기 모여요')
+  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await waitFor(() => expect(pillTexts()).toEqual(['경조사 0', '모임 0']))
+  await userEvent.click(scopeTab(FAV))
+  expect(document.querySelector('.bd-empty')!.textContent).toBe('아직 관심 글이 없어요축하해요·위로해요·참여하기를 누르면 여기 모여요')
+})
+
+test('★관심에서 취소한 글이 빠지면 초점이 다음 글의 반응 버튼으로, 남은 글이 없으면 ★관심 탭으로 간다', async () => {
+  const events = KONNECT.items.filter((p) => p.cat === 'event').slice(0, 2).map((p) => ({ ...p, reacted: true, reactions: 1 }))
+  open({ items: events }, () => json({ reactions: 0, reacted: false }))
+  await userEvent.click(scopeTab(FAV))
+  await userEvent.click(within(cards()[0]).getByRole('button', { pressed: true }))
+  expect(cards()).toHaveLength(1)
+  expect(document.activeElement).toBe(within(cards()[0]).getByRole('button', { pressed: true }))
+  await userEvent.keyboard('{Enter}')
+  expect(screen.queryAllByRole('article')).toHaveLength(0)
+  expect(document.activeElement).toBe(scopeTab(FAV))
+})
+
+test('전체/★관심 탭은 고른 탭만 Tab으로 오고 화살표로 옮긴다', async () => {
+  open(REACTED)
+  scopeTab(ALL).focus()
+  expect(scopeTab(ALL).tabIndex).toBe(0)
+  expect(scopeTab(FAV).tabIndex).toBe(-1)
+  await userEvent.keyboard('{ArrowRight}')
+  expect(scopeTab(FAV).getAttribute('aria-selected')).toBe('true')
+  expect(document.activeElement).toBe(scopeTab(FAV))
+  expect(document.getElementById('board-list')!.getAttribute('aria-labelledby')).toBe(scopeTab(FAV).id)
+  await userEvent.keyboard('{ArrowRight}')
+  expect(scopeTab(ALL).getAttribute('aria-selected')).toBe('true')
+})
+
+test('글쓰기: 전달합니다에서 알약을 모임 하나만 켜면 모임으로 연다. 올리면 필터가 처음으로 돌아간다', async () => {
+  open(KONNECT, (method) => (method === 'POST' ? { body: { id: 99 }, status: 201 } : json(NEWS)))
+  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await userEvent.click(await screen.findByRole('button', { name: /^모임/ }))
+  await userEvent.click(screen.getByRole('button', { name: '＋ 글쓰기' }))
+  const sheet = screen.getByRole('dialog')
+  expect(within(sheet).getByRole('button', { name: '모임' }).getAttribute('aria-pressed')).toBe('true')
+  await userEvent.type(within(sheet).getByLabelText('제목'), '송년 모임')
+  await userEvent.type(within(sheet).getByLabelText('내용'), '내용')
+  await userEvent.click(within(sheet).getByRole('button', { name: '올리기' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(chip('모임').getAttribute('aria-pressed')).toBe('false')
+  expect(cards()).toHaveLength(5)
+})
+
+test("'맨 위로'는 화면 높이의 80%보다 내려야 보이고, 누르면 맨 위와 고른 전환 탭으로 간다", async () => {
+  open(KONNECT)
+  const fab = screen.getByText('맨 위로')
+  expect(fab.hidden).toBe(true)
+  vi.stubGlobal('scrollTo', vi.fn())
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('scrollY', innerHeight * 0.8 + 1)
+  fireEvent.scroll(window)
+  expect(fab.hidden).toBe(false)
+  await userEvent.click(fab)
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Konnect Board' }))
+  vi.stubGlobal('scrollY', innerHeight * 0.8)
+  fireEvent.scroll(window)
+  expect(fab.hidden).toBe(true)
+})
+
+test('전달합니다 맨 위(필터 위)에만 졸업 정보 엔딩 크레딧이 있다', async () => {
   const { calls } = open(KONNECT, () => json(NEWS), credits)
   expect(screen.queryByRole('region', { name: /졸업 정보/ })).toBeNull()
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
   const box = await screen.findByRole('region', { name: '2026년 졸업 정보' })
   expect(calls).toContain('GET /board/credits')
   expect(within(box).getByRole('heading', { name: '2026년 졸업을 축하합니다' })).toBeTruthy()
-  // 전환 탭 → 크레딧 → 검색칸 → 칩 순서(v2 board).
-  expect(screen.getByRole('tablist').nextElementSibling).toBe(box)
+  // 전환 탭 → 크레딧 → 검색칸 → 범위 탭 순서(v2 board).
+  expect(document.querySelector('.bd-tabs')!.nextElementSibling).toBe(box)
   expect(box.nextElementSibling!.contains(screen.getByRole('searchbox'))).toBe(true)
-  expect(box.nextElementSibling!.nextElementSibling!.contains(screen.getByRole('group'))).toBe(true)
+  expect(box.nextElementSibling!.nextElementSibling!.className).toBe('fscope')
   await userEvent.click(screen.getByRole('tab', { name: 'Konnect Board' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: /졸업 정보/ })).toBeNull())
 })
@@ -178,7 +282,7 @@ test('전달합니다 맨 위(칩 위)에만 졸업 정보 엔딩 크레딧이 �
 test('전달합니다의 반응 이름: 결혼 축하해요, 부고 위로해요(회색 카드), 모임 참여하기', async () => {
   open(KONNECT)
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByRole('button', { name: '경조사' })
+  await screen.findByRole('button', { name: /^경조사/ })
   expect(within(card('결혼합니다')).getByRole('button', { name: '축하해요 36' })).toBeTruthy()
   expect(within(card('부친상')).getByRole('button', { name: '위로해요 24' })).toBeTruthy()
   expect(card('부친상').className).toContain('mourn')
@@ -265,11 +369,11 @@ const box = () => screen.getByRole('searchbox', { name: '게시글 검색' })
 
 test('두 탭 모두 전환 탭 아래에 검색칸이 있고 처음엔 지우기 버튼이 없다', async () => {
   open(KONNECT)
-  expect(screen.getByRole('tablist').nextElementSibling!.contains(box())).toBe(true)
+  expect(document.querySelector('.bd-tabs')!.nextElementSibling!.contains(box())).toBe(true)
   expect(box().getAttribute('placeholder')).toBe('제목, 내용, 올린 사람으로 검색')
   expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull()
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByRole('button', { name: '경조사' })
+  await screen.findByRole('button', { name: /^경조사/ })
   expect(box()).toBeTruthy()
 })
 
@@ -329,7 +433,7 @@ test('게시판을 바꿔도 검색어는 남고, 새 게시판의 글에서 찾
   open(KONNECT)
   await userEvent.type(box(), '모임')
   await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
-  await screen.findByRole('button', { name: '경조사' })
+  await screen.findByRole('button', { name: /^경조사/ })
   expect((box() as HTMLInputElement).value).toBe('모임')
   expect(cards().length).toBeGreaterThan(0)
   expect(cards().every((c) => c.textContent?.includes('모임'))).toBe(true)

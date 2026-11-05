@@ -10,7 +10,7 @@ import { clearHomeCats, Home, homeLoader, ProgramGrid, resetHomeView } from './H
 import type { Filter } from './list.ts'
 import { clearRecentSearches } from './recent.ts'
 
-// 홈 목록·더보기·빈 화면(front.md F11 ①, programs 3-4절). 오늘은 한국 날짜 2026-10-26이다.
+// 홈 목록·빈 화면(front.md F11 ①, programs 3-4절). 오늘은 한국 날짜 2026-10-26이다.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-26T12:00:00+09:00'))
@@ -62,9 +62,8 @@ function open(element: ReactNode, loader?: () => Promise<unknown>) {
 // 카드는 상세로 가는 링크이고 이름은 이름표·D-day·제목이라 제목으로 끝난다.
 const card = (no: number) => screen.getByRole('link', { name: new RegExp(`프로그램 ${no}$`) })
 const cards = () => screen.queryAllByRole('link', { name: /프로그램 \d+$/ })
-const more = () => screen.queryByRole('button', { name: '프로그램 더보기' })
 const grid = (list: ProgramItem[], filter: Partial<Filter> = {}) => (
-  <ProgramGrid items={list} filter={{ ...ALL, ...filter }} more={false} onMore={() => {}} onClearCats={() => {}} />
+  <ProgramGrid items={list} filter={{ ...ALL, ...filter }} onClearCats={() => {}} />
 )
 
 // 앱의 주소 표처럼 맨 위 주소(내 정보, F7)가 홈·상세·마이페이지를 감싼다. ready: profile_ready, intl: 유학생
@@ -110,53 +109,16 @@ const sort = () => screen.getByRole('combobox', { name: '정렬' })
 const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent)
 const titles = () => cards().map((c) => c.textContent?.match(/프로그램 \d+/)?.[0])
 
-test('홈 loader가 GET /api/programs를 받아 처음 8개를 보이고, 더보기를 누르면 모두 보인다', async () => {
+test('홈 loader가 GET /api/programs를 받아 처음부터 모두 보이고 더보기가 없다(v2 #444)', async () => {
   const fetch = vi.fn(async (url: string) =>
     Response.json(url.includes('/board/picks') ? { items: [] } : { profile_ready: true, items: items(10) }),
   )
   vi.stubGlobal('fetch', fetch)
   open(<Home />, homeLoader)
-  await screen.findByRole('button', { name: '프로그램 더보기' })
+  await screen.findByRole('tablist')
   expect(fetch.mock.calls[0][0]).toBe('/api/programs')
-  expect(cards().map((c) => c.textContent?.match(/프로그램 \d+/)?.[0])).toEqual(items(8).map((p) => p.title))
-  await userEvent.click(more()!)
-  expect(cards()).toHaveLength(10)
-  expect(more()).toBeNull()
-  // 더보기 버튼이 없어져도 초점을 잃지 않고 새로 보인 첫 카드로 간다.
-  expect(document.activeElement).toBe(card(9))
-})
-
-test('8개 이하면 더보기가 없다', () => {
-  open(grid(items(8)))
-  expect(cards()).toHaveLength(8)
-  expect(more()).toBeNull()
-})
-
-test('검색어가 있으면 처음부터 모두 보이고 더보기가 없다', () => {
-  open(grid(items(10), { query: ' 프로그램 ' }))
-  expect(cards()).toHaveLength(10)
-  expect(more()).toBeNull()
-})
-
-// DIFF-281. 바꿨다가 처음 값으로 돌아와도 8개다.
-test.each<[string, () => Promise<void>]>([
-  ['탭을', async () => {
-    await userEvent.click(tab('관심'))
-    await userEvent.click(tab('전체'))
-  }],
-  ['카테고리를', async () => {
-    await userEvent.click(pill('장학'))
-    await userEvent.click(pill('장학'))
-  }],
-  ['정렬을', async () => {
-    await pickOption(userEvent, sort(), '최신순')
-    await pickOption(userEvent, sort(), '마감순')
-  }],
-])('더보기를 누른 뒤 %s 바꾸면 다시 8개다', async (_, change) => {
-  openHome(items(10))
-  await userEvent.click(await screen.findByRole('button', { name: '프로그램 더보기' }))
-  await change()
-  expect(cards()).toHaveLength(8)
+  expect(cards().map((c) => c.textContent?.match(/프로그램 \d+/)?.[0])).toEqual(items(10).map((p) => p.title))
+  expect(screen.queryByRole('button', { name: '프로그램 더보기' })).toBeNull()
 })
 
 // 위에서 먼저 맞는 것 하나(programs 3-4절 '빈 화면·대기 상태', DIFF-270).
@@ -176,7 +138,7 @@ test.each<[string, Partial<Filter>, ProgramItem[], string[]]>([
 test("카테고리 빈 화면의 '전체 보기'는 카테고리를 모두 끄고, 사라진 버튼 대신 첫 카드에 초점을 둔다", async () => {
   function Wrap() {
     const [filter, setFilter] = useState<Filter>({ ...ALL, cats: ['job'] })
-    return <ProgramGrid items={items(2)} filter={filter} more={false} onMore={() => {}} onClearCats={() => setFilter({ ...filter, cats: [] })} />
+    return <ProgramGrid items={items(2)} filter={filter} onClearCats={() => setFilter({ ...filter, cats: [] })} />
   }
   open(<Wrap />)
   await userEvent.click(screen.getByRole('button', { name: '전체 보기' }))
@@ -206,7 +168,7 @@ test("'전체 보기' 뒤에도 목록이 비면 초점을 빈 안내에 둔다"
   function Wrap() {
     const [filter, setFilter] = useState<Filter>({ ...ALL, tab: 'ok', cats: ['job'] })
     return (
-      <ProgramGrid items={items(2, { verdict: 'no' })} filter={filter} more={false} onMore={() => {}} onClearCats={() => setFilter({ ...filter, cats: [] })} />
+      <ProgramGrid items={items(2, { verdict: 'no' })} filter={filter} onClearCats={() => setFilter({ ...filter, cats: [] })} />
     )
   }
   open(<Wrap />)
@@ -313,13 +275,12 @@ test('본인정보 입력 전이면 지원 가능 탭 건수를 숨기고, 그 �
   expect(router.state.location.pathname).toBe('/me')
 })
 
-test('상세에 다녀오면 탭·카테고리·정렬·더보기를 지킨다(DEC-564)', async () => {
+test('상세에 다녀오면 탭·카테고리·정렬을 지킨다(DEC-564)', async () => {
   const router = openHome(items(12, { saved: true }))
   await screen.findByRole('tablist')
   await pickOption(userEvent, sort(), '인기순')
   await userEvent.click(tab('관심'))
   await userEvent.click(pill('장학'))
-  await userEvent.click(more()!)
   await userEvent.click(card(12))
   await screen.findByText('상세 화면')
   await act(() => router.navigate(-1))
@@ -617,4 +578,23 @@ test('localStorage가 막혀도 화면은 돌고, 지금 화면에서는 저장�
   await userEvent.type(search(), '프로그램{Enter}')
   await userEvent.clear(search())
   expect(words()).toEqual(['프로그램'])
+})
+
+// 저장한 Board 글은 ★관심 탭 맨 위에만 있고 검색 중에는 없다(시안 v2 listCardHtml). 탭 숫자는 찜한 프로그램만 센다.
+test('저장한 Board 글은 관심 탭에서 검색어가 없을 때만 보이고 탭 숫자에 들지 않는다', async () => {
+  localStorage.setItem('konnect:rec-saved:7', JSON.stringify([70]))
+  openHome(items(2, { saved: true }))
+  await screen.findByRole('tablist')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ id: 70, cat: 'event', sub: '홈커밍', title: '저장한 글', schedule: null, created_at: '2026-10-20T10:00:00+09:00' }),
+    ),
+  )
+  expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
+  await userEvent.click(tab('관심'))
+  expect(tab('관심').textContent).toBe('관심 2')
+  expect(await screen.findByText('저장한 글')).toBeTruthy()
+  await userEvent.type(screen.getByRole('searchbox'), '프로그램')
+  expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
 })

@@ -105,13 +105,8 @@
 .sort .sort-btn:focus-visible{outline:2px solid var(--accent);border-radius:6px}
 .sort svg{width:14px;height:14px;margin-left:-18px;transform:rotate(90deg);color:var(--muted);pointer-events:none}
 
-/* 홈 목록: 두 칸 격자. 같은 줄 두 상자는 높이를 맞추고, 더보기는 두 칸을 다 쓴다(시안 konnect_ui.html:1114-1115) */
+/* 홈 목록: 두 칸 격자. 같은 줄 두 상자는 높이를 맞춘다(시안 konnect_ui.html:1114-1115) */
 .plist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
-.plist>.list-more{grid-column:1/-1}
-/* 더보기: 얇은 회색 테두리의 알약 버튼을 가운데에(시안 konnect_ui.html:302-304) */
-.list-more{justify-self:center;display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:9px 14px 9px 20px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;font-weight:500;color:var(--sub)}
-.list-more:hover{color:var(--text);background:var(--fill)}
-.list-more svg{width:16px;height:16px}
 /* 빈 안내(시안 konnect_ui.html:855, 2413-2416) */
 .list-empty>.empty{margin:0;padding:24px 0;color:var(--muted);font-size:15px;text-align:center}
 .list-empty>.empty p{margin:0 0 8px}
@@ -189,3 +184,16 @@
 .rc-save:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rc-save svg{width:20px;height:20px}
 .rc-save[aria-pressed="true"] svg{fill:currentColor}
+
+/* 홈 ★관심 탭 맨 위 '저장한 Board 글'(시안 v2 .fav-bd, F101): 슬라이드 책갈피로 저장한 글을 한 줄씩(종류·제목·일시). 줄을 누르면 글 상세, 오른쪽 책갈피는 저장 취소 */
+.fav-bd{margin:4px 0 16px}
+.fav-bd-h{margin:0 0 8px;font-size:15px;font-weight:800}
+.fav-bd-h small{margin-left:4px;font-size:14px;color:var(--accent)}
+.fav-bd ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.fav-bd li{display:flex;align-items:center;gap:8px;padding:12px 6px 12px 14px}
+.fav-bd li+li{border-top:1px solid var(--line)}
+.fav-bd-open{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left}
+.fav-bd-open b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
+.fav-bd-open small{font-size:13px;color:var(--muted)}
+.fav-bd-save{flex:none;width:40px;height:40px;display:grid;place-items:center;color:var(--accent)}
+.fav-bd-save svg{width:20px;height:20px;fill:currentColor}

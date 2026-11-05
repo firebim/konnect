@@ -1,8 +1,8 @@
 /* 졸업생 Board 목록(시안 v2 .bd-*, front.md F70). 졸업 정보(.bd-cr-*)는 F74가 더한다 */
 .bd-page{padding-top:8px;padding-bottom:180px}
 .bd-tabs{margin:4px 0 14px}
-.bd-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px}
-.bd-write{flex:none;font-weight:700;color:var(--accent)}
+.bd-write{flex:none;margin-left:auto;font-weight:700;color:var(--accent)}
+.bd-page .fcats{margin-bottom:4px}
 .bd-list{display:flex;flex-direction:column;gap:12px}
 .bw-in{font-size:16px;font-weight:600} /* 글쓰기 창의 제목·일시 칸(F72) */
 .bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}

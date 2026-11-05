@@ -7,16 +7,15 @@ import type { BoardPost, Me, ProgramItem, ProgramList } from '../../api/types.ts
 import { Locked } from '../../components/Locked.tsx'
 import { Select } from '../../components/Select.tsx'
 import { toast } from '../../components/Toast.tsx'
+import { TopFab } from '../../components/TopFab.tsx'
 import { CATEGORIES } from '../../lib/category.ts'
 import { useDragScroll } from '../../lib/dragScroll.ts'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { homeList, type Filter, type Tab } from './list.ts'
 import { NoticeCard, STAR, X } from './NoticeCard.tsx'
-import { BACK, BoardPicks, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
+import { BoardPicks, FavBoard, loadBoardPicks, type PickCat } from './BoardPicks.tsx'
 import { addRecent, changeRecent, getRecent, restoreRecent, subscribeRecent, type Recent } from './recent.ts'
 import { StarContext, useSaves } from './save.ts'
-
-const FIRST = 8 // 처음 보이는 카드 수(PLAN-570)
 
 // 그림은 시안의 것이다(konnect_ui.html:1956, 1964).
 const SEARCH = (
@@ -36,21 +35,17 @@ const SORTS: { value: Filter['sort']; label: string }[] = [
   { value: 'popular', label: '인기순' },
 ]
 
-// 홈의 걸러 보기와 더보기(DEC-564). 상세에 다녀와도 같은 목록을 그리도록 앱이 열려 있는 동안 메모리에 두고,
+// 홈의 걸러 보기(DEC-564). 상세에 다녀와도 같은 목록을 그리도록 앱이 열려 있는 동안 메모리에 두고,
 // 앱을 새로 열면 처음 값(전체·마감순·카테고리 없음·검색어 없음)이다.
-type View = Filter & { more: boolean }
-const START: View = { tab: 'all', cats: [], query: '', sort: 'due', more: false }
+const START: Filter = { tab: 'all', cats: [], query: '', sort: 'due' }
 let view = START
 const listeners = new Set<() => void>()
 const subscribe = (f: () => void) => {
   listeners.add(f)
   return () => listeners.delete(f)
 }
-function setView(next: Partial<View>) {
-  const v = { ...view, ...next }
-  // 탭·카테고리·정렬을 바꾸면 다시 8개부터다(DIFF-281).
-  if (v.tab !== view.tab || v.cats.join() !== view.cats.join() || v.sort !== view.sort) v.more = false
-  view = v
+function setView(next: Partial<Filter>) {
+  view = { ...view, ...next }
   listeners.forEach((f) => f())
 }
 
@@ -118,23 +113,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
       { replace: true },
     )
   }, [savedTab, setParams])
-  // '맨 위로'(v2 F98): 화면 높이의 80%보다 내리면 보인다. 숨었을 때는 hidden이라 누를 수도 Tab으로 갈 수도 없다
-  const [low, setLow] = useState(false)
-  useEffect(() => {
-    const on = () => setLow(scrollY > innerHeight * 0.8)
-    on()
-    addEventListener('scroll', on, { passive: true })
-    addEventListener('resize', on) // 기준이 창 높이라 높이가 바뀌어도 다시 본다(1차 리뷰, v2는 스크롤만 본다)
-    return () => {
-      removeEventListener('scroll', on)
-      removeEventListener('resize', on)
-    }
-  }, [])
   const rec = useRef<HTMLDivElement>(null)
-  const toTop = () => {
-    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    rec.current?.focus({ preventScroll: true })
-  }
   return (
     <StarContext value={star}>
       <main>
@@ -148,19 +127,19 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
             // 본인정보 입력 전에는 지원 가능 여부를 알 수 없어 목록 자리에 입력 안내를 둔다(PLAN-559).
             <Locked text="본인정보를 입력하면 추천 정보를 받을 수 있어요!" to="/me" />
           ) : (
-            <ProgramGrid
-              items={items}
-              filter={v}
-              more={v.more}
-              onMore={() => setView({ more: true })}
-              onClearCats={() => setView({ cats: [] })}
-              onOpen={() => changeRecent(me?.id, (r) => addRecent(r, v.query))}
-            />
+            <>
+              {/* 저장한 글이 있으면 관심 탭 맨 위에 둔다. 검색 중에는 두지 않는다(시안 v2 listCardHtml) */}
+              {me && v.tab === 'saved' && !v.query.trim() && <FavBoard meId={me.id} />}
+              <ProgramGrid
+                items={items}
+                filter={v}
+                onClearCats={() => setView({ cats: [] })}
+                onOpen={() => changeRecent(me?.id, (r) => addRecent(r, v.query))}
+              />
+            </>
           )}
         </div>
-        <button type="button" className="top-fab" hidden={!low} onClick={toTop}>
-          {BACK}맨 위로
-        </button>
+        <TopFab onTop={() => rec.current?.focus({ preventScroll: true })} />
         <KakaoShare />
       </main>
     </StarContext>
@@ -336,19 +315,15 @@ function HomeFilterBar({ items, filter, ready, intl }: { items: ProgramItem[]; f
   )
 }
 
-// 두 칸 격자의 카드 목록과 더보기, 빈 화면(programs 3-4절). more: 더보기를 눌렀는지(홈이 지킨다, DEC-564)
+// 두 칸 격자의 카드 목록과 빈 화면(programs 3-4절). 더보기 없이 처음부터 모두 보인다(시안 v2 #444).
 export function ProgramGrid({
   items,
   filter,
-  more,
-  onMore,
   onClearCats,
   onOpen,
 }: {
   items: ProgramItem[]
   filter: Filter
-  more: boolean
-  onMore: () => void
   onClearCats: () => void
   onOpen?: () => void // 카드를 열 때. 홈은 검색어를 최근 검색어에 저장한다(programs 3-4절).
 }) {
@@ -356,15 +331,9 @@ export function ProgramGrid({
   const status = useRef<HTMLDivElement>(null)
   const { list } = homeList(items, filter)
   const q = filter.query.trim()
-  // 검색어가 있는 동안에는 처음부터 모두 보인다(PLAN-571).
-  const shown = more || q ? list : list.slice(0, FIRST)
 
-  // 누른 버튼(더보기, 전체 보기)이 없어지므로 초점을 카드로 옮긴다. 더보기는 새로 보인 첫 카드다.
+  // 누른 버튼(전체 보기)이 없어지므로 초점을 카드로 옮긴다.
   // 전체 보기 뒤에도 목록이 비면(지원 가능 탭에 지원 가능한 것이 없을 때 등) 새 빈 안내로 옮긴다.
-  const showMore = () => {
-    flushSync(onMore)
-    grid.current?.querySelectorAll<HTMLElement>('.row-hit')[FIRST]?.focus()
-  }
   const clearCats = () => {
     flushSync(onClearCats)
     ;(grid.current?.querySelector<HTMLElement>('.row-hit') ?? status.current)?.focus()
@@ -407,14 +376,9 @@ export function ProgramGrid({
   return (
     <>
       <div className="plist" ref={grid}>
-        {shown.map((p) => (
+        {list.map((p) => (
           <NoticeCard key={p.id} item={p} showSaved={filter.tab === 'saved'} onOpen={onOpen} />
         ))}
-        {shown.length < list.length && (
-          <button type="button" className="list-more" onClick={showMore}>
-            프로그램 더보기{CHEV}
-          </button>
-        )}
       </div>
       {/* 빈 안내는 늘 있는 알림 영역에 넣어, 걸러 보기·검색으로 목록이 비면 화면 읽기가 알린다. */}
       <div className="list-empty" role="status" tabIndex={-1} ref={status}>
