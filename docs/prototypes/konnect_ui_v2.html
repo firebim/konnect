@@ -1969,9 +1969,7 @@ const obAlumReady = () => !!state.myName && alumYearsOk() && !!state.society;
 /* 본인정보 입력 전 안내(맞춤 추천 자리와 '지원 가능' 목록에 같이 쓴다). 누르면 마이페이지로 간다 */
 /* 잠긴 기능 표시(frontend/src/components/Locked.tsx). 빗금 상자이고 누르면 마이페이지로 간다 */
 const recLockHtml = () => '<button type="button" class="locked" data-go="me"><span>본인정보를 입력하면 추천 정보를 받을 수 있어요!</span></button>';
-/* 경영정보학부 연혁에 따른 입학 연도별 이름: 1984 정보관리학과, 1998 정보관리학부, 2004 비즈니스IT 전공으로 통합, 2010 경영정보학부 */
-const deptAt = (major, year) => major !== '경영정보학부' || !year ? major : year < 1998 ? '정보관리학과' : year < 2004 ? '정보관리학부' : year < 2010 ? '비즈니스IT전공' : major;
-const alumInfo = () => `${deptAt(state.major, +state.admYear) || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`;
+const alumInfo = () => `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`;
 let seq = 100;
 const reviews = [
   { id: 'r1', opp: A.ex, who: '김○○', info: '경영정보학부 22학번', term: '2025 하반기 참가', score: 5, recYes: true, verified: true, helpful: 12,
@@ -2023,7 +2021,7 @@ const reviews = [
   { id: 'r14', opp: A.in, who: '배○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', score: 5, recYes: true, verified: true, helpful: 8,
     body: '인턴 때 실제 데이터로 보고서를 써 본 경험이 지금 일에 가장 도움이 됐어요. 면접에서는 프로젝트에서 맡은 역할을 많이 물어봐요.',
     tip: '모집 분야가 넓어요. 지원서에는 관심 있는 분야 하나를 분명히 적으세요.' },
-  { id: 'r15', opp: A.ex, who: '문○○', info: '정보관리학부 01학번 졸업', term: '2003년 연수', score: 4, recYes: true,
+  { id: 'r15', opp: A.ex, who: '문○○', info: '경영정보학부 01학번 졸업', term: '2003년 연수', score: 4, recYes: true,
     body: '연수 때 영어로 발표한 경험이 첫 직장 면접에서 큰 이야깃거리가 됐어요.',
     tip: '현지 인턴 기업은 직접 연락해서 정해지기도 해요. 영문 자기소개를 미리 준비하세요.' },
   { id: 'r16', opp: A.hk, who: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', score: 5, recYes: true, helpful: 4,
@@ -2048,12 +2046,12 @@ const seniors = [
   { id: 's9', opp: A.in, name: '강○○', info: '경영정보학부 21학번', term: '2025 상반기 인턴' },
   { id: 's10', opp: A.da, name: '임○○', info: '경영정보학부 24학번', term: '2025 가을 참가', thanks: 4, answers: 2 },
   { id: 's11', opp: A.in, name: '배○○', info: '경영정보학부 15학번 졸업', term: '2018 상반기 인턴', thanks: 18, answers: 9, fast: 6, referred: 4 },
-  { id: 's12', opp: A.ex, name: '문○○', info: '정보관리학부 01학번 졸업', term: '2003년 연수', thanks: 11, answers: 12, fast: 4, referred: 6 },
+  { id: 's12', opp: A.ex, name: '문○○', info: '경영정보학부 01학번 졸업', term: '2003년 연수', thanks: 11, answers: 12, fast: 4, referred: 6 },
   { id: 's13', opp: A.hk, name: '신○○', info: '경영정보학부 17학번 졸업', term: '2020년 참가', thanks: 9, answers: 6, fast: 5, referred: 2 },
   { id: 's14', opp: A.da, name: '유○○', info: '경영정보학부 18학번 졸업', term: '2021 가을 참가', thanks: 5, answers: 3, fast: 1, referred: 1 },
-  { id: 's19', opp: A.in, name: '장○○', info: '비즈니스IT전공 06학번 졸업', term: '2009 하반기 인턴', thanks: 4, answers: 5, fast: 3, referred: 1 },
-  { id: 's20', opp: A.ex, name: '권○○', info: '비즈니스IT전공 08학번 졸업', term: '2011년 연수', thanks: 2, answers: 3, fast: 1, referred: 2 },
-  { id: 's21', opp: A.hk, name: '송○○', info: '정보관리학과 94학번 졸업', term: '1997년 참가', answers: 1, referred: 3 },
+  { id: 's19', opp: A.in, name: '장○○', info: '경영정보학부 06학번 졸업', term: '2009 하반기 인턴', thanks: 4, answers: 5, fast: 3, referred: 1 },
+  { id: 's20', opp: A.ex, name: '권○○', info: '경영정보학부 08학번 졸업', term: '2011년 연수', thanks: 2, answers: 3, fast: 1, referred: 2 },
+  { id: 's21', opp: A.hk, name: '송○○', info: '경영정보학부 94학번 졸업', term: '1997년 참가', answers: 1, referred: 3 },
   { id: 's22', opp: A.da, name: '황○○', info: '경영정보학부 19학번 졸업', term: '2022 봄 참가', thanks: 1, answers: 3, fast: 2 },
   /* 두 번째 참여 활동 */
   { id: 's15', opp: A.da, name: '한○○', info: '경영정보학부 23학번', term: '2025 봄 참가' },
@@ -2144,8 +2142,8 @@ const contactListHtml = () => {
 const SOCIETY_OF = {
   '강○○ 경영정보학부 21학번': 'E-bizen', '윤○○ 경영정보학부 21학번': 'ITIS', '이○○ 경영정보학부 21학번': '한사랑', '김○○ 경영정보학부 22학번': 'ITIS', '서○○ 경영정보학부 22학번': 'SITA',
   '정○○ 경영정보학부 22학번': 'X-ville', '한○○ 경영정보학부 23학번': 'E-bizen', '오○○ 경영정보학부 24학번': 'SITA', '임○○ 경영정보학부 24학번': 'ITIS',
-  '송○○ 정보관리학과 94학번 졸업': 'E-bizen', '문○○ 정보관리학부 01학번 졸업': 'ITIS', '장○○ 비즈니스IT전공 06학번 졸업': 'SITA', '배○○ 경영정보학부 15학번 졸업': 'X-ville',
-  '권○○ 비즈니스IT전공 08학번 졸업': '한사랑', '신○○ 경영정보학부 17학번 졸업': 'E-bizen', '유○○ 경영정보학부 18학번 졸업': 'ITIS',
+  '송○○ 경영정보학부 94학번 졸업': 'E-bizen', '문○○ 경영정보학부 01학번 졸업': 'ITIS', '장○○ 경영정보학부 06학번 졸업': 'SITA', '배○○ 경영정보학부 15학번 졸업': 'X-ville',
+  '권○○ 경영정보학부 08학번 졸업': '한사랑', '신○○ 경영정보학부 17학번 졸업': 'E-bizen', '유○○ 경영정보학부 18학번 졸업': 'ITIS',
 };
 /* 사람마다 한 줄 소개와 희망 진로(시안 샘플 값). 이름+학번으로 아래 목록 중 하나를 고른다. 졸업생은 희망 진로 대신 경력을 보인다 */
 const INTRO_SAMPLES = ['데이터로 문제를 푸는 걸 좋아해요', '공모전과 대외활동 경험을 나눠요', '교환학생 다녀온 이야기 물어보세요', '서비스 기획에 관심 많은 학생이에요', '스타트업 인턴 경험이 있어요'];

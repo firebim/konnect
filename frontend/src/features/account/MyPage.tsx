@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import '../../styles/mypage.css'
-import { Avatar, deptAt } from '../community/person.tsx'
+import { Avatar } from '../community/person.tsx'
 import { IntroLine, ProfileCard, societyCell } from '../community/ProfileCard.tsx'
 import { askPush, pushEndpoint } from '../notify/push.ts'
 import { clearMyCal } from '../../lib/myCal.ts'
@@ -188,7 +188,7 @@ export function MyProfileCard({ me, onReload }: { me: Me; onReload: () => unknow
   const a = me.alumni
   const dept = me.department ?? '학과 미입력'
   const year = (y: number | null) => (y ? ` ${String(y).slice(2)}학번` : '')
-  const sub = a ? `${deptAt(dept, a.adm_year)}${year(a.adm_year)} · ${a.grad_year}년 졸업 · 졸업생` : `${dept}${year(me.student!.adm_year)} · 재학생`
+  const sub = a ? `${dept}${year(a.adm_year)} · ${a.grad_year}년 졸업 · 졸업생` : `${dept}${year(me.student!.adm_year)} · 재학생`
   const put = (p: Partial<CardDraft>) => !saving && setDraft((d) => d && { ...d, ...p })
 
   async function save() {
