@@ -1507,18 +1507,18 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .bd-react b{margin-left:2px;color:var(--text)}
 .bd-react[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-weak);color:var(--accent)}
 .bd-react[aria-pressed="true"] b{color:var(--accent)}
-/* 졸업 크레딧: 검은 카드 안에서 이름이 아래에서 위로 천천히 올라간다(위·아래 끝은 흐리게) */
+/* 졸업 크레딧: 검은 카드 안에서 이름이 아래에서 위로 천천히 올라간다(위·아래 끝은 흐리게). 스크롤 칸이라 손가락·휠로 직접 올리고 내릴 수 있다(스크롤 막대는 숨김).
+   트랙 위아래의 빈 칸(칸 높이만큼)은 이름이 아래에서 들어와 위로 나가게 한다 */
 .bd-credits{margin-bottom:16px;padding:18px 18px 0;border-radius:16px;background:#111318;color:#fff;overflow:hidden}
-.bd-cr-head small{font-size:12px;color:#9CA3AF}
-.bd-cr-head h3{margin:4px 0 0;font-size:18px;font-weight:800}
+.bd-cr-head h3{margin:0;font-size:18px;font-weight:800}
 .bd-cr-head b{display:block;margin-top:2px;font-size:13px;color:#FFCE44}
-.bd-cr-roll{position:relative;height:170px;margin-top:8px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
-.bd-cr-track{text-align:center;animation:bd-credits 22s linear -6s infinite} /* -6s: 열자마자 이름이 보이도록 중간부터 시작 */
+.bd-cr-roll{position:relative;height:170px;margin-top:8px;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.bd-cr-roll::-webkit-scrollbar{display:none}
+.bd-cr-track{padding:170px 0;text-align:center}
 .bd-cr-track p{margin:0;padding:3px 0;font-size:17px;font-weight:600;letter-spacing:.02em}
 .bd-cr-track .bd-cr-soc{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.14em;color:#B5BCC6;text-transform:uppercase}
 .bd-cr-track .bd-cr-end{margin:22px 0 10px;font-size:13px;color:#FFCE44}
-@keyframes bd-credits{from{transform:translateY(170px)}to{transform:translateY(-100%)}}
-@media (prefers-reduced-motion:reduce){.bd-cr-roll{overflow-y:auto}.bd-cr-track{animation:none}}
+@media (prefers-reduced-motion:reduce){.bd-cr-track{padding:0}}
 .bw-in{font-size:16px;font-weight:600}
 /* 글쓰기의 사진 칸: 창 폭을 꽉 채운다. 고르기 전에는 점선 칸, 고른 뒤에는 목록 카드와 같은 1:1 정사각형 미리보기와 빼기(×) 버튼 */
 .bw-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:120px;border:1.5px dashed var(--line);border-radius:10px;font-size:12px;font-weight:700;color:var(--sub);cursor:pointer}
@@ -2224,9 +2224,9 @@ const boardCard = b => { const { on, n } = boardReacts(b);
     <div class="bd-foot"><small>${esc(b.who)} · ${b.at ? `${b.at}일 전` : '오늘'}</small>${boardWatcher(b) ? `<small class="bd-picked">후배 ${n}명이 ${boardAct(b)[2]}</small>` : boardLocked(b) ? `<small class="bd-picked bd-locked">${b.soc} 회원만 참여해요</small>`
       : `<button type="button" class="bd-react" data-board-react="${b.id}" aria-pressed="${on}">${reactIc(b, on)}${boardAct(b)[0]} <b>${n}</b></button>`}</div></article>`; };
 /* 졸업 정보: 올해 졸업한 사람을 학회별로 엔딩 크레딧처럼 아래에서 위로 올린다(학회에서 받은 명단, 시안은 가짜 이름).
-   움직임 줄이기 설정이면 멈춘 채로 안에서 넘겨 본다 */
+   손가락·휠로 직접 올리고 내릴 수 있다(crTick). 움직임 줄이기 설정이면 멈춘 채로 안에서 넘겨 본다 */
 const GRADS = [['E-bizen', ['김민준', '이서연', '박지호']], ['ITIS', ['최유진', '정하늘', '강도윤', '윤서아']], ['SITA', ['조현우', '한지민']], ['X-ville', ['오세영', '임채원', '신동현']], ['한사랑', ['서예린', '권태민']]];
-const gradCreditsHtml = () => `<section class="bd-credits" aria-label="${TODAY.getFullYear()}년 졸업 정보"><div class="bd-cr-head"><small>졸업 정보 · 각 학회에서 받았어요</small><h3>${TODAY.getFullYear()}년 졸업을 축하합니다</h3><b>${GRADS.reduce((n, [, l]) => n + l.length, 0)}명</b></div>
+const gradCreditsHtml = () => `<section class="bd-credits" aria-label="${TODAY.getFullYear()}년 졸업 정보"><div class="bd-cr-head"><h3>${TODAY.getFullYear()}년 졸업을 축하합니다</h3><b>${GRADS.reduce((n, [, l]) => n + l.length, 0)}명</b></div>
     <div class="bd-cr-roll"><div class="bd-cr-track">${GRADS.map(([s, l]) => `<p class="bd-cr-soc">${s}</p>${l.map(n => `<p>${n}</p>`).join('')}`).join('')}<p class="bd-cr-end">Konnect가 여러분의 다음을 응원해요</p></div></div></section>`;
 /* 글쓰기에서 고르는 세부: 행사는 행사 종류, 채용은 고용 형태, 선후배 모임은 참여 조건 학회, 경조사는 결혼·부고, 졸업생 모임은 학회·학번·취미 */
 const BW_SUBS = { 행사: ['특강', '멘토링', '네트워킹', '기타'], 채용: ['인턴', '알바', '계약직', '정규직'], '선후배 모임': ['학회 상관없이', ...SOCIETIES.filter(s => s !== '무소속')], 경조사: ['결혼', '부고'], '졸업생 모임': ['학회', '학번', '취미'] };
@@ -4221,6 +4221,21 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); if (e.target.id === 'mailId') $('[data-mail-send]')?.click(); else if (!e.target.readOnly) checkCode(); }
   if (state.layer === 'calDay' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) calSlide(e.key === 'ArrowRight' ? 1 : -1);
 });
+/* 졸업 크레딧은 1초에 36px씩 저절로 올라가고 끝까지 가면 처음부터 다시 돈다(열자마자 이름이 보이게 216px에서 시작).
+   손가락을 대고 있는 동안과 손을 떼거나 휠을 굴린 뒤 3초는 멈춰서, 사람이 직접 올리고 내린 자리에서 다시 이어 간다.
+   움직임 줄이기 설정이면 저절로 움직이지 않는다. 다시 그려도 위치(crPos)를 이어 간다 */
+let crPos = 216, crHold = 0, crLast = 0;
+const crTick = t => { const r = $('.bd-cr-roll'), dt = Math.min(t - crLast, 100); crLast = t;
+  if (r && t > crHold && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (crPos === null) crPos = r.scrollTop;
+    crPos += dt * 0.036; if (crPos >= r.scrollHeight - r.clientHeight) crPos = 0; r.scrollTop = crPos; }
+  requestAnimationFrame(crTick); };
+requestAnimationFrame(crTick);
+/* 크레딧을 잡으면 멈추고, 놓으면(크레딧 밖에서 놓아도) 3초 뒤 다시 간다 */
+const crGrab = e => { if (e.target.closest?.('.bd-cr-roll')) { crPos = null; crHold = Infinity; } };
+const crLetGo = e => { if (crHold === Infinity || e.target.closest?.('.bd-cr-roll')) { crPos = null; crHold = performance.now() + 3000; } };
+['touchstart', 'pointerdown'].forEach(k => addEventListener(k, crGrab, { passive: true }));
+['touchend', 'pointerup', 'wheel'].forEach(k => addEventListener(k, crLetGo, { passive: true }));
 /* 홈·Board '맨 위로' 버튼은 화면 높이의 80%보다 더 내려가면 보인다. 스크롤할 때마다 다시 그리지 않고 표시만 바꾼다 */
 const topFabAt = () => innerHeight * 0.8;
 addEventListener('scroll', () => { const b = $('#topFab'); if (b) b.classList.toggle('show', scrollY > topFabAt()); }, { passive: true });
