@@ -38,7 +38,7 @@ type Scope = 'all' | 'fav'
 const SCOPES: [Scope, string][] = [['all', '전체'], ['fav', '관심']]
 
 // 검색칸의 돋보기(시안 v2 I.search, 홈 검색칸과 같다)
-const SEARCH = (
+export const SEARCH = (
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
     <circle cx="11" cy="11" r="7" />
     <path d="M20 20l-3.5-3.5" />
