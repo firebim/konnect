@@ -208,7 +208,7 @@ rank_history = Table(
     Column("score", Integer, nullable=False),
 )
 
-# Board 글 하나가 한 줄이다(v2-1106 2절, 3-4절). 행사는 운영팀이 운영 명령으로 올려 쓴 사람이 없고, 채용만 대상이 있다.
+# Board 글 하나가 한 줄이다(v2-1106 2절, 3-4절, 12-1절). 쓴 사람이 없는 글은 운영팀 행사뿐이다. 대상은 행사·채용에만 있고 운영팀 행사는 빈 값이다.
 board_posts = Table(
     "board_posts",
     metadata,
@@ -224,10 +224,10 @@ board_posts = Table(
     Column("body", Text, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("hidden_at", DateTime(timezone=True)),  # 운영팀이 숨긴 때(board-hide)
-    CheckConstraint("cat IN ('event', 'job', 'occasion', 'meetup')", name="cat"),
+    CheckConstraint("cat IN ('event', 'job', 'occasion', 'meetup', 'mixer')", name="cat"),
     CheckConstraint("target IN ('student', 'alumni', 'anyone')", name="target"),
-    CheckConstraint("(cat = 'event') = (author_id IS NULL)", name="event_author"),
-    CheckConstraint("(cat = 'job') = (target IS NOT NULL)", name="job_target"),
+    CheckConstraint("author_id IS NOT NULL OR cat = 'event'", name="event_author"),
+    CheckConstraint("cat = 'event' OR (cat = 'job') = (target IS NOT NULL)", name="job_target"),
     CheckConstraint("char_length(title) BETWEEN 1 AND 40", name="title"),
     CheckConstraint("char_length(schedule) <= 40", name="schedule"),
     CheckConstraint("char_length(body) BETWEEN 1 AND 1000", name="body"),
