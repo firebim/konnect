@@ -45,7 +45,10 @@ function open(data: BoardPost, answer: () => { status: number; body: unknown } =
 }
 
 const line = () => document.querySelector<HTMLElement>('.bd-people')!
-const openList = async () => userEvent.click(line())
+const openList = async () => {
+  await userEvent.click(line())
+  await screen.findByRole('dialog')
+}
 const rows = () => [...document.querySelectorAll('.bp-row')].map((r) => `${r.querySelector('b')!.textContent} / ${r.querySelector('small')!.textContent}`)
 const search = (who = '참여자') => screen.getByRole('searchbox', { name: `${who} 검색` })
 
@@ -131,7 +134,7 @@ test('닫았다 다시 열면 검색칸이 비어 있고 초점이 줄로 돌아
 
 test('받지 못하면 공통 토스트이고 창이 열리지 않는다', async () => {
   open(EVENT, () => ({ status: 500, body: {} }))
-  await openList()
+  await userEvent.click(line())
   expect(await screen.findByText(/^연결이 원활하지 않아요/)).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
