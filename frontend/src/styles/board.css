@@ -49,15 +49,15 @@
 .jr-sum{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--fill)}
 .jr-sum b{font-size:15px}
 .jr-sum small{font-size:12px;color:var(--muted)}
-/* 졸업 크레딧(시안 v2 .bd-credits, front.md F74): 검은 카드 안에서 이름이 아래에서 위로 천천히 올라간다(위·아래 끝은 흐리게) */
+/* 졸업 크레딧(시안 v2 .bd-credits, front.md F74): 검은 카드 안에서 이름이 아래에서 위로 천천히 올라간다(위·아래 끝은 흐리게). 스크롤 칸이라 손가락·휠로도 넘긴다.
+   트랙 위아래 빈 칸(칸 높이만큼)은 이름이 아래에서 들어와 위로 나가게 한다 */
 .bd-credits{margin-bottom:16px;padding:18px 18px 0;border-radius:16px;background:#111318;color:#fff;overflow:hidden}
-.bd-cr-head small{font-size:12px;color:#9CA3AF}
-.bd-cr-head h3{margin:4px 0 0;font-size:18px;font-weight:800}
+.bd-cr-head h3{margin:0;font-size:18px;font-weight:800}
 .bd-cr-head b{display:block;margin-top:2px;font-size:13px;color:#FFCE44}
-.bd-cr-roll{position:relative;height:170px;margin-top:8px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
-.bd-cr-track{text-align:center;animation:bd-credits 22s linear -6s infinite} /* -6s: 열자마자 이름이 보이도록 중간부터 시작 */
+.bd-cr-roll{position:relative;height:170px;margin-top:8px;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.bd-cr-roll::-webkit-scrollbar{display:none}
+.bd-cr-track{padding:170px 0;text-align:center}
 .bd-cr-track p{margin:0;padding:3px 0;font-size:17px;font-weight:600;letter-spacing:.02em}
 .bd-cr-track .bd-cr-soc{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.14em;color:#B5BCC6;text-transform:uppercase}
 .bd-cr-track .bd-cr-end{margin:22px 0 10px;font-size:13px;color:#FFCE44}
-@keyframes bd-credits{from{transform:translateY(170px)}to{transform:translateY(-100%)}}
-@media (prefers-reduced-motion:reduce){.bd-cr-roll{overflow-y:auto}.bd-cr-track{animation:none}}
+@media (prefers-reduced-motion:reduce){.bd-cr-track{padding:0}}
