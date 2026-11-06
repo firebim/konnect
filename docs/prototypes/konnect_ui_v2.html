@@ -1552,6 +1552,8 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .bd-save svg{width:22px;height:22px}
 .bd-save[aria-pressed="true"]{color:var(--accent)}
 .bd-save[aria-pressed="true"] svg{fill:currentColor}
+.bd-more{flex:none;margin:-6px -8px -6px 0}
+.bw-fixed{font-size:15px;color:var(--sub)}
 .bd-react-big{flex:1}
 /* 옆 버튼(카카오톡으로 공유·문의하기)과 같은 글자 크기 */
 .cta.save-btn.bd-react-big{font-size:17px;letter-spacing:normal}
@@ -1647,7 +1649,7 @@ const state = {
   screen: SKIP_INTRO ? 'home' : 'splash', root: 'home', stack: [], openId: null, reviewId: null, qaId: null, draft: null, anonReq: false, reqAsk: '', chatTab: 'all', enter: true, mailId: '', mailSent: false, mailCode: '', mailVerified: null, roleChosen: false, role: 'student', alumGradYear: '', alumGradTerm: '2월', pastOpps: [], pastQuery: '', pastCat: '',
   /* 기본 프로필은 기획서의 핵심 페르소나(경영정보학부 2학년, 데이터 분석·IT 서비스에 관심, 방학에 진로 탐색과 프로젝트 경험을 원함) */
   status: '재학', society: '', askSoc: '', intro: '', wish: '', fbType: '피드백', fbBody: '',
-  boardTab: 'konnect', boardScope: 'all', boardFilters: [], boardReacted: [], bwCat: '', bwSub: '', bwTarget: '', bwTitle: '', bwWhen: '', bwBody: '', bwImg: '', gradYear: '2027', gradTerm: '2월',
+  boardTab: 'konnect', boardScope: 'all', boardFilters: [], boardReacted: [], bwCat: '', bwSub: '', bwTarget: '', bwEdit: '', bwTitle: '', bwWhen: '', bwBody: '', bwImg: '', gradYear: '2027', gradTerm: '2월',
   semesters: '3', major: '경영정보학부', gpa: '3.52', langs: { TOEIC: '850' },
   isIntl: false, admYear: '2025', credits: '', income: '', notifyAll: true, pfField: null, topik: '아직 없어요',
   interests: ['취업·인턴', '교내활동', '장학'], purposes: ['진로 탐색', '프로젝트 경험'],
@@ -3352,7 +3354,7 @@ const SCREENS = {
     const ask = !sent ? `<button type="button" class="cta" data-post-ask="${b.id}">문의하기</button>` : sent.status === 'accepted' ? `<button type="button" class="cta" data-qa="${sent.id}">대화하기</button>` : `<button type="button" class="cta" disabled>${STATUS_LABEL[sent.status]}</button>`;
     return `<main class="detail bd-detail">
       <div class="detail-top" tabindex="-1">
-        <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}${state.role !== 'alumni' ? `<button type="button" class="bd-save" data-rec-save="${b.id}" aria-pressed="${saved}" aria-label="${esc(b.title)} ${saved ? '저장 취소' : '저장'}">${RC_IC.save}</button>` : ''}</div>
+        <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}${state.role !== 'alumni' ? `<button type="button" class="bd-save" data-rec-save="${b.id}" aria-pressed="${saved}" aria-label="${esc(b.title)} ${saved ? '저장 취소' : '저장'}">${RC_IC.save}</button>` : ''}${b.mine ? `<button type="button" class="icon-btn bd-more" data-bd-menu aria-label="내 글 메뉴">${I.more}</button>` : ''}</div>
         <h1 class="title">${esc(b.title)}</h1>
         <p class="label">${esc(b.who)}</p>${boardPeople(b, on, n)}
         ${b.img ? `<img class="bd-img" src="${b.img}" alt="${esc(b.title)} 사진">` : ''}</div>
@@ -3655,16 +3657,19 @@ const layerHtml = () => {
   if (state.layer === 'boardWrite') { const c = state.bwCat, job = c === '채용', ev = c === '행사', meet = c === '선후배 모임';
     const ph = { 행사: ['예: ITIS 현직자 특강', '무엇을 하는지, 신청 방법을 적어 주세요'], 채용: ['예: [회사] 서비스 기획 인턴 1명', '하는 일, 근무 조건, 문의 방법을 적어 주세요'],
       '선후배 모임': ['예: ITIS 선후배 저녁 모임', '어떤 자리인지, 무엇을 하는지 적어 주세요'], 경조사: ['예: ○○(15학번) 결혼합니다', '전하고 싶은 내용을 적어 주세요'] }[c] || ['예: 15학번 송년 모임', '전하고 싶은 내용을 적어 주세요'];
-    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="글쓰기"><span class="grip"></span><h2>${state.boardTab === 'news' ? '소식 올리기' : 'Konnect Board에 올리기'}</h2>
-    <div class="field"><span class="label">종류</span>${chips(state.boardTab === 'news' ? NEWS_CATS : KB_CATS, c, false, 'bwCat')}</div>
+    const edit = !!state.bwEdit; /* 글 고치기: 종류·세부·대상은 못 바꾸고 보여만 준다(참여·찜을 누른 사람의 기준이라서). 제목·일시/마감·내용·사진만 고친다 */
+    return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${edit ? '글 고치기' : '글쓰기'}"><span class="grip"></span><h2>${edit ? '글 고치기' : state.boardTab === 'news' ? '소식 올리기' : 'Konnect Board에 올리기'}</h2>
+    ${edit ? `<div class="field"><span class="label">종류</span><p class="bw-fixed">${c} · ${state.bwSub}${job || ev ? ` · 대상 ${state.bwTarget}` : ''}</p><p class="label">종류·세부·대상은 고칠 수 없어요. 바꾸려면 글을 지우고 다시 올려 주세요</p></div>` : `<div class="field"><span class="label">종류</span>${chips(state.boardTab === 'news' ? NEWS_CATS : KB_CATS, c, false, 'bwCat')}</div>
     <div class="field"><span class="label">${job ? '고용 형태' : meet ? '학회 (참여 조건)' : '세부'}</span>${chips(BW_SUBS[c], state.bwSub, false, 'bwSub')}</div>
-    ${job || ev ? `<div class="field"><span class="label">대상</span>${chips(['재학생', '졸업생', '누구나'], state.bwTarget, false, 'bwTarget')}</div>` : ''}
+    ${job || ev ? `<div class="field"><span class="label">대상</span>${chips(['재학생', '졸업생', '누구나'], state.bwTarget, false, 'bwTarget')}</div>` : ''}`}
     <div class="field"><label for="bwTitle">제목</label><input class="input bw-in" id="bwTitle" maxlength="40" placeholder="${ph[0]}" value="${esc(state.bwTitle)}"></div>
     <div class="field"><label for="bwWhen">${job ? '마감' : '일시·장소'}</label><input class="input bw-in" id="bwWhen" maxlength="40" placeholder="${job ? '예: 11/15(토) 마감' : '예: 12/13(토) 19:00 · 정릉'}" value="${esc(state.bwWhen)}"></div>
     <textarea class="area" id="bwBody" rows="4" maxlength="1000" aria-label="내용" placeholder="${ph[1]}">${esc(state.bwBody)}</textarea>
     <div class="field"><span class="label">사진 (선택)</span>${state.bwImg ? `<div class="bw-photo"><img class="bd-img" src="${state.bwImg}" alt="붙인 사진 미리보기"><button type="button" class="bw-del" data-bw-img-del aria-label="사진 빼기">${I.x}</button></div>`
       : `<label class="bw-add">${I.camera}사진 추가<input type="file" id="bwImgIn" class="sr-only" accept="image/*"></label>`}</div>
-    <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-board-post>올리기</button></div></div>`; }
+    <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-board-post>${edit ? '저장하기' : '올리기'}</button></div></div>`; }
+  /* 내 글 메뉴(글 상세 오른쪽 위 ⋯, 내가 올린 글만): 고치기, 지우기. 대화방 메뉴(qaMenu)와 같은 모양 */
+  if (state.layer === 'bdMenu') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="내 글 메뉴" tabindex="-1"><span class="grip"></span><h2>내 글 메뉴</h2><div class="sheet-menu"><button type="button" class="sheet-item" data-bd-edit>고치기</button><button type="button" class="sheet-item danger" data-bd-del>지우기</button></div><button type="button" class="cta weak" data-close>닫기</button></div>`;
   /* 참여자 명단 창: 글 상세의 얼굴·수 줄을 누르면 열린다. 참여하기 글은 누구나, 채용·경조사는 올린 본인만 볼 수 있고, 위 검색칸으로 이름·학번·학회를 찾는다 */
   if (state.layer === 'boardPeople') { const b = BOARD.find(x => x.id === state.postId), n = boardMembers(b).length, who = PEOPLE_TITLE[boardAct(b)[2]];
     return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="${who} 명단" tabindex="-1"><span class="grip"></span><h2>${who} ${n}명</h2>
@@ -4033,9 +4038,19 @@ document.addEventListener('click', e => {
   if ('boardPeople' in ds) { state.bpQuery = ''; state.layer = 'boardPeople'; return render(); }
   if ('boardWrite' in ds) { const news = state.boardTab === 'news';
     state.bwCat = state.boardFilters.length === 1 ? state.boardFilters[0] : news ? '경조사' : '행사'; state.bwSub = BW_SUBS[state.bwCat][0]; state.bwTarget = '누구나';
-    state.bwTitle = state.bwWhen = state.bwBody = state.bwImg = ''; state.layer = 'boardWrite'; return render(); }
+    state.bwTitle = state.bwWhen = state.bwBody = state.bwImg = ''; state.bwEdit = ''; state.layer = 'boardWrite'; return render(); }
+  /* 내 글 고치기·지우기: ⋯ → 메뉴. 고치기는 글쓰기 창을 그 글의 값으로 열고(종류·세부·대상은 그대로), 지우기는 확인 뒤 글과 거기 달린 참여·찜 표시를 지운다 */
+  if ('bdMenu' in ds) { state.layer = 'bdMenu'; return render(); }
+  if ('bdEdit' in ds) { const b = BOARD.find(x => x.id === state.postId);
+    Object.assign(state, { bwEdit: b.id, bwCat: b.cat, bwSub: b.soc || b.sub, bwTarget: b.cat === '채용' ? b.tags[1] : b.for || '누구나', bwTitle: b.title, bwWhen: b.when || '', bwBody: b.body, bwImg: b.img || '', layer: 'boardWrite' }); return render(); }
+  if ('bdDel' in ds) { const id = state.postId;
+    return askConfirm({ title: '글을 지울까요?', message: '지운 글은 되돌릴 수 없어요. 참여·찜을 누른 사람들의 표시도 함께 사라지고, 이 글로 이미 보낸 대화 요청은 그대로 남아요', label: '지우기', danger: true,
+      fn: () => { BOARD.splice(BOARD.findIndex(x => x.id === id), 1); state.boardReacted = state.boardReacted.filter(x => x !== id); state.recSaved = state.recSaved.filter(x => x !== id);
+        state.stack = state.stack.filter(p => !(p.screen === 'post' && p.postId === id)); back(); toast('글을 지웠어요'); } }); }
   if ('bwImgDel' in ds) { saveInputs(); state.bwImg = ''; return render(); }
   if ('boardPost' in ds) { saveInputs(); if (!state.bwTitle || !state.bwBody) return toast('제목과 내용을 적어 주세요');
+    if (state.bwEdit) { const b = BOARD.find(x => x.id === state.bwEdit); Object.assign(b, { title: state.bwTitle, when: state.bwWhen, body: state.bwBody }); if (state.bwImg) b.img = state.bwImg; else delete b.img;
+      state.bwEdit = ''; state.layer = null; render(); return toast('글을 고쳤어요'); }
     BOARD.unshift({ id: `u${seq++}`, mine: true, cat: state.bwCat, sub: state.bwSub, title: state.bwTitle, when: state.bwWhen, body: state.bwBody, at: 0, react: 0,
       ...(state.bwCat === '채용' ? { tags: [state.bwSub, state.bwTarget] } : {}), ...(state.bwImg ? { img: state.bwImg } : {}), ...(state.bwCat === '행사' ? { for: state.bwTarget } : {}),
       ...(state.bwCat === '선후배 모임' ? (state.bwSub === '학회 상관없이' ? { sub: '누구나' } : { soc: state.bwSub }) : {}), who: `${alumName()} · ${alumInfo()} 졸업` });
