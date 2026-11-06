@@ -410,10 +410,13 @@ def report(conn, user_id, rid, reason=None, detail=None):
 def write(conn, user_id, rid, text, kind="text", image=None):
     """수락됐고 두 사람 모두 방에 있을 때만 글을 넣는다(4-4절 '글'). (글, 보낼 휴대폰 알림)을 주고, 상대가 그 방을 보고 있으면
     알림은 None이다. 알림은 경로가 확정 뒤에 push.deliver로 보낸다(server.md S46 'S56에서 넘김').
-    `kind`가 `link`면 `text`가 LINK 모양이 아닐 때 400 `bad_link`, `image`면 `image`(JPEG 바이트)를 chat_images에 두고
+    `kind`가 `link`면 `text`가 LINK 모양이 아닐 때 400 `bad_link`(`text`인데 LINK 모양이면 `link`로 저장), `image`면 `image`(JPEG 바이트)를 chat_images에 두고
     `text`는 빈 값이다. 사진은 한 사람이 하루에 DAILY_IMAGES장까지이고 넘으면 429 `too_many`다(v2-1106 11-2절)."""
-    if kind == "link" and not (len(text) <= LINK_MAX and LINK.fullmatch(text)):
+    is_link = len(text) <= LINK_MAX and LINK.fullmatch(text)
+    if kind == "link" and not is_link:
         raise api_error(400, "bad_link")
+    if kind == "text" and is_link:
+        kind = "link"  # 주소 한 줄뿐인 글은 링크로 저장한다. 사진·링크만 보내 답 점수를 받지 못하게 하는 규칙(rank.py)이 글로 새지 않게
     r = _room_row(conn, user_id, rid)
     # 두 사람 줄 → 방 줄 순서로 잠근다(S44·S47과 같다). 탈퇴(users 줄 FOR UPDATE 뒤 방)와 엇갈려 교착이 나지 않고,
     # 그새 상대가 나가거나 탈퇴했으면 아래에서 409다
