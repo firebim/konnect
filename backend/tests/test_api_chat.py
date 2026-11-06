@@ -1358,6 +1358,26 @@ def test_send_link_bad(conn, client, junior, senior, calls, text):
     assert (kinds(conn, rid), calls) == ([], [])
 
 
+def test_send_text_alone_url_becomes_link(conn, client, junior, senior, calls):
+    """글로 보냈어도 주소 한 줄뿐이면 서버가 링크로 저장한다(사진·링크는 답 점수가 없다, rank.py)."""
+    rid = ask(conn, junior, senior, None, status="accepted")
+    got = client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": " https://example.com/a?b=1 \n"})
+    assert (got.status_code, got.json()["kind"], got.json()["text"]) == (201, "link", "https://example.com/a?b=1")
+    assert kinds(conn, rid) == [("link", "https://example.com/a?b=1")]
+    assert [c[-1] for c in calls] == ["링크를 보냈어요"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["https://a.com 보세요", "보세요 https://a.com", "https://a.com\nhttps://b.com", "HTTPS://a.com", "https://", "https://" + "a" * 493],
+)
+def test_send_text_not_alone_url_stays_text(conn, client, junior, senior, calls, text):
+    rid = ask(conn, junior, senior, None, status="accepted")
+    got = client.post(f"/api/chat/{rid}/messages", json={"me_id": logged_in_id(), "text": text})
+    assert (got.status_code, got.json()["kind"]) == (201, "text")
+    assert kinds(conn, rid) == [("text", text)]
+
+
 def test_send_message_kind(conn, client, junior, senior, calls):
     rid = ask(conn, junior, senior, None, status="accepted")
     body = {"me_id": logged_in_id(), "text": "javascript:alert(1)"}
