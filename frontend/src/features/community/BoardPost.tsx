@@ -8,6 +8,7 @@ import { daysLeft } from '../../lib/date.ts'
 import '../../styles/board.css'
 import '../../styles/detail.css'
 import { CHEV } from '../account/fields/common.tsx'
+import { IC, useSavedPosts } from '../programs/BoardPicks.tsx'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { ANYONE, CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, socLocked, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
@@ -43,6 +44,8 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   }
   // 화면이 붙을 때의 계정 번호와 저장 중 표시(목록과 같다).
   const [meId] = useState(me.id)
+  // 저장은 이 기기에만 두는 지금 계정의 것이라 서버에 보내는 meId가 아니라 지금 번호를 쓴다.
+  const { saved, toggle } = useSavedPosts(me.id)
   const saving = useRef(false)
   // 마지막으로 받은 값. 저장하는 동안 다시 받았으면 앞 요청의 결과는 새 값을 덮어쓰지 않는다.
   const latest = useRef(data)
@@ -135,6 +138,18 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
           </span>
           {/* 지난 행사도 상세는 열린다(3-4절). 그때는 D-day를 두지 않는다 */}
           {left >= 0 && <span className="row-dday big">{`D-${left}`}</span>}
+          {/* 재학생 ★관심 탭 '저장한 Board 글'에 모인다. 졸업생 ★관심은 반응한 글이라 모아 볼 곳이 없어 두지 않는다 */}
+          {me.role === 'student' && (
+            <button
+              type="button"
+              className="bd-save"
+              aria-pressed={saved.includes(p.id)}
+              aria-label={`${p.title} ${saved.includes(p.id) ? '저장 취소' : '저장'}`}
+              onClick={() => toggle(p.id)}
+            >
+              {IC.save}
+            </button>
+          )}
         </div>
         <h1 className="title">{p.title}</h1>
         <p className="label">{postWho(p)}</p>
