@@ -74,6 +74,14 @@ function Row({ row, meta, current, onOpen }: { row: ChatRow; meta: ReactNode; cu
   )
 }
 
+// 서버가 마지막 글이 최근인 순으로 준 두 목록을 그 순서를 지켜 하나로 합친다(같은 시각이면 a가 먼저).
+function mergeByNew(a: ChatRow[], b: ChatRow[]) {
+  const out: ChatRow[] = []
+  for (let i = 0, j = 0; i < a.length || j < b.length; )
+    out.push(j >= b.length || (i < a.length && Date.parse(a[i].last.at) >= Date.parse(b[j].last.at)) ? a[i++] : b[j++])
+  return out
+}
+
 const time = (row: ChatRow) => <time dateTime={row.last.at}>{chatTime(row.last.at)}</time>
 
 const empty = (...lines: string[]) => (
@@ -172,7 +180,8 @@ export function ChatList({
     )
   else {
     // 나란히 놓인 지금 방은 다 읽었어도 안읽음 탭에 남긴다. 누른 줄이 사라지면 초점과 자리를 잃는다.
-    const list = tab === 'unread' ? rooms.filter((r) => r.unread > 0 || r.id === roomId) : rooms
+    // 전체 탭에는 받은 요청도 마지막 글이 최근인 순으로 섞어 보인다. 요청 탭에도 그대로 있다.
+    const list = tab === 'unread' ? rooms.filter((r) => r.unread > 0 || r.id === roomId) : mergeByNew(rooms, received)
     body = list.length
       ? list.map(conv)
       : tab === 'unread'
