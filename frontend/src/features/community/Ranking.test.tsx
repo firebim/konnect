@@ -108,6 +108,7 @@ test('점수 기준 창은 점수표와 v2 안내를 보이고 닫기로 닫는�
   open(DATA)
   await userEvent.click(screen.getByRole('button', { name: /점수 기준/ }))
   const w = within(await screen.findByRole('dialog', { name: '점수 기준' }))
+  expect(w.getAllByText('점수 기준')).toHaveLength(1)
   expect(w.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     '리뷰10점',
     '첫 리뷰 보너스5점',

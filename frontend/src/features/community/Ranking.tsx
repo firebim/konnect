@@ -33,7 +33,6 @@ function RuleSheet() {
   const { close } = useSheet('rankRule')
   return (
     <Sheet name="rankRule" title="점수 기준">
-      <h2 aria-hidden="true">점수 기준</h2>
       <ul className="rk-rules">
         {RULES.map(([name, alumOnly, points]) => (
           <li key={name}>
