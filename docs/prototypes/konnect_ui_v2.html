@@ -1467,15 +1467,15 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 /* ── frontend/src/styles/kakao.css ── */
 /* 홈의 카카오톡 공유 버튼과 창(shell 3-12절, 시안 konnect_ui.html:1192-1202). 버튼은 내용 열 오른쪽 끝에서 20px,
    아래 메뉴 바로 위 33px에 떠 있고, 아래 메뉴가 없는 폭 1024px 이상은 화면 아래 33px이다(2026-11-02 14px에서 약 5mm 올림) */
-.kakao-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 33px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:#FEE500;color:#191919;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+.kakao-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 33px + 56px + 12px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:#FEE500;color:#191919;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
 .kakao-fab svg,.kakao-send svg{width:28px;height:28px;fill:currentColor}
 /* 사이드 메뉴(240px)가 있으면 내용 열은 남은 폭의 가운데에 온다 */
-@media (min-width:1024px){.kakao-fab{bottom:33px;right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
+@media (min-width:1024px){.kakao-fab{bottom:calc(33px + 56px + 12px);right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
 /* 피드백·문의 버튼: 크기·위치·그림자·그림 크기를 카카오톡 버튼(.kakao-fab) 값 그대로 쓰고 색만 파랑이다.
-   Home 탭에만 있고, 카카오톡 버튼 위로 12px 띄워 쌓는다(카카오 자리 + 56px + 12px) */
-.fb-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 33px + 56px + 12px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+   Home 탭에만 있고 맨 아래에 놓이며, 카카오톡 버튼이 그 위로 12px 띄워 쌓인다(2026-11-06 둘의 자리를 바꿈) */
+.fb-fab{position:fixed;z-index:4;right:max(20px, calc((100vw - 600px) / 2 + 20px));bottom:calc(80px + 33px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
 .fb-fab svg{width:28px;height:28px}
-@media (min-width:1024px){.fb-fab{bottom:calc(33px + 56px + 12px);right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
+@media (min-width:1024px){.fb-fab{bottom:33px;right:max(20px, calc((100vw - 240px - 600px) / 2 + 20px))}}
 /* 재학생 홈·졸업생 Board '맨 위로': 목록을 한 화면쯤 내려가면 아래 메뉴 바로 위 가운데에 떠오르는 흰 알약.
    오른쪽의 피드백·카카오톡 버튼과 겹치지 않게 내용 열 가운데에 두고, 위에 있을 때는 숨긴다(누를 수도, Tab으로 갈 수도 없음) */
 .top-fab{position:fixed;z-index:4;left:50%;bottom:calc(80px + 33px + 8px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:4px;padding:10px 16px 10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(25,31,40,.16);
