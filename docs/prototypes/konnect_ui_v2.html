@@ -675,8 +675,9 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .qa-plus-item svg{flex:none;width:22px;height:22px;color:var(--sub)}
 .qa-plus-item:hover{background:var(--fill)}
 /* 보낸 사진과 링크 말풍선 */
-.qa-msg.pic,.qa-line.me .qa-msg.pic{padding:4px;background:none}
-.qa-img{display:block;max-width:min(220px,100%);max-height:280px;border-radius:12px;object-fit:cover}
+/* 사진 칸의 폭을 사진 최대 폭(220px)과 안쪽 여백까지로 막는다. 막지 않으면 큰 사진의 원래 폭만큼 칸이 늘어 사진 옆이 빈다 */
+.qa-msg.pic,.qa-line.me .qa-msg.pic{max-width:228px;padding:4px;background:none}
+.qa-img{display:block;max-width:100%;max-height:280px;border-radius:12px;object-fit:cover}
 .qa-link{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
 .qa-link svg{flex:none;width:18px;height:18px}
 .qa-link span{display:flex;flex-direction:column;min-width:0}
@@ -1342,6 +1343,11 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 .week-range{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:0 4px 10px 8px}
 .cal-title{display:flex;align-items:center;gap:6px;margin:0;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cal-tools{display:flex;align-items:center;margin-left:auto;white-space:nowrap}
+.cal-arrow{flex:none;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;color:var(--sub)}
+.cal-arrow svg{width:20px;height:20px}
+.cal-arrow.next svg{transform:rotate(180deg)}
+.cal-arrow[aria-disabled="true"]{opacity:.35;cursor:default}
+.cal-arrow:focus-visible{outline:2px solid var(--accent)}
 /* 연도·월 글자를 누르면 고르는 목록이 열린다. 누를 수 있다는 것을 작은 ▾로 알린다 */
 .cal-pick{display:inline-flex;align-items:center;cursor:pointer}
 .cal-pick .cal-pick-btn{padding:0 1px;text-align:right;overflow:visible;text-overflow:clip}
@@ -2123,9 +2129,11 @@ const rankPageHtml = () => {
 const hakbun = info => (info.match(/(\d{2})학번/) || [])[1] || '';
 /* 학번 두 자리를 입학 연도로 바꿔 정렬한다(94학번이 19학번보다 앞). 학번이 없으면 맨 뒤 */
 const hakbunYear = h => h ? (+h >= 50 ? 1900 : 2000) + +h : 9999;
+/* 줄의 정보 글. 학회는 무소속이 아니면 끝에 붙인다 */
+const contactInfo = p => `${p.info}${p.society && p.society !== '무소속' ? ` · ${p.society}` : ''}`;
 const contactListHtml = () => {
   const role = state.contactRole, mine = (state.role === 'alumni' ? 'alumni' : 'student') === role;
-  const meP = mine ? { me: true, name: state.role === 'alumni' ? alumName() : state.myName || ME.name, info: state.role === 'alumni' ? `${alumInfo()} 졸업` : `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}` } : null;
+  const meP = mine ? { me: true, name: state.role === 'alumni' ? alumName() : state.myName || ME.name, info: state.role === 'alumni' ? `${alumInfo()} 졸업` : `${state.major || '학과 미입력'}${state.admYear ? ` ${String(state.admYear).slice(2)}학번` : ''}`, society: state.society } : null;
   const q = state.contactQuery.trim().replace(/학번$/, ''), qNo = /^\d{4}$/.test(q) ? q.slice(2) : q;
   const list = [...people(role), ...(meP ? [meP] : [])]
     .filter(p => !q || p.name.includes(q) || (/^\d+$/.test(qNo) && hakbun(p.info).startsWith(qNo)))
@@ -2133,8 +2141,8 @@ const contactListHtml = () => {
   if (!list.length) return `<p class="ct-empty">${q ? `'${esc(state.contactQuery.trim())}'에 맞는 사람이 없어요` : '아직 가입한 사람이 없어요'}</p>`;
   const groups = [...new Set(list.map(p => hakbun(p.info)))];
   return groups.map(h => `<h3 class="ct-group">${h ? `${h}학번` : '학번 미입력'}</h3>${list.filter(p => hakbun(p.info) === h).map(p =>
-    `<button type="button" class="${p.me ? 'rk-row me' : 'rk-row'}" ${p.me ? 'data-go="me"' : `data-person="${p.senior}"`} aria-label="${p.name}${p.me ? '(나)' : ' 프로필 보기'}, ${p.info}">${avatar('rk-av')}
-      <span class="rk-who"><span><b>${p.name}${p.me ? ' (나)' : ''}</b></span><small>${p.info}</small></span>${I.chev}</button>`).join('')}`).join('');
+    `<button type="button" class="${p.me ? 'rk-row me' : 'rk-row'}" ${p.me ? 'data-go="me"' : `data-person="${p.senior}"`} aria-label="${p.name}${p.me ? '(나)' : ' 프로필 보기'}, ${contactInfo(p)}">${avatar('rk-av')}
+      <span class="rk-who"><span><b>${p.name}${p.me ? ' (나)' : ''}</b></span><small>${contactInfo(p)}</small></span>${I.chev}</button>`).join('')}`).join('');
 };
 /* 한 사람의 정보: 선배 목록에서 이름+학번이 같은 줄을 모두 모으고, 리뷰 목록에서 그 사람이 쓴 리뷰를 센다.
    랭킹 시상대, 사람 프로필, 선배 목록이 모두 이 함수 하나를 거친다 */
@@ -2414,7 +2422,10 @@ const calRowHtml = (days, spans, inMonthFlags) => {
   return `<div class="cal-row"><div class="week-days">${cells}</div><div class="lane-strip ${over ? 'over' : ''}" style="--lanes: ${lanes};" aria-hidden="true">${segs.map(barHtml).join('')}</div></div>`;
 };
 /* 달력에서 고를 수 있는 연도: 2025년부터 올해까지 */
-const calYears = () => { const ys = []; for (let y = 2025; y <= TODAY.getFullYear(); y++) ys.push(y); return ys; };
+const calYears = () => { const ys = []; for (let y = 2025; y <= TODAY.getFullYear() + 1; y++) ys.push(y); return ys; };
+/* 이전·다음 달 화살표. 연도 목록의 끝 달에서는 흐리고 넘어가지 않는다 */
+const calArrow = (m, step) => { const end = step < 0 ? m.getFullYear() === 2025 && m.getMonth() === 0 : m.getFullYear() === TODAY.getFullYear() + 1 && m.getMonth() === 11;
+  return `<button type="button" class="cal-arrow${step > 0 ? ' next' : ''}" data-cal-step="${step}" aria-label="${step < 0 ? '이전' : '다음'} 달" aria-disabled="${end}">${I.back}</button>`; };
 const monthGrid = monthDate => {
   const y = monthDate.getFullYear(), m = monthDate.getMonth();
   const first = new Date(y, m, 1);
@@ -3214,7 +3225,7 @@ const SCREENS = {
     return `<main>
       <div class="cal-card">
         <div class="week-range">
-          <div class="cal-title"><label class="cal-pick"><button type="button" role="combobox" class="select-btn cal-pick-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="연도 고르기" data-select="calYear">${monthDate.getFullYear()}</button>년</label><label class="cal-pick"><button type="button" role="combobox" class="select-btn cal-pick-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="월 고르기" data-select="calMonth">${monthDate.getMonth() + 1}</button>월</label></div>
+          <div class="cal-title">${calArrow(monthDate, -1)}<label class="cal-pick"><button type="button" role="combobox" class="select-btn cal-pick-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="연도 고르기" data-select="calYear">${monthDate.getFullYear()}</button>년</label><label class="cal-pick"><button type="button" role="combobox" class="select-btn cal-pick-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="월 고르기" data-select="calMonth">${monthDate.getMonth() + 1}</button>월</label>${calArrow(monthDate, 1)}</div>
           <div class="cal-tools">${inThisMonth ? '' : '<button type="button" class="text-btn" data-cal-today>오늘</button>'}<label class="cal-names">활동명<button type="button" class="switch sm" role="switch" aria-checked="${state.calNames}" aria-label="활동명 보기" data-cal-names></button></label><button type="button" class="text-btn" data-cal-all>목록으로 보기</button></div>
         </div>
         <div class="cal-month ${state.calAnimDirCls} ${state.calNames ? 'names' : ''}">
@@ -3664,7 +3675,7 @@ const layerHtml = () => {
     <textarea class="area fb-area" id="fbBody" rows="5" maxlength="1000" aria-label="${state.fbType} 내용" placeholder="${state.fbType === '문의사항' ? '궁금한 점을 적어 주세요. 답변은 알림으로 알려 드려요' : '좋았던 점, 불편했던 점, 바라는 기능을 편하게 적어 주세요'}">${esc(state.fbBody)}</textarea>
     <div class="confirm-actions"><button type="button" class="cta weak" data-close>취소</button><button type="button" class="cta" data-fb-send>보내기</button></div></div>`;
   if (state.layer === 'share') return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-label="카카오톡으로 공유"><span class="grip"></span><h2>카카오톡으로 공유</h2>
-    <div class="kakao-card"><img src="${LOGO_ICON_SRC}" alt=""><div><b>Konnect</b><p>흩어진 공지와 경험을 하나로 잇다. 국민대 공지 중 내가 지원할 수 있는 프로그램을 모아 보고, 먼저 해본 선배에게 물어봐요</p><small>https://konnect 주소/</small></div></div>
+    <div class="kakao-card"><img src="${LOGO_ICON_SRC}" alt=""><div><b>Konnect | 국민대 공지를 한곳에서</b><p>내 조건으로 지원할 수 있는 프로그램을 모아 보고, 먼저 해본 선배에게 물어보세요.</p><small>https://konnect 주소/</small></div></div>
     <button type="button" class="cta kakao-send" data-share-send>${KAKAO_IC}카카오톡으로 보내기</button></div>`;
   /* 약관 본문 창(보기 >). [필수]·[선택] 항목은 '동의'로 그 항목을 켜고, 개인정보 처리방침은 읽기만 한다 */
   if (state.layer === 'termsDoc') { const k = state.termsView, d = TERMS[k];
@@ -4210,6 +4221,7 @@ document.addEventListener('click', e => {
     return toast(`${m.kind === 'todo' ? '할 일' : '일정'}을 지웠어요`, { label: '되돌리기', fn: () => { state.myCal.splice(i, 0, m); render(); } }); }
   /* 달력 머리의 '오늘'은 이번 달로, 일정 창의 '오늘'은 오늘 일정으로 옮긴다 */
   if ('calToday' in ds) { state.calMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); if (state.layer === 'calDay') state.selDay = TODAY.getTime(); return render(); }
+  if (ds.calStep) { if (b.getAttribute('aria-disabled') === 'true') return; const m = state.calMonth || new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); calMove(new Date(m.getFullYear(), m.getMonth() + +ds.calStep, 1)); return render(); }
 });
 /* 프로필 사진: 고른 사진을 이 기기 화면에서만 보여 준다(시안이라 서버에 올리지 않음) */
 document.addEventListener('change', e => { if (e.target.id !== 'photoIn' || !e.target.files[0]) return; const r = new FileReader();

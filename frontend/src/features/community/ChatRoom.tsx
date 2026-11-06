@@ -96,11 +96,11 @@ export function toastDeclined(id: number, meId: number | undefined, onChanged: (
   toast('요청을 거절했어요', { label: '되돌리기', onClick: () => void undo() })
 }
 
-type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsChanged: () => void }
+type Props = { data: ChatRoomData; wide?: boolean; onBack: () => void; onCountsChanged: () => void; onAccepted?: () => void }
 
 // 대화방(community 3-11절). 위쪽 줄과 글 목록의 스크롤을 스스로 그린다(shell 3-6절). 주소의 대화 번호가 바뀌면 shell이
 // key로 새로 그린다. wide면 채팅 목록 옆이라 뒤로 버튼은 빼고 자리만 둔다(shell 7절).
-export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props) {
+export function ChatRoom({ data, wide = false, onBack, onCountsChanged, onAccepted }: Props) {
   const [room, setRoom] = useState(data)
   const me = useRouteLoaderData('root') as Me | null | undefined
   // 대화방이 붙을 때의 계정 번호. 그 뒤 내 정보를 다시 받아 번호가 바뀌어도 앞 계정이 낸 글·수락·거절·도움이 됐어요·차단·나가기·신고를 새 번호로 보내지 않는다(6-16·6-17절).
@@ -210,6 +210,7 @@ export function ChatRoom({ data, wide = false, onBack, onCountsChanged }: Props)
       list.current?.focus()
       toast('요청을 수락했어요')
       onCountsChanged()
+      onAccepted?.()
     }, failed)
 
   // 거절·차단·나가기 확인 창이 부른다. 해냈으면 참이다. 실패하면 창을 그대로 둔다. 이미 처리된 요청이거나

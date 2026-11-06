@@ -22,11 +22,12 @@ const SEARCH = (
 
 // 학번 두 자리. 입력하지 않았으면 빈 글자다(시안 v2 hakbun).
 const hakbun = (c: Contact) => (c.person.adm_year == null ? '' : String(c.person.adm_year).slice(2))
-// 줄의 정보 글. 졸업생은 뒤에 ' 졸업'을 붙이고, 학과나 학번이 없으면 있는 것만 보인다(시안 v2 contactListHtml).
+// 줄의 정보 글. 졸업생은 뒤에 ' 졸업'을 붙이고, 학과나 학번이 없으면 있는 것만 보인다. 학회는 무소속이 아니면 끝에 붙인다(시안 v2 contactListHtml).
 const infoOf = (c: Contact) => {
   const { department, role } = c.person
   const h = hakbun(c)
-  return `${[department, h && `${h}학번`].filter(Boolean).join(' ')}${role === 'alumni' ? ' 졸업' : ''}`
+  const who = `${[department, h && `${h}학번`].filter(Boolean).join(' ')}${role === 'alumni' ? ' 졸업' : ''}`
+  return c.society && c.society !== '무소속' ? `${who} · ${c.society}` : who
 }
 
 // 검색어로 거른 뒤 입학연도 오름차순(두 자리 학번으로 세우면 1999가 2005 뒤로 간다, 학번 없음은 맨 끝), 같은 학번은 이름 가나다순으로 세운다. '21'·'21학번'·'2021'은 21학번이다.

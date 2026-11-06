@@ -111,7 +111,7 @@ test('오늘은 동그라미이고 앞뒤 달의 날은 누를 수 없다', asyn
 test('연도·월을 고르면 그 달로 넘어오고 다른 달이면 오늘이 보인다', async () => {
   const user = userEvent.setup()
   await open()
-  expect(await optionLabels(user, year())).toEqual(['2025', '2026'])
+  expect(await optionLabels(user, year())).toEqual(['2025', '2026', '2027'])
   expect([shown(year()), shown(month())]).toEqual(['2026', '10'])
   expect(screen.queryByRole('button', { name: '오늘' })).toBeNull()
 
@@ -128,6 +128,40 @@ test('연도·월을 고르면 그 달로 넘어오고 다른 달이면 오늘�
   expect(cell('10월 26일').classList).toContain('today')
   expect(screen.queryByRole('button', { name: '오늘' })).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('switch', { name: '활동명 보기' }))
+})
+
+test('화살표로 달을 넘기고 해가 바뀌면 연도도 바뀌며, 고를 수 있는 범위 끝에서는 넘어가지 않는다', async () => {
+  const user = userEvent.setup()
+  await open()
+  const prev = () => screen.getByRole('button', { name: '이전 달' })
+  const next = () => screen.getByRole('button', { name: '다음 달' })
+  const at = () => [shown(year()), shown(month())]
+
+  await user.click(next())
+  expect(at()).toEqual(['2026', '11'])
+  expect(cell('11월 30일').closest('.cal-month')!.classList).toContain('dir-next')
+  await user.click(prev())
+  expect(at()).toEqual(['2026', '10'])
+  expect(cell('10월 26일').closest('.cal-month')!.classList).toContain('dir-prev')
+
+  await pickOption(user, month(), '12')
+  await user.click(next())
+  expect(at()).toEqual(['2027', '1'])
+  await user.click(prev())
+  expect(at()).toEqual(['2026', '12'])
+
+  await pickOption(user, year(), '2025')
+  await pickOption(user, month(), '1')
+  expect(prev().getAttribute('aria-disabled')).toBe('true')
+  await user.click(prev())
+  expect(at()).toEqual(['2025', '1'])
+  expect(next().getAttribute('aria-disabled')).toBe('false')
+
+  await pickOption(user, year(), '2027')
+  await pickOption(user, month(), '12')
+  expect(next().getAttribute('aria-disabled')).toBe('true')
+  await user.click(next())
+  expect(at()).toEqual(['2027', '12'])
 })
 
 test('활동명을 끄면 막대와 할 일의 이름을 지운다', async () => {

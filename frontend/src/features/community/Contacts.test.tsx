@@ -93,9 +93,24 @@ test('졸업생 줄은 학번 뒤에 졸업이 붙고 학번을 입력하지 않
   await screen.findByText('김선배')
   expect(groups()).toEqual(['13학번', '15학번', '16학번', '학번 미입력'])
   expect(names()).toEqual(['오선배', '김선배', '최선배', '장선배', '한선배'])
-  screen.getByRole('button', { name: '김선배 프로필 보기, 경영정보학부 15학번 졸업' })
+  screen.getByRole('button', { name: '김선배 프로필 보기, 경영정보학부 15학번 졸업 · ITIS' })
   // 학번을 입력하지 않았으면 학과만 보인다
-  screen.getByRole('button', { name: '한선배 프로필 보기, 경영학부 졸업' })
+  screen.getByRole('button', { name: '한선배 프로필 보기, 경영학부 졸업 · 한사랑' })
+})
+
+test('학회가 있으면 줄의 정보 뒤에 붙고 무소속이나 빈 값이면 붙지 않는다', async () => {
+  const at = (id: number, name: string, society: string | null) => ({
+    person: { id, name, role: 'alumni', department: '경영학부', adm_year: 2015, photo_url: null },
+    society,
+    me: false,
+  })
+  const items = [at(1, '가동문', 'ITIS'), at(2, '나동문', '무소속'), at(3, '다동문', null)]
+  setup({ '/api/contacts?role=alumni': [{ body: { items } }] }, alumniMe as Me)
+  await screen.findByText('가동문')
+  const has = screen.getByRole('button', { name: '가동문 프로필 보기, 경영학부 15학번 졸업 · ITIS' })
+  expect(within(has).getByText('경영학부 15학번 졸업 · ITIS')).toBeTruthy()
+  screen.getByRole('button', { name: '나동문 프로필 보기, 경영학부 15학번 졸업' })
+  screen.getByRole('button', { name: '다동문 프로필 보기, 경영학부 15학번 졸업' })
 })
 
 test('입학연도 전체로 세워 1999학번이 2005학번보다 앞이고, 학번 미입력은 이름과 관계없이 맨 끝이다', async () => {
@@ -167,7 +182,7 @@ test('누르면 사람 프로필 창을 연다', async () => {
 
 test('내 줄은 (나)이고 누르면 사람 창 없이 MY PAGE로 간다', async () => {
   const s = setup(OK)
-  const mine = await screen.findByRole('button', { name: '홍길동(나), 경영정보학부 23학번' })
+  const mine = await screen.findByRole('button', { name: '홍길동(나), 경영정보학부 23학번 · ITIS' })
   expect(mine.className).toContain('me')
   await s.user.click(mine)
   expect(s.router.state.location.pathname).toBe('/me')

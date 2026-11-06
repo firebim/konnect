@@ -1073,6 +1073,27 @@ test('폭 1024px 이상의 대화방에서 다른 줄을 누르면 지금 기록
   expect(row(/^이선배/).getAttribute('aria-current')).toBe('true')
 })
 
+test('폭 1024px 이상의 대화방에서 수락하면 옆 목록을 바로 다시 받아 전체 탭에 그 방이 보인다', async () => {
+  wide()
+  const pending = { ...chatRoom, id: 9003, asker: false, status: 'pending' }
+  const answers: Record<string, Answer> = {
+    '/me': { body: student },
+    '/chat': { body: chat },
+    '/chat/9003': { body: pending },
+    '/chat/9003/accept': { body: { ...pending, status: 'accepted' } },
+  }
+  const calls = serve(answers)
+  open('/chat/9003')
+  const accept = await screen.findByRole('button', { name: '수락' })
+  const shownRows = () => within(screen.getByRole('tabpanel')).getAllByRole('button')
+  expect(shownRows()).toHaveLength(1)
+  answers['/chat'] = { body: { ...chat, rooms: [chat.received[0], ...chat.rooms], received: [] } }
+  await userEvent.click(accept)
+  await waitFor(() => expect(shownRows()).toHaveLength(2))
+  expect(calls.filter((c) => c === '/chat')).toHaveLength(2)
+  expect(shownRows()[0].getAttribute('aria-current')).toBe('true')
+})
+
 test('폭 1024px 이상의 안읽음 탭에서 연 방은 안 읽은 수만 빼고 목록에 남는다', async () => {
   wide()
   serve({ '/me': { body: student }, '/chat': { body: chat }, '/chat/9001': { body: chatRoom } })

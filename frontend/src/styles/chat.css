@@ -96,8 +96,9 @@ html:has(.qa-room){scroll-padding-bottom:0}
 .qa-plus-item svg{flex:none;width:22px;height:22px;color:var(--sub)}
 .qa-plus-item:hover{background:var(--fill)}
 /* 보낸 사진과 링크 말풍선 */
-.qa-msg.pic,.qa-line.me .qa-msg.pic{padding:4px;background:none}
-.qa-img{display:block;max-width:min(220px,100%);max-height:280px;border-radius:12px;object-fit:cover}
+/* 사진 칸의 폭을 사진 최대 폭(220px)과 안쪽 여백까지로 막는다. 막지 않으면 큰 사진의 원래 폭만큼 칸이 늘어 사진 옆이 빈다 */
+.qa-msg.pic,.qa-line.me .qa-msg.pic{max-width:228px;padding:4px;background:none}
+.qa-img{display:block;max-width:100%;max-height:280px;border-radius:12px;object-fit:cover}
 .qa-link{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
 .qa-link svg{flex:none;width:18px;height:18px}
 .qa-link span{display:flex;flex-direction:column;min-width:0}
