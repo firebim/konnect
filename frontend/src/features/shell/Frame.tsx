@@ -252,12 +252,9 @@ export function Frame({ loading, children }: { loading: boolean; children: React
     '/chat': !!counts.summary?.chat_dot && '새 글·요청 있음',
     '/calendar': !!counts.plans && calendarDot(counts.plans) && '오늘·내일 할 일 있음',
   }
-  // 졸업생 Request 메뉴의 빨간 숫자(시안 v2 menuCount): 답을 기다리는 후배 수. 0이면 없고 수를 이름으로 읽는다.
-  const waiting = (me.role === 'alumni' && counts.summary?.waiting) || 0
   const items = (className: string) =>
     menus.map(([to, name, draw]) => {
-      const n = to === '/share' ? waiting : 0
-      const dot = n ? `답을 기다리는 후배 ${n}명` : dots[to]
+      const dot = dots[to]
       return (
         <button
           key={to}
@@ -271,13 +268,7 @@ export function Frame({ loading, children }: { loading: boolean; children: React
             <svg {...svg} fill={to === at ? 'currentColor' : 'none'} strokeWidth={1.8}>
               {draw(to === at)}
             </svg>
-            {n ? (
-              <i className="menu-count" aria-hidden="true">
-                {n > 9 ? '9+' : n}
-              </i>
-            ) : (
-              dot && <i className="menu-badge" aria-hidden="true" />
-            )}
+            {dot && <i className="menu-badge" aria-hidden="true" />}
           </span>
           {name}
         </button>
