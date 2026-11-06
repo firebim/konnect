@@ -187,7 +187,7 @@ export interface paths {
         };
         /**
          * Credits
-         * @description 졸업 정보(3-7절). 졸업생만 부른다(전달합니다 맨 위). 이름은 운영 명령으로 넣은 그대로다.
+         * @description 졸업 정보(3-7절). 졸업생만 부른다(Notice 맨 위). 이름은 운영 명령으로 넣은 그대로다.
          */
         get: operations["credits_api_board_credits_get"];
         put?: never;

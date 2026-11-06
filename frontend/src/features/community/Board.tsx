@@ -27,10 +27,10 @@ export const saveReaction = (p: BoardPost, meId: number) =>
 
 export const CAT_NAME: Record<BoardCat, string> = { event: '행사', job: '채용', mixer: '선후배 모임', occasion: '경조사', meetup: '졸업생 모임' }
 
-// 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용·선후배 모임, 전달합니다 = 경조사·졸업생 모임(12-2절).
+// 게시판 전환 탭(시안 v2 board). Konnect Board = 행사·채용·선후배 모임, Notice = 경조사·졸업생 모임(12-2절).
 export const TABS: Record<BoardTab, { name: string; cats: BoardCat[] }> = {
   konnect: { name: 'Konnect Board', cats: ['event', 'job', 'mixer'] },
-  news: { name: '전달합니다', cats: ['occasion', 'meetup'] },
+  news: { name: 'Notice', cats: ['occasion', 'meetup'] },
 }
 
 // 윗줄 범위 탭(시안 v2 boardBarHtml). ★관심은 내가 찜하기·참여하기·축하해요·위로해요를 누른 글이다.
@@ -158,7 +158,7 @@ function BoardCard({ post: p, watcher, locked, onReact }: { post: BoardPost; wat
 const matches = (p: BoardPost, q: string) =>
   [p.title, p.body, postWho(p), CAT_NAME[p.cat], p.sub, p.cat === 'job' && p.target && TARGET_NAME[p.target]].some((s) => s && s.toLowerCase().includes(q))
 
-// 졸업생 Board(시안 v2 board): 게시판 전환 탭, (전달합니다만) 졸업 정보, 검색칸, 전체/★관심 탭과 '＋ 글쓰기', 종류 알약, 글 목록,
+// 졸업생 Board(시안 v2 board): 게시판 전환 탭, (Notice만) 졸업 정보, 검색칸, 전체/★관심 탭과 '＋ 글쓰기', 종류 알약, 글 목록,
 // '맨 위로', 카카오톡 공유 버튼.
 // 처음 받은 값은 Konnect Board다. 다른 탭을 고르면 그 목록을 받고, 받는 동안과 실패하면 앞 목록을 그대로 둔다(랭킹 탭과 같다).
 // 글을 올리면 round를 하나 늘려 보던 게시판을 다시 받는다(F72).
@@ -319,7 +319,7 @@ export function BoardPage({ data, me }: { data: BoardList; me: Me }) {
         <button
           type="button"
           className="text-btn bd-write"
-          // 전달합니다는 알약을 모임 하나만 켰으면 모임, 아니면 경조사로 연다(v2).
+          // Notice는 알약을 모임 하나만 켰으면 모임, 아니면 경조사로 연다(v2).
           onClick={() => write({ cat: cats.length === 1 ? cats[0] : shown.tab === 'konnect' ? 'event' : 'occasion' })}
         >
           ＋ 글쓰기

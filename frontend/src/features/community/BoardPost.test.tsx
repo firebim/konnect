@@ -274,9 +274,9 @@ test('/board/{번호}는 그 글을 받고 위쪽 줄 제목이 Konnect Board다
   expect(calls).toContain('/board/6')
 })
 
-test('전달합니다 글의 위쪽 줄 제목은 전달합니다다', async () => {
+test('Notice 글의 위쪽 줄 제목은 Notice다', async () => {
   openApp('/board/12')
-  expect(await screen.findByRole('heading', { name: '전달합니다' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Notice' })).toBeTruthy()
 })
 
 test('없는 글(404)이나 숫자가 아닌 주소는 찾을 수 없는 화면이다', async () => {

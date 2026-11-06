@@ -267,7 +267,7 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
       if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
       return boardPost(p)
     }
-    // 전달합니다 맨 위 졸업 정보(3-7절). 이름은 v2 GRADS와 같은 가짜다.
+    // Notice 맨 위 졸업 정보(3-7절). 이름은 v2 GRADS와 같은 가짜다.
     case 'GET /board/credits':
       return empty ? boardCreditsEmpty : boardCredits
     // 재학생 홈 슬라이드(3-5절·12-2절): 재학생이 볼 수 있는 행사·채용·선후배 모임을 번갈아 놓고 앞의 5개(v2 boardPicks).
