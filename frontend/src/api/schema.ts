@@ -212,10 +212,19 @@ export interface paths {
         get: operations["post_api_board__post_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove
+         * @description 내 글 지우기(13절). 숨기지 않고 줄을 지운다. 이미 지운 글은 404다. 그 밖은 고치기와 같다.
+         */
+        delete: operations["remove_api_board__post_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit
+         * @description 내 글 고치기(13절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글(숨긴 내 글 포함)은 404,
+         *     남의 글과 운영팀 행사는 403 `not_author`다.
+         */
+        patch: operations["edit_api_board__post_id__patch"];
         trace?: never;
     };
     "/api/board/{post_id}/people": {
@@ -1541,6 +1550,18 @@ export interface components {
             body?: string;
             /** Tip */
             tip?: string;
+        };
+        /**
+         * EditPost
+         * @description 내 글 고치기(13절). 세 칸 모두 보낸다. 종류·세부·대상은 반응이 그 기준으로 눌렸으므로 못 바꾸고, 오면 422다.
+         */
+        EditPost: {
+            /** Title */
+            title: string;
+            /** Schedule */
+            schedule: string | null;
+            /** Body */
+            body: string;
         };
         /** Experience */
         Experience: {
@@ -3227,6 +3248,74 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_board__post_id__delete: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_api_board__post_id__patch: {
+        parameters: {
+            query: {
+                me_id: number;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditPost"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

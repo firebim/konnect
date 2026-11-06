@@ -5,6 +5,8 @@
 .bd-page .fcats{margin-bottom:4px}
 .bd-list{display:flex;flex-direction:column;gap:12px}
 .bw-in{font-size:16px;font-weight:600} /* 글쓰기 창의 제목·일시 칸(F72) */
+.bd-more{flex:none;margin:-6px -8px -6px 0} /* 글 상세 내 글 메뉴 ⋯(F105, 시안 v2 1555) */
+.bw-fixed{font-size:15px;color:var(--sub)} /* 글 고치기 창의 종류·세부·대상 글자(F105, 시안 v2 1556) */
 .bd-empty{margin:32px 0;text-align:center;font-size:14px;color:var(--muted)}
 .bd-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .bd-card.mourn{background:var(--fill)}

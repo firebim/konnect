@@ -1,18 +1,26 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from '../../api/client.ts'
+import { SAVE_FAILED } from '../../api/errors.ts'
 import type { BoardPost, Me } from '../../api/types.ts'
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
+import { Sheet, useSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toast.tsx'
 import { daysLeft } from '../../lib/date.ts'
+import { useGoBack } from '../../lib/history.ts'
 import '../../styles/board.css'
+import '../../styles/chat.css' // .sheet-menu·.sheet-item(메뉴 창)
 import '../../styles/detail.css'
 import { CHEV } from '../account/fields/common.tsx'
-import { IC, useSavedPosts } from '../programs/BoardPicks.tsx'
+import { toastMeError } from '../account/me.ts'
+import { forgetSaved, IC, useSavedPosts } from '../programs/BoardPicks.tsx'
 import { KakaoShare } from '../shell/KakaoShare.tsx'
+import { firstTabPath } from '../shell/entry.ts'
 import { useRefreshScreen } from '../shell/nav.ts'
 import { ANYONE, CAT_NAME, postAgo, postWho, reactAct, reactIcon, saveReaction, socLocked, TARGET_NAME, toastReactError, tone, watching } from './Board.tsx'
 import { BoardPeople, usePeople } from './BoardPeople.tsx'
+import { BoardWrite } from './BoardWrite.tsx'
 import { JobRequestSheet, useJobRequest, type Sent } from './JobRequestSheet.tsx'
 
 // 글 하나를 받는다(v2-1106 4절). 숫자가 아닌 번호는 부르지 않고 404와 같게 던져 찾을 수 없는 화면이 된다(공지 상세와 같다).
@@ -23,6 +31,15 @@ export function loadBoardPost(id: string) {
 
 // 위쪽 줄 제목(시안 v2 post): 그 글이 있는 게시판이다.
 export const boardTitle = (p?: BoardPost) => p && (p.cat === 'occasion' || p.cat === 'meetup' ? 'Notice' : 'Konnect Board')
+
+// 시안 v2 I.more
+const MORE = (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <circle cx="5" cy="12" r="1.8" />
+    <circle cx="12" cy="12" r="1.8" />
+    <circle cx="19" cy="12" r="1.8" />
+  </svg>
+)
 
 // 보낸 채용 문의의 상태 글(시안 v2 STATUS_LABEL). 수락이면 '대화하기'다.
 const STATUS = { pending: '수락 대기 중', declined: '미수락' }
@@ -47,6 +64,29 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
   // 저장은 이 기기에만 두는 지금 계정의 것이라 서버에 보내는 meId가 아니라 지금 번호를 쓴다.
   const { saved, toggle } = useSavedPosts(me.id)
   const saving = useRef(false)
+  // 내 글 메뉴·글 고치기·글 지우기(v2-1106 13절). 지웠거나 고치는 사이 지워졌으면(gone) 두 창의 기록이 빠진 뒤 이전 화면으로 간다(리뷰 삭제와 같다).
+  const menu = useSheet('board-menu')
+  const editSheet = useSheet('board-write')
+  const delSheet = useSheet('board-delete')
+  const goBack = useGoBack()
+  const [gone, setGone] = useState(false)
+  const back = useEffectEvent(() => void goBack(firstTabPath(me.role)))
+  useEffect(() => {
+    if (gone && !editSheet.open && !delSheet.open) back()
+  }, [gone, editSheet.open, delSheet.open])
+  // 지운 글의 번호는 이 기기의 책갈피에서도 뺀다. 이미 없는 글(404)은 지운 것과 같아 토스트 없이 돌아간다.
+  const remove = async () => {
+    try {
+      await api('DELETE', `/board/${p.id}`, { query: { me_id: meId } })
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return setGone(true)
+      toastMeError(e, SAVE_FAILED)
+      throw e
+    }
+    forgetSaved(me.id, p.id)
+    toast('글을 지웠어요')
+    setGone(true)
+  }
   // 마지막으로 받은 값. 저장하는 동안 다시 받았으면 앞 요청의 결과는 새 값을 덮어쓰지 않는다.
   const latest = useRef(data)
   useEffect(() => {
@@ -150,6 +190,11 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
               {IC.save}
             </button>
           )}
+          {p.mine && (
+            <button type="button" className="icon-btn bd-more" aria-label="내 글 메뉴" onClick={() => menu.show()}>
+              {MORE}
+            </button>
+          )}
         </div>
         <h1 className="title">{p.title}</h1>
         <p className="label">{postWho(p)}</p>
@@ -196,6 +241,32 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
       </div>
       {job && <JobRequestSheet meId={meId} onSend={sendRequest} onStale={() => void refresh()} />}
       <BoardPeople />
+      <Sheet name="board-menu" title="내 글 메뉴">
+        <div className="sheet-menu">
+          <button
+            type="button"
+            className="sheet-item"
+            onClick={() => menu.swap('board-write', { cat: p.cat, edit: { id: p.id, cat: p.cat, sub: p.sub, target: p.target, title: p.title, schedule: p.schedule, body: p.body } })}
+          >
+            고치기
+          </button>
+          <button type="button" className="sheet-item danger" onClick={() => menu.swap('board-delete')}>
+            지우기
+          </button>
+        </div>
+        <button type="button" className="cta weak" onClick={menu.close}>
+          닫기
+        </button>
+      </Sheet>
+      <BoardWrite meId={meId} onEdited={(r) => setP((now) => ({ ...now, title: r.title, schedule: r.schedule, body: r.body }))} onGone={() => setGone(true)} />
+      <ConfirmDialog
+        name="board-delete"
+        title="글을 지울까요?"
+        message="지운 글은 되돌릴 수 없어요. 참여·찜을 누른 사람들의 표시도 함께 사라지고, 이 글로 이미 보낸 대화 요청은 그대로 남아요"
+        confirmLabel="지우기"
+        danger
+        onConfirm={remove}
+      />
     </main>
   )
 }

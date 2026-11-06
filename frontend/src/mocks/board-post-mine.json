@@ -1,0 +1,24 @@
+{
+  "id": 3900,
+  "cat": "event",
+  "sub": "특강",
+  "target": "anyone",
+  "title": "ITIS 현직자 특강",
+  "schedule": "12/13(토) 19:00 · 정릉",
+  "due": null,
+  "host": null,
+  "author": {
+    "id": 2048,
+    "name": "김선배",
+    "role": "alumni",
+    "department": "경영정보학부",
+    "adm_year": 2015,
+    "photo_url": null
+  },
+  "body": "현직 기획자가 하는 일과 준비 방법을 들려줘요. 신청은 대화로 알려 주세요.",
+  "created_at": "2026-11-05T10:00:00+09:00",
+  "reactions": 0,
+  "reacted": false,
+  "mine": true,
+  "request": null
+}
