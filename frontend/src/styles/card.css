@@ -186,9 +186,9 @@
 .rc-save[aria-pressed="true"] svg{fill:currentColor}
 
 /* 홈 ★관심 탭 맨 위 '저장한 Board 글'(시안 v2 .fav-bd, F101): 슬라이드 책갈피로 저장한 글을 한 줄씩(종류·제목·일시). 줄을 누르면 글 상세, 오른쪽 책갈피는 저장 취소 */
-.fav-bd{margin:4px 0 16px}
-.fav-bd-h{margin:0 0 8px;font-size:15px;font-weight:800}
-.fav-bd-h small{margin-left:4px;font-size:14px;color:var(--accent)}
+.fav-bd{margin:4px 0 16px;padding:12px;border-radius:16px;background:var(--accent-weak)}
+.fav-bd-h,.fav-pg-h{margin:0 0 8px;font-size:15px;font-weight:800}
+.fav-bd-h small,.fav-pg-h small{margin-left:4px;font-size:14px;color:var(--accent)}
 .fav-bd ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .fav-bd li{display:flex;align-items:center;gap:8px;padding:12px 6px 12px 14px}
 .fav-bd li+li{border-top:1px solid var(--line)}

@@ -146,7 +146,7 @@ export function BoardPicks({ items, query, cat, onCat, meId }: Props) {
 
 // 홈 ★관심 탭 맨 위 '저장한 Board 글'(시안 v2 favBoardHtml, v2-1106 12-5절). 기기에 둔 번호로 글을 받아 늦게 올린 것부터 보인다.
 // 숨겨지거나 지워져 받지 못한 글과 저장한 글이 없을 때는 보이지 않는다.
-export function FavBoard({ meId }: { meId: number }) {
+export function FavBoard({ meId, programs = 0 }: { meId: number; programs?: number }) {
   const { saved, toggle } = useSavedPosts(meId)
   const [posts, setPosts] = useState<Record<number, BoardPost>>({})
   const asked = useRef(new Set<number>()) // 저장을 껐다 켜거나 다시 그려도 같은 글을 또 받지 않는다
@@ -172,6 +172,7 @@ export function FavBoard({ meId }: { meId: number }) {
     ;(rest?.[Math.min(at, rest.length - 1)] ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
   }
   return (
+    <>
     <section className="fav-bd" aria-label="저장한 Board 글" ref={box}>
       <h3 className="fav-bd-h">
         저장한 Board 글<small>{list.length}</small>
@@ -191,6 +192,12 @@ export function FavBoard({ meId }: { meId: number }) {
         ))}
       </ul>
     </section>
+    {programs > 0 && (
+      <h3 className="fav-pg-h">
+        관심 프로그램<small>{programs}</small>
+      </h3>
+    )}
+    </>
   )
 }
 
