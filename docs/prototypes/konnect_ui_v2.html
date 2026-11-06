@@ -427,8 +427,6 @@ html{scroll-padding:72px 0 calc(104px + env(safe-area-inset-bottom))}
 /* 메뉴 아이콘 점(base 7-9절, 시안 konnect_ui.html:561-563). 아이콘을 가리지 않게 오른쪽 위 모서리에 둔다 */
 .menu-ic{position:relative;display:grid;place-items:center}
 .menu-badge{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
-/* 숫자 배지(졸업생 Review: 답을 기다리는 후배 수). 점 배지와 같은 빨강, 아이콘 오른쪽 위 */
-.menu-count{position:absolute;top:-6px;right:-10px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--urgent);border:2px solid var(--surface);color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:14px;text-align:center;box-sizing:border-box}
 /* 종 점(base 7-9절, 시안 konnect_ui.html:260) */
 .bell-dot{position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--urgent);border:2px solid var(--surface)}
 @media (min-width:768px){
@@ -2561,10 +2559,8 @@ const tabBarHtml = (s, enter) => {
 const subBarHtml = (title, enter) => `<header class="col bar-top sub${enter}"><button type="button" class="icon-btn back" aria-label="뒤로" data-back><svg ${svgAttrs} stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>${title ? `<h1>${title}</h1>` : ''}</header>`;
 /* 메뉴 줄(아래 메뉴 tab, 사이드 메뉴 nav-item). 메뉴가 아닌 화면에서는 마지막으로 연 상위 화면이 켜진다(마이페이지면 켜진 줄 없음) */
 const menuItems = cls => { const tab = menu().some(([id]) => id === state.screen), at = tab ? state.screen : state.root;
-  return menu().map(([id, l]) => { const on = id === at, n = menuCount(id), dot = n ? `답을 기다리는 후배 ${n}명` : menuDot(id);
-    return `<button type="button" class="${cls}" data-go="${id}"${on ? ` aria-current="${tab ? 'page' : 'true'}"` : ''}${dot ? ` aria-label="${l} (${dot})"` : ''}><span class="menu-ic">${menuIc(id, on)}${n ? `<i class="menu-count" aria-hidden="true">${n > 9 ? '9+' : n}</i>` : dot ? '<i class="menu-badge" aria-hidden="true"></i>' : ''}</span>${l}</button>`; }).join(''); };
-/* 졸업생 Request 탭 위의 빨간 숫자: 답을 기다리는 후배 수(Request 탭의 '답변' 묶음과 같은 수). 0이면 없다 */
-const menuCount = id => id === 'senior' && state.role === 'alumni' ? seniorWaiting().length : 0;
+  return menu().map(([id, l]) => { const on = id === at, dot = menuDot(id);
+    return `<button type="button" class="${cls}" data-go="${id}"${on ? ` aria-current="${tab ? 'page' : 'true'}"` : ''}${dot ? ` aria-label="${l} (${dot})"` : ''}><span class="menu-ic">${menuIc(id, on)}${dot ? '<i class="menu-badge" aria-hidden="true"></i>' : ''}</span>${l}</button>`; }).join(''); };
 /* 화면 틀: 위쪽 줄, 내용 열, 아래 메뉴(넓으면 사이드 메뉴). 화면을 새로 열 때만 들어오는 움직임(.enter)을 건다 */
 function frameHtml(content) {
   const s = state.screen, meta = SCREEN_META[s] || {}, enter = state.enter ? ' enter' : '';
