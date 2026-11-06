@@ -1328,13 +1328,13 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 근거: `docs/planning/spec/v2-1106.md` 10절. 어제 레인(S60~S67) 위에 잇는다.
 - 레인(밤샘 자동 실행): 레인 1은 S66 뒤에 S69, 레인 2는 S67 뒤에 S68. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다.
 
-### [ ] S68. 첫 리뷰 보너스 (10-1)
+### [x] S68. 첫 리뷰 보너스 (10-1)
 
 - 완료 기준(시험): 묶음에 리뷰가 없던 활동에 다 채운 리뷰를 쓰면 그 사람 점수가 15점(10+5)이고, 그 뒤 다른 사람이 다 채운 리뷰는 10점이다. 같은 사람의 같은 묶음 둘째 리뷰는 지금처럼 0점. 첫 리뷰를 숨기거나 지우면 다음으로 다 채운 리뷰가 15점이 된다. 덜 채운 리뷰(팁이나 참여 시기가 빈 것)는 첫 리뷰를 차지하지 않는다. 첫 리뷰의 `completed_at`이 시즌 밖이면 5점도 세지 않는다. 학회별 랭킹 합산(S61)과 지난 시즌 기록(`close_last`)에도 들어간다. 사람 프로필 `stats`에 `first_review`가 있다.
 - 파일: `konnect/community/rank.py`와 그 시험(`tests/test_community_rank.py` 또는 지금 랭킹 시험 파일)
 - 먼저 끝나야 할 것: S61(레인 2에서는 S67 브랜치 위에서 딴다)
 
-### [ ] S69. Board 반응은 대상인 사람만 (10-2)
+### [x] S69. Board 반응은 대상인 사람만 (10-2)
 
 - 완료 기준(시험): 졸업생이 대상 `student` 채용에 `PUT`·`DELETE …/reaction`을 하면 403 `not_target`이고 `board_reactions`가 그대로다. 대상 `anyone` 채용·행사·경조사·모임은 졸업생도 200이다. 재학생은 대상 `student`·`anyone` 채용과 행사에 200이고, 대상 `alumni` 채용은 지금처럼 404 `post_not_found`다. `me_id`가 다르면 409이고 DB 그대로다.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
@@ -1345,32 +1345,32 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 근거: `docs/planning/spec/v2-1106.md` 11절. 11/3 다듬기(S68·S69)가 머지된 main 위에서 시작한다.
 - S70(마이그레이션)은 밤샘 레인이 아니라 메인 세션이 먼저 하고(Opus + xhigh 권함), 개발 DB와 Supabase 적용이 끝난 뒤 머지한다. 그 뒤에 S71~S74를 레인 하나(S71 → S72 → S73 → S74)로 돌린다. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다.
 
-### [ ] S70. v2 둘째 마이그레이션 (11-1)
+### [x] S70. v2 둘째 마이그레이션 (11-1)
 
 - 완료 기준(시험): `alembic upgrade head`와 `alembic check`가 통과하고 `core/tables`가 같은 칸이다. `tests/test_tables_v2b.py`: `chat_messages.kind`가 세 값 밖이면 거절, 기본값 `text`, `reports.reason`이 여섯 값 밖이면 거절, `reports.detail` 301자 거절, 대화방(`chat_requests`)을 지우면 그 글과 `chat_images` 줄이 함께 지워짐, 기존 글·신고 줄은 `kind = 'text'`와 빈 `reason`으로 그대로 읽힘.
 - 파일: `migrations/versions/20261104_*_v2_chat_media.py`, `konnect/core/tables/community.py`(`chat_messages.kind`, `chat_images`, `reports.reason`·`detail`), `tests/test_tables_v2b.py`
 - 개발자 확인: 메인 세션이 한다. 개발 DB는 개발자가 `!` 한 줄로 올리고(내리지 않는다), Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
 - 먼저 끝나야 할 것: S59(머지됨)
 
-### [ ] S71. 대화방 링크·사진 보내기 (11-2)
+### [x] S71. 대화방 링크·사진 보내기 (11-2)
 
 - 완료 기준(시험): `kind: "link"`에 `https://`·`http://`로 시작하는 한 줄 주소는 201이고 `javascript:`·공백 있는 글·501자는 400 `bad_link`. 사진: JPEG 바이트는 201(`kind: "image"`, `text: ""`, `image_url`), 첫 바이트가 JPEG가 아니면 400 `bad_image`, 1MB 초과는 413, 한 사람이 같은 날 31번째는 429 `too_many`(한국 날짜), 닫힌 방은 409 `room_closed`, 다른 `me_id`는 409이고 DB 그대로. 사진 주소는 그 방의 두 사람만 200(`image/jpeg`)이고 제3자는 404 `room_not_found`, 숨긴 글은 404 `image_not_found`이며 방 응답의 `image_url`이 `null`. `GET /api/chat`의 `last_kind`. 사진·링크만 보낸 답은 응답·빠른 응답 점수를 주지 않는다. 휴대폰 알림 본문이 '사진을 보냈어요'·'링크를 보냈어요'. 대화방을 지우면 사진 줄도 사라진다. 숨긴 사진 글을 쓴 사람이 탈퇴하면 `report_holds.data`의 그 글에 `kind`와 사진(base64)이 남아, 상대도 나가 방이 지워져도 6개월 남는다(11-1절, community 4-10절. S70 리뷰에서 넘김).
 - 파일: `konnect/community/chat.py`(또는 지금 글 보내기 파일), `api/routers/chat.py`, `konnect/notify/`(알림 본문), `konnect/community/forget.py`(`_hold_messages`), `tests/test_api_chat.py`, `tests/test_community_forget.py`
 - 먼저 끝나야 할 것: S70
 
-### [ ] S72. 신고 사유 (11-3)
+### [x] S72. 신고 사유 (11-3)
 
 - 완료 기준(시험): `POST /api/chat/{id}/report`에 `reason: "other"`와 `detail` 1~300자는 204이고 `reports.reason`·`detail`이 저장됨. `other`인데 `detail`이 비었거나 301자, `other`가 아닌데 `detail`이 있거나, `reason`이 여섯 값 밖이면 422이고 줄·메일 없음. 본문이 없는 옛 요청은 204이고 `reason`이 빈 값. 같은 사람이 처리 전에 다시 신고하면 줄·메일이 더 생기지 않고 처음 사유가 남음. 메일 제목·본문에 사유가 없음. 리뷰 신고는 그대로. 숨긴 글을 쓴 사람이 탈퇴해 만든 `report_holds.data`의 신고 기록에 `reason`·`detail`이 있어, 그 뒤 신고한 사람이 탈퇴해 신고 줄이 지워져도 남는다(community 4-10절. S70 리뷰에서 넘김).
 - 파일: `konnect/community/chat.py`(신고), `api/routers/chat.py`, `konnect/community/forget.py`(`_hold_messages`), `tests/test_api_chat.py`, `tests/test_community_forget.py`
 - 먼저 끝나야 할 것: S71(같은 레인)
 
-### [ ] S73. 사람 프로필에 쓴 리뷰 전체와 문의한 활동 (11-4)
+### [x] S73. 사람 프로필에 쓴 리뷰 전체와 문의한 활동 (11-4)
 
 - 완료 기준(시험): `GET /api/people/{id}`가 `reviews`(그 사람의 보이는 리뷰 전체, 숨긴 리뷰와 보이지 않는 프로그램의 리뷰 제외, 처음 쓴 때가 늦은 순)를 준다. 내가 받은 익명 아닌 대화 요청의 보낸 사람은 열리고(`asked`에 그 요청들의 활동, 같은 활동은 한 번, 기타 질문 제외), 익명 요청의 보낸 사람 번호는 404 `person_not_found`다. 차단했거나 차단받은 사람도 404. 이미 열리던 사람(선배 목록·랭킹·리뷰 쓴 사람·내가 보낸 요청의 받는 사람)은 그대로 열리고 `recent_reviews`·`stats` 값이 바뀌지 않는다. 기존 시험의 기대값은 고치지 않고 칸만 더한다.
 - 파일: `konnect/community/people.py`(또는 지금 사람 프로필 파일), `api/routers/people.py`, `tests/test_api_people.py`
 - 먼저 끝나야 할 것: S72(같은 레인), S65
 
-### [ ] S74. 홈 슬라이드 종류 (11-5)
+### [x] S74. 홈 슬라이드 종류 (11-5)
 
 - 완료 기준(시험): `GET /api/board/picks?cat=event`는 볼 수 있는 행사 앞의 5개만, `cat=job`은 대상이 `student`·`anyone`인 채용 앞의 5개만, `cat=all`과 생략은 지금 값. 지난 행사·숨긴 글은 어느 값에서도 빠짐. 다른 `cat`은 422. 졸업생이 불러도 같은 규칙(대상 `alumni` 채용은 재학생에게 안 보이는 규칙 그대로).
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
@@ -1380,20 +1380,20 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 
 - 근거: `docs/planning/spec/v2-1106.md` 12절. 메인 세션이 차례로 한다(S75 → S76 → S77).
 
-### [ ] S75. v2 셋째 마이그레이션: Board 제약 넓히기 (12-1)
+### [x] S75. v2 셋째 마이그레이션: Board 제약 넓히기 (12-1)
 
 - 완료 기준(시험): `alembic upgrade head`와 `alembic check`가 통과하고 `core/tables`가 같은 제약이다. `tests/test_tables_v2c.py`: `mixer` 글을 넣을 수 있음, 졸업생이 쓴 행사(대상 있음)를 넣을 수 있음, 운영팀 행사(쓴 사람·대상 빈 값)를 넣을 수 있음, 쓴 사람 없는 `job`·`mixer`는 거절, 대상 없는 `job`은 거절, 대상 있는 `occasion`·`meetup`·`mixer`는 거절, 다섯 밖의 `cat`은 거절.
 - 파일: `migrations/versions/20261105_*_v2_board_mixer.py`, `konnect/core/tables/community.py`, `tests/test_tables_v2c.py`
 - 개발자 확인: 개발 DB는 개발자가 `!` 한 줄로 올리고(내리지 않는다), Supabase는 머리말의 SQL 방법. 둘 다 끝난 뒤 머지한다.
 - 먼저 끝나야 할 것: S70(머지됨)
 
-### [ ] S76. Board 종류: 선후배 모임, 졸업생 행사, 슬라이드 (12-2)
+### [x] S76. Board 종류: 선후배 모임, 졸업생 행사, 슬라이드 (12-2)
 
 - 완료 기준(시험): 졸업생이 `event`(세부 네 값, 대상 필수)와 `mixer`(세부 여섯 값, 대상 없음)를 올린다. 틀린 세부·대상은 422이고 줄이 없다. `tab=konnect`에 `mixer`가 들고 `tab=news`에는 들지 않는다. 재학생은 선후배 모임과 대상이 빈 값·`student`·`anyone`인 행사를 열고, 대상 `alumni` 행사는 404다. 대상 `student` 행사에 졸업생이 반응하면 403 `not_target`. 학회 모임은 내 학회가 다르면 누르기가 403 `society_only`이고 줄이 없으며, 이미 누른 줄은 취소할 수 있다. `누구나` 모임은 누구나 누른다. `picks`의 `all`은 행사·채용·모임을 번갈아 5개이고 대상 `alumni` 행사가 빠진다. `cat=mixer`는 모임 앞의 5개다. 다른 `cat`은 422다.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S75
 
-### [ ] S77. 참여자 명단 API (12-3)
+### [x] S77. 참여자 명단 API (12-3)
 
 - 완료 기준(시험): 행사·선후배 모임·졸업생 모임은 글을 볼 수 있는 사람이면 200이고 대상이 아닌 사람과 다른 학회 사람도 받는다. 채용·경조사는 쓴 사람만 200이고 그 밖은 403 `not_author`다. 볼 수 없는 글·숨긴 글은 404 `post_not_found`, 로그인이 없으면 401이다. 내 줄이 맨 위이고 이름 그대로이며 나머지는 먼저 누른 순서에 `첫 글자○○`다. 응답 어디에도 다른 사람의 원래 이름·번호·학과·사진이 없다(키 목록을 비교한다). 탈퇴한 사람은 빠진다.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
