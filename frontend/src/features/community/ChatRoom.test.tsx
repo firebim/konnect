@@ -702,6 +702,7 @@ const etc = () => within(reportSheet()).queryByRole('textbox', { name: '기타 �
 // 메뉴 창이 열린 뒤 '신고하기' → 사유 고르기 → 신고하기
 async function report(reason = '스팸·광고', detail = '') {
   await userEvent.click(await screen.findByRole('button', { name: '신고하기' }))
+  await screen.findByRole('dialog', { name: REPORT }) // 창을 여는 옮기기가 늦으면 한 박자 기다린다
   await userEvent.click(within(reportSheet()).getByRole('radio', { name: reason }))
   if (detail) await userEvent.type(etc()!, detail)
   await userEvent.click(reportSend())
@@ -760,7 +761,7 @@ test("신고하면 사유 키와 빈 detail을 실어 POST …/report, 창을 �
   await userEvent.click(more())
   await report('스팸·광고')
   expect(await screen.findByText('신고를 접수했어요. 운영팀이 확인할게요')).toBeTruthy()
-  expect(screen.queryByRole('dialog')).toBeNull()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()) // 창은 기록을 한 칸 되돌려 닫혀 토스트보다 늦을 수 있다
   expect(input()).toBeTruthy()
   expect(paths(calls)).toEqual(['POST /chat/9001/report?me_id=1024'])
   expect(calls[0].body).toEqual({ me_id: 1024, reason: 'spam', detail: '' })
