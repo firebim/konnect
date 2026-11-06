@@ -57,7 +57,7 @@ function useRoll(on: boolean) {
   return roll
 }
 
-// 전달합니다 맨 위 졸업 정보 엔딩 크레딧(시안 v2 gradCreditsHtml). 학회 이름과 그 학회 사람이 아래에서 위로 올라가고 손으로도 넘긴다.
+// Notice 맨 위 졸업 정보 엔딩 크레딧(시안 v2 gradCreditsHtml). 학회 이름과 그 학회 사람이 아래에서 위로 올라가고 손으로도 넘긴다.
 // 비었거나 받지 못하면 칸을 숨긴다(홈 슬라이드와 같다).
 export function GradCredits() {
   const [data, setData] = useState<BoardCredits | null>(null)

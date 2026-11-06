@@ -31,7 +31,7 @@ function open(answer: (method: string, url: string) => Answer | Promise<Answer>)
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       const url = input.replace(/^.*\/api/, '')
-      // 전달합니다의 졸업 정보는 calls에 남기지 않고 빈 값을 준다(칸 없음, GradCredits.test.tsx가 본다).
+      // Notice의 졸업 정보는 calls에 남기지 않고 빈 값을 준다(칸 없음, GradCredits.test.tsx가 본다).
       if (url !== '/board/credits') calls.push(`${method} ${url}`)
       const a = url === '/board/credits' ? json(creditsEmpty) : await answer(method, url)
       if (init?.body) bodies.push(JSON.parse(String(init.body)))
@@ -126,9 +126,9 @@ test('종류를 채용으로 바꾸면 고용 형태·대상 칩, 제목·마감
   expect(within(dialog()).getByRole('button', { name: '올리기' })).toBeTruthy()
 })
 
-test('전달합니다에서 열면 소식 올리기: 종류 경조사·졸업생 모임, 세부, 일시·장소이고 종류를 바꾸면 세부가 첫 칸이다', async () => {
+test('Notice에서 열면 소식 올리기: 종류 경조사·졸업생 모임, 세부, 일시·장소이고 종류를 바꾸면 세부가 첫 칸이다', async () => {
   open(() => json(NEWS))
-  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await userEvent.click(screen.getByRole('tab', { name: 'Notice' }))
   await screen.findByRole('button', { name: /^경조사/ })
   await write()
   expect(within(dialog()).getByRole('heading').textContent).toBe('소식 올리기')
@@ -145,9 +145,9 @@ test('전달합니다에서 열면 소식 올리기: 종류 경조사·졸업생
   expect((within(dialog()).getByLabelText('제목') as HTMLInputElement).placeholder).toBe('예: 15학번 송년 모임')
 })
 
-test('전달합니다에서 졸업생 모임 알약을 켠 채 열면 종류가 졸업생 모임이다', async () => {
+test('Notice에서 졸업생 모임 알약을 켠 채 열면 종류가 졸업생 모임이다', async () => {
   open(() => json(NEWS))
-  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await userEvent.click(screen.getByRole('tab', { name: 'Notice' }))
   await screen.findByRole('button', { name: /^경조사/ })
   await userEvent.click(screen.getByRole('button', { name: /^졸업생 모임/ }))
   await write()
@@ -191,7 +191,7 @@ test('채용을 올리면 POST /board?me_id= 뒤 Konnect Board를 다시 받고 
   expect(screen.getAllByRole('article')).toHaveLength(KONNECT.items.length + 1)
 })
 
-test('전달합니다에서 올리면 target 없이 보내고 전달합니다를 다시 받는다', async () => {
+test('Notice에서 올리면 target 없이 보내고 Notice를 다시 받는다', async () => {
   const after = mine(NEWS, { title: '08학번 동기 모임', cat: 'meetup', sub: '학번', target: null })
   let posted = false
   const { calls, bodies } = open((method) => {
@@ -201,7 +201,7 @@ test('전달합니다에서 올리면 target 없이 보내고 전달합니다를
     }
     return json(posted ? after : NEWS)
   })
-  await userEvent.click(screen.getByRole('tab', { name: '전달합니다' }))
+  await userEvent.click(screen.getByRole('tab', { name: 'Notice' }))
   await screen.findByRole('button', { name: /^경조사/ })
   await write()
   await userEvent.click(within(dialog()).getByRole('button', { name: '졸업생 모임' }))
@@ -212,7 +212,7 @@ test('전달합니다에서 올리면 target 없이 보내고 전달합니다를
   expect(await screen.findByText('08학번 동기 모임')).toBeTruthy()
   expect(calls).toEqual(['GET /board?tab=news', 'POST /board?me_id=2048', 'GET /board?tab=news'])
   expect(bodies).toEqual([{ cat: 'meetup', sub: '학번', title: '08학번 동기 모임', schedule: '', body: '오랜만에 봐요' }])
-  expect(screen.getByRole('tab', { name: '전달합니다' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: 'Notice' }).getAttribute('aria-selected')).toBe('true')
   expect(toastText()).toBe('글을 올렸어요')
 })
 

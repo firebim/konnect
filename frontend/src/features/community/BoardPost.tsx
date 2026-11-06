@@ -22,7 +22,7 @@ export function loadBoardPost(id: string) {
 }
 
 // 위쪽 줄 제목(시안 v2 post): 그 글이 있는 게시판이다.
-export const boardTitle = (p?: BoardPost) => p && (p.cat === 'occasion' || p.cat === 'meetup' ? '전달합니다' : 'Konnect Board')
+export const boardTitle = (p?: BoardPost) => p && (p.cat === 'occasion' || p.cat === 'meetup' ? 'Notice' : 'Konnect Board')
 
 // 보낸 채용 문의의 상태 글(시안 v2 STATUS_LABEL). 수락이면 '대화하기'다.
 const STATUS = { pending: '수락 대기 중', declined: '미수락' }

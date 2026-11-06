@@ -8,7 +8,7 @@ import credits from '../../mocks/board-credits.json'
 import creditsEmpty from '../../mocks/board-credits-empty.json'
 import { GradCredits } from './GradCredits.tsx'
 
-// 전달합니다 맨 위 졸업 정보 엔딩 크레딧(front.md F74, 시안 v2 GRADS·gradCreditsHtml, v2-1106 3-7절·4절).
+// Notice 맨 위 졸업 정보 엔딩 크레딧(front.md F74, 시안 v2 GRADS·gradCreditsHtml, v2-1106 3-7절·4절).
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()

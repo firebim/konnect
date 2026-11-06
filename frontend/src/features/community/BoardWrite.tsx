@@ -32,11 +32,11 @@ const HINTS: Record<BoardCat, [string, string]> = {
 type Args = { cat: BoardCat }
 const isNews = (cat: BoardCat) => TABS.news.cats.includes(cat)
 
-// Board의 '＋ 글쓰기'가 연다. 알약을 하나만 켰으면 그 종류, 아니면 Konnect Board는 행사, 전달합니다는 경조사로 시작한다(v2).
+// Board의 '＋ 글쓰기'가 연다. 알약을 하나만 켰으면 그 종류, 아니면 Konnect Board는 행사, Notice는 경조사로 시작한다(v2).
 export const useBoardWrite = () => useSheet<Args>('board-write').show
 
 // 글쓰기 창(시안 v2 boardWrite). 올리면 창을 닫고 onPosted로 보던 게시판을 다시 받게 한다. 칸은 창 안에만 있어 열 때마다 비어 있다.
-// 전달합니다의 사진 칸(v2 '사진 (선택)')은 명세·서버에 칸이 없어 아직 없다.
+// Notice의 사진 칸(v2 '사진 (선택)')은 명세·서버에 칸이 없어 아직 없다.
 export function BoardWrite({ meId, onPosted }: { meId: number; onPosted: () => void }) {
   const { args, close } = useSheet<Args>('board-write')
   return (

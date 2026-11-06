@@ -17,7 +17,7 @@ ANYONE = "누구나"  # 선후배 모임의 세부는 참여 조건이다. 이�
 # 졸업생이 쓰는 종류의 세부(3-4절 표, 12-2절). 운영팀 행사의 세부는 자유 글이고 운영 명령으로 올린다
 SUBS = {"event": ("특강", "멘토링", "네트워킹", "기타"), "job": ("인턴", "알바", "계약직", "정규직"),
         "occasion": ("결혼", "부고"), "meetup": ("학회", "학번", "취미"), "mixer": (ANYONE, *SOCIETIES)}
-TABS = {"konnect": ("event", "job", "mixer"), "news": ("occasion", "meetup")}  # Konnect Board, 전달합니다
+TABS = {"konnect": ("event", "job", "mixer"), "news": ("occasion", "meetup")}  # Konnect Board, Notice
 PICKS = 5  # 재학생 홈 슬라이드 글 수(3-5절)
 AUTHOR_ONLY = ("job", "occasion")  # 찜(구직 의사)과 축하·위로('누가 안 했나' 부담)는 민감해서 명단을 쓴 사람만 본다(12-3절)
 

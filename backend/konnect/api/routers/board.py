@@ -143,7 +143,7 @@ def picks(user_id: LoggedIn, conn: Conn, cat: Literal["all", "event", "job", "mi
 
 @router.get("/board/credits")
 def credits(user_id: LoggedIn, conn: Conn) -> Credits:
-    """졸업 정보(3-7절). 졸업생만 부른다(전달합니다 맨 위). 이름은 운영 명령으로 넣은 그대로다."""
+    """졸업 정보(3-7절). 졸업생만 부른다(Notice 맨 위). 이름은 운영 명령으로 넣은 그대로다."""
     if _role(conn, user_id) != "alumni":
         raise api_error(403, "alumni_only")
     return Credits(**board.grads(conn))
