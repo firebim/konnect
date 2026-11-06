@@ -1398,3 +1398,9 @@ notify 명세(`docs/planning/spec/notify.md`)의 서버다. 규칙은 새 폴더
 - 완료 기준(시험): 행사·선후배 모임·졸업생 모임은 글을 볼 수 있는 사람이면 200이고 대상이 아닌 사람과 다른 학회 사람도 받는다. 채용·경조사는 쓴 사람만 200이고 그 밖은 403 `not_author`다. 볼 수 없는 글·숨긴 글은 404 `post_not_found`, 로그인이 없으면 401이다. 내 줄이 맨 위이고 이름 그대로이며 나머지는 먼저 누른 순서에 `첫 글자○○`다. 응답 어디에도 다른 사람의 원래 이름·번호·학과·사진이 없다(키 목록을 비교한다). 탈퇴한 사람은 빠진다.
 - 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`
 - 먼저 끝나야 할 것: S76
+
+### [ ] S78. Board 내 글 고치기·지우기 API (13)
+
+- 완료 기준(시험): `PATCH /api/board/{id}`는 쓴 사람이 세 칸(`title`·`schedule`·`body`)을 보내면 200으로 고친 글을 주고 `created_at`·반응 수·`reacted`는 그대로다. 제목 0자·41자, 일시 41자, 내용 0자·1001자, NUL, 공백만, `cat`·`sub`·`target`이 섞인 본문은 422이고 줄이 그대로다. 남의 글과 운영팀 행사는 볼 수 있어도 403 `not_author`이고 줄이 그대로다. 없는 글·숨긴 글(쓴 사람이 불러도)·재학생이 볼 수 없는 글은 404 `post_not_found`다. `DELETE /api/board/{id}`는 쓴 사람이면 204이고 `board_reactions`가 함께 사라지며 그 글로 보낸 `chat_requests`는 남고 `board_post_id`만 비고, 이어서 `GET /api/board/{id}`가 404, `GET /api/chat`의 `board_post`가 `null`이다. 같은 지우기를 한 번 더 보내면 404다. 두 요청 모두 `me_id`가 다르면 아무것도 하기 전에 409 `account_changed`이고 DB가 그대로이며, `me_id`가 빠지면 422, 로그인이 없으면 401이다. 목록·슬라이드·참여자 명단에서 지운 글이 빠진다.
+- 파일: `konnect/community/board.py`, `api/routers/board.py`, `tests/test_api_board.py`. DB 구조는 바꾸지 않는다(바꿔야 하면 멈추고 개발자에게). 권한(쓴 사람 확인)과 `me_id`라서 Codex 리뷰는 `xhigh`.
+- 먼저 끝나야 할 것: S77
