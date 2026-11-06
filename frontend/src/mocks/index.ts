@@ -282,11 +282,14 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
     case 'PATCH /board/{id}': {
       const p = boardOwn(id)
       Object.assign(p, { title: body.title, schedule: body.schedule || null, body: body.body })
-      return p
+      return boardPost(p)
     }
-    case 'DELETE /board/{id}':
-      boardGone.add(boardOwn(id).id)
+    case 'DELETE /board/{id}': {
+      const p = boardOwn(id)
+      boardGone.add(p.id)
+      if (boardMine.includes(p)) boardMine.splice(boardMine.indexOf(p), 1) // 올린 글은 목록·슬라이드에서도 뺀다
       return null
+    }
     case 'GET /board/credits':
       return empty ? boardCreditsEmpty : boardCredits
     // 재학생 홈 슬라이드(3-5절·12-2절): 재학생이 볼 수 있는 행사·채용·선후배 모임을 번갈아 놓고 앞의 5개(v2 boardPicks).

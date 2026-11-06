@@ -451,6 +451,15 @@ test('고치기: PATCH로 세 칸과 me_id만 보내고 창이 닫히며 상세�
   expect(toastText()).toBe('글을 고쳤어요')
 })
 
+test('고친 응답은 제목·일시·내용만 반영하고 그 사이 누른 반응 상태는 덮어쓰지 않는다', async () => {
+  open(MINE, (method) => (method === 'PATCH' ? json({ ...MINE, title: '새 제목', reactions: 9, reacted: true }) : json({})))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('고치기'))
+  await userEvent.click(inDialog('저장하기'))
+  expect(await screen.findByRole('heading', { level: 1, name: '새 제목' })).toBeTruthy()
+  expect(screen.getByText('0명이 참여해요')).toBeTruthy()
+})
+
 test('고치기가 실패하면 창을 그대로 두고 저장 실패 토스트다', async () => {
   open(MINE, (method) => (method === 'PATCH' ? json({ code: 'x' }, 500) : json({})))
   await userEvent.click(menuBtn())

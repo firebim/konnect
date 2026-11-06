@@ -258,7 +258,7 @@ export function BoardPostPage({ data, me }: { data: BoardPost; me: Me }) {
           닫기
         </button>
       </Sheet>
-      <BoardWrite meId={meId} onEdited={setP} onGone={() => setGone(true)} />
+      <BoardWrite meId={meId} onEdited={(r) => setP((now) => ({ ...now, title: r.title, schedule: r.schedule, body: r.body }))} onGone={() => setGone(true)} />
       <ConfirmDialog
         name="board-delete"
         title="글을 지울까요?"
