@@ -1,5 +1,5 @@
 /* 랭킹 본문(community 3-15절, F90에서 시안 v2 b3f84ae 값으로). .rk-bar·.rk-goal은 경험 나누기(Share)가 쓴다. 사진은 Avatar(.av-img·.av-def)라 .rk-pav와 .rk-av에 크기·테두리를 준다. */
-.rk-top{padding-top:4px}
+.rk-top{padding-top:4px;padding-bottom:14px}
 .rk-head{display:flex;align-items:center;justify-content:space-between}
 .rk-head h2{margin:0;font-size:20px;font-weight:800}
 .rk-rule-btn{font-size:13px;color:var(--sub)}
