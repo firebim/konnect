@@ -119,6 +119,13 @@ export function useSavedPosts(meId: number) {
   return { saved, toggle }
 }
 
+// 지운 글의 번호를 책갈피에서 뺀다(v2-1106 13절). 토스트 없이 다른 화면의 저장 상태에만 알린다.
+export function forgetSaved(meId: number, id: number) {
+  const ids = loadSaved(meId).filter((x) => x !== id)
+  storeSaved(meId, ids)
+  savedWatchers.forEach((f) => f({ meId, ids }))
+}
+
 // 재학생 홈 맨 위 'Konnect Board'(시안 v2 home). 검색어가 있거나 글이 없으면 자리를 숨긴다(고른 종류의 글이 없어도 같다, v2).
 // cat: 고른 종류, onCat: 종류를 고르면 알린다(홈이 다시 받는다), meId: 책갈피를 두는 내 번호
 type Props = { items: BoardPost[]; query: string; cat: PickCat; onCat: (cat: PickCat) => void; meId: number }

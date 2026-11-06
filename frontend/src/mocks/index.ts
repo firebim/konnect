@@ -10,6 +10,7 @@ import boardEmpty from './board-empty.json'
 import boardKonnect from './board-konnect.json'
 import boardNews from './board-news.json'
 import boardPeople from './board-people.json'
+import boardPostMine from './board-post-mine.json'
 import alertsEmpty from './alerts-empty.json'
 import alerts from './alerts.json'
 import chatRoomAnonEnded from './chat-room-anon-ended.json'
@@ -116,7 +117,16 @@ const boardPost = (p: Obj): Obj => {
 }
 // 올린 Board 글(F72). 늦게 올린 것이 앞이다. 새로 고치면 처음으로 돌아간다.
 const boardMine: Obj[] = []
-const boardAll = () => [...boardMine, ...boardKonnect.items, ...boardNews.items]
+// 지운 글 번호(F105). 내 글 board-post-mine.json(3900)은 목록에는 없고 /board/3900으로 열어 고치기·지우기를 본다.
+const boardGone = new Set<number>()
+const boardAll = () => [...boardMine, ...boardKonnect.items, ...boardNews.items, boardPostMine].filter((p) => !boardGone.has(p.id))
+// 내 글만 고치고 지운다(v2-1106 13절). 없으면 404, 남의 글은 403 not_author다.
+const boardOwn = (id: number) => {
+  const p = boardAll().find((x) => x.id === id)
+  if (!p) throw new ApiError(404, 'post_not_found', { code: 'post_not_found' })
+  if (!p.mine) throw new ApiError(403, 'not_author', { code: 'not_author' })
+  return p
+}
 // 대상 재학생 채용에 졸업생이 반응하면 403 not_target이다(v2-1106 10-2, S69).
 const boardReact = (id: number, on: boolean) => {
   const p = boardAll().find((x) => x.id === id)
@@ -268,6 +278,15 @@ function respond(method: string, path: string, body: Obj, query: Obj): unknown {
       return boardPost(p)
     }
     // Notice 맨 위 졸업 정보(3-7절). 이름은 v2 GRADS와 같은 가짜다.
+    // 받은 세 칸을 그 글에 합쳐 돌려준다(13절). 일시가 빈 값이면 null이다.
+    case 'PATCH /board/{id}': {
+      const p = boardOwn(id)
+      Object.assign(p, { title: body.title, schedule: body.schedule || null, body: body.body })
+      return p
+    }
+    case 'DELETE /board/{id}':
+      boardGone.add(boardOwn(id).id)
+      return null
     case 'GET /board/credits':
       return empty ? boardCreditsEmpty : boardCredits
     // 재학생 홈 슬라이드(3-5절·12-2절): 재학생이 볼 수 있는 행사·채용·선후배 모임을 번갈아 놓고 앞의 5개(v2 boardPicks).

@@ -9,6 +9,7 @@ import type { BoardPost, Me } from '../../api/types.ts'
 import { Toaster } from '../../components/Toast.tsx'
 import konnect from '../../mocks/board-konnect.json'
 import news from '../../mocks/board-news.json'
+import mine from '../../mocks/board-post-mine.json'
 import alumni from '../../mocks/profile-alumni.json'
 import student from '../../mocks/profile.json'
 import { BoardPostPage } from './BoardPost.tsx'
@@ -43,6 +44,8 @@ function open(data: BoardPost, answer: (method: string, url: string) => Answer =
       const url = input.replace(/^.*\/api/, '')
       calls.push(`${method} ${url}`)
       const a = answer(method, url)
+      // 204는 본문이 없어야 한다.
+      if (a.status === 204) return new Response(null, { status: 204 })
       return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -50,6 +53,7 @@ function open(data: BoardPost, answer: (method: string, url: string) => Answer =
     [
       { path: '/board/:id', element: <BoardPostPage data={data} me={me} /> },
       { path: '/chat/:id', element: <p>대화방</p> },
+      { path: '/board', element: <p>Board 목록</p> },
     ],
     { initialEntries: [`/board/${data.id}`] },
   )
@@ -381,4 +385,134 @@ test('같은 화면에서 계정이 바뀌면 새 계정의 저장 상태를 보
 test('졸업생에게는 저장 버튼이 없다(★관심이 반응한 글이라 모아 볼 곳이 없다)', () => {
   open(EVENT)
   expect(screen.queryByRole('button', { name: `${EVENT.title} 저장` })).toBeNull()
+})
+
+// 내 글 고치기·지우기(front.md F105, v2-1106 13절). 내 글은 mocks/board-post-mine.json(행사 · 특강 · 대상 누구나).
+const MINE = mine as BoardPost
+const menuBtn = () => screen.getByRole('button', { name: '내 글 메뉴' })
+const dialog = () => screen.getByRole('dialog')
+const field = (name: string) => within(dialog()).getByRole('textbox', { name }) as HTMLInputElement | HTMLTextAreaElement
+const inDialog = (name: string) => within(dialog()).getByRole('button', { name })
+
+test('⋯ 내 글 메뉴는 내 글 상세에만 있고 고치기·지우기를 보인다', async () => {
+  open(MINE)
+  await userEvent.click(menuBtn())
+  expect(within(dialog()).getByRole('heading', { name: '내 글 메뉴' })).toBeTruthy()
+  expect(inDialog('고치기')).toBeTruthy()
+  expect(inDialog('지우기')).toBeTruthy()
+  cleanup()
+  open(EVENT)
+  expect(screen.queryByRole('button', { name: '내 글 메뉴' })).toBeNull()
+  cleanup()
+  open(EVENT, undefined, STUDENT)
+  expect(screen.queryByRole('button', { name: '내 글 메뉴' })).toBeNull()
+})
+
+test('고치기: 글의 값으로 채우고 종류·세부·대상은 글자 한 줄과 안내만이다', async () => {
+  open(MINE)
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('고치기'))
+  expect(within(dialog()).getByRole('heading', { name: '글 고치기' })).toBeTruthy()
+  expect(within(dialog()).getByText('행사 · 특강 · 대상 누구나')).toBeTruthy()
+  expect(within(dialog()).getByText('종류·세부·대상은 고칠 수 없어요. 바꾸려면 글을 지우고 다시 올려 주세요')).toBeTruthy()
+  expect(within(dialog()).queryByRole('group')).toBeNull() // 종류 칩이 없다
+  expect(field('제목').value).toBe(MINE.title)
+  expect(field('일시·장소').value).toBe(MINE.schedule)
+  expect(field('내용').value).toBe(MINE.body)
+  expect(inDialog('저장하기')).toBeTruthy()
+})
+
+test('고치기: 제목이나 내용이 비면 토스트이고 보내지 않는다', async () => {
+  const { calls } = open(MINE)
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('고치기'))
+  await userEvent.clear(field('제목'))
+  await userEvent.click(inDialog('저장하기'))
+  expect(toastText()).toBe('제목과 내용을 적어 주세요')
+  expect(calls).toEqual([])
+})
+
+test('고치기: PATCH로 세 칸과 me_id만 보내고 창이 닫히며 상세가 고친 값이고 토스트가 뜬다', async () => {
+  const { calls } = open(MINE, (method) => (method === 'PATCH' ? json({ ...MINE, title: '새 제목', schedule: null, body: '새 내용' }) : json({})))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('고치기'))
+  await userEvent.clear(field('제목'))
+  await userEvent.type(field('제목'), '새 제목')
+  await userEvent.clear(field('일시·장소'))
+  await userEvent.clear(field('내용'))
+  await userEvent.type(field('내용'), '새 내용')
+  await userEvent.click(inDialog('저장하기'))
+  expect(calls).toEqual([`PATCH /board/${MINE.id}?me_id=${ME.id}`])
+  const sent = vi.mocked(fetch).mock.calls.find((c) => c[1]?.method === 'PATCH')![1]!.body as string
+  expect(JSON.parse(sent)).toEqual({ title: '새 제목', schedule: '', body: '새 내용' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('heading', { level: 1, name: '새 제목' })).toBeTruthy()
+  expect(screen.getByText('새 내용')).toBeTruthy()
+  expect(toastText()).toBe('글을 고쳤어요')
+})
+
+test('고치기가 실패하면 창을 그대로 두고 저장 실패 토스트다', async () => {
+  open(MINE, (method) => (method === 'PATCH' ? json({ code: 'x' }, 500) : json({})))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('고치기'))
+  await userEvent.click(inDialog('저장하기'))
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  expect(dialog()).toBeTruthy()
+})
+
+test('고치다가 그 글이 이미 없으면(404) 창을 닫고 이전 화면으로 돌아간다', async () => {
+  const { router } = open(MINE, (method) => (method === 'PATCH' ? json({ code: 'post_not_found' }, 404) : json({})))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('고치기'))
+  await userEvent.click(inDialog('저장하기'))
+  await screen.findByText('Board 목록')
+  expect(router.state.location.pathname).toBe('/board')
+})
+
+test('지우기: 확인 창에서 취소하면 그대로이고, 확인하면 DELETE 뒤 이전 화면으로 돌아가며 저장한 번호에서도 빠진다', async () => {
+  localStorage.setItem(`konnect:rec-saved:${ME.id}`, JSON.stringify([MINE.id, 5]))
+  const { calls, router } = open(MINE, () => json(null, 204))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('지우기'))
+  expect(within(dialog()).getByRole('heading', { name: '글을 지울까요?' })).toBeTruthy()
+  await userEvent.click(inDialog('취소'))
+  expect(calls).toEqual([])
+  expect(router.state.location.pathname).toBe(`/board/${MINE.id}`)
+
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('지우기'))
+  await userEvent.click(inDialog('지우기'))
+  await screen.findByText('Board 목록')
+  expect(calls).toEqual([`DELETE /board/${MINE.id}?me_id=${ME.id}`])
+  expect(toastText()).toBe('글을 지웠어요')
+  expect(JSON.parse(localStorage.getItem(`konnect:rec-saved:${ME.id}`)!)).toEqual([5])
+})
+
+test('지우기가 실패하면 저장 실패 토스트이고 창이 남으며, 계정이 바뀌었으면(409) 계정 토스트이고 화면을 다시 받지 않는다', async () => {
+  const first = open(MINE, () => json({ code: 'x' }, 500))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('지우기'))
+  await userEvent.click(inDialog('지우기'))
+  expect(await screen.findByText('저장하지 못했어요. 다시 시도해 주세요')).toBeTruthy()
+  expect(dialog()).toBeTruthy()
+  expect(first.calls).toEqual([`DELETE /board/${MINE.id}?me_id=${ME.id}`])
+  cleanup()
+
+  const second = open(MINE, () => json({ detail: { code: 'account_changed' } }, 409))
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('지우기'))
+  await userEvent.click(inDialog('지우기'))
+  expect(await screen.findByText('다른 계정으로 바뀌었어요. 화면을 새로 고쳐 주세요')).toBeTruthy()
+  expect(second.calls).toEqual([`DELETE /board/${MINE.id}?me_id=${ME.id}`])
+})
+
+test('지우다가 그 글이 이미 없으면(404) 토스트 없이 이전 화면으로 돌아간다', async () => {
+  const { router } = open(MINE, () => json({ code: 'post_not_found' }, 404))
+  const before = screen.queryByRole('status')?.textContent // 앞 시험의 토스트가 남아 있을 수 있다
+  await userEvent.click(menuBtn())
+  await userEvent.click(inDialog('지우기'))
+  await userEvent.click(inDialog('지우기'))
+  await screen.findByText('Board 목록')
+  expect(router.state.location.pathname).toBe('/board')
+  expect(screen.queryByRole('status')?.textContent).toBe(before)
 })
