@@ -117,6 +117,34 @@ def write(conn, author, post):
     )
 
 
+def edit(conn, viewer, role, post_id, values):
+    """내 글의 제목·일시·내용을 고치고 고친 글을 준다(13절). 볼 수 없는 글이면 None이다. 올린 때·반응·대화 요청은 그대로다."""
+    if not _own(conn, viewer, role, post_id):
+        return None
+    conn.execute(board_posts.update().where(board_posts.c.id == post_id).values(values | {"schedule": values["schedule"] or None}))
+    return detail(conn, viewer, role, post_id)
+
+
+def remove(conn, viewer, role, post_id):
+    """내 글을 지운다(13절). 볼 수 없는 글이면 None이다. 반응은 함께 지워지고 그 글로 보낸 대화 요청은 남아 글 번호만 빈다(외래 키)."""
+    if not _own(conn, viewer, role, post_id):
+        return None
+    conn.execute(board_posts.delete().where(board_posts.c.id == post_id))
+    return True
+
+
+def _own(conn, viewer, role, post_id):
+    """볼 수 있는 글이면 True이고 글 줄을 FOR UPDATE로 잠근다. 쓴 사람이 아니면(운영팀 행사 포함) 403 `not_author`다.
+    겹친 고치기·지우기와 반응은 차례로 하고, 앞 요청이 지운 글은 기다린 뒤 다시 읽어 없는 글(None)이 된다."""
+    p = board_posts.c
+    found = conn.execute(select(p.author_id).where(p.id == post_id, visible(role)).with_for_update()).first()
+    if found is None:
+        return False
+    if found.author_id != viewer:
+        raise api_error(403, "not_author")
+    return True
+
+
 def _current(conn, viewer, role, cats, limit=None):
     p = board_posts.c
     return _posts(conn, viewer, role, p.cat.in_(cats), or_(p.due.is_(None), p.due >= clock.today()), limit=limit)

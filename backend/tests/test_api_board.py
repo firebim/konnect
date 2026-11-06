@@ -663,3 +663,155 @@ def test_people_drops_withdrawn(conn, client, login, fake_clock):
     conn.execute(users.delete().where(users.c.id == gone))
     login(alum)
     assert [x["me"] for x in people(client, pid).json()["items"]] == [True]
+
+
+# 내 글 고치기·지우기(v2-1106 13절, S78)
+EDIT = {"title": "고친 제목", "schedule": "11/20(목) 마감", "body": "고친 내용"}
+
+
+def edit(client, pid, me_id=None, **values):
+    return client.patch(f"/api/board/{pid}", params={"me_id": mine() if me_id is None else me_id}, json=EDIT | values)
+
+
+def remove(client, pid, me_id=None):
+    return client.delete(f"/api/board/{pid}", params={"me_id": mine() if me_id is None else me_id})
+
+
+def rows(conn):
+    """글 줄 전부. 고치기·지우기가 실패하면 그대로여야 한다."""
+    return sorted(tuple(x) for x in conn.execute(select(board_posts)))
+
+
+def test_edit(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    pid = post(conn, alum, target="anyone")
+    joined(conn, pid, alum, person(conn, 2))
+    login(alum)
+    before = client.get(f"/api/board/{pid}").json()
+    fake_clock.now += timedelta(hours=1)
+    got = edit(client, pid, title=" 고친 제목 ", schedule=" ", body=" 고친 내용 ")
+    assert got.status_code == 200
+    assert got.json() == before | {"title": "고친 제목", "schedule": None, "body": "고친 내용"}  # 올린 때·반응·순서는 그대로다
+    assert client.get(f"/api/board/{pid}").json() == got.json()
+    c = board_posts.c
+    row = conn.execute(select(c.cat, c.sub, c.target, c.title, c.schedule, c.body, c.created_at).where(c.id == pid)).one()
+    assert tuple(row) == ("job", "인턴", "anyone", "고친 제목", None, "고친 내용", fake_clock.now - timedelta(hours=1))
+    assert edit(client, pid, schedule=None).json()["schedule"] is None
+    assert edit(client, pid, title="가" * 40, schedule="가" * 40, body="가" * 1000).status_code == 200
+    assert edit(client, post(conn, alum, "occasion", "부고")).json()["mine"] is True  # 다른 종류도 같다
+
+
+def test_edit_rejects(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    pid = post(conn, alum)
+    login(alum)
+    before = rows(conn)
+    for values in (
+        {"title": ""}, {"title": "   "}, {"title": "가" * 41}, {"title": "a\x00b"},
+        {"schedule": "가" * 41}, {"schedule": "a\x00b"}, {"body": ""}, {"body": "  "}, {"body": "가" * 1001}, {"body": "a\x00b"},
+        {"cat": "job"}, {"sub": "알바"}, {"target": "alumni"}, {"hidden_at": None}, {"author_id": alum}, {"title": 1},
+    ):
+        assert edit(client, pid, **values).status_code == 422, values
+    for field in EDIT:  # 세 칸 모두 보낸다
+        assert client.patch(f"/api/board/{pid}", params={"me_id": alum}, json={k: v for k, v in EDIT.items() if k != field}).status_code == 422
+    assert rows(conn) == before
+
+
+def test_edit_and_remove_only_author(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    other = person(conn, 2)
+    student = person(conn, 3, "student")
+    job = post(conn, alum, target="anyone")
+    ev = event(conn)
+    joined(conn, job, other)
+    before = rows(conn), reactions(conn)
+    for viewer, pids in ((other, (job, ev)), (student, (job, ev)), (alum, (ev,))):  # 볼 수 있는 남의 글과 운영팀 행사
+        login(viewer)
+        for pid in pids:
+            error(edit(client, pid), 403, "not_author")
+            error(remove(client, pid), 403, "not_author")
+    assert (rows(conn), reactions(conn)) == before
+
+
+def test_edit_and_remove_invisible(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    hidden = post(conn, alum, hidden_at=clock.now())
+    for_alumni = post(conn, alum, target="alumni")
+    missing = conn.scalar(select(func.max(board_posts.c.id))) + 1
+    before = rows(conn)
+    login(alum)
+    for pid in (hidden, missing):  # 숨긴 글은 쓴 사람도 못 고치고 못 지운다
+        error(edit(client, pid), 404, "post_not_found")
+        error(remove(client, pid), 404, "post_not_found")
+    login(person(conn, 2, "student"))
+    for pid in (for_alumni, hidden):
+        error(edit(client, pid), 404, "post_not_found")
+        error(remove(client, pid), 404, "post_not_found")
+    assert rows(conn) == before
+
+
+def test_remove(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    student = person(conn, 2, "student")
+    job = post(conn, alum, title="기획 인턴", target="anyone")
+    kept = post(conn, alum, minutes=1)
+    joined(conn, job, student, alum)
+    joined(conn, kept, student)
+    rid = ask(conn, student, alum, None, board_post_id=job)
+    login(student)
+    assert [(x["id"], x["board_post"]) for x in client.get("/api/chat").json()["sent"]] == [(rid, {"id": job, "title": "기획 인턴"})]
+    login(alum)
+    got = remove(client, job)
+    assert (got.status_code, got.content) == (204, b"")
+    assert reactions(conn) == [(kept, student)]  # 반응이 함께 사라진다
+    assert conn.execute(select(chat_requests.c.board_post_id).where(chat_requests.c.id == rid)).scalar_one() is None  # 요청은 남는다
+    error(client.get(f"/api/board/{job}"), 404, "post_not_found")
+    error(people(client, job), 404, "post_not_found")
+    error(remove(client, job), 404, "post_not_found")  # 한 번 더 보내도 404다
+    error(edit(client, job), 404, "post_not_found")
+    assert ids(client, "konnect") == [kept]
+    assert picks(client) == [kept]
+    login(student)
+    assert [(x["id"], x["board_post"]) for x in client.get("/api/chat").json()["sent"]] == [(rid, None)]  # 기타 질문으로 보인다
+
+
+def test_edit_and_remove_me_id(conn, client, login, fake_clock):
+    alum = person(conn, 1)
+    pid = post(conn, alum)
+    joined(conn, pid, alum)
+    assert client.patch(f"/api/board/{pid}", params={"me_id": alum}, json=EDIT).status_code == 401
+    assert client.delete(f"/api/board/{pid}", params={"me_id": alum}).status_code == 401
+    login(alum)
+    before = rows(conn), reactions(conn)
+    error(edit(client, pid, me_id=alum + 1), 409, "account_changed")
+    error(remove(client, pid, me_id=alum + 1), 409, "account_changed")
+    assert client.patch(f"/api/board/{pid}", json=EDIT).status_code == 422  # me_id가 빠짐
+    assert client.delete(f"/api/board/{pid}").status_code == 422
+    assert (rows(conn), reactions(conn)) == before
+
+
+def test_remove_overlap(engine):
+    # 같은 글의 지우기가 겹치면 뒤 요청은 앞 요청이 확정할 때까지 기다리고, 글이 이미 없으므로 오류 없이 404(None)다.
+    # 다른 연결이 보려면 확정해야 해서 사람과 글을 확정해 넣고 끝나면 지운다(글은 함께 지워진다)
+    with engine.connect() as first, engine.connect() as second, ThreadPoolExecutor(1) as pool:
+        uid = add_user(first, email="s78removeoverlap01@gmail.com", role="alumni")
+        pid = post(first, uid)
+        first.commit()
+        try:
+            second.execute(text("SET lock_timeout = '5s'"))
+            assert board.remove(first, uid, "alumni", pid) is True  # 아직 확정하지 않았다
+            second_pid = second.scalar(text("SELECT pg_backend_pid()"))
+            later = pool.submit(board.remove, second, uid, "alumni", pid)
+            for _ in range(100):
+                if first.scalar(text("SELECT wait_event_type FROM pg_stat_activity WHERE pid = :p"), {"p": second_pid}) == "Lock":
+                    break
+                time.sleep(0.05)
+            assert not later.done()
+            first.commit()
+            assert later.result(timeout=10) is None
+            second.commit()
+        finally:
+            first.rollback()
+            second.rollback()
+            first.execute(users.delete().where(users.c.id == uid))
+            first.commit()
