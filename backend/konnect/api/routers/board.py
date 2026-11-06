@@ -18,6 +18,10 @@ from konnect.core.tables.account import users
 router = APIRouter()
 
 NO_NUL = r"^[^\x00]*$"  # NUL은 PostgreSQL이 받지 않아 500이 된다
+# 글쓰기와 고치기가 같은 검사를 쓴다(13절). 앞뒤 공백을 뺀 길이로 센다
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40, pattern=NO_NUL)]
+Schedule = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40, pattern=NO_NUL)] | None
+Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=NO_NUL)]
 
 
 class Request(BaseModel):
@@ -56,9 +60,9 @@ class NewPost(BaseModel):
     cat: Literal["event", "job", "occasion", "meetup", "mixer"]
     sub: str
     target: Literal["student", "alumni", "anyone"] | None = None
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40, pattern=NO_NUL)]
-    schedule: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40, pattern=NO_NUL)] | None = None
-    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=NO_NUL)]
+    title: Title
+    schedule: Schedule = None
+    body: Body
 
     @model_validator(mode="after")
     def _sub_target(self):
@@ -67,6 +71,15 @@ class NewPost(BaseModel):
         if (self.cat in ("event", "job")) != (self.target is not None):
             raise ValueError("대상은 행사·채용에만 있다")
         return self
+
+
+class EditPost(BaseModel):
+    """내 글 고치기(13절). 세 칸 모두 보낸다. 종류·세부·대상은 반응이 그 기준으로 눌렸으므로 못 바꾸고, 오면 422다."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    title: Title
+    schedule: Schedule
+    body: Body
 
 
 class Created(BaseModel):
@@ -157,6 +170,23 @@ def post(post_id: PostId, user_id: LoggedIn, conn: Conn) -> Post:
     if found is None:
         raise api_error(404, "post_not_found")
     return Post(**found)
+
+
+@router.patch("/board/{post_id}")
+def edit(post_id: PostId, body: EditPost, user_id: SameAccount, conn: Conn) -> Post:
+    """내 글 고치기(13절). 쿼리의 me_id가 다르면 아무것도 하기 전에 409다. 볼 수 없는 글(숨긴 내 글 포함)은 404,
+    남의 글과 운영팀 행사는 403 `not_author`다."""
+    found = board.edit(conn, user_id, _role(conn, user_id), post_id, body.model_dump())
+    if found is None:
+        raise api_error(404, "post_not_found")
+    return Post(**found)
+
+
+@router.delete("/board/{post_id}", status_code=204)
+def remove(post_id: PostId, user_id: SameAccount, conn: Conn) -> None:
+    """내 글 지우기(13절). 숨기지 않고 줄을 지운다. 이미 지운 글은 404다. 그 밖은 고치기와 같다."""
+    if board.remove(conn, user_id, _role(conn, user_id), post_id) is None:
+        raise api_error(404, "post_not_found")
 
 
 @router.get("/board/{post_id}/people")
