@@ -1086,12 +1086,14 @@ test('폭 1024px 이상의 대화방에서 수락하면 옆 목록을 바로 다
   open('/chat/9003')
   const accept = await screen.findByRole('button', { name: '수락' })
   const shownRows = () => within(screen.getByRole('tabpanel')).getAllByRole('button')
-  expect(shownRows()).toHaveLength(1)
+  // 수락 전에는 받은 요청(지금 방)이 전체 탭 둘째 줄이다. 수락 뒤 다시 받으면 그 방이 첫 줄이 된다.
+  expect(shownRows()).toHaveLength(2)
+  expect(shownRows()[0].getAttribute('aria-current')).toBeNull()
   answers['/chat'] = { body: { ...chat, rooms: [chat.received[0], ...chat.rooms], received: [] } }
   await userEvent.click(accept)
-  await waitFor(() => expect(shownRows()).toHaveLength(2))
+  await waitFor(() => expect(shownRows()[0].getAttribute('aria-current')).toBe('true'))
+  expect(shownRows()).toHaveLength(2)
   expect(calls.filter((c) => c === '/chat')).toHaveLength(2)
-  expect(shownRows()[0].getAttribute('aria-current')).toBe('true')
 })
 
 test('폭 1024px 이상의 안읽음 탭에서 연 방은 안 읽은 수만 빼고 목록에 남는다', async () => {

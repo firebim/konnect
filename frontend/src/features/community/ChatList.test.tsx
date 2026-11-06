@@ -56,7 +56,7 @@ test('대화 줄은 이름, 카테고리 색 주제 이름표, 마지막 글, �
 test("내 글이면 앞에 '나: ', 숨긴 글이면 '운영팀이 숨긴 메시지예요', 다 읽었으면 굵지 않고 수가 없다. 어제는 '어제'다", () => {
   const mine: ChatRow = { ...room, id: 1, unread: 0, last: { ...room.last, mine: true, at: '2026-10-26T20:00:00+09:00' } }
   const hidden: ChatRow = { ...room, id: 2, unread: 0, last: { ...room.last, mine: true, hidden: true } }
-  open({ ...DATA, rooms: [mine, hidden] })
+  open({ ...DATA, rooms: [mine, hidden], received: [] })
   const [a, b] = rows()
   expect(a.querySelector('.ch-last')?.textContent).toBe(`나: ${room.last.text}`)
   expect(a.querySelector('.ch-last')?.classList.contains('unread')).toBe(false)
@@ -69,7 +69,7 @@ test("마지막 글이 사진이면 '사진', 링크면 '링크'다. 내 글이�
   const photo: ChatRow = { ...room, id: 1, last_kind: 'image', last: { ...room.last, text: '' } }
   const link: ChatRow = { ...room, id: 2, last_kind: 'link', last: { ...room.last, mine: true, text: 'https://www.kookmin.ac.kr' } }
   const hidden: ChatRow = { ...room, id: 3, last_kind: 'image', last: { ...room.last, text: '', hidden: true } }
-  open({ ...DATA, rooms: [photo, link, hidden] })
+  open({ ...DATA, rooms: [photo, link, hidden], received: [] })
   expect(rows().map((r) => r.querySelector('.ch-last')?.textContent)).toEqual(['사진', '나: 링크', '운영팀이 숨긴 메시지예요'])
 })
 
@@ -90,7 +90,7 @@ test("Board 채용 글로 보낸 요청은 '채용 · {제목}' 회색 이름표
 
 test('안읽음 탭은 안 읽은 글이 있는 대화만이고, 탭을 바꾸면 주소의 물음 칸을 바꿔 쓴다', async () => {
   const read: ChatRow = { ...room, id: 2, unread: 0, peer: { ...(room.peer as object), name: '박선배' } as ChatRow['peer'] }
-  const { router } = open({ ...DATA, rooms: [room, read] })
+  const { router } = open({ ...DATA, rooms: [room, read], received: [] })
   expect(rows()).toHaveLength(2)
   await userEvent.click(tab(/^안읽음/))
   expect(router.state.location.search).toBe('?tab=unread')
@@ -99,6 +99,20 @@ test('안읽음 탭은 안 읽은 글이 있는 대화만이고, 탭을 바꾸�
   await userEvent.click(tab(/^전체/))
   expect(router.state.location.search).toBe('')
   expect(rows()).toHaveLength(2)
+})
+
+test('전체 탭에는 수락된 대화와 받은 요청이 마지막 글이 최근인 순으로 함께 나오고, 보낸 요청은 나오지 않는다', () => {
+  const older: ChatRow = {
+    ...room,
+    id: 1,
+    unread: 0,
+    peer: { ...(room.peer as object), name: '박선배' } as ChatRow['peer'],
+    last: { ...room.last, at: '2026-10-26T20:00:00+09:00' },
+  }
+  const oldReq: ChatRow = { ...DATA.received[0], id: 2, last: { ...DATA.received[0].last, at: '2026-10-26T10:00:00+09:00' } }
+  open({ ...DATA, rooms: [room, older], received: [DATA.received[0], oldReq], sent: [DATA.sent[0]] })
+  // 대화 9:12, 요청 8:47, 대화 어제 20:00, 요청 어제 10:00
+  expect(rows().map((r) => r.querySelector('.ch-name')?.textContent)).toEqual(['김선배', '익명 후배', '박선배', '익명 후배'])
 })
 
 test("요청 탭은 '받은 요청'(받은 시각)과 '보낸 요청'('대기 중'·'미수락')이다", () => {

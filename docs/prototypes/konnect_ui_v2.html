@@ -3499,7 +3499,7 @@ function chatListHtml() {
   const time = r => `<time>${listTime(at0(r))}</time>`;
   const empty = (...l) => `<div class="ch-empty">${l.map(x => `<p>${x}</p>`).join('')}</div>`;
   const conv = (r, i) => chatRow(r, i, `${time(r)}${r.unread ? `<i class="ch-unread" role="img" aria-label="안 읽은 글 ${r.unread}개">${r.unread}</i>` : ''}`);
-  const list = tab === 'unread' ? open.filter(r => r.unread) : open;
+  const list = tab === 'unread' ? open.filter(r => r.unread) : [...open, ...inbox].sort(byNew); /* 전체 탭에는 받은 요청도 함께 보인다 */
   const body = tab === 'req'
     ? (nReq ? `${inbox.length ? `<h2 class="rq-h">받은 요청</h2>${inbox.map((r, i) => chatRow(r, i, time(r))).join('')}` : ''}${sent.length ? `<h2 class="rq-h">보낸 요청</h2>${sent.map((r, i) => chatRow(r, i, r.status === 'pending' ? '대기 중' : '미수락')).join('')}` : ''}` : empty('기다리는 요청이 없어요'))
     : list.length ? list.map(conv).join('') : tab === 'unread' ? empty('안 읽은 글이 없어요') : empty('아직 대화가 없어요', state.role === 'alumni' ? '후배가 질문을 보내면 여기에 모여요' : '프로그램 상세에서 선배에게 질문을 보내 보세요');
