@@ -9,7 +9,8 @@ import icon from './konnect-app-icon.jpg'
 const SDK = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.4/kakao.min.js'
 const INTEGRITY = 'sha384-BGX7Wb16GmRFagri4bLJV2DgipVZaU2AI812GZtHtHzzDQJnfHasDXN5houxv45w'
 
-const INTRO = '흩어진 공지와 경험을 하나로 잇다. 국민대 공지 중 내가 지원할 수 있는 프로그램을 모아 보고, 먼저 해본 선배에게 물어봐요'
+const TITLE = 'Konnect | 국민대 공지를 한곳에서'
+const INTRO = '내 조건으로 지원할 수 있는 프로그램을 모아 보고, 먼저 해본 선배에게 물어보세요.'
 const FAILED = '카카오톡을 열지 못했어요. 잠시 뒤 다시 시도해 주세요'
 
 type Link = { mobileWebUrl: string; webUrl: string }
@@ -56,7 +57,7 @@ async function send() {
   // 카카오가 받아 가는 그림이라 공개 주소가 있는 public의 것을 쓴다(shell 9절).
   kakao.Share.sendDefault({
     objectType: 'feed',
-    content: { title: 'Konnect', description: INTRO, imageUrl: url + 'konnect-app-icon.jpg', link: { mobileWebUrl: url, webUrl: url } },
+    content: { title: TITLE, description: INTRO, imageUrl: url + 'konnect-app-icon.jpg', link: { mobileWebUrl: url, webUrl: url } },
   })
 }
 
@@ -85,7 +86,7 @@ export function KakaoShare({ cta = false }: { cta?: boolean }) {
         <div className="kakao-card">
           <img src={icon} alt="" />
           <div>
-            <b>Konnect</b>
+            <b>{TITLE}</b>
             <p>{INTRO}</p>
             <small>{home()}</small>
           </div>

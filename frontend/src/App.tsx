@@ -382,15 +382,27 @@ function ChatScreen() {
   const navigate = useNavigate()
   const { search } = useLocation()
   const goBack = useGoBack()
+  // 나란히 놓인 대화방에서 수락하면 옆 목록을 바로 다시 받는다.
+  const [accepted, setAccepted] = useState(0)
   const list = (
     <ChatList
       data={chat}
       me={me}
       roomId={room?.id ?? null}
+      refresh={accepted}
       onOpenRoom={(id) => navigate({ pathname: `/chat/${id}`, search }, { replace: !!room, preventScrollReset: wide })}
     />
   )
-  const talk = room && <ChatRoom key={room.id} data={room} wide={wide} onBack={() => void goBack('/chat')} onCountsChanged={refreshDots} />
+  const talk = room && (
+    <ChatRoom
+      key={room.id}
+      data={room}
+      wide={wide}
+      onBack={() => void goBack('/chat')}
+      onCountsChanged={refreshDots}
+      onAccepted={() => setAccepted((n) => n + 1)}
+    />
+  )
   if (!wide) return <main>{talk ?? list}</main>
   return (
     <main className="split">

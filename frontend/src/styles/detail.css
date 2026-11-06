@@ -103,7 +103,7 @@
 html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 /* 왼쪽 담기(담으면 연한 파랑), 오른쪽 공지 보고 지원하기(남은 폭을 다 씀) */
 .foot-row{display:flex;gap:8px}
-.cta.save-btn{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+.cta.save-btn{flex:none;width:auto;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .cta.save-btn svg{width:18px;height:18px}
 .cta.save-btn[aria-pressed="true"]{background:var(--accent-weak);color:var(--accent)}
 .apply-cta{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}

@@ -4,6 +4,11 @@
 .week-range{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:0 4px 10px 8px}
 .cal-title{display:flex;align-items:center;gap:6px;margin:0;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cal-tools{display:flex;align-items:center;margin-left:auto;white-space:nowrap}
+.cal-arrow{flex:none;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;color:var(--sub)}
+.cal-arrow svg{width:20px;height:20px}
+.cal-arrow.next svg{transform:rotate(180deg)}
+.cal-arrow[aria-disabled="true"]{opacity:.35;cursor:default}
+.cal-arrow:focus-visible{outline:2px solid var(--accent)}
 /* 연도·월 글자를 누르면 고르는 목록이 열린다. 누를 수 있다는 것을 작은 ▾로 알린다 */
 .cal-pick{display:inline-flex;align-items:center;cursor:pointer}
 .cal-pick .cal-pick-btn{padding:0 1px;text-align:right;overflow:visible;text-overflow:clip}

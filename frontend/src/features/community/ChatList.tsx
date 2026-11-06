@@ -16,7 +16,8 @@ const EVERY = 10_000
 // 앱이 보이는 동안 10초마다 다시 묻고, 보이지 않으면 묻지 않으며, 다시 보이면 바로 묻는다(4-11절).
 // 받은 값은 그때의 처음 데이터와 함께 두어, 다시 받기로 처음 데이터가 바뀌면 그것을 쓴다.
 // 받지 못하면(ApiError) 토스트 없이 가진 값을 둔다. 로그인이 풀렸으면 다음 화면 이동의 loader가 로그인으로 보낸다.
-function useLatest(data: ChatData) {
+// refresh가 바뀌면 다음 묻기를 기다리지 않고 바로 묻는다(나란히 놓인 대화방에서 요청을 수락했을 때).
+function useLatest(data: ChatData, refresh: number) {
   const [got, setGot] = useState<{ base: ChatData; value: ChatData }>()
   useEffect(() => {
     let last = 0
@@ -32,6 +33,7 @@ function useLatest(data: ChatData) {
         },
       )
     }
+    if (refresh) ask()
     const timer = setInterval(ask, EVERY)
     document.addEventListener('visibilitychange', ask)
     return () => {
@@ -39,7 +41,7 @@ function useLatest(data: ChatData) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', ask)
     }
-  }, [data])
+  }, [data, refresh])
   return got?.base === data ? got.value : data
 }
 
@@ -89,14 +91,16 @@ export function ChatList({
   data,
   me,
   roomId = null,
+  refresh = 0,
   onOpenRoom,
 }: {
   data: ChatData
   me: Me
   roomId?: number | null
+  refresh?: number
   onOpenRoom: (id: number) => void
 }) {
-  const latest = useLatest(data)
+  const latest = useLatest(data, refresh)
   // 나란히 놓인 대화방은 열려 있는 동안 받은 글을 바로 읽는다(3-11절). 함께 받은 목록이나 다음 묻기 전의 목록에 남은
   // 그 방의 안 읽은 수는 옛 값이라 두지 않는다.
   const read = (r: ChatRow) => (r.id === roomId ? { ...r, unread: 0 } : r)

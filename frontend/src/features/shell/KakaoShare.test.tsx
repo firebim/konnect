@@ -57,8 +57,8 @@ test('버튼을 누르면 미리보기 창이 열리지만 아직 스크립트�
   const user = open()
   await openSheet(user)
   expect(await screen.findByRole('heading', { name: '카카오톡으로 공유' })).toBeTruthy()
-  expect(screen.getByText('Konnect')).toBeTruthy()
-  expect(screen.getByText(/흩어진 공지와 경험을 하나로 잇다/)).toBeTruthy()
+  expect(screen.getByText('Konnect | 국민대 공지를 한곳에서')).toBeTruthy()
+  expect(screen.getByText('내 조건으로 지원할 수 있는 프로그램을 모아 보고, 먼저 해본 선배에게 물어보세요.')).toBeTruthy()
   expect(screen.getByText(location.origin + '/')).toBeTruthy()
   expect(scripts()).toHaveLength(0)
 })
@@ -78,8 +78,8 @@ test('보내기를 누르면 고정 주소에서 스크립트를 받고, 받으�
   expect(kakao.Share.sendDefault).toHaveBeenCalledWith({
     objectType: 'feed',
     content: {
-      title: 'Konnect',
-      description: expect.stringContaining('흩어진 공지와 경험을 하나로 잇다'),
+      title: 'Konnect | 국민대 공지를 한곳에서',
+      description: '내 조건으로 지원할 수 있는 프로그램을 모아 보고, 먼저 해본 선배에게 물어보세요.',
       imageUrl: url + 'konnect-app-icon.jpg',
       link: { mobileWebUrl: url, webUrl: url },
     },

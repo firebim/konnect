@@ -17,6 +17,11 @@ import '../../styles/calendar.css'
 export const loadPlans = () => api<Plans>('GET', '/me/plans')
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+const ARROW = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M15 18l-6-6 6-6" />
+  </svg>
+)
 
 // 보던 달('YYYY-MM')과 활동명은 앱 안에서 다른 화면에 다녀와도 지키고, 앱을 새로 열면 이번 달·켜짐이다(programs 3-8절).
 let keptMonth: string | null = null
@@ -46,6 +51,22 @@ export function CalendarCard({ data, meId, onCountsChanged }: { data: Plans; meI
     setYm(next)
   }
   const onThisMonth = ym === now.slice(0, 7)
+  // 이전·다음 달. 연도 목록의 끝 달(end)에서는 더 가지 않는다. 누른 버튼이 초점을 잃지 않게 disabled 대신 aria-disabled다.
+  const arrow = (step: -1 | 1, name: string, end: string) => (
+    <button
+      type="button"
+      className={step > 0 ? 'cal-arrow next' : 'cal-arrow'}
+      aria-label={name}
+      aria-disabled={ym === end}
+      onClick={() => {
+        if (ym === end) return
+        const to = new Date(year, month - 1 + step)
+        go(to.getFullYear(), to.getMonth() + 1)
+      }}
+    >
+      {ARROW}
+    </button>
+  )
 
   // 준비할 일 체크(tasks.ts). 그 할 일이 다시 추출되어 없으면(task_not_found) 달력을 다시 받는다.
   const check = useTaskChecks(() => loadPlans().then(setPlans), onCountsChanged)
@@ -92,12 +113,13 @@ export function CalendarCard({ data, meId, onCountsChanged }: { data: Plans; meI
       <div className="cal-card">
         <div className="week-range">
           <div className="cal-title">
+            {arrow(-1, '이전 달', '2025-01')}
             <label className="cal-pick">
               <Select
                 className="cal-pick-btn"
                 title="연도 고르기"
                 aria-label="연도 고르기"
-                options={Array.from({ length: thisYear - 2024 }, (_, i) => ({ value: 2025 + i, label: String(2025 + i) }))}
+                options={Array.from({ length: thisYear - 2023 }, (_, i) => ({ value: 2025 + i, label: String(2025 + i) }))}
                 value={year}
                 onChange={(y) => go(y, month)}
               />
@@ -114,6 +136,7 @@ export function CalendarCard({ data, meId, onCountsChanged }: { data: Plans; meI
               />
               월
             </label>
+            {arrow(1, '다음 달', `${thisYear + 1}-12`)}
           </div>
           <div className="cal-tools">
             {!onThisMonth && (
