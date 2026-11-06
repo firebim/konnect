@@ -550,6 +550,33 @@ def act(client, rid, action):
     return client.post(f"/api/chat/{rid}/{action}", params={"me_id": logged_in_id()})
 
 
+def test_chat_list_accepted_room_on_top(conn, client, login, junior, senior, fake_clock):
+    # 수락은 글을 만들지 않는다. 오래된 요청을 수락해도 두 쪽 목록에서 수락한 시각으로 맨 위에 온다
+    old = ask(conn, junior, senior, None)
+    say(conn, old, "from")
+    room = ask(conn, person(conn, 3), senior, None, status="accepted")
+    say(conn, room, "from", minutes=1)
+    waiting = ask(conn, person(conn, 4), senior, None)
+    say(conn, waiting, "from", minutes=2)
+    fake_clock.now += timedelta(minutes=10)
+    login(senior)
+    assert act(client, old, "accept").status_code == 200
+
+    def times():
+        body = client.get("/api/chat").json()
+        return [(r["id"], r["last"]["at"]) for r in body["rooms"]], [(r["id"], r["last"]["at"]) for r in body["received"]]
+
+    # 전체 탭은 `last.at`으로 받은 요청과 합치므로 이 값이 수락 시각이어야 맨 위다. 받은 요청의 시각은 그대로다
+    accepted_at = "2026-10-26T09:10:00+09:00"
+    assert times() == ([(old, accepted_at), (room, "2026-10-26T09:01:00+09:00")], [(waiting, "2026-10-26T09:02:00+09:00")])
+    login(junior)
+    assert [r["id"] for r in client.get("/api/chat").json()["rooms"]] == [old]
+    # 수락 뒤에 글이 오면 다시 마지막 글 시각이다
+    say(conn, room, "to", minutes=1)
+    login(senior)
+    assert times()[0] == [(room, "2026-10-26T09:11:00+09:00"), (old, accepted_at)]
+
+
 def room_row(conn, rid):
     return conn.execute(select(chat_requests).where(chat_requests.c.id == rid)).first()
 

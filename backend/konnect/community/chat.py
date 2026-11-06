@@ -158,8 +158,13 @@ def _blocked(conn, user_id, other):
     return conn.scalar(select(exists().where(b.user_id == user_id, b.blocked_id == other, ~b.anon_only)))
 
 
+def _list_at(r, x):
+    """목록 줄의 시각(`x`는 마지막 글). 수락은 글을 만들지 않으므로 수락 뒤 글이 없으면 수락 시각이다(2026-11-06 사용자 의견)."""
+    return max(x.created_at, r.decided_at) if r.status == "accepted" and r.decided_at else x.created_at
+
+
 def listing(conn, user_id):
-    """채팅 목록(6-14절): 수락된 방 `rooms`, 받은 대기 중 `received`, 보낸 대기 중·미수락 `sent`. 묶음마다 마지막 글이 최근인 순이다.
+    """채팅 목록(6-14절): 수락된 방 `rooms`, 받은 대기 중 `received`, 보낸 대기 중·미수락 `sent`. 묶음마다 `_list_at`이 최근인 순이다.
     화면이 주기적으로 묻는다(4-11절). 사용자가 수천 명이 되면 SSE나 WebSocket으로 바꾼다."""
     c, m = chat_requests.c, chat_messages.c
     # 거절한 받은 요청은 어디에도 없다(3-10절)
@@ -185,7 +190,7 @@ def listing(conn, user_id):
     posts = _board_posts(conn, user_id, {r.board_post_id for r in rows} - {None})
 
     out = {"rooms": [], "received": [], "sent": []}
-    for r in sorted(rows, key=lambda r: (last[r.id].created_at, last[r.id].id), reverse=True):
+    for r in sorted(rows, key=lambda r: (_list_at(r, last[r.id]), last[r.id].id), reverse=True):
         asker, peer, state = _peer(r, user_id)
         x = last[r.id]
         item = {
@@ -195,7 +200,7 @@ def listing(conn, user_id):
             "program": topics.get(r.program_id),
             "board_post": posts.get(r.board_post_id),
             "last": {"text": _text(x), "mine": x.side == ("from" if asker else "to"), "hidden": x.hidden_at is not None,
-                     "at": x.created_at.astimezone(clock.KST)},
+                     "at": _list_at(r, x).astimezone(clock.KST)},
             "last_kind": x.kind,  # 화면이 사진이면 '사진', 링크면 '링크'로 보인다(v2 `msgPreview`, 11-2절)
             "unread": unread.get(r.id, 0),
             "ended": _ended(r, peer, state),

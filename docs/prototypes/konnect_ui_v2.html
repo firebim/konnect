@@ -3495,7 +3495,8 @@ const chatRow = (r, i, meta) => { const last = r.msgs[r.msgs.length - 1], o = by
   return `<button type="button" class="ch-row" data-qa="${r.id}"${state.screen === 'qa' && state.qaId === r.id ? ' aria-current="true"' : ''}>${avatar('ch-av')}<span class="ch-main"><span class="ch-who"><b class="ch-name">${r.anon && r.dir === 'in' ? '익명 후배' : peer(r).name}</b><span class="ch-topic ${o ? `cat-${catKey(o.cat)}` : 'plain'}">${topicOf(r)}</span></span><span class="${r.unread ? 'ch-last unread' : 'ch-last'}">${line}</span></span><span class="ch-meta">${meta}</span></button>`; };
 /* 채팅 목록. 위쪽 탭으로 전체·안읽음·요청을 고른다. 요청 탭에는 아직 대화가 되지 않은 것(받은 요청, 보낸 요청)이 모인다 */
 function chatListHtml() {
-  const at0 = r => r.msgs[r.msgs.length - 1].at, byNew = (x, y) => at0(y) - at0(x);
+  /* 수락은 글을 만들지 않으므로 수락 뒤 글이 없으면 수락 시각으로 맨 위에 온다 */
+  const at0 = r => { const m = r.msgs[r.msgs.length - 1].at; return r.acceptedAt > m ? r.acceptedAt : m; }, byNew = (x, y) => at0(y) - at0(x);
   const open = requests.filter(r => r.status === 'accepted').sort(byNew);
   const inbox = requests.filter(r => r.dir === 'in' && r.status === 'pending').sort(byNew);
   const sent = requests.filter(r => r.dir === 'out' && r.status !== 'accepted').sort(byNew);
@@ -4092,8 +4093,8 @@ document.addEventListener('click', e => {
     return toast(act === 'block' ? '차단했어요' : '대화방에서 나갔어요'); }
   if (ds.suggest) { const inp = $('#reqAsk') || $('#qaInput'); if (inp) { inp.value = ds.suggest; inp.focus(); } return; }
   if (ds.seniorsOf) return go('seniors', { id: ds.seniorsOf });
-  if (ds.answer) { const r = requests.find(x => x.id === ds.answer); if (r.status === 'pending') r.status = 'accepted'; return go('qa', { qaId: r.id }); }
-  if (ds.accept) { const r = requests.find(x => x.id === ds.accept); r.status = 'accepted'; render(); return toast('요청을 수락했어요'); }
+  if (ds.answer) { const r = requests.find(x => x.id === ds.answer); if (r.status === 'pending') { r.status = 'accepted'; r.acceptedAt = nowAt(); } return go('qa', { qaId: r.id }); }
+  if (ds.accept) { const r = requests.find(x => x.id === ds.accept); r.status = 'accepted'; r.acceptedAt = nowAt(); render(); return toast('요청을 수락했어요'); }
   /* 거절: 한 번 더 묻고, 거절한 뒤에도 잠깐 '되돌리기'로 대기 중으로 돌릴 수 있다 */
   if (ds.decline) { const r = requests.find(x => x.id === ds.decline);
     return askConfirm({ title: '정말 거절하시겠습니까?', message: "거절하면 후배에게는 '미수락'으로 보여요", label: '거절하기', danger: true, fn: () => { r.status = 'declined'; if (state.screen === 'qa') back(); toast('요청을 거절했어요', { label: '되돌리기', fn: () => { r.status = 'pending'; render(); } }); } }); }
