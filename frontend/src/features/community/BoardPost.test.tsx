@@ -329,3 +329,56 @@ test('학회를 옮긴 사람이 상세에서 참여를 취소해 버튼이 막�
   expect((screen.getByRole('button', { name: 'ITIS 회원만 참여할 수 있어요' }) as HTMLButtonElement).disabled).toBe(true)
   expect(document.activeElement).toBe(screen.getByRole('button', { name: '카카오톡으로 공유' }))
 })
+
+// 글 상세의 저장 버튼. 홈 슬라이드 책갈피와 같은 저장이라 ★관심 탭 '저장한 Board 글'에 모인다(v2-1106 11-5절, 12-5절).
+const savedIds = () => JSON.parse(localStorage.getItem(`konnect:rec-saved:${STUDENT.id}`)!)
+
+test('재학생은 글 상세에서 저장하고 취소하며, 슬라이드 책갈피와 같은 곳에 남고 서버에는 보내지 않는다', async () => {
+  localStorage.clear()
+  const { calls } = open(EVENT, undefined, STUDENT)
+  await userEvent.click(button(`${EVENT.title} 저장`))
+  expect(button(`${EVENT.title} 저장 취소`).getAttribute('aria-pressed')).toBe('true')
+  expect(savedIds()).toEqual([EVENT.id])
+  expect(toastText()).toBe('글을 저장했어요')
+  await userEvent.click(button(`${EVENT.title} 저장 취소`))
+  expect(button(`${EVENT.title} 저장`).getAttribute('aria-pressed')).toBe('false')
+  expect(savedIds()).toEqual([])
+  expect(toastText()).toBe('저장을 취소했어요')
+  expect(calls).toEqual([])
+})
+
+test('재학생이 이미 저장한 글은 저장된 모양으로 열린다', () => {
+  localStorage.setItem(`konnect:rec-saved:${STUDENT.id}`, JSON.stringify([EVENT.id]))
+  open(EVENT, undefined, STUDENT)
+  expect(button(`${EVENT.title} 저장 취소`).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('같은 화면에서 계정이 바뀌면 새 계정의 저장 상태를 보이고 새 계정에 저장한다', async () => {
+  localStorage.clear()
+  localStorage.setItem(`konnect:rec-saved:${STUDENT.id}`, JSON.stringify([EVENT.id]))
+  const OTHER = { ...STUDENT, id: STUDENT.id + 1 }
+  // 내 정보를 다시 받아 번호가 바뀌는 것을 부모가 새 값을 넘기는 것으로 흉내 낸다.
+  function Host() {
+    const [me, setMe] = useState<Me>(STUDENT)
+    return (
+      <>
+        <button type="button" onClick={() => setMe(OTHER)}>
+          계정 바꾸기
+        </button>
+        <BoardPostPage data={EVENT} me={me} />
+      </>
+    )
+  }
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Host /> }])} />)
+  expect(button(`${EVENT.title} 저장 취소`)).toBeTruthy()
+  await userEvent.click(button('계정 바꾸기'))
+  expect(button(`${EVENT.title} 저장`).getAttribute('aria-pressed')).toBe('false')
+  await userEvent.click(button(`${EVENT.title} 저장`))
+  expect(JSON.parse(localStorage.getItem(`konnect:rec-saved:${OTHER.id}`)!)).toEqual([EVENT.id])
+  expect(savedIds()).toEqual([EVENT.id])
+})
+
+test('졸업생에게는 저장 버튼이 없다(★관심이 반응한 글이라 모아 볼 곳이 없다)', () => {
+  open(EVENT)
+  expect(screen.queryByRole('button', { name: `${EVENT.title} 저장` })).toBeNull()
+})

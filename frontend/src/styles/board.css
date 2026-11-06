@@ -36,6 +36,11 @@
 /* 글 상세(시안 v2 .bd-detail, front.md F71) */
 .bd-detail .bd-cat{font-size:13px}
 .bd-full{margin:0;font-size:16px;line-height:1.7;white-space:pre-line}
+/* 맨 위 줄 끝 저장 버튼(재학생). 줄 높이를 늘리지 않게 위아래로 당긴다 */
+.bd-save{flex:none;width:40px;height:40px;margin:-6px -8px -6px 0;display:grid;place-items:center;color:var(--sub)}
+.bd-save svg{width:22px;height:22px}
+.bd-save[aria-pressed="true"]{color:var(--accent)}
+.bd-save[aria-pressed="true"] svg{fill:currentColor}
 .bd-react-big{flex:1}
 /* 옆 버튼(카카오톡으로 공유·문의하기)과 같은 글자 크기이고, 글 길이와 상관없이 반반이다(F87) */
 .cta.save-btn.bd-react-big{font-size:17px;letter-spacing:normal}

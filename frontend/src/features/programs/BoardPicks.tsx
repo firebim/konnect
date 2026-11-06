@@ -13,7 +13,7 @@ import { ANYONE, CAT_NAME, postWho, TARGET_NAME, tone } from '../community/Board
 // 그림은 시안의 것이다(konnect_ui.html:1954, 시안 v2 RC_IC). 다음 글 화살표는 CSS가 뒤집는다.
 const svg = { viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' } as const
 const BACK = <svg {...svg} strokeWidth="2" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-const IC = {
+export const IC = {
   event: (
     <svg {...svg} strokeWidth="2" strokeLinejoin="round">
       <path d="M3 10.5v3a1 1 0 001 1h2.5l6.5 4V5.5l-6.5 4H4a1 1 0 00-1 1z" fill="currentColor" />
@@ -96,11 +96,11 @@ function storeSaved(meId: number, l: number[]) {
   }
 }
 
-// 슬라이드 책갈피와 ★관심 탭의 저장 칸이 함께 쓰는 상태(시안 v2 recSaved). 한쪽에서 바꾸면 다른 쪽에 바로 알린다.
+// 슬라이드 책갈피, ★관심 탭의 저장 칸, 글 상세의 저장 버튼이 함께 쓰는 상태(시안 v2 recSaved). 한쪽에서 바꾸면 다른 쪽에 바로 알린다.
 // 누구의 책갈피인지 함께 둔다. 다시 그리지 않고 사람 번호만 바뀌면 그 사람의 것을 새로 읽는다(1차 리뷰).
 type Mine = { meId: number; ids: number[] }
 const savedWatchers = new Set<(m: Mine) => void>()
-function useSavedPosts(meId: number) {
+export function useSavedPosts(meId: number) {
   const [mine, setMine] = useState<Mine>(() => ({ meId, ids: loadSaved(meId) }))
   useEffect(() => {
     savedWatchers.add(setMine)

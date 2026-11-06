@@ -1547,6 +1547,11 @@ html:has(.detail > .foot){scroll-padding-bottom:calc(96px + env(safe-area-inset-
 /* 글 상세: 내용은 줄바꿈을 살려 다 보이고, 반응 버튼은 눌리면 파랗게 */
 .bd-detail .bd-cat{font-size:13px}
 .bd-full{margin:0;font-size:16px;line-height:1.7;white-space:pre-line}
+/* 글 상세 맨 위 줄 끝 저장 버튼(재학생). 줄 높이를 늘리지 않게 위아래로 당긴다 */
+.bd-save{flex:none;width:40px;height:40px;margin:-6px -8px -6px 0;display:grid;place-items:center;color:var(--sub)}
+.bd-save svg{width:22px;height:22px}
+.bd-save[aria-pressed="true"]{color:var(--accent)}
+.bd-save[aria-pressed="true"] svg{fill:currentColor}
 .bd-react-big{flex:1}
 /* 옆 버튼(카카오톡으로 공유·문의하기)과 같은 글자 크기 */
 .cta.save-btn.bd-react-big{font-size:17px;letter-spacing:normal}
@@ -2880,7 +2885,7 @@ const fbarHtml = () => {
       <label class="sort"><button type="button" role="combobox" class="select-btn sort-btn" aria-haspopup="dialog" aria-expanded="${state.layer === 'select'}" aria-label="정렬" data-select="sort">${sortName}</button>${I.chev}</label></div>
     <div class="fcats"><button type="button" class="fpill reset" data-filter-clear>초기화</button>${visibleCats().map(pill).join('')}</div>`;
 };
-/* ★관심 탭 맨 위: 홈 Board 슬라이드에서 책갈피로 저장한 글(최신순). 저장한 글이 없거나 검색 중이면 두지 않는다 */
+/* ★관심 탭 맨 위: 홈 Board 슬라이드의 책갈피나 글 상세의 저장 버튼으로 저장한 글(최신순). 저장한 글이 없거나 검색 중이면 두지 않는다 */
 const favBoardHtml = () => { const l = BOARD.filter(b => state.recSaved.includes(b.id)).sort((a, b) => a.at - b.at);
   return l.length ? `<section class="fav-bd" aria-label="저장한 Board 글"><h3 class="fav-bd-h">저장한 Board 글<small>${l.length}</small></h3><ul>${l.map(b => `<li>
     <button type="button" class="fav-bd-open" data-post="${b.id}"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span><b>${esc(b.title)}</b>${b.when ? `<small>${esc(b.when)}</small>` : ''}</button>
@@ -3341,13 +3346,13 @@ const SCREENS = {
      대상이 아닌 졸업생(boardWatcher)에게는 버튼 없이 '후배 N명이 ○○'만 보인다 */
   post: () => { const b = BOARD.find(x => x.id === state.postId);
     if (!b) return '<main class="detail"><p class="bd-empty">글을 찾을 수 없어요</p></main>';
-    const { on, n } = boardReacts(b), act = boardAct(b), job = b.cat === '채용', picked = b.cat === '행사', meet = b.cat === '선후배 모임';
+    const { on, n } = boardReacts(b), act = boardAct(b), job = b.cat === '채용', picked = b.cat === '행사', meet = b.cat === '선후배 모임', saved = state.recSaved.includes(b.id);
     const kv = [[job ? '마감' : '일시·장소', b.when], ...(job ? [['고용 형태', b.tags?.[0]], ['대상', b.tags?.[1]]] : []), ...(meet ? [['참여 조건', b.soc ? b.soc + ' 회원' : '누구나']] : []), [picked ? '주최' : '올린 사람', b.who], ['올린 날', b.at ? `${b.at}일 전` : '오늘']].filter(([, v]) => v);
     const sent = job && requests.find(r => r.dir === 'out' && r.jobPost === b.id);
     const ask = !sent ? `<button type="button" class="cta" data-post-ask="${b.id}">문의하기</button>` : sent.status === 'accepted' ? `<button type="button" class="cta" data-qa="${sent.id}">대화하기</button>` : `<button type="button" class="cta" disabled>${STATUS_LABEL[sent.status]}</button>`;
     return `<main class="detail bd-detail">
       <div class="detail-top" tabindex="-1">
-        <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}</div>
+        <div class="dt-head"><span class="dt-meta"><span class="bd-cat bd-${boardCls(b)}">${b.cat} · ${b.sub}</span></span>${b.due != null ? `<span class="row-dday big">D-${b.due}</span>` : ''}${state.role !== 'alumni' ? `<button type="button" class="bd-save" data-rec-save="${b.id}" aria-pressed="${saved}" aria-label="${esc(b.title)} ${saved ? '저장 취소' : '저장'}">${RC_IC.save}</button>` : ''}</div>
         <h1 class="title">${esc(b.title)}</h1>
         <p class="label">${esc(b.who)}</p>${boardPeople(b, on, n)}
         ${b.img ? `<img class="bd-img" src="${b.img}" alt="${esc(b.title)} 사진">` : ''}</div>
