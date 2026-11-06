@@ -1260,27 +1260,27 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 시험: 고친 파일의 시험만 돌린다(`npx vitest run <파일>`). v2 때문에 바뀌는 기존 시험의 기대값은 고치거나 지워도 되고, PR 본문에 고친 시험을 적는다.
 - 리뷰: 전역 리뷰 규칙(PR당 최대 2번). 작은 diff는 react·typescript 가운데 1~2개다.
 
-### [ ] F66. 스플래시 문구와 로그인 졸업생 설명 (`splash` 2957, `login` 2964)
+### [x] F66. 스플래시 문구와 로그인 졸업생 설명 (`splash` 2957, `login` 2964)
 
 - 완료 기준(시험): 스플래시 문구가 '기회와 경험을 하나로 연결하다'이고, 로그인 화면에 졸업생 설명 문구가 없다.
 - 파일: `features/account/Splash.tsx`, `Login.tsx`와 그 시험
 
-### [ ] F67. 공지 상세의 참여 경험 한 줄 (`detail` 3046, `revLine` 3056)
+### [x] F67. 공지 상세의 참여 경험 한 줄 (`detail` 3046, `revLine` 3056)
 
 - 완료 기준(시험): 제목 아래 한 줄에만 평점·리뷰·선배가 있고(왼쪽은 참여 리뷰로, 오른쪽은 선배 목록으로 감, 재학생·졸업생 문구는 v2대로), 아래쪽 참여 경험 묶음이 없다. 서버 응답은 지금 experience API 그대로다.
 - 파일: `features/programs/Detail.tsx`, `features/community/Experience.tsx`와 그 시험
 
-### [ ] F68. 찜하고 달력에 추가하기 (3072, `TOAST_SAVED` 3666, `data-apply` 3763)
+### [x] F68. 찜하고 달력에 추가하기 (3072, `TOAST_SAVED` 3666, `data-apply` 3763)
 
 - 완료 기준(시험): 버튼 '찜하고 달력에 추가하기'·'찜함 · 달력에 추가됨', 'N명이 찜함', 토스트 문구가 v2대로다. '공지 보고 지원하기'를 누르면 원문이 새 창으로 열리고, 아직 찜하지 않았으면 찜(마감 알림 켬, v2 `o.notify = true`)과 v2 토스트가 된다. 지금 담기 API·`useSaves`를 그대로 쓴다. 홈 카드와 관심 탭의 '담기' 문구도 v2대로 바꾼다.
 - 파일: `features/programs/Detail.tsx`, `save.ts`, `NoticeCard.tsx`, `Home.tsx`와 그 시험
 
-### [ ] F69. 아래 메뉴·첫 화면·Review 숫자 배지 (`menu` 2514, `menuCount` 2487, `menuIc`, `TAB_NAME`, `obDone`)
+### [x] F69. 아래 메뉴·첫 화면·Review 숫자 배지 (`menu` 2514, `menuCount` 2487, `menuIc`, `TAB_NAME`, `obDone`)
 
 - 완료 기준(시험): 졸업생 Board·Review·Chat·Contact, 재학생 Home·Chat·Calendar·Contact와 v2 아이콘·탭 이름. Request 메뉴에는 숫자도 점도 없다(2026-11-06 정함: 알림은 Chat 점 하나, v2 `menuCount`도 지움). 졸업생은 온보딩 뒤와 앱을 열 때 Board로 간다. Board 화면 자리는 F70 전까지 비워 둔다. 경험 나누기 화면은 이름만 Review로 바뀐다.
 - 파일: `features/shell/Frame.tsx`, `nav.ts`, `entry.ts`, `App.tsx`(주소)와 그 시험
 
-### [ ] F70. Board 목록과 반응 (`board` 3269, `boardCard` 2195, `BOARD_REACT` 2190)
+### [x] F70. Board 목록과 반응 (`board` 3269, `boardCard` 2195, `BOARD_REACT` 2190)
 
 - 완료 기준(시험): Konnect Board·Notice 전환(칩은 '전체'로 돌아감), 칩(전체/행사/채용, 전체/경조사/모임), 카드(종류·세부·D-day·제목·일시·태그·내용·올린 사람·○일 전·반응 버튼), 빈 목록 문구, '+ 글쓰기' 버튼(창은 F72), 카카오톡 버튼. 반응 누르기·취소는 `PUT`·`DELETE /api/board/{id}/reaction?me_id=`이고 숫자가 바로 바뀐다. 카드를 누르면 글 상세(F71) 주소로 간다.
 - 파일: `features/community/Board.tsx`(새 파일)와 시험, `api/types.ts`, `mocks/board-*.json`
@@ -1340,48 +1340,48 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
   - 가짜 응답 `GET /board/credits`는 `board-credits.json`(v2 `GRADS`), `?mock=empty`면 `board-credits-empty.json`이다.
 - 남은 것: 화면 확인은 브라우저로 보지 않았다(시험만). `BoardCredits`는 서버(S66) 머지 뒤 `gen:api`로 바꾼다.
 
-### [ ] F75. v2에 학회 다시 묻는 창 그리기 (`v2-1106.md` 3-1, 9절)
+### [x] F75. v2에 학회 다시 묻는 창 그리기 (`v2-1106.md` 3-1, 9절)
 
 - 완료 기준: v2 HTML에만 창 하나를 더한다. 온보딩을 마쳤고 학회가 빈 사람이 앱을 열면 뜨고, 학회 칩 여섯과 '고르면 Contact 연락처 목록과 프로필에 이름·학과·학번·학회가 보여요' 안내, 저장 버튼이 있다. 닫기 버튼은 두지 않는다(고를 때까지 다시 뜬다). PR 본문 '확인하지 못한 것'에 '닫을 수 있게 할지는 사람이 정함'을 적는다. 다른 창의 모양(`sheet`)을 따른다.
 - 파일: `docs/prototypes/konnect_ui_v2.html`
 
-### [ ] F76. 온보딩 학회 필수와 다시 묻는 창 (`F.society`, `obReady` 1669 근처, F75의 창)
+### [x] F76. 온보딩 학회 필수와 다시 묻는 창 (`F.society`, `obReady` 1669 근처, F75의 창)
 
 - 완료 기준(시험): 재학생·졸업생 온보딩에 학회 칩(필수, 빨간 별)이 있고 고르지 않으면 마칠 수 없다(보내는 값 `society`). `GET /api/me`의 `society`가 빈 값이면 F75의 창이 뜨고, 고르면 `PATCH /api/me?me_id=`로 저장한 뒤 닫힌다.
 - 파일: `features/account/StudentOnboarding.tsx`, `AlumniOnboarding.tsx`, `fields/`, 새 창 부품, `me.ts`와 시험
 - 먼저 끝나야 할 것: F75
 
-### [ ] F77. MY PAGE 프로필 카드·내 정보 수정·사람 프로필 창 (`me` 3107, `profile` 3120, `profCard` 2865, `PF.intro` 2830, `layer === 'person'` 3543)
+### [x] F77. MY PAGE 프로필 카드·내 정보 수정·사람 프로필 창 (`me` 3107, `profile` 3120, `profCard` 2865, `PF.intro` 2830, `layer === 'person'` 3543)
 
 - 완료 기준(시험): MY PAGE는 프로필 카드(한 줄 소개·희망 진로 또는 경력·소속 학회, 연필로 카드 안에서 편집, 취소·저장) → 참여한 활동 → 최근 리뷰. 예전 마이페이지는 '내 정보 수정' 화면이 되고 프로필 묶음(한 줄 소개 40자·희망 진로 30자·소속 학회)이 더해진다. 사람 프로필 창도 같은 카드다. 학회 그림은 v2 `SOCIETY_IMG`를 `features/community/societies/`의 그림 파일로 옮긴다. 크면 ①(카드와 MY PAGE)·②(내 정보 수정과 사람 창)로 나눈다.
 - 파일: `features/account/MyPage.tsx`, `ProfileSheet.tsx`, `features/community/PersonSheet.tsx`, `MyPageParts.tsx`와 시험
 - 먼저 끝나야 할 것: F76
 
-### [ ] F83. 누구나 대화 요청 (`seniors` 3287, `callName` 2273, `layer === 'req'` 3533, `layer === 'person'` 3545)
+### [x] F83. 누구나 대화 요청 (`seniors` 3287, `callName` 2273, `layer === 'req'` 3533, `layer === 'person'` 3545)
 
 - 완료 기준(시험): 졸업생이 봐도 선배 목록(함께 경험한 사람)과 사람 프로필 창에 '대화 요청'·요청 상태·'대화하기'가 있다. 선배 목록의 졸업생 안내 문구, 대화 요청 창 제목('○○ 선배에게'·'○○님에게')·안내('상대가 질문을 보고…')·익명 설명('상대에게 내 이름이…')이 v2대로다. 서버 응답은 S65 ①의 `button.kind`다.
 - 파일: `features/community/Seniors.tsx`, `PersonSheet.tsx`, `RequestSheet.tsx`와 시험
 - 먼저 끝나야 할 것: F77
 
-### [ ] F78. Contact 학회별 랭킹 (`rankPageHtml` 2088, `myRankCard` 2130, `rankRule` 3515)
+### [x] F78. Contact 학회별 랭킹 (`rankPageHtml` 2088, `myRankCard` 2130, `rankRule` 3515)
 
 - 완료 기준(시험): 시즌 머리, 학회 시상대(1등 왕관·'최고의 학회'·도움 받은 후배 수, 눌러도 창이 열리지 않음), 아래에 붙은 우리 학회 카드(무소속·빈 값이면 순위 없음), 점수 기준 창은 v2 문구. 응답은 `v2-1106.md` 4절의 `GET /api/rank`다.
 - 파일: `features/community/Ranking.tsx`와 시험, `mocks/rank*.json`
 - 먼저 끝나야 할 것: F83
 
-### [ ] F79. 연락처 목록 (`contactListHtml` 2111)
+### [x] F79. 연락처 목록 (`contactListHtml` 2111)
 
 - 완료 기준(시험): 재학생·졸업생 탭(처음은 내 신분), 검색(이름, '21'·'21학번'·'2021'), 학번 묶음과 가나다순, '학번 미입력' 묶음, 빈 결과 문구, 누르면 사람 프로필 창(내 줄은 MY PAGE). `GET /api/contacts?role=`.
 - 파일: `features/community/Contacts.tsx`(새 파일)와 시험, `mocks/contacts-*.json`
 - 먼저 끝나야 할 것: F78
 
-### [ ] F81. 피드백 버튼과 창 (`fbFab` 2503, 3506, 3823)
+### [x] F81. 피드백 버튼과 창 (`fbFab` 2503, 3506, 3823)
 
 - 완료 기준(시험): 재학생 Home과 졸업생 Board 탭에만 떠 있는 버튼(카카오톡 버튼 위), 창에서 피드백·문의사항을 고르고 1000자까지 적어 `POST /api/feedback?me_id=`, 비면 v2 토스트, 보내면 종류별 v2 토스트. 429는 공통 토스트.
 - 파일: `features/shell/Feedback.tsx`(새 파일)와 시험, `Frame.tsx`(v2처럼 Home·Board 탭일 때 버튼을 붙이는 한 줄)
 - 먼저 끝나야 할 것: F68
 
-### [ ] F82. 처리방침·약관 초안 (`v2-1106.md` 6절)
+### [x] F82. 처리방침·약관 초안 (`v2-1106.md` 6절)
 
 - 완료 기준: v2의 약관 본문(`TERMS`)과 `features/account/terms.ts`에 6절의 고칠 곳 1~4를 같은 글로 넣고, `docs/planning/약관-처리방침.md` 위쪽 '확인 필요' 표에 두 줄을 더한다. 약관 버전은 올리지 않는다. PR은 draft로 두고 머지는 사람이 정한다.
 - 파일: `docs/prototypes/konnect_ui_v2.html`, `frontend/src/features/account/terms.ts`, `docs/planning/약관-처리방침.md`
@@ -1407,52 +1407,52 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 서버를 기다리지 않는다: 가짜 응답으로 만든다. 서버가 바뀌는 S68·S69는 응답 모양이 그대로라 가짜 응답만 맞춘다.
 - 시험과 리뷰는 위 '시안 v2 #371~#373 반영'과 같다.
 
-### [ ] F84. 프로그램 상세 선배 경험 카드 (`expCard` 2174, 상세 `sec(... expCard(o, alum))` 2999)
+### [x] F84. 프로그램 상세 선배 경험 카드 (`expCard` 2174, 상세 `sec(... expCard(o, alum))` 2999)
 
 - 완료 기준(시험): 공지 상세의 제목 아래 한 줄(F67이 만든 평점·리뷰·선배 한 줄)을 지우고, 공지 요약 위에 v2 선배 경험 카드를 둔다(재학생 '선배 경험', 졸업생 '참여 경험'). 평점 줄(누르면 리뷰 목록, '리뷰 N개 모두 보기'와 같은 곳), 첫 리뷰 본문 한 줄(넘치면 …), 경험한 사람 얼굴·인원·보통 응답 시간, 선배 줄 안의 작은 '질문하기'. 리뷰가 없을 때와 경험한 사람이 없을 때의 문구도 v2대로다.
 - 값: `GET /api/programs/{id}/experience`와 선배 목록. 카드에 필요한 값이 응답에 없으면 `BLOCKED.md`에 적는다(서버를 고치지 않는다).
 - 파일: `features/programs/Detail.tsx`, `features/community/Experience.tsx`, `styles/detail.css`와 시험
 - 먼저 끝나야 할 것: F67(레인 3에서는 F82 브랜치 위에서 딴다)
 
-### [ ] F85. 리뷰 카드의 추천 여부·준비 팁과 리뷰 점수 안내 (`rvCard` 3277, 내 리뷰 안내 3093, 리뷰 쓰기 머리 3105, `reviewPts` 2865)
+### [x] F85. 리뷰 카드의 추천 여부·준비 팁과 리뷰 점수 안내 (`rvCard` 3277, 내 리뷰 안내 3093, 리뷰 쓰기 머리 3105, `reviewPts` 2865)
 
 - 완료 기준(시험): 리뷰 목록 카드에 추천 여부 이름표와 '준비 팁'(팁이 있을 때). 리뷰 쓰기 머리와 내 덜 채운 리뷰의 점수 안내가 그 활동의 리뷰 수가 0이면 15점(첫 리뷰 문구 포함), 아니면 10점이다(`v2-1106.md` 10-1).
 - 파일: `features/community/Reviews.tsx`, `Review.tsx`, `ReviewEdit.tsx`와 시험
 - 먼저 끝나야 할 것: F84
 
-### [ ] F86. 졸업생 Request 탭 (`senior` 3116, `snTasks` 2866, `taskListHtml` 2886, `menu` 2423, `TAB_NAME` 2371, 탭 아이콘 2434)
+### [x] F86. 졸업생 Request 탭 (`senior` 3116, `snTasks` 2866, `taskListHtml` 2886, `menu` 2423, `TAB_NAME` 2371, 탭 아이콘 2434)
 
 - 완료 기준(시험): 졸업생 아래 메뉴 둘째 탭 이름이 'Request'이고 요청함 아이콘이며, 숫자나 점은 없다(2026-11-06 정함). 화면은 v2대로 맨 위 큰 문장(기다리는 질문이 있을 때와 없을 때 둘째 줄까지) → '참여했던 활동 추가하기'(지금 앱의 참여했던 활동 창) → '답변을 기다리는 질문' 상자(제목 옆 '하루 안에 답하면 ⚡ 2점 더!', 줄마다 첫 글자 동그라미·익명은 자물쇠·새 요청 표시, 질문, '보낸 사람 · 주제', 오른쪽 `fast_until`이 있으면 '⚡ +5점'과 'N시간 안', 없으면 '⚡ +3점', 빠른 답변 남은 시간이 짧은 것부터) → 회색 띠 → '리뷰를 기다리는 활동' 상자(연필, 활동 이름, '후배 N명이 기다려요 · 카테고리', `review_count`가 0이면 '⚡ +15점'과 '첫 리뷰', 아니면 '⚡ +10점', 점수 높은 것·기다리는 후배가 많은 것부터)다. 상자는 세 줄 높이이고 넘치면 상자 안에서 스크롤한다. 비면 '처리할 일이 없어요'. 질문 줄은 대화방, 리뷰 줄은 리뷰 쓰기로 간다. 지금 경험 나누기 화면에서 v2에 없는 것(넘기는 후배 카드, 경광등 안내 창, 내 순위 등)은 지운다. 재학생이 내 정보에서 들어오는 경험 나누기도 같은 화면이다.
 - 값: `GET /api/share`(서버 그대로).
 - 파일: `features/community/Share.tsx`, `features/shell/Frame.tsx`, `styles/shell.css`와 시험
 - 먼저 끝나야 할 것: F69(레인 4에서는 F74 브랜치 위에서 딴다)
 
-### [ ] F87. Board 반응 이름·아이콘과 대상 (`BOARD_REACT` 2063, `boardWatcher` 2069, `REACT_IC` 2071, `boardPeople` 2079, `boardCard` 2092, 글 상세 3135~3155)
+### [x] F87. Board 반응 이름·아이콘과 대상 (`BOARD_REACT` 2063, `boardWatcher` 2069, `REACT_IC` 2071, `boardPeople` 2079, `boardCard` 2092, 글 상세 3135~3155)
 
 - 완료 기준(시험): 반응 버튼이 v2 이름·아이콘이다(행사·모임 '참여하기', 채용 '찜하기', 결혼 '축하해요', 부고 '위로해요'). 누른 뒤 글 상세 버튼은 'N명 참여 중'처럼, 취소 토스트도 v2 문구다. 글 상세 제목 아래에 얼굴과 '(후배) N명이 ○○'이 있다(얼굴은 `v2-1106.md` 10-3대로 실명 없이). 대상 `student` 채용을 보는 졸업생은 목록·상세 모두 반응 버튼 대신 초록 알약 '후배 N명이 찜했어요'다. 행사는 늘 누구나다(10-2). 서버의 403 `not_target`은 공통 토스트다.
 - 파일: `features/community/Board.tsx`, `BoardPost.tsx`, Board CSS와 시험, `mocks/board-*.json`
 - 먼저 끝나야 할 것: F86
 
-### [ ] F88. Board 검색칸·안내·홈 제목·졸업 크레딧 글씨 (`boardListHtml` 2086, board 화면 3157~3166, 홈 제목, `.bd-cr-track` CSS 1420)
+### [x] F88. Board 검색칸·안내·홈 제목·졸업 크레딧 글씨 (`boardListHtml` 2086, board 화면 3157~3166, 홈 제목, `.bd-cr-track` CSS 1420)
 
 - 완료 기준(시험): 두 탭 모두 전환 탭 아래 검색칸(제목·내용·올린 사람·종류·세부·태그에서 찾고, 칠 때마다 목록만 다시 그림, 지우기 버튼)이 있고, 맞는 글이 없으면 v2 문구다. 탭 아래 안내 문구는 없다. 졸업생 카드의 D-day 크기가 재학생 카드와 같다. 재학생 홈 맨 위 슬라이드 제목이 'Konnect Board'다. 졸업 크레딧 글씨(이름 17px 굵기 600, 학회 13px, 색 #B5BCC6)가 v2대로다. 사진 칸은 만들지 않는다(10-4).
 - 파일: `features/community/Board.tsx`, `features/programs/BoardPicks.tsx`, `features/programs/Home.tsx`, 관련 CSS와 시험
 - 먼저 끝나야 할 것: F87
 
-### [ ] F89. MY PAGE와 내 정보 수정을 한 화면으로 (`me` 화면 3037, `myCard` 2793, `myActsHtml` 2779, 항목 목록 2739, `recLockHtml` 1849)
+### [x] F89. MY PAGE와 내 정보 수정을 한 화면으로 (`me` 화면 3037, `myCard` 2793, `myActsHtml` 2779, 항목 목록 2739, `recLockHtml` 1849)
 
 - 완료 기준(시험): '내 정보 수정'(`/me/profile`) 화면을 없애고 MY PAGE(`/me`) 한 화면이 맨 위 프로필 카드(카드 안 편집, F77) → '내 활동' 줄(내 리뷰, 경험 나누기는 재학생만) → 학적·성적·장학·관심·기록·알림·약관 항목(지금 내 정보 수정의 항목)이다. '+ 정보 추가', 사진 머리, 항목 목록의 '프로필' 묶음은 없다. 관심 프로그램·대화 요청·참여한 활동 칸은 없다(다른 길이 있다). `/me/profile`로 오면 `/me`로 보내고, 홈 본인정보 안내 등 `/me/profile`로 가던 곳은 `/me`로 간다.
 - 기존 시험: F77이 `/me/profile`로 옮긴 시험을 v2대로 고친다(PR 본문에 적는다).
 - 파일: `features/account/MyPage.tsx`, `features/community/MyPageParts.tsx`, `App.tsx`와 시험
 - 먼저 끝나야 할 것: F77(레인 5에서는 F79 브랜치 위에서 딴다)
 
-### [ ] F90. Contact 랭킹 다듬기 (`rankPageHtml` 1982, `rankRule` 3407, `RANK_LABEL` 2745)
+### [x] F90. Contact 랭킹 다듬기 (`rankPageHtml` 1982, `rankRule` 3407, `RANK_LABEL` 2745)
 
 - 완료 기준(시험): 우리 학회 순위 카드와 그 버튼 두 개가 없다. 제목은 'Konnect Ranking', 시상대 등수는 1st·2nd·3rd, 시즌 종료 D-day 알약이 있고, 높이와 겹치는 글자는 v2 CSS대로다. 점수 기준 창에 첫 리뷰 보너스 문구와 항목('첫 리뷰 보너스')이 있다(10-1).
 - 파일: `features/community/Ranking.tsx`, `styles/rank.css`와 시험
 - 먼저 끝나야 할 것: F89
 
-### [ ] F91. 환영 인사·졸업생 학과 연혁·선배 목록 네 줄 (`welcome` 3412, `deptAt` 1851, `alumInfo` 1852, 선배 목록 3185·`respLine` 3266)
+### [x] F91. 환영 인사·졸업생 학과 연혁·선배 목록 네 줄 (`welcome` 3412, `deptAt` 1851, `alumInfo` 1852, 선배 목록 3185·`respLine` 3266)
 
 - 완료 기준(시험): 가입 직후 환영 창이 '환영합니다 {이름}님!'이다(재학생·졸업생 같음). v2 `alumInfo`를 쓰는 내 정보 줄에서 졸업생 학과는 입학년도와 관계없이 경영정보학부다(2026-11-06 개발자 결정으로 옛 학과 이름 바꾸기 `deptAt`를 없앴다). 선배 목록(함께 경험한 사람) 한 사람이 v2처럼 네 줄이다.
 - 파일: `features/account/WelcomeDialog.tsx`, `features/community/Seniors.tsx`, 내 정보 줄 파일과 시험
@@ -1463,47 +1463,47 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 - 근거: `docs/planning/spec/v2-1106.md` 11절. 서버 작업(S70~S74)이 머지되기 전에는 가짜 응답(11-8절)으로 만든다. F98(#427)은 서버 일이 없어 시안 v2만 근거다.
 - 레인(밤샘 자동 실행): 레인 A는 F92 → F98, 레인 B는 F93, 레인 C는 F94 → F95 → F96 → F97. 레인 안의 다음 작업은 앞 작업 브랜치 위에서 딴다. PR까지 만들고 머지는 사람이 한다.
 
-### [ ] F92. 홈 Board 슬라이드 새 디자인·종류 고르기·책갈피와 판정 말풍선 (`boardRecCard` 2723, `REC_CATS`, `rec-pick`, `boardPicks` 2694, `checkBadge`, `checkWhy`)
+### [x] F92. 홈 Board 슬라이드 새 디자인·종류 고르기·책갈피와 판정 말풍선 (`boardRecCard` 2723, `REC_CATS`, `rec-pick`, `boardPicks` 2694, `checkBadge`, `checkWhy`)
 
 - 완료 기준(시험): 슬라이드 카드가 v2대로 진한 파랑 바탕에 흰 글자이고, 위 줄은 종류 알약(행사는 확성기, 채용은 가방)과 D-day 알약(3일 이하는 강조, 오늘은 '오늘 마감'), 오른쪽 위 책갈피, 제목 두 줄 → 짧은 선 → 일시와 주최·올린 사람 → 해시태그 알약, 오른쪽 아래 'i / 5'다(카테고리와 관계없이 같은 색). 제목 옆 '전체 보드/행사/채용' 고르기 창에서 고르면 `GET /api/board/picks?cat=`로 다시 받는다. 책갈피를 누르면 '글을 저장했어요'(다시 누르면 '저장을 취소했어요')이고 `localStorage` `konnect:rec-saved:{me.id}`에만 둔다(11-5). 홈 카드의 '확인 필요' 알약에 이유 말풍선(눌러도 키보드로도 열림, `aria-describedby`)이 있다.
 - 값: `GET /api/board/picks?cat=`(S74, 그 전에는 가짜 응답), 판정 이유는 지금 판정 응답.
 - 파일: `features/programs/BoardPicks.tsx`, `features/programs/Home.tsx`, 판정 알약 파일, 관련 CSS, `mocks/board-picks-*.json`과 시험
 - 먼저 끝나야 할 것: F88
 
-### [ ] F93. 달력에서 일정·할 일 직접 추가 (`calAdd`, `popMine`, `mineOn`, `CAL_COLORS`, `cal-fab`)
+### [x] F93. 달력에서 일정·할 일 직접 추가 (`calAdd`, `popMine`, `mineOn`, `CAL_COLORS`, `cal-fab`)
 
 - 완료 기준(시험): 달력 오른쪽 아래 ＋와 날짜 창의 '＋ 이 날에 일정·할 일 추가'로 추가 창(종류 일정/할 일, 제목 40자, 날짜, 일정만 시간, 색 일곱 가지)을 연다. 저장하면 막대·점·날짜 창('내 일정·할 일')·목록에 보이고, 할 일은 체크로 끝냄 표시, 지우기 버튼이 있다. 담은 프로그램이 없어도 일정이 있으면 빈 화면 문구가 안 보인다. 저장은 `localStorage` `konnect:my-cal:{me.id}`에만(11-6), 서버 요청이 없다(시험으로 확인). 101번째 추가는 막는다. 탈퇴하면 그 키를 지운다.
 - 파일: `features/programs/Calendar.tsx`와 그 부품, 달력 CSS, `lib/myCal.ts`와 시험
 - 먼저 끝나야 할 것: F68
 
-### [ ] F94. 대화방 상대 프로필 화면 (`userprofile` 화면, `personOf`, `qa-av-btn`, `rp-act`)
+### [x] F94. 대화방 상대 프로필 화면 (`userprofile` 화면, `personOf`, `qa-av-btn`, `rp-act`)
 
 - 완료 기준(시험): 대화방 위쪽 상대 이름과 첫 글 옆 사진을 누르면 `/people/{id}` 화면이 열리고(익명 요청의 후배에게는 버튼이 없다), 맨 위 큰 사진과 숫자 세 칸(쓴 리뷰·도움이 됐어요·답변) → 이름('연결됨' 표시)·한 줄 소개·학과 학번·응답 정보 → 정보(학년, 소속 학회, 희망 진로 또는 경력) → '나에게 문의한 활동'(있을 때) → 참여한 활동(누르면 프로그램 상세) → '쓴 리뷰 N개' 순이다. 값이 없으면 '입력 안 함'·'아직 참여한 활동이 없어요'·'아직 쓴 리뷰가 없어요'. 없는 사람은 '프로필을 찾을 수 없어요'. 랭킹·선배 목록의 사람 프로필 창은 그대로다.
 - 값: `GET /api/people/{id}`(S73, 그 전에는 `person-asker.json`).
 - 파일: `features/community/ChatRoom.tsx`, `features/community/PersonScreen.tsx`(새), `App.tsx`(주소), CSS와 시험
 - 먼저 끝나야 할 것: F83
 
-### [ ] F95. 대화방 ＋ 메뉴로 사진·링크 보내기 (`qa-plus`, `qa-plus-menu`, `msgHtml`, `sendLink`, `qaImgIn`)
+### [x] F95. 대화방 ＋ 메뉴로 사진·링크 보내기 (`qa-plus`, `qa-plus-menu`, `msgHtml`, `sendLink`, `qaImgIn`)
 
 - 완료 기준(시험): 입력 칸 왼쪽 ＋를 누르면 위로 사진·링크 메뉴가 열리고(다른 곳을 누르거나 화면을 옮기면 닫힘, ＋가 45도 돎), 링크는 주소 창(`type=url`)에서 보낸다. 사진은 파일을 고르면 JPEG가 아닌 것도 긴 변 1280px JPEG(품질 0.8)로 다시 그려 `POST /api/chat/{id}/image`로 보낸다(이미지 파일이 아니면 '이미지 파일만 보낼 수 있어요'). 보낸 글이 말풍선에서 사진 또는 링크 카드(도메인 굵게, 주소 밑줄, 새 탭)로 보이고, 숨긴 글은 '운영팀이 숨긴 메시지예요'다. 채팅 목록 마지막 글 자리에 '사진'·'링크'. 보내기 실패는 저장 실패 공통 문구, 429는 공통 토스트.
 - 값: `kind`·`image_url`·`last_kind`(S71, 그 전에는 `chat-room-media.json`).
 - 파일: `features/community/ChatRoom.tsx`, `features/community/chatMedia.ts`(새, 다시 그리기), `ChatList.tsx`, CSS와 시험
 - 먼저 끝나야 할 것: F94
 
-### [ ] F96. 대화방 신고 사유 창 (`qaReport`, `REPORT_REASONS`, `rp-reason`)
+### [x] F96. 대화방 신고 사유 창 (`qaReport`, `REPORT_REASONS`, `rp-reason`)
 
 - 완료 기준(시험): 대화방 메뉴의 '신고하기'가 확인 없이 접수되는 대신 '신고 사유를 골라 주세요' 창을 연다(여섯 사유 라디오, '기타'를 고르면 300자 칸이 나옴, 사유를 고르기 전에는 '신고하기'가 흐림, '취소'로 닫음). 신고하면 사유 키와 `detail`을 실어 보내고 토스트 '신고를 접수했어요. 운영팀이 확인할게요'. `other`인데 칸이 비면 보내지 못한다. 끝난 대화방(상대가 나감)에서도 같은 창이다.
 - 값: `POST /api/chat/{id}/report`(S72, 그 전에는 가짜 응답이 204).
 - 파일: `features/community/ChatRoom.tsx`, `ReportSheet.tsx`(새), CSS와 시험. 기존 신고 시험은 사유 창을 거치도록 고친다(PR 본문에 적는다).
 - 먼저 끝나야 할 것: F95
 
-### [ ] F97. 처리방침·약관 초안에 #424 항목 더하기 (`v2-1106.md` 6절 5·6번)
+### [x] F97. 처리방침·약관 초안에 #424 항목 더하기 (`v2-1106.md` 6절 5·6번)
 
 - 완료 기준(시험): F82가 만든 약관 본문과 `frontend/src/features/account/terms.ts` 초안에 6절 5번(대화 사진·링크, 보관, 신고 사유)과 6번(내게 대화를 요청한 가입자에게 보이는 프로필)이 들어간다. 확정과 적용 날짜, 약관 버전은 사람이 정한다(F82와 같다). 법률가 확인 표에 두 줄(대화 사진 보관, 요청 보낸 사람 프로필 공개)을 더한다.
 - 파일: `features/account/terms.ts`, `docs/planning/약관-처리방침.md`와 시험
 - 먼저 끝나야 할 것: F96, F82(#389가 머지되지 않았으면 그 브랜치 위에서 딴다)
 
-### [ ] F98. 홈 '맨 위로' 버튼과 늘 보이는 카테고리 '초기화' (`fbarHtml` 2807, 홈 화면 `topFab` 3109, `.top-fab` CSS 1466, `topFabAt` 4188, `toTop` 4078)
+### [x] F98. 홈 '맨 위로' 버튼과 늘 보이는 카테고리 '초기화' (`fbarHtml` 2807, 홈 화면 `topFab` 3109, `.top-fab` CSS 1466, `topFabAt` 4188, `toTop` 4078)
 
 - 완료 기준(시험): 재학생 홈 카테고리 줄 맨 앞 '초기화'가 고른 카테고리가 없어도 늘 보이고, 고른 것이 없을 때 누르면 그대로다(고른 것이 있으면 모두 끈다). 버튼이 사라지지 않으므로 누른 뒤 초점은 '초기화'에 남는다. 홈을 화면 높이의 80%보다 더 내리면 아래 메뉴 바로 위 가운데에 흰 알약 '맨 위로'가 보이고, 위에 있을 때는 숨어서 누를 수도 Tab으로 갈 수도 없다. 누르면 맨 위로 올라가고(움직임 줄이기 설정이면 바로) 초점이 맨 위 슬라이드 자리로 간다. 피드백·카카오톡 버튼과 겹치지 않는다(1024px 이상은 내용 열 가운데).
 - 파일: `features/programs/Home.tsx`, 홈 CSS, `Home.test.tsx`. 기존 시험의 '초기화가 없다'·'누르면 사라지고 첫 알약에 초점' 기대값은 v2 때문에 고친다(PR 본문에 적는다).
@@ -1513,37 +1513,37 @@ account 2절 10/24(2-1절 목록)와 programs 2절 10/24의 ①~⑥을 Vercel에
 
 - 근거: `docs/planning/spec/v2-1106.md` 12절. F99~F101은 서버 일이 없어 지금 main에서 시작한다. F102·F103은 S76·S77이 머지된 뒤 `npm run gen:api`와 함께 한다.
 
-### [ ] F99. 졸업 크레딧을 손으로 넘김 (`crTick`, `crGrab`, `crLetGo`, `gradCreditsHtml`, `.bd-cr-roll`)
+### [x] F99. 졸업 크레딧을 손으로 넘김 (`crTick`, `crGrab`, `crLetGo`, `gradCreditsHtml`, `.bd-cr-roll`)
 
 - 완료 기준(시험): 크레딧 칸이 스크롤 칸이고 저절로 1초에 36px씩 올라가 끝에서 처음으로 돌아간다. 손가락·마우스를 대면 멈추고, 떼거나 휠을 굴린 뒤 3초가 지나면 그 자리에서 다시 올라간다. 움직임 줄이기 설정이면 저절로 움직이지 않는다. 머리의 '졸업 정보 · 각 학회에서 받았어요'가 없다.
 - 파일: `features/community/GradCredits.tsx`, `styles/board.css`와 시험
 - 먼저 끝나야 할 것: 없음
 
-### [ ] F100. 졸업생 Board 두 줄 필터와 '맨 위로' (`boardBarHtml`, `boardListHtml`, `top-fab`, `toTop`)
+### [x] F100. 졸업생 Board 두 줄 필터와 '맨 위로' (`boardBarHtml`, `boardListHtml`, `top-fab`, `toTop`)
 
 - 완료 기준(시험): 윗줄은 전체/★관심 탭과 오른쪽 '＋ 글쓰기', 아랫줄은 지금 게시판의 종류 알약이다. 알약은 여러 개 켜고 다시 누르면 끈다. ★관심은 `reacted`인 글이다. 탭 숫자는 켠 종류 안에서, 알약 숫자는 고른 탭 안에서 세고 검색어를 따른다. 빈 ★관심은 v2 안내 글이다. 게시판을 바꾸거나 글을 올리면 필터가 처음으로 돌아간다. 알약 하나만 켜고 글쓰기를 누르면 그 종류로 연다. 화면 높이의 80%보다 내리면 '맨 위로'가 보이고 누르면 맨 위와 고른 전환 탭으로 간다. 기존 칩 시험은 v2 때문에 고친다(PR 본문에 적는다).
 - 파일: `features/community/Board.tsx`, `Board.test.tsx`, `styles/board.css`
 - 먼저 끝나야 할 것: 없음
 
-### [ ] F101. 홈 더보기 없앰과 ★관심 '저장한 Board 글' (`programListHtml`, `favBoardHtml`, `.fav-bd`)
+### [x] F101. 홈 더보기 없앰과 ★관심 '저장한 Board 글' (`programListHtml`, `favBoardHtml`, `.fav-bd`)
 
 - 완료 기준(시험): 홈 목록이 8개로 잘리지 않고 '프로그램 더보기'가 없다. ★관심 탭 맨 위에 '저장한 Board 글 N'이 있고 한 줄에 종류 알약·제목·일시가 보인다. 줄을 누르면 글 상세, 책갈피를 누르면 저장 취소이고 슬라이드 책갈피와 같은 상태다. 저장한 글이 없거나 검색 중이면 없다. 404인 글은 뺀다. ★관심 탭 숫자는 찜한 프로그램 수만 센다. 기존 더보기 시험은 v2 때문에 고친다(PR 본문에 적는다).
 - 파일: `features/programs/Home.tsx`, `BoardPicks.tsx`, `Home.test.tsx`, 홈 CSS
 - 먼저 끝나야 할 것: 없음(F100과 파일이 겹치지 않는다)
 
-### [ ] F102. 선후배 모임과 글쓰기 종류 (`KB_CATS`, `BW_SUBS`, `boardLocked`, `boardRecCard`, `REC_CATS`, 글쓰기 창)
+### [x] F102. 선후배 모임과 글쓰기 종류 (`KB_CATS`, `BW_SUBS`, `boardLocked`, `boardRecCard`, `REC_CATS`, 글쓰기 창)
 
 - 완료 기준(시험): `npm run gen:api`를 돌린다. Konnect Board에 선후배 모임이 있고 Notice의 모임 이름이 졸업생 모임이다. 글쓰기 창 제목은 'Konnect Board에 올리기'·'소식 올리기'이고 맨 위에서 종류를 고른다(행사: 세부·대상, 채용: 고용 형태·대상, 선후배 모임: 학회). '학회 상관없이'는 `누구나`로 보낸다. 내 학회와 다른 모임은 카드에 '{학회} 회원만 참여해요', 상세에 막힌 버튼 '{학회} 회원만 참여할 수 있어요'와 '참여 조건' 줄이 있다. 이미 누른 사람은 취소할 수 있다. 슬라이드에 '선후배 모임' 고르기와 카드(`#선후배모임`·`#N명참여`·`#ㅇㅇ회원`/`#누구나`)가 있다. 행사의 대상은 카드 태그로 보이지 않는다(v2).
 - 파일: `features/community/Board.tsx`, `BoardPost.tsx`, `BoardWrite.tsx`, `features/programs/BoardPicks.tsx`, `api/schema.ts`, `mocks/`와 시험
 - 먼저 끝나야 할 것: S76, F100
 
-### [ ] F103. 참여자 명단 창 (`boardMembers`, `bpListHtml`, `boardPeople`, `.bd-people-btn`, `.bp-list`)
+### [x] F103. 참여자 명단 창 (`boardMembers`, `bpListHtml`, `boardPeople`, `.bd-people-btn`, `.bp-list`)
 
 - 완료 기준(시험): 참여하기 글은 누구에게나, 채용·경조사는 내 글일 때만 얼굴·'N명이 ○○ ›' 줄이 버튼이고 0명이면 버튼이 아니다. 누르면 창 제목이 '참여자·찜한 사람·축하한 사람·위로한 사람 N명'이고 한 줄에 가린 이름·학번·재학/졸업·학회가 보인다(내 줄은 '이름 (나)'). 검색칸이 이름·학번·재학/졸업·학회로 목록만 줄이고 창을 열 때마다 비어 있다. 맞는 사람이 없으면 v2 안내 글이다. 받지 못하면 공통 토스트다.
 - 파일: `features/community/BoardPeople.tsx`(새), `BoardPost.tsx`, `styles/board.css`, `mocks/`, `api/schema.ts`와 시험
 - 먼저 끝나야 할 것: S77, F102
 
-### [ ] F104. 처리방침·약관 초안에 참여자 명단 더하기 (`v2-1106.md` 12-4절)
+### [x] F104. 처리방침·약관 초안에 참여자 명단 더하기 (`v2-1106.md` 12-4절)
 
 - 완료 기준(시험): v2 약관 본문, `features/account/terms.ts`, `docs/planning/약관-처리방침.md` 초안에 12-4절 내용이 들어간다. 확정과 적용 날짜, 약관 버전은 사람이 정한다(F82와 같다).
 - 파일: `docs/prototypes/konnect_ui_v2.html`, `features/account/terms.ts`, `docs/planning/약관-처리방침.md`와 시험
