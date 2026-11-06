@@ -129,7 +129,7 @@ export function Home({ onCountsChanged }: { onCountsChanged?: () => void }) {
           ) : (
             <>
               {/* 저장한 글이 있으면 관심 탭 맨 위에 둔다. 검색 중에는 두지 않는다(시안 v2 listCardHtml) */}
-              {me && v.tab === 'saved' && !v.query.trim() && <FavBoard meId={me.id} />}
+              {me && v.tab === 'saved' && !v.query.trim() && <FavBoard meId={me.id} programs={homeList(items, v).list.length} />}
               <ProgramGrid
                 items={items}
                 filter={v}

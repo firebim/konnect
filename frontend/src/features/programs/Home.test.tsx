@@ -599,6 +599,30 @@ test('저장한 Board 글은 관심 탭에서 검색어가 없을 때만 보이�
   expect(screen.queryByRole('region', { name: '저장한 Board 글' })).toBeNull()
 })
 
+// 저장한 Board 글 칸과 아래 프로그램 카드를 제목으로 나눈다(시안 v2 favBoardHtml). '공지'가 아니라 앱이 쓰는 '프로그램'이다.
+test('저장한 Board 글이 없으면 관심 프로그램 제목이 붙지 않는다', async () => {
+  localStorage.setItem('konnect:rec-saved:7', '[]') // 앞 시험에서 저장한 글이 남지 않게 한다
+  openHome(items(2, { saved: true }))
+  await screen.findByRole('tablist')
+  await userEvent.click(tab('관심'))
+  expect(screen.queryByRole('heading', { name: /관심 프로그램/ })).toBeNull()
+})
+
+test('저장한 Board 글이 있으면 아래 카드 위에 관심 프로그램 제목이 붙는다', async () => {
+  localStorage.setItem('konnect:rec-saved:7', JSON.stringify([70]))
+  openHome(items(2, { saved: true }))
+  await screen.findByRole('tablist')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ id: 70, cat: 'event', sub: '홈커밍', title: '저장한 글', schedule: null, created_at: '2026-10-20T10:00:00+09:00' }),
+    ),
+  )
+  await userEvent.click(tab('관심'))
+  await screen.findByRole('region', { name: '저장한 Board 글' })
+  expect(screen.getByRole('heading', { name: '관심 프로그램2' })).toBeTruthy()
+})
+
 test('저장한 Board 글을 모두 취소해 칸이 없어지면 초점이 관심 탭으로 간다', async () => {
   localStorage.setItem('konnect:rec-saved:7', JSON.stringify([70]))
   openHome(items(2, { saved: true }))
